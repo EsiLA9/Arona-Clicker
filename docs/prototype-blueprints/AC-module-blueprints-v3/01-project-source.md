@@ -126,7 +126,7 @@ interface SaveResult {
 
 1. M01-A（Task 0435）已验收归档。`project-source.ts:readProject` 复用 PackSource 和分片解析，保留原位、未完成范围与未知项。严格运行加载仍可用。
 2. M01-B（Tasks 0436–0437）已验收归档。`project-layout.ts:planProjectLayout` 提供拆合、五种分组与手工预览。独立工具和 CLI 已接入副本输出，使用方式见 [独立 Datapack Editor 与 Schema](../../docs-830/07-tooling/datapack-editor-and-schema.md)。
-3. M01-C 对应 [Task 0438](../../../ai/plan/task-0438-datapack-source-save.md)。接真实可写宿主和 M04 字段保存，先验证单文件两个实体，再扩到外部冲突、多文件及恢复。只读入口仍可导出副本。
-4. M01-D 对应 [Task 0439](../../../ai/plan/task-0439-datapack-pipeline-convergence.md)。首批完成后可迁移 Base 实际导出、独立工具与 CLI，退出重复分片和资产组装。正式构建随 M03，只有实际写回的接线依赖 M01-C。保留 Base TS 原始构建与测试。正式 Base 权威源、运行切换和历史差异另行裁定。
+3. M01-C 对应 Task 0438（归档条目 `ai/plan/task-0438-datapack-source-save.md`）。接真实可写宿主和 M04 字段保存，先验证单文件两个实体，再扩到外部冲突、多文件及恢复。只读入口仍可导出副本。
+4. M01-D 对应 Task 0439（归档条目 `ai/plan/task-0439-datapack-pipeline-convergence.md`）。首批完成后可迁移 Base 实际导出、独立工具与 CLI，退出重复分片和资产组装。正式构建随 M03，只有实际写回的接线依赖 M01-C。保留 Base TS 原始构建与测试。正式 Base 权威源、运行切换和历史差异另行裁定。
 
 验收分两期。首批用真实包完成读入、拆合、分组、手调、输出及回读，对照字段、运行意义的表序和资产，验证重复声明、坏文件、未知键、空目录、大小写碰撞和资产缺失。后续验证原地保存、外部变化、中途失败恢复与生产等价。以 `tests/data/datapack/` 中 PackSource、解析、归档、Base 导出测试及 `tools/datapack-editor/ui/io.test.ts` 作旧行为对照。

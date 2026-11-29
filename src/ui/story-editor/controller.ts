@@ -25,7 +25,7 @@ import { storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 import { entryConditionField, STORY_CONDITION_TARGETS } from './condition-fields';
 import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
-import { hydrateStoryAuthoring, structuredKey, structuredRoot, editStructuredValue, writeStructuredValue, constructStructuredValue, compileStoryAuthoring, copyStoryIdentity, addStoryAuthoringRow } from './authoring-model';
+import { hydrateStoryAuthoring, storyEntryDigest, structuredKey, structuredRoot, editStructuredValue, writeStructuredValue, constructStructuredValue, compileStoryAuthoring, copyStoryIdentity, addStoryAuthoringRow } from './authoring-model';
 import { ENTRY_FIELD_SEEDS } from './authoring-view';
 import { buildStoryRelations } from './relations-model';
 import { buildStoryFlagCatalog, flagImportKey, renameStoryCatalogFlag, storyFlagNames, storyFlagRenameUses } from './flag-catalog';
@@ -231,6 +231,10 @@ export class StoryEditorController {
   }
 
   private get packQuery() { return this.ctrl.game as typeof this.ctrl.game & Partial<PackCatalogReadModel>; }
+  private get hasRuntimePackSources(): boolean {
+    const query = this.packQuery;
+    return Boolean((query.getRunningPackId || query.getRunningStoryPackId) && query.getStoryPackSources);
+  }
   private get registry() { return this.state.sourceRegistry ?? this.ctrl.game.registry; }
   private get editorGame() { return storySourceGame(this.ctrl.game, this.state); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
@@ -565,6 +569,7 @@ export class StoryEditorController {
   }
 
   recoveryItems(): EditorRecoveryItem[] {
+    if (!this.hasRuntimePackSources) return [];
     if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
     const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
       .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
@@ -591,7 +596,7 @@ export class StoryEditorController {
             ?? (loaded && directory?.modName === mod ? directory?.definition : undefined);
           return row?.initId === initId ? row?.hierarchyString : undefined;
         },
-        sourceEntry: id => metadata?.activeStories.find(row => row.id === id) ?? metadata?.passiveStories.find(row => row.id === id),
+        sourceEntry: metadata ? id => metadata.activeStories.find(row => row.id === id) ?? metadata.passiveStories.find(row => row.id === id) : undefined,
       }));
     }
     for (const packId of this.recoveryMetadata.keys()) if (!projectedPacks.has(packId)) this.recoveryMetadata.delete(packId);
@@ -633,7 +638,8 @@ export class StoryEditorController {
     };
     const live = this.ctrl.game.registry;
     const drafts = !available ? [] : recovery ? [recovery] : bank.filter(draft => {
-      if (!draft.packSource && !draft.targetPackId && !draft.dirty && !draft.persisted) return source.kind === 'runtime' && !draft.viewSource;
+      if (!this.hasRuntimePackSources) return source.kind === 'runtime';
+      if (!draft.dirty && !draft.persisted) return false;
       const packId = draft.packSource?.packRecordId;
       if (!packId || draft.draftId === this.state.suspendedDraftId || !this.draftMatchesRecord(draft, packs.get(packId))) return false;
       if (source.kind === 'pack') return source.packId === packId;
@@ -655,7 +661,7 @@ export class StoryEditorController {
 
   private syncSource(force = false): void {
     const query = this.packQuery;
-    if ((!query.getRunningPackId && !query.getRunningStoryPackId) || !query.getStoryPackSources) return;
+    if (!this.hasRuntimePackSources) return;
     const catalog = query.getPackCatalog?.();
     const loaded = runningStoryPacks(query, catalog);
     const sources = new Map(loaded.map(entry => {
@@ -721,8 +727,10 @@ export class StoryEditorController {
       const inSource = source && this.draftInLoadedSource(draft, current, editing.has(source.packRecordId)) && (selected
         ? selected.packRecordId === source.packRecordId
         : !selection && runtimePackId(query, source.modName) === source.packRecordId);
+      const originalPresent = draft.entryOnly ? this.registry.storyEntries.has(draft.entryOnly)
+        : this.registry.stories.has(draft.sourceId ?? draft.document.id);
       const viewing = !draft.dirty && !draft.persisted && !liveChanged && !catalogChanged && !force && draft.viewSource === selection;
-      if (recovery === draft || inSource || viewing) active.push(draft);
+      if (recovery === draft || inSource && (draft.dirty || draft.persisted || originalPresent) || viewing) active.push(draft);
       else if (draft.persisted || draft.dirty) parked.push(draft);
     }
     state.drafts = active;
@@ -884,8 +892,14 @@ export class StoryEditorController {
     hydrateStoryAuthoring(linked, this.registry);
     const active = this.registry.activeStories.get(entry.id);
     const passive = this.registry.passiveStories.get(entry.id);
-    if (active && !linked.authoring!.activeStories.some(row => row.id === entry.id)) linked.authoring!.activeStories.push(structuredClone(active));
-    if (passive && !linked.authoring!.passiveStories.some(row => row.id === entry.id)) linked.authoring!.passiveStories.push(structuredClone(passive));
+    if (active || passive) {
+      const table = active ? linked.authoring!.activeStories : linked.authoring!.passiveStories;
+      if (!table.some(row => row.id === entry.id)) {
+        if (active) linked.authoring!.activeStories.push(structuredClone(active));
+        else if (passive) linked.authoring!.passiveStories.push(structuredClone(passive));
+        if (linked.entryBaseline) linked.entryBaseline[entry.id] = storyEntryDigest(entry);
+      }
+    }
     return true;
   }
 
@@ -960,7 +974,11 @@ export class StoryEditorController {
     if (this.isOpen()) {
       if (!this.canOpenFromExplorer(target, projection)) return false;
       this.openBrowseTarget(target, false, source);
-      return this.state.target?.kind === target.kind && this.state.target.id === target.id;
+      if (this.state.target?.kind !== target.kind || this.state.target.id !== target.id) return false;
+      if (normalizedSource.kind === 'draft') {
+        return (suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state))?.draftId === normalizedSource.draftId;
+      }
+      return (this.state.sourceSelection ?? '') === source;
     }
     if (!projection.available || !this.canOpenFromExplorer(target, projection)) return false;
     const previousActiveId = this.browseInstances.activeId;

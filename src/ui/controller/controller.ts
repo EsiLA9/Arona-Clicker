@@ -2326,7 +2326,8 @@ export class UIController {
   private openEditorResource(request: EditorResourceOpenRequest): boolean {
     if (request.resource.providerKey === 'runtime-draft') {
       const item = runtimeEditorRecoveryItems(this).find(entry => entry.node.sourceKey === request.sourceKey
-        && entry.node.resource?.resourceKey === request.resource.resourceKey);
+        && entry.node.resource?.resourceKey === request.resource.resourceKey
+        && entry.node.resource.id === request.resource.id && entry.node.resource.kind === request.resource.kind);
       if (!item) return false;
       const resource = item.node.resource!;
       const { resourceKey, kind } = resource;

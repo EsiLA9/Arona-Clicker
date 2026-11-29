@@ -51,6 +51,8 @@ export interface StoryDraft {
   /** Transient diagnostics are recalculated from active input and are never persisted. */
   editorIssues?: StoryDraftProjectionIssue[];
   authoring?: StoryAuthoringPatch;
+  /** Original Entry field digests distinguish copied context from draft changes. */
+  entryBaseline?: Record<string, string>;
   structuredInputs?: StructuredInputs;
   structuredRows?: Record<string,string[]>;
   /** Per-call Entry flag information choices; never part of authored runtime content. */

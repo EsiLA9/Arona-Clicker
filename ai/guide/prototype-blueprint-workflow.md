@@ -1,6 +1,6 @@
 # 跨会话原型蓝图工作流
 
-适用于跨模块的调查、设计、负责人评审和后续施工交接。当前 AronaClicker 任务从 [[ai/plan/task-0429-prototype-architecture-blueprints]] 接续，写作和审查使用 [[ai/guide/prompts/prototype-blueprint-review]]。一次只读负责原型、直接依赖、与当前问题有关的现状证据。立项、后续裁定、现实基线和目标设计分别留存。
+适用于跨模块的调查、设计、负责人评审和后续施工交接。AronaClicker 从[原型蓝图目录](../../docs/prototype-blueprints/README.md)接续，写作和审查使用 [[ai/guide/prompts/prototype-blueprint-review]]。一次只读负责原型、直接依赖、与当前问题有关的现状证据。立项、后续裁定、现实基线和目标设计分别留存。
 
 ## 各类文档怎样接续
 

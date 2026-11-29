@@ -997,9 +997,10 @@ function openRuntimeSpotEditor(ctrl: UIController): void {
 function openLoadedRuntimeSpotEditor(ctrl: UIController, runtimeSpotId?: string): void {
   const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogCommands & PackCatalogReadModel>;
   const runtimeMod = host.getRuntimeMod?.();
-  if (!runtimeMod || !ctrl.panelState.runtimeDatapackEditor?.enabled) return;
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  hydrateRuntimeEditor(editor, runtimeMod);
+  if (!runtimeMod || !editor?.enabled || editor.packRecordId !== runtimeMod.targetPackRecordId
+    || runtimePackId(host, runtimeMod.modName) !== editor.packRecordId) return;
+  if (!editor.formDraft && editor.applied !== false) hydrateRuntimeEditor(editor, runtimeMod);
   const idName = runtimeSpotId?.split(':').pop();
   if (idName) selectRuntimeEditorSpot(editor, idName);
   openRuntimeSpotEditor(ctrl);
@@ -1010,7 +1011,9 @@ function openRuntimeSpotDeleteConfirm(ctrl: UIController, runtimeSpotId?: string
   const runtimeMod = host.getRuntimeMod?.();
   const editor = ctrl.panelState.runtimeDatapackEditor;
   const idName = runtimeSpotId?.split(':').pop() ?? editor?.selectedSpotId ?? undefined;
-  if (idName && editor && !editor.spots.some(spot => spot.idName === idName) && runtimeMod) hydrateRuntimeEditor(editor, runtimeMod);
+  if (idName && editor && !editor.spots.some(spot => spot.idName === idName) && runtimeMod
+    && editor.packRecordId === runtimeMod.targetPackRecordId && runtimePackId(host, runtimeMod.modName) === editor.packRecordId
+    && !editor.formDraft && editor.applied !== false) hydrateRuntimeEditor(editor, runtimeMod);
   if (idName && editor) selectRuntimeEditorSpot(editor, idName);
   const spot = idName ? editor?.spots.find(item => item.idName === idName) : undefined;
   if (!spot) return;
@@ -1040,6 +1043,7 @@ function removeRuntimeSpot(ctrl: UIController, preservePlayerData: boolean): voi
   const wasApplied = runtimeState?.spots.has(spotId) ?? Boolean(editor.applied);
   let result: { ok: boolean; message: string } = { ok: true, message: `Spot 草稿已删除：${spot.idName}。` };
   if (wasApplied) {
+    if (!runtimeEditorWriteSourceReady(ctrl, editor)) return;
     if (editorCommands && runtimeState) {
       const hotResult = editorCommands.deleteSpot(spot.idName, preservePlayerData ? 'retain' : 'purge');
       if (!hotResult.ok) {

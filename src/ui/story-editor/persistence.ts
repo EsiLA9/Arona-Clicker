@@ -166,6 +166,10 @@ export class StoryDraftPersistence {
         if (!validFlagInputs(draft.localFlagInputs, document) || !validEditorState(draft.editorState, document)) throw new Error('编辑器分支输入草稿无效');
         if (!validFlagImports(draft.flagImports)) throw new Error('Entry flag 获取选择无效');
         migratedEntries = migrateEntryDraft(draft) || migratedEntries;
+        if (draft.entryBaseline !== undefined && (!record(draft.entryBaseline)
+          || !Object.values(draft.entryBaseline).every(digest => typeof digest === 'string' && /^[a-f0-9]{8}$/.test(digest)))) {
+          throw new Error('Entry 草稿基准无效');
+        }
         if (draft.authoring !== undefined) validateStoryAuthoringShape(draft.authoring as never, true);
         if (draft.structuredRows !== undefined && (!record(draft.structuredRows) || !Object.values(draft.structuredRows).every(rows => Array.isArray(rows) && rows.every(id=>typeof id==='string') && new Set(rows).size===rows.length))) throw new Error('结构化行身份无效');
         if (draft.structuredInputs !== undefined && (!record(draft.structuredInputs) || !Object.values(draft.structuredInputs).every(input => record(input) && typeof input.text === 'string' && (input.error === undefined || typeof input.error === 'string')))) throw new Error('结构化输入草稿无效');
@@ -179,6 +183,7 @@ export class StoryDraftPersistence {
           ...(draft.editorState === undefined ? {} : { editorState: cloneStory(draft.editorState) }),
           ...(draft.flagImports === undefined ? {} : { flagImports: cloneStory(draft.flagImports) as Record<string, boolean> }),
           ...(draft.authoring === undefined ? {} : { authoring: cloneStory(draft.authoring) as never }),
+          ...(draft.entryBaseline === undefined ? {} : { entryBaseline: cloneStory(draft.entryBaseline) as Record<string, string> }),
           ...(draft.structuredInputs === undefined ? {} : { structuredInputs: cloneStory(draft.structuredInputs) as never }),
           ...(draft.structuredRows === undefined ? {} : { structuredRows: cloneStory(draft.structuredRows) as Record<string,string[]> }) });
       }
@@ -223,6 +228,7 @@ export class StoryDraftPersistence {
           ...(draft.editorState === undefined ? {} : { editorState: draft.editorState }),
           ...(draft.flagImports === undefined ? {} : { flagImports: draft.flagImports }),
           ...(draft.authoring === undefined ? {} : { authoring: draft.authoring }),
+          ...(draft.entryBaseline === undefined ? {} : { entryBaseline: draft.entryBaseline }),
           ...(draft.structuredInputs === undefined ? {} : { structuredInputs: draft.structuredInputs }),
           ...(draft.structuredRows === undefined ? {} : { structuredRows: draft.structuredRows }) };
         const previous = this.savedRows.get(draft.draftId);

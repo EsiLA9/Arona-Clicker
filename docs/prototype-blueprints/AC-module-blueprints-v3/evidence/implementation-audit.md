@@ -77,4 +77,4 @@ Runtime 组合入口为 `src/arona-clicker/runtime/runtime-wiring.ts:wireGameIns
 | 世界、角色、档案、偶遇、解锁 | engine/world、engine/area-map、engine/character、shop、rewards | 各 P4 垂直切片、跨 Init 重进、失败可恢复与持久可回顾 |
 | 还原与 Agent | tooling、包验证与 Story 样例 | 原文清单与覆盖计数、批导部分失败、计划/应用权限及 IDE/CLI 结果同一 |
 
-当前执行结果见 [Task 0429](../../ai/plan/task-0429-prototype-architecture-blueprints.md) 的验证记录。结果覆盖运行工作树上的现有测试。Editor Convergence Task 0421–0428 已归档至 `ai/archive/history.zip`；P2 的入口应以实际工作树和源码、生产测试为准，归档交接记录只用于追溯当时改动背景。
+当前执行结果见 Task 0429（归档条目 `ai/plan/task-0429-prototype-architecture-blueprints.md`） 的验证记录。结果覆盖运行工作树上的现有测试。Editor Convergence Task 0421–0428 已归档至 `ai/archive/history.zip`；P2 的入口应以实际工作树和源码、生产测试为准，归档交接记录只用于追溯当时改动背景。

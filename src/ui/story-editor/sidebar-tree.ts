@@ -109,7 +109,7 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
   const storyNode = (item: ReturnType<typeof storyList>[number], initId: string, parentPlacement: string): EditorExplorerNode => {
     const target = { kind: 'story' as const, id: item.storyId };
     const resourceKey = resourceIdentity(target);
-    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey ? undefined : resourceKey);
+    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey || !(packCatalog.getRunningPackId || packCatalog.getRunningStoryPackId) ? undefined : resourceKey);
     const draft = item.draft;
     domainByPlacement.set(placementKey, { kind: 'story', item, initId });
     return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey, kind: 'story', id: target.id },
@@ -120,7 +120,7 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
   const entryNode = (entry: StoryEntryDef, initId: string, parentPlacement: string): EditorExplorerNode => {
     const target = { kind: 'entry' as const, id: entry.id };
     const resourceKey = resourceIdentity(target);
-    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey ? undefined : resourceKey);
+    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey || !(packCatalog.getRunningPackId || packCatalog.getRunningStoryPackId) ? undefined : resourceKey);
     const label = entryName(entry);
     domainByPlacement.set(placementKey, { kind: 'entry', entry, initId });
     const activation = entry.activation.kind === 'active' ? '主动接取'

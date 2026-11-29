@@ -1,6 +1,8 @@
 # AronaClicker 原型蓝图评审入口
 
-当前交付是可供评审的原型规格。说明作者或玩家实际做什么、现有入口如何接、失败保留什么和如何验收。参与者无需读过前期对话。项目正处在设计评审阶段，后续实验和施工依照 [Task 0429](../../ai/plan/task-0429-prototype-architecture-blueprints.md) 独立确认。
+原型规格说明作者或玩家实际做什么、现有入口如何接、失败保留什么和如何验收。后续实验与施工按[原型蓝图工作流](../../ai/guide/prototype-blueprint-workflow.md)接续。Task 0429 的评审记录已[归档](../../ai/archive/README.md)。
+
+全工程职责、Workbench Provider 化、内容与作者服务、Runtime 装配及玩法内部重整见[工程模块化蓝图](engineering-modularization/README.md)。该蓝图给出 R01–R06 迁移顺序、与 M 系列的交接及待评审 Task 草案。
 
 ## 第一次接手，从哪里读
 

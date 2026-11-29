@@ -1,15 +1,23 @@
+import { hashString, stableSerialize } from '../../engine/core/anonymous-id';
+import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, type StoryAuthoringPatch } from '../../data-services/authoring/story-authoring';
 import { currentAuthoringDraft, storyDefinitionFromDraft, type StoryDraft, type StoryEditorState } from './model';
 import { editProperty, propertyKey, addRow, removeRow, rowIdAt } from './property-model';
 import { setValueAt, valueAt, readStructuredInput, presetValue, type ValuePath } from './structured-value';
 
+export function storyEntryDigest(entry: StoryEntryDef): string {
+  return hashString(stableSerialize(JSON.parse(JSON.stringify(entry))));
+}
+
 export function hydrateStoryAuthoring(draft: StoryDraft, registry: ContentCatalogQueryPort): void {
   if (draft.authoring) return;
   const authoring = emptyStoryAuthoring();
   authoring.activeStories = structuredClone([...registry.activeStories.values()].filter(x => x.storyId === draft.document.id));
   authoring.passiveStories = structuredClone([...registry.passiveStories.values()].filter(x => x.storyId === draft.document.id));
-  const entries = new Set([...authoring.activeStories, ...authoring.passiveStories].map(x => x.id));
+  const sourceEntries = [...authoring.activeStories, ...authoring.passiveStories];
+  draft.entryBaseline = Object.fromEntries(sourceEntries.map(entry => [entry.id, storyEntryDigest(entry)]));
+  const entries = new Set(sourceEntries.map(x => x.id));
   authoring.passivePools = structuredClone([...registry.passivePools.values()].filter(x => x.children.some(child => entries.has(child.id))));
   draft.authoring = authoring;
 }

@@ -49,9 +49,9 @@ Schema 的结构权威沿用 TypeScript 生成链。已有 `TABLES` 在独立工
 
 | 阶段 | Task 与检查入口 |
 | --- | --- |
-| M02-A / A2 | [0440 实体识别与定义查询](../../../ai/plan/task-0440-datapack-definition-catalog.md)。继承现有 CLI 打开流程实现 `find`，用 addition-test、重复 scanner 和缺键样本验收。 |
-| M02-B / B3 | [0441 作者侧公共引用识别与关系查询](../../../ai/plan/task-0441-datapack-reference-index.md)。共用解析、双向查询、声明定位及实际 `refs` 命令。 |
-| M02-C | [0442 独立编辑器查询入口](../../../ai/plan/task-0442-datapack-reference-consumers.md)。文件组织源区接定义查询、出入向浏览和原声明定位。 |
+| M02-A / A2 | 0440 实体识别与定义查询（归档条目 `ai/plan/task-0440-datapack-definition-catalog.md`）。继承现有 CLI 打开流程实现 `find`，用 addition-test、重复 scanner 和缺键样本验收。 |
+| M02-B / B3 | 0441 作者侧公共引用识别与关系查询（归档条目 `ai/plan/task-0441-datapack-reference-index.md`）。共用解析、双向查询、声明定位及实际 `refs` 命令。 |
+| M02-C | 0442 独立编辑器查询入口（归档条目 `ai/plan/task-0442-datapack-reference-consumers.md`）。文件组织源区接定义查询、出入向浏览和原声明定位。 |
 | 后续 | M03 按实际需要接有效覆盖与检查，M04/M06 承接草稿、结构化候选和安全写入，Task 0432 接游戏内 Workbench 的关系查看与编辑。特殊表和全量覆盖随实际接线推进。 |
 
 首批共同验收使用 addition-test 的 scanner、welcome Story 与入口，Base 分片的 `base:area-map:schale_office`，以及双重声明、局部缺目标、坏文件和未提供依赖的副本。CLI 和独立工具返回同一作者源位置。已有 `authoring/story-identity.ts` 的特殊改写在共同影响分析及真实写入流程就绪后再评估迁移。

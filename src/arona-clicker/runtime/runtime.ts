@@ -925,7 +925,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         const effective = this.registry[table].get(row.id);
         return effective ? [effective as { id: string }] : [];
       });
-      Object.assign(next, { [table]: mergeStoryRows<{ id: string }>(current[table].filter(row => !removed.includes(row.id)), updates) });
+      Object.assign(next, { [table]: mergeStoryRows<{ id: string }>((current[table] ?? []).filter(row => !removed.includes(row.id)), updates) });
     }
     this.runningStoryContents.set(pack, next);
     this.invalidateRunningPackProjection();
