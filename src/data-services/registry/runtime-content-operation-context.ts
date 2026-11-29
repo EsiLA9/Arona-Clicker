@@ -1,5 +1,4 @@
-import type { RuntimeDefinitionRef } from '../contracts/runtime-content-browser';
-import type { ReferenceEntry, ReferenceLocation, ReferenceRequest } from './runtime-content-reference-types';
+import type { ReferenceSubject, ReferenceEntry, ReferenceLocation, ReferenceRequest } from './runtime-content-reference-types';
 
 type Entry = ReferenceEntry;
 export const OPERATION_KIND = {
@@ -13,7 +12,7 @@ export const OPERATION_KIND = {
 
 export type OperationRecord = Record<string, unknown>;
 export type OperationLocalTarget = 'actor' | 'team' | 'track' | 'fact' | 'item' | 'position' | 'weapon' | 'actor-type' | 'actor-resource' | 'team-resource' | 'resource' | 'skill-rule';
-export type OperationContextEntry = { readonly ref: RuntimeDefinitionRef; readonly value: OperationRecord };
+export type OperationContextEntry = { readonly ref: ReferenceSubject; readonly value: OperationRecord };
 
 export function asRecord(value: unknown): OperationRecord | null {
   try {
@@ -55,8 +54,8 @@ export function fieldRows(value: unknown, field: string): readonly { readonly va
   return rows.map((row, index) => ({ value: row, path: `${field}[${index}]` }));
 }
 
-export function refKey(ref: RuntimeDefinitionRef): string {
-  return `${ref.definitionKind}\u0000${ref.fullId ?? ''}`;
+export function refKey(ref: ReferenceSubject): string {
+  return ref.declarationKey ?? `${ref.definitionKind}\u0000${ref.fullId ?? ''}`;
 }
 
 export function rootPath(path: string): string {
@@ -64,7 +63,7 @@ export function rootPath(path: string): string {
   return `$${path.startsWith('.') ? path : `.${path}`}`;
 }
 
-function entryRef(entry: Entry): RuntimeDefinitionRef {
+function entryRef(entry: Entry): ReferenceSubject {
   return entry.ref;
 }
 

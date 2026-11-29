@@ -1,13 +1,17 @@
-import type { RuntimeDefinitionRef } from '../contracts/runtime-content-browser';
+export interface ReferenceSubject {
+  readonly definitionKind: string;
+  readonly fullId: string | null;
+  readonly declarationKey?: string;
+}
 
 export interface ReferenceEntry {
-  readonly ref: RuntimeDefinitionRef;
+  readonly ref: ReferenceSubject;
   readonly value: unknown;
   readonly derived?: boolean;
 }
 
 export interface ReferenceLocation {
-  readonly ref: RuntimeDefinitionRef;
+  readonly ref: ReferenceSubject;
   readonly path: string;
 }
 
@@ -19,5 +23,5 @@ export interface ReferenceRequest {
   readonly scope: 'global' | 'local' | 'candidate';
   readonly targetKinds?: readonly string[];
   readonly locations?: readonly ReferenceLocation[];
-  readonly context?: RuntimeDefinitionRef;
+  readonly context?: ReferenceSubject;
 }

@@ -1,6 +1,6 @@
 # Task 0440 · Datapack 实体识别与定义查询
 
-状态：待处理
+状态：待验收
 
 ## 目标与范围
 
@@ -24,9 +24,9 @@
 
 ## 工作项
 
-- [ ] 按已验收的物理声明建目录与分类，接入精确键、名称、文件和声明查询。
-- [ ] 接实际 CLI 并用真实样本验证重复、缺键和不完整查询。
+- [x] 按已验收的物理声明建目录与分类，接入精确键、名称、文件和声明查询。
+- [x] 接实际 CLI 并用真实样本验证重复、缺键和不完整查询。
 
 ## 施工记录
 
-待施工。
+已实现 `src/data-services/authoring/definition-catalog.ts:createDefinitionCatalog` 和 CLI `find`。CLI 支持重复使用 `--dependency`，显示本次输入、原始来源及未查范围。用 addition-test ZIP 核对 scanner 定位到 `00-world.json#/spots/0`，用服务测试核对大小写、两处同键、缺键、资源键及单例。CLI 回归直接解析 stdout JSON。

@@ -25,11 +25,13 @@ A1 退出条件是具备真实文件、声明来源与兼容投影。旧 Base、
 | --- | --- | --- | --- |
 | B1 拆合 | M01-B / Task 0436 第一验收点：共享布局计划、按表/实体拆、选合/全合 | 实际输出到副本，回读字段、顺序和资产 | A1 |
 | B2 层级化 | Task 0436 第二验收点：类型、Init、角色、故事系列、自定义规则与手工调整 | 全拆、分组、选合可以连续组合。受顺序约束的交错表用局部信息回读 | B1 |
-| B3 引用提取 | M02-B / [Task 0441](../../../ai/plan/task-0441-datapack-reference-index.md)。共用解析及出入向查询，补 AreaMap 判别和局部作用域 | Runtime 图鉴保留入口，作者 CLI 定位明确、歧义与未查引用 | A2 |
+| B3 作者侧引用识别与查询 | M02-B / [Task 0441](../../../ai/plan/task-0441-datapack-reference-index.md)。继承有效领域规则，按实际声明提供出入向查询，补 AreaMap 判别和局部作用域 | 作者 CLI `refs` 提供来源定位、候选和未查范围 | A2 |
 | B4 检查主入口 | M03-A：从独立 validateDatapack 和 Registry 抽取首批静态规则、诊断阶段、未查范围 | 重复 scanner、缺颜色组、坏 JSON 同时可见；修正后重查 | A1/B3 |
 | B5 真实操作 | Task 0437：独立编辑器和 CLI 调用同一拆合、分组和预览服务。检查与 refs 单独接入 | 在两个真实入口预览、调整、输出副本并回读 | 文件组织依赖 A1/B1/B2。检查与 refs 各依 B3/B4 |
 
 M01 首批 0435–0437 已验收归档，现行入口见 [包 I/O 与定义来源层](../../docs-830/02-data-and-state/package-io-and-source-layers.md) 和 [独立工具与 CLI](../../docs-830/07-tooling/datapack-editor-and-schema.md)。M02 在 0440/0441 之后由 [Task 0442](../../../ai/plan/task-0442-datapack-reference-consumers.md) 接独立编辑器只读查询，M03 检查和 M04 草稿可分别消费。游戏内 Workbench 的关系页及字段编辑由 Task 0432 与 D4 后续接入。
+
+超级图鉴及其他旧式查询入口按 Deprecated 状态维护。共享代码改造影响现有调用时修复实际回归。游戏时查询服务在作者侧系列模块基本完成后统一设计。M02 的交付和后续作者工具接线以作者侧查询为验收对象。
 
 ### 阶段 C：正式构建、依赖管理和运行准入
 

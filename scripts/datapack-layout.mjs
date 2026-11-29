@@ -18,11 +18,16 @@ try {
       file: { type: 'string', multiple: true }, target: { type: 'string' },
       occurrence: { type: 'string', multiple: true }, rules: { type: 'string' },
       overrides: { type: 'string' }, compatible: { type: 'boolean' },
+      table: { type: 'string' }, id: { type: 'string' }, query: { type: 'string' },
+      dependency: { type: 'string', multiple: true }, direction: { type: 'string' },
+      package: { type: 'string' },
     },
   });
   if (values.help || !command) {
     process.stdout.write([
       'npm run datapack:layout -- inspect <目录|ZIP|JSON>',
+      'npm run datapack:layout -- find <输入> [--table <表>] [--id <键>] [--query <名称或ID>] [--file <包内路径>] [--dependency <依赖输入>]…',
+      'npm run datapack:layout -- refs <输入> --table <表> --id <键> [--occurrence <声明标识>] [--package <查询范围标识>] [--direction in|out|both] [--dependency <依赖输入>]…',
       'npm run datapack:layout -- split <输入> --by table|entity [--out <新目录或ZIP>]',
       'npm run datapack:layout -- merge <输入> [--file <路径>] [--occurrence <inspect 中的声明标识>] [--target <包内路径>] [--compatible] [--out <新目录或ZIP>]',
       'npm run datapack:layout -- group <输入> --by type|init|character|series|custom [--rules <规则JSON>] [--overrides <路径映射JSON>] [--out <新目录或ZIP>]',
@@ -30,15 +35,50 @@ try {
     ].join('\n') + '\n');
   } else {
     if (!input || extra.length) throw new Error('请提供一个输入路径。');
-    const request = await layoutRequest(command, values);
-    const server = await createServer({ configFile: path.join(root, 'vite.config.ts'), server: { middlewareMode: true, hmr: false }, appType: 'custom' });
+    const querying = command === 'find' || command === 'refs';
+    const request = querying ? undefined : await layoutRequest(command, values);
+    const server = await createServer({ root, configFile: false, optimizeDeps: { noDiscovery: true },
+      server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom' });
     try {
       const { readProject } = await server.ssrLoadModule('/src/data-services/datapack/project-source.ts');
       const sourceModule = await server.ssrLoadModule('/src/data-services/datapack/source.ts');
       const sourcePath = path.resolve(input);
       const source = await openSource(sourcePath, sourceModule);
       const project = await readProject(source);
-      if (!request) {
+      if (querying) {
+        const { createDefinitionCatalog } = await server.ssrLoadModule('/src/data-services/authoring/definition-catalog.ts');
+        const seen = new Set([await realpath(sourcePath)]);
+        const inputs = [{ packageRef: project.packageRef, path: sourcePath }];
+        const dependencies = [];
+        for (const input of values.dependency ?? []) {
+          const absolute = path.resolve(input);
+          const canonical = await realpath(absolute);
+          if (seen.has(canonical)) continue;
+          const dependency = await readProject(await openSource(absolute, sourceModule));
+          seen.add(canonical);
+          dependencies.push(dependency);
+          inputs.push({ packageRef: dependency.packageRef, path: absolute });
+        }
+        const catalog = createDefinitionCatalog(project, dependencies);
+        const coverage = { ...catalog.coverage, inputs };
+        if (coverage.missingDependencies.length || coverage.projects.some(input => input.status === 'incomplete')) process.exitCode = 2;
+        if (command === 'find') {
+          if ((values.file?.length ?? 0) > 1) throw new Error('find 只接受一个 --file。');
+          report({ coverage, declarations: catalog.find({ table: values.table, id: values.id, query: values.query, file: values.file?.[0] }) });
+        } else {
+          const direction = values.direction ?? 'both';
+          if (!values.table || !values.id || !['in', 'out', 'both'].includes(direction)
+            || (values.occurrence?.length ?? 0) > 1) throw new Error('refs 需要 --table 和 --id，方向为 in、out 或 both。');
+          const { createReferenceIndex } = await server.ssrLoadModule('/src/data-services/authoring/reference-index.ts');
+          const index = createReferenceIndex(catalog);
+          const matches = catalog.candidates(values.table, values.id)
+            .filter(entry => (!values.occurrence || entry.occurrenceId === values.occurrence[0])
+              && (!values.package || entry.packageRef === values.package));
+          report({ coverage, diagnostics: index.diagnostics, declarations: matches.map(entry => ({
+            declaration: entry, ...index.relations(entry, direction),
+          })) });
+        }
+      } else if (!request) {
         report({
           project: project.project, status: project.status, manifest: project.manifest, diagnostics: project.diagnostics,
           files: project.files.map(({ path, role }) => ({ path, role })),

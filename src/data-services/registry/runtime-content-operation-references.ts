@@ -1,5 +1,4 @@
-import type { RuntimeDefinitionRef } from '../contracts/runtime-content-browser';
-import type { ReferenceEntry, ReferenceRequest } from './runtime-content-reference-types';
+import type { ReferenceSubject, ReferenceEntry, ReferenceRequest } from './runtime-content-reference-types';
 import {
   OPERATION_KIND as KIND,
   actionOwnerEvents,
@@ -171,7 +170,7 @@ function appendPoolSelectorLocals(
 function collectEvent(
   requests: ReferenceRequest[],
   value: RecordValue,
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
 ): void {
   const owner = { ref: source, value };
   appendGlobalArray(requests, value.locationIds, 'locationIds', 'Operation Location', KIND.locations);
@@ -215,7 +214,7 @@ function collectEvent(
 function collectLocation(
   requests: ReferenceRequest[],
   value: RecordValue,
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   events: readonly ContextEntry[],
 ): void {
   const owner = { ref: source, value };
@@ -290,7 +289,7 @@ function appendLocationPredicates(
 function collectStudentProfile(
   requests: ReferenceRequest[],
   value: RecordValue,
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   events: readonly ContextEntry[],
 ): void {
   appendGlobal(requests, 'characterId', value.characterId, 'Character', 'characters');
@@ -308,7 +307,7 @@ function collectStudentProfile(
 function collectAction(
   requests: ReferenceRequest[],
   value: RecordValue,
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   events: readonly ContextEntry[],
   locations: readonly ContextEntry[],
   profiles: readonly ContextEntry[],
@@ -323,7 +322,7 @@ function collectAction(
 function collectCardPool(
   requests: ReferenceRequest[],
   value: RecordValue,
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   events: readonly ContextEntry[],
   locations: readonly ContextEntry[],
   profiles: readonly ContextEntry[],
@@ -337,10 +336,13 @@ function collectCardPool(
 
 /** Collect only declared Operation links and owner-scoped Operation facts. */
 export function collectOperationReferences(
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   value: unknown,
   entries: readonly ReferenceEntry[],
 ): readonly ReferenceRequest[] {
+  const kind = source.definitionKind;
+  if (kind !== KIND.events && kind !== KIND.locations && kind !== KIND.studentProfiles
+    && kind !== KIND.actions && kind !== KIND.cardPools) return [];
   const record = asRecord(value);
   if (!record) return [];
   const requests: ReferenceRequest[] = [];

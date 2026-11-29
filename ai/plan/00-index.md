@@ -6,9 +6,10 @@
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/task-0442-datapack-reference-consumers]] | 待处理 | 复用 0440/0441，在文件组织区接作者源查询 |
-| [[ai/plan/task-0441-datapack-reference-index]] | 待处理 | 沿 0440 目录抽取共同关系解析，接图鉴和 CLI |
-| [[ai/plan/task-0440-datapack-definition-catalog]] | 待处理 | 从实际 ProjectRead 建实体目录并接 CLI find |
+| [[ai/plan/task-0443-workbench-datapack-management]] | 待处理 | 抽出设置页共享启用器，接 Workbench 三栏和记录级元信息保存 |
+| [[ai/plan/task-0442-datapack-reference-consumers]] | 待验收 | 文件组织区已接定义与引用查询，完成桌面 Chrome 验证 |
+| [[ai/plan/task-0441-datapack-reference-index]] | 待验收 | 作者侧双向查询与 CLI refs 已实现，验证原始字段与显式依赖 |
+| [[ai/plan/task-0440-datapack-definition-catalog]] | 待验收 | ProjectRead 声明目录与 CLI find 已实现 |
 | [[ai/plan/task-0439-datapack-pipeline-convergence]] | 待处理 | 后续管线。首批完成后迁实际 Base 导出与工具，正式构建随 M03 |
 | [[ai/plan/task-0438-datapack-source-save]] | 待处理 | 后续作者工具。首批交付及 M04 草稿就绪后验证同文件两实体写回 |
 | [[ai/plan/task-0434-workspace-scrollbar-framework]] | 待处理 | 定义公共悬浮滚动条 controller 与列内容更新通知，再接入 Area/Directory |

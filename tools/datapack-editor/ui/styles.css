@@ -199,6 +199,37 @@ body {
   white-space: pre-line;
   color: var(--text-dim);
 }
+.file-layout-declaration {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-block: 3px;
+}
+.file-layout-declaration .btn,
+[data-definition-query] .btn {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+[data-query-toggle][aria-pressed="true"],
+.file-layout-declaration .btn[aria-current="true"] {
+  border-color: currentColor;
+}
+[data-definition-query] [data-coverage] {
+  white-space: pre-line;
+  color: var(--text-dim);
+}
+[data-definition-query] li > small,
+[data-definition-detail] li > .btn {
+  display: block;
+  margin-block: 3px;
+}
+[data-definition-query] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+[data-definition-query] dd {
+  margin-inline-start: 12px;
+}
 #file-layout > .file-layout-actions {
   justify-content: flex-end;
   border-top: 1px solid var(--border);

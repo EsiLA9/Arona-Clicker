@@ -1,5 +1,4 @@
-import type { RuntimeDefinitionRef } from '../contracts/runtime-content-browser';
-import type { ReferenceEntry, ReferenceLocation, ReferenceRequest } from './runtime-content-reference-types';
+import type { ReferenceSubject, ReferenceEntry, ReferenceLocation, ReferenceRequest } from './runtime-content-reference-types';
 
 type RecordValue = Record<string, unknown>;
 type Rule = readonly [RegExp, string, readonly string[]];
@@ -303,7 +302,7 @@ function entityPresentationLocations(entry: ReferenceEntry | undefined, optionId
 
 /** Collect only references whose source schema and discriminant give their meaning. */
 export function collectDefinitionReferences(
-  source: RuntimeDefinitionRef,
+  source: ReferenceSubject,
   value: unknown,
   entries: readonly ReferenceEntry[],
 ): readonly ReferenceRequest[] {
@@ -313,7 +312,7 @@ export function collectDefinitionReferences(
   const declaredPaths = new Set<string>();
   const seenRequests = new Set<string>();
   const themeEffectRoots = new Set<string>();
-  const add = (path: string, rawValue: unknown, relation: string, targetKinds?: readonly string[], scope: ReferenceRequest['scope'] = 'global', context?: RuntimeDefinitionRef, locations?: readonly ReferenceLocation[], confidence: ReferenceRequest['confidence'] = 'declared') => {
+  const add = (path: string, rawValue: unknown, relation: string, targetKinds?: readonly string[], scope: ReferenceRequest['scope'] = 'global', context?: ReferenceSubject, locations?: readonly ReferenceLocation[], confidence: ReferenceRequest['confidence'] = 'declared') => {
     if (typeof rawValue !== 'string' || !rawValue.trim()) return;
     const requestKey = `${path}\u0000${rawValue}\u0000${scope}\u0000${context?.definitionKind ?? ''}\u0000${context?.fullId ?? ''}`;
     if (seenRequests.has(requestKey)) return;
@@ -400,8 +399,9 @@ export function collectDefinitionReferences(
             const targetRef = { definitionKind: entity.kind, fullId: entity.id };
             add(`${path}.command.target`, entity.id, '实体表现目标', [entity.kind]);
             if (command.command === 'setEntityPresentation' && typeof command.optionId === 'string') {
-              const owner = entries.find(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id);
-              add(`${path}.command.optionId`, command.optionId, '实体表现选项', undefined, 'local', targetRef, entityPresentationLocations(owner, command.optionId));
+              const locations = entries.filter(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id)
+                .flatMap(entry => entityPresentationLocations(entry, command.optionId as string));
+              add(`${path}.command.optionId`, command.optionId, '实体表现选项', undefined, 'local', targetRef, locations);
             }
           }
           if (typeof command.owner === 'string' && command.owner) add(`${path}.command.owner`, command.owner, '表现Owner角色', ['characterVariants']);
@@ -488,8 +488,9 @@ export function collectDefinitionReferences(
           const targetRef = { definitionKind: entity.kind, fullId: entity.id };
           add(`${path}.target`, entity.id, '实体表现目标', [entity.kind]);
           if (node.op === 'setEntityPresentation' && effectValue && typeof effectValue.optionId === 'string') {
-            const owner = entries.find(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id);
-            add(`${path}.value.optionId`, effectValue.optionId, '实体表现选项', undefined, 'local', targetRef, entityPresentationLocations(owner, effectValue.optionId));
+            const locations = entries.filter(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id)
+              .flatMap(entry => entityPresentationLocations(entry, effectValue.optionId as string));
+            add(`${path}.value.optionId`, effectValue.optionId, '实体表现选项', undefined, 'local', targetRef, locations);
           }
         }
       }

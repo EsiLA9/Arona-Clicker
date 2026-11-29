@@ -56,6 +56,24 @@ interface Observation {
   readonly observer: ResizeObserver;
 }
 
+interface FlowScrollbarGeometry {
+  readonly height: number;
+  readonly travel: number;
+  readonly range: number;
+}
+
+interface FlowScrollbarBinding {
+  readonly host: HTMLElement;
+  readonly root: HTMLElement;
+  readonly track: HTMLElement;
+  readonly thumb: HTMLElement;
+  readonly listeners: AbortController;
+  readonly onScroll: () => void;
+  readonly observer?: ResizeObserver;
+  readonly observedChildren: Element[];
+  drag?: { pointerId: number; startY: number; scrollTop: number };
+}
+
 function stateOf(): StreamState {
   return { atBottom: true, ratio: 1, scrollTop: 0, anchor: null };
 }
@@ -117,6 +135,164 @@ export class FlowScroll {
   /** 正在观察的宿主：WeakMap 不可遍历，reset 需要显式列表。 */
   private readonly observations = new WeakMap<FlowScrollHost, Observation>();
   private observedHosts: FlowScrollHost[] = [];
+  /** Chat 流的视觉滑条独立于阅读状态；Map feed 只调用 capture/restore，不会创建滑条。 */
+  private readonly scrollbars = new Map<HTMLElement, FlowScrollbarBinding>();
+
+  private scrollbarGeometry(binding: FlowScrollbarBinding): FlowScrollbarGeometry | undefined {
+    const height = binding.host.clientHeight;
+    const range = binding.host.scrollHeight - height;
+    const rect = binding.track.getBoundingClientRect();
+    const trackHeight = binding.track.clientHeight || rect.height || binding.root.clientHeight || height;
+    if (height <= 0 || range <= 0 || trackHeight <= 0) return;
+    const thumbHeight = Math.min(trackHeight, Math.max(Math.min(24, trackHeight), height * height / binding.host.scrollHeight));
+    return { height: thumbHeight, travel: trackHeight - thumbHeight, range };
+  }
+
+  private refreshScrollbar(binding: FlowScrollbarBinding): void {
+    const size = this.scrollbarGeometry(binding);
+    binding.root.toggleAttribute('data-flow-scrollbar-overflow', Boolean(size));
+    if (!size) {
+      const pointerId = binding.drag?.pointerId;
+      binding.drag = undefined;
+      if (pointerId !== undefined && binding.thumb.hasPointerCapture?.(pointerId)) binding.thumb.releasePointerCapture(pointerId);
+      binding.root.removeAttribute('data-flow-scrollbar-visible');
+      binding.thumb.style.height = '0px';
+      binding.thumb.style.transform = 'translateY(0px)';
+      return;
+    }
+    const progress = clamp(binding.host.scrollTop / size.range, 0, 1);
+    binding.thumb.style.height = `${size.height}px`;
+    binding.thumb.style.transform = `translateY(${progress * size.travel}px)`;
+  }
+
+  private observeScrollbarContent(binding: FlowScrollbarBinding): void {
+    if (!binding.observer) return;
+    binding.observer.disconnect();
+    binding.observedChildren.length = 0;
+    binding.observer.observe(binding.host);
+    for (const child of binding.host.children) {
+      binding.observedChildren.push(child);
+      binding.observer.observe(child);
+    }
+  }
+
+  private updateScrollbarVisibility(binding: FlowScrollbarBinding, event: PointerEvent): void {
+    if (!this.scrollbarGeometry(binding) || event.pointerType === 'touch') {
+      binding.root.removeAttribute('data-flow-scrollbar-visible');
+      return;
+    }
+    if (binding.drag) {
+      binding.root.setAttribute('data-flow-scrollbar-visible', '');
+      return;
+    }
+    const target = event.target;
+    binding.root.toggleAttribute('data-flow-scrollbar-visible', target instanceof Node && binding.root.contains(target));
+  }
+
+  private disposeScrollbar(binding: FlowScrollbarBinding, unwrap: boolean): void {
+    const { host, root } = binding;
+    if (binding.drag && binding.thumb.hasPointerCapture?.(binding.drag.pointerId)) {
+      binding.thumb.releasePointerCapture(binding.drag.pointerId);
+    }
+    binding.drag = undefined;
+    binding.listeners.abort();
+    binding.observer?.disconnect();
+    host.removeEventListener('scroll', binding.onScroll);
+    host.classList.remove('flow-scroll-region__viewport');
+    if (unwrap && host.parentElement === root) root.replaceWith(host);
+    else root.remove();
+    this.scrollbars.delete(host);
+  }
+
+  private mountScrollbar(host: FlowScrollHost): FlowScrollbarBinding | undefined {
+    if (typeof HTMLElement === 'undefined' || !(host instanceof HTMLElement) || !host.classList.contains('chat-stream')) return;
+    for (const [oldHost, binding] of this.scrollbars) {
+      if (!oldHost.isConnected || !binding.root.isConnected) this.disposeScrollbar(binding, false);
+    }
+    const existing = this.scrollbars.get(host);
+    if (existing && existing.root.contains(host)) return existing;
+    if (existing) this.disposeScrollbar(existing, false);
+    const parent = host.parentElement;
+    if (!parent) return;
+
+    const root = document.createElement('div');
+    root.className = 'flow-scroll-region';
+    host.classList.add('flow-scroll-region__viewport');
+
+    const track = document.createElement('div');
+    track.className = 'flow-scroll-region__track';
+    track.setAttribute('aria-hidden', 'true');
+    const thumb = document.createElement('div');
+    thumb.className = 'flow-scroll-region__thumb';
+    track.append(thumb);
+    parent.insertBefore(root, host);
+    root.append(host, track);
+
+    const listeners = new AbortController();
+    let binding!: FlowScrollbarBinding;
+    binding = {
+      host, root, track, thumb, listeners,
+      onScroll: () => this.refreshScrollbar(binding),
+      observer: typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => this.refreshScrollbar(binding)),
+      observedChildren: [],
+    };
+    this.scrollbars.set(binding.host, binding);
+
+    const options = { signal: listeners.signal };
+    binding.host.addEventListener('scroll', binding.onScroll, options);
+    root.addEventListener('pointermove', event => this.updateScrollbarVisibility(binding, event as PointerEvent), { ...options, capture: true });
+    root.addEventListener('pointerleave', () => {
+      if (!binding.drag) root.removeAttribute('data-flow-scrollbar-visible');
+    }, options);
+    root.addEventListener('wheel', event => {
+      const wheel = event as WheelEvent;
+      const size = this.scrollbarGeometry(binding);
+      if (!track.contains(wheel.target instanceof Node ? wheel.target : null) || !size) return;
+      const multiplier = wheel.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
+        : wheel.deltaMode === WheelEvent.DOM_DELTA_PAGE ? binding.host.clientHeight : 1;
+      const before = binding.host.scrollTop;
+      const after = clamp(before + wheel.deltaY * multiplier, 0, size.range);
+      if (after === before) return;
+      binding.host.scrollTop = after;
+      if (wheel.cancelable) wheel.preventDefault();
+      this.refreshScrollbar(binding);
+    }, { ...options, capture: true, passive: false });
+    thumb.addEventListener('pointerdown', event => {
+      const pointer = event as PointerEvent;
+      const size = this.scrollbarGeometry(binding);
+      if (pointer.button !== 0 || !size?.travel || pointer.pointerType === 'touch') return;
+      pointer.preventDefault();
+      binding.drag = { pointerId: pointer.pointerId, startY: pointer.clientY, scrollTop: binding.host.scrollTop };
+      root.setAttribute('data-flow-scrollbar-visible', '');
+      thumb.setPointerCapture?.(pointer.pointerId);
+    }, options);
+    thumb.addEventListener('pointermove', event => {
+      const pointer = event as PointerEvent;
+      if (binding.drag?.pointerId !== pointer.pointerId) return;
+      const size = this.scrollbarGeometry(binding);
+      if (!size?.travel) return;
+      binding.host.scrollTop = clamp(binding.drag.scrollTop + (pointer.clientY - binding.drag.startY) * size.range / size.travel, 0, size.range);
+      this.refreshScrollbar(binding);
+    }, options);
+    const endDrag = (event: Event): void => {
+      const pointer = event as PointerEvent;
+      if (binding.drag?.pointerId !== pointer.pointerId) return;
+      const pointerId = binding.drag.pointerId;
+      binding.drag = undefined;
+      if (thumb.hasPointerCapture?.(pointerId)) thumb.releasePointerCapture(pointerId);
+      this.updateScrollbarVisibility(binding, pointer);
+    };
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) thumb.addEventListener(type, endDrag, options);
+    this.observeScrollbarContent(binding);
+    this.refreshScrollbar(binding);
+    return binding;
+  }
+
+  private refreshScrollbarFor(host: FlowScrollHost): void {
+    if (typeof HTMLElement === 'undefined' || !(host instanceof HTMLElement)) return;
+    const binding = this.scrollbars.get(host);
+    if (binding) this.refreshScrollbar(binding);
+  }
 
   private stateFor(streamKey: string): StreamState {
     const existing = this.states.get(streamKey);
@@ -145,6 +321,8 @@ export class FlowScroll {
 
   /** 重建 DOM 后调用：贴底跟随、比例恢复或锚点恢复。 */
   restore(host: FlowScrollHost, options: FlowRestoreOptions): void {
+    // Attach the layout-neutral overlay before measuring or restoring the reading position.
+    this.mountScrollbar(host);
     const state = this.states.get(options.streamKey ?? DEFAULT_STREAM_KEY);
     if (!state) return;
     const max = maxScroll(host);
@@ -154,24 +332,29 @@ export class FlowScroll {
       state.ratio = 1;
       state.atBottom = true;
       host.scrollTop = max;
+      this.refreshScrollbarFor(host);
       return;
     }
     if (options.mode === 'ratio') {
       host.scrollTop = state.ratio * max;
+      this.refreshScrollbarFor(host);
       return;
     }
     // 无几何信息（测试替身 / 未布局）时按原值恢复，交给浏览器自身夹取。
     if (!state.anchor || typeof host.getBoundingClientRect !== 'function') {
       host.scrollTop = state.scrollTop;
+      this.refreshScrollbarFor(host);
       return;
     }
     const anchor = resolveAnchor(host, state.anchor);
     if (!anchor) {
       host.scrollTop = state.scrollTop;
+      this.refreshScrollbarFor(host);
       return;
     }
     const hostTop = host.getBoundingClientRect().top;
     host.scrollTop = clamp(host.scrollTop + (anchor.element.getBoundingClientRect().top - hostTop) - anchor.offset, 0, max);
+    this.refreshScrollbarFor(host);
   }
 
   /**
@@ -181,6 +364,8 @@ export class FlowScroll {
   observe(host: FlowScrollHost, streamKey: string = DEFAULT_STREAM_KEY): void {
     this.disconnect(host);
     const state = this.stateFor(streamKey);
+    const scrollbar = this.mountScrollbar(host);
+    if (scrollbar) this.observeScrollbarContent(scrollbar);
     if (!state.atBottom) return;
     if (typeof ResizeObserver === 'undefined' || typeof host.querySelectorAll !== 'function') return;
     const images = Array.from(host.querySelectorAll('img'));
@@ -214,6 +399,7 @@ export class FlowScroll {
   reset(): void {
     for (const host of [...this.observedHosts]) this.disconnect(host);
     this.observedHosts = [];
+    for (const binding of [...this.scrollbars.values()]) this.disposeScrollbar(binding, true);
     this.states.clear();
   }
 }

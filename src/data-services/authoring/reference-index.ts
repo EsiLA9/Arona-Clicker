@@ -1,0 +1,218 @@
+import { projectRecord, type ProjectDiagnostic, type SourcePoint } from '../datapack/project-source';
+import { collectDefinitionReferences } from '../registry/runtime-content-reference-rules';
+import { collectOperationReferences } from '../registry/runtime-content-operation-references';
+import type { ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';
+import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef, type DefinitionCatalog } from './definition-catalog';
+import { migrateLegacyStoryEntries } from './story-entry-migration';
+
+export interface ReferencePoint extends DeclarationRef {
+  table: string;
+  key?: string;
+  source: SourcePoint;
+  precision: 'field' | 'declaration';
+  path?: string;
+}
+
+export interface AuthorReference {
+  source: ReferencePoint;
+  value: string;
+  rawValue?: unknown;
+  targetKinds?: readonly string[];
+  relation: string;
+  scope: ReferenceRequest['scope'];
+  confidence: ReferenceRequest['confidence'];
+  status: 'resolved' | 'ambiguous' | 'missing' | 'unverified';
+  context?: ReferencePoint;
+  candidates: readonly ReferencePoint[];
+}
+
+export type ReferenceDirection = 'in' | 'out' | 'both';
+
+export function createReferenceIndex(catalog: DefinitionCatalog) {
+  const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
+  const incoming = new Map<CatalogDeclaration, AuthorReference[]>();
+  const diagnostics: ProjectDiagnostic[] = [];
+  const byRef = new Map<ReferenceSubject, CatalogDeclaration>();
+  const byKey = new Map<string, CatalogDeclaration[]>();
+  const fields = new Map<CatalogDeclaration, Map<string, RawField | undefined>>();
+  const inputs = catalog.declarations.map(entry => {
+    const { table, value, source } = entry.record;
+    const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
+      declarationKey: JSON.stringify([entry.packageRef, entry.occurrenceId]) };
+    let analysis = value;
+    if (table === 'activeStories' || table === 'passiveStories') {
+      const rows = [value];
+      try {
+        migrateLegacyStoryEntries({ [table]: rows });
+        analysis = rows[0];
+      } catch (error) {
+        diagnostics.push({ ...source, message: error instanceof Error ? error.message : String(error) });
+      }
+    }
+    byRef.set(ref, entry);
+    if (entry.key !== undefined) addTo(byKey, entry.key, entry);
+    return { entry, ref, value: analysis };
+  });
+  const coverage = catalog.coverage;
+  const partial = coverage.missingDependencies.length > 0 || coverage.projects.some(input => input.status === 'incomplete');
+
+  function locate(entry: CatalogDeclaration, path?: string): { point: ReferencePoint; rawValue?: unknown } {
+    const source = entry.record.source;
+    let field: RawField | undefined;
+    if (path !== undefined) {
+      let paths = fields.get(entry);
+      if (!paths) {
+        paths = indexRawFields(entry.record.value);
+        fields.set(entry, paths);
+      }
+      field = paths.get(path);
+    }
+    const documentPointer = field && source.documentPointer !== undefined ? source.documentPointer + field.pointer : undefined;
+    return {
+      point: {
+        packageRef: entry.packageRef, occurrenceId: entry.occurrenceId, table: entry.record.table, key: entry.key, path,
+        precision: documentPointer === undefined ? 'declaration' : 'field',
+        source: documentPointer === undefined ? source : { ...source, documentPointer },
+      },
+      ...(field ? { rawValue: field.value } : {}),
+    };
+  }
+
+  for (const { entry, ref, value } of inputs) {
+    const additional = authorRequests(ref, value);
+    const declared = new Set(additional.map(request => request.path));
+    const requests = [
+      ...collectDefinitionReferences(ref, value, inputs)
+        .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request)),
+      ...collectOperationReferences(ref, value, inputs),
+      ...additional,
+    ];
+    for (const request of requests) {
+      const { path, relation, confidence, scope, targetKinds } = request;
+      const sourcePath = value !== entry.record.value && path === '$.activation.when.storyId'
+        && projectRecord(entry.record.value)?.pushAfterStory === request.value ? '$.pushAfterStory' : path;
+      const { point, rawValue } = locate(entry, sourcePath);
+      const matches: { entry: CatalogDeclaration; path?: string }[] = [];
+      if (request.locations) {
+        for (const location of request.locations) {
+          const declaration = byRef.get(location.ref);
+          if (declaration) matches.push({ entry: declaration, path: location.path });
+        }
+      } else if (scope !== 'local') {
+        for (const declaration of byKey.get(request.value) ?? []) {
+          if (!targetKinds || targetKinds.some(kind => matchesDefinitionTable(kind, declaration.record.table))) matches.push({ entry: declaration });
+        }
+      }
+      const owner = request.context && byRef.get(request.context);
+      const ambiguousOwner = owner && owner !== entry && owner.state === 'duplicate';
+      const uncertain = scope === 'candidate' || confidence === 'inferred';
+      const unknownTable = targetKinds?.some(kind => kind === 'resources' || coverage.unindexedTables.includes(kind));
+      const generatedDirectory = targetKinds?.includes('storyDirectories') && request.value.startsWith('@character/');
+      const status = matches.length > 1 || ambiguousOwner ? 'ambiguous'
+        : uncertain ? 'unverified'
+          : matches.length === 1 ? 'resolved'
+            : (partial || unknownTable || generatedDirectory) && !(scope === 'local' && owner === entry) ? 'unverified' : 'missing';
+      const edge: AuthorReference = {
+        source: { ...point, path }, rawValue, value: request.value, relation, confidence, scope, targetKinds, status,
+        context: owner ? locate(owner).point : undefined,
+        candidates: matches.map(match => locate(match.entry, match.path).point),
+      };
+      addTo(outgoing, entry, edge);
+      for (const target of new Set(matches.map(match => match.entry))) addTo(incoming, target, edge);
+    }
+  }
+  return {
+    coverage,
+    diagnostics,
+    relations(ref: DeclarationRef, direction: ReferenceDirection = 'both'): {
+      incoming?: readonly AuthorReference[];
+      outgoing?: readonly AuthorReference[];
+    } {
+      const entry = catalog.get(ref);
+      return {
+        ...(direction === 'out' ? {} : { incoming: entry ? incoming.get(entry) ?? [] : [] }),
+        ...(direction === 'in' ? {} : { outgoing: entry ? outgoing.get(entry) ?? [] : [] }),
+      };
+    },
+  };
+}
+
+function addTo<K, V>(index: Map<K, V[]>, key: K, value: V): void {
+  const entries = index.get(key);
+  if (entries) entries.push(value);
+  else index.set(key, [value]);
+}
+
+interface RawField {
+  pointer: string;
+  value: unknown;
+}
+
+function indexRawFields(raw: unknown): Map<string, RawField | undefined> {
+  const fields = new Map<string, RawField | undefined>();
+  function visit(value: unknown, path: string, pointer: string, precise: boolean) {
+    fields.set(path, precise && !fields.has(path) ? { pointer, value } : undefined);
+    if (Array.isArray(value)) {
+      value.forEach((child, index) => visit(child, `${path}[${index}]`, `${pointer}/${index}`, precise));
+    } else {
+      for (const [key, child] of Object.entries(projectRecord(value) ?? {})) {
+        const escaped = key.replace(/~/g, '~0').replace(/\//g, '~1');
+        visit(child, `${path}.${key}`, `${pointer}/${escaped}`, precise && !/[.\[\]]/.test(key));
+      }
+    }
+  }
+  visit(raw, '$', '', true);
+  return fields;
+}
+
+function matchesAreaMapAction(entry: CatalogDeclaration, request: ReferenceRequest): boolean {
+  if (entry.record.table !== 'areaMaps') return true;
+  const match = /^\$\.nodes\[(\d+)\]\.action\.(areaId|mapId)$/.exec(request.path);
+  if (!match) return true;
+  const nodes = projectRecord(entry.record.value)?.nodes;
+  const action = Array.isArray(nodes) ? projectRecord(projectRecord(nodes[Number(match[1])])?.action) : undefined;
+  return action?.kind === (match[2] === 'areaId' ? 'attemptAreaTravel' : 'openMap');
+}
+
+function authorRequests(ref: ReferenceSubject, value: unknown): ReferenceRequest[] {
+  const data = projectRecord(value);
+  if (!data) return [];
+  const requests: ReferenceRequest[] = [];
+  function add(path: string, value: unknown, relation: string, target: string) {
+    if (typeof value === 'string' && value.trim()) {
+      requests.push({ path, value, relation, confidence: 'declared', scope: 'global', targetKinds: [target] });
+    }
+  }
+  if (ref.definitionKind === 'storyDirectories') {
+    add('$.initId', data.initId, '所属 Init', 'inits');
+    add('$.parentId', data.parentId, '父目录', 'storyDirectories');
+    add('$.characterId', data.characterId, '目录角色', 'characters');
+    add('$.coverPicId', data.coverPicId, '目录封面', 'pics');
+    add('$.themeDesignId', data.themeDesignId, '目录主题', 'themeDesigns');
+  } else if (ref.definitionKind === 'stories') {
+    add('$.directoryId', data.directoryId, '所属目录', 'storyDirectories');
+  } else if (ref.definitionKind === 'activeStories' || ref.definitionKind === 'passiveStories') {
+    if (Array.isArray(data.directoryPlacements)) data.directoryPlacements.forEach((raw, index) => {
+      const placement = projectRecord(raw);
+      add(`$.directoryPlacements[${index}].initId`, placement?.initId, '归档 Init', 'inits');
+      add(`$.directoryPlacements[${index}].directoryId`, placement?.directoryId, '归档目录', 'storyDirectories');
+    });
+  } else if (ref.definitionKind === 'areaMaps' && Array.isArray(data.edges)) {
+    const nodes = new Map<string, string[]>();
+    const mapNodes: unknown[] = Array.isArray(data.nodes) ? data.nodes : [];
+    mapNodes.forEach((node, index) => {
+      const id = projectRecord(node)?.id;
+      if (typeof id === 'string') addTo(nodes, id, `$.nodes[${index}].id`);
+    });
+    data.edges.forEach((edge, index) => {
+      for (const field of ['fromNodeId', 'toNodeId'] as const) {
+        const id = projectRecord(edge)?.[field];
+        if (typeof id !== 'string' || !id.trim()) continue;
+        requests.push({ path: `$.edges[${index}].${field}`, value: id, relation: '地图连线端点',
+          confidence: 'declared', scope: 'local', context: ref,
+          locations: (nodes.get(id) ?? []).map(path => ({ ref, path })) });
+      }
+    });
+  }
+  return requests;
+}

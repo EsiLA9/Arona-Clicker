@@ -3,12 +3,14 @@ import { isListField } from '../../../src/data-services/datapack/fragment-parser
 import { planProjectLayout, type Grouping, type LayoutRequest, type LayoutRule } from '../../../src/data-services/datapack/project-layout';
 import { projectEntityKey, type ProjectRead } from '../../../src/data-services/datapack/project-source';
 import { downloadProjectZip, readEditorProject } from './io';
+import { mountDefinitionQuery } from './definition-query';
 
 export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; hasEdits(): boolean }) {
   root.innerHTML = `
     <header class="file-layout-bar">
       <button type="button" class="btn" data-open>打开 JSON / ZIP</button>
       <button type="button" class="btn" data-directory>打开目录</button>
+      <button type="button" class="btn" data-query-toggle aria-pressed="false" disabled>定义与引用</button>
       <input type="file" accept=".json,.zip" data-file hidden>
       <input type="file" webkitdirectory multiple data-files hidden>
       <label>操作
@@ -25,7 +27,7 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
     <p class="file-layout-source" data-source></p>
     <div class="file-layout-columns">
       <section><h2>当前文件结构</h2><div data-source-tree></div></section>
-      <section>
+      <section data-layout-preview>
         <h2>目标文件结构</h2>
         <label data-merge-label hidden>合一目标 <input class="field-input" data-merge-target value="content.json"></label>
         <label data-rule-label hidden>分组规则（JSON）
@@ -38,6 +40,7 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
         </div>
         <p data-result role="status"></p><div data-preview></div>
       </section>
+      <section data-definition-query hidden aria-label="定义与引用"></section>
     </div>
     <footer class="file-layout-bar file-layout-actions">
       <button type="button" class="btn" data-cancel>取消</button>
@@ -51,6 +54,18 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
   const message = query('result');
   const adjustItem = query<HTMLSelectElement>('adjust-item');
   const adjustPath = query<HTMLInputElement>('adjust-path');
+  const queryToggle = query<HTMLButtonElement>('query-toggle');
+  const queryPane = query('definition-query');
+  const sourceButtons = new Map<string, HTMLButtonElement>();
+  let selectedSource: HTMLButtonElement | undefined;
+  const definitions = mountDefinitionQuery(queryPane, ref => {
+    selectedSource?.removeAttribute('aria-current');
+    selectedSource = sourceButtons.get(ref.occurrenceId);
+    selectedSource?.setAttribute('aria-current', 'true');
+    for (let node = selectedSource?.parentElement; node && node !== sourceTree; node = node.parentElement) {
+      if (node instanceof HTMLDetailsElement) node.open = true;
+    }
+  });
   let project: ProjectRead | undefined;
   let sourceName = '';
   let generation = 0;
@@ -67,12 +82,17 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
     files = new Set();
     rows = new Set();
     overrides = new Map();
+    definitions.setSource(next);
+    queryToggle.disabled = !next;
+    if (!next) showQuery(false);
     query<HTMLInputElement>('compatible').checked = false;
     renderSource();
     refresh();
   }
 
   function renderSource(): void {
+    sourceButtons.clear();
+    selectedSource = undefined;
     sourceTree.replaceChildren();
     if (!project) return;
     const byFile = new Map<string, typeof project.definitions>();
@@ -89,13 +109,29 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
       summary.append(name);
       details.append(summary);
       for (const row of sourceRows) {
-        const line = document.createElement('label');
+        const line = document.createElement('div');
+        line.className = 'file-layout-declaration';
         if (isListField(row.table)) line.append(selection(rows, row.occurrenceId, `选择 ${path}${row.source.documentPointer}`));
-        line.append(`${row.table} · ${projectEntityKey(row.value) ?? row.source.documentPointer}`);
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'btn';
+        open.textContent = `${row.table} · ${projectEntityKey(row.value) ?? row.source.documentPointer}`;
+        sourceButtons.set(row.occurrenceId, open);
+        open.onclick = () => {
+          showQuery(true);
+          definitions.open({ packageRef: project!.packageRef, occurrenceId: row.occurrenceId });
+        };
+        line.append(open);
         details.append(line);
       }
       parent.append(details);
     });
+  }
+
+  function showQuery(show: boolean): void {
+    queryPane.hidden = !show;
+    query('layout-preview').hidden = show;
+    queryToggle.setAttribute('aria-pressed', String(show));
   }
 
   function selection(set: Set<string>, key: string, label: string): HTMLInputElement {
@@ -200,6 +236,7 @@ export function mountFileLayout(root: HTMLElement, callbacks: { close(): void; h
 
   query<HTMLButtonElement>('open').onclick = () => query<HTMLInputElement>('file').click();
   query<HTMLButtonElement>('directory').onclick = () => query<HTMLInputElement>('files').click();
+  queryToggle.onclick = () => showQuery(queryPane.hidden);
   query<HTMLInputElement>('file').onchange = event => { void open(event.currentTarget as HTMLInputElement, false); };
   query<HTMLInputElement>('files').onchange = event => { void open(event.currentTarget as HTMLInputElement, true); };
   mode.onchange = () => { overrides.clear(); refresh(); };
