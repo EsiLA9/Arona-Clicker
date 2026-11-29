@@ -1262,14 +1262,20 @@ export class StoryEditorController {
   }
   beforeLeave(): boolean {
     if (!this.isOpen()) return true;
-    const saved = this.save(false, false);
-    if (saved) {
-      this.closeAuthoringPreview(); this.previewReturnScroll = undefined;
-      this.nodeMenu.close(); this.closeSelectionNavi(); this.closeEditorDialog(); this.requiredFlagDropdown.close(); this.closeThemeContentEdit();
-      this.rememberBrowseInstance();
-    }
-    if (!saved) this.requestRefresh();
-    return saved;
+    if (!this.prepareWorkbenchLeave()) { this.requestRefresh(); return false; }
+    this.commitWorkbenchLeave();
+    return true;
+  }
+
+  prepareWorkbenchLeave(): boolean {
+    if (!this.save(false, false)) return false;
+    this.rememberBrowseInstance();
+    return true;
+  }
+
+  commitWorkbenchLeave(): void {
+    this.closeAuthoringPreview(); this.previewReturnScroll = undefined;
+    this.nodeMenu.close(); this.closeSelectionNavi(); this.closeEditorDialog(); this.requiredFlagDropdown.close(); this.closeThemeContentEdit();
   }
   preferAdvancedWorkspace(): void {
     editorLayout.setMode('advanced');
@@ -1526,6 +1532,10 @@ export class StoryEditorController {
         if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
         return { ok: true, value: undefined };
       }
+      if (successor.kind === 'tool') {
+        return this.save(false, false)
+          ? { ok: true, value: undefined } : { ok: false, message: 'The current Story session refused to leave.' };
+      }
       if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
       if (successor.providerKey !== storyWorkType) return { ok: false, message: 'The successor is not a Story browse instance.' };
       return this.restoreBrowseInstance(successor as StoryBrowseInstance, false, true)
@@ -1635,7 +1645,6 @@ export class StoryEditorController {
     const shell = this.ctrl.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
     if (!shell || !host) return false;
-    if (this.ctrl.workbench.packManagement === 'active') return true;
     this.syncSource();
     this.syncStoryExplorerSource();
     if (this.state.target) this.activeBrowseInstance.state.unavailable = false;

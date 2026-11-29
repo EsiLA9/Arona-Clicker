@@ -15,6 +15,37 @@
 
 R01 的首联切片和 R03-A 可独立开工。R04-A 的包库与配置工作可先完成服务再接 R01-A 已有 UI，R01-A 也可先用现有配置端口适配并标明移交条件。Story 与 World 优先拆业务内部状态，只有相应 Provider 生命周期和来源资格是完整挂载的前置。Map 提交和库存写口由一个切片完成；世界 UI 与 Map/Operation UI 在相应窄 API 出现后逐个迁。已有编辑器字段可先通过现行草稿端口工作，M04 后续接替该数据所有者。M05/M06 的每个消费者按确实需要的草稿、字段、校验或装配端口开工。
 
+## 首批之后的 Task 接力图
+
+箭头表示后项需要前项的一项实际交付。每条线凭自己的接口和验收样本接续，跨线工作可以并行。
+
+```mermaid
+flowchart LR
+  W["0446 · Workbench 统一实例"] --> P["R01-B/C · World、Story 与 Directory 接管"]
+  P --> E["R01-D · Explorer 与公共栏位收口"]
+  P --> U["R02-B/C · Story 与 World 内部接管"]
+  L["0448/0449 · 包库、共享配置"] --> C["R04-B · 内容应用与作者环境"]
+  C -->|实际切换| A["R04-C · 按域迁 Registry"]
+  M["0447 · Map 工作区投影"] --> T["R03-B · 回合与道具提交"]
+  M --> V["R02-D · 按入口迁玩家 UI"]
+  T -->|写入接线| F["R05-A/B/C · Map 规划、效果与恢复"]
+  K["R03-C · 分部件装配与释放"] --> O["R05-D/E · Operation、Story Runtime"]
+  U --> G["R06-B · 随迁落实边界并收口"]
+  F --> G
+  S["R06-A · 按域收归持久写入"] --> G
+```
+
+| 阶段 | 待开 Task 顺序与拆分 | 接力点 |
+| --- | --- | --- |
+| R01 · 剩余宿主接管 | **B** World 文档与恢复；**C** Story 文档生命周期、Directory 文档接入；**D** 三个 Explorer 与临时栏位/Ribbon 收口 | B、C 可各取一个真实入口。D 用它们的注册与恢复结果移除剩余中央类型分支 |
+| R02 · 作者与玩家 UI | **B** Story 来源/Session → Canvas、Inspector → Directory/Relations、Preview 界面；**C** World 共用会话 → Spot、Init、Area、Enhancement 各自接管；**D** AreaMap、Map、Story/Contacts、Inventory、Operation 各按一个真实入口 | B、C 先用相应 Provider 和来源资格。D 的 Map 先接 0447，其他页面各自等待所需读写口。每次迁完删除对应旧绑定 |
+| R03 · 运行装配 | **B** 回合、道具和 Stats 提交作为一个 Task；**C** 先 Foundation/状态/内容与启动连接，再分 World、Story 等领域迁装配，最后核对恢复与释放 | B 用 0447 核对真实 Map 流程。C 可独立建立首个装配样本，逐批退出 `GameInstanceMutable` |
+| R04 · 内容与作者环境 | **B** 活动内容查询/应用协调 → 作者环境脱离 Runtime 并验证游戏重建后重绑；**C** World/AreaMap 首域 → Story Directory 等按域迁移 | B 接 0448/0449 的包记录与配置端口。C 的首域可提前准备，实际切换时用同一应用协调和热写回归 |
+| R05 · 大型玩法 | **A** Map 牌、目标与遭遇规划；**B** 效果执行、Receipt 形状/身份、trace/replay；**C** 生命周期、终局与存档恢复；**D** Operation 入场/路线、准备/结算、观察；**E** Story 隔离 Preview Host 与玩家播放装配 | Map 纯计算可先拆，写入接 R03-B 的提交语义。D、E 只用 R03-C 已提供的相应装配能力。R02-B 负责编辑器预览界面，E 负责运行侧宿主 |
+| R06 · 写入与收口 | **A** 先 Shop 或 Spot，再按 Economy、World、Character、Progression、Story 实际调用方开写入 Task；**B** 随每次接管加定向边界检查，最后核对兼容调用与模块入口 | Map 写入已经归 R03-B。每个域迁完就退出自己的宽接口和旧桥，最终按剩余真实调用逐项关闭 |
+
+表内子项保留原 R 切片编号，实际开工时才分配 Task ID。每个施工 Task 的交接记录写明下一个子项、可直接复用的公开接口、验证过的实物样本和仍在使用的兼容入口。已有 M 系列消费关系见下文。
+
 ## 独立架构 Task 切片
 
 表中编号用于追踪提案，正式 Task ID 由 [Task 工作流](../../../ai/guide/task-workflow.md) 分配。范围列定义正式迁移所需接管的实际能力。样本用于确认方向和较早验收。

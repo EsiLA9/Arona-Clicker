@@ -105,9 +105,9 @@ Story／StoryEntry 与 World 通过 `editor-workspace.ts` 在游戏页面内装�
 
 #### Workbench 与 Browse Instance Provider
 
-`UIController.workbench` 是单一高级编辑会话 owner：`EditorWorkbench` 持有 session/theme/return、`activeExplorerType`、共享 `BrowseInstanceManager` 与公共 `EditorExplorerService`。`activeExplorerType` 只决定左栏 Explorer；Manager 的 `activeBrowseInstanceId` 决定中右栏和业务工具。换 Explorer 不会激活实例，激活实例也不强制换 Explorer。游戏界面的装配/跨 Provider 路由入口是 [`UIController`](../../../src/ui/controller/controller.ts)；公共 owner 定义在 [`editor-workbench.ts`](../../../src/ui/workspace/editor-workbench.ts)。
+`EditorWorkbench` 持有高级编辑会话、主题、返回位置、`activeExplorerType`、共享 `BrowseInstanceManager` 与公共 `EditorExplorerService`。文档和工具共用唯一的 `activeBrowseInstanceId`，由活动 Provider 的投影声明栏位。切换普通 Explorer 只改变左栏目录视图。工具独占左栏时，从工作类型切回 Explorer 会离开工具视图并保留其实例。游戏界面的装配/跨 Provider 路由入口是 [`UIController`](../../../src/ui/controller/controller.ts)，公共 owner 定义在 [`editor-workbench.ts`](../../../src/ui/workspace/editor-workbench.ts)。
 
-`BrowseInstanceManager<TState>` 只管理 opaque Provider record、顺序、激活、复用、复制、关闭和 active ID；它不导入 Story/World。Provider 在调用 Manager 前准备业务 state/seed，激活或关闭准备回调失败时 Manager 不提交活动 ID/集合变更。共享 Manager 由 Workbench 的 [`editor-browse-instances.ts`](../../../src/ui/workspace/editor-browse-instances.ts) 创建，核心实现见 [`browse-instance-manager.ts`](../../../src/ui/workspace/browse-instance-manager.ts)。业务 Provider 负责内容合法性、保存门禁及 capture/restore；合法完成的持久化保存不由 Manager 回滚。
+`BrowseInstanceManager<TState>` 只管理不透明的 Provider record、顺序、激活、复用、复制、关闭和 active ID。准备失败不提交活动切换。数据包管理是一个可复用的 Tool 实例，自有记录选择和输入状态。[包管理投影](../../../src/ui/workspace/editor-datapack-management.ts)显式声明三栏，[包管理动作](../../../src/ui/workspace/datapack-actions.ts)消费窄端口。工具挂载失败会恢复原活动 ID、焦点和滚动，新建失败实例被释放。离开 Story 时先保存草稿，切换成功后才关闭旧预览与临时交互。合法完成的持久化保存继续有效。共享 Manager 及业务记录类型见 [`editor-browse-instances.ts`](../../../src/ui/workspace/editor-browse-instances.ts)。
 
 | Provider | 资源身份与初态 | 生命周期策略和业务边界 |
 | --- | --- | --- |

@@ -12,6 +12,7 @@ export interface BrowseInstancePresentation {
 /** Business payload stays opaque to the manager and is interpreted by its Provider. */
 export interface BrowseInstanceSeed<TState = unknown> {
   readonly providerKey: string;
+  readonly kind?: 'document' | 'tool';
   readonly resourceKey?: string;
   readonly reuseKey?: string;
   readonly state: TState;
@@ -86,6 +87,19 @@ export class BrowseInstanceManager<TState = unknown> {
 
   get activeId(): BrowseInstanceId | undefined {
     return this.activeBrowseInstanceId;
+  }
+
+  lastActiveExcept(exclude: BrowseInstanceId, accept?: (instance: BrowseInstance<TState>) => boolean): BrowseInstanceId | undefined {
+    return this.activationRecency.find(id => {
+      const instance = this.records.get(id);
+      return id !== exclude && instance !== undefined && (!accept || accept(instance));
+    });
+  }
+
+  /** Restore the active ID without changing history after an unsuccessful mount. */
+  restoreActivity(activeId: BrowseInstanceId | undefined, discard?: BrowseInstanceId): void {
+    if (discard) this.removeUncommitted(discard);
+    this.activeBrowseInstanceId = activeId;
   }
 
   /** Most recently activated live record for a Provider; does not change global activity. */

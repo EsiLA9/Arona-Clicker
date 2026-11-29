@@ -6,7 +6,28 @@ import type { DatapackWorkspaceState } from './datapack-workspace-state';
 import { renderEditorReviewFields, renderEditorReviewSection } from './editor-review';
 import { editorToolIcon } from './editor-workspace';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
-import { packManagementWorkType, type EditorWorkbenchBusinessProjection } from './editor-workbench';
+import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from './editor-workbench';
+import type { WorkbenchToolState } from './editor-browse-instances';
+import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
+
+export const packManagementWorkType = 'pack-management';
+
+export function packToolSelection(state: WorkbenchToolState): DatapackWorkspaceSelection {
+  return state.tool as DatapackWorkspaceSelection;
+}
+
+export function createPackManagementTool(readDraft: () => DatapackWorkspaceState | undefined): WorkbenchToolProvider {
+  return {
+    id: packManagementWorkType,
+    name: '数据包管理',
+    icon: editorToolIcon('apply'),
+    create: () => ({ tool: { section: 'all', mode: 'classic', selectedPackId: null } satisfies DatapackWorkspaceSelection }),
+    project(ctx, state) {
+      const draft = readDraft();
+      return createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...packToolSelection(state) });
+    },
+  };
+}
 
 const part = 'data-pack-workspace-part="workbench"';
 
@@ -144,5 +165,5 @@ export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: Da
     scroll: slot === 'center' ? 'content' : 'auto', title, content,
     footer: slot === 'center' ? renderFooter(ctx, model) : undefined,
   }));
-  return { columns, leftColumnOwner: packManagementWorkType, canDuplicate: false, commands: '', status: '数据包管理' };
+  return { columns, leftColumnPolicy: 'provider', canDuplicate: false, commands: '', status: '数据包管理' };
 }

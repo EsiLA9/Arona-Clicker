@@ -44,7 +44,7 @@ export type ThemeContentEditorResult<T> =
   | { readonly ok: false; readonly code: ThemeContentEditorErrorCode; readonly message: string };
 
 export interface ThemeContentEditorServiceOptions {
-  getPackManager(): PackManager;
+  packRecords: Pick<PackManager, 'getPack' | 'savePack'>;
   colorSystem: ColorSystem;
   persistPackManagerSnapshot(): void;
 }
@@ -159,7 +159,7 @@ export class ThemeContentEditorService {
   constructor(private readonly options: ThemeContentEditorServiceOptions) {}
 
   beginEdit(target: ThemeContentTarget): ThemeContentEditorResult<ThemeContentEditSession> {
-    const pack = this.options.getPackManager().getPack(target.packRecordId);
+    const pack = this.options.packRecords.getPack(target.packRecordId);
     if (!pack) return { ok: false, code: 'source-not-found', message: `编辑目标数据包不存在：${target.packRecordId}` };
     if (packEditingMode(pack) !== 'editing') return { ok: false, code: 'target-must-be-editing', message: '一般主题定义只能从编辑态数据包打开。' };
     if (target.kind === 'theme-def' && !target.owner) return { ok: false, code: 'invalid-draft', message: 'ThemeDef 编辑目标必须提供 owner 表与字段路径。' };
@@ -203,7 +203,7 @@ export class ThemeContentEditorService {
     }
     const saved: StoredPack = { ...pack, datapack, contentDigest: undefined };
     try {
-      this.options.getPackManager().savePack(saved);
+      this.options.packRecords.savePack(saved);
       this.options.persistPackManagerSnapshot();
     } catch (error) {
       return { ok: false, code: 'save-failed', message: error instanceof Error ? error.message : String(error) };
@@ -228,7 +228,7 @@ export class ThemeContentEditorService {
   private currentSession(sessionId: string, draft?: EditableThemeContent): ThemeContentEditorResult<{ session: InternalSession; pack: StoredPack; value: EditableThemeContent }> {
     const session = this.sessions.get(sessionId);
     if (!session) return { ok: false, code: 'source-not-found', message: '主题编辑会话不存在或已结束。' };
-    const pack = this.options.getPackManager().getPack(session.target.packRecordId);
+    const pack = this.options.packRecords.getPack(session.target.packRecordId);
     if (!pack) return { ok: false, code: 'source-not-found', message: `编辑目标数据包不存在：${session.target.packRecordId}` };
     if (packEditingMode(pack) !== 'editing') return { ok: false, code: 'target-must-be-editing', message: '目标数据包已不再是编辑态，拒绝预览或保存。' };
     if (storedPackContentDigest(pack) !== session.baseDigest) {

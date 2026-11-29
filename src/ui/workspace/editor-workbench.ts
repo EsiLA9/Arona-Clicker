@@ -1,13 +1,12 @@
-import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
-import { createEditorBrowseInstanceManager } from './editor-browse-instances';
+import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
 import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceView } from './editor-workspace';
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import type { UIContext } from '../runtime/context';
-import type { BrowseInstanceSnapshot } from './browse-instance-manager';
+import type { BrowseInstance, BrowseInstancePreparation, BrowseInstanceSnapshot } from './browse-instance-manager';
 import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
 import { createEditorExplorerColumn, type EditorExplorerProvider } from './editor-explorer-column';
 
@@ -17,10 +16,16 @@ export const editorExplorerTypes = [
   { id: 'world', name: 'IAS', icon: editorToolIcon('locate') },
 ] as const;
 
-export const packManagementWorkType = 'pack-management';
-const packManagementPage = { id: packManagementWorkType, name: '数据包管理', icon: editorToolIcon('apply') };
-
 export type EditorExplorerType = typeof editorExplorerTypes[number]['id'];
+
+export interface WorkbenchToolProvider {
+  readonly id: string;
+  readonly name: string;
+  readonly icon: string;
+  create(): WorkbenchToolState;
+  project(ctx: UIContext, state: WorkbenchToolState): EditorWorkbenchBusinessProjection;
+  dispose?(state: WorkbenchToolState): void;
+}
 
 export interface EditorWorkbenchExternalSession {
   readonly theme: EditorWorkspaceTheme;
@@ -39,7 +44,7 @@ export interface EditorWorkbenchBusinessChrome {
 export interface EditorWorkbenchBusinessProjection extends EditorWorkbenchBusinessChrome {
   readonly columns: readonly WorkspaceColumnSpec[];
   /** Only a scoped temporary scene such as Story preview may replace the Explorer slot. */
-  readonly leftColumnOwner?: typeof packManagementWorkType;
+  readonly leftColumnPolicy?: 'provider';
   readonly temporaryLeftColumn?: { readonly owner: 'story-preview'; readonly column: WorkspaceColumnSpec };
 }
 
@@ -52,7 +57,7 @@ export interface EditorWorkbenchProjection {
 /** Short-lived read view assembled from the three authoritative services for one render/update. */
 export interface EditorWorkbenchCompositionContext {
   readonly activeExplorerType: EditorExplorerType;
-  readonly packManagement?: 'active' | 'background';
+  readonly tools?: readonly Pick<WorkbenchToolProvider, 'id' | 'name' | 'icon'>[];
   readonly explorerState: EditorExplorerStateSnapshot;
   readonly browseInstances: BrowseInstanceSnapshot<unknown>;
   readonly layout: Readonly<EditorLayoutState>;
@@ -62,23 +67,22 @@ const storyWorkIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4
 
 export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionContext,
   business?: EditorWorkbenchBusinessChrome): EditorWorkspaceChrome {
+  const active = context.browseInstances.instances.find(instance => instance.id === context.browseInstances.activeBrowseInstanceId);
   return {
     layout: context.layout, edges: editorWorkspaceEdges(['left', 'center', 'right']),
     temporaryView: business?.temporaryView ?? false, viewOverride: business?.viewOverride,
     instancesVisible: business?.instancesVisible,
     workTypes: [
-      ...editorExplorerTypes.map(type => ({ ...type, active: context.packManagement !== 'active' && context.activeExplorerType === type.id })),
-      { ...packManagementPage, active: context.packManagement === 'active' },
+      ...editorExplorerTypes.map(type => ({ ...type, active: active?.kind !== 'tool' && context.activeExplorerType === type.id })),
+      ...(context.tools ?? []).map(tool => ({ ...tool, active: active?.providerKey === tool.id })),
     ],
-    instances: [...context.browseInstances.instances.map(instance => ({
+    instances: context.browseInstances.instances.map(instance => ({
       id: instance.id, title: instance.presentation.title,
       typeLabel: instance.presentation.typeLabel, label: instance.presentation.title,
       icon: instance.presentation.icon, status: instance.presentation.status,
-      active: context.packManagement !== 'active' && instance.id === context.browseInstances.activeBrowseInstanceId,
-    })), ...(context.packManagement ? [{
-      id: packManagementPage.id, title: packManagementPage.name, icon: packManagementPage.icon,
-      active: context.packManagement === 'active', locatable: false,
-    }] : [])],
+      active: instance.id === context.browseInstances.activeBrowseInstanceId,
+      ...(instance.kind === 'tool' ? { locatable: false } : {}),
+    })),
     canDuplicate: business?.canDuplicate ?? false,
     commands: business?.commands ?? '', status: business?.status ?? '尚未打开浏览实例',
   };
@@ -89,9 +93,33 @@ export class EditorWorkbench {
   readonly browseInstances = createEditorBrowseInstanceManager();
   readonly explorer = new EditorExplorerService();
   activeExplorerType: EditorExplorerType = 'story';
-  packManagement?: 'active' | 'background';
-  readonly packManagementSelection: DatapackWorkspaceSelection = { section: 'all', mode: 'classic', selectedPackId: null };
   private current?: EditorWorkbenchExternalSession;
+
+  constructor(private readonly tools: readonly WorkbenchToolProvider[] = []) {}
+
+  tool(key: string): WorkbenchToolProvider | undefined { return this.tools.find(tool => tool.id === key); }
+
+  projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined) {
+    return instance?.kind === 'tool'
+      ? this.tool(instance.providerKey)?.project(ctx, instance.state as WorkbenchToolState)
+      : undefined;
+  }
+
+  openTool(tool: WorkbenchToolProvider, prepare: () => BrowseInstancePreparation<unknown>) {
+    const existing = this.browseInstances.findReusable(tool.id, tool.id);
+    if (existing) return this.browseInstances.activate(existing.id, prepare);
+    let state: WorkbenchToolState | undefined;
+    const opened = this.browseInstances.createPrepared(() => ({ ok: true, value: {
+      kind: 'tool', providerKey: tool.id, reuseKey: tool.id, state: state = tool.create(),
+      presentation: { title: tool.name, icon: tool.icon },
+    } }), true, prepare);
+    if (!opened.ok && state) tool.dispose?.(state);
+    return opened;
+  }
+
+  disposeTool(instance: BrowseInstance<EditorBrowseInstanceState>): void {
+    if (instance.kind === 'tool') this.tool(instance.providerKey)?.dispose?.(instance.state as WorkbenchToolState);
+  }
 
   get session(): EditorWorkbenchExternalSession | undefined { return this.current; }
   get isOpen(): boolean { return Boolean(this.current); }
@@ -99,7 +127,7 @@ export class EditorWorkbench {
 
   composition(): EditorWorkbenchCompositionContext {
     return {
-      activeExplorerType: this.activeExplorerType, packManagement: this.packManagement, explorerState: this.explorer.snapshot(this.activeExplorerType),
+      activeExplorerType: this.activeExplorerType, tools: this.tools, explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
     };
   }
@@ -109,7 +137,7 @@ export class EditorWorkbench {
     const composition = this.composition();
     const businessColumns = business?.columns ?? [];
     const businessLeft = businessColumns.find(column => column.slot === 'left');
-    if (businessLeft && (business?.leftColumnOwner !== packManagementWorkType || this.packManagement !== 'active')) throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
+    if (businessLeft && business?.leftColumnPolicy !== 'provider') throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
     if (business?.temporaryLeftColumn && (!business.temporaryView || business.temporaryLeftColumn.owner !== 'story-preview'
       || business.temporaryLeftColumn.column.slot !== 'left')) {
       throw new Error('A temporary left-column override requires an owner and an active temporary view.');
@@ -134,7 +162,6 @@ export class EditorWorkbench {
   leave(): EditorWorkbenchExternalSession | undefined {
     const session = this.current;
     this.current = undefined;
-    if (this.packManagement === 'active') this.packManagement = 'background';
     return session;
   }
 }

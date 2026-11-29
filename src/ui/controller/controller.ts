@@ -1,5 +1,7 @@
+import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
+import type { WorkbenchToolState } from '../workspace/editor-browse-instances';
 import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
-import { createWorkbenchDatapackManagement } from '../workspace/editor-datapack-management';
+import { createPackManagementTool, packManagementWorkType, packToolSelection } from '../workspace/editor-datapack-management';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
@@ -120,16 +122,15 @@ import { UIUpdateDispatcher, type UIUpdateSink } from '../update/ui-update-dispa
 import type { UIBehaviorId, UIElementTarget, UIUpdate, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
 import {
   createDatapackWorkspaceState,
-  resetDatapackWorkspaceState,
   selectDatapackPack as selectDatapackPackState,
-  synchronizeDatapackWorkspaceState,
 } from '../workspace/datapack-workspace-state';
-import { flushRuntimeEditorDraft, openRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
+import { flushRuntimeEditorDraft, openRuntimeEditingPack, openRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
+import { withSurfaceStyles } from '../utilities/surface-styles';
 import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
-import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, packManagementWorkType, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
+import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type WorkbenchToolProvider, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
 import {
   backWorkspaceNavigation,
   createWorkspaceNavigation,
@@ -407,7 +408,7 @@ export class UIController {
     if (editor) editor.notice = message;
   });
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench = new EditorWorkbench();
+  readonly workbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace)]);
   private readonly datapackExplorer = new DatapackExplorer();
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
@@ -458,6 +459,7 @@ export class UIController {
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
+    readonly packConfiguration = new PackConfigurationSession(),
   ) {
     this.commands = createGameCommands(game);
     this.mapRelations = new MapRelationInteraction({
@@ -1493,40 +1495,55 @@ export class UIController {
     applyThemeImpl(this, syncRuntime);
   }
 
+  private settingsPackSelection?: import('../workspace/datapack-workspace-state').DatapackWorkspaceSelection;
+
   ensureDatapackWorkspaceState(): void {
     const host = this.game as GameInstance & Partial<PackCatalogReadModel>;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
-    if (this.panelState.datapackWorkspace) {
-      const workspace = this.panelState.datapackWorkspace;
-      synchronizeDatapackWorkspaceState(workspace, catalog.entries);
-      const selection = this.workbench.packManagementSelection;
-      if (selection.selectedPackId && !catalog.entries.some(entry => entry.id === selection.selectedPackId)) {
-        selection.selectedPackId = null;
-      }
-      return;
+    this.packConfiguration.synchronize(catalog.entries, host.getPackConfiguration?.());
+    const fallback = () => {
+      const { section, mode, selectedPackId } = createDatapackWorkspaceState(catalog.entries);
+      return { section, mode, selectedPackId };
+    };
+    const settings = this.settingsPackSelection ??= fallback();
+    if (settings.selectedPackId && !catalog.entries.some(entry => entry.id === settings.selectedPackId)) {
+      settings.selectedPackId = fallback().selectedPackId;
     }
-    const configuration = host.getPackConfiguration?.();
-    this.panelState.datapackWorkspace = createDatapackWorkspaceState(catalog.entries, configuration);
+    const tool = this.activePackManagementSelection();
+    if (tool?.selectedPackId && !catalog.entries.some(entry => entry.id === tool.selectedPackId)) tool.selectedPackId = null;
+    const draft = this.packConfiguration.read();
+    this.panelState.datapackWorkspace = draft && { ...draft, ...settings };
   }
 
-  /** 调试入口只预先打开已有编辑态包，不创建无记录归属的全局编辑态。 */
-  /** 导入完成后将工作区定位到新包（存在工作区时）。 */
+  selectedDatapackWorkspace(workbench: boolean) {
+    return workbench ? this.activePackManagementSelection() : this.settingsPackSelection;
+  }
+
   selectDatapackPack(packId: string): void {
-    const workspace = this.panelState.datapackWorkspace;
-    if (!workspace) return;
-    selectDatapackPackState(workspace, packId);
+    if (!this.settingsPackSelection) return;
+    selectDatapackPackState(this.settingsPackSelection, packId);
   }
 
   resetDatapackDraft(): void {
     const host = this.game as GameInstance & Partial<PackCatalogReadModel>;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
-    const configuration = host.getPackConfiguration?.();
-    const workspace = this.panelState.datapackWorkspace;
-    const reset = resetDatapackWorkspaceState(catalog.entries, configuration, workspace);
-    if (workspace) Object.assign(workspace, reset);
-    else this.panelState.datapackWorkspace = reset;
+    this.packConfiguration.reset(catalog.entries, host.getPackConfiguration?.());
+    this.ensureDatapackWorkspaceState();
+  }
+
+  reconcileOpenedPackSources(recordId?: string, previousDigest?: string): void {
+    if (recordId) this.storyEditor.reconcilePackMetadata(recordId, previousDigest);
+    else this.storyEditor.reconcilePackConfiguration();
+  }
+
+  openPackRecordEditor(recordId: string): boolean {
+    return openRuntimeEditingPack(this, recordId);
+  }
+
+  withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
+    withSurfaceStyles(this, surface, trigger, open);
   }
 
   private publishRefreshStats(): void {
@@ -2221,7 +2238,7 @@ export class UIController {
       if (!this.locateActiveEditorResource(destination)) this.toast.show('当前资源在该导航中没有可定位的位置。', 'error');
     };
     const activeProvider = this.browseInstances.active?.providerKey;
-    const storyRoute = this.workbench.isOpen && activeProvider === 'story' && this.workbench.packManagement !== 'active';
+    const storyRoute = this.workbench.isOpen && activeProvider === 'story';
     const storyBinding: Pick<EditorWorkspaceBinding, 'onBeforeViewChange' | 'onViewChange'> = storyRoute ? this.storyEditor.workspaceViewBinding() : {};
     bindEditorWorkspace(this.root, abort.signal, {
       edges: editorWorkspaceEdges(['left', 'center', 'right']),
@@ -2273,12 +2290,9 @@ export class UIController {
         }
         return;
       }
-      if ((action === 'work-type' && type === packManagementWorkType)
-        || (action === 'activate' && instanceId === packManagementWorkType)) {
-        event.preventDefault(); event.stopPropagation(); this.openWorkbenchPackManagement(); return;
-      }
-      if (action === 'close' && instanceId === packManagementWorkType) {
-        event.preventDefault(); event.stopPropagation(); this.leaveWorkbenchPackManagement(true); return;
+      const tool = action === 'work-type' && type ? this.workbench.tool(type) : undefined;
+      if (tool) {
+        event.preventDefault(); event.stopPropagation(); this.activateWorkbenchTool(tool); return;
       }
       const workType = action === 'work-type' && editorExplorerTypes.find(item => item.id === type);
       if (workType) {
@@ -2500,7 +2514,7 @@ export class UIController {
     this.modal.close();
     if (restore) restoreEditorReturn(this, session.returnTo);
     else discardEditorReturn(this, session.returnTo);
-    if (this.workbench.packManagement === 'active') this.rememberWorkbenchScroll(this.managementScroll);
+    this.captureActiveWorkbenchScroll();
     this.workbench.leave();
     this.workbench.explorer.clearTransientState();
   }
@@ -2516,8 +2530,12 @@ export class UIController {
     this.render();
   }
 
-  private readonly managementScroll = new Map<string, number>();
-  private readonly documentScroll = new Map<string, number>();
+  private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, number>>();
+
+  activePackManagementSelection() {
+    const instance = this.browseInstances.active;
+    return instance?.providerKey === packManagementWorkType ? packToolSelection(instance.state as WorkbenchToolState) : undefined;
+  }
 
   private workbenchScrollTargets() {
     return [...this.root.querySelectorAll<HTMLElement>('[data-workspace-instance="editor-workbench"] > [data-column-instance]')]
@@ -2536,32 +2554,76 @@ export class UIController {
     }
   }
 
-  private openWorkbenchPackManagement(): void {
-    if (!this.workbench.isOpen || this.workbench.packManagement === 'active'
-      || this.root.querySelector('[data-editor-workspace-temporary="true"]')) return;
-    this.rememberWorkbenchScroll(this.documentScroll);
-    this.workbench.packManagement = 'active';
-    this.render();
-    this.restoreWorkbenchScroll(this.managementScroll);
+  private captureActiveWorkbenchScroll(): void {
+    const id = this.browseInstances.activeId;
+    if (!id) return;
+    const scroll = new Map<string, number>();
+    this.rememberWorkbenchScroll(scroll);
+    this.workbenchScroll.set(id, scroll);
   }
 
-  private leaveWorkbenchPackManagement(close = false): void {
-    const wasActive = this.workbench.packManagement === 'active';
-    if (wasActive) this.rememberWorkbenchScroll(this.managementScroll);
-    this.workbench.packManagement = close ? undefined : 'background';
-    this.render();
-    if (wasActive) this.restoreWorkbenchScroll(this.documentScroll);
+  private restoreActiveWorkbenchScroll(): void {
+    const id = this.browseInstances.activeId;
+    const scroll = id && this.workbenchScroll.get(id);
+    if (scroll) this.restoreWorkbenchScroll(scroll);
   }
 
-  private packManagementProjection(ctx: UIContext) {
-    const draft = this.panelState.datapackWorkspace;
-    return createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...this.workbench.packManagementSelection });
+  private activateWorkbenchTool(tool: WorkbenchToolProvider): boolean {
+    if (!this.workbench.isOpen) return false;
+    const previous = this.browseInstances.active;
+    if (previous?.kind === 'tool' && previous.providerKey === tool.id) return true;
+    const existing = this.browseInstances.findReusable(tool.id, tool.id);
+    const storyLeaving = this.storyEditor.isOpen();
+    const focus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+    const focusPath: number[] = [];
+    for (let node = focus; node && node !== this.root; node = node.parentElement ?? undefined) {
+      if (node.parentElement) focusPath.unshift(Array.from(node.parentElement.children).indexOf(node));
+    }
+    this.captureActiveWorkbenchScroll();
+    const opened = this.workbench.openTool(tool, () => storyLeaving && !this.storyEditor.prepareWorkbenchLeave()
+      ? { ok: false, message: '当前剧情草稿未能保存。' } : { ok: true, value: undefined });
+    if (!opened.ok) {
+      this.toast.show(opened.message, 'error');
+      return false;
+    }
+    try {
+      this.render();
+    } catch (error) {
+      this.browseInstances.restoreActivity(previous?.id, existing ? undefined : opened.value.id);
+      if (!existing) this.workbench.disposeTool(opened.value);
+      this.render();
+      this.restoreActiveWorkbenchScroll();
+      const restored = focusPath.reduce<Element | undefined>((node, index) => node?.children[index], this.root);
+      if (focus?.isConnected) focus.focus();
+      else if (restored instanceof HTMLElement) restored.focus();
+      this.toast.show(error instanceof Error ? error.message : String(error), 'error');
+      return false;
+    }
+    if (storyLeaving) this.storyEditor.commitWorkbenchLeave();
+    this.restoreActiveWorkbenchScroll();
+    return true;
+  }
+
+  private closeWorkbenchTool(id: BrowseInstanceId): boolean {
+    const tool = this.browseInstances.get(id);
+    if (!tool) return false;
+    if (this.browseInstances.activeId === id) {
+      const successor = this.browseInstances.lastActiveExcept(id)
+        ?? this.browseInstances.snapshot().instances.find(entry => entry.id !== id)?.id;
+      if (successor && !this.activateEditorBrowseInstance(successor)) return false;
+    }
+    if (!this.browseInstances.close(id).ok) return false;
+    this.workbench.disposeTool(tool);
+    this.workbenchScroll.delete(id);
+    this.render();
+    this.restoreActiveWorkbenchScroll();
+    return true;
   }
 
   refreshDatapackWorkspace(workbench: boolean, panels: Array<'left' | 'center' | 'right'> = ['left', 'center', 'right']): void {
     this.ensureDatapackWorkspaceState();
     if (!workbench) { this.refreshPanels(panels); return; }
-    if (!this.workbench.isOpen || this.workbench.packManagement !== 'active') { this.render(); return; }
+    if (!this.workbench.isOpen || !this.activePackManagementSelection()) return;
     const ctx = this.createPanelUIContext();
     const { frame } = this.createEditorWorkbenchProjection(ctx);
     this.columnFrames.set('editor-workbench', frame);
@@ -2577,14 +2639,13 @@ export class UIController {
     const active = snapshot.instances.find(instance => instance.id === snapshot.activeBrowseInstanceId);
     const world = active?.providerKey === 'world' ? active as WorldBrowserSession : undefined;
     const directory = active?.providerKey === storyDirectoryBrowseProviderKey ? active as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState> : undefined;
-    const business = this.workbench.packManagement === 'active' ? this.packManagementProjection(ctx)
-      : active?.providerKey === 'story'
+    const business = this.workbench.projectTool(ctx, active) ?? (active?.providerKey === 'story'
       ? this.storyEditor.businessProjection(ctx)
       : world ? createWorldEditorBusinessProjection(ctx, world)
-        : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined;
+        : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, this.editorExplorerProvider(ctx, this.workbench.activeExplorerType), business);
     const frame = { ...projection.frame, onBack: () => {
-      if (this.workbench.packManagement === 'active') this.leaveWorkbenchPackManagement();
+      if (active?.kind === 'tool') this.closeWorkbenchTool(active.id);
       else if (this.workbench.browseInstances.active?.providerKey === 'story') this.storyEditor.workspaceBack();
       else if (this.workbench.browseInstances.active?.providerKey === storyDirectoryBrowseProviderKey) this.closeEditorBrowseInstance(this.workbench.browseInstances.active.id);
       else this.closeEditorWorkspace();
@@ -2653,7 +2714,20 @@ export class UIController {
 
   setActiveEditorExplorer(type: EditorExplorerType): void {
     if (!this.workbench.isOpen) return;
-    if (this.workbench.packManagement === 'active') this.leaveWorkbenchPackManagement();
+    const active = this.browseInstances.active;
+    if (active?.kind === 'tool') {
+      const previous = this.browseInstances.lastActiveExcept(active.id, instance => instance.kind !== 'tool')
+        ?? this.browseInstances.snapshot().instances.find(instance => instance.kind !== 'tool')?.id;
+      if (previous) {
+        if (!this.activateEditorBrowseInstance(previous)) return;
+      } else {
+        this.captureActiveWorkbenchScroll();
+        this.browseInstances.restoreActivity(undefined);
+        this.workbench.activeExplorerType = type;
+        this.render();
+        return;
+      }
+    }
     if (this.workbench.activeExplorerType === type) return;
     const route = this.currentWorkspaceRoute();
     const scope = route.kind === 'story-editor' || route.kind === 'world-editor' ? 'editor-workbench' : undefined;
@@ -2676,11 +2750,12 @@ export class UIController {
     const browseId = id as BrowseInstanceId;
     const target = this.browseInstances.get(browseId);
     if (!target) return false;
-    if (this.browseInstances.activeId === browseId) {
-      if (this.workbench.packManagement === 'active') this.leaveWorkbenchPackManagement();
-      return true;
+    if (this.browseInstances.activeId === browseId) return true;
+    if (target.kind === 'tool') {
+      const tool = this.workbench.tool(target.providerKey);
+      return tool ? this.activateWorkbenchTool(tool) : false;
     }
-    if (this.workbench.packManagement === 'active') this.leaveWorkbenchPackManagement();
+    this.captureActiveWorkbenchScroll();
     const storyRoute = this.storyEditor.isOpen();
     if (storyRoute && target.providerKey === 'story') return this.storyEditor.activateManagedBrowseInstance(id);
     let leavePrepared = false;
@@ -2728,12 +2803,14 @@ export class UIController {
     }
     if (target.providerKey === 'story') this.panelState.storyEditor = this.storyEditor.state;
     this.render();
+    this.restoreActiveWorkbenchScroll();
     return true;
   }
 
   private closeEditorBrowseInstance(id: string): boolean {
     const browseId = id as BrowseInstanceId;
     const instance = this.browseInstances.get(browseId);
+    if (instance?.kind === 'tool') return this.closeWorkbenchTool(instance.id);
     if (instance?.providerKey === 'story') return this.storyEditor.closeManagedBrowseInstance(id);
     if (instance?.providerKey === worldBrowseProviderKey) return this.closeWorldBrowseInstance(id);
     if (instance?.providerKey === storyDirectoryBrowseProviderKey) return this.closeDirectoryBrowseInstance(instance as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>);
@@ -2744,7 +2821,7 @@ export class UIController {
     if (directoryBrowseStateIsDirty(instance.state.management)
       && !window.confirm('目录有未保存的编辑过程。放弃这些修改并关闭目录实例吗？')) return false;
     const result = this.browseInstances.close(instance.id, (_closing, successor) => {
-      if (!successor) return { ok: true, value: undefined };
+      if (!successor || successor.kind === 'tool') return { ok: true, value: undefined };
       if (successor.providerKey === 'story-directory') {
         const directory = successor as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>;
         return directory.state.unavailable ? { ok: false, message: directory.state.unavailable.reason } : { ok: true, value: undefined };
@@ -2806,7 +2883,7 @@ export class UIController {
     }
     const preferred = this.browseInstances.lastActive(storyDirectoryBrowseProviderKey) ?? this.browseInstances.lastActive('story');
     const result = this.browseInstances.close(closing.id, (_record, successor) => {
-      if (!successor) return { ok: true, value: undefined };
+      if (!successor || successor.kind === 'tool') return { ok: true, value: undefined };
       if (successor.providerKey === storyDirectoryBrowseProviderKey) {
         const directory = successor as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>;
         return directory.state.unavailable ? { ok: false, message: directory.state.unavailable.reason } : { ok: true, value: undefined };

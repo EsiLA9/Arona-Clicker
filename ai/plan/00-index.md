@@ -6,10 +6,12 @@
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/task-0446-workbench-pack-management-provider]] | 待处理 | R01-A · 统一活动实例，迁现有包管理工具与状态 |
-| [[ai/plan/task-0447-map-workspace-projection]] | 待处理 | R03-A · 将现用工作区及关系投影迁入 Map 领域，可独立开工 |
-| [[ai/plan/task-0448-application-package-library]] | 待处理 | R04-A · 先迁唯一包库、生产启动和快照写队列 |
-| [[ai/plan/task-0449-shared-pack-configuration-session]] | 待处理 | R04-A · 将两界面接入同一配置会话，整合 0446 与 0448 的端口 |
+| [[ai/plan/task-0446-workbench-pack-management-provider]] | 待验收 | R01-A · 统一工具实例及回退，已验证浏览器和试播挂载失败 |
+| [[ai/plan/task-0447-map-workspace-projection]] | 待验收 | R03-A · 领域组合工作区及关系投影，已验证运行和存档行为 |
+| [[ai/plan/task-0448-application-package-library]] | 待验收 | R04-A · 应用接管包库，已验证生产启动、并发失败与重载 |
+| [[ai/plan/task-0449-shared-pack-configuration-session]] | 待验收 | R04-A · 两界面共用版本化配置会话，已验证确认、应用和重开 |
+
+工程模块化首批 0446–0449 的定向回归通过 18 个文件、271 项，另独立通过两项 Story Preview 失败恢复对照。架构与文档检查通过。仓库默认 TypeScript 检查仍报告原有的 `tests/tooling/task-manager.test.ts:89` 与 ES2020 库声明不兼容。
 
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 

@@ -63,7 +63,14 @@ export class WorkspaceColumns {
     };
     node.addEventListener('click', back, true);
     const unbindActions = bindColumnActions(node, () => record.spec.actions ?? {});
-    const binding = spec.bind?.(node);
+    let binding: ReturnType<NonNullable<WorkspaceColumnSpec['bind']>>;
+    try {
+      binding = spec.bind?.(node);
+    } catch (error) {
+      node.removeEventListener('click', back, true);
+      unbindActions();
+      throw error;
+    }
     const dispose = typeof binding === 'function' ? binding : binding?.dispose.bind(binding);
     record.afterContentUpdate = typeof binding === 'object' && binding
       ? binding.afterContentUpdate?.bind(binding)

@@ -2,8 +2,15 @@ import { defaultDatapack } from '../arona-clicker/content';
 import { AronaClickerRuntime, type AronaClickerRuntimeOptions } from '../arona-clicker/runtime/runtime';
 import type { OperationContentResolver } from '../arona-clicker/contracts/operation/operation-content-resolver';
 import { createRegistryOperationContentResolver } from '../arona-clicker/services/operation/registry-operation-content-resolver';
+import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
+import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';
 
 export const DEFAULT_INIT_ID = 'base:init:schale_office';
+
+export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions = {}) {
+  const library = options.packageLibrary ?? createProductPackageLibrary(options.packStore);
+  return { library, configuration: new PackConfigurationSession(), game: createAppRuntime({ ...options, packageLibrary: library }) };
+}
 
 export function createAppRuntime(options: AronaClickerRuntimeOptions = {}): AronaClickerRuntime {
   let runtime: AronaClickerRuntime | null = null;

@@ -192,11 +192,12 @@ export interface PackValidationReport {
   readonly warnings: readonly string[];
 }
 
-  export interface PackApplyResult {
+export interface PackApplyResult {
   readonly ok: boolean;
   readonly message: string;
-    readonly validation: PackValidationReport;
-    readonly plan?: RuntimeApplyPlan;
+  readonly validation: PackValidationReport;
+  readonly plan?: RuntimeApplyPlan;
+  readonly persistence?: Promise<'persisted' | 'session-only' | 'superseded' | 'failed'>;
 }
 
 export interface RuntimeModDraft {

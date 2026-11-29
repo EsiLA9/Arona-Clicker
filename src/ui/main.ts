@@ -118,18 +118,18 @@ async function boot(): Promise<void> {
       }
     }, '读取游戏运行环境、内置内容、数据服务与各界面样式。');
 
-    const game = await runPhase('runtime', '正在创建游戏运行环境…', () => runtimeBootstrap.createAppRuntime(),
+    const { game, library, configuration } = await runPhase('runtime', '正在创建游戏运行环境…', () => runtimeBootstrap.createAppRuntimeWithLibrary(),
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
     const packStore = new dataServices.IndexedDbPackSnapshotStore();
     const contentDetails = (): string => {
-      const enabled = new Set(game.packManager.configuration().enabledIds);
-      return describeStartupContent(game.packManager.listPacks().filter(pack => enabled.has(pack.id)).map(pack => pack.datapack));
+      const enabled = new Set(library.configuration().enabledIds);
+      return describeStartupContent(library.listPacks().filter(pack => enabled.has(pack.id)).map(pack => pack.datapack));
     };
 
     try {
       await runPhase('pack-library', '正在恢复本机数据包…', async () => {
-        await game.restorePackManager(packStore);
-        window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${game.packManager.listPacks().length} 个包。\n${contentDetails()}`);
+        await library.restore(packStore);
+        window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。\n${contentDetails()}`);
       }, '读取浏览器中的本机数据包、包顺序与启用选择。');
     } catch (error) {
       const detail = error instanceof Error ? error.stack || error.message : String(error);
@@ -150,7 +150,11 @@ async function boot(): Promise<void> {
       }), '扫描开发数据包目录与 ZIP；逐包读取清单、内容及图片文件。');
 
     await runPhase('development-reconcile', '正在登记开发数据包…', () => {
-      game.reconcileDevelopmentPacks(developmentPacks.packs);
+      library.reconcileDevelopmentPacks(developmentPacks.packs);
+      void library.persist().catch(error => {
+        game.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`,
+          { source: 'datapack', level: 'error' });
+      });
       for (const issue of developmentPacks.issues) {
         const message = `[Development Datapack] ${issue.sourcePath}: ${issue.message}`;
         console.warn(message);
@@ -177,7 +181,7 @@ async function boot(): Promise<void> {
       Promise.all([import('./controller/controller'), import('./utilities/surface-styles')]),
       '读取大厅、工作区、内容编辑与交互控制模块。');
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
-      const instance = new UIController(game, root, loadSurfaceStyles);
+      const instance = new UIController(game, root, loadSurfaceStyles, configuration);
       instance.mount();
       await nextPaint();
       return instance;

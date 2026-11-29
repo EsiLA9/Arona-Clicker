@@ -8,7 +8,7 @@
 Datapack 定义 → 包应用计划 → Registry 校验并合并 → 领域服务查询定义
 ```
 
-Datapack 汇集角色、世界、剧情、经济等内容定义。`PackManager` 维护包记录与启用选择，并生成应用计划；Runtime 将启用的数据包交给 `GameInstance`。`Registry` 校验定义及其引用，再将定义整理为按 ID 查询的表和关系索引，供 Engine 与领域服务使用。
+Datapack 汇集角色、世界、剧情、经济等内容定义。应用装配创建 `PackageLibrary`，由它拥有底层 `PackManager`、包记录、已接受配置和串行快照写入。整库替换在启动恢复阶段完成。Settings 和 Workbench 读写应用持有的 `PackConfigurationSession` 草案，各自保存展示选择。应用确认锁从接受确认开始，覆盖进度保存与 Runtime 切换。已应用的运行内容和包库快照落盘分别回报。`Registry` 校验有效定义和引用，并提供按 ID 查询的表和关系索引。实现入口为 `src/app/runtime-bootstrap.ts`、`src/data-services/datapack/package-library.ts` 与 `src/arona-clicker/services/runtime/pack-configuration-session.ts`。
 
 ```mermaid
 flowchart LR
