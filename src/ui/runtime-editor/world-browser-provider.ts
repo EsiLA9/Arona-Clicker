@@ -8,6 +8,8 @@ export type WorldEntityRef = { kind: 'init' | 'area' | 'spot'; id: string };
 export type WorldCatalog = Pick<ContentCatalogQueryPort, 'inits' | 'areas' | 'spots'>;
 export interface WorldProviderState {
   target?: WorldEntityRef;
+  packRecordId?: string;
+  recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
   provider: WorldProviderState;
@@ -34,13 +36,18 @@ export function resolveWorldResourceRequest(request: EditorResourceOpenRequest):
   const ref = { kind, id } as WorldEntityRef;
   return worldEntityKey(ref) === resourceKey ? ref : undefined;
 }
-export function worldExplorerNodes(catalog: WorldCatalog): EditorExplorerNode[] {
+export function worldExplorerNodes(catalog: WorldCatalog, sourceOf?: (ref: WorldEntityRef) => string | undefined): EditorExplorerNode[] {
   const missingParent = 'missing-parent';
+  const placement = (ref: WorldEntityRef) => {
+    const source = sourceOf?.(ref);
+    const resource = worldEntityKey(ref);
+    return source ? JSON.stringify([source, resource]) : resource;
+  };
   const position = (kind: WorldEntityRef['kind'], entity: { id: string; name: string },
     parentKey?: string, isDefault = false): EditorExplorerNode => {
     const resourceKey = worldEntityKey({ kind, id: entity.id });
     const label = entity.name || entity.id;
-    return { placementKey: resourceKey, parentKey, folder: kind === 'spot' ? undefined : {},
+    return { placementKey: placement({ kind, id: entity.id }), parentKey, sourceKey: sourceOf?.({ kind, id: entity.id }), folder: kind === 'spot' ? undefined : {},
       resource: { providerKey: worldBrowseProviderKey, resourceKey, kind, id: entity.id },
       resourceActionLabel: '查看 ' + labels[kind] + ' · ' + label,
       label, searchableText: [label, entity.id], presentation: { kind,
@@ -50,12 +57,12 @@ export function worldExplorerNodes(catalog: WorldCatalog): EditorExplorerNode[] 
     .sort((a, b) => a.label.localeCompare(b.label) || a.placementKey.localeCompare(b.placementKey));
   const areas = [...catalog.areas.values()].map(area => {
     const init = catalog.inits.get(area.initId);
-    return position('area', area, init ? worldEntityKey({ kind: 'init', id: init.id }) : missingParent,
+    return position('area', area, init ? placement({ kind: 'init', id: init.id }) : missingParent,
       init?.defaultAreas.includes(area.id));
   });
   const spots = [...catalog.spots.values()].map(spot => {
     const area = catalog.areas.get(spot.areaId);
-    return position('spot', spot, area ? worldEntityKey({ kind: 'area', id: area.id }) : missingParent,
+    return position('spot', spot, area ? placement({ kind: 'area', id: area.id }) : missingParent,
       area?.defaultSpots.includes(spot.id));
   });
   if ([...areas, ...spots].some(node => node.parentKey === missingParent)) {
@@ -92,7 +99,7 @@ export function resolveWorldSummary(catalog: WorldCatalog, target?: WorldEntityR
   };
 }
 
-export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
+export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef, packRecordId?: string): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
   const target = prepareWorldTarget(catalog, ref);
   const summary = target && resolveWorldSummary(catalog, target);
   if (!target || !summary) return undefined;
@@ -100,7 +107,7 @@ export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRe
     providerKey: worldBrowseProviderKey,
     resourceKey: worldEntityKey(target),
     reuseKey: worldBrowseReuseKey,
-    state: { provider: { target } },
+    state: { provider: { target, packRecordId } },
     presentation: { title: summary.title, kind: target.kind, typeLabel: 'World', icon: renderEditorEntityIcon(target.kind) },
   };
 }

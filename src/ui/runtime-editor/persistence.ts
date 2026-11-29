@@ -50,6 +50,7 @@ function isSnapshot(value: unknown): value is RuntimeEditorDraftSnapshot {
   const suspended = [value.suspendedSpotIds, value.suspendedInitIds, value.suspendedAreaIds, value.suspendedAreaMapIds ?? [], value.suspendedEnhancementIds];
   return typeof value.enabled === 'boolean'
     && typeof value.draftSourceId === 'string'
+    && (value.pendingContent === undefined || typeof value.pendingContent === 'boolean')
     && typeof value.modName === 'string'
     && typeof value.displayName === 'string'
     && typeof value.version === 'string'

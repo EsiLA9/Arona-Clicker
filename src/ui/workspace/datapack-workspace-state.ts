@@ -6,15 +6,22 @@ import type { PackConfigurationDraft } from '../../data-services/datapack/pack-m
 export type { DatapackWorkspaceSection } from '../../arona-clicker/services/runtime/datapack-workspace-view';
 export type DatapackWorkspaceMode = 'classic' | 'development';
 
-export interface DatapackWorkspaceState {
+export interface DatapackWorkspaceSelection {
   section: DatapackWorkspaceSection;
   mode?: DatapackWorkspaceMode;
   selectedPackId: string | null;
+  metadataEdits?: Map<string, { displayName: string; author: string }>;
+}
+
+export interface DatapackEnablementDraft {
+  busy?: boolean;
   draftEnabledIds: string[];
   draftOrder: string[];
   validation: { ok: boolean; errors: string[]; warnings: string[] } | null;
   lastResult: { ok: boolean; message: string } | null;
 }
+
+export interface DatapackWorkspaceState extends DatapackEnablementDraft, DatapackWorkspaceSelection {}
 
 function defaultPackSelection(entries: readonly PackCatalogEntry[]): string | null {
   const preferred = entries.find(entry => !(entry.capabilities?.required ?? entry.modName === 'base'));
@@ -71,25 +78,25 @@ export function selectDatapackPack(workspace: DatapackWorkspaceState, packId: st
   workspace.selectedPackId = packId;
 }
 
-export function setDatapackSection(workspace: DatapackWorkspaceState, section: DatapackWorkspaceSection): void {
+export function setDatapackSection(workspace: DatapackWorkspaceSelection, section: DatapackWorkspaceSection): void {
   workspace.section = section;
 }
 
-export function setDatapackWorkspaceMode(workspace: DatapackWorkspaceState, mode: DatapackWorkspaceMode): void {
+export function setDatapackWorkspaceMode(workspace: DatapackWorkspaceSelection, mode: DatapackWorkspaceMode): void {
   workspace.mode = mode;
 }
 
-export function setDatapackSelection(workspace: DatapackWorkspaceState, packId: string | null): void {
+export function setDatapackSelection(workspace: DatapackWorkspaceSelection, packId: string | null): void {
   workspace.selectedPackId = packId;
 }
 
-export function clearDatapackFeedback(workspace: DatapackWorkspaceState): void {
+export function clearDatapackFeedback(workspace: DatapackEnablementDraft): void {
   workspace.validation = null;
   workspace.lastResult = null;
 }
 
 export function setDatapackValidation(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   validation: { ok: boolean; errors: readonly string[]; warnings: readonly string[] } | null,
 ): void {
   workspace.validation = validation
@@ -97,12 +104,12 @@ export function setDatapackValidation(
     : null;
 }
 
-export function setDatapackResult(workspace: DatapackWorkspaceState, result: { ok: boolean; message: string } | null): void {
+export function setDatapackResult(workspace: DatapackEnablementDraft, result: { ok: boolean; message: string } | null): void {
   workspace.lastResult = result;
 }
 
 export function hasDatapackWorkspaceChanges(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   configuration: PackConfigurationDraft | undefined,
 ): boolean {
   if (!configuration) return false;
@@ -110,7 +117,7 @@ export function hasDatapackWorkspaceChanges(
     || JSON.stringify(workspace.draftOrder) !== JSON.stringify(configuration.order);
 }
 
-export function toggleDatapackDraftEnabled(workspace: DatapackWorkspaceState, packId: string): void {
+export function toggleDatapackDraftEnabled(workspace: DatapackEnablementDraft, packId: string): void {
   workspace.draftEnabledIds = workspace.draftEnabledIds.includes(packId)
     ? workspace.draftEnabledIds.filter(id => id !== packId)
     : [...workspace.draftEnabledIds, packId];
@@ -122,7 +129,7 @@ export type DatapackSwapResult = 'swapped' | 'blocked' | 'ignored';
 
 /** 将未启用记录与同 ModName 的启用记录交换，并保留两侧原有位置。 */
 export function swapDatapackDraftIntoEnabledSequence(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   entries: readonly PackCatalogEntry[],
   movingPackId: string,
   activeConflictId: string,
@@ -160,7 +167,7 @@ export function swapDatapackDraftIntoEnabledSequence(
 
 /** 在未启用/启用中列表之间移动单条记录；启用集顺序固定排在包库顺序前段。 */
 export function moveDatapackDraftToColumn(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   entries: readonly PackCatalogEntry[],
   packId: string,
   targetEnabled: boolean,
@@ -211,7 +218,7 @@ function paneKeyForEntry(entry: Pick<PackCatalogEntry, 'modName' | 'version'>): 
 }
 
 export function moveDatapackDraft(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   entries: readonly PackCatalogEntry[],
   packId: string,
   delta: number,
@@ -230,7 +237,7 @@ export function moveDatapackDraft(
 
 /** 将同一 ModId + VersionId 的全部记录作为一个连续块移动。 */
 export function moveDatapackPaneDraft(
-  workspace: DatapackWorkspaceState,
+  workspace: DatapackEnablementDraft,
   entries: readonly PackCatalogEntry[],
   paneKey: string,
   delta: number,

@@ -1,3 +1,6 @@
+import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
+import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
+import { runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
 import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catalog-view';
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
@@ -41,10 +44,10 @@ import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, can
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
-import type { PackCatalogReadModel, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
-import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
-  type StoryExplorerProjection } from './pack-source';
+import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, runningStoryPacks, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
+  type StoryPackEntry, type StoryExplorerProjection } from './pack-source';
 import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
 import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceViewAttributes, setEditorWorkspaceView, type EditorWorkspaceView, renderEditorWorkspaceRegions } from '../workspace/editor-workspace';
 import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStoryBrowseInstanceState, restoreStoryInstanceState, createEmptyStoryBrowseInstance, createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, storyBrowseInstancePresentation, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
@@ -164,6 +167,8 @@ export class StoryEditorController {
   private restoreInstanceScroll?: StoryInstanceScroll;
   private storyExplorerCatalog?: { key: string; projection?: ReturnType<StoryEditorController['readScopedSource']> };
   private cachedExplorerProjection?: StoryExplorerProjection;
+  private readonly recoveryMetadata = new Map<string, { digest: string; datapack: Pick<PackCatalogRecord['datapack'],
+    'inits' | 'storyDirectories' | 'activeStories' | 'passiveStories'> }>();
   private loaded = false;
   private disposed = false;
   private draggingItem: StoryEditorDragItem | null = null;
@@ -209,6 +214,7 @@ export class StoryEditorController {
   private readonly requiredFlagDropdown: RequiredFlagDropdown;
   private readonly inlineText: StoryInlineTextEditor;
   private liveRegistry?: ContentCatalogQueryPort;
+  private livePackRevision?: number;
   private packCatalogSignature?: string;
   private readonly unbindWorkspace: () => void;
   constructor(private readonly ctrl: UIController, readonly persistence = new StoryDraftPersistence()) {
@@ -430,15 +436,28 @@ export class StoryEditorController {
     return {
       describe: () => {
         const active = this.browseInstances.active;
-        const source = parseStoryExplorerSource(this.directoryExplorerSourceKey()) ?? this.explorerState.source;
+        const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
+        const source = hintedSource?.kind === 'draft' && this.advanced ? this.explorerState.source : hintedSource ?? this.explorerState.source;
         return describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.syncStoryExplorerSource(source), this.explorerSnapshot,
           this.isOpen() && active?.providerKey === storyWorkType,
-          active?.providerKey === storyWorkType || active?.providerKey === storyDirectoryBrowseProviderKey ? active.resourceKey : undefined);
+          active?.providerKey === storyWorkType || active?.providerKey === storyDirectoryBrowseProviderKey
+            ? this.activeRecoveryIdentity()?.resourceKey ?? active.resourceKey : undefined,
+          this.advanced ? editorRecoveryNodes(this.recoveryItems()).map(node => node.resource ? { ...node,
+            filterValues: { ...node.filterValues, kind: node.resource.kind === 'story' ? 'stories' : 'entries' } } : node) : []);
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
       bindActions: root => this.isOpen() ? this.bind(root) : undefined,
     };
   }
+  activeRecoveryIdentity(): { resourceKey: string; sourceKey: string } | undefined {
+    const active = this.browseInstances.active;
+    if (active?.providerKey !== storyWorkType) return;
+    const target = this.state.target ?? (active.state as StoryBrowseInstanceState).snapshot.target;
+    const source = this.state.sourceSelection ?? '';
+    if (!target || !source.startsWith('draft:')) return;
+    return { resourceKey: storyBrowseIdentity(target, source).resourceKey, sourceKey: source };
+  }
+
   businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
     if (this.browseInstances.active?.providerKey === storyWorkType && this.state.target) this.syncBrowseInstanceIdentity();
     const instances = this.browseInstances.snapshot();
@@ -463,15 +482,18 @@ export class StoryEditorController {
 
   private packSource(id: string): StoryDraft['packSource'] {
     const query = this.packQuery;
-    const entry = query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === id && isLoadedStoryPack(query, pack));
+    const entry = runningStoryPacks(query, query.getPackCatalog?.()).find(pack => (pack.packRecordId ?? pack.id) === id);
     return entry && storyPackSource(entry);
   }
 
   private draftSaveAllowed(draft: StoryDraft): boolean {
     if (!this.state.sourceOptions) return true;
     const source = draft.packSource;
+    if (source && this.state.parkedDrafts?.some(other => other.draftId !== draft.draftId && (other.dirty || other.persisted)
+      && (other.packSource?.packRecordId ?? other.targetPackId) === source.packRecordId && other.entryOnly === draft.entryOnly
+      && (other.sourceId ?? other.document.id) === (draft.sourceId ?? draft.document.id))) return false;
     if (!source || draft.targetPackId !== source.packRecordId || this.state.sourceSelection?.startsWith('draft:')) return false;
-    if (this.packQuery.getRunningStoryPackId?.(source.modName) !== source.packRecordId) return false;
+    if (runtimePackId(this.packQuery, source.modName) !== source.packRecordId) return false;
     const pack = this.packQuery.getPackCatalog?.().entries.find(item => (item.packRecordId ?? item.id) === source.packRecordId);
     return Boolean(pack?.editingMode === 'editing' && (!source.digest || source.digest === pack.contentDigest)
       && (!this.state.sourceSelection || this.state.sourceSelection === `pack:${source.packRecordId}`));
@@ -481,70 +503,144 @@ export class StoryEditorController {
     return this.persistence.save(state, force, draft => this.draftSaveAllowed(draft));
   }
 
-  private refreshPackSource(packId: string, previousDigest?: string): void {
-    const source = this.packSource(packId);
+  private refreshPackSource(packId: string, previousDigest?: string, source = this.packSource(packId)): void {
     if (!source) return;
     for (const draft of [...this.state.drafts, ...(this.state.parkedDrafts ?? [])]) {
       if (draft.packSource?.packRecordId !== packId || draft.packSource.digest !== previousDigest) continue;
       draft.packSource = source;
       if (draft.persisted) draft.dirty = true;
     }
-    this.syncSource(true);
+    if (this.isOpen()) this.syncSource(true);
+  }
+
+  reconcilePackConfiguration(): void {
+    if (this.isOpen()) this.syncSource(true);
+  }
+
+  reconcilePackMetadata(packId: string, previousDigest: string | undefined): void {
+    const entry = this.packQuery.getPackCatalog?.().entries.find(item => (item.packRecordId ?? item.id) === packId);
+    if (!entry) return;
+    const source = storyPackSource(entry);
+    this.refreshPackSource(packId, previousDigest, source);
+    for (const instance of this.browseInstances.snapshot().instances) {
+      if (instance.providerKey !== storyDirectoryBrowseProviderKey) continue;
+      const directory = instance.state as StoryDirectoryBrowseState;
+      const binding = directory.management.writeBinding;
+      if (binding?.packRecordId === packId && binding.expectedDigest === previousDigest) {
+        directory.management.writeBinding = { ...binding, expectedDigest: source.digest };
+      }
+    }
   }
 
   private draftInLoadedSource(draft: StoryDraft, source: StoryDraft['packSource'], editable: boolean): boolean {
     return Boolean(source && draft.packSource?.packRecordId === source.packRecordId
-      && (!draft.targetPackId || editable) && (!draft.packSource.digest || draft.packSource.digest === source.digest));
+      && (!draft.dirty && !draft.persisted || editable && draft.targetPackId === source.packRecordId)
+      && (!draft.packSource.digest || draft.packSource.digest === source.digest));
   }
 
-  private readScopedSource(source: StoryPackSource) {
-    const resolved = this.packQuery.getStoryPackSources?.(source);
+  private readScopedSource(source: StoryPackSource, view: 'prototype' | 'effective' = 'prototype') {
+    const resolved = this.packQuery.getStoryPackSources?.(source, view);
     const sourceRegistry = storyPackCatalog(resolved?.datapacks ?? []);
     const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
     for (const pack of resolved?.images ?? []) sourcePics.register(pack.manifest.modName, pack.images);
     return { sourceRegistry, sourcePics, sourceWarning: resolved?.issues.join(' ') || undefined };
   }
 
+  private draftMatchesRecord(draft: StoryDraft, entry: StoryPackEntry | undefined): boolean {
+    return Boolean(entry && this.draftInLoadedSource(draft, storyPackSource(entry), entry.editingMode === 'editing'));
+  }
+
+  private readRecoveryMetadata(draft: StoryDraft, record: PackCatalogEntry | undefined) {
+    const digest = draft.packSource?.digest;
+    if (!draft.packSource || !digest || digest !== record?.contentDigest) return undefined;
+    const packId = draft.packSource.packRecordId;
+    const cached = this.recoveryMetadata.get(packId);
+    if (cached?.digest === digest) return cached.datapack;
+    const source = this.packQuery.getPackRecord?.(packId)?.datapack;
+    if (!source) return undefined;
+    const { inits, storyDirectories, activeStories, passiveStories } = source;
+    const datapack = { inits, storyDirectories, activeStories, passiveStories };
+    this.recoveryMetadata.set(packId, { digest, datapack });
+    return datapack;
+  }
+
+  recoveryItems(): EditorRecoveryItem[] {
+    if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
+    const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
+      .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
+    if (!bank.size) { this.recoveryMetadata.clear(); return []; }
+    const entries = new Map(this.packQuery.getPackCatalog?.().entries.map(entry => [entry.packRecordId ?? entry.id, entry]));
+    const registry = this.ctrl.game.registry;
+    const items: EditorRecoveryItem[] = [];
+    const projectedPacks = new Set<string>();
+    for (const draft of bank.values()) {
+      const packId = draft.packSource?.packRecordId ?? draft.targetPackId;
+      const entry = packId ? entries.get(packId) : undefined;
+      const mod = draft.packSource?.modName ?? entry?.modName;
+      const loaded = mod && runtimePackId(this.packQuery, mod) === packId;
+      if (loaded && this.draftMatchesRecord(draft, entry)) continue;
+      if (packId) projectedPacks.add(packId);
+      const packLabel = entry ? storyPackSource(entry).label : draft.packSource?.label ?? packId ?? '来源不明';
+      const metadata = this.readRecoveryMetadata(draft, entry);
+      items.push(...storyRecoveryItems(draft, { group: packId && !loaded ? 'unloaded' : 'other', packId, packLabel }, {
+        initName: id => (loaded && registry.initOwnerOf?.(id) === mod ? registry.inits.get(id)?.name : undefined)
+          || metadata?.inits.find(init => init.id === id)?.name || id,
+        directoryPath: (id, initId) => {
+          const directory = registry.storyDirectories.get(id);
+          const row = metadata?.storyDirectories?.find(item => item.id === id)
+            ?? (loaded && directory?.modName === mod ? directory?.definition : undefined);
+          return row?.initId === initId ? row?.hierarchyString : undefined;
+        },
+        sourceEntry: id => metadata?.activeStories.find(row => row.id === id) ?? metadata?.passiveStories.find(row => row.id === id),
+      }));
+    }
+    for (const packId of this.recoveryMetadata.keys()) if (!projectedPacks.has(packId)) this.recoveryMetadata.delete(packId);
+    return items;
+  }
+
   private syncStoryExplorerSource(source = this.explorerState.source): StoryExplorerProjection {
     if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const catalog = this.packQuery.getPackCatalog?.();
-    const loaded = (catalog?.entries ?? []).filter(entry => isLoadedStoryPack(this.packQuery, entry));
+    const loaded = runningStoryPacks(this.packQuery, catalog);
     const packs = new Map(loaded.map(entry => [entry.packRecordId ?? entry.id, entry]));
     const sourceOptions: StoryExplorerProjection['sourceOptions'][number][] = loaded.map(entry => {
       const id = entry.packRecordId ?? entry.id;
-      const applied = catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
+      const temporary = entry.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
       return { value: `pack:${id}`, group: 'packs' as const,
-        label: `${storyPackSource(entry).label} · ${applied ? '已应用' : '临时载入'}` };
+        label: `${storyPackSource(entry).label} · ${temporary ? '临时载入' : '已应用'}` };
     });
-    const editing = new Set(loaded.filter(entry => entry.editingMode === 'editing').map(entry => entry.packRecordId ?? entry.id));
-    const recoverable = bank.filter(draft => (draft.dirty || draft.persisted)
-      && !this.draftInLoadedSource(draft, packs.get(draft.packSource?.packRecordId ?? '')
-        ? storyPackSource(packs.get(draft.packSource?.packRecordId ?? '')!) : undefined,
-      editing.has(draft.packSource?.packRecordId ?? '')));
-    for (const draft of recoverable) sourceOptions.push({ value: `draft:${draft.draftId}`, group: 'drafts',
-      label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });
+    if (!this.advanced) {
+      for (const draft of bank) {
+        if ((!draft.dirty && !draft.persisted) || this.draftMatchesRecord(draft, packs.get(draft.packSource?.packRecordId ?? ''))) continue;
+        sourceOptions.push({ value: `draft:${draft.draftId}`, group: 'drafts',
+          label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });
+      }
+    }
 
     const pack = source.kind === 'pack' ? packs.get(source.packId) : undefined;
-    const recovery = source.kind === 'draft' ? bank.find(draft => draft.draftId === source.draftId) : undefined;
+    const recovery = source.kind === 'draft' ? bank.find(draft => draft.draftId === source.draftId && (draft.dirty || draft.persisted)) : undefined;
     const available = source.kind === 'runtime' || Boolean(pack) || Boolean(recovery);
     if (!available) sourceOptions.push({ value: storyExplorerSourceValue(source), group: source.kind === 'pack' ? 'packs' : 'drafts',
       label: source.kind === 'pack' ? `不可用数据包 · ${source.packId}` : `不可用草稿 · ${source.draftId}` });
     const selectedPackSource = pack ? storyPackSource(pack) : recovery?.packSource;
     const catalogSignature = JSON.stringify(loaded.map(entry => [entry.packRecordId ?? entry.id, entry.contentDigest]));
-    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, catalogSignature,
+    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, catalogSignature, this.packQuery.getRunningPackRevision?.(),
       bank.map(draft => [draft.draftId, draft.dirty, draft.persisted, draft.packSource?.digest])]);
     if (source.kind === 'runtime') this.storyExplorerCatalog = undefined;
     else if (available && this.storyExplorerCatalog?.key !== key) this.storyExplorerCatalog = {
-      key, projection: selectedPackSource ? this.readScopedSource(selectedPackSource) : undefined,
+      key, projection: selectedPackSource ? this.readScopedSource(selectedPackSource, 'effective') : undefined,
     };
-    const drafts = !available ? [] : recovery ? [recovery] : source.kind === 'pack'
-      ? bank.filter(draft => draft.packSource?.packRecordId === source.packId
-        && this.draftInLoadedSource(draft, pack && storyPackSource(pack), pack?.editingMode === 'editing'))
-      : source.kind === 'runtime' ? bank.filter(draft => draft.viewSource === '' || draft.viewSource === undefined && !draft.packSource || Boolean(draft.packSource
-        && this.packQuery.getRunningStoryPackId?.(draft.packSource.modName) === draft.packSource.packRecordId))
-        : bank.filter(draft => draft.packSource && packs.has(draft.packSource.packRecordId)
-          && this.draftInLoadedSource(draft, storyPackSource(packs.get(draft.packSource.packRecordId)!), editing.has(draft.packSource.packRecordId)));
+    const live = this.ctrl.game.registry;
+    const drafts = !available ? [] : recovery ? [recovery] : bank.filter(draft => {
+      if (!draft.packSource && !draft.targetPackId && !draft.dirty && !draft.persisted) return source.kind === 'runtime' && !draft.viewSource;
+      const packId = draft.packSource?.packRecordId;
+      if (!packId || draft.draftId === this.state.suspendedDraftId || !this.draftMatchesRecord(draft, packs.get(packId))) return false;
+      if (source.kind === 'pack') return source.packId === packId;
+      const id = draft.entryOnly ?? draft.sourceId ?? draft.document.id;
+      const owner = live.storyDirectoryContentOwner(id, draft.entryOnly ? 'entry' : 'story');
+      return !owner || runtimePackId(this.packQuery, owner) === packId;
+    });
     const projection = source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
     const sourceWarning = !available ? source.kind === 'pack'
       ? '该目录数据包来源已卸载。请重新载入该包，或切换到其他来源。'
@@ -553,30 +649,40 @@ export class StoryEditorController {
     this.cachedExplorerProjection = { source, sourceOptions, drafts,
       sourceRegistry: projection?.sourceRegistry, sourcePics: projection?.sourcePics, sourceWarning,
       sourceMod: pack?.modName ?? recovery?.packSource?.modName,
-      runtimeScope: JSON.stringify([...packs.keys()].sort()), available };
+      runtimeScope: 'runtime', available };
     return this.cachedExplorerProjection;
   }
 
   private syncSource(force = false): void {
     const query = this.packQuery;
-    if (!query.getRunningStoryPackId || !query.getStoryPackSources) return;
+    if ((!query.getRunningPackId && !query.getRunningStoryPackId) || !query.getStoryPackSources) return;
     const catalog = query.getPackCatalog?.();
-    const loaded = (catalog?.entries ?? []).filter(entry => isLoadedStoryPack(query, entry));
+    const loaded = runningStoryPacks(query, catalog);
     const sources = new Map(loaded.map(entry => {
       const source = storyPackSource(entry);
       return [source.packRecordId, source] as const;
     }));
     const editing = new Set(loaded.filter(entry => entry.editingMode === 'editing').map(entry => entry.packRecordId ?? entry.id));
-    const state = this.state, selection = state.sourceSelection ?? '';
+    const state = this.state;
+    let selection = state.sourceSelection ?? '';
     const bank = [...state.drafts, ...(state.parkedDrafts ?? [])];
+    const selectedDraft = selection.startsWith('draft:') ? bank.find(draft => draft.draftId === selection.slice(6)) : undefined;
+    if (this.advanced && selectedDraft?.packSource && this.draftInLoadedSource(selectedDraft,
+      sources.get(selectedDraft.packSource.packRecordId), editing.has(selectedDraft.packSource.packRecordId))) {
+      selection = `pack:${selectedDraft.packSource.packRecordId}`;
+      state.sourceSelection = selection;
+      force = true;
+    }
     const previous = currentAuthoringDraft(state);
     const recovery = selection.startsWith('draft:') ? bank.find(draft => draft.draftId === selection.slice(6)) : undefined;
     const suspended = bank.find(draft => draft.draftId === state.suspendedDraftId);
     if (!suspended) { state.suspendedDraftId = undefined; state.prototypeDocument = undefined; }
     const selected = selection.startsWith('pack:') ? sources.get(selection.slice(5)) : undefined;
     const live = this.ctrl.game.registry;
-    const liveChanged = this.liveRegistry !== live;
+    const revision = query.getRunningPackRevision?.();
+    const liveChanged = this.liveRegistry !== live || this.livePackRevision !== revision;
     this.liveRegistry = live;
+    this.livePackRevision = revision;
     const signature = JSON.stringify(loaded.map(item => [item.packRecordId ?? item.id, item.contentDigest]));
     const catalogChanged = this.packCatalogSignature !== signature;
     this.packCatalogSignature = signature;
@@ -588,14 +694,14 @@ export class StoryEditorController {
     }
     state.sourceOptions = loaded.map(item => {
       const id = item.packRecordId ?? item.id;
-      const applied = catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
-      const status = applied ? '已应用' : '临时载入';
+      const temporary = item.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
+      const status = temporary ? '临时载入' : '已应用';
       return { value: `pack:${id}`, group: 'packs', label: `${sources.get(id)!.label} · ${status}` };
     });
     if (force || liveChanged || catalogChanged) {
       // A legacy recovery without provenance resolves references against the live index.
       const scoped = (suspended && this.prototypePackSource(suspended)) ?? selected ?? recovery?.packSource;
-      const projection = scoped ? this.readScopedSource(scoped) : undefined;
+      const projection = scoped ? this.readScopedSource(scoped, suspended ? 'prototype' : 'effective') : undefined;
       state.sourceRegistry = projection?.sourceRegistry;
       state.sourcePics = projection?.sourcePics;
       state.sourceWarning = projection?.sourceWarning;
@@ -614,7 +720,7 @@ export class StoryEditorController {
       const current = source && sources.get(source.packRecordId);
       const inSource = source && this.draftInLoadedSource(draft, current, editing.has(source.packRecordId)) && (selected
         ? selected.packRecordId === source.packRecordId
-        : !selection && query.getRunningStoryPackId(source.modName) === source.packRecordId);
+        : !selection && runtimePackId(query, source.modName) === source.packRecordId);
       const viewing = !draft.dirty && !draft.persisted && !liveChanged && !catalogChanged && !force && draft.viewSource === selection;
       if (recovery === draft || inSource || viewing) active.push(draft);
       else if (draft.persisted || draft.dirty) parked.push(draft);
@@ -661,10 +767,12 @@ export class StoryEditorController {
     }
     state.readOnlyReason = suspended ? '正在查看原型，草稿已暂停。' : recovery
       ? recovery.packSource
-        ? `草稿已保留，暂时无法保存。原来源为 ${recovery.packSource.label}。请在数据包管理中载入对应的编辑态 Mod。`
+        ? runtimePackId(query, recovery.packSource.modName) !== recovery.packSource.packRecordId
+          ? `草稿已保留，暂时无法保存。原来源为 ${recovery.packSource.label}。请在数据包管理中载入对应的编辑态 Mod。`
+          : `草稿已保留，暂时无法保存。${pack?.editingMode === 'editing' ? '已加载记录的内容与草稿来源不一致。' : '已加载记录当前只读。'} 原来源为 ${recovery.packSource.label}。`
         : '草稿已保留，暂时无法保存。该草稿缺少数据包来源记录，引用按当前游戏内容解析。'
       : draft && !this.draftSaveAllowed(draft) ? '当前内容可查阅和试播。请在数据包管理中载入对应的编辑态 Mod 后编辑。' : undefined;
-    state.canApplySource = Boolean(!suspended && draft && this.draftSaveAllowed(draft) && pack && query.getRunningStoryPackId(pack.modName) === source?.packRecordId);
+    state.canApplySource = Boolean(!suspended && draft && this.draftSaveAllowed(draft) && pack && runtimePackId(query, pack.modName) === source?.packRecordId);
   }
 
   private selectSource(selection: string): void {
@@ -834,7 +942,12 @@ export class StoryEditorController {
   }
   private canOpenFromExplorer(target: StoryEditorTarget, projection: StoryExplorerProjection): boolean {
     if (!projection.available) return false;
+    if (projection.source.kind === 'draft') return projection.drafts.some(draft => storyDraftContains(draft, target));
     const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
+    if (projection.source.kind === 'pack') {
+      const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
+      if (owner && runtimePackId(this.packQuery, owner) !== projection.source.packId) return false;
+    }
     if (target.kind === 'story') return registry.stories.has(target.id)
       || projection.drafts.some(draft => !draft.entryOnly && draft.document.id === target.id);
     return storyEntries({ drafts: projection.drafts }, registry.storyEntries).has(target.id)
@@ -927,11 +1040,13 @@ export class StoryEditorController {
     const name = target.kind === 'story'
       ? draft?.document.name ?? registry.stories.get(target.id)?.name ?? target.id
       : target.id;
-    const matchedDraft = !source.startsWith('draft:') && (!draft?.persisted && !draft?.dirty || draft?.packSource?.packRecordId === documentPackId) ? draft : undefined;
+    const matchedDraft = recovery ?? draft;
     // The tree resolves the clicked resource scope; instance reuse resolves the actual document scope.
     return createStoryTargetBrowseSeed(this.state, documentSource, target, {
       resourceKey: storyBrowseIdentity(target, source, resourcePackId).resourceKey,
-      reuseKey: storyBrowseIdentity(target, documentSource, documentPackId).reuseKey,
+      reuseKey: matchedDraft && (matchedDraft.dirty || matchedDraft.persisted)
+        ? storyBrowseIdentity(target, `draft:${matchedDraft.draftId}`).reuseKey
+        : storyBrowseIdentity(target, documentSource, documentPackId).reuseKey,
     }, { name, packId: documentPackId, draftId: recovery?.draftId ?? matchedDraft?.draftId,
       entryType: target.kind === 'entry' ? storyEntryType(storyEntries(projection, registry.storyEntries).get(target.id)) : undefined });
   }
@@ -940,27 +1055,10 @@ export class StoryEditorController {
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const owner = registry.storyDirectoryContentOwner(target.id, target.kind) ?? target.id.split(':')[0];
     const selectedRecovery = source.startsWith('draft:') ? bank.find(item => item.draftId === source.slice(6)) : undefined;
-    const packScope = source.startsWith('pack:') ? source.slice(5) : selectedRecovery?.packSource?.packRecordId;
-    const resourcePackId = packScope ?? this.packQuery.getRunningStoryPackId?.(owner);
-    const entry = target.kind === 'entry' ? registry.storyEntries.get(target.id) : undefined;
-    const storyId = target.kind === 'story' ? target.id : entry?.storyId;
-    const storyOwner = storyId && (registry.storyDirectoryContentOwner(storyId, 'story') ?? storyId.split(':')[0]);
-    const entryOnly = entry && owner !== storyOwner ? entry.id : undefined;
-    const matches = selectedRecovery && (selectedRecovery.entryOnly === target.id
-      || !selectedRecovery.entryOnly && !entryOnly && (selectedRecovery.document.id === storyId || selectedRecovery.sourceId === storyId)
-      || target.kind === 'entry' && (selectedRecovery.authoring?.activeStories.some(row => row.id === target.id)
-        || selectedRecovery.authoring?.passiveStories.some(row => row.id === target.id)));
-    const recovery = matches ? selectedRecovery : storyId ? this.recoveryDraftForPrototype(storyId, entryOnly, resourcePackId) : undefined;
-    const documentSource = recovery ? `draft:${recovery.draftId}` : selectedRecovery ? (packScope ? `pack:${packScope}` : '') : source;
-    return { resourcePackId, documentSource, documentPackId: recovery ? recovery.packSource?.packRecordId : resourcePackId, recovery };
-  }
-
-  private recoveryDraftForPrototype(storyId: string, entryOnly: string | undefined, packId?: string): StoryDraft | undefined {
-    const candidates = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])].filter(item => (item.persisted || item.dirty)
-      && item.entryOnly === entryOnly && (item.sourceId ?? item.document.id) === storyId);
-    const bound = packId ? candidates.find(item => (item.packSource?.packRecordId ?? item.targetPackId) === packId) : undefined;
-    if (bound) return this.draftInLoadedSource(bound, this.packSource(packId!), true) ? undefined : bound;
-    return candidates.find(item => !item.packSource && !item.targetPackId && item.sourceId);
+    const packScope = source.startsWith('pack:') ? source.slice(5) : selectedRecovery?.packSource?.packRecordId ?? selectedRecovery?.targetPackId;
+    const resourcePackId = source.startsWith('draft:') ? packScope : packScope ?? runtimePackId(this.packQuery, owner);
+    const recovery = selectedRecovery && storyDraftContains(selectedRecovery, target) ? selectedRecovery : undefined;
+    return { resourcePackId, documentSource: source, documentPackId: resourcePackId, recovery };
   }
   private browseTarget(target: StoryEditorTarget, historyIndex?: number): void {
     if (!this.hasTarget(target)) return;
@@ -1193,16 +1291,12 @@ export class StoryEditorController {
     const source = this.state.sourceSelection ?? '';
     const owner = this.ctrl.game.registry.storyDirectoryContentOwner(target.id, target.kind) ?? target.id.split(':')[0];
     const packId = source.startsWith('pack:') ? source.slice(5)
-      : draft?.packSource?.packRecordId ?? this.packQuery.getRunningStoryPackId?.(owner);
+      : draft?.packSource?.packRecordId ?? runtimePackId(this.packQuery, owner);
     const identity = storyBrowseIdentity(target, source, packId);
     const name = target.kind === 'story'
       ? (this.state.prototypeDocument ?? draft)?.document.name ?? this.registry.stories.get(target.id)?.name ?? target.id : target.id;
     const current = this.browseInstances.get(instance.id);
-    if (source.startsWith('draft:') && current?.resourceKey) {
-      const live = storyBrowseIdentity(target, '', this.packQuery.getRunningStoryPackId?.(owner));
-      const pack = draft?.packSource && storyBrowseIdentity(target, `pack:${draft.packSource.packRecordId}`);
-      if (current.resourceKey === live.resourceKey || current.resourceKey === pack?.resourceKey) identity.resourceKey = current.resourceKey;
-    }
+    if (draft && (draft.dirty || draft.persisted)) identity.reuseKey = storyBrowseIdentity(target, `draft:${draft.draftId}`).reuseKey;
     const authoring = (this.state.prototypeDocument ?? currentAuthoringDraft(this.state))?.authoring;
     const entry = target.kind === 'entry' ? authoring?.activeStories.find(row => row.id === target.id)
       ?? authoring?.passiveStories.find(row => row.id === target.id) ?? this.registry.storyEntries.get(target.id) : undefined;
@@ -1284,13 +1378,16 @@ export class StoryEditorController {
           state.targetPackId = undefined;
           this.syncSource(true);
         }
-        const sourceScopeAvailable = state.sourceSelection === snapshot.sourceSelection
+        const restoredDraftSource = cached?.packSource && snapshot.sourceSelection === `draft:${cached.draftId}`
+          && state.sourceSelection === `pack:${cached.packSource.packRecordId}`;
+        const sourceScopeAvailable = restoredDraftSource || state.sourceSelection === snapshot.sourceSelection
           && (snapshot.sourceSelection?.startsWith('pack:')
             ? !document.packId || snapshot.sourceSelection.slice(5) === document.packId
-            : !document.packId || this.packQuery.getRunningStoryPackId?.(owner) === document.packId);
+            : !document.packId || runtimePackId(this.packQuery, owner) === document.packId);
         const available = sourceScopeAvailable
           || Boolean(cached && state.sourceSelection === `draft:${cached.draftId}` && state.drafts.includes(cached));
-        if (available && this.hasTarget(target)) {
+        if (available && (cached && state.sourceSelection === `draft:${cached.draftId}`
+          ? storyDraftContains(cached, target) : this.hasTarget(target))) {
           if (target.kind === 'story') {
             const key = this.storyKey(target.id);
             if (!key || !this.selectDocument(key)) throw new Error('The Story target could not be restored.');
@@ -1355,7 +1452,7 @@ export class StoryEditorController {
     if (!duplicate && sameSource && this.state.target?.kind === target.kind && this.state.target.id === target.id) return;
     const reusableRecord = duplicate ? undefined : this.browseInstances.findReusable(storyWorkType, seed.reuseKey);
     const reusable = reusableRecord?.providerKey === storyWorkType ? reusableRecord as StoryBrowseInstance : undefined;
-    if (!duplicate && reusable && reusable.id !== current.id) {
+    if (!duplicate && reusable && (reusable.id !== current.id || !sameSource)) {
       this.browseInstances.openOrReuse(seed, candidate => {
         if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
         if (candidate.providerKey !== storyWorkType) return { ok: false, message: 'The target is not a Story browse instance.' };
@@ -1520,6 +1617,7 @@ export class StoryEditorController {
     const shell = this.ctrl.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
     if (!shell || !host) return false;
+    if (this.ctrl.workbench.packManagement === 'active') return true;
     this.syncSource();
     this.syncStoryExplorerSource();
     if (this.state.target) this.activeBrowseInstance.state.unavailable = false;
@@ -3656,7 +3754,7 @@ export class StoryEditorController {
     if (draft.packSource) return draft.packSource;
     const id = draft.sourceId ?? draft.document.id;
     const owner = this.ctrl.game.registry.storyDirectoryContentOwner(id, 'story');
-    const record = owner && this.packQuery.getRunningStoryPackId?.(owner);
+    const record = owner && runtimePackId(this.packQuery, owner);
     return record ? this.packSource(record) : undefined;
   }
 
@@ -3729,7 +3827,7 @@ export class StoryEditorController {
             if (document?.draftId !== draft.draftId) continue;
             const source = snapshot.sourceSelection?.startsWith('draft:') ? sourceSelection : snapshot.sourceSelection;
             const owner = this.registry.storyDirectoryContentOwner(document.target.id, document.target.kind);
-            const packId = source?.startsWith('pack:') ? source.slice(5) : owner && this.packQuery.getRunningStoryPackId?.(owner);
+            const packId = source?.startsWith('pack:') ? source.slice(5) : owner && runtimePackId(this.packQuery, owner);
             snapshot.sourceSelection = source;
             snapshot.suspendedDraftId = undefined;
             document.draftId = undefined;

@@ -1,3 +1,4 @@
+import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import type { EditorExplorerDescription } from '../workspace/editor-explorer-column';
 import { editorLayout } from '../workspace/editor-workspace';
 import type { BrowseInstanceSnapshot } from '../workspace/browse-instance-manager';
@@ -419,16 +420,20 @@ const emptyExplorerState: EditorExplorerStateSnapshot = { queries: {}, filters: 
 
 export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorState, explorerState: StoryExplorerState,
   projection: StoryExplorerProjection, explorer: EditorExplorerStateSnapshot = emptyExplorerState, senderEnabled = false,
-  activeResourceKey?: string): EditorExplorerDescription {
+  activeResourceKey?: string, recovery: readonly EditorExplorerNode[] = []): EditorExplorerDescription {
   const e = ctx.escapeHtml;
   const directoryContext = storySourceContext(ctx, projection);
   const appliedDirectories = directoryContext.game.registry.storyDirectories;
   const documentContext = storySourceContext(ctx, state);
   const initIds = sidebarInitIds(directoryContext, projection);
+  const filterInitIds = [...new Set([...initIds, ...recovery.flatMap(node => {
+    const init = node.filterValues?.init;
+    return typeof init === 'string' && init !== 'other' ? [init] : [];
+  })])];
   const initName = (id: string) => id === 'other' ? '其他' : directoryContext.game.registry.inits.get(id)?.name || id;
   const sourceSelection = storyExplorerSourceValue(projection.source);
   const requestedInit = explorer.filters.init ?? '';
-  const initFilter = requestedInit === 'other' || initIds.includes(requestedInit) ? requestedInit : '';
+  const initFilter = requestedInit === 'other' || filterInitIds.includes(requestedInit) ? requestedInit : '';
   const directoryMode = storyDirectoryMode(explorer.filters.kind);
   const draft = currentDraft(state);
   const isSenderMode = !explorer.reveal && explorerState.auxiliaryTool === 'senders' && senderEnabled && Boolean(draft);
@@ -463,11 +468,11 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
       search: { channel: directoryMode === 'entries' ? 'entries' : 'stories', attributes: 'data-editor-key="sidebar-query" data-sidebar-search' },
       filters: { id: 'story-editor-sidebar-filters', clearQueryChannels: ['stories', 'entries'], facets: [
         { label: '世界线', key: 'init', presentation: 'select', attribute: 'data-editor-story-init-filter',
-          options: [{ value: '', label: '全部' }, { value: 'other', label: '其他' }, ...initIds.map(value => ({ value, label: initName(value) }))] },
+          options: [{ value: '', label: '全部' }, { value: 'other', label: '其他' }, ...filterInitIds.map(value => ({ value, label: initName(value) }))] },
         { label: '内容类型', key: 'kind', actionPrefix: 'story-editor-sidebar:',
           options: [{ value: '', label: '全部' }, { value: 'stories', label: 'Story' }, { value: 'entries', label: 'Entry' }] },
       ] },
-      tree: projection.available ? describeStoryExplorerTree(directoryContext, directoryMode, projection, initIds, initFilter, appliedDirectories, explorer, activeResourceKey) : undefined,
+      tree: projection.available || recovery.length ? describeStoryExplorerTree(directoryContext, directoryMode, projection, initIds, initFilter, appliedDirectories, explorer, activeResourceKey, recovery) : undefined,
       list: projection.available ? undefined : `<p class="story-editor-hint" role="status">${e(projection.sourceWarning ?? '当前目录来源暂不可用。')}</p>`,
     }, {
       key: 'sidebar-senders', title: '发出方', className: 'story-editor-sidebar-pane story-editor-senders-content', hidden: !isSenderMode,

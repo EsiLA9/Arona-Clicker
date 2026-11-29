@@ -8,6 +8,14 @@
 
 源码入口为 `src/ui/components/shared/workspace-frame.ts` 的 `renderWorkspaceFrame` / `renderWorkspaceColumn`。`src/ui/workspace/workspace-renderer.ts`。
 
+## 栏标题只承担一次留白和分隔
+
+`renderWorkspaceColumn` 将列标题放进固定的 `.workspace-column__header`。采用 `renderPanelHeaderRegion`（含 `renderWorkspaceTitlebar`）的列，直接子节点 `.panel-tabs-region` 拥有标题的主题背景、内边距和下分隔线。此时外层不再加内边距或下分隔线。若主题有 Presentation 装饰线，内层 CSS 边线让位给装饰。采用纯标题的列可在对应宿主为外层设置这些样式，选择器须限定在纯标题组合。
+
+共用 Frame、数据投影和动作时，栏根 class 仍应来自目标宿主。把设置页的 `.service-column` 套到使用主题标题的编辑器栏，曾把标题背景四周向内推 14px 并绘制第二条线。新增或迁移一般游戏、设置、Area 或 Workbench 栏位时，检查外层与内层的 computed padding、边框和主题装饰，并确认标题背景贴合栏的有效内边缘。正文内边距由 body 消费，顶栏到 Frame 的距离与栏间隙仍由页面或 Frame 管理。
+
+入口为 `src/ui/components/shared/workspace-frame.ts`、`workspace-titlebar.ts`、`tabs.ts`，以及 `src/ui/css/workspace-controls.css`。设置纯标题的样式限定见 `src/ui/css/layout.css`。
+
 ## 有序栏数组、栏身份和跨宿主复用
 
 用有序栏数组与单项 width 设计页面。稳定 key 跟随展示组，`definitionId` / `bindingKey` 表达当前正文和业务目标，slot 只作旧外观别名。跨宿主沿用来源主题与 `data-column-origin` 样式。返回由调用方显式绑定，换序/改宽保留原节点。复杂 Map/Operation 仍需各自业务动作适配。

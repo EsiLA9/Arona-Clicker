@@ -1,3 +1,7 @@
+import { iasDraftKinds, iasKinds, projectRuntimeEditorRecovery } from './recovery-tree';
+import { runtimePackId } from '../workspace/runtime-pack-source';
+import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
+import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { patchCodexPane } from './codex/dom-updates';
 // ============================================================
 // ui/runtime-editor/actions.ts — 运行时编辑器交互接线
@@ -135,14 +139,55 @@ function runtimeEditorDraftCache(ctrl: UIController): Map<string, RuntimeDatapac
   return drafts;
 }
 
+function runtimeRecoverySessions(ctrl: UIController): RuntimeDatapackEditorState[] {
+  const current = ctrl.panelState.runtimeDatapackEditor;
+  const sessions = new Map(switchedRuntimeEditorDrafts.get(ctrl));
+  if (current) sessions.set(current.packRecordId ?? '', current);
+  return [...sessions.values()];
+}
+
+export function runtimeEditorRecoveryItems(ctrl: UIController): EditorRecoveryItem[] {
+  const sessions = runtimeRecoverySessions(ctrl);
+  return sessions.length ? projectRuntimeEditorRecovery(createUIContext(ctrl.game), sessions) : [];
+}
+
+export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest): boolean {
+  const item = runtimeEditorRecoveryItems(ctrl).find(({ node }) => request.sourceKey === node.sourceKey
+    && request.resource.resourceKey === node.resource?.resourceKey && request.resource.kind === node.resource?.kind
+    && request.resource.id === node.resource?.id);
+  if (!item) return false;
+  const previous = ctrl.panelState.runtimeDatapackEditor;
+  const editor = runtimeRecoverySessions(ctrl).find(session => session.packRecordId === item.packId
+    || !session.packRecordId && !item.packId && request.sourceKey === `runtime-draft:${session.draftSourceId}`);
+  if (!editor) return false;
+  if (previous && previous !== editor) {
+    flushRuntimeEditorDraft(ctrl);
+    runtimeEditorDraftCache(ctrl).set(previous.packRecordId ?? '', previous);
+    runtimeEditorDraftCache(ctrl).delete(editor.packRecordId ?? '');
+  }
+  const kind = iasKinds.find(table => iasDraftKinds[table] === request.resource.kind);
+  // A temporary form can only be restored on its original legacy selection.
+  if (kind && !editor.formDraft) {
+    if (kind === 'spots') selectRuntimeEditorSpot(editor, request.resource.id);
+    else selectRuntimeEditorDefinition(editor, kind, request.resource.id);
+  }
+  ctrl.panelState.runtimeDatapackEditor = editor;
+  ctrl.runtimeEditorDraftRestored = true;
+  ctrl.runtimeEditorSurface = editor.formDraft && (editor.selectedContentKind !== kind
+    || (kind === 'spots' ? editor.selectedSpotId : editor.selectedDefinitionId) !== request.resource.id)
+    ? (editor.selectedContentKind === 'spots' ? 'spot' : 'definition')
+    : kind === 'spots' ? 'spot' : kind ? 'definition' : 'mod';
+  ctrl.runtimeEditorPanelOpen = true;
+  setRuntimeEditorNotice(editor, '草稿已恢复。原数据包当前未载入，载入原包后可以应用到游戏。');
+  syncRuntimeEditorPanel(ctrl);
+  return true;
+}
+
 function closeRuntimeEditingState(ctrl: UIController): void {
   ctrl.runtimeEditorPersistence.clear();
   switchedRuntimeEditorDrafts.delete(ctrl);
   ctrl.panelState.runtimeDatapackEditor = undefined;
   ctrl.runtimeEditorDraftRestored = false;
-  ctrl.runtimeEditorExplicitlyClosed = true;
-  ctrl.debugEditingSeeded = false;
-  ctrl.debugEditingHydrated = false;
   ctrl.runtimeEditorPanelOpen = false;
   clearSubDialogs();
   ctrl.render();
@@ -275,10 +320,20 @@ function runtimeAuthoringContext(ctrl: UIController) {
   };
 }
 
+function hydrateLoadedRuntimeEditor(ctrl: UIController): void {
+  if (ctrl.panelState.runtimeDatapackEditor) return;
+  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const draft = host.getRuntimeMod?.();
+  const packId = draft?.targetPackRecordId;
+  if (!draft || !packId || runtimePackId(host, draft.modName) !== packId) return;
+  const editor = createRuntimeDatapackEditorState(ctrl.game.getView().currentAreaId ?? null, 'runtime-editor', packId);
+  hydrateRuntimeEditor(editor, draft);
+  ctrl.panelState.runtimeDatapackEditor = editor;
+}
+
 export function openRuntimeEditorPanel(ctrl: UIController, surface: UIController['runtimeEditorSurface'] = 'mod'): void {
   if (surface !== 'codex' && !requireDatapackConfigurationApplied(ctrl)) return;
-  ctrl.runtimeEditorExplicitlyClosed = false;
-  if (surface !== 'codex') ctrl.ensureDebugEditingState();
+  if (surface !== 'codex') hydrateLoadedRuntimeEditor(ctrl);
   ctrl.runtimeEditorSurface = surface;
   ctrl.runtimeEditorPanelOpen = true;
   syncRuntimeEditorPanel(ctrl);
@@ -294,6 +349,14 @@ export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string)
   }
   const previousEditor = ctrl.panelState.runtimeDatapackEditor;
   if (previousEditor?.packRecordId === packRecordId) {
+    if (runtimePackId(host, previousEditor.modName) !== packRecordId) {
+      const opened = host.openEditingPack(packRecordId);
+      if (!opened.ok) {
+        ctrl.toast.show(opened.message, 'error');
+        return false;
+      }
+    }
+    ctrl.runtimeEditorDraftRestored = false;
     ctrl.runtimeEditorPanelOpen = true;
     ctrl.runtimeEditorSurface = 'mod';
     syncRuntimeEditorPanel(ctrl);
@@ -326,7 +389,6 @@ export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string)
   editor.packRecordId = packRecordId;
   ctrl.panelState.runtimeDatapackEditor = editor;
   ctrl.runtimeEditorDraftRestored = false;
-  ctrl.runtimeEditorExplicitlyClosed = false;
   ctrl.runtimeEditorPanelOpen = true;
   ctrl.runtimeEditorSurface = 'mod';
   syncRuntimeEditorPanel(ctrl);
@@ -845,6 +907,7 @@ function activateRuntimeEditorLauncherEntry(ctrl: UIController, action: RuntimeE
     openRuntimeEditorPanel(ctrl, 'codex');
     return;
   }
+  hydrateLoadedRuntimeEditor(ctrl);
   const editor = ctrl.panelState.runtimeDatapackEditor;
   if (!editor?.enabled) {
     openRuntimeEditorPanel(ctrl);
@@ -1135,9 +1198,18 @@ function hasRuntimeWorldContent(editor: ReturnType<typeof createRuntimeDatapackE
     || runtimeEditorPendingDefinitions(editor, 'areaMaps').length > 0;
 }
 
+function runtimeEditorWriteSourceReady(ctrl: UIController, editor: RuntimeDatapackEditorState): boolean {
+  if (!editor.packRecordId) return !ctrl.runtimeEditorDraftRestored;
+  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  if (editor.packRecordId && runtimePackId(host, editor.modName) === editor.packRecordId) return true;
+  setRuntimeEditorError(editor, '原编辑态数据包当前未载入。草稿已保留，请先载入原包。');
+  syncRuntimeEditorPanel(ctrl);
+  return false;
+}
+
 function applyRuntimeWorldEditorDraft(ctrl: UIController): void {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (!editor) return;
+  if (!editor || !runtimeEditorWriteSourceReady(ctrl, editor)) return;
   const selectedInitId = ctrl.selectorPage.selectedInitId;
   if (!editor.packRecordId) {
     setRuntimeEditorError(editor, '请先选择要写入的编辑态数据包。');
@@ -1212,7 +1284,7 @@ function applyRuntimeEditorDraft(
   failureView: RuntimeApplyFailureView = 'datapack',
 ): void {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (!editor) return;
+  if (!editor || !runtimeEditorWriteSourceReady(ctrl, editor)) return;
   if (!editor.packRecordId) {
     setRuntimeEditorError(editor, '请先选择要写入的编辑态数据包。');
     openRuntimeEditorPanel(ctrl, failureView === 'spot' ? 'spot' : 'browser');
@@ -1587,6 +1659,7 @@ export function bindRuntimeDatapackEditorActions(ctrl: UIController, scope: Pare
   scope.querySelector('[data-runtime-editor-create]')?.addEventListener('click', () => {
     const editor = ctrl.panelState.runtimeDatapackEditor;
     if (!editor) return;
+    if (!runtimeEditorWriteSourceReady(ctrl, editor)) return;
     const normalizedModName = readRuntimeEditorModFields(ctrl, scope);
     setRuntimeEditorNotice(editor, normalizedModName ? `modName 含大写字母，已自动转为小写：${editor.modName}` : null);
     const loaded = ctrl.game.registry.loadedModNames;

@@ -1,0 +1,85 @@
+import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
+import { buildDatapackWorkspaceView, dependencyState, packCapabilities } from '../../arona-clicker/services/runtime/datapack-workspace-view';
+import type { UIContext } from '../runtime/context';
+import type { DatapackWorkspaceState } from './datapack-workspace-state';
+
+export function datapackSourceLabel(pack: PackCatalogEntry): string {
+  if (pack.sourcePath) return '开发目录';
+  return pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle' ? '应用发布包' : '包库记录';
+}
+
+export function datapackRecordIcon(pack: PackCatalogEntry): string | undefined {
+  return pack.iconUrl && /^(?:data:image\/(?:svg\+xml|png|webp|jpeg|gif|avif);|blob:)/i.test(pack.iconUrl)
+    ? pack.iconUrl : undefined;
+}
+
+export function canDragDatapack(pack: PackCatalogEntry, draftEnabled: boolean): boolean {
+  return pack.capabilities?.reorderable !== false || (!draftEnabled && pack.modName === 'base');
+}
+
+const dependencyLabels = {
+  'enabled-in-sequence': '已在当前序列',
+  'available-not-enabled': '包库已有，未加入序列',
+  missing: '包库中缺失',
+};
+
+export function createDatapackManagementView(ctx: UIContext, workspace?: DatapackWorkspaceState) {
+  const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel & PackCatalogCommands>;
+  const catalog = host.getPackCatalog?.();
+  const view = buildDatapackWorkspaceView({
+    entries: catalog?.entries ?? [],
+    section: workspace?.section ?? 'all',
+    draftOrder: workspace?.draftOrder,
+    draftEnabledIds: workspace?.draftEnabledIds,
+    selectedPackId: workspace?.selectedPackId,
+    validation: workspace?.validation,
+  });
+  const mode = workspace?.mode ?? 'classic';
+  const development = view.orderedEntries.filter(entry => Boolean(entry.sourcePath));
+  const visible = mode === 'development' ? development : view.orderedEntries;
+  const selected = view.selection;
+  const isEnabled = (id: string) => view.draftEnabledIds.has(id);
+  const capabilities = selected && packCapabilities(selected);
+  const editing = selected?.editingMode === 'editing';
+  const recordId = selected && (selected.packRecordId ?? selected.id);
+  const related = selected ? view.entries.filter(entry => entry.modName === selected.modName && entry.id !== selected.id) : [];
+  const conflict = related.find(entry => isEnabled(entry.id));
+  const metadataEdit = recordId ? workspace?.metadataEdits?.get(recordId) : undefined;
+  const metadata = selected && recordId && editing && host.updateEditingPackMetadata && !selected.sourcePath
+    && selected.sourceKind !== 'bundle' && selected.sourceKind !== 'builtin'
+    ? { recordId, displayName: metadataEdit?.displayName ?? selected.name, author: metadataEdit?.author ?? selected.author ?? '' }
+    : null;
+  const actions: { action: string; label: string; group: 'content' | 'configuration' }[] = [];
+  if (selected && capabilities) {
+    if (capabilities.enableable) actions.push({
+      action: 'enabled-toggle', label: isEnabled(selected.id) ? '移出启用集' : '加入启用集', group: 'configuration',
+    });
+    if (editing) {
+      actions.push({ action: 'open-editing', label: '打开编辑器', group: 'content' },
+        { action: 'convert-normal', label: '复制为普通态', group: 'content' });
+    } else actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
+    if (!capabilities.required && capabilities.removable && !selected.enabled) {
+      actions.push({ action: 'remove', label: '从包库移除', group: 'configuration' });
+    }
+  }
+  const dependencyStatus = new Map((catalog?.dependencies ?? []).map(hint => [`${hint.packId}:${hint.dependency}`, hint.status]));
+  const dependencies = selected?.dependencies.map(name => {
+    const status = dependencyStatus.get(`${selected.id}:${name}`);
+    return {
+      name,
+      formal: !selected.enabled ? '未启用（不校验）' : status === 'enabled' ? '已在序列' : status === 'available' ? '包库已有，未启用' : '缺失',
+      draft: dependencyLabels[dependencyState(name, view.entries, view.draftEnabledIds)],
+    };
+  }) ?? [];
+  return {
+    view, mode, workspace, visible, development, selected, capabilities, related, conflict, dependencies, metadata, actions, editing, isEnabled,
+    available: Boolean(catalog), canCreate: Boolean(host.createEmptyEditingPack), canApply: view.changed && !workspace?.busy,
+    enabled: visible.filter(entry => isEnabled(entry.id)),
+    disabled: visible.filter(entry => !isEnabled(entry.id)),
+    sourceIssues: mode === 'development' ? ctx.game.getDevLogs()
+      .filter(entry => entry.source === 'datapack' && entry.message.startsWith('[Development Datapack]'))
+      .slice(0, 12).map(entry => entry.message) : [],
+  };
+}
+
+export type DatapackManagementView = ReturnType<typeof createDatapackManagementView>;

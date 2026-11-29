@@ -1,6 +1,6 @@
-import { emptyStoryAuthoring, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
+import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
-import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus } from '../contracts/runtime/runtime';
+import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource } from '../contracts/runtime/runtime';
 import type { StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import { packStoryIdentityReferences, planStoryIdentityChange, type StoryIdentityChange } from '../../data-services/authoring/story-identity';
 import { storyDirectoryReferences } from '../../data-services/authoring/story-directory-references';
@@ -35,12 +35,12 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 }
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
-  const replacedModNames = new Set([...previousModNames, replacement.modName]);
-  const currentIndex = active.findIndex(datapack => replacedModNames.has(datapack.modName));
-  const retained = active.filter(datapack => !replacedModNames.has(datapack.modName));
+  const replacedModNames = new Set([...previousModNames, replacement.modName ?? 'base']);
+  const currentIndex = active.findIndex(datapack => replacedModNames.has(datapack.modName ?? 'base'));
+  const retained = active.filter(datapack => !replacedModNames.has(datapack.modName ?? 'base'));
   const insertIndex = currentIndex < 0
     ? retained.length
-    : active.slice(0, currentIndex).filter(datapack => !replacedModNames.has(datapack.modName)).length;
+    : active.slice(0, currentIndex).filter(datapack => !replacedModNames.has(datapack.modName ?? 'base')).length;
   return [...retained.slice(0, insertIndex), replacement, ...retained.slice(insertIndex)];
 }
 
@@ -53,9 +53,14 @@ function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapa
 export class AronaClickerRuntime extends GameInstance implements PackCatalogReadModel, PackCatalogCommands {
   packManager: PackManager;
   private packAsyncStore: AsyncPackSnapshotStore | undefined;
+  private packSnapshotTail?: Promise<void>;
   private packOrganizationStage?: PackOrganizationStatus['stage'];
   private readonly packOrganizationListeners = new Set<(status: PackOrganizationStatus) => void>();
+  private runningPackRevision = 0;
+  private runningPackSources?: readonly RunningPackSource[];
+  private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
+  private readonly runningPackRecords = new WeakMap<Datapack, string | undefined>();
   private readonly storyOverlaySources = new WeakMap<Datapack, string | undefined>();
   private readonly loadedStoryPackMetadata = new WeakMap<Datapack, Pick<StoredPack, 'manifest' | 'images'>>();
   private runtimeMod: RuntimeModDraft | null = null;
@@ -125,16 +130,27 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   override init(datapacks: Datapack[], options = {}): void {
     const retained = new Map(this.activeDatapacks.filter(pack => datapacks.includes(pack)).map(pack =>
-      [pack, this.getRunningStoryPackId(pack.modName ?? 'base')] as const));
-    this.activeDatapacks = [...datapacks];
+      [pack, this.getRunningPackId(pack.modName ?? 'base')] as const));
     super.init(datapacks, options);
+    if (this.runningStoryContents.size || datapacks.length !== this.activeDatapacks.length
+      || datapacks.some((pack, index) => pack !== this.activeDatapacks[index])) this.invalidateRunningPackProjection();
+    this.runningStoryContents.clear();
+    this.activeDatapacks = [...datapacks];
     this.packManager.adoptRuntimeDatapacks(datapacks, retained);
-    const packsByContent = new Map(this.packManager.listPacks().map(pack => [pack.datapack, pack]));
+    const records = this.packManager.listPacks();
+    const packsByContent = new Map(records.map(pack => [pack.datapack, pack]));
     for (const datapack of datapacks) {
-      if (this.loadedStoryPackMetadata.has(datapack)) continue;
-      const recordId = this.getRunningStoryPackId(datapack.modName ?? 'base');
-      const record = packsByContent.get(datapack) ?? (recordId ? this.packManager.getPack(recordId) : undefined);
-      if (record) this.loadedStoryPackMetadata.set(datapack, { manifest: record.manifest, images: record.images });
+      const modName = datapack.modName ?? 'base';
+      const direct = packsByContent.get(datapack);
+      const record = direct ?? records.find(item => item.sourceKind === 'bundle'
+        && item.manifest.modName === modName && item.manifest.version === datapack.version);
+      const packId = this.storyOverlaySources.has(datapack) ? this.storyOverlaySources.get(datapack)
+        : this.runningPackRecords.has(datapack) ? this.runningPackRecords.get(datapack)
+        : record?.packRecordId ?? record?.id;
+      this.runningPackRecords.set(datapack, packId);
+      if (!packId || this.loadedStoryPackMetadata.has(datapack)) continue;
+      const loaded = direct ?? this.packManager.getPack(packId);
+      if (loaded) this.loadedStoryPackMetadata.set(datapack, { manifest: loaded.manifest, images: loaded.images });
     }
     this.runtimeWorldContent.reset();
     this.clearRuntimeAreaTopology();
@@ -237,6 +253,8 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       contentDigest: pack.contentDigest ?? storedPackContentDigest(pack),
       author: pack.manifest.author,
       ...(pack.manifest.color ? { color: pack.manifest.color } : {}),
+      icon: pack.manifest.icon,
+      iconUrl: pack.images.find(image => image.path === pack.manifest.icon)?.url,
       dependencies: [...pack.manifest.dependencies],
       sourceKind: pack.sourceKind,
       ...(pack.sourcePath ? { sourcePath: pack.sourcePath } : {}),
@@ -306,6 +324,59 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
+  private readonly pendingPackMetadata = new Set<string>();
+
+  async updateEditingPackMetadata(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<{ ok: boolean; message: string }> {
+    const displayName = metadata.displayName.trim();
+    const author = metadata.author.trim();
+    if (!displayName) return { ok: false, message: '请填写显示名称。' };
+    if (this.pendingPackMetadata.has(packRecordId)) return { ok: false, message: '该记录正在保存。' };
+    this.pendingPackMetadata.add(packRecordId);
+    try {
+      return await this.queuePackSnapshotWrite(async () => {
+        const manager = this.packManager;
+        const pack = this.requireEditingPack(packRecordId);
+        if (pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle' || pack.sourcePath) {
+          return { ok: false, message: '该来源的元信息不可在包库中修改。' };
+        }
+        manager.savePack({
+          ...pack,
+          manifest: { ...pack.manifest, name: displayName, author: author || undefined },
+          datapack: { ...pack.datapack, name: displayName },
+          contentDigest: undefined,
+        });
+        const updated = manager.getPack(packRecordId);
+        try {
+          if (this.packAsyncStore) await this.packAsyncStore.save(manager.snapshot());
+        } catch (error) {
+          const current = manager.getPack(packRecordId);
+          if (current === updated) manager.savePack(pack);
+          else if (current && current.manifest.name === displayName && current.manifest.author === (author || undefined)
+            && current.datapack.name === displayName) {
+            manager.savePack({
+              ...current,
+              manifest: { ...current.manifest, name: pack.manifest.name, author: pack.manifest.author },
+              datapack: { ...current.datapack, name: pack.datapack.name },
+              contentDigest: undefined,
+            });
+          }
+          throw error;
+        }
+        if (this.packManager !== manager || manager.getPack(packRecordId) !== updated) {
+          return { ok: false, message: '保存期间目标记录已变化，请重新核对。' };
+        }
+        if (this.runtimeMod && this.runtimeEditorPackRecordId === packRecordId) {
+          this.runtimeMod = { ...this.runtimeMod, displayName, author };
+        }
+        return { ok: true, message: '已保存数据包元信息。' };
+      });
+    } catch (error) {
+      return { ok: false, message: '数据包元信息保存失败：' + (error instanceof Error ? error.message : String(error)) };
+    } finally {
+      this.pendingPackMetadata.delete(packRecordId);
+    }
+  }
+
   clonePackAsEditing(sourcePackRecordId: string, targetIdentity?: { readonly modId: string; readonly versionId: string }): { ok: boolean; packRecordId?: string; message: string } {
     try {
       const result = this.packManager.cloneAsEditing(sourcePackRecordId, targetIdentity);
@@ -343,20 +414,50 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     };
   }
 
-  getRunningStoryPackId(modName: string): string | undefined {
+  getRunningPackId(modName: string): string | undefined {
     const datapack = this.activeDatapacks.find(pack => (pack.modName ?? 'base') === modName);
     if (!datapack) return undefined;
-    if (this.storyOverlaySources.has(datapack)) return this.storyOverlaySources.get(datapack);
-    return this.packManager.runtimeState().get(`${modName}@${datapack.version}`);
+    return this.runningPackRecords.get(datapack);
   }
 
-  getStoryPackSources(source: StoryPackSource) {
-    return structuredClone(this.resolveStoryPackSources(source));
+  getRunningStoryPackId(modName: string): string | undefined {
+    return this.getRunningPackId(modName);
+  }
+
+  private invalidateRunningPackProjection(): void {
+    this.runningPackRevision++;
+    this.runningPackSources = undefined;
+  }
+
+  getRunningPackRevision(): number { return this.runningPackRevision; }
+
+  getRunningPackSources(): readonly RunningPackSource[] {
+    return this.runningPackSources ??= this.activeDatapacks.flatMap(pack => {
+      const modName = pack.modName ?? 'base';
+      const packRecordId = this.getRunningPackId(modName);
+      if (!packRecordId) return [];
+      const manifest = this.loadedStoryPackMetadata.get(pack)?.manifest;
+      const content = this.runningStoryContents.get(pack) ?? pack;
+      return [{ packRecordId, modName, name: manifest?.name ?? modName,
+        version: manifest?.version ?? pack.version, temporary: this.storyOverlaySources.has(pack),
+        dependencies: [...(manifest?.dependencies ?? [])],
+        stories: content.stories.map(row => ({ id: row.id, label: row.name || row.id })),
+        entries: [
+          ...content.activeStories.map(row => ({ id: row.id, label: row.openingTitle || row.id, type: 'active' as const })),
+          ...content.passiveStories.map(row => ({ id: row.id, label: row.openingTitle || row.id, type: 'passive' as const })),
+        ] }];
+    });
+  }
+
+  getStoryPackSources(source: StoryPackSource, view: 'prototype' | 'effective' = 'prototype') {
+    const content = this.resolveStoryPackSources(source);
+    if (view === 'effective') content.datapacks = content.datapacks.map(pack => this.runningStoryContents.get(pack) ?? pack);
+    return structuredClone(content);
   }
 
   private resolveStoryPackSources(source: StoryPackSource) {
     const root = this.activeDatapacks.find(pack => (pack.modName ?? 'base') === source.modName);
-    if (!root || this.getRunningStoryPackId(source.modName) !== source.packRecordId) {
+    if (!root || this.getRunningPackId(source.modName) !== source.packRecordId) {
       return { datapacks: [], issues: [`来源 Mod「${source.modName}」当前未载入，请先在数据包管理中应用所需版本。`], images: [] };
     }
     const metadata = this.loadedStoryPackMetadata.get(root);
@@ -782,15 +883,20 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   override applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult {
     try {
-      this.requireRunningStoryPack(packRecordId, patch);
-      return super.applyStoryAuthoring(patch);
+      const pack = this.requireRunningStoryPack(packRecordId, patch);
+      const result = super.applyStoryAuthoring(patch);
+      if (result.ok) this.updateRunningStoryContent(pack, patch);
+      return result;
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
   }
 
   override saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult {
     try {
-      this.requireRunningStoryPack(packRecordId, { ...emptyStoryAuthoring(), stories: [story] });
-      return super.saveStoryDefinition(story);
+      const patch = { ...emptyStoryAuthoring(), stories: [story] };
+      const pack = this.requireRunningStoryPack(packRecordId, patch);
+      const result = super.saveStoryDefinition(story);
+      if (result.ok) this.updateRunningStoryContent(pack, patch);
+      return result;
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
   }
 
@@ -798,18 +904,40 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     try {
       const story = this.registry.stories.get(storyId);
       if (!story) throw new Error('当前游戏中找不到该 Story。');
-      this.requireRunningStoryPack(packRecordId, { ...emptyStoryAuthoring(), stories: [story] });
-      return super.restoreStoryDefinition(storyId);
+      const pack = this.requireRunningStoryPack(packRecordId, { ...emptyStoryAuthoring(), stories: [story] });
+      const result = super.restoreStoryDefinition(storyId);
+      if (result.ok) {
+        const restored = this.registry.stories.get(storyId);
+        this.updateRunningStoryContent(pack, { ...emptyStoryAuthoring(),
+          stories: restored ? [restored] : [], removed: restored ? undefined : { stories: [storyId] } });
+      }
+      return result;
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
   }
 
-  private requireRunningStoryPack(packRecordId: string | undefined, patch: StoryAuthoringPatch): void {
+  private updateRunningStoryContent(pack: Datapack, patch: StoryAuthoringPatch): void {
+    const current = this.runningStoryContents.get(pack) ?? pack;
+    const next = { ...current };
+    for (const table of STORY_AUTHORING_TABLES) {
+      const removed = patch.removed?.[table] ?? [];
+      if (!removed.length && !patch[table].length) continue;
+      const updates = patch[table].flatMap(row => {
+        const effective = this.registry[table].get(row.id);
+        return effective ? [effective as { id: string }] : [];
+      });
+      Object.assign(next, { [table]: mergeStoryRows<{ id: string }>(current[table].filter(row => !removed.includes(row.id)), updates) });
+    }
+    this.runningStoryContents.set(pack, next);
+    this.invalidateRunningPackProjection();
+  }
+
+  private requireRunningStoryPack(packRecordId: string | undefined, patch: StoryAuthoringPatch): Datapack {
     const pack = this.requireEditingPack(packRecordId ?? '');
     const mod = pack.manifest.modName;
     if (this.getRunningStoryPackId(mod) !== packRecordId) throw new Error('目标编辑态数据包当前未运行。可保存到包库，或应用该包后再更新当前游戏。');
+    const active = this.activeDatapacks.find(item => (item.modName ?? 'base') === mod)!;
     this.assertStoryPackOwnership(pack, patch);
     for (const table of STORY_AUTHORING_TABLES) {
-      const active = this.activeDatapacks.find(item => (item.modName ?? 'base') === mod);
       for (const id of [...patch[table].map(row => row.id), ...(patch.removed?.[table] ?? [])]) {
         const exists = this.registry[table].has(id);
         const owner = table !== 'passivePools'
@@ -818,6 +946,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         if (exists && (foreign || owner && owner !== mod)) throw new Error(`当前运行内容 ${id} 属于其他 Mod。`);
       }
     }
+    return active;
   }
 
   private assertStoryPackOwnership(pack: StoredPack, patch: StoryAuthoringPatch): void {
@@ -1066,7 +1195,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     if (options.editorDirty) {
       throw new PackManagerError('该编辑态存在未保存修改；请先放弃编辑或保存后再删除。', 'editor-dirty');
     }
-    if ([...this.packManager.runtimeState().values()].includes(pack.packRecordId ?? pack.id)) {
+    if (this.getRunningPackId(pack.manifest.modName) === (pack.packRecordId ?? pack.id)) {
       throw new PackManagerError('请先将该数据包移出启用集并应用；当前 Runtime 正在使用该数据包，请先切换选择并 Apply 后再删除。', 'datapack-in-use');
     }
     if (this.packManager.snapshot().enabledIds.includes(id)) {
@@ -1079,18 +1208,20 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   async restorePackManager(store: AsyncPackSnapshotStore): Promise<void> {
     this.setPackOrganizationStage('restoring');
     try {
-      this.packAsyncStore = store;
-      const snapshot = await store.load();
-      if (snapshot) {
-        this.packManager = new PackManager(
-          snapshot,
-          undefined,
-          [createBundledBasePack(), createBundledGameplayBMapPack()],
-          ['gameplay-b@1.0.0'],
-          ['gameplay-b-strategy-park@1.0.0'],
-        );
-        await store.save(this.packManager.snapshot());
-      }
+      await this.queuePackSnapshotWrite(async () => {
+        this.packAsyncStore = store;
+        const snapshot = await store.load();
+        if (snapshot) {
+          this.packManager = new PackManager(
+            snapshot,
+            undefined,
+            [createBundledBasePack(), createBundledGameplayBMapPack()],
+            ['gameplay-b@1.0.0'],
+            ['gameplay-b-strategy-park@1.0.0'],
+          );
+          await store.save(this.packManager.snapshot());
+        }
+      });
       this.setPackOrganizationStage();
     } catch (error) {
       this.setPackOrganizationStage('failed');
@@ -1107,11 +1238,28 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async savePackManager(store: AsyncPackSnapshotStore): Promise<void> {
     this.packAsyncStore = store;
-    await store.save(this.packManager.snapshot());
+    await this.queuePackSnapshotWrite(() => store.save(this.packManager.snapshot()));
+  }
+
+  private queuePackSnapshotWrite<T>(operation: () => Promise<T>): Promise<T> {
+    let result: Promise<T>;
+    try {
+      result = this.packSnapshotTail ? this.packSnapshotTail.then(operation) : operation();
+    } catch (error) {
+      return Promise.reject(error);
+    }
+    const settle = () => {
+      if (this.packSnapshotTail === tail) this.packSnapshotTail = undefined;
+    };
+    const tail = result.then(settle, settle);
+    this.packSnapshotTail = tail;
+    return result;
   }
 
   private persistPackManagerSnapshot(): void {
-    void this.packAsyncStore?.save(this.packManager.snapshot()).catch(error => {
+    const store = this.packAsyncStore;
+    if (!store) return;
+    void this.queuePackSnapshotWrite(() => store.save(this.packManager.snapshot())).catch(error => {
       this.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`, { source: 'datapack', level: 'error' });
     });
   }

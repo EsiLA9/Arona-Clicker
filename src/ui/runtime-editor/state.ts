@@ -60,6 +60,8 @@ export type RuntimeEditorFilter = 'all' | 'pending' | 'applied' | 'removed';
 export interface RuntimeEditorDraftSnapshot {
   enabled: boolean;
   draftSourceId: string;
+  /** Local evidence for recovery discovery. Runtime Applied definitions are not persisted. */
+  pendingContent?: boolean;
   /** 当前编辑态数据包的 Catalog 记录身份；旧草稿缺失时表示尚未绑定包记录。 */
   packRecordId?: string | null;
   modName: string;
@@ -89,6 +91,8 @@ export interface RuntimeEditorDraftSnapshot {
 export interface RuntimeDatapackEditorState {
   enabled: boolean;
   draftSourceId: string;
+  /** Local evidence for recovery discovery. Runtime Applied definitions are not persisted. */
+  pendingContent?: boolean;
   packRecordId: string | null;
   modName: string;
   displayName: string;
@@ -138,6 +142,7 @@ export function snapshotRuntimeEditor(editor: RuntimeDatapackEditorState): Runti
   return {
     enabled: editor.enabled,
     draftSourceId: editor.draftSourceId,
+    pendingContent: editor.pendingContent ?? editor.applied === false,
     packRecordId: editor.packRecordId,
     modName: editor.modName,
     displayName: editor.displayName,
@@ -167,6 +172,7 @@ export function snapshotRuntimeEditor(editor: RuntimeDatapackEditorState): Runti
 export function restoreRuntimeEditorSnapshot(editor: RuntimeDatapackEditorState, snapshot: RuntimeEditorDraftSnapshot): void {
   editor.enabled = snapshot.enabled;
   editor.draftSourceId = snapshot.draftSourceId;
+  editor.pendingContent = snapshot.pendingContent;
   editor.packRecordId = snapshot.packRecordId ?? null;
   editor.modName = snapshot.modName;
   editor.displayName = snapshot.displayName;
@@ -336,6 +342,7 @@ export function setRuntimeEditorDefinition(
   editor.selectedDefinitionId = definition.idName;
   editor.formDraft = null;
   editor.applied = false;
+  editor.pendingContent = true;
   if (kind === 'spots') {
     const spot = definition as RuntimeEditorSpotDraft;
     editor.selectedSpotId = spot.idName;
@@ -354,6 +361,7 @@ export function removeRuntimeEditorDefinition(editor: RuntimeDatapackEditorState
   editor.selectedDefinitionId = null;
   if (kind === 'spots') editor.selectedSpotId = null;
   editor.applied = false;
+  editor.pendingContent = true;
   editor.formDraft = null;
   editor.error = null;
   return true;
@@ -370,6 +378,7 @@ export function restoreRuntimeEditorDefinition(editor: RuntimeDatapackEditorStat
   editor.selectedContentKind = kind;
   editor.selectedDefinitionId = idName;
   editor.applied = false;
+  editor.pendingContent = true;
   editor.error = null;
   editor.formDraft = null;
   return true;
@@ -382,6 +391,7 @@ export function setRuntimeEditorDefinitionSuspended(editor: RuntimeDatapackEdito
   if (suspended && index < 0) tombstones.push(idName);
   if (!suspended && index >= 0) tombstones.splice(index, 1);
   editor.applied = false;
+  editor.pendingContent = true;
   editor.error = null;
   return true;
 }
@@ -452,6 +462,7 @@ export function setRuntimeEditorSpot(editor: RuntimeDatapackEditorState, spot: R
   editor.selectedDefinitionId = spot.idName;
   editor.selectedAreaId = spot.areaId;
   editor.applied = false;
+  editor.pendingContent = true;
   // 保存成功即提交完成：暂存清空，后续渲染回到 Draft 事实源。
   editor.formDraft = null;
 }
@@ -460,6 +471,7 @@ export function clearRuntimeEditorSpot(editor: RuntimeDatapackEditorState): void
   editor.selectedSpotId = null;
   if (editor.selectedContentKind === 'spots') editor.selectedDefinitionId = null;
   editor.applied = false;
+  editor.pendingContent = true;
   editor.error = null;
   editor.formDraft = null;
 }
@@ -491,6 +503,7 @@ export function removeRuntimeEditorSpot(editor: RuntimeDatapackEditorState, idNa
   editor.suspendedSpotIds = editor.suspendedSpotIds.filter(id => id !== idName);
   editor.selectedSpotId = null;
   editor.applied = false;
+  editor.pendingContent = true;
   editor.error = null;
   return true;
 }
@@ -502,6 +515,7 @@ export function setRuntimeEditorSpotSuspended(editor: RuntimeDatapackEditorState
   const nextLayer = suspended ? suspendDefinition(layer, key) : resumeDefinition(layer, key);
   editor.suspendedSpotIds = nextLayer.tombstones.map(tombstone => tombstone.id);
   editor.applied = false;
+  editor.pendingContent = true;
   editor.error = null;
   return true;
 }
@@ -524,6 +538,7 @@ export function setRuntimeEditorFormDraft(editor: RuntimeDatapackEditorState, va
 
 export function markRuntimeEditorApplied(editor: RuntimeDatapackEditorState, applied: boolean): void {
   editor.applied = applied;
+  editor.pendingContent = !applied;
   if (applied) {
     editor.appliedSpots = editor.spots.map(spot => cloneRuntimeEditorSpot(spot));
     editor.appliedInits = editor.inits.map(init => cloneRuntimeEditorDefinition(init) as RuntimeEditorInitDraft);
@@ -535,6 +550,7 @@ export function markRuntimeEditorApplied(editor: RuntimeDatapackEditorState, app
 
 export function markRuntimeEditorWorldApplied(editor: RuntimeDatapackEditorState): void {
   editor.applied = true;
+  editor.pendingContent = false;
   editor.appliedInits = editor.inits.map(init => cloneRuntimeEditorDefinition(init) as RuntimeEditorInitDraft);
   editor.appliedAreas = editor.areas.map(area => cloneRuntimeEditorDefinition(area) as RuntimeEditorAreaDraft);
   editor.appliedAreaMaps = editor.areaMaps.map(areaMap => cloneRuntimeEditorDefinition(areaMap) as RuntimeEditorAreaMapDraft);

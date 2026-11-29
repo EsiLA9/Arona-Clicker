@@ -1,0 +1,148 @@
+import type { PackCatalogEntry } from '../../arona-clicker/contracts';
+import { packEntryColorStyle } from '../components/shared/pack-entry-color';
+import type { UIContext } from '../runtime/context';
+import { canDragDatapack, createDatapackManagementView, datapackRecordIcon, datapackSourceLabel, type DatapackManagementView } from './datapack-management-view';
+import type { DatapackWorkspaceState } from './datapack-workspace-state';
+import { renderEditorReviewFields, renderEditorReviewSection } from './editor-review';
+import { editorToolIcon } from './editor-workspace';
+import { createEditorWorkspaceColumn } from './editor-workspace-frame';
+import { packManagementWorkType, type EditorWorkbenchBusinessProjection } from './editor-workbench';
+
+const part = 'data-pack-workspace-part="workbench"';
+
+function renderPackIcon(ctx: UIContext, entry: PackCatalogEntry): string {
+  const url = datapackRecordIcon(entry);
+  const icon = url ? `<img src="${ctx.escapeHtml(url)}" alt="">` : editorToolIcon('pack');
+  return `<span class="editor-pack-icon" aria-hidden="true" style="${packEntryColorStyle(entry.modName, entry.color)}">${icon}</span>`;
+}
+
+function renderTools(ctx: UIContext, model: DatapackManagementView): string {
+  const sources = model.sourceIssues.length
+    ? `<details class="editor-pack-diagnostics"><summary>未能加载的数据源 · ${model.sourceIssues.length}</summary><ul>${model.sourceIssues.map(issue => `<li>${ctx.escapeHtml(issue)}</li>`).join('')}</ul></details>`
+    : '';
+  return `<div class="editor-pack-tools" ${part}>
+    <div class="editor-actions" role="group" aria-label="包库范围">
+      <button type="button" class="mini-action" data-datapack-mode="classic" aria-pressed="${model.mode === 'classic'}">全部数据包</button>
+      <button type="button" class="mini-action" data-datapack-mode="development" aria-pressed="${model.mode === 'development'}">开发目录</button>
+    </div>
+    <div class="editor-actions">
+      <button type="button" class="mini-action editor-pack-tool" data-pack-import>${editorToolIcon('apply')} 导入 ZIP</button>
+      ${model.canCreate ? `<button type="button" class="mini-action editor-pack-tool" data-pack-create-empty>${editorToolIcon('new')} 新建编辑态</button>` : ''}
+    </div>
+    ${sources}
+  </div>`;
+}
+
+function renderRecord(ctx: UIContext, entry: PackCatalogEntry, model: DatapackManagementView, index: number): string {
+  const e = ctx.escapeHtml;
+  const enabled = model.isEnabled(entry.id);
+  const draggable = canDragDatapack(entry, enabled);
+  const selected = model.selected?.id === entry.id;
+  return `<li class="editor-pack-row${selected ? ' is-selected' : ''}" data-pack-id="${e(entry.id)}" draggable="${draggable}">
+    <button type="button" data-pack-select="${e(entry.id)}" aria-pressed="${selected}">
+      ${renderPackIcon(ctx, entry)}
+      <span class="editor-pack-row__text"><strong title="${e(entry.name)}">${e(entry.name)}</strong>
+        <small title="${e(entry.modName)} · v${e(entry.version)}">${e(entry.modName)} · v${e(entry.version)}</small>
+        <small>${datapackSourceLabel(entry)} · ${entry.editingMode === 'editing' ? '编辑态' : '普通态'}${enabled !== entry.enabled ? ' · 草案已调整' : ''}</small>
+      </span>
+      ${enabled ? `<span class="editor-pack-order" aria-label="加载顺序 ${index}">${index}</span>` : ''}
+    </button>
+    ${draggable ? '<span class="editor-pack-grip" title="拖动以更改状态或顺序" aria-hidden="true">⠿</span>' : ''}
+  </li>`;
+}
+
+function renderLanes(ctx: UIContext, model: DatapackManagementView): string {
+  if (!model.available) return '<p class="editor-empty">包库服务不可用</p>';
+  const order = new Map(model.view.orderedEntries.filter(entry => model.isEnabled(entry.id)).map((entry, index) => [entry.id, index + 1]));
+  const lane = (enabled: boolean, records: readonly PackCatalogEntry[]) => {
+    const key = enabled ? 'enabled' : 'disabled';
+    const title = enabled ? '启用中' : '未启用';
+    return `<section class="editor-pack-lane" data-pack-dropzone="${key}">
+      <h3>${title} <small>${records.length}</small></h3>
+      <div class="editor-pack-list" data-scroll-owner="content-region" data-scroll-key="pack-${key}" data-pack-list="${key}" aria-label="${title}">
+        ${records.length ? `<ol>${records.map(entry => renderRecord(ctx, entry, model, order.get(entry.id) ?? 0)).join('')}</ol>`
+          : '<p class="editor-empty">此列表暂无数据包</p>'}
+      </div>
+    </section>`;
+  };
+  return `<div class="editor-pack-lanes" ${part} data-pack-dragger>${lane(false, model.disabled)}${lane(true, model.enabled)}</div>`;
+}
+
+function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
+  const e = ctx.escapeHtml;
+  const report = model.workspace?.validation;
+  const result = model.workspace?.lastResult;
+  const messages = [...(report?.errors ?? []), ...(report?.warnings ?? [])].filter(message => message !== result?.message);
+  return `<div class="editor-pack-footer" ${part}>
+    <div class="editor-pack-feedback">
+      ${result ? `<p role="status" data-error="${!result.ok}">${e(result.message)}</p>` : ''}
+      ${messages.length ? `<details class="editor-pack-diagnostics"><summary>校验详情 · ${messages.length}</summary><ul>${messages.map(message => `<li>${e(message)}</li>`).join('')}</ul></details>` : ''}
+    </div>
+    <div class="editor-actions">
+      <button type="button" class="mini-action" data-pack-discard ${model.canApply ? '' : 'disabled'}>放弃草案</button>
+      <button type="button" class="mini-action editor-pack-apply" data-pack-apply ${model.canApply ? '' : 'disabled'}>应用到 Runtime</button>
+    </div>
+  </div>`;
+}
+
+function renderInspector(ctx: UIContext, model: DatapackManagementView): string {
+  const { selected, metadata, dependencies, related, conflict } = model;
+  if (!selected) return '<p class="editor-empty">选择一条数据包记录以查看详情</p>';
+  const e = ctx.escapeHtml;
+  const formal = selected.enabled ? '启用中' : '未启用';
+  const draft = model.isEnabled(selected.id) ? '启用中' : '未启用';
+  const properties = renderEditorReviewFields(ctx, '数据包属性', [
+    { label: 'Mod ID', content: `<code>${e(selected.modName)}</code>` },
+    { label: '版本', content: e(selected.version) },
+    { label: '记录模式', content: model.editing ? '编辑态' : '普通态' },
+    { label: '作者', content: e(selected.author || '未填写') },
+    { label: '来源', content: e(datapackSourceLabel(selected)) },
+    ...(selected.sourcePath ? [{ label: '来源路径', content: e(selected.sourcePath) }] : []),
+    ...(selected.icon ? [{ label: '图标路径', content: e(selected.icon) }] : []),
+    { label: '导入时间', content: ctx.formatTime(selected.importedAt) },
+    { label: '启用状态', content: `正式：${formal} · 草案：${draft}` },
+  ]);
+  const form = metadata ? `<form class="editor-pack-form" data-pack-metadata="${e(metadata.recordId)}"><fieldset>
+    <label>显示名称<input name="displayName" value="${e(metadata.displayName)}" required></label>
+    <label>作者<input name="author" value="${e(metadata.author)}"></label>
+    <p data-pack-form-error role="alert" hidden></p>
+    <div class="editor-actions"><button class="mini-action" type="submit">保存元信息</button></div>
+  </fieldset></form>` : '';
+  const issues = model.view.issues.get(selected.id) ?? [];
+  const dependencyRows = dependencies.length ? `<ul>${dependencies.map(dependency =>
+    `<li><strong>${e(dependency.name)}</strong><small>正式：${dependency.formal}<br>草案：${dependency.draft}</small></li>`).join('')}</ul>` : '';
+  const issueRows = issues.length ? `<ul class="editor-pack-issues">${issues.map(issue => `<li>${e(issue.detail)}</li>`).join('')}</ul>` : '';
+  const relatedRows = related.length ? `<ul>${related.map(entry =>
+    `<li><strong>${e(entry.name)} · v${e(entry.version)}</strong><small>${entry.editingMode === 'editing' ? '编辑态' : '普通态'} · ${entry.id === conflict?.id ? '草案占用启用槽位' : model.isEnabled(entry.id) ? '启用中' : '未启用'}</small></li>`).join('')}</ul>` : '';
+  const actionGroup = (group: 'content' | 'configuration', label: string) => {
+    const actions = model.actions.filter(item => item.group === group);
+    return actions.length ? `<div class="editor-actions" role="group" aria-label="${label}">${actions.map(({ action, label: text }) =>
+      `<button type="button" class="mini-action${action === 'remove' ? ' mini-action--danger' : ''}" data-pack-${action}="${e(selected.id)}">${text}</button>`).join('')}</div>` : '';
+  };
+  return `<div class="editor-pack-inspector" ${part}>
+    <h3 class="editor-pack-identity">${renderPackIcon(ctx, selected)}<span>${e(selected.name)}</span></h3>
+    ${properties}
+    ${form}
+    ${renderEditorReviewSection(ctx, 'pack-dependencies', '依赖', dependencyRows, '无依赖')}
+    ${issueRows}
+    ${renderEditorReviewSection(ctx, 'pack-versions', '同名版本', relatedRows, '无其他同名记录')}
+    ${actionGroup('content', '内容与副本')}
+    ${actionGroup('configuration', '启用与包库')}
+  </div>`;
+}
+
+export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: DatapackWorkspaceState): EditorWorkbenchBusinessProjection {
+  const model = createDatapackManagementView(ctx, workspace);
+  const columns = ([
+    ['left', '数据包工具', renderTools(ctx, model)],
+    ['center', '启用集与加载顺序', renderLanes(ctx, model)],
+    ['right', '数据包详情', renderInspector(ctx, model)],
+  ] as const).map(([slot, title, content]) => createEditorWorkspaceColumn(ctx, {
+    key: `pack-management-${slot}`, hostId: `pack-management-${slot}`, slot, bindingKey: packManagementWorkType,
+    workspaceOwner: 'editor-workbench', themeScope: `${slot}.editor`,
+    className: `pack-management-column pack-management-column--${slot}`,
+    scroll: slot === 'center' ? 'content' : 'auto', title, content,
+    footer: slot === 'center' ? renderFooter(ctx, model) : undefined,
+  }));
+  return { columns, leftColumnOwner: packManagementWorkType, canDuplicate: false, commands: '', status: '数据包管理' };
+}

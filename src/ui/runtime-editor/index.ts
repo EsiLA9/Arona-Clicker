@@ -4,7 +4,6 @@
 //   渲染（view）/ 交互接线（actions）；配色不依赖主题树。
 // ============================================================
 
-export * from './config';
 export * from './state';
 export * from './form';
 export * from './view';

@@ -19,8 +19,8 @@ export function storyExplorerResourceIdentity(target: StoryEditorTarget, source:
   return storyBrowseIdentity(target, source, runningPackId).resourceKey;
 }
 
-export function storyExplorerPlacementIdentity(parentPlacement: string, target: StoryEditorTarget): string {
-  return JSON.stringify([parentPlacement, target.kind, target.id]);
+export function storyExplorerPlacementIdentity(parentPlacement: string, target: StoryEditorTarget, source?: string): string {
+  return JSON.stringify(source ? [parentPlacement, target.kind, target.id, source] : [parentPlacement, target.kind, target.id]);
 }
 
 export function editorDirectoryContentOwner(ctx: UIContext, projection: StoryExplorerProjection): StoryDirectoryCatalog['storyDirectoryContentOwner'] {
@@ -108,22 +108,24 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
   const domainByPlacement = new Map<string, StoryExplorerNodeDomain>();
   const storyNode = (item: ReturnType<typeof storyList>[number], initId: string, parentPlacement: string): EditorExplorerNode => {
     const target = { kind: 'story' as const, id: item.storyId };
-    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target);
+    const resourceKey = resourceIdentity(target);
+    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey ? undefined : resourceKey);
     const draft = item.draft;
     domainByPlacement.set(placementKey, { kind: 'story', item, initId });
-    return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey: resourceIdentity(target), kind: 'story', id: target.id },
+    return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey, kind: 'story', id: target.id },
       label: item.name || '未命名 Story', searchableText: [item.name, target.id], filterValues: { kind: 'stories', init: initId || 'other' },
       presentation: { kind: 'story', auxiliaryLabel: draft?.dirty || draft?.persisted ? '草稿' : undefined,
         tooltip: `${item.name} · ${target.id}` } };
   };
   const entryNode = (entry: StoryEntryDef, initId: string, parentPlacement: string): EditorExplorerNode => {
     const target = { kind: 'entry' as const, id: entry.id };
-    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target);
+    const resourceKey = resourceIdentity(target);
+    const placementKey = storyExplorerPlacementIdentity(parentPlacement, target, sourceKey ? undefined : resourceKey);
     const label = entryName(entry);
     domainByPlacement.set(placementKey, { kind: 'entry', entry, initId });
     const activation = entry.activation.kind === 'active' ? '主动接取'
       : entry.activation.kind === 'random' ? '随机抽取' : '好感／角色阶段';
-    return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey: resourceIdentity(target), kind: 'entry', id: target.id },
+    return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey, kind: 'entry', id: target.id },
       label, searchableText: [label, target.id], filterValues: { kind: 'entries', init: initId || 'other' },
       presentation: { kind: 'entry', entryType: storyEntryType(entry), auxiliaryLabel: '入口', tooltip: `${label} · ${target.id} · ${activation}` } };
   };
@@ -180,8 +182,9 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
 export function describeStoryExplorerTree(ctx: UIContext, directoryMode: StoryDirectoryMode, projection: StoryExplorerProjection,
   initIds: readonly string[], initFilter: string,
   appliedDirectories: StoryDirectoryCatalog['storyDirectories'], explorer: EditorExplorerStateSnapshot,
-  activeResourceKey?: string): EditorExplorerTreeDescription {
+  activeResourceKey?: string, recovery: readonly EditorExplorerNode[] = []): EditorExplorerTreeDescription {
   const nodes = buildStoryExplorerNodes(ctx, projection, initIds, appliedDirectories, directoryMode);
+  const positions = [...(projection.available ? nodes.positions : []), ...recovery];
   const domain = (node: EditorExplorerNode) => nodes.domainByPlacement.get(node.placementKey);
   const initSelected = (initId: string): boolean => !initFilter || initFilter === (initId || 'other');
   const sourceVisible = (node: EditorExplorerNode): boolean => {
@@ -204,7 +207,7 @@ export function describeStoryExplorerTree(ctx: UIContext, directoryMode: StoryDi
   const reveal = explorer.reveal;
   const revealPlacementKey = (() => {
     if (!reveal) return undefined;
-    const candidates = indexEditorExplorer(nodes.positions).candidates(reveal.resourceKey, reveal.sourceKey).filter(sourceVisible);
+    const candidates = indexEditorExplorer(positions).candidates(reveal.resourceKey, reveal.sourceKey).filter(sourceVisible);
     const entry = candidates.map(domain).find((row): row is Extract<StoryExplorerNodeDomain, { kind: 'entry' }> => row?.kind === 'entry');
     const preferredInit = entry
       ? [initFilter === 'other' ? other : initFilter, ctx.game.state.activeInit, nodes.preferredEntryInit.get(entry.entry.id),
@@ -217,7 +220,7 @@ export function describeStoryExplorerTree(ctx: UIContext, directoryMode: StoryDi
     return chooseEditorExplorerPosition(candidates,
       reveal.placementKey ?? selected?.placementKey ?? preferred?.placementKey)?.placementKey;
   })();
-  return { positions: nodes.positions, options: {
+  return { positions, options: {
     domainVisible: node => sourceVisible(node) && entryVisibleAt(node), revealPlacementKey,
     expandedOverrides: explorer.expandedOverrides,
     searchExpandedOverrides: explorer.searchExpandedOverrides,

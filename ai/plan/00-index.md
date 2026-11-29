@@ -6,7 +6,9 @@
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/task-0443-workbench-datapack-management]] | 待处理 | 抽出设置页共享启用器，接 Workbench 三栏和记录级元信息保存 |
+| [[ai/plan/task-0445-editor-runtime-pack-explorer-recovery]] | 进行中 | 统一实际加载目录、停止隐式载入并按包恢复草稿 |
+| [[ai/plan/task-0444-workbench-datapack-authoring-ui]] | 待验收 | 已重写工作台三栏，记录标题间距规则并完成桌面浏览器核对 |
+| [[ai/plan/task-0443-workbench-datapack-management]] | 待验收 | 设置与 Workbench 共用启用草案，已接三栏管理和记录级元信息保存 |
 | [[ai/plan/task-0442-datapack-reference-consumers]] | 待验收 | 文件组织区已接定义与引用查询，完成桌面 Chrome 验证 |
 | [[ai/plan/task-0441-datapack-reference-index]] | 待验收 | 作者侧双向查询与 CLI refs 已实现，验证原始字段与显式依赖 |
 | [[ai/plan/task-0440-datapack-definition-catalog]] | 待验收 | ProjectRead 声明目录与 CLI find 已实现 |

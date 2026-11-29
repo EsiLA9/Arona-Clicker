@@ -55,7 +55,7 @@ export class ImportExportService {
    * 导入 Mod 压缩包：用户选择 .zip 后按 manifest + 分片解析为 Pack，
    * 运行时整体替换数据包（reload）并进入新会话。
    */
-  importDatapack(): void {
+  importDatapack(options: { appearance?: 'editor'; onImported?: (packId: string) => void } = {}): void {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = '.zip,application/zip,application/x-zip-compressed';
@@ -70,6 +70,7 @@ export class ImportExportService {
           const escape = (value: string): string => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
           this.host.modal.open({
             title: '导入数据包预览',
+            appearance: options.appearance,
             body: `
               <p><strong>${escape(manifest.name)}</strong> <span class="muted">v${escape(manifest.version)}</span></p>
               <dl class="pack-detail-list">
@@ -82,8 +83,13 @@ export class ImportExportService {
             footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="confirm-import">加入包库</button>',
             onAction: action => {
               if (action !== 'confirm-import') return;
-              game.registerParsedPack!({ manifest, datapack, images, jsonFileCount, ignoredCount });
-              this.host.onPackImported?.(`${manifest.modName}@${manifest.version}`);
+              try {
+                game.registerParsedPack!({ manifest, datapack, images, jsonFileCount, ignoredCount });
+              } catch (error) {
+                toast.show(escape(error instanceof Error ? error.message : String(error)), 'error');
+                return;
+              }
+              (options.onImported ?? this.host.onPackImported)?.(`${manifest.modName}@${manifest.version}`);
               game.devLog.record(`已加入数据包库：${manifest.name} v${manifest.version}（尚未启用）`, { source: 'datapack', level: 'success' });
               toast.show(`已加入包库 <b>${escape(manifest.name)}</b> v${escape(manifest.version)}<br><small>当前运行内容未改变，可在数据包工作区中决定是否启用</small>`, 'success');
               this.host.modal.close();

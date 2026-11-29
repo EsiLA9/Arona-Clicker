@@ -206,7 +206,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const unbind = service.bindColumn(root, type, {
       resolve: row => {
         const paneKey = row.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
-        return provider.describe().panes.find(pane => pane.key === paneKey)?.tree?.positions
+        return description.panes.find(pane => pane.key === paneKey)?.tree?.positions
           .find(node => node.placementKey === row.dataset.editorPlacementKey);
       },
       open: request => provider.openResource?.(request) ?? false,

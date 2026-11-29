@@ -386,6 +386,12 @@ h3 {
    height: 100%;
    overflow: hidden;
 }
+.datapack-workspace__parts { display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-height: 0; }
+.pack-inspector-swatch { display: inline-grid; place-items: center; width: 1.5em; height: 1.5em; border-radius: 5px; background: var(--pack-entry-bg); color: var(--pack-entry-fg); }
+.pack-inspector-swatch img { width: 100%; height: 100%; object-fit: contain; }
+.pack-metadata-form { margin-block: 12px; }
+.pack-metadata-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.pack-detail-list dd { overflow-wrap: anywhere; }
 .datapack-workspace__sections { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .datapack-workspace__sections .service-nav-item { width: auto; min-width: 0; min-height: 38px; flex: 1 1 110px; grid-template-columns: 7px minmax(0, 1fr) auto auto; padding: 7px 8px; }
 .datapack-workspace__sections .service-nav-item > small:last-child { display: none; }
@@ -449,7 +455,7 @@ h3 {
 
 .service-column > .presentation-host-content { min-height: 0; height: 100%; }
 .service-column .workspace-column__body { padding: var(--panel-content-padding); }
-.service-column > .presentation-host-content > .workspace-column__slot > .workspace-column__header {
+.service-column > .presentation-host-content > .workspace-column__slot > .workspace-column__header:not(:has(> .panel-tabs-region)) {
    padding: var(--panel-content-padding);
    border-bottom: 1px solid var(--line);
 }

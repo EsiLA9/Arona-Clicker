@@ -1,3 +1,4 @@
+import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import { createEditorBrowseInstanceManager } from './editor-browse-instances';
@@ -15,6 +16,9 @@ export const editorExplorerTypes = [
   { id: 'story', name: 'Storys', get icon() { return storyWorkIcon; } },
   { id: 'world', name: 'IAS', icon: editorToolIcon('locate') },
 ] as const;
+
+export const packManagementWorkType = 'pack-management';
+const packManagementPage = { id: packManagementWorkType, name: '数据包管理', icon: editorToolIcon('apply') };
 
 export type EditorExplorerType = typeof editorExplorerTypes[number]['id'];
 
@@ -35,6 +39,7 @@ export interface EditorWorkbenchBusinessChrome {
 export interface EditorWorkbenchBusinessProjection extends EditorWorkbenchBusinessChrome {
   readonly columns: readonly WorkspaceColumnSpec[];
   /** Only a scoped temporary scene such as Story preview may replace the Explorer slot. */
+  readonly leftColumnOwner?: typeof packManagementWorkType;
   readonly temporaryLeftColumn?: { readonly owner: 'story-preview'; readonly column: WorkspaceColumnSpec };
 }
 
@@ -47,6 +52,7 @@ export interface EditorWorkbenchProjection {
 /** Short-lived read view assembled from the three authoritative services for one render/update. */
 export interface EditorWorkbenchCompositionContext {
   readonly activeExplorerType: EditorExplorerType;
+  readonly packManagement?: 'active' | 'background';
   readonly explorerState: EditorExplorerStateSnapshot;
   readonly browseInstances: BrowseInstanceSnapshot<unknown>;
   readonly layout: Readonly<EditorLayoutState>;
@@ -60,13 +66,19 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
     layout: context.layout, edges: editorWorkspaceEdges(['left', 'center', 'right']),
     temporaryView: business?.temporaryView ?? false, viewOverride: business?.viewOverride,
     instancesVisible: business?.instancesVisible,
-    workTypes: editorExplorerTypes.map(type => ({ ...type, active: context.activeExplorerType === type.id })),
-    instances: context.browseInstances.instances.map(instance => ({
+    workTypes: [
+      ...editorExplorerTypes.map(type => ({ ...type, active: context.packManagement !== 'active' && context.activeExplorerType === type.id })),
+      { ...packManagementPage, active: context.packManagement === 'active' },
+    ],
+    instances: [...context.browseInstances.instances.map(instance => ({
       id: instance.id, title: instance.presentation.title,
       typeLabel: instance.presentation.typeLabel, label: instance.presentation.title,
       icon: instance.presentation.icon, status: instance.presentation.status,
-      active: instance.id === context.browseInstances.activeBrowseInstanceId,
-    })),
+      active: context.packManagement !== 'active' && instance.id === context.browseInstances.activeBrowseInstanceId,
+    })), ...(context.packManagement ? [{
+      id: packManagementPage.id, title: packManagementPage.name, icon: packManagementPage.icon,
+      active: context.packManagement === 'active', locatable: false,
+    }] : [])],
     canDuplicate: business?.canDuplicate ?? false,
     commands: business?.commands ?? '', status: business?.status ?? '尚未打开浏览实例',
   };
@@ -77,6 +89,8 @@ export class EditorWorkbench {
   readonly browseInstances = createEditorBrowseInstanceManager();
   readonly explorer = new EditorExplorerService();
   activeExplorerType: EditorExplorerType = 'story';
+  packManagement?: 'active' | 'background';
+  readonly packManagementSelection: DatapackWorkspaceSelection = { section: 'all', mode: 'classic', selectedPackId: null };
   private current?: EditorWorkbenchExternalSession;
 
   get session(): EditorWorkbenchExternalSession | undefined { return this.current; }
@@ -85,7 +99,7 @@ export class EditorWorkbench {
 
   composition(): EditorWorkbenchCompositionContext {
     return {
-      activeExplorerType: this.activeExplorerType, explorerState: this.explorer.snapshot(this.activeExplorerType),
+      activeExplorerType: this.activeExplorerType, packManagement: this.packManagement, explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
     };
   }
@@ -95,12 +109,12 @@ export class EditorWorkbench {
     const composition = this.composition();
     const businessColumns = business?.columns ?? [];
     const businessLeft = businessColumns.find(column => column.slot === 'left');
-    if (businessLeft) throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
+    if (businessLeft && (business?.leftColumnOwner !== packManagementWorkType || this.packManagement !== 'active')) throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
     if (business?.temporaryLeftColumn && (!business.temporaryView || business.temporaryLeftColumn.owner !== 'story-preview'
       || business.temporaryLeftColumn.column.slot !== 'left')) {
       throw new Error('A temporary left-column override requires an owner and an active temporary view.');
     }
-    const columns = [business?.temporaryLeftColumn?.column ?? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, provider),
+    const columns = [businessLeft ?? business?.temporaryLeftColumn?.column ?? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, provider),
       businessColumns.find(column => column.slot === 'center') ?? createEditorWorkspaceColumn(ctx, { key: 'editor-content', slot: 'center', bindingKey: 'empty-workbench',
         workspaceOwner: 'editor-workbench', hostId: 'editor-content', themeScope: 'center.editor', title: '内容',
         content: '<p class="editor-workbench-empty" role="status">从左侧目录打开资源，或切换工作类型。</p>' }),
@@ -120,6 +134,7 @@ export class EditorWorkbench {
   leave(): EditorWorkbenchExternalSession | undefined {
     const session = this.current;
     this.current = undefined;
+    if (this.packManagement === 'active') this.packManagement = 'background';
     return session;
   }
 }

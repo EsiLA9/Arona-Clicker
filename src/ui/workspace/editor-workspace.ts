@@ -108,7 +108,7 @@ export interface EditorWorkspaceChrome {
   instancesVisible?: boolean;
   edges: readonly EditorWorkspaceEdge[];
   workTypes: readonly { id: string; name: string; icon: string; active: boolean }[];
-  instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean }[];
+  instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean; locatable?: boolean }[];
   canDuplicate: boolean;
   commands: string;
   status: string;
@@ -437,7 +437,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
             const name = e([item.typeLabel, item.title, item.status].filter(Boolean).join(' · '));
             const title = e(item.status ? `${item.label ?? item.title} · ${item.status}` : item.label ?? item.title);
             return `<div class="editor-workspace__document" data-editor-key="browse-instance:${item.id}" data-current="${item.active}"${item.status ? ` data-status="${e(item.status)}"` : ''}>
-              <button type="button" class="mini-action editor-workspace__document-icon" data-editor-workspace-action="locate-instance" data-editor-instance="${item.id}" aria-label="定位 ${name}" title="单击按类型定位，双击按数据包路径定位">${item.icon?.trimStart().startsWith('<svg') ? item.icon : editorToolIcon('open')}</button>
+              ${item.locatable === false ? `<span class="mini-action editor-workspace__document-icon" aria-hidden="true">${item.icon}</span>` : `<button type="button" class="mini-action editor-workspace__document-icon" data-editor-workspace-action="locate-instance" data-editor-instance="${item.id}" aria-label="定位 ${name}" title="单击按类型定位，双击按数据包路径定位">${item.icon?.trimStart().startsWith('<svg') ? item.icon : editorToolIcon('open')}</button>`}
               <button type="button" class="mini-action" data-editor-workspace-action="activate" data-editor-instance="${item.id}" aria-label="${name}" aria-pressed="${item.active}" title="${title}"><span class="editor-workspace__document-title">${e(item.title)}</span></button>
               <button type="button" class="mini-action" data-editor-workspace-action="close" data-editor-instance="${item.id}" aria-label="关闭 ${name}" title="关闭实例">×</button>
             </div>`;

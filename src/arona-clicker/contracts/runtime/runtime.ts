@@ -95,6 +95,8 @@ export interface PackCatalogEntry {
   readonly contentDigest?: string;
   readonly author?: string;
   readonly color?: PackManifestColor;
+  readonly icon?: string;
+  readonly iconUrl?: string;
   readonly dependencies: readonly string[];
   readonly sourceKind: PackSourceKind;
   readonly sourcePath?: string;
@@ -156,12 +158,26 @@ export interface PackOrganizationStatus {
   readonly loadedCount: number;
 }
 
+export interface RunningPackSource {
+  readonly packRecordId: string;
+  readonly modName: string;
+  readonly name: string;
+  readonly version: string;
+  readonly temporary: boolean;
+  readonly dependencies: readonly string[];
+  readonly stories: readonly { readonly id: string; readonly label: string }[];
+  readonly entries: readonly { readonly id: string; readonly label: string; readonly type: 'active' | 'passive' }[];
+}
+
 export interface PackCatalogReadModel {
   getPackOrganizationStatus?(): PackOrganizationStatus;
   onPackOrganizationChange?(listener: (status: PackOrganizationStatus) => void): () => void;
   getPackCatalog(): { entries: readonly PackCatalogEntry[]; dependencies: readonly PackCatalogDependencyHint[]; panes?: readonly PackCatalogPane[] };
   getPackRecord?(packRecordId: string): PackCatalogRecord | null;
-  getStoryPackSources?(source: StoryPackSource): StoryPackContent;
+  getStoryPackSources?(source: StoryPackSource, view?: 'prototype' | 'effective'): StoryPackContent;
+  getRunningPackRevision?(): number;
+  getRunningPackSources?(): readonly RunningPackSource[];
+  getRunningPackId?(modName: string): string | undefined;
   getRunningStoryPackId?(modName: string): string | undefined;
   getEditingPackDraft?(packRecordId: string): RuntimeModDraft | null;
   getPackConfiguration?(): PackConfigurationDraft;
@@ -298,6 +314,7 @@ export interface RuntimeModApplyResult {
     removePack?(id: string, options?: { readonly editorDirty?: boolean }): void;
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
+  updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<{ ok: boolean; message: string }>;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;
   validatePackConfiguration?(draft: PackConfigurationDraft): PackValidationReport;
     applyPackConfiguration?(draft: PackConfigurationDraft): PackApplyResult;
