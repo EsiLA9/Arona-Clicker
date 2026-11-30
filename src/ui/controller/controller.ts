@@ -2607,7 +2607,7 @@ export class UIController {
     this.resumeWorkbenchGame = this.game.pauseForAuthoring();
   }
 
-  closeEditorWorkspace(): void {
+  closeEditorWorkspace(startNewTest = false): void {
     if (!this.workbench.isOpen || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
     const active = this.browseInstances.active;
     const storyActive = active?.providerKey === 'story';
@@ -2615,10 +2615,18 @@ export class UIController {
     const dirtyDirectories = this.browseInstances.snapshot().instances.filter(instance => instance.providerKey === storyDirectoryBrowseProviderKey
       && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management));
     if (dirtyDirectories.length && !window.confirm(`有 ${dirtyDirectories.length} 个目录实例含未完成的修改。退出编辑器会保留它们在当前页面会话中；刷新页面会丢失。仍要退出吗？`)) return;
-    const finish = (): void => {
+    const finish = (newTest = false): void => {
       if (storyActive) this.storyEditor.commitWorkbenchLeave();
       this.modal.close();
-      this.endEditorSession(true);
+      if (newTest) this.resumeWorkbenchGame = false;
+      this.endEditorSession(!newTest);
+      if (newTest) {
+        this.started = false;
+        this.pendingRestart = false;
+        this.navigateToService('game', false);
+        resetSessionPanelImpl(this);
+        this.selectorPage.restoreInitSelection(null);
+      }
       this.render();
     };
     const runtime = this.workbenchContentRuntime;
@@ -2629,7 +2637,7 @@ export class UIController {
       return;
     }
     const configuration = selection ? { enabledIds: selection.draftEnabledIds, order: selection.draftOrder } : formal;
-    const needsApply = Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
+    const needsApply = startNewTest || Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
       const copy = runtime.workingCopies.get(id);
       return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
     });
@@ -2643,22 +2651,27 @@ export class UIController {
     const wasInert = this.root.inert;
     this.root.inert = true;
     const notice = this.toast.showProgress(needsApply ? '正在保存并应用工作版本…' : '正在保存工作文件…');
-    const reportFailure = (message: string, recoverable = true): void => {
+    const reportFailure = (message: string, recoverable = true, resumeIncompatible = false): void => {
       notice.finish(message, 'error');
       if (recoverable) this.modal.open({
         title: '仍在使用上一运行版本', appearance: 'editor',
-        body: '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
-        footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>',
-        onAction: action => { if (action === 'use-previous') finish(); },
+        body: resumeIncompatible ? '<p>新版本无法续接当前测试。可以保留现有存档，应用新版本后重新选择世界线。</p>'
+          : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
+        footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>'
+          + (resumeIncompatible ? '<button class="mini-action" data-modal-action="start-new-test">用新版本开始测试</button>' : ''),
+        onAction: action => {
+          if (action === 'use-previous') finish();
+          else if (action === 'start-new-test') this.closeEditorWorkspace(true);
+        },
       });
     };
     const returning = needsApply
-      ? runtime.applyWorkspaceConfiguration(configuration)
-      : runtime.workingCopies.freeze().then(() => ({ ok: true, message: '工作文件已保存。', recoverable: true }));
+      ? runtime.applyWorkspaceConfiguration(configuration, startNewTest)
+      : runtime.workingCopies.freeze().then(() => ({ ok: true, message: '工作文件已保存。', recoverable: true, resumeIncompatible: false }));
     void returning.then(result => {
-      if (!result.ok) { reportFailure(result.message, result.recoverable); return; }
+      if (!result.ok) { reportFailure(result.message, result.recoverable, result.resumeIncompatible); return; }
       notice.finish(result.message, 'success');
-      finish();
+      finish(startNewTest);
     }, error => reportFailure(error instanceof Error ? error.message : String(error))).finally(() => {
       this.applyingWorkbenchExit = false;
       this.root.inert = wasInert;

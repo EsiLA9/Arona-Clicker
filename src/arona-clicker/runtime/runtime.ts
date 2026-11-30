@@ -395,7 +395,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.workingCopies.create(pack, zip && await openZipPackSource(zip), source?.manifest.version);
   }
 
-  private installPinnedPacks(records: readonly StoredPack[], checkpoint?: ReturnType<GameInstance['save']>): void {
+  private installPinnedPacks(records: readonly StoredPack[]): void {
     const datapacks = records.map(pack => {
       this.runningPackRecords.set(pack.datapack, pack.id);
       this.loadedStoryPackMetadata.set(pack.datapack, { manifest: pack.manifest, images: pack.images });
@@ -404,7 +404,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     this.reload(datapacks, { enterDefaultInit: false });
     this.imageStore.clear();
     for (const pack of records) this.pics.register(pack.manifest.modName, pack.images);
-    if (checkpoint) this.load(checkpoint, { strictResume: true });
   }
 
   restoreAppliedWorkspace(): boolean {
@@ -424,7 +423,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
-  async applyWorkspaceConfiguration(draft: PackConfigurationDraft): Promise<{ ok: boolean; message: string; recoverable?: boolean }> {
+  async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false): Promise<{
+    ok: boolean; message: string; recoverable?: boolean; resumeIncompatible?: boolean;
+  }> {
     if (this.applyingWorkspace) return { ok: false, message: '正在应用工作版本。' };
     this.applyingWorkspace = true;
     const before = this.activeDatapacks;
@@ -435,7 +436,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     let rollbackDatapacks = before;
     let startedInstall = false;
     let canResume = true;
+    let resumeIncompatible = false;
+    let newTestStarted = false;
     const startedAt = performance.now();
+    let validatedAt = startedAt;
+    let installedAt = startedAt;
     try {
       const copies = await this.workingCopies.freeze();
       const inputs = this.packageLibrary.recordsForConfiguration(draft);
@@ -459,12 +464,16 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           return metadata && this.runningPackRecords.get(active) === pack.id
             && storedPackContentDigest({ ...metadata, datapack: active }) === storedPackContentDigest(pack);
         });
-      if (!unchanged) {
+      if (!unchanged || startNewTest) {
         const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+        validatedAt = performance.now();
         checkpoint = this.save();
         const { activeInit, currentAreaId } = checkpoint.playerState;
-        if (activeInit && !candidate.inits.has(activeInit)) throw new Error(`新版本缺少测试世界线：${activeInit}`);
-        if (currentAreaId && !candidate.areas.has(currentAreaId)) throw new Error(`新版本缺少测试区域：${currentAreaId}`);
+        if (!startNewTest) {
+          const missing = activeInit && !candidate.inits.has(activeInit) ? `新版本缺少测试世界线：${activeInit}`
+            : currentAreaId && !candidate.areas.has(currentAreaId) ? `新版本缺少测试区域：${currentAreaId}` : undefined;
+          if (missing) { resumeIncompatible = true; throw new Error(missing); }
+        }
         const oldOverlay = this.runtimeMod;
         rollbackDatapacks = before.map(pack => {
           const story = this.runningStoryContents.get(pack) ?? pack;
@@ -479,17 +488,27 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           return effective;
         });
         startedInstall = true;
-        this.installPinnedPacks(applied.packs, checkpoint);
+        this.installPinnedPacks(applied.packs);
+        installedAt = performance.now();
+        if (!startNewTest) {
+          try { this.load(checkpoint, { strictResume: true }); }
+          catch (error) { resumeIncompatible = true; throw error; }
+        }
       }
+      const resumedAt = performance.now();
       await this.packageLibrary.publishConfiguration(draft, applied);
+      newTestStarted = startNewTest;
       if (startedInstall) {
         this.runtimeMod = null;
         this.runtimeEditorPackRecordId = null;
         this.runtimeContent.reset();
       }
-      this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · ${Math.round(performance.now() - startedAt)} ms`,
+      const timings = startedInstall
+        ? ` · 准备及校验 ${Math.round(validatedAt - startedAt)} ms · 重建 ${Math.round(installedAt - validatedAt)} ms · 恢复 ${Math.round(resumedAt - installedAt)} ms` : '';
+      this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · ${Math.round(performance.now() - startedAt)} ms${timings}`,
         { source: 'datapack', level: 'info' });
-      return { ok: true, message: unchanged ? '工作版本已记录，已继续当前游戏。' : '已应用工作版本。' };
+      return { ok: true, message: startNewTest ? '已应用工作版本，可以选择世界线开始新测试。'
+        : unchanged ? '工作版本已记录，已继续当前游戏。' : '已应用工作版本。' };
     } catch (error) {
       if (startedInstall) {
         try {
@@ -510,10 +529,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           return { ok: false, recoverable: false, message: `应用失败，旧会话恢复失败：${String(rollbackError)}` };
         }
       }
-      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+      return { ok: false, message: error instanceof Error ? error.message : String(error), ...(resumeIncompatible ? { resumeIncompatible } : {}) };
     } finally {
       this.applyingWorkspace = false;
-      if (wasRunning && canResume) this.resumeAfterAuthoring();
+      if (wasRunning && canResume && !newTestStarted) this.resumeAfterAuthoring();
     }
   }
 

@@ -186,6 +186,34 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const undone = restarted.game.workingCopies.undo(edit.id)!;
     await restarted.game.workingCopies.flush(undone.copy);
     expect(undone.copy.changes['content.json']).toBe('{');
+
+    const newTestCopy = game.workingCopies.edit(edit.id, 'content.json', second.changes['content.json']);
+    await game.workingCopies.flush(newTestCopy);
+    const load = vi.spyOn(game, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
+    ctrl.openWorldBrowser(true);
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="start-new-test"]')).not.toBeNull());
+    expect(game.registry.spots.get(spot.id)?.name).toBe(name);
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    const priorLoads = load.mock.calls.length;
+    click('[data-modal-action="start-new-test"]', document);
+    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(load).toHaveBeenCalledTimes(priorLoads);
+    expect(game.getAppliedWorkingRevision(edit.id)).toBe(newTestCopy.revision);
+    expect(game.registry.spots.get(spot.id)?.name).toBe('应用落盘失败时不生效');
+    expect(game.state.activeInit).toBeFalsy();
+    expect(ctrl.started).toBe(false);
+    expect(root.querySelector('.selector-shell')).not.toBeNull();
+    const resultWithGameplay = game.devLog.getEntries().find(entry => entry.message.includes('准备及校验'))?.message;
+    expect(resultWithGameplay).toContain('2 个包');
+    ctrl.resumeInit('base:init:schale_office');
+    const withGameplay = library.configuration();
+    expect(await game.applyWorkspaceConfiguration({ ...withGameplay,
+      enabledIds: withGameplay.enabledIds.filter(id => !id.startsWith('gameplay-b@')) })).toMatchObject({ ok: true });
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    const resultBaseOnly = game.devLog.getEntries().find(entry => entry.message.includes('准备及校验'))?.message;
+    expect(resultBaseOnly).toContain('1 个包');
+    if (process.env.ACPROGRAM_WORKBENCH_TIMINGS) console.info('Workbench timing samples', { resultWithGameplay, resultBaseOnly });
   } finally {
     ctrl.destroy();
     game.dispose();

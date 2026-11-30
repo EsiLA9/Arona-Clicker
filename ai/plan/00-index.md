@@ -14,7 +14,7 @@
 | [[ai/plan/task-0451-workbench-world-document-recovery]] | 进行中 | R01-B2 · World 标签身份、来源及恢复已改接，补同目标历史恢复与宿主退出验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 进行中 | R01-C · 跨 Provider 切换与 Directory 关闭已改接，继续收口 Story 同域切换与会话 |
 | [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 进行中 | R01-D · 注册导航及左栏切换已接入，继续组件组合、许可及工具绑定 |
-| [[ai/plan/task-0454-editor-game-test-roundtrip]] | 进行中 | R04-B · 固定修订的往返已验收，接 0456 联验领域表单，补新测试入口与计时 |
+| [[ai/plan/task-0454-editor-game-test-roundtrip]] | 已完成 | R04-B · 固定修订往返、兼容失败时开始新测试和分段计时已验收 |
 | [[ai/plan/task-0455-authoring-working-copy-autosave]] | 已完成 | M04-A · 编辑态定义文件的自动保存、恢复与固定快照已验收 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 公共字段编辑与回游戏链路已接通，随 0451／0452 迁接专用表单并补逐入口验收 |
 
