@@ -123,7 +123,9 @@ function renderDatapackMain(state: Pick<PanelState, 'datapackWorkspace'>, model:
       ? `<div class="pack-dragger" data-pack-dragger>${renderPackColumn('未启用', false, disabledEntries, state, view)}${renderPackColumn('启用中', true, enabledEntries, state, view)}</div>`
       : `${renderDevelopmentSourceIssues(model.sourceIssues)}<div class="pack-source-list">${modeEntries.map(entry => renderDatapackListEntry(entry, state, view, false)).join('') || '<div class="service-empty"><strong>开发目录中没有可加载的数据包</strong><p>在 datapack-dev/ 中放置 ZIP 或符合命名规则的展开目录。</p></div>'}</div>`
     : '<div class="service-empty"><strong>包库服务不可用</strong></div>';
-  const result = workspace?.lastResult ? `<div class="service-result ${workspace.lastResult.ok ? 'success' : 'error'}">${escape(workspace.lastResult.message)}</div>` : '';
+  const result = [workspace?.lastResult, workspace?.lastApplyResult, model.persistenceFeedback]
+    .map(entry => entry ? `<div role="status" class="service-result ${entry.ok ? 'success' : 'error'}">${escape(entry.message)}</div>` : '').join('');
+  const conflicts = model.conflicts.map(message => `<div role="status" class="service-result error">${escape(message)}</div>`).join('');
   const validation = workspace?.validation && !workspace.validation.ok
     ? `<ul class="service-issue-list pack-validation-errors">${workspace.validation.errors.map(error => `<li>${escape(error)}</li>`).join('')}</ul>`
     : workspace?.validation?.warnings.length
@@ -132,7 +134,7 @@ function renderDatapackMain(state: Pick<PanelState, 'datapackWorkspace'>, model:
   return `
     <div class="service-heading"><h2>${mode === 'classic' ? '经典数据包' : '固定开发目录'}</h2><span class="service-status">${enabledEntries.length} 启用 · ${modeEntries.length} 条记录</span></div>
     ${result}<section class="service-card service-pack-list"><div class="panel-heading"><h3>${mode === 'classic' ? '拖动记录以调整状态或顺序' : '固定目录来源 · 可在经典列表管理状态'}</h3><span class="index">${disabledEntries.length} 未启用 · ${enabledEntries.length} 启用中</span></div>${body}</section>
-    <section class="service-card pack-draft-actions">${validation}<div class="service-actions">${mode === 'classic' ? '<button class="primary-button" id="import-datapack" data-pack-import>导入 ZIP</button>' : ''}<button class="toolbar-button" data-pack-discard ${model.canApply ? '' : 'disabled'}>放弃草案</button><button class="primary-button" data-pack-apply ${model.canApply ? '' : 'disabled'}>应用到 Runtime</button></div></section>`;
+    <section class="service-card pack-draft-actions">${conflicts}${validation}<div class="service-actions">${mode === 'classic' ? '<button class="primary-button" id="import-datapack" data-pack-import>导入 ZIP</button>' : ''}${model.canAcknowledge ? '<button class="toolbar-button" data-pack-acknowledge>已核对冲突</button>' : ''}<button class="toolbar-button" data-pack-discard ${model.canDiscard ? '' : 'disabled'}>放弃草案</button><button class="primary-button" data-pack-apply ${model.canApply ? '' : 'disabled'}>应用到 Runtime</button></div></section>`;
 }
 
 function renderDevelopmentSourceIssues(issues: readonly string[]): string {

@@ -46,7 +46,6 @@ export type ThemeContentEditorResult<T> =
 export interface ThemeContentEditorServiceOptions {
   packRecords: Pick<PackManager, 'getPack' | 'savePack'>;
   colorSystem: ColorSystem;
-  persistPackManagerSnapshot(): void;
 }
 
 interface InternalSession {
@@ -204,7 +203,6 @@ export class ThemeContentEditorService {
     const saved: StoredPack = { ...pack, datapack, contentDigest: undefined };
     try {
       this.options.packRecords.savePack(saved);
-      this.options.persistPackManagerSnapshot();
     } catch (error) {
       return { ok: false, code: 'save-failed', message: error instanceof Error ? error.message : String(error) };
     }

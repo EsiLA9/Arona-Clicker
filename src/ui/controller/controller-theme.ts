@@ -6,7 +6,7 @@
 // ============================================================
 
 import { THEME_NODES, buildThemeTree, buildThemeVars, heroGradient, type ThemeTree, type ThemeVarName } from '../presentation/theme-tree';
-import { INK_ON_LIGHT, rgbTriplet } from '../../engine/core/color';
+import { INK_ON_DARK, rgbTriplet } from '../../engine/core/color';
 import type { UIController } from './controller';
 import { buildBackgroundView, renderBackground } from '../presentation/background-service';
 import type { ResolvedTheme } from '../../engine/core/theme-runtime';
@@ -130,7 +130,7 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   for (const [key, value] of Object.entries(semantic)) style.setProperty(key, value);
   const rootNodes = resolveThemeNodes({ colors: palette }, tokens, nodeOverrides);
   for (const [key, value] of Object.entries(buildScopedThemeCompatibilityVars(rootNodes))) style.setProperty(key, value);
-  const canvasInk = ink?.text ?? INK_ON_LIGHT;
+  const canvasInk = ink?.text ?? INK_ON_DARK;
   style.setProperty('--ink-on-canvas', canvasInk);
   style.setProperty('--muted-on-canvas', `color-mix(in srgb, ${canvasInk} 58%, transparent)`);
   applyThemeScopes(ctrl, tokens, palette, nodeOverrides, resolved.scopeNodeOverrides, resolved.presentation);
