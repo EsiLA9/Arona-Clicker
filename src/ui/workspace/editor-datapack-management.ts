@@ -9,6 +9,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from './editor-workbench';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
+import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import { workingDefinitionButton } from './pack-working-definitions';
 
 export const packManagementWorkType = 'pack-management';
@@ -17,7 +18,8 @@ export function packToolSelection(state: WorkbenchToolState): DatapackWorkspaceS
   return state.tool as DatapackWorkspaceSelection;
 }
 
-export function createPackManagementTool(readDraft: () => DatapackWorkspaceState | undefined): WorkbenchToolProvider {
+export function createPackManagementTool(readDraft: () => DatapackWorkspaceState | undefined,
+  bind?: (selection: DatapackWorkspaceSelection) => WorkspaceColumnSpec['bind']): WorkbenchToolProvider {
   return {
     id: packManagementWorkType,
     name: '数据包管理',
@@ -25,7 +27,9 @@ export function createPackManagementTool(readDraft: () => DatapackWorkspaceState
     create: () => ({ tool: { section: 'all', mode: 'classic', selectedPackId: null } satisfies DatapackWorkspaceSelection }),
     project(ctx, state) {
       const draft = readDraft();
-      return createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...packToolSelection(state) });
+      const selection = packToolSelection(state);
+      const project = createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...selection });
+      return bind ? { ...project, columns: project.columns.map(column => ({ ...column, bind: bind(selection) })) } : project;
     },
   };
 }

@@ -103,9 +103,15 @@ export class EditorWorkbench {
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
   private transitioning = false;
+  private readonly tools = new Map<string, WorkbenchToolProvider>();
+  private readonly explorers = new Map<string, WorkbenchExplorerRegistration>();
+  private projectedActive?: string;
+  private activationGeneration = 0;
 
-  constructor(private readonly tools: readonly WorkbenchToolProvider[] = [],
-    private readonly explorers: readonly WorkbenchExplorerRegistration[] = []) {}
+  constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = []) {
+    for (const tool of tools) this.registerTool(tool);
+    for (const explorer of explorers) this.registerExplorer(explorer);
+  }
 
   get transitionInProgress(): boolean { return this.transitioning; }
 
@@ -114,6 +120,8 @@ export class EditorWorkbench {
     const instances = this.browseInstances.captureTransition();
     const explorer = this.activeExplorerType;
     const session = this.current;
+    const projectedActive = this.projectedActive;
+    const activationGeneration = this.activationGeneration;
     this.transitioning = true;
     try {
       run();
@@ -124,6 +132,8 @@ export class EditorWorkbench {
         this.browseInstances.restoreTransition(instances);
         this.activeExplorerType = explorer;
         this.current = session;
+        this.projectedActive = projectedActive;
+        this.activationGeneration = activationGeneration;
         for (const instance of discarded) {
           try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
         }
@@ -135,8 +145,18 @@ export class EditorWorkbench {
     }
   }
 
-  tool(key: string): WorkbenchToolProvider | undefined { return this.tools.find(tool => tool.id === key); }
-  navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.find(explorer => explorer.id === key); }
+  registerTool(tool: WorkbenchToolProvider): void {
+    if (this.tools.has(tool.id) || this.explorers.has(tool.id)) throw new Error(`工作类型已注册：${tool.id}`);
+    this.tools.set(tool.id, tool);
+  }
+
+  registerExplorer(explorer: WorkbenchExplorerRegistration): void {
+    if (this.tools.has(explorer.id) || this.explorers.has(explorer.id)) throw new Error(`工作类型已注册：${explorer.id}`);
+    this.explorers.set(explorer.id, explorer);
+  }
+
+  tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
+  navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.get(key); }
 
   explorerColumn(ctx: UIContext, type = this.activeExplorerType): WorkspaceColumnSpec {
     const explorer = this.navigation(type);
@@ -172,8 +192,8 @@ export class EditorWorkbench {
 
   composition(): EditorWorkbenchCompositionContext {
     return {
-      activeExplorerType: this.activeExplorerType, explorers: this.explorers.length ? this.explorers : editorExplorerTypes,
-      tools: this.tools, explorerState: this.explorer.snapshot(this.activeExplorerType),
+      activeExplorerType: this.activeExplorerType, explorers: this.explorers.size ? [...this.explorers.values()] : editorExplorerTypes,
+      tools: [...this.tools.values()], explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
     };
   }
@@ -182,16 +202,23 @@ export class EditorWorkbench {
   project(ctx: UIContext, input?: EditorWorkbenchBusinessProjection | EditorExplorerProvider,
     providedBusiness?: EditorWorkbenchBusinessProjection): EditorWorkbenchProjection {
     const composition = this.composition();
+    const activeId = composition.browseInstances.activeBrowseInstanceId;
+    if (activeId !== this.projectedActive) {
+      this.projectedActive = activeId;
+      this.activationGeneration++;
+    }
     const fallback = input && 'describe' in input ? input : undefined;
     const business = input && 'columns' in input ? input : providedBusiness;
     const businessColumns = business?.columns ?? [];
     const businessLeft = businessColumns.find(column => column.slot === 'left');
     if (businessLeft && business?.leftColumnPolicy !== 'provider') throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
-    if (business?.temporaryLeftColumn && (!business.temporaryView || !composition.browseInstances.activeBrowseInstanceId
+    if (business?.temporaryLeftColumn && (!business.temporaryView || !activeId
       || business.temporaryLeftColumn.column.slot !== 'left')) {
       throw new Error('A temporary left-column override requires an owner and an active temporary view.');
     }
-    const columns = [businessLeft ?? business?.temporaryLeftColumn?.column ?? (fallback
+    const temporary = business?.temporaryLeftColumn?.column;
+    const temporaryColumn = temporary && { ...temporary, bindingKey: `${temporary.bindingKey ?? temporary.key}:${activeId}:${this.activationGeneration}` };
+    const columns = [businessLeft ?? temporaryColumn ?? (fallback
       ? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, fallback) : this.explorerColumn(ctx)),
       businessColumns.find(column => column.slot === 'center') ?? createEditorWorkspaceColumn(ctx, { key: 'editor-content', slot: 'center', bindingKey: 'empty-workbench',
         workspaceOwner: 'editor-workbench', hostId: 'editor-content', themeScope: 'center.editor', title: '内容',
@@ -212,6 +239,7 @@ export class EditorWorkbench {
   leave(): EditorWorkbenchExternalSession | undefined {
     const session = this.current;
     this.current = undefined;
+    this.projectedActive = undefined;
     return session;
   }
 }

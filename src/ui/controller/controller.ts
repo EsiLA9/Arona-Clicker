@@ -1,6 +1,7 @@
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type { EditorBrowseInstanceState, WorkbenchToolState } from '../workspace/editor-browse-instances';
 import { createPackManagementTool, packManagementWorkType, packToolSelection } from '../workspace/editor-datapack-management';
+import { bindDatapackActions } from './controller-actions-datapack';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
@@ -413,7 +414,12 @@ export class UIController {
     if (editor) editor.notice = message;
   });
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace)],
+  readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace,
+    selection => (root, signal) => {
+      const bind = () => bindDatapackActions(this, root, { selection, signal });
+      bind();
+      return { afterContentUpdate: bind, dispose: () => {} };
+    })],
     editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
   private readonly datapackExplorer = new DatapackExplorer();
   get browseInstances() { return this.workbench.browseInstances; }

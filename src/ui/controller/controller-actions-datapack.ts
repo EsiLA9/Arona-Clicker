@@ -4,19 +4,26 @@ import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clic
 import { bindDatapackPart } from '../workspace/datapack-actions';
 import type { UIController } from './controller';
 import { openPackWorkingFiles } from '../workspace/pack-working-files';
+import type { DatapackWorkspaceSelection } from '../workspace/datapack-workspace-state';
 
 const boundParts = new WeakSet<HTMLElement>();
 
-export function bindDatapackActions(ctrl: UIController, scope: ParentNode): void {
+export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
+  tool?: { selection: DatapackWorkspaceSelection; signal: AbortSignal }): void {
   scope.querySelectorAll<HTMLElement>('[data-pack-workspace-part]').forEach(part => {
     if (boundParts.has(part)) return;
     const workbench = part.dataset.packWorkspacePart === 'workbench';
-    const selection = ctrl.selectedDatapackWorkspace(workbench);
+    if (workbench !== Boolean(tool)) return;
+    const selection = tool?.selection ?? ctrl.selectedDatapackWorkspace(false);
     if (!selection || !ctrl.packConfiguration.read()) return;
     boundParts.add(part);
+    tool?.signal.addEventListener('abort', () => boundParts.delete(part), { once: true });
+    const isCurrent = () => !tool?.signal.aborted && part.isConnected && ctrl.selectedDatapackWorkspace(workbench) === selection;
     const files = part.querySelector<HTMLButtonElement>('[data-pack-working-files]');
     const runtime = ctrl.workbenchContentRuntime;
-    if (files && runtime) files.addEventListener('click', () => openPackWorkingFiles(ctrl, runtime, files.dataset.packWorkingFiles!));
+    if (files && runtime) files.addEventListener('click', () => {
+      if (isCurrent()) openPackWorkingFiles(ctrl, runtime, files.dataset.packWorkingFiles!);
+    }, { signal: tool?.signal });
     const apply = workbench && runtime ? part.querySelector<HTMLButtonElement>('[data-pack-apply]') : null;
     if (apply) apply.textContent = '应用并返回游戏';
     bindDatapackPart({
@@ -26,14 +33,14 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode): void
       modal: ctrl.modal,
       toast: ctrl.toast,
       io: ctrl.io,
-      isCurrent: () => ctrl.selectedDatapackWorkspace(workbench) === selection,
+      isCurrent,
       saveProgress: () => SaveSystem.save(ctrl.withHistories(ctrl.commands.save())),
       hasUnsavedPack: id => {
         const editor = ctrl.panelState.runtimeDatapackEditor;
         return editor?.packRecordId === id && runtimeEditorHasUnsavedChanges(editor);
       },
       refreshDatapackWorkspace: (inWorkbench, panels) => {
-        if (ctrl.selectedDatapackWorkspace(workbench) === selection) ctrl.refreshDatapackWorkspace(inWorkbench, panels);
+        if (isCurrent()) ctrl.refreshDatapackWorkspace(inWorkbench, panels);
       },
       resetDatapackDraft: () => ctrl.resetDatapackDraft(),
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
@@ -41,6 +48,6 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode): void
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
       applyOnReturn: apply ? () => ctrl.closeEditorWorkspace() : undefined,
       render: () => ctrl.render(),
-    }, part, selection, workbench);
+    }, part, selection, workbench, tool?.signal);
   });
 }

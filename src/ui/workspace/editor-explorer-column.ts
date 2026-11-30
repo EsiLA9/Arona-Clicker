@@ -57,6 +57,11 @@ interface ExplorerPane {
   tree?: EditorExplorerTreeDescription;
   list?: string;
   navigationAttribute?: 'data-world-tree';
+  mount?: (root: HTMLElement, controls: {
+    readonly signal: AbortSignal;
+    snapshot(): EditorExplorerStateSnapshot;
+    setFilter(key: string, value: string): void;
+  }) => void;
 }
 
 export interface EditorExplorerDescription {
@@ -72,6 +77,7 @@ export interface EditorExplorerDescription {
 
 export interface EditorExplorerProvider {
   describe: () => EditorExplorerDescription;
+  canOpen?: (request: EditorResourceOpenRequest) => boolean;
   openResource?: (request: EditorResourceOpenRequest) => boolean;
   beforeRemove?: (root: HTMLElement) => void;
   bindActions?: (root: HTMLElement) => (() => void) | undefined;
@@ -177,6 +183,30 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   let description = provider.describe();
   const render = () => renderEditorExplorerColumn(ctx, type, description, service.snapshot(type));
   return { ...render(), bind: (root: HTMLElement) => {
+    const mountedPanes = new Map<string, { root: HTMLElement; abort: AbortController }>();
+    const mountPanes = () => {
+      const nodes = [...root.querySelectorAll<HTMLElement>('[data-editor-explorer-pane]')];
+      for (const [key, mounted] of mountedPanes) {
+        if (nodes.includes(mounted.root)) continue;
+        mounted.abort.abort();
+        mountedPanes.delete(key);
+      }
+      for (const pane of description.panes) {
+        const node = nodes.find(item => item.dataset.editorExplorerPane === pane.key);
+        if (!pane.mount || !node || mountedPanes.has(pane.key)) continue;
+        const abort = new AbortController();
+        mountedPanes.set(pane.key, { root: node, abort });
+        pane.mount(node, {
+          signal: abort.signal,
+          snapshot: () => service.snapshot(type),
+          setFilter: (key, value) => {
+            if (abort.signal.aborted) return;
+            service.setFilter(type, key, value);
+            refresh();
+          },
+        });
+      }
+    };
     const hosts = () => [...root.querySelectorAll<HTMLElement>('[data-scroll-key]')];
     const visible = (host: HTMLElement) => !host.closest('[hidden]') &&
       root.closest<HTMLElement>('[data-editor-workspace]')?.dataset.editorWorkspaceView !== 'focus';
@@ -201,6 +231,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         patchEditorDOM(current, template, provider.beforeRemove ?? (() => {}));
       }
       restore();
+      mountPanes();
     };
     mountedExplorer.set(root, { refresh, capture, restore });
     const unbind = service.bindColumn(root, type, {
@@ -209,7 +240,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         return description.panes.find(pane => pane.key === paneKey)?.tree?.positions
           .find(node => node.placementKey === row.dataset.editorPlacementKey);
       },
-      open: request => provider.openResource?.(request) ?? false,
+      open: request => (provider.canOpen?.(request) ?? true) && (provider.openResource?.(request) ?? false),
       onQuery: () => refresh(),
       onTreeChange: refresh,
     });
@@ -246,8 +277,21 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     root.addEventListener('change', event => {
       if (event.target instanceof HTMLSelectElement) changeControl(event.target, event);
     }, { signal: controls.signal });
-    const unbindActions = provider.bindActions?.(root);
-    restore();
-    return () => { capture(); mountedExplorer.delete(root); unbind(); controls.abort(); unbindScrollbars(); unbindActions?.(); };
+    let unbindActions: (() => void) | undefined;
+    const dispose = () => {
+      mountedExplorer.delete(root);
+      for (const pane of mountedPanes.values()) pane.abort.abort();
+      mountedPanes.clear();
+      unbind();
+      controls.abort();
+      unbindScrollbars();
+      unbindActions?.();
+    };
+    try {
+      unbindActions = provider.bindActions?.(root);
+      restore();
+      mountPanes();
+    } catch (error) { dispose(); throw error; }
+    return () => { capture(); dispose(); };
   } };
 }

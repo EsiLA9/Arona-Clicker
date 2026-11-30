@@ -34,7 +34,12 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] ?? character));
 }
 
-export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, selection: DatapackWorkspaceSelection, workbench: boolean): void {
+export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, selection: DatapackWorkspaceSelection, workbench: boolean,
+  signal?: AbortSignal): void {
+  const listen = <K extends keyof HTMLElementEventMap>(node: Element | null | undefined, name: K,
+    listener: (event: HTMLElementEventMap[K]) => void, capture = false): void => node?.addEventListener(name, event => {
+      if (ctrl.isCurrent()) listener(event as HTMLElementEventMap[K]);
+    }, { signal, capture });
   const session = ctrl.packConfiguration;
   const draftView = () => session.read()!;
   const renderedRevision = draftView().revision;
@@ -61,18 +66,18 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     }
   };
   const resetDraft = () => ctrl.resetDatapackDraft();
-  scope.addEventListener('click', event => {
+  listen(scope, 'click', event => {
     if (!draftView().busy) return;
     event.preventDefault();
     event.stopPropagation();
   }, true);
-  scope.querySelector('[data-pack-import]')?.addEventListener('click', () => {
+  listen(scope.querySelector('[data-pack-import]'), 'click', () => {
     ctrl.io.importDatapack({ appearance: workbench ? 'editor' : undefined, onImported: id => {
       setDatapackWorkspaceMode(selection, 'classic');
       setDatapackSelection(selection, id);
     } });
   });
-  scope.querySelector('[data-pack-create-empty]')?.addEventListener('click', () => {
+  listen(scope.querySelector('[data-pack-create-empty]'), 'click', () => {
     if (!host.createEmptyEditingPack) return;
     const dialog = openModal({
       title: '新建空编辑态数据包',
@@ -99,15 +104,16 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     dialog.querySelector<HTMLInputElement>('[data-pack-new-mod]')?.focus();
   });
   const metadataForm = scope.querySelector<HTMLFormElement>('[data-pack-metadata]');
-  metadataForm?.addEventListener('input', () => {
-    const values = new FormData(metadataForm);
+  listen(metadataForm, 'input', event => {
+    const form = event.currentTarget as HTMLFormElement;
+    const values = new FormData(form);
     selection.metadataEdits ??= new Map();
-    selection.metadataEdits.set(metadataForm.dataset.packMetadata!, {
+    selection.metadataEdits.set(form.dataset.packMetadata!, {
       displayName: String(values.get('displayName') ?? ''),
       author: String(values.get('author') ?? ''),
     });
   });
-  metadataForm?.addEventListener('submit', async event => {
+  listen(metadataForm, 'submit', async event => {
     event.preventDefault();
     const form = event.currentTarget as HTMLFormElement;
     const recordId = form.dataset.packMetadata!;
@@ -145,7 +151,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     if (ctrl.isCurrent()) render();
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-datapack-mode]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const mode = button.dataset.datapackMode;
       if (mode !== 'classic' && mode !== 'development') return;
       setDatapackWorkspaceMode(selection, mode);
@@ -158,7 +164,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-select]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const id = button.dataset.packSelect ?? null;
       if (id === selection.selectedPackId) return;
       setDatapackSelection(selection, id);
@@ -247,20 +253,20 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     }
   };
   dragger?.querySelectorAll<HTMLElement>('[data-pack-id][draggable="true"]').forEach(card => {
-    card.addEventListener('dragstart', event => {
+    listen(card, 'dragstart', event => {
       draggedPackId = card.dataset.packId ?? null;
       if (!draggedPackId) return;
       event.dataTransfer?.setData('text/plain', draggedPackId);
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
       card.classList.add('pack-entry--dragging');
     });
-    card.addEventListener('dragend', () => {
+    listen(card, 'dragend', () => {
       draggedPackId = null;
       card.classList.remove('pack-entry--dragging');
       clearDragIndicators();
     });
   });
-  dragger?.addEventListener('dragover', event => {
+  listen(dragger, 'dragover', event => {
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-pack-dropzone]') : null;
     if (!target) return;
     event.preventDefault();
@@ -268,17 +274,17 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     target.classList.add('is-drop-target');
     if (target.dataset.packDropzone === 'enabled' && draggedPackId) {
       const conflict = findEnabledConflict(draggedPackId);
-      if (conflict) [...dragger.querySelectorAll<HTMLElement>('[data-pack-id]')]
+      if (conflict && dragger) [...dragger.querySelectorAll<HTMLElement>('[data-pack-id]')]
         .find(card => card.dataset.packId === conflict.id)?.classList.add('is-swap-conflict-target');
     }
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
   });
-  dragger?.addEventListener('dragleave', event => {
+  listen(dragger, 'dragleave', event => {
     const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-pack-dropzone]') : null;
     const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
     if (target && (!related || !target.contains(related))) clearDragIndicators();
   });
-  dragger?.addEventListener('drop', event => {
+  listen(dragger, 'drop', event => {
     const target = event.target instanceof Element ? event.target : null;
     const column = target?.closest<HTMLElement>('[data-pack-dropzone]');
     const list = column?.querySelector<HTMLElement>('[data-pack-list]');
@@ -295,7 +301,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     movePack(packId, targetEnabled, targetIndex);
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-create-editing]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const sourceId = button.dataset.packCreateEditing;
       if (!sourceId || !host.createEditingPack) return;
       const source = host.getPackCatalog?.().entries.find(entry => entry.id === sourceId);
@@ -327,7 +333,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-enabled-toggle]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const id = button.dataset.packEnabledToggle;
       if (!id) return;
       const targetEnabled = !draftView().draftEnabledIds.includes(id);
@@ -336,7 +342,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-convert-normal]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const sourceId = button.dataset.packConvertNormal;
       if (!sourceId || !host.convertEditingPackToNormal) return;
       const result = host.convertEditingPackToNormal(sourceId);
@@ -346,7 +352,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-open-editing]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const packRecordId = button.dataset.packOpenEditing;
       if (!packRecordId) return;
       if (hasDatapackWorkspaceChanges(draftView(), host.getPackConfiguration?.())) {
@@ -360,7 +366,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-remove]').forEach(button => {
-    button.addEventListener('click', () => {
+    listen(button, 'click', () => {
       const id = button.dataset.packRemove;
       if (!id) return;
       const entry = host.getPackCatalog?.().entries.find(item => item.id === id);
@@ -384,11 +390,11 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       });
     });
   });
-  scope.querySelector('[data-pack-acknowledge]')?.addEventListener('click', () => {
+  listen(scope.querySelector('[data-pack-acknowledge]'), 'click', () => {
     session.acknowledgeConflicts(renderedRevision);
     refreshDraft();
   });
-  scope.querySelector('[data-pack-discard]')?.addEventListener('click', () => {
+  listen(scope.querySelector('[data-pack-discard]'), 'click', () => {
     openModal({
       title: '放弃数据包草案',
       body: '<p>将丢弃当前未应用的数据包启用集与加载顺序修改，恢复为已应用的正式配置。</p>',
@@ -402,7 +408,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       },
     });
   });
-  scope.querySelector('[data-pack-apply]')?.addEventListener('click', () => {
+  listen(scope.querySelector('[data-pack-apply]'), 'click', () => {
     if (ctrl.applyOnReturn) { ctrl.applyOnReturn(); return; }
     if (!host.applyPackConfiguration || draftView().busy || draftView().conflicts?.length) return;
     const { revision, draftEnabledIds, draftOrder } = draftView();
