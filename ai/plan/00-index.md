@@ -11,7 +11,7 @@
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
 | [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
-| [[ai/plan/task-0451-workbench-world-document-recovery]] | 待处理 | R01-B2 · 0450 验收后接 World 身份、来源与恢复，先合入中央接线 |
+| [[ai/plan/task-0451-workbench-world-document-recovery]] | 进行中 | R01-B2 · World 标签身份、来源及恢复已改接，补同目标历史恢复与宿主退出验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 待处理 | R01-C · Provider 可与 0451 并行，中央接线后合并验收双向切换 |
 | [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 待处理 | R01-D · 两条 Provider 线通过后装配左栏组件，收口栏位与绑定 |
 | [[ai/plan/task-0454-editor-game-test-roundtrip]] | 进行中 | R04-B · 固定修订的往返已验收，接 0456 联验领域表单，补新测试入口与计时 |

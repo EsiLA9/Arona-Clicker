@@ -62,7 +62,7 @@ export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerState
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession): string {
   const { target, packRecordId, recovery } = session.state.provider;
-  if (recovery && (!target || !packRecordId || runtimeWorldPack(ctx, target) !== packRecordId)) {
+  if (recovery) {
     const e = ctx.escapeHtml;
     const { resource, sourceKey } = recovery;
     return `<h3>${e(session.presentation.title)}</h3><p>此草稿由旧 Runtime 编辑会话保管。</p>
@@ -90,7 +90,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
 
 export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusinessChrome {
   return {
-    canDuplicate: false,
+    canDuplicate: true,
     commands: renderEditorToolGroup('世界内容', renderEditorTool(ctx, 'locate', '显示目录', 'locate-world')),
     status: '当前运行内容',
   };

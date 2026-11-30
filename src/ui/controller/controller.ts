@@ -1,17 +1,16 @@
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type { WorkbenchToolState } from '../workspace/editor-browse-instances';
-import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
 import { createPackManagementTool, packManagementWorkType, packToolSelection } from '../workspace/editor-datapack-management';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
-import { createEditorExplorerColumn, editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
+import { createEditorExplorerColumn, editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
 import type { StoryBrowseInstanceState } from '../story-editor/workspace-session';
-import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldBrowseReuseKey, worldEntityKey } from '../runtime-editor/world-browser-provider';
+import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
 import { bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, renderEditorWorkspaceRegions, setEditorWorkspaceView, type EditorWorkspaceBinding } from '../workspace/editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from '../story-editor/directory-instance';
@@ -128,7 +127,7 @@ import {
   createDatapackWorkspaceState,
   selectDatapackPack as selectDatapackPackState,
 } from '../workspace/datapack-workspace-state';
-import { flushRuntimeEditorDraft, openRuntimeEditingPack, openRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
+import { flushRuntimeEditorDraft, openRuntimeEditingPack, prepareRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
@@ -2385,7 +2384,7 @@ export class UIController {
         event.preventDefault(); event.stopPropagation();
         const activeProvider = this.browseInstances.active?.providerKey;
         const handled = action === 'duplicate'
-          ? activeProvider === 'story' && this.storyEditor.duplicateActiveResource()
+          ? activeProvider === 'story' ? this.storyEditor.duplicateActiveResource() : this.duplicateWorldResource()
           : action === 'locate'
             ? this.locateActiveEditorResource('type')
             : activeProvider === worldBrowseProviderKey && this.locateActiveEditorResource('type');
@@ -2414,20 +2413,14 @@ export class UIController {
 
   private openEditorResource(request: EditorResourceOpenRequest): boolean {
     if (request.resource.providerKey === 'runtime-draft') {
-      const item = runtimeEditorRecoveryItems(this).find(entry => entry.node.sourceKey === request.sourceKey
-        && entry.node.resource?.resourceKey === request.resource.resourceKey
-        && entry.node.resource.id === request.resource.id && entry.node.resource.kind === request.resource.kind);
-      if (!item) return false;
-      const resource = item.node.resource!;
-      const { resourceKey, kind } = resource;
-      const target: WorldEntityRef | undefined = kind === 'init' || kind === 'area' || kind === 'spot'
-        ? { kind, id: resource.id.includes(':') ? resource.id : `${resource.ownerModName}:${kind}:${resource.id}` } : undefined;
-      if (this.activeWorldBrowseInstance()?.resourceKey !== resourceKey
-        && !this.openWorldBrowseSeed({ providerKey: worldBrowseProviderKey, resourceKey, reuseKey: resourceKey,
-          state: { provider: { recovery: request, packRecordId: item.packId, target } },
-          presentation: { title: item.node.label, kind: request.resource.kind, typeLabel: 'IAS 草稿',
-            icon: renderEditorEntityIcon(target?.kind ?? 'init') } })) return false;
-      return openRuntimeEditorRecovery(this, request);
+      const recovery = prepareRuntimeEditorRecovery(this, request);
+      if (!recovery) return false;
+      const seed = prepareWorldRecoverySeed(recovery.item, request);
+      const old = (this.browseInstances.findReusable(seed.providerKey, seed.reuseKey) as WorldBrowserSession | undefined)?.state.provider.recovery;
+      if (old && old.sourceKey !== request.sourceKey
+        && !window.confirm('此文档已有另一份历史草稿。保留原草稿并切换恢复来源吗？')) return false;
+      if (!recovery.prepareSwitch()) return false;
+      return this.openWorldBrowseSeed(seed) && recovery.open();
     }
     if (request.resource.providerKey === storyDirectoryBrowseProviderKey) {
       const resource = resolveStoryDirectoryResourceRequest(request);
@@ -2449,8 +2442,8 @@ export class UIController {
     if (request.origin === 'instance-link' && activeWorld && !this.activeWorldTarget(this.createPanelUIContext())) return false;
     const target = resolveWorldResourceRequest(request);
     if (!target) return false;
-    if (request.sourceKey?.startsWith('pack:') && runtimeWorldPack(this.createPanelUIContext(), target) !== request.sourceKey.slice(5)) return false;
-    if (activeWorld && !activeWorld.state.provider.recovery && this.isWorldBrowserOpen()) return this.updateWorldResourceInActiveInstance(activeWorld, target);
+    const packId = runtimeWorldPack(this.createPanelUIContext(), target);
+    if (request.sourceKey && request.sourceKey !== (packId ? `pack:${packId}` : worldRuntimeSourceKey)) return false;
     return this.openWorldResource(target);
   }
 
@@ -2494,18 +2487,6 @@ export class UIController {
     if (detail.innerHTML === markup) return;
     this.popovers.dismissBeforeRootMutation(detail);
     detail.innerHTML = markup;
-  }
-
-  private updateWorldResourceInActiveInstance(session: WorldBrowserSession, target: WorldEntityRef): boolean {
-    if (!this.commitWorldTarget(session, target)) return false;
-    const ctx = this.createPanelUIContext();
-    this.refreshWorldDetail(ctx, session);
-    this.refreshEditorWorkbenchRegions(ctx, ['documents', 'status']);
-    const type = this.workbench.activeExplorerType;
-    const identity = type === 'datapacks' ? this.activeDatapackTarget(ctx)
-      : type === 'world' ? this.activeWorldTarget(ctx) : undefined;
-    if (!markMountedExplorerResource(this.columns.node('editor-workbench/editor-explorer'), identity)) this.refreshMountedEditorExplorer();
-    return true;
   }
 
   /** 招募补给弹窗：卡池列表 + 抽取按钮（委托 controller-modals）。 */
@@ -2745,6 +2726,7 @@ export class UIController {
     const frames = [...this.columnFrames];
     const mode = editorLayout.state.mode;
     const undo: Array<() => void> = [];
+    editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
     this.captureActiveWorkbenchScroll();
     let installed = false;
     const prepareLeave = () => storyLeaving && !this.storyEditor.beforeLeave(false)
@@ -2794,6 +2776,7 @@ export class UIController {
       this.reportWorkbenchCleanup(error);
     }
     this.restoreActiveWorkbenchScroll();
+    editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
     const id = this.browseInstances.activeId;
     const focusToRestore = id && this.workbenchFocus.get(id);
     if (!preserveMounts && focusToRestore) {
@@ -2907,7 +2890,7 @@ export class UIController {
     if (!active?.resourceKey) return;
     const { target, packRecordId, recovery } = active.state.provider;
     if (recovery && runtimeEditorRecoveryItems(this).some(item => item.node.resource?.resourceKey === recovery.resource.resourceKey)) {
-      return { resourceKey: active.resourceKey, sourceKey: recovery.sourceKey };
+      return { resourceKey: recovery.resource.resourceKey, sourceKey: recovery.sourceKey };
     }
     if (!target || !prepareWorldTarget(ctx.game.registry, target)
       || packRecordId && runtimeWorldPack(ctx, target) !== packRecordId) return;
@@ -2956,12 +2939,14 @@ export class UIController {
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     if (shell?.dataset.editorWorkspaceTemporary === 'true') return;
     const ctx = this.createPanelUIContext();
+    editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
     this.workbench.activeExplorerType = type;
     const column = createEditorExplorerColumn(ctx, type, this.workbench.explorer, this.editorExplorerProvider(ctx, type));
     const frame = this.columnFrames.get(scope);
     if (frame) this.columnFrames.set(scope, { ...frame, columns: workspaceColumns(frame).map(item => item.slot === 'left' ? column : item) });
     const instanceId = columnInstanceId(scope, column);
     if (!this.columns.update(instanceId, column, this.columns.token(instanceId), ctx)) { this.render(); return; }
+    editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
     for (const button of shell?.querySelectorAll<HTMLElement>('[data-editor-work-type]') ?? []) {
       button.setAttribute('aria-pressed', String(button.dataset.editorWorkType === type));
     }
@@ -3079,19 +3064,6 @@ export class UIController {
     return active?.providerKey === 'world' ? active as unknown as WorldBrowserSession : undefined;
   }
 
-  private commitWorldTarget(session: WorldBrowserSession, ref: WorldEntityRef): boolean {
-    const seed = prepareWorldBrowseSeed(this.game.registry, ref, runtimeWorldPack(this.createPanelUIContext(), ref));
-    if (!seed) return false;
-    const updated = this.browseInstances.update(session.id, {
-      resourceKey: seed.resourceKey,
-      presentation: seed.presentation,
-      state: session.state,
-    });
-    if (!updated.ok) return false;
-    Object.assign(session.state, seed.state);
-    return true;
-  }
-
   private isWorldBrowserOpen(): boolean {
     return this.workbench.isOpen && this.browseInstances.active?.providerKey === worldBrowseProviderKey;
   }
@@ -3103,7 +3075,7 @@ export class UIController {
 
   openWorldBrowser(advanced = false): void {
     if (this.isWorldBrowserOpen()) return;
-    const existing = this.browseInstances.findReusable(worldBrowseProviderKey, worldBrowseReuseKey);
+    const existing = this.browseInstances.lastActive(worldBrowseProviderKey);
     const prior = existing?.providerKey === worldBrowseProviderKey
       ? (existing as unknown as WorldBrowserSession).state
       : undefined;
@@ -3113,17 +3085,27 @@ export class UIController {
   }
 
   openWorldResource(ref: WorldEntityRef, advanced = false): boolean {
-    const seed = prepareWorldBrowseSeed(this.game.registry, ref, runtimeWorldPack(this.createPanelUIContext(), ref));
+    const packId = runtimeWorldPack(this.createPanelUIContext(), ref);
+    const query = this.game as GameInstance & Partial<PackCatalogReadModel>;
+    const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
+    const seed = prepareWorldBrowseSeed(this.game.registry, ref, packId, { digest, runtimeRevision: query.getRunningPackRevision?.() });
     return Boolean(seed && this.openWorldBrowseSeed(seed, advanced));
   }
 
-  private openWorldBrowseSeed(seed: NonNullable<ReturnType<typeof prepareWorldBrowseSeed>>, advanced = false): boolean {
+  private duplicateWorldResource(): boolean {
+    const active = this.activeWorldBrowseInstance();
+    return Boolean(active && this.openWorldBrowseSeed({ ...active, state: { provider: { ...active.state.provider } } }, false, true));
+  }
+
+  private openWorldBrowseSeed(seed: NonNullable<ReturnType<typeof prepareWorldBrowseSeed>>, advanced = false, duplicate = false): boolean {
     const enteringWorkbench = !this.workbench.isOpen;
     return this.transitionWorkbench((rollback, prepareLeave) => {
-      const opened = this.browseInstances.openOrReuse(seed, candidate => {
+      const prepare = (candidate: NonNullable<typeof this.browseInstances.active>) => {
         this.prepareWorkbenchTarget(candidate, rollback);
         return prepareLeave();
-      }, (_current, requestedSeed) => ({ ok: true, value: requestedSeed }));
+      };
+      const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepare)
+        : this.browseInstances.openOrReuse(seed, prepare, (_current, requestedSeed) => ({ ok: true, value: requestedSeed }));
       if (!opened.ok) throw new Error(opened.message);
       if (enteringWorkbench) this.workbench.activeExplorerType = 'world';
       if (advanced) editorLayout.setMode('advanced');
@@ -3137,8 +3119,7 @@ export class UIController {
 
   navigateToWorldEntity(ref: WorldEntityRef): boolean {
     if (!this.canNavigateToWorldEntity(ref)) return false;
-    const active = this.activeWorldBrowseInstance();
-    const opened = active && !active.state.provider.recovery ? this.updateWorldResourceInActiveInstance(active, ref) : this.openWorldResource(ref);
+    const opened = this.openWorldResource(ref);
     return opened && this.locateActiveEditorResource('type');
   }
 

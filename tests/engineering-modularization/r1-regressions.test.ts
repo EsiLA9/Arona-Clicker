@@ -216,6 +216,29 @@ it('writes split package definitions to their owning files in one revision', asy
   expect(undone.revision).toBe(2);
 });
 
+it('keeps one World tab per source and resource and can duplicate its view', () => {
+  const { game, controller, click } = app();
+  try {
+    const init = [...game.registry.inits.values()][0];
+    const area = [...game.registry.areas.values()].find(item => item.initId === init.id)!;
+    const sourceKey = `pack:${game.getRunningPackId('base')}`;
+    expect(controller.openWorldResource({ kind: 'init', id: init.id }, true)).toBe(true);
+    const initTab = controller.browseInstances.activeId;
+    expect(controller.dispatchEditorResource({ origin: 'instance-link', sourceKey,
+      resource: { providerKey: 'world', kind: 'area', id: area.id, resourceKey: `area:${area.id}` } })).toBe(true);
+    const areaTab = controller.browseInstances.activeId;
+    expect(areaTab).not.toBe(initTab);
+    expect(controller.dispatchEditorResource({ origin: 'explorer-placement', sourceKey,
+      resource: { providerKey: 'world', kind: 'init', id: init.id, resourceKey: `init:${init.id}` } })).toBe(true);
+    expect(controller.browseInstances.activeId).toBe(initTab);
+    click('[data-editor-workspace-action="duplicate"]');
+    expect(controller.browseInstances.activeId).not.toBe(initTab);
+    expect(controller.browseInstances.active?.reuseKey).toBe(controller.browseInstances.get(initTab!)?.reuseKey);
+    expect(controller.activateEditorBrowseInstance(areaTab!)).toBe(true);
+    expect(controller.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area.id);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
 it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const working: PackWorkingCopy[] = [];

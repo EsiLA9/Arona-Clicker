@@ -146,7 +146,7 @@ function runtimeEditorDraftCache(ctrl: UIController): Map<string, RuntimeDatapac
 function runtimeRecoverySessions(ctrl: UIController): RuntimeDatapackEditorState[] {
   const current = ctrl.panelState.runtimeDatapackEditor;
   const sessions = new Map(switchedRuntimeEditorDrafts.get(ctrl));
-  if (current) sessions.set(current.packRecordId ?? '', current);
+  if (current) sessions.set(current.draftSourceId, current);
   return [...sessions.values()];
 }
 
@@ -156,23 +156,31 @@ export function runtimeEditorRecoveryItems(ctrl: UIController): EditorRecoveryIt
   return sessions.length ? projectRuntimeEditorRecovery(createUIContext(ctrl.game), sessions, id => copies?.owns(id) ?? false) : [];
 }
 
-export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest): boolean {
+export function prepareRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest) {
   const item = runtimeEditorRecoveryItems(ctrl).find(({ node }) => request.sourceKey === node.sourceKey
     && request.resource.resourceKey === node.resource?.resourceKey && request.resource.kind === node.resource?.kind
     && request.resource.id === node.resource?.id);
-  if (!item) return false;
+  if (!item) return;
+  const editor = runtimeRecoverySessions(ctrl).find(session => request.sourceKey === `runtime-draft:${session.draftSourceId}`);
+  if (!editor) return;
+  return { item, prepareSwitch: () => ctrl.panelState.runtimeDatapackEditor === editor || flushRuntimeEditorDraft(ctrl),
+    open: () => openPreparedRuntimeEditorRecovery(ctrl, request, editor) };
+}
+
+export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest): boolean {
+  const recovery = prepareRuntimeEditorRecovery(ctrl, request);
+  return Boolean(recovery?.prepareSwitch() && recovery.open());
+}
+
+function openPreparedRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest, editor: RuntimeDatapackEditorState): boolean {
   const previous = ctrl.panelState.runtimeDatapackEditor;
-  const editor = runtimeRecoverySessions(ctrl).find(session => session.packRecordId === item.packId
-    || !session.packRecordId && !item.packId && request.sourceKey === `runtime-draft:${session.draftSourceId}`);
-  if (!editor) return false;
   if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) {
     openLegacyDraftReview(ctrl, snapshotRuntimeEditor(editor));
     return true;
   }
   if (previous && previous !== editor) {
-    flushRuntimeEditorDraft(ctrl);
-    runtimeEditorDraftCache(ctrl).set(previous.packRecordId ?? '', previous);
-    runtimeEditorDraftCache(ctrl).delete(editor.packRecordId ?? '');
+    runtimeEditorDraftCache(ctrl).set(previous.draftSourceId, previous);
+    runtimeEditorDraftCache(ctrl).delete(editor.draftSourceId);
   }
   const kind = iasKinds.find(table => iasDraftKinds[table] === request.resource.kind);
   // A temporary form can only be restored on its original legacy selection.
@@ -203,10 +211,10 @@ function closeRuntimeEditingState(ctrl: UIController): void {
 }
 
 /** 页面隐藏 / 面板关闭 / 销毁前先把 DOM 中尚未点击保存的字段并入 formDraft。 */
-export function flushRuntimeEditorDraft(ctrl: UIController): void {
+export function flushRuntimeEditorDraft(ctrl: UIController): boolean {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (!editor) return;
-  if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) return;
+  if (!editor) return true;
+  if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) return true;
   const host = document.querySelector<HTMLElement>('[data-runtime-editor-panel-host]');
   if (host) {
     if (host.querySelector('[data-runtime-editor-mod-field]')) readRuntimeEditorModFields(ctrl, host);
@@ -215,6 +223,7 @@ export function flushRuntimeEditorDraft(ctrl: UIController): void {
   }
   const result = ctrl.runtimeEditorPersistence.flush(editor);
   if (!result.ok && result.message) setRuntimeEditorNotice(editor, result.message);
+  return result.ok;
 }
 
 export async function downloadRuntimeEditorPack(ctrl: UIController, scope: ParentNode = document): Promise<void> {
@@ -374,7 +383,7 @@ export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string)
   }
   if (previousEditor?.packRecordId) {
     flushRuntimeEditorDraft(ctrl);
-    runtimeEditorDraftCache(ctrl).set(previousEditor.packRecordId, structuredClone(previousEditor));
+    runtimeEditorDraftCache(ctrl).set(previousEditor.draftSourceId, structuredClone(previousEditor));
   }
   const opened = host.openEditingPack(packRecordId);
   if (!opened.ok) {
@@ -386,7 +395,7 @@ export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string)
     ctrl.toast.show('编辑态数据包内容读取失败。', 'error');
     return false;
   }
-  const cached = runtimeEditorDraftCache(ctrl).get(packRecordId);
+  const cached = [...runtimeEditorDraftCache(ctrl).values()].reverse().find(draft => draft.packRecordId === packRecordId);
   const editor = cached
     ? structuredClone(cached)
     : createRuntimeDatapackEditorState(
@@ -394,7 +403,7 @@ export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string)
       'runtime-editor',
       packRecordId,
     );
-  if (cached) runtimeEditorDraftCache(ctrl).delete(packRecordId);
+  if (cached) runtimeEditorDraftCache(ctrl).delete(cached.draftSourceId);
   else hydrateRuntimeEditor(editor, draft);
   editor.packRecordId = packRecordId;
   ctrl.panelState.runtimeDatapackEditor = editor;

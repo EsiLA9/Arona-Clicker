@@ -20,7 +20,7 @@ export function projectRuntimeEditorRecovery(ctx: UIContext, drafts: readonly Ru
   const catalog = host.getPackCatalog?.().entries ?? [];
   return sessions.flatMap(editor => {
     const packId = editor.packRecordId ?? undefined;
-    const sourceKey = `runtime-draft:${packId ?? editor.draftSourceId}`;
+    const sourceKey = `runtime-draft:${editor.draftSourceId}`;
     const entry = catalog.find(record => (record.packRecordId ?? record.id) === packId);
     const packLabel = `${entry?.name || editor.displayName || packId || '来源不明'} · ${entry?.version || editor.version || '?'}${entry ? ' · 编辑态' : ''}`;
     const group = packId ? 'unloaded' : 'other';

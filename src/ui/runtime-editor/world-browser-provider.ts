@@ -2,6 +2,7 @@ import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runt
 import type { BrowseInstance, BrowseInstanceSeed } from '../workspace/browse-instance-manager';
 import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
+import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
 
 export type WorldEntityRef = { kind: 'init' | 'area' | 'spot'; id: string };
@@ -9,6 +10,9 @@ export type WorldCatalog = Pick<ContentCatalogQueryPort, 'inits' | 'areas' | 'sp
 export interface WorldProviderState {
   target?: WorldEntityRef;
   packRecordId?: string;
+  sourceKey?: string;
+  digest?: string;
+  runtimeRevision?: number;
   recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
@@ -25,7 +29,7 @@ export interface WorldSummary {
 }
 
 export const worldBrowseProviderKey = 'world';
-export const worldBrowseReuseKey = 'world-browser';
+export const worldRuntimeSourceKey = 'runtime';
 
 const labels: Record<WorldEntityRef['kind'], string> = { init: 'Init', area: 'Area', spot: 'Spot' };
 
@@ -99,15 +103,29 @@ export function resolveWorldSummary(catalog: WorldCatalog, target?: WorldEntityR
   };
 }
 
-export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef, packRecordId?: string): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
+export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef, packRecordId?: string,
+  evidence?: Pick<WorldProviderState, 'digest' | 'runtimeRevision'>): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
   const target = prepareWorldTarget(catalog, ref);
   const summary = target && resolveWorldSummary(catalog, target);
   if (!target || !summary) return undefined;
+  const resourceKey = worldEntityKey(target);
+  const sourceKey = packRecordId ? `pack:${packRecordId}` : worldRuntimeSourceKey;
   return {
     providerKey: worldBrowseProviderKey,
-    resourceKey: worldEntityKey(target),
-    reuseKey: worldBrowseReuseKey,
-    state: { provider: { target, packRecordId } },
+    resourceKey,
+    reuseKey: JSON.stringify([sourceKey, resourceKey]),
+    state: { provider: { target, packRecordId, sourceKey, ...evidence } },
     presentation: { title: summary.title, kind: target.kind, typeLabel: 'World', icon: renderEditorEntityIcon(target.kind) },
   };
+}
+
+export function prepareWorldRecoverySeed(item: EditorRecoveryItem, recovery: EditorResourceOpenRequest): BrowseInstanceSeed<WorldBrowseInstanceState> {
+  const { kind, id, ownerModName } = recovery.resource;
+  const target: WorldEntityRef | undefined = kind === 'init' || kind === 'area' || kind === 'spot'
+    ? { kind, id: id.includes(':') ? id : `${ownerModName}:${kind}:${id}` } : undefined;
+  const resourceKey = target ? worldEntityKey(target) : recovery.resource.resourceKey;
+  const sourceKey = item.packId ? `pack:${item.packId}` : recovery.sourceKey ?? worldRuntimeSourceKey;
+  return { providerKey: worldBrowseProviderKey, resourceKey, reuseKey: JSON.stringify([sourceKey, resourceKey]),
+    state: { provider: { recovery, packRecordId: item.packId, sourceKey, target } },
+    presentation: { title: item.node.label, kind, typeLabel: 'IAS 草稿', icon: renderEditorEntityIcon(target?.kind ?? 'init') } };
 }
