@@ -569,7 +569,7 @@ function nodeDesigner(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node
     <div class="story-editor-designer-page story-editor-property-content" data-story-designer-page="performance" data-editor-key="designer:performance"${tab==='performance'?'':' hidden'}>${performanceEditor(ctx,state,node)}${reset('performance')}</div>`;
 }
 
-export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,index:number,working=false):string {
+export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,index:number,working=false,deleteLocked=false):string {
   const n=node as unknown as Obj; const type=String(val(n,'type'));
   const nodeTypeSwitch=renderTabs(ctx,'right',[
     {id:'talklet',label:'Talklet',action:'story-editor-node-type:talklet'},
@@ -589,7 +589,8 @@ export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,d
   const error=draft.editorIssues?.filter(issue=>issue.path.startsWith(`nodes[${index}]`)
     && !/\.interaction\.(?:result|sharedActions|options\[\d+\]\.(?:condition|result))$/.test(issue.path))
     .map(issue=>issueDiagnostic(ctx,state,issue,index)).join('')??'';
-  return `<div class="story-editor-fields" data-editor-key="inspector:${esc(ctx,node.id)}" data-story-node-properties="${esc(ctx,node.id)}"><div class="story-editor-node-type-switch">${nodeTypeSwitch}</div>${base}<div class="story-editor-property-content" data-editor-key="property-content:${esc(ctx,node.id)}">${body}</div>${renderStoryFlagSuggestions(ctx,state)}${error}<div class="story-editor-actions"><button type="button" class="mini-action" data-editor-action="up"${index===0||(state.storageBlocked || Boolean(state.readOnlyReason))?' disabled':''}>上移</button><button type="button" class="mini-action" data-editor-action="down"${index===draft.document.nodes.length-1||(state.storageBlocked || Boolean(state.readOnlyReason))?' disabled':''}>下移</button><button type="button" class="mini-action mini-action--danger" data-editor-action="delete-node"${disabled(state)}>删除节点</button></div></div>`;
+  const orderLocked = state.storageBlocked || !working && Boolean(state.readOnlyReason);
+  return `<div class="story-editor-fields" data-editor-key="inspector:${esc(ctx,node.id)}" data-story-node-properties="${esc(ctx,node.id)}"><div class="story-editor-node-type-switch">${nodeTypeSwitch}</div>${base}<div class="story-editor-property-content" data-editor-key="property-content:${esc(ctx,node.id)}">${body}</div>${renderStoryFlagSuggestions(ctx,state)}${error}<div class="story-editor-actions"><button type="button" class="mini-action" data-editor-action="up"${index===0 || orderLocked?' disabled':''}>上移</button><button type="button" class="mini-action" data-editor-action="down"${index===draft.document.nodes.length-1 || orderLocked?' disabled':''}>下移</button><button type="button" class="mini-action mini-action--danger" data-editor-action="delete-node"${orderLocked || deleteLocked?' disabled':''}>删除节点</button></div></div>`;
 }
 function parseRelativePath(raw:string):Path|null {
   const path:(string|number)[]=[]; const pattern=/\.([^.[\]]+)|\[(\d+)\]/g; let match:RegExpExecArray|null;

@@ -292,6 +292,13 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const pathForm = working.create === 'path' || working.create === 'design' || !working.create && pathNode;
     const definition = working.create ? undefined : pathNode ? candidate(node)?.definition : node?.definition;
     const autoSave = options.writeField && definition && !designDirty();
+    if (options.writeField && working.create) {
+      return `<div class="story-editor-authoring">
+        ${working.create === 'path' ? field('new-hierarchy', '层级路径', pathNode ? node.hierarchyString + '/' : '') : ''}
+        ${field('id', pathForm ? '资料短名' : '目录短名')}
+        <div class="story-editor-actions story-editor-actions--tools">${button('save', '创建并编辑')}${button('cancel', '取消')}</div>
+      </div>`;
+    }
     const covers = new Map(registry.pics);
     for (const picture of editing?.datapack.pics ?? []) covers.set(picture.id, picture);
     return `<div class="story-editor-authoring">
@@ -557,7 +564,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     if (newDefinition && directoryDefinitions().get(id)?.modName === editing.manifest.modName) { working.status = '该 Mod 已有同 ID 的目录资料。'; return false; }
     const characterId = !working.create && node?.source === 'AutoCreated' ? node.definition?.characterId ?? parseCharacterStoryDirectoryId(node.id)?.characterId : undefined;
     const directory: StoryDirectoryDef = { id, initId,
-      title: read('title', definition?.title ?? (!working.create && node?.source === 'Manual' ? node.title : undefined)),
+      title: options.writeField && newDefinition && !pathForm ? shortId
+        : read('title', definition?.title ?? (!working.create && node?.source === 'Manual' ? node.title : undefined)),
       description: read('description', definition?.description),
       coverPicId: read('cover', definition?.coverPicId), themeDesignId: read('theme', definition?.themeDesignId),
       order: working.create ? undefined : currentDefinition?.order, public: selected('public', definition?.public),
@@ -566,7 +574,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
           acceptExternalEntries: selected('external', definition?.acceptExternalEntries) }) };
     if (commit(directory)) {
       working.create = undefined;
-      working.editingDesign = !hierarchyString;
+      working.editingDesign = Boolean(options.writeField && newDefinition) || !hierarchyString;
       clearDesign();
       navigation.selectedDesignId = hierarchyString ? id : undefined;
       navigation.selectedDirectoryKey = hierarchyString ? storyHierarchyNodeId(hierarchyString) : id;

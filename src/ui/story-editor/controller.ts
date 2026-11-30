@@ -92,7 +92,7 @@ function hasFlowFlag(node: StoryDraftNode, flagName: string, optionId?: string):
   const option = node.interaction.options?.find(option => option.id === optionId);
   return option?.requiresFlag === flagName || Array.isArray(option?.marks) && option.marks.includes(flagName);
 }
-function storyDropAnchor(target: Element | null, clientY: number, draft: NonNullable<ReturnType<typeof currentDraft>>): string | null | undefined {
+function storyDropAnchor(target: Element | null, clientY: number, nodes: readonly { id: string }[]): string | null | undefined {
   const dropTarget = target?.closest<HTMLElement>('[data-story-drop-target]');
   if (dropTarget?.dataset.storyDropTarget === 'insertion-point') {
     if (dropTarget.hasAttribute('data-story-insertion-end')) return null;
@@ -100,12 +100,16 @@ function storyDropAnchor(target: Element | null, clientY: number, draft: NonNull
   }
   if (dropTarget?.dataset.storyDropTarget === 'story-node') {
     const nodeId = dropTarget.dataset.editorNode;
-    const index = draft.document.nodes.findIndex(node => node.id === nodeId);
+    const index = nodes.findIndex(node => node.id === nodeId);
     if (index < 0) return undefined;
     const rect = dropTarget.getBoundingClientRect();
-    return clientY < rect.top + rect.height / 2 ? nodeId! : draft.document.nodes[index + 1]?.id ?? null;
+    return clientY < rect.top + rect.height / 2 ? nodeId! : nodes[index + 1]?.id ?? null;
   }
   return undefined;
+}
+function workingDropAnchor(flow: HTMLElement, event: DragEvent): string | null | undefined {
+  const nodes = [...flow.querySelectorAll<HTMLElement>(':scope > [data-editor-node]')].map(node => ({ id: node.dataset.editorNode! }));
+  return storyDropAnchor(event.target instanceof Element ? event.target : null, event.clientY, nodes);
 }
 interface ChoiceFlagDropTarget { choiceNodeId: string; optionIndex: number; optionId: string }
 function choiceFlagDropTarget(target: Element | null): ChoiceFlagDropTarget | undefined {
@@ -515,13 +519,14 @@ export class StoryEditorController {
     const sourceCopy = this.workingTargetSource();
     const working = this.readWorkingTarget(sourceCopy);
     const fields = working?.row.value;
-    const projection = sourceCopy?.kind === 'story' && fields ? projectStoryDefinition(fields) : undefined;
+    const projection = sourceCopy?.kind === 'story' && fields
+      ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
     const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
       document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working),
-      bodyLocked: Boolean(working && working.copy.fieldInputs?.some(input => input.path === working.path
-        && input.table === 'stories' && input.id === working.id && input.field === 'nodes')) };
+      bodyLocked: Boolean(working?.hasPending('nodes')),
+      deleteLocked: Boolean(working?.hasPending('stages')) };
     const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
@@ -561,9 +566,70 @@ export class StoryEditorController {
     try {
       const files = workingDefinitionFiles(source.copy, source.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories']);
       const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
-      if (matches.length === 1) return { ...source, ...matches[0] };
+      if (matches.length === 1) {
+        const { path, row } = matches[0];
+        const hasPending = (field: string) => source.copy.fieldInputs?.some(input =>
+          input.path === path && input.table === row.table && input.id === row.id && input.field === field);
+        return { ...source, path, row, hasPending };
+      }
     } catch { /* The file editor reports syntax errors and remains the editing surface. */ }
     return undefined;
+  }
+
+  private editWorkingNodeOrder(action: 'up' | 'down' | 'delete-node' | { nodeId: string; before: string | null }): boolean {
+    const source = this.workingTargetSource();
+    if (source?.kind !== 'story') return false;
+    if (this.state.storageBlocked) return true;
+    const working = this.readWorkingTarget(source);
+    if (!working || working.hasPending('nodes') || action === 'delete-node' && working.hasPending('stages')) return true;
+    const { copies, copy, path, row } = working;
+    const stored = row.value.nodes;
+    if (!Array.isArray(stored)) return true;
+    const nodes: unknown[] = [...stored];
+    const nodeId = typeof action === 'object' ? action.nodeId : this.state.selectedNodeId;
+    const index = nodeId ? nodes.findIndex(node => valueAt(node, ['id']) === nodeId) : -1;
+    if (index < 0 || nodes.filter(node => valueAt(node, ['id']) === nodeId).length !== 1) return true;
+    const address = { kind: 'field', table: row.table, path, id: row.id } as const;
+    const changes: WorkingDefinitionChange[] = [];
+    if (action === 'delete-node') {
+      const [removed] = nodes.splice(index, 1);
+      const stage = valueAt(removed, ['stageId']);
+      const stages = row.value.stages;
+      if (typeof stage === 'string' && stages && typeof stages === 'object' && !Array.isArray(stages)
+        && Object.prototype.hasOwnProperty.call(stages, stage) && !nodes.some(node => valueAt(node, ['stageId']) === stage)) {
+        const nextStages = { ...stages } as Record<string, unknown>;
+        delete nextStages[stage];
+        changes.push({ ...address, field: 'stages', raw: JSON.stringify(nextStages) });
+      }
+    } else if (typeof action === 'object') {
+      if (action.before === nodeId) return true;
+      const [moving] = nodes.splice(index, 1);
+      const destination = action.before === null ? nodes.length : nodes.findIndex(node => valueAt(node, ['id']) === action.before);
+      if (destination < 0) return true;
+      nodes.splice(destination, 0, moving);
+    } else {
+      const destination = index + (action === 'up' ? -1 : 1);
+      if (destination < 0 || destination >= nodes.length) return true;
+      [nodes[index], nodes[destination]] = [nodes[destination], nodes[index]];
+    }
+    changes.push({ ...address, field: 'nodes', raw: JSON.stringify(nodes) });
+    try {
+      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, changes);
+      if (action === 'delete-node') {
+        if (this.state.insertionBeforeNodeId === nodeId) {
+          const following = valueAt(nodes[index], ['id']);
+          this.state.insertionBeforeNodeId = typeof following === 'string' ? following : null;
+        }
+        this.state.selectedNodeId = null;
+        this.state.inspectorView = 'story';
+      } else if (typeof action === 'object') {
+        this.state.insertionBeforeNodeId = action.before;
+        this.state.selectedNodeId = action.nodeId;
+        this.state.inspectorView = 'node';
+      }
+      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+    return true;
   }
   workspaceBack(): void {
     if (this.preview) { this.closeAuthoringPreview(); this.requestRefresh(); }
@@ -2131,7 +2197,7 @@ export class StoryEditorController {
           let change: WorkingDefinitionChange;
           if (nodeId) {
             if (row.table !== 'stories' || nodeId !== this.state.selectedNodeId || !Array.isArray(row.value.nodes)) return;
-            if (copy.fieldInputs?.some(input => input.path === path && input.table === row.table && input.id === row.id && input.field === 'nodes')) {
+            if (working.hasPending('nodes')) {
               throw new Error('节点列表有待修正的文件输入，请先处理该输入。');
             }
             const nodes: unknown[] = structuredClone(row.value.nodes);
@@ -2247,11 +2313,22 @@ export class StoryEditorController {
       if(event.target instanceof Element&&event.target.closest('[data-story-performance-toggle], [data-story-overlay-canvas]')) {event.preventDefault();return;}
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-editor-node]') : null;
       const draft = currentDraft(this.state);
-      if (!target || !draft || this.writeBlocked || !root.contains(target) || !event.dataTransfer) { event.preventDefault(); return; }
+      if (!target || !root.contains(target) || !event.dataTransfer) { event.preventDefault(); return; }
       const nodeId = target.dataset.editorNode ?? '';
-      const node = draft.document.nodes.find(node => node.id === nodeId);
-      if (!node) { event.preventDefault(); return; }
       const flag = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-story-drop-target="story-flag-reader"]') : null;
+      const working = target.closest('[data-story-working-order]');
+      if (working) {
+        const instance = this.browseInstances.activeId;
+        if (!instance || !nodeId || flag) { event.preventDefault(); return; }
+        const item: StoryEditorDragItem = { version: 1, kind: 'story-node', draftId: instance, nodeId };
+        this.draggingItem = item;
+        event.dataTransfer.setData(STORY_EDITOR_DRAG_TYPE, JSON.stringify(item));
+        event.dataTransfer.effectAllowed = 'move';
+        target.classList.add('is-dragging');
+        return;
+      }
+      const node = draft?.document.nodes.find(node => node.id === nodeId);
+      if (!draft || !node || this.writeBlocked) { event.preventDefault(); return; }
       const flagName = flag?.dataset.storyFlagName;
       const optionId = flag?.closest<HTMLElement>('[data-story-option-id]')?.dataset.storyOptionId;
       const origin = { version: 1 as const, draftId: draft.draftId, nodeId };
@@ -2280,6 +2357,15 @@ export class StoryEditorController {
       const flow = event.target instanceof Element ? event.target.closest<HTMLElement>('.story-editor-flow') : null;
       const draft = currentDraft(this.state);
       const item = this.draggingItem;
+      if (flow?.hasAttribute('data-story-working-order')) {
+        if (item?.kind !== 'story-node' || item.draftId !== this.browseInstances.activeId || !event.dataTransfer?.types.includes(STORY_EDITOR_DRAG_TYPE)) return;
+        const anchor = workingDropAnchor(flow, event);
+        if (anchor === undefined || anchor === item.nodeId) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = 'move';
+        highlightStoryDropAnchor(flow, anchor);
+        return;
+      }
       if (!flow || !draft || this.writeBlocked || !item || draft.draftId !== item.draftId
         || !event.dataTransfer?.types.includes(STORY_EDITOR_DRAG_TYPE)) return;
       clearStoryFlagDropStates(flow);
@@ -2304,7 +2390,7 @@ export class StoryEditorController {
         event.dataTransfer.dropEffect = plan.ok ? 'copy' : 'none';
         return;
       }
-      const anchor = storyDropAnchor(element, event.clientY, draft);
+      const anchor = storyDropAnchor(element, event.clientY, draft.document.nodes);
       if (anchor === undefined || anchor === item.nodeId) return;
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
@@ -2335,6 +2421,16 @@ export class StoryEditorController {
       const flow = event.target instanceof Element ? event.target.closest<HTMLElement>('.story-editor-flow') : null;
       const draft = currentDraft(this.state);
       const item = readStoryDragItem(event);
+      if (flow?.hasAttribute('data-story-working-order')) {
+        if (item?.kind !== 'story-node' || item.draftId !== this.browseInstances.activeId) return;
+        const anchor = workingDropAnchor(flow, event);
+        if (anchor === undefined || anchor === item.nodeId) return;
+        event.preventDefault();
+        this.editWorkingNodeOrder({ nodeId: item.nodeId, before: anchor });
+        this.requestRefresh();
+        highlightStoryDropAnchor(flow, this.state.insertionBeforeNodeId);
+        return;
+      }
       if (!flow || !draft || this.writeBlocked || !item || item.draftId !== draft.draftId) return;
       const source = draft.document.nodes.find(node => node.id === item.nodeId);
       if (!source || item.kind === 'story-flag' && !hasFlowFlag(source, item.flagName, item.optionId)) return;
@@ -2367,7 +2463,7 @@ export class StoryEditorController {
         highlightStoryDropAnchor(flow, this.state.insertionBeforeNodeId);
         return;
       }
-      const anchor = storyDropAnchor(event.target instanceof Element ? event.target : null, event.clientY, draft);
+      const anchor = storyDropAnchor(event.target instanceof Element ? event.target : null, event.clientY, draft.document.nodes);
       if (anchor === undefined || anchor === item.nodeId) return;
       event.preventDefault();
       if (moveNodeToInsertionPoint(this.state, item.nodeId, anchor)) this.requestRefresh();
@@ -3919,6 +4015,7 @@ export class StoryEditorController {
     if (action === 'history-back' || action === 'history-forward') { this.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
     if (action === 'reset-draft') { this.confirmResetDraft(); return; }
+    if ((action === 'up' || action === 'down' || action === 'delete-node') && this.editWorkingNodeOrder(action)) return;
     if (this.writeBlocked && !['info', 'new', 'save'].includes(action)) return;
     if (action === 'save-to-runtime') { this.saveToRuntime(); return; }
     if (action === 'restore-source') { this.confirmRestoreSource(); return; }

@@ -65,7 +65,8 @@ export function stripLegacyStoryReplies(value: unknown): boolean {
 }
 
 /** Strictly rebuild the current StoryDef contract. No source object is modified or spread into output. */
-export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionReferences): StoryDefinitionProjectionResult {
+export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionReferences,
+  view?: { readonly allowEmptyButtonText?: boolean }): StoryDefinitionProjectionResult {
   const issues: { path: string; message: string }[] = [];
   const fail = (path: string, message: string): void => { issues.push({ path, message }); };
   const object = (v: unknown, path: string, keys: readonly string[]): Obj | undefined => {
@@ -695,7 +696,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     if (v.kind === 'button') {
       // `reply` is a retired author field. Accept old documents at the boundary, but never project it.
       const x = object(v, path, ['kind', 'text', 'press', 'reply', 'result']) ?? {};
-      const out: Obj = { kind: 'button', text: string(x.text, `${path}.text`, true) };
+      const out: Obj = { kind: 'button', text: string(x.text, `${path}.text`, !view?.allowEmptyButtonText) };
       if (hasOwn(x, 'press') && !(plain(x.press) && Reflect.ownKeys(x.press).length === 0)) {
         const press = object(x.press, `${path}.press`, ['base', 'rand']) ?? {};
         const base = number(press.base, `${path}.press.base`); if (!Number.isSafeInteger(base) || base < 1) fail(`${path}.press.base`, '必须是正安全整数');

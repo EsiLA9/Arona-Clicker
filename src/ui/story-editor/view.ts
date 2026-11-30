@@ -180,7 +180,7 @@ function renderOperationPreview(ctx: UIContext, action: StoryAction | undefined)
   return `<div class="chat-current story-editor-operation-preview">${renderChatEntry(ctx, { kind: 'system', text: operationSummary(ctx, action) })}</div>`;
 }
 
-export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode): string {
+export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: StoryDraftNode, workingOrder = false): string {
   const draft = currentDraft(state)!;
   let body: string;
   let targetEntryId: string | undefined;
@@ -225,7 +225,7 @@ export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: 
   const flagRecord = node.requiresFlag ? renderFlowFlag(ctx, state, node.requiresFlag, 'read', 'story-editor-flag-reader-record') : '';
   const editing = state.performanceEditing?.[draft.draftId]?.includes(node.id) ?? false;
   const performanceToggle = hasStoryNodeOverlay(node) ? `<button type="button" class="mini-action story-editor-performance-toggle${editing ? ' is-active' : ''}" data-story-performance-toggle="${ctx.escapeHtml(node.id)}" data-editor-key="performance-toggle:${ctx.escapeHtml(node.id)}" aria-pressed="${editing}" title="${editing ? '结束此节点的演出编辑' : '在聊天窗格中编辑演出位置'}"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>${editing ? '结束演出' : '演出'}</button>` : '';
-  return `<div class="story-editor-node${state.selectedNodeId === node.id ? ' is-selected' : ''}" data-editor-key="node:${ctx.escapeHtml(node.id)}" data-editor-node="${ctx.escapeHtml(node.id)}" data-story-drop-target="story-node" role="button" tabindex="0" draggable="${(state.storageBlocked || Boolean(state.readOnlyReason)) ? 'false' : 'true'}" aria-label="选择或拖动 ${ctx.escapeHtml(node.type)} 节点" aria-pressed="${state.selectedNodeId === node.id}"><div class="story-editor-node-content${flagRecord ? ' has-flag' : ''}${entryTarget ? ' has-target-card' : ''}">${flagRecord}${body}${entryTarget}${performanceToggle}</div></div>`;
+  return `<div class="story-editor-node${state.selectedNodeId === node.id ? ' is-selected' : ''}" data-editor-key="node:${ctx.escapeHtml(node.id)}" data-editor-node="${ctx.escapeHtml(node.id)}" data-story-drop-target="story-node" role="button" tabindex="0" draggable="${!(state.storageBlocked || !workingOrder && state.readOnlyReason)}" aria-label="选择或拖动 ${ctx.escapeHtml(node.type)} 节点" aria-pressed="${state.selectedNodeId === node.id}"><div class="story-editor-node-content${flagRecord ? ' has-flag' : ''}${entryTarget ? ' has-target-card' : ''}">${flagRecord}${body}${entryTarget}${performanceToggle}</div></div>`;
 }
 function renderFlowFlag(ctx: UIContext, state: StoryEditorState, name: string, usage: 'read' | 'write', className = ''): string {
   const e = ctx.escapeHtml;
@@ -257,6 +257,7 @@ export interface StoryWorkingView {
   readonly document?: StoryDraft['document'];
   readonly located: boolean;
   readonly bodyLocked: boolean;
+  readonly deleteLocked: boolean;
 }
 
 function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, working?: StoryWorkingView): string {
@@ -307,7 +308,8 @@ function inspector(ctx: UIContext, state: StoryEditorState, working?: StoryWorki
   const e = ctx.escapeHtml;
   if (!node) return renderStoryInspector(ctx,state,draft,working);
   const index = draft.document.nodes.findIndex(item => item.id === node.id);
-  const properties = renderStoryNodeProperties(ctx, state, draft, node, index, Boolean(working && !working.bodyLocked));
+  const properties = renderStoryNodeProperties(ctx, state, draft, node, index,
+    Boolean(working && !working.bodyLocked), Boolean(working?.deleteLocked));
   return `<div data-editor-key="inspector:${e(node.id)}">${properties}</div>`;
 }
 function baseColumn(ctx: UIContext, state: StoryEditorState, key: string, panel: 'left' | 'center' | 'right', title: string): WorkspaceColumnSpec {
@@ -523,15 +525,16 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state));
   const canSend = editable && Boolean(input.text.trim());
   const nodes = document?.nodes ?? [];
+  const workingOrder = Boolean(working?.document && !working.bodyLocked && !state.storageBlocked);
   const flow = working && !document ? empty('工作文件中的 Story 定义暂无法投影，请在「编辑定义字段」或文件编辑器中检查。')
     : !draft ? empty('从左栏选择或新建 Story。') : nodes.length
-    ? `${renderInsertionPoint(ctx, state, nodes[0].id)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null)}`).join('')}`
+    ? `${renderInsertionPoint(ctx, state, nodes[0].id)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node, workingOrder)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null)}`).join('')}`
     : `<p class="story-editor-empty">从下方发送第一条正文，或添加一个节点。</p>${renderInsertionPoint(ctx, state, null)}`;
   const title = (working?.name ?? draft?.document.name) || '编辑';
   return { ...baseColumn(ctx, state, 'story-editor-flow', 'center', title),
     header: editorHistoryHeader(ctx, state, title),
     bodyOverlay: renderStoryPerformanceEditing(ctx,state) + positionTools,
-    content: `<div class="story-editor-flow" data-editor-key="flow">${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
+    content: `<div class="story-editor-flow" data-editor-key="flow"${workingOrder ? ' data-story-working-order' : ''}>${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
   footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
       ${sourceStatus(ctx, state)}
       <p class="story-editor-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>

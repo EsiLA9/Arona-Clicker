@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
+import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
 import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
@@ -78,6 +79,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
   const current = library.configuration();
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+  const baseFileInput = game.getPackRecord(base.id)?.contentDigest;
+  const editingBaseline = game.getPackRecord(edit.id)?.contentDigest;
   const configured = game.applyPackConfiguration({
     enabledIds: current.enabledIds.map(id => id === base.id ? edit.id : id),
     order: library.configuration().order,
@@ -91,8 +94,10 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     button!.click();
   };
   const spot = [...game.registry.spots.values()][0];
-  const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
+  const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet')
+    && row.nodes.some(node => node.type === 'click' && node.interaction.kind === 'button'))!;
   const storyNode = story.nodes.find(node => node.type === 'talklet')!;
+  const buttonNode = story.nodes.find(node => node.type === 'click' && node.interaction.kind === 'button')!;
   const name = '文件工作版本验收';
   let restarted: ReturnType<typeof createAppRuntimeWithLibrary> | undefined;
   try {
@@ -225,14 +230,17 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: 'base:init:schale_office', logicalDirectoryKey: '' })).toBe(true);
     click('[data-directory-create="new"]');
     click('[data-modal-action="pack:0"]', document);
-    for (const [fieldName, value] of [['id', 'working_directory'], ['title', '工作文件目录']]) {
-      const input = root.querySelector<HTMLInputElement>(`[data-directory-field="${fieldName}"]`)!;
-      expect(input).not.toBeNull();
-      input.value = value;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    const directoryId = root.querySelector<HTMLInputElement>('[data-directory-field="id"]')!;
+    expect(directoryId).not.toBeNull();
+    expect(root.querySelector('[data-directory-field="title"]')).toBeNull();
+    directoryId.value = 'working_directory';
+    directoryId.dispatchEvent(new Event('input', { bubbles: true }));
     click('[data-directory-action="save"]');
     const workingDirectoryId = 'base:story-directory:working_directory';
+    const directoryTitle = root.querySelector<HTMLInputElement>('[data-directory-field="title"]')!;
+    expect(directoryTitle?.value).toBe(directoryId.value);
+    directoryTitle.value = '工作文件目录';
+    directoryTitle.dispatchEvent(new Event('input', { bubbles: true }));
     const directoryCopy = game.workingCopies.get(edit.id)!;
     expect(workingDefinitionFiles(directoryCopy, ['storyDirectories']).flatMap(file => file.rows))
       .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ title: '工作文件目录' }) }));
@@ -272,6 +280,56 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const file = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
       .flatMap(file => file.rows).find(row => row.id === story.id)!;
     expect(file.value.nodes).toContainEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });
+    const workingStory = () => workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
+      .flatMap(item => item.rows).find(row => row.id === story.id)!.value;
+    const position = story.nodes.findIndex(node => node.id === storyNode.id);
+    const sourceNode = root.querySelector<HTMLElement>(canvasNode)!;
+    const transfer = new DataTransfer();
+    const drag = (target: HTMLElement, type: string) => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'dataTransfer', { value: transfer });
+      target.dispatchEvent(event);
+    };
+    const anchor = position === story.nodes.length - 1
+      ? root.querySelector<HTMLElement>('[data-story-insertion-before]')!
+      : root.querySelector<HTMLElement>('[data-story-insertion-end]')!;
+    expect(sourceNode.getAttribute('draggable')).toBe('true');
+    drag(sourceNode, 'dragstart');
+    drag(anchor, 'dragover');
+    drag(anchor, 'drop');
+    drag(sourceNode, 'dragend');
+    const dragDestination = position === story.nodes.length - 1 ? 0 : story.nodes.length - 1;
+    expect((workingStory().nodes as { id: string }[])[dragDestination].id).toBe(storyNode.id);
+    expect(game.workingCopies.undo(edit.id)).toBeDefined();
+    ctrl.flushUIUpdates();
+    const destination = position === 0 ? 1 : position - 1;
+    click(`[data-editor-action="${position === 0 ? 'down' : 'up'}"]`);
+    ctrl.flushUIUpdates();
+    expect((workingStory().nodes as { id: string }[])[destination].id).toBe(storyNode.id);
+    click('[data-editor-action="delete-node"]');
+    ctrl.flushUIUpdates();
+    expect(root.querySelector(canvasNode)).toBeNull();
+    expect(workingStory().nodes).not.toContainEqual(expect.objectContaining({ id: storyNode.id }));
+    if (story.nodes.filter(node => 'stageId' in node && node.stageId === storyNode.stageId).length === 1) {
+      expect(workingStory().stages).not.toHaveProperty(storyNode.stageId);
+    }
+    expect(game.registry.stories.get(story.id)?.nodes[position]).toEqual(storyNode);
+    expect(game.workingCopies.undo(edit.id)).toBeDefined();
+    expect(game.workingCopies.undo(edit.id)).toBeDefined();
+    ctrl.flushUIUpdates();
+    expect(root.querySelector(canvasNode)?.textContent).toContain(body.value);
+    click(`[data-editor-node="${buttonNode.id}"]`);
+    ctrl.flushUIUpdates();
+    const buttonText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    const originalButtonText = buttonText.value;
+    buttonText.value = '';
+    buttonText.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')?.value).toBe('');
+    expect(projectStoryDefinition(workingStory()).ok).toBe(false);
+    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === buttonNode.id)).toEqual(buttonNode);
+    buttonText.value = originalButtonText;
+    buttonText.dispatchEvent(new Event('input', { bubbles: true }));
     const archive = ctrl.storyEditor.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
@@ -347,6 +405,20 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
+    expect(game.getPackRecord(base.id)?.contentDigest).toBe(baseFileInput);
+    expect(game.getPackRecord(edit.id)?.contentDigest).toBe(editingBaseline);
+
+    const latestBoot = createAppRuntimeWithLibrary();
+    try {
+      await latestBoot.library.restore(store);
+      await latestBoot.game.workingCopies.restore(store);
+      loadDefaultDatapack(latestBoot.game);
+      expect(latestBoot.game.getAppliedWorkingRevision(edit.id)).toBe(game.getAppliedWorkingRevision(edit.id));
+      expect(latestBoot.game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
+      expect(latestBoot.game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
+      expect(latestBoot.game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
+      expect(latestBoot.game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
+    } finally { latestBoot.game.dispose(); }
   } finally {
     ctrl.destroy();
     game.dispose();
