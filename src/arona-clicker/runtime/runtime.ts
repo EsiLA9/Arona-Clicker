@@ -410,9 +410,18 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   restoreAppliedWorkspace(): boolean {
     const applied = this.packageLibrary.getLastApplied();
     if (!applied) return false;
-    this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
-    this.installPinnedPacks(applied.packs);
-    return true;
+    try {
+      for (const pack of applied.packs) {
+        if (pack.contentDigest && storedPackContentDigest(pack) !== pack.contentDigest) {
+          throw new Error(`内容与记录不符：${pack.id}`);
+        }
+      }
+      this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+      this.installPinnedPacks(applied.packs);
+      return true;
+    } catch (error) {
+      throw new Error(`无法恢复上次应用的数据包，请保留本机数据并重试。${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   async applyWorkspaceConfiguration(draft: PackConfigurationDraft): Promise<{ ok: boolean; message: string; recoverable?: boolean }> {

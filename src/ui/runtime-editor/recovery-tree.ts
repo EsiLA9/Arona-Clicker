@@ -11,10 +11,11 @@ export const iasDraftKinds = { inits: 'init', areas: 'area', spots: 'spot' } as 
 type IASDraftKind = keyof typeof iasDraftKinds;
 export const iasKinds: IASDraftKind[] = ['inits', 'areas', 'spots'];
 
-export function projectRuntimeEditorRecovery(ctx: UIContext, drafts: readonly RuntimeDatapackEditorState[]): EditorRecoveryItem[] {
+export function projectRuntimeEditorRecovery(ctx: UIContext, drafts: readonly RuntimeDatapackEditorState[],
+  isWorkingCopy: (packId: string) => boolean = () => false): EditorRecoveryItem[] {
   const host = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
   const sessions = drafts.filter(editor => ((editor.pendingContent ?? editor.applied === false) || editor.formDraft)
-    && (!editor.packRecordId || runtimePackId(host, editor.modName) !== editor.packRecordId));
+    && (!editor.packRecordId || isWorkingCopy(editor.packRecordId) || runtimePackId(host, editor.modName) !== editor.packRecordId));
   if (!sessions.length) return [];
   const catalog = host.getPackCatalog?.().entries ?? [];
   return sessions.flatMap(editor => {

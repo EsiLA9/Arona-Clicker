@@ -52,6 +52,7 @@ import type { BrowseInstanceId, BrowseInstancePreparation } from '../workspace/b
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { SelectorPage } from '../navigation/selector-page';
 import { ImportExportService } from '../utilities/import-export';
@@ -1590,6 +1591,10 @@ export class UIController {
     return openRuntimeEditingPack(this, recordId);
   }
 
+  preserveRuntimeDraftBeforeWorkingCopy(recordId: string): void {
+    if (this.panelState.runtimeDatapackEditor?.packRecordId === recordId) flushRuntimeEditorDraft(this);
+  }
+
   get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {
     const runtime = this.game as GameInstance & Partial<WorkbenchContentRuntime>;
     return runtime.workingCopies?.available && runtime.applyWorkspaceConfiguration
@@ -2337,6 +2342,15 @@ export class UIController {
         return;
       }
       cancelLogo();
+      const definitionEditor = element?.closest<HTMLButtonElement>('[data-working-definitions]');
+      if (definitionEditor?.dataset.workingDefinitions) {
+        event.preventDefault(); event.stopPropagation();
+        const runtime = this.workbenchContentRuntime;
+        if (runtime) openPackWorkingDefinitions(this, runtime, definitionEditor.dataset.workingDefinitions,
+          definitionEditor.dataset.workingTable, definitionEditor.dataset.workingId);
+        else this.toast.show('工作文件存储不可用。', 'error');
+        return;
+      }
       const directoryCommand = element?.closest<HTMLButtonElement>('[data-editor-directory="browse"], [data-editor-directory="story"], [data-editor-directory="entry"]');
       if (directoryCommand) {
         event.preventDefault(); event.stopPropagation();
@@ -2605,17 +2619,19 @@ export class UIController {
     if (dirtyDirectories.length && !window.confirm(`有 ${dirtyDirectories.length} 个目录实例含未完成的修改。退出编辑器会保留它们在当前页面会话中；刷新页面会丢失。仍要退出吗？`)) return;
     const finish = (): void => {
       if (storyActive) this.storyEditor.commitWorkbenchLeave();
+      this.modal.close();
       this.endEditorSession(true);
       this.render();
     };
     const runtime = this.workbenchContentRuntime;
     const selection = this.packConfiguration.read();
-    const formal = (this.game as GameInstance & Partial<PackCatalogReadModel>).getPackConfiguration?.();
-    if (!runtime || !selection) {
+    const formal = runtime?.getPackConfiguration();
+    if (!runtime || !formal) {
       finish();
       return;
     }
-    const needsApply = hasDatapackWorkspaceChanges(selection, formal) || selection.draftEnabledIds.some(id => {
+    const configuration = selection ? { enabledIds: selection.draftEnabledIds, order: selection.draftOrder } : formal;
+    const needsApply = Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
       const copy = runtime.workingCopies.get(id);
       return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
     });
@@ -2623,7 +2639,7 @@ export class UIController {
       finish();
       return;
     }
-    if (selection.busy) return;
+    if (selection?.busy) return;
     this.applyingWorkbenchExit = true;
     this.modal.close();
     const wasInert = this.root.inert;
@@ -2639,7 +2655,7 @@ export class UIController {
       });
     };
     const returning = needsApply
-      ? runtime.applyWorkspaceConfiguration({ enabledIds: selection.draftEnabledIds, order: selection.draftOrder })
+      ? runtime.applyWorkspaceConfiguration(configuration)
       : runtime.workingCopies.freeze().then(() => ({ ok: true, message: '工作文件已保存。', recoverable: true }));
     void returning.then(result => {
       if (!result.ok) { reportFailure(result.message, result.recoverable); return; }

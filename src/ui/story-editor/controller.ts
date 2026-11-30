@@ -33,6 +33,8 @@ import { openLocalFlagNavi } from './local-flag-navi';
 import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropdown';
 import { StoryInlineTextEditor } from './inline-text';
 import { currentAuthoringDraft, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
+import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
+import { restoreWorkingDefinitions, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 import { setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { UIController } from '../controller/controller';
@@ -281,8 +283,12 @@ export class StoryEditorController {
     return createStoryDirectoryBrowseSeed({ management }, title);
   }
   directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): EditorWorkbenchBusinessProjection {
-    const management = this.buildDirectoryManagement(instance.state.management);
-    return createStoryDirectoryBusinessProjection(ctx, management, instance.id, root => this.bindDirectoryInstance(root, instance));
+    const state = instance.state.management;
+    const management = this.buildDirectoryManagement(state);
+    const projection = createStoryDirectoryBusinessProjection(ctx, management, instance.id, root => this.bindDirectoryInstance(root, instance));
+    const edit = workingDefinitionButton(ctx, state.writeBinding?.packRecordId, 'storyDirectories', state.navigation.selectedDesignId);
+    return edit ? { ...projection, columns: projection.columns.map(column => column.slot === 'right'
+      ? { ...column, content: `${edit}${column.content}` } : column) } : projection;
   }
   private bindDirectoryInstance(root: HTMLElement, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): () => void {
     const abort = new AbortController();
@@ -470,7 +476,14 @@ export class StoryEditorController {
       bind: (root: HTMLElement) => this.bind(root),
     }));
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
-    return { columns: projectedColumns.filter(column => column !== previewLeft),
+    const target = this.state.target;
+    const source = this.state.sourceSelection;
+    const draft = currentAuthoringDraft(this.state);
+    const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
+    const edit = target && packId ? workingDefinitionButton(ctx, packId,
+      target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';
+    return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && edit && !previewLeft
+      ? { ...column, footer: `${edit}${column.footer ?? ''}` } : column),
       ...(previewLeft ? { temporaryLeftColumn: { owner: 'story-preview', column: previewLeft } } : {}),
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
   }
@@ -539,7 +552,8 @@ export class StoryEditorController {
 
   private draftInLoadedSource(draft: StoryDraft, source: StoryDraft['packSource'], editable: boolean): boolean {
     return Boolean(source && draft.packSource?.packRecordId === source.packRecordId
-      && (!draft.dirty && !draft.persisted || editable && draft.targetPackId === source.packRecordId)
+      && (!draft.dirty && !draft.persisted || editable && draft.targetPackId === source.packRecordId
+        && !this.ctrl.workbenchContentRuntime?.workingCopies.owns(source.packRecordId))
       && (!draft.packSource.digest || draft.packSource.digest === source.digest));
   }
 
@@ -780,7 +794,9 @@ export class StoryEditorController {
           ? `草稿已保留，暂时无法保存。原来源为 ${recovery.packSource.label}。请在数据包管理中载入对应的编辑态 Mod。`
           : `草稿已保留，暂时无法保存。${pack?.editingMode === 'editing' ? '已加载记录的内容与草稿来源不一致。' : '已加载记录当前只读。'} 原来源为 ${recovery.packSource.label}。`
         : '草稿已保留，暂时无法保存。该草稿缺少数据包来源记录，引用按当前游戏内容解析。'
-      : draft && !this.draftSaveAllowed(draft) ? '当前内容可查阅和试播。请在数据包管理中载入对应的编辑态 Mod 后编辑。' : undefined;
+      : draft?.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId)
+        ? '请通过「编辑定义字段」修改该包的工作文件。'
+        : draft && !this.draftSaveAllowed(draft) ? '当前内容可查阅和试播。请在数据包管理中载入对应的编辑态 Mod 后编辑。' : undefined;
     state.canApplySource = Boolean(!suspended && draft && this.draftSaveAllowed(draft) && pack && runtimePackId(query, pack.modName) === source?.packRecordId);
   }
 
@@ -1887,6 +1903,7 @@ export class StoryEditorController {
         return;
       }
       if (intent?.dataset.editorAction === 'copy-recovery') { this.copyRecovery(intent); return; }
+      if (intent?.dataset.editorAction === 'review-recovery') { this.reviewRecoveryDraft(); return; }
       if (intent?.dataset.editorAction === 'recover-source') {
         const source = currentAuthoringDraft(this.state)?.packSource;
         const editable = source && storyEditingMods(this.ctrl.game).some(pack => (pack.packRecordId ?? pack.id) === source.packRecordId);
@@ -3201,6 +3218,44 @@ export class StoryEditorController {
       }});
   }
 
+  private reviewRecoveryDraft(): void {
+    const draft = suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state);
+    if (!draft || !this.state.sourceSelection?.startsWith('draft:')) return;
+    const snapshot = structuredClone(draft);
+    const source = snapshot.packSource;
+    const runtime = this.ctrl.workbenchContentRuntime;
+    openLegacyDraftReview(this.ctrl, snapshot, source?.digest && runtime ? async () => {
+      const packId = source.packRecordId;
+      const copy = runtime.workingCopies.get(packId);
+      if (!copy) throw new Error('请先为历史来源包建立工作副本。');
+      const catalog = this.packQuery.getPackCatalog?.().entries.find(entry => (entry.packRecordId ?? entry.id) === packId);
+      const record = this.packQuery.getPackRecord?.(packId);
+      if (!record || record.editingMode !== 'editing' || catalog?.contentDigest !== source.digest) {
+        throw new Error('找不到与历史草稿相同的来源版本，请保留原文并人工比对。');
+      }
+      if (Object.keys(snapshot.structuredInputs ?? {}).length || Object.keys(snapshot.editorState?.rawInputs ?? {}).length
+        || Object.keys(snapshot.localFlagInputs ?? {}).length) throw new Error('草稿仍有需要人工比对的字段原文。');
+      const target: StoryEditorTarget = snapshot.entryOnly ? { kind: 'entry', id: snapshot.entryOnly } : { kind: 'story', id: snapshot.document.id };
+      const compiled = compileStoryAuthoring({ ...this.state, target, prototypeDocument: undefined,
+        suspendedDraftId: undefined, drafts: [snapshot] }, item => item === snapshot);
+      if (!compiled.ok) throw new Error(compiled.message);
+      const rows = STORY_AUTHORING_TABLES.flatMap(table => {
+        const changes = new Map<string, WorkingDefinition | undefined>();
+        for (const id of compiled.patch.removed?.[table] ?? []) changes.set(id, undefined);
+        for (const value of compiled.patch[table]) changes.set(value.id, { ...value });
+        return [...changes].map(([id, value]) => {
+          const original = record.datapack[table]?.find(row => row.id === id);
+          if (!original && !id.startsWith(`${record.manifest.modName}:`)) throw new Error(`请在所属包中比对 ${id}。`);
+          return { table, id, value, original };
+        });
+      });
+      if (!rows.length) throw new Error('未发现可导入的定义，请人工比对原文。');
+      const next = restoreWorkingDefinitions(runtime.workingCopies, copy, rows);
+      await runtime.workingCopies.flush(next);
+      return next === copy ? '工作副本已有这些内容。' : `已保存到工作副本 r${next.revision}，返回游戏时应用。`;
+    } : undefined);
+  }
+
   private copyRecovery(trigger: HTMLElement): void {
     const draft = currentAuthoringDraft(this.state);
     if (!draft || this.state.storageBlocked || !this.state.sourceSelection?.startsWith('draft:')) return;
@@ -3363,7 +3418,8 @@ export class StoryEditorController {
       initIds: sidebarInitIds(ctx, sourceProjection), contentOwner: editorDirectoryContentOwner(ctx, sourceProjection),
       sourceLabel,
       references: (packId, node) => this.directoryReferences(packId, node.id, node.source === 'AutoCreated'),
-      save: this.ctrl.commands.saveStoryDirectoryToPack && ((packId, directory, remove) => {
+      save: !(binding?.packRecordId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(binding.packRecordId))
+        && this.ctrl.commands.saveStoryDirectoryToPack ? ((packId, directory, remove) => {
         const livePackSource = this.packSource(packId);
         const bindingMatches = Boolean(binding && binding.packRecordId === packId && livePackSource
           && livePackSource.modName === binding.modName && livePackSource.digest === binding.expectedDigest
@@ -3386,11 +3442,12 @@ export class StoryEditorController {
         }
         if (result.ok && relocate) this.pendingDirectoryReveal = true;
         return result;
-      }),
+      }) : undefined,
       place: (initId, placement) => {
         if (!targetRef || !draft || !id || !targetRef.draftId || draft.draftId !== targetRef.draftId
           || !this.state.drafts.includes(draft) || !targetRef.targetPackId) return '归档目标草稿已不存在或不可编辑。';
         const targetPackId = targetRef.targetPackId;
+        if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(targetPackId)) return '请从编辑定义字段更新文档的归档位置。';
         const targetPackSource = this.packSource(targetPackId);
         if (!targetPackSource || targetPackSource.modName !== targetRef.modName
           || targetPackSource.digest !== targetRef.expectedDigest

@@ -314,6 +314,7 @@ function sourceStatus(ctx: UIContext, state: StoryEditorState): string {
   const prototype = draft?.sourceId && (draft.dirty || draft.persisted) && ctx.game.registry.stories.has(draft.sourceId);
   const tools = (suspended || prototype ? button('toggle-prototype', suspended ? '恢复草稿' : '使用原型') : '')
     + (prototype ? button('reset-draft', '从原型重置草稿', state.storageBlocked, true) : '')
+    + (recovery ? button('review-recovery', '查看历史草稿') : '')
     + (recovery && !state.suspendedDraftId ? (source ? button('recover-source', '打开原编辑包') : '') + button('copy-recovery', '另存正文') : '')
     + (state.readOnlyReason && (!advanced || recovery) && !state.suspendedDraftId ? button('open-pack-manager', '数据包管理') : '');
   return (status ? `<p class="story-editor-hint" data-editor-key="source-status" role="status">${ctx.escapeHtml(status)}</p>` : '')

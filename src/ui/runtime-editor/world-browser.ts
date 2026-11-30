@@ -7,6 +7,7 @@ import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
+import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -72,7 +73,8 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   const summary = target && (!packRecordId || runtimeWorldPack(ctx, target) === packRecordId) ? resolveWorldSummary(ctx.game.registry, target) : undefined;
   return target && !summary
     ? '<p role="status">原世界内容当前不可用。重新启用其数据包后，可返回此实例。</p>'
-    : renderWorldDetail(ctx, summary);
+    : renderWorldDetail(ctx, summary) + (target ? workingDefinitionButton(ctx, packRecordId,
+      ({ init: 'inits', area: 'areas', spot: 'spots' } as const)[target.kind], target.id) : '');
 }
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession): WorkspaceColumnSpec[] {

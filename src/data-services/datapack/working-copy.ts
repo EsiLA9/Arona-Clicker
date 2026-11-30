@@ -16,6 +16,17 @@ export interface PackWorkingCopy {
   readonly baseline: readonly WorkingFile[];
   readonly changes: Readonly<Record<string, string>>;
   readonly revision: number;
+  readonly fieldInputs?: readonly WorkingFieldInput[];
+}
+
+export interface WorkingFieldInput {
+  readonly path: string;
+  readonly table: string;
+  readonly id: string;
+  readonly field: string;
+  readonly baseRevision: number;
+  readonly original: string | undefined;
+  readonly raw: string;
 }
 
 export interface WorkingCopyStore {
@@ -45,6 +56,8 @@ function asSource(copy: PackWorkingCopy): PackSource {
 
 export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack): Promise<StoredPack> {
   try {
+    const input = copy.fieldInputs?.[0];
+    if (input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
     const parsed = await parsePack(asSource(copy));
     if (parsed.manifest.modName !== record.manifest.modName
       || (parsed.manifest.version !== record.manifest.version && parsed.manifest.version !== copy.sourceVersion)
@@ -64,7 +77,8 @@ export class PackWorkingCopies {
   private readonly copies = new Map<string, PackWorkingCopy>();
   private readonly persisted = new Map<string, number>();
   private readonly writes = new Map<string, Promise<void>>();
-  private readonly undoHistory = new Map<string, Array<{ path: string; text: string }>>();
+  private readonly undoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
+  private readonly listeners = new Map<string, Set<(copy: PackWorkingCopy) => void>>();
   private store?: WorkingCopyStore;
   get available(): boolean { return Boolean(this.store); }
 
@@ -79,6 +93,15 @@ export class PackWorkingCopies {
   get(id: string): PackWorkingCopy | undefined { return this.copies.get(id); }
   savedRevision(id: string): number | undefined { return this.persisted.get(id); }
   owns(id: string): boolean { return this.copies.has(id); }
+  subscribe(id: string, listener: (copy: PackWorkingCopy) => void): () => void {
+    const listeners = this.listeners.get(id) ?? new Set();
+    this.listeners.set(id, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.listeners.delete(id);
+    };
+  }
   get hasUnsavedWork(): boolean {
     return [...this.copies.values()].some(copy => this.persisted.get(copy.recordId) !== copy.revision);
   }
@@ -116,27 +139,43 @@ export class PackWorkingCopies {
   }
 
   edit(id: string, path: string, text: string): PackWorkingCopy {
-    const copy = this.copies.get(id);
-    const file = copy?.baseline.find(entry => entry.path === path);
-    if (!copy || !file || !editableWorkingFile(path)) throw new Error('此工作文件不可编辑。');
-    const before = workingFileText(copy, file);
-    if (before === text) return copy;
+    const copy = this.get(id);
+    if (!copy) throw new Error('工作副本不可用。');
+    return this.write(id, copy.revision, [{ path, text }]);
+  }
+
+  write(id: string, expectedRevision: number, files: readonly { path: string; text: string }[],
+    fieldInputs?: readonly WorkingFieldInput[]): PackWorkingCopy {
+    const copy = this.get(id);
+    if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
+    if (new Set(files.map(file => file.path)).size !== files.length) throw new Error('同一事务内的文件路径不能重复。');
+    const changes = { ...copy.changes };
+    let changedPath: string | undefined;
+    for (const { path, text } of files) {
+      const file = copy.baseline.find(entry => entry.path === path);
+      if (!file || !editableWorkingFile(path)) throw new Error(`此工作文件不可编辑：${path}`);
+      if (workingFileText(copy, file) === text) continue;
+      Object.defineProperty(changes, path, { value: text, enumerable: true, configurable: true, writable: true });
+      changedPath ??= path;
+    }
+    const changedFields = fieldInputs !== undefined && JSON.stringify(fieldInputs) !== JSON.stringify(copy.fieldInputs ?? []);
+    if (!changedPath && !changedFields) return copy;
     const history = this.undoHistory.get(id) ?? [];
-    history.push({ path, text: before });
+    history.push({ path: changedPath ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, copy });
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
-    return this.replace(copy, path, text);
+    return this.replace({ ...copy, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 });
   }
 
   undo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
     const copy = this.copies.get(id);
     const last = this.undoHistory.get(id)?.pop();
-    if (copy && last) return { copy: this.replace(copy, last.path, last.text), path: last.path };
+    if (copy && last) return { copy: this.replace({ ...last.copy, revision: copy.revision + 1 }), path: last.path };
   }
 
-  private replace(copy: PackWorkingCopy, path: string, text: string): PackWorkingCopy {
-    const next = { ...copy, changes: { ...copy.changes, [path]: text }, revision: copy.revision + 1 };
-    this.copies.set(copy.recordId, next);
+  private replace(next: PackWorkingCopy): PackWorkingCopy {
+    this.copies.set(next.recordId, next);
+    for (const listener of this.listeners.get(next.recordId) ?? []) listener(next);
     return next;
   }
 

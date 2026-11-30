@@ -1,0 +1,198 @@
+import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
+import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import type { UIController } from '../controller/controller';
+import { createUIContext, type UIContext } from '../runtime/context';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import { openPackWorkingFiles, type WorkbenchContentRuntime } from './pack-working-files';
+
+const labels = {
+  stories: 'Story', activeStories: '主动 Entry', passiveStories: '被动 Entry', storyDirectories: 'Directory',
+  inits: 'Init', areas: 'Area', spots: 'Spot',
+} as const satisfies Partial<Record<DatapackListField, string>>;
+type WorkingTable = keyof typeof labels;
+const tables = Object.keys(labels) as WorkingTable[];
+
+export function workingDefinitionButton(ctx: UIContext, recordId: string | undefined,
+  table?: WorkingTable | 'entry', id?: string): string {
+  if (!recordId || !(ctx.game as Partial<PackCatalogReadModel>).getPackCatalog?.().entries.some(pack =>
+    (pack.packRecordId ?? pack.id) === recordId && pack.editingMode === 'editing')) return '';
+  const e = ctx.escapeHtml;
+  return `<button type="button" class="mini-action" data-working-definitions="${e(recordId)}" data-working-table="${table ?? ''}" data-working-id="${e(id ?? '')}">编辑定义字段</button>`;
+}
+
+export function openPackWorkingDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime,
+  packId: string, table?: string, id?: string): void {
+  const visibleTables = table === 'entry' ? ['activeStories', 'passiveStories'] as const : tables.filter(key => !table || table === key);
+  if (!visibleTables.length || !runtime.getPackCatalog().entries.some(pack => (pack.packRecordId ?? pack.id) === packId && pack.editingMode === 'editing')) return;
+  openPackWorkingFiles(ctrl, runtime, packId, copy => openDefinitions(ctrl, runtime, copy, visibleTables, id));
+}
+
+function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy,
+  visibleTables: readonly WorkingTable[], initialId?: string): void {
+  const copies = runtime.workingCopies;
+  const id = initial.recordId;
+  const e = createUIContext(ctrl.game).escapeHtml;
+  let copy = initial;
+  let stale = false;
+  let writing = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let selected: { path: string; table: WorkingTable; id: string } | undefined;
+  let files: ReturnType<typeof workingDefinitionFiles> = [];
+  const save = () => {
+    clearTimeout(timer);
+    const saving = copy;
+    void copies.flush(saving).then(() => { if (copy === saving && !stale) showStatus(); }, error => {
+      if (copy === saving) status.textContent = `保存失败：${message(error)}`;
+    });
+  };
+  ctrl.modal.close();
+  const dialog = ctrl.modal.open({
+    title: '数据包定义字段', appearance: 'editor', width: 960,
+    body: '<label>定义 <select data-working-definition-list></select></label><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
+    footer: '<button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    onClose: () => { unsubscribe(); save(); },
+    onAction: action => {
+      if (action === 'reload') { copy = copies.get(id) ?? copy; stale = false; refresh(); return; }
+      if (stale) return;
+      if (action === 'undo') {
+        writing = true;
+        try { copy = copies.undo(id)?.copy ?? copy; }
+        finally { writing = false; }
+        refresh();
+      }
+      save();
+    },
+  });
+  const list = dialog.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
+  const fields = dialog.querySelector<HTMLElement>('[data-working-definition-fields]')!;
+  const status = dialog.querySelector<HTMLElement>('[data-working-definition-status]')!;
+  const unsubscribe = copies.subscribe(id, next => {
+    if (!dialog.isConnected) { unsubscribe(); return; }
+    if (writing || next === copy) return;
+    stale = true;
+    status.textContent = '工作文件已变化，请重新读取后继续编辑。';
+  });
+  const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+  const showStatus = () => {
+    const saved = copies.savedRevision(id) === copy.revision ? `已保存 r${copy.revision}` : '正在保存';
+    const applied = !runtime.getPackConfiguration().enabledIds.includes(id) ? '游戏未启用此包'
+      : runtime.getAppliedWorkingRevision(id) === copy.revision ? `游戏已应用 r${copy.revision}` : '待应用';
+    const pending = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正输入` : '';
+    status.textContent = `${saved} · ${applied}${pending}`;
+  };
+  let options: Array<NonNullable<typeof selected>> = [];
+  const refresh = () => {
+    let loadIssue = '';
+    try {
+      files = workingDefinitionFiles(copy, visibleTables);
+      options = files.flatMap(file => file.rows.map(row => ({ table: row.table as WorkingTable, id: row.id, path: file.path })));
+    } catch (error) { options = []; files = []; loadIssue = message(error); }
+    const previous = selected?.id ?? initialId;
+    const index = selected ? options.findIndex(row => row.id === selected?.id && row.path === selected.path && row.table === selected.table)
+      : previous ? options.findIndex(row => row.id === previous) : -1;
+    list.innerHTML = `<option value="">${previous && index < 0 ? '原定义无法定位 · 选择其他定义' : '选择定义'}</option>` + options.map((row, i) =>
+      `<option value="${i}">${e(`${labels[row.table]} · ${row.id} · ${row.path}`)}</option>`).join('');
+    list.value = index >= 0 ? String(index) : '';
+    renderFields();
+    showStatus();
+    if (loadIssue) status.textContent = loadIssue;
+  };
+  const renderFields = () => {
+    selected = list.value ? options[Number(list.value)] : undefined;
+    const file = files.find(item => item.path === selected?.path);
+    const row = file?.rows.find(item => item.table === selected?.table && item.id === selected.id);
+    const pending = (copy.fieldInputs ?? []).map((input, i) => ({ input, i })).filter(({ input }) =>
+      visibleTables.includes(input.table as WorkingTable));
+    const fieldForm = row && selected ? Object.entries(row.value).map(([name, value]) => {
+      const draft = pending.find(({ input }) => input.id === row.id && input.table === row.table && input.path === file?.path && input.field === name)?.input;
+      const asText = typeof value === 'string';
+      const raw = draft?.raw ?? (asText ? value : JSON.stringify(value, null, 2));
+      const control = asText && name === 'id' ? `<input data-working-field="${e(name)}" data-working-as-text value="${e(raw)}">`
+        : `<textarea data-working-field="${e(name)}" ${asText ? 'data-working-as-text' : ''} rows="${asText ? 2 : 4}" spellcheck="false">${e(raw)}</textarea>`;
+      return `<label class="story-editor-property">${e(name)}${asText ? '' : '（JSON）'}${control}</label>`;
+    }).join('') : '';
+    const create = files.length ? `<details><summary>新增定义</summary><label>文件 <select data-working-new-path>${files.map(item => `<option>${e(item.path)}</option>`).join('')}</select></label>
+      <label>类型 <select data-working-new-table>${visibleTables.map(key => `<option value="${key}">${labels[key]}</option>`).join('')}</select></label>
+      <label>定义 JSON <textarea data-working-new-value rows="5" spellcheck="false"></textarea></label><button type="button" class="mini-action" data-working-add>新增</button></details>` : '';
+    fields.innerHTML = `${fieldForm}${row ? '<button type="button" class="mini-action" data-working-remove>删除定义</button>' : ''}${create}` + pending.map(({ input, i }) =>
+      `<p>${e(`${input.path} · ${input.id}.${input.field} 的待修正输入：${input.raw}`)} <button type="button" class="mini-action" data-working-discard="${i}">丢弃此输入</button></p>`).join('');
+  };
+  const write = (edit: WorkingDefinitionChange, updateView = false) => {
+    if (stale) return;
+    writing = true;
+    try {
+      copy = changeWorkingDefinitions(copies, id, copy.revision, [edit]);
+      if (edit.kind === 'field' && edit.field === 'id' && selected && !copy.fieldInputs?.some(input =>
+        input.path === edit.path && input.table === edit.table && input.id === edit.id && input.field === 'id')) {
+        selected = { ...selected, id: edit.raw };
+      }
+      if (updateView) refresh();
+      else showStatus();
+      clearTimeout(timer);
+      timer = setTimeout(save, 150);
+    } catch (error) { status.textContent = message(error); }
+    finally { writing = false; }
+  };
+  list.addEventListener('change', refreshSelection);
+  function refreshSelection() {
+    selected = list.value ? options[Number(list.value)] : undefined;
+    if (selected) refresh();
+    else renderFields();
+  }
+  fields.addEventListener('input', event => {
+    const field = (event.target as HTMLElement).closest<HTMLInputElement | HTMLTextAreaElement>('[data-working-field]');
+    if (field && selected) {
+      write({ ...selected, kind: 'field', field: field.dataset.workingField!, raw: field.value, asText: field.hasAttribute('data-working-as-text') });
+    }
+  });
+  fields.addEventListener('change', event => {
+    const field = (event.target as HTMLElement).closest<HTMLInputElement>('[data-working-field="id"]');
+    if (field && selected) refresh();
+  });
+  fields.addEventListener('click', event => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
+    if (!button || stale) return;
+    if (button.hasAttribute('data-working-remove') && selected) {
+      if (window.confirm(`删除 ${selected.id}？`)) write({ ...selected, kind: 'remove' }, true);
+    } else if (button.hasAttribute('data-working-add')) {
+      try {
+        const value: WorkingDefinition = JSON.parse(fields.querySelector<HTMLTextAreaElement>('[data-working-new-value]')!.value);
+        const path = fields.querySelector<HTMLSelectElement>('[data-working-new-path]')!.value;
+        const table = fields.querySelector<HTMLSelectElement>('[data-working-new-table]')!.value as WorkingTable;
+        write({ path, table, id: value.id, value, kind: 'add' }, true);
+      } catch (error) { status.textContent = message(error); }
+    } else if (button.dataset.workingDiscard !== undefined) {
+      try {
+        writing = true;
+        const index = Number(button.dataset.workingDiscard);
+        copy = copies.write(id, copy.revision, [], copy.fieldInputs?.filter((_, i) => i !== index));
+        refresh();
+        save();
+      } catch (error) { status.textContent = message(error); }
+      finally { writing = false; }
+    }
+  });
+  refresh();
+}
+
+export function openLegacyDraftReview(ctrl: UIController, draft: unknown, importDraft?: () => Promise<string>): void {
+  const e = createUIContext(ctrl.game).escapeHtml;
+  ctrl.modal.close();
+  const dialog = ctrl.modal.open({
+    title: '历史草稿', appearance: 'editor', width: 960,
+    body: `<label>历史草稿 JSON <textarea readonly rows="16" data-legacy-draft-review>${e(JSON.stringify(draft, null, 2))}</textarea></label>
+      <p data-legacy-draft-status role="status">${importDraft ? '核对来源后可导入工作副本。' : '可复制原文保留或人工比对。此草稿没有可验证的基础版本。'}</p>`,
+    footer: `${importDraft ? '<button class="mini-action" data-modal-action="import-working-draft">导入工作副本</button>' : ''}<button class="modal-close">完成</button>`,
+    onAction: () => {
+      if (!importDraft) return;
+      const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="import-working-draft"]')!;
+      const status = dialog.querySelector<HTMLElement>('[data-legacy-draft-status]')!;
+      button.disabled = true;
+      void importDraft().then(message => { status.textContent = message; }, error => {
+        status.textContent = error instanceof Error ? error.message : String(error);
+        button.disabled = false;
+      });
+    },
+  });
+}

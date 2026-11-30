@@ -3,13 +3,14 @@ import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../.
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration'>;
+  'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog'>;
 
-export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string): void {
+export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
+  open: (copy: PackWorkingCopy) => void = copy => openFiles(ctrl, runtime, copy)): void {
   const copies = runtime.workingCopies;
   const existing = copies.get(id);
   if (existing) {
-    openFiles(ctrl, runtime, existing);
+    open(existing);
     return;
   }
   const dialog = ctrl.modal.open({
@@ -20,10 +21,11 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
       const zip = action === 'zip' ? dialog.querySelector<HTMLInputElement>('[data-working-zip]')?.files?.[0] : undefined;
       if (action === 'zip' && !zip) { status.textContent = '请选择原始 ZIP。'; return; }
+      ctrl.preserveRuntimeDraftBeforeWorkingCopy(id);
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')];
       buttons.forEach(button => { button.disabled = true; });
       void runtime.openPackWorkingCopy(id, zip).then(copy => {
-        if (dialog.isConnected) openFiles(ctrl, runtime, copy);
+        if (dialog.isConnected) open(copy);
       }, error => {
         status.textContent = String(error instanceof Error ? error.message : error);
         buttons.forEach(button => { button.disabled = false; });
@@ -66,8 +68,10 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     const applied = runtime.getAppliedWorkingRevision(id);
     const saved = copies.savedRevision(id);
     const saveLabel = saved === copy.revision ? `已保存 r${saved}` : '正在保存';
-    const active = applied === undefined ? '游戏正在使用包库版本' : `游戏已应用 r${applied}`;
-    status.textContent = `${copy.source === 'generated' ? '兼容基线' : '原始 ZIP'} · ${saveLabel} · ${active}`;
+    const active = !runtime.getPackConfiguration().enabledIds.includes(id) ? '游戏未启用此包'
+      : applied !== copy.revision ? '待应用' : `游戏已应用 r${applied}`;
+    const fields = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正表单输入` : '';
+    status.textContent = `${copy.source === 'generated' ? '兼容基线' : '原始 ZIP'} · ${saveLabel} · ${active}${fields}`;
   };
   const showFile = (): void => {
     const file = copy.baseline.find(entry => entry.path === select.value)!;
@@ -85,7 +89,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   select.addEventListener('change', showFile);
   text.addEventListener('input', () => {
     if (text.readOnly) return;
-    copy = copies.edit(id, select.value, text.value);
+    try { copy = copies.write(id, copy.revision, [{ path: select.value, text: text.value }]); }
+    catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
     showRevision();
     clearTimeout(timer);
     timer = setTimeout(save, 150);

@@ -9,6 +9,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from './editor-workbench';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
+import { workingDefinitionButton } from './pack-working-definitions';
 
 export const packManagementWorkType = 'pack-management';
 
@@ -145,7 +146,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView): string 
   return `<div class="editor-pack-inspector" ${part}>
     <h3 class="editor-pack-identity">${renderPackIcon(ctx, selected)}<span>${e(selected.name)}</span></h3>
     ${properties}
-    ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button>` : ''}
+    ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
     ${form}
     ${renderEditorReviewSection(ctx, 'pack-dependencies', '依赖', dependencyRows, '无依赖')}
     ${issueRows}

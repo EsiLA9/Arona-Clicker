@@ -1,0 +1,121 @@
+import { serializeArchiveJson } from '../archive/archive-writer';
+import { parseFragmentValue, type DatapackListField } from './fragment-parser';
+import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy } from './working-copy';
+
+export type WorkingDefinition = Record<string, unknown> & { id: string };
+
+function definition(value: unknown): value is WorkingDefinition {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    && Object.prototype.hasOwnProperty.call(value, 'id') && typeof (value as WorkingDefinition).id === 'string' && Boolean((value as WorkingDefinition).id);
+}
+
+/** Use the same fragment decoding and Entry migration as runtime pack parsing. */
+export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[]) {
+  return copy.baseline.filter(file => editableWorkingFile(file.path)).map(file => {
+    const text = workingFileText(copy, file);
+    const document = parseWorkingJson(file.path, text) as Record<string, unknown>;
+    const fragment = parseFragmentValue(file.path, document);
+    const rows = tables.flatMap(table => (fragment.lists[table] ?? []).flatMap((value, index) => {
+      if (!definition(value)) return [];
+      return [{ table, index, id: value.id, value, pointer: `/${table}/${index}` }];
+    }));
+    return { path: file.path, document, rows };
+  });
+}
+
+function parseWorkingJson(path: string, text: string): unknown {
+  try { return JSON.parse(text); }
+  catch { throw new Error(`[${path}] JSON 无法解析，请先在工作文件中修正。`); }
+}
+
+export type WorkingDefinitionChange = {
+  path: string;
+  table: DatapackListField;
+  id: string;
+} & ({ kind: 'field'; field: string; raw: string; asText?: boolean }
+  | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
+
+export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
+  edits: readonly WorkingDefinitionChange[]): PackWorkingCopy {
+  const copy = copies.get(recordId);
+  if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
+  const allFiles = workingDefinitionFiles(copy, [...new Set(edits.map(edit => edit.table))]);
+  const touched = new Map<string, Record<string, unknown>>();
+  let inputs = [...(copy.fieldInputs ?? [])];
+  for (const edit of edits) {
+    const file = allFiles.find(candidate => candidate.path === edit.path);
+    if (!file) throw new Error(`找不到工作文件：${edit.path}`);
+    const matches = allFiles.flatMap(candidate => (Array.isArray(candidate.document[edit.table]) ? candidate.document[edit.table] as unknown[] : [])
+      .flatMap((row, index) => definition(row) && row.id === edit.id ? [{ candidate, index, row }] : []));
+    const { candidate, index, row } = matches[0] ?? {};
+    const existing = file.document[edit.table];
+    const entityInput = (input: (typeof inputs)[number]) => input.path === edit.path && input.table === edit.table && input.id === edit.id;
+    if (edit.kind === 'add') {
+      if (matches.length || !definition(edit.value) || edit.value.id !== edit.id) throw new Error(`定义 ID 无效或已存在：${edit.id}`);
+      if (!Array.isArray(existing) && existing !== undefined) throw new Error(`${edit.path} 中 ${edit.table} 不是数组。`);
+      if (Array.isArray(existing)) existing.push(edit.value);
+      else file.document[edit.table] = [edit.value];
+    } else {
+      if (matches.length !== 1 || candidate !== file || !row || index === undefined || !Array.isArray(existing)) {
+        throw new Error(`无法在 ${edit.path} 唯一定位 ${edit.id}。`);
+      }
+      if (edit.kind === 'remove' || edit.kind === 'replace') {
+        if (inputs.some(entityInput)) throw new Error('此定义有待修正的输入，请先处理。');
+        if (edit.kind === 'remove') existing.splice(index, 1);
+        else {
+          if (!definition(edit.value) || edit.value.id !== edit.id) throw new Error('替换定义需要保留 ID。');
+          existing[index] = edit.value;
+        }
+      } else if (edit.kind === 'field') {
+        const original = Object.prototype.hasOwnProperty.call(row, edit.field) ? JSON.stringify(row[edit.field]) : undefined;
+        const sameField = (input: (typeof inputs)[number]) => entityInput(input) && input.field === edit.field;
+        const previous = inputs.find(sameField);
+        if (previous && previous.original !== original) throw new Error('此字段的文件值已变化，请先处理原输入冲突。');
+        inputs = inputs.filter(input => !sameField(input));
+        let value: unknown = edit.raw;
+        try { if (!edit.asText) value = JSON.parse(edit.raw); }
+        catch { value = undefined; }
+        const invalidId = edit.field === 'id' && (typeof value !== 'string' || !value.trim() || inputs.some(entityInput)
+          || allFiles.some(item => (Array.isArray(item.document[edit.table]) ? item.document[edit.table] as unknown[] : [])
+            .some(other => other !== row && definition(other) && other.id === value)));
+        if (value === undefined || invalidId) {
+          inputs.push({ path: edit.path, table: edit.table, id: edit.id, field: edit.field,
+            baseRevision: previous?.baseRevision ?? expectedRevision, original, raw: edit.raw });
+          continue;
+        }
+        if (JSON.stringify(value) === original) continue;
+        Object.defineProperty(row, edit.field, { value, enumerable: true, writable: true, configurable: true });
+      }
+    }
+    touched.set(edit.path, file.document);
+  }
+  return copies.write(recordId, expectedRevision, [...touched].map(([path, doc]) => ({ path, text: serializeArchiveJson(doc) })), inputs);
+}
+
+/** Existing content may only be recovered over the unmodified source definition. */
+export function restoreWorkingDefinitions(copies: PackWorkingCopies, copy: PackWorkingCopy,
+  rows: readonly { table: DatapackListField; id: string; value?: WorkingDefinition; original?: unknown }[]): PackWorkingCopy {
+  const tables = [...new Set(rows.map(row => row.table))];
+  const baseline = workingDefinitionFiles({ ...copy, changes: {} }, tables);
+  const current = workingDefinitionFiles(copy, tables);
+  const changes: WorkingDefinitionChange[] = [];
+  for (const { table, id, value, original } of rows) {
+    const find = (files: typeof current) => files.flatMap(file => file.rows
+      .filter(item => item.table === table && item.id === id).map(item => ({ path: file.path, value: item.value })));
+    const source = find(baseline);
+    const live = find(current);
+    if (source.length > 1 || live.length > 1) throw new Error(`无法唯一定位历史定义：${id}`);
+    if (JSON.stringify(source[0]?.value) !== JSON.stringify(original)) throw new Error(`工作副本的基础内容与历史来源不符：${id}`);
+    if (JSON.stringify(live[0]?.value) === JSON.stringify(value)) continue;
+    if (JSON.stringify(source[0]) !== JSON.stringify(live[0])) throw new Error(`工作文件已修改 ${id}，请人工核对历史草稿。`);
+    if (!live.length && value) {
+      const targets = current.filter(file => Array.isArray(file.document[table]));
+      if (targets.length !== 1) throw new Error(`无法为新定义 ${id} 唯一确定目标文件。`);
+      changes.push({ kind: 'add', path: targets[0].path, table, id, value });
+    } else if (live.length) {
+      changes.push(value ? { kind: 'replace', path: live[0].path, table, id, value }
+        : { kind: 'remove', path: live[0].path, table, id });
+    }
+  }
+  return changeWorkingDefinitions(copies, copy.recordId, copy.revision, changes);
+}

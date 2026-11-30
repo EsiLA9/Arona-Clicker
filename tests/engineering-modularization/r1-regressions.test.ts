@@ -5,7 +5,8 @@ import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
-import type { PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
+import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
+import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
@@ -49,9 +50,10 @@ afterEach(() => {
   localStorage.clear();
 });
 
-it('auto-saves a real editing pack, applies on Workbench exit and boots the exact applied version', async () => {
+it('auto-saves real World and Story fields, applies on Workbench exit and boots the exact applied version', async () => {
   let snapshot: PackManagerSnapshot | null = null;
   let failNextSnapshot = false;
+  let failWorkingSave = false;
   const working = new Map<string, PackWorkingCopy>();
   const store = {
     load: async () => snapshot && structuredClone(snapshot),
@@ -61,7 +63,10 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     },
     clear: async () => { snapshot = null; },
     loadWorkingCopies: async () => structuredClone([...working.values()]),
-    saveWorkingCopy: async (copy: PackWorkingCopy) => { working.set(copy.originalId, structuredClone(copy)); },
+    saveWorkingCopy: async (copy: PackWorkingCopy) => {
+      if (failWorkingSave) throw new Error('工作文件存储不可用');
+      working.set(copy.originalId, structuredClone(copy));
+    },
   };
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('div'));
@@ -83,6 +88,7 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     button!.click();
   };
   const spot = [...game.registry.spots.values()][0];
+  const story = [...game.registry.stories.values()][0];
   const name = '文件工作版本验收';
   let restarted: ReturnType<typeof createAppRuntimeWithLibrary> | undefined;
   try {
@@ -90,29 +96,54 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     expect(game.state.activeInit).toBe('base:init:schale_office');
     game.tick();
     const beforeTesting = game.state.totalFrames;
-    ctrl.openWorldBrowser(true);
-    click('[data-editor-work-type="pack-management"]');
-    click(`[data-pack-select="${edit.id}"]`);
-    click('[data-pack-working-files]');
+    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    click('[data-working-definitions]');
     click('[data-modal-action="generated"]', document);
-    await vi.waitFor(() => expect(document.querySelector('[data-working-text]')).not.toBeNull());
-    const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
-    const content = JSON.parse(text.value);
-    content.spots.find((row: { id: string }) => row.id === spot.id).name = name;
-    text.value = JSON.stringify(content);
-    text.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
+    const field = document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')!;
+    field.value = name;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(1));
     expect(game.registry.spots.get(spot.id)?.name).toBe(spot.name);
     expect(game.openEditingPack(edit.id).ok).toBe(false);
     ctrl.modal.close();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    click('[data-working-definitions]');
+    const storyName = document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')!;
+    expect(storyName.value).toBe(story.name);
+    storyName.value = 'Story 工作版本验收';
+    storyName.focus();
+    storyName.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
+    const noDraftSelection = vi.spyOn(configuration, 'read').mockReturnValue(undefined);
+    failWorkingSave = true;
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
+    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(game.workingCopies.savedRevision(edit.id)).toBe(1);
+    expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
+    failWorkingSave = false;
+    const beforeApply = game.getRunningPackRevision();
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    noDraftSelection.mockRestore();
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
-    expect(game.getAppliedWorkingRevision(edit.id)).toBe(1);
+    expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
+    expect(game.registry.stories.get(story.id)?.name).toBe(storyName.value);
+    expect(game.getRunningPackRevision()).toBe(beforeApply + 1);
     expect(game.state.activeInit).toBe('base:init:schale_office');
     expect(game.state.totalFrames).toBe(beforeTesting);
     const unchanged = game.getRunningPackRevision();
+
     ctrl.openWorldBrowser(true);
+    click('[data-editor-work-type="pack-management"]');
+    click(`[data-pack-select="${edit.id}"]`);
+    click('[data-pack-working-files]');
+    await vi.waitFor(() => expect(document.querySelector('[data-working-text]')).not.toBeNull());
+    const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+    const content = JSON.parse(text.value);
+    expect(content.spots.find((row: { id: string }) => row.id === spot.id).name).toBe(name);
+    ctrl.modal.close();
     ctrl.closeEditorWorkspace();
     expect(game.getRunningPackRevision()).toBe(unchanged);
 
@@ -125,7 +156,7 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     const rejected = await game.applyWorkspaceConfiguration(library.configuration());
     expect(rejected).toMatchObject({ ok: false, message: '本机应用记录写入失败' });
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
-    expect(game.getAppliedWorkingRevision(edit.id)).toBe(1);
+    expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
 
     const invalid = game.workingCopies.edit(edit.id, 'content.json', '{');
     await game.workingCopies.flush(invalid);
@@ -142,7 +173,14 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     expect(restarted.game.getRunningPackId('base')).toBe(edit.id);
     expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(restarted.game.workingCopies.get(edit.id)?.changes['content.json']).toBe('{');
-    expect(restarted.game.getAppliedWorkingRevision(edit.id)).toBe(1);
+    expect(restarted.game.getAppliedWorkingRevision(edit.id)).toBe(2);
+    expect(restarted.game.registry.stories.get(story.id)?.name).toBe(storyName.value);
+    const pinned = restarted.library.getLastApplied()!;
+    const corrupt = vi.spyOn(restarted.library, 'getLastApplied').mockReturnValue({ ...pinned,
+      packs: pinned.packs.map(pack => pack.id === edit.id ? { ...pack, contentDigest: 'damaged' } : pack) });
+    expect(() => loadDefaultDatapack(restarted!.game)).toThrow('无法恢复上次应用的数据包');
+    expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
+    corrupt.mockRestore();
     restarted.game.workingCopies.edit(edit.id, 'content.json', '{{');
     const undone = restarted.game.workingCopies.undo(edit.id)!;
     await restarted.game.workingCopies.flush(undone.copy);
@@ -152,6 +190,68 @@ it('auto-saves a real editing pack, applies on Workbench exit and boots the exac
     game.dispose();
     restarted?.game.dispose();
   }
+});
+
+it('writes split package definitions to their owning files in one revision', async () => {
+  const copy: PackWorkingCopy = { originalId: 'pack', recordId: 'editing', source: 'zip', changes: {}, revision: 0, baseline: [
+    { path: 'datapack.json', content: '{}' },
+    { path: 'world/ias.json', content: JSON.stringify({ inits: [{ id: 'example:init:one' }], areas: [{ id: 'example:area:one' }], spots: [{ id: 'example:spot:one' }] }) },
+    { path: 'story/content.json', content: JSON.stringify({ stories: [{ id: 'example:story:one' }],
+      storyDirectories: [{ id: 'example:directory:one' }], activeStories: [{ id: 'example:activestory:one' }], passiveStories: [{ id: 'example:passivestory:one' }] }) },
+  ] };
+  const copies = new PackWorkingCopies();
+  await copies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: async () => {} });
+  const files = workingDefinitionFiles(copy, ['inits', 'areas', 'spots', 'stories', 'storyDirectories', 'activeStories', 'passiveStories']);
+  const edits = files.flatMap(file => file.rows.map(row => ({ path: file.path, table: row.table, id: row.id,
+    kind: 'field' as const, field: 'name', asText: true, raw: row.table })));
+  expect(edits).toHaveLength(7);
+  expect(() => changeWorkingDefinitions(copies, copy.recordId, 0, [...edits, { ...edits[0], path: 'wrong.json' }])).toThrow('找不到工作文件');
+  expect(copies.get(copy.recordId)).toBe(copy);
+  const updated = changeWorkingDefinitions(copies, copy.recordId, 0, edits);
+  expect(updated.revision).toBe(1);
+  expect(JSON.parse(updated.changes['world/ias.json']).areas[0].name).toBe('areas');
+  expect(JSON.parse(updated.changes['story/content.json']).storyDirectories[0].name).toBe('storyDirectories');
+  const undone = copies.undo(copy.recordId)!.copy;
+  expect(undone.changes).toEqual({});
+  expect(undone.revision).toBe(2);
+});
+
+it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
+  const { game, library } = createAppRuntimeWithLibrary();
+  const working: PackWorkingCopy[] = [];
+  const store = { loadWorkingCopies: async () => structuredClone(working),
+    saveWorkingCopy: async (copy: PackWorkingCopy) => { working[0] = structuredClone(copy); } };
+  try {
+    game.applyEnabledPacks();
+    await game.workingCopies.restore(store);
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+    const original = await game.openPackWorkingCopy(edit.id);
+    const file = workingDefinitionFiles(original, ['inits', 'areas', 'spots', 'stories', 'storyDirectories', 'activeStories', 'passiveStories'])[0];
+    const spot = file.rows.find(row => row.table === 'spots')!;
+    const field = { kind: 'field' as const, table: 'spots' as const, path: file.path, id: spot.id, field: 'maxLevel' };
+    const incomplete = changeWorkingDefinitions(game.workingCopies, edit.id, original.revision, [{ ...field, raw: '-' }]);
+    expect(incomplete.changes).toEqual({});
+    await game.workingCopies.flush(incomplete);
+    await game.workingCopies.restore(store);
+    expect(game.workingCopies.get(edit.id)?.fieldInputs?.[0]).toMatchObject({ raw: '-', path: file.path, id: spot.id });
+    expect(() => changeWorkingDefinitions(game.workingCopies, edit.id, original.revision, [{ ...field, raw: '3' }])).toThrow('已变化');
+    const draft = library.configuration();
+    expect(await game.applyWorkspaceConfiguration({ ...draft, enabledIds: draft.enabledIds.map(id => id === base.id ? edit.id : id) }))
+      .toMatchObject({ ok: false, message: expect.stringContaining(`${spot.id}.maxLevel`) });
+    expect(() => restoreWorkingDefinitions(game.workingCopies, incomplete, [{ table: 'spots', id: spot.id, original: spot.value,
+      value: { ...spot.value, name: '历史草稿' } }])).toThrow('待修正');
+    const revised = changeWorkingDefinitions(game.workingCopies, edit.id, incomplete.revision, [{ ...field, raw: '3' }]);
+    expect(revised.fieldInputs).toEqual([]);
+    expect(() => restoreWorkingDefinitions(game.workingCopies, revised, [{ table: 'spots', id: spot.id, original: spot.value,
+      value: { ...spot.value, name: '历史草稿' } }])).toThrow('工作文件已修改');
+    const entry = file.rows.find(row => row.table === 'activeStories')!;
+    const recovery = [{ table: 'activeStories' as const, id: entry.id, original: entry.value,
+      value: { ...entry.value, name: '一次性恢复' } }];
+    const imported = restoreWorkingDefinitions(game.workingCopies, revised, recovery);
+    expect(restoreWorkingDefinitions(game.workingCopies, imported, recovery)).toBe(imported);
+    expect(workingDefinitionFiles(imported, ['activeStories'])[0].rows.find(row => row.id === entry.id)?.value.name).toBe('一次性恢复');
+  } finally { game.dispose(); }
 });
 
 it('restores the previous successor order after a reused tool fails to mount', () => {

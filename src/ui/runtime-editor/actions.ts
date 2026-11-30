@@ -41,6 +41,7 @@ import {
   setRuntimeEditorNotice,
   setRuntimeEditorProblems,
   setRuntimeEditorSpot,
+  snapshotRuntimeEditor,
   suggestedRuntimeDefaultAreaIdName,
   toRuntimeModDraft,
   updateRuntimeEditorFields,
@@ -52,6 +53,7 @@ import {
   type RuntimeEditorProblem,
   type RuntimeEditorSpotDraft,
 } from './state';
+import { openLegacyDraftReview } from '../workspace/pack-working-definitions';
 import { type RuntimeEditorLauncherAction, type RuntimeEditorLauncherEntry, runtimeEditorLauncherEntries } from './launcher';
 import { compileRuntimeEditorPack, writeRuntimeEditorPack } from './pack-export';
 import { normalizeEntityNameValues, readRuntimeEditorFields, runtimeEditorInitialValues } from './form';
@@ -109,7 +111,9 @@ export function syncRuntimeSpotCreateAction(ctrl: UIController): void {
 
 export function scheduleRuntimeEditorDraft(ctrl: UIController): void {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (editor) ctrl.runtimeEditorPersistence.schedule(editor);
+  if (editor && (!editor.packRecordId || !ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId))) {
+    ctrl.runtimeEditorPersistence.schedule(editor);
+  }
 }
 
 function requireDatapackConfigurationApplied(ctrl: UIController): boolean {
@@ -148,7 +152,8 @@ function runtimeRecoverySessions(ctrl: UIController): RuntimeDatapackEditorState
 
 export function runtimeEditorRecoveryItems(ctrl: UIController): EditorRecoveryItem[] {
   const sessions = runtimeRecoverySessions(ctrl);
-  return sessions.length ? projectRuntimeEditorRecovery(createUIContext(ctrl.game), sessions) : [];
+  const copies = ctrl.workbenchContentRuntime?.workingCopies;
+  return sessions.length ? projectRuntimeEditorRecovery(createUIContext(ctrl.game), sessions, id => copies?.owns(id) ?? false) : [];
 }
 
 export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorResourceOpenRequest): boolean {
@@ -160,6 +165,10 @@ export function openRuntimeEditorRecovery(ctrl: UIController, request: EditorRes
   const editor = runtimeRecoverySessions(ctrl).find(session => session.packRecordId === item.packId
     || !session.packRecordId && !item.packId && request.sourceKey === `runtime-draft:${session.draftSourceId}`);
   if (!editor) return false;
+  if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) {
+    openLegacyDraftReview(ctrl, snapshotRuntimeEditor(editor));
+    return true;
+  }
   if (previous && previous !== editor) {
     flushRuntimeEditorDraft(ctrl);
     runtimeEditorDraftCache(ctrl).set(previous.packRecordId ?? '', previous);
@@ -197,6 +206,7 @@ function closeRuntimeEditingState(ctrl: UIController): void {
 export function flushRuntimeEditorDraft(ctrl: UIController): void {
   const editor = ctrl.panelState.runtimeDatapackEditor;
   if (!editor) return;
+  if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) return;
   const host = document.querySelector<HTMLElement>('[data-runtime-editor-panel-host]');
   if (host) {
     if (host.querySelector('[data-runtime-editor-mod-field]')) readRuntimeEditorModFields(ctrl, host);
