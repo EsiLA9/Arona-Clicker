@@ -6,6 +6,7 @@ import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catal
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
+import { projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
 import type { StoryDirectoryDocument } from '../../arona-clicker/content/story/story-directory';
 import { acceptEditorStoryRename, knownModStoryIds, planEditorStoryRename, storyEditingMod, storyEditingMods } from './identity';
@@ -66,7 +67,7 @@ import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { hasStoryNodeOverlay } from './property-fields';
-import { addRow, editProperty, editStoryNodeBody, moveRowBy, readProperty, removeProperty, removeRow, selectBranch, selectDiscriminant, selectLiteralKind, selectNodeType, selectThemeScope, toggleOptional, rowIdAt } from './property-model';
+import { addRow, editProperty, editStoryNodeBody, moveRowBy, readProperty, removeProperty, removeRow, selectBranch, selectDiscriminant, selectLiteralKind, selectNodeType, selectThemeScope, storyNodeBodyPath, toggleOptional, rowIdAt } from './property-model';
 import type { Discriminator, PropertyPath } from './property-model';
 
 const DISCRIMINATORS: readonly string[] = ['kind', 'command', 'op', 'entryType', 'mode', 'valueKind', 'type', 'entityKind'];
@@ -494,16 +495,19 @@ export class StoryEditorController {
   businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
     if (this.browseInstances.active?.providerKey === storyWorkType && this.state.target) this.syncBrowseInstanceIdentity();
     const instances = this.browseInstances.snapshot();
-    const working = this.readWorkingStory();
+    const sourceCopy = this.workingStorySource();
+    const working = this.readWorkingStory(sourceCopy);
     const fields = working?.row.value;
-    const overview = fields && { name: typeof fields.name === 'string' ? fields.name : '',
-      publicDescription: typeof fields.publicDescription === 'string' ? fields.publicDescription : undefined };
-    const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, overview).map(column => ({ ...column,
-      bindingKey: column.slot === 'right' && working ? `${column.bindingKey}:working:${working.copy.recordId}:${working.row.id}` : column.bindingKey,
+    const projection = fields && projectStoryDefinition(fields);
+    const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : this.state.target?.id ?? '',
+      publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
+      document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working) };
+    const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
+      bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
       bind: (root: HTMLElement) => {
         const dispose = this.bind(root);
-        const unsubscribe = column.slot === 'right' && working?.copies.subscribe(working.copy.recordId, () => {
+        const unsubscribe = column.slot === 'right' && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
           if (root.isConnected && this.isOpen()) this.requestRefresh();
         });
         return () => { if (unsubscribe) unsubscribe(); dispose?.(); };
@@ -522,18 +526,22 @@ export class StoryEditorController {
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
   }
 
-  private readWorkingStory() {
+  private workingStorySource() {
     const target = this.state.target;
     const selection = this.state.sourceSelection ?? '';
     if (target?.kind !== 'story' || this.state.suspendedDraftId || selection.startsWith('draft:')) return undefined;
     const packId = selection.startsWith('pack:') ? selection.slice(5) : currentAuthoringDraft(this.state)?.targetPackId;
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = packId ? copies?.get(packId) : undefined;
-    if (!copies || !copy) return undefined;
+    return copies && copy ? { copies, copy, id: target.id } : undefined;
+  }
+
+  private readWorkingStory(source = this.workingStorySource()) {
+    if (!source) return undefined;
     try {
-      const files = workingDefinitionFiles(copy, ['stories']);
-      const matches = files.flatMap(file => file.rows.filter(row => row.id === target.id).map(row => ({ path: file.path, row })));
-      if (matches.length === 1) return { copies, copy, ...matches[0] };
+      const files = workingDefinitionFiles(source.copy, ['stories']);
+      const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
+      if (matches.length === 1) return { ...source, ...matches[0] };
     } catch { /* The file editor reports syntax errors and remains the editing surface. */ }
     return undefined;
   }
@@ -2084,13 +2092,28 @@ export class StoryEditorController {
       const target = event.target;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
       const field = target.dataset.storyWorkingField;
-      if (field === 'name' || field === 'publicDescription') {
+      const nodeId = target.hasAttribute('data-story-working-node-body') ? target.dataset.storyBodyNode : undefined;
+      if (nodeId || field === 'name' || field === 'publicDescription') {
         const working = this.readWorkingStory();
-        if (!working) return;
+        if (!working || this.state.storageBlocked) return;
         const { copies, copy, path, row } = working;
         try {
-          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
-            [{ kind: 'field', field, raw: target.value, asText: true, table: 'stories', path, id: row.id }]);
+          const address = { kind: 'field', table: 'stories', path, id: row.id } as const;
+          let change: WorkingDefinitionChange;
+          if (nodeId) {
+            if (nodeId !== this.state.selectedNodeId || !Array.isArray(row.value.nodes)) return;
+            const nodes: unknown[] = structuredClone(row.value.nodes);
+            const matches = nodes.filter(node => valueAt(node, ['id']) === nodeId);
+            const bodyPath = storyNodeBodyPath(matches[0]);
+            if (matches.length !== 1 || !bodyPath || JSON.stringify(bodyPath) !== target.dataset.storyPropertyPath
+              || !setValueAt(matches[0], bodyPath, target.value, !target.value && bodyPath.at(-1) === 'buttonText')) {
+              throw new Error('工作文件中的节点已变化，请刷新后重试。');
+            }
+            change = { ...address, field: 'nodes', raw: JSON.stringify(nodes) };
+          } else {
+            change = { ...address, field: field!, raw: target.value, asText: true };
+          }
+          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
           void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
         } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
         return;

@@ -91,7 +91,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     button!.click();
   };
   const spot = [...game.registry.spots.values()][0];
-  const story = [...game.registry.stories.values()][0];
+  const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
+  const storyNode = story.nodes.find(node => node.type === 'talklet')!;
   const name = '文件工作版本验收';
   let restarted: ReturnType<typeof createAppRuntimeWithLibrary> | undefined;
   try {
@@ -238,6 +239,19 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    const canvasNode = `[data-editor-node="${storyNode.id}"]`;
+    click(canvasNode);
+    ctrl.flushUIUpdates();
+    const body = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    expect(body?.value).toBe(storyNode.content.text);
+    body.value = 'Canvas 正文工作版本验收';
+    body.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    expect(root.querySelector(canvasNode)?.textContent).toContain(body.value);
+    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id)).toEqual(storyNode);
+    const file = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
+      .flatMap(file => file.rows).find(row => row.id === story.id)!;
+    expect(file.value.nodes).toContainEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });
     const archive = ctrl.storyEditor.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
@@ -253,6 +267,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(true);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
+    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id))
+      .toEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });
   } finally {
     ctrl.destroy();
     game.dispose();

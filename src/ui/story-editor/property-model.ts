@@ -96,16 +96,21 @@ function rememberStoryNodeBody(draft: StoryDraft, nodeId: string): string {
 }
 
 function applyStoryNodeBody(draft: StoryDraft, nodeId: string, body: string): void {
-  const node = selectedNode(draft, nodeId);
-  if (node?.type === 'talklet') { editProperty(draft, nodeId, ['content', 'text'], body); return; }
-  if (node?.type !== 'click' || !object(node.interaction)) return;
-  const interaction = node.interaction;
-  if (interaction.kind === 'button') editProperty(draft, nodeId, ['interaction', 'text'], body);
-  else if (interaction.kind === 'entryCard' || interaction.kind === 'areaContinue') {
-    const path: PropertyPath = interaction.kind === 'entryCard' ? ['interaction', 'card', 'buttonText'] : ['interaction', 'buttonText'];
-    if (body) editProperty(draft, nodeId, path, body);
-    else removeProperty(draft, nodeId, path);
-  }
+  const path = storyNodeBodyPath(selectedNode(draft, nodeId));
+  if (!path) return;
+  if (!body && path.at(-1) === 'buttonText') removeProperty(draft, nodeId, path);
+  else editProperty(draft, nodeId, path, body);
+}
+
+export function storyNodeBodyPath(node: unknown): PropertyPath | undefined {
+  if (!object(node)) return undefined;
+  if (node.type === 'talklet' && object(node.content)) return ['content', 'text'];
+  if (node.type !== 'click' || !object(node.interaction)) return undefined;
+  const { kind, card } = node.interaction;
+  if (kind === 'button') return ['interaction', 'text'];
+  if (kind === 'entryCard' && object(card)) return ['interaction', 'card', 'buttonText'];
+  if (kind === 'areaContinue') return ['interaction', 'buttonText'];
+  return undefined;
 }
 
 export function editStoryNodeBody(draft: StoryDraft, nodeId: string, body: string): boolean {

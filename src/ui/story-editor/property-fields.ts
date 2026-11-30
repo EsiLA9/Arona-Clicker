@@ -10,7 +10,7 @@ import type { UIContext } from '../runtime/context';
 import { renderTabs } from '../components/shared/tabs';
 import type { StoryDraft, StoryDraftNode, StoryEditorState } from './model';
 import { localFlagInput } from './flag-fields';
-import { literalKindAt, propertyKey, readStoryNodeBody, rowIdAt } from './property-model';
+import { literalKindAt, propertyKey, readStoryNodeBody, rowIdAt, storyNodeBodyPath } from './property-model';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
 import { renderChatTexts, resolveStorySpeaker, type ChatTextEntry } from '../components/story/story';
 import { renderChatEntry, renderStoryClickPreview, renderStoryClickAppearance, renderStoryNodePlacement } from '../components/story/story';
@@ -71,17 +71,15 @@ function scalar(ctx: UIContext, label: string, path: Path, value: unknown, state
   return `<label class="story-editor-property">${esc(ctx, label)}${control}${hint ? `<small class="story-editor-hint">${esc(ctx, hint)}</small>` : ''}</label>`;
 }
 
-function bodyEditor(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, nodeId: string): string {
+function bodyEditor(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, nodeId: string, working: boolean): string {
   const node = draft.document.nodes.find(item => item.id === nodeId) as unknown as Obj | undefined;
   const interaction = node?.type === 'click' ? record(val(node,'interaction')) : null;
   const kind = val(interaction,'kind');
-  const path = node?.type === 'talklet' ? ['content','text']
-    : kind === 'button' ? ['interaction','text']
-      : kind === 'entryCard' ? ['interaction','card','buttonText']
-        : kind === 'areaContinue' ? ['interaction','buttonText'] : undefined;
+  const path = storyNodeBodyPath(node);
   const property = path ? ` data-story-property-path="${esc(ctx,pathText(path))}"` : '';
   const hint = ['entryCard','areaContinue'].includes(String(kind)) ? '<small class="story-editor-hint">留空时使用该入口的默认按钮文案。</small>' : '';
-  return `<label class="story-editor-property">正文<textarea rows="3" data-editor-field="text" data-editor-key="story-body:${esc(ctx,nodeId)}" data-story-body-node="${esc(ctx,nodeId)}"${property}${readOnly(state)}>${esc(ctx,readStoryNodeBody(draft,nodeId))}</textarea>${hint}</label>`;
+  const editable = working && path && !state.storageBlocked;
+  return `<label class="story-editor-property">正文<textarea rows="3" data-editor-field="text" data-editor-key="story-body:${esc(ctx,nodeId)}" data-story-body-node="${esc(ctx,nodeId)}"${property}${editable ? ' data-story-working-node-body' : readOnly(state)}>${esc(ctx,readStoryNodeBody(draft,nodeId))}</textarea>${hint}</label>`;
 }
 function branch(ctx: UIContext, label: string, path: Path, current: unknown, values: readonly [string, string][], state: StoryEditorState): string {
   const discriminator = path[path.length - 1]; const objectPath = path.slice(0, -1);
@@ -435,9 +433,9 @@ function entityKeySelect(ctx: UIContext,state: StoryEditorState,path: Path,value
   const missing=current&&!options.some(item=>item.value===current)?`<option value="${esc(ctx,current)}" selected data-reference-missing>${esc(ctx,current)}（实体不存在）</option>`:'';
   return `<label class="story-editor-property">${scope==='area'?'区域':'角色差分'}<select data-story-reference="${scope==='area'?'area':'variant'}" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value=""${current?'':' selected'}>选择…</option>${missing}${options.map(item=>`<option value="${esc(ctx,item.value)}"${item.value===current?' selected':''}>${esc(ctx,item.label)}</option>`).join('')}</select></label>`;
 }
-function clickEditor(ctx: UIContext,state: StoryEditorState,path: Path,interaction: Obj|null,draft: StoryDraft,nodeId: string): string {
+function clickEditor(ctx: UIContext,state: StoryEditorState,path: Path,interaction: Obj|null,draft: StoryDraft,nodeId: string,working: boolean): string {
   const kind=val(interaction,'kind'); const out=[branch(ctx,'交互形式',[...path,'kind'],kind,[['button','按钮'],['choice','选项组'],['entryCard','剧情入口卡'],['areaContinue','到地点继续']],state)];
-  if(kind!=='choice') out.push(bodyEditor(ctx,state,draft,nodeId));
+  if(kind!=='choice') out.push(bodyEditor(ctx,state,draft,nodeId,working));
   if(kind==='button') {
     const press=record(val(interaction,'press')); const pressPath=[...path,'press'];
     out.push(scalar(ctx,'基础次数',[...pressPath,'base'],val(press,'base'),state,'number',undefined,'留空且无随机增量时，只需按一次。',undefined,true),
@@ -499,10 +497,10 @@ function choiceOption(ctx:UIContext,state:StoryEditorState,path:Path,opt:Obj|nul
   const rowId=rowIdAt(draft,nodeId,listPath,index)??String(id);
   return `<section class="story-editor-property-row" data-editor-key="choice:${esc(ctx,rowId)}">${out.join('')}${rowButtons(ctx,listPath,rowId,index,total,state)}</section>`;
 }
-function talkletEditor(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:Obj):string {
+function talkletEditor(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:Obj,working:boolean):string {
   const content=record(val(node,'content')); const kind=val(content,'kind'); const out:string[]=[];
   out.push(branch(ctx,'正文形式',['content','kind'],kind,[['talk','对话'],['narration','旁白']],state));
-  out.push(bodyEditor(ctx,state,draft,String(val(node,'id'))));
+  out.push(bodyEditor(ctx,state,draft,String(val(node,'id')),working));
   if(kind==='talk') {
     const speaker=val(content,'speaker'), characterId=val(content,'characterId');
     const identity = resolveStorySpeaker(ctx.game, { characterId: typeof characterId === 'string' ? characterId : undefined, speaker: typeof speaker === 'string' ? speaker : undefined });
@@ -514,10 +512,10 @@ function talkletEditor(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,nod
 }
 
 /** The basic page owns the existing node payload; performance editing mounts alongside it. */
-export function renderStoryNodeBasicProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode):string {
+export function renderStoryNodeBasicProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,working=false):string {
   const value=node as unknown as Obj;
-  const body=node.type==='talklet' ? talkletEditor(ctx,state,draft,value)
-    : node.type==='click' ? clickEditor(ctx,state,['interaction'],record(val(value,'interaction')),draft,node.id) : '';
+  const body=node.type==='talklet' ? talkletEditor(ctx,state,draft,value,working)
+    : node.type==='click' ? clickEditor(ctx,state,['interaction'],record(val(value,'interaction')),draft,node.id,working) : '';
   return `<section class="story-editor-property-content" data-story-basic-properties="${esc(ctx,node.id)}" data-editor-key="basic:${esc(ctx,node.id)}" aria-label="基础内容">${body}</section>`;
 }
 
@@ -556,7 +554,7 @@ function appearanceEditor(ctx:UIContext,state:StoryEditorState,node:StoryDraftNo
   return out.join('');
 }
 
-function nodeDesigner(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode):string {
+function nodeDesigner(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,working:boolean):string {
   const tab=state.nodeDesignerTab??'basic';
   const tabs = [
     {id:'basic',label:'内容',action:'story-editor-designer:basic'},
@@ -566,12 +564,12 @@ function nodeDesigner(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node
   const reset = (group: 'appearance' | 'performance') => record(val(node as unknown as Obj, group))
     ? `<button type="button" class="mini-action" data-story-reset-design="${group}"${disabled(state)}>恢复${group === 'appearance' ? '默认外观' : '默认演出'}</button>` : '';
   return `${renderTabs(ctx,'right',tabs,tab,'节点设计页')}
-    <div class="story-editor-designer-page" data-story-designer-page="basic" data-editor-key="designer:basic"${tab==='basic'?'':' hidden'}>${renderStoryNodeBasicProperties(ctx,state,draft,node)}</div>
+    <div class="story-editor-designer-page" data-story-designer-page="basic" data-editor-key="designer:basic"${tab==='basic'?'':' hidden'}>${renderStoryNodeBasicProperties(ctx,state,draft,node,working)}</div>
     <div class="story-editor-designer-page story-editor-property-content" data-story-designer-page="appearance" data-editor-key="designer:appearance"${tab==='appearance'?'':' hidden'}>${appearanceEditor(ctx,state,node)}${reset('appearance')}</div>
     <div class="story-editor-designer-page story-editor-property-content" data-story-designer-page="performance" data-editor-key="designer:performance"${tab==='performance'?'':' hidden'}>${performanceEditor(ctx,state,node)}${reset('performance')}</div>`;
 }
 
-export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,index:number):string {
+export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,node:StoryDraftNode,index:number,working=false):string {
   const n=node as unknown as Obj; const type=String(val(n,'type'));
   const nodeTypeSwitch=renderTabs(ctx,'right',[
     {id:'talklet',label:'Talklet',action:'story-editor-node-type:talklet'},
@@ -583,7 +581,7 @@ export function renderStoryNodeProperties(ctx:UIContext,state:StoryEditorState,d
   ],type,'节点类型');
   const base=`<div class="story-editor-property-row"><label class="story-editor-property">节点 ID<code>${esc(ctx,node.id)}</code></label><button type="button" class="mini-action" data-story-rename-node-id="${esc(ctx,node.id)}"${disabled(state)}>更改 ID</button><small class="story-editor-hint">手写 ID 更易维护。ID 是游标定位键；更改后，旧游标会从 StoryEntry 开始。内容发布后尽量不要更改。</small></div>${scalar(ctx,'需要局部标记（可选）',['requiresFlag'],val(n,'requiresFlag'),state,'text',undefined,'留空时正常执行；填写后只在 Entry 局部表中存在该键时执行。')}`;
   let body='';
-  if(type==='talklet'||type==='click') body=nodeDesigner(ctx,state,draft,node);
+  if(type==='talklet'||type==='click') body=nodeDesigner(ctx,state,draft,node,working);
   else if(type==='operation') body=`<p class="story-editor-hint">重读保留清理与临时演出，业务结算不重复执行；空间切换请使用独立移动节点。</p>${actionEditor(ctx,state,['action'],record(val(n,'action')),draft,node.id)}`;
   else if(type==='transfer') body=transferEditor(ctx,state,record(val(n,'transfer')),draft);
   else if(type==='moveToArea') body=`${scalar(ctx,'目标 Area',['areaId'],val(n,'areaId'),state,'ref','area')}<p class="story-editor-hint">正式播放会真实切换到目标 Area；隔离重读只切换演出场景。动作完成后继续当前正文，不建立返回点。</p>`;
