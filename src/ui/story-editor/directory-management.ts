@@ -444,6 +444,10 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
         ...(order === undefined ? {} : { order: Number(order) }),
       };
       working.status = options.place(initId, position) ?? '';
+      if (!working.status) {
+        values.delete('placement-order');
+        values.delete('placement-hierarchy');
+      }
       return !working.status;
     }
     if (!options.save || !initId) return false;

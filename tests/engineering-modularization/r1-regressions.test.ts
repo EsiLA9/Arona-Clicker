@@ -103,16 +103,19 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     click('[data-working-definitions]');
     click('[data-modal-action="generated"]', document);
     await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
-    const field = document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')!;
+    ctrl.modal.close();
+    const field = root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
+    expect(field).not.toBeNull();
     field.value = name;
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(1));
     expect(game.registry.spots.get(spot.id)?.name).toBe(spot.name);
     expect(game.openEditingPack(edit.id).ok).toBe(false);
-    ctrl.modal.close();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
-    click('[data-working-definitions]');
-    const storyName = document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')!;
+    click('[data-editor-action="info"]');
+    ctrl.flushUIUpdates();
+    const storyName = root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')!;
+    expect(storyName).not.toBeNull();
     expect(storyName.value).toBe(story.name);
     storyName.value = 'Story 工作版本验收';
     storyName.focus();
@@ -234,9 +237,22 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
       .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ title: '工作文件目录' }) }));
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    const archive = ctrl.storyEditor.directoryArchiveRequest();
+    expect(archive?.target.targetPackId).toBe(edit.id);
+    expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
+    const hierarchy = root.querySelector<HTMLInputElement>('[data-directory-field="placement-hierarchy"]')!;
+    expect(hierarchy).not.toBeNull();
+    hierarchy.value = '工作目录/归档测试';
+    hierarchy.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-directory-action="place-path"]');
+    expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows))
+      .toContainEqual(expect.objectContaining({ id: story.id, value: expect.objectContaining({ hierarchyString: '工作目录/归档测试' }) }));
+    expect(game.registry.stories.get(story.id)?.hierarchyString).not.toBe('工作目录/归档测试');
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(true);
+    expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
   } finally {
     ctrl.destroy();
     game.dispose();

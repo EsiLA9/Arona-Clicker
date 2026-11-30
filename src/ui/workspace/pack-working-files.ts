@@ -25,7 +25,10 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')];
       buttons.forEach(button => { button.disabled = true; });
       void runtime.openPackWorkingCopy(id, zip).then(copy => {
-        if (dialog.isConnected) open(copy);
+        if (dialog.isConnected) {
+          ctrl.render();
+          open(copy);
+        }
       }, error => {
         status.textContent = String(error instanceof Error ? error.message : error);
         buttons.forEach(button => { button.disabled = false; });

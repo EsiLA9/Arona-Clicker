@@ -2517,7 +2517,7 @@ export class UIController {
   private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
     const detail = this.root.querySelector<HTMLElement>('[data-world-detail]');
     if (!detail) return;
-    const markup = renderWorldSessionDetail(ctx, session);
+    const markup = renderWorldSessionDetail(ctx, session, this.workbenchContentRuntime?.workingCopies);
     if (detail.innerHTML === markup) return;
     this.popovers.dismissBeforeRootMutation(detail);
     detail.innerHTML = markup;
@@ -2902,7 +2902,8 @@ export class UIController {
     const directory = active?.providerKey === storyDirectoryBrowseProviderKey ? active as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState> : undefined;
     const business = this.workbench.projectTool(ctx, active) ?? (active?.providerKey === 'story'
       ? this.storyEditor.businessProjection(ctx)
-      : world ? createWorldEditorBusinessProjection(ctx, world)
+      : world ? createWorldEditorBusinessProjection(ctx, world, this.workbenchContentRuntime?.workingCopies,
+        message => this.toast.show(`工作文件保存失败：${message}`, 'error'))
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {

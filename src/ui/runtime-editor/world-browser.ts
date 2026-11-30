@@ -8,6 +8,8 @@ import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
+import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { changeWorkingDefinitions, workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -60,7 +62,22 @@ export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerState
   }] };
 }
 
-export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession): string {
+const worldTables = { init: 'inits', area: 'areas', spot: 'spots' } as const;
+
+function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCopies) {
+  const { target, packRecordId, recovery } = session.state.provider;
+  const copy = packRecordId ? copies?.get(packRecordId) : undefined;
+  if (!target || recovery || !copy) return undefined;
+  try {
+    const table = worldTables[target.kind];
+    const matches = workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(row => row.id === target.id)
+      .map(row => ({ path: file.path, value: row.value })));
+    if (matches.length === 1) return { copy, table, ...matches[0] };
+  } catch { /* Invalid file text can be corrected in the file editor. */ }
+  return undefined;
+}
+
+export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
   const { target, packRecordId, recovery } = session.state.provider;
   if (recovery) {
     const e = ctx.escapeHtml;
@@ -71,19 +88,52 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
         data-editor-resource-key="${e(resource.resourceKey)}" data-editor-resource-source="${e(sourceKey ?? '')}">打开旧编辑会话</button>`;
   }
   const summary = target && (!packRecordId || runtimeWorldPack(ctx, target) === packRecordId) ? resolveWorldSummary(ctx.game.registry, target) : undefined;
+  const working = worldWorkingFields(session, copies);
+  const text = (field: 'name' | 'description') => {
+    const value = working?.value[field];
+    return ctx.escapeHtml(typeof value === 'string' ? value : '');
+  };
   return target && !summary
     ? '<p role="status">原世界内容当前不可用。重新启用其数据包后，可返回此实例。</p>'
-    : renderWorldDetail(ctx, summary) + (target ? workingDefinitionButton(ctx, packRecordId,
-      ({ init: 'inits', area: 'areas', spot: 'spots' } as const)[target.kind], target.id) : '');
+    : renderWorldDetail(ctx, summary) + (working ? `<section aria-label="工作文件字段">
+      <label>名称<input data-ias-working-field="name" value="${text('name')}"></label>
+      <label>描述<textarea data-ias-working-field="description">${text('description')}</textarea></label>
+    </section>` : '') + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
-export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession): WorkspaceColumnSpec[] {
-  const detail = renderWorldSessionDetail(ctx, session);
+export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+  onSaveError?: (message: string) => void): WorkspaceColumnSpec[] {
+  const detail = renderWorldSessionDetail(ctx, session, copies);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
-      content: `<section data-world-detail>${detail}</section>` }),
+      content: `<section data-world-detail>${detail}</section>`, bind: copies && ((root, signal) => {
+        const packId = session.state.provider.packRecordId;
+        const unsubscribe = packId && copies.subscribe(packId, () => {
+          const current = worldWorkingFields(session, copies);
+          for (const field of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-ias-working-field]')) {
+            const value = current?.value[field.dataset.iasWorkingField!];
+            if (document.activeElement !== field && typeof value === 'string') field.value = value;
+          }
+        });
+        root.addEventListener('input', event => {
+          const field = event.target;
+          if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+          const name = field.dataset.iasWorkingField;
+          if (name !== 'name' && name !== 'description') return;
+          const current = worldWorkingFields(session, copies);
+          if (!current) return;
+          const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
+          try {
+            const { copy, table, path, value } = current;
+            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+              [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: true }]);
+            void copies.flush(next).catch(report);
+          } catch (error) { report(error); }
+        }, { signal });
+        return () => { if (unsubscribe) unsubscribe(); };
+      }) }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
   ];
@@ -97,6 +147,7 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
   };
 }
 
-export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session), ...worldEditorBusinessChrome(ctx) };
+export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+  onSaveError?: (message: string) => void): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError), ...worldEditorBusinessChrome(ctx) };
 }

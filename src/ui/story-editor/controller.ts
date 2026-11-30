@@ -251,8 +251,29 @@ export class StoryEditorController {
   directoryArchiveRequest(): { resource: StoryDirectoryResourceRef; target: StoryDirectoryArchiveTarget } | undefined {
     const target = this.state.target;
     const draft = currentAuthoringDraft(this.state);
-    if (!target || !draft || this.state.storageBlocked || this.state.readOnlyReason || this.writeBlocked) return undefined;
     const selection = this.state.sourceSelection ?? '';
+    if (!target) return undefined;
+    const packId = selection.startsWith('pack:') ? selection.slice(5) : !selection ? draft?.targetPackId : undefined;
+    const copy = packId ? this.ctrl.workbenchContentRuntime?.workingCopies.get(packId) : undefined;
+    const pack = copy ? this.packQuery.getPackRecord?.(copy.recordId) : undefined;
+    if (copy && pack?.editingMode === 'editing' && !this.state.suspendedDraftId) {
+      try {
+        const files = workingDefinitionFiles(copy, target.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories']);
+        const matches = files.flatMap(file => file.rows.filter(row => row.id === target.id));
+        if (matches.length !== 1) return undefined;
+        const definition = matches[0].value;
+        const inits = Array.isArray(definition.availableInits) ? definition.availableInits : [];
+        const initId = (target.kind === 'story' ? definition.initId : inits[0]) || this.ctrl.game.state.activeInit;
+        if (typeof initId !== 'string') return undefined;
+        const placements = Array.isArray(definition.directoryPlacements) ? definition.directoryPlacements as StoryEntryDirectoryPlacement[] : [];
+        const directoryId = target.kind === 'story' ? definition.directoryId : placements.find(item => item.initId === initId)?.directoryId;
+        const sourceKey = `pack:${copy.recordId}`;
+        const modName = pack.manifest.modName;
+        return { resource: { sourceKey, initId, logicalDirectoryKey: typeof directoryId === 'string' ? directoryId : '', ownerModName: modName },
+          target: { ...target, sourceKey, targetPackId: copy.recordId, modName, initId } };
+      } catch { return undefined; }
+    }
+    if (!draft || this.state.storageBlocked || this.state.readOnlyReason || this.writeBlocked) return undefined;
     const sourceProjection = this.syncStoryExplorerSource(parseStoryExplorerSource(selection) ?? { kind: 'runtime' });
     const document = target.kind === 'story' ? draft.document
       : storyEntries({ drafts: sourceProjection.drafts }, sourceProjection.sourceRegistry?.storyEntries ?? this.registry.storyEntries).get(target.id);
@@ -473,9 +494,20 @@ export class StoryEditorController {
   businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
     if (this.browseInstances.active?.providerKey === storyWorkType && this.state.target) this.syncBrowseInstanceIdentity();
     const instances = this.browseInstances.snapshot();
-    const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state).map(column => ({ ...column,
+    const working = this.readWorkingStory();
+    const fields = working?.row.value;
+    const overview = fields && { name: typeof fields.name === 'string' ? fields.name : '',
+      publicDescription: typeof fields.publicDescription === 'string' ? fields.publicDescription : undefined };
+    const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, overview).map(column => ({ ...column,
+      bindingKey: column.slot === 'right' && working ? `${column.bindingKey}:working:${working.copy.recordId}:${working.row.id}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
-      bind: (root: HTMLElement) => this.bind(root),
+      bind: (root: HTMLElement) => {
+        const dispose = this.bind(root);
+        const unsubscribe = column.slot === 'right' && working?.copies.subscribe(working.copy.recordId, () => {
+          if (root.isConnected && this.isOpen()) this.requestRefresh();
+        });
+        return () => { if (unsubscribe) unsubscribe(); dispose?.(); };
+      },
     }));
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
     const target = this.state.target;
@@ -488,6 +520,22 @@ export class StoryEditorController {
       ? { ...column, footer: `${edit}${column.footer ?? ''}` } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
+  }
+
+  private readWorkingStory() {
+    const target = this.state.target;
+    const selection = this.state.sourceSelection ?? '';
+    if (target?.kind !== 'story' || this.state.suspendedDraftId || selection.startsWith('draft:')) return undefined;
+    const packId = selection.startsWith('pack:') ? selection.slice(5) : currentAuthoringDraft(this.state)?.targetPackId;
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const copy = packId ? copies?.get(packId) : undefined;
+    if (!copies || !copy) return undefined;
+    try {
+      const files = workingDefinitionFiles(copy, ['stories']);
+      const matches = files.flatMap(file => file.rows.filter(row => row.id === target.id).map(row => ({ path: file.path, row })));
+      if (matches.length === 1) return { copies, copy, ...matches[0] };
+    } catch { /* The file editor reports syntax errors and remains the editing surface. */ }
+    return undefined;
   }
   workspaceBack(): void {
     if (this.preview) { this.closeAuthoringPreview(); this.requestRefresh(); }
@@ -2035,6 +2083,18 @@ export class StoryEditorController {
     const input = (event: Event): void => {
       const target = event.target;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
+      const field = target.dataset.storyWorkingField;
+      if (field === 'name' || field === 'publicDescription') {
+        const working = this.readWorkingStory();
+        if (!working) return;
+        const { copies, copy, path, row } = working;
+        try {
+          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+            [{ kind: 'field', field, raw: target.value, asText: true, table: 'stories', path, id: row.id }]);
+          void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+        } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+        return;
+      }
       if (target.hasAttribute('data-editor-source')) {
         if (!this.advanced) this.selectSource(target.value);
         return;
