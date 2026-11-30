@@ -2221,6 +2221,12 @@ export class UIController {
     if (!shell) return;
     const abort = new AbortController();
     this.editorWorkbenchBinding = abort;
+    const frame = shell.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
+    frame?.addEventListener('focusin', () => {
+      const id = this.browseInstances.activeId;
+      const focus = captureFocusWithin(frame);
+      if (id && focus) this.workbenchFocus.set(id, focus);
+    }, { signal: abort.signal });
     const packQuery = this.game as GameInstance & Partial<PackCatalogReadModel>;
     const unbindPackStatus = packQuery.onPackOrganizationChange?.(status => {
       const element = shell.querySelector<HTMLElement>('[data-editor-pack-organization]');
@@ -2565,6 +2571,7 @@ export class UIController {
   }
 
   private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, number>>();
+  private readonly workbenchFocus = new Map<BrowseInstanceId, FocusSnapshot>();
 
   activePackManagementSelection() {
     const instance = this.browseInstances.active;
@@ -2589,6 +2596,7 @@ export class UIController {
   }
 
   private captureActiveWorkbenchScroll(): void {
+    if (!this.workbench.isOpen) return;
     const id = this.browseInstances.activeId;
     if (!id) return;
     const scroll = new Map<string, number>();
@@ -2627,6 +2635,10 @@ export class UIController {
     const storyLeaving = this.storyEditor.isOpen();
     const focus = this.root.contains(document.activeElement) && document.activeElement instanceof HTMLElement
       ? document.activeElement : undefined;
+    const previousId = this.browseInstances.activeId;
+    const frame = focus?.closest('[data-workspace-instance="editor-workbench"]');
+    const focusedControl = frame && captureFocusWithin(frame);
+    if (previousId && focusedControl) this.workbenchFocus.set(previousId, focusedControl);
     const navigation = this.panelState.workspaceNavigation;
     const workspace = this.panelState.workspace;
     const service = this.panelState.service;
@@ -2638,7 +2650,7 @@ export class UIController {
     const undo: Array<() => void> = [];
     this.captureActiveWorkbenchScroll();
     let installed = false;
-    const prepareLeave = () => storyLeaving && !this.storyEditor.prepareWorkbenchLeave()
+    const prepareLeave = () => storyLeaving && !this.storyEditor.beforeLeave(false)
       ? { ok: false as const, message: '当前剧情草稿未能保存。' }
       : { ok: true as const, value: undefined };
     const commit = (): void => {
@@ -2677,15 +2689,19 @@ export class UIController {
         } else this.renderApp(commit);
       }, () => installed, rollback, error => this.reportWorkbenchCleanup(error));
     } catch (error) {
-      if (installed) {
-        this.reportWorkbenchCleanup(error);
-        this.restoreActiveWorkbenchScroll();
-        return true;
+      if (!installed) {
+        this.toast.show(error instanceof Error ? error.message : String(error), 'error');
+        return false;
       }
-      this.toast.show(error instanceof Error ? error.message : String(error), 'error');
-      return false;
+      this.reportWorkbenchCleanup(error);
     }
     this.restoreActiveWorkbenchScroll();
+    const id = this.browseInstances.activeId;
+    const focusToRestore = id && this.workbenchFocus.get(id);
+    if (!preserveMounts && focusToRestore) {
+      const frame = this.root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
+      if (frame) restoreFocusWithin(frame, focusToRestore);
+    }
     return true;
   }
 
@@ -2721,6 +2737,7 @@ export class UIController {
       if (!result.ok) throw new Error(result.message);
     }, !active, () => {
       this.workbenchScroll.delete(id);
+      this.workbenchFocus.delete(id);
       this.workbench.disposeTool(closing);
     });
   }

@@ -178,7 +178,14 @@ it('keeps the scanner mount live when the second target column fails and can the
     expect(instances.active).toBe(original);
     expect(instances.get(tool.id)).toBeUndefined();
     expect(root.querySelector('[data-world-detail]')?.textContent).toContain(scanner.id);
+    expect(document.activeElement).toBe(root.querySelector('[data-editor-key="world-search"]'));
     expect(game.getRunningPackRevision()).toBe(revision);
+
+    const treeScroll = root.querySelector('[data-world-tree]')!.closest<HTMLElement>('[data-scroll-key]')!;
+    treeScroll.scrollTop = 48;
+    controller.closeEditorWorkspace();
+    expect(controller.openWorldResource(scanner, true)).toBe(true);
+    expect(root.querySelector('[data-world-tree]')!.closest<HTMLElement>('[data-scroll-key]')!.scrollTop).toBe(48);
   } finally {
     controller.destroy();
     game.dispose();

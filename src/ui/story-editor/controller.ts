@@ -1260,10 +1260,13 @@ export class StoryEditorController {
     this.requestRefresh();
     return true;
   }
-  beforeLeave(): boolean {
+  beforeLeave(commit = true): boolean {
     if (!this.isOpen()) return true;
-    if (!this.prepareWorkbenchLeave()) { this.requestRefresh(); return false; }
-    this.commitWorkbenchLeave();
+    if (!this.prepareWorkbenchLeave()) {
+      if (commit) this.requestRefresh();
+      return false;
+    }
+    if (commit) this.commitWorkbenchLeave();
     return true;
   }
 
