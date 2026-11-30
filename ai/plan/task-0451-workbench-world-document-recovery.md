@@ -64,6 +64,8 @@ type WorldOpenRequest =
 
 0450 验收后，World Provider 的内部实现可与 0452 的 Provider 内部实现并行。中央资源分发、标签切换、关闭及路由先合入 0451，再合入 0452，随后验收双向切换。0453 消费接管后的打开和定位。Enhancement 暂沿现有入口，R02-C 负责其文件定位、表单适配与导出衔接。现有 Runtime 热改和临时载包归暂缓范围。
 
+[[ai/plan/task-0456-authoring-form-save-apply-restart]] 使用本 Task 提供的来源与恢复入口定位 Init、Area、Spot 的实际文件，接管领域表单写入和历史草稿导入。Provider 只打开和定位资源，由工作副本管理编辑内容。
+
 ## 6. 验收标准
 
 - World A、B 可同时打开并反复返回。同一来源同一资源经不同 Explorer 打开复用同一标签，同一资源绑定不同来源以及显式复制各自独立。摘要合法更新后标签身份仍稳定。

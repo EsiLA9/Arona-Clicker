@@ -48,6 +48,8 @@ Directory Provider 保留独立视图生命周期和 `sourceKey`、`initId`、�
 
 本批沿用旧入口已有的显式 Story 运行应用，仅做兼容验收。普通标签打开、刷新、切换及离开时的草稿保存均不得触发 Story 运行应用。隔离试播按原合同验收。新文件路线只走 M04 保存与 0454 应用。
 
+[[ai/plan/task-0456-authoring-form-save-apply-restart]] 使用本 Task 的来源和生命周期入口接管 Story、Entry 和 Directory 的内容写入、原文恢复及旧草稿迁移。按包接管后停止旧草稿、直接写包和热改入口。
+
 ## 6. 验收标准
 
 - 从 Story、Entry、目录根及引用目标往返，核对实例身份、历史、草稿和目录归属。
