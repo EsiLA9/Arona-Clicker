@@ -416,6 +416,16 @@ function nextStoryNodeId(draft: StoryDraft, kind: keyof typeof nodeIdPrefixes): 
   while (used.has(`${prefix}-${String(index).padStart(3,'0')}`)) index++;
   return `${prefix}-${String(index).padStart(3,'0')}`;
 }
+
+export function createStoryTalklet(id: string, stageId: string, text: string, sender: StorySender): StoryTalkletNode {
+  return {
+    id, type: 'talklet', stageId,
+    content: sender.id === 'narrator' ? { kind: 'narration', text }
+      : { kind: 'talk', ...(sender.id.startsWith('character:') ? { characterId: sender.id.slice('character:'.length) } : { speaker: sender.speaker }), text },
+    ...(sender.id === 'narrator' ? {} : { appearance: { presentation: { side: sender.id === 'teacher' ? 'right' : 'left' } } }),
+  };
+}
+
 export function appendNode(state: StoryEditorState, kind: 'text' | 'click' | 'operation' | 'transfer' | 'moveToArea' | 'moveToCharaspace', senders: readonly StorySender[]): StoryDraftNode | undefined {
   const draft = currentDraft(state);
   if (!draft) return;
@@ -427,8 +437,7 @@ export function appendNode(state: StoryEditorState, kind: 'text' | 'click' | 'op
     if (!input.text.trim()) return;
     const sender = senders.find(item => item.id === input.sender);
     if (!sender) return;
-    node = { id, type: 'talklet', stageId, content: sender.id === 'narrator' ? { kind: 'narration', text: input.text }
-      : { kind: 'talk', ...(sender.id.startsWith('character:') ? { characterId: sender.id.slice('character:'.length) } : { speaker: sender.speaker }), text: input.text }, ...(sender.id === 'narrator' ? {} : { appearance: { presentation: { side: sender.id === 'teacher' ? 'right' : 'left' } } }) };
+    node = createStoryTalklet(id, stageId, input.text, sender);
     input.text = '';
   } else if (kind === 'click') node = { id, type: 'click', stageId, interaction: { kind: 'button', text: '' } };
   else node = { id, type: kind };

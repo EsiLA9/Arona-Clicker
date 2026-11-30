@@ -46,7 +46,7 @@ import type { PanelState } from '../components/shared/app-shell';
 import type { UIContext } from '../runtime/context';
 import { createUIContext } from '../runtime/context';
 import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
-import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftNode } from './model';
+import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
@@ -630,6 +630,40 @@ export class StoryEditorController {
       void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
     return true;
+  }
+
+  private insertWorkingDialogue(kind: 'talklet' | 'click'): void {
+    const working = this.readWorkingTarget();
+    if (!working || working.kind !== 'story' || this.state.storageBlocked || working.hasPending('nodes') || working.hasPending('stages')) return;
+    const { copy, copies, path, row } = working;
+    const nodes = row.value.nodes;
+    const stages = row.value.stages;
+    if (!Array.isArray(nodes) || !stages || typeof stages !== 'object' || Array.isArray(stages)) return;
+    const before = this.state.insertionBeforeNodeId;
+    const index = before === null ? nodes.length : nodes.findIndex(node => valueAt(node, ['id']) === before);
+    if (index < 0) {
+      this.ctrl.toast.show('插入位置已变化，请重新选择。', 'error');
+      return;
+    }
+    const sender = storySenders(createUIContext(this.editorGame)).find(item => item.id === composer(this.state).sender)
+      ?? { id: 'narrator', label: '旁白' };
+    const suffix = crypto.randomUUID().replace(/-/g, '');
+    const id = `${kind}_${suffix}`;
+    const stageId = `stage_${suffix}`;
+    const node = kind === 'talklet' ? createStoryTalklet(id, stageId, '', sender)
+      : { id, stageId, type: 'click', interaction: { kind: 'button', text: '继续' } };
+    const address = { kind: 'field', table: row.table, path, id: row.id } as const;
+    try {
+      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+        { ...address, field: 'nodes', raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) },
+        { ...address, field: 'stages', raw: JSON.stringify({ ...stages, [stageId]: { advance: kind === 'click' ? 'input' : 'auto' } }) },
+      ]);
+      this.state.selectedNodeId = id;
+      this.state.inspectorView = 'node';
+      this.revealNodeId = id;
+      if (this.advanced) this.setWorkspaceView('three');
+      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
   }
   workspaceBack(): void {
     if (this.preview) { this.closeAuthoringPreview(); this.requestRefresh(); }
@@ -2127,7 +2161,10 @@ export class StoryEditorController {
       if (element.hasAttribute('data-editor-resource-provider')) return;
       if (element.hasAttribute('data-story-insertion-before') || element.hasAttribute('data-story-insertion-end')) {
         const beforeNodeId = element.hasAttribute('data-story-insertion-end') ? null : element.dataset.storyInsertionBefore ?? null;
-        if (setInsertionPoint(this.state, beforeNodeId)) this.requestRefresh();
+        if (element.closest('[data-story-working-order]')) {
+          this.state.insertionBeforeNodeId = beforeNodeId;
+          this.requestRefresh();
+        } else if (setInsertionPoint(this.state, beforeNodeId)) this.requestRefresh();
         return;
       }
       const sender = element.dataset.editorSender;
@@ -2185,6 +2222,10 @@ export class StoryEditorController {
     const input = (event: Event): void => {
       const target = event.target;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
+      if (target instanceof HTMLSelectElement && target.hasAttribute('data-story-working-sender')) {
+        composer(this.state).sender = target.value;
+        return;
+      }
       const field = target.dataset.storyWorkingField;
       const nodeId = target.hasAttribute('data-story-working-node-body') ? target.dataset.storyBodyNode : undefined;
       if (nodeId || field === 'name' || field === 'publicDescription' || field === 'openingTitle') {
@@ -4015,6 +4056,10 @@ export class StoryEditorController {
     if (action === 'history-back' || action === 'history-forward') { this.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
     if (action === 'reset-draft') { this.confirmResetDraft(); return; }
+    if (action === 'add-working-talklet' || action === 'add-working-click') {
+      this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
+      return;
+    }
     if ((action === 'up' || action === 'down' || action === 'delete-node') && this.editWorkingNodeOrder(action)) return;
     if (this.writeBlocked && !['info', 'new', 'save'].includes(action)) return;
     if (action === 'save-to-runtime') { this.saveToRuntime(); return; }

@@ -243,12 +243,12 @@ function renderChoiceOptionFlags(ctx: UIContext, state: StoryEditorState, choice
   const content = names.size ? `<div class="story-editor-choice-flags">${[...names].map(name => renderFlowFlag(ctx, state, name, 'write')).join('')}</div>` : '';
   return { attributes, before, content };
 }
-function renderInsertionPoint(ctx: UIContext, state: StoryEditorState, beforeNodeId: string | null): string {
+function renderInsertionPoint(ctx: UIContext, state: StoryEditorState, beforeNodeId: string | null, workingOrder = false): string {
   const key = beforeNodeId === null ? 'insertion:end' : `insertion:before:${beforeNodeId}`;
   const active = state.insertionBeforeNodeId === beforeNodeId;
   const anchor = beforeNodeId === null ? `data-story-insertion-end="true"` : `data-story-insertion-before="${ctx.escapeHtml(beforeNodeId)}"`;
   const label = beforeNodeId === null ? '在 Story 末尾插入' : '在此节点之前插入';
-  return `<button type="button" class="story-editor-insertion-point${active ? ' is-active' : ''}" data-editor-key="${ctx.escapeHtml(key)}" data-story-drop-target="insertion-point" ${anchor} aria-label="${label}" title="${label}"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}><span aria-hidden="true"></span></button>`;
+  return `<button type="button" class="story-editor-insertion-point${active ? ' is-active' : ''}" data-editor-key="${ctx.escapeHtml(key)}" data-story-drop-target="insertion-point" ${anchor} aria-label="${label}" title="${label}"${state.storageBlocked || !workingOrder && state.readOnlyReason ? ' disabled' : ''}><span aria-hidden="true"></span></button>`;
 }
 export interface StoryWorkingView {
   readonly name: string;
@@ -526,10 +526,15 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const canSend = editable && Boolean(input.text.trim());
   const nodes = document?.nodes ?? [];
   const workingOrder = Boolean(working?.document && !working.bodyLocked && !state.storageBlocked);
+  const canInsert = workingOrder && !working?.deleteLocked;
+  const fileControls = `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">
+    <label>发出方<select data-story-working-sender${canInsert ? '' : ' disabled'}>${senders.map(sender =>
+      `<option value="${ctx.escapeHtml(sender.id)}"${selectedSender?.id === sender.id ? ' selected' : ''}>${ctx.escapeHtml(sender.label)}</option>`).join('')}</select></label>
+    ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}</div>`;
   const flow = working && !document ? empty('工作文件中的 Story 定义暂无法投影，请在「编辑定义字段」或文件编辑器中检查。')
     : !draft ? empty('从左栏选择或新建 Story。') : nodes.length
-    ? `${renderInsertionPoint(ctx, state, nodes[0].id)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node, workingOrder)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null)}`).join('')}`
-    : `<p class="story-editor-empty">从下方发送第一条正文，或添加一个节点。</p>${renderInsertionPoint(ctx, state, null)}`;
+    ? `${renderInsertionPoint(ctx, state, nodes[0].id, workingOrder)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node, workingOrder)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null, workingOrder)}`).join('')}`
+    : `<p class="story-editor-empty">从下方添加第一个节点。</p>${renderInsertionPoint(ctx, state, null, workingOrder)}`;
   const title = (working?.name ?? draft?.document.name) || '编辑';
   return { ...baseColumn(ctx, state, 'story-editor-flow', 'center', title),
     header: editorHistoryHeader(ctx, state, title),
@@ -539,7 +544,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
       ${sourceStatus(ctx, state)}
       <p class="story-editor-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>
       <p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>
-      <div class="story-editor-composer-talklet chat-talk chat-talk-npc" data-editor-key="composer-talklet">
+      ${working ? fileControls : `<div class="story-editor-composer-talklet chat-talk chat-talk-npc" data-editor-key="composer-talklet">
         <button type="button" class="story-editor-composer-speaker" data-editor-key="composer-sender:${ctx.escapeHtml(selectedSender?.id ?? 'narrator')}" data-editor-action="choose-sender" aria-label="更改发出方，当前为${ctx.escapeHtml(selectedSender?.label ?? '旁白')}" title="更改发出方"${editable ? '' : ' disabled'}>${senderAvatar(ctx, selectedSender ?? { id: 'narrator', label: '旁白' })}</button>
         <div class="chat-talk-main"><div class="chat-name" data-editor-key="composer-speaker-name">${ctx.escapeHtml(selectedSender?.label ?? '旁白')}</div>
           <div class="chat-bubble chat-bubble-npc story-editor-composer-bubble"><textarea data-editor-key="composer-text" data-editor-composer-text aria-label="输入正文" rows="2" placeholder="输入正文…"${editable ? '' : ' disabled'}>${ctx.escapeHtml(input.text)}</textarea></div>
@@ -548,7 +553,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
           <span class="send-bubble${canSend ? '' : ' disabled'}"><span class="send-text">确认发送</span><span class="send-arrow" aria-hidden="true">↗</span></span>
         </button>
       </div>
-      <div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">${editorInsertCommands(editable)}</div></div>` };
+      <div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">${editorInsertCommands(editable)}</div>`}</div>` };
 }
 export function createStoryEditorInspectorColumn(ctx: UIContext, state: StoryEditorState, working?: StoryWorkingView): WorkspaceColumnSpec {
   const current = working ? working.document?.nodes.some(node => node.id === state.selectedNodeId) : currentNode(state);

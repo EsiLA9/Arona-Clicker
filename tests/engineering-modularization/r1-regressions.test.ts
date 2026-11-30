@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
-import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
+import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
@@ -79,8 +79,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
   const current = library.configuration();
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
-  const baseFileInput = game.getPackRecord(base.id)?.contentDigest;
-  const editingBaseline = game.getPackRecord(edit.id)?.contentDigest;
+  const baseFileInput = storedPackContentDigest(base);
+  const editingBaseline = storedPackContentDigest(edit);
   const configured = game.applyPackConfiguration({
     enabledIds: current.enabledIds.map(id => id === base.id ? edit.id : id),
     order: library.configuration().order,
@@ -330,6 +330,24 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === buttonNode.id)).toEqual(buttonNode);
     buttonText.value = originalButtonText;
     buttonText.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    click('[data-story-insertion-end]');
+    const workingSender = root.querySelector<HTMLSelectElement>('[data-story-working-sender]')!;
+    workingSender.value = 'teacher';
+    workingSender.dispatchEvent(new Event('change', { bubbles: true }));
+    click('[data-editor-action="add-working-talklet"]');
+    ctrl.flushUIUpdates();
+    const newTalklet = (workingStory().nodes as typeof story.nodes).at(-1)!;
+    expect(newTalklet).toMatchObject({ type: 'talklet', content: { kind: 'talk', speaker: '老师', text: '' } });
+    const newText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    expect(newText.dataset.storyBodyNode).toBe(newTalklet.id);
+    newText.value = '在工作文件新建的正文';
+    newText.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-editor-action="add-working-click"]');
+    ctrl.flushUIUpdates();
+    const newClick = (workingStory().nodes as typeof story.nodes).at(-1)!;
+    expect(newClick).toMatchObject({ type: 'click', interaction: { kind: 'button', text: '继续' } });
+    expect(workingStory().stages).toMatchObject({ [String('stageId' in newClick && newClick.stageId)]: { advance: 'input' } });
     const archive = ctrl.storyEditor.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
@@ -405,8 +423,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
-    expect(game.getPackRecord(base.id)?.contentDigest).toBe(baseFileInput);
-    expect(game.getPackRecord(edit.id)?.contentDigest).toBe(editingBaseline);
+    expect(storedPackContentDigest(library.getPack(base.id)!)).toBe(baseFileInput);
+    expect(storedPackContentDigest(library.getPack(edit.id)!)).toBe(editingBaseline);
 
     const latestBoot = createAppRuntimeWithLibrary();
     try {
@@ -415,6 +433,9 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
       loadDefaultDatapack(latestBoot.game);
       expect(latestBoot.game.getAppliedWorkingRevision(edit.id)).toBe(game.getAppliedWorkingRevision(edit.id));
       expect(latestBoot.game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
+      expect(latestBoot.game.registry.stories.get(story.id)?.nodes.find(node => node.id === newTalklet.id))
+        .toMatchObject({ content: { text: newText.value } });
+      expect(latestBoot.game.registry.stories.get(story.id)?.nodes.at(-1)).toEqual(newClick);
       expect(latestBoot.game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
       expect(latestBoot.game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
       expect(latestBoot.game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
