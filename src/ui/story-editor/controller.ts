@@ -7,6 +7,7 @@ import { changeEntryActivation, defaultEntryActivation, type EntryActivation } f
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
+import type { StoryDirectoryDocument } from '../../arona-clicker/content/story/story-directory';
 import { acceptEditorStoryRename, knownModStoryIds, planEditorStoryRename, storyEditingMod, storyEditingMods } from './identity';
 import { bindFlagTableNode, canBindFlagTableNode } from './flag-table-binding';
 import { copyStoryNode, pasteStoryNode, type StoryNodeClipboard } from './node-clipboard';
@@ -34,7 +35,9 @@ import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropd
 import { StoryInlineTextEditor } from './inline-text';
 import { currentAuthoringDraft, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
-import { restoreWorkingDefinitions, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { UIController } from '../controller/controller';
@@ -3350,6 +3353,65 @@ export class StoryEditorController {
     return [...refs.values()];
   }
 
+  private saveWorkingDirectory(copies: PackWorkingCopies, packId: string,
+    updates: readonly StoryDirectoryDef[], remove: boolean): void {
+    const copy = copies.get(packId);
+    if (!copy) throw new Error('目录来源的工作副本不可用。');
+    const files = workingDefinitionFiles(copy, ['storyDirectories']);
+    if (!updates.length || new Set(updates.map(row => row.id)).size !== updates.length) throw new Error('目录提交需使用唯一的定义 ID。');
+    const edits: WorkingDefinitionChange[] = updates.map(update => {
+      const matches = files.filter(file => file.rows.some(row => row.id === update.id));
+      if (matches.length > 1) throw new Error(`无法唯一定位目录 ${update.id}。`);
+      const present = matches[0];
+      if (present) {
+        const old = present.rows.find(row => row.id === update.id)!.value;
+        if (!remove && (old.initId !== update.initId || old.characterId !== update.characterId)) throw new Error('目录身份和 Init 在建立后固定。');
+        return remove ? { kind: 'remove', path: present.path, table: 'storyDirectories', id: update.id }
+          : { kind: 'replace', path: present.path, table: 'storyDirectories', id: update.id, value: { ...update } };
+      }
+      const targets = files.filter(file => Array.isArray(file.document.storyDirectories));
+      const target = targets.length === 1 ? targets[0] : !targets.length && copy.source === 'generated' ? files[0] : undefined;
+      if (remove || !target) throw new Error(`无法确定 ${update.id} 的目录文件。`);
+      return { kind: 'add', path: target.path, table: 'storyDirectories', id: update.id, value: { ...update } };
+    });
+    const next = changeWorkingDefinitions(copies, packId, copy.revision, edits);
+    void copies.flush(next).catch(error => this.ctrl.toast.show(`目录工作文件保存失败：${String(error)}`, 'error'));
+  }
+
+  private placeWorkingDocument(copies: PackWorkingCopies, packId: string, kind: 'story' | 'entry', id: string,
+    initId: string, placement: Omit<StoryEntryDirectoryPlacement, 'initId'> | undefined): string | undefined {
+    try {
+      const copy = copies.get(packId);
+      if (!copy) throw new Error('归档目标的工作副本不可用。');
+      const files = workingDefinitionFiles(copy, kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories']);
+      const locations = files.flatMap(file => file.rows.filter(row => row.id === id).map(row => ({ ...row, path: file.path })));
+      if (locations.length !== 1) throw new Error(`无法唯一定位归档目标 ${id}。`);
+      const { path, table, value } = locations[0];
+      const next = { ...value };
+      if (kind === 'story') {
+        delete next.directoryId;
+        delete next.hierarchyString;
+        if (placement) {
+          if (initId) next.initId = initId;
+          if (placement.directoryId) next.directoryId = placement.directoryId;
+          if (placement.hierarchyString) next.hierarchyString = placement.hierarchyString;
+        }
+      } else {
+        if (!Array.isArray(value.availableInits) || value.availableInits.length && !value.availableInits.includes(initId)) {
+          throw new Error('此入口不适用于该世界线。');
+        }
+        if (value.directoryPlacements !== undefined && !Array.isArray(value.directoryPlacements)) throw new Error('归档字段格式无效。');
+        const placements = (value.directoryPlacements as StoryEntryDirectoryPlacement[] | undefined)?.filter(row => row.initId !== initId) ?? [];
+        if (placement) placements.push({ initId, ...placement });
+        if (placements.length) next.directoryPlacements = placements;
+        else delete next.directoryPlacements;
+      }
+      const changed = changeWorkingDefinitions(copies, packId, copy.revision, [{ kind: 'replace', path, table, id, value: next }]);
+      void copies.flush(changed).catch(error => this.ctrl.toast.show(`归档工作文件保存失败：${String(error)}`, 'error'));
+      this.ctrl.toast.show('归档位置已写入工作文件。');
+    } catch (error) { return error instanceof Error ? error.message : String(error); }
+  }
+
   private buildDirectoryManagement(state: StoryDirectoryManagementState) {
     const resource = state.resource;
     const source = parseStoryExplorerSource(resource.sourceKey) ?? { kind: 'runtime' as const };
@@ -3362,7 +3424,7 @@ export class StoryEditorController {
     const directoryDrafts = [...new Map([...sourceProjection.drafts, ...archiveProjection.drafts].map(draft => [draft.draftId, draft])).values()];
     const archiveRegistry = archiveProjection.sourceRegistry ?? registry;
     const entryRegistry = new Map([...registry.storyEntries, ...archiveRegistry.storyEntries]);
-    const entries = storyEntries({ drafts: directoryDrafts }, entryRegistry);
+    const entries = new Map(storyEntries({ drafts: directoryDrafts }, entryRegistry));
     const targetRef = state.archiveTarget;
     const id = targetRef?.id;
     const draft = targetRef?.draftId
@@ -3373,7 +3435,7 @@ export class StoryEditorController {
       ? [...(draft?.authoring?.activeStories ?? []), ...(draft?.authoring?.passiveStories ?? [])].find(row => row.id === targetRef.id)
       : undefined;
     const story = targetRef?.kind === 'story' ? archiveRegistry.stories.get(targetRef.id) ?? draft?.document : undefined;
-    const stories = new Map<string, import('../../arona-clicker/content/story/story-directory').StoryDirectoryDocument>([...registry.stories, ...archiveRegistry.stories]);
+    const stories = new Map<string, StoryDirectoryDocument>([...registry.stories, ...archiveRegistry.stories]);
     for (const item of directoryDrafts) {
       if (item.sourceId && item.sourceId !== item.document.id) stories.delete(item.sourceId);
       if (!item.entryOnly || !stories.has(item.document.id)) stories.set(item.document.id, item.document);
@@ -3382,6 +3444,33 @@ export class StoryEditorController {
     const selection = resource.sourceKey;
     const runningOwner = !selection && !draft ? resource.ownerModName : undefined;
     const binding = state.writeBinding;
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const workingCopyId = binding?.packRecordId && copies?.owns(binding.packRecordId) ? binding.packRecordId : undefined;
+    const directoryFiles = () => {
+      const copy = workingCopyId && copies?.get(workingCopyId);
+      return copy ? workingDefinitionFiles(copy, ['storyDirectories']) : [];
+    };
+    let workingIssue: string | undefined;
+    if (workingCopyId) {
+      try { directoryFiles(); } catch (error) { workingIssue = error instanceof Error ? error.message : String(error); }
+    }
+    for (const packId of new Set([workingCopyId, targetRef?.targetPackId])) {
+      const copy = packId && copies?.get(packId);
+      if (!copy) continue;
+      try {
+        const files = workingDefinitionFiles(copy, ['stories', 'activeStories', 'passiveStories']);
+        const original = this.packQuery.getPackRecord?.(copy.recordId)?.datapack;
+        for (const row of original?.stories ?? []) stories.delete(row.id);
+        for (const row of [...(original?.activeStories ?? []), ...(original?.passiveStories ?? [])]) entries.delete(row.id);
+        for (const { rows } of files) for (const row of rows) {
+          if (row.table === 'stories' && typeof row.value.name === 'string') stories.set(row.id, row.value as unknown as StoryDirectoryDocument);
+          else if ((row.table === 'activeStories' || row.table === 'passiveStories') && typeof row.value.storyId === 'string'
+            && Array.isArray(row.value.availableInits) && row.value.activation && typeof row.value.activation === 'object') {
+            entries.set(row.id, row.value as unknown as StoryEntryDef);
+          }
+        }
+      } catch (error) { workingIssue = error instanceof Error ? error.message : String(error); }
+    }
     const packSource = binding && this.packSource(binding.packRecordId);
     const creatingPackDirectory = binding?.purpose === 'new-directory';
     const sourceLabel = packSource
@@ -3392,10 +3481,18 @@ export class StoryEditorController {
       appliedCatalog: () => this.ctrl.game.registry,
       sourceMod: sourceProjection.sourceMod,
       initIds: sidebarInitIds(ctx, sourceProjection), contentOwner: editorDirectoryContentOwner(ctx, sourceProjection),
-      sourceLabel,
+      sourceLabel: workingIssue ?? sourceLabel,
+      workingDirectories: workingCopyId && !workingIssue ? () => directoryFiles().flatMap(file => file.rows.flatMap(row =>
+        typeof row.value.initId === 'string' ? [row.value as unknown as StoryDirectoryDef] : [])) : undefined,
       references: (packId, node) => this.directoryReferences(packId, node.id, node.source === 'AutoCreated'),
-      save: !(binding?.packRecordId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(binding.packRecordId))
-        && this.ctrl.commands.saveStoryDirectoryToPack ? ((packId, directory, remove) => {
+      save: workingCopyId && copies && !workingIssue ? (packId, directory, remove) => {
+        if (packId !== workingCopyId) return { ok: false, message: '当前目录工作副本来源已变化。' };
+        try {
+          this.saveWorkingDirectory(copies, packId, 'id' in directory ? [directory] : directory, Boolean(remove));
+          this.pendingDirectoryReveal = true;
+          return { ok: true, message: '目录已写入工作文件，正在保存。返回游戏时应用。' };
+        } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
+      } : !workingCopyId && this.ctrl.commands.saveStoryDirectoryToPack ? ((packId, directory, remove) => {
         const livePackSource = this.packSource(packId);
         const bindingMatches = Boolean(binding && binding.packRecordId === packId && livePackSource
           && livePackSource.modName === binding.modName && livePackSource.digest === binding.expectedDigest
@@ -3420,16 +3517,18 @@ export class StoryEditorController {
         return result;
       }) : undefined,
       place: (initId, placement) => {
+        if (placement?.order !== undefined && !Number.isFinite(placement.order)) return '请填写有效的顺序。';
+        if (id && targetRef?.targetPackId && copies?.owns(targetRef.targetPackId)) {
+          return this.placeWorkingDocument(copies, targetRef.targetPackId, targetRef.kind, id, initId, placement);
+        }
         if (!targetRef || !draft || !id || !targetRef.draftId || draft.draftId !== targetRef.draftId
           || !this.state.drafts.includes(draft) || !targetRef.targetPackId) return '归档目标草稿已不存在或不可编辑。';
         const targetPackId = targetRef.targetPackId;
-        if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(targetPackId)) return '请从编辑定义字段更新文档的归档位置。';
         const targetPackSource = this.packSource(targetPackId);
         if (!targetPackSource || targetPackSource.modName !== targetRef.modName
           || targetPackSource.digest !== targetRef.expectedDigest
           || !isActiveEditingPack(this.packQuery, targetPackId, targetRef.modName ?? '')) return '目标编辑包已变化；归档草稿保持不变，请重新打开归档操作。';
         if (draft.targetPackId !== targetPackId) return '目标草稿的写入包已变化。';
-        if (placement?.order !== undefined && !Number.isFinite(placement.order)) return '请填写有效的顺序。';
         try {
           const { record } = storyEditingMod(this.ctrl.game, targetPackId);
           const owner = record.manifest.modName;

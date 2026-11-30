@@ -29,6 +29,7 @@ interface DirectoryManagementOptions {
   sourceLabel?: string;
   sourceMod?: string;
   appliedCatalog: () => ContentCatalogQueryPort;
+  workingDirectories?: () => readonly StoryDirectoryDef[];
   save?: (packId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean) => StoryAuthoringResult;
   references: (packId: string, node: StoryDirectoryNode) => readonly (StoryDirectoryReference & { source?: string; sourceLabel?: string })[];
   place: (initId: string, position: Omit<StoryEntryDirectoryPlacement, 'initId'> | undefined) => string | undefined;
@@ -61,7 +62,9 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const directoryDefinitions = () => {
     const modName = editing?.manifest.modName;
     const definitions = new Map([...registry.storyDirectories].filter(([, row]) => row.modName !== modName));
-    for (const definition of editing?.datapack.storyDirectories ?? []) definitions.set(definition.id, { definition, modName: modName! });
+    for (const definition of options.workingDirectories?.() ?? editing?.datapack.storyDirectories ?? []) {
+      if (modName) definitions.set(definition.id, { definition, modName });
+    }
     return definitions;
   };
   const build = (includeHierarchyPath?: string) => {
@@ -523,7 +526,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const newDefinition = Boolean(working.create);
     if (newDefinition && (!shortId || !/^[a-z0-9_-]+$/.test(shortId))) { working.status = '短名使用小写字母、数字、下划线或连字符。'; return false; }
     const id = newDefinition ? `${editing.manifest.modName}:${pathForm ? 'story-hierarchy' : 'story-directory'}:${shortId}` : currentDefinition?.id ?? node!.id;
-    if (newDefinition && editing.datapack.storyDirectories?.some(row => row.id === id)) { working.status = '该 Mod 已有同 ID 的目录资料。'; return false; }
+    if (newDefinition && directoryDefinitions().get(id)?.modName === editing.manifest.modName) { working.status = '该 Mod 已有同 ID 的目录资料。'; return false; }
     const characterId = !working.create && node?.source === 'AutoCreated' ? node.definition?.characterId ?? parseCharacterStoryDirectoryId(node.id)?.characterId : undefined;
     const directory: StoryDirectoryDef = { id, initId,
       title: read('title', definition?.title ?? (!working.create && node?.source === 'Manual' ? node.title : undefined)),

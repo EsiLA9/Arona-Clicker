@@ -214,6 +214,27 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const resultBaseOnly = game.devLog.getEntries().find(entry => entry.message.includes('准备及校验'))?.message;
     expect(resultBaseOnly).toContain('1 个包');
     if (process.env.ACPROGRAM_WORKBENCH_TIMINGS) console.info('Workbench timing samples', { resultWithGameplay, resultBaseOnly });
+
+    ctrl.openWorldBrowser(true);
+    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: 'base:init:schale_office', logicalDirectoryKey: '' })).toBe(true);
+    click('[data-directory-create="new"]');
+    click('[data-modal-action="pack:0"]', document);
+    for (const [fieldName, value] of [['id', 'working_directory'], ['title', '工作文件目录']]) {
+      const input = root.querySelector<HTMLInputElement>(`[data-directory-field="${fieldName}"]`)!;
+      expect(input).not.toBeNull();
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    click('[data-directory-action="save"]');
+    const workingDirectoryId = 'base:story-directory:working_directory';
+    const directoryCopy = game.workingCopies.get(edit.id)!;
+    expect(workingDefinitionFiles(directoryCopy, ['storyDirectories']).flatMap(file => file.rows))
+      .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ title: '工作文件目录' }) }));
+    expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
+    expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(true);
   } finally {
     ctrl.destroy();
     game.dispose();

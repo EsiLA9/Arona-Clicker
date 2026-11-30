@@ -16,7 +16,7 @@
 | [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 进行中 | R01-D · 注册导航及左栏切换已接入，继续组件组合、许可及工具绑定 |
 | [[ai/plan/task-0454-editor-game-test-roundtrip]] | 已完成 | R04-B · 固定修订往返、兼容失败时开始新测试和分段计时已验收 |
 | [[ai/plan/task-0455-authoring-working-copy-autosave]] | 已完成 | M04-A · 编辑态定义文件的自动保存、恢复与固定快照已验收 |
-| [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 公共字段编辑与回游戏链路已接通，随 0451／0452 迁接专用表单并补逐入口验收 |
+| [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 公共字段编辑、Directory 命令及回游戏已接通，继续专用字段输入和 Story／IAS 表单迁移 |
 
 工程模块化接续从 R01-B 的 World 文档与 Workbench 公共生命周期开始，R01-C 承接 Story 与 Directory，R01-D 收口 Explorer 与公共栏位。后续切片和 Story/World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
 
