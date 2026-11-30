@@ -10,12 +10,14 @@ import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../worksp
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
+import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
 import { runtimeEditorFieldViews } from './form';
+import { renderTagList } from './collections';
 export { resolveWorldResourceRequest, worldEntityKey, type WorldBrowseInstance, type WorldBrowseInstanceState, type WorldEntityRef, type WorldProviderState } from './world-browser-provider';
 export type WorldBrowserSession = WorldBrowseInstance;
 
@@ -97,6 +99,20 @@ function worldDefaultIds(working: NonNullable<ReturnType<typeof worldWorkingFiel
   return Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : undefined;
 }
 
+function worldTagInputs(working: NonNullable<ReturnType<typeof worldWorkingFields>>): string[] | undefined {
+  const pending = working.hasPending('tags');
+  if (pending) {
+    try {
+      const raw: unknown = JSON.parse(pending.raw);
+      return Array.isArray(raw) && raw.every(item => typeof item === 'string') ? raw : undefined;
+    } catch { return undefined; }
+  }
+  const tags = working.value.tags;
+  if (tags === undefined) return [];
+  return Array.isArray(tags) && tags.every(path => Array.isArray(path) && path.every(item => typeof item === 'string'))
+    ? tags.map(path => path.join('/')) : undefined;
+}
+
 function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typeof worldWorkingFields>>): string {
   if (!working.defaults) return '';
   const e = ctx.escapeHtml;
@@ -132,6 +148,10 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
   const e = ctx.escapeHtml;
   const policy = requireContentPolicy(working.table);
+  const tags = worldTagInputs(working);
+  const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')
+    ? '<p role="status">标签原文已保存，请补齐每一级路径或移除未完成的标签。</p>' : '')
+    : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
   return runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
@@ -153,7 +173,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     }
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
-  }).join('') + renderWorldDefaults(ctx, working);
+  }).join('') + renderWorldDefaults(ctx, working) + tagForm;
 }
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
@@ -191,6 +211,24 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           patchEditorDOM(fields, next, () => {});
         });
         const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
+        const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
+          const current = worldWorkingFields(session, copies);
+          if (!current) return;
+          const tags = worldTagInputs(current);
+          if (!tags || 'index' in edit && (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= tags.length)) return;
+          if (edit.kind === 'add') tags.push('');
+          else if (edit.kind === 'remove') tags.splice(edit.index, 1);
+          else tags[edit.index] = edit.text;
+          const { copy, table, path, value } = current;
+          const invalid = Boolean(validateTagList(tags, 'tags'));
+          try {
+            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+              { kind: 'field', table, path, id: value.id, field: 'tags',
+                raw: JSON.stringify(invalid ? tags : encodeTagList(tags)), unresolved: invalid },
+            ]);
+            void copies.flush(next).catch(report);
+          } catch (error) { report(error); }
+        };
         const editDefaults = (edit: { add: string } | { index: number; id: string }) => {
           const current = worldWorkingFields(session, copies);
           if (!current?.defaults) return;
@@ -210,7 +248,16 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           } catch (error) { report(error); }
         };
         root.addEventListener('click', event => {
-          const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ias-remove-default]') : null;
+          const target = event.target instanceof Element ? event.target : null;
+          const tagButton = target?.closest('button');
+          if (tagButton?.closest<HTMLElement>('[data-runtime-collection]')?.dataset.runtimeCollection === 'tag-list') {
+            if (tagButton.hasAttribute('data-runtime-collection-add')) editTags({ kind: 'add' });
+            else if (tagButton.hasAttribute('data-runtime-collection-remove')) {
+              editTags({ kind: 'remove', index: Number(tagButton.closest<HTMLElement>('[data-runtime-collection-row]')?.dataset.runtimeCollectionIndex) });
+            }
+            return;
+          }
+          const button = target?.closest<HTMLElement>('[data-ias-remove-default]');
           if (button && root.contains(button) && button.dataset.iasDefaultId !== undefined) {
             editDefaults({ index: Number(button.dataset.iasRemoveDefault), id: button.dataset.iasDefaultId });
           }
@@ -222,6 +269,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         root.addEventListener('input', event => {
           const field = event.target;
           if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
+          if (field.hasAttribute('data-runtime-collection-input') && field.closest('[data-runtime-collection="tag-list"]')) {
+            editTags({ kind: 'input', index: Number(field.closest<HTMLElement>('[data-runtime-collection-row]')?.dataset.runtimeCollectionIndex), text: field.value });
+            return;
+          }
           const name = field.dataset.iasWorkingField;
           const kind = session.state.provider.target?.kind;
           if (!name || !kind || name === 'idName') return;

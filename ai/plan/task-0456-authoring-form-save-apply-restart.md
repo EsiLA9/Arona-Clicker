@@ -6,7 +6,7 @@
 
 在 `/game` 高级编辑器把 Story、Entry、Directory 和 IAS（Init、Area、Spot）的可写表单接入 0455 已交付的工作副本。用户改字段后默认自动保存，点一次「返回游戏」等待保存并应用启用包，之后重启仍读取同一已应用版本。JSON 和结构化表单共用文件及其修订。以工程模块化蓝图 M04-B 跟踪该切片，运行提交仍由 [[ai/plan/task-0454-editor-game-test-roundtrip]] 负责。
 
-## 2. 当前实现
+## 2. 施工前实现
 
 `src/data-services/datapack/working-copy.ts` 的 `PackWorkingCopies` 按原始包保留一份工作副本，用 `baseline`、`changes`、`revision` 和 `flush()/freeze()` 提供当前文件文本、持久化及固定应用输入。`pack-storage.ts` 用独立记录保存工作副本，`package-library.ts` 的 `publishConfiguration()` 将配置和最近成功应用快照一起落盘。`src/ui/workspace/pack-working-files.ts` 的文本输入已接此服务。
 
@@ -89,3 +89,7 @@ Story Canvas 的拖放排序及 Inspector 的上移、下移和删除节点写�
 登记工作副本的包先通过短名、必要的层级位置和「创建并编辑」确定新 Directory 的文件位置，再编辑标题及简介等实际内容。手动目录初始标题使用短名。回归验证资料字段在创建前不向标签保存，创建后输入即写原文件。重启同时检查 Entry、Directory、Spot、Area 的已应用内容，以及原始包和编辑态基线摘要。
 
 Story Canvas 可在所选插入位置创建 Talklet 或普通 Click，节点和 Stage 在同一文件修订中写入。视图只记住发出方选择和插入位置。Talklet 创建后打开节点 Inspector，正文第一笔输入直接进入实际文件。Click 以「继续」为初始文案，可立即修改。回归覆盖创建、正文写入、返回应用及重启读取。动作、转移、移动和复合节点的专用创建与编辑仍待迁接。
+
+IAS 标签复用层级标签列表控件和原策略的路径解析。输入缺少路径段时，同一工作文件修订保留字段输入，返回尝试暂缓采用该版本。修正以后写成实际标签路径数组。Spot 界面回归同时保存不完整的等级和标签输入，重开后修正，验证应用与重启均读取新值。
+
+兼容差异待继续核对。严格 Story 作者校验会报告普通按钮空文案，现有包解析与完整 Registry 构建仍接受该文件形态。收紧前需区分工作副本中新写入的错误和已应用旧快照的兼容要求。

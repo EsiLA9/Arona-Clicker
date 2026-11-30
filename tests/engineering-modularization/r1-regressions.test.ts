@@ -390,9 +390,17 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(maxLevel).not.toBeNull();
     maxLevel.value = '-';
     maxLevel.dispatchEvent(new Event('input', { bubbles: true }));
+    const tagFields = () => [...root.querySelectorAll<HTMLInputElement>('[data-runtime-collection="tag-list"] [data-runtime-collection-input]')];
+    click('[data-runtime-collection="tag-list"] [data-runtime-collection-add]');
+    expect(game.workingCopies.get(edit.id)?.fieldInputs).toContainEqual(expect.objectContaining({ field: 'tags' }));
+    const tag = tagFields().at(-1)!;
+    tag.value = 'editor/';
+    tag.dispatchEvent(new Event('input', { bubbles: true }));
     const partial = game.workingCopies.get(edit.id)!;
     await vi.waitFor(() => expect(working.get(base.id)?.revision).toBe(partial.revision));
     expect(working.get(base.id)?.fieldInputs).toContainEqual(expect.objectContaining({ id: spot.id, field: 'maxLevel', raw: '-' }));
+    const retainedTags = working.get(base.id)?.fieldInputs?.find(input => input.field === 'tags');
+    expect(JSON.parse(retainedTags?.raw ?? '[]')).toContain('editor/');
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(ctrl.workbench.isOpen).toBe(true);
@@ -401,11 +409,16 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     const restoredLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     expect(restoredLevel.value).toBe('-');
+    const restoredTag = tagFields().at(-1)!;
+    expect(restoredTag.value).toBe('editor/');
+    restoredTag.value = 'editor/workbench';
+    restoredTag.dispatchEvent(new Event('input', { bubbles: true }));
     restoredLevel.value = '99';
     restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
+    expect(game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
 
     const area = [...game.registry.areas.values()].find(item => item.defaultSpots.length > 1)!;
     const [firstDefault, ...otherDefaults] = area.defaultSpots;
@@ -438,6 +451,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
       expect(latestBoot.game.registry.stories.get(story.id)?.nodes.at(-1)).toEqual(newClick);
       expect(latestBoot.game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
       expect(latestBoot.game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
+      expect(latestBoot.game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
       expect(latestBoot.game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
     } finally { latestBoot.game.dispose(); }
   } finally {
