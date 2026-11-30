@@ -309,7 +309,8 @@ export class StoryEditorController {
   directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): EditorWorkbenchBusinessProjection {
     const state = instance.state.management;
     const management = this.buildDirectoryManagement(state);
-    const projection = createStoryDirectoryBusinessProjection(ctx, management, instance.id, root => this.bindDirectoryInstance(root, instance));
+    const bindingKey = `${instance.id}:${state.writeBinding?.packRecordId ?? ''}`;
+    const projection = createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance));
     const edit = workingDefinitionButton(ctx, state.writeBinding?.packRecordId, 'storyDirectories', state.navigation.selectedDesignId);
     return edit ? { ...projection, columns: projection.columns.map(column => column.slot === 'right'
       ? { ...column, content: `${edit}${column.content}` } : column) } : projection;
@@ -319,6 +320,17 @@ export class StoryEditorController {
     const options = { signal: abort.signal };
     const managementState = instance.state.management;
     const currentDirectory = () => this.buildDirectoryManagement(managementState);
+    const details = root.querySelector<HTMLElement>('[data-editor-key="directory-details"]');
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const packId = managementState.writeBinding?.packRecordId;
+    const unsubscribe = details && packId && copies?.subscribe(packId, () => {
+      queueMicrotask(() => {
+        if (abort.signal.aborted || !details.isConnected) return;
+        const next = details.cloneNode(false) as HTMLElement;
+        next.innerHTML = currentDirectory().renderDetails();
+        patchEditorDOM(details, next, removed => this.ctrl.popovers.dismissBeforeRootMutation(removed));
+      });
+    });
     root.addEventListener('click', event => {
       const element = event.target instanceof Element ? event.target : null;
       const treeRoot = element?.closest<HTMLElement>('[data-directory-explorer]');
@@ -419,6 +431,11 @@ export class StoryEditorController {
         || !field.hasAttribute('data-directory-field')) return;
       const directory = currentDirectory();
       const update = directory.input(field);
+      const status = root.querySelector<HTMLElement>('[data-editor-key="directory-status"]');
+      if (status && status.textContent !== directory.status() && !directory.hasWriteConflict()) {
+        status.textContent = directory.status();
+        status.hidden = !directory.status();
+      }
       if (update === 'preview') {
         const preview = root.querySelector<HTMLElement>('[data-directory-preview]');
         if (preview) {
@@ -441,7 +458,7 @@ export class StoryEditorController {
         || !field.hasAttribute('data-directory-field')) return;
       currentDirectory().input(field);
     }, options);
-    return () => abort.abort();
+    return () => { abort.abort(); if (unsubscribe) unsubscribe(); };
   }
 
   openDirectoryDocumentReference(kind: 'story' | 'entry', id: string, sourceKey: string): boolean {
@@ -3500,6 +3517,19 @@ export class StoryEditorController {
       sourceLabel: workingIssue ?? sourceLabel,
       workingDirectories: workingCopyId && !workingIssue ? () => directoryFiles().flatMap(file => file.rows.flatMap(row =>
         typeof row.value.initId === 'string' ? [row.value as unknown as StoryDirectoryDef] : [])) : undefined,
+      writeField: workingCopyId && copies && !workingIssue ? (id, field, value) => {
+        try {
+          const copy = copies.get(workingCopyId);
+          const matches = directoryFiles().filter(file => file.rows.some(row => row.id === id));
+          if (!copy || matches.length !== 1) throw new Error(`无法唯一定位目录 ${id}。`);
+          const next = changeWorkingDefinitions(copies, workingCopyId, copy.revision, [
+            { kind: 'field', path: matches[0].path, table: 'storyDirectories', id, field,
+              raw: value === undefined ? '' : String(value), asText: typeof value === 'string', unset: value === undefined },
+          ]);
+          void copies.flush(next).catch(error => this.ctrl.toast.show(`目录工作文件保存失败：${String(error)}`, 'error'));
+          return { ok: true, message: '资料已写入工作文件，待返回游戏应用。' };
+        } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
+      } : undefined,
       references: (packId, node) => this.directoryReferences(packId, node.id, node.source === 'AutoCreated'),
       save: workingCopyId && copies && !workingIssue ? (packId, directory, remove) => {
         if (packId !== workingCopyId) return { ok: false, message: '当前目录工作副本来源已变化。' };

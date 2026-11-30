@@ -236,6 +236,14 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const directoryCopy = game.workingCopies.get(edit.id)!;
     expect(workingDefinitionFiles(directoryCopy, ['storyDirectories']).flatMap(file => file.rows))
       .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ title: '工作文件目录' }) }));
+    const directoryDescription = root.querySelector<HTMLTextAreaElement>('[data-directory-field="description"]')!;
+    expect(directoryDescription).not.toBeNull();
+    directoryDescription.value = '目录资料自动保存';
+    directoryDescription.dispatchEvent(new Event('input', { bubbles: true }));
+    const updatedDirectory = game.workingCopies.get(edit.id)!;
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(updatedDirectory.revision));
+    expect(workingDefinitionFiles(updatedDirectory, ['storyDirectories']).flatMap(file => file.rows))
+      .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ description: directoryDescription.value }) }));
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
@@ -294,7 +302,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(entry.openingTitle);
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
-    expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(true);
+    expect(game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id))
       .toEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });

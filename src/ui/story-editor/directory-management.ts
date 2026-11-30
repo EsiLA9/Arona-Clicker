@@ -20,6 +20,12 @@ import { directoryStatus, mergeDirectoryDesigns } from './directory-status';
 import { preferStoryDirectoryDescription, type RegisteredStoryDirectory } from '../../data-services/registry/story-directory-validation';
 import type { StoryDirectoryManagementState } from './directory-management-state';
 
+const directoryDesignFields = {
+  title: 'title', description: 'description', cover: 'coverPicId', theme: 'themeDesignId',
+  public: 'public', external: 'acceptExternalEntries',
+} as const;
+export type DirectoryDesignField = typeof directoryDesignFields[keyof typeof directoryDesignFields];
+
 interface DirectoryManagementOptions {
   state: StoryDirectoryManagementState;
   stories: ReadonlyMap<string, StoryDirectoryDocument>;
@@ -30,6 +36,7 @@ interface DirectoryManagementOptions {
   sourceMod?: string;
   appliedCatalog: () => ContentCatalogQueryPort;
   workingDirectories?: () => readonly StoryDirectoryDef[];
+  writeField?: (id: string, field: DirectoryDesignField, value: string | boolean | undefined) => StoryAuthoringResult;
   save?: (packId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean) => StoryAuthoringResult;
   references: (packId: string, node: StoryDirectoryNode) => readonly (StoryDirectoryReference & { source?: string; sourceLabel?: string })[];
   place: (initId: string, position: Omit<StoryEntryDirectoryPlacement, 'initId'> | undefined) => string | undefined;
@@ -284,6 +291,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const pathNode = node?.source === 'Path';
     const pathForm = working.create === 'path' || working.create === 'design' || !working.create && pathNode;
     const definition = working.create ? undefined : pathNode ? candidate(node)?.definition : node?.definition;
+    const autoSave = options.writeField && definition && !designDirty();
     const covers = new Map(registry.pics);
     for (const picture of editing?.datapack.pics ?? []) covers.set(picture.id, picture);
     return `<div class="story-editor-authoring">
@@ -297,8 +305,10 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
         ${working.create === 'legacy' || !working.create && node?.source === 'Manual' ? `<p class="story-editor-hint">上级目录：${e(path(working.create ? node?.id : node?.parentId))}</p>` : ''}
         <label><input type="checkbox" data-directory-field="public"${checked('public', definition?.public)}> 提前公开目录资料</label>
         ${pathForm ? '' : `<label><input type="checkbox" data-directory-field="external"${checked('external', definition?.acceptExternalEntries)}> 允许其他 Mod 明确收录自有入口</label>`}
-        <div class="story-editor-actions story-editor-actions--tools">${button('save', pathForm ? '保存目录资料' : '保存目录', Boolean(working.sorting))}
-          ${working.create ? button('cancel', '取消') : button('reset-design', '取消编辑')}</div>` : ''}
+        <div class="story-editor-actions story-editor-actions--tools">${autoSave
+          ? button('finish-design', '完成编辑')
+          : button('save', pathForm ? '保存目录资料' : '保存目录', Boolean(working.sorting))
+            + (working.create ? button('cancel', '取消') : button('reset-design', '取消编辑'))}</div>` : ''}
     </div>`;
   };
 
@@ -369,6 +379,19 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const input = (control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
     const key = control.dataset.directoryField;
     if (key === 'move-query') { working.moveQuery = control.value; return 'region'; }
+    if (options.writeField && !designDirty() && key && Object.prototype.hasOwnProperty.call(directoryDesignFields, key)) {
+      const node = tree.nodes.get(navigation.selectedDirectoryKey);
+      const definition = node?.source === 'Path' ? candidate(node)?.definition : node?.definition;
+      if (definition && canEditDesign(node)) {
+        const field = directoryDesignFields[key as keyof typeof directoryDesignFields];
+        const raw = control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked
+          : (key === 'cover' || key === 'theme') && !control.value ? undefined : control.value;
+        const result = options.writeField(definition.id, field, raw);
+        working.status = result.message;
+        if (result.ok) tree = build();
+        return 'preview';
+      }
+    }
     if (key) values.set(key,
       control instanceof HTMLInputElement && control.type === 'checkbox' ? String(control.checked) : control.value);
     if (key && designFields.includes(key)) return 'preview';
@@ -408,6 +431,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     if (!editing) return false;
     const read = (key: string, fallback?: string | number) => (values.get(key) ?? String(fallback ?? '')).trim() || undefined;
     const selected = (key: string, fallback?: boolean) => values.has(key) ? values.get(key) === 'true' : fallback;
+    if (name === 'finish-design') { working.editingDesign = false; return false; }
     if (name === 'reset-design') { clearDesign(); working.editingDesign = false; working.status = ''; return false; }
     if (name === 'edit-design' && ownsDesign(node) && !working.create && !working.sorting && !working.removing) {
       working.editingDesign = true;

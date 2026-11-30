@@ -74,8 +74,10 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
         inputs = inputs.filter(input => !sameField(input));
         if (edit.unset) {
           if (edit.field === 'id') throw new Error('定义必须保留 ID。');
-          delete row[edit.field];
-          touched.set(edit.path, file.document);
+          if (Object.prototype.hasOwnProperty.call(row, edit.field)) {
+            delete row[edit.field];
+            touched.set(edit.path, file.document);
+          }
           continue;
         }
         let value: unknown = edit.raw;
