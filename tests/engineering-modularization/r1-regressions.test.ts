@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
+import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
@@ -78,6 +80,105 @@ it('restores the previous successor order after a reused tool fails to mount', (
     expect(instances.get(tool.id)).toBe(tool);
     expect(instances.lastActiveExcept(document.id)).toBe(alternate.value.id);
     expect(root.querySelector('[data-world-detail]')).not.toBeNull();
+  } finally {
+    controller.destroy();
+    game.dispose();
+  }
+});
+
+it('keeps the scanner mount live when the second target column fails and can then retry', async () => {
+  const { game, controller, click, root } = app();
+  const scanner = { kind: 'spot', id: 'addition-test:spot:scanner' } as const;
+  const management = '[data-editor-work-type="pack-management"]';
+  try {
+    const zip = await readFile('datapack-dev/addition-test-0.1.0.zip');
+    const pack = await parsePackFromZipBuffer(zip);
+    game.registerParsedPack(pack, 'workbench-scanner-acceptance');
+    game.setPackEnabled('workbench-scanner-acceptance', true);
+    game.applyEnabledPacks();
+    controller.render();
+    const oldShell = root.firstElementChild;
+    const oldRoute = controller.panelState.workspaceNavigation;
+    const createProjection = controller.createEditorWorkbenchProjection.bind(controller);
+    const initialFailure = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementation(context => {
+      const next = createProjection(context);
+      return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
+        ? { ...column, bind: () => { throw new Error('initial mount failed'); } } : column) } };
+    });
+    expect(controller.openWorldResource(scanner, true)).toBe(false);
+    expect(controller.workbench.isOpen).toBe(false);
+    expect(controller.panelState.workspaceNavigation).toBe(oldRoute);
+    expect(controller.browseInstances.snapshot().instances).toHaveLength(0);
+    expect(root.firstElementChild).toBe(oldShell);
+    initialFailure.mockRestore();
+    expect(controller.openWorldResource(scanner, true)).toBe(true);
+    const instances = controller.browseInstances;
+    const original = instances.active!;
+    const originalFrame = root.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]')!;
+    const search = originalFrame.querySelector<HTMLInputElement>('[data-editor-key="world-search"]')!;
+    const tree = originalFrame.querySelector<HTMLElement>('[data-world-tree]')!;
+    const oldClick = vi.fn();
+    originalFrame.addEventListener('workbench-check', oldClick);
+    search.focus();
+    tree.scrollTop = 42;
+    const revision = game.getRunningPackRevision();
+    const oldActivity = instances.captureActivity();
+    const oldTabs = instances.snapshot().instances;
+    const cleanup = vi.fn();
+    const abort = vi.fn();
+    const nested = vi.fn(() => controller.openWorldResource(scanner));
+    const project = controller.workbench.projectTool.bind(controller.workbench);
+    const injection = vi.spyOn(controller.workbench, 'projectTool').mockImplementation((context, instance) => {
+      const result = project(context, instance);
+      if (!result) return result;
+      return { ...result, columns: result.columns.map(column => ({
+        ...column,
+        bind: (_node, signal) => {
+          if (column.slot === 'left') return cleanup;
+          if (column.slot === 'center') {
+            signal.addEventListener('abort', abort);
+            nested();
+            throw new Error('second column failed');
+          }
+        },
+      })) };
+    });
+
+    click(management);
+    expect(nested).toHaveReturnedWith(false);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(abort).toHaveBeenCalledTimes(1);
+    expect(instances.snapshot().instances).toEqual(oldTabs);
+    expect(instances.captureActivity()).toEqual(oldActivity);
+    expect(root.querySelector('[data-workspace-instance="editor-workbench"]')).toBe(originalFrame);
+    expect(document.activeElement).toBe(search);
+    expect(tree.scrollTop).toBe(42);
+    originalFrame.dispatchEvent(new Event('workbench-check'));
+    expect(oldClick).toHaveBeenCalledTimes(1);
+    expect(game.getRunningPackRevision()).toBe(revision);
+
+    injection.mockRestore();
+    click(management);
+    const tool = instances.active!;
+    expect(tool.kind).toBe('tool');
+    const toolFrame = root.querySelector('[data-workspace-instance="editor-workbench"]');
+    const projection = controller.createEditorWorkbenchProjection.bind(controller);
+    const successorFailure = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementation(context => {
+      const next = projection(context);
+      if (instances.activeId !== original.id) return next;
+      return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
+        ? { ...column, bind: () => { throw new Error('successor failed'); } } : column) } };
+    });
+    const closeTool = `[data-editor-workspace-action="close"][data-editor-instance="${tool.id}"]`;
+    click(closeTool);
+    expect(instances.active).toBe(tool);
+    expect(root.querySelector('[data-workspace-instance="editor-workbench"]')).toBe(toolFrame);
+    successorFailure.mockRestore();
+    click(closeTool);
+    expect(instances.active).toBe(original);
+    expect(instances.get(tool.id)).toBeUndefined();
+    expect(root.querySelector('[data-world-detail]')?.textContent).toContain(scanner.id);
+    expect(game.getRunningPackRevision()).toBe(revision);
   } finally {
     controller.destroy();
     game.dispose();

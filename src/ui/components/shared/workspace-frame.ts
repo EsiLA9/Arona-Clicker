@@ -23,7 +23,7 @@ export interface WorkspaceColumnSpec {
   onBack?: (() => void) | null;
   backSelector?: string;
   actions?: import('../../workspace/column-actions').ColumnActions;
-  bind?: (root: HTMLElement) => WorkspaceColumnBindingResult;
+  bind?: (root: HTMLElement, signal: AbortSignal) => WorkspaceColumnBindingResult;
   /** 稳定的业务语义，供主题编辑器和后续工作区扩展识别；不参与布局。 */
   role?: string;
   /** 当前列的 Workspace owner；用于 DOM 身份检查和刷新边界诊断。 */

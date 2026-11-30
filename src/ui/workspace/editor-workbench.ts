@@ -94,8 +94,37 @@ export class EditorWorkbench {
   readonly explorer = new EditorExplorerService();
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
+  private transitioning = false;
 
   constructor(private readonly tools: readonly WorkbenchToolProvider[] = []) {}
+
+  get transitionInProgress(): boolean { return this.transitioning; }
+
+  transition(run: () => void, committed: () => boolean, rollback: () => void, reportCleanup: (error: unknown) => void): void {
+    if (this.transitioning) throw new Error('工作台正在切换，请稍后重试。');
+    const instances = this.browseInstances.captureTransition();
+    const explorer = this.activeExplorerType;
+    const session = this.current;
+    this.transitioning = true;
+    try {
+      run();
+    } catch (error) {
+      if (!committed()) {
+        const previous = new Set(instances.instances.map(instance => instance.id));
+        const discarded = this.browseInstances.snapshot().instances.filter(instance => !previous.has(instance.id));
+        this.browseInstances.restoreTransition(instances);
+        this.activeExplorerType = explorer;
+        this.current = session;
+        for (const instance of discarded) {
+          try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
+        }
+        try { rollback(); } catch (rollbackError) { reportCleanup(rollbackError); }
+      }
+      throw error;
+    } finally {
+      this.transitioning = false;
+    }
+  }
 
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.find(tool => tool.id === key); }
 

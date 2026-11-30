@@ -100,6 +100,20 @@ export class BrowseInstanceManager<TState = unknown> {
     return { activeId: this.activeBrowseInstanceId, recency: [...this.activationRecency] };
   }
 
+  captureTransition() {
+    return { instances: this.snapshot().instances, activity: this.captureActivity() };
+  }
+
+  restoreTransition(snapshot: ReturnType<BrowseInstanceManager<TState>['captureTransition']>): void {
+    this.records.clear();
+    this.order.length = 0;
+    for (const record of snapshot.instances) {
+      this.records.set(record.id, record);
+      this.order.push(record.id);
+    }
+    this.restoreActivity(snapshot.activity);
+  }
+
   restoreActivity(activity: ReturnType<BrowseInstanceManager<TState>['captureActivity']>, discard?: BrowseInstanceId): void {
     if (discard) this.removeUncommitted(discard);
     this.activationRecency.splice(0, this.activationRecency.length, ...activity.recency);

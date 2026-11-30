@@ -49,7 +49,8 @@ export class WorkspaceColumns {
     return template.content.firstElementChild as HTMLElement;
   }
 
-  private bind(node: HTMLElement, ctx: UIContext, scope: string, spec: WorkspaceColumnSpec, workspaceBack: (() => void) | null = null): MountedColumn {
+  private bind(node: HTMLElement, ctx: UIContext, scope: string, spec: WorkspaceColumnSpec,
+    workspaceBack: (() => void) | null = null, mounts = this.mounted): MountedColumn {
     const id = columnInstanceId(scope, spec);
     const record: MountedColumn = { node, ctx, spec, workspaceBack, markup: renderWorkspaceColumn(ctx, spec, scope), token: { instanceId: id, generation: ++this.generation }, cleanup: () => {} };
     const back = (event: Event): void => {
@@ -63,10 +64,12 @@ export class WorkspaceColumns {
     };
     node.addEventListener('click', back, true);
     const unbindActions = bindColumnActions(node, () => record.spec.actions ?? {});
+    const lifetime = new AbortController();
     let binding: ReturnType<NonNullable<WorkspaceColumnSpec['bind']>>;
     try {
-      binding = spec.bind?.(node);
+      binding = spec.bind?.(node, lifetime.signal);
     } catch (error) {
+      lifetime.abort();
       node.removeEventListener('click', back, true);
       unbindActions();
       throw error;
@@ -75,10 +78,41 @@ export class WorkspaceColumns {
     record.afterContentUpdate = typeof binding === 'object' && binding
       ? binding.afterContentUpdate?.bind(binding)
       : undefined;
-    record.cleanup = () => { node.removeEventListener('click', back, true); unbindActions(); dispose?.(); };
-    this.mounted.set(id, record);
+    record.cleanup = () => { lifetime.abort(); node.removeEventListener('click', back, true); unbindActions(); dispose?.(); };
     this.backVisibility(record);
+    mounts.set(id, record);
     return record;
+  }
+
+  /** Bind a connected candidate frame without replacing any active column records. */
+  prepareFrame(frame: HTMLElement, ctx: UIContext, spec: WorkspaceFrameSpec, reportCleanup: (error: unknown) => void) {
+    const pending = new Map<string, MountedColumn>();
+    const scope = workspaceScope(spec);
+    const discard = (): void => {
+      for (const record of [...pending.values()].reverse()) {
+        try { record.cleanup(); } catch (error) { reportCleanup(error); }
+      }
+      pending.clear();
+    };
+    try {
+      for (const column of workspaceColumns(spec)) {
+        if (column.visible === false) continue;
+        const id = columnInstanceId(scope, column);
+        const node = [...frame.children].find(child => (child as HTMLElement).dataset.columnInstance === id) as HTMLElement | undefined;
+        if (!node) throw new Error(`缺少工作台栏位：${id}`);
+        this.bind(node, ctx, scope, column, spec.onBack, pending);
+      }
+    } catch (error) {
+      discard();
+      throw error;
+    }
+    return {
+      discard,
+      commit: () => {
+        for (const [id, record] of pending) this.mounted.set(id, record);
+        pending.clear();
+      },
+    };
   }
 
   private backVisibility(record: MountedColumn): void {
@@ -248,11 +282,18 @@ export class WorkspaceColumns {
   }
 
   release(instanceId: string): void {
-    this.mounted.get(instanceId)?.cleanup();
+    const record = this.mounted.get(instanceId);
     this.mounted.delete(instanceId);
+    record?.cleanup();
   }
-  releaseWithin(root: HTMLElement): void {
-    for (const [id, item] of this.mounted) if (root.contains(item.node)) this.release(id);
+  releaseWithin(root: HTMLElement, reportCleanup?: (error: unknown) => void): void {
+    for (const [id, item] of this.mounted) {
+      if (!root.contains(item.node)) continue;
+      try { this.release(id); } catch (error) {
+        if (!reportCleanup) throw error;
+        reportCleanup(error);
+      }
+    }
   }
   releaseDetached(): void {
     for (const [id, item] of this.mounted) if (!item.node.isConnected) this.release(id);
