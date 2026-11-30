@@ -85,7 +85,8 @@ export class WorkspaceColumns {
   }
 
   /** Bind a connected candidate frame without replacing any active column records. */
-  prepareFrame(frame: HTMLElement, ctx: UIContext, spec: WorkspaceFrameSpec, reportCleanup: (error: unknown) => void) {
+  prepareFrame(frame: HTMLElement, ctx: UIContext, spec: WorkspaceFrameSpec, reportCleanup: (error: unknown) => void,
+    retainedColumnId?: string) {
     const pending = new Map<string, MountedColumn>();
     const scope = workspaceScope(spec);
     const discard = (): void => {
@@ -98,6 +99,7 @@ export class WorkspaceColumns {
       for (const column of workspaceColumns(spec)) {
         if (column.visible === false) continue;
         const id = columnInstanceId(scope, column);
+        if (id === retainedColumnId) continue;
         const node = [...frame.children].find(child => (child as HTMLElement).dataset.columnInstance === id) as HTMLElement | undefined;
         if (!node) throw new Error(`缺少工作台栏位：${id}`);
         this.bind(node, ctx, scope, column, spec.onBack, pending);

@@ -56,7 +56,6 @@ import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, 
 import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
 import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceViewAttributes, setEditorWorkspaceView, type EditorWorkspaceView, renderEditorWorkspaceRegions } from '../workspace/editor-workspace';
 import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStoryBrowseInstanceState, restoreStoryInstanceState, createEmptyStoryBrowseInstance, createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, storyBrowseInstancePresentation, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
-import type { BrowseInstanceId } from '../workspace/browse-instance-manager';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
@@ -760,8 +759,10 @@ export class StoryEditorController {
         label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });
     }
     if (previous && !suspended && !active.includes(previous)) {
-      this.closeAuthoringPreview();
-      this.closeEditorDialog(); this.closeSelectionNavi(); this.closeThemeContentEdit();
+      if (!this.preparingManagedBrowse) {
+        this.closeAuthoringPreview();
+        this.closeEditorDialog(); this.closeSelectionNavi(); this.closeThemeContentEdit();
+      }
       if (parked.includes(previous)) {
         state.sourceSelection = `draft:${previous.draftId}`;
         state.visits = []; state.visitIndex = -1;
@@ -1146,6 +1147,8 @@ export class StoryEditorController {
     }
   }
 
+  private preparingManagedBrowse = false;
+
   prepareManagedBrowseActivation(instance: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>, allowUnavailable = true): (() => void) | undefined {
     if (instance.providerKey !== storyWorkType) return undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
@@ -1154,11 +1157,16 @@ export class StoryEditorController {
       previous = captureStoryInstanceState(this.state);
       candidate = captureStoryBrowseInstanceState((instance as StoryBrowseInstance).state);
     } catch { return undefined; }
-    if (!this.restoreBrowseInstance(instance as StoryBrowseInstance, false, allowUnavailable)) return undefined;
+    this.preparingManagedBrowse = true;
+    try {
+      if (!this.restoreBrowseInstance(instance as StoryBrowseInstance, allowUnavailable)) return undefined;
+    } finally { this.preparingManagedBrowse = false; }
     return () => {
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState((instance as StoryBrowseInstance).state, candidate);
+      this.preparingManagedBrowse = true;
       try { this.syncSource(true); } catch { /* Keep the pre-activation Story state available. */ }
+      finally { this.preparingManagedBrowse = false; }
       this.requestRefresh();
     };
   }
@@ -1198,7 +1206,7 @@ export class StoryEditorController {
       if (rememberedStory.id !== previousActive?.id) {
         const activated = this.browseInstances.activate(rememberedStory.id, candidate => {
           if (candidate.providerKey !== storyWorkType) return { ok: false, message: 'The remembered instance is not a Story instance.' };
-          return this.restoreBrowseInstance(candidate as StoryBrowseInstance, false, true)
+          return this.restoreBrowseInstance(candidate as StoryBrowseInstance, true)
             ? { ok: true, value: undefined }
             : { ok: false, message: 'The remembered Story session could not be restored.' };
         });
@@ -1333,32 +1341,7 @@ export class StoryEditorController {
     if (!updated.ok) throw new Error(updated.message);
   }
 
-  private activateBrowseInstance(next: StoryBrowseInstance): void {
-    if (this.activeBrowseInstance.id === next.id && !next.state.unavailable) return;
-    if (this.activeBrowseInstance.id === next.id) {
-      if (!this.save(false, false)) return;
-      this.restoreBrowseInstance(next, false, true);
-      return;
-    }
-    this.browseInstances.activate(next.id, target => {
-      if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
-      if (target.providerKey !== storyWorkType) return { ok: false, message: 'The target is not a Story browse instance.' };
-      return this.restoreBrowseInstance(target as StoryBrowseInstance, false, true)
-        ? { ok: true, value: undefined }
-        : { ok: false, message: 'The target Story session could not be restored.' };
-    });
-  }
-
-  activateManagedBrowseInstance(id: string): boolean {
-    const instance = this.browseInstances.get(id as BrowseInstanceId);
-    if (instance?.providerKey !== storyWorkType) return false;
-    this.activateBrowseInstance(instance as StoryBrowseInstance);
-    const activated = this.browseInstances.activeId === instance.id;
-    if (activated) this.requestRefresh();
-    return activated;
-  }
-
-  private restoreBrowseInstance(next: StoryBrowseInstance, commitActive = true, allowUnavailable = true): boolean {
+  private restoreBrowseInstance(next: StoryBrowseInstance, allowUnavailable: boolean): boolean {
     if (this.state.preview) return false;
     let previous: ReturnType<typeof captureStoryInstanceState>;
     let nextPrevious: ReturnType<typeof captureStoryBrowseInstanceState>;
@@ -1369,11 +1352,13 @@ export class StoryEditorController {
     try {
       if (this.browseInstances.active?.providerKey === storyWorkType) this.rememberBrowseInstance();
       this.activatingBrowseInstance = next;
-      this.nodeMenu.close();
-      this.closeSelectionNavi();
-      this.closeEditorDialog();
-      this.requiredFlagDropdown.close();
-      this.closeThemeContentEdit();
+      if (!this.preparingManagedBrowse) {
+        this.nodeMenu.close();
+        this.closeSelectionNavi();
+        this.closeEditorDialog();
+        this.requiredFlagDropdown.close();
+        this.closeThemeContentEdit();
+      }
       this.pendingVisit = undefined;
       this.pendingEntryScroll = undefined;
       this.pendingInspectorScroll = undefined;
@@ -1440,10 +1425,6 @@ export class StoryEditorController {
       }
       this.restoreInstanceScroll = { ...next.state.scroll };
       if (state.target && this.browseInstances.get(next.id)) this.syncBrowseInstanceIdentity();
-      if (commitActive) {
-        const committed = this.browseInstances.activate(next.id);
-        if (!committed.ok) throw new Error(committed.message);
-      }
       return true;
     } catch {
       this.activatingBrowseInstance = undefined;
@@ -1473,85 +1454,20 @@ export class StoryEditorController {
     if (!sameSource && source.startsWith('pack:') && !this.packSource(source.slice(5))) return;
     const current = this.activeBrowseInstance;
     if (!duplicate && sameSource && this.state.target?.kind === target.kind && this.state.target.id === target.id) return;
-    const reusableRecord = duplicate ? undefined : this.browseInstances.findReusable(storyWorkType, seed.reuseKey);
-    const reusable = reusableRecord?.providerKey === storyWorkType ? reusableRecord as StoryBrowseInstance : undefined;
-    if (!duplicate && reusable && (reusable.id !== current.id || !sameSource)) {
-      this.browseInstances.openOrReuse(seed, candidate => {
-        if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
-        if (candidate.providerKey !== storyWorkType) return { ok: false, message: 'The target is not a Story browse instance.' };
-        return this.restoreBrowseInstance(candidate as StoryBrowseInstance, false, false)
-          ? { ok: true, value: undefined }
-          : { ok: false, message: 'The requested Story target could not be restored.' };
-      });
-      return;
-    }
+    const reusable = duplicate ? undefined : this.browseInstances.findReusable(storyWorkType, seed.reuseKey);
     if (!duplicate && !this.state.target && sameSource && !reusable) {
       this.browseTarget(target);
       return;
     }
-    const replaceEmpty = !this.state.target && !current.state.document;
-    const prepareActivation = (candidate: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>) => {
-      if (!this.save(false, false)) return { ok: false as const, message: 'The current Story session refused to leave.' };
-      if (candidate.providerKey !== storyWorkType) return { ok: false as const, message: 'The target is not a Story browse instance.' };
-      return this.restoreBrowseInstance(candidate as StoryBrowseInstance, false, false)
-        ? { ok: true as const, value: undefined }
-        : { ok: false as const, message: 'The requested Story target could not be restored.' };
-    };
-    const opened = duplicate
-      ? this.browseInstances.duplicate(current.id, () => ({ ok: true, value: seed }), prepareActivation)
-      : this.browseInstances.openOrReuse(seed, prepareActivation);
-    if (!opened.ok) return;
-    const openedStory = opened.value as StoryBrowseInstance;
-    if (openedStory.id === current.id
-      && (this.state.target?.kind !== target.kind || this.state.target.id !== target.id)) {
-      if (!this.save(false, false) || !this.restoreBrowseInstance(openedStory, false, false)) return;
-      this.browseInstances.activate(openedStory.id);
-    }
-    if (replaceEmpty && openedStory.id !== current.id) this.browseInstances.close(current.id);
+    this.ctrl.openManagedStoryDocument(seed, duplicate, !this.state.target && !current.state.document ? current.id : undefined);
   }
 
-  private closeBrowseInstance(instance: StoryBrowseInstance): void {
-    const result = this.browseInstances.close(instance.id, (closing, successor) => {
-      if (closing.id !== this.browseInstances.activeId) return { ok: true, value: undefined };
-      if (!successor) {
-        if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to close.' };
-        this.state.target = null;
-        this.state.visits = [];
-        this.state.selectedNodeId = null;
-        this.state.insertionBeforeNodeId = null;
-        return { ok: true, value: undefined };
-      }
-      if (successor.providerKey === 'world') {
-        if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
-        return this.ctrl.enterEditorRoute('world-editor')
-          ? { ok: true, value: undefined }
-          : { ok: false, message: 'The World editor route could not be activated.' };
-      }
-      if (successor.providerKey === storyDirectoryBrowseProviderKey) {
-        if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
-        return { ok: true, value: undefined };
-      }
-      if (successor.kind === 'tool') {
-        return this.save(false, false)
-          ? { ok: true, value: undefined } : { ok: false, message: 'The current Story session refused to leave.' };
-      }
-      if (!this.save(false, false)) return { ok: false, message: 'The current Story session refused to leave.' };
-      if (successor.providerKey !== storyWorkType) return { ok: false, message: 'The successor is not a Story browse instance.' };
-      return this.restoreBrowseInstance(successor as StoryBrowseInstance, false, true)
-        ? { ok: true, value: undefined }
-        : { ok: false, message: 'The successor Story session could not be restored.' };
-    });
-    if (result.ok) {
-      this.ctrl.render();
-    }
-  }
-
-  closeManagedBrowseInstance(id: string): boolean {
-    const browseId = id as BrowseInstanceId;
-    const instance = this.browseInstances.get(browseId);
-    if (instance?.providerKey !== storyWorkType) return false;
-    this.closeBrowseInstance(instance as StoryBrowseInstance);
-    return !this.browseInstances.get(browseId);
+  clearClosedView(): void {
+    this.state.target = null;
+    this.state.visits = [];
+    this.state.visitIndex = -1;
+    this.state.selectedNodeId = null;
+    this.state.insertionBeforeNodeId = null;
   }
 
   private setWorkspaceView(view: EditorWorkspaceView): void {

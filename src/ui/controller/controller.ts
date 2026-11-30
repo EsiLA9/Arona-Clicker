@@ -1373,7 +1373,7 @@ export class UIController {
   /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
   render(): void { this.renderApp(); }
 
-  private renderApp(workbenchCommit?: () => void): void {
+  private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false): void {
     this.restoreStoryChannel();
     if (!workbenchCommit) this.areaMaps.beforeRender();
     this.surfaceRuntime.sync(this.panelState);
@@ -1443,14 +1443,20 @@ export class UIController {
       ? candidateWorkbenchFrame : null;
     const workbenchFrame = this.columnFrames.get('editor-workbench');
     let stagedWorkbench: ReturnType<WorkspaceColumns['prepareFrame']> | undefined;
+    let stagedExplorer: HTMLElement | undefined;
     if (workbenchCommit) {
       if (!nextWorkbenchFrame || !workbenchFrame) throw new Error('无法准备工作台栏位。');
+      if (retainStoryExplorer && mountedExplorer) {
+        const nextExplorer = nextWorkbenchFrame.querySelector<HTMLElement>('[data-column-instance="editor-workbench/editor-explorer"]');
+        if (nextExplorer && nextExplorer.dataset.columnBinding === mountedExplorer.dataset.columnBinding) stagedExplorer = nextExplorer;
+      }
       const location = document.createComment('workbench frame');
       nextWorkbenchFrame.replaceWith(location);
       nextWorkbenchFrame.hidden = true;
       (candidateWorkbenchFrame?.parentElement ?? this.root).append(nextWorkbenchFrame);
       try {
-        stagedWorkbench = this.columns.prepareFrame(nextWorkbenchFrame, context, workbenchFrame, error => this.reportWorkbenchCleanup(error));
+        stagedWorkbench = this.columns.prepareFrame(nextWorkbenchFrame, context, workbenchFrame, error => this.reportWorkbenchCleanup(error),
+          stagedExplorer?.dataset.columnInstance);
       } finally {
         nextWorkbenchFrame.hidden = false;
         location.replaceWith(nextWorkbenchFrame);
@@ -1460,6 +1466,7 @@ export class UIController {
         throw error;
       }
     }
+    if (stagedExplorer && mountedExplorer) stagedExplorer.replaceWith(mountedExplorer);
     if (nextWorkbenchFrame && retainedWorkbenchFrame) nextWorkbenchFrame.replaceWith(retainedWorkbenchFrame);
     this.columns.releaseWithin(this.root, workbenchCommit ? error => this.reportWorkbenchCleanup(error) : undefined);
     this.root.replaceChildren(template.content);
@@ -1469,7 +1476,8 @@ export class UIController {
       const host = this.root.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
       if (host) {
         if (retainedWorkbenchFrame) this.columns.mount(host, context, workbenchFrame);
-        else if (!stagedWorkbench) this.columns.adopt(host, context, workbenchFrame);
+        else if (!stagedWorkbench || stagedExplorer) this.columns.adopt(host, context, workbenchFrame);
+        if (stagedExplorer) refreshEditorExplorerColumn(mountedExplorer, false);
         if (retainedWorkbenchFrame && editorWorkbenchProjection && (editorExplorerSignature !== this.lastEditorExplorerRenderSignature
           || this.lastEditorExplorerPackRevision !== explorerPackRevision)) {
           const explorerColumn = workspaceColumns(editorWorkbenchProjection.frame).find(column => column.slot === 'left');
@@ -2483,16 +2491,19 @@ export class UIController {
     });
   }
 
-  openManagedStoryDocument(seed: BrowseInstanceSeed<EditorBrowseInstanceState>): boolean {
+  openManagedStoryDocument(seed: BrowseInstanceSeed<EditorBrowseInstanceState>, duplicate = false, replace?: BrowseInstanceId): boolean {
     const entering = !this.workbench.isOpen;
     return this.transitionWorkbench((rollback, prepareLeave) => {
       const ready = prepareLeave();
       if (!ready.ok) throw new Error(ready.message);
-      const opened = this.browseInstances.openOrReuse(seed, candidate => {
+      const prepare = (candidate: BrowseInstance<EditorBrowseInstanceState>) => {
         this.prepareWorkbenchTarget(candidate, rollback, false);
         return ready;
-      });
+      };
+      const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepare)
+        : this.browseInstances.openOrReuse(seed, prepare);
       if (!opened.ok) throw new Error(opened.message);
+      if (replace && replace !== opened.value.id) this.browseInstances.close(replace);
       if (entering) this.workbench.activeExplorerType = 'story';
     });
   }
@@ -2717,6 +2728,7 @@ export class UIController {
     const id = this.browseInstances.activeId;
     const scroll = id && this.workbenchScroll.get(id);
     if (scroll) this.restoreWorkbenchScroll(scroll);
+    else if (id) for (const [, node] of this.workbenchScrollTargets()) node.scrollTop = 0;
   }
 
   private activateWorkbenchTool(tool: WorkbenchToolProvider): boolean {
@@ -2772,7 +2784,7 @@ export class UIController {
           if (route) this.releaseWorkspaceForRoute(route, navigation?.current);
           this.areaMaps.beforeRender();
         }
-        if (!preserveMounts && storyLeaving && !this.storyEditor.isOpen()) this.storyEditor.commitWorkbenchLeave();
+        if (!preserveMounts && storyLeaving && previousId !== this.browseInstances.activeId) this.storyEditor.commitWorkbenchLeave();
         if (this.panelState.workspaceNavigation !== navigation) this.finishEditorRouteChange();
       } catch (error) { this.reportWorkbenchCleanup(error); }
       try { disposeClosed?.(); } catch (error) { this.reportWorkbenchCleanup(error); }
@@ -2797,7 +2809,7 @@ export class UIController {
         if (preserveMounts) {
           this.render();
           commit();
-        } else this.renderApp(commit);
+        } else this.renderApp(commit, storyLeaving && this.storyEditor.isOpen());
       }, () => installed, rollback, error => this.reportWorkbenchCleanup(error));
     } catch (error) {
       if (!installed) {
@@ -2859,6 +2871,7 @@ export class UIController {
       this.workbenchScroll.delete(id);
       this.workbenchFocus.delete(id);
       this.workbench.disposeTool(closing);
+      if (active && closing.providerKey === 'story' && !this.browseInstances.activeId) this.storyEditor.clearClosedView();
     });
   }
 
@@ -2987,7 +3000,6 @@ export class UIController {
       const tool = this.workbench.tool(target.providerKey);
       return tool ? this.activateWorkbenchTool(tool) : false;
     }
-    if (this.storyEditor.isOpen() && target.providerKey === 'story') return this.storyEditor.activateManagedBrowseInstance(id);
     return this.transitionWorkbench((rollback, prepareLeave) => {
       const leaving = prepareLeave();
       if (!leaving.ok) throw new Error(leaving.message);
@@ -3004,10 +3016,6 @@ export class UIController {
     const browseId = id as BrowseInstanceId;
     const instance = this.browseInstances.get(browseId);
     if (!instance) return false;
-    if (instance.providerKey === 'story' && instance.id === this.browseInstances.activeId) {
-      const successor = this.browseInstances.lastActiveExcept(instance.id);
-      if (!successor || this.browseInstances.get(successor)?.providerKey === 'story') return this.storyEditor.closeManagedBrowseInstance(id);
-    }
     if (instance.providerKey === storyDirectoryBrowseProviderKey && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management)
       && !window.confirm('目录有未保存的编辑过程。放弃这些修改并关闭目录实例吗？')) return false;
     return this.closeWorkbenchInstance(instance.id);

@@ -370,6 +370,30 @@ it('closes a dirty background Directory without preparing or remounting active S
   } finally { controller.destroy(); game.dispose(); }
 });
 
+it('keeps the active Story instance and its mounted document when another Story fails to mount', () => {
+  const { game, controller, root } = app();
+  try {
+    const [first, second] = [...game.registry.stories.values()];
+    controller.openWorldBrowser(true);
+    expect(controller.storyEditor.openFromExplorer({ kind: 'story', id: first.id }, '')).toBe(true);
+    const before = controller.browseInstances.captureTransition();
+    const mounted = root.querySelector('.story-editor-flow');
+    expect(mounted).not.toBeNull();
+    const render = controller.createEditorWorkbenchProjection.bind(controller);
+    const failMount = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementationOnce(ctx => {
+      const next = render(ctx);
+      return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
+        ? { ...column, bindingKey: `${column.bindingKey}:failed`, bind: () => { throw new Error('Story 列挂载失败'); } } : column) } };
+    });
+    expect(controller.storyEditor.openFromExplorer({ kind: 'story', id: second.id }, '')).toBe(false);
+    expect(controller.browseInstances.captureTransition()).toEqual(before);
+    expect(controller.storyEditor.state.target?.id).toBe(first.id);
+    expect(root.querySelector('.story-editor-flow')).toBe(mounted);
+    failMount.mockRestore();
+    expect(controller.storyEditor.openFromExplorer({ kind: 'story', id: second.id }, '')).toBe(true);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
 it('changes a registered Explorer without changing the active document or fixed-column tool', () => {
   const { game, controller, root, click } = app();
   try {
