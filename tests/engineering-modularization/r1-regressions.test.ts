@@ -9,6 +9,7 @@ import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
+import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
 import '../../src/ui/runtime/service-definitions';
 
 function controlledStore() {
@@ -236,6 +237,37 @@ it('keeps one World tab per source and resource and can duplicate its view', () 
     expect(controller.browseInstances.active?.reuseKey).toBe(controller.browseInstances.get(initTab!)?.reuseKey);
     expect(controller.activateEditorBrowseInstance(areaTab!)).toBe(true);
     expect(controller.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area.id);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
+it('closes a dirty background Directory without preparing or remounting active Story', () => {
+  const { game, controller, root, click } = app();
+  try {
+    const init = [...game.registry.inits.values()][0];
+    expect(controller.openWorldResource({ kind: 'init', id: init.id }, true)).toBe(true);
+    const worldId = controller.browseInstances.activeId;
+    expect(controller.openStoryDirectoryResource({ sourceKey: '', initId: init.id, logicalDirectoryKey: '' })).toBe(true);
+    const directory = controller.browseInstances.active!;
+    (directory.state as StoryDirectoryBrowseState).management.working.create = 'path';
+    const story = [...game.registry.stories.values()][0];
+    expect(controller.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, '')).toBe(true);
+    const storyRecord = controller.browseInstances.active;
+    const storyMount = root.querySelector('.story-editor-flow');
+    expect(storyMount).not.toBeNull();
+    const route = controller.panelState.workspaceNavigation;
+    const prepare = vi.spyOn(controller.storyEditor, 'prepareManagedBrowseActivation');
+    const confirmation = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const close = `[data-editor-workspace-action="close"][data-editor-instance="${directory.id}"]`;
+    click(close);
+    expect(controller.browseInstances.get(directory.id)).toBe(directory);
+    confirmation.mockReturnValue(true);
+    click(close);
+    expect(controller.browseInstances.get(directory.id)).toBeUndefined();
+    expect(controller.browseInstances.activeId).toBe(storyRecord?.id);
+    expect(root.querySelector('.story-editor-flow')).toBe(storyMount);
+    expect(controller.panelState.workspaceNavigation).toBe(route);
+    expect(controller.browseInstances.get(worldId!)).toBeDefined();
+    expect(prepare).not.toHaveBeenCalled();
   } finally { controller.destroy(); game.dispose(); }
 });
 

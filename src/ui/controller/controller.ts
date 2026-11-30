@@ -1,5 +1,5 @@
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
-import type { WorkbenchToolState } from '../workspace/editor-browse-instances';
+import type { EditorBrowseInstanceState, WorkbenchToolState } from '../workspace/editor-browse-instances';
 import { createPackManagementTool, packManagementWorkType, packToolSelection } from '../workspace/editor-datapack-management';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
@@ -14,6 +14,8 @@ import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecovery
 import { bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, renderEditorWorkspaceRegions, setEditorWorkspaceView, type EditorWorkspaceBinding } from '../workspace/editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from '../story-editor/directory-instance';
+import { cloneStoryDirectoryManagementState } from '../story-editor/directory-management-state';
+import type { BrowseInstanceSeed } from '../workspace/browse-instance-manager';
 import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '../workspace/editor-return';
 // ============================================================
 // ui/controller.ts — UI 控制器（集成层门面）
@@ -2449,35 +2451,49 @@ export class UIController {
 
   openStoryDirectoryResource(resource: StoryDirectoryBrowseState['management']['resource'], archiveTarget?: StoryDirectoryBrowseState['management']['archiveTarget']): boolean {
     if (!this.workbench.isOpen) return false;
-    const activeProvider = this.browseInstances.active?.providerKey;
-    if (activeProvider === 'story' && !this.storyEditor.beforeLeave()) return false;
     const seed = this.storyEditor.createDirectoryBrowseSeed(resource, archiveTarget);
-    const opened = this.browseInstances.openOrReuse(seed, undefined, (current, requested) => {
-      const existing = (current.state as StoryDirectoryBrowseState).management;
-      const incoming = (requested.state as StoryDirectoryBrowseState).management;
-      const target = incoming.archiveTarget;
-      const previous = existing.archiveTarget;
-      const changedTarget = JSON.stringify(previous ?? null) !== JSON.stringify(target ?? null);
-      if (target && changedTarget && directoryBrowseStateIsDirty(existing)) {
-        return { ok: false, message: '当前目录操作尚未完成，请先保存或取消后再切换归档目标。' };
-      }
-      const nextBinding = incoming.writeBinding;
-      if (nextBinding && (existing.writeBinding?.packRecordId !== nextBinding.packRecordId
-        || existing.writeBinding.expectedDigest !== nextBinding.expectedDigest)) {
-        if (directoryBrowseStateIsDirty(existing)) {
-          return { ok: false, message: '编辑态包已有其他修改；目录表单已保留，请重新载入前先处理未保存输入。' };
+    return this.transitionWorkbench((rollback, prepareLeave) => {
+      const opened = this.browseInstances.openOrReuse(seed, candidate => {
+        const leaving = prepareLeave();
+        if (!leaving.ok) return leaving;
+        this.prepareWorkbenchTarget(candidate, rollback);
+        return leaving;
+      }, (current, requested) => {
+        const existing = cloneStoryDirectoryManagementState((current.state as StoryDirectoryBrowseState).management);
+        const incoming = (requested.state as StoryDirectoryBrowseState).management;
+        const target = incoming.archiveTarget;
+        const previous = existing.archiveTarget;
+        const changedTarget = JSON.stringify(previous ?? null) !== JSON.stringify(target ?? null);
+        if (target && changedTarget && directoryBrowseStateIsDirty(existing)) {
+          return { ok: false, message: '当前目录操作尚未完成，请先保存或取消后再切换归档目标。' };
         }
-        existing.writeBinding = { ...nextBinding };
-      }
-      if (target && changedTarget) existing.archiveTarget = { ...target };
-      return { ok: true, value: { ...requested, state: current.state } };
+        const nextBinding = incoming.writeBinding;
+        if (nextBinding && (existing.writeBinding?.packRecordId !== nextBinding.packRecordId
+          || existing.writeBinding.expectedDigest !== nextBinding.expectedDigest)) {
+          if (directoryBrowseStateIsDirty(existing)) {
+            return { ok: false, message: '编辑态包已有其他修改；目录表单已保留，请重新载入前先处理未保存输入。' };
+          }
+          existing.writeBinding = { ...nextBinding };
+        }
+        if (target && changedTarget) existing.archiveTarget = { ...target };
+        return { ok: true, value: { ...requested, state: { ...(current.state as StoryDirectoryBrowseState), management: existing } } };
+      });
+      if (!opened.ok) throw new Error(opened.message);
     });
-    if (!opened.ok) {
-      this.toast.show(opened.message, 'error');
-      return false;
-    }
-    this.render();
-    return true;
+  }
+
+  openManagedStoryDocument(seed: BrowseInstanceSeed<EditorBrowseInstanceState>): boolean {
+    const entering = !this.workbench.isOpen;
+    return this.transitionWorkbench((rollback, prepareLeave) => {
+      const ready = prepareLeave();
+      if (!ready.ok) throw new Error(ready.message);
+      const opened = this.browseInstances.openOrReuse(seed, candidate => {
+        this.prepareWorkbenchTarget(candidate, rollback, false);
+        return ready;
+      });
+      if (!opened.ok) throw new Error(opened.message);
+      if (entering) this.workbench.activeExplorerType = 'story';
+    });
   }
 
   private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
@@ -2786,7 +2802,7 @@ export class UIController {
     return true;
   }
 
-  private prepareWorkbenchTarget(target: NonNullable<typeof this.browseInstances.active>, rollback: (undo: () => void) => void): void {
+  private prepareWorkbenchTarget(target: NonNullable<typeof this.browseInstances.active>, rollback: (undo: () => void) => void, allowUnavailable = true): void {
     if (target.kind === 'tool') return;
     if (target.providerKey === worldBrowseProviderKey) {
       const world = target as unknown as WorldBrowserSession;
@@ -2794,7 +2810,7 @@ export class UIController {
         if (this.enterEditorRoute('world-editor', true, true)) return;
       }
     } else if (target.providerKey === 'story') {
-      const undo = this.storyEditor.prepareManagedBrowseActivation(target);
+      const undo = this.storyEditor.prepareManagedBrowseActivation(target, allowUnavailable);
       if (undo) {
         rollback(undo);
         if (this.enterEditorRoute('story-editor', true, true)) return;
@@ -2810,7 +2826,11 @@ export class UIController {
     const closing = this.browseInstances.get(id);
     if (!closing) return false;
     const active = this.browseInstances.activeId === id;
-    return this.transitionWorkbench(rollback => {
+    return this.transitionWorkbench((rollback, prepareLeave) => {
+      if (active) {
+        const leaving = prepareLeave();
+        if (!leaving.ok) throw new Error(leaving.message);
+      }
       const result = this.browseInstances.close(id, (_record, successor) => {
         if (active && successor) this.prepareWorkbenchTarget(successor, rollback);
         return { ok: true, value: undefined };
@@ -2962,99 +2982,30 @@ export class UIController {
       const tool = this.workbench.tool(target.providerKey);
       return tool ? this.activateWorkbenchTool(tool) : false;
     }
-    if (target.providerKey === worldBrowseProviderKey) {
-      return this.transitionWorkbench((rollback, prepareLeave) => {
-        const activated = this.browseInstances.activate(browseId, candidate => {
-          this.prepareWorkbenchTarget(candidate, rollback);
-          return prepareLeave();
-        });
-        if (!activated.ok) throw new Error(activated.message);
+    if (this.storyEditor.isOpen() && target.providerKey === 'story') return this.storyEditor.activateManagedBrowseInstance(id);
+    return this.transitionWorkbench((rollback, prepareLeave) => {
+      const leaving = prepareLeave();
+      if (!leaving.ok) throw new Error(leaving.message);
+      const activated = this.browseInstances.activate(browseId, candidate => {
+        this.prepareWorkbenchTarget(candidate, rollback);
+        return leaving;
       });
-    }
-    this.captureActiveWorkbenchScroll();
-    const storyRoute = this.storyEditor.isOpen();
-    if (storyRoute && target.providerKey === 'story') return this.storyEditor.activateManagedBrowseInstance(id);
-    let leavePrepared = false;
-    if (storyRoute) {
-      try { leavePrepared = this.storyEditor.beforeLeave(); }
-      catch { return false; }
-      if (!leavePrepared) return false;
-    }
-    const previousNavigation = this.panelState.workspaceNavigation;
-    const previousWorkspace = this.panelState.workspace;
-    const previousService = this.panelState.service;
-    let rollbackStory: (() => void) | undefined;
-    const restoreRoute = (): void => {
-      this.panelState.workspaceNavigation = previousNavigation;
-      this.panelState.workspace = previousWorkspace;
-      this.panelState.service = previousService;
-    };
-    const activated = this.browseInstances.activate(browseId, candidate => {
-      if (candidate.providerKey === 'story') {
-        rollbackStory = this.storyEditor.prepareManagedBrowseActivation(candidate);
-        if (!rollbackStory) return { ok: false, message: 'The Story browse instance could not be restored.' };
-        if (!this.enterEditorRoute('story-editor', true)) {
-          rollbackStory(); rollbackStory = undefined;
-          restoreRoute();
-          return { ok: false, message: 'The Story editor route could not be activated.' };
-        }
-      } else if (candidate.providerKey === storyDirectoryBrowseProviderKey) {
-        const directory = candidate as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>;
-        if (directory.state.unavailable || !directory.state.management.resource.initId) return { ok: false, message: 'The directory resource is unavailable.' };
-      } else return { ok: false, message: 'The browse instance has no Workbench Provider.' };
-      return { ok: true, value: undefined };
+      if (!activated.ok) throw new Error(activated.message);
     });
-    if (!activated.ok) {
-      rollbackStory?.();
-      if (this.panelState.workspaceNavigation !== previousNavigation) restoreRoute();
-      return false;
-    }
-    if (target.providerKey === 'story') this.panelState.storyEditor = this.storyEditor.state;
-    this.render();
-    this.restoreActiveWorkbenchScroll();
-    return true;
   }
 
   private closeEditorBrowseInstance(id: string): boolean {
     if (this.workbench.transitionInProgress) return false;
     const browseId = id as BrowseInstanceId;
     const instance = this.browseInstances.get(browseId);
-    if (instance?.kind === 'tool') return this.closeWorkbenchInstance(instance.id);
-    if (instance?.providerKey === 'story') return this.storyEditor.closeManagedBrowseInstance(id);
-    if (instance?.providerKey === worldBrowseProviderKey) return this.closeWorldBrowseInstance(id);
-    if (instance?.providerKey === storyDirectoryBrowseProviderKey) return this.closeDirectoryBrowseInstance(instance as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>);
-    return false;
-  }
-
-  private closeDirectoryBrowseInstance(instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): boolean {
-    if (directoryBrowseStateIsDirty(instance.state.management)
+    if (!instance) return false;
+    if (instance.providerKey === 'story' && instance.id === this.browseInstances.activeId) {
+      const successor = this.browseInstances.lastActiveExcept(instance.id);
+      if (!successor || this.browseInstances.get(successor)?.providerKey === 'story') return this.storyEditor.closeManagedBrowseInstance(id);
+    }
+    if (instance.providerKey === storyDirectoryBrowseProviderKey && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management)
       && !window.confirm('目录有未保存的编辑过程。放弃这些修改并关闭目录实例吗？')) return false;
-    const result = this.browseInstances.close(instance.id, (_closing, successor) => {
-      if (!successor || successor.kind === 'tool') return { ok: true, value: undefined };
-      if (successor.providerKey === 'story-directory') {
-        const directory = successor as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>;
-        return directory.state.unavailable ? { ok: false, message: directory.state.unavailable.reason } : { ok: true, value: undefined };
-      }
-      if (successor.providerKey === 'world') {
-        const world = successor as unknown as WorldBrowserSession;
-        return (world.state.provider.target || world.state.provider.recovery)
-          && this.enterEditorRoute('world-editor', true)
-          ? { ok: true, value: undefined } : { ok: false, message: 'The World browse target is unavailable.' };
-      }
-      if (successor.providerKey === 'story') {
-        const rollback = this.storyEditor.prepareManagedBrowseActivation(successor);
-        if (!rollback) return { ok: false, message: 'The Story browse target is unavailable.' };
-        if (!this.enterEditorRoute('story-editor', true)) {
-          rollback();
-          return { ok: false, message: 'The Story editor route could not be activated.' };
-        }
-        return { ok: true, value: rollback };
-      }
-      return { ok: false, message: 'The successor browse instance has no Provider.' };
-    });
-    if (!result.ok) { this.toast.show(result.message, 'error'); return false; }
-    this.render();
-    return true;
+    return this.closeWorkbenchInstance(instance.id);
   }
 
   private editorWorkbenchBinding?: AbortController;
@@ -3066,11 +3017,6 @@ export class UIController {
 
   private isWorldBrowserOpen(): boolean {
     return this.workbench.isOpen && this.browseInstances.active?.providerKey === worldBrowseProviderKey;
-  }
-
-  private closeWorldBrowseInstance(id?: string): boolean {
-    const candidate = id ? this.browseInstances.get(id as BrowseInstanceId) : this.browseInstances.active;
-    return candidate?.providerKey === worldBrowseProviderKey && this.closeWorkbenchInstance(candidate.id);
   }
 
   openWorldBrowser(advanced = false): void {

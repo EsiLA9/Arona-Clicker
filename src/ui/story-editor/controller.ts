@@ -998,32 +998,8 @@ export class StoryEditorController {
       return (this.state.sourceSelection ?? '') === source;
     }
     if (!projection.available || !this.canOpenFromExplorer(target, projection)) return false;
-    const previousActiveId = this.browseInstances.activeId;
-    let previousState: ReturnType<typeof captureStoryInstanceState>;
-    try { previousState = captureStoryInstanceState(this.state); }
-    catch { return false; }
     const seed = this.storyBrowseSeed(target, source, projection);
-    const existing = this.browseInstances.findReusable(storyWorkType, seed.reuseKey) as StoryBrowseInstance | undefined;
-    let existingState: StoryBrowseInstanceState | undefined;
-    try { existingState = existing && captureStoryBrowseInstanceState(existing.state); }
-    catch { return false; }
-    const opened = this.browseInstances.openOrReuse(seed, candidate =>
-      candidate.providerKey === storyWorkType && this.restoreBrowseInstance(candidate as StoryBrowseInstance, false, false)
-        ? { ok: true, value: undefined }
-        : { ok: false, message: 'The Story resource could not be prepared.' });
-    if (!opened.ok) return false;
-    this.ctrl.panelState.storyEditor = this.state;
-    if (!this.ctrl.enterEditorRoute('story-editor', true)) {
-      if (previousActiveId) this.browseInstances.activate(previousActiveId);
-      if (existing && existingState) this.browseInstances.update(existing.id, {
-        resourceKey: existing.resourceKey, reuseKey: existing.reuseKey, presentation: existing.presentation, state: existingState,
-      });
-      else if (!existing) this.browseInstances.close(opened.value.id);
-      restoreStoryInstanceState(this.state, previousState);
-      return false;
-    }
-    this.ctrl.render();
-    return true;
+    return this.ctrl.openManagedStoryDocument(seed);
   }
   openResourceRequest(request: EditorResourceOpenRequest): boolean {
     if (request.resource.providerKey !== storyWorkType
@@ -1167,7 +1143,7 @@ export class StoryEditorController {
     }
   }
 
-  prepareManagedBrowseActivation(instance: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>): (() => void) | undefined {
+  prepareManagedBrowseActivation(instance: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>, allowUnavailable = true): (() => void) | undefined {
     if (instance.providerKey !== storyWorkType) return undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
     let candidate: ReturnType<typeof captureStoryBrowseInstanceState>;
@@ -1175,7 +1151,7 @@ export class StoryEditorController {
       previous = captureStoryInstanceState(this.state);
       candidate = captureStoryBrowseInstanceState((instance as StoryBrowseInstance).state);
     } catch { return undefined; }
-    if (!this.restoreBrowseInstance(instance as StoryBrowseInstance, false, true)) return undefined;
+    if (!this.restoreBrowseInstance(instance as StoryBrowseInstance, false, allowUnavailable)) return undefined;
     return () => {
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState((instance as StoryBrowseInstance).state, candidate);

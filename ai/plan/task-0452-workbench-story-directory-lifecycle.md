@@ -1,6 +1,6 @@
 # Task 0452 · R01-C Story 与 Directory 生命周期接管
 
-状态：待处理
+状态：进行中
 
 施工与产品验收入口为 `/game` 内的高级编辑器，Story 和 Directory 都在该 Workbench 中打开。
 
@@ -68,4 +68,4 @@ Directory Provider 保留独立视图生命周期和 `sourceKey`、`initId`、�
 
 ## 8. 施工记录
 
-待施工。
+Story 从其他 Provider 打开，以及跨 Provider 的活动切换，改用 Workbench 的挂载事务。Directory 候选用复制的状态校验写绑定和归档目标，挂载失败无需回写原目录。关闭背景 Directory 在脏确认后只释放该实例，活动关闭交由宿主准备后继。关闭活动 Story 后切到 World、Directory 或工具也走同一宿主。Story 同域标签切换、共享内容与挂载收尾仍沿原适配，待继续迁接。
