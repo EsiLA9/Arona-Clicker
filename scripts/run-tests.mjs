@@ -34,11 +34,14 @@ child.once('close', async (code, signal) => {
   await new Promise(resolve => log.once('close', resolve));
   const output = await readFile(logFile, 'utf8');
   const parsed = parseTestOutput(output);
+  const heapOutOfMemory = /FATAL ERROR: [^\r\n]*JavaScript heap out of memory|ERR_WORKER_OUT_OF_MEMORY/.test(output);
+  const passed = code === 0 && !heapOutOfMemory;
   const result = {
     generatedAt: new Date().toISOString(),
-    status: spawnError ? 'error' : code === 0 ? 'passed' : 'failed',
+    status: spawnError ? 'error' : passed ? 'passed' : 'failed',
     exitCode: code ?? null,
     signal: signal ?? null,
+    heapOutOfMemory,
     ...parsed,
     fullLog: '.test-artifacts/latest.log',
   };
@@ -59,7 +62,7 @@ child.once('close', async (code, signal) => {
     parsed.tests.skipped && `${parsed.tests.skipped} tests skipped`,
   ].filter(Boolean).join(', ');
   const errors = parsed.errors ? `, ${parsed.errors} worker/errors` : '';
-  if (code === 0) {
+  if (passed) {
     console.log(`Vitest passed. Files: ${fileCounts}; tests: ${testCounts}${unreported ? `; ${unreported}` : ''}${errors}.`);
     console.log('Summary: .test-artifacts/latest-summary.json');
     console.log('Full log: .test-artifacts/latest.log');
@@ -67,11 +70,12 @@ child.once('close', async (code, signal) => {
   }
 
   console.error(`Vitest failed${signal ? ` (${signal})` : ` (exit ${code ?? 1})`}.`);
+  if (heapOutOfMemory) console.error('A test process exhausted the Node.js heap.');
   console.error(`Files: ${fileCounts}; tests: ${testCounts}${unreported ? `; ${unreported}` : ''}${errors}.`);
   const failedFiles = [...new Set(parsed.failures.map(failure => failure.file).filter(Boolean))];
   if (failedFiles.length) console.error(`Failed files: ${failedFiles.slice(0, 8).join(', ')}`);
   if (parsed.omittedFailureCount) console.error(`Additional failures: ${parsed.omittedFailureCount}`);
   console.error('Summary: .test-artifacts/latest-summary.json');
   console.error('Full log: .test-artifacts/latest.log');
-  process.exitCode = code ?? 1;
+  process.exitCode = code || 1;
 });

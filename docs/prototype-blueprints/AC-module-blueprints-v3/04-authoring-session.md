@@ -4,44 +4,41 @@
 
 独立 EditorModel 用 table/index/path 持有数据，提交时制作快照并 Undo/Redo；Story Editor 有自己的 Story、Entry、Pool 草稿、来源及保存流程；Runtime Editor 另有字段编辑和受限在线写入。它们的编辑状态和提交对象不同（A04、A06–A08）。当前 BrowseInstanceManager 管的是浏览实例生命周期，而不是全部作者数据。不能直接把草稿放进实例 Manager，或者在每个 Provider 再建一份数据底稿。
 
-建设一个与界面无关的项目会话，统一负责“实际源的工作副本、尚未保存的修改、撤销、来源和提交”。它不接管玩家状态、Runtime 热写、实例布局及焦点。游戏内、独立工具和 CLI 可按各自宿主使用同一服务，不需要所有宿主共享一个进程或一个草稿实例。
+建设与界面无关的内容服务，按稳定的原始包身份管理原始版本和唯一可写工作副本，统一负责文件内容、未完成输入、撤销、恢复和保存。作者侧产品验收取 `/game` 高级编辑器。底层服务可供文件宿主和 CLI 复用。玩家状态、运行应用、界面布局和焦点各归相应模块。施工约束见 [文件内容所有权与迁移验收](../engineering-modularization/07-file-content-ownership.md)。
 
 ## 2. 目标数据结构
 
 ```ts
-interface DraftEntity {
-  owner: Owner; source: SourcePoint; baseValue: unknown;
-  value: unknown; state:'clean'|'modified'|'created'|'deleted'|'conflict';
+interface EntityLocation {
+  owner: Owner; source: SourcePoint; fileRevision: string;
 }
-interface DraftFile {
-  packageRef:string; path:string; baseDigest:string|null;
-  mode:'text'|'structured'; text?:string; // text 模式的实际权威草稿
-  changedOwners: Owner[];
+interface WorkingFile {
+  path: string; baseDigest: string | null; fileRevision: string;
+  content: Uint8Array | null; // null 表示删除；清单亦可引用未改动基线的字节
 }
-interface AuthoringSession {
-  id:string; project:string; baseRevision:string; draftRevision:number;
-  files: DraftFile[]; entities: DraftEntity[];
-  history: EditTransaction[]; historyCursor:number;
+interface WorkingCopy {
+  id: string; originalPackId: string; baseRevision: string; workingRevision: string;
+  files: readonly WorkingFile[]; // 完整逻辑文件集合由底稿与变更合成
 }
 type DraftEdit =
-  | {kind:'replace-field'; owner:Owner; field:string; nextValue:unknown}
-  | {kind:'create'; owner:Owner; targetPath:string; value:unknown}
-  | {kind:'delete'; owner:Owner}
-  | {kind:'replace-text'; packageRef:string; path:string; text:string};
+  | {kind:'replace-field'; entity: EntityLocation; field: string; nextValue: unknown}
+  | {kind:'create'; path: string; expectedFileRevision: string | null; value: unknown}
+  | {kind:'delete'; entity: EntityLocation}
+  | {kind:'replace-text'; path: string; expectedFileRevision: string; start: number; end: number; text: string};
 interface EditTransaction {
-  label:string; expectedDraftRevision:number; actions:DraftEdit[];
+  label: string; workingCopyId: string; expectedWorkingRevision: string; actions: DraftEdit[];
 }
 interface DraftEditResult {
-  status:'updated'|'rejected'; draftRevision:number;
-  changedOwners:Owner[]; changedFiles:string[]; diagnostics:Diagnostic[];
+  status: 'updated' | 'rejected'; workingRevision: string;
+  changedFiles: string[]; diagnostics: Diagnostic[];
 }
 ```
 
-这是 M04 的工作结构，不是新的持久 Datapack。实际应用内部还需保存逆操作或事务前后值，不能将 expectedRevision 固定在历史中导致 Undo 无法执行。每个事务按当前草稿版本重新执行反向动作，Undo/Redo 是草稿内的行为。多个标签可共享同一 DraftEntity，不能各自持有覆盖式副本；同一个文件内多个实体修改最终组合到唯一 DraftFile 上。文本源以原文为权威，解析结果是派生，不允许结构和文本两个草稿并行争夺同一个字段。
+工作副本可采用带差量的持久结构，表单与文本视图访问相同的当前文件内容。`EntityLocation` 是派生的地址。表单无法把原始输入解析成合法值时，也通过对应位置写入同一缓冲。无法可靠定位时返回诊断并切到文本修复。内容服务保存逆操作或事务前后值，每次撤销和重做按新修订执行。标签共享文件句柄与撤销历史。
 
 ## 3. 服务行为
 
-`openProject(selection)` 调 M01；`openOwner(owner)` 取唯一来源定义及基础值，重复定义要求先选择具体源并处理冲突，不将其当可安全编辑的普通实体。`edit(transaction)` 先检查目标、版本与局部结构，整批写到会话并产生新版本；对完整性问题可以保存草稿。`readDraft()` 生成基于同一基础文件和修改的 ProjectRead，M02/M03 对该版本检查。`undo/redo` 改草稿，不直接改磁盘。`planSave(selection)` 生成 M01 的 FilePlan；`save(plan)` 只推进确实写入成功的文件/实体底稿，重读来源与关系。`reload()` 对比外部更改，按实际文件保留/合并草稿。`close()` 处理未保存草稿与引用它的标签、预览。
+`openProject(selection)` 调 M01 取得源文件并定位工作副本。`openOwner(owner)` 取得唯一声明与文件位置，重复定义要求先选择具体来源。`edit(transaction)` 检查地址及版本，整批写入缓冲并产生新修订。`readDraft()` 由指定工作修订生成 `ProjectRead`，供 M02/M03 检查。`undo/redo` 修改工作修订。工作副本保存持久化当前文件内容与恢复记录。显式写回源时，`planSave(selection)` 生成 M01 的 FilePlan，`save(plan)` 只推进物理写回成功的底稿。外部刷新核对源版本，保留冲突内容。关闭视图只释放它的句柄和订阅。
 
 ### 3.1 草稿合法性与身份
 
@@ -53,20 +50,20 @@ interface DraftEditResult {
 
 同项目打开地图引用与文件树的同一 Area，数据共享，视图选择/滚动分开。外部改变原文件时，M01 以 baseDigest 阻止旧计划；会话显示基础、磁盘和拟保存内容。文件移动后若同 Owner 唯一可重新定位，提示换源；外部删除/重复时明确冲突，不另造同名实体。保存同一文件中的一条定义时要纳入该文件其它未保存编辑，或让用户选择哪些实际修改写入；不能先保存 A 后用 B 的旧整文件覆写。首轮采用同文件统一保存范围。部分写入后的其它草稿继续可用，逐文件标明状态。
 
-已提交的修改不能通过普通 Undo 无声改回磁盘；需要生成反向草稿与新保存计划。关闭最后一个编辑视图时可保存、丢弃或保留会话内草稿；跨重启持久草稿属于后续增强，不能在 UI 中承诺尚未具备的恢复。
+Undo 在工作副本生成反向修订；改变物理源需新的写回。关闭最后一个编辑视图只释放该视图。工作副本需支持保存并跨重启恢复，沿统一入口显式丢弃或恢复。物理源写回、工作副本持久化与发布分别给出回执。
 
 ## 4. 具体迁移目标
 
 | 旧实现 | 新职责 |
 | --- | --- |
-| `tools/datapack-editor/model/editor-model.ts:EditorModel` | 迁出表级修改、历史和数据所有权；只保留 UI 适配或退出 |
-| Story `authoring-model.ts` 与草稿构建 | 其 Story 专用编辑命令、派生正文检查保留；底稿、来源、通用修改/历史交 M04；特殊 StoryAuthoringPatch 转为领域应用适配 |
-| `saveStoryAuthoringToPack` | 保留已安装编辑态包的真实保存语义，明确与作者目录保存分开；静态规则接 M03 |
-| Runtime 热 CRUD | 保留实时状态写入和修订回执，只接共用定义/字段检查，不能作为普通作者草稿提交 |
+| 平行文件／实体编辑模型 | 以 `/game` DATAPACK-FILES、Story 和 IAS 为真实消费者，接管表级修改、历史和数据所有权 |
+| Story `authoring-model.ts`、Story／Entry／Directory 草稿 | 保留领域命令与正文检查，所有写入落到 M04 定位的文件位置。旧草稿作为迁移输入 |
+| `saveStoryAuthoringToPack`、`saveStoryDirectoryToPack` | 已迁包由工作副本生成派生包快照，退出直接修改包记录内容 |
+| Runtime 热 CRUD 和编辑态回写 | 独立的玩法状态写入按领域保留。已迁包的作者编辑经 M04，游戏接收 0454 的固定快照全量应用 |
 | BrowseInstanceManager | 继续持有实例、激活和退出；只引用 session+owner，不持有另一份实体底稿 |
 
 ## 5. 制作阶段
 
-M04-A：独立工具与测试项目实际使用共享会话，先一个 Spot/name、一个 Area 引用；确认两种打开方式共享修改，Undo/Redo 有效。M04-B：M05 Workbench 接 AuthoringSession，并将 Story 专用命令接入同一事务；普通源与在线包分别标识。M04-C：接 M01 原文件保存，支持同文件多实体、外部冲突、只读、移动后重定位；再接 M06 复杂字段和 M07 文本。M04-D：旧重复草稿/历史退出，保留 Runtime 热写与业务状态边界。
+M04-A：`/game` DATAPACK-FILES 接文件服务，验证非法文本的持久化、撤销及跨重启恢复。M04-B：用 Spot、Area 引用和 Story／Entry／Directory 做实际消费者验证，按包一次切换写入所有权。M04-C：接 M01 原文件写回，支持同文件多实体、外部冲突、只读、移动后重定位；接 M06 复杂字段和 M07 文本。M04-D：退出重复草稿、直接改包和旧作者回写；用 0454 验收同一固定快照能完成游戏全量应用和失败回退。
 
-验收以真实 UI 和文件为准：修改未保存时正式 Registry 不变；两个标签立即看到同一值；取消弹窗不影响草稿；保存无效引用成功但 build 阻断；外部改文件不会丢本地草稿；旧异步结果不覆盖新草稿；关闭标签不丢其他视图。测试参照独立 EditorModel、story-editor-authoring、story-editor-pack-source 和 Workbench 会话测试。
+验收以 `/game` 真实 UI 和文件为准。未应用时正式 Registry 继续用原代次。两个标签及 JSON／表单看到同一文本修订，包括非法字段值，并共用撤销和恢复。无效文件可保存工作副本，build 给出文件定位并拒绝应用。外部改动和旧异步回执保全较新的内容，关闭标签保全工作副本。已迁包的所有旧写入口用负向测试验证不可写。测试参考现有项目读及 Story 来源路径，证明同一包只有一个写方。

@@ -1,16 +1,24 @@
-import { PackManager, packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
+import { PackManager, packEditingMode, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import type { AsyncPackSnapshotStore, PackSnapshotStore } from './pack-storage';
 
 interface PackageLibraryOptions {
   store?: PackSnapshotStore;
+  onPersistenceError?: (error: unknown) => void;
   bundled: readonly StoredPack[];
   enabledBundleIds: readonly string[];
   retiredBundleIds: readonly string[];
 }
 
-type MetadataResult =
-  | { ok: false; message: string }
-  | { ok: true; message: string; record: StoredPack; previousDigest?: string };
+export interface ConfigurationPersistenceState {
+  readonly acceptedRevision: number;
+  readonly persistedRevision?: number;
+  readonly status: 'pending' | 'persisted' | 'failed' | 'session-only';
+  readonly error?: string;
+}
+
+export type MetadataWriteResult =
+  | { ok: false; message: string; status: 'rejected' | 'compensated' | 'not-compensated' }
+  | { ok: true; message: string; status: 'saved' | 'saved-record-changed'; previousDigest?: string };
 
 export class PackageLibrary {
   private manager: PackManager;
@@ -18,9 +26,68 @@ export class PackageLibrary {
   private tail?: Promise<void>;
   private runtimeHasUsedLibrary = false;
   private readonly pendingMetadata = new Set<string>();
+  private readonly listeners = new Set<() => void>();
+  private configurationKey: string;
+  private persistence: ConfigurationPersistenceState;
 
   constructor(private readonly options: PackageLibraryOptions) {
     this.manager = this.createManager();
+    this.configurationKey = JSON.stringify(this.manager.configuration());
+    this.persistence = options.store
+      ? { acceptedRevision: 0, persistedRevision: 0, status: 'persisted' }
+      : { acceptedRevision: 0, status: 'session-only' };
+  }
+
+  configurationPersistence(): ConfigurationPersistenceState {
+    return { ...this.persistence };
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
+
+  private changed(forceRevision = false, deferPersistence = false): void {
+    const key = JSON.stringify(this.manager.configuration());
+    if (forceRevision || key !== this.configurationKey) {
+      this.configurationKey = key;
+      const acceptedRevision = this.persistence.acceptedRevision + 1;
+      this.persistence = this.asyncStore || (deferPersistence && this.options.store)
+        ? { acceptedRevision, persistedRevision: this.persistence.persistedRevision, status: 'pending' }
+        : this.options.store
+          ? { acceptedRevision, persistedRevision: acceptedRevision, status: 'persisted' }
+          : { acceptedRevision, status: 'session-only' };
+    }
+    for (const listener of this.listeners) {
+      try { listener(); }
+      catch (error) { console.error('Package Library change listener failed', error); }
+    }
+  }
+
+  private async writeSnapshot(store: Pick<PackSnapshotStore | AsyncPackSnapshotStore, 'save'>): Promise<void> {
+    const revision = this.persistence.acceptedRevision;
+    try {
+      await store.save(this.manager.snapshot());
+    } catch (error) {
+      if (this.persistence.acceptedRevision === revision && this.persistence.persistedRevision !== revision) {
+        this.persistence = { ...this.persistence, status: 'failed', error: error instanceof Error ? error.message : String(error) };
+      }
+      throw error;
+    }
+    this.persistence = this.persistence.acceptedRevision === revision
+      ? { acceptedRevision: revision, persistedRevision: revision, status: 'persisted' }
+      : { ...this.persistence, persistedRevision: revision };
+  }
+
+  private recordChange<T>(result: T, persist = true): T {
+    this.changed();
+    if (persist && this.asyncStore) {
+      void this.persist().catch(error => {
+        if (this.options.onPersistenceError) this.options.onPersistenceError(error);
+        else console.error('Package Library snapshot save failed', error);
+      });
+    }
+    return result;
   }
 
   private createManager(snapshot?: PackManagerSnapshot): PackManager {
@@ -56,71 +123,89 @@ export class PackageLibrary {
       }
       this.manager = this.createManager(snapshot);
       this.asyncStore = store;
-      await store.save(this.manager.snapshot());
+      this.changed(true);
+      await this.writeSnapshot(store);
     });
   }
 
   save(store: AsyncPackSnapshotStore): Promise<void> {
     return this.enqueue(async () => {
       this.asyncStore = store;
-      await store.save(this.manager.snapshot());
+      await this.writeSnapshot(store);
     });
   }
 
   persist(): Promise<void> {
     return this.enqueue(async () => {
-      await this.asyncStore?.save(this.manager.snapshot());
+      if (this.asyncStore) await this.writeSnapshot(this.asyncStore);
     });
   }
 
-  persistConfiguration(): Promise<'persisted' | 'session-only' | 'superseded'> {
-    const formal = JSON.stringify(this.manager.configuration());
+  private persistConfiguration(): Promise<'persisted' | 'session-only' | 'superseded'> {
+    const revision = this.persistence.acceptedRevision;
     return this.enqueue(async () => {
-      if (JSON.stringify(this.manager.configuration()) !== formal) return 'superseded';
-      if (this.asyncStore) {
-        await this.asyncStore.save(this.manager.snapshot());
+      if (this.persistence.acceptedRevision !== revision) return 'superseded';
+      const store = this.asyncStore ?? this.options.store;
+      if (store) {
+        await this.writeSnapshot(store);
         return 'persisted';
       }
-      return this.options.store ? 'persisted' : 'session-only';
+      return 'session-only';
     });
   }
 
   async updateEditingPackMetadata(
     packRecordId: string, metadata: { readonly displayName: string; readonly author: string },
-  ): Promise<MetadataResult> {
+  ): Promise<MetadataWriteResult> {
     const displayName = metadata.displayName.trim();
     const author = metadata.author.trim() || undefined;
-    if (!displayName) return { ok: false, message: '请填写显示名称。' };
-    if (this.pendingMetadata.has(packRecordId)) return { ok: false, message: '该记录正在保存。' };
+    const rejected = (message: string) => ({ ok: false, status: 'rejected', message } as const);
+    if (!displayName) return rejected('请填写显示名称。');
+    if (this.pendingMetadata.has(packRecordId)) return rejected('该记录正在保存。');
     const pack = this.manager.getPack(packRecordId);
-    if (!pack) return { ok: false, message: `目标数据包记录不存在：${packRecordId}` };
-    if (packEditingMode(pack) !== 'editing') return { ok: false, message: '新建或修改内容必须指定编辑态数据包。' };
+    if (!pack) return rejected(`目标数据包记录不存在：${packRecordId}`);
+    if (packEditingMode(pack) !== 'editing') return rejected('新建或修改内容必须指定编辑态数据包。');
     if (pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle' || pack.sourcePath) {
-      return { ok: false, message: '该来源的元信息不可在包库中修改。' };
+      return rejected('该来源的元信息不可在包库中修改。');
     }
     this.pendingMetadata.add(packRecordId);
-    const stale = { ok: false, message: '保存期间目标记录已变化，请重新核对。' } as const;
     try {
       return await this.enqueue(async () => {
         const manager = this.manager;
-        if (manager.getPack(packRecordId) !== pack) return stale;
-        manager.savePack({
-          ...pack, manifest: { ...pack.manifest, name: displayName, author },
-          datapack: { ...pack.datapack, name: displayName }, contentDigest: undefined,
-        });
+        if (manager.getPack(packRecordId) !== pack) return rejected('保存前目标记录已变化，请重新核对。');
+        try {
+          manager.savePack({
+            ...pack, manifest: { ...pack.manifest, name: displayName, author },
+            datapack: { ...pack.datapack, name: displayName }, contentDigest: undefined,
+          });
+        } catch (error) {
+          return { ok: false, status: 'compensated', message: '元信息保存失败，原字段已恢复：' + String(error) };
+        }
         const updated = manager.getPack(packRecordId)!;
         try {
-          await this.asyncStore?.save(manager.snapshot());
+          if (this.asyncStore) await this.writeSnapshot(this.asyncStore);
         } catch (error) {
-          // An intervening write owns its replacement record, even when it reused this ID.
-          if (manager.getPack(packRecordId) === updated) manager.savePack(pack);
-          throw error;
+          const current = manager.getPack(packRecordId);
+          let compensated = false;
+          if (current === updated) {
+            manager.savePack(pack);
+            compensated = true;
+          } else if (current?.manifest === updated.manifest && current.datapack.name === updated.datapack.name) {
+            // A content-only save kept the same manifest; preserve its newer datapack fields.
+            manager.savePack({ ...current, manifest: pack.manifest,
+              datapack: { ...current.datapack, name: pack.datapack.name }, contentDigest: undefined });
+            compensated = true;
+          }
+          this.changed();
+          return compensated
+            ? { ok: false, status: 'compensated', message: '元信息保存失败，原字段已恢复：' + String(error) }
+            : { ok: false, status: 'not-compensated', message: '元信息保存失败，记录已有后继变更，请重新核对当前字段：' + String(error) };
         }
-        if (manager.getPack(packRecordId) !== updated) return stale;
-        return { ok: true, message: '已保存数据包元信息。', record: updated, previousDigest: pack.contentDigest };
+        this.changed();
+        return manager.getPack(packRecordId) === updated
+          ? { ok: true, status: 'saved', message: '已保存数据包元信息。', previousDigest: pack.contentDigest }
+          : { ok: true, status: 'saved-record-changed', message: '元信息写入成功，记录随后发生变更，请核对当前内容。' };
       });
-    } catch (error) {
-      return { ok: false, message: '数据包元信息保存失败：' + (error instanceof Error ? error.message : String(error)) };
     } finally {
       this.pendingMetadata.delete(packRecordId);
     }
@@ -129,21 +214,26 @@ export class PackageLibrary {
   adoptRuntimeDatapacks(...args: Parameters<PackManager['adoptRuntimeDatapacks']>) {
     this.manager.adoptRuntimeDatapacks(...args);
     this.runtimeHasUsedLibrary = true;
+    this.changed();
   }
 
-  applyConfiguration(...args: Parameters<PackManager['applyConfiguration']>) {
-    this.manager.applyConfiguration(...args);
+  applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget) {
+    this.manager.applyConfiguration(draft, target, false);
     this.runtimeHasUsedLibrary = true;
+    this.changed(true, true);
+    return this.persistConfiguration();
   }
 
   applyEnabled(...args: Parameters<PackManager['applyEnabled']>) {
     this.manager.applyEnabled(...args);
     this.runtimeHasUsedLibrary = true;
+    this.changed();
   }
 
   applySelection(...args: Parameters<PackManager['applySelection']>) {
     const plan = this.manager.applySelection(...args);
     this.runtimeHasUsedLibrary = true;
+    this.changed();
     return plan;
   }
 
@@ -152,7 +242,7 @@ export class PackageLibrary {
   }
 
   cloneAsEditing(...args: Parameters<PackManager['cloneAsEditing']>) {
-    return this.manager.cloneAsEditing(...args);
+    return this.recordChange(this.manager.cloneAsEditing(...args));
   }
 
   configuration(...args: Parameters<PackManager['configuration']>) {
@@ -160,15 +250,15 @@ export class PackageLibrary {
   }
 
   convertEditingPackToNormal(...args: Parameters<PackManager['convertEditingPackToNormal']>) {
-    return this.manager.convertEditingPackToNormal(...args);
+    return this.recordChange(this.manager.convertEditingPackToNormal(...args));
   }
 
   createEditingPack(...args: Parameters<PackManager['createEditingPack']>) {
-    return this.manager.createEditingPack(...args);
+    return this.recordChange(this.manager.createEditingPack(...args));
   }
 
   createEmptyEditing(...args: Parameters<PackManager['createEmptyEditing']>) {
-    return this.manager.createEmptyEditing(...args);
+    return this.recordChange(this.manager.createEmptyEditing(...args));
   }
 
   datapacksForConfiguration(...args: Parameters<PackManager['datapacksForConfiguration']>) {
@@ -180,7 +270,7 @@ export class PackageLibrary {
   }
 
   disableOptionalPacks(...args: Parameters<PackManager['disableOptionalPacks']>) {
-    return this.manager.disableOptionalPacks(...args);
+    return this.recordChange(this.manager.disableOptionalPacks(...args), false);
   }
 
   enabledPacks(...args: Parameters<PackManager['enabledPacks']>) {
@@ -200,11 +290,11 @@ export class PackageLibrary {
   }
 
   importFixed(...args: Parameters<PackManager['importFixed']>) {
-    return this.manager.importFixed(...args);
+    return this.recordChange(this.manager.importFixed(...args));
   }
 
   importPack(...args: Parameters<PackManager['importPack']>) {
-    return this.manager.importPack(...args);
+    return this.recordChange(this.manager.importPack(...args));
   }
 
   listPacks(...args: Parameters<PackManager['listPacks']>) {
@@ -216,15 +306,15 @@ export class PackageLibrary {
   }
 
   reconcileDevelopmentPacks(...args: Parameters<PackManager['reconcileDevelopmentPacks']>) {
-    return this.manager.reconcileDevelopmentPacks(...args);
+    return this.recordChange(this.manager.reconcileDevelopmentPacks(...args));
   }
 
   removePack(...args: Parameters<PackManager['removePack']>) {
-    return this.manager.removePack(...args);
+    return this.recordChange(this.manager.removePack(...args));
   }
 
   reorder(...args: Parameters<PackManager['reorder']>) {
-    return this.manager.reorder(...args);
+    return this.recordChange(this.manager.reorder(...args), false);
   }
 
   runtimeState(...args: Parameters<PackManager['runtimeState']>) {
@@ -232,7 +322,7 @@ export class PackageLibrary {
   }
 
   savePack(...args: Parameters<PackManager['savePack']>) {
-    return this.manager.savePack(...args);
+    return this.recordChange(this.manager.savePack(...args));
   }
 
   selections(...args: Parameters<PackManager['selections']>) {
@@ -240,11 +330,11 @@ export class PackageLibrary {
   }
 
   setEnabled(...args: Parameters<PackManager['setEnabled']>) {
-    return this.manager.setEnabled(...args);
+    return this.recordChange(this.manager.setEnabled(...args), false);
   }
 
   setSelectedSlot(...args: Parameters<PackManager['setSelectedSlot']>) {
-    return this.manager.setSelectedSlot(...args);
+    return this.recordChange(this.manager.setSelectedSlot(...args));
   }
 
   snapshot(...args: Parameters<PackManager['snapshot']>) {

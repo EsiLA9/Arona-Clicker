@@ -36,6 +36,7 @@ function escapeHtml(value: string): string {
 export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, selection: DatapackWorkspaceSelection, workbench: boolean): void {
   const session = ctrl.packConfiguration;
   const draftView = () => session.read()!;
+  const renderedRevision = draftView().revision;
   const host = ctrl.packs;
   const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
@@ -119,9 +120,17 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     const previousDigest = host.getPackCatalog?.().entries.find(entry => (entry.packRecordId ?? entry.id) === recordId)?.contentDigest;
     fields.disabled = true;
     const result = await host.updateEditingPackMetadata(recordId, edit).catch(cause => ({
-      ok: false, message: cause instanceof Error ? cause.message : String(cause),
+      ok: false as const, status: 'rejected' as const, message: cause instanceof Error ? cause.message : String(cause),
     }));
     fields.disabled = false;
+    if (result.status === 'not-compensated') {
+      if (selection.metadataEdits.get(recordId) === edit) selection.metadataEdits.delete(recordId);
+      ctrl.reconcileOpenedPackSources();
+      session.report(result);
+      if (ctrl.isCurrent()) render();
+      else ctrl.toast.show(escapeHtml(result.message), 'error');
+      return;
+    }
     if (!result.ok) {
       error.textContent = result.message;
       error.hidden = false;
@@ -129,7 +138,8 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       return;
     }
     if (selection.metadataEdits.get(recordId) === edit) selection.metadataEdits.delete(recordId);
-    ctrl.reconcileOpenedPackSources(recordId, previousDigest);
+    if (result.status === 'saved') ctrl.reconcileOpenedPackSources(recordId, previousDigest);
+    else ctrl.reconcileOpenedPackSources();
     session.report(result);
     if (ctrl.isCurrent()) render();
   });
@@ -373,6 +383,10 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       });
     });
   });
+  scope.querySelector('[data-pack-acknowledge]')?.addEventListener('click', () => {
+    session.acknowledgeConflicts(renderedRevision);
+    refreshDraft();
+  });
   scope.querySelector('[data-pack-discard]')?.addEventListener('click', () => {
     openModal({
       title: '放弃数据包草案',
@@ -388,7 +402,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelector('[data-pack-apply]')?.addEventListener('click', () => {
-    if (!host.applyPackConfiguration || draftView().busy) return;
+    if (!host.applyPackConfiguration || draftView().busy || draftView().conflicts?.length) return;
     const { revision, draftEnabledIds, draftOrder } = draftView();
     const draft = { enabledIds: draftEnabledIds, order: draftOrder };
     const signature = () => JSON.stringify([
@@ -423,18 +437,15 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           const saved = ctrl.saveProgress();
           if (!saved) throw new Error('应用已停止：当前进度保存失败，数据包序列未重载。');
           if (!session.isCurrent(ticket, signature())) throw new Error(staleMessage);
-          return host.applyPackConfiguration!(ticket.draft);
+          return session.apply(ticket, () => host.applyPackConfiguration!(ticket.draft));
         });
-        const message = result.ok && result.persistence ? result.message + ' 正在保存启用配置。' : result.message;
-        const completed = session.finish(ticket, { ...result, message },
+        session.finish(ticket, result,
           host.getPackCatalog?.().entries ?? [], host.getPackConfiguration?.());
-        if (completed !== undefined && result.ok && result.persistence) {
-          void result.persistence.then(status => {
-            const outcome = status === 'failed' ? ' 启用配置保存失败。'
-              : status === 'session-only' ? ' 启用配置仅在当前会话有效。'
-              : status === 'superseded' ? ' 启用配置已有更新。' : '';
-            if (session.reportPersistence(completed, message, result.message + outcome)) render();
-          });
+        if (result.ok && result.persistence) {
+          const refreshPersistence = () => {
+            if (ctrl.root.querySelector('[data-pack-workspace-part]')) ctrl.render();
+          };
+          void result.persistence.then(refreshPersistence, refreshPersistence);
         }
         if (result.ok) {
           ctrl.reconcileOpenedPackSources();

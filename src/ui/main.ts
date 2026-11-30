@@ -151,10 +151,6 @@ async function boot(): Promise<void> {
 
     await runPhase('development-reconcile', '正在登记开发数据包…', () => {
       library.reconcileDevelopmentPacks(developmentPacks.packs);
-      void library.persist().catch(error => {
-        game.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`,
-          { source: 'datapack', level: 'error' });
-      });
       for (const issue of developmentPacks.issues) {
         const message = `[Development Datapack] ${issue.sourcePath}: ${issue.message}`;
         console.warn(message);

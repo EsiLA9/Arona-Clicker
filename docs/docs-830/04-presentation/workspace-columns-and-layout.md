@@ -77,7 +77,7 @@ columns.dispose();
 
 游戏 Controller 收集原页面的默认返回适配，继续通过 `disposeWorkspace()`、Area/Map Entry 原返回入口执行会话与主题清理。跨工作区复用时可以覆盖这些结果，不需要先进入栏原所属页面。
 
-`WorkspaceColumns.mount()` 以 key 协调 DOM：换序移动原列根，改宽度只更新 grid；未变化的内容、输入、滚动及工作区浮层保留。内容或 binding 改变才替换所属栏。`bind(root)` 可返回清理函数；替换、移除、dispose 时释放对应监听/订阅。调用方必须通过绑定和 token 管理实例自己的异步工作，共享业务流不随某份显示卸载而取消。
+`WorkspaceColumns.mount()` 以 key 协调 DOM。换序移动原列根，改宽度只更新 grid。内容变化且定义和绑定键一致时，更新栏内 DOM，沿用列根和挂载 token。定义或绑定键变化时更换列根并分配新 token。`bind(root)` 可返回清理函数。替换、移除、dispose 时释放对应监听或订阅。调用方通过绑定和 token 管理实例自己的异步工作，共享业务流不随某份显示卸载而取消。
 
 `adopt()` 把字符串渲染出来的 DOM 接入相同的实例生命周期，不再创建第二套渲染调度器。`ColumnToken` 包含实例与 generation；旧挂载/旧绑定的 update 不能覆盖新实例。
 

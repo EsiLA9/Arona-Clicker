@@ -71,9 +71,25 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
       draft: dependencyLabels[dependencyState(name, view.entries, view.draftEnabledIds)],
     };
   }) ?? [];
+  const conflicts = (workspace?.conflicts ?? []).map(conflict => {
+    if (conflict.kind === 'baseline-changed') return '正式启用配置已变化，请重新核对当前草案。';
+    const label = catalog?.entries.find(entry => entry.id === conflict.recordId)?.name ?? conflict.recordId;
+    return conflict.kind === 'record-removed' ? `草案引用的数据包已移除：${label}` : `草案引用的数据包已替换：${label}`;
+  });
+  const persistence = host.getPackConfigurationPersistence?.();
+  const persistenceFeedback = persistence?.status === 'failed'
+    ? { ok: false, message: `当前正式配置保存失败：${persistence.error}` }
+    : persistence?.status === 'pending' ? { ok: true, message: '正在保存当前正式配置。' }
+      : persistence?.status === 'session-only' && persistence.acceptedRevision > 0
+        ? { ok: true, message: '当前正式配置仅在本次会话有效。' } : undefined;
+  const canEditDraft = !workspace?.busy;
   return {
     view, mode, workspace, visible, development, selected, capabilities, related, conflict, dependencies, metadata, actions, editing, isEnabled,
-    available: Boolean(catalog), canCreate: Boolean(host.createEmptyEditingPack), canApply: view.changed && !workspace?.busy,
+    conflicts, persistenceFeedback,
+    available: Boolean(catalog), canCreate: Boolean(host.createEmptyEditingPack),
+    canApply: view.changed && canEditDraft && conflicts.length === 0,
+    canDiscard: canEditDraft && (view.changed || conflicts.length > 0),
+    canAcknowledge: canEditDraft && conflicts.length > 0,
     enabled: visible.filter(entry => isEnabled(entry.id)),
     disabled: visible.filter(entry => !isEnabled(entry.id)),
     sourceIssues: mode === 'development' ? ctx.game.getDevLogs()

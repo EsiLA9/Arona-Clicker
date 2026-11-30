@@ -4,7 +4,7 @@
 
 现有 `EditorWorkbench.project`、BrowseInstanceManager、EditorExplorerService、WorkspaceColumns 已负责部分实例、布局和树投影；Story 和 World 仍具有各自领域控件、保存入口及摘要。独立编辑器有通用表单，但其来源、关系、编辑状态不同（A06–A10）。最近另一个 Task 对 Datapacks/Storys/IAS 的公共 Explorer、Logo 与三种聚焦做了明确施工要求，实际完成状态不在本次材料中。后续应接其最终生产接口，而不是重复建设或覆盖它。
 
-首个完整作者产品宿主采用游戏内 Advanced Workbench（推荐，待确认）。同时独立工具接 M01/M03/M04/M06，作为真实消费者而非再复制公共工作台。长期是否迁出游戏到独立应用尚不决定。作者项目和当前已启用 Runtime 是两个来源，不是两个相同名字的编辑模式；前者可保留非法草稿，后者只能按已有受限在线命令修改。
+作者产品宿主统一为 `/game` 高级编辑器，作者工作可独立于运行游戏。Workbench 管理视图生命周期，各领域 Provider 解析文件位置、核对资格并准备视图。实际字段输入和非法文本均由 M04 文件缓冲持有。运行视图读取已经应用的版本，旧在线编辑写口按包迁移退出。以 [文件内容所有权与迁移验收](../engineering-modularization/07-file-content-ownership.md) 确定施工边界。
 
 ## 2. 目标界面和数据结构
 
@@ -122,6 +122,6 @@ Datapacks、Storys、IAS 作为既有同级视图扩展作者源。Datapacks 可
 1. M05-A：实际 Advanced Workbench 打开作者项目，从真实地图→Area→Spot 打开，修改、保存、诊断定位、引用卡、两个标签共享草稿；对照同 ID 的运行定义不变。M01/M02/M04 可用后进行。宿主必须具备明确目录写权限，若浏览器只能下载，至少另有实际写入宿主验证原文件保存。
 2. M05-B：接 M06 普通字段、Area/Entry 条件；现有 World 和 Story 两个真实消费者都使用同一交互能力；保留目录管理、Classic 与预览的现有语义。
 3. M05-C：按上表分批扩展 Story/Entry/目录、Item/Shop、Character/Profile/Variant、生产/规则/成就、外观、地图与 Operation；每批登记真实 Schema、专用结构、源保存和反查。缺专用控件明确标未完成，不用 JSON 视图宣布全量覆盖。
-4. M05-D：接 M07/M08 文本和预览；接多包构建面板和 CLI 同源报告；迁出重复领域组件、独立数据处理及旧入口。宿主最终产品形态需要负责人评审后再正式切换。
+4. M05-D：在 `/game` 高级编辑器接 M07/M08 文本和预览；接多包构建面板和 CLI 同源报告；按实际迁移退出重复领域组件、独立数据处理及旧入口。
 
 验收：真实鼠标、焦点、caret、滚动、实例重用及绑定释放；新增一个领域不需要重写搜索、树、保存和关系服务；两个来源同 ID 不混写；缺权限只读；旧 Story/World 行为回归。使用 `tests/ui/workspace`、`tests/ui/story`、`tests/ui/runtime-editor/runtime-editor-world-browser.test.ts` 并增加真实浏览器验收，不把组件单测当作已完成 UI。

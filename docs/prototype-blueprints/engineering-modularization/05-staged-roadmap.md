@@ -17,6 +17,10 @@ R01 的首联切片和 R03-A 可独立开工。R04-A 的包库与配置工作可
 
 ## 首批之后的 Task 接力图
 
+各切片按 [文件内容所有权与迁移验收](07-file-content-ownership.md) 施工。Runtime 局部热改、临时编辑包覆盖和运行回写暂缓演进，只承担旧入口兼容。0450–0453 接管宿主和视图，M04 提供统一缓冲，R02-B/C 沿实际消费者逐包切换读写。0454 可先用固定包输入验证全量构建与恢复，完整往返验收接入 M04 的固定工作副本。
+
+首个施工动作是核对 0446 的活动历史回滚基线，用预先启用的 scanner 和包管理验证 0450 的部分挂载失败。内容线先把 M04-A 拆为独立 Task：用一个真实源包接通 DATAPACK-FILES 的文件读取、写入、无效文本持久恢复、撤销和固定快照，再让 World 与 Story 消费该快照所对应的同一缓冲。0454 可独立用固定输入验证重建、续接和回退。真实文件应用上线前须验证三条旧入口在已迁包不可写。
+
 箭头表示后项需要前项的一项实际交付。每条线凭自己的接口和验收样本接续，跨线工作可以并行。
 
 ```mermaid
@@ -24,7 +28,9 @@ flowchart LR
   W["0446 · Workbench 统一实例"] --> P["R01-B/C · World、Story 与 Directory 接管"]
   P --> E["R01-D · Explorer 与公共栏位收口"]
   P --> U["R02-B/C · Story 与 World 内部接管"]
-  L["0448/0449 · 包库、共享配置"] --> C["R04-B · 内容应用与作者环境"]
+  L["0448/0449 · 包库、共享配置"] --> C["0454 / R04-B · 内容应用与测试往返"]
+  E -->|完整入口验收| C
+  DRAFT["M04 · 唯一工作副本"] -->|完整文件输入验收| C
   C -->|实际切换| A["R04-C · 按域迁 Registry"]
   M["0447 · Map 工作区投影"] --> T["R03-B · 回合与道具提交"]
   M --> V["R02-D · 按入口迁玩家 UI"]
@@ -37,10 +43,10 @@ flowchart LR
 
 | 阶段 | 待开 Task 顺序与拆分 | 接力点 |
 | --- | --- | --- |
-| R01 · 剩余宿主接管 | **B** World 文档与恢复；**C** Story 文档生命周期、Directory 文档接入；**D** 三个 Explorer 与临时栏位/Ribbon 收口 | B、C 可各取一个真实入口。D 用它们的注册与恢复结果移除剩余中央类型分支 |
+| R01 · 剩余宿主接管 | **B1** 宿主事务和首个 World；**B2** World 文档与恢复；**C** Story 和 Directory 生命周期；**D** Explorer、栏位及工具绑定 | B1 通过后 B2、C 并行建设各自 Provider。中央接线先 B2 后 C。D 用两者结果收口 |
 | R02 · 作者与玩家 UI | **B** Story 来源/Session → Canvas、Inspector → Directory/Relations、Preview 界面；**C** World 共用会话 → Spot、Init、Area、Enhancement 各自接管；**D** AreaMap、Map、Story/Contacts、Inventory、Operation 各按一个真实入口 | B、C 先用相应 Provider 和来源资格。D 的 Map 先接 0447，其他页面各自等待所需读写口。每次迁完删除对应旧绑定 |
 | R03 · 运行装配 | **B** 回合、道具和 Stats 提交作为一个 Task；**C** 先 Foundation/状态/内容与启动连接，再分 World、Story 等领域迁装配，最后核对恢复与释放 | B 用 0447 核对真实 Map 流程。C 可独立建立首个装配样本，逐批退出 `GameInstanceMutable` |
-| R04 · 内容与作者环境 | **B** 活动内容查询/应用协调 → 作者环境脱离 Runtime 并验证游戏重建后重绑；**C** World/AreaMap 首域 → Story Directory 等按域迁移 | B 接 0448/0449 的包记录与配置端口。C 的首域可提前准备，实际切换时用同一应用协调和热写回归 |
+| R04 · 内容与作者环境 | **B** 0454 先接暂停及应用协调，再用 M04 工作快照验证重建、续接和回退；**C** World/AreaMap 首域 → Story Directory 等按域迁移 | B 接 0448/0449 的包记录与配置端口。C 用同一全量装载协调能力验收，旧热写只做过渡回归 |
 | R05 · 大型玩法 | **A** Map 牌、目标与遭遇规划；**B** 效果执行、Receipt 形状/身份、trace/replay；**C** 生命周期、终局与存档恢复；**D** Operation 入场/路线、准备/结算、观察；**E** Story 隔离 Preview Host 与玩家播放装配 | Map 纯计算可先拆，写入接 R03-B 的提交语义。D、E 只用 R03-C 已提供的相应装配能力。R02-B 负责编辑器预览界面，E 负责运行侧宿主 |
 | R06 · 写入与收口 | **A** 先 Shop 或 Spot，再按 Economy、World、Character、Progression、Story 实际调用方开写入 Task；**B** 随每次接管加定向边界检查，最后核对兼容调用与模块入口 | Map 写入已经归 R03-B。每个域迁完就退出自己的宽接口和旧桥，最终按剩余真实调用逐项关闭 |
 
@@ -50,14 +56,16 @@ flowchart LR
 
 表中编号用于追踪提案，正式 Task ID 由 [Task 工作流](../../../ai/guide/task-workflow.md) 分配。范围列定义正式迁移所需接管的实际能力。样本用于确认方向和较早验收。
 
-首批施工规格已登记。R01-A 见 [0446](../../../ai/plan/task-0446-workbench-pack-management-provider.md)，R03-A 见 [0447](../../../ai/plan/task-0447-map-workspace-projection.md)。R04-A 按数据所有者分为[包库与持久化 0448](../../../ai/plan/task-0448-application-package-library.md)及[共享配置会话 0449](../../../ai/plan/task-0449-shared-pack-configuration-session.md)。0446、0447、0448 可独立起步，0449 可用现有适配开始会话和 Settings，完整接线按它实际消费的端口汇合。
+首批已结项。R01-A 是 0446，R03-A 是 0447，R04-A 由包库与持久化 0448、共享配置会话 0449 共同交付。验收记录按编号从 [Task 索引](../../../ai/plan/00-index.md) 和本地归档查阅。下一步从 R01-B 接 World 文档与包管理现用 Tool，建立同时承接两者的宿主事务；R01-C、R01-D 用真实切换逐步退出中央控制器的特判。
+
+已登记 [0450 宿主事务与首个 World 文档](../../../ai/plan/task-0450-workbench-host-world-first-document.md)。施工分支先核实 0446 的完整活动历史恢复修订，再验收 scanner 与包管理双消费者。之后 [0451 World 文档与恢复](../../../ai/plan/task-0451-workbench-world-document-recovery.md)和 [0452 Story 与 Directory](../../../ai/plan/task-0452-workbench-story-directory-lifecycle.md)可并行实现各自 Provider。中央资源分发、标签激活／关闭及路由依次合入 0451、0452，随后验证双向 Story／World 切换。两条线通过后进入 [0453 Explorer、公共栏位与工具绑定](../../../ai/plan/task-0453-workbench-explorer-columns-bindings.md)。
 
 | 切片 | 目标、样本与真实消费者 | 完整边界及退出 |
 | --- | --- | --- |
 | R01-A · 包管理贯穿切片（合并 V1 R02-A） | 从 `EditorWorkbench.project`、`createEditorWorkbenchProjection` 与 `controller-actions-datapack.ts` 开始，包管理 Tool 保存元信息后回到同一文档 | 工具实例和应用生命周期一致，接管三栏、焦点、回执、滚动及 UI 选择。Settings 共用配置端口，显示名改摘要保留 Story 同一身份。删除包管理特殊模式和中央业务绑定 |
-| R01-B · World 装配 | 从 `dispatchEditorResource` 和 World 组件接现用资源及恢复条目 | 全部已支持的 World 资源进入统一生命周期，拒绝保持活动 Story/工具。移出 World 激活与关闭分支 |
-| R01-C · Story 与 Directory 装配 | 从 managed activation、directory projection 和 Story beforeLeave 开始，Story、目录及引用跳转复用 | 整体迁离开、激活、挂载、回退、关闭。预览与弹窗在失败切换时保留。退出中央 Story/Directory 分支 |
-| R01-D · Explorer 与公共栏位装配 | 从 `editorExplorerProvider`、`editorExplorerTypes` 接实际三树和 Ribbon | 资格查询纯读、切树与文档解耦，临时视图有实例许可并自动复原，新增 Provider 无中央类型判断 |
+| R01-B · World 装配 | 用 `dispatchEditorResource` 的 World 资源和包管理 Tool 验证宿主激活事务和原子挂载，移交后继选择与活动历史回退 | Init、Area、Spot 的现用 World 文档及恢复入口进入统一生命周期，退出中央激活与关闭分支。Enhancement 沿用独立 Runtime Editor 入口，Workbench 文档接入由 R02-C 承接 |
+| R01-C · Story 与 Directory 装配 | 将 Story 的离开准备、成功清理和挂载端口交给各自 Provider；迁 managed activation、目录投影及引用跳转 | 失败切换保留预览与弹窗。挂载、恢复和关闭走共用宿主，实际作者动作由 Provider 绑定，删除中央 Story/Directory 类型分支 |
+| R01-D · Explorer 与公共栏位装配 | 收口 `editorExplorerProvider`、`editorExplorerTypes`、三树、Ribbon、焦点与栏位滚动。用包管理迁走剩余中央活动记录查询和动作接线 | 资格查询纯读，切树与活动文档解耦，临时视图有实例许可并自动复原。新增 Provider 经注册即可绑定动作与声明宿主能力 |
 | R02-B · Story Editor 内部重整 | 先 welcome 字段走 Draft、Inspector 和 Canvas 更新，再迁其余表单节点 | 按[内部构造](06-editor-internals.md)拆分来源/会话/文档、Canvas/Inspector、Directory/Relations、Preview 并分别验收，每项退对应旧 `bind` 和状态。余下动作不能以首样本验收覆盖 |
 | R02-C · World Editor 内部重整（含 V1 R06-C） | 先 scanner 从同一资格查询开启、改字段和恢复，再将真实消费者接到各实体适配 | Init、Area、Spot、Enhancement 的当前编辑、条件、应用、恢复及导出逐项接管。共享结构化控件以真实 Story 和 World 用法对照。旧启动器和表单按能力同时退出 |
 | R02-D · 玩家 UI 局部化 | 先 AreaMap 旅行与 Map 关系用相应查询、命令。后续 Story/Contacts、Inventory、Operation 各划真实入口 | 业务持有私有视图状态；应用仅保留导航及挂载。领域迁完后对应中央动作和 DOM 特判退出 |
@@ -65,8 +73,8 @@ flowchart LR
 | R03-B · 回合、道具和 Stats 跨所有者提交（合并 V1 R06-A 中的 Map） | 迁 `commitMapEncounterRound` 和现行经济准备安装发布；真实 UI 按钮 | 规划、preflight、安装补偿及发布按 [04](04-runtime-domains.md)。故障注入含部分安装与监听。规则离开 GameInstance，兼容委派指向唯一 owner |
 | R03-C · 明确实例装配及释放 | 用 World 或 Story 接 `wireGameInstance`、GameLifecycle、`restoreFromSave` 验证一个独立切片 | 逐部件写出构造、所有权、监听生命周期与替换，测试 Init/Lobby/Load/失败清理。退出 `GameInstanceMutable` 及反向装配 |
 | R04-A · Package Library 和配置会话 | 迁现有 Runtime 存储队列及 Controller 的启用计划，Settings/Workbench 同用 | 包记录写入、已应用配置、待应用草案分别有权威。作者工具可在无 GameInstance 下读取。去掉 Runtime 中包库、快照实现和 Controller 中共享计划数据 |
-| R04-B · Runtime Content Coordinator 与独立作者环境 | 从现有 Apply target、热写/草稿及来源资格接一条真实路径，Settings、Workbench 与独立工具按端口使用 | 发布实际 generation、应用回执、显式临时加载及释放各归所有者。原 Runtime 与作者环境分离。M03-D 的候选能力在同一协调者扩展 |
-| R04-C · Registry 域分区 | World 的 `tableSteps`、AreaMap 引用/热写为首例，然后迁 Story Directory 等 | 每域都有类型化读面、装载/清理、真实热改与归属，老规则随迁删除。共同规则的 M03 消费用同一个实现 |
+| R04-B · Runtime Content Coordinator 与高级编辑器作者环境 | [0454 测试往返](../../../ai/plan/task-0454-editor-game-test-roundtrip.md) 接现有 Apply target 与测试会话。Settings 与 Workbench 按责任使用各自端口 | 输入未变直接续接，有效包变更时显式应用并全量重建；兼容进度恢复，失败可回旧测试。协调者发布真实 generation 和回执，M03-D 在同一入口扩展 |
+| R04-C · Registry 域分区 | World 的 `tableSteps`、AreaMap 引用和全量装载为首例，然后迁 Story Directory 等 | 每域都有类型化读面、装载/清理与归属，老规则随迁删除。共同规则的 M03 消费用同一个实现 |
 | R05-A · Map 遭遇规划、行动与目标 | Encounter Planner 读固定输入，实际 UI 预览用同一规划语义 | 行动候选、目标、队列和状态上下文明确，从 owner 中退出相应纯计算。通过过期版本、随机游标和目标失效用例 |
 | R05-B · Map Effect 和 Receipt | 从 `validateMapEffectCommitReceipt` 与 planner 开始，用真实回合回执和篡改输入 | 分离 program、执行、schema/身份、trace、replay。效果/状态安装留 owner，兼容存读档和错误路径 |
 | R05-C · MapLifecycle 和恢复 | 从 Map owner 保存/恢复及终局；现有流程和存档 | 归档、终局、放弃与恢复皆跟一个 owner，查询与编解码独立，迁出大 service 对应实现 |
@@ -83,9 +91,9 @@ flowchart LR
 | --- | --- |
 | M01，Task 0435–0437 | 复用现行源读入、来源定位、物理布局和输出。作者环境通过宿主端口组合 |
 | M02，0440–0442 与 0432（归档条目 `ai/plan/task-0432-editor-entity-relations.md`） | 保持重复声明、缺键与未查范围，Workbench 的关系消费由 0432 承接。V1 R04-A 的引用产品交付并入此处 |
-| M03-A/B/C 与 0439（归档条目 `ai/plan/task-0439-datapack-pipeline-convergence.md`） | 从 Registry 与既有工具共享规则及固定组合，Base 和独立工具接共同构建。V1 R04-D 的产物输出沿原建设 |
+| M03-A/B/C 与 0439（归档条目 `ai/plan/task-0439-datapack-pipeline-convergence.md`） | 复用已有校验和固定组合规则，Base 导出与 `/game` 高级编辑器接共同构建。V1 R04-D 的产物输出沿已确认的格式 |
 | M03-D | 共享 R04-B 的实际 Coordinator 和 GameContent target。R04-B 迁所有权和原消费者，M03-D 在该实现扩候选组合、准入、发布和恢复合同 |
-| M04 与 0438（归档条目 `ai/plan/task-0438-datapack-source-save.md`） | 按配置好的 Draft、Project Source 和写回端口交付实际双实体保存、持久恢复。V1 R04-C 的草稿及写回由原项承接 |
+| M04 与 0438（归档条目 `ai/plan/task-0438-datapack-source-save.md`） | 每原始包保留一个可恢复工作副本，文件与实体编辑共享缓冲。通过已有 Draft、Project Source 和写回端口验证多实体保存、持久恢复，并向 0454 提供确定版本的工作快照 |
 | 0443（归档条目 `ai/plan/task-0443-workbench-datapack-management.md`）、0444（归档条目 `ai/plan/task-0444-workbench-datapack-authoring-ui.md`）、0445（归档条目 `ai/plan/task-0445-editor-runtime-pack-explorer-recovery.md`） | 保留已确认的包管理、实际运行资格和恢复行为。由 R01/R02 推进新结构。原 Task 的完成状态不改变工程主线优先权 |
 | M05/M06 | 按具体 Provider、草稿、字段及诊断接口迁真实消费者。共有条件树和 Effect 编辑至少接两个实际用途 |
 | M07/M08 | 语言与正式预览模式归已有规划；接 R05-E 的 Preview Host 和 R02-B 的作者装配。复用固定版本与隔离效果 |
@@ -106,6 +114,28 @@ flowchart LR
 | 旧职责退出完成 | 原分支、状态副本、无用途接口、挂载和更新规则移除。具名兼容入口有剩余消费者和后继退出条件。静态依赖边界、局部 Read Set 与实际行为对齐 |
 
 批准后从已有工作流登记 Task。先固定直接接口与真实样本，再建设并改接。每份 Task 列出受影响状态、正常和可恢复失败、调用者迁出及独立切换条件。在 Task 施工记录记录 Git 版本、测试、剩余消费者、接口变更和下一首步。测试通过 `npm test -- <tests>` 并落在 `.test-artifacts/`，按影响加宽屏实际操作和前后对照。架构边界按 [01](01-architecture.md) 随当前切片生效。涉及领域存档线格式变更、正式 Base 权威或持久写宿主能力时，分别给负责人实物和变更判断，不拖延独立的重整。
+
+### 第二批统一验收矩阵
+
+0450 建立同一套 Workbench 集成验证入口。后续 Task 在该入口累积各自场景，0453 在整合后的同一代码基线上完整复跑。证据覆盖身份、失败原子性、状态与监听的所有权、注册扩展四项。
+
+| 场景 | 必须观察的结果 | 首次交付 |
+| --- | --- | --- |
+| World → Package → World | 同一来源、资源、标签、滚动及焦点恢复。 | 0450 |
+| Provider 绑定部分完成后报错 | 目标部分监听释放，旧栏位、焦点、监听及后继历史仍有效。 | 0450 |
+| 连续打开、切换与关闭 | 请求遵循单飞策略，旧候选无迟到提交，失败后可重试。 | 0450 |
+| World A → World B → World A | 两个不同资源并存，同源同资源复用，异源同资源区分。 | 0451 |
+| 恢复项准备／挂载失败 | 原文档继续可工作，实例记录与路由无半提交。 | 0451 |
+| 同源同资源的两份历史恢复记录 | 保全两条数据，由用户确认换入同一编辑目标。 | 0451 |
+| Story → Package → Story | 草稿保存，旧 Preview 仅在成功提交后结束。 | 0452 |
+| Story → World → Story | 双向使用同一事务，任一侧拒绝均保留来源和原活动实例。 | 0452 合入后 |
+| 同一 Story 的 A、B 标签 | 内容与草稿共享，选择、Inspector、局部输入和历史独立。 | 0452 |
+| 背景 Directory 取消／确认关闭 | 当前活动实例和路由保持，确认仅销毁目标目录。 | 0452 |
+| 活动 Directory 关闭 | 以活动历史选后继，失败保留原目录。 | 0452 |
+| 异步回执迟到 | 正式写入结果进入相应会话，已卸载的旧 DOM、焦点或滚动保持释放状态。 | 0452，0453 复验工具 |
+| 临时左栏获取、释放与恢复 | 还原原 Explorer 和滚动，旧激活代次的许可无法重新生效。 | 0453 |
+| 切换 Explorer、筛选、搜索、展开和选择树行 | 左栏按组件更新，原活动业务投影、路由和中右栏挂载继续工作。 | 0453 |
+| 新 Explorer 和测试 Tool 注册 | 仅经注册完成打开、挂载、动作绑定、局部刷新和卸载，中央业务类型分支保持原状。 | 0453 |
 
 ## 尚需实物裁定的细节
 

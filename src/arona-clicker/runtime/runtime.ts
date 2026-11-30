@@ -73,11 +73,12 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   constructor(options: AronaClickerRuntimeOptions = {}) {
     super({ ...options, saveCodec: options.saveCodec ?? buildSaveData });
-    this.packageLibrary = options.packageLibrary ?? createProductPackageLibrary(options.packStore);
+    this.packageLibrary = options.packageLibrary ?? createProductPackageLibrary(options.packStore, error => {
+      this.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`, { source: 'datapack', level: 'error' });
+    });
     this.themeContentEditor = new ThemeContentEditorService({
       packRecords: this.packageLibrary,
       colorSystem: this.colorSystem,
-      persistPackManagerSnapshot: () => this.persistPackManagerSnapshot(),
     });
     this.runtimeContent = new RuntimeContentCoordinator({
       registry: this.registry,
@@ -163,7 +164,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       editingMode: 'normal',
     };
     this.packageLibrary.importFixed(stored);
-    this.persistPackManagerSnapshot();
   }
 
   getPackOrganizationStatus(): PackOrganizationStatus {
@@ -288,7 +288,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const result = versionId
         ? this.packageLibrary.createEditingPack(sourcePackRecordId, undefined, versionId)
         : this.packageLibrary.createEditingPack(sourcePackRecordId);
-      this.persistPackManagerSnapshot();
       return {
         ok: true,
         packRecordId: result.pack.id,
@@ -302,7 +301,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   convertEditingPackToNormal(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string } {
     try {
       const converted = this.packageLibrary.convertEditingPackToNormal(sourcePackRecordId);
-      this.persistPackManagerSnapshot();
       return { ok: true, packRecordId: converted.id, message: '已复制为独立普通态记录。' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -312,7 +310,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   createEmptyEditingPack(identity: { readonly modId: string; readonly versionId: string }): { ok: boolean; packRecordId?: string; message: string } {
     try {
       const result = this.packageLibrary.createEmptyEditing(identity);
-      this.persistPackManagerSnapshot();
       return { ok: true, packRecordId: result.pack.id, message: '已创建空编辑态数据包；当前选择与 Runtime 未改变。' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -321,8 +318,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async updateEditingPackMetadata(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }) {
     const result = await this.packageLibrary.updateEditingPackMetadata(packRecordId, metadata);
-    if (result.ok && this.runtimeMod && this.runtimeEditorPackRecordId === packRecordId) {
-      this.runtimeMod = { ...this.runtimeMod, displayName: result.record.manifest.name, author: result.record.manifest.author ?? '' };
+    const current = this.packageLibrary.getPack(packRecordId);
+    if (current && this.runtimeMod && this.runtimeEditorPackRecordId === packRecordId && result.status !== 'rejected') {
+      this.runtimeMod = { ...this.runtimeMod, displayName: current.manifest.name, author: current.manifest.author ?? '' };
     }
     return result;
   }
@@ -330,7 +328,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   clonePackAsEditing(sourcePackRecordId: string, targetIdentity?: { readonly modId: string; readonly versionId: string }): { ok: boolean; packRecordId?: string; message: string } {
     try {
       const result = this.packageLibrary.cloneAsEditing(sourcePackRecordId, targetIdentity);
-      this.persistPackManagerSnapshot();
       return { ok: true, packRecordId: result.pack.id, message: result.kind === 'existing' ? '目标编辑态数据包已存在；当前选择与 Runtime 未改变。' : '已复制为编辑态数据包；当前选择与 Runtime 未改变。' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -487,6 +484,14 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.packageLibrary.configuration();
   }
 
+  getPackConfigurationPersistence() {
+    return this.packageLibrary.configurationPersistence();
+  }
+
+  subscribePackLibrary(listener: () => void): () => void {
+    return this.packageLibrary.subscribe(listener);
+  }
+
   validatePackConfiguration(draft: PackConfigurationDraft): { ok: boolean; errors: readonly string[]; warnings: readonly string[] } {
     try {
       const registry = new Registry();
@@ -503,8 +508,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const validation = this.validatePackConfiguration(draft);
       if (!validation.ok) return { ok: false, message: validation.errors[0] ?? '数据包配置校验失败。', validation };
       try {
-        this.packageLibrary.applyConfiguration(draft, this.createPackApplyTarget());
-        const persistence = this.packageLibrary.persistConfiguration().catch(error => {
+        const persistence = this.packageLibrary.applyConfiguration(draft, this.createPackApplyTarget()).catch(error => {
           this.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`,
             { source: 'datapack', level: 'error' });
           return 'failed' as const;
@@ -518,7 +522,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   setPackSelection(paneKey: string, selectedSlot: DatapackSelectionSlot): void {
     this.packageLibrary.setSelectedSlot(paneKey, selectedSlot);
-    this.persistPackManagerSnapshot();
   }
 
   applyPackSelection(): { ok: boolean; message: string; validation: { ok: boolean; errors: readonly string[]; warnings: readonly string[] }; plan?: import('../../data-services/datapack/pack-manager').RuntimeApplyPlan } {
@@ -943,7 +946,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       this.validateStoryPackCandidate(pack, datapack, patch);
       if (checkOnly) return { ok: true, message: '作者内容和目标 Mod 的目录位置校验通过。' };
       this.packageLibrary.savePack({ ...pack, datapack, contentDigest: undefined });
-      this.persistPackManagerSnapshot();
       return { ok: true, message: '已保存到编辑态数据包；重新载入该包后生效。可从包管理导出。' };
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
   }
@@ -980,7 +982,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const datapack = { ...pack.datapack, storyDirectories: [...current.values()] };
       this.validateStoryPackCandidate(pack, datapack);
       this.packageLibrary.savePack({ ...pack, datapack, contentDigest: undefined });
-      this.persistPackManagerSnapshot();
       return { ok: true, message: '目录配置已保存到编辑态 Mod，重新载入该包后对玩家生效。' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
@@ -1006,7 +1007,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const {datapack} = planStoryIdentityChange(pack.datapack,change.patch,change.fromId,change.toId);
       this.validateStoryPackCandidate(pack, datapack);
       this.packageLibrary.savePack({...pack,datapack,contentDigest:undefined});
-      this.persistPackManagerSnapshot();
       return {ok:true,message:'Story ID 与引用已保存到编辑态 Mod；重新载入该包后生效。'};
     } catch (error) { return {ok:false,message:error instanceof Error ? error.message : String(error)}; }
   }
@@ -1045,7 +1045,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         datapack,
         contentDigest: undefined,
       });
-      this.persistPackManagerSnapshot();
       return { ok: true, message: '' };
     } catch (error) {
       return { ok: false, message: `编辑态数据包保存失败：${error instanceof Error ? error.message : String(error)}` };
@@ -1133,13 +1132,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   setPackEnabled(id: string, enabled: boolean): void {
     this.packageLibrary.setEnabled(id, enabled);
     this.applyEnabledPacks();
-    this.persistPackManagerSnapshot();
   }
 
   reorderPacks(ids: readonly string[]): void {
     this.packageLibrary.reorder(ids);
     this.applyEnabledPacks();
-    this.persistPackManagerSnapshot();
   }
 
   removePack(id: string, options: { readonly editorDirty?: boolean } = {}): void {
@@ -1156,7 +1153,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       throw new PackManagerError('请先将该数据包移出启用集并应用，再移除。');
     }
     this.packageLibrary.removePack(id);
-    this.persistPackManagerSnapshot();
   }
 
   async restorePackManager(store: AsyncPackSnapshotStore): Promise<void> {
@@ -1173,7 +1169,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   reconcileDevelopmentPacks(packs: readonly StoredPack[]): void {
     this.organizePacks('registering', () => {
       this.packageLibrary.reconcileDevelopmentPacks(packs);
-      this.persistPackManagerSnapshot();
     });
   }
 

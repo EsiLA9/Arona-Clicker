@@ -446,7 +446,7 @@ export class PackManager {
     }
   }
 
-  applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget): void {
+  applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget, persist = true): void {
     this.validateConfiguration(draft);
     const enabled = new Set(draft.enabledIds);
     const orderedIds = this.orderPacksByDependencies(draft.order.filter(id => enabled.has(id)).map(id => this.packs.get(id)!)).map(pack => pack.id);
@@ -468,7 +468,7 @@ export class PackManager {
         const pack = this.packs.get(id)!;
         return [packLogicalId(pack), pack.packRecordId ?? pack.id] as const;
       }));
-    this.persist();
+    if (persist) this.persist();
   }
 
   importPack(pack: StoredPack): PackImportDecision {

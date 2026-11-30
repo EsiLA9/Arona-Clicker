@@ -4,22 +4,29 @@
 
 ## 当前活动 Task
 
+作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
+
+0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。
+
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/task-0446-workbench-pack-management-provider]] | 待验收 | R01-A · 统一工具实例及回退，已验证浏览器和试播挂载失败 |
-| [[ai/plan/task-0447-map-workspace-projection]] | 待验收 | R03-A · 领域组合工作区及关系投影，已验证运行和存档行为 |
-| [[ai/plan/task-0448-application-package-library]] | 待验收 | R04-A · 应用接管包库，已验证生产启动、并发失败与重载 |
-| [[ai/plan/task-0449-shared-pack-configuration-session]] | 待验收 | R04-A · 两界面共用版本化配置会话，已验证确认、应用和重开 |
+| [[ai/plan/task-0450-workbench-host-world-first-document]] | 待处理 | R01-B1 · 核对 0446 修订基线，用 scanner 和包管理验证原子挂载与回滚 |
+| [[ai/plan/task-0451-workbench-world-document-recovery]] | 待处理 | R01-B2 · 0450 验收后接 World 身份、来源与恢复，先合入中央接线 |
+| [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 待处理 | R01-C · Provider 可与 0451 并行，中央接线后合并验收双向切换 |
+| [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 待处理 | R01-D · 两条 Provider 线通过后装配左栏组件，收口栏位与绑定 |
+| [[ai/plan/task-0454-editor-game-test-roundtrip]] | 待处理 | R04-B · 包配置与测试宿主接入暂停、全量重建和恢复，完整验收依赖 M04 工作副本 |
 
-工程模块化首批 0446–0449 的定向回归通过 18 个文件、271 项，另独立通过两项 Story Preview 失败恢复对照。架构与文档检查通过。仓库默认 TypeScript 检查仍报告原有的 `tests/tooling/task-manager.test.ts:89` 与 ES2020 库声明不兼容。
+工程模块化接续从 R01-B 的 World 文档与 Workbench 公共生命周期开始，R01-C 承接 Story 与 Directory，R01-D 收口 Explorer 与公共栏位。后续切片和 Story/World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
 
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 
 ## 已归档 Task
 
+2026-11-29 工程模块化首批 0446–0449 按 `4390430` 复审结项。0446 补齐复用工具的活动历史恢复。0447 核过 Map 工作区、纵向流程、运行集成、关系和 AG1 Restore。0448 与 0449 补齐包库快照、元信息并发回执、共享草案冲突及应用落盘状态。新增定向回归与依赖检查保留在仓库，原 Task 从本地 `ai/archive/history.zip` 按编号查询。
+
 2026-11-29 集中归档工作区现有 13 份 Task 文档，包括 0429、0432–0434 和 0438–0445。0433 有两份不同文件，一并按原路径保留。所有正文、状态及施工记录均原样保存，后续由负责人手动恢复和重置。用 `npm run archive:docs -- list ai/plan/task-` 找到完整包内路径，再按 [[ai/archive/README]] 读取。
 
-Tasks 0435–0437 已验收并归档。首批交付多文件来源读取、拆合和快速层级化、独立编辑器及 CLI。最终回归 9 文件、40 项通过。现行入口见 [包 I/O 与定义来源层](../../docs/docs-830/02-data-and-state/package-io-and-source-layers.md) 和 [独立工具与 CLI](../../docs/docs-830/07-tooling/datapack-editor-and-schema.md)。归档原文按 Task 文件名读取。
+Tasks 0435–0437 已验收并归档。首批交付多文件来源读取、拆合和快速层级化，当时在独立编辑器与 CLI 验收，共 9 文件、40 项通过。可复用底层能力见 [包 I/O 与定义来源层](../../docs/docs-830/02-data-and-state/package-io-and-source-layers.md)。归档原文按 Task 文件名读取。
 
 Task 0431 已统一目录位置、路径与实体操作，覆盖三个生产 Explorer 和 Story 管理中的目录树。实施与验收见归档条目 `ai/plan/task-0431-editor-explorer-placement-actions.md`。
 

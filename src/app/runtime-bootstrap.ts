@@ -4,12 +4,19 @@ import type { OperationContentResolver } from '../arona-clicker/contracts/operat
 import { createRegistryOperationContentResolver } from '../arona-clicker/services/operation/registry-operation-content-resolver';
 import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
 import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';
+import { connectPackConfiguration } from './pack-configuration';
 
 export const DEFAULT_INIT_ID = 'base:init:schale_office';
 
 export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions = {}) {
-  const library = options.packageLibrary ?? createProductPackageLibrary(options.packStore);
-  return { library, configuration: new PackConfigurationSession(), game: createAppRuntime({ ...options, packageLibrary: library }) };
+  const library = options.packageLibrary ?? createProductPackageLibrary(options.packStore, error => {
+    game.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`,
+      { source: 'datapack', level: 'error' });
+  });
+  const game = createAppRuntime({ ...options, packageLibrary: library });
+  const configuration = new PackConfigurationSession();
+  connectPackConfiguration(configuration, game);
+  return { library, configuration, game };
 }
 
 export function createAppRuntime(options: AronaClickerRuntimeOptions = {}): AronaClickerRuntime {

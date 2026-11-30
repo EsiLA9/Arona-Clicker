@@ -44,6 +44,7 @@ import type { DefMetadata } from '../../../data-services/contracts/common';
 import type { EnhancementAttachment } from '../../../data-services/contracts/enhancement';
 import type { EntityPresentationQueryPort } from '../presentation/entity-presentation-query';
 import type { Datapack } from '../../../data-services/contracts/datapack';
+import type { ConfigurationPersistenceState, MetadataWriteResult } from '../../../data-services/datapack/package-library';
 import type { AchievementViewItem } from '../../read-model/achievement-view';
 import type { OperationObservation } from '../operation/operation-observation';
 import type { OperationViewQuery } from '../operation/operation-view';
@@ -181,6 +182,8 @@ export interface PackCatalogReadModel {
   getRunningStoryPackId?(modName: string): string | undefined;
   getEditingPackDraft?(packRecordId: string): RuntimeModDraft | null;
   getPackConfiguration?(): PackConfigurationDraft;
+  getPackConfigurationPersistence?(): ConfigurationPersistenceState;
+  subscribePackLibrary?(listener: () => void): () => void;
   getRuntimeMod?(): RuntimeModDraft | null;
   getRuntimeContentState?(): RuntimeModStateSnapshot;
   getRuntimeWorldState?(): RuntimeWorldStateSnapshot;
@@ -315,7 +318,7 @@ export interface RuntimeModApplyResult {
     removePack?(id: string, options?: { readonly editorDirty?: boolean }): void;
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
-  updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<{ ok: boolean; message: string }>;
+  updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;
   validatePackConfiguration?(draft: PackConfigurationDraft): PackValidationReport;
     applyPackConfiguration?(draft: PackConfigurationDraft): PackApplyResult;

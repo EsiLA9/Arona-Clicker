@@ -96,10 +96,18 @@ export class BrowseInstanceManager<TState = unknown> {
     });
   }
 
-  /** Restore the active ID without changing history after an unsuccessful mount. */
-  restoreActivity(activeId: BrowseInstanceId | undefined, discard?: BrowseInstanceId): void {
+  captureActivity() {
+    return { activeId: this.activeBrowseInstanceId, recency: [...this.activationRecency] };
+  }
+
+  restoreActivity(activity: ReturnType<BrowseInstanceManager<TState>['captureActivity']>, discard?: BrowseInstanceId): void {
     if (discard) this.removeUncommitted(discard);
-    this.activeBrowseInstanceId = activeId;
+    this.activationRecency.splice(0, this.activationRecency.length, ...activity.recency);
+    this.activeBrowseInstanceId = activity.activeId;
+  }
+
+  clearActivity(): void {
+    this.activeBrowseInstanceId = undefined;
   }
 
   /** Most recently activated live record for a Provider; does not change global activity. */

@@ -19,7 +19,13 @@ export interface DatapackEnablementDraft {
   draftOrder: string[];
   validation: { ok: boolean; errors: string[]; warnings: string[] } | null;
   lastResult: { ok: boolean; message: string } | null;
+  lastApplyResult?: { ok: boolean; message: string } | null;
+  conflicts?: readonly ConfigurationConflict[];
 }
+
+export type ConfigurationConflict =
+  | { readonly kind: 'record-removed' | 'record-replaced'; readonly recordId: string }
+  | { readonly kind: 'baseline-changed' };
 
 export interface DatapackWorkspaceState extends DatapackEnablementDraft, DatapackWorkspaceSelection {}
 
@@ -288,6 +294,8 @@ export class PackConfigurationSession {
   private baseline?: PackConfigurationDraft;
   private catalogRevisions?: ReadonlyMap<string, string | undefined>;
   private active?: ApplyTicket;
+  private accepting = false;
+  private readonly conflicts = new Map<string, ConfigurationConflict>();
 
   synchronize(entries: readonly PackCatalogEntry[], baseline?: PackConfigurationDraft): void {
     const formal = currentConfiguration(entries, baseline);
@@ -296,19 +304,27 @@ export class PackConfigurationSession {
     const catalogChanged = !previous || previous.size !== catalogRevisions.size
       || entries.some(entry => !previous.has(entry.id) || previous.get(entry.id) !== entry.contentDigest);
     const formalChanged = JSON.stringify(formal) !== JSON.stringify(this.baseline);
+    const commonIds = (ids: readonly string[]) => ids.filter(id => previous?.has(id) && catalogRevisions.has(id));
+    const hasBaselineConflict = this.baseline && (
+      JSON.stringify(formal.enabledIds) !== JSON.stringify(this.baseline.enabledIds)
+      || JSON.stringify(commonIds(formal.order)) !== JSON.stringify(commonIds(this.baseline.order))
+    );
     if (!this.state) {
       this.reset(entries, formal);
-    } else if (catalogChanged || formalChanged) {
+    } else if (catalogChanged || (formalChanged && !this.accepting)) {
       const dirty = hasDatapackWorkspaceChanges(this.state, this.baseline);
-      const affected = this.state.draftEnabledIds.filter(id => !catalogRevisions.has(id)
-        || (previous?.has(id) && previous.get(id) !== catalogRevisions.get(id)));
-      if (!this.active && !dirty) this.reset(entries, formal);
+      if (!this.active && !dirty && this.conflicts.size === 0) this.reset(entries, formal);
       else {
+        for (const id of this.state.draftEnabledIds) {
+          if (!catalogRevisions.has(id)) this.conflicts.set(`record:${id}`, { kind: 'record-removed', recordId: id });
+          else if (previous?.has(id) && previous.get(id) !== catalogRevisions.get(id)) {
+            this.conflicts.set(`record:${id}`, { kind: 'record-replaced', recordId: id });
+          }
+        }
+        if (dirty && hasBaselineConflict && !this.accepting) this.conflicts.set('baseline', { kind: 'baseline-changed' });
         synchronizeEnablementDraft(this.state, entries);
         this.revision++;
         clearDatapackFeedback(this.state);
-        if (affected.length) setDatapackResult(this.state, { ok: false, message: '草案引用的数据包已移除或更新，请重新核对：' + affected.join('、') });
-        else if (dirty && formalChanged) setDatapackResult(this.state, { ok: false, message: '正式启用配置已变化，请重新核对当前草案。' });
       }
     }
     this.baseline = { enabledIds: [...formal.enabledIds], order: [...formal.order] };
@@ -317,19 +333,24 @@ export class PackConfigurationSession {
 
   read(): (DatapackEnablementDraft & { revision: number }) | undefined {
     if (!this.state) return undefined;
-    const { draftEnabledIds, draftOrder, validation, lastResult } = this.state;
+    const { draftEnabledIds, draftOrder, validation, lastResult, lastApplyResult } = this.state;
     return {
       revision: this.revision, busy: Boolean(this.active), draftEnabledIds: [...draftEnabledIds], draftOrder: [...draftOrder],
       validation: validation && { ...validation, errors: [...validation.errors], warnings: [...validation.warnings] },
       lastResult: lastResult && { ...lastResult },
+      lastApplyResult: lastApplyResult && { ...lastApplyResult },
+      conflicts: Array.from(this.conflicts.values(), conflict => ({ ...conflict })),
     };
   }
 
   reset(entries: readonly PackCatalogEntry[], baseline?: PackConfigurationDraft): void {
-    this.baseline = currentConfiguration(entries, baseline);
+    const formal = currentConfiguration(entries, baseline);
+    this.baseline = { enabledIds: [...formal.enabledIds], order: [...formal.order] };
+    this.catalogRevisions = new Map(entries.map(entry => [entry.id, entry.contentDigest]));
+    this.conflicts.clear();
     this.state = {
       draftEnabledIds: [...this.baseline.enabledIds], draftOrder: [...this.baseline.order],
-      validation: null, lastResult: null,
+      validation: null, lastResult: null, lastApplyResult: this.state?.lastApplyResult,
     };
     this.revision++;
   }
@@ -357,7 +378,7 @@ export class PackConfigurationSession {
   }
 
   begin(revision: number, basis: string): ApplyTicket | undefined {
-    if (!this.state || this.active || revision !== this.revision) return undefined;
+    if (!this.state || this.active || this.conflicts.size || revision !== this.revision) return undefined;
     this.active = { revision, basis, draft: {
       enabledIds: [...this.state.draftEnabledIds], order: [...this.state.draftOrder],
     } };
@@ -368,9 +389,22 @@ export class PackConfigurationSession {
     return this.active === ticket && ticket.revision === this.revision && ticket.basis === basis;
   }
 
+  acknowledgeConflicts(revision: number): void {
+    if (this.active || revision !== this.revision || !this.conflicts.size) return;
+    this.conflicts.clear();
+    this.revision++;
+  }
+
+  apply<T>(ticket: ApplyTicket, execute: () => T): T {
+    if (this.active !== ticket || ticket.revision !== this.revision) throw new Error('数据包草案已变化，请重新核对。');
+    this.accepting = true;
+    try { return execute(); }
+    finally { this.accepting = false; }
+  }
+
   finish(ticket: ApplyTicket, outcome: {
     ok: boolean; message: string; validation: Parameters<typeof setDatapackValidation>[1];
-  }, entries: readonly PackCatalogEntry[], formal?: PackConfigurationDraft): number | undefined {
+  }, entries: readonly PackCatalogEntry[], formal?: PackConfigurationDraft): void {
     if (this.active !== ticket) return;
     this.active = undefined;
     const current = this.revision === ticket.revision;
@@ -379,16 +413,10 @@ export class PackConfigurationSession {
       if (current) this.reset(entries, this.baseline);
       this.synchronize(entries, this.baseline);
     }
+    if (this.state) this.state.lastApplyResult = { ok: outcome.ok, message: outcome.message };
     if (current) {
       this.validate(outcome.validation);
-      this.report({ ok: outcome.ok, message: outcome.message });
-      return this.revision;
+      this.report(null);
     }
-  }
-
-  reportPersistence(revision: number, from: string, message: string): boolean {
-    if (this.revision !== revision || this.state?.lastResult?.message !== from) return false;
-    this.report({ ok: true, message });
-    return true;
   }
 }

@@ -5,9 +5,10 @@ import { defaultDatapack } from './default-datapack';
 import bundledBaseManifest from './base-pack/datapack.json';
 import { gameplayBMapDatapack } from './gameplay-b/gameplay-b-map-datapack';
 
-export function createProductPackageLibrary(store?: PackSnapshotStore): PackageLibrary {
+export function createProductPackageLibrary(store?: PackSnapshotStore, onPersistenceError?: (error: unknown) => void): PackageLibrary {
   return new PackageLibrary({
     store,
+    onPersistenceError,
     bundled: [createBundledBasePack(), createBundledGameplayBMapPack()],
     enabledBundleIds: ['gameplay-b@1.0.0'],
     retiredBundleIds: ['gameplay-b-strategy-park@1.0.0'],

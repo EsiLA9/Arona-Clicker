@@ -190,12 +190,13 @@ export class WorkspaceColumns {
     this.hooks.afterReplace?.(node);
   }
 
-  update(instanceId: string, spec: WorkspaceColumnSpec, token?: ColumnToken, ctx?: UIContext): boolean {
+  update(instanceId: string, spec: WorkspaceColumnSpec, token?: ColumnToken, ctx?: UIContext, onBack?: (() => void) | null): boolean {
     const current = this.mounted.get(instanceId);
     if (!current || (token && (token.instanceId !== instanceId || token.generation !== current.token.generation))) return false;
     const scope = instanceId.slice(0, instanceId.lastIndexOf('/'));
     if (columnInstanceId(scope, spec) !== instanceId) return false;
     const nextCtx = ctx ?? current.ctx;
+    const workspaceBack = onBack === undefined ? current.workspaceBack : onBack;
     const next = this.create(nextCtx, scope, { ...spec, key: current.spec.key ?? decodeURIComponent(instanceId.slice(instanceId.lastIndexOf('/') + 1)) });
     const sameBinding = current.spec.bindingKey === spec.bindingKey && current.spec.definitionId === spec.definitionId;
     if (sameBinding) {
@@ -209,6 +210,7 @@ export class WorkspaceColumns {
       current.node.replaceChildren(...[...next.childNodes]);
       current.ctx = nextCtx;
       current.spec = spec;
+      current.workspaceBack = workspaceBack;
       current.markup = renderWorkspaceColumn(nextCtx, spec, scope);
       this.backVisibility(current);
       for (const [key, node] of workspaceColumnScrollTargets(current.node)) {
@@ -231,7 +233,7 @@ export class WorkspaceColumns {
     this.hooks.beforeReplace?.(current.node);
     current.cleanup();
     current.node.replaceWith(next);
-    this.bind(next, nextCtx, scope, spec, current.workspaceBack);
+    this.bind(next, nextCtx, scope, spec, workspaceBack);
     this.hooks.afterReplace?.(next);
     for (const [key, node] of workspaceColumnScrollTargets(next)) {
       const position = positions.get(key);

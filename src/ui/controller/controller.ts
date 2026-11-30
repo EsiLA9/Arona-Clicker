@@ -97,6 +97,7 @@ import { MapRelationInteraction, type MapLocationSelectionIntent } from '../work
 import { mapLocationObjectKey } from '../cards/card-host';
 import type { GameCommands } from '../../arona-clicker/contracts/index';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/index';
+import { connectPackConfiguration } from '../../app/pack-configuration';
 import type { OperationView } from '../../arona-clicker/contracts/operation/operation-view';
 import { renderAreaNavItem, type SemanticColumnSpec } from '../columns';
 import { isReplayPresentationActive } from '../workspace/foreground-interaction';
@@ -453,14 +454,20 @@ export class UIController {
   /** UI 更新请求的去重、优先级与过期丢弃边界。 */
   readonly updates: UIUpdateDispatcher;
 
+  readonly packConfiguration: PackConfigurationSession;
+  private readonly disconnectLocalPackConfiguration?: () => void;
+
   constructor(
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly game: GameInstance,
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
-    readonly packConfiguration = new PackConfigurationSession(),
+    packConfiguration?: PackConfigurationSession,
   ) {
+    this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
+    if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration,
+      game as GameInstance & Partial<PackCatalogReadModel>);
     this.commands = createGameCommands(game);
     this.mapRelations = new MapRelationInteraction({
       root,
@@ -579,6 +586,7 @@ export class UIController {
   }
 
   destroy(): void {
+    this.disconnectLocalPackConfiguration?.();
     this.unbindEvents?.();
     this.unbindEvents = undefined;
     this.renderScheduled = false;
@@ -1332,8 +1340,7 @@ export class UIController {
         }
         continue;
       }
-      this.columns.adopt(this.root, ctx, frame);
-      if (!this.columns.update(id, column)) return false;
+      if (!this.columns.update(id, column, this.columns.token(id), ctx, frame.onBack ?? null)) return false;
     }
     this.scroll.restoreChat(this.root, { centerTab: this.panelState.centerTab, conversationVariantId: this.panelState.conversationVariantId, activeStreamLength: this.activeStream().length });
     this.scroll.observeChatStream(this.root);
@@ -1501,7 +1508,6 @@ export class UIController {
     const host = this.game as GameInstance & Partial<PackCatalogReadModel>;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
-    this.packConfiguration.synchronize(catalog.entries, host.getPackConfiguration?.());
     const fallback = () => {
       const { section, mode, selectedPackId } = createDatapackWorkspaceState(catalog.entries);
       return { section, mode, selectedPackId };
@@ -2572,6 +2578,7 @@ export class UIController {
     if (!this.workbench.isOpen) return false;
     const previous = this.browseInstances.active;
     if (previous?.kind === 'tool' && previous.providerKey === tool.id) return true;
+    const activity = this.browseInstances.captureActivity();
     const existing = this.browseInstances.findReusable(tool.id, tool.id);
     const storyLeaving = this.storyEditor.isOpen();
     const focus = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
@@ -2589,7 +2596,7 @@ export class UIController {
     try {
       this.render();
     } catch (error) {
-      this.browseInstances.restoreActivity(previous?.id, existing ? undefined : opened.value.id);
+      this.browseInstances.restoreActivity(activity, existing ? undefined : opened.value.id);
       if (!existing) this.workbench.disposeTool(opened.value);
       this.render();
       this.restoreActiveWorkbenchScroll();
@@ -2722,7 +2729,7 @@ export class UIController {
         if (!this.activateEditorBrowseInstance(previous)) return;
       } else {
         this.captureActiveWorkbenchScroll();
-        this.browseInstances.restoreActivity(undefined);
+        this.browseInstances.clearActivity();
         this.workbench.activeExplorerType = type;
         this.render();
         return;

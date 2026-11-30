@@ -34,10 +34,10 @@ function isWithin(filePath, directory) {
 }
 
 const violations = [];
-const importPattern = /(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
+const importPattern = /(?:from\s+|import\s*(?:\(\s*)?)['"]([^'"]+)['"]/g;
 
-function checkBoundary(sourceRoot, forbidden, label) {
-for (const filePath of listTypeScriptFiles(sourceRoot)) {
+function checkBoundary(sources, forbidden, label) {
+for (const filePath of sources) {
   const source = fs.readFileSync(filePath, 'utf8');
   for (const match of source.matchAll(importPattern)) {
     const specifier = match[1];
@@ -56,13 +56,23 @@ for (const filePath of listTypeScriptFiles(sourceRoot)) {
 }
 }
 
-checkBoundary(engineRoot, forbiddenRoots, 'src/engine');
-checkBoundary(dataServicesRoot, [
+checkBoundary(listTypeScriptFiles(engineRoot), forbiddenRoots, 'src/engine');
+checkBoundary(listTypeScriptFiles(dataServicesRoot), [
   path.join(root, 'src', 'arona-clicker'),
   path.join(root, 'src', 'ui'),
   path.join(root, 'src', 'data'),
   path.join(root, 'src', 'save'),
 ], 'src/data-services');
+const workbenchRoot = path.join(root, 'src', 'ui', 'workspace');
+checkBoundary(['browse-instance-manager', 'editor-workbench', 'editor-datapack-management', 'datapack-actions']
+  .map(file => path.join(workbenchRoot, file + '.ts')),
+  [path.join(root, 'src', 'ui', 'controller')], 'Workbench tools');
+checkBoundary(listTypeScriptFiles(path.join(root, 'src', 'arona-clicker', 'services', 'map', 'projection')), [
+  path.join(root, 'src', 'arona-clicker', 'runtime'),
+  path.join(root, 'src', 'data-services', 'registry'),
+  path.join(root, 'src', 'ui'),
+  path.join(root, 'src', 'app'),
+], 'Map projection');
 
 if (violations.length > 0) {
   console.error('Architecture boundary violations:');
@@ -72,4 +82,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('Architecture boundary check passed: src/engine and src/data-services have no forbidden outward imports.');
+console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools and Map projections.');

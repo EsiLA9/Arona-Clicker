@@ -19,16 +19,18 @@ GALHCG 以当前工作目录确认项目根，项目 ID 为 `acprogram`。Git �
 
 ## 最终职责地图
 
+作者侧遵守[文件内容所有权与迁移验收](07-file-content-ownership.md)。M04 管理每个原始包的唯一工作副本和全部文件缓冲。领域视图、目录、引用与诊断消费有版本的文件输入。Workbench 管界面，运行协调者从固定版本构建并应用 Registry。
+
 | 一级职责 | 应拥有的私有实现和状态 | 提供给外部的能力 | 主要现有位置 |
 | --- | --- | --- | --- |
 | Application | Bootstrap、配置、创建顺序、环境会话、宿主 I/O 注入、停机与失败回收 | 应用入口、加载/切换运行世界、Workbench/设置挂载 | `src/arona-clicker/runtime/`、各客户端启动入口 |
 | Engine | 表达式、Condition、Effect 执行机制、Stats、Tick、EventBus | 通用工具及能力口，领域通过白名单式规则、宿主和依赖装配参与 | `src/engine/` |
 | Content | Package I/O、Definition、Composition、Validation、Assets、有效定义索引 | 文件读取、规则提取、确定组合、诊断和只读领域查询 | `src/data-services/{datapack,contracts,registry,definition,validation,assets}/` |
-| Authoring | Project、Catalog、Reference、Draft、Build、Publish，作者可写宿主 | 源位置、候选引用、修改及撤销、源保存、固定输入构建、可发布产物 | `src/data-services/authoring/`、作者 CLI 及独立编辑器适配 |
+| Authoring | Project、Catalog、Reference、Draft、Build、Publish，作者可写宿主 | 源位置、候选引用、修改及撤销、源保存、固定输入构建、可发布产物 | `src/data-services/authoring/`，高级编辑器通过作者端口消费 |
 | Game Runtime | World、Story、Economy、Character、Progression、Map、Operation，统一 PlayerState 写入和存档编排 | 按领域的命令、只读快照、投影、运行事实、受控应用入口 | `src/arona-clicker/{services,contracts,state,read-model,runtime}/` |
 | UI Infrastructure | Workspace、Navigation、Update、Interaction、Presentation，挂载/清理、主题与公共控件 | 栏位、路由、刷新和交互设施 | `src/ui/{workspace,components/shared,core,css}/` 中实际公共部分 |
 | Game UI | World/IAS 的玩家视图、Story、Contacts、Inventory、Map/Operation 等 | 玩家路由、业务交互、面向领域的查询/命令适配 | 分布于 `controller`、`components`、`workspace` 和 `flow` |
-| Authoring UI | Workbench、Datapack Manager、Story、World、共用结构化编辑器；外部独立工具为单独宿主 | 作者路由、工具和文档 Provider、诊断及草稿反馈 | `src/ui/{workspace,story-editor,runtime-editor}/`，及 `tools/datapack-editor/` |
+| Authoring UI | `/game` 高级编辑器的 Workbench、Datapack Manager、Story、World 和共用结构化编辑器 | 作者路由、工具和文档 Provider、诊断及草稿反馈 | `src/ui/{workspace,story-editor,runtime-editor}/` |
 
 ```mermaid
 flowchart TD
@@ -87,7 +89,6 @@ src/
       shared-editors/            结构值、条件、Effect、引用选择
     legacy/                      已确认由替代入口承接、仍需过渡的调用
     app/                         UI 装配与应用级路由
-tools/datapack-editor/            独立宿主，消费 Content / Authoring
 ```
 
 这是各批次完成后可逐步达到的布局。Story Content 仍可横跨数据合同和领域校验目录，Story Runtime 与 Story Authoring 依各自生命周期组织。公共 barrel 只导出有真实调用方的契约，私有叶子留在所属域。文件迁移同时迁业务状态、绑定、刷新和验证。只要现有命名下仍有直接调用方，保留窄兼容门面，记录对应退出批次。

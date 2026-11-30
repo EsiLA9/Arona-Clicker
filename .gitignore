@@ -21,6 +21,7 @@
 !/docs/
 !/ai/
 !/ui-style/
+!/tests/
 
 !/src/**
 !/tools/**
@@ -45,7 +46,27 @@
 /test-results/
 /playwright-report/
 /prototypes/
-/tests/
+/tests/*
+!/tests/setup.ts
+!/tests/engineering-modularization/
+!/tests/tooling/
+/tests/tooling/*
+!/tests/tooling/startup-assets.test.ts
+!/tests/ui/
+/tests/ui/*
+!/tests/ui/controller/
+/tests/ui/controller/*
+!/tests/ui/controller/controller-tab-linkage.test.ts
+!/tests/ui/runtime-editor/
+/tests/ui/runtime-editor/*
+!/tests/ui/runtime-editor/runtime-editor-payment-actions.test.ts
+!/tests/ui/theme/
+/tests/ui/theme/*
+!/tests/ui/theme/header-brand-color.test.ts
+!/tests/ui/theme/selector-theme.test.ts
+!/tests/ui/workspace/
+/tests/ui/workspace/*
+!/tests/ui/workspace/content-columns.test.ts
 /.codex/
 /.galhcg/
 /.playwright-cli/

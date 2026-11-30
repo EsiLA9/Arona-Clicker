@@ -92,15 +92,17 @@ function renderLanes(ctx: UIContext, model: DatapackManagementView): string {
 function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
   const e = ctx.escapeHtml;
   const report = model.workspace?.validation;
-  const result = model.workspace?.lastResult;
-  const messages = [...(report?.errors ?? []), ...(report?.warnings ?? [])].filter(message => message !== result?.message);
+  const results = [model.workspace?.lastResult, model.workspace?.lastApplyResult, model.persistenceFeedback];
+  const messages = [...(report?.errors ?? []), ...(report?.warnings ?? [])].filter(message => !results.some(result => result?.message === message));
   return `<div class="editor-pack-footer" ${part}>
     <div class="editor-pack-feedback">
-      ${result ? `<p role="status" data-error="${!result.ok}">${e(result.message)}</p>` : ''}
+      ${results.map(result => result ? `<p role="status" data-error="${!result.ok}">${e(result.message)}</p>` : '').join('')}
+      ${model.conflicts.map(message => `<p role="status" data-error="true">${e(message)}</p>`).join('')}
       ${messages.length ? `<details class="editor-pack-diagnostics"><summary>校验详情 · ${messages.length}</summary><ul>${messages.map(message => `<li>${e(message)}</li>`).join('')}</ul></details>` : ''}
     </div>
     <div class="editor-actions">
-      <button type="button" class="mini-action" data-pack-discard ${model.canApply ? '' : 'disabled'}>放弃草案</button>
+      ${model.canAcknowledge ? '<button type="button" class="mini-action" data-pack-acknowledge>已核对冲突</button>' : ''}
+      <button type="button" class="mini-action" data-pack-discard ${model.canDiscard ? '' : 'disabled'}>放弃草案</button>
       <button type="button" class="mini-action editor-pack-apply" data-pack-apply ${model.canApply ? '' : 'disabled'}>应用到 Runtime</button>
     </div>
   </div>`;
