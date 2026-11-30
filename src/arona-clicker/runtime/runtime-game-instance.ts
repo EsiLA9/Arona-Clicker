@@ -1128,6 +1128,17 @@ export class GameInstance {
     this.sessionService.start();
   }
 
+  pauseForAuthoring(): boolean {
+    const running = this.sessionService.running;
+    if (running) this.stop();
+    return running;
+  }
+
+  resumeAfterAuthoring(): void {
+    this.sessionService.touchLastTick();
+    this.start();
+  }
+
   /** 停止 Tick 循环 */
   stop(): void {
     this.storyService.suspendPlayback();
@@ -1243,7 +1254,7 @@ export class GameInstance {
   }
 
   /** 从存档数据恢复 */
-  load(saveData: SaveData): void {
+  load(saveData: SaveData, options?: { strictResume?: boolean }): void {
     this._variantTranslationService.invalidatePreviews();
     this.variantTrainingService.reset();
     if (saveData.version !== GAME_SAVE_VERSION || !saveData.storyPlayback) throw new Error('UnsupportedSaveFormat:story-playback-v2');
@@ -1274,6 +1285,7 @@ export class GameInstance {
     }, saveData);
     const mapResume = this.restoreMainMap(saveData.mapRun);
     if (mapResume.status === 'rejected') {
+      if (options?.strictResume) throw new Error(`无法恢复地图 ${mapResume.mapId}：${mapResume.diagnostics.join('；')}`);
       this.devLog.record('地图续局未恢复，可重新进入地图', {
         source: 'map-run',
         level: 'warning',
@@ -1282,6 +1294,7 @@ export class GameInstance {
     }
     const operationResume = this._operationEntry.restoreSaveSnapshot(saveData.operationRun);
     if (operationResume.status === 'rejected') {
+      if (options?.strictResume) throw new Error(`无法恢复玩法 B ${operationResume.eventId}：${operationResume.diagnostics.join('；')}`);
       this.devLog.record('玩法 B 续局未恢复，可重新开始事件', {
         source: 'operation',
         level: 'warning',

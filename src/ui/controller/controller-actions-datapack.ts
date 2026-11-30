@@ -3,6 +3,7 @@ import { runtimeEditorHasUnsavedChanges } from '../runtime-editor/state';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clicker/contracts';
 import { bindDatapackPart } from '../workspace/datapack-actions';
 import type { UIController } from './controller';
+import { openPackWorkingFiles } from '../workspace/pack-working-files';
 
 const boundParts = new WeakSet<HTMLElement>();
 
@@ -13,6 +14,11 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode): void
     const selection = ctrl.selectedDatapackWorkspace(workbench);
     if (!selection || !ctrl.packConfiguration.read()) return;
     boundParts.add(part);
+    const files = part.querySelector<HTMLButtonElement>('[data-pack-working-files]');
+    const runtime = ctrl.workbenchContentRuntime;
+    if (files && runtime) files.addEventListener('click', () => openPackWorkingFiles(ctrl, runtime, files.dataset.packWorkingFiles!));
+    const apply = workbench && runtime ? part.querySelector<HTMLButtonElement>('[data-pack-apply]') : null;
+    if (apply) apply.textContent = '应用并返回游戏';
     bindDatapackPart({
       packs: ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel & PackCatalogCommands>,
       packConfiguration: ctrl.packConfiguration,
@@ -33,6 +39,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode): void
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
       withDatapackSurface: (trigger, open) => ctrl.withDatapackSurface('runtime', trigger, open),
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
+      applyOnReturn: apply ? () => ctrl.closeEditorWorkspace() : undefined,
       render: () => ctrl.render(),
     }, part, selection, workbench);
   });

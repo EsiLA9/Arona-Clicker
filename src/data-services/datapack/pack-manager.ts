@@ -85,6 +85,12 @@ export interface PackManagerSnapshot {
   readonly order: readonly string[];
   /** 管理页下一次 Apply 的选择；不包含 Runtime 上一次成功应用的状态。 */
   readonly selectedSlots?: Readonly<Record<string, DatapackSelectionSlot>>;
+  readonly lastApplied?: AppliedPackSnapshot;
+}
+
+export interface AppliedPackSnapshot {
+  readonly packs: readonly StoredPack[];
+  readonly workingRevisions: Readonly<Record<string, number>>;
 }
 
 export interface PackApplyTarget {
@@ -447,19 +453,23 @@ export class PackManager {
   }
 
   applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget, persist = true): void {
-    this.validateConfiguration(draft);
-    const enabled = new Set(draft.enabledIds);
-    const orderedIds = this.orderPacksByDependencies(draft.order.filter(id => enabled.has(id)).map(id => this.packs.get(id)!)).map(pack => pack.id);
-    const datapacks = orderedIds.map(id => this.packs.get(id)!.datapack);
+    const records = this.recordsForConfiguration(draft);
+    const datapacks = records.map(record => record.datapack);
     target.validate?.(datapacks);
     const previousRuntimeState = this.runtimePackRecordIds;
     try {
-      this.applyDatapacks(datapacks, orderedIds.map(id => this.packs.get(id)!), target);
+      this.applyDatapacks(datapacks, records, target);
     } catch (error) {
       this.runtimePackRecordIds = previousRuntimeState;
       throw error;
     }
-    const nextEnabledIds = orderedIds[Symbol.iterator]();
+    this.acceptConfiguration(draft, records);
+    if (persist) this.persist();
+  }
+
+  acceptConfiguration(draft: PackConfigurationDraft, records: readonly StoredPack[]): void {
+    const enabled = new Set(draft.enabledIds);
+    const nextEnabledIds = records.map(pack => pack.id)[Symbol.iterator]();
     this.order = draft.order.map(id => enabled.has(id) ? nextEnabledIds.next().value! : id);
     this.enabledIds = enabled;
     this.runtimePackRecordIds = new Map(draft.order
@@ -468,7 +478,6 @@ export class PackManager {
         const pack = this.packs.get(id)!;
         return [packLogicalId(pack), pack.packRecordId ?? pack.id] as const;
       }));
-    if (persist) this.persist();
   }
 
   importPack(pack: StoredPack): PackImportDecision {
@@ -753,9 +762,13 @@ export class PackManager {
   }
 
   datapacksForConfiguration(draft: PackConfigurationDraft): readonly Datapack[] {
+    return this.recordsForConfiguration(draft).map(pack => pack.datapack);
+  }
+
+  recordsForConfiguration(draft: PackConfigurationDraft): readonly StoredPack[] {
     this.validateConfiguration(draft);
     const enabled = new Set(draft.enabledIds);
-    return this.orderPacksByDependencies(draft.order.filter(id => enabled.has(id)).map(id => this.packs.get(id)!)).map(pack => pack.datapack);
+    return this.orderPacksByDependencies(draft.order.filter(id => enabled.has(id)).map(id => this.packs.get(id)!));
   }
 
   dependencyHints(): readonly PackDependencyHint[] {

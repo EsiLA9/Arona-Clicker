@@ -491,6 +491,7 @@ export class StoryEditorController {
   }
 
   private draftSaveAllowed(draft: StoryDraft): boolean {
+    if (draft.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId)) return false;
     if (!this.state.sourceOptions) return true;
     const source = draft.packSource;
     if (source && this.state.parkedDrafts?.some(other => other.draftId !== draft.draftId && (other.dirty || other.persisted)

@@ -51,6 +51,8 @@ import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-colum
 import type { BrowseInstanceId, BrowseInstancePreparation } from '../workspace/browse-instance-manager';
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
+import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { SelectorPage } from '../navigation/selector-page';
 import { ImportExportService } from '../utilities/import-export';
 import {
@@ -414,11 +416,23 @@ export class UIController {
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
   private runtimeEditorPersistenceBound = false;
-  private readonly runtimeEditorPageHideHandler = (): void => { flushRuntimeEditorDraft(this); this.storyEditor.save(false, false); };
-  private readonly runtimeEditorBeforeUnloadHandler = (): void => { flushRuntimeEditorDraft(this); this.storyEditor.save(false, false); };
-  private readonly runtimeEditorVisibilityHandler = (): void => {
-    if (document.visibilityState === 'hidden') flushRuntimeEditorDraft(this);
+  private readonly runtimeEditorPageHideHandler = (): void => {
+    flushRuntimeEditorDraft(this);
+    this.storyEditor.save(false, false);
+    this.flushWorkingFiles();
   };
+  private readonly runtimeEditorBeforeUnloadHandler = (): void => this.runtimeEditorPageHideHandler();
+  private readonly runtimeEditorVisibilityHandler = (): void => {
+    if (document.visibilityState === 'hidden') {
+      flushRuntimeEditorDraft(this);
+      this.flushWorkingFiles();
+    }
+  };
+
+  private flushWorkingFiles(): void {
+    const copies = this.workbenchContentRuntime?.workingCopies;
+    if (copies?.hasUnsavedWork) void copies.freeze().catch(error => console.error('工作文件保存失败', error));
+  }
   private readonly onDebugShortcut = (event: KeyboardEvent): void => {
     if (event.ctrlKey && event.shiftKey && event.key === 'D') {
       event.preventDefault();
@@ -595,6 +609,7 @@ export class UIController {
     this.editorWorkbenchBinding?.abort();
     this.editorWorkbenchBinding = undefined;
     this.storyEditor.dispose();
+    this.resumeWorkbenchGame = false;
     this.endEditorSession();
     this.selectorPage.dispose();
     this.popovers.dispose();
@@ -1567,7 +1582,18 @@ export class UIController {
   }
 
   openPackRecordEditor(recordId: string): boolean {
+    const runtime = this.workbenchContentRuntime;
+    if (runtime?.workingCopies.owns(recordId) && this.workbench.isOpen) {
+      openPackWorkingFiles(this, runtime, recordId);
+      return true;
+    }
     return openRuntimeEditingPack(this, recordId);
+  }
+
+  get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {
+    const runtime = this.game as GameInstance & Partial<WorkbenchContentRuntime>;
+    return runtime.workingCopies?.available && runtime.applyWorkspaceConfiguration
+      ? runtime as GameInstance & WorkbenchContentRuntime : undefined;
   }
 
   withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
@@ -2537,6 +2563,7 @@ export class UIController {
       if (deferCleanup) this.installWorkspaceRoute(route);
       else this.enterWorkspaceRoute(route);
       if (!this.workbench.enter({ theme, returnTo })) return false;
+      if (!deferCleanup) this.pauseWorkbenchGame();
     }
     this.panelState.workspace = undefined;
     this.panelState.storyEditor = this.storyEditor.state;
@@ -2557,17 +2584,71 @@ export class UIController {
     this.captureActiveWorkbenchScroll();
     this.workbench.leave();
     this.workbench.explorer.clearTransientState();
+    if (this.resumeWorkbenchGame) this.game.resumeAfterAuthoring();
+    this.resumeWorkbenchGame = false;
+  }
+
+  private resumeWorkbenchGame = false;
+  private applyingWorkbenchExit = false;
+
+  private pauseWorkbenchGame(): void {
+    this.resumeWorkbenchGame = this.game.pauseForAuthoring();
   }
 
   closeEditorWorkspace(): void {
-    if (!this.workbench.isOpen || this.workbench.transitionInProgress) return;
+    if (!this.workbench.isOpen || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
     const active = this.browseInstances.active;
-    if (active?.providerKey === 'story' && !this.storyEditor.beforeLeave()) return;
+    const storyActive = active?.providerKey === 'story';
+    if (storyActive && !this.storyEditor.beforeLeave(false)) return;
     const dirtyDirectories = this.browseInstances.snapshot().instances.filter(instance => instance.providerKey === storyDirectoryBrowseProviderKey
       && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management));
     if (dirtyDirectories.length && !window.confirm(`有 ${dirtyDirectories.length} 个目录实例含未完成的修改。退出编辑器会保留它们在当前页面会话中；刷新页面会丢失。仍要退出吗？`)) return;
-    this.endEditorSession(true);
-    this.render();
+    const finish = (): void => {
+      if (storyActive) this.storyEditor.commitWorkbenchLeave();
+      this.endEditorSession(true);
+      this.render();
+    };
+    const runtime = this.workbenchContentRuntime;
+    const selection = this.packConfiguration.read();
+    const formal = (this.game as GameInstance & Partial<PackCatalogReadModel>).getPackConfiguration?.();
+    if (!runtime || !selection) {
+      finish();
+      return;
+    }
+    const needsApply = hasDatapackWorkspaceChanges(selection, formal) || selection.draftEnabledIds.some(id => {
+      const copy = runtime.workingCopies.get(id);
+      return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
+    });
+    if (!needsApply && !runtime.workingCopies.hasUnsavedWork) {
+      finish();
+      return;
+    }
+    if (selection.busy) return;
+    this.applyingWorkbenchExit = true;
+    this.modal.close();
+    const wasInert = this.root.inert;
+    this.root.inert = true;
+    const notice = this.toast.showProgress(needsApply ? '正在保存并应用工作版本…' : '正在保存工作文件…');
+    const reportFailure = (message: string, recoverable = true): void => {
+      notice.finish(message, 'error');
+      if (recoverable) this.modal.open({
+        title: '仍在使用上一运行版本', appearance: 'editor',
+        body: '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
+        footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>',
+        onAction: action => { if (action === 'use-previous') finish(); },
+      });
+    };
+    const returning = needsApply
+      ? runtime.applyWorkspaceConfiguration({ enabledIds: selection.draftEnabledIds, order: selection.draftOrder })
+      : runtime.workingCopies.freeze().then(() => ({ ok: true, message: '工作文件已保存。', recoverable: true }));
+    void returning.then(result => {
+      if (!result.ok) { reportFailure(result.message, result.recoverable); return; }
+      notice.finish(result.message, 'success');
+      finish();
+    }, error => reportFailure(error instanceof Error ? error.message : String(error))).finally(() => {
+      this.applyingWorkbenchExit = false;
+      this.root.inert = wasInert;
+    });
   }
 
   private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, number>>();
@@ -2657,6 +2738,7 @@ export class UIController {
       installed = true;
       try {
         if (!previousSession && this.workbench.session) {
+          this.pauseWorkbenchGame();
           const route = this.panelState.workspaceNavigation?.current;
           if (route) this.releaseWorkspaceForRoute(route, navigation?.current);
           this.areaMaps.beforeRender();
@@ -2772,7 +2854,8 @@ export class UIController {
       else if (this.workbench.browseInstances.active?.providerKey === storyDirectoryBrowseProviderKey) this.closeEditorBrowseInstance(this.workbench.browseInstances.active.id);
       else this.closeEditorWorkspace();
     } };
-    return { ...projection, frame };
+    return { ...projection, frame, chrome: { ...projection.chrome,
+      exitLabel: this.workbenchContentRuntime ? '返回游戏' : undefined } };
   }
 
   private editorExplorerProvider(ctx: UIContext, type: EditorExplorerType): EditorExplorerProvider {

@@ -102,6 +102,7 @@ export function actualEditorWidths(stageWidth: number, widths: EditorLayoutState
 }
 
 export interface EditorWorkspaceChrome {
+  exitLabel?: string;
   layout: Readonly<EditorLayoutState>;
   viewOverride?: EditorWorkspaceView;
   temporaryView: boolean;
@@ -418,7 +419,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const view = spec.temporaryView ? '' : `<label class="editor-workspace__tool editor-workspace__view">
     ${editorToolIcon('layout')}<select data-editor-workspace-view-select aria-label="浏览视图">${editorWorkspaceViews(spec.edges).map(value => `<option value="${value}"${value === editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) ? ' selected' : ''}>${workspaceViews[value]}</option>`).join('')}</select></label>`;
   const mode = renderEditorTool(ctx, 'mode', '经典模式', 'mode', { key: 'editor-workspace-mode' });
-  const exit = spec.temporaryView ? '' : renderEditorTool(ctx, 'exit', '退出编辑器', 'back');
+  const exit = spec.temporaryView ? '' : renderEditorTool(ctx, 'exit', spec.exitLabel ?? '退出编辑器', 'back');
   const ribbon = spec.layout.ribbon;
   const grip = ribbonGripValue(ribbon);
   const status = (ctx.game as Partial<PackCatalogReadModel>).getPackOrganizationStatus?.();

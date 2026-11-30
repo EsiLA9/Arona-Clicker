@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
-import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
+import type { PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
 import '../../src/ui/runtime/service-definitions';
@@ -46,6 +47,111 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
   localStorage.clear();
+});
+
+it('auto-saves a real editing pack, applies on Workbench exit and boots the exact applied version', async () => {
+  let snapshot: PackManagerSnapshot | null = null;
+  let failNextSnapshot = false;
+  const working = new Map<string, PackWorkingCopy>();
+  const store = {
+    load: async () => snapshot && structuredClone(snapshot),
+    save: async (next: PackManagerSnapshot) => {
+      if (failNextSnapshot) { failNextSnapshot = false; throw new Error('本机应用记录写入失败'); }
+      snapshot = structuredClone(next);
+    },
+    clear: async () => { snapshot = null; },
+    loadWorkingCopies: async () => structuredClone([...working.values()]),
+    saveWorkingCopy: async (copy: PackWorkingCopy) => { working.set(copy.originalId, structuredClone(copy)); },
+  };
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('div'));
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  const current = library.configuration();
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+  const configured = game.applyPackConfiguration({
+    enabledIds: current.enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order,
+  });
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    button!.click();
+  };
+  const spot = [...game.registry.spots.values()][0];
+  const name = '文件工作版本验收';
+  let restarted: ReturnType<typeof createAppRuntimeWithLibrary> | undefined;
+  try {
+    ctrl.resumeInit('base:init:schale_office');
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    game.tick();
+    const beforeTesting = game.state.totalFrames;
+    ctrl.openWorldBrowser(true);
+    click('[data-editor-work-type="pack-management"]');
+    click(`[data-pack-select="${edit.id}"]`);
+    click('[data-pack-working-files]');
+    click('[data-modal-action="generated"]', document);
+    await vi.waitFor(() => expect(document.querySelector('[data-working-text]')).not.toBeNull());
+    const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+    const content = JSON.parse(text.value);
+    content.spots.find((row: { id: string }) => row.id === spot.id).name = name;
+    text.value = JSON.stringify(content);
+    text.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(1));
+    expect(game.registry.spots.get(spot.id)?.name).toBe(spot.name);
+    expect(game.openEditingPack(edit.id).ok).toBe(false);
+    ctrl.modal.close();
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(game.registry.spots.get(spot.id)?.name).toBe(name);
+    expect(game.getAppliedWorkingRevision(edit.id)).toBe(1);
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    expect(game.state.totalFrames).toBe(beforeTesting);
+    const unchanged = game.getRunningPackRevision();
+    ctrl.openWorldBrowser(true);
+    ctrl.closeEditorWorkspace();
+    expect(game.getRunningPackRevision()).toBe(unchanged);
+
+    const second = game.workingCopies.edit(edit.id, 'content.json', JSON.stringify({
+      ...content, spots: content.spots.map((row: { id: string; name: string }) => row.id === spot.id
+        ? { ...row, name: '应用落盘失败时不生效' } : row),
+    }));
+    await game.workingCopies.flush(second);
+    failNextSnapshot = true;
+    const rejected = await game.applyWorkspaceConfiguration(library.configuration());
+    expect(rejected).toMatchObject({ ok: false, message: '本机应用记录写入失败' });
+    expect(game.registry.spots.get(spot.id)?.name).toBe(name);
+    expect(game.getAppliedWorkingRevision(edit.id)).toBe(1);
+
+    const invalid = game.workingCopies.edit(edit.id, 'content.json', '{');
+    await game.workingCopies.flush(invalid);
+    ctrl.openWorldBrowser(true);
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
+    expect(game.registry.spots.get(spot.id)?.name).toBe(name);
+    click('[data-modal-action="use-previous"]', document);
+
+    restarted = createAppRuntimeWithLibrary();
+    await restarted.library.restore(store);
+    await restarted.game.workingCopies.restore(store);
+    loadDefaultDatapack(restarted.game);
+    expect(restarted.game.getRunningPackId('base')).toBe(edit.id);
+    expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
+    expect(restarted.game.workingCopies.get(edit.id)?.changes['content.json']).toBe('{');
+    expect(restarted.game.getAppliedWorkingRevision(edit.id)).toBe(1);
+    restarted.game.workingCopies.edit(edit.id, 'content.json', '{{');
+    const undone = restarted.game.workingCopies.undo(edit.id)!;
+    await restarted.game.workingCopies.flush(undone.copy);
+    expect(undone.copy.changes['content.json']).toBe('{');
+  } finally {
+    ctrl.destroy();
+    game.dispose();
+    restarted?.game.dispose();
+  }
 });
 
 it('restores the previous successor order after a reused tool fails to mount', () => {

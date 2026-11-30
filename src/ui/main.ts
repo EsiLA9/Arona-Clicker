@@ -123,12 +123,14 @@ async function boot(): Promise<void> {
     const packStore = new dataServices.IndexedDbPackSnapshotStore();
     const contentDetails = (): string => {
       const enabled = new Set(library.configuration().enabledIds);
-      return describeStartupContent(library.listPacks().filter(pack => enabled.has(pack.id)).map(pack => pack.datapack));
+      const records = library.getLastApplied()?.packs ?? library.listPacks().filter(pack => enabled.has(pack.id));
+      return describeStartupContent(records.map(pack => pack.datapack));
     };
 
     try {
       await runPhase('pack-library', '正在恢复本机数据包…', async () => {
         await library.restore(packStore);
+        await game.workingCopies.restore(packStore);
         window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。\n${contentDetails()}`);
       }, '读取浏览器中的本机数据包、包顺序与启用选择。');
     } catch (error) {

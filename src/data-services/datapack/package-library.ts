@@ -1,4 +1,4 @@
-import { PackManager, packEditingMode, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
+import { PackManager, packEditingMode, type AppliedPackSnapshot, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import type { AsyncPackSnapshotStore, PackSnapshotStore } from './pack-storage';
 
 interface PackageLibraryOptions {
@@ -25,6 +25,7 @@ export class PackageLibrary {
   private asyncStore?: AsyncPackSnapshotStore;
   private tail?: Promise<void>;
   private runtimeHasUsedLibrary = false;
+  private lastApplied?: AppliedPackSnapshot;
   private readonly pendingMetadata = new Set<string>();
   private readonly listeners = new Set<() => void>();
   private configurationKey: string;
@@ -67,7 +68,7 @@ export class PackageLibrary {
   private async writeSnapshot(store: Pick<PackSnapshotStore | AsyncPackSnapshotStore, 'save'>): Promise<void> {
     const revision = this.persistence.acceptedRevision;
     try {
-      await store.save(this.manager.snapshot());
+      await store.save({ ...this.manager.snapshot(), lastApplied: this.lastApplied });
     } catch (error) {
       if (this.persistence.acceptedRevision === revision && this.persistence.persistedRevision !== revision) {
         this.persistence = { ...this.persistence, status: 'failed', error: error instanceof Error ? error.message : String(error) };
@@ -122,6 +123,7 @@ export class PackageLibrary {
         throw new Error('恢复期间包库已有修改，保留当前记录。');
       }
       this.manager = this.createManager(snapshot);
+      this.lastApplied = snapshot.lastApplied;
       this.asyncStore = store;
       this.changed(true);
       await this.writeSnapshot(store);
@@ -219,6 +221,7 @@ export class PackageLibrary {
 
   applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget) {
     this.manager.applyConfiguration(draft, target, false);
+    this.lastApplied = undefined;
     this.runtimeHasUsedLibrary = true;
     this.changed(true, true);
     return this.persistConfiguration();
@@ -232,9 +235,39 @@ export class PackageLibrary {
 
   applySelection(...args: Parameters<PackManager['applySelection']>) {
     const plan = this.manager.applySelection(...args);
+    this.lastApplied = undefined;
     this.runtimeHasUsedLibrary = true;
     this.changed();
     return plan;
+  }
+
+  getLastApplied(): AppliedPackSnapshot | undefined { return this.lastApplied; }
+
+  recordsForConfiguration(draft: PackConfigurationDraft): readonly StoredPack[] {
+    return this.manager.recordsForConfiguration(draft);
+  }
+
+  publishConfiguration(draft: PackConfigurationDraft, applied: AppliedPackSnapshot): Promise<void> {
+    return this.enqueue(async () => {
+      const current = this.manager.recordsForConfiguration(draft);
+      if (current.length !== applied.packs.length || current.some((record, index) => record.id !== applied.packs[index].id)) {
+        throw new Error('启用方案已发生变化，请重试。');
+      }
+      const store = this.asyncStore ?? this.options.store;
+      if (!store) throw new Error('无法记录下次启动的内容版本，包库存储不可用。');
+      const snapshot = this.manager.snapshot();
+      const enabled = new Set(draft.enabledIds);
+      const ordered = applied.packs.map(pack => pack.id)[Symbol.iterator]();
+      const order = draft.order.map(id => enabled.has(id) ? ordered.next().value! : id);
+      await store.save({ ...snapshot, enabledIds: draft.enabledIds, order, lastApplied: applied });
+      this.lastApplied = applied;
+      this.manager.acceptConfiguration(draft, applied.packs);
+      this.runtimeHasUsedLibrary = true;
+      this.changed(true);
+      this.persistence = { acceptedRevision: this.persistence.acceptedRevision,
+        persistedRevision: this.persistence.acceptedRevision, status: 'persisted' };
+      this.changed();
+    });
   }
 
   buildRuntimeApplyPlan(...args: Parameters<PackManager['buildRuntimeApplyPlan']>) {

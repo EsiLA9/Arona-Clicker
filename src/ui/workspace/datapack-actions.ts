@@ -26,6 +26,7 @@ interface DatapackActionPorts {
   reconcileOpenedPackSources(id?: string, previousDigest?: string): void;
   withDatapackSurface(trigger: Element, action: () => void): void;
   openPackRecordEditor(id: string): boolean;
+  applyOnReturn?: () => void;
   render(): void;
 }
 
@@ -402,6 +403,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelector('[data-pack-apply]')?.addEventListener('click', () => {
+    if (ctrl.applyOnReturn) { ctrl.applyOnReturn(); return; }
     if (!host.applyPackConfiguration || draftView().busy || draftView().conflicts?.length) return;
     const { revision, draftEnabledIds, draftOrder } = draftView();
     const draft = { enabledIds: draftEnabledIds, order: draftOrder };

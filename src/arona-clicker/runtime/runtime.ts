@@ -8,10 +8,12 @@ import type { StoryDirectoryDef } from '../../data-services/contracts/story-dire
 import { GameInstance } from './runtime-game-instance';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
-import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
+import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
+import { buildWorkingPack, PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { openZipPackSource } from '../../data-services/datapack/source';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
 import { createProductPackageLibrary } from '../content/package-library';
-import type { PackageLibrary } from '../../data-services/datapack/package-library';
+import type { MetadataWriteResult, PackageLibrary } from '../../data-services/datapack/package-library';
 import type { AsyncPackSnapshotStore, PackSnapshotStore } from '../../data-services/datapack/pack-storage';
 import { Registry } from '../../data-services/registry/registry';
 import { buildAuthoringDef, requireContentPolicy, validateAuthoringInput } from '../../data-services/authoring/content-policy';
@@ -61,6 +63,8 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   private runningPackSources?: readonly RunningPackSource[];
   private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
+  readonly workingCopies = new PackWorkingCopies();
+  private applyingWorkspace = false;
   private readonly runningPackRecords = new WeakMap<Datapack, string | undefined>();
   private readonly storyOverlaySources = new WeakMap<Datapack, string | undefined>();
   private readonly loadedStoryPackMetadata = new WeakMap<Datapack, Pick<StoredPack, 'manifest' | 'images'>>();
@@ -316,7 +320,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
-  async updateEditingPackMetadata(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }) {
+  async updateEditingPackMetadata(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult> {
+    if (this.workingCopies.owns(packRecordId)) {
+      return { ok: false, status: 'rejected', message: '该包由文件工作副本管理，当前清单为只读。' };
+    }
     const result = await this.packageLibrary.updateEditingPackMetadata(packRecordId, metadata);
     const current = this.packageLibrary.getPack(packRecordId);
     if (current && this.runtimeMod && this.runtimeEditorPackRecordId === packRecordId && result.status !== 'rejected') {
@@ -377,6 +384,129 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   getRunningPackRevision(): number { return this.runningPackRevision; }
+
+  getAppliedWorkingRevision(id: string): number | undefined {
+    return this.packageLibrary.getLastApplied()?.workingRevisions[id];
+  }
+
+  async openPackWorkingCopy(id: string, zip?: Blob) {
+    const pack = this.requireEditingPack(id);
+    const source = pack.sourcePackRecordId ? this.packageLibrary.getPack(pack.sourcePackRecordId) : undefined;
+    return this.workingCopies.create(pack, zip && await openZipPackSource(zip), source?.manifest.version);
+  }
+
+  private installPinnedPacks(records: readonly StoredPack[], checkpoint?: ReturnType<GameInstance['save']>): void {
+    const datapacks = records.map(pack => {
+      this.runningPackRecords.set(pack.datapack, pack.id);
+      this.loadedStoryPackMetadata.set(pack.datapack, { manifest: pack.manifest, images: pack.images });
+      return pack.datapack;
+    });
+    this.reload(datapacks, { enterDefaultInit: false });
+    this.imageStore.clear();
+    for (const pack of records) this.pics.register(pack.manifest.modName, pack.images);
+    if (checkpoint) this.load(checkpoint, { strictResume: true });
+  }
+
+  restoreAppliedWorkspace(): boolean {
+    const applied = this.packageLibrary.getLastApplied();
+    if (!applied) return false;
+    this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+    this.installPinnedPacks(applied.packs);
+    return true;
+  }
+
+  async applyWorkspaceConfiguration(draft: PackConfigurationDraft): Promise<{ ok: boolean; message: string; recoverable?: boolean }> {
+    if (this.applyingWorkspace) return { ok: false, message: '正在应用工作版本。' };
+    this.applyingWorkspace = true;
+    const before = this.activeDatapacks;
+    const oldImages = this.imageStore.snapshot();
+    const revision = this.runningPackRevision;
+    const wasRunning = this.pauseForAuthoring();
+    let checkpoint: ReturnType<GameInstance['save']> | undefined;
+    let rollbackDatapacks = before;
+    let startedInstall = false;
+    let canResume = true;
+    const startedAt = performance.now();
+    try {
+      const copies = await this.workingCopies.freeze();
+      const inputs = this.packageLibrary.recordsForConfiguration(draft);
+      const applied: AppliedPackSnapshot = {
+        packs: await Promise.all(inputs.map(record => {
+          const copy = copies.get(record.id);
+          return copy ? buildWorkingPack(copy, record) : record;
+        })),
+        workingRevisions: Object.fromEntries(inputs.flatMap(record => {
+          const copy = copies.get(record.id);
+          return copy ? [[record.id, copy.revision]] : [];
+        })),
+      };
+      if (revision !== this.runningPackRevision || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
+        throw new Error('运行版本或包记录已发生变化，请重试。');
+      }
+      const unchanged = !this.runtimeMod && !this.runningStoryContents.size && applied.packs.length === before.length
+        && applied.packs.every((pack, index) => {
+          const active = before[index];
+          const metadata = this.loadedStoryPackMetadata.get(active);
+          return metadata && this.runningPackRecords.get(active) === pack.id
+            && storedPackContentDigest({ ...metadata, datapack: active }) === storedPackContentDigest(pack);
+        });
+      if (!unchanged) {
+        const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+        checkpoint = this.save();
+        const { activeInit, currentAreaId } = checkpoint.playerState;
+        if (activeInit && !candidate.inits.has(activeInit)) throw new Error(`新版本缺少测试世界线：${activeInit}`);
+        if (currentAreaId && !candidate.areas.has(currentAreaId)) throw new Error(`新版本缺少测试区域：${currentAreaId}`);
+        const oldOverlay = this.runtimeMod;
+        rollbackDatapacks = before.map(pack => {
+          const story = this.runningStoryContents.get(pack) ?? pack;
+          const effective = oldOverlay && oldOverlay.modName === pack.modName
+            ? runtimeModToDatapack(oldOverlay, story, this.registry) : story;
+          if (effective !== pack) {
+            this.runningPackRecords.set(effective, this.runningPackRecords.get(pack));
+            const metadata = this.loadedStoryPackMetadata.get(pack);
+            if (metadata) this.loadedStoryPackMetadata.set(effective, metadata);
+            if (this.storyOverlaySources.has(pack)) this.storyOverlaySources.set(effective, this.storyOverlaySources.get(pack));
+          }
+          return effective;
+        });
+        startedInstall = true;
+        this.installPinnedPacks(applied.packs, checkpoint);
+      }
+      await this.packageLibrary.publishConfiguration(draft, applied);
+      if (startedInstall) {
+        this.runtimeMod = null;
+        this.runtimeEditorPackRecordId = null;
+        this.runtimeContent.reset();
+      }
+      this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · ${Math.round(performance.now() - startedAt)} ms`,
+        { source: 'datapack', level: 'info' });
+      return { ok: true, message: unchanged ? '工作版本已记录，已继续当前游戏。' : '已应用工作版本。' };
+    } catch (error) {
+      if (startedInstall) {
+        try {
+          this.reload([...rollbackDatapacks], { enterDefaultInit: false });
+          this.imageStore.clear();
+          for (const { mod, path, url } of oldImages) this.imageStore.register(mod, path, url);
+          if (checkpoint) this.load(checkpoint, { strictResume: true });
+          const overlay = this.runtimeMod && rollbackDatapacks.find(pack => pack.modName === this.runtimeMod?.modName);
+          if (overlay && this.runtimeMod) {
+            this.runtimeContent.adoptRuntimeMod(this.runtimeMod.modName, overlay.spots.map(spot => spot.id), this.runtimeMod.suspendedSpotIds ?? []);
+            this.runtimeWorldContent.adoptRuntimeMod(this.runtimeMod.modName, overlay.inits.map(init => init.id),
+              overlay.areas.map(area => area.id), overlay.areaMaps?.map(map => map.id) ?? []);
+          }
+          this.runningPackRevision = revision;
+          this.runningPackSources = undefined;
+        } catch (rollbackError) {
+          canResume = false;
+          return { ok: false, recoverable: false, message: `应用失败，旧会话恢复失败：${String(rollbackError)}` };
+        }
+      }
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      this.applyingWorkspace = false;
+      if (wasRunning && canResume) this.resumeAfterAuthoring();
+    }
+  }
 
   getRunningPackSources(): readonly RunningPackSource[] {
     return this.runningPackSources ??= this.activeDatapacks.flatMap(pack => {
@@ -445,6 +575,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   openEditingPack(packRecordId: string): RuntimeModApplyResult {
     return this.organizePacks('validating', () => {
+      if (this.workingCopies.owns(packRecordId)) return { ok: false, message: '该包已使用统一工作副本，请从数据包管理打开编辑文件。' };
       const pack = this.packageLibrary.getPack(packRecordId);
       if (!pack || packEditingMode(pack) !== 'editing') return { ok: false, message: '目标记录不存在，或不是编辑态数据包。' };
       const draft = datapackToRuntimeModDraft(pack);
@@ -504,6 +635,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   applyPackConfiguration(draft: PackConfigurationDraft): PackApplyResult {
+    if (this.applyingWorkspace || draft.enabledIds.some(id => this.workingCopies.owns(id))) {
+      const message = '启用方案包含文件工作副本，请从高级编辑器返回游戏时统一应用。';
+      return { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } };
+    }
     return this.organizePacks('validating', () => {
       const validation = this.validatePackConfiguration(draft);
       if (!validation.ok) return { ok: false, message: validation.errors[0] ?? '数据包配置校验失败。', validation };
@@ -529,6 +664,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       let plan: import('../../data-services/datapack/pack-manager').RuntimeApplyPlan;
       try {
         plan = this.packageLibrary.buildRuntimeApplyPlan();
+        if (plan.entries.some(entry => this.workingCopies.owns(entry.packRecordId))) {
+          throw new Error('选中的包使用工作副本，请从高级编辑器返回游戏时统一应用。');
+        }
         const registry = new Registry();
         for (const entry of plan.entries) registry.load(this.packageLibrary.getPack(entry.packRecordId)!.datapack);
         registry.validateAreaMapRefs();
@@ -564,6 +702,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       return { ok: false, message: `当前已有临时 Mod：${currentModName}，请先删除后再创建其他 Mod。` };
     }
     const targetPackRecordId = metadata.targetPackRecordId ?? this.runtimeEditorPackRecordId;
+    if (targetPackRecordId && this.workingCopies.owns(targetPackRecordId)) {
+      return { ok: false, message: '该包已使用统一工作副本，请从数据包管理打开编辑文件。' };
+    }
     const targetPack = targetPackRecordId ? this.requireEditingPack(targetPackRecordId) : undefined;
     if (targetPack && (targetPack.manifest.modName !== modName || targetPack.manifest.version !== metadata.version.trim())) {
       return { ok: false, message: '编辑态数据包的 ModId 与版本不可在编辑器内修改；请复制为新的数据包记录。' };
@@ -684,6 +825,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   private applyRuntimeModContents(draft: RuntimeModDraft): RuntimeModApplyResult {
     try {
       const targetPackRecordId = draft.targetPackRecordId ?? this.runtimeEditorPackRecordId;
+      if (targetPackRecordId) this.checkLegacyPackWrite(targetPackRecordId);
       const targetPack = targetPackRecordId ? this.requireEditingPack(targetPackRecordId) : undefined;
       if (targetPack && (targetPack.manifest.modName !== draft.modName || targetPack.manifest.version !== draft.version)) {
         throw new Error('编辑态数据包的 ModId 与版本不可在编辑器内修改；请复制为新的数据包记录。');
@@ -889,6 +1031,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   private requireRunningStoryPack(packRecordId: string | undefined, patch: StoryAuthoringPatch): Datapack {
+    if (packRecordId && this.workingCopies.owns(packRecordId)) {
+      throw new Error('该包已使用统一工作副本，请在文件中编辑并返回游戏。');
+    }
     const pack = this.requireEditingPack(packRecordId ?? '');
     const mod = pack.manifest.modName;
     if (this.getRunningStoryPackId(mod) !== packRecordId) throw new Error('目标编辑态数据包当前未运行。可保存到包库，或应用该包后再更新当前游戏。');
@@ -939,6 +1084,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   saveStoryAuthoringToPack(packRecordId: string, patch: StoryAuthoringPatch, checkOnly = false): StoryAuthoringResult {
     try {
+      if (!checkOnly) this.checkLegacyPackWrite(packRecordId);
       const pack = this.requireEditingPack(packRecordId);
       validateStoryAuthoringShape(patch);
       this.assertStoryPackOwnership(pack, patch);
@@ -952,6 +1098,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   saveStoryDirectoryToPack(packRecordId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove = false): StoryAuthoringResult {
     try {
+      this.checkLegacyPackWrite(packRecordId);
       const pack = this.requireEditingPack(packRecordId);
       const updates = 'id' in directory ? [directory] : directory;
       const current = new Map((pack.datapack.storyDirectories ?? []).map(row => [row.id, row]));
@@ -990,6 +1137,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   renameStoryInPack(packRecordId: string, change: StoryIdentityChange): StoryAuthoringResult {
     try {
+      this.checkLegacyPackWrite(packRecordId);
       const pack = this.requireEditingPack(packRecordId);
       if (!change.expectedDigest || change.expectedDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) throw new Error('目标 Mod 已变化，请重新打开更改 ID 对话框。');
       if (!pack.datapack.stories?.some(story=>story.id===change.fromId)) throw new Error('目标 Mod 不拥有原 Story。');
@@ -1018,9 +1166,16 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return pack;
   }
 
+  private checkLegacyPackWrite(id: string): void {
+    if (this.workingCopies.owns(id)) throw new Error('该包已使用统一工作副本，请在文件中编辑并返回游戏。');
+  }
+
   private resolveRuntimeEditorTarget(packRecordId?: string): { pack?: StoredPack; error?: { code: 'target-datapack-required' | 'target-must-be-editing'; message: string } } {
     const targetId = packRecordId ?? this.runtimeEditorPackRecordId;
     if (!targetId) return {};
+    if (this.workingCopies.owns(targetId)) {
+      return { error: { code: 'target-must-be-editing', message: '该包已使用统一工作副本，请在文件中编辑并返回游戏。' } };
+    }
     const pack = this.packageLibrary.getPack(targetId);
     if (!pack) return { error: { code: 'target-datapack-required', message: `指定的编辑态数据包不存在：${targetId}` } };
     if (packEditingMode(pack) !== 'editing') return { error: { code: 'target-must-be-editing', message: '新建或修改内容必须指定编辑态数据包。' } };
@@ -1099,6 +1254,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   removeRuntimeMod(preservePlayerData = true): RuntimeModApplyResult {
+    if (this.runtimeEditorPackRecordId && this.workingCopies.owns(this.runtimeEditorPackRecordId)) {
+      return { ok: false, message: '该包已使用统一工作副本，请从高级编辑器返回游戏时应用启用方案。' };
+    }
     if (!this.runtimeMod) return { ok: false, message: '当前没有可删除的临时 Mod。' };
     try {
       const modName = this.runtimeMod.modName;

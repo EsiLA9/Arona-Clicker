@@ -1,6 +1,7 @@
 import type { StorageAdapter } from '../persistence/storage-adapter';
 import type { PackManagerSnapshot } from './pack-manager';
 import { migrateLegacyStoryEntries } from '../authoring/story-entry-migration';
+import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
 
 function migrateSnapshot(snapshot: PackManagerSnapshot): boolean {
   let changed = false;
@@ -65,7 +66,7 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 }
 
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
-export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore {
+export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
 
   constructor(
@@ -106,6 +107,31 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore {
 
   async clear(): Promise<void> {
     await this.request('readwrite', objectStore => objectStore.delete(this.key));
+  }
+
+  async loadWorkingCopies(): Promise<readonly PackWorkingCopy[]> {
+    return this.request('readonly', store => store.getAll(IDBKeyRange.bound('work:', 'work;')));
+  }
+
+  async saveWorkingCopy(copy: PackWorkingCopy, expectedRevision: number | null): Promise<void> {
+    const db = await this.dbPromise;
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(this.storeName, 'readwrite');
+      const store = transaction.objectStore(this.storeName);
+      const key = 'work:' + copy.originalId;
+      const read = store.get(key);
+      let conflict = false;
+      read.onsuccess = () => {
+        const latest = read.result as PackWorkingCopy | undefined;
+        if ((latest?.revision ?? null) !== expectedRevision || (latest && latest.recordId !== copy.recordId)) {
+          conflict = true;
+          transaction.abort();
+        } else store.put(copy, key);
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = () => reject(conflict ? new Error('工作副本已在另一窗口更新，请重新打开并核对修改。')
+        : transaction.error ?? new Error('工作文件保存失败。'));
+    });
   }
 
   private async request<T>(mode: IDBTransactionMode, operation: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
