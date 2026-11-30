@@ -330,6 +330,23 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
+
+    const area = [...game.registry.areas.values()].find(item => item.defaultSpots.length > 1)!;
+    const [firstDefault, ...otherDefaults] = area.defaultSpots;
+    expect(ctrl.openWorldResource({ kind: 'area', id: area.id }, true)).toBe(true);
+    click('[data-ias-remove-default="0"]');
+    const workingArea = () => workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['areas'])
+      .flatMap(item => item.rows).find(row => row.id === area.id)!.value;
+    expect(workingArea().defaultSpots).toEqual(otherDefaults);
+    const addDefault = root.querySelector<HTMLSelectElement>('[data-ias-add-default]')!;
+    expect(addDefault).not.toBeNull();
+    addDefault.value = firstDefault;
+    addDefault.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(workingArea().defaultSpots).toEqual([...otherDefaults, firstDefault]);
+    expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual(area.defaultSpots);
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
   } finally {
     ctrl.destroy();
     game.dispose();

@@ -66,6 +66,10 @@ export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerState
 }
 
 const worldTables = { init: 'inits', area: 'areas', spot: 'spots' } as const;
+const worldDefaults = {
+  inits: { field: 'defaultAreas', table: 'areas', parent: 'initId', label: '默认区域' },
+  areas: { field: 'defaultSpots', table: 'spots', parent: 'areaId', label: '默认设施' },
+} as const;
 
 function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCopies) {
   const { target, packRecordId, recovery } = session.state.provider;
@@ -73,11 +77,52 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCo
   if (!target || recovery || !copy) return undefined;
   try {
     const table = worldTables[target.kind];
-    const matches = workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(row => row.id === target.id)
+    const defaults = table === 'spots' ? undefined : worldDefaults[table];
+    const files = workingDefinitionFiles(copy, defaults ? [table, defaults.table] : [table]);
+    const matches = files.flatMap(file => file.rows.filter(row => row.table === table && row.id === target.id)
       .map(row => ({ path: file.path, value: row.value })));
-    if (matches.length === 1) return { copy, table, ...matches[0] };
+    if (matches.length !== 1) return undefined;
+    const { path, value } = matches[0];
+    const hasPending = (field: string) => copy.fieldInputs?.find(input => input.path === path && input.table === table
+      && input.id === value.id && input.field === field);
+    const children = defaults ? files.flatMap(file => file.rows.filter(row => row.table === defaults.table)) : [];
+    return { copy, table, path, value, defaults, children, hasPending };
   } catch { /* Invalid file text can be corrected in the file editor. */ }
   return undefined;
+}
+
+function worldDefaultIds(working: NonNullable<ReturnType<typeof worldWorkingFields>>): string[] | undefined {
+  if (!working.defaults || working.hasPending(working.defaults.field)) return undefined;
+  const ids = working.value[working.defaults.field];
+  return Array.isArray(ids) && ids.every(id => typeof id === 'string') ? ids : undefined;
+}
+
+function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typeof worldWorkingFields>>): string {
+  if (!working.defaults) return '';
+  const e = ctx.escapeHtml;
+  const { field, table, parent, label } = working.defaults;
+  const ids = worldDefaultIds(working);
+  if (!ids) return `<p role="status">${label}无法读取，请用「编辑定义字段」检查对应输入。</p>`;
+  const options = new Map<string, string>();
+  const applied = table === 'areas' ? ctx.game.registry.areas : ctx.game.registry.spots;
+  for (const item of applied.values()) {
+    const ref = { kind: table === 'areas' ? 'area' as const : 'spot' as const, id: item.id };
+    if (runtimeWorldPack(ctx, ref) === working.copy.recordId) continue;
+    if ((parent === 'initId' ? 'initId' in item && item.initId : 'areaId' in item && item.areaId) === working.value.id) {
+      options.set(item.id, item.name || item.id);
+    }
+  }
+  for (const row of working.children) {
+    if (row.value[parent] === working.value.id) options.set(row.id, typeof row.value.name === 'string' ? row.value.name : row.id);
+    else options.delete(row.id);
+  }
+  const available = [...options].filter(([id]) => !ids.includes(id));
+  return `<fieldset data-editor-key="ias-list:${field}"><legend>${label}</legend>
+    ${ids.length ? `<ul>${ids.map((id, index) => `<li data-editor-key="ias-list:${field}:${index}">${e(options.get(id) ?? id)}
+      <button type="button" class="mini-action" data-ias-remove-default="${index}" data-ias-default-id="${e(id)}" aria-label="移除 ${e(options.get(id) ?? id)}">移除</button></li>`).join('')}</ul>` : ''}
+    ${available.length ? `<label>添加${label}<select data-ias-add-default data-editor-key="ias-add:${field}">
+      <option value="">选择…</option>${available.map(([id, name]) => `<option value="${e(id)}">${e(name)}</option>`).join('')}</select></label>` : ''}
+  </fieldset>`;
 }
 
 function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
@@ -88,8 +133,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   const e = ctx.escapeHtml;
   const policy = requireContentPolicy(working.table);
   return runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
-    const retained = working.copy.fieldInputs?.find(input => input.path === working.path && input.table === working.table
-      && input.id === working.value.id && input.field === view.key);
+    const retained = working.hasPending(view.key);
     const key = e(view.key);
     const value = retained?.raw ?? view.value;
     const attr = `data-ias-working-field="${key}" data-editor-key="ias:${key}"`;
@@ -109,7 +153,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     }
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
-  }).join('');
+  }).join('') + renderWorldDefaults(ctx, working);
 }
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
@@ -146,6 +190,35 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           next.innerHTML = renderWorldWorkingFields(ctx, session, copies);
           patchEditorDOM(fields, next, () => {});
         });
+        const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
+        const editDefaults = (edit: { add: string } | { index: number; id: string }) => {
+          const current = worldWorkingFields(session, copies);
+          if (!current?.defaults) return;
+          const ids = worldDefaultIds(current);
+          if (!ids) return;
+          const { copy, table, path, value, defaults } = current;
+          let nextIds: string[];
+          if ('add' in edit) {
+            if (!edit.add || ids.includes(edit.add)) return;
+            nextIds = [...ids, edit.add];
+          } else if (ids[edit.index] === edit.id) nextIds = ids.filter((_id, index) => index !== edit.index);
+          else return;
+          try {
+            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+              [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
+            void copies.flush(next).catch(report);
+          } catch (error) { report(error); }
+        };
+        root.addEventListener('click', event => {
+          const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-ias-remove-default]') : null;
+          if (button && root.contains(button) && button.dataset.iasDefaultId !== undefined) {
+            editDefaults({ index: Number(button.dataset.iasRemoveDefault), id: button.dataset.iasDefaultId });
+          }
+        }, { signal });
+        root.addEventListener('change', event => {
+          const select = event.target;
+          if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
+        }, { signal });
         root.addEventListener('input', event => {
           const field = event.target;
           if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
@@ -156,7 +229,6 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if (!spec) return;
           const current = worldWorkingFields(session, copies);
           if (!current) return;
-          const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
           try {
             const { copy, table, path, value } = current;
             const number = isNumericAuthoringKind(spec.kind);
