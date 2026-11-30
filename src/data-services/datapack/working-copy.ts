@@ -194,8 +194,10 @@ export class PackWorkingCopies {
     return task;
   }
 
+  capture(): ReadonlyMap<string, PackWorkingCopy> { return new Map(this.copies); }
+
   async freeze(): Promise<ReadonlyMap<string, PackWorkingCopy>> {
-    const copies = new Map(this.copies);
+    const copies = this.capture();
     await Promise.all([...copies.values()].map(copy => this.flush(copy)));
     return copies;
   }

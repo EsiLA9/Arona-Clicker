@@ -3,7 +3,8 @@ import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../.
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog'>;
+  'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
+  'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring'>;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
   open: (copy: PackWorkingCopy) => void = copy => openFiles(ctrl, runtime, copy)): void {

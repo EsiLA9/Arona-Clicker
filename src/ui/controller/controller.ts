@@ -28,6 +28,7 @@ import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '.
 // ============================================================
 
 import { GameInstance } from '../../arona-clicker/runtime/runtime-game-instance';
+import type { WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { SaveSystem } from '../../data-services/persistence/storage';
 import { createUIContext, type UIContext } from '../runtime/context';
@@ -2613,6 +2614,7 @@ export class UIController {
     this.captureActiveWorkbenchScroll();
     this.workbench.leave();
     this.workbench.explorer.clearTransientState();
+    this.workbenchContentRuntime?.endWorkspaceAuthoring();
     if (this.resumeWorkbenchGame) this.game.resumeAfterAuthoring();
     this.resumeWorkbenchGame = false;
   }
@@ -2622,9 +2624,10 @@ export class UIController {
 
   private pauseWorkbenchGame(): void {
     this.resumeWorkbenchGame = this.game.pauseForAuthoring();
+    this.workbenchContentRuntime?.beginWorkspaceAuthoring();
   }
 
-  closeEditorWorkspace(startNewTest = false): void {
+  closeEditorWorkspace(startNewTest = false, approvedSave?: WorkspaceSaveFailure): void {
     if (!this.workbench.isOpen || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
     const active = this.browseInstances.active;
     const storyActive = active?.providerKey === 'story';
@@ -2668,25 +2671,27 @@ export class UIController {
     const wasInert = this.root.inert;
     this.root.inert = true;
     const notice = this.toast.showProgress(needsApply ? '正在保存并应用工作版本…' : '正在保存工作文件…');
-    const reportFailure = (message: string, recoverable = true, resumeIncompatible = false): void => {
+    const reportFailure = (message: string, recoverable = true, resumeIncompatible = false, saveFailure?: WorkspaceSaveFailure): void => {
       notice.finish(message, 'error');
       if (recoverable) this.modal.open({
         title: '仍在使用上一运行版本', appearance: 'editor',
         body: resumeIncompatible ? '<p>新版本无法续接当前测试。可以保留现有存档，应用新版本后重新选择世界线。</p>'
-          : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
+          : saveFailure?.canContinue
+            ? '<p>只有未启用的包保存失败。可以应用启用的包并返回游戏。未保存的工作文件会留在当前页面，重新进入编辑器后可重试保存。</p>'
+            : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
         footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>'
+          + (saveFailure?.canContinue ? '<button class="mini-action" data-modal-action="continue-with-unsaved-packs">应用启用包并返回</button>' : '')
           + (resumeIncompatible ? '<button class="mini-action" data-modal-action="start-new-test">用新版本开始测试</button>' : ''),
         onAction: action => {
           if (action === 'use-previous') finish();
+          else if (action === 'continue-with-unsaved-packs' && saveFailure) this.closeEditorWorkspace(startNewTest, saveFailure);
           else if (action === 'start-new-test') this.closeEditorWorkspace(true);
         },
       });
     };
-    const returning = needsApply
-      ? runtime.applyWorkspaceConfiguration(configuration, startNewTest)
-      : runtime.workingCopies.freeze().then(() => ({ ok: true, message: '工作文件已保存。', recoverable: true, resumeIncompatible: false }));
+    const returning = runtime.applyWorkspaceConfiguration(configuration, startNewTest, approvedSave);
     void returning.then(result => {
-      if (!result.ok) { reportFailure(result.message, result.recoverable, result.resumeIncompatible); return; }
+      if (!result.ok) { reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure); return; }
       notice.finish(result.message, 'success');
       finish(startNewTest);
     }, error => reportFailure(error instanceof Error ? error.message : String(error))).finally(() => {

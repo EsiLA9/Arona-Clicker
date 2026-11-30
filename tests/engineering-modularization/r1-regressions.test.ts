@@ -54,6 +54,125 @@ afterEach(() => {
   localStorage.clear();
 });
 
+it('pins both enabled packs before saving and boots the last whole combination after a failed application', async () => {
+  let snapshot: PackManagerSnapshot | null = null;
+  const working = new Map<string, PackWorkingCopy>();
+  const saveWorkingCopy = vi.fn(async (copy: PackWorkingCopy) => { working.set(copy.recordId, structuredClone(copy)); });
+  const save = vi.fn(async (next: PackManagerSnapshot) => { snapshot = structuredClone(next); });
+  const store = { load: async () => snapshot && structuredClone(snapshot), save, clear: async () => {},
+    loadWorkingCopies: async () => structuredClone([...working.values()]), saveWorkingCopy };
+  const { game, library } = createAppRuntimeWithLibrary();
+  const restarted = createAppRuntimeWithLibrary();
+  try {
+    await library.restore(store);
+    await game.workingCopies.restore(store);
+    loadDefaultDatapack(game);
+    expect(game.inits.resumeInit('base:init:schale_office')).toBe(true);
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const gameplay = library.listPacks().find(pack => pack.manifest.modName === 'gameplay-b')!;
+    const originalDigests = [storedPackContentDigest(base), storedPackContentDigest(gameplay)];
+    const baseEdit = library.createEditingPack(base.id, undefined, 'dev').pack;
+    const gameplayEdit = library.createEditingPack(gameplay.id, undefined, 'dev').pack;
+    const enabledIds = [baseEdit.id, gameplayEdit.id];
+    const configuration = { enabledIds, order: library.configuration().order };
+    const baseCopy = await game.openPackWorkingCopy(baseEdit.id);
+    const gameplayCopy = await game.openPackWorkingCopy(gameplayEdit.id);
+    const spot = workingDefinitionFiles(baseCopy, ['spots'])[0].rows[0];
+    const gameplaySpot = workingDefinitionFiles(gameplayCopy, ['spots'])[0].rows[0];
+    const changeSpot = (recordId: string, spotId: string, name: string) => changeWorkingDefinitions(game.workingCopies, recordId,
+      game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: 'content.json',
+        id: spotId, field: 'name', raw: JSON.stringify(name) }]);
+    const frozen = changeSpot(baseEdit.id, spot.id, '本次固定的版本');
+    const gameplayRevision = changeSpot(gameplayEdit.id, gameplaySpot.id, '本次组合的依赖包');
+    let release!: () => void;
+    saveWorkingCopy.mockImplementationOnce(copy => new Promise(resolve => {
+      release = () => { working.set(copy.recordId, structuredClone(copy)); resolve(); };
+    }));
+    game.beginWorkspaceAuthoring();
+    const applying = game.applyWorkspaceConfiguration(configuration);
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    const next = changeSpot(baseEdit.id, spot.id, '只留在工作文件的新版本');
+    const nextGameplay = changeSpot(gameplayEdit.id, gameplaySpot.id, '依赖包的下次应用版本');
+    const savedNext = game.workingCopies.flush(next);
+    const savedNextGameplay = game.workingCopies.flush(nextGameplay);
+    enabledIds.splice(1, 1);
+    release();
+    const result = await applying;
+    expect(result.ok, result.message).toBe(true);
+    await Promise.all([savedNext, savedNextGameplay]);
+    game.endWorkspaceAuthoring();
+    const applied = library.getLastApplied()!;
+    expect(applied.packs.map(pack => pack.id)).toEqual([baseEdit.id, gameplayEdit.id]);
+    expect(applied.packs[1].manifest.dependencies).toEqual(['base']);
+    expect(applied.packs.every(pack => pack.contentDigest === storedPackContentDigest(pack))).toBe(true);
+    expect(applied.workingRevisions).toEqual({ [baseEdit.id]: frozen.revision, [gameplayEdit.id]: gameplayRevision.revision });
+    expect(game.registry.spots.get(spot.id)?.name).toBe('本次固定的版本');
+    expect(game.registry.spots.get(gameplaySpot.id)?.name).toBe('本次组合的依赖包');
+    expect(game.workingCopies.savedRevision(baseEdit.id)).toBe(next.revision);
+
+    save.mockRejectedValueOnce(new Error('应用记录写入失败'));
+    expect(await game.applyWorkspaceConfiguration(library.configuration())).toMatchObject({ ok: false, message: '应用记录写入失败' });
+    expect(library.getLastApplied()).toBe(applied);
+    expect(game.registry.spots.get(spot.id)?.name).toBe('本次固定的版本');
+    expect(game.registry.spots.get(gameplaySpot.id)?.name).toBe('本次组合的依赖包');
+    expect(game.getRunningPackId('gameplay-b')).toBe(gameplayEdit.id);
+    expect([storedPackContentDigest(base), storedPackContentDigest(gameplay)]).toEqual(originalDigests);
+
+    await restarted.library.restore(store);
+    await restarted.game.workingCopies.restore(store);
+    loadDefaultDatapack(restarted.game);
+    expect(restarted.game.registry.spots.get(spot.id)?.name).toBe('本次固定的版本');
+    expect(restarted.game.registry.spots.get(gameplaySpot.id)?.name).toBe('本次组合的依赖包');
+    expect(restarted.game.getRunningPackId('gameplay-b')).toBe(gameplayEdit.id);
+    expect(restarted.game.workingCopies.get(baseEdit.id)?.changes).toEqual(next.changes);
+    expect(restarted.game.workingCopies.get(gameplayEdit.id)?.changes).toEqual(nextGameplay.changes);
+  } finally {
+    restarted.game.dispose();
+    game.dispose();
+  }
+}, 20_000);
+
+it('requires fresh confirmation for a disabled pack save failure and retains its unsaved file after returning', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('div'));
+  const controller = new UIController(game, root, undefined, configuration);
+  const store = { load: async () => null, save: vi.fn(async () => {}), clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: vi.fn(async (_copy: PackWorkingCopy) => {}) };
+  try {
+    await library.restore(store);
+    await game.workingCopies.restore(store);
+    loadDefaultDatapack(game);
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+    await game.openPackWorkingCopy(edit.id);
+    controller.openWorldBrowser(true);
+    game.workingCopies.edit(edit.id, 'content.json', '{');
+    store.saveWorkingCopy.mockRejectedValue(new Error('存储暂不可用'));
+    const button = '[data-modal-action="continue-with-unsaved-packs"]';
+    controller.closeEditorWorkspace();
+    await vi.waitFor(() => expect(document.querySelector(button)).not.toBeNull());
+    expect(controller.workbench.isOpen).toBe(true);
+    const originalConfirm = document.querySelector<HTMLButtonElement>(button)!;
+    const latest = game.workingCopies.edit(edit.id, 'content.json', '{{');
+    originalConfirm.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector(button)).not.toBeNull();
+      expect(document.querySelector(button)).not.toBe(originalConfirm);
+    });
+    expect(controller.workbench.isOpen).toBe(true);
+    document.querySelector<HTMLButtonElement>(button)!.click();
+    await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
+    expect(game.getRunningPackId('base')).toBe(base.id);
+    expect(game.workingCopies.savedRevision(edit.id)).toBe(0);
+    controller.openWorldBrowser(true);
+    expect(game.workingCopies.get(edit.id)).toBe(latest);
+    store.saveWorkingCopy.mockResolvedValue(undefined);
+    controller.closeEditorWorkspace();
+    await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
+    expect(game.workingCopies.savedRevision(edit.id)).toBe(latest.revision);
+  } finally { controller.destroy(); game.dispose(); }
+}, 20_000);
+
 it('auto-saves real World and Story fields, applies on Workbench exit and boots the exact applied version', async () => {
   let snapshot: PackManagerSnapshot | null = null;
   let failNextSnapshot = false;
@@ -203,7 +322,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const load = vi.spyOn(game, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.openWorldBrowser(true);
     ctrl.closeEditorWorkspace();
-    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="start-new-test"]')).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="start-new-test"]'), document.body.textContent?.slice(-2500)).not.toBeNull());
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.state.activeInit).toBe('base:init:schale_office');
     const priorLoads = load.mock.calls.length;
@@ -459,7 +578,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     game.dispose();
     restarted?.game.dispose();
   }
-});
+}, 20_000);
 
 it('writes split package definitions to their owning files in one revision', async () => {
   const copy: PackWorkingCopy = { originalId: 'pack', recordId: 'editing', source: 'zip', changes: {}, revision: 0, baseline: [

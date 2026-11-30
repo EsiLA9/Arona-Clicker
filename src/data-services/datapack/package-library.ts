@@ -247,10 +247,10 @@ export class PackageLibrary {
     return this.manager.recordsForConfiguration(draft);
   }
 
-  publishConfiguration(draft: PackConfigurationDraft, applied: AppliedPackSnapshot): Promise<void> {
+  publishConfiguration(draft: PackConfigurationDraft, inputs: readonly StoredPack[], applied: AppliedPackSnapshot): Promise<void> {
     return this.enqueue(async () => {
       const current = this.manager.recordsForConfiguration(draft);
-      if (current.length !== applied.packs.length || current.some((record, index) => record.id !== applied.packs[index].id)) {
+      if (current.length !== inputs.length || current.some((record, index) => record !== inputs[index])) {
         throw new Error('启用方案已发生变化，请重试。');
       }
       const store = this.asyncStore ?? this.options.store;

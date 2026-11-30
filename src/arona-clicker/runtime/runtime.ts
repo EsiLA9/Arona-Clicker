@@ -9,7 +9,7 @@ import { GameInstance } from './runtime-game-instance';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingPack, PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { buildWorkingPack, PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
 import { createProductPackageLibrary } from '../content/package-library';
@@ -34,6 +34,11 @@ import { retainStoryDirectoryProgress } from '../read-model/story-directory-view
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
   packageLibrary?: PackageLibrary;
+}
+
+export interface WorkspaceSaveFailure {
+  readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string }[];
+  readonly canContinue: boolean;
 }
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
@@ -65,6 +70,14 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   private activeDatapacks: readonly Datapack[] = [];
   readonly workingCopies = new PackWorkingCopies();
   private applyingWorkspace = false;
+  private authoringCheckpoint?: { revision: number; save: ReturnType<GameInstance['save']> };
+  private pendingWorkspaceSave?: {
+    failure: WorkspaceSaveFailure;
+    plan: string;
+    runningRevision: number;
+    inputs: readonly StoredPack[];
+    copies: ReadonlyMap<string, PackWorkingCopy>;
+  };
   private readonly runningPackRecords = new WeakMap<Datapack, string | undefined>();
   private readonly storyOverlaySources = new WeakMap<Datapack, string | undefined>();
   private readonly loadedStoryPackMetadata = new WeakMap<Datapack, Pick<StoredPack, 'manifest' | 'images'>>();
@@ -423,8 +436,17 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
-  async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false): Promise<{
-    ok: boolean; message: string; recoverable?: boolean; resumeIncompatible?: boolean;
+  beginWorkspaceAuthoring(): void {
+    this.authoringCheckpoint ??= { revision: this.runningPackRevision, save: this.save() };
+  }
+
+  endWorkspaceAuthoring(): void {
+    this.authoringCheckpoint = undefined;
+    this.pendingWorkspaceSave = undefined;
+  }
+
+  async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure): Promise<{
+    ok: boolean; message: string; recoverable?: boolean; resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
   }> {
     if (this.applyingWorkspace) return { ok: false, message: '正在应用工作版本。' };
     this.applyingWorkspace = true;
@@ -441,13 +463,42 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     const startedAt = performance.now();
     let validatedAt = startedAt;
     let installedAt = startedAt;
+    const pendingSave = this.pendingWorkspaceSave;
+    this.pendingWorkspaceSave = undefined;
     try {
-      const copies = await this.workingCopies.freeze();
-      const inputs = this.packageLibrary.recordsForConfiguration(draft);
+      const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
+      const inputs = this.packageLibrary.recordsForConfiguration(plan);
+      if (this.authoringCheckpoint && this.authoringCheckpoint.revision !== revision) {
+        throw new Error('进入编辑器后运行版本已变化，请返回游戏后重新进入。');
+      }
+      checkpoint = this.authoringCheckpoint?.save ?? this.save();
+      const copies = this.workingCopies.capture();
+      const saving = [...copies.values()];
+      const outcomes = await Promise.allSettled(saving.map(copy => this.workingCopies.flush(copy)));
+      const failed = outcomes.flatMap((outcome, index) => outcome.status === 'rejected'
+        ? [{ recordId: saving[index].recordId, revision: saving[index].revision,
+          reason: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason) }] : []);
+      if (failed.length) {
+        const currentCopies = this.workingCopies.capture();
+        const canContinue = failed.every(row => !plan.enabledIds.includes(row.recordId));
+        const planKey = JSON.stringify({ plan, startNewTest });
+        const approved = canContinue && approvedSave && pendingSave?.failure === approvedSave
+          && pendingSave.plan === planKey && pendingSave.runningRevision === revision && inputs.length === pendingSave.inputs.length
+          && inputs.every((record, index) => record === pendingSave.inputs[index])
+          && copies.size === pendingSave.copies.size && copies.size === currentCopies.size
+          && saving.every(copy => pendingSave.copies.get(copy.recordId) === copy && currentCopies.get(copy.recordId) === copy)
+          && JSON.stringify(failed) === JSON.stringify(approvedSave.failed);
+        if (!approved) {
+          const saveFailure = { failed, canContinue };
+          if (canContinue) this.pendingWorkspaceSave = { failure: saveFailure, plan: planKey, runningRevision: revision, inputs, copies };
+          return { ok: false, saveFailure, message: `工作文件保存失败：${failed.map(row => `${row.recordId}（${row.reason}）`).join('、')}` };
+        }
+      }
       const applied: AppliedPackSnapshot = {
-        packs: await Promise.all(inputs.map(record => {
+        packs: await Promise.all(inputs.map(async record => {
           const copy = copies.get(record.id);
-          return copy ? buildWorkingPack(copy, record) : record;
+          if (copy) return buildWorkingPack(copy, record);
+          return record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) };
         })),
         workingRevisions: Object.fromEntries(inputs.flatMap(record => {
           const copy = copies.get(record.id);
@@ -467,7 +518,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       if (!unchanged || startNewTest) {
         const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
         validatedAt = performance.now();
-        checkpoint = this.save();
         const { activeInit, currentAreaId } = checkpoint.playerState;
         if (!startNewTest) {
           const missing = activeInit && !candidate.inits.has(activeInit) ? `新版本缺少测试世界线：${activeInit}`
@@ -496,7 +546,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         }
       }
       const resumedAt = performance.now();
-      await this.packageLibrary.publishConfiguration(draft, applied);
+      await this.packageLibrary.publishConfiguration(plan, inputs, applied);
       newTestStarted = startNewTest;
       if (startedInstall) {
         this.runtimeMod = null;
