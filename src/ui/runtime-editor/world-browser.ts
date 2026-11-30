@@ -79,11 +79,12 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session);
+  const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
-    createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: 'world-detail', hostId: 'world-detail',
+    createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
       content: `<section data-world-detail>${detail}</section>` }),
-    createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: 'world-review', hostId: 'world-review',
+    createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),
   ];
 }

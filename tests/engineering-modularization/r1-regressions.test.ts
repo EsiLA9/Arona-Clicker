@@ -9,6 +9,8 @@ import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
+import * as runtimeEditorActions from '../../src/ui/runtime-editor/actions';
+import type { EditorResourceOpenRequest } from '../../src/ui/workspace/editor-resource-request';
 import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
 import '../../src/ui/runtime/service-definitions';
 
@@ -286,6 +288,54 @@ it('keeps one World tab per source and resource and can duplicate its view', () 
     expect(controller.browseInstances.active?.reuseKey).toBe(controller.browseInstances.get(initTab!)?.reuseKey);
     expect(controller.activateEditorBrowseInstance(areaTab!)).toBe(true);
     expect(controller.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area.id);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
+it('keeps the current World recovery when replacing it is cancelled, cannot save, or fails to mount', () => {
+  const { game, controller, root } = app();
+  try {
+    const packId = game.getRunningPackId('base')!;
+    const spot = [...game.registry.spots.values()].find(row => row.id.startsWith('base:'))!;
+    const request = (sourceKey: string): EditorResourceOpenRequest => ({ origin: 'explorer-placement', sourceKey,
+      resource: { providerKey: 'runtime-draft', kind: 'spot', id: spot.id, resourceKey: `${sourceKey}:${spot.id}`, ownerModName: 'base' } });
+    const first = request('runtime-draft:a');
+    const second = request('runtime-draft:b');
+    const ready = vi.fn(() => true);
+    const openA = vi.fn(() => true);
+    const openB = vi.fn(() => true);
+    vi.spyOn(runtimeEditorActions, 'prepareRuntimeEditorRecovery').mockImplementation((_controller, incoming) => ({
+      item: { packId, group: 'unloaded', path: [], packLabel: 'Base',
+        node: { sourceKey: incoming.sourceKey, resource: incoming.resource, label: incoming.sourceKey!, searchableText: [] } },
+      prepareSwitch: ready, open: incoming.sourceKey === first.sourceKey ? openA : openB,
+    }));
+    expect(controller.dispatchEditorResource(first)).toBe(true);
+    const original = controller.browseInstances.active;
+    const detail = root.querySelector('[data-world-detail]');
+    expect(controller.dispatchEditorResource(first)).toBe(true);
+    expect(controller.browseInstances.activeId).toBe(original?.id);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    expect(controller.dispatchEditorResource(second)).toBe(false);
+    expect(openB).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    ready.mockReturnValueOnce(false);
+    expect(controller.dispatchEditorResource(second)).toBe(false);
+    expect(controller.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(first.sourceKey);
+    const project = controller.createEditorWorkbenchProjection.bind(controller);
+    const failMount = vi.spyOn(controller, 'createEditorWorkbenchProjection').mockImplementationOnce(ctx => {
+      const next = project(ctx);
+      return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
+        ? { ...column, bind: () => { throw new Error('恢复挂载失败'); } } : column) } };
+    });
+    expect(controller.dispatchEditorResource(second)).toBe(false);
+    expect(controller.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(first.sourceKey);
+    expect(openB).not.toHaveBeenCalled();
+    failMount.mockRestore();
+    expect(controller.dispatchEditorResource(second)).toBe(true);
+    expect(controller.browseInstances.activeId).toBe(original?.id);
+    expect(controller.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(second.sourceKey);
+    expect(openA).toHaveBeenCalledTimes(2);
+    expect(openB).toHaveBeenCalledOnce();
+    expect(detail).not.toBeNull();
   } finally { controller.destroy(); game.dispose(); }
 });
 

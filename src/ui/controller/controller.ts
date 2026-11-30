@@ -49,7 +49,7 @@ import { ChatStream } from '../presentation/chat-stream';
 import { ScrollManager } from '../interaction/scroll';
 import { workspaceColumnScrollTargets } from '../interaction/workspace-scroll';
 import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-columns';
-import type { BrowseInstanceId, BrowseInstancePreparation } from '../workspace/browse-instance-manager';
+import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation } from '../workspace/browse-instance-manager';
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
@@ -2817,24 +2817,28 @@ export class UIController {
     return true;
   }
 
-  private prepareWorkbenchTarget(target: NonNullable<typeof this.browseInstances.active>, rollback: (undo: () => void) => void, allowUnavailable = true): void {
-    if (target.kind === 'tool') return;
-    if (target.providerKey === worldBrowseProviderKey) {
+  private readonly documentPreparations: Readonly<Record<string, (target: BrowseInstance<EditorBrowseInstanceState>,
+    rollback: (undo: () => void) => void, allowUnavailable: boolean) => boolean>> = {
+    [worldBrowseProviderKey]: target => {
       const world = target as unknown as WorldBrowserSession;
-      if (world.state.provider.target || world.state.provider.recovery) {
-        if (this.enterEditorRoute('world-editor', true, true)) return;
-      }
-    } else if (target.providerKey === 'story') {
+      return Boolean((world.state.provider.target || world.state.provider.recovery) && this.enterEditorRoute('world-editor', true, true));
+    },
+    story: (target, rollback, allowUnavailable) => {
       const undo = this.storyEditor.prepareManagedBrowseActivation(target, allowUnavailable);
-      if (undo) {
-        rollback(undo);
-        if (this.enterEditorRoute('story-editor', true, true)) return;
-      }
-    } else if (target.providerKey === storyDirectoryBrowseProviderKey) {
-      const directory = target as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>;
-      if (!directory.state.unavailable && directory.state.management.resource.initId) return;
+      if (!undo) return false;
+      rollback(undo);
+      return this.enterEditorRoute('story-editor', true, true);
+    },
+    [storyDirectoryBrowseProviderKey]: target => {
+      const directory = target as BrowseInstance<StoryDirectoryBrowseState>;
+      return !directory.state.unavailable && Boolean(directory.state.management.resource.initId);
+    },
+  };
+
+  private prepareWorkbenchTarget(target: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): void {
+    if (target.kind !== 'tool' && !this.documentPreparations[target.providerKey]?.(target, rollback, allowUnavailable)) {
+      throw new Error('无法准备工作台目标。');
     }
-    throw new Error('无法准备工作台目标。');
   }
 
   private closeWorkbenchInstance(id: BrowseInstanceId): boolean {
