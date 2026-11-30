@@ -110,7 +110,8 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
     </div>
   </section>`;
 }
-export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState): string {
+export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
+  working?: { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean }): string {
   const draft = currentAuthoringDraft(state);
   const id = state.target?.kind === 'entry' ? state.target.id : undefined;
   if (!draft || id === undefined) return '<p class="story-editor-empty">找不到该 Entry 的作者草稿。</p>';
@@ -133,7 +134,13 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState):
   const strategyKey=structuredKey(draft,'$authoring',[...base,'completionStrategy']);
   const strategyControl=`<label class="story-editor-property">完成策略<select data-editor-key="value:${e(strategyKey)}" data-value-input="string" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base,'completionStrategy']))}"${locked}><option value="simple"${rewardStrategy==='simple'?' selected':''}>简单</option><option value="conditional"${rewardStrategy==='conditional'?' selected':''}>条件</option></select></label>`;
   const storyOptions = storyReferenceOptions(ctx, 'story', state);
-  const effectiveTitle = row.openingTitle || storyOptions.find(option => option.value === row.storyId)?.label || row.storyId;
+  const openingTitle = working ? working.openingTitle : row.openingTitle;
+  const effectiveTitle = openingTitle || storyOptions.find(option => option.value === row.storyId)?.label || row.storyId;
+  const workingAttribute = (field: 'openingTitle' | 'publicDescription') =>
+    working?.located && !state.storageBlocked ? ` data-story-working-field="${field}"` : ' readonly';
+  const resetTitle = working ? working.located && !state.storageBlocked && openingTitle !== undefined
+    ? '<button type="button" class="mini-action" data-story-working-entry-default>恢复默认标题</button>' : ''
+    : row.openingTitle === undefined ? '' : `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, 'openingTitle']))}"${locked}>恢复默认标题</button>`;
   const binding = (field: string) => `data-editor-key="value:${e(structuredKey(draft, '$authoring', [...base, field]))}" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, field]))}"`;
   const textField = (field: 'id' | 'storyId' | 'openingTitle', label: string) => {
     const key = structuredKey(draft, '$authoring', [...base, field]);
@@ -152,12 +159,14 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState):
     <section class="story-editor-entry-section">
       <h3>展示与重读</h3>
       <div class="story-editor-actions story-editor-actions--tools story-editor-entry-title">
-        ${textField('openingTitle', '开幕标题')}
-        ${row.openingTitle === undefined ? '' : `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, 'openingTitle']))}"${locked}>恢复默认标题</button>`}
+        ${working ? `<label class="story-editor-property">开幕标题<input data-editor-key="working-entry-title" value="${e(openingTitle ?? '')}"${workingAttribute('openingTitle')}></label>`
+          : textField('openingTitle', '开幕标题')}
+        ${resetTitle}
       </div>
       <p class="story-editor-hint">当前显示标题：${e(effectiveTitle)}</p>
-      ${renderPublicDescriptionField(ctx, draft, '$authoring', [...base, 'publicDescription'], row.publicDescription, locked,
-        '入口可见且名称已揭示后展示。留空时可使用同 Mod 正文的公开简介。')}
+      ${working ? `<label class="story-editor-property">公开简介<textarea data-editor-key="working-entry-description"${workingAttribute('publicDescription')}>${e(working.publicDescription ?? '')}</textarea></label>`
+        : renderPublicDescriptionField(ctx, draft, '$authoring', [...base, 'publicDescription'], row.publicDescription, locked,
+          '入口可见且名称已揭示后展示。留空时可使用同 Mod 正文的公开简介。')}
       <label class="story-editor-property">剧情重读
         <select ${binding('replayable')} data-value-input="boolean" data-entry-replay-policy${locked}>
           <option value=""${row.replayable === undefined ? ' selected' : ''}>按已读记录开放（默认）</option>

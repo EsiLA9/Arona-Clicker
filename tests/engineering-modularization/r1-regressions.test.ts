@@ -242,6 +242,18 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const canvasNode = `[data-editor-node="${storyNode.id}"]`;
     click(canvasNode);
     ctrl.flushUIUpdates();
+    const storyCopy = game.workingCopies.get(edit.id)!;
+    const storyFile = workingDefinitionFiles(storyCopy, ['stories']).find(file => file.rows.some(row => row.id === story.id))!;
+    const nodeField = { kind: 'field', table: 'stories', path: storyFile.path, id: story.id, field: 'nodes' } as const;
+    const pendingStory = changeWorkingDefinitions(game.workingCopies, edit.id, storyCopy.revision, [{ ...nodeField, raw: '[' }]);
+    ctrl.flushUIUpdates();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-story-body-node]')?.readOnly).toBe(true);
+    expect(root.querySelector('[data-story-working-node-body]')).toBeNull();
+    expect(pendingStory.fieldInputs).toContainEqual(expect.objectContaining({ field: 'nodes', raw: '[' }));
+    changeWorkingDefinitions(game.workingCopies, edit.id, pendingStory.revision, [
+      { ...nodeField, raw: JSON.stringify(storyFile.rows.find(row => row.id === story.id)?.value.nodes) },
+    ]);
+    ctrl.flushUIUpdates();
     const body = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
     expect(body?.value).toBe(storyNode.content.text);
     body.value = 'Canvas 正文工作版本验收';
@@ -263,12 +275,53 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows))
       .toContainEqual(expect.objectContaining({ id: story.id, value: expect.objectContaining({ hierarchyString: '工作目录/归档测试' }) }));
     expect(game.registry.stories.get(story.id)?.hierarchyString).not.toBe('工作目录/归档测试');
+    const entry = [...game.registry.storyEntries.values()].find(row => row.storyId.startsWith('base:'))!;
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    const title = root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]')!;
+    expect(title).not.toBeNull();
+    title.value = '入口工作版本验收';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    expect(root.querySelector('.story-editor-center')?.textContent).toContain(title.value);
+    click('[data-story-working-entry-default]');
+    ctrl.flushUIUpdates();
+    const entryFile = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['activeStories', 'passiveStories'])
+      .flatMap(file => file.rows).find(row => row.id === entry.id)!;
+    expect(entryFile.value).not.toHaveProperty('openingTitle');
+    title.value = '入口工作版本验收';
+    title.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(entry.openingTitle);
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(true);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id))
       .toEqual({ ...storyNode, content: { ...storyNode.content, text: body.value } });
+    expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
+
+    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    const maxLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
+    const originalLevel = game.registry.spots.get(spot.id)?.maxLevel;
+    expect(maxLevel).not.toBeNull();
+    maxLevel.value = '-';
+    maxLevel.dispatchEvent(new Event('input', { bubbles: true }));
+    const partial = game.workingCopies.get(edit.id)!;
+    await vi.waitFor(() => expect(working.get(base.id)?.revision).toBe(partial.revision));
+    expect(working.get(base.id)?.fieldInputs).toContainEqual(expect.objectContaining({ id: spot.id, field: 'maxLevel', raw: '-' }));
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
+    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(originalLevel);
+    click('[data-modal-action="use-previous"]', document);
+    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    const restoredLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
+    expect(restoredLevel.value).toBe('-');
+    restoredLevel.value = '99';
+    restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.closeEditorWorkspace();
+    await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
   } finally {
     ctrl.destroy();
     game.dispose();

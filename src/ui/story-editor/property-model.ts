@@ -96,7 +96,9 @@ function rememberStoryNodeBody(draft: StoryDraft, nodeId: string): string {
 }
 
 function applyStoryNodeBody(draft: StoryDraft, nodeId: string, body: string): void {
-  const path = storyNodeBodyPath(selectedNode(draft, nodeId));
+  const node = selectedNode(draft, nodeId);
+  // The legacy designer can seed a Talklet before its content payload exists.
+  const path = node?.type === 'talklet' ? ['content', 'text'] : storyNodeBodyPath(node);
   if (!path) return;
   if (!body && path.at(-1) === 'buttonText') removeProperty(draft, nodeId, path);
   else editProperty(draft, nodeId, path, body);

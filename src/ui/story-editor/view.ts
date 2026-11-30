@@ -253,8 +253,10 @@ function renderInsertionPoint(ctx: UIContext, state: StoryEditorState, beforeNod
 export interface StoryWorkingView {
   readonly name: string;
   readonly publicDescription?: string;
+  readonly openingTitle?: string;
   readonly document?: StoryDraft['document'];
   readonly located: boolean;
+  readonly bodyLocked: boolean;
 }
 
 function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, working?: StoryWorkingView): string {
@@ -305,7 +307,7 @@ function inspector(ctx: UIContext, state: StoryEditorState, working?: StoryWorki
   const e = ctx.escapeHtml;
   if (!node) return renderStoryInspector(ctx,state,draft,working);
   const index = draft.document.nodes.findIndex(item => item.id === node.id);
-  const properties = renderStoryNodeProperties(ctx, state, draft, node, index, Boolean(working));
+  const properties = renderStoryNodeProperties(ctx, state, draft, node, index, Boolean(working && !working.bodyLocked));
   return `<div data-editor-key="inspector:${e(node.id)}">${properties}</div>`;
 }
 function baseColumn(ctx: UIContext, state: StoryEditorState, key: string, panel: 'left' | 'center' | 'right', title: string): WorkspaceColumnSpec {
@@ -559,7 +561,7 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
   if (state.target?.kind === 'entry') {
     const entry = storyEntries(state, ctx.game.registry.storyEntries).get(state.target.id);
     const pendingRemoval = !entry && Boolean(currentAuthoringDraft(state)?.entryOnly);
-    const name = entry ? entryName(ctx, state, entry) : state.target.id;
+    const name = entry ? entryName(ctx, state, working?.located ? { ...entry, openingTitle: working.openingTitle } : entry) : state.target.id;
     const tabs = entry ? renderTabs(ctx, 'center', [
       { id: 'basic', label: '基本信息', action: 'story-editor-entry-tab:basic' },
       { id: 'rewards', label: '奖励信息', action: 'story-editor-entry-tab:rewards' },
@@ -571,7 +573,7 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       header: editorHistoryHeader(ctx, state, name) + (tabs ? `<div class="story-editor-entry-tabs" data-editor-key="entry-tabs">${tabs}</div>` : ''),
       bodyOverlay: '',
       content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
-        ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx,state) : empty(pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
+        ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx,state,working) : empty(pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
       footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
     { ...baseColumn(ctx, state, 'story-editor-inspector', 'right', 'Entry 属性'),
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });

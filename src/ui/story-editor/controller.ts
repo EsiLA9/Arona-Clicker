@@ -495,15 +495,18 @@ export class StoryEditorController {
   businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
     if (this.browseInstances.active?.providerKey === storyWorkType && this.state.target) this.syncBrowseInstanceIdentity();
     const instances = this.browseInstances.snapshot();
-    const sourceCopy = this.workingStorySource();
-    const working = this.readWorkingStory(sourceCopy);
+    const sourceCopy = this.workingTargetSource();
+    const working = this.readWorkingTarget(sourceCopy);
     const fields = working?.row.value;
-    const projection = fields && projectStoryDefinition(fields);
-    const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : this.state.target?.id ?? '',
+    const projection = sourceCopy?.kind === 'story' && fields ? projectStoryDefinition(fields) : undefined;
+    const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
-      document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working) };
+      openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+      document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working),
+      bodyLocked: Boolean(working && working.copy.fieldInputs?.some(input => input.path === working.path
+        && input.table === 'stories' && input.id === working.id && input.field === 'nodes')) };
     const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
-      bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}` : column.bindingKey,
+      bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
       bind: (root: HTMLElement) => {
         const dispose = this.bind(root);
@@ -526,20 +529,20 @@ export class StoryEditorController {
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
   }
 
-  private workingStorySource() {
+  private workingTargetSource() {
     const target = this.state.target;
     const selection = this.state.sourceSelection ?? '';
-    if (target?.kind !== 'story' || this.state.suspendedDraftId || selection.startsWith('draft:')) return undefined;
+    if (!target || this.state.suspendedDraftId || selection.startsWith('draft:')) return undefined;
     const packId = selection.startsWith('pack:') ? selection.slice(5) : currentAuthoringDraft(this.state)?.targetPackId;
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = packId ? copies?.get(packId) : undefined;
-    return copies && copy ? { copies, copy, id: target.id } : undefined;
+    return copies && copy ? { copies, copy, id: target.id, kind: target.kind } : undefined;
   }
 
-  private readWorkingStory(source = this.workingStorySource()) {
+  private readWorkingTarget(source = this.workingTargetSource()) {
     if (!source) return undefined;
     try {
-      const files = workingDefinitionFiles(source.copy, ['stories']);
+      const files = workingDefinitionFiles(source.copy, source.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories']);
       const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
       if (matches.length === 1) return { ...source, ...matches[0] };
     } catch { /* The file editor reports syntax errors and remains the editing surface. */ }
@@ -1846,6 +1849,14 @@ export class StoryEditorController {
       }
     };
     const click = (event: Event): void => {
+      if (event.target instanceof Element && event.target.closest('[data-story-working-entry-default]')) {
+        const title = root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]');
+        if (title) {
+          title.value = '';
+          title.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+        return;
+      }
       const menu = this.ctrl.root.querySelector<HTMLDetailsElement>('.story-editor-sidebar-ops[open]');
       if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
       const intent = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-editor-action], [data-column-action], [data-authoring-action], [data-editor-directory]') : null;
@@ -2093,15 +2104,19 @@ export class StoryEditorController {
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
       const field = target.dataset.storyWorkingField;
       const nodeId = target.hasAttribute('data-story-working-node-body') ? target.dataset.storyBodyNode : undefined;
-      if (nodeId || field === 'name' || field === 'publicDescription') {
-        const working = this.readWorkingStory();
+      if (nodeId || field === 'name' || field === 'publicDescription' || field === 'openingTitle') {
+        const working = this.readWorkingTarget();
         if (!working || this.state.storageBlocked) return;
         const { copies, copy, path, row } = working;
+        if (field === 'name' && row.table !== 'stories' || field === 'openingTitle' && row.table === 'stories') return;
         try {
-          const address = { kind: 'field', table: 'stories', path, id: row.id } as const;
+          const address = { kind: 'field', table: row.table, path, id: row.id } as const;
           let change: WorkingDefinitionChange;
           if (nodeId) {
-            if (nodeId !== this.state.selectedNodeId || !Array.isArray(row.value.nodes)) return;
+            if (row.table !== 'stories' || nodeId !== this.state.selectedNodeId || !Array.isArray(row.value.nodes)) return;
+            if (copy.fieldInputs?.some(input => input.path === path && input.table === row.table && input.id === row.id && input.field === 'nodes')) {
+              throw new Error('节点列表有待修正的文件输入，请先处理该输入。');
+            }
             const nodes: unknown[] = structuredClone(row.value.nodes);
             const matches = nodes.filter(node => valueAt(node, ['id']) === nodeId);
             const bodyPath = storyNodeBodyPath(matches[0]);
@@ -2111,7 +2126,9 @@ export class StoryEditorController {
             }
             change = { ...address, field: 'nodes', raw: JSON.stringify(nodes) };
           } else {
-            change = { ...address, field: field!, raw: target.value, asText: true };
+            if (!field) return;
+            change = { ...address, field, raw: target.value, asText: true,
+              unset: field === 'openingTitle' && target.value === '' };
           }
           const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
           void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));

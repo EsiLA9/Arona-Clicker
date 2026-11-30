@@ -7,12 +7,15 @@ import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
+import { patchEditorDOM } from '../workspace/editor-dom';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
+import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
+import { runtimeEditorFieldViews } from './form';
 export { resolveWorldResourceRequest, worldEntityKey, type WorldBrowseInstance, type WorldBrowseInstanceState, type WorldEntityRef, type WorldProviderState } from './world-browser-provider';
 export type WorldBrowserSession = WorldBrowseInstance;
 
@@ -77,6 +80,38 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCo
   return undefined;
 }
 
+function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
+  const { target, packRecordId } = session.state.provider;
+  if (!target || !packRecordId || !copies?.owns(packRecordId)) return '';
+  const working = worldWorkingFields(session, copies);
+  if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
+  const e = ctx.escapeHtml;
+  const policy = requireContentPolicy(working.table);
+  return runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
+    const retained = working.copy.fieldInputs?.find(input => input.path === working.path && input.table === working.table
+      && input.id === working.value.id && input.field === view.key);
+    const key = e(view.key);
+    const value = retained?.raw ?? view.value;
+    const attr = `data-ias-working-field="${key}" data-editor-key="ias:${key}"`;
+    let control: string;
+    if (view.control === 'checkbox') {
+      const invalid = ['', 'true', 'false'].includes(value) ? '' : `<option value="${e(value)}" selected disabled>${e(value)}</option>`;
+      control = `<select ${attr}>${[['', '默认'], ['true', '是'], ['false', '否']].map(([option, label]) =>
+        `<option value="${option}"${value === option ? ' selected' : ''}>${label}</option>`).join('')}${invalid}</select>`;
+    } else if (view.key === 'description') {
+      control = `<textarea ${attr}>${e(value)}</textarea>`;
+    } else {
+      const listId = `ias-${session.id.replace(/[^a-z0-9_-]/gi, '-')}-${key}`;
+      const list = view.options.length ? ` list="${e(listId)}"` : '';
+      control = `<input ${attr}${list}${view.control === 'number' ? ' inputmode="numeric"' : ''} value="${e(value)}">`;
+      if (list) control += `<datalist id="${e(listId)}">${view.options.map(option =>
+        `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>`;
+    }
+    return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
+      retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
+  }).join('');
+}
+
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
   const { target, packRecordId, recovery } = session.state.provider;
   if (recovery) {
@@ -88,17 +123,11 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
         data-editor-resource-key="${e(resource.resourceKey)}" data-editor-resource-source="${e(sourceKey ?? '')}">打开旧编辑会话</button>`;
   }
   const summary = target && (!packRecordId || runtimeWorldPack(ctx, target) === packRecordId) ? resolveWorldSummary(ctx.game.registry, target) : undefined;
-  const working = worldWorkingFields(session, copies);
-  const text = (field: 'name' | 'description') => {
-    const value = working?.value[field];
-    return ctx.escapeHtml(typeof value === 'string' ? value : '');
-  };
   return target && !summary
     ? '<p role="status">原世界内容当前不可用。重新启用其数据包后，可返回此实例。</p>'
-    : renderWorldDetail(ctx, summary) + (working ? `<section aria-label="工作文件字段">
-      <label>名称<input data-ias-working-field="name" value="${text('name')}"></label>
-      <label>描述<textarea data-ias-working-field="description">${text('description')}</textarea></label>
-    </section>` : '') + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
+    : renderWorldDetail(ctx, summary)
+      + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>` : '')
+      + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
@@ -111,24 +140,31 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
       content: `<section data-world-detail>${detail}</section>`, bind: copies && ((root, signal) => {
         const packId = session.state.provider.packRecordId;
         const unsubscribe = packId && copies.subscribe(packId, () => {
-          const current = worldWorkingFields(session, copies);
-          for (const field of root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('[data-ias-working-field]')) {
-            const value = current?.value[field.dataset.iasWorkingField!];
-            if (document.activeElement !== field && typeof value === 'string') field.value = value;
-          }
+          const fields = root.querySelector<HTMLElement>('[data-ias-working-fields]');
+          if (!fields) return;
+          const next = fields.cloneNode(false) as HTMLElement;
+          next.innerHTML = renderWorldWorkingFields(ctx, session, copies);
+          patchEditorDOM(fields, next, () => {});
         });
         root.addEventListener('input', event => {
           const field = event.target;
-          if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+          if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
           const name = field.dataset.iasWorkingField;
-          if (name !== 'name' && name !== 'description') return;
+          const kind = session.state.provider.target?.kind;
+          if (!name || !kind || name === 'idName') return;
+          const spec = requireContentPolicy(worldTables[kind]).fields.find(candidate => candidate.key === name);
+          if (!spec) return;
           const current = worldWorkingFields(session, copies);
           if (!current) return;
           const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
           try {
             const { copy, table, path, value } = current;
+            const number = isNumericAuthoringKind(spec.kind);
+            const typed = number || spec.kind === 'boolean';
+            const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
             const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
-              [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: true }]);
+              [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
+                unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))) }]);
             void copies.flush(next).catch(report);
           } catch (error) { report(error); }
         }, { signal });

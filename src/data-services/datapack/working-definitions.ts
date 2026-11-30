@@ -32,7 +32,7 @@ export type WorkingDefinitionChange = {
   path: string;
   table: DatapackListField;
   id: string;
-} & ({ kind: 'field'; field: string; raw: string; asText?: boolean }
+} & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean }
   | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
 
 export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
@@ -72,9 +72,16 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
         const previous = inputs.find(sameField);
         if (previous && previous.original !== original) throw new Error('此字段的文件值已变化，请先处理原输入冲突。');
         inputs = inputs.filter(input => !sameField(input));
+        if (edit.unset) {
+          if (edit.field === 'id') throw new Error('定义必须保留 ID。');
+          delete row[edit.field];
+          touched.set(edit.path, file.document);
+          continue;
+        }
         let value: unknown = edit.raw;
         try { if (!edit.asText) value = JSON.parse(edit.raw); }
         catch { value = undefined; }
+        if (edit.unresolved) value = undefined;
         const invalidId = edit.field === 'id' && (typeof value !== 'string' || !value.trim() || inputs.some(entityInput)
           || allFiles.some(item => (Array.isArray(item.document[edit.table]) ? item.document[edit.table] as unknown[] : [])
             .some(other => other !== row && definition(other) && other.id === value)));
