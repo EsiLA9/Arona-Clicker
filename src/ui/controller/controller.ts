@@ -5,7 +5,7 @@ import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
-import { createEditorExplorerColumn, editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
+import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
@@ -413,7 +413,8 @@ export class UIController {
     if (editor) editor.notice = message;
   });
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace)]);
+  readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace)],
+    editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
   private readonly datapackExplorer = new DatapackExplorer();
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
@@ -2369,7 +2370,7 @@ export class UIController {
       if (tool) {
         event.preventDefault(); event.stopPropagation(); this.activateWorkbenchTool(tool); return;
       }
-      const workType = action === 'work-type' && editorExplorerTypes.find(item => item.id === type);
+      const workType = action === 'work-type' && type && this.workbench.navigation(type);
       if (workType) {
         event.preventDefault(); event.stopPropagation(); this.setActiveEditorExplorer(workType.id); return;
       }
@@ -2674,6 +2675,7 @@ export class UIController {
 
   private workbenchScrollTargets() {
     return [...this.root.querySelectorAll<HTMLElement>('[data-workspace-instance="editor-workbench"] > [data-column-instance]')]
+      .filter(column => column.dataset.columnInstance !== 'editor-workbench/editor-explorer')
       .flatMap(column => [...workspaceColumnScrollTargets(column)]);
   }
 
@@ -2866,7 +2868,7 @@ export class UIController {
       ? this.storyEditor.businessProjection(ctx)
       : world ? createWorldEditorBusinessProjection(ctx, world)
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
-    const projection = this.workbench.project(ctx, this.editorExplorerProvider(ctx, this.workbench.activeExplorerType), business);
+    const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {
       if (active?.kind === 'tool') this.closeWorkbenchInstance(active.id);
       else if (this.workbench.browseInstances.active?.providerKey === 'story') this.storyEditor.workspaceBack();
@@ -2877,16 +2879,15 @@ export class UIController {
       exitLabel: this.workbenchContentRuntime ? '返回游戏' : undefined } };
   }
 
-  private editorExplorerProvider(ctx: UIContext, type: EditorExplorerType): EditorExplorerProvider {
-    const provider = type === 'story' ? this.storyEditor.explorerProvider(ctx) : {
-      describe: () => {
-        const worldRecovery = runtimeEditorRecoveryItems(this);
-        return type === 'world'
-          ? describeWorldExplorer(ctx, this.workbench.explorer.snapshot('world'), this.activeWorldTarget(ctx), editorRecoveryNodes(worldRecovery))
-          : this.datapackExplorer.describe(ctx, this.workbench.explorer.snapshot('datapacks'), this.activeDatapackTarget(ctx),
-            editorRecoveryNodes([...this.storyEditor.recoveryItems(), ...worldRecovery]));
-      },
-    };
+  private readonly explorerProviders = {
+    story: (ctx: UIContext) => this.storyEditor.explorerProvider(ctx),
+    world: (ctx: UIContext) => ({ describe: () => describeWorldExplorer(ctx, this.workbench.explorer.snapshot('world'),
+      this.activeWorldTarget(ctx), editorRecoveryNodes(runtimeEditorRecoveryItems(this))) }),
+    datapacks: (ctx: UIContext) => ({ describe: () => this.datapackExplorer.describe(ctx, this.workbench.explorer.snapshot('datapacks'),
+      this.activeDatapackTarget(ctx), editorRecoveryNodes([...this.storyEditor.recoveryItems(), ...runtimeEditorRecoveryItems(this)])) }),
+  };
+
+  private explorerBindings(provider: EditorExplorerProvider): EditorExplorerProvider {
     return { ...provider, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),
       openResource: request => this.dispatchEditorResource(request) };
   }
@@ -2937,21 +2938,7 @@ export class UIController {
   }
 
   setActiveEditorExplorer(type: EditorExplorerType): void {
-    if (!this.workbench.isOpen) return;
-    const active = this.browseInstances.active;
-    if (active?.kind === 'tool') {
-      const previous = this.browseInstances.lastActiveExcept(active.id, instance => instance.kind !== 'tool')
-        ?? this.browseInstances.snapshot().instances.find(instance => instance.kind !== 'tool')?.id;
-      if (previous) {
-        if (!this.activateEditorBrowseInstance(previous)) return;
-      } else {
-        this.captureActiveWorkbenchScroll();
-        this.browseInstances.clearActivity();
-        this.workbench.activeExplorerType = type;
-        this.render();
-        return;
-      }
-    }
+    if (!this.workbench.isOpen || !this.workbench.navigation(type)) return;
     if (this.workbench.activeExplorerType === type) return;
     const route = this.currentWorkspaceRoute();
     const scope = route.kind === 'story-editor' || route.kind === 'world-editor' ? 'editor-workbench' : undefined;
@@ -2961,7 +2948,8 @@ export class UIController {
     const ctx = this.createPanelUIContext();
     editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
     this.workbench.activeExplorerType = type;
-    const column = createEditorExplorerColumn(ctx, type, this.workbench.explorer, this.editorExplorerProvider(ctx, type));
+    if (this.workbench.projectTool(ctx, this.browseInstances.active)?.leftColumnPolicy === 'provider') return;
+    const column = this.workbench.explorerColumn(ctx, type);
     const frame = this.columnFrames.get(scope);
     if (frame) this.columnFrames.set(scope, { ...frame, columns: workspaceColumns(frame).map(item => item.slot === 'left' ? column : item) });
     const instanceId = columnInstanceId(scope, column);

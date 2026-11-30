@@ -16,7 +16,14 @@ export const editorExplorerTypes = [
   { id: 'world', name: 'IAS', icon: editorToolIcon('locate') },
 ] as const;
 
-export type EditorExplorerType = typeof editorExplorerTypes[number]['id'];
+export type EditorExplorerType = string;
+
+export interface WorkbenchExplorerRegistration {
+  readonly id: EditorExplorerType;
+  readonly name: string;
+  readonly icon: string;
+  provider(ctx: UIContext): EditorExplorerProvider;
+}
 
 export interface WorkbenchToolProvider {
   readonly id: string;
@@ -45,7 +52,7 @@ export interface EditorWorkbenchBusinessProjection extends EditorWorkbenchBusine
   readonly columns: readonly WorkspaceColumnSpec[];
   /** Only a scoped temporary scene such as Story preview may replace the Explorer slot. */
   readonly leftColumnPolicy?: 'provider';
-  readonly temporaryLeftColumn?: { readonly owner: 'story-preview'; readonly column: WorkspaceColumnSpec };
+  readonly temporaryLeftColumn?: { readonly column: WorkspaceColumnSpec };
 }
 
 export interface EditorWorkbenchProjection {
@@ -57,6 +64,7 @@ export interface EditorWorkbenchProjection {
 /** Short-lived read view assembled from the three authoritative services for one render/update. */
 export interface EditorWorkbenchCompositionContext {
   readonly activeExplorerType: EditorExplorerType;
+  readonly explorers: readonly Pick<WorkbenchExplorerRegistration, 'id' | 'name' | 'icon'>[];
   readonly tools?: readonly Pick<WorkbenchToolProvider, 'id' | 'name' | 'icon'>[];
   readonly explorerState: EditorExplorerStateSnapshot;
   readonly browseInstances: BrowseInstanceSnapshot<unknown>;
@@ -73,7 +81,7 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
     temporaryView: business?.temporaryView ?? false, viewOverride: business?.viewOverride,
     instancesVisible: business?.instancesVisible,
     workTypes: [
-      ...editorExplorerTypes.map(type => ({ ...type, active: active?.kind !== 'tool' && context.activeExplorerType === type.id })),
+      ...context.explorers.map(({ id, name, icon }) => ({ id, name, icon, active: active?.kind !== 'tool' && context.activeExplorerType === id })),
       ...(context.tools ?? []).map(tool => ({ ...tool, active: active?.providerKey === tool.id })),
     ],
     instances: context.browseInstances.instances.map(instance => ({
@@ -96,7 +104,8 @@ export class EditorWorkbench {
   private current?: EditorWorkbenchExternalSession;
   private transitioning = false;
 
-  constructor(private readonly tools: readonly WorkbenchToolProvider[] = []) {}
+  constructor(private readonly tools: readonly WorkbenchToolProvider[] = [],
+    private readonly explorers: readonly WorkbenchExplorerRegistration[] = []) {}
 
   get transitionInProgress(): boolean { return this.transitioning; }
 
@@ -127,6 +136,13 @@ export class EditorWorkbench {
   }
 
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.find(tool => tool.id === key); }
+  navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.find(explorer => explorer.id === key); }
+
+  explorerColumn(ctx: UIContext, type = this.activeExplorerType): WorkspaceColumnSpec {
+    const explorer = this.navigation(type);
+    if (!explorer) throw new Error(`找不到工作台导航：${type}`);
+    return createEditorExplorerColumn(ctx, type, this.explorer, explorer.provider(ctx));
+  }
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined) {
     return instance?.kind === 'tool'
@@ -156,22 +172,27 @@ export class EditorWorkbench {
 
   composition(): EditorWorkbenchCompositionContext {
     return {
-      activeExplorerType: this.activeExplorerType, tools: this.tools, explorerState: this.explorer.snapshot(this.activeExplorerType),
+      activeExplorerType: this.activeExplorerType, explorers: this.explorers.length ? this.explorers : editorExplorerTypes,
+      tools: this.tools, explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
     };
   }
 
   /** Compose only the common frame and chrome; provider columns/commands are read from this call's live projection. */
-  project(ctx: UIContext, provider: EditorExplorerProvider, business?: EditorWorkbenchBusinessProjection): EditorWorkbenchProjection {
+  project(ctx: UIContext, input?: EditorWorkbenchBusinessProjection | EditorExplorerProvider,
+    providedBusiness?: EditorWorkbenchBusinessProjection): EditorWorkbenchProjection {
     const composition = this.composition();
+    const fallback = input && 'describe' in input ? input : undefined;
+    const business = input && 'columns' in input ? input : providedBusiness;
     const businessColumns = business?.columns ?? [];
     const businessLeft = businessColumns.find(column => column.slot === 'left');
     if (businessLeft && business?.leftColumnPolicy !== 'provider') throw new Error('Business projection cannot provide a persistent Workbench Explorer column.');
-    if (business?.temporaryLeftColumn && (!business.temporaryView || business.temporaryLeftColumn.owner !== 'story-preview'
+    if (business?.temporaryLeftColumn && (!business.temporaryView || !composition.browseInstances.activeBrowseInstanceId
       || business.temporaryLeftColumn.column.slot !== 'left')) {
       throw new Error('A temporary left-column override requires an owner and an active temporary view.');
     }
-    const columns = [businessLeft ?? business?.temporaryLeftColumn?.column ?? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, provider),
+    const columns = [businessLeft ?? business?.temporaryLeftColumn?.column ?? (fallback
+      ? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, fallback) : this.explorerColumn(ctx)),
       businessColumns.find(column => column.slot === 'center') ?? createEditorWorkspaceColumn(ctx, { key: 'editor-content', slot: 'center', bindingKey: 'empty-workbench',
         workspaceOwner: 'editor-workbench', hostId: 'editor-content', themeScope: 'center.editor', title: '内容',
         content: '<p class="editor-workbench-empty" role="status">从左侧目录打开资源，或切换工作类型。</p>' }),

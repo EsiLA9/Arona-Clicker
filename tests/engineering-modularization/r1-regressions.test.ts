@@ -271,6 +271,25 @@ it('closes a dirty background Directory without preparing or remounting active S
   } finally { controller.destroy(); game.dispose(); }
 });
 
+it('changes a registered Explorer without changing the active document or fixed-column tool', () => {
+  const { game, controller, root, click } = app();
+  try {
+    controller.openWorldBrowser(true);
+    const document = controller.browseInstances.active!;
+    const center = root.querySelector('[data-world-detail]');
+    click('[data-editor-work-type="story"]');
+    expect(controller.browseInstances.active).toBe(document);
+    expect(root.querySelector('[data-world-detail]')).toBe(center);
+    click('[data-editor-work-type="pack-management"]');
+    const tool = controller.browseInstances.active!;
+    const toolColumns = [...root.querySelectorAll('[data-column-instance]')];
+    click('[data-editor-work-type="datapacks"]');
+    expect(controller.workbench.activeExplorerType).toBe('datapacks');
+    expect(controller.browseInstances.active).toBe(tool);
+    expect([...root.querySelectorAll('[data-column-instance]')].every((column, index) => column === toolColumns[index])).toBe(true);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
 it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const working: PackWorkingCopy[] = [];

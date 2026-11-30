@@ -13,7 +13,7 @@
 | [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
 | [[ai/plan/task-0451-workbench-world-document-recovery]] | 进行中 | R01-B2 · World 标签身份、来源及恢复已改接，补同目标历史恢复与宿主退出验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 进行中 | R01-C · 跨 Provider 切换与 Directory 关闭已改接，继续收口 Story 同域切换与会话 |
-| [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 待处理 | R01-D · 两条 Provider 线通过后装配左栏组件，收口栏位与绑定 |
+| [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 进行中 | R01-D · 注册导航及左栏切换已接入，继续组件组合、许可及工具绑定 |
 | [[ai/plan/task-0454-editor-game-test-roundtrip]] | 进行中 | R04-B · 固定修订的往返已验收，接 0456 联验领域表单，补新测试入口与计时 |
 | [[ai/plan/task-0455-authoring-working-copy-autosave]] | 已完成 | M04-A · 编辑态定义文件的自动保存、恢复与固定快照已验收 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 公共字段编辑与回游戏链路已接通，随 0451／0452 迁接专用表单并补逐入口验收 |

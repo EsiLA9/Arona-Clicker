@@ -484,7 +484,7 @@ export class StoryEditorController {
       target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';
     return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && edit && !previewLeft
       ? { ...column, footer: `${edit}${column.footer ?? ''}` } : column),
-      ...(previewLeft ? { temporaryLeftColumn: { owner: 'story-preview', column: previewLeft } } : {}),
+      ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
   }
   workspaceBack(): void {

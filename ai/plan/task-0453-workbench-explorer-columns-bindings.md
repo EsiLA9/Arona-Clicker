@@ -1,6 +1,6 @@
 # Task 0453 · R01-D Explorer、公共栏位与工具绑定收口
 
-状态：待处理
+状态：进行中
 
 施工与产品验收入口为 `/game` 内的高级编辑器。Explorer、工具和测试 Provider 都通过该 Workbench 的宿主合同接入。
 
@@ -67,4 +67,4 @@ DATAPACK-FILES、IAS 和 STORY 各自在装配入口注册 Explorer。注册项�
 
 ## 8. 施工记录
 
-待施工。
+三种现用导航注册到 Workbench，Ribbon 和左栏按同一注册读取。切换导航时保留活动业务实例；具有固定左栏的工具保留其栏位，选择在普通 Explorer 再次显示时生效。普通 Explorer 的滚动不再进入实例级滚动缓存。临时左栏的宿主检查移除 Story 专用名称。组件级状态、显式许可代次与包管理绑定仍待施工。
