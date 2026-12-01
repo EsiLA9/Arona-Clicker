@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
-import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
@@ -72,11 +71,17 @@ it('reads physical definitions from a damaged multi-file working revision and re
   expect(configured.ok).toBe(true);
   await configured.persistence;
   const spot = [...game.registry.spots.values()][0];
-  const zip = new JSZip();
-  zip.file('datapack.json', JSON.stringify(edit.manifest));
-  zip.file('world/spots.json', JSON.stringify({ name: edit.manifest.name, version: edit.manifest.version, spots: [spot] }));
-  zip.file('world/other.json', JSON.stringify({ areas: [] }));
-  const copy = await game.openPackWorkingCopy(edit.id, await zip.generateAsync({ type: 'blob' }));
+  const reorderedSpot = { ...spot, id: 'base:spot:layout_sample', name: '布局顺序样本' };
+  const copy: PackWorkingCopy = { originalId: base.id, recordId: edit.id, source: 'generated', changes: {}, revision: 0,
+    baseline: [
+      { path: 'world/spots.json', content: JSON.stringify({ name: 'Demo', version: '1.0.0', spots: [spot] }) },
+      { path: 'world/other.json', content: JSON.stringify({ spots: [reorderedSpot] }) },
+      { path: '.datapack-layout', content: JSON.stringify({ standalone: true, order: { spots: [
+    { path: 'world/other.json', index: 0, key: reorderedSpot.id },
+    { path: 'world/spots.json', index: 0, key: spot.id },
+      ] } }) },
+    ] };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: async () => {} });
   const broken = game.workingCopies.edit(edit.id, 'world/other.json', '{');
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
@@ -98,13 +103,17 @@ it('reads physical definitions from a damaged multi-file working revision and re
     expect(game.workingCopies.get(edit.id)!.revision).toBe(revision);
     expect(game.registry.spots.get(spot.id)!.name).toBe(runningName);
 
-    game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [{ ...spot, name: '重复声明' }] }));
+    game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [reorderedSpot] }));
     document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
     await vi.waitFor(() => {
       expect(document.querySelector('[data-working-definition-status]')!.textContent).not.toContain('world/other.json');
       expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3);
     });
-    expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!.dataset.path).toBe('world/spots.json');
+    expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!.dataset.path).toBe('world/other.json');
+    expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="1"]')!.dataset.path).toBe('world/spots.json');
+    game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [{ ...spot, name: '重复声明' }] }));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3));
     document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.value = '1';
     document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => expect(document.querySelector('[data-working-definition-fields] [role="alert"]')).not.toBeNull());

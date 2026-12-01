@@ -51,7 +51,7 @@
 - `npm test -- tests/engineering-modularization/r1-regressions.test.ts --maxWorkers=1`：1 个测试文件、19 个用例通过。
 - Happy DOM 中从定义弹窗消费者打开双分片工作包：健康 Spot 选择项携带 `recordId/revision/path/table/id/pointer`，`pointer=/spots/0`；另一分片非法 JSON 时展示 `world/other.json` 诊断，健康 Spot 可显示字段；仅读取不增加工作修订且不改变运行 Registry。
 - 修复邻片后重新读取，JSON 诊断消失；另一个分片增加相同 Spot ID 后，两条声明均按来源展示，选中时出现来源冲突并隐藏字段编辑入口。
-- `r1-regressions.test.ts` 验证 `.datapack-layout` 重排改变 `ordinal`，原始 `source.path/documentPointer` 保持 `a.json#/spots/0` 与 `b.json#/spots/0`。
+- `r1-regressions.test.ts` 验证 `.datapack-layout` 重排让弹窗列表按布局显示顺序变化，选项仍保持声明原始 `path/pointer`；项目读取样本也验证 `ordinal` 改变而 `a.json#/spots/0`、`b.json#/spots/0` 地址不变。
 
 ### 交接与剩余边界
 

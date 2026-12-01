@@ -38,8 +38,8 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let stale = false;
   let writing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string } | undefined;
-  let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string }[] }[] = [];
+  let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string; ordinal: number } | undefined;
+  let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string; ordinal: number }[] }[] = [];
   let diagnostics: { path: string; message: string }[] = [];
   let readGeneration = 0;
   const save = () => {
@@ -98,9 +98,10 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
         .filter(row => row.source.path === file.path && visibleTables.includes(row.table as WorkingTable)
           && typeof (row.value as { id?: unknown } | null)?.id === 'string' && Boolean((row.value as { id: string }).id))
         .map(row => ({ table: row.table as WorkingTable, id: (row.value as WorkingDefinition).id,
-          value: row.value as WorkingDefinition, pointer: row.source.documentPointer! })) }));
+          value: row.value as WorkingDefinition, pointer: row.source.documentPointer!, ordinal: row.ordinal })) }));
       options = files.flatMap(file => file.rows.map(row => ({ recordId: id, revision: snapshot.revision,
-        table: row.table, id: row.id, path: file.path, pointer: row.pointer })));
+        table: row.table, id: row.id, path: file.path, pointer: row.pointer, ordinal: row.ordinal })))
+        .sort((a, b) => visibleTables.indexOf(a.table) - visibleTables.indexOf(b.table) || a.ordinal - b.ordinal);
       const previous = selected?.id ?? initialId;
       const index = selected ? options.findIndex(row => row.id === selected?.id && row.path === selected.path && row.table === selected.table)
         : previous ? options.findIndex(row => row.id === previous) : -1;
