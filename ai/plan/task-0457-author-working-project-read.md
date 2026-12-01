@@ -1,6 +1,6 @@
 # Task 0457 · 用工作文件读取物理声明与分片诊断
 
-状态：待处理
+状态：实现与自动化验收已完成；真实浏览器验收待补
 
 ## 1. 任务目标与范围
 
@@ -34,9 +34,27 @@
 
 ## 7. 工作项
 
-- [ ] 复用工作副本的 PackSource 与项目读取，上线分片定义弹窗。
-- [ ] 通过行为回归并更新 [[ai/plan/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
+- [x] 复用工作副本的 PackSource 与项目读取，上线分片定义弹窗。
+- [x] 通过行为回归并更新 [[ai/plan/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
 
 ## 8. 施工记录
 
-待施工。交给 0458、0459、0460、0461 使用的包修订级读取与来源地址。
+### 本次实现
+
+- `src/data-services/datapack/working-copy.ts`：新增 `readWorkingProject(copy)`，通过现有 `asSource()` 适配工作文件并用 `WeakMap` 按不可变副本复用 `ProjectRead`。
+- `src/ui/workspace/pack-working-definitions.ts`：弹窗列表接管 `readWorkingProject()`，字段值来自 `DefinitionRecord.value` 原始声明。列表选项和地址行提供 `recordId/revision/path/table/id/pointer`，`pointer` 直接取 `DefinitionRecord.source.documentPointer`。迟到结果需同时匹配读取批次、弹窗连接状态和当前副本对象。
+- `src/data-services/datapack/working-definitions.ts`：已有字段修改扫描时跳过非法 JSON 邻片；将弹窗原地址传入修改命令并据此定位，跨健康分片的同表同 ID 仍拒绝写入。坏文件原文仍由工作文件视图维护。
+- 接管消费者：`/game` 高级编辑器「编辑定义字段」弹窗。该消费者此前通过 `workingDefinitionFiles()` 同步遍历并解析所有 JSON；现在由工作副本 `PackSource → readProject()` 提供原始声明和逐文件诊断。
+
+### 自动化验收
+
+- `npm test -- tests/engineering-modularization/r1-regressions.test.ts --maxWorkers=1`：1 个测试文件、19 个用例通过。
+- Happy DOM 中从定义弹窗消费者打开双分片工作包：健康 Spot 选择项携带 `recordId/revision/path/table/id/pointer`，`pointer=/spots/0`；另一分片非法 JSON 时展示 `world/other.json` 诊断，健康 Spot 可显示字段；仅读取不增加工作修订且不改变运行 Registry。
+- 修复邻片后重新读取，JSON 诊断消失；另一个分片增加相同 Spot ID 后，两条声明均按来源展示，选中时出现来源冲突并隐藏字段编辑入口。
+- `r1-regressions.test.ts` 验证 `.datapack-layout` 重排改变 `ordinal`，原始 `source.path/documentPointer` 保持 `a.json#/spots/0` 与 `b.json#/spots/0`。
+
+### 交接与剩余边界
+
+- 0461 Step 1 可复用的健康样本： Spot 为 `base:spot:credit_printer`；双分片回归中地址为 `{recordId: <本次编辑态包 ID>, revision: 1, path: "world/spots.json", table: "spots", id: "base:spot:credit_printer", pointer: "/spots/0"}`。实际样本由测试生成；当前未取得“用同一地址修改健康分片并回读”的验收证据，交给 0461 施工验证。
+- 未运行真实浏览器；Happy DOM 证据验证了同一 UI 消费者与弹窗 DOM，不等同浏览器证据。因此本 Task 尚不满足真实弹窗结项条件，台账浏览器列仍为“待验”。
+- 0480 后续清理公共旧格式转换；本次 UI 读取不消费转换后的合包对象。字段修改函数现有解析路径仍由 0480/0461 继续核对。

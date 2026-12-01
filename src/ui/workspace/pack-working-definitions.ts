@@ -1,6 +1,7 @@
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
-import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { changeWorkingDefinitions, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import type { SourceFile } from '../../data-services/datapack/project-source';
 import type { UIController } from '../controller/controller';
 import { createUIContext, type UIContext } from '../runtime/context';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
@@ -37,8 +38,10 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let stale = false;
   let writing = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let selected: { path: string; table: WorkingTable; id: string } | undefined;
-  let files: ReturnType<typeof workingDefinitionFiles> = [];
+  let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string } | undefined;
+  let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string }[] }[] = [];
+  let diagnostics: { path: string; message: string }[] = [];
+  let readGeneration = 0;
   const save = () => {
     clearTimeout(timer);
     const saving = copy;
@@ -49,7 +52,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   ctrl.modal.close();
   const dialog = ctrl.modal.open({
     title: '数据包定义字段', appearance: 'editor', width: 960,
-    body: '<label>定义 <select data-working-definition-list></select></label><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
+    body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
     footer: '<button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); save(); },
     onAction: action => {
@@ -66,6 +69,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   });
   const list = dialog.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
   const fields = dialog.querySelector<HTMLElement>('[data-working-definition-fields]')!;
+  const address = dialog.querySelector<HTMLElement>('[data-working-definition-address]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-definition-status]')!;
   const unsubscribe = copies.subscribe(id, next => {
     if (!dialog.isConnected) { unsubscribe(); return; }
@@ -83,25 +87,42 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   };
   let options: Array<NonNullable<typeof selected>> = [];
   const refresh = () => {
-    let loadIssue = '';
-    try {
-      files = workingDefinitionFiles(copy, visibleTables);
-      options = files.flatMap(file => file.rows.map(row => ({ table: row.table as WorkingTable, id: row.id, path: file.path })));
-    } catch (error) { options = []; files = []; loadIssue = message(error); }
-    const previous = selected?.id ?? initialId;
-    const index = selected ? options.findIndex(row => row.id === selected?.id && row.path === selected.path && row.table === selected.table)
-      : previous ? options.findIndex(row => row.id === previous) : -1;
-    list.innerHTML = `<option value="">${previous && index < 0 ? '原定义无法定位 · 选择其他定义' : '选择定义'}</option>` + options.map((row, i) =>
-      `<option value="${i}">${e(`${labels[row.table]} · ${row.id} · ${row.path}`)}</option>`).join('');
-    list.value = index >= 0 ? String(index) : '';
-    renderFields();
-    showStatus();
-    if (loadIssue) status.textContent = loadIssue;
+    const snapshot = copy;
+    const generation = ++readGeneration;
+    void readWorkingProject(snapshot).then(project => {
+      if (!dialog.isConnected || generation !== readGeneration || copy !== snapshot || copies.get(id) !== snapshot) return;
+      diagnostics = project.diagnostics;
+      const sourceFiles = project.files.filter((file): file is SourceFile & { raw: Record<string, unknown> } =>
+        editableWorkingFile(file.path) && file.raw !== undefined);
+      files = sourceFiles.map(file => ({ path: file.path, document: file.raw, rows: project.definitions
+        .filter(row => row.source.path === file.path && visibleTables.includes(row.table as WorkingTable)
+          && typeof (row.value as { id?: unknown } | null)?.id === 'string' && Boolean((row.value as { id: string }).id))
+        .map(row => ({ table: row.table as WorkingTable, id: (row.value as WorkingDefinition).id,
+          value: row.value as WorkingDefinition, pointer: row.source.documentPointer! })) }));
+      options = files.flatMap(file => file.rows.map(row => ({ recordId: id, revision: snapshot.revision,
+        table: row.table, id: row.id, path: file.path, pointer: row.pointer })));
+      const previous = selected?.id ?? initialId;
+      const index = selected ? options.findIndex(row => row.id === selected?.id && row.path === selected.path && row.table === selected.table)
+        : previous ? options.findIndex(row => row.id === previous) : -1;
+      list.innerHTML = `<option value="">${previous && index < 0 ? '原定义无法定位 · 选择其他定义' : '选择定义'}</option>` + options.map((row, i) =>
+        `<option value="${i}" data-record-id="${e(row.recordId)}" data-revision="${row.revision}" data-path="${e(row.path)}" data-table="${e(row.table)}" data-id="${e(row.id)}" data-pointer="${e(row.pointer)}">${e(`${labels[row.table]} · ${row.id} · ${row.path}`)}</option>`).join('');
+      list.value = index >= 0 ? String(index) : '';
+      renderFields();
+      showStatus();
+      if (diagnostics.length) status.textContent += ` · 读取诊断：${diagnostics.map(item => `${item.path}：${item.message}`).join('；')}`;
+    }, error => {
+      if (dialog.isConnected && generation === readGeneration && copy === snapshot && copies.get(id) === snapshot)
+        status.textContent = `读取失败：${message(error)}`;
+    });
   };
   const renderFields = () => {
     selected = list.value ? options[Number(list.value)] : undefined;
     const file = files.find(item => item.path === selected?.path);
-    const row = file?.rows.find(item => item.table === selected?.table && item.id === selected.id);
+    const row = file?.rows.find(item => item.table === selected?.table && item.id === selected.id && item.pointer === selected.pointer);
+    const conflicts = selected ? files.flatMap(item => item.rows.filter(candidate => candidate.table === selected!.table && candidate.id === selected!.id)
+      .map(candidate => `${item.path}#${candidate.pointer}`)) : [];
+    const ambiguous = conflicts.length > 1;
+    address.textContent = selected ? `读取地址：${selected.recordId} · r${selected.revision} · ${selected.path} · ${selected.table} · ${selected.id} · ${selected.pointer}` : '';
     const pending = (copy.fieldInputs ?? []).map((input, i) => ({ input, i })).filter(({ input }) =>
       visibleTables.includes(input.table as WorkingTable));
     const fieldForm = row && selected ? Object.entries(row.value).map(([name, value]) => {
@@ -115,11 +136,16 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     const create = files.length ? `<details><summary>新增定义</summary><label>文件 <select data-working-new-path>${files.map(item => `<option>${e(item.path)}</option>`).join('')}</select></label>
       <label>类型 <select data-working-new-table>${visibleTables.map(key => `<option value="${key}">${labels[key]}</option>`).join('')}</select></label>
       <label>定义 JSON <textarea data-working-new-value rows="5" spellcheck="false"></textarea></label><button type="button" class="mini-action" data-working-add>新增</button></details>` : '';
-    fields.innerHTML = `${fieldForm}${row ? '<button type="button" class="mini-action" data-working-remove>删除定义</button>' : ''}${create}` + pending.map(({ input, i }) =>
+    fields.innerHTML = `${ambiguous ? `<p role="alert">同包存在重复定义，已阻断编辑：${e(conflicts.join('、'))}</p>` : ''}${ambiguous ? '' : fieldForm}${row && !ambiguous ? '<button type="button" class="mini-action" data-working-remove>删除定义</button>' : ''}${create}` + pending.map(({ input, i }) =>
       `<p>${e(`${input.path} · ${input.id}.${input.field} 的待修正输入：${input.raw}`)} <button type="button" class="mini-action" data-working-discard="${i}">丢弃此输入</button></p>`).join('');
   };
   const write = (edit: WorkingDefinitionChange, updateView = false) => {
     if (stale) return;
+    if (selected) {
+      const matches = files.flatMap(item => item.rows.filter(row => row.table === selected!.table && row.id === selected!.id));
+      if (matches.length > 1) { status.textContent = `同包定义 ID 有歧义，已阻断编辑：${matches.map(row => `${row.id} (${row.pointer})`).join('、')}`; return; }
+      edit = { ...edit, pointer: selected.pointer };
+    }
     writing = true;
     try {
       copy = changeWorkingDefinitions(copies, id, copy.revision, [edit]);

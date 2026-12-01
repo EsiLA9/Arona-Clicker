@@ -11,15 +11,20 @@ function definition(value: unknown): value is WorkingDefinition {
 
 /** Use the same fragment decoding and Entry migration as runtime pack parsing. */
 export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[]) {
-  return copy.baseline.filter(file => editableWorkingFile(file.path)).map(file => {
+  return copy.baseline.filter(file => editableWorkingFile(file.path)).flatMap(file => {
     const text = workingFileText(copy, file);
-    const document = parseWorkingJson(file.path, text) as Record<string, unknown>;
-    const fragment = parseFragmentValue(file.path, document);
-    const rows = tables.flatMap(table => (fragment.lists[table] ?? []).flatMap((value, index) => {
-      if (!definition(value)) return [];
-      return [{ table, index, id: value.id, value, pointer: `/${table}/${index}` }];
-    }));
-    return { path: file.path, document, rows };
+    try {
+      const document = parseWorkingJson(file.path, text) as Record<string, unknown>;
+      const fragment = parseFragmentValue(file.path, document);
+      const rows = tables.flatMap(table => (fragment.lists[table] ?? []).flatMap((value, index) => {
+        if (!definition(value)) return [];
+        return [{ table, index, id: value.id, value, pointer: `/${table}/${index}` }];
+      }));
+      return [{ path: file.path, document, rows }];
+    } catch (error) {
+      if (error instanceof Error && error.message.startsWith(`[${file.path}] JSON 无法解析`)) return [];
+      throw error;
+    }
   });
 }
 
@@ -32,6 +37,7 @@ export type WorkingDefinitionChange = {
   path: string;
   table: DatapackListField;
   id: string;
+  pointer?: string;
 } & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean }
   | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
 
@@ -47,7 +53,9 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
     if (!file) throw new Error(`找不到工作文件：${edit.path}`);
     const matches = allFiles.flatMap(candidate => (Array.isArray(candidate.document[edit.table]) ? candidate.document[edit.table] as unknown[] : [])
       .flatMap((row, index) => definition(row) && row.id === edit.id ? [{ candidate, index, row }] : []));
-    const { candidate, index, row } = matches[0] ?? {};
+    const located = edit.pointer ? matches.find(match => match.candidate.path === edit.path
+      && `/${edit.table}/${match.index}` === edit.pointer) : matches[0];
+    const { candidate, index, row } = located ?? {};
     const existing = file.document[edit.table];
     const entityInput = (input: (typeof inputs)[number]) => input.path === edit.path && input.table === edit.table && input.id === edit.id;
     if (edit.kind === 'add') {

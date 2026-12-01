@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
 import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
@@ -10,6 +11,9 @@ import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
+import { FolderPackSource } from '../../src/data-services/datapack/source';
+import { readProject } from '../../src/data-services/datapack/project-source';
+import { openPackWorkingDefinitions } from '../../src/ui/workspace/pack-working-definitions';
 import * as runtimeEditorActions from '../../src/ui/runtime-editor/actions';
 import type { EditorResourceOpenRequest } from '../../src/ui/workspace/editor-resource-request';
 import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
@@ -52,6 +56,81 @@ afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
   localStorage.clear();
+});
+
+it('reads physical definitions from a damaged multi-file working revision and reports exact addresses', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+  const configured = game.applyPackConfiguration({ enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order });
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const spot = [...game.registry.spots.values()][0];
+  const zip = new JSZip();
+  zip.file('datapack.json', JSON.stringify(edit.manifest));
+  zip.file('world/spots.json', JSON.stringify({ name: edit.manifest.name, version: edit.manifest.version, spots: [spot] }));
+  zip.file('world/other.json', JSON.stringify({ areas: [] }));
+  const copy = await game.openPackWorkingCopy(edit.id, await zip.generateAsync({ type: 'blob' }));
+  const broken = game.workingCopies.edit(edit.id, 'world/other.json', '{');
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const revision = broken.revision;
+  const runningName = game.registry.spots.get(spot.id)!.name;
+  try {
+    openPackWorkingDefinitions(ctrl, game, edit.id, 'spots');
+    await vi.waitFor(() => expect(document.querySelector('[data-working-definition-list] option[value="0"]')).not.toBeNull());
+    const option = document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!;
+    expect(option.dataset).toMatchObject({ recordId: edit.id, revision: String(revision), path: 'world/spots.json',
+      table: 'spots', id: spot.id, pointer: '/spots/0' });
+    expect(document.querySelector('[data-working-definition-status]')!.textContent).toContain('world/other.json');
+    const select = document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
+    select.value = '0';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
+    expect(document.querySelector('[data-working-definition-address]')!.textContent)
+      .toContain(`${edit.id} · r${revision} · world/spots.json · spots · ${spot.id} · /spots/0`);
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(revision);
+    expect(game.registry.spots.get(spot.id)!.name).toBe(runningName);
+
+    game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [{ ...spot, name: '重复声明' }] }));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => {
+      expect(document.querySelector('[data-working-definition-status]')!.textContent).not.toContain('world/other.json');
+      expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3);
+    });
+    expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')!.dataset.path).toBe('world/spots.json');
+    document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.value = '1';
+    document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-definition-fields] [role="alert"]')).not.toBeNull());
+    expect(document.querySelector('[data-working-definition-fields] [role="alert"]')!.textContent)
+      .toContain('world/spots.json#/spots/0');
+    expect(document.querySelector('[data-working-field="name"]')).toBeNull();
+    expect(copy.revision).toBe(0);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
+it('keeps physical declaration pointers when layout order changes display ordinals', async () => {
+  const json = (value: unknown) => new TextEncoder().encode(JSON.stringify(value));
+  const project = await readProject(new FolderPackSource([
+    { path: '.datapack-layout', read: async () => json({ standalone: true, order: { spots: [
+      { path: 'b.json', index: 0, key: 'spot:b' }, { path: 'a.json', index: 0, key: 'spot:a' },
+    ] } }) },
+    { path: 'a.json', read: async () => json({ name: 'Demo', version: '1.0.0', spots: [{ id: 'spot:a', name: 'A' }] }) },
+    { path: 'b.json', read: async () => json({ spots: [{ id: 'spot:b', name: 'B' }] }) },
+  ]));
+
+  expect(project.status).toBe('complete');
+  expect(project.definitions.map(row => ({ path: row.source.path, pointer: row.source.documentPointer, ordinal: row.ordinal })))
+    .toEqual([
+      { path: 'a.json', pointer: '/spots/0', ordinal: 1 },
+      { path: 'b.json', pointer: '/spots/0', ordinal: 0 },
+    ]);
 });
 
 it('pins both enabled packs before saving and boots the last whole combination after a failed application', async () => {

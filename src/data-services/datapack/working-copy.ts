@@ -2,6 +2,7 @@ import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-w
 import { parsePack } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
+import { readProject, type ProjectRead } from './project-source';
 
 export interface WorkingFile {
   readonly path: string;
@@ -52,6 +53,18 @@ function asSource(copy: PackWorkingCopy): PackSource {
     read: async () => Object.prototype.hasOwnProperty.call(copy.changes, file.path) || typeof file.content === 'string'
       ? encoder.encode(workingFileText(copy, file)) : file.content,
   })));
+}
+
+const projectReads = new WeakMap<PackWorkingCopy, Promise<ProjectRead>>();
+
+/** Read the immutable files and declarations belonging to this exact working revision. */
+export function readWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
+  let result = projectReads.get(copy);
+  if (!result) {
+    result = readProject(asSource(copy));
+    projectReads.set(copy, result);
+  }
+  return result;
 }
 
 export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack): Promise<StoredPack> {
