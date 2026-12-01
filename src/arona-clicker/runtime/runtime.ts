@@ -30,7 +30,7 @@ import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/s
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
 import { retainStoryDirectoryProgress } from '../read-model/story-directory-view';
-import { isValidOrdinaryClickButtonText } from '../../data-services/authoring/story-definition-projection';
+import { isValidOrdinaryClickButtonText, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -1444,6 +1444,15 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           throw new Error(`${datapack.modName ?? 'base'} · ${story.id} · ${node.id} · interaction.text：按钮文案必须为非空文字。`);
         }
       }
+      for (const story of datapack.stories) {
+        const projected = projectStoryDefinition(story);
+        if (!projected.ok) {
+          const issue = projected.issues[0]!;
+          const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
+          const nodeId = Number.isInteger(index) ? story.nodes[index]?.id : undefined;
+          throw new Error(`${datapack.modName ?? 'base'} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
+        }
+      }
       registry.load(datapack);
     }
     registry.validateAreaMapRefs();
@@ -1466,6 +1475,14 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           const interaction = click.interaction as { kind?: unknown; text?: unknown };
           if (interaction.kind !== 'button' || isValidOrdinaryClickButtonText(interaction.text)) continue;
           throw new Error(`工作文件 ${record.id} · ${definition.source.path}#${definition.source.documentPointer} · ${String(story.id)} · ${String(click.id)} · interaction.text：按钮文案必须为非空文字。`);
+        }
+        const projected = projectStoryDefinition(definition.value);
+        if (!projected.ok) {
+          const issue = projected.issues[0]!;
+          const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
+          const nodeId = Number.isInteger(index) && Array.isArray(story.nodes)
+            ? (story.nodes[index] as { id?: unknown } | undefined)?.id : undefined;
+          throw new Error(`工作文件 ${record.id} · ${definition.source.path}#${definition.source.documentPointer} · ${String(story.id)} · ${typeof nodeId === 'string' ? nodeId : issue.path} · ${issue.path}：${issue.message}`);
         }
       }
     }

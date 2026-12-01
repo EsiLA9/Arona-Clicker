@@ -21,7 +21,7 @@
 | --- | --- | --- | --- | --- |
 | Story 名称、简介 | 专用表单读写工作文件，普通标量由工作副本统一防抖存盘 | 已交付，`r1-regressions.test.ts` 覆盖失焦前存盘及失败后返回重试；旧来源仍可独立进入其旧路径 | — | 待验 |
 | Story Talklet 正文、普通 Click、排序、Stage | 基础 Canvas 读取并批量修改同一个文件修订 | 已交付代表样本，`r1-regressions.test.ts`；Story ID 改名与已有 Entry 引用可跨分片同修订提交 | 0463（已完成） | 待验 |
-| Story Operation 动作 | 现用 Inspector 与旧 Story 写路径，工作文件接管待完成 | 待施工 | [[ai/plan/task-0466-author-story-operations|0466]] | 待验 |
+| Story Operation 动作 | Canvas 与 Inspector 从唯一 Story 工作文件声明读取并写入 `nodes`；状态效果复用有序同址写回 | 自动化已交付：`r1-regressions.test.ts`（30/30）经「编辑定义字段」入口插入 Operation、切换局部标记与状态动作、增删排序效果、撤销并应用；Stage 与应用前 Registry 不变。Overlay `show` → `clearId` 保留目标 ID。真实浏览器待 0482 | 0466（已完成、已归档） | 待验 |
 | Story Transfer、移动节点 | 场景卡片使用运行查询。复合节点创建和编辑待接文件 | 待施工 | [[ai/plan/task-0467-author-story-travel-nodes|0467]] | 待验 |
 | Story Choice、入口交互 | 当前工作文件仅覆盖基础 Click，复合控件待接 | 部分，已有普通节点基线 | [[ai/plan/task-0468-author-story-click-options|0468]] | 待验 |
 | Story 起点、表现和演出 | 对照 `property-fields.ts`、`scene-view.ts` 与现用 Story 绑定 | 待施工 | [[ai/plan/task-0469-author-story-inspector-presentation|0469]] | 待验 |

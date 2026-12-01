@@ -34,6 +34,7 @@ import { buildStoryFlagCatalog, flagImportKey, renameStoryCatalogFlag, storyFlag
 import { openLocalFlagNavi } from './local-flag-navi';
 import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropdown';
 import { StoryInlineTextEditor } from './inline-text';
+import { parseLocalFlagInput } from './flag-fields';
 import { currentAuthoringDraft, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -551,11 +552,23 @@ export class StoryEditorController {
     const draft = currentAuthoringDraft(this.state);
     const projection = sourceCopy?.kind === 'story' && fields
       ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
+    const workingNodes = Array.isArray(fields?.nodes) ? fields.nodes : [];
+    const workingIssues = sourceCopy?.kind === 'story' ? [
+      ...ordinaryClickButtonTextIssues(fields),
+      ...(projection && !projection.ok ? projection.issues.map(issue => {
+        const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
+        const node = Number.isInteger(index) ? workingNodes[index] as { id?: unknown } | undefined : undefined;
+        return { ...issue, ...(typeof node?.id === 'string' ? { nodeId: node.id } : {}) };
+      }) : []),
+    ] : undefined;
     const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
-      issues: sourceCopy?.kind === 'story' ? ordinaryClickButtonTextIssues(fields) : undefined,
-      document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working),
+      issues: workingIssues,
+      // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
+      document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
+        : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
+      located: Boolean(working),
       bodyLocked: Boolean(working?.hasPending('nodes')),
       deleteLocked: Boolean(working?.hasPending('stages')) };
     const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
@@ -604,6 +617,50 @@ export class StoryEditorController {
       }
     } catch { /* The file editor reports syntax errors and remains the editing surface. */ }
     return undefined;
+  }
+
+  private isSelectedWorkingOperationControl(target: Element): boolean {
+    const working = this.readWorkingTarget();
+    const nodeId = this.state.selectedNodeId;
+    const nodes = working?.row.value.nodes;
+    return Boolean(target.closest<HTMLElement>('[data-story-node-properties]')?.dataset.storyNodeProperties === nodeId
+      && working?.kind === 'story' && nodeId && !working.hasPending('nodes') && Array.isArray(nodes)
+      && nodes.filter((node: unknown) => valueAt(node, ['id']) === nodeId && valueAt(node, ['type']) === 'operation').length === 1);
+  }
+
+  private mutateWorkingOperation(mutate: (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => boolean): boolean | undefined {
+    const source = this.workingTargetSource();
+    const base = currentDraft(this.state);
+    const nodeId = this.state.selectedNodeId;
+    if (!source || source.kind !== 'story' || !base || !nodeId) return undefined;
+    const working = this.readWorkingTarget(source);
+    if (!working || working.row.table !== 'stories' || !Array.isArray(working.row.value.nodes)) return undefined;
+    const matches = working.row.value.nodes.filter((node): node is StoryDraftNode => valueAt(node, ['id']) === nodeId);
+    if (matches.length !== 1 || matches[0]?.type !== 'operation') return undefined;
+    if (working.hasPending('nodes') || working.hasPending('stages')) {
+      this.ctrl.toast.show('节点列表有待修正的文件输入，请先处理该输入。', 'error');
+      return true;
+    }
+    const draft = structuredClone(base);
+    draft.document = structuredClone(working.row.value) as StoryDraft['document'];
+    const proxy = { ...this.state, drafts: this.state.drafts.map(item => item.draftId === base.draftId ? draft : item),
+      prototypeDocument: this.state.prototypeDocument?.draftId === base.draftId ? draft : this.state.prototypeDocument };
+    try {
+      mutate(draft, matches[0], proxy);
+      base.editorState = draft.editorState;
+      base.structuredInputs = draft.structuredInputs;
+      base.localFlagInputs = draft.localFlagInputs;
+      const edits: WorkingDefinitionChange[] = [];
+      for (const field of ['nodes', 'stages'] as const) if (JSON.stringify(working.row.value[field]) !== JSON.stringify(draft.document[field])) {
+        edits.push({ kind: 'field', table: 'stories', path: working.path, id: working.row.id, pointer: working.row.pointer,
+          field, raw: JSON.stringify(draft.document[field]) });
+      }
+      if (edits.length) {
+        const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
+        void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+      }
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+    return true;
   }
 
   private editWorkingNodeOrder(action: 'up' | 'down' | 'delete-node' | { nodeId: string; before: string | null }): boolean {
@@ -693,6 +750,28 @@ export class StoryEditorController {
       this.revealNodeId = id;
       if (this.advanced) this.setWorkspaceView('three');
       void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+  }
+  private insertWorkingOperation(): void {
+    const working = this.readWorkingTarget();
+    if (!working || working.kind !== 'story' || this.state.storageBlocked || working.hasPending('nodes')) return;
+    const nodes = working.row.value.nodes;
+    if (!Array.isArray(nodes)) return;
+    const before = this.state.insertionBeforeNodeId;
+    const index = before === null ? nodes.length : nodes.findIndex(node => valueAt(node, ['id']) === before);
+    if (index < 0) { this.ctrl.toast.show('插入位置已变化，请重新选择。', 'error'); return; }
+    const id = `operation_${crypto.randomUUID().replace(/-/g, '')}`;
+    const node = { id, type: 'operation', action: { kind: 'state', effects: [] } };
+    try {
+      const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, [{ kind: 'field',
+        table: 'stories', path: working.path, id: working.row.id, pointer: working.row.pointer, field: 'nodes',
+        raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) }]);
+      this.state.selectedNodeId = id;
+      this.state.inspectorView = 'node';
+      this.revealNodeId = id;
+      if (this.advanced) this.setWorkspaceView('three');
+      this.requestRefresh();
+      void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
   }
   workspaceBack(): void {
@@ -2090,7 +2169,8 @@ export class StoryEditorController {
         return;
       }
       if (this.writeBlocked && event.target instanceof Element && event.target.closest(
-        '[data-story-row-action], [data-story-init-branch], [data-story-init-condition], [data-story-init-object], [data-story-init-value], [data-story-remove-readonly], [data-story-rename-node-id], [data-story-rename-option-id], [data-story-choice-flag-unbind], [data-story-flag-import], [data-story-theme-content-open], [data-theme-content-action], [data-column-action^="story-editor-node-type:"]')) return;
+        '[data-story-row-action], [data-story-init-branch], [data-story-init-condition], [data-story-init-object], [data-story-init-value], [data-story-remove-readonly], [data-story-rename-node-id], [data-story-rename-option-id], [data-story-choice-flag-unbind], [data-story-flag-import], [data-story-theme-content-open], [data-theme-content-action], [data-column-action^="story-editor-node-type:"]')
+        && !this.isSelectedWorkingOperationControl(event.target)) return;
       const previewControl = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-preview-confirm], [data-preview-toggle]') : null;
       if (previewControl && root.contains(previewControl)) {
         const view = this.state.preview;
@@ -2208,23 +2288,23 @@ export class StoryEditorController {
       }
       const overlayPreset=event.target instanceof Element?event.target.closest<HTMLElement>('[data-story-overlay-preset]'):null;
       if(overlayPreset&&root.contains(overlayPreset)&&!(overlayPreset instanceof HTMLButtonElement&&overlayPreset.disabled)){
-        const draft=currentDraft(this.state);const node=currentNode(this.state);const path=this.parsePropertyPath(overlayPreset.dataset.storyOverlayPath);
         const placements:Record<string,readonly[number,number,'left'|'center'|'right']>={'top-left':[.08,.9,'left'],'top-center':[.5,.9,'center'],'top-right':[.92,.9,'right'],'bottom-left':[.08,.1,'left'],'bottom-center':[.5,.1,'center'],'bottom-right':[.92,.1,'right']};
         const placement=placements[overlayPreset.dataset.storyOverlayPreset??''];
-        if(draft&&node&&path&&placement){editProperty(draft,node.id,[...path,'x'],placement[0]);editProperty(draft,node.id,[...path,'y'],placement[1]);editProperty(draft,node.id,[...path,'align'],placement[2]);}
+        const apply=(draft:StoryDraft,node:StoryDraftNode)=>{const path=this.parsePropertyPath(overlayPreset.dataset.storyOverlayPath);if(path&&placement){editProperty(draft,node.id,[...path,'x'],placement[0]);editProperty(draft,node.id,[...path,'y'],placement[1]);editProperty(draft,node.id,[...path,'align'],placement[2]);return true;}return false;};
+        if(this.mutateWorkingOperation(apply)===undefined){const draft=currentDraft(this.state);const node=currentNode(this.state);if(draft&&node)apply(draft,node);}
         this.requestRefresh();return;
       }
       const themeTarget = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-story-theme-add], [data-story-theme-remove], [data-story-theme-add-key], [data-story-theme-add-palette], [data-story-theme-add-background]') : null;
       if (themeTarget && root.contains(themeTarget) && !(themeTarget instanceof HTMLButtonElement && themeTarget.disabled)) {
-        const draft=currentDraft(this.state); const node=currentNode(this.state);
-        if(draft&&node) {
+        const apply=(draft:StoryDraft,node:StoryDraftNode)=>{
           const path=this.parsePropertyPath(themeTarget.dataset.storyThemeAdd ?? themeTarget.dataset.storyThemeRemove ?? themeTarget.dataset.storyThemeAddKey ?? themeTarget.dataset.storyThemeAddPalette ?? themeTarget.dataset.storyThemeAddBackground);
-          if(path&&themeTarget.dataset.storyThemeAdd) editProperty(draft,node.id,path,themeTarget.dataset.storyThemeValue ?? '');
-          else if(path&&themeTarget.dataset.storyThemeRemove) removeProperty(draft,node.id,path);
+          if(path&&themeTarget.dataset.storyThemeAdd) {editProperty(draft,node.id,path,themeTarget.dataset.storyThemeValue ?? '');return true;}
+          else if(path&&themeTarget.dataset.storyThemeRemove) {removeProperty(draft,node.id,path);return true;}
           else if(path&&themeTarget.dataset.storyThemeAddKey) {
             const name=themeTarget.parentElement?.querySelector<HTMLInputElement>('[data-story-theme-key]')?.value.trim() ?? '';
             if(!name||['__proto__','constructor','prototype'].includes(name)||readProperty(draft,node.id,[...path,name])!==undefined) this.state.error='请输入未重复的合法键名。';
             else { editProperty(draft,node.id,[...path,name],''); this.state.error=null; }
+            return true;
           } else if(path&&themeTarget.dataset.storyThemeAddPalette) {
             const theme=valueAt(node,path.slice(0,-1)) as {colorGroupId?:string;palette?:unknown[]} | undefined;
             const group=theme?.colorGroupId?this.registry.colorGroups.get(theme.colorGroupId):undefined;
@@ -2232,11 +2312,15 @@ export class StoryEditorController {
             const colors=readProperty(draft,node.id,path);
             if(!Array.isArray(colors)) editProperty(draft,node.id,path,inherited);
             else addRow(draft,node.id,path,inherited[colors.length] ?? inherited.at(-1) ?? '');
+            return true;
           } else if(path&&themeTarget.dataset.storyThemeAddBackground) {
             if(!Array.isArray(readProperty(draft,node.id,path))) editProperty(draft,node.id,path,[]);
             addRow(draft,node.id,path,{id:`story-bg-${crypto.randomUUID().replace(/-/g,'')}`,kind:'solid',value:'var(--bg)'});
+            return true;
           }
-        }
+          return false;
+        };
+        if(this.mutateWorkingOperation(apply)===undefined){const draft=currentDraft(this.state);const node=currentNode(this.state);if(draft&&node)apply(draft,node);}
         this.requestRefresh(); return;
       }
       const conditionTrigger = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-entry-condition]') : null;
@@ -2289,15 +2373,22 @@ export class StoryEditorController {
         this.state.error=removed?null:'该局部标记关联已变化，请刷新后重试。';
       }
       else if (nodeTypeTab && ['talklet', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(nodeTypeTab)) {
-        const draft = currentDraft(this.state);
-        const node = currentNode(this.state);
-        if (draft && node && selectNodeType(draft, node.id, nodeTypeTab as import('./property-model').StoryNodeType)) {
+        const working = this.mutateWorkingOperation((draft, node) => {
+          const changed = selectNodeType(draft, node.id, nodeTypeTab as import('./property-model').StoryNodeType);
+          if (changed) this.state.nodeDesignerTab = 'basic';
+          return changed;
+        });
+        if (working === undefined) {
+          const draft = currentDraft(this.state);
+          const node = currentNode(this.state);
+          if (draft && node && selectNodeType(draft, node.id, nodeTypeTab as import('./property-model').StoryNodeType)) {
           const next = currentNode(this.state);
           if (next?.type !== node.type) {
             this.state.nodeDesignerTab = 'basic';
             if (this.state.performanceEditing && (!next || !hasStoryNodeOverlay(next) || next.type === 'operation' || node.type === 'operation')) {
               this.state.performanceEditing[draft.draftId] = this.state.performanceEditing[draft.draftId]?.filter(id => id !== node.id) ?? [];
             }
+          }
           }
         }
       }
@@ -2378,6 +2469,7 @@ export class StoryEditorController {
         else if(target.dataset.themeContentKind==='number'&&target.value.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(target.value)&&Number.isFinite(Number(target.value)))value=Number(target.value);
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
+      if (this.editWorkingOperationInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.writeBlocked) return;
       const draft = currentDraft(this.state); const node = currentNode(this.state);
       if (this.authoringInput(target, event.type)) { this.requestRefresh(); return; }
@@ -3130,6 +3222,7 @@ export class StoryEditorController {
       if (launch) this.startAuthoringPreview(launch.patch, launch.target, undefined, launch.source);
       return;
     }
+    if (target.hasAttribute('data-value-action') && this.applyWorkingOperationValueAction(target)) return;
     if (target.dataset.authoringAction === 'preview') {
       if (this.preview) return;
       const draft = currentAuthoringDraft(this.state);
@@ -3292,8 +3385,47 @@ export class StoryEditorController {
       this.save(false,false); this.state.notice = result.message;
     } catch (error) { this.state.error = error instanceof Error ? error.message : String(error); }
   }
+  private applyWorkingOperationValueAction(target: HTMLElement): boolean {
+    let handled = false;
+    this.mutateWorkingOperation(draft => {
+      const scope = target.dataset.valueScope;
+      const path = this.parsePropertyPath(target.dataset.valuePath);
+      const action = target.dataset.valueAction;
+      if (!scope || scope !== this.state.selectedNodeId || !path || !action) return false;
+      const root = structuredRoot(draft, scope);
+      const current = valueAt(root, path);
+      if (action === 'remove') writeStructuredValue(draft, scope, path, undefined, true);
+      else if (action === 'up' || action === 'down') {
+        const parentPath = path.slice(0, -1); const parent = valueAt(root, parentPath);
+        const from = Number(path.at(-1)); const to = from + (action === 'up' ? -1 : 1);
+        if (Array.isArray(parent) && Number.isInteger(from) && to >= 0 && to < parent.length) {
+          const next = [...parent]; [next[from], next[to]] = [next[to], next[from]];
+          const key = structuredKey(draft, scope, parentPath); const ids = draft.structuredRows?.[key];
+          if (ids) [ids[from], ids[to]] = [ids[to]!, ids[from]!];
+          writeStructuredValue(draft, scope, parentPath, next);
+        }
+      } else if (action === 'add') {
+        if (Array.isArray(current)) writeStructuredValue(draft, scope, [...path, current.length], '');
+        else {
+          const key = structuredKey(draft, scope, path);
+          const name = draft.structuredInputs?.[`${key}:new-key`]?.text.trim() ?? '';
+          if (!name || ['__proto__', 'constructor', 'prototype'].includes(name) || valueAt(current, [name]) !== undefined) {
+            this.state.error = '请输入未重复的合法键名。';
+          } else writeStructuredValue(draft, scope, [...path, name], '');
+        }
+      }
+      handled = true;
+      return true;
+    });
+    if (handled) { this.requestRefresh(); return true; }
+    return false;
+  }
   private editStoryProperty(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement): void {
     const draft=currentDraft(this.state); const node=currentNode(this.state); const path=this.parsePropertyPath(target.dataset.storyPropertyPath);
+    this.editStoryPropertyInDraft(target, draft, node, path);
+  }
+  private editStoryPropertyInDraft(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, draft: StoryDraft | undefined,
+    node: StoryDraftNode | undefined, path = this.parsePropertyPath(target.dataset.storyPropertyPath)): void {
     if(!draft||!node||!path)return;
     if (target.hasAttribute('data-story-omit-empty') && target.value === '') {
       removeProperty(draft,node.id,path);
@@ -3313,36 +3445,118 @@ export class StoryEditorController {
     }
     editProperty(draft,node.id,path,target.value);
   }
+  private editWorkingOperationInput(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, eventType: string): boolean {
+    const propertyHost = target.closest<HTMLElement>('[data-story-node-properties]');
+    if (!propertyHost || propertyHost.dataset.storyNodeProperties !== this.state.selectedNodeId) return false;
+    const handled = this.mutateWorkingOperation((draft, node, scopedState) => {
+      const field = target.dataset.editorField;
+      if (field && ['requires-flag', 'local-flag-op', 'local-flag-name', 'local-flag-type', 'local-flag-value'].includes(field)) {
+        if (field === 'local-flag-name' && eventType !== 'change') return false;
+        if (field === 'local-flag-name' && node.type === 'operation' && node.action?.kind === 'localFlag' && node.action.name) {
+          const result = renameStoryLocalFlag(draft, node.action.name, target.value.trim());
+          this.state.error = result.ok ? null : result.reason;
+        } else {
+          const changed = editNodeFlag(scopedState, field, field === 'local-flag-name' ? target.value.trim() : target.value);
+          if (field === 'local-flag-name' && !changed) this.state.error = '标记名称不符合当前规则。';
+        }
+        if ((field === 'local-flag-value' || field === 'local-flag-type') && draft.localFlagInputs?.[node.id]
+          && !parseLocalFlagInput(draft.localFlagInputs[node.id]!).ok) {
+          const current = draft.document.nodes.find(item => item.id === node.id);
+          if (current?.type === 'operation' && current.action?.kind === 'localFlag' && current.action.op === 'set') {
+            delete (current.action as unknown as Record<string, unknown>).value;
+          }
+        }
+        return true;
+      }
+      if (target instanceof HTMLSelectElement && target.hasAttribute('data-story-theme-scope-path')) {
+        const path = this.parsePropertyPath(target.dataset.storyThemeScopePath);
+        return Boolean(path && (target.value === 'ephemeral' || target.value === 'area' || target.value === 'student')
+          && selectThemeScope(draft, node.id, path, target.value));
+      }
+      if (target instanceof HTMLSelectElement && target.hasAttribute('data-story-branch-path')) {
+        const path = this.parsePropertyPath(target.dataset.storyBranchPath);
+        const discriminator = target.dataset.storyBranchField;
+        if (!path) return false;
+        return DISCRIMINATORS.includes(discriminator ?? '')
+          ? selectDiscriminant(draft, node.id, path, discriminator as Discriminator, target.value)
+          : selectBranch(draft, node.id, path, target.value);
+      }
+      if (target instanceof HTMLSelectElement && target.hasAttribute('data-story-literal-kind-path')) {
+        if (eventType !== 'change') return true;
+        const path = this.parsePropertyPath(target.dataset.storyLiteralKindPath);
+        if (!path) return true;
+        if (target.value === 'string' || target.value === 'number' || target.value === 'boolean') selectLiteralKind(draft, node.id, path, target.value);
+        else if (target.value) constructStructuredValue(draft, node.id, path, target.value);
+        return true;
+      }
+      if (target instanceof HTMLInputElement && target.hasAttribute('data-story-optional-path')) {
+        const path = this.parsePropertyPath(target.dataset.storyOptionalPath);
+        return Boolean(path && toggleOptional(draft, node.id, path, target.checked));
+      }
+      const scope = target.dataset.valueScope;
+      const structuredPath = this.parsePropertyPath(target.dataset.valuePath);
+      if (scope === node.id && structuredPath) {
+        if (target.hasAttribute('data-value-type')) {
+          if (eventType === 'change') constructStructuredValue(draft, scope, structuredPath, target.value);
+        } else if (target.hasAttribute('data-value-input')) {
+          editStructuredValue(draft, scope, structuredPath, target.dataset.valueInput!, target.value);
+          const key = structuredKey(draft, scope, structuredPath);
+          if (target.dataset.valueInput === 'number' && draft.structuredInputs?.[key]?.error) editProperty(draft, node.id, structuredPath, target.value);
+        }
+        else if (target.hasAttribute('data-value-key')) {
+          draft.structuredInputs ??= {};
+          draft.structuredInputs[structuredKey(draft, scope, structuredPath) + ':new-key'] = { text: target.value };
+        }
+        return true;
+      }
+      const path = this.parsePropertyPath(target.dataset.storyPropertyPath);
+      if (!path) return false;
+      this.editStoryPropertyInDraft(target, draft, node, path);
+      if (target instanceof HTMLInputElement && target.inputMode === 'decimal' && target.value.trim()
+        && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(target.value) && Number.isFinite(Number(target.value))) {
+        editProperty(draft, node.id, path, Number(target.value));
+      }
+      return true;
+    });
+    return handled !== undefined;
+  }
   private removeReadonlyProperty(element: HTMLElement): void {
-    const draft=currentDraft(this.state); const node=currentNode(this.state); const path=this.parsePropertyPath(element.dataset.storyOptionalPath);
-    if(draft&&node&&path) {
+    const apply=(draft:StoryDraft,node:StoryDraftNode)=>{
+      const path=this.parsePropertyPath(element.dataset.storyOptionalPath);
+      if(!path)return false;
       const parent=path.length>1?readProperty(draft,node.id,path.slice(0,-1)):undefined;
       if(typeof path.at(-1)==='number'&&Array.isArray(parent)) {
         const rowId=rowIdAt(draft,node.id,path.slice(0,-1),Number(path.at(-1)));
-        if(rowId){removeRow(draft,node.id,path.slice(0,-1),rowId);return;}
+        if(rowId){removeRow(draft,node.id,path.slice(0,-1),rowId);return true;}
       }
-      removeProperty(draft,node.id,path);
-    }
+      removeProperty(draft,node.id,path);return true;
+    };
+    if(this.mutateWorkingOperation(apply)===undefined){const draft=currentDraft(this.state);const node=currentNode(this.state);if(draft&&node)apply(draft,node);}
   }
   private propertyAction(element: HTMLElement): void {
-    const draft=currentDraft(this.state); const node=currentNode(this.state); if(!draft||!node)return;
-    const path=this.parsePropertyPath(element.dataset.storyRowPath ?? element.dataset.storyPath);
-    if(element.dataset.storyInitBranch&&path) { toggleOptional(draft,node.id,path,true); selectBranch(draft,node.id,path,element.dataset.storyInitBranch); return; }
-    if(element.dataset.storyInitCondition&&path) { toggleOptional(draft,node.id,path,true); if(readProperty(draft,node.id,path)===undefined) editProperty(draft,node.id,path,{type:'AND',conditions:[]}); return; }
-    if(element.dataset.storyInitObject!==undefined&&path) { toggleOptional(draft,node.id,path,true); if(readProperty(draft,node.id,path)===undefined) editProperty(draft,node.id,path,{}); return; }
-    if(element.dataset.storyInitValue&&path) { toggleOptional(draft,node.id,path,true); editProperty(draft,node.id,path,{}); return; }
-    const action=element.dataset.storyRowAction; const rowPath=this.parsePropertyPath(element.dataset.storyRowPath);
-    if(!action||!rowPath)return;
-    if(action==='add') {
-      if(!Array.isArray(readProperty(draft,node.id,rowPath)))editProperty(draft,node.id,rowPath,[]);
-      const choice=node.type==='click'&&node.interaction.kind==='choice';
-      const choiceMarks=choice&&rowPath[0]==='interaction'&&rowPath[1]==='options'&&rowPath.at(-1)==='marks';
-      const row=rowPath.at(-1)==='options'?{id:`option_${crypto.randomUUID().replace(/-/g,'')}`,text:''}:choiceMarks||rowPath.at(-1)==='returnFlags'?'':{};
-      addRow(draft,node.id,rowPath,row); return;
-    }
-    const rowId=element.dataset.storyRowId;
-    if(action==='remove'&&rowId)removeRow(draft,node.id,rowPath,rowId);
-    if((action==='up'||action==='down')&&rowId)moveRowBy(draft,node.id,rowPath,rowId,action==='up'?-1:1);
+    const apply = (draft: StoryDraft, node: StoryDraftNode): boolean => {
+      const path=this.parsePropertyPath(element.dataset.storyRowPath ?? element.dataset.storyPath);
+      if(element.dataset.storyInitBranch&&path) { toggleOptional(draft,node.id,path,true); selectBranch(draft,node.id,path,element.dataset.storyInitBranch); return true; }
+      if(element.dataset.storyInitCondition&&path) { toggleOptional(draft,node.id,path,true); if(readProperty(draft,node.id,path)===undefined) editProperty(draft,node.id,path,{type:'AND',conditions:[]}); return true; }
+      if(element.dataset.storyInitObject!==undefined&&path) { toggleOptional(draft,node.id,path,true); if(readProperty(draft,node.id,path)===undefined) editProperty(draft,node.id,path,{}); return true; }
+      if(element.dataset.storyInitValue&&path) { toggleOptional(draft,node.id,path,true); editProperty(draft,node.id,path,{}); return true; }
+      const action=element.dataset.storyRowAction; const rowPath=this.parsePropertyPath(element.dataset.storyRowPath);
+      if(!action||!rowPath)return false;
+      if(action==='add') {
+        if(!Array.isArray(readProperty(draft,node.id,rowPath)))editProperty(draft,node.id,rowPath,[]);
+        const choice=node.type==='click'&&node.interaction.kind==='choice';
+        const choiceMarks=choice&&rowPath[0]==='interaction'&&rowPath[1]==='options'&&rowPath.at(-1)==='marks';
+        const row=rowPath.at(-1)==='options'?{id:`option_${crypto.randomUUID().replace(/-/g,'')}`,text:''}:choiceMarks||rowPath.at(-1)==='returnFlags'?'':{};
+        addRow(draft,node.id,rowPath,row); return true;
+      }
+      const rowId=element.dataset.storyRowId;
+      if(action==='remove'&&rowId)removeRow(draft,node.id,rowPath,rowId);
+      if((action==='up'||action==='down')&&rowId)moveRowBy(draft,node.id,rowPath,rowId,action==='up'?-1:1);
+      return true;
+    };
+    if(this.mutateWorkingOperation((draft,node)=>apply(draft,node))!==undefined)return;
+    const draft=currentDraft(this.state); const node=currentNode(this.state);
+    if(draft&&node)apply(draft,node);
   }
   /** Select the failing node and remember the field; `refresh` focuses it once the patched DOM exists. */
   private locateIssue(draft: NonNullable<ReturnType<typeof currentDraft>>, issuePath: string): void {
@@ -4271,6 +4485,10 @@ export class StoryEditorController {
     if (action === 'reset-draft') { this.confirmResetDraft(); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
+      return;
+    }
+    if (action === 'add-working-operation') {
+      this.insertWorkingOperation();
       return;
     }
     if ((action === 'up' || action === 'down' || action === 'delete-node') && this.editWorkingNodeOrder(action)) return;

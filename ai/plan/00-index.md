@@ -26,7 +26,6 @@
 | [[ai/plan/task-0469-author-story-inspector-presentation]] | 待处理 | E1d · 迁移 Story Inspector 的表现与演出 |
 | [[ai/plan/task-0468-author-story-click-options]] | 待处理 | E1c · 迁移 Story Click 的选项及入口交互 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 待处理 | E1b · 迁移 Story Transfer 与移动节点 |
-| [[ai/plan/task-0466-author-story-operations]] | 待处理 | E1a · 迁移 Story Operation 节点及动作列表 |
 | [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
 | [[ai/plan/task-0451-workbench-world-document-recovery]] | 已完成 | R01-B2 · World 来源身份、标签与恢复切换已验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 已完成 | R01-C · Story／Entry／Directory 的工作台切换、独立标签和失败恢复已验收 |
@@ -40,6 +39,8 @@
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 
 ## 已归档 Task
+
+2026-12-01 Task 0466 已完成并归档。Story Operation 节点与行为 / 状态动作列表已接入 Story 工作文件；自动化回归 30/30、TypeScript、架构和文档检查通过。真实浏览器验收留给 0482。
 
 2026-11-29 工程模块化首批 0446–0449 按 `4390430` 复审结项。0446 补齐复用工具的活动历史恢复。0447 核过 Map 工作区、纵向流程、运行集成、关系和 AG1 Restore。0448 与 0449 补齐包库快照、元信息并发回执、共享草案冲突及应用落盘状态。新增定向回归与依赖检查保留在仓库，原 Task 从本地 `ai/archive/history.zip` 按编号查询。
 

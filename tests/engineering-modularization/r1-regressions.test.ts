@@ -576,6 +576,150 @@ it('rejects an empty ordinary Click label with its physical address and retains 
   }
 }, 20_000);
 
+it('edits Story Operation actions and ordered state effects directly in the selected working file', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  const root = document.body.appendChild(document.createElement('div'));
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'operation-working-file').pack;
+  const plan = { enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order };
+  const configured = game.applyPackConfiguration(plan);
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); button!.click();
+  };
+  const property = (path: string, value: string) => {
+    const field = [...root.querySelectorAll<HTMLInputElement>('[data-story-property-path]')]
+      .find(item => item.dataset.storyPropertyPath === path);
+    expect(field, path).not.toBeUndefined(); field!.value = value; field!.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    const spot = [...game.registry.spots.values()][0]!;
+    expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    click('[data-working-definitions]');
+    click('[data-modal-action="generated"]', document);
+    await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
+    ctrl.modal.close();
+    const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
+    const originalStages = structuredClone(story.stages);
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    await vi.waitFor(() => expect(ctrl.storyEditor.state.sourceWarning).not.toBe('正在读取当前工作文件。'));
+    click('[data-editor-action="info"]'); ctrl.flushUIUpdates();
+    click('[data-editor-action="add-working-operation"]');
+    ctrl.flushUIUpdates();
+    const operationId = ctrl.storyEditor.state.selectedNodeId!;
+    await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
+    ctrl.flushUIUpdates();
+    let row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
+    let workingStory = row.value as unknown as typeof story;
+    const operation = workingStory.nodes.find(node => node.id === operationId)!;
+    expect(operation).toMatchObject({ type: 'operation' });
+    expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull();
+    await vi.waitFor(() => expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull());
+    expect(workingStory.stages).toEqual(originalStages);
+    expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === operation.id)).toBe(false);
+
+    let actionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
+      .find(field => field.dataset.storyBranchPath === '["action"]')!;
+    actionKind.value = 'localFlag'; actionKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    const localFlagOperation = root.querySelector<HTMLSelectElement>('[data-editor-field="local-flag-op"]');
+    expect(localFlagOperation).not.toBeNull(); localFlagOperation!.value = 'set';
+    localFlagOperation!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    const localFlagType = root.querySelector<HTMLSelectElement>('[data-editor-field="local-flag-type"]');
+    expect(localFlagType).not.toBeNull(); localFlagType!.value = 'number';
+    localFlagType!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    const localFlagName = root.querySelector<HTMLInputElement>('[data-editor-field="local-flag-name"]');
+    expect(localFlagName).not.toBeNull(); localFlagName!.value = 'operation_flag';
+    localFlagName!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    const localFlagValue = root.querySelector<HTMLInputElement>('[data-editor-field="local-flag-value"]');
+    expect(localFlagValue).not.toBeNull(); localFlagValue!.value = '2.5'; localFlagValue!.dispatchEvent(new Event('input', { bubbles: true })); ctrl.flushUIUpdates();
+    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
+    workingStory = row.value as unknown as typeof story;
+    expect(workingStory.nodes.find(node => node.id === operation.id)).toMatchObject({
+      action: { kind: 'localFlag', op: 'set', name: 'operation_flag', value: 2.5 },
+    });
+    actionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
+      .find(field => field.dataset.storyBranchPath === '["action"]')!;
+    actionKind.value = 'state'; actionKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+
+    const currentActionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
+      .find(field => field.dataset.storyBranchPath === '["action"]')!;
+    expect(currentActionKind).not.toBeUndefined();
+    const addEffects = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="add"]')]
+      .find(button => button.dataset.storyRowPath === '["action","effects"]')!;
+    expect(addEffects.disabled, JSON.stringify({ working: Boolean(game.workingCopies.get(edit.id)), storageBlocked: ctrl.storyEditor.state.storageBlocked,
+      selected: ctrl.storyEditor.state.selectedNodeId, path: addEffects.dataset.storyRowPath })).toBe(false);
+    addEffects.click(); ctrl.flushUIUpdates();
+    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
+    workingStory = row.value as unknown as typeof story;
+    const insertedOperation = workingStory.nodes.find(node => node.id === operation.id);
+    expect(insertedOperation?.type).toBe('operation');
+    if (insertedOperation?.type !== 'operation') throw new Error('工作文件中的 Operation 未创建。');
+    expect(insertedOperation.action.kind).toBe('state');
+    if (insertedOperation.action.kind !== 'state') throw new Error('Operation 行为类型不是 state。');
+    expect(insertedOperation.action.effects).toHaveLength(1);
+    const effectKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
+      .find(field => field.dataset.storyBranchPath === '["action","effects",0]')!;
+    effectKind.value = 'addResource'; effectKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    property('["action","effects",0,"resourceId"]', 'base:resource:credit');
+    property('["action","effects",0,"amount"]', '3');
+    const addSecond = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="add"]')]
+      .find(button => button.dataset.storyRowPath === '["action","effects"]')!;
+    addSecond.click(); ctrl.flushUIUpdates();
+    const secondKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
+      .find(field => field.dataset.storyBranchPath === '["action","effects",1]')!;
+    secondKind.value = 'setFlag'; secondKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    property('["action","effects",1,"flagId"]', 'operation_done');
+    const flagType = [...root.querySelectorAll<HTMLSelectElement>('[data-story-literal-kind-path]')]
+      .find(field => field.dataset.storyLiteralKindPath === '["action","effects",1,"value"]')!;
+    flagType.value = 'string'; flagType.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
+    property('["action","effects",1,"value"]', 'done'); ctrl.flushUIUpdates();
+
+    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
+    workingStory = row.value as unknown as typeof story;
+    expect(workingStory.stages).toEqual(originalStages);
+    expect(workingStory.nodes.find(node => node.id === operation.id)).toMatchObject({ action: { kind: 'state', effects: [
+      { op: 'addResource', resourceId: 'base:resource:credit', amount: 3 }, { op: 'setFlag', flagId: 'operation_done', value: 'done' },
+    ] } });
+    const rows = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="up"]')]
+      .filter(button => button.dataset.storyRowPath === '["action","effects"]');
+    expect(rows).toHaveLength(2);
+    rows[1]!.click(); ctrl.flushUIUpdates();
+    let effects = (workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
+      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
+      .find(node => node.id === operation.id)!.action!.effects!;
+    expect(effects.map(effect => effect.op)).toEqual(['setFlag', 'addResource']);
+    const removeSecond = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="remove"]')]
+      .filter(button => button.dataset.storyRowPath === '["action","effects"]').at(-1)!;
+    removeSecond.click(); ctrl.flushUIUpdates();
+    expect((workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
+      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
+      .find(node => node.id === operation.id)!.action!.effects!.map(effect => effect.op)).toEqual(['setFlag']);
+    expect(game.workingCopies.undo(edit.id)).toBeDefined(); ctrl.flushUIUpdates();
+    effects = (workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
+      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
+      .find(node => node.id === operation.id)!.action!.effects!;
+    expect(effects.map(effect => effect.op)).toEqual(['setFlag', 'addResource']);
+    await game.workingCopies.flush(game.workingCopies.get(edit.id)!);
+    const running = game.registry.stories.get(story.id)!;
+    expect(running.nodes.some(node => node.id === operation.id)).toBe(false);
+    expect(await game.applyWorkspaceConfiguration(plan)).toMatchObject({ ok: true });
+    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === operation.id)).toMatchObject({
+      type: 'operation', action: { kind: 'state', effects: [{ op: 'setFlag' }, { op: 'addResource' }] },
+    });
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
 it('reports a distinct rollback stage when candidate resume and old runtime recovery both fail', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},
@@ -944,7 +1088,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
       .toContainEqual(expect.objectContaining({ id: workingDirectoryId, value: expect.objectContaining({ description: directoryDescription.value }) }));
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
-    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
     const canvasNode = `[data-editor-node="${storyNode.id}"]`;
     click(canvasNode);
     ctrl.flushUIUpdates();

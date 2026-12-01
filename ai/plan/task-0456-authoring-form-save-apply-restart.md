@@ -45,7 +45,7 @@
 | 0463（已完成） | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
 | 0464（已完成） | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |
 | 0465（已完成） | R2 | 统一普通 Click 文案的作者诊断和应用校验 | 0457、0464 |
-| [0466](task-0466-author-story-operations.md) | E1a | 迁移 Story Operation 节点及动作列表 | 0459、0460、0462 |
+| 0466（已归档） | E1a | 迁移 Story Operation 节点及动作列表 | 0459、0460、0462 |
 | [0467](task-0467-author-story-travel-nodes.md) | E1b | 迁移 Story Transfer 与移动节点 | 0459、0460、0462 |
 | [0468](task-0468-author-story-click-options.md) | E1c | 迁移 Story Click 的选项及入口交互 | 0459、0460、0462、0465（已完成）。条件使用 0473 Step 1 |
 | [0469](task-0469-author-story-inspector-presentation.md) | E1d | 迁移 Story Inspector 的表现与演出 | 0459、0460、0462 |

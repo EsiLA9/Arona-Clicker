@@ -185,6 +185,8 @@ export function selectDiscriminant(draft: StoryDraft, nodeId: string, path: Prop
   const key = `${baseKey}|${discriminator}:${branch}`;
   const restored = state.branches[key];
   const next = restored === undefined ? branchSeed(discriminator, branch) : structuredClone(restored);
+  if (discriminator === 'command' && object(current) && typeof current.id === 'string'
+    && ['show', 'clearId'].includes(String(current.command)) && ['show', 'clearId'].includes(branch) && object(next)) next.id = current.id;
   const changed = mutateNode(draft, nodeId, node => assignAt(node, path, next));
   if (changed) state.optionals[`${baseKey}|activeBranch`] = branch;
   // A passive entry request has no card intent; the author must choose a legal intent again.

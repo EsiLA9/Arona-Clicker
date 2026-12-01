@@ -303,14 +303,15 @@ function inspector(ctx: UIContext, state: StoryEditorState, working?: StoryWorki
   const legacy = currentDraft(state);
   if (!legacy) return empty('新建或选择一个 Story 开始编辑。');
   // Scope the compatibility view to this render. Only the file service stores edited content.
-  const draft = working?.document ? { ...legacy, document: working.document, editorState: undefined,
+  const draft = working?.document ? { ...legacy, document: working.document,
     editorIssues: working.issues } : legacy;
+  const workingState = working?.located && !working.bodyLocked ? { ...state, readOnlyReason: undefined } : state;
   const node = state.inspectorView === 'story' || working && !working.document ? undefined
     : draft.document.nodes.find(item => item.id === state.selectedNodeId);
   const e = ctx.escapeHtml;
   if (!node) return renderStoryInspector(ctx,state,draft,working);
   const index = draft.document.nodes.findIndex(item => item.id === node.id);
-  const properties = renderStoryNodeProperties(ctx, state, draft, node, index,
+  const properties = renderStoryNodeProperties(ctx, workingState, draft, node, index,
     Boolean(working && !working.bodyLocked), Boolean(working?.deleteLocked));
   return `<div data-editor-key="inspector:${e(node.id)}">${properties}</div>`;
 }
@@ -532,7 +533,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const fileControls = `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">
     <label>发出方<select data-story-working-sender${canInsert ? '' : ' disabled'}>${senders.map(sender =>
       `<option value="${ctx.escapeHtml(sender.id)}"${selectedSender?.id === sender.id ? ' selected' : ''}>${ctx.escapeHtml(sender.label)}</option>`).join('')}</select></label>
-    ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}</div>`;
+    ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}${button('add-working-operation', '添加动作', !canInsert)}</div>`;
   const flow = working && !document ? empty('工作文件中的 Story 定义暂无法投影，请在「编辑定义字段」或文件编辑器中检查。')
     : !draft ? empty('从左栏选择或新建 Story。') : nodes.length
     ? `${renderInsertionPoint(ctx, state, nodes[0].id, workingOrder)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node, workingOrder)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null, workingOrder)}`).join('')}`
