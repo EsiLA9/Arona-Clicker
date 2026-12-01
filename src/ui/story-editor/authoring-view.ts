@@ -14,6 +14,7 @@ import { entryConditionField } from './condition-fields';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
+import { storyEditingMods } from './identity';
 import type { Condition, ConditionGroup } from '../../engine/types/expression';
 
 export function renderPublicDescriptionField(ctx: UIContext, draft: StoryDraft, scope: '$document' | '$authoring',
@@ -276,6 +277,10 @@ export function renderStoryPreviewEntrySelect(ctx: UIContext, state: StoryEditor
 
 export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorState, draft: StoryDraft): string {
   const e = ctx.escapeHtml; const locked = (state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : '';
+  const fileCopyAvailable = Boolean(draft.targetPackId && storyEditingMods(ctx.game)
+    .some(pack => (pack.packRecordId ?? pack.id) === draft.targetPackId));
+  const copyLocked = state.storageBlocked || Boolean(state.readOnlyReason && !fileCopyAvailable)
+    ? ' disabled' : '';
   const advanced = editorLayout.state.mode === 'advanced';
   const value = authoringValueRenderer(ctx,state,draft);
   const catalog = (ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>).getPackCatalog?.();
@@ -312,8 +317,8 @@ export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorStat
     <section class="story-editor-tool-section">
       <h3>文档身份</h3>
       <div class="story-editor-actions story-editor-actions--tools">
-        <label class="story-editor-property">新 Story ID<input data-editor-key="copy-story-id" data-authoring-copy-id value="${e(state.copyStoryId ?? '')}" placeholder="mod:story:name"${locked}></label>
-        <button type="button" class="mini-action" data-authoring-copy${locked}>另存为副本</button>
+        <label class="story-editor-property">新 Story ID<input data-editor-key="copy-story-id" data-authoring-copy-id value="${e(state.copyStoryId ?? '')}" placeholder="mod:story:name"${copyLocked}></label>
+        <button type="button" class="mini-action" data-authoring-copy${copyLocked}>另存为副本</button>
       </div>
       <p class="story-editor-hint">副本保留正文，入口需要重新配置。</p>
     </section>

@@ -6,7 +6,7 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。0457 与 0461 的物理读取、同址写回和公共自动保存均已交付；接续 0458、0459 的领域资源入口接线，公共解析与 0480 Step 1 同批协调。0464 和 0479 可分别推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
+0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。0457、0461 的物理读取、同址写回和公共自动保存，以及 0458、0459 的 World 与 Story 作者资源入口均已交付；接续 0460 搜索与引用诊断，公共解析与 0480 Step 1 同批协调。0464 和 0479 可分别推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
@@ -32,8 +32,6 @@
 | [[ai/plan/task-0463-author-multi-file-commit]] | 待处理 | P2c · 验收同包跨文件的复合提交与撤销 |
 | [[ai/plan/task-0462-author-structured-field-conflicts]] | 待处理 | P2b · 统一集合编辑、待修正输入与跨标签撤销 |
 | [[ai/plan/task-0460-author-search-reference-diagnostics]] | 待处理 | P1c · 让作者搜索、引用及诊断定位到源文件 |
-| [[ai/plan/task-0459-author-story-directory-resource-open]] | 待处理 | P1b-S · 从作者文件打开 Story、Entry 和 Directory |
-| [[ai/plan/task-0458-author-world-resource-open]] | 待处理 | P1b-W · 从作者文件打开未启用的 IAS 资源 |
 | [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
 | [[ai/plan/task-0451-workbench-world-document-recovery]] | 已完成 | R01-B2 · World 来源身份、标签与恢复切换已验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 已完成 | R01-C · Story／Entry／Directory 的工作台切换、独立标签和失败恢复已验收 |

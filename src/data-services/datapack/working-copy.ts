@@ -56,15 +56,23 @@ function asSource(copy: PackWorkingCopy): PackSource {
 }
 
 const projectReads = new WeakMap<PackWorkingCopy, Promise<ProjectRead>>();
+const completedProjectReads = new WeakMap<PackWorkingCopy, ProjectRead>();
 
 /** Read the immutable files and declarations belonging to this exact working revision. */
 export function readWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
   let result = projectReads.get(copy);
   if (!result) {
-    result = readProject(asSource(copy));
+    result = readProject(asSource(copy)).then(project => {
+      completedProjectReads.set(copy, project);
+      return project;
+    });
     projectReads.set(copy, result);
   }
   return result;
+}
+
+export function cachedWorkingProject(copy: PackWorkingCopy): ProjectRead | undefined {
+  return completedProjectReads.get(copy);
 }
 
 export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack): Promise<StoredPack> {

@@ -39,7 +39,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]]。仅 Step 2 双向跨声明物理位置不同的写入需 [[ai/plan/task-0463-author-multi-file-commit|0463]]，同一分片也作为一个修订。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。不迁 AreaMap 自身节点编辑，不改变移动、通行或可见性业务规则。
+交付依赖 0458（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]]。仅 Step 2 双向跨声明物理位置不同的写入需 [[ai/plan/task-0463-author-multi-file-commit|0463]]，同一分片也作为一个修订。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。不迁 AreaMap 自身节点编辑，不改变移动、通行或可见性业务规则。
 
 ## 6. 验收标准
 

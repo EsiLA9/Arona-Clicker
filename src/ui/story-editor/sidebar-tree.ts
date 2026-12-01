@@ -24,7 +24,8 @@ export function storyExplorerPlacementIdentity(parentPlacement: string, target: 
 }
 
 export function editorDirectoryContentOwner(ctx: UIContext, projection: StoryExplorerProjection): StoryDirectoryCatalog['storyDirectoryContentOwner'] {
-  return (id, kind) => ctx.game.registry.storyDirectoryContentOwner(id, kind)
+  return (id, kind) => projection.sourceRegistry?.storyDirectoryContentOwner(id, kind)
+    ?? ctx.game.registry.storyDirectoryContentOwner(id, kind)
     ?? projection.drafts.find(draft => kind === 'story' ? !draft.entryOnly && draft.document.id === id
       : draft.authoring?.activeStories.some(entry => entry.id === id) || draft.authoring?.passiveStories.some(entry => entry.id === id))?.packSource?.modName;
 }
@@ -53,7 +54,7 @@ export function buildEditorStoryDirectories(catalog: StoryDirectoryCatalog, init
 }
 
 export function sidebarInitIds(ctx: UIContext, projection: StoryExplorerProjection): string[] {
-  const registry = ctx.game.registry;
+  const registry = projection.sourceRegistry ?? ctx.game.registry;
   return [...new Set([...registry.inits.keys(), ...projection.drafts.flatMap(draft => draft.document.initId ? [draft.document.initId] : []),
     ...Array.from(registry.stories.values(), row => row.initId ?? ''),
     ...Array.from(storyEntries({ drafts: projection.drafts }, registry.storyEntries).values()).flatMap(row => [...row.availableInits, ...(row.directoryPlacements ?? []).map(place => place.initId)]),
@@ -82,7 +83,7 @@ export interface StoryExplorerNodeProjection {
 /** Build the full source tree before query matching or presentation filtering. */
 export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplorerProjection,
   initIds: readonly string[], appliedDirectories: StoryDirectoryCatalog['storyDirectories'], directoryMode: StoryDirectoryMode = 'all'): StoryExplorerNodeProjection {
-  const registry = ctx.game.registry;
+  const registry = projection.sourceRegistry ?? ctx.game.registry;
   const sourceKey = storyExplorerSourceValue(projection.source);
   const scope = projection.source.kind === 'runtime' ? projection.runtimeScope : sourceKey;
   const packCatalog = ctx.game as typeof ctx.game & Partial<import('../../arona-clicker/contracts/runtime/runtime').PackCatalogReadModel>;
@@ -191,9 +192,11 @@ export function describeStoryExplorerTree(ctx: UIContext, directoryMode: StoryDi
     if (!nodes.sourceMod) return true;
     const row = domain(node);
     if (row?.kind === 'story') return (row.item.draft?.packSource?.modName
+      ?? projection.sourceRegistry?.storyDirectoryContentOwner(row.item.storyId, 'story')
       ?? ctx.game.registry.storyDirectoryContentOwner(row.item.storyId, 'story')) === nodes.sourceMod;
-    if (row?.kind === 'entry') return ctx.game.registry.storyDirectoryContentOwner(row.entry.id) === nodes.sourceMod
-      || !ctx.game.registry.storyEntries.has(row.entry.id);
+    if (row?.kind === 'entry') return (projection.sourceRegistry?.storyDirectoryContentOwner(row.entry.id)
+      ?? ctx.game.registry.storyDirectoryContentOwner(row.entry.id)) === nodes.sourceMod
+      || !(projection.sourceRegistry ?? ctx.game.registry).storyEntries.has(row.entry.id);
     return true;
   };
   const entryVisibleAt = (node: EditorExplorerNode): boolean => {

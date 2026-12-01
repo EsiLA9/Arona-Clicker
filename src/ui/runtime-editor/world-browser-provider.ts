@@ -4,6 +4,7 @@ import type { EditorResourceOpenRequest } from '../workspace/editor-resource-req
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
+import type { WorldAuthoringSource } from './world-authoring-source';
 
 export type WorldEntityRef = { kind: 'init' | 'area' | 'spot'; id: string };
 export type WorldCatalog = Pick<ContentCatalogQueryPort, 'inits' | 'areas' | 'spots'>;
@@ -13,6 +14,7 @@ export interface WorldProviderState {
   sourceKey?: string;
   digest?: string;
   runtimeRevision?: number;
+  workingRevision?: number;
   recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
@@ -40,7 +42,19 @@ export function resolveWorldResourceRequest(request: EditorResourceOpenRequest):
   const ref = { kind, id } as WorldEntityRef;
   return worldEntityKey(ref) === resourceKey ? ref : undefined;
 }
-export function worldExplorerNodes(catalog: WorldCatalog, sourceOf?: (ref: WorldEntityRef) => string | undefined): EditorExplorerNode[] {
+export function worldExplorerNodes(catalog: WorldCatalog, sourceOf?: (ref: WorldEntityRef) => string | undefined,
+  authoringSources: readonly WorldAuthoringSource[] = []): EditorExplorerNode[] {
+  const authoringKeys = new Set(authoringSources.map(source => source.sourceKey));
+  const runtimeCatalog: WorldCatalog = {
+    inits: new Map([...catalog.inits].filter(([id]) => !authoringKeys.has(sourceOf?.({ kind: 'init', id }) ?? ''))),
+    areas: new Map([...catalog.areas].filter(([id]) => !authoringKeys.has(sourceOf?.({ kind: 'area', id }) ?? ''))),
+    spots: new Map([...catalog.spots].filter(([id]) => !authoringKeys.has(sourceOf?.({ kind: 'spot', id }) ?? ''))),
+  };
+  const runtimeNodes = worldRuntimeExplorerNodes(runtimeCatalog, sourceOf);
+  return [...runtimeNodes, ...authoringSources.flatMap(worldAuthoringExplorerNodes)];
+}
+
+function worldRuntimeExplorerNodes(catalog: WorldCatalog, sourceOf?: (ref: WorldEntityRef) => string | undefined): EditorExplorerNode[] {
   const missingParent = 'missing-parent';
   const placement = (ref: WorldEntityRef) => {
     const source = sourceOf?.(ref);
@@ -75,6 +89,36 @@ export function worldExplorerNodes(catalog: WorldCatalog, sourceOf?: (ref: World
   return [...roots, ...areas, ...spots];
 }
 
+function worldAuthoringExplorerNodes(source: WorldAuthoringSource): EditorExplorerNode[] {
+  const { catalog, sourceKey } = source;
+  const packageRoot = JSON.stringify([sourceKey, 'world-root']);
+  const missingParent = JSON.stringify([sourceKey, 'missing-parent']);
+  const placement = (ref: WorldEntityRef) => JSON.stringify([sourceKey, worldEntityKey(ref)]);
+  const position = (ref: WorldEntityRef, entity: { id: string; name: string }, parentKey: string): EditorExplorerNode => ({
+    placementKey: placement(ref), parentKey, sourceKey, folder: ref.kind === 'spot' ? undefined : {}, label: entity.name || entity.id,
+    searchableText: [entity.name, entity.id],
+    resource: { providerKey: worldBrowseProviderKey, resourceKey: worldEntityKey(ref), kind: ref.kind, id: ref.id },
+    resourceActionLabel: `查看 ${labels[ref.kind]} · ${entity.name || entity.id}`,
+    presentation: { kind: ref.kind, auxiliaryLabel: labels[ref.kind], markers: ['strong-label'] },
+  });
+  const nodes: EditorExplorerNode[] = [{ placementKey: packageRoot, folder: {}, label: source.label,
+    sourceKey, searchableText: [source.label, source.packRecordId],
+    presentation: { auxiliaryLabel: source.diagnostics.length ? `${source.diagnostics.length} 个读取问题` : '工作文件' } }];
+  for (const init of catalog.inits.values()) nodes.push(position({ kind: 'init', id: init.id }, init, packageRoot));
+  for (const area of catalog.areas.values()) {
+    const init = catalog.inits.get(area.initId);
+    nodes.push(position({ kind: 'area', id: area.id }, area, init ? placement({ kind: 'init', id: init.id }) : missingParent));
+  }
+  for (const spot of catalog.spots.values()) {
+    const area = catalog.areas.get(spot.areaId);
+    nodes.push(position({ kind: 'spot', id: spot.id }, spot, area ? placement({ kind: 'area', id: area.id }) : missingParent));
+  }
+  if ([...nodes].some(node => node.parentKey === missingParent)) {
+    nodes.push({ placementKey: missingParent, parentKey: packageRoot, sourceKey, folder: {}, label: '归属缺失', searchableText: ['归属缺失'] });
+  }
+  return nodes;
+}
+
 export function prepareWorldTarget(catalog: WorldCatalog, ref: WorldEntityRef): WorldEntityRef | undefined {
   const exists = ref.kind === 'init' ? catalog.inits.has(ref.id)
     : ref.kind === 'area' ? catalog.areas.has(ref.id) : catalog.spots.has(ref.id);
@@ -104,7 +148,7 @@ export function resolveWorldSummary(catalog: WorldCatalog, target?: WorldEntityR
 }
 
 export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef, packRecordId?: string,
-  evidence?: Pick<WorldProviderState, 'digest' | 'runtimeRevision'>): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
+  evidence?: Pick<WorldProviderState, 'digest' | 'runtimeRevision' | 'workingRevision'>): BrowseInstanceSeed<WorldBrowseInstanceState> | undefined {
   const target = prepareWorldTarget(catalog, ref);
   const summary = target && resolveWorldSummary(catalog, target);
   if (!target || !summary) return undefined;

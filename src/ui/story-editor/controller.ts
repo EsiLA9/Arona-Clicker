@@ -50,6 +50,7 @@ import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, can
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
+import { cachedWorkingProject, readWorkingProject } from '../../data-services/datapack/working-copy';
 import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, runningStoryPacks, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
@@ -175,6 +176,8 @@ export class StoryEditorController {
   private activatingBrowseInstance?: StoryBrowseInstance;
   private restoreInstanceScroll?: StoryInstanceScroll;
   private storyExplorerCatalog?: { key: string; projection?: ReturnType<StoryEditorController['readScopedSource']> };
+  private workingSourceSubscription?: { packRecordId: string; unsubscribe: () => void };
+  private readonly lastGoodWorkingStoryCatalog = new Map<string, ReturnType<typeof storyPackCatalog>>();
   private cachedExplorerProjection?: StoryExplorerProjection;
   private readonly recoveryMetadata = new Map<string, { digest: string; datapack: Pick<PackCatalogRecord['datapack'],
     'inits' | 'storyDirectories' | 'activeStories' | 'passiveStories'> }>();
@@ -240,6 +243,28 @@ export class StoryEditorController {
   }
 
   private get packQuery() { return this.ctrl.game as typeof this.ctrl.game & Partial<PackCatalogReadModel>; }
+  private storyPackEntries(): StoryPackEntry[] {
+    const catalog = this.packQuery.getPackCatalog?.();
+    const entries = new Map(runningStoryPacks(this.packQuery, catalog).map(entry => [entry.packRecordId ?? entry.id, entry]));
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    for (const entry of catalog?.entries ?? []) {
+      const id = entry.packRecordId ?? entry.id;
+      if (entry.editingMode === 'editing' && copies?.owns(id)) entries.set(id, entry);
+    }
+    return [...entries.values()];
+  }
+  private observeWorkingSource(packRecordId: string): void {
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    if (!copies?.owns(packRecordId)) return;
+    if (this.workingSourceSubscription?.packRecordId === packRecordId) return;
+    this.workingSourceSubscription?.unsubscribe();
+    const unsubscribe = copies.subscribe(packRecordId, () => {
+      this.storyExplorerCatalog = undefined;
+      this.syncSource(true);
+      this.requestRefresh();
+    });
+    this.workingSourceSubscription = { packRecordId, unsubscribe };
+  }
   private get hasRuntimePackSources(): boolean {
     const query = this.packQuery;
     return Boolean((query.getRunningPackId || query.getRunningStoryPackId) && query.getStoryPackSources);
@@ -676,8 +701,7 @@ export class StoryEditorController {
   }
 
   private packSource(id: string): StoryDraft['packSource'] {
-    const query = this.packQuery;
-    const entry = runningStoryPacks(query, query.getPackCatalog?.()).find(pack => (pack.packRecordId ?? pack.id) === id);
+    const entry = this.storyPackEntries().find(pack => (pack.packRecordId ?? pack.id) === id);
     return entry && storyPackSource(entry);
   }
 
@@ -736,6 +760,35 @@ export class StoryEditorController {
   }
 
   private readScopedSource(source: StoryPackSource, view: 'prototype' | 'effective' = 'prototype') {
+    const copy = view === 'effective' ? this.ctrl.workbenchContentRuntime?.workingCopies.get(source.packRecordId) : undefined;
+    if (copy) {
+      this.observeWorkingSource(copy.recordId);
+      const project = cachedWorkingProject(copy);
+      const fallbackCatalog = () => this.lastGoodWorkingStoryCatalog.get(copy.recordId)
+        ?? storyPackCatalog(this.packQuery.getPackRecord?.(copy.recordId)?.datapack
+          ? [this.packQuery.getPackRecord(copy.recordId)!.datapack] : []);
+      if (!project) {
+        void readWorkingProject(copy).then(() => {
+          if (this.ctrl.workbenchContentRuntime?.workingCopies.get(copy.recordId)?.revision !== copy.revision) return;
+          this.storyExplorerCatalog = undefined;
+          this.syncSource(true);
+          this.requestRefresh();
+        }, error => {
+          if (this.ctrl.workbenchContentRuntime?.workingCopies.get(copy.recordId)?.revision !== copy.revision) return;
+          this.state.sourceWarning = error instanceof Error ? error.message : String(error);
+          this.requestRefresh();
+        });
+        return { sourceRegistry: fallbackCatalog(), sourcePics: new PicService(new Map(), new ImageStore()),
+          sourceWarning: '正在读取当前工作文件。' };
+      }
+      if (project.status !== 'complete') return { sourceRegistry: fallbackCatalog(),
+        sourcePics: new PicService(new Map(), new ImageStore()),
+        sourceWarning: project.diagnostics.map(item => `${item.path}：${item.message}`).join('；') || '工作文件不完整。' };
+      const sourceRegistry = storyPackCatalog([project.datapack]);
+      this.lastGoodWorkingStoryCatalog.set(copy.recordId, sourceRegistry);
+      const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
+      return { sourceRegistry, sourcePics, sourceWarning: undefined };
+    }
     const resolved = this.packQuery.getStoryPackSources?.(source, view);
     const sourceRegistry = storyPackCatalog(resolved?.datapacks ?? []);
     const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
@@ -800,13 +853,15 @@ export class StoryEditorController {
     if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const catalog = this.packQuery.getPackCatalog?.();
-    const loaded = runningStoryPacks(this.packQuery, catalog);
+    const loaded = this.storyPackEntries();
     const packs = new Map(loaded.map(entry => [entry.packRecordId ?? entry.id, entry]));
     const sourceOptions: StoryExplorerProjection['sourceOptions'][number][] = loaded.map(entry => {
       const id = entry.packRecordId ?? entry.id;
+      const fileOnly = entry.editingMode === 'editing' && this.ctrl.workbenchContentRuntime?.workingCopies.owns(id)
+        && !isLoadedStoryPack(this.packQuery, entry);
       const temporary = entry.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
       return { value: `pack:${id}`, group: 'packs' as const,
-        label: `${storyPackSource(entry).label} · ${temporary ? '临时载入' : '已应用'}` };
+        label: `${storyPackSource(entry).label} · ${fileOnly ? '工作文件' : temporary ? '临时载入' : '已应用'}` };
     });
     if (!this.advanced) {
       for (const draft of bank) {
@@ -822,8 +877,9 @@ export class StoryEditorController {
     if (!available) sourceOptions.push({ value: storyExplorerSourceValue(source), group: source.kind === 'pack' ? 'packs' : 'drafts',
       label: source.kind === 'pack' ? `不可用数据包 · ${source.packId}` : `不可用草稿 · ${source.draftId}` });
     const selectedPackSource = pack ? storyPackSource(pack) : recovery?.packSource;
+    const workingRevision = source.kind === 'pack' ? this.ctrl.workbenchContentRuntime?.workingCopies.get(source.packId)?.revision : undefined;
     const catalogSignature = JSON.stringify(loaded.map(entry => [entry.packRecordId ?? entry.id, entry.contentDigest]));
-    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, catalogSignature, this.packQuery.getRunningPackRevision?.(),
+    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, workingRevision, catalogSignature, this.packQuery.getRunningPackRevision?.(),
       bank.map(draft => [draft.draftId, draft.dirty, draft.persisted, draft.packSource?.digest])]);
     if (source.kind === 'runtime') this.storyExplorerCatalog = undefined;
     else if (available && this.storyExplorerCatalog?.key !== key) this.storyExplorerCatalog = {
@@ -856,7 +912,7 @@ export class StoryEditorController {
     const query = this.packQuery;
     if (!this.hasRuntimePackSources) return;
     const catalog = query.getPackCatalog?.();
-    const loaded = runningStoryPacks(query, catalog);
+    const loaded = this.storyPackEntries();
     const sources = new Map(loaded.map(entry => {
       const source = storyPackSource(entry);
       return [source.packRecordId, source] as const;
@@ -893,8 +949,10 @@ export class StoryEditorController {
     }
     state.sourceOptions = loaded.map(item => {
       const id = item.packRecordId ?? item.id;
+      const fileOnly = item.editingMode === 'editing' && this.ctrl.workbenchContentRuntime?.workingCopies.owns(id)
+        && !isLoadedStoryPack(query, item);
       const temporary = item.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
-      const status = temporary ? '临时载入' : '已应用';
+      const status = fileOnly ? '工作文件' : temporary ? '临时载入' : '已应用';
       return { value: `pack:${id}`, group: 'packs', label: `${sources.get(id)!.label} · ${status}` };
     });
     if (force || liveChanged || catalogChanged) {
@@ -923,7 +981,9 @@ export class StoryEditorController {
       const originalPresent = draft.entryOnly ? this.registry.storyEntries.has(draft.entryOnly)
         : this.registry.stories.has(draft.sourceId ?? draft.document.id);
       const viewing = !draft.dirty && !draft.persisted && !liveChanged && !catalogChanged && !force && draft.viewSource === selection;
-      if (recovery === draft || inSource && (draft.dirty || draft.persisted || originalPresent) || viewing) active.push(draft);
+      const missingFromSelectedFiles = selected && draft.viewSource === selection && (draft.entryOnly
+        ? !this.registry.storyEntries.has(draft.entryOnly) : !this.registry.stories.has(draft.sourceId ?? draft.document.id));
+      if (recovery === draft || inSource && (draft.dirty || draft.persisted || originalPresent) || viewing || missingFromSelectedFiles) active.push(draft);
       else if (draft.persisted || draft.dirty) parked.push(draft);
     }
     state.drafts = active;
@@ -968,7 +1028,10 @@ export class StoryEditorController {
     if (suspended && state.target && (force || liveChanged || catalogChanged || !state.prototypeDocument)) {
       this.readPrototypeDocument(suspended.sourceId ?? suspended.document.id);
     }
-    state.readOnlyReason = suspended ? '正在查看原型，草稿已暂停。' : recovery
+    state.readOnlyReason = suspended ? '正在查看原型，草稿已暂停。' : draft?.viewSource === selection && state.target
+      && (state.target.kind === 'story' ? !this.registry.stories.has(draft.sourceId ?? state.target.id)
+        : !this.registry.storyEntries.has(state.target.id))
+      ? '资源已从当前工作文件删除；此标签保留原文，写入已阻断。' : recovery
       ? recovery.packSource
         ? runtimePackId(query, recovery.packSource.modName) !== recovery.packSource.packRecordId
           ? `草稿已保留，暂时无法保存。原来源为 ${recovery.packSource.label}。请在数据包管理中载入对应的编辑态 Mod。`
@@ -1157,7 +1220,7 @@ export class StoryEditorController {
     const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
     if (projection.source.kind === 'pack') {
       const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
-      if (owner && runtimePackId(this.packQuery, owner) !== projection.source.packId) return false;
+      if (!projection.sourceRegistry && owner && runtimePackId(this.packQuery, owner) !== projection.source.packId) return false;
     }
     if (target.kind === 'story') return registry.stories.has(target.id)
       || projection.drafts.some(draft => !draft.entryOnly && draft.document.id === target.id);
@@ -1351,6 +1414,8 @@ export class StoryEditorController {
   }
   dispose(): void {
     this.unbindWorkspace();
+    this.workingSourceSubscription?.unsubscribe();
+    this.workingSourceSubscription = undefined;
     this.inlineText.dispose();
     this.requiredFlagDropdown.dispose();
     this.nodeMenu.close(); this.closeSelectionNavi();
@@ -3058,8 +3123,10 @@ export class StoryEditorController {
       this.startAuthoringPreview(compiled.patch, entryId || { storyId: draft.document.id }, target, source);
       return;
     }
-    if (this.writeBlocked) return;
     const draft = currentAuthoringDraft(this.state); if (!draft) return;
+    const fileCopyAction = target.hasAttribute('data-authoring-copy') && Boolean(draft.targetPackId
+      && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId));
+    if (this.writeBlocked && !fileCopyAction) return;
     hydrateStoryAuthoring(draft,this.registry);
     this.state.error = null; this.state.notice = null;
     try {
@@ -3098,6 +3165,22 @@ export class StoryEditorController {
           const copy = currentDraft(this.state)!;
           copy.packSource = draft.packSource;
           copy.targetPackId = draft.targetPackId;
+          if (draft.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId)) {
+            const projected = storyDefinitionFromDraft(copy);
+            if (!projected.ok) throw new Error(projected.message);
+            const sourceLocations = workingDefinitionFiles(this.ctrl.workbenchContentRuntime!.workingCopies.get(draft.targetPackId)!, ['stories'])
+              .filter(file => file.rows.some(row => row.id === (draft.sourceId ?? draft.document.id)));
+            if (sourceLocations.length !== 1) throw new Error('无法唯一确定副本所属 Story 文件。');
+            this.addWorkingStoryDeclaration(draft.targetPackId, projected.story as unknown as WorkingDefinition, sourceLocations[0].path,
+              () => {
+                this.state.drafts = this.state.drafts.filter(item => item !== copy);
+                this.state.parkedDrafts = this.state.parkedDrafts?.filter(item => item !== copy);
+                this.state.sourceSelection = `pack:${draft.targetPackId}`;
+                this.state.targetPackId = draft.targetPackId;
+              });
+            this.closeAuthoringPreview();
+            return;
+          }
         }
         this.closeAuthoringPreview(); return;
       }
@@ -3339,31 +3422,118 @@ export class StoryEditorController {
         this.save(false, false); this.ctrl.modal.close(); this.requestRefresh();
       } });
   }
+  private addWorkingStoryDeclaration(packId: string, value: WorkingDefinition, targetPath: string, afterSave?: () => void): void {
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const copy = copies?.get(packId);
+    if (!copies || !copy) throw new Error('所选包的工作副本不可用。');
+    const files = workingDefinitionFiles(copy, ['stories']);
+    const target = files.find(file => file.path === targetPath
+      && (Array.isArray(file.document.stories) || copy.source === 'generated' && files.length === 1));
+    if (!target) throw new Error('目标 Story 工作文件已变化，请重新选择。');
+    const next = changeWorkingDefinitions(copies, packId, copy.revision, [
+      { kind: 'add', path: target.path, table: 'stories', id: value.id, value },
+    ]);
+    void (async () => {
+      await copies.flush(next);
+      await readWorkingProject(next);
+      if (!this.isOpen() || copies.get(packId)?.revision !== next.revision) return;
+      afterSave?.();
+      if (this.state.sourceSelection !== `pack:${packId}`) return;
+      if (this.state.target?.kind === 'story' && this.state.target.id === value.id) this.state.target = null;
+      this.syncSource(true);
+      this.openBrowseTarget({ kind: 'story', id: value.id }, false, `pack:${packId}`);
+      this.requestRefresh();
+    })().catch(error => this.ctrl.toast.show(`Story 工作文件保存失败：${String(error)}`, 'error'));
+  }
+
+  private renameWorkingStory(packId: string, fromId: string, toId: string,
+    beforePack: PackCatalogRecord['datapack'], afterPack: PackCatalogRecord['datapack']): ReturnType<typeof changeWorkingDefinitions> {
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const copy = copies?.get(packId);
+    if (!copies || !copy) throw new Error('Story 来源的工作副本不可用。');
+    const files = workingDefinitionFiles(copy, STORY_AUTHORING_TABLES);
+    const edits: WorkingDefinitionChange[] = [];
+    const changedPaths = new Set<string>();
+    for (const table of STORY_AUTHORING_TABLES) {
+      const before = (beforePack[table] ?? []) as unknown as WorkingDefinition[];
+      const after = (afterPack[table] ?? []) as unknown as WorkingDefinition[];
+      const beforeRows = new Map(before.map(row => [row.id, row]));
+      const afterRows = new Map(after.map(row => [row.id, row]));
+      for (const row of before) {
+        const next = afterRows.get(row.id);
+        if (next && JSON.stringify(next) === JSON.stringify(row)) continue;
+        const locations = files.flatMap(file => file.rows.filter(item => item.table === table && item.id === row.id)
+          .map(item => ({ file, value: item.value })));
+        if (locations.length !== 1) throw new Error(`无法唯一定位 ${table}.${row.id}。`);
+        const { file } = locations[0];
+        changedPaths.add(file.path);
+        if (!next) edits.push({ kind: 'remove', path: file.path, table, id: row.id });
+        else edits.push({ kind: 'replace', path: file.path, table, id: row.id, value: next });
+      }
+      for (const row of after) if (!beforeRows.has(row.id)) {
+        if (table !== 'stories' || row.id !== toId) throw new Error(`改 ID 计划意外新增 ${table}.${row.id}。`);
+        const original = files.flatMap(file => file.rows.filter(item => item.table === 'stories' && item.id === fromId)
+          .map(item => file.path));
+        if (original.length !== 1) throw new Error(`无法唯一定位 ${fromId} 的原始文件。`);
+        const path = original[0]!;
+        changedPaths.add(path);
+        edits.push({ kind: 'add', path, table: 'stories', id: toId, value: row });
+      }
+    }
+    if (changedPaths.size > 1) throw new Error('此 ID 修改涉及多个工作文件，请待跨文件提交接线后再执行。');
+    if (!edits.length) throw new Error('当前工作文件没有可修改的 Story 定义。');
+    return changeWorkingDefinitions(copies, packId, copy.revision, edits);
+  }
+
   private createStoryInMod(): void {
     if (this.state.storageBlocked) return;
     const packs=storyEditingMods(this.ctrl.game), e=createUIContext(this.editorGame).escapeHtml;
     const preferred=currentAuthoringDraft(this.state)?.targetPackId ?? this.state.targetPackId;
-    this.ctrl.modal.open({appearance:'editor',title:'选择新 Story 所属 Mod',panelClass:'story-editor-identity',width:520,
-      body:`<label class="story-editor-property">编辑态 Mod<select data-story-new-mod><option value="">选择编辑态 Mod</option>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===preferred?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label>${packs.length?'':'<p>暂无已载入的编辑态 Mod，请在数据包管理中创建并应用编辑副本。</p>'}<p class="story-editor-error" data-story-identity-error hidden></p>`,
+    const defaultId = packs.some(pack => (pack.packRecordId ?? pack.id) === preferred) ? preferred! : packs[0]?.packRecordId ?? packs[0]?.id ?? '';
+    const storyFiles = (id: string): string => {
+      const copy = this.ctrl.workbenchContentRuntime?.workingCopies.get(id);
+      if (!copy) return '';
+      const files = workingDefinitionFiles(copy, ['stories']);
+      const targets = files.filter(file => Array.isArray(file.document.stories));
+      return (targets.length ? targets : copy.source === 'generated' && files.length === 1 ? files : [])
+        .map(file => `<option value="${e(file.path)}">${e(file.path)}</option>`).join('');
+    };
+    const panel = this.ctrl.modal.open({appearance:'editor',title:'选择新 Story 所属 Mod',panelClass:'story-editor-identity',width:520,
+      body:`<label class="story-editor-property">编辑态 Mod<select data-story-new-mod>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===defaultId?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label><label class="story-editor-property">目标 JSON 文件<select data-story-new-file>${storyFiles(defaultId)}</select></label>${packs.length?'':'<p>暂无有工作副本的编辑态 Mod，请在数据包管理中创建编辑副本。</p>'}<p class="story-editor-error" data-story-identity-error hidden></p>`,
       footer:`<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="create-story-in-mod"${packs.length?'':' disabled'}>确认并新建</button>`,
       onAction:action=>{
         if (action!=='create-story-in-mod' || !this.isOpen() || this.state.storageBlocked) return;
         try {
           const id=document.querySelector<HTMLSelectElement>('[data-story-new-mod]')?.value ?? '';
+          const path=document.querySelector<HTMLSelectElement>('[data-story-new-file]')?.value ?? '';
           const {record}=storyEditingMod(this.ctrl.game,id);
+          const copy=this.ctrl.workbenchContentRuntime?.workingCopies.get(id);
+          if (!copy) throw new Error('请选择有工作副本的编辑态 Mod。');
           if (!this.save(false,false)) throw new Error(this.state.error ?? '请先保存当前草稿。');
           if (this.state.sourceOptions) this.selectSource(`pack:${id}`);
-          const known=new Set([...this.registry.stories.keys(),...knownModStoryIds(this.ctrl.game,record.manifest.modName)]);
-          this.rememberVisit();this.closeAuthoringPreview();this.closeThemeContentEdit();
-          const draft = newStory(this.state,record.manifest.modName,known,id);this.state.targetPackId=id;
-          if (this.state.sourceOptions) draft.packSource = this.packSource(id);
-          this.state.inspectorView=undefined;this.state.storyInspectorTab='overview';this.pushVisit();
-          this.ctrl.modal.close();this.requestRefresh();
+          const declared = workingDefinitionFiles(copy, ['stories']).flatMap(file => file.rows.map(row => row.id));
+          const candidate = createStoryEditorState();
+          const draft = newStory(candidate, record.manifest.modName,
+            new Set([...this.registry.stories.keys(), ...knownModStoryIds(this.ctrl.game, record.manifest.modName), ...declared]), id);
+          const startAreaId = record.datapack.areas?.[0]?.id;
+          if (!startAreaId) throw new Error('所选包没有可用于新 Story 的起始场景。');
+          draft.document = { ...draft.document, startContext: { type: 'area', areaId: startAreaId } };
+          const projected = storyDefinitionFromDraft(draft);
+          if (!projected.ok) throw new Error(projected.message);
+          this.closeAuthoringPreview();this.closeThemeContentEdit();
+          this.ctrl.modal.close();
+          if (!path) throw new Error('请选择目标 Story 文件。');
+          this.addWorkingStoryDeclaration(id, projected.story as unknown as WorkingDefinition, path);
         } catch (error) {
           const message=document.querySelector<HTMLElement>('[data-story-identity-error]');
           if(message){message.textContent=error instanceof Error?error.message:String(error);message.hidden=false;}
         }
       }});
+    panel.querySelector<HTMLSelectElement>('[data-story-new-mod]')?.addEventListener('change', event => {
+      const id = (event.currentTarget as HTMLSelectElement).value;
+      const select = panel.querySelector<HTMLSelectElement>('[data-story-new-file]');
+      if (select) select.innerHTML = storyFiles(id);
+    });
   }
 
   private reviewRecoveryDraft(): void {
@@ -3973,7 +4143,8 @@ export class StoryEditorController {
 
   private changeStoryId(trigger?: HTMLElement): void {
     const draft=currentDraft(this.state);
-    if (!draft || this.writeBlocked) return;
+    const fileBacked = Boolean(draft?.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId));
+    if (!draft || this.writeBlocked && !fileBacked) return;
     const fromId=draft.document.id, mod=fromId.split(':')[0], e=createUIContext(this.editorGame).escapeHtml;
     const packs=storyEditingMods(this.ctrl.game).filter(pack=>pack.modName===mod && (!draft.targetPackId || (pack.packRecordId ?? pack.id)===draft.targetPackId));
     const preferred=draft.targetPackId ?? this.state.targetPackId ?? (packs.length===1 ? packs[0].packRecordId ?? packs[0].id : '');
@@ -3990,7 +4161,11 @@ export class StoryEditorController {
       try {
         selected=storyEditingMod(this.ctrl.game,id);
         const to = toStoryId();
-        const plan=planEditorStoryRename(this.state,id,selected.record.datapack,draft.draftId,to,new Set([...this.registry.stories.keys(),...knownModStoryIds(this.ctrl.game,mod)]));
+        const workingCopy = this.ctrl.workbenchContentRuntime?.workingCopies.get(id);
+        const workingProject = workingCopy && cachedWorkingProject(workingCopy);
+        if (workingCopy && workingProject?.status !== 'complete') throw new Error('工作文件尚未完整读取，无法核对 ID。');
+        const sourcePack = workingProject?.status === 'complete' ? workingProject.datapack : selected.record.datapack;
+        const plan=planEditorStoryRename(this.state,id,sourcePack,draft.draftId,to,new Set([...this.registry.stories.keys(),...knownModStoryIds(this.ctrl.game,mod)]));
         preview.textContent=`${fromId} → ${to}\n${plan.published?'确认后将保存到此 Mod，重新载入后生效。':'仅修改草稿，正式保存沿用目标 Mod。'}\n${plan.references.length} 处引用${plan.references.length?'：\n'+plan.references.map(ref=>`${ref.id} ${ref.path}`).join('\n'):''}`;
         message.hidden = true;
       } catch(error) {showError(error);}
@@ -4015,13 +4190,26 @@ export class StoryEditorController {
       onAction:action=>{
         if(action!=='rename-story-id' || !this.isOpen() || currentDraft(this.state)!==draft || draft.document.id!==fromId)return;
         try {
-          if (this.writeBlocked) throw new Error('目标 Mod 已变化，暂时无法保存。');
           if(!selected)throw new Error('请选择编辑态 Mod。');
+          const selectedCopy = this.ctrl.workbenchContentRuntime?.workingCopies.get(selected.record.packRecordId);
+          if (this.writeBlocked && !selectedCopy) throw new Error('目标 Mod 已变化，暂时无法保存。');
           const packId=selected.record.packRecordId, live=storyEditingMod(this.ctrl.game,packId);
           if(live.entry.contentDigest!==selected.entry.contentDigest)throw new Error('目标 Mod 已变化，请重新选择 Mod 并核对引用。');
           const toId = toStoryId();
-          const plan=planEditorStoryRename(this.state,packId,live.record.datapack,draft.draftId,toId,new Set([...this.registry.stories.keys(),...knownModStoryIds(this.ctrl.game,mod)]));
-          if(plan.published){
+          const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+          const workingCopy = copies?.get(packId);
+          const workingProject = workingCopy && cachedWorkingProject(workingCopy);
+          if (workingCopy && workingProject?.status !== 'complete') throw new Error('工作文件尚未完整读取，无法安全更改 ID。');
+          const sourcePack = workingProject?.status === 'complete' ? workingProject.datapack : live.record.datapack;
+          const plan=planEditorStoryRename(this.state,packId,sourcePack,draft.draftId,toId,new Set([...this.registry.stories.keys(),...knownModStoryIds(this.ctrl.game,mod)]));
+          if (workingCopy && workingProject?.status === 'complete') {
+            const next = this.renameWorkingStory(packId, fromId, toId, sourcePack, plan.datapack);
+            void copies!.flush(next).then(() => readWorkingProject(next)).then(() => {
+              if (copies!.get(packId)?.revision !== next.revision || this.state.sourceSelection !== `pack:${packId}`) return;
+              this.syncSource(true);
+              this.requestRefresh();
+            }).catch(error => this.ctrl.toast.show(`Story ID 工作文件保存失败：${String(error)}`, 'error'));
+          } else if(plan.published){
             const result=this.ctrl.commands.renameStoryInPack?.(packId,{fromId,toId,expectedDigest:selected.entry.contentDigest ?? '',patch:plan.patch});
             if(!result?.ok)throw new Error(result?.message ?? '当前运行环境不支持包内更改 ID。');
           } else {
@@ -4060,7 +4248,7 @@ export class StoryEditorController {
       return;
     }
     if ((action === 'up' || action === 'down' || action === 'delete-node') && this.editWorkingNodeOrder(action)) return;
-    if (this.writeBlocked && !['info', 'new', 'save'].includes(action)) return;
+    if (this.writeBlocked && !['info', 'new', 'save', 'rename-id'].includes(action)) return;
     if (action === 'save-to-runtime') { this.saveToRuntime(); return; }
     if (action === 'restore-source') { this.confirmRestoreSource(); return; }
     if (['new', 'delete-node', 'up', 'down', 'send', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(action)) this.state.notice = null;

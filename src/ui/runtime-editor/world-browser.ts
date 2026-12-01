@@ -18,6 +18,7 @@ import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection }
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
 import { runtimeEditorFieldViews } from './form';
 import { renderTagList } from './collections';
+import type { WorldAuthoringSource } from './world-authoring-source';
 export { resolveWorldResourceRequest, worldEntityKey, type WorldBrowseInstance, type WorldBrowseInstanceState, type WorldEntityRef, type WorldProviderState } from './world-browser-provider';
 export type WorldBrowserSession = WorldBrowseInstance;
 
@@ -25,16 +26,17 @@ const worldColumns = {
   detail: { slot: 'center', key: 'editor-content', title: '内容摘要' },
   review: { slot: 'right', key: 'editor-inspector', title: '便捷信息' },
 } as const;
-export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef): string | undefined {
+export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef, packRecordId?: string): string | undefined {
+  if (packRecordId) return `pack:${packRecordId}`;
   const packId = runtimeWorldPack(ctx, ref);
   return packId ? `pack:${packId}` : undefined;
 }
 
-export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary): string {
+export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string): string {
   const e = ctx.escapeHtml;
   if (!summary) return '<p>从左侧目录选择世界内容。</p>';
   const link = (ref: WorldEntityRef, name: string) => {
-    const source = worldSourceKey(ctx, ref);
+    const source = sourceKey ?? worldSourceKey(ctx, ref);
     return `<button type="button" class="mini-action" data-editor-resource-origin="instance-link" data-editor-resource-provider="world" data-editor-resource-kind="${ref.kind}" data-editor-resource-id="${e(ref.id)}" data-editor-resource-key="${e(worldEntityKey(ref))}"${source ? ` data-editor-resource-source="${e(source)}"` : ''}>${e(name)}</button>`;
   };
   const fields = [
@@ -48,8 +50,9 @@ export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary): strin
       summary.children.length ? `<ul>${summary.children.map(item => `<li>${link(item.ref, item.label)}</li>`).join('')}</ul>` : '', '暂无条目。') : ''}`;
 }
 
-export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerStateSnapshot, active?: { resourceKey: string; sourceKey?: string }, recovery: readonly EditorExplorerNode[] = []): EditorExplorerDescription {
-  const positions = [...worldExplorerNodes(ctx.game.registry, ref => worldSourceKey(ctx, ref)), ...recovery];
+export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerStateSnapshot, active?: { resourceKey: string; sourceKey?: string },
+  recovery: readonly EditorExplorerNode[] = [], authoringSources: readonly WorldAuthoringSource[] = []): EditorExplorerDescription {
+  const positions = [...worldExplorerNodes(ctx.game.registry, ref => worldSourceKey(ctx, ref), authoringSources), ...recovery];
   const reveal = state.reveal;
   const revealPlacementKey = reveal && chooseEditorExplorerPosition(indexEditorExplorer(positions).candidates(reveal.resourceKey, reveal.sourceKey),
     reveal.placementKey ?? state.selectedPlacementKey)?.placementKey;
@@ -176,7 +179,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   }).join('') + renderWorldDefaults(ctx, working) + tagForm;
 }
 
-export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
+export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+  authoringSource?: WorldAuthoringSource): string {
+  const e = ctx.escapeHtml;
   const { target, packRecordId, recovery } = session.state.provider;
   if (recovery) {
     const e = ctx.escapeHtml;
@@ -186,17 +191,24 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
         data-editor-resource-id="${e(resource.id)}" data-editor-resource-kind="${e(resource.kind)}"
         data-editor-resource-key="${e(resource.resourceKey)}" data-editor-resource-source="${e(sourceKey ?? '')}">打开旧编辑会话</button>`;
   }
-  const summary = target && (!packRecordId || runtimeWorldPack(ctx, target) === packRecordId) ? resolveWorldSummary(ctx.game.registry, target) : undefined;
+  const hasWorkingCopy = Boolean(packRecordId && copies?.owns(packRecordId));
+  const catalog = hasWorkingCopy ? authoringSource?.catalog : ctx.game.registry;
+  const summary = target && catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
+    ? resolveWorldSummary(catalog, target) : undefined;
+  const readIssue = authoringSource?.diagnostics[0];
   return target && !summary
-    ? '<p role="status">原世界内容当前不可用。重新启用其数据包后，可返回此实例。</p>'
-    : renderWorldDetail(ctx, summary)
+    ? `<p role="status">${hasWorkingCopy ? readIssue ? `工作文件 ${e(readIssue.path)} 有读取问题：${e(readIssue.message)}`
+      : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
+      : '原世界内容当前不可用。重新启用其数据包后，可返回此实例。'}</p>`
+      + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>${workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id)}` : '')
+    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined)
       + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>` : '')
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void): WorkspaceColumnSpec[] {
-  const detail = renderWorldSessionDetail(ctx, session, copies);
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource): WorkspaceColumnSpec[] {
+  const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
@@ -309,6 +321,6 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 }
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError), ...worldEditorBusinessChrome(ctx) };
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource), ...worldEditorBusinessChrome(ctx) };
 }

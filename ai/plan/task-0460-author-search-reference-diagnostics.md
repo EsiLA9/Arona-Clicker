@@ -42,7 +42,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0459-author-story-directory-resource-open|0459]]。不建设全仓索引、增量传播或按控件重新注册引用规则。各领域新增选择器由各自 Task 迁。
+交付依赖 0458（已完成）、0459（已完成）。不建设全仓索引、增量传播或按控件重新注册引用规则。各领域新增选择器由各自 Task 迁。
 
 ## 6. 验收标准
 

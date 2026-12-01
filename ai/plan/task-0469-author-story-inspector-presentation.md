@@ -39,7 +39,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。不重做画布、独立试播宿主。Story 领域其余内部重整仍属 R02-B。
+交付依赖 0459（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。不重做画布、独立试播宿主。Story 领域其余内部重整仍属 R02-B。
 
 ## 6. 验收标准
 

@@ -9,9 +9,12 @@ import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorld
 import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimeWorldPack } from '../workspace/runtime-pack-source';
+import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
 import type { StoryBrowseInstanceState } from '../story-editor/workspace-session';
 import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
+import { worldCatalogFromProject, type WorldAuthoringSource } from '../runtime-editor/world-authoring-source';
 import { bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, renderEditorWorkspaceRegions, setEditorWorkspaceView, type EditorWorkspaceBinding } from '../workspace/editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from '../story-editor/directory-instance';
@@ -423,6 +426,7 @@ export class UIController {
     })],
     editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
   private readonly datapackExplorer = new DatapackExplorer();
+  private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; project?: ProjectRead; unsubscribe?: () => void }>();
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
   private runtimeEditorPersistenceBound = false;
@@ -618,6 +622,8 @@ export class UIController {
     document.removeEventListener('keydown', this.onDebugShortcut);
     this.editorWorkbenchBinding?.abort();
     this.editorWorkbenchBinding = undefined;
+    for (const source of this.worldProjectCache.values()) source.unsubscribe?.();
+    this.worldProjectCache.clear();
     this.storyEditor.dispose();
     this.resumeWorkbenchGame = false;
     this.endEditorSession();
@@ -2460,9 +2466,15 @@ export class UIController {
     if (request.origin === 'instance-link' && activeWorld && !this.activeWorldTarget(this.createPanelUIContext())) return false;
     const target = resolveWorldResourceRequest(request);
     if (!target) return false;
-    const packId = runtimeWorldPack(this.createPanelUIContext(), target);
-    if (request.sourceKey && request.sourceKey !== (packId ? `pack:${packId}` : worldRuntimeSourceKey)) return false;
-    return this.openWorldResource(target);
+    const ctx = this.createPanelUIContext();
+    const requestedPack = request.sourceKey?.startsWith('pack:') ? request.sourceKey.slice(5) : undefined;
+    if (request.sourceKey !== undefined && request.sourceKey !== '' && !requestedPack) return false;
+    if (requestedPack) {
+      const source = this.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack);
+      const copyExists = this.workbenchContentRuntime?.workingCopies.owns(requestedPack) ?? false;
+      if (copyExists ? !source : runtimeWorldPack(ctx, target) !== requestedPack) return false;
+    } else if (request.sourceKey === '' && runtimeWorldPack(ctx, target) !== undefined) return false;
+    return this.openWorldResource(target, false, request.sourceKey);
   }
 
   openStoryDirectoryResource(resource: StoryDirectoryBrowseState['management']['resource'], archiveTarget?: StoryDirectoryBrowseState['management']['archiveTarget']): boolean {
@@ -2518,7 +2530,9 @@ export class UIController {
   private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
     const detail = this.root.querySelector<HTMLElement>('[data-world-detail]');
     if (!detail) return;
-    const markup = renderWorldSessionDetail(ctx, session, this.workbenchContentRuntime?.workingCopies);
+    const source = session.state.provider.packRecordId
+      ? this.worldAuthoringSources(ctx).find(item => item.packRecordId === session.state.provider.packRecordId) : undefined;
+    const markup = renderWorldSessionDetail(ctx, session, this.workbenchContentRuntime?.workingCopies, source);
     if (detail.innerHTML === markup) return;
     this.popovers.dismissBeforeRootMutation(detail);
     detail.innerHTML = markup;
@@ -2905,10 +2919,12 @@ export class UIController {
     const active = snapshot.instances.find(instance => instance.id === snapshot.activeBrowseInstanceId);
     const world = active?.providerKey === 'world' ? active as WorldBrowserSession : undefined;
     const directory = active?.providerKey === storyDirectoryBrowseProviderKey ? active as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState> : undefined;
+    const worldSource = world?.state.provider.packRecordId
+      ? this.worldAuthoringSources(ctx).find(source => source.packRecordId === world.state.provider.packRecordId) : undefined;
     const business = this.workbench.projectTool(ctx, active) ?? (active?.providerKey === 'story'
       ? this.storyEditor.businessProjection(ctx)
       : world ? createWorldEditorBusinessProjection(ctx, world, this.workbenchContentRuntime?.workingCopies,
-        message => this.toast.show(`工作文件保存失败：${message}`, 'error'))
+        message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource)
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {
@@ -2924,7 +2940,7 @@ export class UIController {
   private readonly explorerProviders = {
     story: (ctx: UIContext) => this.storyEditor.explorerProvider(ctx),
     world: (ctx: UIContext) => ({ describe: () => describeWorldExplorer(ctx, this.workbench.explorer.snapshot('world'),
-      this.activeWorldTarget(ctx), editorRecoveryNodes(runtimeEditorRecoveryItems(this))) }),
+      this.activeWorldTarget(ctx), editorRecoveryNodes(runtimeEditorRecoveryItems(this)), this.worldAuthoringSources(ctx)) }),
     datapacks: (ctx: UIContext) => ({ describe: () => this.datapackExplorer.describe(ctx, this.workbench.explorer.snapshot('datapacks'),
       this.activeDatapackTarget(ctx), editorRecoveryNodes([...this.storyEditor.recoveryItems(), ...runtimeEditorRecoveryItems(this)])) }),
   };
@@ -2955,9 +2971,58 @@ export class UIController {
     if (recovery && runtimeEditorRecoveryItems(this).some(item => item.node.resource?.resourceKey === recovery.resource.resourceKey)) {
       return { resourceKey: recovery.resource.resourceKey, sourceKey: recovery.sourceKey };
     }
-    if (!target || !prepareWorldTarget(ctx.game.registry, target)
-      || packRecordId && runtimeWorldPack(ctx, target) !== packRecordId) return;
+    if (!target) return;
+    if (packRecordId && this.workbenchContentRuntime?.workingCopies.owns(packRecordId)) {
+      const source = this.worldAuthoringSources(ctx).find(item => item.packRecordId === packRecordId);
+      if (!source || !prepareWorldTarget(source.catalog, target)) return;
+      return { resourceKey: worldEntityKey(target), sourceKey: `pack:${packRecordId}` };
+    }
+    if (!prepareWorldTarget(ctx.game.registry, target) || packRecordId && runtimeWorldPack(ctx, target) !== packRecordId) return;
     return { resourceKey: worldEntityKey(target), sourceKey: packRecordId ? 'pack:' + packRecordId : undefined };
+  }
+
+  private worldAuthoringSources(ctx: UIContext): WorldAuthoringSource[] {
+    const runtime = this.workbenchContentRuntime;
+    if (!runtime) return [];
+    const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
+    const entries = query.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing') ?? [];
+    const activeIds = new Set(entries.map(entry => entry.packRecordId ?? entry.id));
+    for (const [id, cached] of this.worldProjectCache) if (!activeIds.has(id) || !runtime.workingCopies.owns(id)) {
+      cached.unsubscribe?.();
+      this.worldProjectCache.delete(id);
+    }
+    const sources: WorldAuthoringSource[] = [];
+    for (const entry of entries) {
+      const id = entry.packRecordId ?? entry.id;
+      const copy = runtime.workingCopies.get(id);
+      if (!copy) continue;
+      let cached = this.worldProjectCache.get(id);
+      if (!cached || cached.copy !== copy) {
+        cached?.unsubscribe?.();
+        cached = { copy };
+        this.worldProjectCache.set(id, cached);
+        const load = (snapshot: PackWorkingCopy) => {
+          void readWorkingProject(snapshot).then(project => {
+            if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
+            cached!.project = project;
+            const active = this.activeWorldBrowseInstance();
+            if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
+            this.refreshMountedEditorExplorer();
+          });
+        };
+        cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
+          if (cached!.copy === next) return;
+          cached!.copy = next;
+          cached!.project = undefined;
+          load(next);
+        });
+        load(copy);
+      }
+      if (cached.project && cached.copy === copy) sources.push({ packRecordId: id, sourceKey: `pack:${id}`,
+        label: `${entry.name} · ${entry.version} · ${id}`, catalog: worldCatalogFromProject(cached.project),
+        diagnostics: cached.project.diagnostics });
+    }
+    return sources;
   }
 
   private activeDatapackTarget(ctx: UIContext): { resourceKey: string; sourceKey: string } | undefined {
@@ -3055,11 +3120,23 @@ export class UIController {
     if (requested) this.openWorldResource(requested, advanced);
   }
 
-  openWorldResource(ref: WorldEntityRef, advanced = false): boolean {
-    const packId = runtimeWorldPack(this.createPanelUIContext(), ref);
+  openWorldResource(ref: WorldEntityRef, advanced = false, sourceKey?: string): boolean {
+    const ctx = this.createPanelUIContext();
+    const requestedPack = sourceKey?.startsWith('pack:') ? sourceKey.slice(5) : undefined;
+    const source = requestedPack ? this.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack) : undefined;
+    const copyExists = Boolean(requestedPack && this.workbenchContentRuntime?.workingCopies.owns(requestedPack));
+    if (requestedPack && copyExists && !source) return false;
+    if (requestedPack && !copyExists && runtimeWorldPack(ctx, ref) !== requestedPack) return false;
+    const packId = requestedPack ?? runtimeWorldPack(ctx, ref);
+    const catalog = source?.catalog ?? ctx.game.registry;
+    const target = prepareWorldTarget(catalog, ref);
+    if (!target) return false;
     const query = this.game as GameInstance & Partial<PackCatalogReadModel>;
     const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
-    const seed = prepareWorldBrowseSeed(this.game.registry, ref, packId, { digest, runtimeRevision: query.getRunningPackRevision?.() });
+    const seed = prepareWorldBrowseSeed(catalog, target, packId, {
+      digest, runtimeRevision: source ? undefined : query.getRunningPackRevision?.(),
+      workingRevision: source ? this.workbenchContentRuntime?.workingCopies.get(packId!)?.revision : undefined,
+    });
     return Boolean(seed && this.openWorldBrowseSeed(seed, advanced));
   }
 
@@ -3083,14 +3160,16 @@ export class UIController {
     });
   }
 
-  canNavigateToWorldEntity(ref: WorldEntityRef): boolean {
-    const target = prepareWorldTarget(this.game.registry, ref);
+  canNavigateToWorldEntity(ref: WorldEntityRef, sourceKey?: string): boolean {
+    const source = sourceKey?.startsWith('pack:') ? this.worldAuthoringSources(this.createPanelUIContext())
+      .find(item => item.sourceKey === sourceKey) : undefined;
+    const target = prepareWorldTarget(source?.catalog ?? this.game.registry, ref);
     return Boolean(target);
   }
 
-  navigateToWorldEntity(ref: WorldEntityRef): boolean {
-    if (!this.canNavigateToWorldEntity(ref)) return false;
-    const opened = this.openWorldResource(ref);
+  navigateToWorldEntity(ref: WorldEntityRef, sourceKey?: string): boolean {
+    if (!this.canNavigateToWorldEntity(ref, sourceKey)) return false;
+    const opened = this.openWorldResource(ref, false, sourceKey);
     return opened && this.locateActiveEditorResource('type');
   }
 

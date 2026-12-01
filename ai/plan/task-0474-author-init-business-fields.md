@@ -39,7 +39,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Area 拓扑、Spot 功能、通用主题编辑器和 Enhancement 实体各自有归属。
+交付依赖 0458（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Area 拓扑、Spot 功能、通用主题编辑器和 Enhancement 实体各自有归属。
 
 ## 6. 验收标准
 

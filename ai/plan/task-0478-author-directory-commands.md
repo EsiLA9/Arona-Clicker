@@ -43,7 +43,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。只接现用目录结构命令。当前层级与展示规则保持。旧版目录数据迁移归 0480 的清理。
+交付依赖 0459（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。只接现用目录结构命令。当前层级与展示规则保持。旧版目录数据迁移归 0480 的清理。
 
 ## 6. 验收标准
 

@@ -38,7 +38,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。专用进入/升级行为仍由下面的领域任务验收。不建设覆盖所有未来实体的表单语言。
+交付依赖 0458（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。专用进入/升级行为仍由下面的领域任务验收。不建设覆盖所有未来实体的表单语言。
 
 ## 6. 验收标准
 
