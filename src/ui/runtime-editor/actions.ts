@@ -1926,7 +1926,7 @@ function bindRuntimeInitAreaActions(ctrl: UIController, scope: ParentNode): void
       option.hidden = !visible;
       option.style.display = visible ? '' : 'none';
       option.removeAttribute('aria-selected');
-      if (visible && firstVisible < 0) firstVisible = index;
+      if (visible && !option.disabled && firstVisible < 0) firstVisible = index;
     });
     menu.hidden = false;
     input.setAttribute('aria-expanded', 'true');
@@ -1952,7 +1952,7 @@ function bindRuntimeInitAreaActions(ctrl: UIController, scope: ParentNode): void
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       openPicker();
-      const visible = options.filter(option => !option.hidden);
+      const visible = options.filter(option => !option.hidden && !option.disabled);
       if (visible.length === 0) return;
       const current = activeIndex >= 0 ? options[activeIndex] : undefined;
       const currentVisible = current && !current.hidden ? visible.indexOf(current) : -1;
@@ -1966,7 +1966,7 @@ function bindRuntimeInitAreaActions(ctrl: UIController, scope: ParentNode): void
     }
     if (event.key === 'Enter' && menu && !menu.hidden) {
       event.preventDefault();
-      chooseOption(activeIndex >= 0 ? options[activeIndex] : options.find(option => !option.hidden));
+      chooseOption(activeIndex >= 0 ? options[activeIndex] : options.find(option => !option.hidden && !option.disabled));
     }
   });
   options.forEach(option => {
@@ -2061,7 +2061,7 @@ function bindRuntimeAreaTopologyActions(ctrl: UIController, scope: ParentNode): 
     if (activeIndex >= 0) options[activeIndex].setAttribute('aria-selected', 'true');
   };
   const chooseOption = (option: HTMLButtonElement | undefined) => {
-    if (!option || !input) return;
+    if (!option || option.disabled || !input) return;
     input.value = option.dataset.areaId ?? '';
     input.dataset.selectedAreaId = option.dataset.areaId ?? '';
     closePicker();
@@ -2116,13 +2116,20 @@ function bindRuntimeAreaTopologyActions(ctrl: UIController, scope: ParentNode): 
       const currentInitId = typeof editor.formDraft?.initId === 'string' ? editor.formDraft.initId : '';
       const registryArea = ctrl.game.registry.areas.get(areaId);
       const draftArea = editor.areas.find(area => `${editor.modName}:area:${area.idName}` === areaId);
-      const targetInitId = registryArea?.initId ?? draftArea?.initId ?? '';
-      if (currentInitId && targetInitId && currentInitId !== targetInitId) {
-        setRuntimeEditorError(editor, `拓扑连接必须属于同一 Init：当前为 ${currentInitId}，目标属于 ${targetInitId}。`);
+      const authoringAreas = ctrl.authoringProjectIndex()?.candidates('areas', areaId) ?? [];
+      if (authoringAreas.length > 1 || authoringAreas.some(area => area.declaration.state === 'duplicate')) {
+        setRuntimeEditorError(editor, `作者文件中存在多个 ${areaId} 声明，无法确定拓扑目标。`);
       } else {
-        topology.push({ areaId, type });
-        editor.formDraft = { ...editor.formDraft, topology };
-        setRuntimeEditorError(editor, null);
+        const authoringValue = authoringAreas[0]?.declaration.record.value as { initId?: unknown } | undefined;
+        const targetInitId = registryArea?.initId ?? draftArea?.initId
+          ?? (typeof authoringValue?.initId === 'string' ? authoringValue.initId : '');
+        if (currentInitId && targetInitId && currentInitId !== targetInitId) {
+        setRuntimeEditorError(editor, `拓扑连接必须属于同一 Init：当前为 ${currentInitId}，目标属于 ${targetInitId}。`);
+        } else {
+          topology.push({ areaId, type });
+          editor.formDraft = { ...editor.formDraft, topology };
+          setRuntimeEditorError(editor, null);
+        }
       }
     }
     openRuntimeDefinitionEditor(ctrl, 'areas');

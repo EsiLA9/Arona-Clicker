@@ -38,7 +38,11 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
   });
 }
 
-function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy): void {
+export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string, path: string): void {
+  openPackWorkingFiles(ctrl, runtime, id, copy => openFiles(ctrl, runtime, copy, path));
+}
+
+function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath?: string): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   let copy = initial;
@@ -99,7 +103,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     option.textContent = file.path;
     select.append(option);
   }
-  select.value = copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
+  select.value = initialPath && copy.baseline.some(file => file.path === initialPath) ? initialPath
+    : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
   select.addEventListener('change', showFile);
   text.addEventListener('input', () => {
     if (text.readOnly) return;

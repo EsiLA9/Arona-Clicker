@@ -51,6 +51,7 @@ import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
 import { cachedWorkingProject, readWorkingProject } from '../../data-services/datapack/working-copy';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, runningStoryPacks, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
@@ -179,6 +180,7 @@ export class StoryEditorController {
   private workingSourceSubscription?: { packRecordId: string; unsubscribe: () => void };
   private readonly lastGoodWorkingStoryCatalog = new Map<string, ReturnType<typeof storyPackCatalog>>();
   private cachedExplorerProjection?: StoryExplorerProjection;
+  private authoringProjectIndex?: AuthoringProjectIndex;
   private readonly recoveryMetadata = new Map<string, { digest: string; datapack: Pick<PackCatalogRecord['datapack'],
     'inits' | 'storyDirectories' | 'activeStories' | 'passiveStories'> }>();
   private loaded = false;
@@ -270,7 +272,7 @@ export class StoryEditorController {
     return Boolean((query.getRunningPackId || query.getRunningStoryPackId) && query.getStoryPackSources);
   }
   private get registry() { return this.state.sourceRegistry ?? this.ctrl.game.registry; }
-  private get editorGame() { return storySourceGame(this.ctrl.game, this.state); }
+  private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
   private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
@@ -539,6 +541,8 @@ export class StoryEditorController {
   }
 
   businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
+    this.authoringProjectIndex = this.ctrl.authoringProjectIndex();
+    ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex };
     if (this.browseInstances.active?.providerKey === storyWorkType && this.state.target) this.syncBrowseInstanceIdentity();
     const instances = this.browseInstances.snapshot();
     const sourceCopy = this.workingTargetSource();
@@ -851,6 +855,7 @@ export class StoryEditorController {
 
   private syncStoryExplorerSource(source = this.explorerState.source): StoryExplorerProjection {
     if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
+    this.authoringProjectIndex = this.ctrl.authoringProjectIndex();
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const catalog = this.packQuery.getPackCatalog?.();
     const loaded = this.storyPackEntries();
@@ -897,12 +902,29 @@ export class StoryEditorController {
       return !owner || runtimePackId(this.packQuery, owner) === packId;
     });
     const projection = source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
+    const dependencyHints = source.kind === 'pack' ? this.packQuery.getPackCatalog?.().dependencies
+      .filter(item => item.packId === source.packId && item.status !== 'enabled') ?? [] : [];
+    const runtimeRegistry = this.ctrl.game.registry as unknown as Record<string, Map<string, unknown>>;
+    const referenceIssues = (this.authoringProjectIndex?.referenceDiagnostics() ?? []).filter(item =>
+      (source.kind !== 'pack' || item.recordId === source.packId)
+      && (item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
+        ? this.ctrl.game.registry.storyEntries.has(item.reference.value)
+        : kind === 'resources' ? this.ctrl.game.registry.resourceDisplays.has(item.reference.value)
+          : runtimeRegistry[kind]?.has(item.reference.value))));
+    const duplicateDefinitions = source.kind === 'pack'
+      ? (this.authoringProjectIndex?.search('') ?? []).filter(item => item.recordId === source.packId && item.declaration.state === 'duplicate') : [];
+    const authoringDiagnostics = [
+      ...dependencyHints.map(item => `${item.dependency}：${item.status === 'missing' ? '依赖包缺失' : '依赖包未启用'}`),
+      ...referenceIssues.map(item => `${item.declaration.record.source.path}：${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} 的 ${item.reference.relation} 引用为 ${item.reference.status}`),
+      ...duplicateDefinitions.map(item => `${item.declaration.record.source.path}：${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ID 重复`),
+    ];
     const sourceWarning = !available ? source.kind === 'pack'
       ? '该目录数据包来源已卸载。请重新载入该包，或切换到其他来源。'
       : '该目录草稿来源已不存在。请选择可用的目录来源。'
-      : projection?.sourceWarning;
+      : [projection?.sourceWarning, ...authoringDiagnostics].filter(Boolean).join('；') || undefined;
     this.cachedExplorerProjection = { source, sourceOptions, drafts,
       sourceRegistry: projection?.sourceRegistry, sourcePics: projection?.sourcePics, sourceWarning,
+      authoringProjectIndex: this.authoringProjectIndex,
       sourceMod: pack?.modName ?? recovery?.packSource?.modName,
       runtimeScope: 'runtime', available };
     return this.cachedExplorerProjection;
@@ -1219,8 +1241,15 @@ export class StoryEditorController {
     if (projection.source.kind === 'draft') return projection.drafts.some(draft => storyDraftContains(draft, target));
     const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
     if (projection.source.kind === 'pack') {
+      const packId = projection.source.packId;
+      if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) {
+        const tables = target.kind === 'story' ? ['stories'] : ['storyEntries'];
+        const matches = tables.flatMap(table => projection.authoringProjectIndex?.candidates(table, target.id) ?? [])
+          .filter(row => row.recordId === packId);
+        if (matches.length > 1) return false;
+      }
       const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
-      if (!projection.sourceRegistry && owner && runtimePackId(this.packQuery, owner) !== projection.source.packId) return false;
+      if (!projection.sourceRegistry && owner && runtimePackId(this.packQuery, owner) !== packId) return false;
     }
     if (target.kind === 'story') return registry.stories.has(target.id)
       || projection.drafts.some(draft => !draft.entryOnly && draft.document.id === target.id);

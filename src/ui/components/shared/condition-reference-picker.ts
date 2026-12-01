@@ -5,6 +5,7 @@ import { renderStoryIdentityInline, renderStoryIdentityPreview, type StoryIdenti
 export interface ConditionReferenceRow {
   value: string;
   label: string;
+  disabled?: boolean;
   initIds: readonly string[] | null;
   scope: string;
   description?: string;
@@ -13,7 +14,7 @@ export interface ConditionReferenceRow {
 
 export function storyReferenceRow(
   ctx: UIContext,
-  row: { value: string; label: string },
+  row: { value: string; label: string; disabled?: boolean },
   initId?: string,
   storyIdentity?: StoryIdentity,
 ): ConditionReferenceRow {
@@ -53,7 +54,7 @@ export function createConditionReferencePicker(ctx: UIContext, label: string, ro
         </section>
         <section class="condition-reference-results" aria-label="搜索结果">
           <label>搜索${escape(label)}<input type="search" data-condition-subfield="search" value="${escape(query)}" placeholder="名称或 ID" autocomplete="off"></label>
-          <div class="condition-reference-cards">${results.map(row => `<button type="button" class="condition-reference-card editor-list-item" data-editor-key="reference:${escape(row.value)}" data-condition-picker-choice="${escape(row.value)}" aria-pressed="${choice === row}">${row.storyIdentity
+        <div class="condition-reference-cards">${results.map(row => `<button type="button" class="condition-reference-card editor-list-item" data-editor-key="reference:${escape(row.value)}" data-condition-picker-choice="${escape(row.value)}" aria-pressed="${choice === row}"${row.disabled ? ' disabled' : ''}>${row.storyIdentity
             ? renderStoryIdentityInline(ctx, row.storyIdentity.kind, row.storyIdentity.title, row.value)
             : `<strong>${escape(row.label)}</strong><code>${escape(row.value)}</code>`}<small>${escape(row.scope)}</small></button>`).join('') || '<p class="editor-empty">没有匹配的内容。</p>'}</div>
         </section>
@@ -67,11 +68,11 @@ export function createConditionReferencePicker(ctx: UIContext, label: string, ro
     update: (field: string, value: string) => {
       if (field === 'search') query = value;
       else if (field === 'filter') filter = value;
-      else if (field === 'choice') choice = rows.find(row => row.value === value);
+      else if (field === 'choice') choice = rows.find(row => row.value === value && !row.disabled);
     },
     navigate: () => { if (choice) options.navigate?.(choice.value); },
     confirm: () => {
-      if (!choice) return false;
+      if (!choice || choice.disabled) return false;
       select(choice.value);
       return true;
     },

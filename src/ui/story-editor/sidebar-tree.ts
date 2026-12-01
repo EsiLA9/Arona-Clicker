@@ -97,6 +97,9 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
   const storyNames = new Map(items.map(item => [item.storyId, item.name]));
   const entryName = (entry: StoryEntryDef) => entry.openingTitle || storyNames.get(entry.storyId) || entry.id;
   const drafts = new Map(projection.drafts.filter(draft => !draft.entryOnly).map(draft => [draft.document.id, draft]));
+  const physicalSearch = (table: string, id: string) => (projection.authoringProjectIndex?.candidates(table, id) ?? [])
+    .filter(row => projection.source.kind === 'pack' && row.recordId === projection.source.packId)
+    .map(row => `${row.declaration.record.table} ${row.declaration.record.source.path} ${row.declaration.record.source.documentPointer ?? ''}`);
   const catalog: StoryDirectoryCatalog = {
     stories: new Map(items.map(({ storyId }) => [storyId, drafts.get(storyId)?.document ?? registry.stories.get(storyId)!])),
     storyEntries: entries, storyDirectories: registry.storyDirectories, characters: registry.characters,
@@ -114,7 +117,7 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
     const draft = item.draft;
     domainByPlacement.set(placementKey, { kind: 'story', item, initId });
     return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey, kind: 'story', id: target.id },
-      label: item.name || '未命名 Story', searchableText: [item.name, target.id], filterValues: { kind: 'stories', init: initId || 'other' },
+      label: item.name || '未命名 Story', searchableText: [item.name, target.id, ...physicalSearch('stories', target.id)], filterValues: { kind: 'stories', init: initId || 'other' },
       presentation: { kind: 'story', auxiliaryLabel: draft?.dirty || draft?.persisted ? '草稿' : undefined,
         tooltip: `${item.name} · ${target.id}` } };
   };
@@ -127,7 +130,8 @@ export function buildStoryExplorerNodes(ctx: UIContext, projection: StoryExplore
     const activation = entry.activation.kind === 'active' ? '主动接取'
       : entry.activation.kind === 'random' ? '随机抽取' : '好感／角色阶段';
     return { placementKey, parentKey: parentPlacement, sourceKey, resource: { providerKey: 'story', resourceKey, kind: 'entry', id: target.id },
-      label, searchableText: [label, target.id], filterValues: { kind: 'entries', init: initId || 'other' },
+      label, searchableText: [label, target.id, entry.storyId,
+        ...physicalSearch(registry.activeStories.has(entry.id) ? 'activeStories' : 'passiveStories', entry.id)], filterValues: { kind: 'entries', init: initId || 'other' },
       presentation: { kind: 'entry', entryType: storyEntryType(entry), auxiliaryLabel: '入口', tooltip: `${label} · ${target.id} · ${activation}` } };
   };
   const directoryNode = (node: StoryDirectoryNode, initId: string, parentKey: string): void => {

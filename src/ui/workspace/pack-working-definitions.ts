@@ -5,7 +5,7 @@ import type { SourceFile } from '../../data-services/datapack/project-source';
 import type { UIController } from '../controller/controller';
 import { createUIContext, type UIContext } from '../runtime/context';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
-import { openPackWorkingFiles, type WorkbenchContentRuntime } from './pack-working-files';
+import { openPackWorkingFile, openPackWorkingFiles, type WorkbenchContentRuntime } from './pack-working-files';
 
 const labels = {
   stories: 'Story', activeStories: '主动 Entry', passiveStories: '被动 Entry', storyDirectories: 'Directory',
@@ -51,9 +51,16 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const dialog = ctrl.modal.open({
     title: '数据包定义字段', appearance: 'editor', width: 960,
     body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
-    footer: '<button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    footer: '<button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
+      if (action === 'open-file') {
+        if (stale || !selected || selected.recordId !== copy.recordId || selected.revision !== copy.revision) return;
+        const path = selected.path;
+        ctrl.modal.close();
+        openPackWorkingFile(ctrl, runtime, id, path);
+        return;
+      }
       if (action === 'reload') { copy = copies.get(id) ?? copy; stale = false; refresh(); return; }
       if (stale) return;
       if (action === 'undo') {
@@ -153,6 +160,10 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     writing = true;
     try {
       copy = changeWorkingDefinitions(copies, id, copy.revision, [edit]);
+      if (selected) {
+        selected = { ...selected, revision: copy.revision };
+        address.textContent = `读取地址：${selected.recordId} · r${selected.revision} · ${selected.path} · ${selected.table} · ${selected.id} · ${selected.pointer}`;
+      }
       if (edit.kind === 'field' && edit.field === 'id' && selected && !copy.fieldInputs?.some(input =>
         input.path === edit.path && input.table === edit.table && input.id === edit.id && input.field === 'id')) {
         selected = { ...selected, id: edit.raw };

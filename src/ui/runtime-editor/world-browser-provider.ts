@@ -94,16 +94,23 @@ function worldAuthoringExplorerNodes(source: WorldAuthoringSource): EditorExplor
   const packageRoot = JSON.stringify([sourceKey, 'world-root']);
   const missingParent = JSON.stringify([sourceKey, 'missing-parent']);
   const placement = (ref: WorldEntityRef) => JSON.stringify([sourceKey, worldEntityKey(ref)]);
-  const position = (ref: WorldEntityRef, entity: { id: string; name: string }, parentKey: string): EditorExplorerNode => ({
-    placementKey: placement(ref), parentKey, sourceKey, folder: ref.kind === 'spot' ? undefined : {}, label: entity.name || entity.id,
-    searchableText: [entity.name, entity.id],
-    resource: { providerKey: worldBrowseProviderKey, resourceKey: worldEntityKey(ref), kind: ref.kind, id: ref.id },
-    resourceActionLabel: `查看 ${labels[ref.kind]} · ${entity.name || entity.id}`,
-    presentation: { kind: ref.kind, auxiliaryLabel: labels[ref.kind], markers: ['strong-label'] },
-  });
+  const position = (ref: WorldEntityRef, entity: { id: string; name: string }, parentKey: string): EditorExplorerNode => {
+    const table = ref.kind === 'init' ? 'inits' : ref.kind === 'area' ? 'areas' : 'spots';
+    const physical = source.project.definitions.filter(record => record.table === table
+      && record.value && typeof record.value === 'object' && (record.value as { id?: unknown }).id === ref.id);
+    const conflicts = source.authoringIndex?.candidates(table, ref.id).filter(item => item.declaration.state === 'duplicate').length ?? 0;
+    return {
+      placementKey: placement(ref), parentKey, sourceKey, folder: ref.kind === 'spot' ? undefined : {}, label: entity.name || entity.id,
+      searchableText: [entity.name, entity.id, table, ...physical.map(record => `${record.source.path} ${record.source.documentPointer ?? ''}`)],
+      resource: { providerKey: worldBrowseProviderKey, resourceKey: worldEntityKey(ref), kind: ref.kind, id: ref.id },
+      resourceActionLabel: `查看 ${labels[ref.kind]} · ${entity.name || entity.id}`,
+      presentation: { kind: ref.kind, auxiliaryLabel: `${labels[ref.kind]}${conflicts ? ' · ID 重复' : ''}`, markers: ['strong-label'] },
+    };
+  };
+  const issueCount = source.diagnostics.length + (source.authoringDiagnostics?.length ?? 0);
   const nodes: EditorExplorerNode[] = [{ placementKey: packageRoot, folder: {}, label: source.label,
     sourceKey, searchableText: [source.label, source.packRecordId],
-    presentation: { auxiliaryLabel: source.diagnostics.length ? `${source.diagnostics.length} 个读取问题` : '工作文件' } }];
+    presentation: { auxiliaryLabel: issueCount ? `${issueCount} 个诊断` : '工作文件' } }];
   for (const init of catalog.inits.values()) nodes.push(position({ kind: 'init', id: init.id }, init, packageRoot));
   for (const area of catalog.areas.values()) {
     const init = catalog.inits.get(area.initId);

@@ -39,7 +39,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 0459（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0465-author-click-validation|0465]]。出现条件控件等 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。完整演出控制归 0469。未向用户开放的游戏专用变体不新建编辑 UI。
+交付依赖 0459（已完成）、0460（已完成）、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0465-author-click-validation|0465]]。出现条件控件等 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。完整演出控制归 0469。未向用户开放的游戏专用变体不新建编辑 UI。
 
 ## 6. 验收标准
 

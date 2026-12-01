@@ -44,7 +44,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 0459（已完成）、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Travel 专用节点、Click 选项和外观归相邻 Task。
+交付依赖 0459（已完成）、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、0460（已完成）。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Travel 专用节点、Click 选项和外观归相邻 Task。
 
 ## 6. 验收标准
 

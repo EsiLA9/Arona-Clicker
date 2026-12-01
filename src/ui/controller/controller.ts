@@ -11,6 +11,7 @@ import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
+import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
 import type { StoryBrowseInstanceState } from '../story-editor/workspace-session';
 import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
@@ -427,6 +428,7 @@ export class UIController {
     editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; project?: ProjectRead; unsubscribe?: () => void }>();
+  private authoringProjectIndexCache?: { key: string; index: AuthoringProjectIndex };
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
   private runtimeEditorPersistenceBound = false;
@@ -2532,7 +2534,8 @@ export class UIController {
     if (!detail) return;
     const source = session.state.provider.packRecordId
       ? this.worldAuthoringSources(ctx).find(item => item.packRecordId === session.state.provider.packRecordId) : undefined;
-    const markup = renderWorldSessionDetail(ctx, session, this.workbenchContentRuntime?.workingCopies, source);
+    const sourceCtx = source?.authoringIndex ? { ...ctx, authoringProjectIndex: source.authoringIndex } : ctx;
+    const markup = renderWorldSessionDetail(sourceCtx, session, this.workbenchContentRuntime?.workingCopies, source);
     if (detail.innerHTML === markup) return;
     this.popovers.dismissBeforeRootMutation(detail);
     detail.innerHTML = markup;
@@ -2923,7 +2926,8 @@ export class UIController {
       ? this.worldAuthoringSources(ctx).find(source => source.packRecordId === world.state.provider.packRecordId) : undefined;
     const business = this.workbench.projectTool(ctx, active) ?? (active?.providerKey === 'story'
       ? this.storyEditor.businessProjection(ctx)
-      : world ? createWorldEditorBusinessProjection(ctx, world, this.workbenchContentRuntime?.workingCopies,
+      : world ? createWorldEditorBusinessProjection(worldSource?.authoringIndex ? { ...ctx, authoringProjectIndex: worldSource.authoringIndex } : ctx,
+        world, this.workbenchContentRuntime?.workingCopies,
         message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource)
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
@@ -3019,10 +3023,43 @@ export class UIController {
         load(copy);
       }
       if (cached.project && cached.copy === copy) sources.push({ packRecordId: id, sourceKey: `pack:${id}`,
-        label: `${entry.name} · ${entry.version} · ${id}`, catalog: worldCatalogFromProject(cached.project),
+        label: `${entry.name} · ${entry.version} · ${id}`, project: cached.project, catalog: worldCatalogFromProject(cached.project),
         diagnostics: cached.project.diagnostics });
     }
-    return sources;
+    const inputs = sources.map(source => ({
+      recordId: source.packRecordId,
+      revision: runtime.workingCopies.get(source.packRecordId)?.revision ?? 0,
+      label: source.label,
+      project: source.project,
+    }));
+    const key = JSON.stringify(inputs.map(input => [input.recordId, input.revision, input.project.project]));
+    if (inputs.length && this.authoringProjectIndexCache?.key !== key) {
+      const index = createAuthoringProjectIndex(inputs);
+      if (index) this.authoringProjectIndexCache = { key, index };
+    }
+    const authoringIndex = this.authoringProjectIndexCache?.key === key ? this.authoringProjectIndexCache.index : undefined;
+    const registry = ctx.game.registry as unknown as Record<string, Map<string, unknown>>;
+    const dependencyHints = query.getPackCatalog?.().dependencies ?? [];
+    return sources.map(source => {
+      const referenceDiagnostics = (authoringIndex?.referenceDiagnostics() ?? []).filter(item => item.recordId === source.packRecordId
+        && (item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
+          ? ctx.game.registry.storyEntries.has(item.reference.value)
+          : kind === 'resources' ? ctx.game.registry.resourceDisplays.has(item.reference.value)
+            : registry[kind]?.has(item.reference.value))));
+      const duplicateDefinitions = (authoringIndex?.search('') ?? []).filter(item => item.recordId === source.packRecordId
+        && item.declaration.state === 'duplicate');
+      const authoringDiagnostics = [
+        ...referenceDiagnostics.map(item => `${item.reference.status} ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ${item.reference.relation}`),
+        ...duplicateDefinitions.map(item => `duplicate ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} · ${item.declaration.record.source.path}`),
+        ...dependencyHints.filter(item => item.packId === source.packRecordId && item.status !== 'enabled')
+          .map(item => `${item.dependency} · ${item.status === 'missing' ? '依赖缺失' : '依赖未启用'}`),
+      ];
+      return { ...source, authoringIndex, authoringDiagnostics };
+    });
+  }
+
+  authoringProjectIndex() {
+    return this.worldAuthoringSources(this.createPanelUIContext())[0]?.authoringIndex;
   }
 
   private activeDatapackTarget(ctx: UIContext): { resourceKey: string; sourceKey: string } | undefined {
@@ -3126,6 +3163,7 @@ export class UIController {
     const source = requestedPack ? this.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack) : undefined;
     const copyExists = Boolean(requestedPack && this.workbenchContentRuntime?.workingCopies.owns(requestedPack));
     if (requestedPack && copyExists && !source) return false;
+    if (source && !this.worldAuthoringDeclarationUnique(source, ref)) return false;
     if (requestedPack && !copyExists && runtimeWorldPack(ctx, ref) !== requestedPack) return false;
     const packId = requestedPack ?? runtimeWorldPack(ctx, ref);
     const catalog = source?.catalog ?? ctx.game.registry;
@@ -3163,8 +3201,15 @@ export class UIController {
   canNavigateToWorldEntity(ref: WorldEntityRef, sourceKey?: string): boolean {
     const source = sourceKey?.startsWith('pack:') ? this.worldAuthoringSources(this.createPanelUIContext())
       .find(item => item.sourceKey === sourceKey) : undefined;
+    if (source && !this.worldAuthoringDeclarationUnique(source, ref)) return false;
     const target = prepareWorldTarget(source?.catalog ?? this.game.registry, ref);
     return Boolean(target);
+  }
+
+  private worldAuthoringDeclarationUnique(source: WorldAuthoringSource, ref: WorldEntityRef): boolean {
+    const table = ref.kind === 'init' ? 'inits' : ref.kind === 'area' ? 'areas' : 'spots';
+    const matches = source.authoringIndex?.candidates(table, ref.id).filter(row => row.recordId === source.packRecordId) ?? [];
+    return matches.length === 1;
   }
 
   navigateToWorldEntity(ref: WorldEntityRef, sourceKey?: string): boolean {

@@ -161,6 +161,8 @@ export {
   validateAuthoringInput,
 } from './authoring/content-policy';
 export { CONTENT_POLICIES, SPOT_CONTENT_POLICY } from './authoring/content-policies';
+export { createAuthoringProjectIndex } from './authoring/authoring-project-index';
+export type { AuthoringDeclaration, AuthoringProjectIndex, AuthoringProjectSource } from './authoring/authoring-project-index';
 export type {
   AuthoringMutationReceipt,
   AuthoringMutationRequest,

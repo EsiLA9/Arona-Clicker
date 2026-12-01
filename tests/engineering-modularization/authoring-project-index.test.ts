@@ -1,0 +1,35 @@
+import { expect, it } from 'vitest';
+import { createAuthoringProjectIndex } from '../../src/data-services/authoring/authoring-project-index';
+import { readProject } from '../../src/data-services/datapack/project-source';
+import { FolderPackSource } from '../../src/data-services/datapack/source';
+
+const encoder = new TextEncoder();
+async function project(recordId: string, modName: string, files: Record<string, unknown>, dependencies: string[] = []) {
+  return readProject(new FolderPackSource(Object.entries({
+    'datapack.json': { modName, name: modName, version: '1.0.0', dependencies }, ...files,
+  }).map(([path, value]) => ({ path, read: async () => encoder.encode(JSON.stringify(value)) }))));
+}
+
+it('searches current project definitions by display, table, and physical file and keeps reference addresses', async () => {
+  const stories = await project('story-pack', 'story-pack', {
+    'story/one.json': { stories: [{ id: 'story-pack:story:welcome', name: '欢迎剧情', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [], stages: {} }],
+      activeStories: [{ id: 'story-pack:activestory:welcome', storyId: 'story-pack:story:welcome', availableInits: [],
+        triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } }] },
+  }, ['base']);
+  const duplicate = await project('other-pack', 'other-pack', {
+    'copy.json': { stories: [{ id: 'story-pack:story:welcome', name: '重复声明', startContext: { type: 'area', areaId: 'base:area:school' }, nodes: [], stages: {} }] },
+  });
+  const index = createAuthoringProjectIndex([
+    { recordId: 'story-record', revision: 3, label: 'Story 编辑副本', project: stories },
+    { recordId: 'other-record', revision: 8, label: '另一编辑副本', project: duplicate },
+  ])!;
+  const byFile = index.search('story/one.json');
+  expect(byFile.map(row => [row.recordId, row.revision, row.declaration.record.table, row.declaration.record.source.path]))
+    .toContainEqual(['story-record', 3, 'stories', 'story/one.json']);
+  expect(index.search('欢迎剧情')[0]?.declaration.state).toBe('duplicate');
+  const source = byFile.find(row => row.declaration.record.table === 'activeStories')!;
+  const outgoing = index.references({ packageRef: source.declaration.packageRef, occurrenceId: source.declaration.occurrenceId }, 'out').outgoing;
+  expect(outgoing).toContainEqual(expect.objectContaining({ value: 'story-pack:story:welcome', status: 'ambiguous',
+    source: expect.objectContaining({ source: expect.objectContaining({ path: 'story/one.json', documentPointer: '/activeStories/0/storyId' }) }) }));
+  expect(index.coverage.missingDependencies).toContain('base');
+});

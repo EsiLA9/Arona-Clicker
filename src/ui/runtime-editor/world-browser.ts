@@ -196,12 +196,14 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   const summary = target && catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
     ? resolveWorldSummary(catalog, target) : undefined;
   const readIssue = authoringSource?.diagnostics[0];
+  const authoringDiagnostics = hasWorkingCopy && authoringSource?.authoringDiagnostics?.length
+    ? `<details class="story-editor-hint"><summary>${authoringSource.authoringDiagnostics.length} 条作者来源诊断</summary><ul>${authoringSource.authoringDiagnostics.map(item => `<li>${e(item)}</li>`).join('')}</ul></details>` : '';
   return target && !summary
     ? `<p role="status">${hasWorkingCopy ? readIssue ? `工作文件 ${e(readIssue.path)} 有读取问题：${e(readIssue.message)}`
       : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
       : '原世界内容当前不可用。重新启用其数据包后，可返回此实例。'}</p>`
       + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>${workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id)}` : '')
-    : renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined)
+    : `${renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined)}${authoringDiagnostics}`
       + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>` : '')
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }

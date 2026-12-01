@@ -148,13 +148,17 @@ it('reads physical definitions from a damaged multi-file working revision and re
     await vi.waitFor(() => expect(pending).toHaveLength(4));
     pending[3].resolve(await readCurrent(game.workingCopies.get(edit.id)!));
     await vi.waitFor(() => expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3));
-    document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.value = '1';
-    document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.dispatchEvent(new Event('change', { bubbles: true }));
+    const definitions = document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
+    definitions.value = [...definitions.options].find(option => option.dataset.path === 'world/spots.json')!.value;
+    definitions.dispatchEvent(new Event('change', { bubbles: true }));
     await vi.waitFor(() => expect(document.querySelector('[data-working-definition-fields] [role="alert"]')).not.toBeNull());
     expect(document.querySelector('[data-working-definition-fields] [role="alert"]')!.textContent)
       .toContain('world/spots.json#/spots/0');
     expect(document.querySelector('[data-working-field="name"]')).toBeNull();
     expect(copy.revision).toBe(0);
+    document.querySelector<HTMLButtonElement>('[data-modal-action="open-file"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-working-file]')).not.toBeNull());
+    expect([...document.querySelectorAll<HTMLSelectElement>('[data-working-file]')].at(-1)?.value).toBe('world/spots.json');
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 

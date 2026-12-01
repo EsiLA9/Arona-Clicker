@@ -6,36 +6,71 @@ export type StoryReferenceKind = 'story' | 'entry' | 'activeEntry' | 'passiveEnt
 
 export function storyReferenceDocuments(ctx: UIContext, state?: StoryEditorState) {
   const stories = new Map<string, { id: string; name: string; initId?: string }>(ctx.game.registry.stories);
+  for (const row of ctx.authoringProjectIndex?.candidates('stories') ?? []) {
+    const value = row.declaration.record.value as { id?: unknown; name?: unknown; initId?: unknown };
+    if (typeof value.id === 'string' && typeof value.name === 'string') stories.set(value.id,
+      { id: value.id, name: value.name, ...(typeof value.initId === 'string' ? { initId: value.initId } : {}) });
+  }
   for (const draft of state?.drafts ?? []) if (!draft.entryOnly || !stories.has(draft.document.id)) stories.set(draft.document.id, draft.document);
   return stories;
 }
 
+function authoringReferenceOptions(ctx: UIContext, kind: StoryReferenceKind): Array<{ value: string; label: string; disabled?: boolean }> {
+  const tables: Partial<Record<StoryReferenceKind, string[]>> = {
+    story: ['stories'], entry: ['activeStories', 'passiveStories'], activeEntry: ['activeStories'], passiveEntry: ['passiveStories'],
+    spot: ['spots'], area: ['areas'], init: ['inits'], areaMap: ['areaMaps'], enhancement: ['enhancements'], item: ['items'],
+    character: ['characters'], variant: ['characterVariants'], resource: ['resourceDisplays'], colorGroup: ['colorGroups'],
+  };
+  const groups = new Map<string, ReturnType<NonNullable<typeof ctx.authoringProjectIndex>['candidates']>>();
+  for (const table of tables[kind] ?? []) for (const row of ctx.authoringProjectIndex?.candidates(table) ?? []) {
+    const id = row.declaration.key;
+    if (!id) continue;
+    groups.set(id, [...(groups.get(id) ?? []), row]);
+  }
+  return [...groups].map(([value, rows]) => {
+    const first = rows[0];
+    const raw = first.declaration.record.value as Record<string, unknown>;
+    const label = kind === 'entry'
+      ? `${first.declaration.record.table === 'activeStories' ? '主动' : '被动'} · ${String(raw.openingTitle ?? first.declaration.name)}`
+      : String(raw.displayName ?? raw.name ?? raw.title ?? raw.label ?? first.declaration.name);
+    const sources = [...new Set(rows.map(row => `${row.label} · ${row.declaration.record.source.path}`))].join(' / ');
+    const duplicate = rows.length > 1 || rows.some(row => row.declaration.state === 'duplicate');
+    return { value, label: `${label} · ${value} · ${sources}${duplicate ? ' · ID 冲突' : ''}`, disabled: duplicate };
+  });
+}
+
 /** Full content registry choices for Story authoring; player unlock state is never consulted. */
-export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, state?: StoryEditorState): Array<{ value: string; label: string }> {
+export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, state?: StoryEditorState): Array<{ value: string; label: string; disabled?: boolean }> {
   const registry = ctx.game.registry;
+  const authoring = authoringReferenceOptions(ctx, kind);
+  const merge = (current: Array<{ value: string; label: string }>) => {
+    const rows = new Map(authoring.map(option => [option.value, option]));
+    for (const option of current) if (!rows.has(option.value)) rows.set(option.value, option);
+    return [...rows.values()];
+  };
   switch (kind) {
     case 'funclet': return [...registry.funcletDefs.values()].map(x=>({value:x.id,label:x.description || x.id}));
-    case 'story': return [...storyReferenceDocuments(ctx, state).values()].map(x => ({ value: x.id, label: x.name || x.id }));
+    case 'story': return merge([...storyReferenceDocuments(ctx, state).values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'entry':
     case 'activeEntry':
     case 'passiveEntry': {
       const stories = storyReferenceDocuments(ctx, state);
-      return [...(state ? storyEntries(state,registry.storyEntries) : registry.storyEntries).values()].filter(x => kind === 'entry' || storyEntryType(x) === (kind === 'activeEntry' ? 'active' : 'passive')).map(x => ({ value: x.id, label: `${storyEntryType(x) === 'active' ? '主动' : '被动'} · ${x.openingTitle || stories.get(x.storyId)?.name || x.id}` }));
+      return merge([...(state ? storyEntries(state,registry.storyEntries) : registry.storyEntries).values()].filter(x => kind === 'entry' || storyEntryType(x) === (kind === 'activeEntry' ? 'active' : 'passive')).map(x => ({ value: x.id, label: `${storyEntryType(x) === 'active' ? '主动' : '被动'} · ${x.openingTitle || stories.get(x.storyId)?.name || x.id}` })));
     }
     case 'resource': return [...registry.resourceDisplays.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId }));
-    case 'spot': return [...registry.spots.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'area': return [...registry.areas.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'areaMap': return [...registry.areaMaps.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'init': return [...registry.inits.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'enhancement': return [...registry.enhancements.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'item': return [...registry.items.values()].map(x => ({ value: x.id, label: x.name || x.id }));
-    case 'character': return [...registry.characters.values()].map(x => ({ value: x.id, label: x.displayName || x.id }));
-    case 'variant': return [...registry.characterVariants.values()].map(x => ({ value: x.id, label: x.displayName || x.id }));
-    case 'colorGroup': return [...registry.colorGroups.values()].map(x => ({ value: x.id, label: x.name || x.id }));
+    case 'spot': return merge([...registry.spots.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'area': return merge([...registry.areas.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'areaMap': return merge([...registry.areaMaps.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'init': return merge([...registry.inits.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'enhancement': return merge([...registry.enhancements.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'item': return merge([...registry.items.values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'character': return merge([...registry.characters.values()].map(x => ({ value: x.id, label: x.displayName || x.id })));
+    case 'variant': return merge([...registry.characterVariants.values()].map(x => ({ value: x.id, label: x.displayName || x.id })));
+    case 'colorGroup': return merge([...registry.colorGroups.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'image': return [...registry.pics.values()].map(x => ({ value: x.id, label: x.label || x.id }));
   }
 }
 
 export function renderStoryReferenceOptions(ctx: UIContext, kind: StoryReferenceKind): string {
-  return storyReferenceOptions(ctx, kind).map(option => `<option value="${ctx.escapeHtml(option.value)}">${ctx.escapeHtml(option.label)}</option>`).join('');
+  return storyReferenceOptions(ctx, kind).map(option => `<option value="${ctx.escapeHtml(option.value)}"${option.disabled ? ' disabled' : ''}>${ctx.escapeHtml(option.label)}</option>`).join('');
 }

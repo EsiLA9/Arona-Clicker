@@ -37,7 +37,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 0459（已完成）、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。触发条件复用 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1，跨文件批提交只用于已有跨表、改 ID 等确实跨声明的操作。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。奖励、限制与池成员 UI 分别由 0471、0472 处理。
+交付依赖 0459（已完成）、0460（已完成）、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。触发条件复用 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1，跨文件批提交只用于已有跨表、改 ID 等确实跨声明的操作。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。奖励、限制与池成员 UI 分别由 0471、0472 处理。
 
 ## 6. 验收标准
 

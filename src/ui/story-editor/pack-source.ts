@@ -6,6 +6,7 @@ import type { UIContext } from '../runtime/context';
 import { displayName } from '../../engine/core/display-name';
 import { runtimePackId } from '../workspace/runtime-pack-source';
 import type { StoryDraft, StoryEditorState } from './model';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 
 export type StoryExplorerSource = { kind: 'runtime' } | { kind: 'pack'; packId: string } | { kind: 'draft'; draftId: string };
 export type StoryDirectoryMode = 'all' | 'stories' | 'entries';
@@ -20,6 +21,7 @@ export interface StoryExplorerProjection {
   sourceRegistry?: ContentCatalogQueryPort;
   sourcePics?: GameReadModel['pics'];
   sourceWarning?: string;
+  authoringProjectIndex?: AuthoringProjectIndex;
   sourceMod?: string;
   runtimeScope: string;
   available: boolean;
@@ -65,23 +67,25 @@ export function storyPackSource(entry: StoryPackEntry): NonNullable<StoryDraft['
     label: `${entry.name} · ${entry.version} · ${entry.editingMode === 'editing' ? '编辑态' : '普通态'}` };
 }
 
-export function storySourceGame(game: GameReadModel, state: Pick<StoryExplorerProjection, 'sourceRegistry' | 'sourcePics'>): GameReadModel {
+export function storySourceGame(game: GameReadModel, state: Pick<StoryExplorerProjection, 'sourceRegistry' | 'sourcePics' | 'authoringProjectIndex'>): GameReadModel {
   const registry = state.sourceRegistry;
-  if (!registry) return game;
+  if (!registry && !state.authoringProjectIndex) return game;
   return new Proxy(game, {
     get(target, key) {
-      if (key === 'registry') return registry;
+      if (key === 'registry' && registry) return registry;
       if (key === 'pics' && state.sourcePics) return state.sourcePics;
+      if (key === 'authoringProjectIndex') return state.authoringProjectIndex;
       const value = Reflect.get(target, key);
       return typeof value === 'function' ? value.bind(target) : value;
     },
   });
 }
 
-export function storySourceContext(ctx: UIContext, state: Pick<StoryExplorerProjection, 'sourceRegistry' | 'sourcePics'>): UIContext {
-  if (!state.sourceRegistry) return ctx;
+export function storySourceContext(ctx: UIContext, state: Pick<StoryExplorerProjection, 'sourceRegistry' | 'sourcePics' | 'authoringProjectIndex'>): UIContext {
+  if (!state.sourceRegistry && !state.authoringProjectIndex) return ctx;
   const game = storySourceGame(ctx.game, state);
-  return { ...ctx, game, nameOf: (type, id) => displayName(game.registry, type, id) };
+  const authoringProjectIndex = state.authoringProjectIndex ?? ctx.authoringProjectIndex;
+  return { ...ctx, game, authoringProjectIndex, nameOf: (type, id) => displayName(game.registry, type, id) };
 }
 
 /** Index the runtime's loaded source and dependencies for a scoped editor view. */

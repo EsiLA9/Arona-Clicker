@@ -8,6 +8,7 @@ import type { PresentationView } from '../presentation/presentation-service';
 import { DEFAULT_PANEL_OPACITY } from '../presentation/presentation-config';
 import type { PresentationHostState, PresentationTextColorMode } from '../../engine/types/theme';
 import { resolveThemeBackgroundCascade, themeBaseColorForState, themeBaseLayerForState } from '../presentation/theme-cascade-service';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 
 export interface PresentationHostStateResult {
   background: BackgroundView;
@@ -39,6 +40,8 @@ export interface UIContext {
   /** Optional render collector; owns UI instances, never game state. */
   workspaceColumns?: (spec: import('../components/shared/workspace-frame').WorkspaceFrameSpec) => void;
   game: GameReadModel;
+  /** Current revision-scoped authoring files; renderers use it for search and reference candidates. */
+  authoringProjectIndex?: AuthoringProjectIndex;
   world: GameReadModel['world'];
   view: GameView;
   saveExists: boolean;
@@ -156,6 +159,7 @@ export function createUIContext(
   };
   const context: UIContext = {
     game,
+    authoringProjectIndex: (game as typeof game & { authoringProjectIndex?: AuthoringProjectIndex }).authoringProjectIndex,
     world: game.world,
     view: { ...game.getView(), ...viewOverride },
     saveExists: SaveSystem.exists(),

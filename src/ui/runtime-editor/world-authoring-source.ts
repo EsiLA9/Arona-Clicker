@@ -1,4 +1,5 @@
 import type { ProjectRead } from '../../data-services/datapack/project-source';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { AreaDef, InitDef, SpotDef } from '../../data-services/contracts/world';
 import type { WorldCatalog } from './world-browser-provider';
 
@@ -6,8 +7,11 @@ export interface WorldAuthoringSource {
   packRecordId: string;
   sourceKey: string;
   label: string;
+  project: ProjectRead;
   catalog: WorldCatalog;
+  authoringIndex?: AuthoringProjectIndex;
   diagnostics: readonly { path: string; message: string }[];
+  authoringDiagnostics?: readonly string[];
 }
 
 export function worldCatalogFromProject(project: ProjectRead): WorldCatalog {
