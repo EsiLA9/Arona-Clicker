@@ -2,6 +2,8 @@
 
 本章是 `/game` 高级编辑器的约束性设计和施工核对表，适用于 0450–0454、M04 及后续实体接入。一个原始包对应一个可写工作副本。包的逻辑文件集合是作者内容的事实来源，打开的文件缓冲是当前编辑版本的权威。Workbench 管理界面，Provider 解释资源、核对打开资格并准备视图。目录、引用、搜索与诊断由文件快照派生。游戏只消费固定版本构建出的运行产物。
 
+M04-B 从 0456 拆成 0457–0482，以 [交付索引](../../../ai/plan/task-0456-authoring-form-save-apply-restart.md) 为施工入口。当前数据格式是接入目标。旧版本数据不需要迁移或兼容，已结项 Task 中涉及旧恢复入口的条目保留为历史记录。清理工作针对兼容代码和项目维护的样本，本机留存资料由用户自行处置。
+
 ## 1. 源码核对与接管判断
 
 以下是当前工作树可核实的关系。`StoredPack` 的 fixed/editing 表示包库槽位，不能用来推断原文件齐全或已有统一工作副本。
@@ -10,13 +12,13 @@
 | --- | --- | --- |
 | 原始 ZIP、目录、单文件 | `datapack/source.ts` 的 `PackSource.list()` 和 `PackEntry.read()` 读条目字节。`pack-parser.ts` 的 `parsePack()` 生成运行可用的解析结果。包库 fixed 记录保存 `manifest`、解析后的 `datapack`、图像和来源元数据，并未保存任意原始文件及物理声明位置的完整快照。 | 复用条目读取、路径规则、解析与导出能力。原文件保全和基线版本需补建。仅剩已解析记录时，要重新取得源文件，或经用户明确确认建立标明来源的生成基线。 |
 | 包库现有 editing 槽位 | `pack-manager.ts` 的 `createEditingPack()`／`cloneAsEditing()` 从包记录复制解析后的包，记录 `sourcePackRecordId`／`sourceDigest`。现有目标身份可另有版本，`createEmptyEditing()` 也可直接创建。| 复用包身份、启用计划、依赖和资产。包库编辑记录过渡为工作副本句柄及可重建的发布快照，退出独立的编辑内容写入。复制发布版本属于显式版本操作。 |
-| Story 草稿 | `ui/story-editor/model.ts` 的 `StoryDraft` 持有 `document`、`structuredInputs`、`localFlagInputs` 和包绑定。`StoryDraftPersistence` 将草稿集序列化到 `acprogram_story_editor_drafts`。控制器编译后经 `applyStoryAuthoring` 或 `saveStoryAuthoringToPack`。Directory 还经 `saveStoryDirectoryToPack` 更新包记录。 | 复用领域编解码、引用改名规则和可恢复草稿的迁移输入。草稿集、实体字段原始输入、独立撤销和直接改包路径随迁移退出。 |
-| IAS／Runtime 草稿 | `ui/runtime-editor/state.ts` 的 `RuntimeDatapackEditorState`／`RuntimeEditorDraftSnapshot` 保存实体草稿和表单状态。`actions.ts` 有按包的内存缓存。`RuntimeEditorDraftPersistence` 写入单个 `acprogram_runtime_editor_draft` envelope。运行 Apply 可改 Registry，`runtime.ts` 的 `persistRuntimeEditingPack()` 又从 `runtimeMod` 与现有内容归一化后调用包库 `savePack()`。 | 复用 World 字段规则、来源校验与可迁移快照。按包缓存、草稿 envelope 及已迁包的 Registry 回写作者源退出。 |
+| Story 草稿 | `ui/story-editor/model.ts` 的 `StoryDraft` 持有 `document`、`structuredInputs`、`localFlagInputs` 和包绑定。`StoryDraftPersistence` 将草稿集序列化到 `acprogram_story_editor_drafts`。控制器编译后经 `applyStoryAuthoring` 或 `saveStoryAuthoringToPack`。Directory 还经 `saveStoryDirectoryToPack` 更新包记录。 | 复用仍有效的领域编解码和引用改名规则。草稿集、实体输入、独立撤销和直接改包路径随当前消费者迁接退出。 |
+| IAS／Runtime 草稿 | `ui/runtime-editor/state.ts` 的 `RuntimeDatapackEditorState`／`RuntimeEditorDraftSnapshot` 保存实体草稿和表单状态。`actions.ts` 有按包的内存缓存。`RuntimeEditorDraftPersistence` 写入单个 `acprogram_runtime_editor_draft` envelope。运行 Apply 可改 Registry，`runtime.ts` 的 `persistRuntimeEditingPack()` 又从 `runtimeMod` 与现有内容归一化后调用包库 `savePack()`。 | 复用 World 字段规则和来源校验。按包缓存、草稿 envelope 及已迁包的 Registry 回写作者源退出。 |
 | 包库与配置 | `data-services/datapack/package-library.ts` 封装 `PackManager` 与快照写入。`PackManagerSnapshot` 中有包记录、启用 ID、顺序及可选槽位选择；`ui/main.ts` 接 `IndexedDbPackSnapshotStore`，后者属于包库快照存储。 | 保留包目录、配置、兼容记录及持久队列。配置保存与内容保存分开，包库快照成功不能作为工作文件已保存的依据。 |
 | 文件读取与索引 | `datapack/project-source.ts` 的 `readProject()` 返回 `ProjectRead`。`SourceFile` 是只读条目，部分含字节和解析值。`DefinitionRecord` 带声明发生 ID、表、物理路径和指针。`authoring/definition-catalog.ts`／`reference-index.ts` 从读取结果派生声明与引用。`planProjectLayout()` 生成布局计划。 | 复用文件定位、部分诊断、目录索引、引用索引和布局计划。M04 要提供完整文件清单和原始字节、修改接口、撤销及持久化，并把读工具接到指定版本。 |
 | 游戏 Registry | `runtime-game-instance.ts` 经 `reloadRuntime()` 清空并重装运行数据。现有运行作者入口还允许领域热写，`runtime-pack-source.ts` 由 Registry owner 查运行包记录。包配置 Apply 能捕获旧定义和存档并尝试恢复。 | 复用装载、校验、存档能力及现有合成规则。运行来源保持可查询，已迁包的作者读取和写入从工作副本取源。运行回退须验证定义、资产、配置和进度。 |
 
-对应源码位于 `src/data-services/`、`src/arona-clicker/` 和 `src/ui/`。当前确有可读文件、可编辑实体记录和可装载包，但仍需建设统一的可写工作副本。物理源写回另按 [03 的源文件合同](03-content-authoring.md)核对真实宿主能力。
+对应源码位于 `src/data-services/`、`src/arona-clicker/` 和 `src/ui/`。0455 已经建立 `PackWorkingCopies`，以基线与差量持有工作文件，0456 已接入部分 Story、Entry、Directory、IAS 控件和固定版本应用。后续工作让其余控件使用同一内容，并让作者读取直接复用 `readProject()`。物理源写回另按 [03 的源文件合同](03-content-authoring.md)核对真实宿主能力。
 
 ### 暂缓使用的 Runtime 作者入口
 
@@ -64,12 +66,12 @@ Provider 给 Workbench 返回来源、视图身份、能力和缓冲引用。资
 
 内容写入权按工作副本切换。同一个包处于旧路径时，提供现有编辑能力，文件视图可只读；切到 M04 后，所有可写入口都消费这个包的共同缓冲。不同领域可用不同样本分批建设，消费者在同一个包上同时存在时必须在该包切换前完成接线或暂停尚未迁移的写入口。禁止双写追平。
 
-切换时先暂停该包的旧写命令并记录旧数据凭据，导入候选工作副本，回读文件清单、内容和可恢复记录，再提交按包的写入路由。候选验证完成前仍由旧路径持有内容权。重启时以已提交的路由为准，未提交候选可重新核对后继续或丢弃，已提交包的旧草稿只能读取为恢复材料。若旧数据缺文件位置或两条记录改了同一字段，逐项列出冲突及来源，保留原始输入并等待明确归并。验收需在候选持久化前、回读后和路由提交后分别中断再启动，验证旧写和新写从未同时开放，且不会重复导入或丢掉恢复材料。
+切换时从当前格式源文件建立并验证工作副本，启用后依据同一包记录隔离旧写命令。在工作副本持久化前及重启后验证写资格、文件内容和运行组合。旧草稿不作为迁移来源。已接管包的旧写入阻断由 0479 执行，失去消费者的代码由 0481 删除。当前格式校验和退出旧格式读取由 0465、0480 承接。
 
 | 阶段 | 真实消费者与数据流 | 旧路径退出与验证 |
 | --- | --- | --- |
 | A · 0450–0453 宿主接管 | scanner、包管理、Story／Entry／Directory 和三种 Explorer 改由注册定位及挂载。现有 Story 草稿服务、IAS 草稿及包库各维持原有写口。新的 Provider 只保留引用。 | 退出中央活动和关闭分支。记录真实写入调用与存储键。切换标签、关闭、恢复失败时核对存储写调用数及内容引用身份。已存在的分散所有权在此阶段记录为迁移前状态。 |
 | B · M04 建立文件写入 | 先接 DATAPACK-FILES 和一个可写样本包，依 `PackSource` 导入完整逻辑文件集合。同一缓冲支持文本、无效字节保存和恢复、撤销、快照。`readProject` 与目录／引用服务订阅确定修订。 | 样本包的其他旧写入口在启用前停用或迁接。校验未知文件与资产保全，覆盖坏 JSON、重启恢复、文件改名删除、外部源变更与原字节回读。无现场源字节时要求重取或确认生成基线。 |
-| C · R02-B/C + M04 切换实体 | 用 scanner 的 World 字段、Story／Entry 非法字段和 Directory 多文件改动逐包接证明。旧草稿读取一次，核对 `sourcePackRecordId`、源版本、声明位置，将可匹配内容及原始输入导入目标缓冲。冲突数据只读保全，用户可明确恢复；迁移回读后才切换路由和禁用旧写入。 | 迁移写入与所有权切换要可重试。迁移失败包仍走原写路径，候选未生效。成功包拒绝旧 `StoryDraftPersistence`、`RuntimeEditorDraftPersistence`、Runtime 回写和直接写 `StoredPack.datapack`，通过 JSON／表单互改、跨标签无效文本可见、共同撤销和重启回读证明同一事实来源。 |
+| C · R02-B/C + M04 切换实体 | 用 scanner 的 World 字段、Story／Entry 非法字段和 Directory 多文件改动逐包验证。当前文件的声明给出来源、路径及修订，领域控件读写该声明。 | 接管后阻断旧 `StoryDraftPersistence`、`RuntimeEditorDraftPersistence`、Runtime 回写和直接写 `StoredPack.datapack`。通过 JSON／表单互改、跨标签无效文本可见、共同撤销和重启回读证明同一事实来源。 |
 | D · 0454 与 M03-D 应用 | Settings 提供启用计划；作者视图固定工作副本版本；协调者以文件构建有效包与资产并全量构建 Registry。旧测试保持暂停，候选成功恢复检查点后公布新代次。 | 首阶段可用现有固定包验证协调接口。真实文件验收用构建中继续编辑、无效文本拒绝、原检查点兼容或不兼容、资产与恢复故障来确认工作版本、候选和生效版本相互隔离。记录校验、构建、恢复耗时。 |
-| E · 退出旧所有权 | 其余实体同一方式接入，包库提供记录、正式配置与由工作副本生成的运行产物。恢复、保存、撤销、发布和导出均从统一内容端口取版本。 | 按真实调用审计旧草稿键、领域自动保存、包库直接写内容和 Registry 反向写源，确认没有已迁包的可达写入。历史记录读取只保留到完成迁移验证，后续删除旧写路径及无消费者的桥接。新增一个实体时，用实际文件地址与领域校验接入，验证能直接沿用搜索、引用、保存、恢复与测试。 |
+| E · 退出旧所有权 | 其余实体同一方式接入，包库提供记录、正式配置与由工作副本生成的运行产物。恢复、保存、撤销、发布和导出均从统一内容端口取版本。 | 按真实调用审计旧草稿键、领域自动保存、包库直接写内容和 Registry 反向写源，删除无消费者的旧写入口和桥接。新增实体用实际文件地址与领域校验接入，可直接沿用搜索、引用、保存、恢复与测试。 |
