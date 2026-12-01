@@ -510,6 +510,35 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('reports a distinct rollback stage when candidate resume and old runtime recovery both fail', async () => {
+  const { game, library } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  expect(game.inits.resumeInit('base:init:schale_office')).toBe(true);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'rollback-stage').pack;
+  const configuration = { enabledIds: [edit.id], order: library.configuration().order };
+  const configured = game.applyPackConfiguration(configuration);
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const spot = workingDefinitionFiles(copy, ['spots'])[0].rows[0];
+  changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'content.json', table: 'spots',
+    id: spot.id, field: 'name', raw: 'candidate', asText: true }]);
+  vi.spyOn(game, 'load').mockImplementation(() => { throw new Error('load failure injected'); });
+  try {
+    const result = await game.applyWorkspaceConfiguration(configuration);
+    expect(result).toMatchObject({ ok: false, phase: 'restore-previous-version', recoverable: false });
+    expect(result.message).toContain('应用阶段 resume-current-test 失败');
+    expect(result.message).toContain('旧会话恢复也失败');
+    expect(result.message).toContain('load failure injected');
+    expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();
+  } finally { game.dispose(); }
+}, 20_000);
+
 it('pins both enabled packs before saving and boots the last whole combination after a failed application', async () => {
   let snapshot: PackManagerSnapshot | null = null;
   const working = new Map<string, PackWorkingCopy>();
@@ -567,7 +596,8 @@ it('pins both enabled packs before saving and boots the last whole combination a
     expect(game.workingCopies.savedRevision(baseEdit.id)).toBe(next.revision);
 
     save.mockRejectedValueOnce(new Error('应用记录写入失败'));
-    expect(await game.applyWorkspaceConfiguration(library.configuration())).toMatchObject({ ok: false, message: '应用记录写入失败' });
+    expect(await game.applyWorkspaceConfiguration(library.configuration())).toMatchObject({ ok: false,
+      phase: 'record-applied-version', message: '应用记录写入失败' });
     expect(library.getLastApplied()).toBe(applied);
     expect(game.registry.spots.get(spot.id)?.name).toBe('本次固定的版本');
     expect(game.registry.spots.get(gameplaySpot.id)?.name).toBe('本次组合的依赖包');
@@ -607,6 +637,8 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     const button = '[data-modal-action="continue-with-unsaved-packs"]';
     controller.closeEditorWorkspace();
     await vi.waitFor(() => expect(document.querySelector(button)).not.toBeNull());
+    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
+    expect(document.querySelector('[data-workbench-revisions]')?.textContent).toContain('工作 r1 · 已保存 r0 · 已应用 —');
     expect(controller.workbench.isOpen).toBe(true);
     const originalConfirm = document.querySelector<HTMLButtonElement>(button)!;
     const latest = game.workingCopies.edit(edit.id, 'content.json', '{{');
@@ -628,6 +660,17 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     expect(game.workingCopies.savedRevision(edit.id)).toBe(latest.revision);
   } finally { controller.destroy(); game.dispose(); }
 }, 20_000);
+
+it('keeps the authoring session open when the workspace apply capability is unavailable', () => {
+  const { game, controller } = app();
+  try {
+    controller.openWorldBrowser(true);
+    vi.spyOn(controller, 'workbenchContentRuntime', 'get').mockReturnValue(undefined);
+    controller.closeEditorWorkspace();
+    expect(controller.workbench.isOpen).toBe(true);
+    expect(document.body.textContent).toContain('当前运行环境缺少工作文件应用能力');
+  } finally { controller.destroy(); game.dispose(); }
+});
 
 it('auto-saves real World and Story fields, applies on Workbench exit and boots the exact applied version', async () => {
   let snapshot: PackManagerSnapshot | null = null;
@@ -708,6 +751,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     failWorkingSave = true;
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
+    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
     expect(ctrl.workbench.isOpen).toBe(true);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(1);
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
@@ -715,6 +759,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const beforeApply = game.getRunningPackRevision();
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect([...document.querySelectorAll('.toast-progress-result.toast-success')].at(-1)?.textContent)
+      .toContain('工作 r2 · 已保存 r2 · 已应用 r2');
     noDraftSelection.mockRestore();
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
@@ -752,6 +798,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     ctrl.openWorldBrowser(true);
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
+    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('构建候选版本');
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     click('[data-modal-action="use-previous"]', document);
 

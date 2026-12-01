@@ -32,7 +32,7 @@ import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '.
 // ============================================================
 
 import { GameInstance } from '../../arona-clicker/runtime/runtime-game-instance';
-import type { WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
+import type { WorkspaceApplyPhase, WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { SaveSystem } from '../../data-services/persistence/storage';
 import { createUIContext, type UIContext } from '../runtime/context';
@@ -2644,6 +2644,19 @@ export class UIController {
     this.workbenchContentRuntime?.beginWorkspaceAuthoring();
   }
 
+  private workspaceRevisionSummary(runtime: WorkbenchContentRuntime, configuration: { enabledIds: readonly string[] }): string[] {
+    const copies = runtime.workingCopies.capture();
+    const ids = new Set([...copies.keys(), ...configuration.enabledIds]);
+    const entries = runtime.getPackCatalog().entries;
+    const revision = (value: number | undefined) => value === undefined ? '—' : `r${value}`;
+    return [...ids].map(id => {
+      const copy = copies.get(id);
+      const entry = entries.find(item => (item.packRecordId ?? item.id) === id);
+      return `${entry?.name ?? id}：工作 ${revision(copy?.revision)} · 已保存 ${revision(runtime.workingCopies.savedRevision(id))}`
+        + ` · 已应用 ${revision(runtime.getAppliedWorkingRevision(id))}`;
+    });
+  }
+
   closeEditorWorkspace(startNewTest = false, approvedSave?: WorkspaceSaveFailure): void {
     if (!this.workbench.isOpen || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
     const active = this.browseInstances.active;
@@ -2670,7 +2683,7 @@ export class UIController {
     const selection = this.packConfiguration.read();
     const formal = runtime?.getPackConfiguration();
     if (!runtime || !formal) {
-      finish();
+      this.toast.show('当前运行环境缺少工作文件应用能力；编辑会话已保留，请继续处理或重试。', 'error');
       return;
     }
     const configuration = selection ? { enabledIds: selection.draftEnabledIds, order: selection.draftOrder } : formal;
@@ -2688,14 +2701,27 @@ export class UIController {
     const wasInert = this.root.inert;
     this.root.inert = true;
     const notice = this.toast.showProgress(needsApply ? '正在保存并应用工作版本…' : '正在保存工作文件…');
-    const reportFailure = (message: string, recoverable = true, resumeIncompatible = false, saveFailure?: WorkspaceSaveFailure): void => {
-      notice.finish(message, 'error');
+    const phaseLabels: Record<WorkspaceApplyPhase, string> = {
+      'resolve-inputs': '读取并固定应用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
+      'validate-candidate': '校验候选内容', 'install-candidate': '安装候选运行内容',
+      'resume-current-test': '续接当前测试', 'record-applied-version': '写入应用记录',
+      'restore-previous-version': '恢复上一运行版本',
+    };
+    const revisionSummary = this.workspaceRevisionSummary(runtime, configuration);
+    const escape = createUIContext(this.game).escapeHtml;
+    const reportFailure = (message: string, recoverable = true, resumeIncompatible = false,
+      saveFailure?: WorkspaceSaveFailure, phase?: WorkspaceApplyPhase): void => {
+      const stage = phase ? phaseLabels[phase] : '未知阶段';
+      notice.finish(`${escape(stage)}：${escape(message)}`, 'error');
       if (recoverable) this.modal.open({
         title: '仍在使用上一运行版本', appearance: 'editor',
-        body: resumeIncompatible ? '<p>新版本无法续接当前测试。可以保留现有存档，应用新版本后重新选择世界线。</p>'
+        body: `<p role="alert" data-workbench-apply-failure>失败阶段：${escape(stage)} · ${escape(message)}</p>`
+          + (resumeIncompatible ? '<p>新版本无法续接当前测试。可以保留现有存档，应用新版本后重新选择世界线。</p>'
           : saveFailure?.canContinue
             ? '<p>只有未启用的包保存失败。可以应用启用的包并返回游戏。未保存的工作文件会留在当前页面，重新进入编辑器后可重试保存。</p>'
-            : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>',
+            : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>')
+          + `<details data-workbench-revisions open><summary>工作、已保存和已应用修订</summary><ul>${revisionSummary
+            .map(row => `<li>${escape(row)}</li>`).join('')}</ul></details>`,
         footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>'
           + (saveFailure?.canContinue ? '<button class="mini-action" data-modal-action="continue-with-unsaved-packs">应用启用包并返回</button>' : '')
           + (resumeIncompatible ? '<button class="mini-action" data-modal-action="start-new-test">用新版本开始测试</button>' : ''),
@@ -2708,8 +2734,9 @@ export class UIController {
     };
     const returning = runtime.applyWorkspaceConfiguration(configuration, startNewTest, approvedSave);
     void returning.then(result => {
-      if (!result.ok) { reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure); return; }
-      notice.finish(result.message, 'success');
+      if (!result.ok) { reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure, result.phase); return; }
+      const appliedRevisions = this.workspaceRevisionSummary(runtime, configuration);
+      notice.finish(`${escape(result.message)}${appliedRevisions.length ? '<br>' + appliedRevisions.map(row => escape(row)).join('<br>') : ''}`, 'success');
       finish(startNewTest);
     }, error => reportFailure(error instanceof Error ? error.message : String(error))).finally(() => {
       this.applyingWorkbenchExit = false;

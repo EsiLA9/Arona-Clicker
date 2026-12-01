@@ -20,7 +20,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 0460（已完成）、0463（已完成）、[[ai/plan/task-0464-author-apply-finish|0464]]、[[ai/plan/task-0465-author-click-validation|0465]]、[[ai/plan/task-0481-author-legacy-writer-exit|0481]]。本任务承担端到端证据，各子任务继续拥有自己的回归。只用 `/game`。
+交付依赖 0460（已完成）、0463（已完成）、0464（已完成）、[[ai/plan/task-0465-author-click-validation|0465]]、[[ai/plan/task-0481-author-legacy-writer-exit|0481]]。本任务承担端到端证据，各子任务继续拥有自己的回归。只用 `/game`。
 
 ## 6. 验收标准
 

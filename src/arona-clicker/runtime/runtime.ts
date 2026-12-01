@@ -41,6 +41,9 @@ export interface WorkspaceSaveFailure {
   readonly canContinue: boolean;
 }
 
+export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'build-candidate' | 'validate-candidate'
+  | 'install-candidate' | 'resume-current-test' | 'record-applied-version' | 'restore-previous-version';
+
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
   const replacedModNames = new Set([...previousModNames, replacement.modName ?? 'base']);
   const currentIndex = active.findIndex(datapack => replacedModNames.has(datapack.modName ?? 'base'));
@@ -446,7 +449,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure): Promise<{
-    ok: boolean; message: string; recoverable?: boolean; resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
+    ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
   }> {
     if (this.applyingWorkspace) return { ok: false, message: '正在应用工作版本。' };
     this.applyingWorkspace = true;
@@ -460,6 +463,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     let canResume = true;
     let resumeIncompatible = false;
     let newTestStarted = false;
+    let phase: WorkspaceApplyPhase = 'resolve-inputs';
     const startedAt = performance.now();
     let validatedAt = startedAt;
     let installedAt = startedAt;
@@ -474,6 +478,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       checkpoint = this.authoringCheckpoint?.save ?? this.save();
       const copies = this.workingCopies.capture();
       const saving = [...copies.values()];
+      phase = 'save-working-files';
       const outcomes = await Promise.allSettled(saving.map(copy => this.workingCopies.flush(copy)));
       const failed = outcomes.flatMap((outcome, index) => outcome.status === 'rejected'
         ? [{ recordId: saving[index].recordId, revision: saving[index].revision,
@@ -491,9 +496,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         if (!approved) {
           const saveFailure = { failed, canContinue };
           if (canContinue) this.pendingWorkspaceSave = { failure: saveFailure, plan: planKey, runningRevision: revision, inputs, copies };
-          return { ok: false, saveFailure, message: `工作文件保存失败：${failed.map(row => `${row.recordId}（${row.reason}）`).join('、')}` };
+          return { ok: false, phase, saveFailure, message: `工作文件保存失败：${failed.map(row => `${row.recordId}（${row.reason}）`).join('、')}` };
         }
       }
+      phase = 'build-candidate';
       const applied: AppliedPackSnapshot = {
         packs: await Promise.all(inputs.map(async record => {
           const copy = copies.get(record.id);
@@ -516,10 +522,12 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
             && storedPackContentDigest({ ...metadata, datapack: active }) === storedPackContentDigest(pack);
         });
       if (!unchanged || startNewTest) {
+        phase = 'validate-candidate';
         const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
         validatedAt = performance.now();
         const { activeInit, currentAreaId } = checkpoint.playerState;
         if (!startNewTest) {
+          phase = 'resume-current-test';
           const missing = activeInit && !candidate.inits.has(activeInit) ? `新版本缺少测试世界线：${activeInit}`
             : currentAreaId && !candidate.areas.has(currentAreaId) ? `新版本缺少测试区域：${currentAreaId}` : undefined;
           if (missing) { resumeIncompatible = true; throw new Error(missing); }
@@ -537,15 +545,18 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           }
           return effective;
         });
+        phase = 'install-candidate';
         startedInstall = true;
         this.installPinnedPacks(applied.packs);
         installedAt = performance.now();
         if (!startNewTest) {
+          phase = 'resume-current-test';
           try { this.load(checkpoint, { strictResume: true }); }
           catch (error) { resumeIncompatible = true; throw error; }
         }
       }
       const resumedAt = performance.now();
+      phase = 'record-applied-version';
       await this.packageLibrary.publishConfiguration(plan, inputs, applied);
       newTestStarted = startNewTest;
       if (startedInstall) {
@@ -560,7 +571,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       return { ok: true, message: startNewTest ? '已应用工作版本，可以选择世界线开始新测试。'
         : unchanged ? '工作版本已记录，已继续当前游戏。' : '已应用工作版本。' };
     } catch (error) {
+      const failedPhase = phase;
       if (startedInstall) {
+        phase = 'restore-previous-version';
         try {
           this.reload([...rollbackDatapacks], { enterDefaultInit: false });
           this.imageStore.clear();
@@ -576,10 +589,12 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           this.runningPackSources = undefined;
         } catch (rollbackError) {
           canResume = false;
-          return { ok: false, recoverable: false, message: `应用失败，旧会话恢复失败：${String(rollbackError)}` };
+          return { ok: false, phase, recoverable: false,
+            message: `应用阶段 ${failedPhase} 失败，旧会话恢复也失败：${String(rollbackError)}` };
         }
       }
-      return { ok: false, message: error instanceof Error ? error.message : String(error), ...(resumeIncompatible ? { resumeIncompatible } : {}) };
+      return { ok: false, phase: failedPhase, message: error instanceof Error ? error.message : String(error),
+        ...(resumeIncompatible ? { resumeIncompatible } : {}) };
     } finally {
       this.applyingWorkspace = false;
       if (wasRunning && canResume && !newTestStarted) this.resumeAfterAuthoring();
