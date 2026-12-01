@@ -42,7 +42,7 @@
 | [0459](task-0459-author-story-directory-resource-open.md) | P1b-S | 从作者文件打开 Story、Entry 和 Directory | 0461 Step 1。Story 改 ID 使用 0463 |
 | 0460（已完成） | P1c | 让作者搜索、引用及诊断定位到源文件 | 0458、0459 的打开 Step |
 | 0462（已完成） | P2b | 统一集合编辑、待修正输入与跨标签撤销 | 0461 |
-| [0463](task-0463-author-multi-file-commit.md) | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
+| 0463（已完成） | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
 | [0464](task-0464-author-apply-finish.md) | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |
 | [0465](task-0465-author-click-validation.md) | R2 | 统一普通 Click 文案的作者诊断和应用校验 | 0457、0464 |
 | [0466](task-0466-author-story-operations.md) | E1a | 迁移 Story Operation 节点及动作列表 | 0459、0460、0462 |

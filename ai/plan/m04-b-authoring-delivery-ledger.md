@@ -8,10 +8,10 @@
 
 | 消费者或动作 | 目前从哪里读、写到哪里 | 基线状态与证据 | 接续 | 浏览器 |
 | --- | --- | --- | --- | --- |
-| DATAPACK-FILES 编辑 JSON | `pack-working-files.ts` 读基线和 changes；`edit()` 共用工作副本防抖存盘 | 自动保存与字段原文冲突选择已交付；`r1-regressions.test.ts` 覆盖未失焦存盘、外部修订同步、保存失败重试及 JSON/表单冲突双路径处理 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件写入 | 待验 |
-| 定义编辑弹窗定位分片 | `pack-working-definitions.ts` → `readWorkingProject` / `readProject` → 原始 `DefinitionRecord` 地址；字段写入沿用 `changeWorkingDefinitions` | 自动化已交付：双分片坏 JSON 隔离、健康 Spot 同址写回/回读、旧指针拒绝、同包重复 ID 阻断、布局改变列表顺序但不改物理指针、迟到 r1 不覆盖 r2，见已归档 Task 0457/0461 与 `r1-regressions.test.ts` | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件合同 | 待验 |
-| 作者搜索、引用和打开 | `authoring-project-index.ts` 组合 `readProject()` 的编辑包声明、引用和物理地址；World provider 与 Story/Entry/Directory 投影按工作修订消费 | 已交付自动化：`r1-regressions.test.ts`（23/23）覆盖未启用包来源搜索/打开、双包同 ID 来源区分、改名刷新、删除失效、Story/Entry 打开及 Registry 不变、坏分片与迟到修订；`tests/engineering-modularization/authoring-project-index.test.ts`（1/1）覆盖名称/文件搜索、指针、歧义引用及依赖覆盖。真实浏览器未验，统一由 0482 执行 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 接续跨文件 ID 引用写入 | 待验 |
-| 待修正输入和撤销 | `WorkingFieldInput` 同包修订落盘；JSON 同字段变化可选择采用文件值或基于新值重试；World 集合写入共用工作副本防抖保存 | 已交付自动化：`r1-regressions.test.ts`（24/24）覆盖无效值保存/应用阻断、跨视图读取、同字段冲突双路径解决、集合重排、Registry 隔离及重启恢复；跨重启撤销历史仍未覆盖 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件写入与撤销 | 待验 |
+| DATAPACK-FILES 编辑 JSON | `pack-working-files.ts` 读基线和 changes；`edit()` 共用工作副本防抖存盘 | 自动保存与字段原文冲突选择已交付；`r1-regressions.test.ts` 覆盖未失焦存盘、外部修订同步、保存失败重试及 JSON/表单冲突双路径；复合操作写入沿用同一批提交 | 领域复合命令复用已验合同 | 待验 |
+| 定义编辑弹窗定位分片 | `pack-working-definitions.ts` → `readWorkingProject` / `readProject` → 原始 `DefinitionRecord` 地址；字段写入沿用 `changeWorkingDefinitions` | 自动化已交付：坏分片隔离、健康 Spot 同址写回、旧指针拒绝、重复 ID 阻断、迟到修订保护、文件跳转，以及新增/改 ID/删除；26 项回归并包含跨文件失败无部分写入 | 领域复合命令复用已验合同 | 待验 |
+| 作者搜索、引用和打开 | `authoring-project-index.ts` 组合 `readProject()` 的编辑包声明、引用和物理地址；World provider 与 Story/Entry/Directory 投影按工作修订消费 | 已交付自动化：`r1-regressions.test.ts`（23/23）覆盖未启用包来源搜索/打开、双包同 ID 来源区分、改名刷新、删除失效、Story/Entry 打开及 Registry 不变、坏分片与迟到修订；`tests/engineering-modularization/authoring-project-index.test.ts`（1/1）覆盖名称/文件搜索、指针、歧义引用及依赖覆盖。真实浏览器未验，统一由 0482 执行 | 0463（已完成） 已验跨分片地址批量写入 | 待验 |
+| 待修正输入和撤销 | `WorkingFieldInput` 同包修订落盘；JSON 冲突可采用文件值或重试；World 集合与多文件命令均走工作副本修订 | 已交付自动化：`r1-regressions.test.ts`（26/26）覆盖无效值保存/应用阻断、冲突双路径解决、Directory 双分片同修订与单次撤销、保存失败重试及 Registry 隔离；跨重启撤销历史仍未覆盖 | 领域复合命令复用已验合同 | 待验 |
 | 保存并返回、重启 | UI → `applyWorkspaceConfiguration` → 固定输入 → `publishConfiguration` → `restoreAppliedWorkspace` | 已交付主路径。双包并发、落盘失败回退、禁用包部分继续、重启见 `r1-regressions.test.ts` | [[ai/plan/task-0464-author-apply-finish|0464]] 收口结果与缺端口 | 待验 |
 | 普通 Click 合法性 | 作者投影有严格检查，编辑文件视图允许空文本，候选验证口径待合并 | 部分，代码 `projectStoryDefinition/allowEmptyButtonText` 与 0456 记录 | [[ai/plan/task-0465-author-click-validation|0465]] | 待验 |
 
@@ -20,7 +20,7 @@
 | 控件或命令 | 当前读写边界 | 基线与自动化证据 | 归属 | 浏览器 |
 | --- | --- | --- | --- | --- |
 | Story 名称、简介 | 专用表单读写工作文件，普通标量由工作副本统一防抖存盘 | 已交付，`r1-regressions.test.ts` 覆盖失焦前存盘及失败后返回重试；旧来源仍可独立进入其旧路径 | — | 待验 |
-| Story Talklet 正文、普通 Click、排序、Stage | 基础 Canvas 读取并批量修改同一个文件修订 | 已交付代表样本，`r1-regressions.test.ts` | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件合同 | 待验 |
+| Story Talklet 正文、普通 Click、排序、Stage | 基础 Canvas 读取并批量修改同一个文件修订 | 已交付代表样本，`r1-regressions.test.ts`；Story ID 改名与已有 Entry 引用可跨分片同修订提交 | 0463（已完成） | 待验 |
 | Story Operation 动作 | 现用 Inspector 与旧 Story 写路径，工作文件接管待完成 | 待施工 | [[ai/plan/task-0466-author-story-operations|0466]] | 待验 |
 | Story Transfer、移动节点 | 场景卡片使用运行查询。复合节点创建和编辑待接文件 | 待施工 | [[ai/plan/task-0467-author-story-travel-nodes|0467]] | 待验 |
 | Story Choice、入口交互 | 当前工作文件仅覆盖基础 Click，复合控件待接 | 部分，已有普通节点基线 | [[ai/plan/task-0468-author-story-click-options|0468]] | 待验 |
@@ -35,7 +35,7 @@
 | Area 拓扑、条件与访问揭示 | `AreaDef` 的实际声明；默认设施已有文件样板 | 部分 | [[ai/plan/task-0475-author-area-topology-access|0475]] | 待验 |
 | Spot 支付与升级 | 现有 Runtime `collections.ts` 读写控件负责旧入口；文件权威待接 | 待施工，旧业务行为参看 `runtime-editor-payment-actions.test.ts` | [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | 待验 |
 | Spot 功能、揭示和池 | `SpotDef` 的原集合；旧 Runtime 编辑器持状态 | 待施工 | [[ai/plan/task-0477-author-spot-functions|0477]] | 待验 |
-| Directory 已有资料、移动、归档 | 标题/简介等有文件路径；结构参数随实例，正式改变已部分接文件 | 部分，`r1-regressions.test.ts` 有目录字段/背景实例样本 | [[ai/plan/task-0463-author-multi-file-commit|0463]]、[[ai/plan/task-0478-author-directory-commands|0478]] | 待验 |
+| Directory 已有资料、移动、归档 | 标题/简介与同级手动目录排序写工作文件；排序按声明路径批量提交 | 已交付自动化代表样本：`r1-regressions.test.ts` 覆盖两个源 JSON 中 A/B 目录重排、单修订、单次撤销和运行 Registry 不变。移动、归档、层级预览仍待迁 | [[ai/plan/task-0478-author-directory-commands|0478]] | 待验 |
 
 ## 写入职责与退出
 

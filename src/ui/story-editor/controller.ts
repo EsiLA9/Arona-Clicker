@@ -3482,7 +3482,6 @@ export class StoryEditorController {
     if (!copies || !copy) throw new Error('Story 来源的工作副本不可用。');
     const files = workingDefinitionFiles(copy, STORY_AUTHORING_TABLES);
     const edits: WorkingDefinitionChange[] = [];
-    const changedPaths = new Set<string>();
     for (const table of STORY_AUTHORING_TABLES) {
       const before = (beforePack[table] ?? []) as unknown as WorkingDefinition[];
       const after = (afterPack[table] ?? []) as unknown as WorkingDefinition[];
@@ -3495,7 +3494,6 @@ export class StoryEditorController {
           .map(item => ({ file, value: item.value })));
         if (locations.length !== 1) throw new Error(`无法唯一定位 ${table}.${row.id}。`);
         const { file } = locations[0];
-        changedPaths.add(file.path);
         if (!next) edits.push({ kind: 'remove', path: file.path, table, id: row.id });
         else edits.push({ kind: 'replace', path: file.path, table, id: row.id, value: next });
       }
@@ -3505,11 +3503,9 @@ export class StoryEditorController {
           .map(item => file.path));
         if (original.length !== 1) throw new Error(`无法唯一定位 ${fromId} 的原始文件。`);
         const path = original[0]!;
-        changedPaths.add(path);
         edits.push({ kind: 'add', path, table: 'stories', id: toId, value: row });
       }
     }
-    if (changedPaths.size > 1) throw new Error('此 ID 修改涉及多个工作文件，请待跨文件提交接线后再执行。');
     if (!edits.length) throw new Error('当前工作文件没有可修改的 Story 定义。');
     return changeWorkingDefinitions(copies, packId, copy.revision, edits);
   }

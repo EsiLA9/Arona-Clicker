@@ -360,6 +360,24 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
   changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
     { kind: 'add', path: spotFile.path, table: 'spots', id: fileOnlySpot.id, value: fileOnlySpot },
   ]);
+  const unsplitCopy = game.workingCopies.get(edit.id)!;
+  const sourceFile = unsplitCopy.baseline.find(file => file.path === 'content.json')!;
+  const contentDocument = JSON.parse(workingFileText(unsplitCopy, sourceFile));
+  const storyDocument = { stories: contentDocument.stories ?? [] };
+  const entryDocument = { activeStories: contentDocument.activeStories ?? [], passiveStories: contentDocument.passiveStories ?? [] };
+  const directoryDocument = { storyDirectories: contentDocument.storyDirectories ?? [] };
+  delete contentDocument.stories;
+  delete contentDocument.activeStories;
+  delete contentDocument.passiveStories;
+  delete contentDocument.storyDirectories;
+  const splitCopy: PackWorkingCopy = { ...unsplitCopy, changes: {}, baseline: [
+    ...unsplitCopy.baseline.filter(file => file.path !== 'content.json'),
+    { path: 'content.json', content: JSON.stringify(contentDocument) },
+    { path: 'story/stories.json', content: JSON.stringify(storyDocument) },
+    { path: 'story/entries.json', content: JSON.stringify(entryDocument) },
+    { path: 'story/directories.json', content: JSON.stringify(directoryDocument) },
+  ] };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [splitCopy], saveWorkingCopy: async () => {} });
   const authorCopy = game.workingCopies.get(edit.id)!;
   const storyFile = workingDefinitionFiles(authorCopy, ['stories']).find(file => Array.isArray(file.document.stories))!;
   const storySeed = [...game.registry.stories.values()][0];
@@ -453,10 +471,20 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
     (ctrl.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
     document.querySelector<HTMLButtonElement>('.app-modal .modal-close')!.click();
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).map(row => row.id)).toEqual(beforeCancel);
+    const renameTargetId = ctrl.storyEditor.state.target?.id;
+    expect(renameTargetId).toBeTruthy();
+    const renameCopy = game.workingCopies.get(edit.id)!;
+    const renameEntryFile = workingDefinitionFiles(renameCopy, ['activeStories']).find(file => Array.isArray(file.document.activeStories))!;
+    const renameReference = { ...entrySeed, id: 'base:activestory:rename_reference', storyId: renameTargetId! };
+    changeWorkingDefinitions(game.workingCopies, edit.id, renameCopy.revision, [
+      { kind: 'add', path: renameEntryFile.path, table: 'activeStories', id: renameReference.id, value: renameReference },
+    ]);
+    await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
     (ctrl.storyEditor as unknown as { changeStoryId(): void }).changeStoryId();
     const renameId = document.querySelector<HTMLInputElement>('[data-story-new-id]')!;
     renameId.value = 'renamed_0459';
     renameId.dispatchEvent(new Event('input', { bubbles: true }));
+    const beforeRenameRevision = game.workingCopies.get(edit.id)!.revision;
     document.querySelector<HTMLButtonElement>('[data-modal-action="rename-story-id"]')!.click();
     await vi.waitFor(() => expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories'])
       .flatMap(file => file.rows).some(row => row.id === 'base:story:renamed_0459'), JSON.stringify({
@@ -465,6 +493,10 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
         target: ctrl.storyEditor.state.target, readOnly: ctrl.storyEditor.state.readOnlyReason,
         source: ctrl.storyEditor.state.sourceSelection,
       })).toBe(true));
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(beforeRenameRevision + 1);
+    expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['activeStories', 'passiveStories']).flatMap(file => file.rows)
+      .find(row => row.id === renameReference.id)?.value.storyId).toBe('base:story:renamed_0459');
+    expect(Object.keys(game.workingCopies.get(edit.id)!.changes)).toEqual(expect.arrayContaining(['story/entries.json', 'story/stories.json']));
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
       .some(row => row.id === copyId)).toBe(false);
     expect(ctrl.storyEditor.state.target).toEqual({ kind: 'story', id: 'base:story:renamed_0459' });
@@ -1016,21 +1048,153 @@ it('writes split package definitions to their owning files in one revision', asy
       storyDirectories: [{ id: 'example:directory:one' }], activeStories: [{ id: 'example:activestory:one' }], passiveStories: [{ id: 'example:passivestory:one' }] }) },
   ] };
   const copies = new PackWorkingCopies();
-  await copies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: async () => {} });
+  const persisted: PackWorkingCopy[] = [];
+  let failNextSave = false;
+  await copies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: async value => {
+    if (failNextSave) { failNextSave = false; throw new Error('store unavailable'); }
+    persisted.push(structuredClone(value));
+  } });
   const files = workingDefinitionFiles(copy, ['inits', 'areas', 'spots', 'stories', 'storyDirectories', 'activeStories', 'passiveStories']);
   const edits = files.flatMap(file => file.rows.map(row => ({ path: file.path, table: row.table, id: row.id,
     kind: 'field' as const, field: 'name', asText: true, raw: row.table })));
   expect(edits).toHaveLength(7);
   expect(() => changeWorkingDefinitions(copies, copy.recordId, 0, [...edits, { ...edits[0], path: 'wrong.json' }])).toThrow('找不到工作文件');
+  expect(() => changeWorkingDefinitions(copies, copy.recordId, 0, [edits[0], { ...edits[1], pointer: '/areas/99' }]))
+    .toThrow('无法在 world/ias.json 唯一定位');
   expect(copies.get(copy.recordId)).toBe(copy);
   const updated = changeWorkingDefinitions(copies, copy.recordId, 0, edits);
   expect(updated.revision).toBe(1);
   expect(JSON.parse(updated.changes['world/ias.json']).areas[0].name).toBe('areas');
   expect(JSON.parse(updated.changes['story/content.json']).storyDirectories[0].name).toBe('storyDirectories');
+  failNextSave = true;
+  await expect(copies.flush(updated)).rejects.toThrow('store unavailable');
+  expect(copies.get(copy.recordId)).toBe(updated);
+  expect(copies.savedRevision(copy.recordId)).toBe(0);
+  await copies.flush(updated);
+  expect(copies.savedRevision(copy.recordId)).toBe(1);
+  expect(persisted).toHaveLength(1);
+  expect(persisted[0].changes).toEqual(updated.changes);
   const undone = copies.undo(copy.recordId)!.copy;
   expect(undone.changes).toEqual({});
   expect(undone.revision).toBe(2);
+  const mixed = changeWorkingDefinitions(copies, copy.recordId, undone.revision, [
+    { kind: 'field', path: 'world/ias.json', table: 'areas', id: 'example:area:one', field: 'name', raw: 'Area r3', asText: true },
+    { kind: 'field', path: 'world/ias.json', table: 'spots', id: 'example:spot:one', field: 'maxLevel', raw: '-', asText: false },
+    { kind: 'field', path: 'story/content.json', table: 'stories', id: 'example:story:one', field: 'name', raw: 'Story r3', asText: true },
+  ]);
+  expect(mixed.revision).toBe(3);
+  expect(mixed.fieldInputs).toContainEqual(expect.objectContaining({ path: 'world/ias.json', field: 'maxLevel', raw: '-' }));
+  expect(JSON.parse(mixed.changes['world/ias.json']).areas[0].name).toBe('Area r3');
+  expect(JSON.parse(mixed.changes['story/content.json']).stories[0].name).toBe('Story r3');
 });
+
+it('saves the Directory sibling order across two source files as one revision and one undo', async () => {
+  const { game, configuration, library } = createAppRuntimeWithLibrary();
+  const snapshots: PackWorkingCopy[] = [];
+  const storage = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async (copy: PackWorkingCopy) => { snapshots.push(structuredClone(copy)); } };
+  await library.restore(storage);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'split-directories').pack;
+  const configurationResult = game.applyPackConfiguration({ enabledIds: library.configuration().enabledIds
+    .map(id => id === base.id ? edit.id : id), order: library.configuration().order });
+  expect(configurationResult.ok).toBe(true);
+  await configurationResult.persistence;
+  const initId = 'base:init:schale_office';
+  const first = { id: 'base:story-directory:split_a', initId, title: '目录 A', order: 0 };
+  const second = { id: 'base:story-directory:split_b', initId, title: '目录 B', order: 100 };
+  const copy: PackWorkingCopy = { originalId: base.id, recordId: edit.id, source: 'zip', changes: {}, revision: 0,
+    baseline: [
+      { path: 'datapack.json', content: JSON.stringify(edit.manifest) },
+      { path: 'story/directories-a.json', content: JSON.stringify({ storyDirectories: [first] }) },
+      { path: 'story/directories-b.json', content: JSON.stringify({ storyDirectories: [second] }) },
+    ] };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: storage.saveWorkingCopy });
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  try {
+    ctrl.openWorldBrowser(true);
+    const runtimeStory = [...game.registry.stories.values()][0];
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: runtimeStory.id }, '')).toBe(true);
+    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId, logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
+    await vi.waitFor(() => expect(document.querySelector('[data-directory-action="sort"]'), root.textContent).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-directory-action="sort"]')!.click();
+    const moveSecondUp = '[data-editor-placement-key="base:story-directory:split_b"] [data-editor-explorer-action="up"]';
+    await vi.waitFor(() => expect(document.querySelector(moveSecondUp)).not.toBeNull());
+    document.querySelector<HTMLButtonElement>(moveSecondUp)!.click();
+    document.querySelector<HTMLButtonElement>('[data-directory-action="save-order"]')!.click();
+    const updated = game.workingCopies.get(edit.id)!;
+    expect(updated.revision).toBe(1);
+    expect(JSON.parse(updated.changes['story/directories-a.json']).storyDirectories[0].order).toBe(100);
+    expect(JSON.parse(updated.changes['story/directories-b.json']).storyDirectories[0].order).toBe(0);
+    expect(game.registry.storyDirectories.has(first.id)).toBe(false);
+    await vi.waitFor(() => expect(snapshots).toHaveLength(1));
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].revision).toBe(1);
+    const undone = game.workingCopies.undo(edit.id)!.copy;
+    expect(undone.revision).toBe(2);
+    expect(undone.changes).toEqual({});
+    expect(workingDefinitionFiles(undone, ['storyDirectories']).flatMap(file => file.rows)
+      .find(row => row.id === first.id)?.value.order).toBe(0);
+    expect(workingDefinitionFiles(undone, ['storyDirectories']).flatMap(file => file.rows)
+      .find(row => row.id === second.id)?.value.order).toBe(100);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
+it('keeps generic definition add, remove, and ID edits bound to their selected working file', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'definition-actions').pack;
+  const configured = game.applyPackConfiguration({ enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order });
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['spots']).find(item => item.rows.length)!;
+  const spot = file.rows[0];
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const renamedId = spot.id + ':renamed';
+  const addedId = spot.id + ':added';
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    openPackWorkingDefinitions(ctrl, game, edit.id, 'spots', spot.id);
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>(`[data-working-definition-list] option[data-id="${spot.id}"]`)).not.toBeNull());
+    const idField = document.querySelector<HTMLInputElement>('[data-working-field="id"]')!;
+    idField.value = renamedId;
+    idField.dispatchEvent(new Event('input', { bubbles: true }));
+    idField.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>(`[data-working-definition-list] option[data-id="${renamedId}"]`)).not.toBeNull());
+    const current = game.workingCopies.get(edit.id)!;
+    const definition = { ...spot.value, id: addedId, name: '新增工作 Spot' };
+    document.querySelector<HTMLSelectElement>('[data-working-new-path]')!.value = file.path;
+    document.querySelector<HTMLSelectElement>('[data-working-new-table]')!.value = 'spots';
+    document.querySelector<HTMLTextAreaElement>('[data-working-new-value]')!.value = JSON.stringify(definition);
+    document.querySelector<HTMLButtonElement>('[data-working-add]')!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>(`[data-working-definition-list] option[data-id="${addedId}"]`)).not.toBeNull());
+    const added = game.workingCopies.get(edit.id)!;
+    expect(added.revision).toBe(current.revision + 1);
+    expect(workingDefinitionFiles(added, ['spots']).flatMap(item => item.rows).find(row => row.id === addedId)?.value.name).toBe(definition.name);
+    const list = document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
+    const addedOption = [...list.options].find(option => option.dataset.id === addedId)!;
+    list.value = addedOption.value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-remove]')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-working-remove]')!.click();
+    await vi.waitFor(() => expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['spots']).flatMap(item => item.rows)
+      .some(row => row.id === addedId)).toBe(false));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['spots']).flatMap(item => item.rows)
+      .some(row => row.id === renamedId)).toBe(true);
+    expect(game.registry.spots.has(renamedId)).toBe(false);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
 
 it('keeps one World tab per source and resource and can duplicate its view', () => {
   const { game, controller, click } = app();
