@@ -6,7 +6,7 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。当前领取顺序见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。优先开工 0457，0464 和 0479 可并行。
+0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。先开工 0457 并接续 0461 Step 1 的健康分片读写证明，公共解析与 0480 Step 1 同批协调。0464 和 0479 可分别推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
@@ -18,8 +18,8 @@
 | [[ai/plan/task-0477-author-spot-functions]] | 待处理 | E4d · 迁移 Spot 的功能、揭示和卡池 |
 | [[ai/plan/task-0476-author-spot-payment-upgrades]] | 待处理 | E4c · 迁移 Spot 的支付和等级升级 |
 | [[ai/plan/task-0475-author-area-topology-access]] | 待处理 | E4b · 迁移 Area 的拓扑、进入条件与揭示 |
-| [[ai/plan/task-0474-author-init-business-fields]] | 待处理 | E4a · 迁移 Init 的费用、入场效果与揭示 |
-| [[ai/plan/task-0473-author-ias-shared-controls]] | 待处理 | E3 · 复用 IAS 的引用、条件与效果控件 |
+| [[ai/plan/task-0474-author-init-business-fields]] | 待处理 | E4a · 迁移 Init 的费用、起始剧情与揭示 |
+| [[ai/plan/task-0473-author-ias-shared-controls]] | 待处理 | E3 · 复用作者引用、条件、效果与资源量控件 |
 | [[ai/plan/task-0472-author-entry-passive-pools]] | 待处理 | E2c · 迁移 Entry 抽取池成员管理 |
 | [[ai/plan/task-0471-author-entry-outcomes]] | 待处理 | E2b · 迁移 Entry 奖励、限制与后续动作 |
 | [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |

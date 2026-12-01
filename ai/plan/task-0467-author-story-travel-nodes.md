@@ -12,19 +12,37 @@
 
 ## 3. 目标设计
 
-节点及其 Stage 继续是 `StoryDef` 的同包数据。显示标题由选中声明投影，文件只存合同规定的引用与模式。源集合有歧义时提示选择，未启用目标能选但候选缺少依赖时另给诊断。
+### 三种节点及目标
+
+`StoryTransferNode.transfer` 为 `{mode:'goto'|'insert',storyId:StoryId}`。`goto` 转移而不新增返回点，`insert` 完结后回复调用处。`moveToArea` 持有 `areaId`，`moveToCharaspace` 持有 `characterId:VariantId`。三类节点属于当前 `StoryDef.nodes`，都没有 `stageId`。目标 Story、Area 或 Variant 由其原定义文件拥有。
+
+```json
+{"before":{"id":"transfer-001","type":"transfer","transfer":{"mode":"goto","storyId":"base:story:schale_welcome"}},"after":{"id":"transfer-001","type":"transfer","transfer":{"mode":"insert","storyId":"base:story:schale_welcome"}}}
+```
+
+| 入口 | 实际字段和变体 |
+| --- | --- |
+| `property-fields.ts::transferEditor` 和 Story 目标查找 | 改模式只动 `transfer.mode`。改目标写 `transfer.storyId`，其他 Story 内容无写入。显示保存的断链 ID。 |
+| `renderStoryNodeProperties` 的移动控件与 `scene-view.ts` 卡片 | Area 写 `areaId`，角色空间写 `characterId`。沿已有节点类型切换时保留 `id/requiresFlag`，由新类型选择目标，移除上一个类型专有字段。卡片显示派生名称。 |
+
 
 ## 4. 施工方案
 
-按现用节点变体接创建、Inspector 变更和删除。把卡片的作者目标摘要接到 0460。复用公共事务和 Stage 引用检查。
+### Step 1 · Transfer
+
+接 Canvas 插入、删除与 Inspector 目标。测试未应用 Story 可选，变模式保留目标，坏引用可定位到本文件，撤销后定位正确。用同一可复用的节点地址交给 Step 2，已有 Talklet/Click Stage 无变化。
+
+### Step 2 · 移动节点与场景卡
+
+接入 Area 和 Variant 选择器与卡片。新增、目标改名、删除、切换与撤销各跑一次。故障时保持工作文件和旧运行组合，试播使用已固定输入。退出这些控件从 Registry 直接补作者目标及旧草稿写回的路径。Operation 中的 travel 归 0466。
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Operation 中的 travel 动作归 0466。不改玩家移动行为和独立试播构建。
+交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Operation 中的 travel 动作归 0466。不改玩家移动行为和独立试播构建。
 
 ## 6. 验收标准
 
-未应用 Area 或 Story 可选、可定位。删除引用目标后有断链诊断。变体切换和撤销保留其他节点与数组次序。确实受影响的 Stage 一次提交。测试按公共机制、领域消费者或应用归属，优先在对应主题测试中补行为回归。
+未应用 Area 或 Story 可选、可定位。删除引用目标后有断链诊断。变体切换和撤销保留其他节点与数组次序。三个节点变体都保持现有 Stage 字典。测试按公共机制、领域消费者或应用归属，优先在对应主题测试中补行为回归。
 
 ## 7. 工作项
 

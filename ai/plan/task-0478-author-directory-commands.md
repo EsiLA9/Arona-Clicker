@@ -12,11 +12,34 @@
 
 ## 3. 目标设计
 
-标题、简介、封面、主题、公开资格等现有可写资料直接入文件。结构命令只保留 `recordId`、命令、对象、目标、预览修订及需要的原位置，保存到同一作者内容环境的独立参数记录，文件与 Registry 在确认前无变化。确认复核修订并提交一批同包声明。
+### 资料字段、层级和归档
+
+`story-directory.ts::StoryDirectoryDef` 持有 `id/initId/hierarchyString?/primary?/themeDesignId?/characterId?/parentId?/title?/description?/coverPicId?/public?/acceptExternalEntries?/order?`。Entry 的显式目录归 `StoryEntryDirectoryPlacement{initId,hierarchyString?,order?}`，已有当前用例中的 directoryId 按实际合同保留。Story 归档写 `StoryDef` 的目录/世界线字段。改变目录展示资料不改存放在该处的 Story 或 Entry。
+
+```json
+{"before":{"id":"sample:story-directory:notes","initId":"base:init:schale_office","title":"记录"},"after":{"id":"sample:story-directory:notes","initId":"base:init:schale_office","title":"记录","parentId":"sample:story-directory:archive"}}
+```
+
+| 真实控件 | 实际写入与联动 |
+| --- | --- |
+| `directory-management.ts` 的 `data-directory-field`：title、description、cover、theme、public、external | 对应 title、description、coverPicId、themeDesignId、public、acceptExternalEntries。无封面/主题移除可选覆写。未创建时只保留命令参数，显式创建有包、文件和 ID 后再写实际资料。 |
+| move / confirm-move / confirm-remove | 手动目录移动改 parentId；根目录移除该字段。删除检查 `options.references`、层级和归属，活动目录跳至可用父级或失效页。不会自动删除附属 Story 或 Entry。 |
+| sort / 确认顺序 与 Story/Entry 归档入口 | 同级排序重新计算相关 `StoryDirectoryDef.order`，允许同包跨分片。归档只改目标 Story 或 Entry 归档声明。跨包、失效层级、重复路径或发布权限冲突都在预览提示。 |
+
 
 ## 4. 施工方案
 
-复用现有管理视图和归档逻辑做结构预览，接 0463 批量提交与撤销。增加最少的参数恢复、取消和过时重算。已落盘而未确认可提示后返回，重开重算。参数未保存时报告并提供重试。
+### Step 1 · 已有资料和创建
+
+接现有设计字段、创建和导向文件操作。验清空封面、目录同 ID 与选择目标文件，资料在 JSON 与另一标签即时可见，保存失败可重试。交付文件地址与直接资料写入。
+
+### Step 2 · 移动、归档与删除预览
+
+复用 `StoryDirectoryWorkingState` 当前输入，但持久化范围只留命令、目标、原位置、预览修订。父级选择和搜索不写目录。验证刷新后参数恢复，改了源修订后要重算才可确认，撤销移动恢复原 parentId，仍被引用时阻断删除。明确校验通过和已写后的反馈，未执行命令可以提示后返回。交付预览合同给排序。
+
+### Step 3 · 同级排序和退役
+
+用 `sort`、`pendingOrder()` 对照实际有序项，确认后经 0463 一次写目录文件，过时或任一目标失败则无写入。分别跑取消、成功、存盘失败重试和统一撤销。退掉现用目录资料及命令写入旧 `saveStoryDirectoryToPack` 与实例内容副本的路径，失败仍可保留已确认的工作文件。
 
 ## 5. 依赖与施工边界
 

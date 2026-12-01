@@ -12,15 +12,34 @@
 
 ## 3. 目标设计
 
-在节点的 `interaction` 上按当前类型编辑，保持 choice 选项次序、条件、局部标记和关联字段。保存未完成字段的真实输入。变体切换遵守现有不相容字段规则，普通按钮共用 0465 文案诊断。
+### 交互变体与文件位置
+
+`story-node.ts::StoryClickInteraction` 包含 `button{text,press?}`、`choice{options}`、`entryCard{card}`、`kizunaCard{buttonText?}`、`areaContinue{areaId,buttonText?}`。现用 `property-fields.ts::clickEditor` 提供 button、choice、entryCard、areaContinue 四类切换。节点持有 `interaction`，保留 `id/stageId/requiresFlag` 及适用外观，不为尚未开放的 kizunaCard 增项。
+
+```json
+{"before":{"kind":"button","text":"继续","press":{"base":2}},"after":{"kind":"choice","options":[{"id":"investigate","text":"调查","marks":["investigated"]}]}}
+```
+
+| 入口 | 变更与约束 |
+| --- | --- |
+| `clickEditor` 文案、基础次数、随机增量 | 写 `interaction.text/press.base/press.rand`。留空且无随机增量时移除 press。只填随机增量暂存输入并给诊断。普通空文案按 0465。 |
+| `choiceOption`、`choiceMarkList`、`data-story-row-action` | 写 `options[].id/text/showWhen/requiresFlag/marks`，保留有序列表。改 ID 先核对当前节点内唯一性。显式解绑后继节点时同时更改目标节点的 requiresFlag，整笔同 Story 提交。普通删选项不得默认清空其他选项共享的标记。 |
+| `entryCardEditor`、`areaContinue` | card 只引用 active Entry，`request.owner` 允许 null，`intent` 是 card，可选 `continuation.areaId/returnFlags`。areaContinue 只写续播 Area 和现有文案控件支持的内容。切换变体后清除不适用的 press、options、card 或 areaId。 |
+
 
 ## 4. 施工方案
 
-从真实 Click Inspector 接普通按钮配置、选项增删换序、入口卡及现行 `areaContinue` 控件。选用 0460 引用，登记并退出这些控件的旧写口。
+### Step 1 · 按钮与选项表
+
+接内容页既有控件和操作行，回归新增、移动、选项重名、选择标记及删除。覆盖 0465 与 0462 的文案/不完整数字、刷新和撤销。明确解绑后继节点应一次提交，保存失败留在同一个工作修订。此步交付交互变体统一写法。
+
+### Step 2 · 入口卡与到地点继续
+
+验证从 choice 切换到入口卡时流内显示变化及文件清掉 options，选取无启用依赖的 Entry 仍由应用校验处理。删除目标后控件保留引用并显示失效。回归固有默认文案、游标字段和取消。退出 Click 旧结构化输入的草稿持久化；演出控件归 0469。
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0465-author-click-validation|0465]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。完整演出控制归 0469。未向用户开放的游戏专用变体不新建编辑 UI。
+交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0465-author-click-validation|0465]]。出现条件控件等 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。完整演出控制归 0469。未向用户开放的游戏专用变体不新建编辑 UI。
 
 ## 6. 验收标准
 

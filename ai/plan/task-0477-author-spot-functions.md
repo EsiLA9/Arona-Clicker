@@ -12,11 +12,29 @@
 
 ## 3. 目标设计
 
-按 `kind` 计算合法字段及现有选项，实际持久化是 `functionalities`、`revealTriggers` 和 `gachaPools`。功能以稳定 ID 重定位，索引只用于当前修订。相关主题／表现／Extra 若为现有同一 Spot 表单的一部分，登记明确接管或交回 R02-C。
+### 现用功能、揭示和池的真实形状
+
+`world.ts::SpotFunctionalityDef` 共有 id、requiresOwned?、condition?、kind，可带 `resource/amount/amountPerLevel/startLevel/shopId/operationEventId/mapId/mapEntryLabel/extra`。合同的 kind 有 flow、linearYield、restartInit、hardResetInit、gacha、shop、operationEntry、mapEntry、variantTrainingEntry。`SpotDef` 另外持有 `revealTriggers?:RevealTrigger[]` 及 `gachaPools?:GachaPoolId[]`。
+
+```json
+{"before":{"id":"base:flow:base","kind":"flow","resource":"base:resource:credit","amount":5},"after":{"id":"base:flow:base","kind":"linearYield","resource":"base:resource:credit","amountPerLevel":2,"startLevel":1}}
+```
+
+| 入口 | 写入 |
+| --- | --- |
+| `collection-prototypes.ts::FUNCTIONALITY_PROTOTYPE` 的 `data-runtime-item-field` 和条件弹块 | 变体重写选择字段并保留 id、requiresOwned、condition。flow 用 resource/amount，linearYield 用 resource/amountPerLevel/startLevel，shop 用 shopId，operationEntry 用 operationEventId。无目标载荷的重启、招募等类型不沿用旧目标。以现用下拉和验证为范围，已有 mapEntry/variantTrainingEntry 文件值在修改其他行时保持，缺专用输入改用通用入口。 |
+| 同文件 `REVEAL_TRIGGER_PROTOTYPE`、`GACHA_POOL_PROTOTYPE` | 改 revealTriggers 的目标和条件；池只写 gachaPools 的 ID 顺序。不反向修改池、角色或功能声明。 |
+
 
 ## 4. 施工方案
 
-从现用功能集合改接，逐项核对 `flow`、`linearYield`、各重启操作、`gacha`、`shop`、`operationEntry`、`mapEntry`、`variantTrainingEntry` 的允许字段。接回索引与原规则。只迁现有揭示和池入口。
+### Step 1 · 产出和入口功能
+
+接现用功能类型、条件/要求持有和目标选择。保持合法的表达式、明确的零值与其他未编辑行。类型转换移除上一分支字段。回归 flow 与 linearYield 示例、目标失效、排序、撤销和失败保存。交付兼容当前类型集合的 Spot 绑定给下一 Step。
+
+### Step 2 · 揭示、池和 Spot 资源操作
+
+接现用揭示和池，核对实际 `revealTriggers/gachaPools`。现有「新建设施」和删除归本 Task，在明确包、文件和 Area 后创建 Spot。删除时展示作者侧引用；仍受默认设施或其他有效引用约束时按现行可支持行为处理，跨声明未明确接管时阻断。「保留/清理玩家数据」属于旧运行删除，文件版删除不即时改玩家数据，按正式应用的既有恢复规则确认。验标签失效、相同 ID 的其他来源及撤销，退出该组到 `applyRuntimeSpotMutation` 的正常作者写路径。
 
 ## 5. 依赖与施工边界
 

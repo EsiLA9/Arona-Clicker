@@ -18,40 +18,54 @@
 
 ## 施工顺序
 
-1. **第一批直接开工。** [[ai/plan/task-0457-author-working-project-read|0457]] 从最终要使用的工作文件复用作者读取。[[ai/plan/task-0464-author-apply-finish|0464]] 收口现有运行入口。[[ai/plan/task-0479-author-legacy-write-guard|0479]] 核对已接管包的写资格。三个切片独立，`runtime.ts` 或 Controller 如发生重叠按实际改动协调。
-2. **第二批建立可用的作者入口和公共写法。** [[ai/plan/task-0458-author-world-resource-open|0458]] 与 [[ai/plan/task-0459-author-story-directory-resource-open|0459]] 分别移交 World 和 Story／Directory 的打开；[[ai/plan/task-0460-author-search-reference-diagnostics|0460]] 接作者搜索、引用和诊断。[[ai/plan/task-0461-author-field-autosave|0461]] → [[ai/plan/task-0462-author-structured-field-conflicts|0462]] → [[ai/plan/task-0463-author-multi-file-commit|0463]] 逐项落地保存、复杂输入和跨文件提交。[[ai/plan/task-0465-author-click-validation|0465]] 处理已知规则差异，[[ai/plan/task-0480-author-current-format-only|0480]] 清旧格式解析，两项共触解析路径时先协调样本与切换。
-3. **第三批按真实控件施工。** Story 四个节点/属性切片，Entry 三个切片，IAS 共用控件和四个专用切片，以及 Directory 命令。各自验收交给自己的 Task。旧写口隔离作为接管时的共同验收。
-4. **第四批收尾。** [[ai/plan/task-0481-author-legacy-writer-exit|0481]] 根据调用与台账删除失去消费者的写路径。[[ai/plan/task-0482-author-game-browser-acceptance|0482]] 只做跨模块浏览器验收。发现缺口返给归属 Task 修复，再回验。
+1. **先交付公共读写样本。** [0457](task-0457-author-working-project-read.md) 用现有定义弹窗读取工作包和物理声明，[0461](task-0461-author-field-autosave.md) Step 1 用原地址编辑健康分片并回读。通过后迁作者资源入口。[0480](task-0480-author-current-format-only.md) Step 1 同批清理公共解析，当前格式验证在公共写入合入前对齐。[0464](task-0464-author-apply-finish.md) 返回游戏与 [0479](task-0479-author-legacy-write-guard.md) 写资格可分别推进。
+2. **接资源和共用控件。** 0458、0459 先交按来源打开和失效，0460 再接搜索、引用和诊断。0461 完成已有消费者自动保存后，0462 收口集合、字段冲突和撤销，0463 验证真实跨文件命令。0473 的条件与引用 Step 优先接 Entry 和 Area，效果及资源选择 Step 随后交给奖励、费用和升级。领域逻辑按实际数据结构保留。
+3. **按实际 Step 迁控件。** Story、Entry、IAS 和 Directory 各自沿已可用的公共能力交付。单声明编辑可以先验收。确实要联动多个文件的 Story 改 ID、Entry 跨表、Area 双向邻接和 Directory 同级排序按 0463 组织。上线前用 0479 验证该包的旧写入口已隔离。
+4. **清理与集成。** 0481 按调用关系清掉失去消费者的旧写口。0482 在真实 `/game` 汇总端到端证据，缺口交回有归属的 Task。
+
+## 资源操作归属
+
+| 操作 | 源码入口与归属 |
+| --- | --- |
+| 通用新增、删定义、改 ID 和选择目标文件 | `pack-working-definitions.ts` 的 `data-working-new-path/new-table/add/remove` 与 ID 输入，由 0463 核对唯一性、引用边界和同包写入 |
+| Story 新建、内容复制、改 ID | `createStoryInMod()`、`copyStoryIdentity()`、`changeStoryId()` 归 0459 Step 2。删除草稿仍是旧草稿操作，作品删除用通用定义入口 |
+| Entry 的现有创建、跨表转换、ID 与删除 | `authoring-view.ts`、`entry-activation.ts` 和 Story 控制器的 `data-authoring-add` 归 0470，池反查与成员变更归 0472 |
+| IAS 的现有创建、删除 | `data-runtime-editor-new-definition/new-spot/delete-definition/delete-spot` 分别归 0474、0475、0477。现用只读 ID 遵循原边界，文件级 ID 操作走通用路径或已有明确领域规则 |
+| Directory 创建、移动、移除和归档 | `data-directory-create/action` 归 0478，选择包、已有文件和定义后才提交 |
+| 标签复制与声明失效 | `duplicateActiveResource()`、`duplicateWorldResource()` 是打开另一视图。0458／0459 核对同来源删除、改名、失效及其他来源仍可打开 |
 
 ## 派生 Task
 
 | Task | 路线 | 交付切片 | 依赖概览 |
 | --- | --- | --- | --- |
-| [[ai/plan/task-0457-author-working-project-read|0457]] | P1a | 用工作文件读取物理声明与分片诊断 | 可直接开工 |
-| [[ai/plan/task-0458-author-world-resource-open|0458]] | P1b-W | 从作者文件打开未启用的 IAS 资源 | [[ai/plan/task-0457-author-working-project-read|0457]] |
-| [[ai/plan/task-0459-author-story-directory-resource-open|0459]] | P1b-S | 从作者文件打开 Story、Entry 和 Directory | [[ai/plan/task-0457-author-working-project-read|0457]] |
-| [[ai/plan/task-0460-author-search-reference-diagnostics|0460]] | P1c | 让作者搜索、引用及诊断定位到源文件 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0459-author-story-directory-resource-open|0459]] |
-| [[ai/plan/task-0461-author-field-autosave|0461]] | P2a | 统一普通字段与 JSON 文件的自动保存 | [[ai/plan/task-0457-author-working-project-read|0457]] |
-| [[ai/plan/task-0462-author-structured-field-conflicts|0462]] | P2b | 统一集合编辑、待修正输入与跨标签撤销 | [[ai/plan/task-0461-author-field-autosave|0461]] |
-| [[ai/plan/task-0463-author-multi-file-commit|0463]] | P2c | 验收同包跨文件的复合提交与撤销 | [[ai/plan/task-0462-author-structured-field-conflicts|0462]] |
-| [[ai/plan/task-0464-author-apply-finish|0464]] | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |
-| [[ai/plan/task-0465-author-click-validation|0465]] | R2 | 统一普通 Click 文案的作者诊断和应用校验 | [[ai/plan/task-0457-author-working-project-read|0457]]、[[ai/plan/task-0464-author-apply-finish|0464]] |
-| [[ai/plan/task-0466-author-story-operations|0466]] | E1a | 迁移 Story Operation 节点及动作列表 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]] |
-| [[ai/plan/task-0467-author-story-travel-nodes|0467]] | E1b | 迁移 Story Transfer 与移动节点 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]] |
-| [[ai/plan/task-0468-author-story-click-options|0468]] | E1c | 迁移 Story Click 的选项及入口交互 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0465-author-click-validation|0465]] |
-| [[ai/plan/task-0469-author-story-inspector-presentation|0469]] | E1d | 迁移 Story Inspector 的表现与演出 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]] |
-| [[ai/plan/task-0470-author-entry-activation|0470]] | E2a | 迁移 Entry 接取、重读与触发条件 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]] |
-| [[ai/plan/task-0471-author-entry-outcomes|0471]] | E2b | 迁移 Entry 奖励、限制与后续动作 | [[ai/plan/task-0470-author-entry-activation|0470]] |
-| [[ai/plan/task-0472-author-entry-passive-pools|0472]] | E2c | 迁移 Entry 抽取池成员管理 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]、[[ai/plan/task-0470-author-entry-activation|0470]] |
-| [[ai/plan/task-0473-author-ias-shared-controls|0473]] | E3 | 复用 IAS 的引用、条件与效果控件 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]] |
-| [[ai/plan/task-0474-author-init-business-fields|0474]] | E4a | 迁移 Init 的费用、入场效果与揭示 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]] |
-| [[ai/plan/task-0475-author-area-topology-access|0475]] | E4b | 迁移 Area 的拓扑、进入条件与揭示 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]] |
-| [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | E4c | 迁移 Spot 的支付和等级升级 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]] |
-| [[ai/plan/task-0477-author-spot-functions|0477]] | E4d | 迁移 Spot 的功能、揭示和卡池 | [[ai/plan/task-0458-author-world-resource-open|0458]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0473-author-ias-shared-controls|0473]] |
-| [[ai/plan/task-0478-author-directory-commands|0478]] | E5 | 完成 Directory 资料与可恢复结构命令 | [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0463-author-multi-file-commit|0463]] |
-| [[ai/plan/task-0479-author-legacy-write-guard|0479]] | M2a | 封住已接管包的草稿、包库和热改写口 | 可直接开工 |
-| [[ai/plan/task-0480-author-current-format-only|0480]] | M1 | 移除旧作者格式解析与自动迁移 | [[ai/plan/task-0457-author-working-project-read|0457]]、[[ai/plan/task-0479-author-legacy-write-guard|0479]] |
-| [[ai/plan/task-0481-author-legacy-writer-exit|0481]] | M2b | 删除失去消费者的旧作者写路径 | 领域控件交付、0479、0480 |
-| [[ai/plan/task-0482-author-game-browser-acceptance|0482]] | M3 | 验收高级编辑器的真实浏览器全链路 | [[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]、[[ai/plan/task-0464-author-apply-finish|0464]]、[[ai/plan/task-0465-author-click-validation|0465]]、[[ai/plan/task-0481-author-legacy-writer-exit|0481]] |
+| [0457](task-0457-author-working-project-read.md) | P1a | 用工作文件读取物理声明与分片诊断 | 可直接开工，与 0480 Step 1 协调 |
+| [0458](task-0458-author-world-resource-open.md) | P1b-W | 从作者文件打开未启用的 IAS 资源 | 0461 Step 1 |
+| [0459](task-0459-author-story-directory-resource-open.md) | P1b-S | 从作者文件打开 Story、Entry 和 Directory | 0461 Step 1。Story 改 ID 使用 0463 |
+| [0460](task-0460-author-search-reference-diagnostics.md) | P1c | 让作者搜索、引用及诊断定位到源文件 | 0458、0459 的打开 Step |
+| [0461](task-0461-author-field-autosave.md) | P2a | 统一普通字段与 JSON 文件的自动保存 | 0457，合入前核对 0480 Step 1 |
+| [0462](task-0462-author-structured-field-conflicts.md) | P2b | 统一集合编辑、待修正输入与跨标签撤销 | 0461 |
+| [0463](task-0463-author-multi-file-commit.md) | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
+| [0464](task-0464-author-apply-finish.md) | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |
+| [0465](task-0465-author-click-validation.md) | R2 | 统一普通 Click 文案的作者诊断和应用校验 | 0457、0464 |
+| [0466](task-0466-author-story-operations.md) | E1a | 迁移 Story Operation 节点及动作列表 | 0459、0460、0462 |
+| [0467](task-0467-author-story-travel-nodes.md) | E1b | 迁移 Story Transfer 与移动节点 | 0459、0460、0462 |
+| [0468](task-0468-author-story-click-options.md) | E1c | 迁移 Story Click 的选项及入口交互 | 0459、0460、0462、0465。条件使用 0473 Step 1 |
+| [0469](task-0469-author-story-inspector-presentation.md) | E1d | 迁移 Story Inspector 的表现与演出 | 0459、0460、0462 |
+| [0470](task-0470-author-entry-activation.md) | E2a | 迁移 Entry 接取、重读与触发条件 | 0459、0460、0462。条件等 0473 Step 1，跨表跨文件等 0463 |
+| [0471](task-0471-author-entry-outcomes.md) | E2b | 迁移 Entry 奖励、限制与后续动作 | 0470 文件绑定、0473 效果 |
+| [0472](task-0472-author-entry-passive-pools.md) | E2c | 迁移 Entry 抽取池成员管理 | 0459、0460、0470。仅实际跨分片命令使用 0463 |
+| [0473](task-0473-author-ias-shared-controls.md) | E3 | 复用作者引用、条件、效果与资源量控件 | 0458/0459 的打开、0460、0462 |
+| [0474](task-0474-author-init-business-fields.md) | E4a | 迁移 Init 的费用、起始剧情与揭示 | 0458、0460、0473 |
+| [0475](task-0475-author-area-topology-access.md) | E4b | 迁移 Area 的拓扑、进入条件与揭示 | 0458、0460、0473。双向跨分片等 0463 |
+| [0476](task-0476-author-spot-payment-upgrades.md) | E4c | 迁移 Spot 的支付和等级升级 | 0458、0462、0473 |
+| [0477](task-0477-author-spot-functions.md) | E4d | 迁移 Spot 的功能、揭示和卡池 | 0458、0460、0462、0473 |
+| [0478](task-0478-author-directory-commands.md) | E5 | 完成 Directory 资料与可恢复结构命令 | 0459、0460、0463 |
+| [0479](task-0479-author-legacy-write-guard.md) | M2a | 封住已接管包的草稿、包库和热改写口 | 可直接开工 |
+| [0480](task-0480-author-current-format-only.md) | M1 | 移除旧作者格式解析与自动迁移 | Step 1 可并行，Step 2 使用 0479 的证据 |
+| [0481](task-0481-author-legacy-writer-exit.md) | M2b | 删除失去消费者的旧作者写路径 | 领域控件交付、0479、0480 |
+| [0482](task-0482-author-game-browser-acceptance.md) | M3 | 验收高级编辑器的真实浏览器全链路 | 0460、0463、0464、0465、0481 |
 
 编号只表示登记顺序。每项在对应 Task 记录提交、真实消费者、采用的数据地址、验证、旧入口的去向及下一消费者。行为回归按读写、领域与应用就近组织，使用 `npm test -- <测试文件> --maxWorkers=1` 做定向验证。换人时从单个任务正文开始，蓝图用于定位相邻职责。最终验收完成后再关闭本索引。
+
+
+逐 Step 提交允许各自结项和复测。本次补强后直接从 0457 的定义弹窗施工，按 0461 Step 1 移交写入证明。

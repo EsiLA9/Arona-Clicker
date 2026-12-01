@@ -1,10 +1,10 @@
-# Task 0474 · 迁移 Init 的费用、入场效果与揭示
+# Task 0474 · 迁移 Init 的费用、起始剧情与揭示
 
 状态：待处理
 
 ## 1. 任务目标与范围
 
-编辑未启用世界线的购买费用、入场效果、起始剧情与揭示设置，应用前只改工作文件。本切片对应 M04-B 的 E4a，由 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456]] 跟踪。
+编辑未启用世界线的购买费用、起始剧情与揭示设置，应用前只改工作文件并保留现有入场效果等其他字段。本切片对应 M04-B 的 E4a，由 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456]] 跟踪。
 
 ## 2. 当前实现
 
@@ -12,11 +12,30 @@
 
 ## 3. 目标设计
 
-复用定义实际结构，费用及有序动作归 Init 的文件声明。起始剧情引用使用作者候选，涉及游戏现行规则的校验沿用领域策略。
+### Init 的实际字段与支持范围
+
+`world.ts::InitDef` 包含必需的 `id/name/description/defaultAreas`，以及可选 `startStoryId/purchaseCost/revealTriggers/enterEffects/triggers`。`purchaseCost:ResourceAmount[]` 的行是 `{resourceId,amount:number}`。`RevealTrigger` 为 `{reveal,condition?}`。`INIT_CONTENT_POLICY` 的提示明确说现有专用 UI 未开放 enterEffects、triggers、theme、extra。文件写入保留这些原值，本次以现有文件/通用定义入口处理它们。
+
+```json
+{"before":{"purchaseCost":[{"resourceId":"base:resource:credit","amount":100}]},"after":{"purchaseCost":[{"resourceId":"base:resource:credit","amount":120}],"revealTriggers":[{"reveal":"name"}]}}
+```
+
+| 当前入口 | 字段和操作 |
+| --- | --- |
+| `runtime-editor/view.ts` 的 `resource-amount-list` 与 `actions.ts::readRuntimeDefinitionExtensions` | 当前按 `resourceId=数值` 读行。换成共用资源选择和数字输入时保留 `purchaseCost` 形状，缺值或非法数值保存原文，不被 `Number('')` 转成零。删除列表保持现行空值语义。 |
+| `INIT_CONTENT_POLICY` 起始剧情和默认 Area，`world-browser.ts` 的默认列表 | `startStoryId` 清空移除可选字段。`defaultAreas` 有序且每项属于当前 Init。实际 Runtime 入口会识别已有 active Entry 目标，作者选择与诊断遵循可证的当前规则。 |
+| `INIT_REVEAL_EXTENSION`、`REVEAL_TRIGGER_PROTOTYPE` | 每行写 reveal 及可选 Condition/ConditionGroup，清条件移除 condition。无需修改其他声明。 |
+
 
 ## 4. 施工方案
 
-用现有 Init 表单分组接费用、入场效果、触发与揭示，补齐相关引用和来源诊断。保留默认区域已有样板。按 0479 路由处理已接管包。
+### Step 1 · Init 基础与费用／开场
+
+接上述控件以及现行 `data-runtime-editor-new-definition`、删除；显式选择目标 JSON 与 `inits`，生成 `name/description/defaultAreas` 基本声明。已存在定义的 ID 若原表单固定则保持只读。核对 Init 删除时依赖存在的拒绝，并把活动标签回交 0458 的失效呈现。验费用与开场引用、默认列表顺序、撤销与失败保存；退出 `saveRuntimeDefinitionDraft` 的旧内容写入。交付当前 Init 文件目标给揭示 Step。
+
+### Step 2 · 揭示
+
+用共享条件部件迁已有 reveal 行。添加、移除条件及改目标均验证实际文件，失效引用诊断及刷新恢复。未接管的 enterEffects/triggers 记录为通用文件可维护。正式应用仍经返回游戏。
 
 ## 5. 依赖与施工边界
 

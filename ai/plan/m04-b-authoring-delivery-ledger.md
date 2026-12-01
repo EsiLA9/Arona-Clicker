@@ -2,6 +2,8 @@
 
 基线 Git `e0ccc89`，上一提交 `6e6788a` 为最近的 0456 应用施工。本页记录真实消费者、当前读写和验收证据。施工者仅更新自己接管的行，增加实际控件或测试入口。状态「已交付」表示已有源码与回归，「部分」表示样板或部分行为已经接线，「待施工」表示目标接线仍缺。自动化指仓库中的回归，真实浏览器证据单列。拆分时未重跑源码测试。
 
+每个 Step 可单独提交。证据写进所属 Task 的施工记录，再在本页对应行链接。每条记录写实际操作、源 `recordId/path/字段` 及修改前后值、已接手的控件或命令、退掉的调用、测试或浏览器步骤、剩余具体控件。失败样本还要记录文件修订、已保存修订和运行结果。单独的接口、测试支架或通用 JSON 能力不改变专用控件的迁移状态。0482 汇总跨模块证据，前置缺陷仍回所属 Task 修复。
+
 ## 公共读写与运行
 
 | 消费者或动作 | 目前从哪里读、写到哪里 | 基线状态与证据 | 接续 | 浏览器 |
@@ -29,7 +31,7 @@
 | Entry 抽取池成员 | 正式数据归 `PassivePoolDef.children`；现有 Entry 作者路径待切 | 待施工 | [[ai/plan/task-0472-author-entry-passive-pools|0472]] | 待验 |
 | IAS 已迁标量、标签、默认对象 | `world-browser.ts` 直接读写原文件，非法标签原文随修订保存 | 已交付样板，`r1-regressions.test.ts` | [[ai/plan/task-0461-author-field-autosave|0461]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]] | 待验 |
 | IAS 条件、效果与引用 | Runtime 集合组件存在，现有文件路径仍主要覆盖标量和默认列表 | 部分 | [[ai/plan/task-0473-author-ias-shared-controls|0473]] | 待验 |
-| Init 费用、入场与揭示 | `InitDef` 的实际声明；复杂编辑仍需改接 | 待施工 | [[ai/plan/task-0474-author-init-business-fields|0474]] | 待验 |
+| Init 费用、起始剧情与揭示 | `InitDef` 的实际声明。现用入场效果由原文件保留 | 待施工 | [[ai/plan/task-0474-author-init-business-fields|0474]] | 待验 |
 | Area 拓扑、条件与访问揭示 | `AreaDef` 的实际声明；默认设施已有文件样板 | 部分 | [[ai/plan/task-0475-author-area-topology-access|0475]] | 待验 |
 | Spot 支付与升级 | 现有 Runtime `collections.ts` 读写控件负责旧入口；文件权威待接 | 待施工，旧业务行为参看 `runtime-editor-payment-actions.test.ts` | [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | 待验 |
 | Spot 功能、揭示和池 | `SpotDef` 的原集合；旧 Runtime 编辑器持状态 | 待施工 | [[ai/plan/task-0477-author-spot-functions|0477]] | 待验 |

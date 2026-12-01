@@ -1,4 +1,4 @@
-# Task 0473 · 复用 IAS 的引用、条件与效果控件
+# Task 0473 · 复用作者引用、条件、效果与资源量控件
 
 状态：待处理
 
@@ -12,11 +12,29 @@
 
 ## 3. 目标设计
 
-领域按照 `InitDef/AreaDef/SpotDef` 提供字段和可用选项，共享控件适配现有 `ConditionGroup`、`Effect[]` 和作者引用。条件错误原文遵循 0462 的修订机制。
+### 可复用的实际类型与边界
+
+| 现有合同 | 合适的复用单位 | 真实首批消费者 |
+| --- | --- | --- |
+| `expression.ts::ConditionGroup={type:'AND'|'OR', conditions:(Condition|ConditionGroup)[]}`，叶子有 target/key/comparator/value | 组与条件值的编辑、校验和引用。领域仍选择允许目标和含义。 | `authoring-view.ts::renderEntryConditionField` 的 triggerCondition，与 `AREA_ENTER_CONDITION_EXTENSION` 的 enterCondition。Choice showWhen 与 Spot 升级 condition 在自身 Task 接入口。 |
+| `expression.ts::Effect` 有 op/target/value，以及只在特定操作下可用的 owner/notice | 以实际 Effect 编辑器复用数组和效果叶子。Story Operation 的 `StoryStateAction` 用不同命名参数，只共用能证明相同的表达式／引用。 | `renderStoryEntryFields` 的 completionReward，与 `collection-prototypes.ts::LEVEL_UPGRADE_PROTOTYPE` 的 effects。 |
+| `resource.ts::ResourceAmount={resourceId,amount:number}` | 资源查找与数字输入。Spot 的 `CostItem.amount:ValueExpression` 和 item 分支保留自身控件、校验、业务语义。 | Init 的 `resource-amount-list` 与 Spot 费用共用资源选择，分别提交不同形状。 |
+| 0460 的作者引用结果 | 共享候选读取、坏引用显示和选择动作。各领域仍定义引用表、ID 与资格。 | `story-editor/property-options.ts`、IAS 拓扑/默认对象选择。 |
+
+```json
+{"type":"AND","conditions":[{"target":"area","key":"base:area:schale_main","comparator":"==","value":1}]}
+```
+
 
 ## 4. 施工方案
 
-以 Area `enterCondition` 和一个 Spot 升级条件作为共享绑定的实际入口，同时用一个已迁标量确认旧保存路径不会回来。把通用显示/变更绑定留在共用控件，业务限制留原策略。
+### Step 1 · 条件和引用
+
+先接 Entry triggerCondition 与 Area enterCondition 到同一控件或最小共用部件。对照 Entry 结构化字段模板、Runtime 集合子弹窗的 `renderConditionEditorList()`／`readConditionEditor()` 以及 Area 扩展现在的 JSON 值控件。把 AND 改 OR 保留叶子，选 Area 只写条件 key。验证未启用目标、断链、重排、保存失败与撤销。公共控件只收发条件值和候选，各消费方提交本字段。交付可用条件块后，0468、0470、0475 可以继续自己的专用行为。
+
+### Step 2 · 效果及资源量
+
+使用 Entry 奖励与 Spot 升级验证相同 Effect 数组的增删换序。可复用的资源选择在 Init 数量和 Spot 费用各核对一次。Init 金额错误留字段原文，Spot 表达式错误按其合同定位。更换 Effect op 时清除旧 op 专属字段，保留对应的新分支合法参数。这一步完成即可交 0471、0474、0476，不等待所有 IAS 控件迁完。领域控件的文件来源、保存队列、撤销与应用分别走 0461、0462、0464。
 
 ## 5. 依赖与施工边界
 

@@ -20,7 +20,7 @@ World 工具用工作文件派生 Init／Area／Spot 摘要与层级，来源标
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0457-author-working-project-read|0457]]。只迁 IAS 资源浏览及打开，保持导航器组合、左栏选择和 Workbench 生命周期。
+在 [[ai/plan/task-0461-author-field-autosave|0461]] Step 1 读写闭环通过后接入。提交后按 `recordId + table + id` 重新解析活动标签。当前来源被删、改 ID 或分片失效时显示原因及工作文件入口，保持同 ID 其他来源独立。实际新建、删除和父子资格由 0474、0475、0477 处理。只迁 IAS 资源浏览及打开，保持导航器组合、左栏选择和 Workbench 生命周期。
 
 ## 6. 验收标准
 

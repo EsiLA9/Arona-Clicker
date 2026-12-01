@@ -12,15 +12,32 @@
 
 ## 3. 目标设计
 
-`activation` 的 `active/random/affection` 变体以及 `triggerCondition`、`availableInits`、`replayable`、`travelToStartContext` 等写实际 Entry。若现有 UI 允许跨表转换，一次移除原表声明并写入目标表，保有业务 ID 与引用。受池成员约束时交代具体冲突。
+### 入口类型、身份和表归属
+
+`story-entry.ts` 的 `StoryEntryBase` 持有 `id/storyId/availableInits/triggerCondition/replayable?` 等。`ActiveStoryEntry.activation` 为 `{kind:'active',fallback?}`，fallback 为 current-area 或 fixed-area 加 areaId。`PassiveStoryEntry` 分 random 与 affection。random 有 `weight/repeatable/cooldownFrames?`，affection 要求 owner，`when` 在 `{kind:'level',level}` 与 `{kind:'after-story',storyId}` 中选一。`block/interruptible/leaveArea/blocksInteraction` 只属于被动分支。
+
+```json
+{"id":"base:activestory:shiroko_drink","storyId":"base:story:shiroko_drink","availableInits":["base:init:schale_office"],"triggerCondition":{"type":"AND","conditions":[]},"activation":{"kind":"active"}}
+```
+
+切换已有 fallback 控件时，原值 `{"kind":"active","fallback":{"kind":"fixed-area","areaId":"base:area:schale_main"}}` 改为 `{"kind":"active","fallback":{"kind":"current-area"}}`。入口 ID、剧情引用和完成奖励保持原值。
+
+测试使用仓库内可解析的实际 Story 目标。`renderEntryConfiguration` 与 `data-entry-replay-policy` 分别写 activation 和 replayable。默认重读移除该属性，允许/禁止分别存 true/false。`renderEntryConditionField` 用 0473 共用块写 `triggerCondition`，`renderStoryEntryFields` 还提供 `storyId`、`availableInits`、入口 ID、标签、Extra 和「删除入口」等实际字段与操作。
+
 
 ## 4. 施工方案
 
-接管已有触发和激活控件，先验同表变体，再核对跨表切换的真实合法性与可定位错误。使用作者引用与统一集合写入。
+### Step 1 · 接取、重读和相同表内变体
+
+接 `entry-activation.ts::changeEntryActivation` 和 `authoring-view.ts` 的现行入口，复用其 `validateStoryEntryActivation`，写文件声明后退出旧草稿提交。切换 affection.when 由等级改前置剧情时只存 storyId 分支，保留 owner 和冷却。切换 fallback 至当前 Area 时清掉 areaId。回归不完整权重、缺引用、默认重读、撤销及保存失败。成果供奖励页读取。
+
+### Step 2 · 跨表转换与 Entry 资源操作
+
+现用激活选择会从 `activeStories` 移至 `passiveStories` 或反向移动。确认时用一个修订移除旧行并添加新行。保留 ID 的既有规则由 `validateStoryEntryActivation` 判定，先证明现有有效组合。被动转主动清除四个专用字段。改为非随机前若仍在池中要求先解除关联。缺明确目标文件、过时或归属跨包时保留两表原值。现有新增按钮、入口 ID 和删除归本 Task，改 ID 时检查池、Story Entry 引用和目标表。只有显式确认的同包现行改名规则可联动，其他引用冲突显示并阻断。验证通用入口与当前 Entry 标签同步，删除后标签进入失效状态。池成员 UI 交 0472。
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。奖励、限制与池成员 UI 分别由 0471、0472 处理。
+交付依赖 [[ai/plan/task-0459-author-story-directory-resource-open|0459]]、[[ai/plan/task-0460-author-search-reference-diagnostics|0460]]、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]、[[ai/plan/task-0463-author-multi-file-commit|0463]]。触发条件复用 [[ai/plan/task-0473-author-ias-shared-controls|0473]] Step 1，跨文件批提交只用于已有跨表、改 ID 等确实跨声明的操作。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。奖励、限制与池成员 UI 分别由 0471、0472 处理。
 
 ## 6. 验收标准
 

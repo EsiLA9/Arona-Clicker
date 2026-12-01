@@ -12,11 +12,30 @@
 
 ## 3. 目标设计
 
-修改对象按合同所在层级写文件，作者临时选择与拖动预览属于视图。确认落点或输入实际字段写工作副本。试播依旧消费明确固定的修订。
+### 数据所有者与实际输入
+
+`story-node.ts` 的 `StoryStartContext` 是 `{type:'area',areaId} | {type:'chara',characterId}`。`Talklet.content` 是 `talk{text,characterId?,displayName?,image?} | narration{text}` 的当前作者形状。外观 `appearance` 拥有 template、style、presentation，Click 只使用 style。`performance` 当前作者结构使用 layout，Talklet 可有 pacing。`chat-presentation.ts::StoryNodeLayout` 是 flow 或 positioned，后者有 x、y、可选 unit 和 anchor。分支字段仍由所在 Story 声明持有。
+
+```json
+{"before":{"layout":{"mode":"flow"},"pacing":{"typing":0}},"after":{"layout":{"mode":"positioned","x":0.2,"y":0.5,"unit":"percent"},"pacing":{"typing":0}}}
+```
+
+| 当前入口 | 文件变更 |
+| --- | --- |
+| Story 概述的起点选择与 `scene-view.ts` 占位 | 写 `startContext`。从 Area 改角色空间时保留 Story ID，移除旧 areaId，改写完整起点变体。 |
+| `renderStoryNodeBasicProperties` 和 `appearanceEditor` | 发出方写 content.characterId，临时显示名写 content.displayName。模板与气泡、头像、字型等写 appearance 内的对应字段。清除覆写时移除该字段。 |
+| `performanceEditor`、`renderStoryPerformanceEditing`、`data-story-reset-design` | 定位框和拖动写 `performance.layout`，未确认的拖动只更新视图。flow 分支无 x/y/unit/anchor。节奏写 `performance.pacing.typing/thinking`，0 为关闭，未填沿用默认。切换布局时不改节奏。恢复默认移除当前组覆写。 |
+
 
 ## 4. 施工方案
 
-逐项列出现有外观/演出控件与字段路径，改接发出方/资源、颜色、位置、节奏与 Story 起点。保留现有可复用验证和预览。对已转用文件的控件删除旧草稿分支。
+### Step 1 · 起点与外观
+
+接起点、发出方、头像、模板和样式输入，验证 Area → chara 的原文、未启用引用与出错定位。对 Talklet/Click 分别验证可用字段。交付文件版外观回读，用于下一步画布表现。
+
+### Step 2 · 定位、节奏、拖动与试播
+
+接表单、拖动完成与恢复默认，验证按同一节点重定位，撤销由文件修订驱动。损坏值显示原文并阻断应用，保存失败可重试。固定试播 R1 后编辑 R2，试播结果仍读取 R1，游戏 Registry 保持原值。退出本组写入 StoryDraft 和标签级作者缓存；不新增旧别名转换。
 
 ## 5. 依赖与施工边界
 

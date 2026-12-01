@@ -16,11 +16,17 @@
 
 ## 4. 施工方案
 
-先列所有迁移消费者与仓库现存内容样本，更新项目维护的夹具/自带包到当前结构。删除旧字段转换和备份迁移逻辑、清理对应旧格式测试并补当前格式及拒绝错误测试。仍在使用的旧 UI 只可读取它尚在写的当前格式状态，随 0481 退出。
+### Step 1 · 先收口公共解析与引用
+
+从 `fragment-parser.ts::parseFragmentValue()` 和 `reference-index.ts` 的 `migrateLegacyStoryEntries()` 调用开始。项目内自带包与测试夹具采用 `activation`、正式 `catalog` 等当前字段。已有的 `validateStoryEntryActivation` 负责定位拒绝旧字段和混合数据。`readProject()` 的原文、当前定义与诊断同源，`parsePack()` 的输入遵守相同格式。验证当前 ZIP 分片、旧字段拒绝和原始对象不变。交付给 0461，避免公共写入绑定旧转换结果。
+
+### Step 2 · 退出存储自动迁移
+
+按 `pack-storage.ts` 和 `story-editor/persistence.ts` 的现用读取入口移除旧前置备份与自动转换。当前格式快照和现有 UI 尚使用的当前结构应可读。旧信封提示重建或重新导入，保留已有原件并退出写入。0481 随消费者迁移再移除旧写职责。
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0457-author-working-project-read|0457]]、[[ai/plan/task-0479-author-legacy-write-guard|0479]]。不实现旧草稿导入/三方合并、不扩张存档兼容。不凭字段名称删除仍承载现有行为的字段。
+Step 1 可与 [[ai/plan/task-0457-author-working-project-read|0457]] 同批开工，协调公共解析和当前格式夹具。Step 2 依赖 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 的写资格证据。迁移只处理当前格式，仍承载现有行为的字段依合同保留。
 
 ## 6. 验收标准
 

@@ -12,11 +12,33 @@
 
 ## 3. 目标设计
 
-复用修订级的 `DefinitionCatalog` 与 `ReferenceIndex`。结果含包记录、声明身份、文件路径与可用字段指针。作者可见集合与候选启用集分别解析。缺依赖、重名或来源损坏显式展示。诊断带真实文件位置。
+### 声明、引用与显示值
+
+`DefinitionRecord` 来自 `project-source.ts`，有 `occurrenceId, table, value, source, ordinal`。`CatalogDeclaration` 在 `definition-catalog.ts` 加 `key/name/state`，`state` 为 `unique | duplicate | unkeyed`。`ReferencePoint` 在 `reference-index.ts` 以 `packageRef/occurrenceId` 关联声明，并能定位字段。`packageRef` 和物理指针用于这次读取，跨修订和标签重定位要带包记录和业务 ID。引用字段存合同要求的 ID，包记录、显示名、候选状态和引用链都由读取时派生。
+
+以下片段使用现有 Area ID。删除一个相邻目标引用时，文件只改变 `adjacentAreaIds` 的选中项。只在搜索框清除目标名时，文件保持原样。
+
+```json
+{"before":{"id":"base:area:schale_main","adjacentAreaIds":["base:area:schale_library","base:area:schale_rooftop"]},"after":{"id":"base:area:schale_main","adjacentAreaIds":["base:area:schale_library"]}}
+```
+
+| 真实入口 | 接收的数据与操作 |
+| --- | --- |
+| IAS 左栏 `world-browser.ts::describeWorldExplorer`，Story 左栏的来源和搜索 | 使用目录的可读声明，搜索名称、ID、表和文件。明确打开传来源与声明，选中与筛选只更新左栏。 |
+| `story-editor/property-options.ts::storyReferenceOptions`、`condition-reference-navi.ts::conditionReferenceChoices` | 先改 Story Transfer 和 Entry 关联剧情样板。选择时写 `transfer.storyId` 或 `storyId`，重新搜索或更换高亮不写。 |
+| IAS 原拓扑查找 `runtime-editor/actions.ts` 的 `data-runtime-area-topology-*` | 查当前作者 Area。选项保留包与 Init，目标资格由 0475 检查，实际拓扑字段仍由 Area 持有。 |
+| 通用定义弹窗 `data-working-definition-status` | 显示路径与字段指针。跳转打开该修订的工作文件。无法定位或已改 ID 时，提示重查来源。 |
+
 
 ## 4. 施工方案
 
-改接 World 和 Story 已有搜索、至少一个 World 引用选择器和一个 Story 引用查看器，替换对应 Registry 取候选分支。缓存只随现有读结果生命周期，切换搜索词不重读包。
+### Step 1 · 搜索和声明回跳
+
+接两种 Explorer 的现有搜索输入和打开命令。改名 Spot 与删除 Story 时检查搜索结果在该修订变化，搜索未启用包、同 ID 不同包和坏文件的健康分片。验证只改变左栏。交付搜索结果到声明打开的地址，引用选择器随后消费。
+
+### Step 2 · 引用选取及诊断
+
+迁 Story Transfer、Entry `storyId` 与 IAS 拓扑候选的查询。测试一个未启用目标可在作者层选中、但缺启用依赖时应用有定位诊断，重复 ID 无法凭字符串判定来源时保持冲突。删除目标保留原 ID 并显示断链，撤销恢复引用，失败保存保留内存修改。退掉这些消费者直接从 Registry 或旧草稿补候选的分支。其余领域专用选择器由各 Task 改接。
 
 ## 5. 依赖与施工边界
 
