@@ -1,6 +1,6 @@
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
-import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy } from './working-copy';
+import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from './working-copy';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
 
@@ -40,6 +40,26 @@ export type WorkingDefinitionChange = {
   pointer?: string;
 } & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean }
   | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
+
+export function resolveWorkingFieldConflict(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
+  target: Pick<WorkingFieldInput, 'path' | 'table' | 'id' | 'field'>, resolution: 'use-file' | 'retry-input'): PackWorkingCopy {
+  const copy = copies.get(recordId);
+  if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
+  const pending = copy.fieldInputs ?? [];
+  const matches = pending.filter(input => input.path === target.path && input.table === target.table
+    && input.id === target.id && input.field === target.field);
+  if (matches.length !== 1) throw new Error('找不到唯一的待修正输入。');
+  const rows = workingDefinitionFiles(copy, [target.table as DatapackListField]).flatMap(file => file.rows
+    .filter(item => item.table === target.table && item.id === target.id).map(item => ({ path: file.path, value: item.value })));
+  if (rows.length !== 1 || rows[0].path !== target.path) throw new Error(`无法在 ${target.path} 唯一定位 ${target.id}。`);
+  const row = rows[0].value;
+  const original = Object.prototype.hasOwnProperty.call(row, target.field) ? JSON.stringify(row[target.field]) : undefined;
+  if (matches[0].original === original) throw new Error('此待修正输入与文件值没有冲突。');
+  const fieldInputs = resolution === 'use-file'
+    ? pending.filter(input => input !== matches[0])
+    : pending.map(input => input === matches[0] ? { ...input, baseRevision: expectedRevision, original } : input);
+  return copies.write(recordId, expectedRevision, [], fieldInputs);
+}
 
 export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
   edits: readonly WorkingDefinitionChange[]): PackWorkingCopy {

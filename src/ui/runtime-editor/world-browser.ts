@@ -239,11 +239,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const { copy, table, path, value } = current;
           const invalid = Boolean(validateTagList(tags, 'tags'));
           try {
-            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+            changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
               { kind: 'field', table, path, id: value.id, field: 'tags',
                 raw: JSON.stringify(invalid ? tags : encodeTagList(tags)), unresolved: invalid },
             ]);
-            void copies.flush(next).catch(report);
           } catch (error) { report(error); }
         };
         const editDefaults = (edit: { add: string } | { index: number; id: string }) => {
@@ -259,9 +258,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           } else if (ids[edit.index] === edit.id) nextIds = ids.filter((_id, index) => index !== edit.index);
           else return;
           try {
-            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+            changeWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
-            void copies.flush(next).catch(report);
           } catch (error) { report(error); }
         };
         root.addEventListener('click', event => {

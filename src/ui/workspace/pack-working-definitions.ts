@@ -1,5 +1,5 @@
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import { changeWorkingDefinitions, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { SourceFile } from '../../data-services/datapack/project-source';
 import type { UIController } from '../controller/controller';
@@ -138,11 +138,16 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       visibleTables.includes(input.table as WorkingTable));
     const fieldForm = row && selected ? Object.entries(row.value).map(([name, value]) => {
       const draft = pending.find(({ input }) => input.id === row.id && input.table === row.table && input.path === file?.path && input.field === name)?.input;
+      const currentOriginal = JSON.stringify(value);
+      const conflict = draft && draft.original !== currentOriginal;
       const asText = typeof value === 'string';
       const raw = draft?.raw ?? (asText ? value : JSON.stringify(value, null, 2));
       const control = asText && name === 'id' ? `<input data-working-field="${e(name)}" data-working-as-text value="${e(raw)}">`
         : `<textarea data-working-field="${e(name)}" ${asText ? 'data-working-as-text' : ''} rows="${asText ? 2 : 4}" spellcheck="false">${e(raw)}</textarea>`;
-      return `<label class="story-editor-property">${e(name)}${asText ? '' : '（JSON）'}${control}</label>`;
+      const resolution = conflict ? `<p role="alert">${e(name)} 的文件值已被 JSON 编辑更改：${e(currentOriginal ?? '（字段不存在）')}；表单仍保留：${e(draft.raw)}。
+        <button type="button" class="mini-action" data-working-input-resolution="use-file" data-working-input-field="${e(name)}">采用文件值</button>
+        <button type="button" class="mini-action" data-working-input-resolution="retry-input" data-working-input-field="${e(name)}">基于文件新值重试</button></p>` : '';
+      return `<label class="story-editor-property">${e(name)}${asText ? '' : '（JSON）'}${control}</label>${resolution}`;
     }).join('') : '';
     const create = files.length ? `<details><summary>新增定义</summary><label>文件 <select data-working-new-path>${files.map(item => `<option>${e(item.path)}</option>`).join('')}</select></label>
       <label>类型 <select data-working-new-table>${visibleTables.map(key => `<option value="${key}">${labels[key]}</option>`).join('')}</select></label>
@@ -206,6 +211,19 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
         writing = true;
         const index = Number(button.dataset.workingDiscard);
         copy = copies.write(id, copy.revision, [], copy.fieldInputs?.filter((_, i) => i !== index));
+        refresh();
+        save();
+      } catch (error) { status.textContent = message(error); }
+      finally { writing = false; }
+    } else if (button.dataset.workingInputResolution && selected) {
+      const field = button.dataset.workingInputField;
+      if (!field) return;
+      writing = true;
+      try {
+        copy = resolveWorkingFieldConflict(copies, id, copy.revision,
+          { path: selected.path, table: selected.table, id: selected.id, field },
+          button.dataset.workingInputResolution as 'use-file' | 'retry-input');
+        selected = { ...selected, revision: copy.revision };
         refresh();
         save();
       } catch (error) { status.textContent = message(error); }

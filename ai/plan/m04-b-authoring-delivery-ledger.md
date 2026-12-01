@@ -8,10 +8,10 @@
 
 | 消费者或动作 | 目前从哪里读、写到哪里 | 基线状态与证据 | 接续 | 浏览器 |
 | --- | --- | --- | --- | --- |
-| DATAPACK-FILES 编辑 JSON | `pack-working-files.ts` 读基线和 changes；`edit()` 共用工作副本防抖存盘 | 自动保存交付，`r1-regressions.test.ts` 覆盖未失焦存盘、外部修订同步和保存失败后的公共重试 | [[ai/plan/task-0462-author-structured-field-conflicts|0462]] 处理与字段原文冲突 | 待验 |
+| DATAPACK-FILES 编辑 JSON | `pack-working-files.ts` 读基线和 changes；`edit()` 共用工作副本防抖存盘 | 自动保存与字段原文冲突选择已交付；`r1-regressions.test.ts` 覆盖未失焦存盘、外部修订同步、保存失败重试及 JSON/表单冲突双路径处理 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件写入 | 待验 |
 | 定义编辑弹窗定位分片 | `pack-working-definitions.ts` → `readWorkingProject` / `readProject` → 原始 `DefinitionRecord` 地址；字段写入沿用 `changeWorkingDefinitions` | 自动化已交付：双分片坏 JSON 隔离、健康 Spot 同址写回/回读、旧指针拒绝、同包重复 ID 阻断、布局改变列表顺序但不改物理指针、迟到 r1 不覆盖 r2，见已归档 Task 0457/0461 与 `r1-regressions.test.ts` | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件合同 | 待验 |
 | 作者搜索、引用和打开 | `authoring-project-index.ts` 组合 `readProject()` 的编辑包声明、引用和物理地址；World provider 与 Story/Entry/Directory 投影按工作修订消费 | 已交付自动化：`r1-regressions.test.ts`（23/23）覆盖未启用包来源搜索/打开、双包同 ID 来源区分、改名刷新、删除失效、Story/Entry 打开及 Registry 不变、坏分片与迟到修订；`tests/engineering-modularization/authoring-project-index.test.ts`（1/1）覆盖名称/文件搜索、指针、歧义引用及依赖覆盖。真实浏览器未验，统一由 0482 执行 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 接续跨文件 ID 引用写入 | 待验 |
-| 待修正输入和撤销 | `WorkingFieldInput` 同包修订落盘；`PackWorkingCopies.undo` 生成新修订 | 部分，`r1-regressions.test.ts` 有无效输入、恢复和修订守卫；跨视图与 JSON 冲突待验收 | [[ai/plan/task-0462-author-structured-field-conflicts|0462]] | 待验 |
+| 待修正输入和撤销 | `WorkingFieldInput` 同包修订落盘；JSON 同字段变化可选择采用文件值或基于新值重试；World 集合写入共用工作副本防抖保存 | 已交付自动化：`r1-regressions.test.ts`（24/24）覆盖无效值保存/应用阻断、跨视图读取、同字段冲突双路径解决、集合重排、Registry 隔离及重启恢复；跨重启撤销历史仍未覆盖 | [[ai/plan/task-0463-author-multi-file-commit|0463]] 验跨文件写入与撤销 | 待验 |
 | 保存并返回、重启 | UI → `applyWorkspaceConfiguration` → 固定输入 → `publishConfiguration` → `restoreAppliedWorkspace` | 已交付主路径。双包并发、落盘失败回退、禁用包部分继续、重启见 `r1-regressions.test.ts` | [[ai/plan/task-0464-author-apply-finish|0464]] 收口结果与缺端口 | 待验 |
 | 普通 Click 合法性 | 作者投影有严格检查，编辑文件视图允许空文本，候选验证口径待合并 | 部分，代码 `projectStoryDefinition/allowEmptyButtonText` 与 0456 记录 | [[ai/plan/task-0465-author-click-validation|0465]] | 待验 |
 
@@ -29,7 +29,7 @@
 | Entry 接取、重读、触发 | `changeEntryActivation` 当前写 Story 草稿，工作文件迁接待办 | 待施工 | [[ai/plan/task-0470-author-entry-activation|0470]] | 待验 |
 | Entry 奖励、限制、后续 | 既有 Entry 作者控件按现用分支接管 | 待施工 | [[ai/plan/task-0471-author-entry-outcomes|0471]] | 待验 |
 | Entry 抽取池成员 | 正式数据归 `PassivePoolDef.children`；现有 Entry 作者路径待切 | 待施工 | [[ai/plan/task-0472-author-entry-passive-pools|0472]] | 待验 |
-| IAS 已迁标量、标签、默认对象 | `world-browser.ts` 直接读写原文件，标量共用工作副本存盘，非法标签原文随修订保存 | 已交付，`r1-regressions.test.ts` 覆盖标量自动保存；集合冲突仍属后续工作 | [[ai/plan/task-0462-author-structured-field-conflicts|0462]] | 待验 |
+| IAS 已迁标量、标签、默认对象 | `world-browser.ts` 的标量与集合共同写入工作文件；集合冲突由定义弹窗统一处理 | 已交付自动化，`r1-regressions.test.ts` 覆盖标量/TagPath 原文保存、默认项移除再添加、撤销合同及 Registry 隔离 | 0462（已完成） | 待验 |
 | IAS 条件、效果与引用 | Runtime 集合组件存在，现有文件路径仍主要覆盖标量和默认列表 | 部分 | [[ai/plan/task-0473-author-ias-shared-controls|0473]] | 待验 |
 | Init 费用、起始剧情与揭示 | `InitDef` 的实际声明。现用入场效果由原文件保留 | 待施工 | [[ai/plan/task-0474-author-init-business-fields|0474]] | 待验 |
 | Area 拓扑、条件与访问揭示 | `AreaDef` 的实际声明；默认设施已有文件样板 | 部分 | [[ai/plan/task-0475-author-area-topology-access|0475]] | 待验 |

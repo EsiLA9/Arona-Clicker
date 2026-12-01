@@ -162,6 +162,81 @@ it('reads physical definitions from a damaged multi-file working revision and re
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('resolves same-field JSON and form-input conflicts with explicit choices', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'conflict').pack;
+  const configured = game.applyPackConfiguration({ enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order });
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.length)!;
+  const spot = spotFile.rows.find(row => Object.prototype.hasOwnProperty.call(row.value, 'maxLevel'))!;
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const selectSpot = async () => {
+    await vi.waitFor(() => expect(document.querySelector('[data-working-definition-list] option[data-id]')).not.toBeNull());
+    const list = document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
+    const option = [...list.options].find(item => item.dataset.id === spot.id && item.dataset.path === spotFile.path)!;
+    list.value = option.value;
+    list.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-field="maxLevel"]')).not.toBeNull());
+  };
+  try {
+    openPackWorkingDefinitions(ctrl, game, edit.id, 'spots', spot.id);
+    await selectSpot();
+    const invalid = document.querySelector<HTMLTextAreaElement>('[data-working-field="maxLevel"]')!;
+    invalid.value = '-';
+    invalid.dispatchEvent(new Event('input', { bubbles: true }));
+    const fileValue = (value: number) => {
+      const current = game.workingCopies.get(edit.id)!;
+      const documentValue = JSON.parse(workingFileText(current, current.baseline.find(file => file.path === spotFile.path)!));
+      documentValue.spots.find((row: { id: string }) => row.id === spot.id).maxLevel = value;
+      game.workingCopies.edit(edit.id, spotFile.path, JSON.stringify(documentValue));
+    };
+    fileValue(12);
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[data-id]')?.dataset.revision)
+      .toBe(String(game.workingCopies.get(edit.id)!.revision)));
+    await selectSpot();
+    await vi.waitFor(() => expect(document.querySelector('[data-working-input-resolution="retry-input"]')).not.toBeNull());
+    expect((document.querySelector('[data-working-field="maxLevel"]') as HTMLTextAreaElement).value).toBe('-');
+    document.querySelector<HTMLButtonElement>('[data-working-input-resolution="retry-input"]')!.click();
+    await vi.waitFor(() => expect(game.workingCopies.get(edit.id)?.fieldInputs?.[0])
+      .toMatchObject({ raw: '-', original: '12', baseRevision: game.workingCopies.get(edit.id)!.revision - 1 }));
+    const retried = document.querySelector<HTMLTextAreaElement>('[data-working-field="maxLevel"]')!;
+    retried.value = '14';
+    retried.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(JSON.parse(workingFileText(game.workingCopies.get(edit.id)!,
+      game.workingCopies.get(edit.id)!.baseline.find(file => file.path === spotFile.path)!)).spots.find((row: { id: string }) => row.id === spot.id).maxLevel)
+      .toBe(14);
+    expect(game.workingCopies.get(edit.id)?.fieldInputs).toEqual([]);
+
+    const latestField = document.querySelector<HTMLTextAreaElement>('[data-working-field="maxLevel"]')!;
+    latestField.value = '-';
+    latestField.dispatchEvent(new Event('input', { bubbles: true }));
+    fileValue(20);
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[data-id]')?.dataset.revision)
+      .toBe(String(game.workingCopies.get(edit.id)!.revision)));
+    await selectSpot();
+    await vi.waitFor(() => expect(document.querySelector('[data-working-input-resolution="use-file"]')).not.toBeNull());
+    document.querySelector<HTMLButtonElement>('[data-working-input-resolution="use-file"]')!.click();
+    await vi.waitFor(() => expect(game.workingCopies.get(edit.id)?.fieldInputs).toEqual([]));
+    expect(JSON.parse(workingFileText(game.workingCopies.get(edit.id)!,
+      game.workingCopies.get(edit.id)!.baseline.find(file => file.path === spotFile.path)!)).spots.find((row: { id: string }) => row.id === spot.id).maxLevel)
+      .toBe(20);
+    expect(game.registry.spots.get(spot.id)?.maxLevel).not.toBe(20);
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(game.workingCopies.get(edit.id)!.revision));
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
 it('rejects a definition edit when its physical pointer no longer identifies the same ID', async () => {
   const original: PackWorkingCopy = { originalId: 'base', recordId: 'editing', source: 'generated', changes: {}, revision: 0,
     baseline: [{ path: 'spots.json', content: JSON.stringify({ spots: [{ id: 'spot:a', name: 'A' }] }) }] };

@@ -38,7 +38,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 0459（已完成）、0460（已完成）、[[ai/plan/task-0462-author-structured-field-conflicts|0462]]。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Operation 中的 travel 动作归 0466。不改玩家移动行为和独立试播构建。
+交付依赖 0459（已完成）、0460（已完成）、0462（已完成）。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。Operation 中的 travel 动作归 0466。不改玩家移动行为和独立试播构建。
 
 ## 6. 验收标准
 
