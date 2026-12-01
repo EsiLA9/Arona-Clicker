@@ -11,7 +11,8 @@ import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionF
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
-import { readProject } from '../../src/data-services/datapack/project-source';
+import { readProject, type ProjectRead } from '../../src/data-services/datapack/project-source';
+import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import { openPackWorkingDefinitions } from '../../src/ui/workspace/pack-working-definitions';
 import * as runtimeEditorActions from '../../src/ui/runtime-editor/actions';
 import type { EditorResourceOpenRequest } from '../../src/ui/workspace/editor-resource-request';
@@ -103,8 +104,25 @@ it('reads physical definitions from a damaged multi-file working revision and re
     expect(game.workingCopies.get(edit.id)!.revision).toBe(revision);
     expect(game.registry.spots.get(spot.id)!.name).toBe(runningName);
 
+    const readCurrent = workingCopyModule.readWorkingProject;
+    const pending: { copy: PackWorkingCopy; resolve: (project: ProjectRead) => void }[] = [];
+    vi.spyOn(workingCopyModule, 'readWorkingProject').mockImplementation(copy => new Promise(resolve => pending.push({ copy, resolve })));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    const repaired = game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [reorderedSpot] }));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending[1].resolve(await readCurrent(repaired));
+    await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')?.dataset)
+      .toMatchObject({ revision: String(repaired.revision), path: 'world/other.json' }));
+    pending[0].resolve(await readCurrent(broken));
+    await vi.waitFor(() => expect(document.querySelector('[data-working-definition-status]')!.textContent).not.toContain('world/other.json'));
+    expect(document.querySelector('[data-working-definition-address]')!.textContent).toContain(`r${repaired.revision}`);
+
     game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [reorderedSpot] }));
     document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(pending).toHaveLength(3));
+    pending[2].resolve(await readCurrent(game.workingCopies.get(edit.id)!));
     await vi.waitFor(() => {
       expect(document.querySelector('[data-working-definition-status]')!.textContent).not.toContain('world/other.json');
       expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3);
@@ -113,6 +131,8 @@ it('reads physical definitions from a damaged multi-file working revision and re
     expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="1"]')!.dataset.path).toBe('world/spots.json');
     game.workingCopies.edit(edit.id, 'world/other.json', JSON.stringify({ spots: [{ ...spot, name: '重复声明' }] }));
     document.querySelector<HTMLButtonElement>('[data-modal-action="reload"]')!.click();
+    await vi.waitFor(() => expect(pending).toHaveLength(4));
+    pending[3].resolve(await readCurrent(game.workingCopies.get(edit.id)!));
     await vi.waitFor(() => expect(document.querySelectorAll('[data-working-definition-list] option')).toHaveLength(3));
     document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.value = '1';
     document.querySelector<HTMLSelectElement>('[data-working-definition-list]')!.dispatchEvent(new Event('change', { bubbles: true }));

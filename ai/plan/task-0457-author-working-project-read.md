@@ -52,6 +52,7 @@
 - Happy DOM 中从定义弹窗消费者打开双分片工作包：健康 Spot 选择项携带 `recordId/revision/path/table/id/pointer`，`pointer=/spots/0`；另一分片非法 JSON 时展示 `world/other.json` 诊断，健康 Spot 可显示字段；仅读取不增加工作修订且不改变运行 Registry。
 - 修复邻片后重新读取，JSON 诊断消失；另一个分片增加相同 Spot ID 后，两条声明均按来源展示，选中时出现来源冲突并隐藏字段编辑入口。
 - `r1-regressions.test.ts` 验证 `.datapack-layout` 重排让弹窗列表按布局显示顺序变化，选项仍保持声明原始 `path/pointer`；项目读取样本也验证 `ordinal` 改变而 `a.json#/spots/0`、`b.json#/spots/0` 地址不变。
+- 延迟 r1 的读取后，先返回并显示修复后的 r2，再释放 r1；弹窗地址继续显示 r2，r1 的旧诊断不会覆盖新结果。
 
 ### 交接与剩余边界
 
