@@ -18,7 +18,7 @@
 
 ## 施工顺序
 
-1. **先交付公共读写样本。** [0457](task-0457-author-working-project-read.md) 用现有定义弹窗读取工作包和物理声明，[0461](task-0461-author-field-autosave.md) Step 1 用原地址编辑健康分片并回读。通过后迁作者资源入口。[0480](task-0480-author-current-format-only.md) Step 1 同批清理公共解析，当前格式验证在公共写入合入前对齐。[0464](task-0464-author-apply-finish.md) 返回游戏与 [0479](task-0479-author-legacy-write-guard.md) 写资格可分别推进。
+1. **公共读写样本已交付。** Task 0457、0461 已归档：定义弹窗读取原始物理地址，0461 Step 1 用同址修改健康分片并回读，Step 2 收敛普通字段与 JSON 的自动保存。领域资源入口可按 0458、0459 接续。[0480](task-0480-author-current-format-only.md) Step 1 的公共格式清理仍需与后续写入合并对齐。[0464](task-0464-author-apply-finish.md) 返回游戏与 [0479](task-0479-author-legacy-write-guard.md) 写资格可分别推进。
 2. **接资源和共用控件。** 0458、0459 先交按来源打开和失效，0460 再接搜索、引用和诊断。0461 完成已有消费者自动保存后，0462 收口集合、字段冲突和撤销，0463 验证真实跨文件命令。0473 的条件与引用 Step 优先接 Entry 和 Area，效果及资源选择 Step 随后交给奖励、费用和升级。领域逻辑按实际数据结构保留。
 3. **按实际 Step 迁控件。** Story、Entry、IAS 和 Directory 各自沿已可用的公共能力交付。单声明编辑可以先验收。确实要联动多个文件的 Story 改 ID、Entry 跨表、Area 双向邻接和 Directory 同级排序按 0463 组织。上线前用 0479 验证该包的旧写入口已隔离。
 4. **清理与集成。** 0481 按调用关系清掉失去消费者的旧写口。0482 在真实 `/game` 汇总端到端证据，缺口交回有归属的 Task。
@@ -38,11 +38,9 @@
 
 | Task | 路线 | 交付切片 | 依赖概览 |
 | --- | --- | --- | --- |
-| [0457](task-0457-author-working-project-read.md) | P1a | 用工作文件读取物理声明与分片诊断 | 可直接开工，与 0480 Step 1 协调 |
 | [0458](task-0458-author-world-resource-open.md) | P1b-W | 从作者文件打开未启用的 IAS 资源 | 0461 Step 1 |
 | [0459](task-0459-author-story-directory-resource-open.md) | P1b-S | 从作者文件打开 Story、Entry 和 Directory | 0461 Step 1。Story 改 ID 使用 0463 |
 | [0460](task-0460-author-search-reference-diagnostics.md) | P1c | 让作者搜索、引用及诊断定位到源文件 | 0458、0459 的打开 Step |
-| [0461](task-0461-author-field-autosave.md) | P2a | 统一普通字段与 JSON 文件的自动保存 | 0457，合入前核对 0480 Step 1 |
 | [0462](task-0462-author-structured-field-conflicts.md) | P2b | 统一集合编辑、待修正输入与跨标签撤销 | 0461 |
 | [0463](task-0463-author-multi-file-commit.md) | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
 | [0464](task-0464-author-apply-finish.md) | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |

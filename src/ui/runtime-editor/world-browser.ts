@@ -203,6 +203,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
       content: `<section data-world-detail>${detail}</section>`, bind: copies && ((root, signal) => {
         const packId = session.state.provider.packRecordId;
+        const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
         const unsubscribe = packId && copies.subscribe(packId, () => {
           const fields = root.querySelector<HTMLElement>('[data-ias-working-fields]');
           if (!fields) return;
@@ -210,7 +211,9 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           next.innerHTML = renderWorldWorkingFields(ctx, session, copies);
           patchEditorDOM(fields, next, () => {});
         });
-        const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
+        const unsubscribePersistence = packId && copies.subscribePersistence(packId, (saved, error) => {
+          if (error && copies.get(packId) === saved) report(error);
+        });
         const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
           const current = worldWorkingFields(session, copies);
           if (!current) return;
@@ -285,13 +288,12 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             const number = isNumericAuthoringKind(spec.kind);
             const typed = number || spec.kind === 'boolean';
             const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
-            const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+            changeWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
                 unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))) }]);
-            void copies.flush(next).catch(report);
           } catch (error) { report(error); }
         }, { signal });
-        return () => { if (unsubscribe) unsubscribe(); };
+        return () => { if (unsubscribe) unsubscribe(); if (unsubscribePersistence) unsubscribePersistence(); };
       }) }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),

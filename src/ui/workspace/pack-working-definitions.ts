@@ -37,13 +37,11 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let copy = initial;
   let stale = false;
   let writing = false;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string; ordinal: number } | undefined;
   let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string; ordinal: number }[] }[] = [];
   let diagnostics: { path: string; message: string }[] = [];
   let readGeneration = 0;
   const save = () => {
-    clearTimeout(timer);
     const saving = copy;
     void copies.flush(saving).then(() => { if (copy === saving && !stale) showStatus(); }, error => {
       if (copy === saving) status.textContent = `保存失败：${message(error)}`;
@@ -54,7 +52,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     title: '数据包定义字段', appearance: 'editor', width: 960,
     body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
     footer: '<button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: () => { unsubscribe(); save(); },
+    onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
       if (action === 'reload') { copy = copies.get(id) ?? copy; stale = false; refresh(); return; }
       if (stale) return;
@@ -85,6 +83,11 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     const pending = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正输入` : '';
     status.textContent = `${saved} · ${applied}${pending}`;
   };
+  const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
+    if (copy !== saved || stale) return;
+    if (error) status.textContent = `保存失败：${message(error)}`;
+    else showStatus();
+  });
   let options: Array<NonNullable<typeof selected>> = [];
   const refresh = () => {
     const snapshot = copy;
@@ -156,8 +159,6 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       }
       if (updateView) refresh();
       else showStatus();
-      clearTimeout(timer);
-      timer = setTimeout(save, 150);
     } catch (error) { status.textContent = message(error); }
     finally { writing = false; }
   };

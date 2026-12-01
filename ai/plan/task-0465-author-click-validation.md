@@ -20,7 +20,7 @@
 
 ## 5. 依赖与施工边界
 
-交付依赖 [[ai/plan/task-0457-author-working-project-read|0457]]、[[ai/plan/task-0464-author-apply-finish|0464]]。不做通用校验引擎和新旧修订比较。
+交付沿用已归档 Task 0457 的源文件定位能力，并依赖 [[ai/plan/task-0464-author-apply-finish|0464]]。不做通用校验引擎和新旧修订比较。
 
 ## 6. 验收标准
 

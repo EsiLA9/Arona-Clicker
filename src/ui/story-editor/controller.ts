@@ -2254,8 +2254,7 @@ export class StoryEditorController {
             change = { ...address, field, raw: target.value, asText: true,
               unset: field === 'openingTitle' && target.value === '' };
           }
-          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
-          void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+          changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
         } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
         return;
       }

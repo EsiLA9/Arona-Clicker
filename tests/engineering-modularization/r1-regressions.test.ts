@@ -6,7 +6,7 @@ import { createProductPackageLibrary } from '../../src/arona-clicker/content/pac
 import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
 import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
-import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
+import { PackWorkingCopies, workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
@@ -14,6 +14,7 @@ import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { readProject, type ProjectRead } from '../../src/data-services/datapack/project-source';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import { openPackWorkingDefinitions } from '../../src/ui/workspace/pack-working-definitions';
+import { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import * as runtimeEditorActions from '../../src/ui/runtime-editor/actions';
 import type { EditorResourceOpenRequest } from '../../src/ui/workspace/editor-resource-request';
 import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
@@ -104,6 +105,17 @@ it('reads physical definitions from a damaged multi-file working revision and re
     expect(game.workingCopies.get(edit.id)!.revision).toBe(revision);
     expect(game.registry.spots.get(spot.id)!.name).toBe(runningName);
 
+    const nameField = document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')!;
+    nameField.value = '地址写回验收';
+    nameField.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(game.workingCopies.get(edit.id)!.revision).toBe(revision + 1));
+    const written = game.workingCopies.get(edit.id)!;
+    expect(JSON.parse(workingFileText(written, written.baseline.find(file => file.path === 'world/spots.json')!)).spots[0].name)
+      .toBe('地址写回验收');
+    expect(workingFileText(written, written.baseline.find(file => file.path === 'world/other.json')!)).toBe('{');
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(written.revision));
+    expect(game.registry.spots.get(spot.id)!.name).toBe(runningName);
+
     const readCurrent = workingCopyModule.readWorkingProject;
     const pending: { copy: PackWorkingCopy; resolve: (project: ProjectRead) => void }[] = [];
     vi.spyOn(workingCopyModule, 'readWorkingProject').mockImplementation(copy => new Promise(resolve => pending.push({ copy, resolve })));
@@ -115,6 +127,8 @@ it('reads physical definitions from a damaged multi-file working revision and re
     pending[1].resolve(await readCurrent(repaired));
     await vi.waitFor(() => expect(document.querySelector<HTMLOptionElement>('[data-working-definition-list] option[value="0"]')?.dataset)
       .toMatchObject({ revision: String(repaired.revision), path: 'world/other.json' }));
+    await vi.waitFor(() => expect(document.querySelector<HTMLTextAreaElement>('[data-working-field="name"]')?.value)
+      .toBe('地址写回验收'));
     pending[0].resolve(await readCurrent(broken));
     await vi.waitFor(() => expect(document.querySelector('[data-working-definition-status]')!.textContent).not.toContain('world/other.json'));
     expect(document.querySelector('[data-working-definition-address]')!.textContent).toContain(`r${repaired.revision}`);
@@ -141,6 +155,93 @@ it('reads physical definitions from a damaged multi-file working revision and re
       .toContain('world/spots.json#/spots/0');
     expect(document.querySelector('[data-working-field="name"]')).toBeNull();
     expect(copy.revision).toBe(0);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
+it('rejects a definition edit when its physical pointer no longer identifies the same ID', async () => {
+  const original: PackWorkingCopy = { originalId: 'base', recordId: 'editing', source: 'generated', changes: {}, revision: 0,
+    baseline: [{ path: 'spots.json', content: JSON.stringify({ spots: [{ id: 'spot:a', name: 'A' }] }) }] };
+  const copies = new PackWorkingCopies();
+  await copies.restore({ loadWorkingCopies: async () => [original], saveWorkingCopy: async () => {} });
+  const shiftedText = JSON.stringify({ spots: [{ id: 'spot:new', name: 'New' }, { id: 'spot:a', name: 'A' }] });
+  const shifted = copies.edit('editing', 'spots.json', shiftedText);
+
+  expect(() => changeWorkingDefinitions(copies, 'editing', shifted.revision, [{ path: 'spots.json', table: 'spots',
+    id: 'spot:a', pointer: '/spots/0', kind: 'field', field: 'name', raw: 'Stale', asText: true }]))
+    .toThrow('无法在 spots.json 唯一定位 spot:a');
+  expect(copies.get('editing')).toBe(shifted);
+  expect(workingFileText(shifted, shifted.baseline[0])).toBe(shiftedText);
+});
+
+it('debounces ordinary edits, serializes revisions, and keeps failed autosaves retryable', async () => {
+  const original: PackWorkingCopy = { originalId: 'base', recordId: 'editing', source: 'generated', changes: {}, revision: 0,
+    baseline: [{ path: 'content.json', content: '{}' }] };
+  const saved: PackWorkingCopy[] = [];
+  let releaseFirst!: () => void;
+  let firstStarted!: () => void;
+  let failNext = false;
+  const started = new Promise<void>(resolve => { firstStarted = resolve; });
+  const copies = new PackWorkingCopies();
+  await copies.restore({ loadWorkingCopies: async () => [original], saveWorkingCopy: async copy => {
+    if (copy.revision === 1) await new Promise<void>(resolve => { releaseFirst = resolve; firstStarted(); });
+    else if (failNext) { failNext = false; throw new Error('store unavailable'); }
+    saved.push(copy);
+  } });
+  let saveFailure: unknown;
+  const unsubscribe = copies.subscribePersistence('editing', (_copy, error) => { if (error) saveFailure = error; });
+  try {
+    copies.edit('editing', 'content.json', '{"value":"R1"}');
+    await started;
+    const r2 = copies.edit('editing', 'content.json', '{"value":"R2"}');
+    releaseFirst();
+    await vi.waitFor(() => expect(copies.savedRevision('editing')).toBe(r2.revision));
+    expect(saved.map(copy => copy.revision)).toEqual([1, 2]);
+
+    failNext = true;
+    const r3 = copies.edit('editing', 'content.json', '{"value":"R3"}');
+    await vi.waitFor(() => expect(saveFailure).toBeInstanceOf(Error));
+    expect(copies.savedRevision('editing')).toBe(r2.revision);
+    expect(workingFileText(copies.get('editing')!, copies.get('editing')!.baseline[0])).toBe('{"value":"R3"}');
+    await copies.flush(r3);
+    expect(copies.savedRevision('editing')).toBe(r3.revision);
+  } finally { unsubscribe(); }
+});
+
+it('auto-saves edits from the working-file text editor without waiting for blur', async () => {
+  const saved = new Map<string, PackWorkingCopy>();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async (copy: PackWorkingCopy) => { saved.set(copy.recordId, structuredClone(copy)); } };
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+  const configured = game.applyPackConfiguration({ enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id),
+    order: library.configuration().order });
+  expect(configured.ok).toBe(true);
+  await configured.persistence;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  try {
+    openPackWorkingFiles(ctrl, game, edit.id);
+    const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+    const documentValue = JSON.parse(text.value);
+    documentValue.spots[0].name = 'JSON 自动保存验收';
+    text.value = JSON.stringify(documentValue);
+    text.focus();
+    text.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(1));
+    expect(document.activeElement).toBe(text);
+    expect(JSON.parse(workingFileText(game.workingCopies.get(edit.id)!,
+      game.workingCopies.get(edit.id)!.baseline.find(file => file.path === 'content.json')!)).spots[0].name)
+      .toBe('JSON 自动保存验收');
+    expect(saved.get(edit.id)?.revision).toBe(1);
+    const externalText = JSON.stringify({ ...documentValue, version: '1.0.1' });
+    game.workingCopies.edit(edit.id, 'content.json', externalText);
+    await vi.waitFor(() => expect(text.value).toBe(externalText));
+    await vi.waitFor(() => expect(game.workingCopies.savedRevision(edit.id)).toBe(2));
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 

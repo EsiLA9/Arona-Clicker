@@ -42,9 +42,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   let copy = initial;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   const save = (): void => {
-    clearTimeout(timer);
     void copies.flush(copy).then(showRevision, error => {
       status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
     });
@@ -53,7 +51,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>',
     footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: save,
+    onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
       if (action === 'undo') {
         const undone = copies.undo(id);
@@ -68,6 +66,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
+  let writing = false;
   const showRevision = (): void => {
     const applied = runtime.getAppliedWorkingRevision(id);
     const saved = copies.savedRevision(id);
@@ -83,6 +82,17 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     text.value = typeof file.content !== 'string' && !/\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path)
       ? '二进制文件' : workingFileText(copy, file);
   };
+  const unsubscribe = copies.subscribe(id, next => {
+    if (writing || !dialog.isConnected) return;
+    copy = next;
+    showFile();
+    showRevision();
+  });
+  const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
+    if (copy !== saved) return;
+    if (error) status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
+    else showRevision();
+  });
   for (const file of copy.baseline) {
     const option = document.createElement('option');
     option.value = file.path;
@@ -93,11 +103,11 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   select.addEventListener('change', showFile);
   text.addEventListener('input', () => {
     if (text.readOnly) return;
+    writing = true;
     try { copy = copies.write(id, copy.revision, [{ path: select.value, text: text.value }]); }
     catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
+    finally { writing = false; }
     showRevision();
-    clearTimeout(timer);
-    timer = setTimeout(save, 150);
   });
   showFile();
   showRevision();

@@ -92,6 +92,8 @@ export class PackWorkingCopies {
   private readonly writes = new Map<string, Promise<void>>();
   private readonly undoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
   private readonly listeners = new Map<string, Set<(copy: PackWorkingCopy) => void>>();
+  private readonly persistenceListeners = new Map<string, Set<(copy: PackWorkingCopy, error?: unknown) => void>>();
+  private readonly flushTimers = new Map<string, { copy: PackWorkingCopy; timer: ReturnType<typeof setTimeout> }>();
   private store?: WorkingCopyStore;
   get available(): boolean { return Boolean(this.store); }
 
@@ -113,6 +115,15 @@ export class PackWorkingCopies {
     return () => {
       listeners.delete(listener);
       if (!listeners.size) this.listeners.delete(id);
+    };
+  }
+  subscribePersistence(id: string, listener: (copy: PackWorkingCopy, error?: unknown) => void): () => void {
+    const listeners = this.persistenceListeners.get(id) ?? new Set();
+    this.persistenceListeners.set(id, listeners);
+    listeners.add(listener);
+    return () => {
+      listeners.delete(listener);
+      if (!listeners.size) this.persistenceListeners.delete(id);
     };
   }
   get hasUnsavedWork(): boolean {
@@ -189,11 +200,27 @@ export class PackWorkingCopies {
   private replace(next: PackWorkingCopy): PackWorkingCopy {
     this.copies.set(next.recordId, next);
     for (const listener of this.listeners.get(next.recordId) ?? []) listener(next);
+    const pending = this.flushTimers.get(next.recordId);
+    if (pending) clearTimeout(pending.timer);
+    const timer = setTimeout(() => {
+      this.flushTimers.delete(next.recordId);
+      void this.flush(next).then(() => this.notifyPersistence(next), error => this.notifyPersistence(next, error));
+    }, 150);
+    this.flushTimers.set(next.recordId, { copy: next, timer });
     return next;
+  }
+
+  private notifyPersistence(copy: PackWorkingCopy, error?: unknown): void {
+    for (const listener of this.persistenceListeners.get(copy.recordId) ?? []) listener(copy, error);
   }
 
   flush(copy: PackWorkingCopy): Promise<void> {
     const { recordId } = copy;
+    const scheduled = this.flushTimers.get(recordId);
+    if (scheduled?.copy === copy) {
+      clearTimeout(scheduled.timer);
+      this.flushTimers.delete(recordId);
+    }
     const previous = this.writes.get(recordId);
     const task = (previous?.catch(() => {}) ?? Promise.resolve()).then(async () => {
       const expected = this.persisted.get(recordId) ?? null;

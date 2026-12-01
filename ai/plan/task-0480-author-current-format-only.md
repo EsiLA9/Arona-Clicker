@@ -26,7 +26,7 @@
 
 ## 5. 依赖与施工边界
 
-Step 1 可与 [[ai/plan/task-0457-author-working-project-read|0457]] 同批开工，协调公共解析和当前格式夹具。Step 2 依赖 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 的写资格证据。迁移只处理当前格式，仍承载现有行为的字段依合同保留。
+Step 1 沿用已归档 Task 0457 的物理读取结果，协调公共解析和当前格式夹具。Step 2 依赖 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 的写资格证据。迁移只处理当前格式，仍承载现有行为的字段依合同保留。
 
 ## 6. 验收标准
 
