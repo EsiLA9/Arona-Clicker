@@ -254,6 +254,7 @@ export interface StoryWorkingView {
   readonly name: string;
   readonly publicDescription?: string;
   readonly openingTitle?: string;
+  readonly issues?: StoryDraft['editorIssues'];
   readonly document?: StoryDraft['document'];
   readonly located: boolean;
   readonly bodyLocked: boolean;
@@ -302,7 +303,8 @@ function inspector(ctx: UIContext, state: StoryEditorState, working?: StoryWorki
   const legacy = currentDraft(state);
   if (!legacy) return empty('新建或选择一个 Story 开始编辑。');
   // Scope the compatibility view to this render. Only the file service stores edited content.
-  const draft = working?.document ? { ...legacy, document: working.document, editorState: undefined, editorIssues: undefined } : legacy;
+  const draft = working?.document ? { ...legacy, document: working.document, editorState: undefined,
+    editorIssues: working.issues } : legacy;
   const node = state.inspectorView === 'story' || working && !working.document ? undefined
     : draft.document.nodes.find(item => item.id === state.selectedNodeId);
   const e = ctx.escapeHtml;

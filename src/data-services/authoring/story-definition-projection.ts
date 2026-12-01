@@ -35,6 +35,20 @@ export type StoryDefinitionProjectionResult =
   | { readonly ok: true; readonly story: StoryDef }
   | { readonly ok: false; readonly issues: readonly { readonly path: string; readonly message: string }[] };
 
+export function isValidOrdinaryClickButtonText(value: unknown): value is string {
+  return typeof value === 'string' && Boolean(value.trim());
+}
+
+export function ordinaryClickButtonTextIssues(value: unknown): { path: string; message: string; nodeId?: string }[] {
+  if (!plain(value) || !Array.isArray(value.nodes)) return [];
+  return value.nodes.flatMap((node, index) => {
+    if (!plain(node) || node.type !== 'click' || !plain(node.interaction) || node.interaction.kind !== 'button'
+      || isValidOrdinaryClickButtonText(node.interaction.text)) return [];
+    return [{ path: `nodes[${index}].interaction.text`, message: '必须是非空字符串',
+      ...(typeof node.id === 'string' ? { nodeId: node.id } : {}) }];
+  });
+}
+
 type Obj = Record<string, unknown>;
 const hasOwn = (o: object, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k);
 const setOwn = (o: object, k: string, v: unknown): void => { Object.defineProperty(o, k, { value: v, enumerable: true, configurable: true, writable: true }); };
@@ -696,7 +710,9 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     if (v.kind === 'button') {
       // `reply` is a retired author field. Accept old documents at the boundary, but never project it.
       const x = object(v, path, ['kind', 'text', 'press', 'reply', 'result']) ?? {};
-      const out: Obj = { kind: 'button', text: string(x.text, `${path}.text`, !view?.allowEmptyButtonText) };
+      const text = string(x.text, `${path}.text`);
+      if (!view?.allowEmptyButtonText && typeof x.text === 'string' && !isValidOrdinaryClickButtonText(text)) fail(`${path}.text`, '必须是非空字符串');
+      const out: Obj = { kind: 'button', text };
       if (hasOwn(x, 'press') && !(plain(x.press) && Reflect.ownKeys(x.press).length === 0)) {
         const press = object(x.press, `${path}.press`, ['base', 'rand']) ?? {};
         const base = number(press.base, `${path}.press.base`); if (!Number.isSafeInteger(base) || base < 1) fail(`${path}.press.base`, '必须是正安全整数');

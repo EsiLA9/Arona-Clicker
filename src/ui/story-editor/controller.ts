@@ -6,7 +6,7 @@ import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catal
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
-import { projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
+import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
 import type { StoryDirectoryDocument } from '../../arona-clicker/content/story/story-directory';
 import { acceptEditorStoryRename, knownModStoryIds, planEditorStoryRename, storyEditingMod, storyEditingMods } from './identity';
@@ -548,11 +548,13 @@ export class StoryEditorController {
     const sourceCopy = this.workingTargetSource();
     const working = this.readWorkingTarget(sourceCopy);
     const fields = working?.row.value;
+    const draft = currentAuthoringDraft(this.state);
     const projection = sourceCopy?.kind === 'story' && fields
       ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
     const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+      issues: sourceCopy?.kind === 'story' ? ordinaryClickButtonTextIssues(fields) : undefined,
       document: projection?.ok ? { ...projection.story, nodes: [...projection.story.nodes] } : undefined, located: Boolean(working),
       bodyLocked: Boolean(working?.hasPending('nodes')),
       deleteLocked: Boolean(working?.hasPending('stages')) };
@@ -570,7 +572,6 @@ export class StoryEditorController {
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
     const target = this.state.target;
     const source = this.state.sourceSelection;
-    const draft = currentAuthoringDraft(this.state);
     const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
     const edit = target && packId ? workingDefinitionButton(ctx, packId,
       target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';

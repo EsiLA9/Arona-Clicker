@@ -27,7 +27,6 @@
 | [[ai/plan/task-0468-author-story-click-options]] | 待处理 | E1c · 迁移 Story Click 的选项及入口交互 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 待处理 | E1b · 迁移 Story Transfer 与移动节点 |
 | [[ai/plan/task-0466-author-story-operations]] | 待处理 | E1a · 迁移 Story Operation 节点及动作列表 |
-| [[ai/plan/task-0465-author-click-validation]] | 待处理 | R2 · 统一普通 Click 文案的作者诊断和应用校验 |
 | [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
 | [[ai/plan/task-0451-workbench-world-document-recovery]] | 已完成 | R01-B2 · World 来源身份、标签与恢复切换已验收 |
 | [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 已完成 | R01-C · Story／Entry／Directory 的工作台切换、独立标签和失败恢复已验收 |

@@ -9,7 +9,7 @@ import { GameInstance } from './runtime-game-instance';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingPack, PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { buildWorkingPack, PackWorkingCopies, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
 import { createProductPackageLibrary } from '../content/package-library';
@@ -30,6 +30,7 @@ import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/s
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
 import { retainStoryDirectoryProgress } from '../read-model/story-directory-view';
+import { isValidOrdinaryClickButtonText } from '../../data-services/authoring/story-definition-projection';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -514,6 +515,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       if (revision !== this.runningPackRevision || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
         throw new Error('运行版本或包记录已发生变化，请重试。');
       }
+      phase = 'validate-candidate';
+      await this.validateWorkingClickTexts(copies, inputs);
+      const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+      validatedAt = performance.now();
       const unchanged = !this.runtimeMod && !this.runningStoryContents.size && applied.packs.length === before.length
         && applied.packs.every((pack, index) => {
           const active = before[index];
@@ -522,9 +527,6 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
             && storedPackContentDigest({ ...metadata, datapack: active }) === storedPackContentDigest(pack);
         });
       if (!unchanged || startNewTest) {
-        phase = 'validate-candidate';
-        const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
-        validatedAt = performance.now();
         const { activeInit, currentAreaId } = checkpoint.playerState;
         if (!startNewTest) {
           phase = 'resume-current-test';
@@ -1435,9 +1437,38 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   private validatePackDatapacks(datapacks: readonly Datapack[]): Registry {
     const registry = new Registry();
-    for (const datapack of datapacks) registry.load(datapack);
+    for (const datapack of datapacks) {
+      for (const story of datapack.stories) for (const node of story.nodes) {
+        if (node.type === 'click' && node.interaction.kind === 'button'
+          && !isValidOrdinaryClickButtonText(node.interaction.text)) {
+          throw new Error(`${datapack.modName ?? 'base'} · ${story.id} · ${node.id} · interaction.text：按钮文案必须为非空文字。`);
+        }
+      }
+      registry.load(datapack);
+    }
     registry.validateAreaMapRefs();
     return registry;
+  }
+
+  private async validateWorkingClickTexts(copies: ReadonlyMap<string, PackWorkingCopy>, records: readonly StoredPack[]): Promise<void> {
+    for (const record of records) {
+      const copy = copies.get(record.id);
+      if (!copy) continue;
+      const project = await readWorkingProject(copy);
+      for (const definition of project.definitions) {
+        if (definition.table !== 'stories' || !definition.value || typeof definition.value !== 'object') continue;
+        const story = definition.value as { id?: unknown; nodes?: unknown };
+        if (!Array.isArray(story.nodes)) continue;
+        for (const node of story.nodes) {
+          if (!node || typeof node !== 'object') continue;
+          const click = node as { id?: unknown; type?: unknown; interaction?: unknown };
+          if (click.type !== 'click' || !click.interaction || typeof click.interaction !== 'object') continue;
+          const interaction = click.interaction as { kind?: unknown; text?: unknown };
+          if (interaction.kind !== 'button' || isValidOrdinaryClickButtonText(interaction.text)) continue;
+          throw new Error(`工作文件 ${record.id} · ${definition.source.path}#${definition.source.documentPointer} · ${String(story.id)} · ${String(click.id)} · interaction.text：按钮文案必须为非空文字。`);
+        }
+      }
+    }
   }
 
   private createPackApplyTarget(): {

@@ -13,7 +13,7 @@
 | 作者搜索、引用和打开 | `authoring-project-index.ts` 组合 `readProject()` 的编辑包声明、引用和物理地址；World provider 与 Story/Entry/Directory 投影按工作修订消费 | 已交付自动化：`r1-regressions.test.ts`（23/23）覆盖未启用包来源搜索/打开、双包同 ID 来源区分、改名刷新、删除失效、Story/Entry 打开及 Registry 不变、坏分片与迟到修订；`tests/engineering-modularization/authoring-project-index.test.ts`（1/1）覆盖名称/文件搜索、指针、歧义引用及依赖覆盖。真实浏览器未验，统一由 0482 执行 | 0463（已完成） 已验跨分片地址批量写入 | 待验 |
 | 待修正输入和撤销 | `WorkingFieldInput` 同包修订落盘；JSON 冲突可采用文件值或重试；World 集合与多文件命令均走工作副本修订 | 已交付自动化：`r1-regressions.test.ts`（26/26）覆盖无效值保存/应用阻断、冲突双路径解决、Directory 双分片同修订与单次撤销、保存失败重试及 Registry 隔离；跨重启撤销历史仍未覆盖 | 领域复合命令复用已验合同 | 待验 |
 | 保存并返回、重启 | UI → `applyWorkspaceConfiguration` → 固定输入 → `publishConfiguration` → `restoreAppliedWorkspace` | 自动化已交付：`r1-regressions.test.ts`（28/28）覆盖工作/已保存/已应用三修订、保存/构建/校验/安装/续接/应用记录/回滚失败阶段、缺应用端口时保留编辑会话、成功重启及运行 Registry 回退。真实 `/game` 浏览器端到端仍由 0482 验收 | 0464（已完成） | 待验 |
-| 普通 Click 合法性 | 作者投影有严格检查，编辑文件视图允许空文本，候选验证口径待合并 | 部分，代码 `projectStoryDefinition/allowEmptyButtonText` 与 0456 记录 | [[ai/plan/task-0465-author-click-validation|0465]] | 待验 |
+| 普通 Click 合法性 | `story-definition-projection.ts` 的严格作者投影、工作文件 Inspector、固定候选与当前格式快照恢复共用普通按钮非空规则；画布仍允许原样查看空文案 | 自动化已交付：`r1-regressions.test.ts` 覆盖现有/新增按钮清空、重排后节点诊断、空字符串文件留存、精确 `recordId/path#pointer/storyId/nodeId/interaction.text` 拒绝、旧 Registry 不变、修正后应用及成功重启；`entryCard` 等交互类型未纳入普通按钮限制。真实浏览器待 0482 | 0465（已完成） | 待验 |
 
 ## 领域实际控件
 

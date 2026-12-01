@@ -44,10 +44,10 @@
 | 0462（已完成） | P2b | 统一集合编辑、待修正输入与跨标签撤销 | 0461 |
 | 0463（已完成） | P2c | 验收同包跨文件的复合提交与撤销 | 0462 |
 | 0464（已完成） | R1 | 收口返回游戏的修订展示与失败处理 | 可直接开工 |
-| [0465](task-0465-author-click-validation.md) | R2 | 统一普通 Click 文案的作者诊断和应用校验 | 0457、0464 |
+| 0465（已完成） | R2 | 统一普通 Click 文案的作者诊断和应用校验 | 0457、0464 |
 | [0466](task-0466-author-story-operations.md) | E1a | 迁移 Story Operation 节点及动作列表 | 0459、0460、0462 |
 | [0467](task-0467-author-story-travel-nodes.md) | E1b | 迁移 Story Transfer 与移动节点 | 0459、0460、0462 |
-| [0468](task-0468-author-story-click-options.md) | E1c | 迁移 Story Click 的选项及入口交互 | 0459、0460、0462、0465。条件使用 0473 Step 1 |
+| [0468](task-0468-author-story-click-options.md) | E1c | 迁移 Story Click 的选项及入口交互 | 0459、0460、0462、0465（已完成）。条件使用 0473 Step 1 |
 | [0469](task-0469-author-story-inspector-presentation.md) | E1d | 迁移 Story Inspector 的表现与演出 | 0459、0460、0462 |
 | [0470](task-0470-author-entry-activation.md) | E2a | 迁移 Entry 接取、重读与触发条件 | 0459、0460、0462。条件等 0473 Step 1，跨表跨文件等 0463 |
 | [0471](task-0471-author-entry-outcomes.md) | E2b | 迁移 Entry 奖励、限制与后续动作 | 0470 文件绑定、0473 效果 |
@@ -61,7 +61,7 @@
 | [0479](task-0479-author-legacy-write-guard.md) | M2a | 封住已接管包的草稿、包库和热改写口 | 可直接开工 |
 | [0480](task-0480-author-current-format-only.md) | M1 | 移除旧作者格式解析与自动迁移 | Step 1 可并行，Step 2 使用 0479 的证据 |
 | [0481](task-0481-author-legacy-writer-exit.md) | M2b | 删除失去消费者的旧作者写路径 | 领域控件交付、0479、0480 |
-| [0482](task-0482-author-game-browser-acceptance.md) | M3 | 验收高级编辑器的真实浏览器全链路 | 0460、0463、0464、0465、0481 |
+| [0482](task-0482-author-game-browser-acceptance.md) | M3 | 验收高级编辑器的真实浏览器全链路 | 0460、0463、0464、0465（已完成）、0481 |
 
 编号只表示登记顺序。每项在对应 Task 记录提交、真实消费者、采用的数据地址、验证、旧入口的去向及下一消费者。行为回归按读写、领域与应用就近组织，使用 `npm test -- <测试文件> --maxWorkers=1` 做定向验证。换人时从单个任务正文开始，蓝图用于定位相邻职责。最终验收完成后再关闭本索引。
 

@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
-import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
+import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
 import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { PackWorkingCopies, workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
@@ -510,6 +510,72 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('rejects an empty ordinary Click label with its physical address and retains the running version', async () => {
+  const { game, library } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  const restarted = createAppRuntimeWithLibrary({ packageLibrary: library });
+  try {
+    await library.restore(store);
+    await game.workingCopies.restore(store);
+    loadDefaultDatapack(game);
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const edit = library.createEditingPack(base.id, undefined, 'click-empty-validation').pack;
+    const configuration = { enabledIds: [edit.id], order: library.configuration().order };
+    expect(game.applyPackConfiguration(configuration).ok).toBe(true);
+    const copy = await game.openPackWorkingCopy(edit.id);
+    const storiesFile = workingDefinitionFiles(copy, ['stories']).find(file => file.rows.some(row =>
+      (row.value.nodes as { type?: string; interaction?: { kind?: string } }[]).some(node => node.type === 'click' && node.interaction?.kind === 'button')))!;
+    const row = storiesFile.rows.find(item => (item.value.nodes as { type?: string; interaction?: { kind?: string } }[])
+      .some(node => node.type === 'click' && node.interaction?.kind === 'button'))!;
+    const story = structuredClone(row.value) as { id: string; nodes: { id: string; type: string; interaction?: { kind: string; text: string } }[] };
+    const nodeIndex = story.nodes.findIndex(node => node.type === 'click' && node.interaction?.kind === 'button');
+    const node = story.nodes[nodeIndex];
+    const buttonIssues = ordinaryClickButtonTextIssues({ ...story, nodes: story.nodes.map((item, index) => index === nodeIndex
+      ? { ...item, interaction: { kind: 'button', text: '' } } : item) });
+    expect(buttonIssues).toEqual([{ path: `nodes[${nodeIndex}].interaction.text`, message: '必须是非空字符串', nodeId: node.id }]);
+    expect(projectStoryDefinition({ ...story, nodes: story.nodes.map((item, index) => index === nodeIndex
+      ? { ...item, interaction: { kind: 'button', text: '' } } : item) }).ok).toBe(false);
+    expect(projectStoryDefinition({ ...story, nodes: story.nodes.map((item, index) => index === nodeIndex
+      ? { ...item, interaction: { kind: 'button', text: '' } } : item) }, undefined, { allowEmptyButtonText: true }).ok).toBe(true);
+
+    const baseline = copy.baseline.find(file => file.path === storiesFile.path)!;
+    const document = JSON.parse(workingFileText(copy, baseline)) as { stories: typeof story[] };
+    const declaration = document.stories.find(item => item.id === story.id)!;
+    declaration.nodes[nodeIndex].interaction!.text = '';
+    const broken = game.workingCopies.edit(edit.id, storiesFile.path, JSON.stringify(document));
+    await game.workingCopies.flush(broken);
+    expect(JSON.parse(workingFileText(broken, baseline)).stories.find((item: { id: string }) => item.id === story.id)
+      .nodes[nodeIndex].interaction.text).toBe('');
+    const runningLabel = (game.registry.stories.get(story.id)!.nodes[nodeIndex] as { interaction: { text: string } }).interaction.text;
+    const rejected = await game.applyWorkspaceConfiguration(configuration);
+    expect(rejected, rejected.message).toMatchObject({ ok: false, phase: 'validate-candidate' });
+    expect(rejected.message).toContain(`工作文件 ${edit.id} · ${storiesFile.path}#${row.pointer} · ${story.id} · ${node.id} · interaction.text`);
+    expect(game.workingCopies.savedRevision(edit.id)).toBe(broken.revision);
+    expect((game.registry.stories.get(story.id)!.nodes[nodeIndex] as { interaction: { text: string } }).interaction.text).toBe(runningLabel);
+
+    document.stories.find(item => item.id === story.id)!.nodes[nodeIndex].interaction!.text = '修正后的按钮';
+    const fixed = game.workingCopies.edit(edit.id, storiesFile.path, JSON.stringify(document));
+    await game.workingCopies.flush(fixed);
+    expect(await game.applyWorkspaceConfiguration(configuration)).toMatchObject({ ok: true });
+    expect((game.registry.stories.get(story.id)!.nodes[nodeIndex] as { interaction: { text: string } }).interaction.text).toBe('修正后的按钮');
+    expect(restarted.game.restoreAppliedWorkspace()).toBe(true);
+
+    const applied = library.getLastApplied()!.packs.find(pack => pack.id === edit.id)!;
+    const appliedStory = applied.datapack.stories.find(item => item.id === story.id)!;
+    const appliedNode = appliedStory.nodes[nodeIndex] as { id: string; type: 'click'; interaction: { kind: 'button'; text: string } };
+    appliedNode.interaction.text = '';
+    Object.assign(applied, { contentDigest: storedPackContentDigest(applied) });
+    const invalidRestart = createAppRuntimeWithLibrary({ packageLibrary: library });
+    try {
+      expect(() => invalidRestart.game.restoreAppliedWorkspace()).toThrow(`${story.id} · ${node.id} · interaction.text`);
+    } finally { invalidRestart.game.dispose(); }
+  } finally {
+    restarted.game.dispose();
+    game.dispose();
+  }
+}, 20_000);
+
 it('reports a distinct rollback stage when candidate resume and old runtime recovery both fail', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},
@@ -946,17 +1012,21 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(root.querySelector(canvasNode)?.textContent).toContain(body.value);
     click(`[data-editor-node="${buttonNode.id}"]`);
     ctrl.flushUIUpdates();
+    const buttonIndex = (workingStory().nodes as { id: string }[]).findIndex(node => node.id === buttonNode.id);
     const buttonText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
     const originalButtonText = buttonText.value;
     buttonText.value = '';
     buttonText.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
     expect(root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')?.value).toBe('');
+    expect(root.querySelector(`[data-story-issue-path="nodes[${buttonIndex}].interaction.text"]`)?.textContent).toContain('必须是非空字符串');
+    expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: buttonNode.id }));
     expect(projectStoryDefinition(workingStory()).ok).toBe(false);
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === buttonNode.id)).toEqual(buttonNode);
     buttonText.value = originalButtonText;
     buttonText.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
+    expect(root.querySelector(`[data-story-issue-path="nodes[${buttonIndex}].interaction.text"]`)).toBeNull();
     click('[data-story-insertion-end]');
     const workingSender = root.querySelector<HTMLSelectElement>('[data-story-working-sender]')!;
     workingSender.value = 'teacher';
@@ -974,6 +1044,16 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const newClick = (workingStory().nodes as typeof story.nodes).at(-1)!;
     expect(newClick).toMatchObject({ type: 'click', interaction: { kind: 'button', text: '继续' } });
     expect(workingStory().stages).toMatchObject({ [String('stageId' in newClick && newClick.stageId)]: { advance: 'input' } });
+    click(`[data-editor-node="${newClick.id}"]`);
+    ctrl.flushUIUpdates();
+    const newClickIndex = (workingStory().nodes as { id: string }[]).findIndex(node => node.id === newClick.id);
+    const newClickText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    newClickText.value = '';
+    newClickText.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(((workingStory().nodes as unknown[])[newClickIndex] as { interaction: { text: string } }).interaction.text).toBe('');
+    expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: newClick.id }));
+    newClickText.value = '修正后的新按钮';
+    newClickText.dispatchEvent(new Event('input', { bubbles: true }));
     const archive = ctrl.storyEditor.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
@@ -1074,7 +1154,9 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
       expect(latestBoot.game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
       expect(latestBoot.game.registry.stories.get(story.id)?.nodes.find(node => node.id === newTalklet.id))
         .toMatchObject({ content: { text: newText.value } });
-      expect(latestBoot.game.registry.stories.get(story.id)?.nodes.at(-1)).toEqual(newClick);
+      expect(latestBoot.game.registry.stories.get(story.id)?.nodes.at(-1)).toMatchObject({
+        id: newClick.id, interaction: { kind: 'button', text: '修正后的新按钮' },
+      });
       expect(latestBoot.game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
       expect(latestBoot.game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
       expect(latestBoot.game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
