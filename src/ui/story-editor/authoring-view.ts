@@ -13,6 +13,7 @@ import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
 import { renderWorkingConditionField } from './condition-tree-dialog';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
+import { renderWorkingPoolLinks, type WorkingPoolView } from './working-pool-editor';
 import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, renderEntryOutcomeValue } from './working-entry-outcomes';
 import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
@@ -118,7 +119,7 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   working?: WorkingEntryFields & { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
-    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean }): string {
+    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean; readonly pools?: readonly WorkingPoolView[] }): string {
   const draft = currentAuthoringDraft(state);
   const id = state.target?.kind === 'entry' ? state.target.id : undefined;
   if (!draft || id === undefined) return '<p class="story-editor-empty">找不到该 Entry 的作者草稿。</p>';
@@ -126,7 +127,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const index = draft.authoring![table].findIndex(entry => entry.id === id);
   const locked = (state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : '';
   if(state.entryPoolContext?.entryId!==id) state.entryPoolContext={entryId:id,poolKeys:[]};
-  draft.authoring!.passivePools.forEach((pool,poolIndex)=>{
+  if (!working?.entry) draft.authoring!.passivePools.forEach((pool,poolIndex)=>{
     const key=structuredKey(draft,'$authoring',['passivePools',poolIndex]);
     if(pool.children.some(child=>child.id===id)&&!state.entryPoolContext!.poolKeys.includes(key))state.entryPoolContext!.poolKeys.push(key);
   });
@@ -269,7 +270,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       { readOnly: state.storageBlocked || !working.located, pending: working.triggerConditionLocked })
     : key === 'triggerCondition' || fieldValue(key) !== undefined
     ? editor(key, ENTRY_FIELD_SEEDS[key]?.label ?? key) : '').join('');
-  const pools = draft.authoring!.passivePools.map((pool, poolIndex) => {
+  const pools = fileEntry ? renderWorkingPoolLinks(ctx, working?.pools ?? []) : draft.authoring!.passivePools.map((pool, poolIndex) => {
     const path = ['passivePools', poolIndex];
     const key = structuredKey(draft, '$authoring', path);
     const linked = pool.children.some(child => child.id === id);
@@ -291,7 +292,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     <section class="story-editor-entry-section">
       <header class="story-editor-list-heading">
         <h3>所在抽取池</h3>
-        <div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action" data-authoring-add="passivePools"${(state.storageBlocked || Boolean(state.readOnlyReason)) || row.activation.kind !== 'random' ? ' disabled' : ''}>新增关联抽取池</button></div>
+        <div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action"${fileEntry ? ' data-working-pool-action="create"' : ' data-authoring-add="passivePools"'}${(fileEntry ? Boolean(fileDisabled) : state.storageBlocked || Boolean(state.readOnlyReason)) || activationKind !== 'random' ? ' disabled' : ''}>新增关联抽取池</button></div>
       </header>
       ${pools || `<p class="story-editor-hint">${row.activation.kind === 'random' ? '尚未关联抽取池。' : '随机抽取入口可加入抽取池。'}</p>`}
     </section>`;

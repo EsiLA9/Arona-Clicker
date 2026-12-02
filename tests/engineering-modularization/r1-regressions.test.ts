@@ -901,6 +901,106 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
+it('updates only the selected pool declaration and retains its attachment while editing', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const saveWorkingCopy = vi.fn(async (_copy: PackWorkingCopy) => {});
+  const store = { load: async () => null, save: async () => {}, clear: async () => {}, loadWorkingCopies: async () => [], saveWorkingCopy };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'pool-a').pack;
+  const secondOriginalId = 'base-author-fixture-v2';
+  library.importPack({ ...base, id: secondOriginalId, packRecordId: secondOriginalId, contentDigest: undefined,
+    manifest: { ...base.manifest, version: secondOriginalId }, datapack: { ...base.datapack, version: secondOriginalId } });
+  const sibling = library.createEditingPack(secondOriginalId, undefined, 'pool-b').pack;
+  const original = await game.openPackWorkingCopy(edit.id);
+  const other = await game.openPackWorkingCopy(sibling.id);
+  const file = original.baseline.find(file => file.path === 'content.json')!;
+  const main = JSON.parse(workingCopyModule.workingFileText(original, file));
+  const prototype = main.passiveStories.find((entry: { activation: { kind: string } }) => entry.activation.kind === 'random');
+  const id = 'base:passivestory:working_pool_member';
+  const poolId = 'base:passivepool:working_pool_link';
+  const entry = { ...prototype, id };
+  const attached = [{ id, weight: 2 }, { id: prototype.id, weight: 3 }];
+  main.passiveStories.push(entry);
+  const { passivePools, ...content } = main;
+  const files = (copy: PackWorkingCopy, label: string) => [
+    ...copy.baseline.filter(file => file.path !== 'content.json'),
+    { path: 'content.json', content: JSON.stringify(content) },
+    { path: 'story/pools.json', content: JSON.stringify({ passivePools: [...passivePools, { id: poolId, name: label, children: attached }] }) },
+  ];
+  const a = { ...original, source: 'zip' as const, baseline: files(original, '作者池 A') };
+  const b = { ...other, source: 'zip' as const, baseline: files(other, '作者池 B') };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [a, b], saveWorkingCopy });
+  await Promise.all([workingCopyModule.readWorkingProject(a), workingCopyModule.readWorkingProject(b)]);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const head = (recordId = a.recordId) => game.workingCopies.get(recordId)!;
+  const pool = (recordId = a.recordId) => workingDefinitionFiles(head(recordId), ['passivePools']).flatMap(file => file.rows).find(row => row.id === poolId)!.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const set = (selector: string, value: string) => {
+    const input = document.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+    expect(input, selector).not.toBeNull();
+    input!.value = value; expect(input!.value).toBe(value);
+    input!.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  };
+  const poolButton = async (recordId: string, action = 'editor') => vi.waitFor(() => {
+    ctrl.flushUIUpdates();
+    const block = [...root.querySelectorAll<HTMLElement>('[data-working-pool]')].find(node => node.dataset.workingPool === JSON.stringify([recordId, 'story/pools.json', poolId]));
+    const button = block?.querySelector<HTMLButtonElement>(`[data-working-pool-action="${action}"]`);
+    expect(button).toBeDefined();
+    return button!;
+  });
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-column-action="story-editor-entry-tab:gates"]');
+    expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('作者池 A');
+    (await poolButton(b.recordId)).click();
+    click('[data-pool-child="1"] [data-pool-edit="up"]', document);
+    set('[data-pool-child="1"] [data-pool-field="weight"]', '-');
+    click('[data-modal-action="commit-working-pool"]', document);
+    expect(document.querySelector('[data-pool-error]')?.textContent).toContain('children[1].weight');
+    click('[data-modal-action="retain-working-pool"]', document);
+    expect(head(b.recordId).fieldInputs?.at(0)?.raw).toContain('"weight":"-"');
+    expect(pool(b.recordId).children).toEqual(attached);
+    (await poolButton(b.recordId)).click();
+    expect(document.querySelector<HTMLInputElement>('[data-pool-child="1"] [data-pool-field="weight"]')?.value).toBe('-');
+    set('[data-pool-child="1"] [data-pool-field="weight"]', '');
+    click('[data-modal-action="commit-working-pool"]', document);
+    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
+    expect(pool(a.recordId).children).toEqual(attached);
+    expect(Object.keys(head(b.recordId).changes)).toEqual(['story/pools.json']);
+    expect(game.registry.passivePools.has(poolId)).toBe(false);
+
+    (await poolButton(b.recordId)).click();
+    set('[data-pool-child="1"] [data-pool-field="id"]', poolId);
+    click('[data-modal-action="commit-working-pool"]', document);
+    expect(document.querySelector('[data-pool-error]')?.textContent).toContain('循环');
+    click('[data-pool-child="1"] [data-pool-edit="remove"]', document);
+    saveWorkingCopy.mockRejectedValueOnce(new Error('store temporarily unavailable'));
+    click('[data-modal-action="commit-working-pool"]', document);
+    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }]);
+    expect((await poolButton(b.recordId)).closest('details')?.textContent).toContain('已解除关联');
+    await game.workingCopies.flush(head(b.recordId));
+    game.workingCopies.undo(b.recordId);
+    await workingCopyModule.readWorkingProject(head(b.recordId));
+    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
+    (await poolButton(a.recordId, 'condition')).click();
+    set('[data-condition-field="operator"]', 'OR');
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(pool(a.recordId).condition).toEqual({ type: 'OR', conditions: [] });
+    expect(pool(b.recordId)).not.toHaveProperty('condition');
+    await Promise.all([game.workingCopies.flush(head(a.recordId)), game.workingCopies.flush(head(b.recordId))]);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

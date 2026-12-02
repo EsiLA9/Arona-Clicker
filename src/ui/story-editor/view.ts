@@ -33,6 +33,7 @@ import { currentAuthoringDraft, storyEntries, storyEditorTargetKey, suspendedSto
 import { renderTabs } from '../components/shared/tabs';
 import { renderAvatarSvg } from '../presentation/avatar-renderer';
 import { composer, currentDraft, currentNode, senderChangeAllowed, senderForNode, type StoryDraft, type StoryDraftNode, type StoryEditorState, type StorySender } from './model';
+import type { WorkingPoolView } from './working-pool-editor';
 import type { WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
 import { hasStoryNodeOverlay, renderStoryPerformanceEditing, renderStoryNodeProperties } from './property-fields';
@@ -265,6 +266,7 @@ function renderInsertionPoint(ctx: UIContext, state: StoryEditorState, beforeNod
   return `<button type="button" class="story-editor-insertion-point${active ? ' is-active' : ''}" data-editor-key="${ctx.escapeHtml(key)}" data-story-drop-target="insertion-point" ${anchor} aria-label="${label}" title="${label}"${state.storageBlocked || !workingOrder && state.readOnlyReason ? ' disabled' : ''}><span aria-hidden="true"></span></button>`;
 }
 export interface StoryWorkingView extends WorkingEntryFields {
+  readonly pools?: readonly WorkingPoolView[];
   readonly name: string;
   readonly publicDescription?: string;
   readonly openingTitle?: string;

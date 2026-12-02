@@ -3047,6 +3047,7 @@ export class UIController {
             cached!.project = project;
             const active = this.activeWorldBrowseInstance();
             if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
+            if (this.storyEditor.isOpen() && this.storyEditor.state.target?.kind === 'entry') this.storyEditor.requestRefresh();
             this.refreshMountedEditorExplorer();
           });
         };

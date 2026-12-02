@@ -37,6 +37,7 @@ import { StoryInlineTextEditor } from './inline-text';
 import { parseLocalFlagInput } from './flag-fields';
 import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
 import { entryOutcomeReferenceIssue, entryOutcomeRow, isEntryOutcomeField } from './working-entry-outcomes';
+import { locateWorkingPool, openWorkingPoolDialog, poolCycle, workingPoolKey, workingPoolLinks, workingPoolOptions, type WorkingPoolAddress } from './working-pool-editor';
 import { workingEntryReferenceBlockers } from './working-entry-commands';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { workingEntryInput } from './working-entry-fields';
@@ -570,7 +571,12 @@ export class StoryEditorController {
         return { ...issue, ...(typeof node?.id === 'string' ? { nodeId: node.id } : {}) };
       }) : []),
     ] : undefined;
-    const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
+    const poolContext = working?.kind === 'entry'
+      ? this.state.entryPoolContext?.entryId === working.id ? this.state.entryPoolContext : this.state.entryPoolContext = { entryId: working.id, poolKeys: [] }
+      : undefined;
+    const pools = working && poolContext
+      ? workingPoolLinks(this.authoringProjectIndex, working.copies, working.id, poolContext.poolKeys, this.state.storageBlocked) : [];
+    const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
@@ -2433,6 +2439,11 @@ export class StoryEditorController {
       if (entryAction && !entryAction.disabled && root.contains(entryAction)) {
         if (entryAction.dataset.workingEntryCreate) this.reviewWorkingEntryCreation(entryAction);
         else this.reviewWorkingEntryIdentity(entryAction);
+        return;
+      }
+      const poolAction = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-working-pool-action]') : null;
+      if (poolAction && root.contains(poolAction)) {
+        if (!poolAction.disabled) this.editWorkingPool(poolAction);
         return;
       }
       const rewardList = event.target instanceof Element
@@ -4864,6 +4875,88 @@ export class StoryEditorController {
       this.browseTarget({ kind: 'entry', id });
       this.requestRefresh();
     }, 'create-working-entry');
+  }
+
+  private editWorkingPool(trigger: HTMLButtonElement): void {
+    const entry = this.readWorkingTarget();
+    if (entry?.kind !== 'entry' || this.state.storageBlocked) return;
+    const action = trigger.dataset.workingPoolAction;
+    if (action === 'create') { this.reviewWorkingPoolCreation(trigger, entry); return; }
+    const key = this.parsePropertyPath(trigger.closest<HTMLElement>('[data-working-pool]')?.dataset.workingPool);
+    if (!key || key.length !== 3 || !key.every(item => typeof item === 'string')) return;
+    const [recordId, path, id] = key as [string, string, string];
+    const address: WorkingPoolAddress = { recordId, path, id };
+    const opened = locateWorkingPool(entry.copies, address);
+    if (!opened || !this.state.entryPoolContext?.poolKeys.includes(workingPoolKey(address))) return;
+    const ctx = { ...createUIContext(this.ctrl.game), authoringProjectIndex: this.authoringProjectIndex };
+    const onClose = () => { this.editorDialog = undefined; };
+    const commit = (next: Record<string, unknown>, retain = false): string | undefined => {
+      const current = locateWorkingPool(entry.copies, address);
+      if (!this.isOpen() || this.state.storageBlocked || this.state.target?.id !== entry.id || !trigger.isConnected
+        || !current || current.copy !== opened.copy || current.row.pointer !== opened.row.pointer) return '抽取池来源已变化，请重新打开。';
+      const fields = action === 'editor' ? ['children', 'name', 'owner', 'tags', 'cooldownFrames'] : ['condition'];
+      const edits = fields.filter(field => JSON.stringify(next[field]) !== JSON.stringify(opened.fields[field])
+        || opened.inputs.some(input => input.field === field)).map((field): WorkingDefinitionChange => ({
+          kind: 'field', field, table: 'passivePools', path, id, pointer: current.row.pointer,
+          raw: JSON.stringify(next[field] ?? null), unset: next[field] === undefined, unresolved: retain,
+        }));
+      if (!edits.length) return;
+      try {
+        const snapshot = changeWorkingDefinitions(entry.copies, recordId, current.copy.revision, edits);
+        void entry.copies.flush(snapshot).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+        this.requestRefresh();
+      } catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    if (action === 'condition') {
+      this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
+        original: opened.fields.condition ?? { type: 'AND', conditions: [] }, label: '抽取池条件', plainRoot: true,
+        targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+        state: this.state, availableInits: [], globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
+        beforeRemove: node => this.ctrl.popovers.dismissBeforeRootMutation(node), onClose,
+        commit: condition => commit({ condition }),
+        commitIncomplete: condition => commit({ condition }, true),
+      });
+    } else if (action === 'clear-condition') {
+      const error = commit({});
+      if (error) this.ctrl.toast.show(error, 'error');
+    } else if (action === 'editor') {
+      const options = workingPoolOptions(ctx, recordId);
+      this.editorDialog = openWorkingPoolDialog(this.ctrl.modal, ctx, trigger, {
+        label: `抽取池 · ${id}`, value: opened.fields, choices: options.choices, onClose,
+        validate: children => {
+          const latest = workingPoolOptions({ ...ctx, authoringProjectIndex: this.ctrl.authoringProjectIndex() }, recordId);
+          const invalid = children.findIndex(child => !latest.choices.some(choice => choice.value === valueAt(child, ['id']) && !choice.disabled));
+          if (invalid >= 0) return `children[${invalid}].id：目标已变化或有冲突。`;
+          return poolCycle(id, children, latest.pools) ? 'children：抽取池不能形成循环。' : undefined;
+        },
+        commit,
+      });
+    }
+  }
+
+  private reviewWorkingPoolCreation(trigger: HTMLButtonElement, entry: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>): void {
+    if (valueAt(entry.row.value, ['activation', 'kind']) !== 'random') return;
+    const identity = parseEntityId(entry.id);
+    if (!identity) return;
+    const files = workingDefinitionFiles(entry.copy, ['passivePools']);
+    const declared = files.filter(file => Array.isArray(file.document.passivePools));
+    const targets = declared.length ? declared : files.filter(file => file.path === entry.path);
+    const preferred = targets.find(file => file.path === entry.path)?.path ?? (targets.length === 1 ? targets[0].path : undefined);
+    const e = createUIContext(this.editorGame).escapeHtml;
+    this.reviewWorkingEntryChange(trigger, '新增关联抽取池', `<label>池 ID 名称<input data-working-pool-name value="${e(identity.name)}"></label>
+      <label>工作文件<select data-working-pool-file><option value="">请选择</option>${targets.map(file =>
+        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`,
+    entry, async (panel, current) => {
+      const name = panel.querySelector<HTMLInputElement>('[data-working-pool-name]')?.value.trim() ?? '';
+      const id = `${identity.mod}:passivepool:${name}`;
+      const path = panel.querySelector<HTMLSelectElement>('[data-working-pool-file]')?.value;
+      if (!parseEntityId(id)) throw new Error('池 ID 名称只能使用小写字母、数字、下划线和连字符。');
+      if (!path || !targets.some(file => file.path === path)) throw new Error('请选择目标工作文件。');
+      this.commitWorkingEntryEdits(current, [{ kind: 'add', table: 'passivePools', path, id,
+        value: { id, name, children: [{ id: current.id, weight: 1 }] } }]);
+      this.ctrl.modal.close();
+      this.requestRefresh();
+    }, 'create-working-pool');
   }
 
   private workingEntryOutcomeValue(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>, path: ValuePath): unknown {
