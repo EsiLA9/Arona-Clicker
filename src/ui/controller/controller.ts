@@ -2966,7 +2966,7 @@ export class UIController {
         }), (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
           openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.modal, options, trigger),
-        (id, recordId) => { this.openWorldResource({ kind: 'init', id }, true, `pack:${recordId}`); })
+        (id, recordId, kind) => { this.openWorldResource({ kind, id }, true, `pack:${recordId}`); })
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {

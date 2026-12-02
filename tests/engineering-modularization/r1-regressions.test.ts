@@ -1094,6 +1094,100 @@ it('authors Init launch, reveal rules, defaults and definition identity through 
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
+it('commits both Area edges across source files and keeps access and reveal fields independent', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'working-area-topology').pack;
+  const generated = await game.openPackWorkingCopy(edit.id);
+  const rootFile = generated.baseline.find(file => file.path === 'content.json')!;
+  const content = JSON.parse(workingCopyModule.workingFileText(generated, rootFile));
+  const initId = 'base:init:schale_office';
+  const a = 'base:area:working_topology_a', b = 'base:area:working_topology_b';
+  const access = { type: 'AND', conditions: [{ target: 'alwaysTrue', key: '', comparator: '==', value: 1 }] };
+  const first = { id: a, initId, name: '事务起点', description: '', defaultSpots: [], adjacentAreaIds: [], enterCondition: access };
+  const second = { id: b, initId, name: '事务终点', description: '', defaultSpots: [], adjacentAreaIds: [] };
+  const copy = { ...generated, source: 'zip' as const, baseline: [...generated.baseline,
+    { path: 'world/office.json', content: JSON.stringify({ areas: [first] }) },
+    { path: 'world/library.json', content: JSON.stringify({ areas: [second] }) },
+  ] };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: store.saveWorkingCopy });
+  await workingCopyModule.readWorkingProject(copy);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const row = (id = a) => workingDefinitionFiles(latest(), ['areas']).flatMap(file => file.rows).find(row => row.id === id)?.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const select = (selector: string, value: string, scope: ParentNode = root) => {
+    const control = scope.querySelector<HTMLSelectElement>(selector);
+    expect(control, selector).not.toBeNull();
+    control!.value = value; expect(control!.value).toBe(value);
+    control!.dispatchEvent(new Event('change', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  try {
+    ctrl.resumeInit(initId); game.tick();
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'area', id: a }, true, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect([...root.querySelectorAll<HTMLOptionElement>('[data-area-edge-target] option')].some(option => option.value === b)).toBe(true);
+    });
+    select('[data-area-edge-target]', b);
+    click('[data-area-edge-action="add-both"]');
+    const stale = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
+      { kind: 'field', path: 'world/library.json', table: 'areas', id: b, field: 'description', raw: '并发改动', asText: true },
+    ]);
+    click('[data-modal-action="commit-area-edge"]', document);
+    expect(document.querySelector('[data-area-edge-error]')?.textContent).toContain('已变化');
+    expect(row()?.adjacentAreaIds).toEqual([]);
+    expect(row(b)?.adjacentAreaIds).toEqual([]);
+    click('.modal-close', document);
+    await workingCopyModule.readWorkingProject(stale);
+    ctrl.flushUIUpdates();
+
+    select('[data-area-edge-target]', b);
+    click('[data-area-edge-action="add-both"]');
+    click('[data-modal-action="commit-area-edge"]', document);
+    expect(latest().revision).toBe(stale.revision + 1);
+    expect(Object.keys(latest().changes)).toEqual(expect.arrayContaining(['world/library.json', 'world/office.json']));
+    expect(row()?.adjacentAreaIds).toEqual([b]); expect(row(b)?.adjacentAreaIds).toEqual([a]);
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(row()?.adjacentAreaIds).toEqual([]); expect(row(b)?.adjacentAreaIds).toEqual([]);
+    await workingCopyModule.readWorkingProject(latest()); ctrl.flushUIUpdates();
+    select('[data-area-edge-target]', b);
+    click('[data-area-edge-action="add"]');
+    expect(row()?.adjacentAreaIds).toEqual([b]); expect(row(b)?.adjacentAreaIds).toEqual([]);
+    click('[data-area-edge-id] [data-area-edge-action="add-both"]');
+    click('[data-modal-action="commit-area-edge"]', document);
+    expect(row(b)?.adjacentAreaIds).toEqual([a]);
+
+    const differentInit = content.inits.find((item: { id: string }) => item.id !== initId)?.id;
+    if (differentInit) {
+      select('[data-ias-working-field="initId"]', differentInit);
+      expect(row()?.initId).toBe(initId);
+    }
+    select('[data-area-reveal-key="name"] [data-area-reveal-mode]', 'explicit');
+    const visit = root.querySelector<HTMLInputElement>('[data-area-visit-key="utility"]')!;
+    visit.click(); ctrl.flushUIUpdates();
+    expect(row()).toMatchObject({ reveal: { name: { mode: 'explicit' } }, onVisitReveal: ['existence', 'name', 'utility'], enterCondition: access });
+    click('[data-working-clear-condition="enterCondition"]');
+    expect(row()).not.toHaveProperty('enterCondition');
+    expect(row()?.reveal).toEqual({ name: { mode: 'explicit' } });
+    click('[data-area-visit-reset]');
+    expect(row()).not.toHaveProperty('onVisitReveal');
+    expect(game.registry.areas.has(a)).toBe(false);
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

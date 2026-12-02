@@ -1,3 +1,5 @@
+import { areaNeighbors, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
+import { storyReferenceOptions } from '../story-editor/property-options';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { readWorkingProject } from '../../data-services/datapack/working-copy';
 import type { openStoryEditorDialog } from '../story-editor/editor-dialog';
@@ -18,7 +20,7 @@ import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
-import { changeWorkingDefinitions, workingDefinitionFiles } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -209,6 +211,8 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     let control: string;
     if (working.table === 'inits' && view.key === 'startStoryId') {
       control = renderInitStartStory(ctx, attr, value);
+    } else if (working.table === 'areas' && (view.key === 'initId' || view.key === 'navigationMapId')) {
+      control = renderAreaReference(ctx, attr, value, view.key === 'initId' ? 'init' : 'areaMap', view.key === 'navigationMapId');
     } else if (view.control === 'checkbox') {
       const invalid = ['', 'true', 'false'].includes(value) ? '' : `<option value="${e(value)}" selected disabled>${e(value)}</option>`;
       control = `<select ${attr}>${[['', '默认'], ['true', '是'], ['false', '否']].map(([option, label]) =>
@@ -229,9 +233,11 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
       ${list.pending ? '<span role="status">输入原文已保存，请修正后返回游戏。</span>' : ''}</p>`).join('')
     + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
-    + (working.table === 'inits' ? `<div class="story-editor-actions">
-      <button type="button" class="mini-action" data-working-init-action="create">新增 Init</button>
-      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 Init</button></div>` : '')
+    + (working.table === 'inits' || working.table === 'areas' ? `<div class="story-editor-actions">
+      <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : 'Area'}</button>
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : 'Area'}</button></div>` : '')
+    + (working.table === 'areas' ? renderAreaTopology(ctx, working.value)
+      + renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal'))) : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
       { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '');
 }
@@ -271,7 +277,7 @@ type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeo
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onInitCreated?: (id: string, recordId: string) => void): WorkspaceColumnSpec[] {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: 'init' | 'area') => void): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
@@ -441,20 +447,143 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if (error) report(error);
         };
 
+        const editAreaEdge = (button: HTMLButtonElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (opened?.table !== 'areas' || opened.hasPending('adjacentAreaIds')) return;
+          const action = button.dataset.areaEdgeAction;
+          const add = action === 'add' || action === 'add-both';
+          const both = action === 'add-both' || action === 'remove-both';
+          const status = root.querySelector<HTMLElement>('[data-area-edge-status]');
+          const explain = (message: string) => { if (status) status.textContent = message; };
+          const id = button.closest<HTMLElement>('[data-area-edge-id]')?.dataset.areaEdgeId
+            ?? root.querySelector<HTMLSelectElement>('[data-area-edge-target]')?.value;
+          const origin = opened.value.id;
+          if (!id || id === origin) { explain('请选择另一个 Area。'); return; }
+          const neighbors = areaNeighbors(opened.value.adjacentAreaIds);
+          if (!neighbors || !both && add === neighbors.includes(id)) return;
+          const peers = workingDefinitionFiles(opened.copy, ['areas']).flatMap(file => file.rows.filter(row => row.id === id)
+            .map(row => ({ row, path: file.path })));
+          const peer = peers.length === 1 ? peers[0] : undefined;
+          const sameInit = peer ? peer.row.value.initId === opened.value.initId
+            : worldAreaChoices(ctx, opened.value.initId).some(option => option.value === id && !option.disabled);
+          if ((add || both) && !sameInit) { explain('目标不存在、存在冲突或不属于同一 Init。'); return; }
+          if (both && (!peer || opened.copy.fieldInputs?.some(input => input.table === 'areas' && input.id === id && input.field === 'adjacentAreaIds'))) {
+            explain('另一端在不同包、为只读或有待修正的输入。可以选择单向操作。'); return;
+          }
+          const change = (ids: string[], targetId: string) => add
+            ? ids.includes(targetId) ? ids : [...ids, targetId] : ids.filter(item => item !== targetId);
+          const revised = change(neighbors, id);
+          const edits: WorkingDefinitionChange[] = JSON.stringify(revised) !== JSON.stringify(neighbors) ? [{
+            kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: opened.path, id: origin, pointer: opened.pointer,
+            raw: JSON.stringify(revised),
+          }] : [];
+          if (both && peer) {
+            const reverse = areaNeighbors(peer.row.value.adjacentAreaIds);
+            if (!reverse) { explain('另一端的相邻列表无法读取。'); return; }
+            const next = change(reverse, origin);
+            if (JSON.stringify(next) !== JSON.stringify(reverse)) edits.push({
+              kind: 'field', field: 'adjacentAreaIds', table: 'areas', path: peer.path, id, pointer: peer.row.pointer,
+              raw: JSON.stringify(next),
+            });
+          }
+          if (!edits.length) { explain('双向连接已存在。'); return; }
+          const commit = () => {
+            const current = worldWorkingFields(session, copies);
+            if (signal.aborted || !button.isConnected || current?.copy !== opened.copy) throw new Error('拓扑已变化，请重新核对。');
+            changeWorkingDefinitions(copies, opened.copy.recordId, opened.copy.revision, edits);
+          };
+          if (both && openAction) {
+            const e = ctx.escapeHtml;
+            const panel = openAction(button, {
+              title: add ? '添加双向连接' : '移除双向连接',
+              body: `<p>${e(origin)} ↔ ${e(id)}</p><p role="alert" data-area-edge-error hidden></p>`,
+              footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-area-edge">确认</button>',
+              onAction: action => {
+                if (action !== 'commit-area-edge') return;
+                try { commit(); panel.querySelector<HTMLButtonElement>('.modal-close')?.click(); }
+                catch (error) {
+                  const message = panel.querySelector<HTMLElement>('[data-area-edge-error]')!;
+                  message.textContent = error instanceof Error ? error.message : String(error);
+                  message.hidden = false;
+                }
+              },
+            });
+          } else if (!both) try { commit(); } catch (error) { report(error); }
+        };
+
+        const editAreaInformation = (control: HTMLInputElement | HTMLButtonElement | HTMLSelectElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (opened?.table !== 'areas') return;
+          const field = control.hasAttribute('data-area-visit-key') || control.hasAttribute('data-area-visit-reset') ? 'onVisitReveal' : 'reveal';
+          const original = worldFieldValue(opened, field);
+          const commit = (next: unknown, unresolved = false): string | undefined => {
+            const current = worldWorkingFields(session, copies);
+            if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+              || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
+              || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '区域信息已变化，请重新打开。';
+            try {
+              changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [{ kind: 'field', field,
+                table: 'areas', path: current.path, id: current.value.id, pointer: current.pointer,
+                raw: JSON.stringify(next ?? null), unset: next === undefined, unresolved }]);
+            } catch (error) { return error instanceof Error ? error.message : String(error); }
+          };
+          const notify = (error: string | undefined) => { if (error) report(error); };
+          if (field === 'onVisitReveal') {
+            if (!(control instanceof HTMLInputElement)) { notify(commit(undefined)); return; }
+            const key = control.dataset.areaVisitKey;
+            if (!key || !areaRevealTargets.some(([target]) => target === key)) return;
+            const values = Array.isArray(original) ? original : ['existence', 'name'];
+            notify(commit(control.checked ? [...new Set([...values, key])] : values.filter(item => item !== key)));
+            return;
+          }
+          const key = control.closest<HTMLElement>('[data-area-reveal-key]')?.dataset.areaRevealKey;
+          if (!key || !areaRevealTargets.some(([target]) => target === key)
+            || original !== undefined && (!original || typeof original !== 'object' || Array.isArray(original))) return;
+          const rules = { ...original as Record<string, unknown> };
+          const apply = (condition: unknown, incomplete = false) => {
+            rules[key] = { mode: 'condition', condition };
+            return commit(rules, incomplete || !validAreaInformation(rules));
+          };
+          if (control instanceof HTMLSelectElement) {
+            if (!control.value) {
+              delete rules[key];
+              notify(commit(Object.keys(rules).length ? rules : undefined, !validAreaInformation(rules)));
+            } else if (control.value === 'explicit') {
+              rules[key] = { mode: 'explicit' };
+              notify(commit(rules, !validAreaInformation(rules)));
+            } else if (control.value === 'condition') notify(apply({ type: 'AND', conditions: [] }, true));
+          } else {
+            openCondition?.(control as HTMLButtonElement, {
+              original: valueAt(rules, [key, 'condition']) ?? { type: 'AND', conditions: [] }, label: '区域揭示条件', plainRoot: true,
+              targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
+              availableInits: typeof opened.value.initId === 'string' ? [opened.value.initId] : [], globalFlags: [],
+              beforeRemove: () => {}, onClose: () => {}, commit: condition => {
+                if (!isWorldCondition(condition)) return '揭示条件必须包含有效条件。';
+                return apply(condition);
+              },
+              commitIncomplete: condition => apply(condition, true),
+            });
+          }
+        };
+
         const editInit = (button: HTMLButtonElement) => {
           const opened = worldWorkingFields(session, copies);
-          if (!opened || opened.table !== 'inits' || !openAction) return;
+          if (!opened || opened.table === 'spots' || !openAction) return;
+          const table = opened.table;
+          const kind = table === 'inits' ? 'init' : 'area';
+          const label = kind === 'init' ? 'Init' : 'Area';
           const identity = parseEntityId(opened.value.id);
           if (!identity) return;
-          const files = workingDefinitionFiles(opened.copy, ['inits']);
+          const files = workingDefinitionFiles(opened.copy, [table]);
           const create = button.dataset.workingInitAction === 'create';
           const e = ctx.escapeHtml;
           const panel = openAction(button, {
-            title: create ? '新增 Init' : '删除 Init',
+            title: `${create ? '新增' : '删除'} ${label}`,
             body: (create ? `<label>文件<select data-working-init-path>${files.map(file =>
               `<option value="${e(file.path)}"${file.path === opened.path ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
               <label>ID 名称<input data-working-init-id></label><label>显示名称<input data-working-init-name></label>
-              <label>描述<textarea data-working-init-description></textarea></label>` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
+              <label>描述<textarea data-working-init-description></textarea></label>
+              ${kind === 'area' ? `<label>所属世界线${renderAreaReference(ctx, 'data-working-area-init', opened.value.initId, 'init')}</label>` : ''}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
               + '<p class="story-editor-error" data-working-init-error role="alert" hidden></p>',
             footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
             onAction: action => {
@@ -462,34 +591,44 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               void (async () => {
                 try {
                   const current = worldWorkingFields(session, copies);
-                  if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error('Init 来源已变化，请重新打开。');
+                  if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error(`${label} 来源已变化，请重新打开。`);
                   if (create) {
                     const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim();
                     const description = panel.querySelector<HTMLTextAreaElement>('[data-working-init-description]')?.value ?? '';
                     const suffix = panel.querySelector<HTMLInputElement>('[data-working-init-id]')?.value.trim() ?? '';
-                    const id = `${identity.mod}:init:${suffix}`;
+                    const id = `${identity.mod}:${kind}:${suffix}`;
                     const path = panel.querySelector<HTMLSelectElement>('[data-working-init-path]')?.value;
                     if (!parseEntityId(id) || !path || !files.some(file => file.path === path) || !name) throw new Error('请选择目标文件并填写有效的 ID 和名称。');
+                    const initId = panel.querySelector<HTMLSelectElement>('[data-working-area-init]')?.value;
+                    if (kind === 'area' && !storyReferenceOptions(ctx, 'init').some(option => option.value === initId && !option.disabled)) throw new Error('请选择有效的所属 Init。');
+                    const value = kind === 'init' ? { id, name, description, defaultAreas: [] }
+                      : { id, name, description, initId, defaultSpots: [] };
                     const next = changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
-                      [{ kind: 'add', table: 'inits', path, id, value: { id, name, description, defaultAreas: [] } }]);
+                      [{ kind: 'add', table, path, id, value }]);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
                     await readWorkingProject(next);
-                    if (!signal.aborted && copies.get(next.recordId) === next) onInitCreated?.(id, next.recordId);
+                    if (!signal.aborted && copies.get(next.recordId) === next) onCreated?.(id, next.recordId, kind);
                   } else {
                     const id = current.value.id;
                     const project = await readWorkingProject(current.copy);
-                    const references = ctx.authoringProjectIndex?.candidates('inits', id).filter(row => row.recordId === current.copy.recordId)
+                    const references = ctx.authoringProjectIndex?.candidates(table, id).filter(row => row.recordId === current.copy.recordId)
                       .flatMap(row => ctx.authoringProjectIndex!.references(row.declaration, 'in').incoming) ?? [];
-                    const local = project.definitions.find(row => row.table !== 'inits'
-                      && (valueAt(row.value, ['initId']) === id || (valueAt(row.value, ['availableInits']) as unknown[] | undefined)?.includes?.(id)));
-                    const runtimeArea = [...ctx.game.registry.areas.values()].some(area => area.initId === id);
-                    if (references.length || local || runtimeArea) {
-                      const first = references[0]?.source.source.path ?? local?.source.path ?? 'Registry Area';
-                      throw new Error(`Init 仍被引用：${first}`);
+                    const paths = kind === 'init' ? ['initId', 'availableInits'] : ['areaId', 'defaultAreas', 'adjacentAreaIds'];
+                    const uses = (row: unknown) => paths.some(field => {
+                      const value = valueAt(row, [field]);
+                      return value === id || Array.isArray(value) && value.includes(id);
+                    });
+                    const local = project.definitions.find(row => valueAt(row.value, ['id']) !== id && uses(row.value));
+                    const applied = kind === 'init' ? [...ctx.game.registry.areas.values()]
+                      : [...ctx.game.registry.areas.values(), ...ctx.game.registry.spots.values(), ...ctx.game.registry.inits.values()];
+                    const runtime = applied.find(row => parseEntityId(row.id)?.mod !== identity.mod && uses(row));
+                    if (references.length || local || runtime) {
+                      const first = references[0]?.source.source.path ?? local?.source.path ?? runtime?.id;
+                      throw new Error(`${label} 仍被引用：${first}`);
                     }
                     if (signal.aborted || !panel.isConnected || copies.get(current.copy.recordId) !== current.copy) return;
                     changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
-                      [{ kind: 'remove', table: 'inits', path: current.path, pointer: current.pointer, id }]);
+                      [{ kind: 'remove', table, path: current.path, pointer: current.pointer, id }]);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
                   }
                 } catch (error) {
@@ -506,6 +645,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const target = event.target instanceof Element ? event.target : null;
           const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
           if (initAction && !initAction.disabled && root.contains(initAction)) { editInit(initAction); return; }
+          const edge = target?.closest<HTMLButtonElement>('[data-area-edge-action]');
+          if (edge && !edge.disabled && root.contains(edge)) { editAreaEdge(edge); return; }
+          const areaInfo = target?.closest<HTMLButtonElement>('button[data-working-condition^="areaReveal:"], button[data-area-visit-reset]');
+          if (areaInfo && !areaInfo.disabled && root.contains(areaInfo)) { editAreaInformation(areaInfo); return; }
           const revealAction = target?.closest<HTMLButtonElement>('button[data-world-reveal-action], button[data-working-condition^="revealTriggers:"], button[data-working-clear-condition^="revealTriggers:"]');
           if (revealAction && !revealAction.disabled && root.contains(revealAction)) { editReveal(revealAction); return; }
           const listButton = target?.closest<HTMLButtonElement>('[data-working-list]');
@@ -540,6 +683,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const select = event.target;
           if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
           if (select instanceof HTMLSelectElement && select.hasAttribute('data-world-reveal-target')) editReveal(select);
+          if (select instanceof HTMLSelectElement && select.hasAttribute('data-area-reveal-mode')
+            || select instanceof HTMLInputElement && select.hasAttribute('data-area-visit-key')) editAreaInformation(select);
         }, { signal });
         const editField = (event: Event) => {
           const field = event.target;
@@ -559,6 +704,18 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if (!current) return;
           try {
             const { copy, table, path, value } = current;
+            if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
+              if (!field.value) throw new Error('请选择有效的所属 Init。');
+              const id = value.id;
+              const local = workingDefinitionFiles(copy, ['areas', 'inits']).flatMap(file => file.rows);
+              const mismatch = local.find(row => row.table === 'inits' && row.id !== field.value && areaNeighbors(row.value.defaultAreas)?.includes(id)
+                || row.table === 'areas' && row.value.initId !== field.value
+                  && (areaNeighbors(row.value.adjacentAreaIds)?.includes(id) || areaNeighbors(value.adjacentAreaIds)?.includes(row.id)));
+              const neighbors = areaNeighbors(value.adjacentAreaIds);
+              if (mismatch || neighbors?.some(neighbor => !worldAreaChoices(ctx, field.value).some(candidate => candidate.value === neighbor && !candidate.disabled))) {
+                throw new Error(`迁移会使默认区域或相邻关系失效：${mismatch?.id ?? id}`);
+              }
+            }
             const number = isNumericAuthoringKind(spec.kind);
             const typed = number || spec.kind === 'boolean';
             const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
@@ -586,6 +743,6 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onInitCreated?: (id: string, recordId: string) => void): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onInitCreated), ...worldEditorBusinessChrome(ctx) };
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: 'init' | 'area') => void): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated), ...worldEditorBusinessChrome(ctx) };
 }
