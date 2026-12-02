@@ -1,6 +1,5 @@
 import { restoreStoryDraftDesign } from './property-model';
 import { validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
-import { migrateLegacyStoryEntries } from '../../data-services/authoring/story-entry-migration';
 import { LocalStorageAdapter, type StorageAdapter } from '../../data-services/persistence/storage-adapter';
 import { cloneStory, currentAuthoringDraft, type StoryDraft, type StoryEditorState } from './model';
 import { stripLegacyStoryReplies } from '../../data-services/authoring/story-definition-projection';
@@ -9,7 +8,6 @@ import { isStoryFlagValue } from '../../data-services/validation/story-run-flags
 import type { StoryEditorDraftState } from './model';
 
 export const STORY_EDITOR_STORAGE_KEY = 'acprogram_story_editor_drafts';
-export const STORY_EDITOR_ENTRY_BACKUP_KEY = `${STORY_EDITOR_STORAGE_KEY}_before_entry_activation`;
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const localId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value);
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';
@@ -82,38 +80,6 @@ function validEditorState(value: unknown, document: StoryDraft['document']): val
   return true;
 }
 const validFlagImports = (value: unknown): boolean => value === undefined || record(value) && Object.values(value).every(choice => typeof choice === 'boolean');
-function migrateEntryDraft(draft: Record<string, unknown>): boolean {
-  if (!record(draft.authoring)) return false;
-  const old = structuredClone(draft.authoring);
-  if (!migrateLegacyStoryEntries(draft.authoring)) return false;
-  for (const bucket of ['structuredInputs', 'structuredRows']) {
-    if (!record(draft[bucket])) continue;
-    const result: Record<string, unknown> = {};
-    for (const [key, input] of Object.entries(draft[bucket])) {
-      const path: unknown = JSON.parse(key);
-      if (!Array.isArray(path)) throw new Error('结构化输入路径无效');
-      if (path[0] === '$authoring' && ['activeStories', 'passiveStories'].includes(path[1]) && path.length >= 4) {
-        const rows = old[path[1]];
-        const tokens = record(draft.structuredRows) ? draft.structuredRows[JSON.stringify(path.slice(0, 2))] : undefined;
-        const index = typeof path[2] === 'number' ? path[2] : Array.isArray(tokens) ? tokens.indexOf(String(path[2]).slice(1)) : -1;
-        const row = Array.isArray(rows) ? rows[index] : undefined;
-        if (!record(row) && Array.isArray(rows) && rows.some(row => record(row) && 'type' in row)) throw new Error('旧 Entry 输入缺少对应的行身份，无法安全迁移');
-        if (record(row) && 'type' in row) {
-          const fields: Record<string, string[]> = { weight: ['activation', 'weight'], repeatable: ['activation', 'repeatable'], cooldownFrames: ['activation', 'cooldownFrames'], affectionRequired: ['activation', 'when', 'level'], pushAfterStory: ['activation', 'when', 'storyId'] };
-          const field = String(path[3]);
-          if (field === 'type' || field === 'extra' && path[4] === 'v' && path[5] === 'storyCatalog'
-            || ['weight', 'repeatable'].includes(field) && (row.affectionRequired !== undefined || row.pushAfterStory !== undefined)) throw new Error(`${row.id} 的旧字段仍有未完成输入，请从备份检查后处理`);
-          if (fields[field]) path.splice(3, 1, ...fields[field]);
-        }
-      }
-      const next = JSON.stringify(path);
-      if (next in result) throw new Error('迁移后的结构化输入路径冲突');
-      result[next] = input;
-    }
-    draft[bucket] = result;
-  }
-  return true;
-}
 export class StoryDraftPersistence {
   private savedRows = new Map<string, Record<string, unknown>>();
   private recoveryRows = new Map<string, Record<string, unknown>>();
@@ -140,8 +106,6 @@ export class StoryDraftPersistence {
       const documentIds = new Set<string>();
       const sources = new Set<string>();
       const drafts: StoryDraft[] = [];
-      let removedLegacyReplies = false;
-      let migratedEntries = false;
       for (const draft of new Map([...saved, ...recovery]).values()) {
         const recovering = recovery.has(String(draft.draftId));
         if (!record(draft) || typeof draft.draftId !== 'string' || !draft.draftId || ids.has(draft.draftId)
@@ -163,10 +127,9 @@ export class StoryDraftPersistence {
         if (draft.sourceId) sources.add(sourceKey);
         // The envelope has been checked here; incomplete payloads remain draft nodes, never StoryDef.
         const document = cloneStory(draft.document) as StoryDraft['document'];
-        removedLegacyReplies = stripLegacyStoryReplies(document) || removedLegacyReplies;
+        if (stripLegacyStoryReplies(document)) throw new Error('Story 节点含有已退役的 reply 字段');
         if (!validFlagInputs(draft.localFlagInputs, document) || !validEditorState(draft.editorState, document)) throw new Error('编辑器分支输入草稿无效');
         if (!validFlagImports(draft.flagImports)) throw new Error('Entry flag 获取选择无效');
-        migratedEntries = migrateEntryDraft(draft) || migratedEntries;
         if (draft.entryBaseline !== undefined && (!record(draft.entryBaseline)
           || !Object.values(draft.entryBaseline).every(digest => typeof digest === 'string' && /^[a-f0-9]{8}$/.test(digest)))) {
           throw new Error('Entry 草稿基准无效');
@@ -189,21 +152,15 @@ export class StoryDraftPersistence {
           ...(draft.structuredRows === undefined ? {} : { structuredRows: cloneStory(draft.structuredRows) as Record<string,string[]> }) });
       }
       for (const draft of drafts) restoreStoryDraftDesign(draft);
-      if (migratedEntries) {
-        // Keep the exact pre-migration envelope before replacing any persisted author content.
-        if (this.storage.get(STORY_EDITOR_ENTRY_BACKUP_KEY) === null) this.storage.set(STORY_EDITOR_ENTRY_BACKUP_KEY, raw);
-        this.storage.set(STORY_EDITOR_STORAGE_KEY, JSON.stringify(value));
-      }
       state.drafts = drafts;
       this.savedRows = saved;
       this.recoveryRows = recovery;
       if (typeof value.sourceSelection === 'string' && /^(pack|draft):.+/.test(value.sourceSelection)) state.sourceSelection = value.sourceSelection;
       const current = drafts.find(draft => draft.draftId === value.currentId);
       state.target = current ? current.entryOnly ? { kind: 'entry', id: current.entryOnly } : { kind: 'story', id: current.document.id } : null;
-      if (removedLegacyReplies) this.save(state, true, draft => !recovery.has(draft.draftId));
     } catch (error) {
       state.storageBlocked = true;
-      state.error = `无法读取本地 Story 草稿，原数据已保留，请先备份并检查存储：${error instanceof Error ? error.message : String(error)}`;
+      state.error = `无法读取本地 Story 草稿，原数据已保留，请用当前格式重新导入或重建草稿：${error instanceof Error ? error.message : String(error)}`;
     }
   }
 

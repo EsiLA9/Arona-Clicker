@@ -81,6 +81,7 @@ function decodeEnvelope(raw: string): RuntimeEditorDraftEnvelope | null {
 export class RuntimeEditorDraftPersistence {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private pendingEditor: RuntimeDatapackEditorState | null = null;
+  private loadError?: string;
 
   constructor(
     private readonly storage: StorageAdapter = new LocalStorageAdapter(),
@@ -104,6 +105,7 @@ export class RuntimeEditorDraftPersistence {
     this.timer = null;
     this.pendingEditor = null;
     if (!editor || !this.canWrite(editor)) return { ok: true };
+    if (this.loadError) return { ok: false, message: this.loadError };
     try {
       const payload = snapshotRuntimeEditor(editor);
       const envelope: RuntimeEditorDraftEnvelope = {
@@ -122,23 +124,16 @@ export class RuntimeEditorDraftPersistence {
   }
 
   load(): RuntimeEditorDraftLoadResult {
-    let raw: string | null;
     try {
-      raw = this.storage.get(RUNTIME_EDITOR_DRAFT_STORAGE_KEY);
-    } catch (error) {
-      return { status: 'invalid', reason: error instanceof Error ? error.message : String(error) };
-    }
-    if (raw === null) return { status: 'empty' };
-    try {
+      const raw = this.storage.get(RUNTIME_EDITOR_DRAFT_STORAGE_KEY);
+      this.loadError = undefined;
+      if (raw === null) return { status: 'empty' };
       const envelope = decodeEnvelope(raw);
-      if (!envelope) {
-        this.removeStoredDraft();
-        return { status: 'invalid', reason: '编辑态草稿版本或结构不受支持。' };
-      }
+      if (!envelope) throw new Error('草稿版本或结构不受支持');
       return { status: 'restored', snapshot: envelope.payload, savedAt: envelope.savedAt };
     } catch (error) {
-      this.removeStoredDraft();
-      return { status: 'invalid', reason: `编辑态草稿解析失败：${error instanceof Error ? error.message : String(error)}` };
+      this.loadError = `旧编辑态草稿原件已保留，请使用当前格式重新导入或重建：${error instanceof Error ? error.message : String(error)}`;
+      return { status: 'invalid', reason: this.loadError };
     }
   }
 
@@ -146,7 +141,7 @@ export class RuntimeEditorDraftPersistence {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.pendingEditor = null;
-    this.removeStoredDraft();
+    if (!this.loadError) this.removeStoredDraft();
   }
 
   dispose(): void {

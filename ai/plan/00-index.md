@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | [[ai/plan/task-0482-author-game-browser-acceptance]] | 待处理 | M3 · 验收高级编辑器的真实浏览器全链路 |
 | [[ai/plan/task-0481-author-legacy-writer-exit]] | 待处理 | M2b · 删除失去消费者的旧作者写路径 |
-| [[ai/plan/task-0480-author-current-format-only]] | 进行中 | M1 · 公共解析与引用已接线，接续存储读取 |
+| [[ai/plan/task-0480-author-current-format-only]] | 已完成 | M1 · 公共解析及存储读取只接受当前格式 |
 | [[ai/plan/task-0479-author-legacy-write-guard]] | 已完成 | M2a · 写入阻断矩阵已验证，供 0480 Step 2 和 0481 使用 |
 | [[ai/plan/task-0478-author-directory-commands]] | 待处理 | E5 · 完成 Directory 资料与可恢复结构命令 |
 | [[ai/plan/task-0477-author-spot-functions]] | 待处理 | E4d · 迁移 Spot 的功能、揭示和卡池 |

@@ -1,12 +1,23 @@
 import type { StorageAdapter } from '../persistence/storage-adapter';
 import type { PackManagerSnapshot } from './pack-manager';
-import { migrateLegacyStoryEntries } from '../authoring/story-entry-migration';
+import { validateStoryEntryActivation } from '../validation/story-entry';
 import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
 
-function migrateSnapshot(snapshot: PackManagerSnapshot): boolean {
-  let changed = false;
-  for (const pack of snapshot.packs) changed = migrateLegacyStoryEntries(pack.datapack) || changed;
-  return changed;
+function decodeSnapshot(raw: unknown): PackManagerSnapshot {
+  try {
+    const value: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (typeof raw !== 'string' || !isSnapshot(value)) throw new Error('包库快照结构不受支持');
+    for (const pack of [...value.packs, ...(value.lastApplied?.packs ?? [])]) {
+      for (const [table, partition] of [['activeStories', 'active'], ['passiveStories', 'passive']] as const) {
+        const rows = pack?.datapack?.[table];
+        if (!Array.isArray(rows)) throw new Error(`${pack?.id ?? '数据包'}.${table} 应为数组`);
+        for (const row of rows) validateStoryEntryActivation(row, partition);
+      }
+    }
+    return value;
+  } catch (error) {
+    throw new Error(`包库原件已保留，请重新导入当前格式的数据包或重建包库：${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 export interface PackSnapshotStore {
@@ -30,15 +41,7 @@ export class JsonPackSnapshotStore implements PackSnapshotStore {
 
   load(): PackManagerSnapshot | null {
     const raw = this.storage.get(this.key);
-    if (!raw) return null;
-    let value: unknown;
-    try { value = JSON.parse(raw); } catch { return null; }
-    if (!isSnapshot(value)) return null;
-    if (migrateSnapshot(value)) {
-      const backupKey = `${this.key}_before_entry_activation`;
-      if (this.storage.get(backupKey) === null) this.storage.set(backupKey, raw);
-    }
-    return value;
+    return raw === null ? null : decodeSnapshot(raw);
   }
 
   save(snapshot: PackManagerSnapshot): void {
@@ -54,15 +57,20 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
   if (!value || typeof value !== 'object') return false;
   const snapshot = value as Record<string, unknown>;
   const selectedSlots = snapshot.selectedSlots;
+  const lastApplied = snapshot.lastApplied as Record<string, unknown> | null | undefined;
   const selectionValid = selectedSlots === undefined
     || (selectedSlots !== null
       && typeof selectedSlots === 'object'
       && !Array.isArray(selectedSlots)
       && Object.values(selectedSlots as Record<string, unknown>).every(slot => slot === 'fixed' || slot === 'editing' || slot === 'none'));
+  const workingRevisions = lastApplied?.workingRevisions;
+  const appliedValid = lastApplied === undefined || Boolean(lastApplied && Array.isArray(lastApplied.packs)
+    && workingRevisions && typeof workingRevisions === 'object' && !Array.isArray(workingRevisions)
+    && Object.values(workingRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0));
   return Array.isArray(snapshot.packs)
     && Array.isArray(snapshot.enabledIds)
     && Array.isArray(snapshot.order)
-    && selectionValid;
+    && selectionValid && appliedValid;
 }
 
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
@@ -89,16 +97,7 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
 
   async load(): Promise<PackManagerSnapshot | null> {
     const raw = await this.request('readonly', objectStore => objectStore.get(this.key));
-    if (typeof raw !== 'string') return null;
-    let value: unknown;
-    try { value = JSON.parse(raw); } catch { return null; }
-    if (!isSnapshot(value)) return null;
-    if (migrateSnapshot(value)) {
-      const backupKey = `${this.key}_before_entry_activation`;
-      const existing = await this.request('readonly', objectStore => objectStore.get(backupKey));
-      if (existing === undefined) await this.request('readwrite', objectStore => objectStore.put(raw, backupKey));
-    }
-    return value;
+    return raw === undefined ? null : decodeSnapshot(raw);
   }
 
   async save(snapshot: PackManagerSnapshot): Promise<void> {

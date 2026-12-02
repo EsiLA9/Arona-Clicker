@@ -61,7 +61,7 @@
 | [0477](task-0477-author-spot-functions.md) | E4d | 迁移 Spot 的功能、揭示和卡池 | 0458、0460、0462、0473 |
 | [0478](task-0478-author-directory-commands.md) | E5 | 完成 Directory 资料与可恢复结构命令 | 0459、0460、0463 |
 | [0479](task-0479-author-legacy-write-guard.md) | M2a | 封住已接管包的草稿、包库和热改写口 | 已完成，矩阵供 0480、0481 使用 |
-| [0480](task-0480-author-current-format-only.md) | M1 | 移除旧作者格式解析与自动迁移 | Step 1 可并行，Step 2 使用 0479 的证据 |
+| [0480](task-0480-author-current-format-only.md) | M1 | 移除旧作者格式解析与自动迁移 | 已完成，Step 2 使用 0479 的证据 |
 | [0481](task-0481-author-legacy-writer-exit.md) | M2b | 删除失去消费者的旧作者写路径 | 领域控件交付、0479、0480 |
 | [0482](task-0482-author-game-browser-acceptance.md) | M3 | 验收高级编辑器的真实浏览器全链路 | 0460、0463、0464、0465（已完成）、0481 |
 
