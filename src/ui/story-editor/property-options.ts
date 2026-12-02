@@ -4,14 +4,21 @@ import { storyEntries, type StoryEditorState } from './model';
 
 export type StoryReferenceKind = 'story' | 'entry' | 'activeEntry' | 'passiveEntry' | 'resource' | 'spot' | 'area' | 'areaMap' | 'init' | 'enhancement' | 'item' | 'character' | 'variant' | 'image' | 'colorGroup' | 'funclet';
 
+export function isWorkingReferenceNamespace(ctx: Pick<UIContext, 'authoringProjectIndex'>, id: string): boolean {
+  const modName = id.split(':', 1)[0];
+  return Boolean(ctx.authoringProjectIndex?.coverage.projects.some(project => project.modName === modName));
+}
+
 export function storyReferenceDocuments(ctx: UIContext, state?: StoryEditorState) {
-  const stories = new Map<string, { id: string; name: string; initId?: string }>(ctx.game.registry.stories);
+  const stories = new Map<string, { id: string; name: string; initId?: string }>();
+  for (const story of ctx.game.registry.stories.values()) if (!isWorkingReferenceNamespace(ctx, story.id)) stories.set(story.id, story);
   for (const row of ctx.authoringProjectIndex?.candidates('stories') ?? []) {
     const value = row.declaration.record.value as { id?: unknown; name?: unknown; initId?: unknown };
     if (typeof value.id === 'string' && typeof value.name === 'string') stories.set(value.id,
       { id: value.id, name: value.name, ...(typeof value.initId === 'string' ? { initId: value.initId } : {}) });
   }
-  for (const draft of state?.drafts ?? []) if (!draft.entryOnly || !stories.has(draft.document.id)) stories.set(draft.document.id, draft.document);
+  for (const draft of state?.drafts ?? []) if (!isWorkingReferenceNamespace(ctx, draft.document.id)
+    && (!draft.entryOnly || !stories.has(draft.document.id))) stories.set(draft.document.id, draft.document);
   return stories;
 }
 
@@ -45,7 +52,9 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
   const authoring = authoringReferenceOptions(ctx, kind);
   const merge = (current: Array<{ value: string; label: string }>) => {
     const rows = new Map(authoring.map(option => [option.value, option]));
-    for (const option of current) if (!rows.has(option.value)) rows.set(option.value, option);
+    const prefersWorkingFiles = kind === 'story' || kind === 'area' || kind === 'variant';
+    for (const option of current) if (!rows.has(option.value)
+      && (!prefersWorkingFiles || !isWorkingReferenceNamespace(ctx, option.value))) rows.set(option.value, option);
     return [...rows.values()];
   };
   switch (kind) {

@@ -124,7 +124,7 @@ function storyReference(ctx: UIContext,state:StoryEditorState,path:Path,value:un
   const current=value==null?'':String(value); const options=storyReferenceOptions(ctx,'story',state); const self=draft.document.id;
   const missing=current&&!options.some(item=>item.value===current)&&current!==self?`<option value="${esc(ctx,current)}" selected data-reference-missing>${esc(ctx,current)}（目标不存在）</option>`:'';
   const entries=[...options,...(options.some(item=>item.value===self)?[]:[{value:self,label:`${draft.document.name||self}（当前 Story）`}])];
-  return `<label class="story-editor-property">Story<select data-story-reference="story" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value=""${current?'':' selected'}>选择 Story…</option>${missing}${entries.map(item=>`<option value="${esc(ctx,item.value)}"${item.value===current?' selected':''}>${esc(ctx,item.label)}</option>`).join('')}</select></label>`;
+  return `<label class="story-editor-property">Story<select data-story-reference="story" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value=""${current?'':' selected'}>选择 Story…</option>${missing}${entries.map(item=>`<option value="${esc(ctx,item.value)}"${item.value===current?' selected':''}${'disabled' in item && item.disabled ? ' disabled' : ''}>${esc(ctx,item.label)}</option>`).join('')}</select></label>`;
 }
 function cursorOwnerSelect(ctx: UIContext, state: StoryEditorState, path: Path, owner: unknown): string {
   const characters = [...ctx.game.registry.characters.values()];

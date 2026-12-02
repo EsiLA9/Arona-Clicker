@@ -4,8 +4,18 @@ import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
 import { themeTreeFromThemeDef, themeTreeToInlineStyle } from '../presentation/theme-tree';
 import type { UIContext } from '../runtime/context';
 import type { ThemeDef } from '../../engine/types/theme';
+import { isWorkingReferenceNamespace } from './property-options';
 
 export function storyEditorSceneTarget(ctx: UIContext, scene: StoryDef['startContext'] | undefined): { name: string; theme?: ThemeDef } | undefined {
+  if (!scene) return;
+  const candidates = scene.type === 'area' ? ctx.authoringProjectIndex?.candidates('areas', scene.areaId)
+    : ctx.authoringProjectIndex?.candidates('characterVariants', scene.characterId);
+  if (candidates?.length === 1) {
+    const { name, record } = candidates[0].declaration;
+    const value = record.value as { theme?: ThemeDef; colorGroupId?: string };
+    return { name, theme: value.theme ?? (value.colorGroupId ? { colorGroupId: value.colorGroupId } : undefined) };
+  }
+  if (candidates?.length || isWorkingReferenceNamespace(ctx, scene.type === 'area' ? scene.areaId : scene.characterId)) return;
   const area = scene?.type === 'area' ? ctx.game.registry.areas.get(scene.areaId) : undefined;
   const variant = scene?.type === 'chara' ? ctx.game.registry.characterVariants.get(scene.characterId) : undefined;
   if (area) return { name: area.name, theme: area.theme };
@@ -15,15 +25,13 @@ export function storyEditorSceneTarget(ctx: UIContext, scene: StoryDef['startCon
 export function renderStoryEditorScene(ctx: UIContext, scene: StoryDef['startContext'] | undefined, start = false): string {
   const isChara = scene?.type === 'chara';
   const id = scene ? scene.type === 'area' ? scene.areaId : scene.characterId : '';
-  const area = !isChara && id ? ctx.game.registry.areas.get(id) : undefined;
-  const variant = isChara && id ? ctx.game.registry.characterVariants.get(id) : undefined;
   const target = storyEditorSceneTarget(ctx, scene);
   const name = target?.name;
   const theme = target?.theme;
   let style = '';
-  if (area) {
+  if (target && !isChara) {
     style = themeTreeToInlineStyle(themeTreeFromThemeDef(theme, key => ctx.game.registry.colorGroups.get(key)));
-  } else if (variant) {
+  } else if (target && isChara) {
     const primary = ctx.game.colorSystem.themeFromThemeDef(theme).primary ?? SYSTEM_DEFAULT_PRIMARY;
     style = `--hero-gradient:${primary};--ink-on-panel-light:${readableOnColor(primary)}`;
   } else {

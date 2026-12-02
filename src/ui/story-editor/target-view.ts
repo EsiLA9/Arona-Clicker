@@ -5,7 +5,7 @@ import type { EditorEntryIconType } from '../components/shared/editor-entity-ico
 export { storyCardPickerColors, storyCardStyle, storyEditorTargetColor } from '../components/story/story-identity';
 
 export function renderStoryEditorTarget(ctx: UIContext, kind: StoryIdentityKind, id: string, label: string, available: boolean,
-  options?: { relation?: { key: string; detail: string; path?: string; showType?: boolean }; gradient?: StoryCardGradient; entryType?: EditorEntryIconType }): string {
+  options?: { relation?: { key: string; detail: string; path?: string; showType?: boolean }; gradient?: StoryCardGradient; entryType?: EditorEntryIconType; sourceKey?: string }): string {
   const e = ctx.escapeHtml;
   const relation = options?.relation;
   const type = kind === 'story' ? 'Story' : 'StoryEntry';
@@ -13,7 +13,7 @@ export function renderStoryEditorTarget(ctx: UIContext, kind: StoryIdentityKind,
   const title = [available ? `打开 ${type}：${name}` : name, id, relation?.path].filter(Boolean).join(' · ');
   const colors = storyCardStyle(kind, id, available ? options?.gradient : undefined);
   const detail = relation && [relation.showType === false ? '' : type, relation.detail].filter(Boolean).join(' · ');
-  return `<button type="button" class="story-identity-card story-editor-target-card${relation ? ' story-editor-relation-item' : ''}" data-story-target-kind="${kind}" data-story-target-id="${e(id)}" data-editor-key="${e(relation?.key ?? `${kind}-target:${id}`)}" data-editor-${kind}-target="${e(id)}" style="${colors}" title="${e(title)}"${available ? '' : ' disabled'}>
+  return `<button type="button" class="story-identity-card story-editor-target-card${relation ? ' story-editor-relation-item' : ''}" data-story-target-kind="${kind}" data-story-target-id="${e(id)}" data-editor-key="${e(relation?.key ?? `${kind}-target:${id}`)}" data-editor-${kind}-target="${e(id)}"${options?.sourceKey ? ` data-editor-target-source="${e(options.sourceKey)}"` : ''} style="${colors}" title="${e(title)}"${available ? '' : ' disabled'}>
     ${renderStoryIdentityCardContent(ctx, { kind, id, title: name, entryType: options?.entryType })}${detail ? `<span class="story-editor-relation-detail">${e(detail)}</span>` : ''}
   </button>`;
 }

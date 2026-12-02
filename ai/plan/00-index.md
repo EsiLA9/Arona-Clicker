@@ -25,7 +25,7 @@
 | [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |
 | [[ai/plan/task-0469-author-story-inspector-presentation]] | 待处理 | E1d · 迁移 Story Inspector 的表现与演出 |
 | [[ai/plan/task-0468-author-story-click-options]] | 待处理 | E1c · 迁移 Story Click 的选项及入口交互 |
-| [[ai/plan/task-0467-author-story-travel-nodes]] | 待处理 | E1b · 迁移 Story Transfer 与移动节点 |
+| [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
 Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 Explorer 已交付。后续切片和 Story／World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。

@@ -533,7 +533,8 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const fileControls = `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">
     <label>发出方<select data-story-working-sender${canInsert ? '' : ' disabled'}>${senders.map(sender =>
       `<option value="${ctx.escapeHtml(sender.id)}"${selectedSender?.id === sender.id ? ' selected' : ''}>${ctx.escapeHtml(sender.label)}</option>`).join('')}</select></label>
-    ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}${button('add-working-operation', '添加动作', !canInsert)}</div>`;
+    ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}${button('add-working-operation', '添加动作', !canInsert)}
+    ${button('add-working-transfer', '添加转移', !workingOrder)}${button('add-working-moveToArea', '添加区域移动', !workingOrder)}${button('add-working-moveToCharaspace', '添加角色移动', !workingOrder)}</div>`;
   const flow = working && !document ? empty('工作文件中的 Story 定义暂无法投影，请在「编辑定义字段」或文件编辑器中检查。')
     : !draft ? empty('从左栏选择或新建 Story。') : nodes.length
     ? `${renderInsertionPoint(ctx, state, nodes[0].id, workingOrder)}${nodes.map((node, index) => `${renderEditorNode(ctx, state, node, workingOrder)}${renderInsertionPoint(ctx, state, nodes[index + 1]?.id ?? null, workingOrder)}`).join('')}`

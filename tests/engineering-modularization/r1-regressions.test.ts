@@ -576,6 +576,102 @@ it('rejects an empty ordinary Click label with its physical address and retains 
   }
 }, 20_000);
 
+it('inserts and switches Story travel nodes using unapplied file targets', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'travel-working-file').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const content = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants']).find(file => file.rows.length)!;
+  const story = content.rows.find(row => row.table === 'stories')!;
+  const area = content.rows.find(row => row.table === 'areas')!;
+  const variant = content.rows.find(row => row.table === 'characterVariants')!;
+  const targetStory = { ...story.value, id: 'base:story:working_travel', name: '文件转移目标' };
+  const targetArea = { ...area.value, id: 'base:area:working_travel', name: '文件区域目标' };
+  const targetVariant = { ...variant.value, id: 'base:variant:working_travel', displayName: '文件角色目标' };
+  const working = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'add', path: content.path, table: 'stories', id: targetStory.id, value: targetStory },
+    { kind: 'add', path: content.path, table: 'areas', id: targetArea.id, value: targetArea },
+    { kind: 'add', path: content.path, table: 'characterVariants', id: targetVariant.id, value: targetVariant },
+  ]);
+  await workingCopyModule.readWorkingProject(working);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const definition = () => workingDefinitionFiles(latest(), ['stories']).flatMap(file => file.rows).find(row => row.id === story.id)!.value;
+  const click = (selector: string) => {
+    const button = root.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const select = async (path: string[], value: string) => {
+    const field = await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const field = [...root.querySelectorAll<HTMLSelectElement>('select[data-story-property-path]')]
+        .find(candidate => candidate.dataset.storyPropertyPath === JSON.stringify(path));
+      expect([...field?.options ?? []].some(option => option.value === value && !option.disabled)).toBe(true);
+      return field!;
+    });
+    field.value = value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-editor-action="add-working-transfer"]');
+    const transferId = ctrl.storyEditor.state.selectedNodeId!;
+    await select(['transfer', 'storyId'], targetStory.id);
+    await select(['transfer', 'mode'], 'insert');
+    expect(definition().nodes).toContainEqual({ id: transferId, type: 'transfer', transfer: { storyId: targetStory.id, mode: 'insert' } });
+    await vi.waitFor(() => expect(root.querySelector(`[data-editor-node="${transferId}"] [data-editor-target-source]`)?.textContent)
+      .toContain(targetStory.name));
+    click(`[data-editor-node="${transferId}"] [data-editor-target-source]`);
+    expect(ctrl.storyEditor.state.target?.id).toBe(targetStory.id);
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+
+    click('[data-editor-action="add-working-moveToArea"]');
+    const moveId = ctrl.storyEditor.state.selectedNodeId!;
+    await select(['areaId'], targetArea.id);
+    expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetArea.name);
+    click('[data-column-action="story-editor-node-type:moveToCharaspace"]');
+    await select(['characterId'], targetVariant.id);
+    expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToCharaspace', characterId: targetVariant.id });
+    expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetVariant.displayName);
+    expect(definition().stages).toEqual(story.value.stages);
+    game.workingCopies.undo(edit.id);
+    game.workingCopies.undo(edit.id);
+    expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToArea', areaId: targetArea.id });
+    ctrl.flushUIUpdates();
+    click('[data-editor-action="add-working-moveToCharaspace"]');
+    const charaId = ctrl.storyEditor.state.selectedNodeId!;
+    await select(['characterId'], targetVariant.id);
+    expect(definition().nodes).toContainEqual({ id: charaId, type: 'moveToCharaspace', characterId: targetVariant.id });
+
+    const removed = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
+      { kind: 'remove', path: content.path, table: 'stories', id: targetStory.id },
+    ]);
+    await workingCopyModule.readWorkingProject(removed);
+    await vi.waitFor(() => expect(ctrl.authoringProjectIndex()?.referenceDiagnostics()).toContainEqual(expect.objectContaining({
+      recordId: edit.id, reference: expect.objectContaining({ value: targetStory.id,
+        source: expect.objectContaining({ source: expect.objectContaining({ path: content.path, documentPointer: expect.stringMatching(/\/transfer\/storyId$/) }) }) }),
+    })));
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(root.querySelector<HTMLButtonElement>(`[data-editor-node="${transferId}"] [data-editor-story-target]`)?.disabled).toBe(true);
+    });
+    expect(game.registry.areas.has(targetArea.id)).toBe(false);
+    expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === transferId)).toBe(false);
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
 it('edits Story Operation actions and ordered state effects directly in the selected working file', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

@@ -9,7 +9,7 @@ function definition(value: unknown): value is WorkingDefinition {
     && Object.prototype.hasOwnProperty.call(value, 'id') && typeof (value as WorkingDefinition).id === 'string' && Boolean((value as WorkingDefinition).id);
 }
 
-/** Use the same fragment decoding and Entry migration as runtime pack parsing. */
+/** Use the same current-format fragment decoding as runtime pack parsing. */
 export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[]) {
   return copy.baseline.filter(file => editableWorkingFile(file.path)).flatMap(file => {
     const text = workingFileText(copy, file);

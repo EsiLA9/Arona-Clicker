@@ -1,6 +1,6 @@
 # Task 0467 · 迁移 Story Transfer 与移动节点
 
-状态：待处理
+状态：已完成
 
 ## 1. 任务目标与范围
 
@@ -46,9 +46,11 @@
 
 ## 7. 工作项
 
-- [ ] 接管 Transfer 和两类移动节点及目标引用。
-- [ ] 通过行为回归并更新 [[ai/plan/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
+- [x] 接管 Transfer 和两类移动节点及目标引用。
+- [x] 通过行为回归并更新 [[ai/plan/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
 
 ## 8. 施工记录
 
-待施工。Story Preview 可继续消费具体修订的作者定义。
+2026-12-02 · Canvas 与 Inspector 已接入 Transfer、Area 移动和角色空间移动。三个动作复用现有节点插入和 Inspector 字段，按唯一 Story 声明写 `nodes`。模式切换保留 Story 目标，类型切换保留节点 ID 和已有局部标记，移除旧类型字段。作者目标来自工作文件索引，Transfer 卡片可打开未启用来源，删除目标后保留原值并显示断链。
+
+`r1-regressions.test.ts` 从实际工作台验证未应用目标、类型切换、文件地址诊断、撤销、Stage 字典及游戏 Registry 隔离。工程模块化回归套件通过；真实浏览器验证仍归 0482。

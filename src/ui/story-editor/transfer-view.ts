@@ -2,9 +2,19 @@ import type { UIContext } from '../runtime/context';
 import type { StoryTransfer } from '../../data-services/contracts/story-node-actions';
 import type { StoryEditorState } from './model';
 import { renderStoryEditorTarget } from './target-view';
+import { isWorkingReferenceNamespace } from './property-options';
+import type { StoryDef } from '../../data-services/contracts/story';
 
 /** Editor navigation only; opening a target never executes its transfer. */
 export function renderStoryTransferTarget(ctx: UIContext, state: StoryEditorState, id: string): string {
+  const rows = ctx.authoringProjectIndex?.candidates('stories', id) ?? [];
+  if (rows.length === 1) {
+    const row = rows[0];
+    return renderStoryEditorTarget(ctx, 'story', id, row.declaration.name, true, {
+      sourceKey: `pack:${row.recordId}`, gradient: (row.declaration.record.value as StoryDef).cardGradient,
+    });
+  }
+  if (rows.length || isWorkingReferenceNamespace(ctx, id)) return renderStoryEditorTarget(ctx, 'story', id, '', false);
   const target = state.drafts.find(draft => !draft.entryOnly && draft.document.id === id)?.document
     ?? ctx.game.registry.stories.get(id)
     ?? state.drafts.find(draft => draft.document.id === id)?.document;
