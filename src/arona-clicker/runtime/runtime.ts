@@ -516,7 +516,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         throw new Error('运行版本或包记录已发生变化，请重试。');
       }
       phase = 'validate-candidate';
-      await this.validateWorkingClickTexts(copies, inputs);
+      await this.validateWorkingStories(copies, inputs);
       const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
       validatedAt = performance.now();
       const unchanged = !this.runtimeMod && !this.runningStoryContents.size && applied.packs.length === before.length
@@ -1070,6 +1070,22 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return packRecordId ? this.saveStoryAuthoringToPack(packRecordId, patch, true) : super.validateStoryAuthoring(patch);
   }
 
+  async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget) {
+    try {
+      const record = this.packageLibrary.getPack(copy.recordId);
+      if (!record) throw new Error('找不到工作文件所属的数据包。');
+      const content = this.resolveLoadedStoryDependencies(record.manifest.modName, record.manifest.dependencies);
+      if (content.issues.length) throw new Error(content.issues.join(' '));
+      await this.validateWorkingStories(new Map([[record.id, copy]]), [record]);
+      const pack = await buildWorkingPack(copy, record);
+      content.datapacks.push(pack.datapack);
+      content.images.push(pack);
+      return this.previewStoryWithContent(emptyStoryAuthoring(), target, content);
+    } catch (error) {
+      return { ok: false as const, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   override createStoryAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackSource) {
     if (!source) return super.createStoryAuthoringPreview(patch, target);
     const content = this.resolveStoryPackSources(source);
@@ -1467,7 +1483,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return registry;
   }
 
-  private async validateWorkingClickTexts(copies: ReadonlyMap<string, PackWorkingCopy>, records: readonly StoredPack[]): Promise<void> {
+  private async validateWorkingStories(copies: ReadonlyMap<string, PackWorkingCopy>, records: readonly StoredPack[]): Promise<void> {
     for (const record of records) {
       const copy = copies.get(record.id);
       if (!copy) continue;

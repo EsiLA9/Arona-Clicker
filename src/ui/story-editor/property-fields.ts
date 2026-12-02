@@ -315,10 +315,11 @@ function nodeOverlayActions(node:StoryDraftNode):{path:(string|number)[];action:
 export function hasStoryNodeOverlay(node:StoryDraftNode):boolean {
   return ((node.type==='talklet'||node.type==='click')&&node.performance?.layout?.mode==='positioned') || nodeOverlayActions(node).length>0;
 }
-export function renderStoryPerformanceEditing(ctx:UIContext,state:StoryEditorState):string {
-  const draft=currentDraft(state);if(!draft)return '';
+export function renderStoryPerformanceEditing(ctx: UIContext, state: StoryEditorState, document = currentDraft(state)?.document): string {
+  const draft = currentDraft(state);
+  if (!draft || !document) return '';
   const editing=state.performanceEditing?.[draft.draftId]??[];
-  return `<div class="story-editor-performance-layer" data-editor-key="performance-layer:${esc(ctx,draft.draftId)}" aria-label="演出编辑层">${draft.document.nodes.filter(node=>editing.includes(node.id)).map(node=>renderNodePerformanceEditing(ctx,draft,node)).join('')}</div>`;
+  return `<div class="story-editor-performance-layer" data-editor-key="performance-layer:${esc(ctx,draft.draftId)}" aria-label="演出编辑层">${document.nodes.filter(node=>editing.includes(node.id)).map(node=>renderNodePerformanceEditing(ctx,draft,node)).join('')}</div>`;
 }
 function renderNodePerformanceEditing(ctx:UIContext,draft:StoryDraft,node:StoryDraftNode):string {
   const canvas=(path:Path,body:string):string=>`<div class="story-editor-overlay-canvas" data-editor-key="overlay-canvas:${esc(ctx,propertyKey(draft,node.id,path))}" data-story-overlay-canvas data-story-overlay-node="${esc(ctx,node.id)}" data-story-overlay-draft="${esc(ctx,draft.draftId)}" data-story-overlay-path="${esc(ctx,pathText(path))}" aria-label="拖动演出以调整位置">${body}</div>`;
@@ -505,8 +506,11 @@ function talkletEditor(ctx:UIContext,state:StoryEditorState,draft:StoryDraft,nod
   if(kind==='talk') {
     const speaker=val(content,'speaker'), characterId=val(content,'characterId');
     const identity = resolveStorySpeaker(ctx.game, { characterId: typeof characterId === 'string' ? characterId : undefined, speaker: typeof speaker === 'string' ? speaker : undefined });
-    const sender=identity.characterId ? `character:${identity.characterId}` : characterId===undefined && speaker==='老师' ? 'teacher' : characterId===undefined && speaker===undefined ? 'anonymous' : 'original';
-    const known=[...ctx.game.registry.characters.values()].map(character=>`<option value="character:${esc(ctx,character.id)}"${sender===`character:${character.id}`?' selected':''}>${esc(ctx,character.displayName)}</option>`).join('');
+    const characters = storyReferenceOptions(ctx, 'character', state);
+    const resolved = characterId ?? identity.characterId;
+    const sender = characters.some(character => character.value === resolved) ? `character:${resolved}`
+      : characterId === undefined && speaker === '老师' ? 'teacher' : characterId === undefined && speaker === undefined ? 'anonymous' : 'original';
+    const known = characters.map(character => `<option value="character:${esc(ctx, character.value)}"${sender === `character:${character.value}` ? ' selected' : ''}${character.disabled ? ' disabled' : ''}>${esc(ctx, character.label)}</option>`).join('');
     out.push(`<label class="story-editor-property">发出方<select data-story-reference="sender" data-editor-key="sender" data-editor-field="sender"${disabled(state)}><option value="narrator">旁白</option><option value="anonymous"${sender==='anonymous'?' selected':''}>不指定角色</option><option value="teacher"${sender==='teacher'?' selected':''}>老师</option>${known}<option value="original"${sender==='original'?' selected':''}>保留当前发出方${characterId || speaker ? `：${esc(ctx,characterId??speaker)}` : ''}</option></select></label>`,scalar(ctx,'发出方（自由显示名）',['content','displayName'],val(content,'displayName'),state,'text',undefined,'留空使用角色默认名称；修改名称不会改变头像。'),scalar(ctx,'图片引用',['content','image'],val(content,'image'),state,'image',undefined,'可从图片目录选择，也可填当前内容的直接资源引用。留空不附图。',undefined,true));
   }
   return out.join('');
@@ -536,7 +540,7 @@ function performanceEditor(ctx:UIContext,state:StoryEditorState,node:StoryDraftN
     const dialogue = node.appearance?.presentation ?? node.presentation;
     const pacing = record(val(value, 'pacing') ?? node.pacing);
     const timing = ['performance', 'pacing'];
-    out.push(node.content.kind === 'talk' && dialogue?.side !== 'right'
+    out.push(node.content?.kind === 'talk' && dialogue?.side !== 'right'
       ? `<section class="story-editor-presentation" data-editor-key="pacing"><h3>输入节奏</h3><p class="story-editor-hint">0 表示关闭，留空沿用默认节奏。</p>${scalar(ctx,'打字时长（秒）',[...timing,'typing'],val(pacing,'typing'),state,'number',undefined,undefined,undefined,true)}${scalar(ctx,'思考时长（秒）',[...timing,'thinking'],val(pacing,'thinking'),state,'number',undefined,undefined,undefined,true)}</section>`
       : '<p class="story-editor-hint" data-editor-key="pacing-inactive">输入节奏在旁白或右侧对话下休眠。</p>');
   }

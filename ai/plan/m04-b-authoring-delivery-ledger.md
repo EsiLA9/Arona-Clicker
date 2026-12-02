@@ -24,7 +24,7 @@
 | Story Operation 动作 | Canvas 与 Inspector 从唯一 Story 工作文件声明读取并写入 `nodes`；状态效果复用有序同址写回 | 自动化已交付：`r1-regressions.test.ts`（30/30）经「编辑定义字段」入口插入 Operation、切换局部标记与状态动作、增删排序效果、撤销并应用；Stage 与应用前 Registry 不变。Overlay `show` → `clearId` 保留目标 ID。真实浏览器待 0482 | 0466（已完成、已归档） | 待验 |
 | Story Transfer、移动节点 | Canvas 和 Inspector 按唯一工作文件声明读写 `nodes`。目标卡片与选择使用作者引用 | 已交付自动化：`r1-regressions.test.ts` 验证三类节点、未启用目标、切换、断链定位、撤销和运行 Registry 隔离 | [[ai/plan/task-0467-author-story-travel-nodes|0467]] | 待验 |
 | Story Choice、入口交互 | Click Inspector 按 Story 声明提交 `nodes`，选择作者文件中的主动 Entry 和 Area | 已交付自动化：`r1-regressions.test.ts` 验证次数及无效输入、Choice 编辑和条件恢复、标记解绑、入口卡及地点切换、丢失引用与撤销 | 0468（已归档） | 待验 |
-| Story 起点、表现和演出 | 对照 `property-fields.ts`、`scene-view.ts` 与现用 Story 绑定 | 待施工 | [[ai/plan/task-0469-author-story-inspector-presentation|0469]] | 待验 |
+| Story 起点、表现和演出 | `startContext`、Talklet 内容和外观、Click 样式、定位和节奏 | Story 工作文件。画布拖动在松手时提交，试播读取启动修订 | 0469（已归档） | 工作台回归覆盖文件独有场景、清除覆写、撤销、取消拖动、非法坐标和试播隔离 |
 | Entry 标题、简介 | 文件表单读写原 Entry；普通标量共用工作副本存盘 | 已交付自动保存基础能力，`r1-regressions.test.ts` | — | 待验 |
 | Entry 接取、重读、触发 | `changeEntryActivation` 当前写 Story 草稿，工作文件迁接待办 | 待施工 | [[ai/plan/task-0470-author-entry-activation|0470]] | 待验 |
 | Entry 奖励、限制、后续 | 既有 Entry 作者控件按现用分支接管 | 待施工 | [[ai/plan/task-0471-author-entry-outcomes|0471]] | 待验 |

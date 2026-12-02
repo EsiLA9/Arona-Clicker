@@ -4,7 +4,7 @@ import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
-  'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring'>;
+  'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
   open: (copy: PackWorkingCopy) => void = copy => openFiles(ctrl, runtime, copy)): void {

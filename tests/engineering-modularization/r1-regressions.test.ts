@@ -806,6 +806,146 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
+it('edits Story presentation in working files and pins the sandbox to the launch revision', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'story-presentation').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants', 'characters']).find(file => file.rows.length)!;
+  const area = file.rows.find(row => row.table === 'areas')!;
+  const variant = { ...file.rows.find(row => row.table === 'characterVariants')!.value,
+    id: 'base:variant:story_presentation', displayName: '文件里的场景' };
+  const story = { id: 'base:story:working_presentation', name: '文件演出', startContext: { type: 'area', areaId: area.id },
+    nodes: [{ id: 'message', type: 'talklet', stageId: 'start', content: { kind: 'talk', text: '第一版演出' } }], stages: { start: { advance: 'input' } } };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'add', path: file.path, table: 'stories', id: story.id, value: story },
+    { kind: 'add', path: file.path, table: 'characterVariants', id: variant.id, value: variant },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const definition = () => workingDefinitionFiles(latest(), ['stories']).flatMap(file => file.rows).find(row => row.id === story.id)!.value;
+  const node = () => (definition().nodes as unknown[])[0];
+  const click = (selector: string) => {
+    const button = root.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    expect(button!.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const set = (field: HTMLInputElement | HTMLSelectElement | null | undefined, value: string) => {
+    expect(field).toBeTruthy();
+    expect(field!.disabled).toBe(false);
+    field!.value = value;
+    expect(field!.value).toBe(value);
+    field!.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  const property = (path: string[], branch = false) => {
+    const attribute = branch ? 'data-story-branch-path' : 'data-story-property-path';
+    return [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[${attribute}]`)]
+      .find(field => field.getAttribute(attribute) === JSON.stringify(path));
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-editor-start-context]');
+    set(root.querySelector<HTMLSelectElement>('[data-editor-field="story-context-type"]'), 'chara');
+    expect(definition().startContext).toEqual({ type: 'chara', characterId: '' });
+    expect(root.querySelector('[data-story-issue-path="startContext.characterId"]')).not.toBeNull();
+    const variantField = await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const field = root.querySelector<HTMLSelectElement>('[data-editor-field="story-context-character"]');
+      expect([...field?.options ?? []].some(option => option.value === variant.id && !option.disabled)).toBe(true);
+      return field!;
+    });
+    set(variantField, variant.id);
+    expect(definition().startContext).toEqual({ type: 'chara', characterId: variant.id });
+    expect(root.querySelector('[data-editor-start-context]')?.textContent).toContain(variant.displayName);
+    root.querySelector<HTMLElement>('[data-editor-node="message"]')!.click();
+    ctrl.flushUIUpdates();
+    const sender = root.querySelector<HTMLSelectElement>('[data-editor-field="sender"]')!;
+    const character = [...sender.options].find(option => option.value.startsWith('character:') && !option.disabled)!;
+    set(sender, character.value);
+    set(property(['content', 'displayName']), '临时显示名');
+    set(property(['appearance', 'style', 'font']), 'mono');
+    set(property(['appearance', 'presentation', 'avatarMode']), 'hide');
+    expect(node()).toMatchObject({ content: { characterId: character.value.slice('character:'.length), displayName: '临时显示名' },
+      appearance: { style: { font: 'mono' }, presentation: { avatarMode: 'hide' } } });
+    click('[data-story-reset-design="appearance"]');
+    expect(node()).not.toHaveProperty('appearance');
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(property(['appearance', 'style', 'font'])?.value).toBe('mono');
+
+    set(property(['performance', 'pacing', 'typing']), '0');
+    set(property(['performance', 'layout'], true), 'positioned');
+    set(property(['performance', 'layout', 'x']), '-');
+    expect(node()).toMatchObject({ performance: { layout: { x: '-' }, pacing: { typing: 0 } } });
+    expect(property(['performance', 'layout', 'x'])?.value).toBe('-');
+    expect(root.querySelector('[data-story-issue-path="nodes[0].performance.layout.x"]')).not.toBeNull();
+    expect(await game.createWorkingStoryAuthoringPreview(latest(), { storyId: story.id })).toMatchObject({ ok: false, message: expect.stringContaining('performance.layout.x') });
+    set(property(['performance', 'layout', 'x']), '0.2');
+    set(property(['performance', 'layout'], true), 'flow');
+    expect(node()).toMatchObject({ performance: { pacing: { typing: 0 } } });
+    expect(node()).toHaveProperty('performance.layout', { mode: 'flow' });
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+
+    click('[data-story-performance-toggle="message"]');
+    const canvas = root.querySelector<HTMLElement>('[data-story-overlay-canvas]')!;
+    const overlay = canvas.querySelector<HTMLElement>('[data-chat-text="message"]')!;
+    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
+    canvas.setPointerCapture = () => {};
+    const pointer = (type: string, x: number, y: number, target: HTMLElement) => {
+      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
+      Object.defineProperty(event, 'pointerId', { value: 1 });
+      target.dispatchEvent(event);
+    };
+    const beforeDrag = latest().revision;
+    pointer('pointerdown', 70, 50, overlay);
+    pointer('pointermove', 80, 40, canvas);
+    expect(latest().revision).toBe(beforeDrag);
+    pointer('pointercancel', 80, 40, canvas);
+    ctrl.flushUIUpdates();
+    expect(latest().revision).toBe(beforeDrag);
+    pointer('pointerdown', 70, 50, overlay);
+    pointer('pointermove', 80, 40, canvas);
+    pointer('pointerup', 80, 40, canvas);
+    ctrl.flushUIUpdates();
+    expect(latest().revision).toBe(beforeDrag + 1);
+    const placed = node() as { performance: { layout: { x: number; y: number } } };
+    expect(placed.performance.layout.x).toBeCloseTo(0.3);
+    expect(placed.performance.layout.y).toBeCloseTo(0.1);
+
+    click('[data-authoring-action="preview"][data-editor-key="quick-preview"]');
+    changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
+      { kind: 'field', field: 'startContext', path: file.path, table: 'stories', id: story.id, raw: JSON.stringify(story.startContext) },
+    ]);
+    await vi.waitFor(() => {
+      expect(ctrl.storyEditor.state.preview?.projection?.scene, ctrl.storyEditor.state.error ?? undefined)
+        .toEqual({ type: 'chara', id: variant.id });
+    });
+    expect(ctrl.storyEditor.state.preview?.playback?.entries.find(entry => entry.text === '第一版演出')?.performance?.layout)
+      .toMatchObject({ mode: 'positioned', x: placed.performance.layout.x, y: placed.performance.layout.y });
+    expect(game.registry.stories.has(story.id)).toBe(false);
+    expect(game.registry.characterVariants.has(variant.id)).toBe(false);
+    click('[data-authoring-action="close-preview"]');
+    click('[data-editor-action="add-working-click"]');
+    const clickId = ctrl.storyEditor.state.selectedNodeId;
+    set(property(['appearance', 'style', 'background']), 'false');
+    const clickNode = (definition().nodes as { id: string }[]).find(item => item.id === clickId);
+    expect(clickNode).toMatchObject({ appearance: { style: { background: false } } });
+    expect(property(['appearance', 'template'])).toBeUndefined();
+    expect(property(['performance', 'pacing', 'typing'])).toBeUndefined();
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('inserts and switches Story travel nodes using unapplied file targets', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

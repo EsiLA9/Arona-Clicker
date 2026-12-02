@@ -41,7 +41,7 @@ import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionF
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { setValueAt, valueAt, type ValuePath } from './structured-value';
-import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
+import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { UIController } from '../controller/controller';
 import type { PanelState } from '../components/shared/app-shell';
 import type { UIContext } from '../runtime/context';
@@ -51,7 +51,7 @@ import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, can
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
-import { cachedWorkingProject, readWorkingProject } from '../../data-services/datapack/working-copy';
+import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
@@ -210,7 +210,7 @@ export class StoryEditorController {
   private pendingEntryScroll?: number;
   private nodeClipboard?: StoryNodeClipboard;
   private readonly nodeMenu = new StoryNodeContextMenu();
-  private overlayDrag?: { pointerId: number; draftId: string; nodeId: string; path: PropertyPath; overlay: HTMLElement; canvas: HTMLElement; pixels: boolean; x: number; y: number; baseX: number; baseY: number; offsetX: number; offsetY: number };
+  private overlayDrag?: { working: ReturnType<StoryEditorController['workingTargetSource']>; initial: string; moved: boolean; pointerId: number; draftId: string; nodeId: string; path: PropertyPath; overlay: HTMLElement; canvas: HTMLElement; pixels: boolean; x: number; y: number; baseX: number; baseY: number; offsetX: number; offsetY: number };
   private revealNodeId: string | null = null;
   private pendingFlagReveal?: { storyId: string; name: string; kind: string; renamed?: { scope: string; open: boolean } };
   private focusName = false;
@@ -218,7 +218,9 @@ export class StoryEditorController {
   /** Node-relative property path JSON to focus after the next refresh; set by issue location. */
   private pendingFocus?: string | null;
   private preview?: StoryAuthoringPreview;
-  private previewLaunch?: { patch: StoryAuthoringPatch; target: StoryAuthoringPreviewTarget; source?: StoryPackSource };
+  private previewLaunch?: { patch: StoryAuthoringPatch; target: StoryAuthoringPreviewTarget; source?: StoryPackSource }
+    | { copy: PackWorkingCopy; target: StoryAuthoringPreviewTarget };
+  private pendingWorkingPreview?: symbol;
   private previewTimer?: ReturnType<typeof setInterval>;
   private previewSignature = '';
   private previewReturnScroll?: Record<'left' | 'center' | 'right', number> & { launchKey?: string };
@@ -572,6 +574,7 @@ export class StoryEditorController {
         : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
       located: Boolean(working),
       bodyLocked: Boolean(working?.hasPending('nodes')),
+      startContextLocked: Boolean(working?.hasPending('startContext')),
       deleteLocked: Boolean(working?.hasPending('stages')) };
     const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
@@ -635,19 +638,47 @@ export class StoryEditorController {
     return this.mutateWorkingNode(mutate, node => node.type === 'operation');
   }
 
+  private editableWorkingStartContext() {
+    const working = this.readWorkingTarget();
+    if (working?.kind === 'story' && !this.state.storageBlocked && !working.hasPending('startContext')) return working;
+  }
+
+  private editWorkingStartContext(target: HTMLSelectElement): boolean {
+    const field = target.dataset.editorField;
+    if (!this.workingTargetSource() || !['story-context-type', 'story-context-area', 'story-context-character'].includes(field ?? '')) return false;
+    const working = this.editableWorkingStartContext();
+    if (!working || target.selectedOptions[0]?.disabled) return true;
+    const previous = working.row.value.startContext;
+    const type = field === 'story-context-type' ? target.value : field === 'story-context-area' ? 'area' : 'chara';
+    if (type !== 'area' && type !== 'chara' || field === 'story-context-type' && valueAt(previous, ['type']) === type) return true;
+    const id = field === 'story-context-type' ? '' : target.value;
+    const value = type === 'area' ? { type, areaId: id } : { type, characterId: id };
+    const { copies, copy, path, row } = working;
+    try {
+      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+        { kind: 'field', path, table: row.table, id: row.id, pointer: row.pointer, field: 'startContext', raw: JSON.stringify(value) },
+      ]);
+      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+    return true;
+  }
+
   private acceptsWorkingInspectorProperty(target: HTMLElement, node: StoryDraftNode): boolean {
     if (node.type === 'operation') return true;
-    if (node.type !== 'click') return false;
     const path = this.parsePropertyPath(target.dataset.storyPropertyPath ?? target.dataset.storyBranchPath ?? target.dataset.storyOptionalPath
       ?? target.dataset.storyRowPath ?? target.dataset.storyPath ?? target.dataset.valuePath);
-    return path?.[0] === 'interaction' || path?.[0] === 'requiresFlag';
+    if (node.type === 'talklet') return target.dataset.editorField === 'sender'
+      || path?.[0] === 'appearance' || path?.[0] === 'performance'
+      || path?.[0] === 'content' && path[1] !== 'text';
+    return node.type === 'click' && (path?.[0] === 'interaction' || path?.[0] === 'requiresFlag'
+      || path?.[0] === 'appearance' && path[1] === 'style' || path?.[0] === 'performance' && path[1] === 'layout');
   }
 
   private mutateWorkingNode(mutate: (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => boolean,
-    accepts: (node: StoryDraftNode) => boolean): boolean | undefined {
+    accepts: (node: StoryDraftNode) => boolean,
+    { nodeId = this.state.selectedNodeId, fileOnly = false }: { nodeId?: string | null; fileOnly?: boolean } = {}): boolean | undefined {
     const source = this.workingTargetSource();
     const base = currentDraft(this.state);
-    const nodeId = this.state.selectedNodeId;
     if (!source || source.kind !== 'story' || !base || !nodeId) return undefined;
     const working = this.readWorkingTarget(source);
     if (!working || working.row.table !== 'stories' || !Array.isArray(working.row.value.nodes)) return undefined;
@@ -659,10 +690,12 @@ export class StoryEditorController {
     }
     const draft = structuredClone(base);
     draft.document = structuredClone(working.row.value) as StoryDraft['document'];
+    if (fileOnly) draft.editorState = undefined;
     const proxy = { ...this.state, drafts: this.state.drafts.map(item => item.draftId === base.draftId ? draft : item),
       prototypeDocument: this.state.prototypeDocument?.draftId === base.draftId ? draft : this.state.prototypeDocument };
     try {
-      mutate(draft, matches[0], proxy);
+      const node = draft.document.nodes.find(item => item.id === nodeId)!;
+      mutate(draft, node, proxy);
       const edits: WorkingDefinitionChange[] = [];
       for (const field of ['nodes', 'stages'] as const) if (JSON.stringify(working.row.value[field]) !== JSON.stringify(draft.document[field])) {
         if (working.hasPending(field)) throw new Error('节点或阶段有待修正的文件输入，请先处理该输入。');
@@ -673,9 +706,11 @@ export class StoryEditorController {
         const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
         void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
       }
-      base.editorState = draft.editorState;
-      base.structuredInputs = draft.structuredInputs;
-      base.localFlagInputs = draft.localFlagInputs;
+      if (!fileOnly) {
+        base.editorState = draft.editorState;
+        base.structuredInputs = draft.structuredInputs;
+        base.localFlagInputs = draft.localFlagInputs;
+      }
     } catch (error) {
       this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
       return false;
@@ -2291,10 +2326,18 @@ export class StoryEditorController {
       if(designerTarget&&root.contains(designerTarget)&&!(designerTarget instanceof HTMLButtonElement&&designerTarget.disabled)) {
         const draft=currentDraft(this.state),node=currentNode(this.state);
         const group = designerTarget.dataset.storyResetDesign;
-        if ((group === 'appearance' || group === 'performance') && draft && node && !this.writeBlocked) {
-          removeProperty(draft,node.id,[group]);
-          const prefix=`${node.id}|[${JSON.stringify(group)}`;
-          for(const bucket of [draft.editorState?.branches,draft.editorState?.optionals,draft.editorState?.optionalPaths,draft.editorState?.optionalBranches,draft.editorState?.rawInputs]) if(bucket) for(const key of Object.keys(bucket)) if(key.startsWith(prefix)) delete bucket[key];
+        if (group === 'appearance' || group === 'performance') {
+          const reset = (owner: StoryDraft, selected: StoryDraftNode) => {
+            removeProperty(owner, selected.id, [group]);
+            const prefix = `${selected.id}|[${JSON.stringify(group)}`;
+            for (const bucket of [owner.editorState?.branches, owner.editorState?.optionals, owner.editorState?.optionalPaths,
+              owner.editorState?.optionalBranches, owner.editorState?.rawInputs]) {
+              if (bucket) for (const key of Object.keys(bucket)) if (key.startsWith(prefix)) delete bucket[key];
+            }
+            return true;
+          };
+          if (this.mutateWorkingNode(reset, node => node.type === 'talklet' || node.type === 'click', { fileOnly: true }) === undefined
+            && draft && node && !this.writeBlocked) reset(draft, node);
         } else if(designerTarget.dataset.storyDisplayTarget) {
           this.browseTarget({kind:'story',id:designerTarget.dataset.storyDisplayTarget});this.state.selectedNodeId=designerTarget.dataset.storyDisplayNode??null;this.state.inspectorView='node';
         } else {const page=designerTarget.dataset.columnAction?.slice('story-editor-designer:'.length);if(page==='basic'||page==='appearance'||page==='performance')this.state.nodeDesignerTab=page;}
@@ -2305,8 +2348,9 @@ export class StoryEditorController {
       const performanceToggle=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-story-performance-toggle]'):null;
       if(performanceToggle&&root.contains(performanceToggle)) {
         const draft=currentDraft(this.state),id=performanceToggle.dataset.storyPerformanceToggle;
-        const node=draft?.document.nodes.find(node=>node.id===id);
-        if(draft&&node&&!performanceToggle.disabled&&!this.writeBlocked&&hasStoryNodeOverlay(node)) {
+        const document = this.workingCanvasDocument();
+        const node = document?.nodes.find(node => node.id === id);
+        if (draft && node && !performanceToggle.disabled && hasStoryNodeOverlay(node)) {
           const sessions=this.state.performanceEditing??={};
           const editing=sessions[draft.draftId]??[];
           if(editing.includes(node.id)) {
@@ -2322,7 +2366,7 @@ export class StoryEditorController {
       }
       const positionTool = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-story-position-x], [data-story-position-y], [data-story-position-unit]') : null;
       if (positionTool && root.contains(positionTool)) {
-        if (!positionTool.disabled && !this.writeBlocked) this.applyPositionTool(positionTool);
+        if (!positionTool.disabled) this.applyPositionTool(positionTool);
         return;
       }
       const overlayPreset=event.target instanceof Element?event.target.closest<HTMLElement>('[data-story-overlay-preset]'):null;
@@ -2531,6 +2575,7 @@ export class StoryEditorController {
         else if(target.dataset.themeContentKind==='number'&&target.value.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(target.value)&&Number.isFinite(Number(target.value)))value=Number(target.value);
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
+      if (target instanceof HTMLSelectElement && event.type === 'change' && this.editWorkingStartContext(target)) { this.requestRefresh(); return; }
       if (this.editWorkingInspectorInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.editWorkingTravelInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.writeBlocked) return;
@@ -2767,10 +2812,10 @@ export class StoryEditorController {
       if (flow) { clearStoryFlagDropStates(flow); highlightStoryDropAnchor(flow, this.state.insertionBeforeNodeId); }
     };
     const overlayPointerDown = (event: PointerEvent): void => {
-      if (event.button !== 0 || this.writeBlocked) return;
+      if (event.button !== 0) return;
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-chat-text]') : null;
       const canvas = target?.closest<HTMLElement>('[data-story-overlay-canvas]'); const draft = currentDraft(this.state);
-      const node = draft?.document.nodes.find(node=>node.id===canvas?.dataset.storyOverlayNode);
+      const node = this.workingCanvasDocument()?.nodes.find(node => node.id === canvas?.dataset.storyOverlayNode);
       const path = this.parsePropertyPath(canvas?.dataset.storyOverlayPath);
       if (!target || !canvas || !draft || canvas.dataset.storyOverlayDraft!==draft.draftId || !node || !path || !root.contains(canvas)) return;
       const rect=canvas.getBoundingClientRect();if(!rect.width||!rect.height)return;
@@ -2782,7 +2827,7 @@ export class StoryEditorController {
       const baseY = (Number.parseFloat(target.style.getPropertyValue('--story-overlay-base-y')) || 0) / 100;
       const pointX = Math.min(1, Math.max(0, baseX + (pixels ? x/rect.width : x)));
       const pointY = Math.min(1, Math.max(0, baseY + (pixels ? y/rect.height : y)));
-      this.overlayDrag = { pointerId: event.pointerId, draftId: draft.draftId, nodeId: node.id, path, overlay: target, canvas, pixels, x, y, baseX, baseY,
+      this.overlayDrag = { working: this.workingTargetSource(), initial: JSON.stringify(valueAt(node, path)), moved: false, pointerId: event.pointerId, draftId: draft.draftId, nodeId: node.id, path, overlay: target, canvas, pixels, x, y, baseX, baseY,
         offsetX:(event.clientX-rect.left)/rect.width-pointX,
         offsetY:(rect.bottom-event.clientY)/rect.height-pointY };
       canvas.setPointerCapture(event.pointerId); target.classList.add('is-positioning'); event.preventDefault();
@@ -2793,24 +2838,33 @@ export class StoryEditorController {
       if(!drag.canvas.isConnected||currentDraft(this.state)?.draftId!==drag.draftId) {this.overlayDrag=undefined;return;}
       const pointX = Math.min(1,Math.max(0,(event.clientX-rect.left)/rect.width-drag.offsetX));
       const pointY = Math.min(1,Math.max(0,(rect.bottom-event.clientY)/rect.height-drag.offsetY));
+      drag.moved = true;
       drag.x = (pointX - drag.baseX) * (drag.pixels ? rect.width : 1);
       drag.y = (pointY - drag.baseY) * (drag.pixels ? rect.height : 1);
       drag.overlay.style.setProperty('--story-overlay-x', drag.pixels ? `${drag.x}px` : `${drag.x*100}%`);
       drag.overlay.style.setProperty('--story-overlay-y', drag.pixels ? `${drag.y}px` : `${drag.y*100}%`);
-      for (const input of this.state.selectedNodeId===drag.nodeId ? root.querySelectorAll<HTMLInputElement>('[data-story-property-path]') : []) {
-        if (input.dataset.storyPropertyPath === JSON.stringify([...drag.path,'x'])) input.value = drag.x.toFixed(3);
-        if (input.dataset.storyPropertyPath === JSON.stringify([...drag.path,'y'])) input.value = drag.y.toFixed(3);
-      }
       event.preventDefault();
     };
     const overlayPointerEnd = (event: PointerEvent): void => {
       const drag = this.overlayDrag; if (!drag || drag.pointerId !== event.pointerId) return;
       this.overlayDrag = undefined; drag.overlay.classList.remove('is-positioning');
       if(drag.canvas.hasPointerCapture?.(event.pointerId))drag.canvas.releasePointerCapture(event.pointerId);
-      const draft = currentDraft(this.state); const node = draft?.document.nodes.find(node=>node.id===drag.nodeId);
-      if (!draft || draft.draftId!==drag.draftId || !node || !drag.canvas.isConnected) return;
-      if(event.type==='pointercancel'){this.requestRefresh();return;}
-      editProperty(draft,node.id,[...drag.path,'x'],drag.x); editProperty(draft,node.id,[...drag.path,'y'],drag.y);
+      const draft = currentDraft(this.state);
+      if (!draft || draft.draftId !== drag.draftId || !drag.canvas.isConnected) return;
+      const source = this.workingTargetSource();
+      if (event.type === 'pointercancel' || !drag.moved || source?.id !== drag.working?.id
+        || source?.copy.recordId !== drag.working?.copy.recordId) { this.requestRefresh(); return; }
+      const apply = (owner: StoryDraft, node: StoryDraftNode) => {
+        if (JSON.stringify(valueAt(node, drag.path)) !== drag.initial) return false;
+        editProperty(owner, node.id, [...drag.path, 'x'], drag.x);
+        editProperty(owner, node.id, [...drag.path, 'y'], drag.y);
+        return true;
+      };
+      if (source) this.mutateWorkingNode(apply, node => hasStoryNodeOverlay(node), { nodeId: drag.nodeId, fileOnly: true });
+      else if (!this.writeBlocked) {
+        const node = draft.document.nodes.find(node => node.id === drag.nodeId);
+        if (node) apply(draft, node);
+      }
       this.state.notice = null; this.requestRefresh();
     };
     const nodeKeydown = (event: KeyboardEvent): void => {
@@ -2865,8 +2919,27 @@ export class StoryEditorController {
       root.removeEventListener('keydown', nodeKeydown);
     };
   }
+  private workingCanvasDocument(): StoryDraft['document'] | undefined {
+    if (!this.workingTargetSource()) return this.writeBlocked ? undefined : currentDraft(this.state)?.document;
+    const working = this.readWorkingTarget();
+    if (working?.kind === 'story' && !this.state.storageBlocked && !working.hasPending('nodes') && Array.isArray(working.row.value.nodes)) {
+      return working.row.value as StoryDraft['document'];
+    }
+  }
+
   private applyPositionTool(button: HTMLButtonElement): void {
-    const draft = currentDraft(this.state), node = currentNode(this.state);
+    const handled = this.mutateWorkingNode((draft, node) => {
+      this.editPositionTool(button, draft, node);
+      return true;
+    }, node => node.type === 'talklet' || node.type === 'click', { fileOnly: true });
+    if (handled === undefined && !this.writeBlocked) {
+      const draft = currentDraft(this.state), node = currentNode(this.state);
+      if (draft && node) this.editPositionTool(button, draft, node);
+    }
+    this.requestRefresh();
+  }
+
+  private editPositionTool(button: HTMLButtonElement, draft: StoryDraft, node: StoryDraftNode): void {
     if (!draft || !node || (node.type !== 'talklet' && node.type !== 'click')) return;
     const layout = node.performance?.layout;
     if (layout?.mode !== 'positioned' || this.state.inspectorView === 'story' || !this.state.performanceEditing?.[draft.draftId]?.includes(node.id)) return;
@@ -2909,7 +2982,6 @@ export class StoryEditorController {
     }
     this.state.error = null;
     this.state.notice = null;
-    this.requestRefresh();
   }
   private parsePropertyPath(raw?: string): PropertyPath | null {
     if (!raw) return null;
@@ -3168,10 +3240,36 @@ export class StoryEditorController {
   private closeAuthoringPreview(): void {
     if (this.previewTimer) clearInterval(this.previewTimer);
     this.previewTimer = undefined; this.preview?.close(); this.preview = undefined; this.previewLaunch = undefined;
-    this.state.preview = undefined; this.previewSignature = '';
+    this.state.preview = undefined; this.previewSignature = ''; this.pendingWorkingPreview = undefined;
   }
   private startAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, trigger?: HTMLElement, source?: StoryPackSource): void {
     const result = source ? this.ctrl.commands.createStoryAuthoringPreview(patch, target, source) : this.ctrl.commands.createStoryAuthoringPreview(patch, target);
+    this.showAuthoringPreview(result, { patch, target, source }, trigger);
+  }
+
+  private async startWorkingAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget, trigger?: HTMLElement): Promise<void> {
+    const runtime = this.ctrl.workbenchContentRuntime;
+    if (!runtime || this.pendingWorkingPreview) return;
+    const browse = this.activeBrowseInstance;
+    const source = this.workingTargetSource();
+    const pending = this.pendingWorkingPreview = Symbol();
+    const result = await runtime.createWorkingStoryAuthoringPreview(copy, target);
+    if (this.pendingWorkingPreview !== pending) {
+      if (result.ok) result.preview.close();
+      return;
+    }
+    this.pendingWorkingPreview = undefined;
+    const live = this.workingTargetSource();
+    if (!this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
+      || live?.id !== source?.id || live?.kind !== source?.kind) {
+      if (result.ok) result.preview.close();
+      return;
+    }
+    this.showAuthoringPreview(result, { copy, target }, trigger);
+    this.requestRefresh();
+  }
+
+  private showAuthoringPreview(result: StoryAuthoringPreviewResult, launch: NonNullable<StoryEditorController['previewLaunch']>, trigger?: HTMLElement): void {
     if (!result.ok) {
       if (this.preview) this.updateAuthoringPreview(result.message);
       else this.state.error = result.message;
@@ -3185,7 +3283,7 @@ export class StoryEditorController {
         launchKey: trigger.dataset.editorKey,
       };
     }
-    this.previewLaunch = { patch, target, source };
+    this.previewLaunch = launch;
     this.preview = result.preview;
     this.updateAuthoringPreview();
     this.previewTimer = setInterval(() => this.updateAuthoringPreview(), 200);
@@ -3297,7 +3395,8 @@ export class StoryEditorController {
     if (target.dataset.authoringAction === 'close-preview') { this.closeAuthoringPreview(); return; }
     if (target.dataset.authoringAction === 'restart-preview') {
       const launch = this.previewLaunch;
-      if (launch) this.startAuthoringPreview(launch.patch, launch.target, undefined, launch.source);
+      if (launch && 'copy' in launch) void this.startWorkingAuthoringPreview(launch.copy, launch.target);
+      else if (launch) this.startAuthoringPreview(launch.patch, launch.target, undefined, launch.source);
       return;
     }
     if (target.hasAttribute('data-value-action') && this.applyWorkingNodeValueAction(target)) return;
@@ -3307,6 +3406,12 @@ export class StoryEditorController {
       if (!draft) return;
       this.inlineText.finish();
       this.state.error = null;
+      const working = this.workingTargetSource();
+      if (working?.kind === 'story') {
+        const { entryId } = storyPreviewEntries(this.state, draft, this.registry.storyEntries);
+        void this.startWorkingAuthoringPreview(working.copy, entryId || { storyId: working.id }, target);
+        return;
+      }
       hydrateStoryAuthoring(draft, this.registry);
       const compiled = compileStoryAuthoring(this.state.suspendedDraftId ? { ...this.state, drafts: [draft] } : this.state);
       if (!compiled.ok) { this.state.error = compiled.message; return; }
@@ -3511,6 +3616,13 @@ export class StoryEditorController {
       if (parent && typeof parent==='object' && !Array.isArray(parent) && Object.keys(parent).length===0) removeProperty(draft,node.id,parentPath);
       return;
     }
+    if (!target.value && (path[0] === 'appearance' || path[0] === 'performance') && target instanceof HTMLSelectElement) {
+      removeProperty(draft, node.id, path);
+      const parentPath = path.slice(0, -1);
+      const parent = readProperty(draft, node.id, parentPath);
+      if (parent && typeof parent === 'object' && Object.keys(parent).length === 0) removeProperty(draft, node.id, parentPath);
+      return;
+    }
     if (path[path.length - 1] === 'displayName' && !target.value.trim()) { removeProperty(draft, node.id, path); return; }
     if (path[path.length - 1] === 'requiresFlag' && !target.value.trim()) { removeProperty(draft, node.id, path); return; }
     if(target instanceof HTMLSelectElement) {
@@ -3539,9 +3651,15 @@ export class StoryEditorController {
   private editWorkingInspectorInput(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, eventType: string): boolean {
     const propertyHost = target.closest<HTMLElement>('[data-story-node-properties]');
     if (!propertyHost || propertyHost.dataset.storyNodeProperties !== this.state.selectedNodeId) return false;
+    const path = this.parsePropertyPath(target.dataset.storyPropertyPath ?? target.dataset.storyBranchPath);
+    const fileOnly = target.dataset.editorField === 'sender' || path?.[0] === 'content' || path?.[0] === 'performance' || path?.[0] === 'appearance';
     const handled = this.mutateWorkingNode((draft, node, scopedState) => {
       if (target instanceof HTMLSelectElement && target.selectedOptions[0]?.disabled) return true;
       const field = target.dataset.editorField;
+      if (field === 'sender' && node.type === 'talklet') {
+        const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+        return editNode(scopedState, 'sender', target.value, storySenders(ctx));
+      }
       if (field && ['requires-flag', 'local-flag-op', 'local-flag-name', 'local-flag-type', 'local-flag-value'].includes(field)) {
         if (field === 'local-flag-name' && eventType !== 'change') return false;
         if (field === 'local-flag-name' && node.type === 'operation' && node.action?.kind === 'localFlag' && node.action.name) {
@@ -3569,6 +3687,10 @@ export class StoryEditorController {
         const path = this.parsePropertyPath(target.dataset.storyBranchPath);
         const discriminator = target.dataset.storyBranchField;
         if (!path) return false;
+        if (path[0] === 'performance' && path[1] === 'layout' && (target.value === 'flow' || target.value === 'positioned')) {
+          return editProperty(draft, node.id, path, target.value === 'flow' ? { mode: 'flow' }
+            : { mode: 'positioned', x: 0, y: 0, anchor: { x: 'center', y: 'center' } });
+        }
         return DISCRIMINATORS.includes(discriminator ?? '')
           ? selectDiscriminant(draft, node.id, path, discriminator as Discriminator, target.value)
           : selectBranch(draft, node.id, path, target.value);
@@ -3609,7 +3731,7 @@ export class StoryEditorController {
         editProperty(draft, node.id, path, Number(target.value));
       }
       return true;
-    }, node => this.acceptsWorkingInspectorProperty(target, node));
+    }, node => this.acceptsWorkingInspectorProperty(target, node), { fileOnly });
     return handled !== undefined;
   }
   private removeReadonlyProperty(element: HTMLElement): void {
@@ -3678,7 +3800,9 @@ export class StoryEditorController {
   private openContentNavi(field: ReferenceField): void {
     const target = this.state.target, nodeId = this.state.selectedNodeId;
     const live = () => this.isOpen() && field.isConnected && !field.disabled
-      && !(field instanceof HTMLInputElement && field.readOnly) && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field)))
+      && !(field instanceof HTMLInputElement && field.readOnly)
+      && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field))
+        || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext()))
       && this.state.target?.kind === target?.kind && this.state.target?.id === target?.id && this.state.selectedNodeId === nodeId;
     if (!target || !live()) return;
     this.requiredFlagDropdown.close(); this.selectionNaviOpen = true;

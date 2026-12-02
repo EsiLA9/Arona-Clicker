@@ -6,7 +6,7 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 的公共解析已接线。0473 Step 1 的共享条件控件可并行推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
+现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 已收口公共解析与存储读取。0473 的共享条件控件已交付，效果与资源量继续施工。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
@@ -23,7 +23,6 @@
 | [[ai/plan/task-0472-author-entry-passive-pools]] | 待处理 | E2c · 迁移 Entry 抽取池成员管理 |
 | [[ai/plan/task-0471-author-entry-outcomes]] | 待处理 | E2b · 迁移 Entry 奖励、限制与后续动作 |
 | [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |
-| [[ai/plan/task-0469-author-story-inspector-presentation]] | 待处理 | E1d · 迁移 Story Inspector 的表现与演出 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
@@ -35,7 +34,7 @@ Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 
 
 2026-12-02 Task 0468 已归档。Story Click 的次数、Choice、入口卡和地点续播均由工作文件持有，工程模块化回归 40 项通过。真实浏览器验收由 0482 承接。
 
-2026-12-02 Task 0483 已归档。AC-G01–G08 首轮 GALHCG 工程图及后续 Story 作者链路深化已交付，核对图修订为 `18`。对 0480–0482 的试查属于工程图验证，三个产品 Task 仍待施工。
+2026-12-02 Task 0483 已归档。AC-G01–G08 首轮 GALHCG 工程图及后续 Story 作者链路深化已交付，核对图修订为 `18`。对 0480–0482 的试查属于工程图验证。产品施工进度见上方任务表。
 
 2026-12-02 Tasks 0450–0455 已归档。已交付 Workbench 宿主与文档生命周期、Explorer 和公共栏位、显式应用与测试往返、工作文件自动保存与恢复。Tasks 0457–0466 也已逐项从归档包回读确认。M04-B 的剩余交付和真实浏览器验收继续由活动 Task 跟踪。
 

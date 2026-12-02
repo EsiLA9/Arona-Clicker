@@ -20,7 +20,7 @@ Workbench 只留实例和 UI 状态。工作副本持有原文及待修正字段
 
 ## 5. 依赖与施工边界
 
-交付依赖 0466（已归档）、[[ai/plan/task-0467-author-story-travel-nodes|0467]]、0468（已归档）、[[ai/plan/task-0469-author-story-inspector-presentation|0469]]、[[ai/plan/task-0470-author-entry-activation|0470]]、[[ai/plan/task-0471-author-entry-outcomes|0471]]、[[ai/plan/task-0472-author-entry-passive-pools|0472]]、[[ai/plan/task-0474-author-init-business-fields|0474]]、[[ai/plan/task-0475-author-area-topology-access|0475]]、[[ai/plan/task-0476-author-spot-payment-upgrades|0476]]、[[ai/plan/task-0477-author-spot-functions|0477]]、[[ai/plan/task-0478-author-directory-commands|0478]]、[[ai/plan/task-0479-author-legacy-write-guard|0479]]、[[ai/plan/task-0480-author-current-format-only|0480]]。不执行清存储。不以移除旧版本兼容为由砍当前现用业务。更宽的 Runtime／Registry 归后续 R03/R04。
+交付依赖 0466（已归档）、[[ai/plan/task-0467-author-story-travel-nodes|0467]]、0468（已归档）、0469（已归档）、[[ai/plan/task-0470-author-entry-activation|0470]]、[[ai/plan/task-0471-author-entry-outcomes|0471]]、[[ai/plan/task-0472-author-entry-passive-pools|0472]]、[[ai/plan/task-0474-author-init-business-fields|0474]]、[[ai/plan/task-0475-author-area-topology-access|0475]]、[[ai/plan/task-0476-author-spot-payment-upgrades|0476]]、[[ai/plan/task-0477-author-spot-functions|0477]]、[[ai/plan/task-0478-author-directory-commands|0478]]、[[ai/plan/task-0479-author-legacy-write-guard|0479]]、[[ai/plan/task-0480-author-current-format-only|0480]]。不执行清存储。不以移除旧版本兼容为由砍当前现用业务。更宽的 Runtime／Registry 归后续 R03/R04。
 
 ## 6. 验收标准
 
