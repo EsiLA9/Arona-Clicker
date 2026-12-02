@@ -19,7 +19,7 @@ import { storyCardStyle } from './target-view';
 import { isActiveEditingPack, openActiveEditingPackPicker } from '../components/shared/active-editing-pack-picker';
 import { openStoryCatalogDialog, type CatalogDialogMemory } from './catalog-dialog';
 import { createStoryDirectoryManagement } from './directory-management';
-import { createStoryDirectoryManagementState, type StoryDirectoryArchiveTarget, type StoryDirectoryManagementState, type StoryDirectoryResourceRef } from './directory-management-state';
+import { createStoryDirectoryManagementState, restoreDirectoryPreview, type StoryDirectoryArchiveTarget, type StoryDirectoryManagementState, type StoryDirectoryResourceRef } from './directory-management-state';
 import { createStoryDirectoryBrowseSeed, storyDirectoryBrowseProviderKey, storyDirectoryResourceKey, type StoryDirectoryBrowseState } from './directory-instance';
 import { openConditionTreeDialog } from './condition-tree-dialog';
 import { conditionReferenceChoices } from './condition-reference-navi';
@@ -346,6 +346,7 @@ export class StoryEditorController {
       : undefined;
     const management = createStoryDirectoryManagementState({ resource: { ...resource }, writeBinding, archiveTarget });
     const title = this.buildDirectoryManagement(management).title();
+    restoreDirectoryPreview(management);
     return createStoryDirectoryBrowseSeed({ management }, title);
   }
   directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): EditorWorkbenchBusinessProjection {
@@ -362,17 +363,11 @@ export class StoryEditorController {
     const options = { signal: abort.signal };
     const managementState = instance.state.management;
     const currentDirectory = () => this.buildDirectoryManagement(managementState);
-    const details = root.querySelector<HTMLElement>('[data-editor-key="directory-details"]');
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
-    const packId = managementState.writeBinding?.packRecordId;
-    const unsubscribe = details && packId && copies?.subscribe(packId, () => {
-      queueMicrotask(() => {
-        if (abort.signal.aborted || !details.isConnected) return;
-        const next = details.cloneNode(false) as HTMLElement;
-        next.innerHTML = currentDirectory().renderDetails();
-        patchEditorDOM(details, next, removed => this.ctrl.popovers.dismissBeforeRootMutation(removed));
-      });
-    });
+    const previewPackIds = new Set([managementState.writeBinding?.packRecordId, managementState.archiveTarget?.targetPackId]);
+    const unsubscribers = copies ? [...previewPackIds].flatMap(packId => packId ? [copies.subscribe(packId, () => {
+      if (!abort.signal.aborted) this.ctrl.render();
+    })] : []) : [];
     root.addEventListener('click', event => {
       const element = event.target instanceof Element ? event.target : null;
       const treeRoot = element?.closest<HTMLElement>('[data-directory-explorer]');
@@ -500,7 +495,7 @@ export class StoryEditorController {
         || !field.hasAttribute('data-directory-field')) return;
       currentDirectory().input(field);
     }, options);
-    return () => { abort.abort(); if (unsubscribe) unsubscribe(); };
+    return () => { abort.abort(); unsubscribers.forEach(unsubscribe => unsubscribe()); };
   }
 
   openDirectoryDocumentReference(kind: 'story' | 'entry', id: string, sourceKey: string): boolean {
@@ -4194,7 +4189,15 @@ export class StoryEditorController {
     }
     for (const entry of this.packQuery.getPackCatalog?.().entries ?? []) {
       const recordId = entry.packRecordId ?? entry.id;
-      if (!isLoadedStoryPack(this.packQuery, entry) || (recordId === packId ? automatic : entry.modName === own)) continue;
+      if (recordId === packId ? automatic : entry.modName === own) continue;
+      const copy = this.ctrl.workbenchContentRuntime?.workingCopies.get(recordId);
+      const project = copy && cachedWorkingProject(copy);
+      if (copy && !project) void readWorkingProject(copy).then(() => this.ctrl.render(), () => {});
+      if (project?.status === 'complete') {
+        add(storyDirectoryReferences(id, project.datapack), `pack:${recordId}`, `${entry.name} · ${entry.version}`);
+        continue;
+      }
+      if (!isLoadedStoryPack(this.packQuery, entry)) continue;
       const root = recordId === packId ? this.packQuery.getPackRecord?.(recordId)?.datapack
         : this.packQuery.getStoryPackSources?.(storyPackSource(entry)).datapacks.at(-1);
       if (root?.modName === entry.modName) add(storyDirectoryReferences(id, root), `pack:${recordId}`, `${entry.name} · ${entry.version}`);
@@ -4210,7 +4213,7 @@ export class StoryEditorController {
   }
 
   private saveWorkingDirectory(copies: PackWorkingCopies, packId: string,
-    updates: readonly StoryDirectoryDef[], remove: boolean): void {
+    updates: readonly StoryDirectoryDef[], remove: boolean, creationPath?: string): void {
     const copy = copies.get(packId);
     if (!copy) throw new Error('目录来源的工作副本不可用。');
     const files = workingDefinitionFiles(copy, ['storyDirectories']);
@@ -4220,13 +4223,16 @@ export class StoryEditorController {
       if (matches.length > 1) throw new Error(`无法唯一定位目录 ${update.id}。`);
       const present = matches[0];
       if (present) {
+        if (creationPath !== undefined) throw new Error(`已有同 ID 的目录 ${update.id}。`);
         const old = present.rows.find(row => row.id === update.id)!.value;
         if (!remove && (old.initId !== update.initId || old.characterId !== update.characterId)) throw new Error('目录身份和 Init 在建立后固定。');
         return remove ? { kind: 'remove', path: present.path, table: 'storyDirectories', id: update.id }
           : { kind: 'replace', path: present.path, table: 'storyDirectories', id: update.id, value: { ...update } };
       }
       const targets = files.filter(file => Array.isArray(file.document.storyDirectories));
-      const target = targets.length === 1 ? targets[0] : !targets.length && copy.source === 'generated' ? files[0] : undefined;
+      const candidates = targets.length ? targets : copy.source === 'generated' ? files : [];
+      const target = creationPath !== undefined ? candidates.find(file => file.path === creationPath)
+        : candidates.length === 1 ? candidates[0] : undefined;
       if (remove || !target) throw new Error(`无法确定 ${update.id} 的目录文件。`);
       return { kind: 'add', path: target.path, table: 'storyDirectories', id: update.id, value: { ...update } };
     });
@@ -4306,6 +4312,11 @@ export class StoryEditorController {
       const copy = workingCopyId && copies?.get(workingCopyId);
       return copy ? workingDefinitionFiles(copy, ['storyDirectories']) : [];
     };
+    const directoryCopy = workingCopyId && copies?.get(workingCopyId);
+    const archiveCopy = targetRef?.targetPackId && copies?.get(targetRef.targetPackId);
+    const previewRevision = directoryCopy ? JSON.stringify([directoryCopy.recordId, directoryCopy.sourceVersion, directoryCopy.revision]) : undefined;
+    const archivePreviewRevision = archiveCopy
+      ? JSON.stringify([archiveCopy.recordId, archiveCopy.sourceVersion, archiveCopy.revision, previewRevision, sourceProjection.sourceMod]) : undefined;
     let workingIssue: string | undefined;
     if (workingCopyId) {
       try { directoryFiles(); } catch (error) { workingIssue = error instanceof Error ? error.message : String(error); }
@@ -4333,7 +4344,9 @@ export class StoryEditorController {
       ? `${packSource.label}${creatingPackDirectory || !selection ? ' · 目录资料保存后需应用到当前游戏' : ''}`
       : sourceProjection.sourceOptions.find(item => item.value === selection)?.label ?? '当前游戏';
     return createStoryDirectoryManagement(ctx, {
-      state, stories, entries,
+      state, stories, entries, previewRevision, archivePreviewRevision,
+      directoryCreationFiles: directoryCopy && !workingIssue ? directoryFiles()
+        .filter(file => directoryCopy.source === 'generated' || Array.isArray(file.document.storyDirectories)).map(file => file.path) : undefined,
       appliedCatalog: () => this.ctrl.game.registry,
       sourceMod: sourceProjection.sourceMod,
       initIds: sidebarInitIds(ctx, sourceProjection), contentOwner: editorDirectoryContentOwner(ctx, sourceProjection),
@@ -4345,6 +4358,11 @@ export class StoryEditorController {
           const copy = copies.get(workingCopyId);
           const matches = directoryFiles().filter(file => file.rows.some(row => row.id === id));
           if (!copy || matches.length !== 1) throw new Error(`无法唯一定位目录 ${id}。`);
+          if (field === 'acceptExternalEntries' && value === false
+            && matches[0].rows.find(row => row.id === id)?.value.acceptExternalEntries === true
+            && this.directoryReferences(workingCopyId, id, true).some(reference => reference.kind === 'entry')) {
+            throw new Error('目录仍有外部 Entry 引用，请先调整归档。');
+          }
           const next = changeWorkingDefinitions(copies, workingCopyId, copy.revision, [
             { kind: 'field', path: matches[0].path, table: 'storyDirectories', id, field,
               raw: value === undefined ? '' : String(value), asText: typeof value === 'string', unset: value === undefined },
@@ -4354,10 +4372,10 @@ export class StoryEditorController {
         } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
       } : undefined,
       references: (packId, node) => this.directoryReferences(packId, node.id, node.source === 'AutoCreated'),
-      save: workingCopyId && copies && !workingIssue ? (packId, directory, remove) => {
+      save: workingCopyId && copies && !workingIssue ? (packId, directory, remove, creationPath) => {
         if (packId !== workingCopyId) return { ok: false, message: '当前目录工作副本来源已变化。' };
         try {
-          this.saveWorkingDirectory(copies, packId, 'id' in directory ? [directory] : directory, Boolean(remove));
+          this.saveWorkingDirectory(copies, packId, 'id' in directory ? [directory] : directory, Boolean(remove), creationPath);
           this.pendingDirectoryReveal = true;
           return { ok: true, message: '目录已写入工作文件，正在保存。返回游戏时应用。' };
         } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }

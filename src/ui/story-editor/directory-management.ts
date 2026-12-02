@@ -18,7 +18,7 @@ import { renderStoryDirectoryDetails } from '../components/story/story-directory
 import { renderTabs } from '../components/shared/tabs';
 import { directoryStatus, mergeDirectoryDesigns } from './directory-status';
 import { preferStoryDirectoryDescription, type RegisteredStoryDirectory } from '../../data-services/registry/story-directory-validation';
-import type { StoryDirectoryManagementState } from './directory-management-state';
+import { saveDirectoryPreview, type DirectoryPreview, type StoryDirectoryManagementState } from './directory-management-state';
 
 const directoryDesignFields = {
   title: 'title', description: 'description', cover: 'coverPicId', theme: 'themeDesignId',
@@ -35,9 +35,12 @@ interface DirectoryManagementOptions {
   sourceLabel?: string;
   sourceMod?: string;
   appliedCatalog: () => ContentCatalogQueryPort;
+  directoryCreationFiles?: readonly string[];
+  previewRevision?: string;
+  archivePreviewRevision?: string;
   workingDirectories?: () => readonly StoryDirectoryDef[];
   writeField?: (id: string, field: DirectoryDesignField, value: string | boolean | undefined) => StoryAuthoringResult;
-  save?: (packId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean) => StoryAuthoringResult;
+  save?: (packId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean, creationPath?: string) => StoryAuthoringResult;
   references: (packId: string, node: StoryDirectoryNode) => readonly (StoryDirectoryReference & { source?: string; sourceLabel?: string })[];
   place: (initId: string, position: Omit<StoryEntryDirectoryPlacement, 'initId'> | undefined) => string | undefined;
 }
@@ -139,11 +142,32 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const themes = () => new Map([...registry.themeDesigns, ...(editing?.datapack.themeDesigns ?? []).map(row => [row.id, row] as const)]);
   const movable = (node?: StoryDirectoryNode): node is StoryDirectoryNode & { definition: StoryDirectoryDef } =>
     Boolean(owns(node) && node?.source === 'Manual' && node.definition);
+  const currentRevision = (kind: DirectoryPreview['kind']) => kind === 'archive' ? options.archivePreviewRevision : options.previewRevision;
+  const stalePreview = () => Boolean(working.preview && working.preview.revision !== currentRevision(working.preview.kind));
+  const previewChanges = (kind: DirectoryPreview['kind']) => {
+    if (stalePreview()) return false;
+    const revision = currentRevision(kind);
+    if (!revision) return true;
+    if (kind === 'move') saveDirectoryPreview(state, { kind, revision, parent: working.moveParent });
+    if (kind === 'remove') saveDirectoryPreview(state, { kind, revision, design: navigation.selectedDesignId });
+    if (kind === 'sort' && working.sorting) saveDirectoryPreview(state, { kind, revision, order: [...working.sorting] });
+    return true;
+  };
+  const cancelPreview = () => {
+    saveDirectoryPreview(state);
+    working.status = '';
+    working.sorting = undefined;
+    working.moving = false;
+    working.removing = false;
+    working.moveParent = undefined;
+  };
   const children = () => tree.nodes.get(navigation.selectedDirectoryKey)?.children ?? tree.roots;
   const editableChildren = () => children().filter(movable);
   const pendingOrder = () => {
     const current = editableChildren();
-    if (!working.sorting || current.every((child, index) => child.id === working.sorting![index])) return [];
+    if (!working.sorting || working.sorting.length !== current.length
+      || new Set(working.sorting).size !== current.length || current.some(child => !working.sorting!.includes(child.id))
+      || current.every((child, index) => child.id === working.sorting![index])) return [];
     const slots = current.map(child => child.order ?? Number.MAX_SAFE_INTEGER);
     for (let index = slots.length - 2; index >= 0; index--) {
       const next = slots[index + 1];
@@ -210,7 +234,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     return positions;
   };
   const renderContent = () => {
-    const toolbar = working.sorting
+    const toolbar = working.sorting && !stalePreview()
       ? button('save-order', '保存顺序', pendingOrder().length === 0) + button('cancel-order', '取消')
       : !targetStory && !targetEntry && !working.create && !working.moving && !working.removing && editableChildren().length > 1 ? button('sort', '调整同级顺序') : '';
     const projection = projectEditorExplorerTree(contentsPositions(), { query: '', defaultExpanded: row => expanded.has(row.placementKey) });
@@ -283,7 +307,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       ${definition || editable ? `<small class="story-editor-hint">${publicDirectory ? '提前公开目录资料' : '目录可见后展示资料'}</small>` : ''}`;
   };
 
-  const designFields = ['id', 'title', 'description', 'cover', 'theme', 'public', 'external', 'new-hierarchy'];
+  const designFields = ['id', 'title', 'description', 'cover', 'theme', 'public', 'external', 'new-hierarchy', 'definition-file'];
   const designDirty = () => Boolean(working.create || designFields.some(key => values.has(key)));
   const clearDesign = () => designFields.forEach(key => values.delete(key));
   const renderDesign = () => {
@@ -296,6 +320,9 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       return `<div class="story-editor-authoring">
         ${working.create === 'path' ? field('new-hierarchy', '层级路径', pathNode ? node.hierarchyString + '/' : '') : ''}
         ${field('id', pathForm ? '资料短名' : '目录短名')}
+        <label class="story-editor-property">源文件<select data-directory-field="definition-file">
+          ${options.directoryCreationFiles?.map(path => `<option value="${e(path)}"${value('definition-file') === path ? ' selected' : ''}>${e(path)}</option>`).join('') ?? ''}
+        </select></label>
         <div class="story-editor-actions story-editor-actions--tools">${button('save', '创建并编辑')}${button('cancel', '取消')}</div>
       </div>`;
     }
@@ -321,6 +348,16 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
 
   const renderDetails = () => {
     const node = tree.nodes.get(navigation.selectedDirectoryKey);
+    if (stalePreview()) return `<p role="status">预览来源修订已变化。请取消旧预览，从最新工作文件重新核对。</p>${button('cancel-stale-preview', '取消旧预览')}`;
+    const preview = working.preview;
+    if (preview?.kind === 'archive') {
+      const existing = targetEntry?.directoryPlacements?.find(row => row.initId === initId);
+      const original = targetStory?.hierarchyString ?? existing?.hierarchyString ?? targetStory?.directoryId ?? existing?.directoryId;
+      const destination = preview.mode === 'clear' ? '自动归档' : preview.hierarchyString ?? path(preview.directoryId);
+      return `<div class="story-editor-authoring">
+        <p>原位置：${e(original ?? '自动归档')}</p><p>新位置：${e(destination)}${preview.order === undefined ? '' : ` · 顺序 ${preview.order}`}</p>
+        ${button('confirm-archive', '确认归档')}${button('cancel-archive', '取消')}</div>`;
+    }
     if (node && working.moving) return renderMove(node);
     if (node && working.removing) return renderRemove(node);
     const pathNode = node?.source === 'Path';
@@ -403,8 +440,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       control instanceof HTMLInputElement && control.type === 'checkbox' ? String(control.checked) : control.value);
     if (key && designFields.includes(key)) return 'preview';
   };
-  const commit = (updates: StoryDirectoryDef | readonly StoryDirectoryDef[], remove = false) => {
-    const result = options.save!(packId, updates, remove);
+  const commit = (updates: StoryDirectoryDef | readonly StoryDirectoryDef[], remove = false, creationPath?: string) => {
+    const result = options.save!(packId, updates, remove, creationPath);
     working.status = result.message;
     if (!result.ok) return false;
     editing = readPack();
@@ -463,6 +500,20 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       if (working.create) switchTab('design');
       return false;
     }
+    if (name === 'cancel-stale-preview' || name === 'cancel-archive') { cancelPreview(); return false; }
+    if (stalePreview()) return false;
+    if (name === 'confirm-archive') {
+      const preview = working.preview;
+      if (preview?.kind !== 'archive' || !canSetPath() || preview.mode === 'place' && !canPlace(node)
+        || preview.directoryId && node?.id !== preview.directoryId) return false;
+      const { directoryId, hierarchyString, order } = preview;
+      working.status = options.place(initId, preview.mode === 'clear' ? undefined : { directoryId, hierarchyString, order }) ?? '';
+      if (working.status) return false;
+      cancelPreview();
+      values.delete('placement-order');
+      values.delete('placement-hierarchy');
+      return true;
+    }
     if (name === 'place' || name === 'place-path' || name === 'clear') {
       if (!canSetPath() || name === 'place' && !canPlace(node)) return false;
       const order = read('placement-order', targetEntry?.directoryPlacements?.find(row => row.initId === initId)?.order);
@@ -474,6 +525,12 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
         ...(hierarchyString ? { hierarchyString } : { directoryId: node?.id }),
         ...(order === undefined ? {} : { order: Number(order) }),
       };
+      if (position?.order !== undefined && !Number.isFinite(position.order)) { working.status = '请填写有效的顺序。'; return false; }
+      if (options.archivePreviewRevision) {
+        saveDirectoryPreview(state, { kind: 'archive', revision: options.archivePreviewRevision, mode: name, ...position });
+        working.status = '';
+        return false;
+      }
       working.status = options.place(initId, position) ?? '';
       if (!working.status) {
         values.delete('placement-order');
@@ -504,33 +561,44 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     }
     if (name === 'sort' && !targetStory && !targetEntry && !working.create && !working.moving && !working.removing) {
       working.sorting = editableChildren().map(child => child.id);
+      previewChanges('sort');
       working.status = '仅调整当前编辑态 Mod 的手动子目录。';
       return false;
     }
     if (working.sorting) {
-      if (name === 'cancel-order') { working.sorting = undefined; working.status = ''; }
+      if (name === 'cancel-order') cancelPreview();
       else if (name === 'save-order') {
         const updates = pendingOrder();
-        if (updates.length && commit(updates)) working.sorting = undefined;
+        if (updates.length && commit(updates)) { working.sorting = undefined; saveDirectoryPreview(state); }
       } else if (name.startsWith('up:') || name.startsWith('down:')) {
         const index = working.sorting.indexOf(name.slice(name.indexOf(':') + 1));
         const next = index + (name.startsWith('up:') ? -1 : 1);
-        if (index >= 0 && next >= 0 && next < working.sorting.length) [working.sorting[index], working.sorting[next]] = [working.sorting[next], working.sorting[index]];
+        if (index >= 0 && next >= 0 && next < working.sorting.length) {
+          [working.sorting[index], working.sorting[next]] = [working.sorting[next], working.sorting[index]];
+          previewChanges('sort');
+        }
       }
       return false;
     }
     if (name === 'move' && movable(node) && !designDirty()) {
       working.moving = true; working.moveQuery = ''; working.moveParent = undefined; working.status = '';
+      previewChanges('move');
       return false;
     }
     if (working.moving && movable(node)) {
-      if (name === 'cancel-move') { working.moving = false; working.status = ''; }
+      if (name === 'cancel-move') cancelPreview();
       else if (name.startsWith('parent:')) {
         const candidate = name.slice('parent:'.length);
-        if (!candidate || parentChoices(node).has(candidate)) working.moveParent = candidate;
+        if (!candidate || parentChoices(node).has(candidate)) {
+          working.moveParent = candidate;
+          previewChanges('move');
+        }
       } else if (name === 'confirm-move' && working.moveParent !== undefined && (node.definition.parentId ?? '') !== working.moveParent
         && (!working.moveParent || parentChoices(node).has(working.moveParent))) {
-        if (commit({ ...node.definition, parentId: working.moveParent || undefined })) working.moving = false;
+        if (commit({ ...node.definition, parentId: working.moveParent || undefined })) {
+          working.moving = false;
+          saveDirectoryPreview(state);
+        }
       }
       return false;
     }
@@ -538,12 +606,14 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const currentDefinition = pathNode ? candidate(node)?.definition : node?.definition;
     if (name === 'remove' && currentDefinition && ownsDesign(node) && !designDirty()) {
       working.removing = true; working.status = '';
+      previewChanges('remove');
       return false;
     }
     if (working.removing && node && currentDefinition && ownsDesign(node)) {
-      if (name === 'cancel-remove') { working.removing = false; working.status = ''; }
+      if (name === 'cancel-remove') cancelPreview();
       else if (name === 'confirm-remove' && !options.references(packId, node).length && commit(currentDefinition, true)) {
         working.removing = false;
+        saveDirectoryPreview(state);
         working.editingDesign = false;
         clearDesign();
         navigation.selectedDesignId = undefined;
@@ -572,7 +642,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       ...(pathForm ? { hierarchyString, primary: working.create ? undefined : currentDefinition?.primary }
         : { characterId, parentId: working.create ? node?.id : node?.definition?.parentId,
           acceptExternalEntries: selected('external', definition?.acceptExternalEntries) }) };
-    if (commit(directory)) {
+    const creationPath = newDefinition && options.writeField ? value('definition-file', options.directoryCreationFiles?.[0]) : undefined;
+    if (commit(directory, false, creationPath)) {
       working.create = undefined;
       working.editingDesign = Boolean(options.writeField && newDefinition) || !hierarchyString;
       clearDesign();

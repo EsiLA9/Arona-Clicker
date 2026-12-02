@@ -40,7 +40,14 @@ export interface StoryDirectoryNavigationState {
   pendingScrollTop?: number;
 }
 
+export type DirectoryPreview =
+  | { kind: 'move'; revision: string; parent?: string }
+  | { kind: 'remove'; revision: string; design?: string }
+  | { kind: 'sort'; revision: string; order: string[] }
+  | { kind: 'archive'; revision: string; mode: 'place' | 'place-path' | 'clear'; directoryId?: string; hierarchyString?: string; order?: number };
+
 export interface StoryDirectoryWorkingState {
+  preview?: DirectoryPreview;
   create?: 'legacy' | 'path' | 'design';
   editingDesign: boolean;
   values: Map<string, string>;
@@ -109,6 +116,48 @@ export function cloneStoryDirectoryManagementState(state: StoryDirectoryManageme
       ...state.working,
       values: new Map(state.working.values),
       sorting: state.working.sorting ? [...state.working.sorting] : undefined,
+      preview: state.working.preview ? structuredClone(state.working.preview) : undefined,
     },
   };
+}
+
+function directoryPreviewKey(state: StoryDirectoryManagementState): string {
+  const { resource, writeBinding, archiveTarget } = state;
+  return 'arona:directory-preview:' + JSON.stringify([resource.sourceKey, resource.initId, resource.logicalDirectoryKey,
+    writeBinding?.packRecordId, archiveTarget?.targetPackId, archiveTarget?.kind, archiveTarget?.id]);
+}
+
+export function restoreDirectoryPreview(state: StoryDirectoryManagementState): void {
+  try {
+    const raw = window.localStorage.getItem(directoryPreviewKey(state));
+    if (!raw || raw.length > 32768) return;
+    const preview = JSON.parse(raw) as DirectoryPreview;
+    if (!preview || typeof preview.revision !== 'string') return;
+    if (preview.kind === 'move' && (preview.parent === undefined || typeof preview.parent === 'string')) {
+      state.working.moving = true;
+      state.working.moveParent = preview.parent;
+    } else if (preview.kind === 'remove' && (preview.design === undefined || typeof preview.design === 'string')) {
+      state.working.removing = true;
+      state.navigation.selectedDesignId = preview.design;
+    } else if (preview.kind === 'sort' && Array.isArray(preview.order) && preview.order.every(id => typeof id === 'string')) {
+      state.working.sorting = [...preview.order];
+      state.navigation.tab = 'contents';
+    } else if (preview.kind !== 'archive' || !['place', 'place-path', 'clear'].includes(preview.mode)
+      || preview.directoryId !== undefined && typeof preview.directoryId !== 'string'
+      || preview.hierarchyString !== undefined && typeof preview.hierarchyString !== 'string'
+      || preview.order !== undefined && !Number.isFinite(preview.order)) return;
+    state.working.preview = preview;
+  } catch { /* Browser storage may be unavailable. The current editor tab still holds the preview. */ }
+}
+
+export function saveDirectoryPreview(state: StoryDirectoryManagementState, preview?: DirectoryPreview): void {
+  state.working.preview = preview;
+  try {
+    const key = directoryPreviewKey(state);
+    if (!preview) window.localStorage.removeItem(key);
+    else {
+      const raw = JSON.stringify(preview);
+      if (raw.length <= 32768) window.localStorage.setItem(key, raw);
+    }
+  } catch { /* Keep the preview in the current editor tab when storage is unavailable. */ }
 }

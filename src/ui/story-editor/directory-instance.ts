@@ -12,7 +12,7 @@ export interface StoryDirectoryBrowseState {
 
 export function directoryBrowseStateIsDirty(state: StoryDirectoryManagementState): boolean {
   const working = state.working;
-  return Boolean(working.create || working.values.size || working.sorting || working.moving || working.removing);
+  return Boolean(working.preview || working.create || working.values.size || working.sorting || working.moving || working.removing);
 }
 
 export function storyDirectoryResourceKey(resource: StoryDirectoryResourceRef): string {

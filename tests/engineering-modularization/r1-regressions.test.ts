@@ -2445,7 +2445,11 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(hierarchy).not.toBeNull();
     hierarchy.value = '工作目录/归档测试';
     hierarchy.dispatchEvent(new Event('input', { bubbles: true }));
+    const archiveRevision = game.workingCopies.get(edit.id)!.revision;
     click('[data-directory-action="place-path"]');
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(archiveRevision);
+    expect(root.textContent).toContain('新位置：工作目录/归档测试');
+    click('[data-directory-action="confirm-archive"]');
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows))
       .toContainEqual(expect.objectContaining({ id: story.id, value: expect.objectContaining({ hierarchyString: '工作目录/归档测试' }) }));
     expect(game.registry.stories.get(story.id)?.hierarchyString).not.toBe('工作目录/归档测试');
@@ -2626,28 +2630,52 @@ it('saves the Directory sibling order across two source files as one revision an
     ] };
   await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: storage.saveWorkingCopy });
   const root = document.body.appendChild(document.createElement('div'));
-  const ctrl = new UIController(game, root, undefined, configuration);
-  try {
+  let ctrl = new UIController(game, root, undefined, configuration);
+  const openDirectory = () => {
     ctrl.openWorldBrowser(true);
     const runtimeStory = [...game.registry.stories.values()][0];
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: runtimeStory.id }, '')).toBe(true);
     expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId, logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
-    await vi.waitFor(() => expect(document.querySelector('[data-directory-action="sort"]'), root.textContent).not.toBeNull());
-    document.querySelector<HTMLButtonElement>('[data-directory-action="sort"]')!.click();
+  };
+  const click = async (selector: string) => {
+    await vi.waitFor(() => expect(root.querySelector(selector), selector).not.toBeNull());
+    root.querySelector<HTMLButtonElement>(selector)!.click();
+    ctrl.flushUIUpdates();
+  };
+  try {
+    openDirectory();
+    const sort = '[data-directory-action="sort"]';
     const moveSecondUp = '[data-editor-placement-key="base:story-directory:split_b"] [data-editor-explorer-action="up"]';
-    await vi.waitFor(() => expect(document.querySelector(moveSecondUp)).not.toBeNull());
-    document.querySelector<HTMLButtonElement>(moveSecondUp)!.click();
-    document.querySelector<HTMLButtonElement>('[data-directory-action="save-order"]')!.click();
+    await click(sort);
+    await click(moveSecondUp);
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(0);
+    ctrl.destroy();
+    ctrl = new UIController(game, root, undefined, configuration);
+    openDirectory();
+    await click('[data-directory-action="cancel-order"]');
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(0);
+    await click(sort);
+    await click(moveSecondUp);
+    changeWorkingDefinitions(game.workingCopies, edit.id, 0, [
+      { kind: 'field', table: 'storyDirectories', path: 'story/directories-a.json', id: first.id, field: 'description', raw: '另一标签修改', asText: true },
+    ]);
+    ctrl.flushUIUpdates();
+    await click('[data-directory-action="cancel-stale-preview"]');
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(1);
+    game.workingCopies.undo(edit.id);
+    ctrl.flushUIUpdates();
+    await click(sort);
+    await click(moveSecondUp);
+    await click('[data-directory-action="save-order"]');
     const updated = game.workingCopies.get(edit.id)!;
-    expect(updated.revision).toBe(1);
+    expect(updated.revision).toBe(3);
     expect(JSON.parse(updated.changes['story/directories-a.json']).storyDirectories[0].order).toBe(100);
     expect(JSON.parse(updated.changes['story/directories-b.json']).storyDirectories[0].order).toBe(0);
     expect(game.registry.storyDirectories.has(first.id)).toBe(false);
-    await vi.waitFor(() => expect(snapshots).toHaveLength(1));
-    expect(snapshots).toHaveLength(1);
-    expect(snapshots[0].revision).toBe(1);
+    await vi.waitFor(() => expect(snapshots.at(-1)?.revision).toBe(3));
+    expect(snapshots.filter(snapshot => snapshot.revision === 3)).toHaveLength(1);
     const undone = game.workingCopies.undo(edit.id)!.copy;
-    expect(undone.revision).toBe(2);
+    expect(undone.revision).toBe(4);
     expect(undone.changes).toEqual({});
     expect(workingDefinitionFiles(undone, ['storyDirectories']).flatMap(file => file.rows)
       .find(row => row.id === first.id)?.value.order).toBe(0);
