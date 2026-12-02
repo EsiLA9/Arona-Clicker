@@ -53,6 +53,7 @@ function packById(snapshot: PackManagerSnapshot | null): Map<string, StoredPack>
 function sameFileOwner(previous: StoredPack, next: StoredPack): boolean {
   return (previous.packRecordId ?? previous.id) === (next.packRecordId ?? next.id)
     && packEditingMode(previous) === packEditingMode(next)
+    && previous.authorFiles === next.authorFiles
     && previous.sourceKind === next.sourceKind && previous.sourcePath === next.sourcePath
     && previous.sourcePackRecordId === next.sourcePackRecordId && previous.sourceDigest === next.sourceDigest;
 }
@@ -160,7 +161,10 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       if (!manifest || manifestKey(JSON.parse(await manifest.bytes.text())) !== manifestKey(target.manifest)) {
         throw new Error('作者 manifest 与目录记录不一致。');
       }
-      if (change.kind === 'create') validateAuthorPaths(change.files.map(file => file.path));
+      if (change.kind === 'create') {
+        validateAuthorPaths(change.files.map(file => file.path));
+        if (change.firstCommit) this.validateCommit(change.firstCommit);
+      }
       else this.validateCommit(change.commit, true);
     }
     const stores = change ? [this.storeName, ...Object.values(authorStores)] : [this.storeName, authorStores.pack];
@@ -207,6 +211,11 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       if (change.mode !== (packEditingMode(target!) === 'editing' ? 'editing' : 'source')) {
         throw new Error('包记录和作者文件的编辑权限不一致。');
       }
+      if (change.mode === 'editing') {
+        const prior: PackWorkingCopy | undefined = await requestResult(tx.objectStore(this.storeName)
+          .get('work:' + (target!.sourcePackRecordId ?? target!.id)));
+        if (prior?.recordId === change.recordId) throw new Error('该包仍有旧工作副本，不能同时建立作者文件。');
+      }
       const root: AuthorPackRoot = { recordId: change.recordId, mode: change.mode, head: 0, baseline: 0, auxiliaryVersion: 0,
         source: { ...change.source, archiveAvailable: change.archive !== undefined } };
       const entries = new Map(change.files.map(file => [file.path, file]));
@@ -216,6 +225,7 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       tx.objectStore(authorStores.revision).add(revision, [root.recordId, 0]);
       for (const file of entries.values()) tx.objectStore(authorStores.file).add(file, [root.recordId, file.path, 0]);
       if (change.archive) tx.objectStore(authorStores.archive).add(change.archive, root.recordId);
+      if (change.firstCommit) await commitAuthorFiles(tx, root.recordId, change.firstCommit);
     } else if (change.kind === 'update-manifest') {
       if (packEditingMode(target!) !== 'editing') throw new Error('只有编辑态包可以修改作者 manifest。');
       await commitAuthorFiles(tx, change.recordId, change.commit);
@@ -294,23 +304,16 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
   }
 
   async saveWorkingCopy(copy: PackWorkingCopy, expectedRevision: number | null): Promise<void> {
-    const db = await this.dbPromise;
-    await new Promise<void>((resolve, reject) => {
-      const transaction = db.transaction(this.storeName, 'readwrite');
+    await this.transaction([this.storeName, authorStores.pack], 'readwrite', async transaction => {
       const store = transaction.objectStore(this.storeName);
       const key = 'work:' + copy.originalId;
-      const read = store.get(key);
-      let conflict = false;
-      read.onsuccess = () => {
-        const latest = read.result as PackWorkingCopy | undefined;
-        if ((latest?.revision ?? null) !== expectedRevision || (latest && latest.recordId !== copy.recordId)) {
-          conflict = true;
-          transaction.abort();
-        } else store.put(copy, key);
-      };
-      transaction.oncomplete = () => resolve();
-      transaction.onabort = () => reject(conflict ? new Error('工作副本已在另一窗口更新，请重新打开并核对修改。')
-        : transaction.error ?? new Error('工作文件保存失败。'));
+      const root = await requestResult(transaction.objectStore(authorStores.pack).get(copy.recordId));
+      if (root) throw new Error('该包已拥有作者文件，不能再写入旧工作副本。');
+      const latest: PackWorkingCopy | undefined = await requestResult(store.get(key));
+      if ((latest?.revision ?? null) !== expectedRevision || (latest && latest.recordId !== copy.recordId)) {
+        throw new Error('工作副本已在另一窗口更新，请重新打开并核对修改。');
+      }
+      store.put(copy, key);
     });
   }
 

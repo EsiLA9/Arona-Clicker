@@ -70,7 +70,8 @@ export interface AuthorFileCommit {
 
 export type AuthorDirectoryChange =
   | { readonly kind: 'create'; readonly recordId: string; readonly mode: AuthorPackRoot['mode'];
-    readonly source: AuthorPackSource; readonly files: readonly AuthorFile[]; readonly archive?: Blob }
+    readonly source: AuthorPackSource; readonly files: readonly AuthorFile[]; readonly archive?: Blob;
+    readonly firstCommit?: AuthorFileCommit }
   | { readonly kind: 'update-manifest'; readonly recordId: string; readonly commit: AuthorFileCommit }
   | { readonly kind: 'delete'; readonly recordId: string; readonly expected: AuthorVersion };
 

@@ -11,6 +11,8 @@ import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
 import { buildWorkingPack, PackWorkingCopies, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
+import type { AuthorPackPreview, PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
 import { createProductPackageLibrary } from '../content/package-library';
 import type { MetadataWriteResult, PackageLibrary } from '../../data-services/datapack/package-library';
@@ -187,6 +189,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     this.packageLibrary.importFixed(stored);
   }
 
+  async registerZipSource(prepared: PreparedPackImport): Promise<string> {
+    return (await this.packageLibrary.importZipSource(prepared)).id;
+  }
+
   getPackOrganizationStatus(): PackOrganizationStatus {
     const loadedCount = this.activeDatapacks.length;
     return { stage: this.packOrganizationStage ?? (loadedCount ? 'ready' : 'waiting'), loadedCount };
@@ -319,6 +325,16 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
+  async createAuthorEditingPack(sourceId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }> {
+    if (!this.packageLibrary.hasAuthorFileStorage) return this.createEditingPack(sourceId, versionId);
+    try {
+      const { kind, pack } = await this.packageLibrary.createFileEditingPack(sourceId, versionId);
+      return { ok: true, packRecordId: pack.id, message: kind === 'existing' ? '已打开现有编辑态数据包。' : '已创建编辑态副本及作者文件。' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   convertEditingPackToNormal(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string } {
     try {
       const converted = this.packageLibrary.convertEditingPackToNormal(sourcePackRecordId);
@@ -330,15 +346,25 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   createEmptyEditingPack(identity: { readonly modId: string; readonly versionId: string }): { ok: boolean; packRecordId?: string; message: string } {
     try {
-      const result = this.packageLibrary.createEmptyEditing(identity);
-      return { ok: true, packRecordId: result.pack.id, message: '已创建空编辑态数据包；当前选择与 Runtime 未改变。' };
+      const { pack } = this.packageLibrary.createEmptyEditing(identity);
+      return { ok: true, packRecordId: pack.id, message: '已创建空编辑态数据包；当前选择与 Runtime 未改变。' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  async createEmptyAuthorEditingPack(identity: Parameters<AronaClickerRuntime['createEmptyEditingPack']>[0]): Promise<{ ok: boolean; packRecordId?: string; message: string }> {
+    if (!this.packageLibrary.hasAuthorFileStorage) return this.createEmptyEditingPack(identity);
+    try {
+      const pack = await this.packageLibrary.createEmptyFileEditing(identity);
+      return { ok: true, packRecordId: pack.id, message: '已创建空编辑态数据包及作者文件。' };
     } catch (error) {
       return { ok: false, message: error instanceof Error ? error.message : String(error) };
     }
   }
 
   async updateEditingPackMetadata(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult> {
-    if (this.workingCopies.owns(packRecordId)) {
+    if (this.hasFileAuthoringOwner(packRecordId)) {
       return { ok: false, status: 'rejected', message: '该包由文件工作副本管理，当前清单为只读。' };
     }
     const result = await this.packageLibrary.updateEditingPackMetadata(packRecordId, metadata);
@@ -408,8 +434,22 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async openPackWorkingCopy(id: string, zip?: Blob) {
     const pack = this.requireEditingPack(id);
+    if (pack.authorFiles) throw new Error('该包已有作者文件，请通过文件入口打开。');
     const source = pack.sourcePackRecordId ? this.packageLibrary.getPack(pack.sourcePackRecordId) : undefined;
     return this.workingCopies.create(pack, zip && await openZipPackSource(zip), source?.manifest.version);
+  }
+
+  previewAuthorFilePack(id: string): Promise<AuthorPackPreview> {
+    return this.packageLibrary.previewAuthorFilePack(id);
+  }
+
+  canOpenAuthorFilePack(id: string): boolean {
+    return this.packageLibrary.hasAuthorFileStorage && !this.workingCopies.owns(id);
+  }
+
+  async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
+    if (this.workingCopies.owns(preview.recordId)) throw new Error('该包仍有旧工作副本，请从其他编辑态记录开始。');
+    return this.packageLibrary.saveAuthorFilePack(preview, commit);
   }
 
   private installPinnedPacks(records: readonly StoredPack[]): void {
@@ -473,6 +513,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
       const inputs = this.packageLibrary.recordsForConfiguration(plan);
+      for (const record of inputs) {
+        if (record.authorFiles && packEditingMode(record) === 'editing' && (await this.packageLibrary.authorFileHead(record.id) ?? 0) > 0) {
+          throw new Error(`数据包 ${record.id} 有新版作者文件，当前应用入口尚不能使用该修订。`);
+        }
+      }
       if (this.authoringCheckpoint && this.authoringCheckpoint.revision !== revision) {
         throw new Error('进入编辑器后运行版本已变化，请返回游戏后重新进入。');
       }
@@ -730,7 +775,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   applyPackConfiguration(draft: PackConfigurationDraft): PackApplyResult {
-    if (this.applyingWorkspace || draft.enabledIds.some(id => this.workingCopies.owns(id))) {
+    if (this.applyingWorkspace || draft.enabledIds.some(id => this.needsAuthoringApply(id))) {
       const message = '启用方案包含文件工作副本，请从高级编辑器返回游戏时统一应用。';
       return { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } };
     }
@@ -759,7 +804,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       let plan: import('../../data-services/datapack/pack-manager').RuntimeApplyPlan;
       try {
         plan = this.packageLibrary.buildRuntimeApplyPlan();
-        if (plan.entries.some(entry => this.workingCopies.owns(entry.packRecordId))) {
+        if (plan.entries.some(entry => this.needsAuthoringApply(entry.packRecordId))) {
           throw new Error('选中的包使用工作副本，请从高级编辑器返回游戏时统一应用。');
         }
         const registry = new Registry();
@@ -1144,9 +1189,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   private requireRunningStoryPack(packRecordId: string | undefined, patch: StoryAuthoringPatch): Datapack {
-    if (packRecordId && this.workingCopies.owns(packRecordId)) {
-      throw new Error('该包已使用统一工作副本，请在文件中编辑并返回游戏。');
-    }
+    if (packRecordId) this.checkLegacyPackWrite(packRecordId);
     const pack = this.requireEditingPack(packRecordId ?? '');
     const mod = pack.manifest.modName;
     if (this.getRunningStoryPackId(mod) !== packRecordId) throw new Error('目标编辑态数据包当前未运行。可保存到包库，或应用该包后再更新当前游戏。');
@@ -1280,13 +1323,23 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return pack;
   }
 
+  private hasFileAuthoringOwner(id: string): boolean {
+    return this.workingCopies.owns(id) || this.packageLibrary.getPack(id)?.authorFiles === true;
+  }
+
+  private needsAuthoringApply(id: string): boolean {
+    const pack = this.packageLibrary.getPack(id);
+    return this.workingCopies.owns(id) || Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
+  }
+
   private checkLegacyPackWrite(id: string): void {
     if (this.workingCopies.owns(id)) throw new Error('该包已使用统一工作副本，请在文件中编辑并返回游戏。');
+    if (this.hasFileAuthoringOwner(id)) throw new Error('该包已使用作者文件，请从数据包的文件入口编辑。');
   }
 
   private legacyRuntimeWriteBlocked(targetId?: string | null): boolean {
-    return Boolean(targetId && this.workingCopies.owns(targetId)
-      || this.runtimeEditorPackRecordId && this.workingCopies.owns(this.runtimeEditorPackRecordId));
+    return Boolean(targetId && this.hasFileAuthoringOwner(targetId)
+      || this.runtimeEditorPackRecordId && this.hasFileAuthoringOwner(this.runtimeEditorPackRecordId));
   }
 
   private resolveRuntimeEditorTarget(packRecordId?: string): { pack?: StoredPack; error?: { code: 'target-datapack-required' | 'target-must-be-editing'; message: string } } {
@@ -1374,7 +1427,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   removeRuntimeMod(preservePlayerData = true): RuntimeModApplyResult {
-    if (this.runtimeEditorPackRecordId && this.workingCopies.owns(this.runtimeEditorPackRecordId)) {
+    if (this.runtimeEditorPackRecordId && this.hasFileAuthoringOwner(this.runtimeEditorPackRecordId)) {
       return { ok: false, message: '该包已使用统一工作副本，请从高级编辑器返回游戏时应用启用方案。' };
     }
     if (!this.runtimeMod) return { ok: false, message: '当前没有可删除的临时 Mod。' };
@@ -1418,6 +1471,22 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   removePack(id: string, options: { readonly editorDirty?: boolean } = {}): void {
+    const pack = this.requireRemovablePack(id, options);
+    if (pack.authorFiles) throw new PackManagerError('该包拥有文件修订，须从包库入口移除。');
+    this.packageLibrary.removePack(id);
+  }
+
+  async removePackFromDirectory(id: string, options: { readonly editorDirty?: boolean } = {}): Promise<void> {
+    const pack = this.requireRemovablePack(id, options);
+    if (!pack.authorFiles) {
+      this.packageLibrary.removePack(id);
+      return;
+    }
+    if (packEditingMode(pack) === 'editing') throw new PackManagerError('该包拥有作者修订；编辑态移除尚未接入。');
+    await this.packageLibrary.removeImportedZip(id);
+  }
+
+  private requireRemovablePack(id: string, options: { readonly editorDirty?: boolean }): StoredPack {
     const pack = this.packageLibrary.getPack(id);
     if (!pack) throw new PackManagerError('不存在的数据包：' + id);
     if (pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle') throw new PackManagerError('发布基础包不可从包库移除：' + id);
@@ -1430,7 +1499,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     if (this.packageLibrary.snapshot().enabledIds.includes(id)) {
       throw new PackManagerError('请先将该数据包移出启用集并应用，再移除。');
     }
-    this.packageLibrary.removePack(id);
+    return pack;
   }
 
   async restorePackManager(store: AsyncPackSnapshotStore): Promise<void> {

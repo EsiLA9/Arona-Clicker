@@ -5,6 +5,7 @@ import type { Datapack } from '../../data-services/contracts/datapack';
 // ============================================================
 
 import { parsePackFromZipFile } from '../../data-services/datapack/pack-parser';
+import { preparePackImport, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PackManifest } from '../../data-services/datapack/manifest';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import type { } from '../../engine/types/index';
@@ -44,6 +45,7 @@ interface ImportExportGame extends GameReadModel {
     jsonFileCount: number;
     ignoredCount: number;
   }): void;
+  registerZipSource?(source: PreparedPackImport): Promise<string>;
   applyEnabledPacks?(): void;
 }
 
@@ -65,10 +67,13 @@ export class ImportExportService {
       const { game, toast } = this.host;
       const loading = toast.showProgress(`正在读取数据包 · ${file.name}`);
       try {
-        const { manifest, datapack, jsonFileCount, ignoredCount, images } = await parsePackFromZipFile(file, loading.update);
-        if (game.registerParsedPack && game.applyEnabledPacks) {
+        const prepared = game.registerZipSource ? await preparePackImport(file, loading.update) : undefined;
+        const { manifest, datapack, jsonFileCount, ignoredCount, images } = prepared?.parsed
+          ?? await parsePackFromZipFile(file, loading.update);
+        if ((prepared && game.registerZipSource) || (game.registerParsedPack && game.applyEnabledPacks)) {
           const escape = (value: string): string => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
-          this.host.modal.open({
+          let importing = false;
+          const dialog = this.host.modal.open({
             title: '导入数据包预览',
             appearance: options.appearance,
             body: `
@@ -77,22 +82,29 @@ export class ImportExportService {
                 <div><dt>命名空间</dt><dd>${escape(manifest.modName)}</dd></div>
                 <div><dt>JSON 文件</dt><dd>${jsonFileCount}</dd></div>
                 <div><dt>图片资源</dt><dd>${images.length}</dd></div>
-                ${ignoredCount > 0 ? `<div><dt>忽略文件</dt><dd>${ignoredCount}</dd></div>` : ''}
+                ${ignoredCount > 0 ? `<div><dt>${prepared ? '其他源文件' : '忽略文件'}</dt><dd>${ignoredCount}</dd></div>` : ''}
               </dl>
               <p class="muted">确认后会加入包库，但不会立即改变当前运行内容；是否启用由“数据包”工作区中的启用集草案决定。</p>`,
             footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="confirm-import">加入包库</button>',
-            onAction: action => {
-              if (action !== 'confirm-import') return;
+            onAction: async action => {
+              if (action !== 'confirm-import' || importing) return;
+              importing = true;
+              let id: string;
               try {
-                game.registerParsedPack!({ manifest, datapack, images, jsonFileCount, ignoredCount });
+                if (prepared && game.registerZipSource) id = await game.registerZipSource(prepared);
+                else {
+                  game.registerParsedPack!({ manifest, datapack, images, jsonFileCount, ignoredCount });
+                  id = `${manifest.modName}@${manifest.version}`;
+                }
               } catch (error) {
                 toast.show(escape(error instanceof Error ? error.message : String(error)), 'error');
+                importing = false;
                 return;
               }
-              (options.onImported ?? this.host.onPackImported)?.(`${manifest.modName}@${manifest.version}`);
+              (options.onImported ?? this.host.onPackImported)?.(id);
               game.devLog.record(`已加入数据包库：${manifest.name} v${manifest.version}（尚未启用）`, { source: 'datapack', level: 'success' });
               toast.show(`已加入包库 <b>${escape(manifest.name)}</b> v${escape(manifest.version)}<br><small>当前运行内容未改变，可在数据包工作区中决定是否启用</small>`, 'success');
-              this.host.modal.close();
+              if (dialog.isConnected) this.host.modal.close();
               this.host.render();
             },
           });

@@ -7,6 +7,10 @@ import { expect, it } from 'vitest';
 import type { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import type { PackManagerSnapshot, StoredPack } from '../../src/data-services/datapack/pack-manager';
 import type { PackageLibrary } from '../../src/data-services/datapack/package-library';
+import type { preparePackImport } from '../../src/data-services/datapack/pack-authoring-source';
+import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
+import type JSZip from 'jszip';
 
 async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary) {
   function check(value: unknown, message: string): asserts value {
@@ -27,6 +31,21 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
+  }
+  async function fileCount(recordId: string) {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('author-packs');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<number>((resolve, reject) => {
+        const request = db.transaction('author-file').objectStore('author-file')
+          .count(IDBKeyRange.bound([recordId], [recordId, []], false, true));
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
   }
   const pack = (id: string, version: string): StoredPack => ({
     id, packRecordId: id, sourceKind: 'editing', importedAt: 0,
@@ -69,7 +88,9 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
   const write = (text: string) => ({
     expected: { head: 0, auxiliaryVersion: 0 }, files: [{ path: file(text).path, expectedFileRevision: 0, file: file(text) }],
   });
+  check(await fileCount('A') === 3 && await fileCount('B') === 3, 'unexpected baseline Blob count');
   check((await first.commitAuthorFiles('A', write('{broken'))).head === 1, 'file head did not advance');
+  check(await fileCount('A') === 4 && await fileCount('B') === 3, 'editing one file did not add exactly one Blob to A');
   await rejected(second.commitAuthorFiles('A', write('{}')), /另一窗口/);
   check((await second.load())?.directoryRevision === 3, 'file write touched directory');
   const field = { path: 'world/spot.json', table: 'spots', declarationId: 's', fieldPath: '/cost',
@@ -144,15 +165,179 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
   for (const directory of [...directories, second, reopened]) await directory.close();
 }
 
+async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
+  Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
+  Importer: typeof ImportExportService) {
+  function check(value: unknown, message: string): asserts value {
+    if (!value) throw new Error(message);
+  }
+  async function rejects(work: Promise<unknown>, pattern: RegExp) {
+    try { await work; }
+    catch (error) { check(pattern.test(String(error)), String(error)); return; }
+    throw new Error(`Expected rejection: ${pattern}`);
+  }
+  async function open() {
+    const store = new Store('p02-import');
+    const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+    const runtime = new Runtime({ packageLibrary: library });
+    await library.restore(store);
+    return { store, library, runtime };
+  }
+  const { store, library, runtime } = await open();
+  localStorage.setItem('acprogram_story_editor_drafts', 'p02-story-sentinel');
+  localStorage.setItem('acprogram_runtime_editor_draft', 'p02-runtime-sentinel');
+  await store.saveWorkingCopy({ originalId: 'unrelated-old', recordId: 'legacy-work', source: 'generated',
+    baseline: [], changes: {}, revision: 0 }, null);
+  const fragment = '{"spots":[]}\n';
+  const media = new Uint8Array([0, 241, 13, 255]);
+  const zip = new Zip();
+  zip.file('datapack.json', JSON.stringify({ modName: 'p02-sample', name: 'Sample', version: '1' }));
+  zip.file('identity.json', '{"name":"Sample","version":"1"}');
+  zip.file('world/spot.json', fragment);
+  zip.file('media/sample.ogg', media);
+  zip.file('same-a.txt', 'A');
+  zip.file('same-b.txt', 'B');
+  const blob = await zip.generateAsync({ type: 'blob' });
+  const prepared = await prepare(blob);
+  async function runImportDialog(confirm: boolean): Promise<string | undefined> {
+    let imported: string | undefined;
+    let modalError: unknown;
+    let finish!: (result: { close: () => void; action: (name: string) => void }) => void;
+    const opened = new Promise<{ close: () => void; action: (name: string) => void }>(resolve => { finish = resolve; });
+    const dialog = document.createElement('div');
+    const close = () => dialog.remove();
+    const importer = new Importer({
+      game: runtime,
+      modal: { open: (options: { onAction: (name: string) => void }) => {
+        document.body.append(dialog);
+        finish({ close, action: options.onAction });
+        return dialog;
+      }, close },
+      toast: {
+        show: (message: string, level: string) => { if (level === 'error') modalError = message; },
+        showProgress: () => ({ update() {}, finish(message: string, level: string) {
+          if (level === 'error') { modalError = message; finish({ close, action() {} }); }
+        } }),
+      },
+      render() {},
+    } as unknown as ImportExportHost);
+    const click = HTMLInputElement.prototype.click;
+    HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+      const input = new DataTransfer();
+      input.items.add(new File([blob], 'sample.zip'));
+      this.files = input.files;
+      this.dispatchEvent(new Event('change'));
+    };
+    try { importer.importDatapack({ onImported: id => { imported = id; } }); }
+    finally { HTMLInputElement.prototype.click = click; }
+    const { close: cancel, action } = await opened;
+    if (modalError) throw new Error(String(modalError));
+    if (confirm) await action('confirm-import');
+    else cancel();
+    if (modalError) throw new Error(String(modalError));
+    return imported;
+  }
+  check(!await runImportDialog(false) && await store.load() === null, 'cancelling the ZIP modal wrote a record');
+  const duplicate = new Uint8Array(await blob.arrayBuffer());
+  const oldName = new TextEncoder().encode('same-b.txt');
+  for (let offset = 0; offset < duplicate.length - oldName.length; offset++) {
+    if (oldName.every((byte, i) => duplicate[offset + i] === byte)) duplicate[offset + 5] = 'a'.charCodeAt(0);
+  }
+  await rejects(prepare(new Blob([duplicate])), /重复或冲突/);
+  const unsafe = new Zip();
+  unsafe.file('../world.json', '{}', { createFolders: false });
+  await rejects(prepare(await unsafe.generateAsync({ type: 'blob' })), /路径/);
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    if (this.name === 'pack-snapshots' && key === 'current') throw new DOMException('Injected directory quota failure', 'QuotaExceededError');
+    return put.call(this, value, key);
+  };
+  try {
+    await rejects(runtime.registerZipSource(prepared), /QuotaExceededError/);
+  } finally { IDBObjectStore.prototype.put = put; }
+  check(!await store.load() && !await store.readAuthorPack('p02-sample@1') && !library.getPack('p02-sample@1'), 'failed import left a half pack');
+  const importerPeer = await open();
+  const sourceId = await runImportDialog(true);
+  check(sourceId === 'p02-sample@1' && (await store.load())?.directoryRevision === 1, 'fixed ZIP did not publish directory r1');
+  await rejects(importerPeer.runtime.registerZipSource(prepared), /目录已在另一窗口更新/);
+  await importerPeer.store.close();
+  check(await runtime.registerZipSource(prepared) === sourceId && (await store.load())?.directoryRevision === 1, 'exact repeat changed directory');
+  zip.file('media/sample.ogg', new Uint8Array([255]));
+  await rejects(runtime.registerZipSource(await prepare(await zip.generateAsync({ type: 'blob' }))), /来源字节不同/);
+  const fork = await runtime.createAuthorEditingPack(sourceId, '1-dev');
+  check(fork.ok && fork.packRecordId && fork.packRecordId.startsWith('editing:'), fork.message);
+  const forkId = fork.packRecordId;
+  const forkPreview = await runtime.previewAuthorFilePack(forkId);
+  check(forkPreview.root?.head === 0 && forkPreview.source.originalRecordId === sourceId, 'fork r0 missing its source');
+  check(await forkPreview.files.find(file => file.path === 'world/spot.json')?.bytes.text() === fragment, 'unchanged shard was rewritten');
+  check(JSON.parse(await forkPreview.files.find(file => file.path === 'identity.json')!.bytes.text()).version === '1-dev', 'fork identity not aligned');
+  const review = await runtime.createAuthorEditingPack(sourceId, '1-review');
+  check(review.ok && review.packRecordId && review.packRecordId !== forkId
+    && (await store.readAuthorPack(review.packRecordId))?.head === 0, 'same ModId editing variants share a root');
+  const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
+  check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
+  const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
+  check(existing.ok && existing.packRecordId, existing.message);
+  const legacyId = existing.packRecordId;
+  await library.persist();
+  const before = (await store.load())!.directoryRevision;
+  const preview = await runtime.previewAuthorFilePack(legacyId);
+  check(!preview.root && preview.source.kind === 'generated-from-record' && !await store.readAuthorPack(legacyId)
+    && (await store.load())?.directoryRevision === before, 'opening and closing preview initialized storage');
+  const sibling = await open();
+  const stale = await sibling.runtime.previewAuthorFilePack(legacyId);
+  const target = preview.files.find(file => file.path === 'content.json')!;
+  const commit = { expected: { head: 0, auxiliaryVersion: 0 }, files: [{
+    path: target.path, expectedFileRevision: target.fileRevision, file: { ...target, bytes: new Blob(['{first edit']) },
+  }] };
+  const add = IDBObjectStore.prototype.add;
+  IDBObjectStore.prototype.add = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    if (this.name === 'author-file' && Array.isArray(key) && key[2] === 1) throw new DOMException('Injected write failure', 'QuotaExceededError');
+    return add.call(this, value, key);
+  };
+  try {
+    await rejects(runtime.saveAuthorFilePack(preview, commit), /QuotaExceededError/);
+  } finally { IDBObjectStore.prototype.add = add; }
+  check(!await store.readAuthorPack(legacyId) && !await store.readAuthorRevision(legacyId, 0)
+    && (await store.load())?.directoryRevision === before, 'failed first save left a partial baseline');
+  check((await runtime.saveAuthorFilePack(preview, commit)).head === 1, 'first save did not publish r0 and r1');
+  await rejects(sibling.runtime.saveAuthorFilePack(stale, commit), /目录已|作者文件已/);
+  await store.close();
+  await sibling.store.close();
+  const restarted = await open();
+  check((await restarted.store.loadWorkingCopies()).some(copy => copy.recordId === 'legacy-work')
+    && localStorage.getItem('acprogram_story_editor_drafts') === 'p02-story-sentinel'
+    && localStorage.getItem('acprogram_runtime_editor_draft') === 'p02-runtime-sentinel', 'P02 modified old working files or draft envelopes');
+  const loaded = await restarted.runtime.previewAuthorFilePack(legacyId);
+  check(loaded.root?.head === 1 && loaded.source.kind === 'generated-from-record'
+    && await loaded.files.find(file => file.path === target.path)?.bytes.text() === '{first edit', 'generated pack did not reopen at r1');
+  check((await restarted.store.readAuthorRevision(legacyId, 0))?.files.some(file => file.path === target.path && file.fileRevision === 0),
+    'generated baseline r0 missing after restart');
+  const asset = await restarted.store.readAuthorFile(forkId, 'media/sample.ogg', 0);
+  check(asset && String(new Uint8Array(await asset.bytes.arrayBuffer())) === String(media), 'fork binary changed on restart');
+  const archive = await restarted.store.readAuthorArchive(sourceId);
+  check(archive && String(new Uint8Array(await archive.arrayBuffer())) === String(new Uint8Array(await blob.arrayBuffer())), 'original ZIP bytes changed');
+  await restarted.runtime.removePackFromDirectory(sourceId);
+  check(!await restarted.store.readAuthorArchive(sourceId) && (await restarted.store.readAuthorPack(forkId))?.head === 0,
+    'removing the imported source damaged the editor fork');
+  await restarted.store.close();
+  return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0 | empty ${empty.packRecordId} r0 | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
+}
+
 const chrome = process.env.ARONA_TEST_CHROME;
-it.skipIf(!chrome)('commits and reopens author file and directory revisions in Chromium IndexedDB', async () => {
+it.skipIf(!chrome)('commits and reopens imported and generated author file revisions in Chromium IndexedDB', async () => {
   const bundle = await build({
     stdin: { contents: `
       import { IndexedDbPackSnapshotStore } from './src/data-services/datapack/pack-storage';
       import { PackageLibrary } from './src/data-services/datapack/package-library';
+      import { preparePackImport } from './src/data-services/datapack/pack-authoring-source';
+      import { AronaClickerRuntime } from './src/arona-clicker/runtime/runtime';
+      import { ImportExportService } from './src/ui/utilities/import-export';
+      import JSZip from 'jszip';
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
-        await fetch('/result', { method: 'POST', body: 'passed' });
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService);
+        await fetch('/result', { method: 'POST', body: 'passed' + String.fromCharCode(10) + evidence });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
     bundle: true, format: 'esm', write: false,
@@ -183,7 +368,11 @@ it.skipIf(!chrome)('commits and reopens author file and directory revisions in C
   browser.once('error', error => finish(String(error)));
   browser.once('exit', code => finish(`Chromium exited with ${code}`));
   const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), 20_000);
-  try { expect(await result).toBe('passed'); }
+  try {
+    const report = await result;
+    expect(report).toMatch(/^passed\n/);
+    console.info(report);
+  }
   finally {
     clearTimeout(timeout);
     browser.kill();

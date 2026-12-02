@@ -78,16 +78,21 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     } });
   });
   listen(scope.querySelector('[data-pack-create-empty]'), 'click', () => {
-    if (!host.createEmptyEditingPack) return;
+    const create = host.createEmptyAuthorEditingPack?.bind(host) ?? host.createEmptyEditingPack?.bind(host);
+    if (!create) return;
+    let creating = false;
     const dialog = openModal({
       title: '新建空编辑态数据包',
       body: '<div class="pack-create-empty-form"><label>Mod ID<input data-pack-new-mod required></label><label>版本<input data-pack-new-version required value="0.1.0"></label><p class="pack-form-error" data-pack-form-error role="alert" hidden></p></div>',
       footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-empty-pack">创建</button>',
-      onAction: action => {
-        if (action !== 'create-empty-pack' || draftView().busy) return;
+      onAction: async action => {
+        if (action !== 'create-empty-pack' || draftView().busy || creating) return;
         const modId = dialog.querySelector<HTMLInputElement>('[data-pack-new-mod]')!.value.trim();
         const versionId = dialog.querySelector<HTMLInputElement>('[data-pack-new-version]')!.value.trim();
-        const result = host.createEmptyEditingPack!({ modId, versionId });
+        creating = true;
+        const result = await create({ modId, versionId });
+        creating = false;
+        if (!dialog.isConnected) return;
         if (!result.ok) {
           const error = dialog.querySelector<HTMLElement>('[data-pack-form-error]')!;
           error.textContent = result.message;
@@ -303,32 +308,39 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-create-editing]').forEach(button => {
     listen(button, 'click', () => {
       const sourceId = button.dataset.packCreateEditing;
-      if (!sourceId || !host.createEditingPack) return;
+      const create = host.createAuthorEditingPack?.bind(host) ?? host.createEditingPack?.bind(host);
+      if (!sourceId || !create) return;
       const source = host.getPackCatalog?.().entries.find(entry => entry.id === sourceId);
       if (!source) return;
-      const openVersionForm = (versionId = '', error = '') => openModal({
-        title: '复制为新编辑态',
-        width: 440,
-        body: `<div class="pack-create-empty-form"><p>编辑态会成为独立记录。请为副本填写一个与来源不同的 Version。</p><label>新 Version<input data-pack-editing-version type="text" value="${escapeHtml(versionId)}" placeholder="例如 ${escapeHtml(source.version)}-dev" autocomplete="off" spellcheck="false"></label>${error ? `<p class="pack-form-error" role="alert">${escapeHtml(error)}</p>` : ''}</div>`,
-        footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-versioned-editing-pack">创建副本</button>',
-        onAction: action => {
-          if (action !== 'create-versioned-editing-pack') return;
-          const nextVersion = document.querySelector<HTMLInputElement>('[data-pack-editing-version]')?.value.trim() ?? '';
-          if (!nextVersion || /\s/.test(nextVersion)) {
-            openVersionForm(nextVersion, '新 Version 不能为空且不能包含空白字符。');
-            return;
-          }
-          if (nextVersion === source.version) {
-            openVersionForm(nextVersion, '新 Version 必须与来源不同。');
-            return;
-          }
-          const result = host.createEditingPack!(sourceId, nextVersion);
-          session.report({ ok: result.ok, message: result.message });
-          if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
-          ctrl.modal.close();
-          render();
-        },
-      });
+      let creating = false;
+      const openVersionForm = (versionId = '', error = '') => {
+        const dialog = openModal({
+          title: '复制为新编辑态',
+          width: 440,
+          body: `<div class="pack-create-empty-form"><p>编辑态会成为独立记录。请为副本填写一个与来源不同的 Version。</p><label>新 Version<input data-pack-editing-version type="text" value="${escapeHtml(versionId)}" placeholder="例如 ${escapeHtml(source.version)}-dev" autocomplete="off" spellcheck="false"></label>${error ? `<p class="pack-form-error" role="alert">${escapeHtml(error)}</p>` : ''}</div>`,
+          footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="create-versioned-editing-pack">创建副本</button>',
+          onAction: async action => {
+            if (action !== 'create-versioned-editing-pack' || creating) return;
+            const nextVersion = document.querySelector<HTMLInputElement>('[data-pack-editing-version]')?.value.trim() ?? '';
+            if (!nextVersion || /\s/.test(nextVersion)) {
+              openVersionForm(nextVersion, '新 Version 不能为空且不能包含空白字符。');
+              return;
+            }
+            if (nextVersion === source.version) {
+              openVersionForm(nextVersion, '新 Version 必须与来源不同。');
+              return;
+            }
+            creating = true;
+            const result = await create(sourceId, nextVersion);
+            creating = false;
+            if (!dialog.isConnected) return;
+            session.report({ ok: result.ok, message: result.message });
+            if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
+            ctrl.modal.close();
+            render();
+          },
+        });
+      };
       openVersionForm();
     });
   });
@@ -371,20 +383,23 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       if (!id) return;
       const entry = host.getPackCatalog?.().entries.find(item => item.id === id);
       if (!entry) return;
-      openModal({
+      let removing = false;
+      const dialog = openModal({
         title: '从包库移除数据包',
         body: `<p>确认将 <strong>${escapeHtml(entry.name)}</strong>（${escapeHtml(entry.modName)} v${escapeHtml(entry.version)}）从包库移除？</p><p class="muted">${entry.sourcePath ? '该操作不会删除开发目录中的文件；下次启动会重新发现此来源。' : '该操作只影响包库；未启用数据包不会影响当前运行内容。'}</p>`,
         footer: '<button class="modal-close">取消</button><button class="toolbar-button" data-modal-action="remove-datapack">确认移除</button>',
-        onAction: action => {
-          if (action !== 'remove-datapack') return;
+        onAction: async action => {
+          if (action !== 'remove-datapack' || removing) return;
+          removing = true;
           try {
             const editorDirty = ctrl.hasUnsavedPack(id);
-            host.removePack?.(id, { editorDirty });
+            if (host.removePackFromDirectory) await host.removePackFromDirectory(id, { editorDirty });
+            else host.removePack?.(id, { editorDirty });
             session.report({ ok: true, message: `已从包库移除：${entry.name}` });
           } catch (error) {
             session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
           }
-          ctrl.modal.close();
+          if (dialog.isConnected) ctrl.modal.close();
           render();
         },
       });

@@ -1,5 +1,7 @@
-import { PackManager, packEditingMode, type AppliedPackSnapshot, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
-import type { AsyncPackSnapshotStore, PackSnapshotStore } from './pack-storage';
+import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
+import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
+import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
+import { forkAuthorFiles, generateAuthorFiles, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
 
 interface PackageLibraryOptions {
   store?: PackSnapshotStore;
@@ -66,13 +68,156 @@ export class PackageLibrary {
     }
   }
 
-  private async saveDirectory(snapshot: PackManagerSnapshot): Promise<void> {
-    if (this.asyncStore) {
+  private async saveDirectory(snapshot: PackManagerSnapshot, change?: AuthorDirectoryChange): Promise<void> {
+    if (change) {
+      this.directoryRevision = await this.authorStore().save(snapshot, this.directoryRevision, change);
+    } else if (this.asyncStore) {
       const next = await this.asyncStore.save(snapshot, this.directoryRevision);
       if (next !== undefined) this.directoryRevision = next;
     } else {
       this.options.store?.save(snapshot);
     }
+  }
+
+  get hasAuthorFileStorage(): boolean { return this.asyncStore instanceof IndexedDbPackSnapshotStore; }
+
+  private authorStore(): IndexedDbPackSnapshotStore {
+    if (!(this.asyncStore instanceof IndexedDbPackSnapshotStore)) throw new Error('浏览器作者文件存储不可用。');
+    return this.asyncStore;
+  }
+
+  private async publishFiles(pack: StoredPack, change: Extract<AuthorDirectoryChange, { kind: 'create' }>): Promise<StoredPack> {
+    const current = this.manager.snapshot();
+    const record = { ...pack, contentDigest: pack.contentDigest ?? storedPackContentDigest(pack), authorFiles: true as const };
+    const existing = this.manager.getPack(record.id);
+    const packs = existing ? current.packs.map(item => item === existing ? record : item) : [...current.packs, record];
+    const order = existing ? current.order : [...current.order, record.id];
+    await this.saveDirectory({ ...current, packs, order, lastApplied: this.lastApplied }, change);
+    // Publish only the affected record. Other synchronous catalog mutations still belong to the live manager.
+    this.manager.savePack(record);
+    this.changed();
+    return this.manager.getPack(record.id)!;
+  }
+
+  importZipSource(prepared: PreparedPackImport): Promise<StoredPack> {
+    return this.enqueue(async () => {
+      const { manifest, datapack, images } = prepared.parsed;
+      const id = `${manifest.modName}@${manifest.version}`;
+      const stage = new PackManager(this.manager.snapshot());
+      const decision = stage.importFixed({ id, packRecordId: id, manifest, datapack, images,
+        sourceKind: 'zip', importedAt: Date.now(), editingMode: 'normal' });
+      const store = this.authorStore();
+      const conflict = this.manager.panes().find(pane => pane.identity.modId === manifest.modName
+        && pane.identity.versionId === manifest.version)?.fixedSlot;
+      if (conflict && conflict.id !== id) throw new Error(`数据包 ${id} 的普通态槽位已被占用。`);
+      const root = await store.readAuthorPack(decision.packRecordId);
+      const pack = stage.getPack(decision.packRecordId)!;
+      if (root) {
+        const current = this.manager.getPack(pack.id);
+        if (!current?.authorFiles) throw new Error('包库目录已在另一窗口更新，请重新打开后重试。');
+        const archive = await store.readAuthorArchive(pack.id);
+        const newBytes = new Uint8Array(await prepared.archive.arrayBuffer());
+        const currentBytes = archive && new Uint8Array(await archive.arrayBuffer());
+        if (currentBytes?.length !== newBytes.length || !currentBytes.every((byte, index) => byte === newBytes[index])) {
+          throw new Error(`数据包 ${id} 的 ZIP 已存在，来源字节不同。`);
+        }
+        return current;
+      }
+      return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'source',
+        source: { kind: 'imported-archive' }, files: prepared.files, archive: prepared.archive });
+    });
+  }
+
+  createFileEditingPack(sourceId: string, versionId?: string): Promise<{ kind: 'created' | 'existing'; pack: StoredPack }> {
+    return this.enqueue(async () => {
+      const stage = new PackManager(this.manager.snapshot());
+      const source = stage.getPack(sourceId);
+      if (!source || packEditingMode(source) === 'editing') throw new Error('请选择一个普通态源包。');
+      const version = versionId?.trim() ?? source.manifest.version;
+      if (!version || /\s/.test(version) || (versionId !== undefined && version === source.manifest.version)) {
+        throw new Error('新版本不能为空、不能含空白字符，并须与源版本不同。');
+      }
+      const result = stage.cloneAsEditing(sourceId, { modId: source.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
+      if (result.kind === 'existing') return result;
+      const origin = await this.authorStore().readAuthorPack(sourceId);
+      const files = origin ? await this.filesAt(sourceId, origin.head) : await generateAuthorFiles(source);
+      const pack = await this.publishFiles({ ...result.pack, contentDigest: undefined }, {
+        kind: 'create', recordId: result.pack.id, mode: 'editing',
+        source: { kind: origin ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: origin?.head },
+        files: await forkAuthorFiles(files, result.pack),
+      });
+      return { kind: 'created', pack };
+    });
+  }
+
+  createEmptyFileEditing(identity: Parameters<PackManager['createEmptyEditing']>[0]): Promise<StoredPack> {
+    return this.enqueue(async () => {
+      const stage = new PackManager(this.manager.snapshot());
+      const { pack } = stage.createEmptyEditing(identity, `editing:${crypto.randomUUID()}`);
+      return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
+        source: { kind: 'generated-from-record' }, files: await generateAuthorFiles(pack) });
+    });
+  }
+
+  removeImportedZip(recordId: string): Promise<void> {
+    return this.enqueue(async () => {
+      const record = this.manager.getPack(recordId);
+      const root = await this.authorStore().readAuthorPack(recordId);
+      if (!record?.authorFiles || root?.mode !== 'source') throw new Error('该数据包不是带原件的普通态 ZIP。');
+      const stage = new PackManager(this.manager.snapshot());
+      if (stage.snapshot().enabledIds.includes(recordId)) throw new Error('请先将该数据包移出启用集并应用。');
+      stage.removePack(recordId);
+      await this.saveDirectory({ ...stage.snapshot(), lastApplied: this.lastApplied }, { kind: 'delete', recordId, expected: root });
+      this.manager.removePack(recordId);
+      this.changed();
+    });
+  }
+
+  private async filesAt(recordId: string, revision: number): Promise<Array<AuthorFile & { fileRevision: number }>> {
+    const store = this.authorStore();
+    const manifest = await store.readAuthorRevision(recordId, revision);
+    if (!manifest) throw new Error(`作者清单不存在：${recordId} r${revision}`);
+    return Promise.all(manifest.files.map(async ({ path, fileRevision }) => {
+      const file = await store.readAuthorFile(recordId, path, fileRevision);
+      if (!file) throw new Error(`作者文件不存在：${path} r${fileRevision}`);
+      return { ...file, fileRevision };
+    }));
+  }
+
+  async previewAuthorFilePack(recordId: string): Promise<AuthorPackPreview> {
+    const pack = this.manager.getPack(recordId);
+    if (!pack || packEditingMode(pack) !== 'editing') throw new Error('请选择一个编辑态数据包。');
+    const store = this.authorStore();
+    const root = await store.readAuthorPack(recordId);
+    if (root) return { recordId, root, source: root.source, files: await this.filesAt(recordId, root.head) };
+    if (pack.authorFiles) throw new Error('包目录引用的作者文件不存在，请重新打开包库。');
+    const originalRecordId = pack.sourcePackRecordId;
+    const files = (await generateAuthorFiles(pack)).map(file => ({ ...file, fileRevision: 0 }));
+    return { recordId, recordDigest: pack.contentDigest ?? storedPackContentDigest(pack),
+      source: { kind: 'generated-from-record', originalRecordId }, files };
+  }
+
+  async authorFileHead(recordId: string): Promise<number | undefined> {
+    return this.hasAuthorFileStorage ? (await this.authorStore().readAuthorPack(recordId))?.head : undefined;
+  }
+
+  saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
+    return this.enqueue(async () => {
+      const pack = this.manager.getPack(preview.recordId);
+      if (!pack || packEditingMode(pack) !== 'editing') throw new Error('编辑态记录已不存在。');
+      const store = this.authorStore();
+      if (preview.root) return store.commitAuthorFiles(preview.recordId, commit);
+      if (pack.authorFiles) throw new Error('作者文件已建立，请重新打开后再编辑。');
+      if (preview.recordDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) {
+        throw new Error('生成基线的包记录已变化，请重新打开后再编辑。');
+      }
+      if (!commit.files.length && !commit.recovery?.length) throw new Error('需要实际编辑才建立作者文件。');
+      await this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
+        source: preview.source, files: preview.files, firstCommit: commit });
+      const root = await store.readAuthorPack(pack.id);
+      if (!root) throw new Error('作者文件发布后不可读。');
+      return root;
+    });
   }
 
   private async writeSnapshot(): Promise<void> {

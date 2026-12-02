@@ -19,6 +19,8 @@ export interface StoredPack {
   readonly sourcePackRecordId?: string;
   readonly sourceDigest?: string;
   readonly contentDigest?: string;
+  /** This catalog record owns an IndexedDB file root. */
+  readonly authorFiles?: true;
 }
 
 export type EditingMode = 'normal' | 'editing';
@@ -607,7 +609,7 @@ export class PackManager {
    * 从明确 source 完整复制一份 editing。source 可以是 fixed 或 editing，
    * 但 ModId 不得改变；目标 VersionId 始终通过新记录表达。
    */
-  cloneAsEditing(sourceId: string, targetIdentity?: DatapackIdentity | string): { kind: 'created' | 'existing'; pack: StoredPack } {
+  cloneAsEditing(sourceId: string, targetIdentity?: DatapackIdentity | string, recordId?: string): { kind: 'created' | 'existing'; pack: StoredPack } {
     const source = this.packs.get(sourceId);
     if (!source) throw new PackManagerError(`不存在的数据包：${sourceId}`, 'source-not-found');
     const sourceIdentity = storedPackIdentity(source);
@@ -619,9 +621,9 @@ export class PackManager {
     }
     const existing = [...this.packs.values()].find(item => packSlotKind(item) === 'editing' && packLogicalId(item) === datapackPaneKey(identity));
     if (existing) return { kind: 'existing', pack: existing };
-    const editingId = typeof targetIdentity === 'string'
+    const editingId = recordId ?? (typeof targetIdentity === 'string'
       ? targetIdentity
-      : `editing:${datapackPaneKey(identity)}`;
+      : `editing:${datapackPaneKey(identity)}`);
     const clonedDatapack = cloneJson(source.datapack);
     clonedDatapack.modName = identity.modId;
     clonedDatapack.version = identity.versionId;
@@ -679,6 +681,7 @@ export class PackManager {
       sourcePath: undefined,
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
+      authorFiles: undefined,
       importedAt: Date.now(),
       editingMode: 'normal',
     });
@@ -703,6 +706,7 @@ export class PackManager {
       editingMode: 'normal',
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
+      authorFiles: undefined,
       contentDigest: undefined,
     });
   }

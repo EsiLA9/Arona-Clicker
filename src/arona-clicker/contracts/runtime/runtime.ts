@@ -315,7 +315,9 @@ export interface RuntimeModApplyResult {
   applyEnabledPacks(): void;
   /** 从包库移除数据包（仅允许非内置、未启用包；不触发 reload）。 */
     removePack?(id: string, options?: { readonly editorDirty?: boolean }): void;
+    removePackFromDirectory?(id: string, options?: { readonly editorDirty?: boolean }): Promise<void>;
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
+  createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;
@@ -324,6 +326,7 @@ export interface RuntimeModApplyResult {
     setPackSelection?(paneKey: string, selectedSlot: DatapackSelectionSlot): void;
     applyPackSelection?(): PackApplyResult;
     createEmptyEditingPack?(identity: DatapackIdentity): { ok: boolean; packRecordId?: string; message: string };
+    createEmptyAuthorEditingPack?(identity: DatapackIdentity): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
     clonePackAsEditing?(sourcePackRecordId: string, targetIdentity?: DatapackIdentity): { ok: boolean; packRecordId?: string; message: string };
     exportPackRecord?(packRecordId: string, options?: { readonly versionId?: string }): { ok: boolean; pack?: StoredPack; message: string };
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;

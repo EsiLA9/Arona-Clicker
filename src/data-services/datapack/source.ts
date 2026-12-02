@@ -38,6 +38,8 @@ export class ZipPackSource implements PackSource {
 
   constructor(private readonly zip: JSZip) {}
 
+  get entryCount(): number { return Object.keys(this.zip.files).length; }
+
   async list(): Promise<PackEntry[]> {
     const entries: PackEntry[] = [];
     this.zip.forEach((path, file) => {
@@ -52,7 +54,7 @@ export class ZipPackSource implements PackSource {
   }
 }
 
-export async function openZipPackSource(input: ArrayBuffer | Uint8Array | Blob): Promise<ZipPackSource> {
+export async function openZipPackSource(input: ArrayBuffer | Uint8Array | Blob, checkCRC32 = false): Promise<ZipPackSource> {
   const { default: JSZip } = await import('jszip');
-  return new ZipPackSource(await JSZip.loadAsync(input));
+  return new ZipPackSource(await JSZip.loadAsync(input, { checkCRC32 }));
 }
