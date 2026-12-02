@@ -1,5 +1,5 @@
 import type { Datapack } from '../contracts/datapack';
-import { migrateLegacyStoryEntries } from '../authoring/story-entry-migration';
+import { validateStoryEntryActivation } from '../validation/story-entry';
 import type { AffectionConfigDef } from '../contracts/affection-config';
 import type { CharacterData } from '../contracts/character-data';
 import type { DropTableDef } from '../contracts/drop-table';
@@ -74,14 +74,12 @@ export function parseFragment(path: string, content: string): DatapackFragment {
   return parseFragmentValue(path, raw);
 }
 
-/** The decoded object belongs to the caller and may be migrated in place. */
+/** Reads the decoded object without changing the source declarations. */
 export function parseFragmentValue(path: string, raw: unknown): DatapackFragment {
   if (Array.isArray(raw)) {
     throw new FragmentParseError('顶层是数组，无法推断所属字段。请改写为对象分片，例如 {"spots": [...]}，或完整 Datapack 对象。', path);
   }
   if (raw === null || typeof raw !== 'object') throw new FragmentParseError('顶层既非对象也非数组，无法构造成 Datapack。', path);
-  try { migrateLegacyStoryEntries(raw); }
-  catch (error) { throw new FragmentParseError(`Entry 迁移失败：${error instanceof Error ? error.message : String(error)}`, path); }
   const fragment: DatapackFragment = { lists: {}, singletons: {} };
   let recognized = false;
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
@@ -96,6 +94,14 @@ export function parseFragmentValue(path: string, raw: unknown): DatapackFragment
       recognized = true;
     } else if (isListField(key)) {
       if (!Array.isArray(value)) throw new FragmentParseError('字段 "' + key + '" 应为数组，实际为 ' + typeof value + '。', path);
+      if (key === 'activeStories' || key === 'passiveStories') {
+        for (const [index, row] of value.entries()) {
+          try { validateStoryEntryActivation(row, key === 'activeStories' ? 'active' : 'passive'); }
+          catch (error) {
+            throw new FragmentParseError(`${key}[${index}] 不符合当前 Entry 格式：${error instanceof Error ? error.message : String(error)}`, path);
+          }
+        }
+      }
       fragment.lists[key] = value;
       recognized = true;
     } else if (isSingletonField(key)) {

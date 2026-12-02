@@ -12,7 +12,7 @@
 | --- | --- | --- |
 | [[ai/plan/task-0482-author-game-browser-acceptance]] | 待处理 | M3 · 验收高级编辑器的真实浏览器全链路 |
 | [[ai/plan/task-0481-author-legacy-writer-exit]] | 待处理 | M2b · 删除失去消费者的旧作者写路径 |
-| [[ai/plan/task-0480-author-current-format-only]] | 待处理 | M1 · 移除旧作者格式解析与自动迁移 |
+| [[ai/plan/task-0480-author-current-format-only]] | 进行中 | M1 · 公共解析与引用已接线，接续存储读取 |
 | [[ai/plan/task-0479-author-legacy-write-guard]] | 待处理 | M2a · 封住已接管包的草稿、包库和热改写口 |
 | [[ai/plan/task-0478-author-directory-commands]] | 待处理 | E5 · 完成 Directory 资料与可恢复结构命令 |
 | [[ai/plan/task-0477-author-spot-functions]] | 待处理 | E4d · 迁移 Spot 的功能、揭示和卡池 |

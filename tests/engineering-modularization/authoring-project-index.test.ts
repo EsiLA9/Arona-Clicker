@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { createAuthoringProjectIndex } from '../../src/data-services/authoring/authoring-project-index';
 import { readProject } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
+import { parseFragmentValue } from '../../src/data-services/datapack/fragment-parser';
 
 const encoder = new TextEncoder();
 async function project(recordId: string, modName: string, files: Record<string, unknown>, dependencies: string[] = []) {
@@ -32,4 +33,22 @@ it('searches current project definitions by display, table, and physical file an
   expect(outgoing).toContainEqual(expect.objectContaining({ value: 'story-pack:story:welcome', status: 'ambiguous',
     source: expect.objectContaining({ source: expect.objectContaining({ path: 'story/one.json', documentPointer: '/activeStories/0/storyId' }) }) }));
   expect(index.coverage.missingDependencies).toContain('base');
+});
+
+it('keeps legacy Entry declarations at their source and does not infer converted references', async () => {
+  const entry = { id: 'demo:passivestory:legacy', storyId: 'demo:story:start', type: 'passive',
+    owner: 'demo:character:owner', weight: 1, repeatable: false, pushAfterStory: 'demo:story:before' };
+  const fragment = { passiveStories: [entry] };
+  expect(() => parseFragmentValue('story/entries.json', fragment))
+    .toThrow('[story/entries.json] passiveStories[0] 不符合当前 Entry 格式：demo:passivestory:legacy.type 非法');
+  expect(fragment).toEqual({ passiveStories: [entry] });
+  const raw = await project('demo', 'demo', { 'story/entries.json': fragment });
+  expect(raw.status).toBe('incomplete');
+  const declaration = raw.definitions.find(row => row.table === 'passiveStories');
+  expect(declaration).toMatchObject({ value: entry, source: { path: 'story/entries.json', documentPointer: '/passiveStories/0' } });
+  expect(declaration?.value).not.toHaveProperty('activation');
+  const index = createAuthoringProjectIndex([{ recordId: 'demo', revision: 1, label: 'demo', project: raw }])!;
+  const source = index.search(entry.id)[0].declaration;
+  const outgoing = index.references({ packageRef: source.packageRef, occurrenceId: source.occurrenceId }, 'out').outgoing;
+  expect(outgoing.some(reference => reference.value === entry.pushAfterStory)).toBe(false);
 });

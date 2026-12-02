@@ -1318,7 +1318,8 @@ it('writes split package definitions to their owning files in one revision', asy
     { path: 'datapack.json', content: '{}' },
     { path: 'world/ias.json', content: JSON.stringify({ inits: [{ id: 'example:init:one' }], areas: [{ id: 'example:area:one' }], spots: [{ id: 'example:spot:one' }] }) },
     { path: 'story/content.json', content: JSON.stringify({ stories: [{ id: 'example:story:one' }],
-      storyDirectories: [{ id: 'example:directory:one' }], activeStories: [{ id: 'example:activestory:one' }], passiveStories: [{ id: 'example:passivestory:one' }] }) },
+      storyDirectories: [{ id: 'example:directory:one' }], activeStories: [{ id: 'example:activestory:one', activation: { kind: 'active' } }],
+      passiveStories: [{ id: 'example:passivestory:one', activation: { kind: 'random', weight: 1, repeatable: false } }] }) },
   ] };
   const copies = new PackWorkingCopies();
   const persisted: PackWorkingCopy[] = [];

@@ -3,7 +3,7 @@ import { collectDefinitionReferences } from '../registry/runtime-content-referen
 import { collectOperationReferences } from '../registry/runtime-content-operation-references';
 import type { ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';
 import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef, type DefinitionCatalog } from './definition-catalog';
-import { migrateLegacyStoryEntries } from './story-entry-migration';
+import { validateStoryEntryActivation } from '../validation/story-entry';
 
 export interface ReferencePoint extends DeclarationRef {
   table: string;
@@ -39,19 +39,16 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
     const { table, value, source } = entry.record;
     const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
       declarationKey: JSON.stringify([entry.packageRef, entry.occurrenceId]) };
-    let analysis = value;
     if (table === 'activeStories' || table === 'passiveStories') {
-      const rows = [value];
       try {
-        migrateLegacyStoryEntries({ [table]: rows });
-        analysis = rows[0];
+        validateStoryEntryActivation(value, table === 'activeStories' ? 'active' : 'passive');
       } catch (error) {
         diagnostics.push({ ...source, message: error instanceof Error ? error.message : String(error) });
       }
     }
     byRef.set(ref, entry);
     if (entry.key !== undefined) addTo(byKey, entry.key, entry);
-    return { entry, ref, value: analysis };
+    return { entry, ref, value };
   });
   const coverage = catalog.coverage;
   const partial = coverage.missingDependencies.length > 0 || coverage.projects.some(input => input.status === 'incomplete');
