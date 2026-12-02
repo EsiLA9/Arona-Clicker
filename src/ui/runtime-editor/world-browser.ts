@@ -1,3 +1,4 @@
+import { invalidSpotPayment, renderWorkingSpotPayments, type SpotPaymentField } from './working-spot-payments';
 import { areaNeighbors, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
 import { storyReferenceOptions } from '../story-editor/property-options';
 import { parseEntityId } from '../../engine/core/entity-id';
@@ -116,8 +117,9 @@ function worldWorkingLists(working: NonNullable<ReturnType<typeof worldWorkingFi
     lists.push({ path: ['purchaseCost'], kind: 'resource-amount', label: '解锁费用', value, pending: Boolean(pending) });
   }
   if (working.table !== 'spots') return lists;
+  const fields = { purchaseOptions: worldFieldValue(working, 'purchaseOptions'), levelUpgrades: worldFieldValue(working, 'levelUpgrades') };
   const payments = (path: ValuePath, label: string) => {
-    const options = valueAt(working.value, path);
+    const options = valueAt(fields, path);
     if (!Array.isArray(options)) return;
     options.forEach((option, index) => {
       const id = valueAt(option, ['id']);
@@ -126,9 +128,8 @@ function worldWorkingLists(working: NonNullable<ReturnType<typeof worldWorkingFi
     });
   };
   payments(['purchaseOptions'], '购买费用');
-  if (Array.isArray(working.value.levelUpgrades)) working.value.levelUpgrades.forEach((upgrade, index) => {
+  if (Array.isArray(fields.levelUpgrades)) fields.levelUpgrades.forEach((upgrade, index) => {
     const level = valueAt(upgrade, ['level']);
-    if (typeof level !== 'number') return;
     const path = ['levelUpgrades', index];
     lists.push({ path: [...path, 'effects'], kind: 'effect', label: `Lv.${level} 升级效果`, value: valueAt(upgrade, ['effects']) });
     payments([...path, 'paymentOptions'], `Lv.${level} 升级费用`);
@@ -229,7 +230,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
   }).join('') + renderWorldDefaults(ctx, working) + tagForm
-    + worldWorkingLists(working).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
+    + (working.table === 'spots' ? renderWorkingSpotPayments(ctx, worldFieldValue(working, 'purchaseOptions'),
+      worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades'))) : '')
+    + (working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
       ${list.pending ? '<span role="status">输入原文已保存，请修正后返回游戏。</span>' : ''}</p>`).join('')
     + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
@@ -371,20 +374,23 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const list = worldWorkingLists(opened).find(list => JSON.stringify(list.path) === button.dataset.workingList);
           if (!list) return;
           const field = String(list.path[0]);
-          const original = opened.value[field];
+          const original = worldFieldValue(opened, field);
           const pending = opened.hasPending(field);
           openList?.(button, { kind: list.kind, label: list.label,
             path: list.path.map((part, index) => typeof part === 'number' ? `[${part}]` : index ? `.${part}` : part).join(''),
-            original: list.value,
+            original: list.value, allowIncomplete: opened.table === 'spots',
             commit: (value, unresolved) => {
               const live = worldWorkingFields(session, copies);
               if (signal.aborted || !button.isConnected || !live || live.copy.recordId !== opened.copy.recordId
                 || live.path !== opened.path || live.pointer !== opened.pointer || live.value.id !== opened.value.id
-                || JSON.stringify(live.hasPending(field)) !== JSON.stringify(pending) || JSON.stringify(live.value[field]) !== JSON.stringify(original)) {
+                || JSON.stringify(live.hasPending(field)) !== JSON.stringify(pending) || JSON.stringify(worldFieldValue(live, field)) !== JSON.stringify(original)) {
                 return '列表已变化，请关闭后重新打开。';
               }
-              const edited = structuredClone(live.value);
+              const edited = { [field]: structuredClone(original) };
               if (!setValueAt(edited, list.path, value)) return '无法定位列表。';
+              if (field === 'purchaseOptions' || field === 'levelUpgrades') {
+                unresolved ||= Boolean(invalidSpotPayment(field, edited[field], live.value.maxLevel));
+              }
               const { copy, table, path, pointer } = live;
               try {
                 changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
@@ -442,6 +448,82 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             const adjacent = index + (action === 'up' ? -1 : 1);
             if (adjacent < 0 || adjacent >= rows.length) return;
             [rows[index], rows[adjacent]] = [rows[adjacent], rows[index]];
+          }
+          const error = commit();
+          if (error) report(error);
+        };
+
+        const editSpotPayment = (control: HTMLInputElement | HTMLButtonElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (opened?.table !== 'spots') return;
+          let path: ValuePath;
+          try {
+            const raw = control.dataset.spotPath ?? (control.dataset.workingCondition ?? control.dataset.workingClearCondition)?.slice('spotRule:'.length);
+            const value: unknown = JSON.parse(raw ?? 'null');
+            if (!Array.isArray(value) || !value.every(part => typeof part === 'string' || Number.isInteger(part))) return;
+            path = value;
+          } catch { return; }
+          const field = path[0] as SpotPaymentField;
+          if (field !== 'purchaseOptions' && field !== 'levelUpgrades') return;
+          const original = worldFieldValue(opened, field);
+          const state = { [field]: structuredClone(original ?? []) };
+          const commit = (incomplete = false): string | undefined => {
+            const current = worldWorkingFields(session, copies);
+            if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+              || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
+              || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '支付或升级已变化，请重新打开。';
+            try {
+              changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [
+                { kind: 'field', field, table: 'spots', path: current.path, id: current.value.id, pointer: current.pointer,
+                  raw: JSON.stringify(state[field]), unresolved: incomplete || Boolean(invalidSpotPayment(field, state[field], current.value.maxLevel)) },
+              ]);
+            } catch (error) { return error instanceof Error ? error.message : String(error); }
+          };
+          const condition = (value: unknown, incomplete = false) => setValueAt(state, path, value, value === undefined)
+            ? commit(incomplete) : '无法定位支付条件。';
+          if (control.hasAttribute('data-working-condition')) {
+            openCondition?.(control as HTMLButtonElement, {
+              original: valueAt(state, path) ?? { type: 'AND', conditions: [] }, label: '支付或升级条件', plainRoot: true,
+              targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']], availableInits: [], globalFlags: [],
+              beforeRemove: () => {}, onClose: () => {}, commit: condition, commitIncomplete: value => condition(value, true),
+            });
+            return;
+          }
+          if (control.hasAttribute('data-working-clear-condition')) {
+            const error = condition(undefined);
+            if (error) report(error);
+            return;
+          }
+          if (control instanceof HTMLInputElement) {
+            const key = path.at(-1);
+            const raw = control.value.trim();
+            const value = key === 'level' && /^\d+$/.test(raw) ? Number(raw) : control.value;
+            if (!setValueAt(state, path, value, key === 'label' && !raw)) return;
+          } else {
+            const action = control.dataset.spotCommand;
+            if (action === 'add-option' || action === 'add-upgrade') {
+              const rows = valueAt(state, path);
+              if (!Array.isArray(rows)) return;
+              if (action === 'add-option') {
+                let suffix = rows.length + 1;
+                while (rows.some(row => valueAt(row, ['id']) === `option_${suffix}`)) suffix++;
+                rows.push({ id: `option_${suffix}`, costs: [] });
+              } else {
+                let level = 1;
+                while (rows.some(row => valueAt(row, ['level']) === level)) level++;
+                rows.push({ level, paymentOptions: [{ id: 'standard', costs: [] }], effects: [] });
+              }
+            } else {
+              const rows = valueAt(state, path.slice(0, -1));
+              const index = path.at(-1);
+              if (!Array.isArray(rows) || typeof index !== 'number' || index < 0 || index >= rows.length) return;
+              if (action === 'remove') rows.splice(index, 1);
+              else if (action === 'up' || action === 'down') {
+                const adjacent = index + (action === 'up' ? -1 : 1);
+                if (adjacent < 0 || adjacent >= rows.length) return;
+                [rows[index], rows[adjacent]] = [rows[adjacent], rows[index]];
+              } else return;
+            }
           }
           const error = commit();
           if (error) report(error);
@@ -645,6 +727,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const target = event.target instanceof Element ? event.target : null;
           const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
           if (initAction && !initAction.disabled && root.contains(initAction)) { editInit(initAction); return; }
+          const payment = target?.closest<HTMLButtonElement>('button[data-spot-command], button[data-working-condition^="spotRule:"], button[data-working-clear-condition^="spotRule:"]');
+          if (payment && !payment.disabled && root.contains(payment)) { editSpotPayment(payment); return; }
           const edge = target?.closest<HTMLButtonElement>('[data-area-edge-action]');
           if (edge && !edge.disabled && root.contains(edge)) { editAreaEdge(edge); return; }
           const areaInfo = target?.closest<HTMLButtonElement>('button[data-working-condition^="areaReveal:"], button[data-area-visit-reset]');
@@ -689,6 +773,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         const editField = (event: Event) => {
           const field = event.target;
           if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
+          if (field instanceof HTMLInputElement && field.hasAttribute('data-spot-field') && event.type === 'input') {
+            editSpotPayment(field);
+            return;
+          }
           if (field.hasAttribute('data-runtime-collection-input') && field.closest('[data-runtime-collection="tag-list"]')) {
             editTags({ kind: 'input', index: Number(field.closest<HTMLElement>('[data-runtime-collection-row]')?.dataset.runtimeCollectionIndex), text: field.value });
             return;
@@ -721,7 +809,9 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
             changeWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
-                unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))) }]);
+                unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))
+                  || table === 'spots' && name === 'maxLevel' && Boolean(invalidSpotPayment('levelUpgrades',
+                    worldFieldValue(current, 'levelUpgrades') ?? [], Number(field.value)))) }]);
           } catch (error) { report(error); }
         };
         root.addEventListener('input', editField, { signal });

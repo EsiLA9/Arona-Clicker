@@ -1188,6 +1188,97 @@ it('commits both Area edges across source files and keeps access and reveal fiel
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
+it('authors Spot payment options and upgrades, preserving rejected values and publishing only the candidate', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'working-spot-payments').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['spots']).find(item => item.rows.length)!;
+  const spot = file.rows[0];
+  const resourceId = 'base:resource:credit';
+  const originalCost = { type: 'resource', resourceId, amount: { type: 'const', value: 10 } };
+  const initial = [{ id: 'buy', costs: [originalCost] }];
+  const upgrade = { level: 2, paymentOptions: [{ id: 'standard', costs: [] }], effects: [] };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'purchaseOptions', raw: JSON.stringify(initial) },
+    { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'levelUpgrades', raw: JSON.stringify([upgrade]) },
+    { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'maxLevel', raw: '8' },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const row = () => workingDefinitionFiles(latest(), ['spots']).flatMap(file => file.rows).find(row => row.id === spot.id)!.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const set = (selector: string, text: string, scope: ParentNode = root) => {
+    const input = scope.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+    expect(input, selector).not.toBeNull();
+    input!.value = text; expect(input!.value).toBe(text);
+    input!.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  const openList = (key: string) => {
+    const button = [...root.querySelectorAll<HTMLButtonElement>('[data-working-list]')].find(item => item.dataset.workingList === key);
+    expect(button, key).toBeDefined(); expect(button?.disabled).toBe(false); button!.click();
+  };
+  const commit = () => click('[data-modal-action="commit-working-list"]', document);
+  const plan = { ...library.configuration(), enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id) };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    openList('["purchaseOptions",0,"costs"]');
+    set('[data-working-list-field="amount"]', '-', document); commit();
+    expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('purchaseOptions[0].costs[0].amount');
+    click('[data-modal-action="retain-working-list"]', document);
+    expect(latest().fieldInputs?.find(input => input.field === 'purchaseOptions')?.raw).toContain('"amount":"-"');
+    expect(row().purchaseOptions).toEqual(initial);
+    openList('["purchaseOptions",0,"costs"]');
+    expect(document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')?.value).toBe('-');
+    set('[data-working-list-field="amount"]', '20', document); commit();
+    expect(row().purchaseOptions).toEqual([{ id: 'buy', costs: [{ ...originalCost, amount: { type: 'const', value: 20 } }] }]);
+
+    click('[data-spot-command="add-option"]');
+    const purchase = '[data-editor-key=spot-payments] > fieldset:first-of-type';
+    const options = root.querySelectorAll<HTMLElement>(`${purchase} [data-spot-payment]`);
+    options[1].querySelector<HTMLButtonElement>('[data-spot-command="up"]')!.click(); ctrl.flushUIUpdates();
+    expect((row().purchaseOptions as { id: string }[]).map(item => item.id)).toEqual(['option_2', 'buy']);
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect((row().purchaseOptions as { id: string }[]).map(item => item.id)).toEqual(['buy', 'option_2']);
+
+    click('[data-spot-command="add-upgrade"]');
+    const level = [...root.querySelectorAll<HTMLInputElement>('[data-spot-field]')]
+      .find(field => field.dataset.spotPath === '["levelUpgrades",1,"level"]')!;
+    level.value = '4'; level.dispatchEvent(new Event('input', { bubbles: true })); ctrl.flushUIUpdates();
+    openList('["levelUpgrades",1,"effects"]');
+    click('[data-working-list-action="add"]', document);
+    set('[data-working-list-field="target"]', resourceId, document);
+    set('[data-working-list-field="value"]', '3', document); commit();
+    expect(row().levelUpgrades).toEqual([upgrade, { level: 4, paymentOptions: [{ id: 'standard', costs: [] }],
+      effects: [{ op: 'addResource', target: resourceId, value: 3 }] }]);
+
+    set('[data-ias-working-field="maxLevel"]', '1');
+    expect(root.querySelector('[data-spot-payment-issue]')?.textContent).toContain('超过等级上限');
+    expect(row().maxLevel).toBe(8);
+    expect(await game.applyWorkspaceConfiguration(plan)).toMatchObject({ ok: false });
+    const previous = game.registry.spots.get(spot.id)?.purchaseOptions;
+    expect(previous).not.toEqual(row().purchaseOptions);
+    set('[data-ias-working-field="maxLevel"]', '8');
+    await game.workingCopies.flush(latest());
+    expect(await game.applyWorkspaceConfiguration(plan)).toMatchObject({ ok: true });
+    expect(game.registry.spots.get(spot.id)?.purchaseOptions).toEqual(row().purchaseOptions);
+    expect(game.registry.spots.get(spot.id)?.levelUpgrades).toEqual(row().levelUpgrades);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

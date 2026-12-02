@@ -124,14 +124,17 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
           if (!spot) fields.amount = amount;
           else if (typeof amount === 'number' && amount >= 0) fields.amount = { type: 'const', value: amount };
           else try { fields.amount = JSON.parse(row.rawValue); }
-          catch { throw new Error(`${path}.amount：请输入非负金额或数值表达式 JSON。`); }
+          catch {
+            if (!incomplete) throw new Error(`${path}.amount：请输入非负金额或数值表达式 JSON。`);
+            fields.amount = row.rawValue;
+          }
         }
-        if (spot) {
+        if (spot && !incomplete) {
           if (fields.type !== 'resource' && fields.type !== 'item') throw new Error(`${path}.type：请选择资产类型。`);
           const key = fields.type === 'item' ? 'itemId' : 'resourceId';
           const candidates = fields.type === 'item' ? items : resources;
           if (typeof fields[key] !== 'string' || !candidates.has(fields[key])) throw new Error(`${path}.${key}：请选择可用的引用。`);
-          if (row.rawValue !== undefined && (!valueExpressionWithinLimit(fields.amount)
+          if ((row.rawValue !== undefined || typeof fields.amount === 'string') && (!valueExpressionWithinLimit(fields.amount)
             || fields.amount.type === 'const' && fields.amount.value < 0)) {
             throw new Error(`${path}.amount：数值表达式无效，常量金额必须非负。`);
           }

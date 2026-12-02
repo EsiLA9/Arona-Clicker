@@ -33,7 +33,7 @@
 | IAS 条件、效果与引用 | Entry 和 Area 共用条件树。Entry 奖励和 Spot 升级共用效果列表。Init 和 Spot 共用资源选择 | 各消费者按声明写回工作文件，Init 金额保留待修正原文 | 0473（已归档） | 工作台回归覆盖引用、效果分支、排序、费用表达式、修正及撤销 |
 | Init 费用、起始剧情与揭示 | 购买费用、起始剧情、默认区域顺序、揭示及资源操作 | 由 Init 工作文件持有，揭示条件共用条件树 | 0474（已归档） | 定向回归覆盖工作文件独有 Entry、清空起始字段、引用保护和撤销 |
 | Area 拓扑、条件与访问揭示 | 所属 Init、出边、导航、进入条件及访问揭示 | 工作文件。双向连接经同包单次修订提交 | 0475（已归档） | 定向回归覆盖跨分片撤销、确认过期、单向补成双向和字段隔离 |
-| Spot 支付与升级 | 现有 Runtime `collections.ts` 读写控件负责旧入口；文件权威待接 | 待施工，旧业务行为参看 `runtime-editor-payment-actions.test.ts` | [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | 待验 |
+| Spot 支付与升级 | 购买方案、升级、费用表达式和效果 | Spot 工作文件，非法输入保留原文 | 0476（已归档） | 定向回归覆盖顺序、金额修复、等级上限和候选应用 |
 | Spot 功能、揭示和池 | `SpotDef` 的原集合；旧 Runtime 编辑器持状态 | 待施工 | [[ai/plan/task-0477-author-spot-functions|0477]] | 待验 |
 | Directory 已有资料、移动、归档 | 标题/简介与同级手动目录排序写工作文件；排序按声明路径批量提交 | 已交付自动化代表样本：`r1-regressions.test.ts` 覆盖两个源 JSON 中 A/B 目录重排、单修订、单次撤销和运行 Registry 不变。移动、归档、层级预览仍待迁 | [[ai/plan/task-0478-author-directory-commands|0478]] | 待验 |
 
