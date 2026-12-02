@@ -2,7 +2,7 @@
 
 ## 核实基线
 
-GALHCG 以当前工作目录确认项目根，项目 ID 为 `acprogram`。Git 分支为 `codex/story-continuation-0351`，HEAD 为 `0bfd911f90b1a5fc7022b4fdb89d0d6fd7fbf936`，与调查稿基线相同。核查时工作树已有 11 个修改，涉及 Task 0445 与索引、Runtime、UIController、Runtime Editor 和 Story Editor。下表记录读取时的实现。Task 0445 的恢复与资格判断应在首批 Task 开工时复核合入版本。
+当时的 GALHCG 调查使用旧登记 `acprogram`，当前接入见 [[ai/guide/galhcg-project-map]]。调查时的 Git 分支为 `codex/story-continuation-0351`，HEAD 为 `0bfd911f90b1a5fc7022b4fdb89d0d6fd7fbf936`，与调查稿基线相同。核查时工作树已有 11 个修改，涉及 Task 0445 与索引、Runtime、UIController、Runtime Editor 和 Story Editor。下表记录读取时的实现。Task 0445 的恢复与资格判断应在首批 Task 开工时复核合入版本。
 
 | 调查判断 | 已核实的实际链路或数据 | 对迁移的约束 |
 | --- | --- | --- |

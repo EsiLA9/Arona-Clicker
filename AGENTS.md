@@ -27,6 +27,6 @@
 
 ## 项目地图
 
-遇到未知实现、新内容或文件关系时，先按客户端当前注册的模式使用项目身份入口（`simple` 为 `graph_project(workspace_path="<任务绝对目录>")`，`legacy` 为 `resolve_project`）核对项目根，后续显式传返回的 `project_id`；按 [[ai/guide/galhcg-project-map]] 查询并回到当前文件核实。
+遇到未知实现、新内容或文件关系时，用 `graph_project(workspace_path="<任务绝对目录>")` 核对 AronaClicker 的登记根，后续显式传返回的 `project_id`。按 [[ai/guide/galhcg-project-map]] 查询，并回到当前源码核实。工具缺失、项目未登记或图尚无覆盖时，沿领域包、Wiki 和源码继续调查。
 
-GALHCG 健康管理尽量集中在一个可验收的工作节点完成后，合并直接影响范围统一处理，也可委派 Luna 子 Agent；不在施工中逐次修改、逐文件反复检查。查询和文件改动不授权改图、刷新或写观察；授权内维护时再读 `.galhcg/agent-maintenance.md`，具体时机与委派规则见上述查询页。
+旧项目图已退役。获得建图授权后再读 [[ai/guide/galhcg-writing-guide]]。健康检查、显式复核及后续处理流程等新版指引完善后再接入日常工作。

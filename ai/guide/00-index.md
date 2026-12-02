@@ -7,7 +7,8 @@
 | --- | --- |
 | Task 创建、施工规格、验收与交接 | [[ai/guide/task-workflow]] |
 | 跨会话原型架构调查、蓝图评审与后续施工交接 | [[ai/guide/prototype-blueprint-workflow]] |
-| GALHCG 查询、分页、只读变更复核 | [[ai/guide/galhcg-project-map]]；获授权维护时再读 `.galhcg/agent-maintenance.md` |
+| GALHCG 项目接入、查询与分页 | [[ai/guide/galhcg-project-map]] |
+| GALHCG 知识编写与后续覆盖验收 | 获建图授权后读 [[ai/guide/galhcg-writing-guide]] |
 | 领域未知、跨领域或正式施工时选择 Read Set | [[ai/guide/task-read-set-routing]]；已知领域从 [[AGENTS]] 直接进入下方领域包 |
 | 架构、Schema、测试和文档维护约定 | [[ai/guide/conventions/00-index]] |
 | 通用 UI 设计；游戏内 UI 的数据、刷新与施工补充；已有风格入口 | Agent 的 `frontend-design` skill；[[ai/guide/frontend-design-project-overlay]]；[[ui-style/00-index]] |
