@@ -6,7 +6,7 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-0450–0454 和后续 M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 施工。现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。统一路线从 M04 文件缓冲开始，通过 0454 显式全量应用，按包退出旧写路径。0457、0461 的物理读取、同址写回和公共自动保存，以及 0458、0459 的 World 与 Story 作者资源入口均已交付；0460 搜索与引用诊断已交付，公共解析与 0480 Step 1 同批协调。0464 和 0479 可分别推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
+现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断可先领取，0473 Step 1 的共享条件控件和 0480 Step 1 的当前格式解析可并行推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
@@ -26,19 +26,17 @@
 | [[ai/plan/task-0469-author-story-inspector-presentation]] | 待处理 | E1d · 迁移 Story Inspector 的表现与演出 |
 | [[ai/plan/task-0468-author-story-click-options]] | 待处理 | E1c · 迁移 Story Click 的选项及入口交互 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 待处理 | E1b · 迁移 Story Transfer 与移动节点 |
-| [[ai/plan/task-0450-workbench-host-world-first-document]] | 已完成 | R01-B1 · scanner 与包管理事务已验收，0451 可接续 World 来源和恢复 |
-| [[ai/plan/task-0451-workbench-world-document-recovery]] | 已完成 | R01-B2 · World 来源身份、标签与恢复切换已验收 |
-| [[ai/plan/task-0452-workbench-story-directory-lifecycle]] | 已完成 | R01-C · Story／Entry／Directory 的工作台切换、独立标签和失败恢复已验收 |
-| [[ai/plan/task-0453-workbench-explorer-columns-bindings]] | 已完成 | R01-D · 注册导航、组件组合、临时栏位及实例监听已验收 |
-| [[ai/plan/task-0454-editor-game-test-roundtrip]] | 已完成 | R04-B · 固定修订往返、兼容失败时开始新测试和分段计时已验收 |
-| [[ai/plan/task-0455-authoring-working-copy-autosave]] | 已完成 | M04-A · 编辑态定义文件的自动保存、恢复与固定快照已验收 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
-工程模块化接续从 R01-B 的 World 文档与 Workbench 公共生命周期开始，R01-C 承接 Story 与 Directory，R01-D 收口 Explorer 与公共栏位。后续切片和 Story/World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
+Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 Explorer 已交付。后续切片和 Story／World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
 
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 
 ## 已归档 Task
+
+2026-12-02 Task 0483 已归档。AC-G01–G08 首轮 GALHCG 工程图及后续 Story 作者链路深化已交付，核对图修订为 `18`。对 0480–0482 的试查属于工程图验证，三个产品 Task 仍待施工。
+
+2026-12-02 Tasks 0450–0455 已归档。已交付 Workbench 宿主与文档生命周期、Explorer 和公共栏位、显式应用与测试往返、工作文件自动保存与恢复。Tasks 0457–0466 也已逐项从归档包回读确认。M04-B 的剩余交付和真实浏览器验收继续由活动 Task 跟踪。
 
 2026-12-01 Task 0466 已完成并归档。Story Operation 节点与行为 / 状态动作列表已接入 Story 工作文件；自动化回归 30/30、TypeScript、架构和文档检查通过。真实浏览器验收留给 0482。
 

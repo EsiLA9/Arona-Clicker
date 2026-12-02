@@ -58,7 +58,7 @@ flowchart LR
 
 首批已结项。R01-A 是 0446，R03-A 是 0447，R04-A 由包库与持久化 0448、共享配置会话 0449 共同交付。验收记录按编号从 [Task 索引](../../../ai/plan/00-index.md) 和本地归档查阅。下一步从 R01-B 接 World 文档与包管理现用 Tool，建立同时承接两者的宿主事务；R01-C、R01-D 用真实切换逐步退出中央控制器的特判。
 
-已登记 [0450 宿主事务与首个 World 文档](../../../ai/plan/task-0450-workbench-host-world-first-document.md)。施工分支先核实 0446 的完整活动历史恢复修订，再验收 scanner 与包管理双消费者。之后 [0451 World 文档与恢复](../../../ai/plan/task-0451-workbench-world-document-recovery.md)和 [0452 Story 与 Directory](../../../ai/plan/task-0452-workbench-story-directory-lifecycle.md)可并行实现各自 Provider。中央资源分发、标签激活／关闭及路由依次合入 0451、0452，随后验证双向 Story／World 切换。两条线通过后进入 [0453 Explorer、公共栏位与工具绑定](../../../ai/plan/task-0453-workbench-explorer-columns-bindings.md)。
+0450–0453 已交付并归档。0450 以 scanner 和包管理验证 Workbench 宿主事务，0451 接入 World 来源及恢复，0452 接入 Story 与 Directory 文档生命周期并覆盖双向 Story／World 切换，0453 收口 Explorer、公共栏位和工具绑定。施工与验收记录可按 [归档说明](../../../ai/archive/README.md) 查询。
 
 | 切片 | 目标、样本与真实消费者 | 完整边界及退出 |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ flowchart LR
 | R03-B · 回合、道具和 Stats 跨所有者提交（合并 V1 R06-A 中的 Map） | 迁 `commitMapEncounterRound` 和现行经济准备安装发布；真实 UI 按钮 | 规划、preflight、安装补偿及发布按 [04](04-runtime-domains.md)。故障注入含部分安装与监听。规则离开 GameInstance，兼容委派指向唯一 owner |
 | R03-C · 明确实例装配及释放 | 用 World 或 Story 接 `wireGameInstance`、GameLifecycle、`restoreFromSave` 验证一个独立切片 | 逐部件写出构造、所有权、监听生命周期与替换，测试 Init/Lobby/Load/失败清理。退出 `GameInstanceMutable` 及反向装配 |
 | R04-A · Package Library 和配置会话 | 迁现有 Runtime 存储队列及 Controller 的启用计划，Settings/Workbench 同用 | 包记录写入、已应用配置、待应用草案分别有权威。作者工具可在无 GameInstance 下读取。去掉 Runtime 中包库、快照实现和 Controller 中共享计划数据 |
-| R04-B · Runtime Content Coordinator 与高级编辑器作者环境 | [0454 测试往返](../../../ai/plan/task-0454-editor-game-test-roundtrip.md) 接现有 Apply target 与测试会话。Settings 与 Workbench 按责任使用各自端口 | 输入未变直接续接，有效包变更时显式应用并全量重建；兼容进度恢复，失败可回旧测试。协调者发布真实 generation 和回执，M03-D 在同一入口扩展 |
+| R04-B · Runtime Content Coordinator 与高级编辑器作者环境 | 0454 测试往返已归档。Settings 与 Workbench 按责任使用各自端口 | 输入未变直接续接，有效包变更时显式应用并全量重建；兼容进度恢复，失败可回旧测试。协调者发布真实 generation 和回执，M03-D 在同一入口扩展 |
 | R04-C · Registry 域分区 | World 的 `tableSteps`、AreaMap 引用和全量装载为首例，然后迁 Story Directory 等 | 每域都有类型化读面、装载/清理与归属，老规则随迁删除。共同规则的 M03 消费用同一个实现 |
 | R05-A · Map 遭遇规划、行动与目标 | Encounter Planner 读固定输入，实际 UI 预览用同一规划语义 | 行动候选、目标、队列和状态上下文明确，从 owner 中退出相应纯计算。通过过期版本、随机游标和目标失效用例 |
 | R05-B · Map Effect 和 Receipt | 从 `validateMapEffectCommitReceipt` 与 planner 开始，用真实回合回执和篡改输入 | 分离 program、执行、schema/身份、trace、replay。效果/状态安装留 owner，兼容存读档和错误路径 |
