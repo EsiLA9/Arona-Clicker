@@ -36,6 +36,7 @@ import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropd
 import { StoryInlineTextEditor } from './inline-text';
 import { parseLocalFlagInput } from './flag-fields';
 import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
+import { entryOutcomeReferenceIssue, entryOutcomeRow, isEntryOutcomeField } from './working-entry-outcomes';
 import { workingEntryReferenceBlockers } from './working-entry-commands';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { workingEntryInput } from './working-entry-fields';
@@ -46,7 +47,7 @@ import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pac
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
-import { setValueAt, valueAt, type ValuePath } from './structured-value';
+import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { UIController } from '../controller/controller';
 import type { PanelState } from '../components/shared/app-shell';
@@ -574,11 +575,9 @@ export class StoryEditorController {
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
-      completionReward: sourceCopy.kind === 'entry' ? fields?.completionReward : undefined,
       entry: sourceCopy.kind === 'entry' ? fields : undefined,
       entryInputs: working?.kind === 'entry' ? working.copy.fieldInputs?.filter(input => input.table === working.row.table
         && input.path === working.path && input.id === working.row.id) : undefined,
-      completionRewardLocked: Boolean(working?.hasPending('completionReward')),
       issues: workingIssues,
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
@@ -2437,9 +2436,9 @@ export class StoryEditorController {
         return;
       }
       const rewardList = event.target instanceof Element
-        ? event.target.closest<HTMLButtonElement>('[data-working-list^="completionReward."]') : null;
+        ? event.target.closest<HTMLButtonElement>('[data-working-list^="completionReward."], [data-working-list^="entry:"], [data-working-entry-condition]') : null;
       if (rewardList && !rewardList.disabled && root.contains(rewardList)) {
-        this.editWorkingEntryReward(rewardList);
+        this.editWorkingEntryOutcomeDialog(rewardList);
         return;
       }
       const choiceCondition = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-choice-condition]') : null;
@@ -2601,6 +2600,10 @@ export class StoryEditorController {
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
       if (target instanceof HTMLSelectElement && event.type === 'change' && this.editWorkingStartContext(target)) { this.requestRefresh(); return; }
+      if (target.dataset.valueScope === '$working-entry') {
+        if (this.editWorkingEntryOutcomeControl(target)) this.requestRefresh();
+        return;
+      }
       if (target.hasAttribute('data-working-entry-field')) {
         this.editWorkingEntryInput(target, event.type);
         this.requestRefresh();
@@ -3429,6 +3432,7 @@ export class StoryEditorController {
       else if (launch) this.startAuthoringPreview(launch.patch, launch.target, undefined, launch.source);
       return;
     }
+    if (target.dataset.valueScope === '$working-entry') { this.editWorkingEntryOutcomeControl(target); return; }
     if (target.hasAttribute('data-value-action') && this.applyWorkingNodeValueAction(target)) return;
     if (target.dataset.authoringAction === 'preview') {
       if (this.preview) return;
@@ -3837,7 +3841,7 @@ export class StoryEditorController {
       && !(field instanceof HTMLInputElement && field.readOnly)
       && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field))
         || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext())
-        || field.hasAttribute('data-working-entry-field') && this.readWorkingTarget()?.kind === 'entry')
+        || (field.hasAttribute('data-working-entry-field') || field.dataset.valueScope === '$working-entry') && this.readWorkingTarget()?.kind === 'entry')
       && this.state.target?.kind === target?.kind && this.state.target?.id === target?.id && this.state.selectedNodeId === nodeId;
     if (!target || !live()) return;
     this.requiredFlagDropdown.close(); this.selectionNaviOpen = true;
@@ -4652,6 +4656,15 @@ export class StoryEditorController {
         try { validateStoryEntryActivation(candidate, row.table === 'activeStories' ? 'active' : 'passive'); }
         catch { unresolved = true; }
         put('activation', activation, unresolved);
+      } else if (field === 'completionStrategy') {
+        if (target.value !== 'simple' && target.value !== 'conditional') return;
+        this.writeWorkingEntryOutcome(working, [field], target.value);
+        return;
+      } else if (field === 'outcome-seed') {
+        const key = target.value;
+        if (!ENTRY_FIELD_SEEDS[key] || !isEntryOutcomeField([key]) || current[key] !== undefined || working.hasPending(key)) return;
+        this.writeWorkingEntryOutcome(working, [key], structuredClone(ENTRY_FIELD_SEEDS[key].value));
+        return;
       } else if (field === 'replayable') {
         if (!['', 'false', 'true'].includes(target.value)) return;
         put(field, target.value === '' ? undefined : target.value === 'true');
@@ -4853,32 +4866,114 @@ export class StoryEditorController {
     }, 'create-working-entry');
   }
 
-  private editWorkingEntryReward(trigger: HTMLButtonElement): void {
-    const opened = this.readWorkingTarget();
-    const field = 'completionReward';
-    const kind = trigger.dataset.workingList?.split('.')[1];
-    if (opened?.kind !== 'entry' || opened.hasPending(field) || this.state.storageBlocked || kind !== 'first' && kind !== 'repeat') return;
-    const original = opened.row.value[field];
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
-    this.editorDialog = openWorkingListDialog(this.ctrl.modal, ctx, trigger, {
-      kind: 'effect', path: `${field}.${kind}`, label: kind === 'first' ? '首次奖励' : '重复奖励', original: valueAt(original, [kind]),
-      onClose: () => { this.editorDialog = undefined; },
-      commit: value => {
-        const current = this.readWorkingTarget();
-        if (!this.isOpen() || !trigger.isConnected || this.state.storageBlocked || !current || current.copy.recordId !== opened.copy.recordId
-          || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
-          || current.row.pointer !== opened.row.pointer || current.hasPending(field) || JSON.stringify(current.row.value[field]) !== JSON.stringify(original)) {
-          return '完成奖励已变化，请关闭后重新打开。';
+  private workingEntryOutcomeValue(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>, path: ValuePath): unknown {
+    const field = String(path[0]);
+    const raw = working.copy.fieldInputs?.find(input => input.path === working.path && input.id === working.row.id
+      && input.table === working.row.table && input.field === field);
+    const value = workingEntryInput(working.row.value, raw ? [raw] : undefined, field);
+    return path.length === 1 ? value : valueAt(value, path.slice(1));
+  }
+
+  private writeWorkingEntryOutcome(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>, path: ValuePath,
+    value: unknown, remove = false, incomplete = false): void {
+    if (!isEntryOutcomeField(path)) throw new Error('无法定位 Entry 字段。');
+    const [field] = path;
+    const { row } = working;
+    const candidate = { ...row.value };
+    candidate[field] = structuredClone(this.workingEntryOutcomeValue(working, [field]) ?? (field === 'completionReward' ? {} : undefined));
+    if (!setValueAt(candidate, path, value, remove)) throw new Error('Entry 字段已变化，请重新打开。');
+    const patch = emptyStoryAuthoring();
+    const table = row.table === 'activeStories' ? 'activeStories' : 'passiveStories';
+    const staged = { ...patch, [table]: [candidate] } as unknown as typeof patch;
+    const issue = entryOutcomeReferenceIssue(field, candidate[field], (kind, value) => this.workingEntryReference(kind, value));
+    let unresolved = incomplete || Boolean(issue);
+    try { validateStoryAuthoringShape(staged); }
+    catch { unresolved = true; }
+    this.commitWorkingEntryEdits(working, [{ kind: 'field', field, path: working.path, table, id: row.id, pointer: row.pointer,
+      raw: JSON.stringify(candidate[field] ?? null), unset: candidate[field] === undefined, unresolved }]);
+    this.requestRefresh();
+  }
+
+  private editWorkingEntryOutcomeControl(target: HTMLElement): boolean {
+    const working = this.readWorkingTarget();
+    const path = this.parsePropertyPath(target.dataset.valuePath);
+    if (working?.kind !== 'entry' || this.state.storageBlocked || !path || !isEntryOutcomeField(path)
+      || target.closest<HTMLElement>('[data-working-entry-id]')?.dataset.workingEntryId !== working.row.id) return false;
+    const action = target.dataset.valueAction;
+    const current = this.workingEntryOutcomeValue(working, path);
+    const write = (path: ValuePath, value: unknown, remove = false, incomplete = false) => this.writeWorkingEntryOutcome(working, path, value, remove, incomplete);
+    try {
+      if (action === 'remove') write(path, undefined, true);
+      else if (action === 'up' || action === 'down') {
+        const parent = path.slice(0, -1);
+        const from = path.at(-1);
+        const rows = this.workingEntryOutcomeValue(working, parent);
+        if (!Array.isArray(rows) || typeof from !== 'number') return false;
+        const to = from + (action === 'up' ? -1 : 1);
+        if (to < 0 || to >= rows.length || from >= rows.length) return false;
+        const next = [...rows];
+        [next[from], next[to]] = [next[to], next[from]];
+        write(parent, next);
+      } else if (action === 'add') {
+        if (Array.isArray(current) || current === undefined && path[0] === 'conditionalRewards') {
+          const seed = path.length === 1 ? entryOutcomeRow(path[0])
+            : path.at(-1) === 'prerequisites' ? { storyId: '', talkletIndex: -1 } : {};
+          write(path, [...(current as unknown[] | undefined ?? []), seed]);
+        } else {
+          const section = target.closest('.story-editor-value');
+          const key = section?.querySelector<HTMLInputElement>('[data-value-key]')?.value.trim();
+          if (!key || !current || typeof current !== 'object' || Object.prototype.hasOwnProperty.call(current, key)) return false;
+          write([...path, key], '');
         }
-        const { copies, copy, path, row } = current;
-        try {
-          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field,
-            path, table: row.table, id: row.id, pointer: row.pointer, raw: JSON.stringify({ ...original as object, [kind]: value }) }]);
-          void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
-          this.requestRefresh();
-        } catch (error) { return error instanceof Error ? error.message : String(error); }
-      },
-    });
+      } else if (target instanceof HTMLInputElement || target instanceof HTMLSelectElement) {
+        if (target.disabled || target instanceof HTMLSelectElement && target.selectedOptions[0]?.disabled) return false;
+        const kind = target.dataset.valueInput;
+        if (kind) {
+          const parsed = readStructuredInput(kind, target.value);
+          write(path, parsed.ok ? parsed.value : target.value, false, !parsed.ok);
+        } else if (target.hasAttribute('data-value-type') && target.value) write(path, presetValue(target.value));
+        else return false;
+      } else return false;
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+    return true;
+  }
+
+  private editWorkingEntryOutcomeDialog(trigger: HTMLButtonElement): void {
+    const opened = this.readWorkingTarget();
+    if (opened?.kind !== 'entry' || this.state.storageBlocked) return;
+    const list = trigger.dataset.workingList;
+    const condition = trigger.dataset.workingEntryCondition;
+    const path = this.parsePropertyPath(condition ?? (list?.startsWith('entry:') ? list.slice('entry:'.length) : JSON.stringify(list?.split('.'))));
+    if (!path || !isEntryOutcomeField(path)) return;
+    const field = entryConditionField(path);
+    const original = this.workingEntryOutcomeValue(opened, path);
+    const fingerprint = JSON.stringify(this.workingEntryOutcomeValue(opened, [path[0]]));
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const onClose = () => { this.editorDialog = undefined; };
+    const commit = (value: unknown, incomplete = false): string | undefined => {
+      const current = this.readWorkingTarget();
+      if (!this.isOpen() || !trigger.isConnected || this.state.storageBlocked || !current || current.copy.recordId !== opened.copy.recordId
+        || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
+        || current.row.pointer !== opened.row.pointer || JSON.stringify(this.workingEntryOutcomeValue(current, [path[0]])) !== fingerprint) {
+        return 'Entry 字段已变化，请关闭后重新打开。';
+      }
+      try { this.writeWorkingEntryOutcome(current, path, value, false, incomplete); }
+      catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    if (condition && field) {
+      this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
+        original: original ?? { type: 'AND', conditions: [] }, label: field.label, plainRoot: true,
+        targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+        state: this.state, availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
+        globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
+        beforeRemove: node => this.ctrl.popovers.dismissBeforeRootMutation(node), onClose,
+        commit, commitIncomplete: value => commit(value, true),
+      });
+    } else if (path.at(-1) === 'effects' || path[0] === 'completionReward' && ['first', 'repeat'].includes(String(path[1]))) {
+      this.editorDialog = openWorkingListDialog(this.ctrl.modal, ctx, trigger, { kind: 'effect', path: path.join('.'),
+        label: path[1] === 'first' ? '首次奖励' : path[1] === 'repeat' ? '重复奖励' : '编辑效果',
+        original, onClose, commit, allowIncomplete: true });
+    }
   }
 
   private editWorkingEntryTrigger(trigger: HTMLButtonElement): void {

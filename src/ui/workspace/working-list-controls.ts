@@ -15,6 +15,7 @@ type WorkingListOptions = {
   original: unknown;
   commit: (value: unknown[], unresolved: boolean) => string | undefined;
   onClose?: () => void;
+  allowIncomplete?: boolean;
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
@@ -73,7 +74,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const renderFields = (row: Row) => {
     const { fields } = row;
     const value = fields[valueField];
-    const rawValue = row.rawValue ?? (typeof value === 'string' && !effect ? value : JSON.stringify(value ?? 0));
+    const rawValue = row.rawValue ?? (typeof value === 'string' && (!effect || numericEffectOps.has(String(fields.op))) ? value : JSON.stringify(value ?? 0));
     if (!effect) {
       const item = spot && fields.type === 'item';
       return (spot ? choice('type', '资产类型', fields.type, [{ value: 'resource', label: '资源' }, { value: 'item', label: '物品' }]) : '')
@@ -93,7 +94,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     <div class="story-editor-actions"><button type="button" class="mini-action" data-working-list-action="up"${index === 0 ? ' disabled' : ''}>上移</button>
     <button type="button" class="mini-action" data-working-list-action="down"${index === rows.length - 1 ? ' disabled' : ''}>下移</button>
     <button type="button" class="mini-action mini-action--danger" data-working-list-action="remove">移除</button></div></fieldset>`).join('');
-  const compile = () => {
+  const compile = (incomplete: boolean) => {
     const value = rows.map((row, index) => {
       const path = `${options.path}[${index}]`;
       if (!row) throw new Error(`${path}：条目必须是对象。`);
@@ -101,16 +102,22 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
       if (effect) {
         if (row.rawValue !== undefined) {
           try { fields.value = JSON.parse(row.rawValue); }
-          catch { throw new Error(`${path}.value：请输入有效的 JSON。`); }
+          catch {
+            if (!incomplete) throw new Error(`${path}.value：请输入有效的 JSON。`);
+            fields.value = row.rawValue;
+          }
         }
         const kind = effectReference(fields.op);
         const op = String(fields.op);
-        if (kind && !getOptions(kind).some(option => option.value === fields.target && !option.disabled)) {
+        if (!incomplete && kind && !getOptions(kind).some(option => option.value === fields.target && !option.disabled)) {
           throw new Error(`${path}.target：请选择可用的引用。`);
         }
-        if (numericEffectOps.has(op) && row.rawValue !== undefined && typeof fields.value !== 'number'
+        if (!incomplete && numericEffectOps.has(op) && (row.rawValue !== undefined || options.allowIncomplete) && typeof fields.value !== 'number'
           && !valueExpressionWithinLimit(fields.value)) throw new Error(`${path}.value：必须是有限数值或数值表达式。`);
-        if (typeof fields.value === 'number' && !Number.isFinite(fields.value)) throw new Error(`${path}.value：数值必须有限。`);
+        if (typeof fields.value === 'number' && !Number.isFinite(fields.value)) {
+          if (!incomplete) throw new Error(`${path}.value：数值必须有限。`);
+          fields.value = row.rawValue;
+        }
       } else {
         if (row.rawValue !== undefined) {
           const amount = decimal(row.rawValue);
@@ -134,20 +141,22 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     });
     const problem = effect ? validateEffectList(value, options.path)
       : spot ? undefined : validateResourceAmountList(value, options.path, { resourceIds: resources });
-    if (effect && problem) throw new Error(`${problem.path}：${problem.message}`);
-    return { value, unresolved: Boolean(problem) };
+    if (effect && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
+    return { value, unresolved: incomplete || Boolean(problem) };
   };
   const panel = openStoryEditorDialog(modal, {
     title: options.label,
     body: `<div class="story-editor-dialog__fields" data-working-list-rows>${renderRows()}</div>
       <button type="button" class="mini-action" data-working-list-action="add">添加</button>
       <p data-working-list-error class="story-editor-error" role="alert" hidden></p>`,
-    footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-list">保存</button>',
+    footer: '<button type="button" class="modal-close">取消</button>'
+      + (options.allowIncomplete ? '<button type="button" class="mini-action" data-modal-action="retain-working-list" hidden>保存待修正原文</button>' : '')
+      + '<button type="button" class="primary-button" data-modal-action="commit-working-list">保存</button>',
     onClose: options.onClose,
     onAction: action => {
-      if (action !== 'commit-working-list') return;
+      if (action !== 'commit-working-list' && action !== 'retain-working-list') return;
       try {
-        const { value, unresolved } = compile();
+        const { value, unresolved } = compile(action === 'retain-working-list');
         const error = options.commit(value, unresolved);
         if (error) throw new Error(error);
         modal.close();
@@ -155,6 +164,8 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         const message = panel.querySelector<HTMLElement>('[data-working-list-error]')!;
         message.textContent = error instanceof Error ? error.message : String(error);
         message.hidden = false;
+        const retain = panel.querySelector<HTMLButtonElement>('[data-modal-action="retain-working-list"]');
+        if (retain) retain.hidden = false;
       }
     },
   }, trigger);

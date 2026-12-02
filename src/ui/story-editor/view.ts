@@ -270,8 +270,6 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly openingTitle?: string;
   readonly triggerCondition?: unknown;
   readonly triggerConditionLocked?: boolean;
-  readonly completionReward?: unknown;
-  readonly completionRewardLocked?: boolean;
   readonly issues?: StoryDraft['editorIssues'];
   readonly document?: StoryDraft['document'];
   readonly located: boolean;

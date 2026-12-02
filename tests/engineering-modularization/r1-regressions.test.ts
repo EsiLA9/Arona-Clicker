@@ -794,6 +794,113 @@ it('writes Entry activation, replay and identity commands to the owned declarati
   } finally { ctrl.destroy(); game.dispose(); }
 }, 40_000);
 
+it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo in the source file', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'entry-outcomes').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['activeStories', 'areas']).find(item => item.rows.length)!;
+  const entry = file.rows.find(row => row.table === 'activeStories')!;
+  const area = file.rows.find(row => row.table === 'areas')!;
+  const nextEntry = { ...entry.value, id: 'base:activestory:working_follow_up', openingTitle: '文件里的后续' };
+  const effect = { op: 'addResource', target: 'base:resource:credit', value: 2 };
+  const first = { first: [effect], repeat: [{ ...effect, value: 1 }] };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'field', path: file.path, table: 'activeStories', id: entry.id, field: 'completionReward', raw: JSON.stringify(first) },
+    { kind: 'add', path: file.path, table: 'activeStories', id: nextEntry.id, value: nextEntry },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const row = () => workingDefinitionFiles(latest(), ['activeStories']).flatMap(file => file.rows).find(row => row.id === entry.id)!.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const set = (element: HTMLSelectElement | HTMLInputElement | null | undefined, value: string) => {
+    expect(element).toBeTruthy();
+    element!.value = value; expect(element!.value).toBe(value);
+    element!.dispatchEvent(new Event(element instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  const byPath = <T extends HTMLElement>(attribute: string, path: (number | string)[], extra = '') =>
+    [...root.querySelectorAll<T>(`[${attribute}]${extra}`)].find(item => item.getAttribute(attribute) === JSON.stringify(path));
+  const clickPath = (attribute: string, path: (number | string)[], extra = '') => {
+    const control = byPath<HTMLButtonElement>(attribute, path, extra);
+    expect(control).toBeDefined(); expect(control!.disabled).toBe(false);
+    control!.click(); ctrl.flushUIUpdates();
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-column-action="story-editor-entry-tab:rewards"]');
+    click('[data-working-list="completionReward.first"]');
+    const effectValue = () => document.querySelector<HTMLInputElement>('[data-working-list-field="value"]');
+    set(effectValue(), '-');
+    click('[data-modal-action="commit-working-list"]', document);
+    click('[data-modal-action="retain-working-list"]', document);
+    expect(row().completionReward).toEqual(first);
+    expect(latest().fieldInputs?.find(input => input.field === 'completionReward')?.raw).toContain('"value":"-"');
+    click('[data-working-list="completionReward.first"]');
+    expect(effectValue()?.value).toBe('-');
+    set(effectValue(), '5');
+    click('[data-modal-action="commit-working-list"]', document);
+    expect(row().completionReward).toEqual({ first: [{ ...effect, value: 5 }], repeat: first.repeat });
+
+    set(root.querySelector<HTMLSelectElement>('[data-working-entry-field="completionStrategy"]'), 'conditional');
+    clickPath('data-value-path', ['conditionalRewards'], '[data-value-action="add"]');
+    clickPath('data-value-path', ['conditionalRewards'], '[data-value-action="add"]');
+    clickPath('data-working-entry-condition', ['conditionalRewards', 0, 'condition']);
+    set(document.querySelector<HTMLSelectElement>('[data-condition-field="operator"]'), 'OR');
+    click('[data-modal-action="apply-condition-tree"]', document);
+    clickPath('data-value-path', ['conditionalRewards', 0], '[data-value-action="down"]');
+    expect(row().conditionalRewards).toEqual([
+      { condition: { type: 'AND', conditions: [] }, effects: [] }, { condition: { type: 'OR', conditions: [] }, effects: [] },
+    ]);
+    set(root.querySelector<HTMLSelectElement>('[data-working-entry-field="completionStrategy"]'), 'simple');
+    expect(root.querySelector('[aria-label="条件奖励表"]')).toBeNull();
+    expect(row().conditionalRewards).toHaveLength(2);
+
+    click('[data-column-action="story-editor-entry-tab:gates"]');
+    set(root.querySelector<HTMLSelectElement>('[data-working-entry-field="outcome-seed"]'), 'followUps');
+    clickPath('data-value-path', ['followUps'], '[data-value-action="add"]');
+    expect(latest().fieldInputs?.some(input => input.field === 'followUps')).toBe(true);
+    expect(root.querySelector('[data-entry-outcome-input="followUps"]')?.textContent).toContain('waitFor.areaId');
+    set(byPath<HTMLSelectElement>('data-value-path', ['followUps', 0, 'waitFor', 'areaId']), area.id);
+    expect(root.querySelector('[data-entry-outcome-input="followUps"]')?.textContent).toContain('outcome.storyEntryId');
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const target = byPath<HTMLSelectElement>('data-value-path', ['followUps', 0, 'outcome', 'storyEntryId']);
+      expect([...target?.options ?? []].some(option => option.value === nextEntry.id && !option.disabled)).toBe(true);
+    });
+    set(byPath<HTMLSelectElement>('data-value-path', ['followUps', 0, 'outcome', 'storyEntryId']), nextEntry.id);
+    expect(row().followUps).toMatchObject([{ waitFor: { areaId: area.id }, outcome: { storyEntryId: nextEntry.id } }]);
+    expect(latest().fieldInputs?.some(input => input.field === 'followUps')).toBe(false);
+    const advancedMode = root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="mode"]');
+    if (advancedMode?.textContent?.includes('高级模式')) { advancedMode.click(); ctrl.flushUIUpdates(); }
+    const firstTab = ctrl.browseInstances.activeId;
+    await workingCopyModule.readWorkingProject(latest());
+    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: nextEntry.id }, `pack:${edit.id}`)).toBe(true));
+    expect(ctrl.browseInstances.activeId).not.toBe(firstTab);
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(row().followUps).toEqual([]);
+    await workingCopyModule.readWorkingProject(latest());
+    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true));
+    ctrl.flushUIUpdates();
+    click('[data-column-action="story-editor-entry-tab:gates"]');
+    expect(root.querySelector('[data-entry-outcome-input="followUps"]')?.textContent).toContain('outcome.storyEntryId');
+    expect(game.registry.activeStories.get(entry.id)?.followUps).toBeUndefined();
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

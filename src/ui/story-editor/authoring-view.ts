@@ -13,6 +13,7 @@ import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
 import { renderWorkingConditionField } from './condition-tree-dialog';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
+import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, renderEntryOutcomeValue } from './working-entry-outcomes';
 import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
@@ -117,8 +118,7 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   working?: WorkingEntryFields & { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
-    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean;
-    readonly completionReward?: unknown; readonly completionRewardLocked?: boolean }): string {
+    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean }): string {
   const draft = currentAuthoringDraft(state);
   const id = state.target?.kind === 'entry' ? state.target.id : undefined;
   if (!draft || id === undefined) return '<p class="story-editor-empty">找不到该 Entry 的作者草稿。</p>';
@@ -138,13 +138,23 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     <textarea data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${fileDisabled}>${e(working?.entryInputs?.find(input => input.field === field)?.raw
       ?? (fileEntry[field] === undefined ? '' : JSON.stringify(workingEntryInput(fileEntry, working?.entryInputs, field), null, 2)))}</textarea></label>` : '';
   const rowValues=row as unknown as Record<string,unknown>;
-  const editor=(key:string,label:string)=>value('$authoring',[...base,key],rowValues[key],label);
-  const editorPath=(path:(string|number)[],content:unknown,label:string)=>value('$authoring',[...base,...path],content,label);
+  const fieldValue = (field: string) => fileEntry ? workingEntryInput(fileEntry, working?.entryInputs, field) : rowValues[field];
+  const editorPath = (path: (string | number)[], content: unknown, label: string) => fileEntry && isEntryOutcomeField(path)
+    ? renderEntryOutcomeValue(ctx, path, valueAt({ [path[0]]: fieldValue(path[0]) }, path), label, Boolean(fileDisabled))
+    : value('$authoring', [...base, ...path], content, label);
+  const editor = (key: string, label: string) => editorPath([key], rowValues[key], label);
+  const outcomeErrors = fileEntry ? entryOutcomeFields.map(field => {
+    const pending = working?.entryInputs?.some(input => input.field === field);
+    const issue = entryOutcomeReferenceIssue(field, fieldValue(field),
+      (kind, value) => !storyReferenceOptions(ctx, kind).some(option => option.value === value && !option.disabled));
+    return !issue && !pending ? '' : `<p class="story-editor-error" role="status" data-entry-outcome-input="${field}">${e(issue ?? `${field}：待修正原文已保留。`)}</p>`;
+  }).join('') : '';
   const ownerPath=[...base,'owner'], ownerKey=structuredKey(draft,'$authoring',ownerPath), ownerInput=draft.structuredInputs?.[ownerKey];
   const ownerField=`<label class="story-editor-property">归属角色<input data-editor-key="value:${e(ownerKey)}" data-value-input="string" data-value-scope="$authoring" data-value-path="${e(JSON.stringify(ownerPath))}" data-story-reference="variant" data-reference-label="归属角色" value="${e(ownerInput?.text??String(row.owner??''))}"${locked}>${ownerInput?.error?`<span class="story-editor-error">${e(ownerInput.error)}</span>`:''}</label>`;
-  const rewardStrategy=row.completionStrategy??'simple';
+  const rewardStrategy = fieldValue('completionStrategy') === 'conditional' ? 'conditional' : 'simple';
   const strategyKey=structuredKey(draft,'$authoring',[...base,'completionStrategy']);
-  const strategyControl=`<label class="story-editor-property">完成策略<select data-editor-key="value:${e(strategyKey)}" data-value-input="string" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base,'completionStrategy']))}"${locked}><option value="simple"${rewardStrategy==='simple'?' selected':''}>简单</option><option value="conditional"${rewardStrategy==='conditional'?' selected':''}>条件</option></select></label>`;
+  const strategyControl = fileEntry ? renderWorkingEntrySelect(ctx, 'completionStrategy', '完成策略', rewardStrategy, fileDisabled,
+    [{ value: 'simple', label: '简单' }, { value: 'conditional', label: '条件' }]) : `<label class="story-editor-property">完成策略<select data-editor-key="value:${e(strategyKey)}" data-value-input="string" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base,'completionStrategy']))}"${locked}><option value="simple"${rewardStrategy==='simple'?' selected':''}>简单</option><option value="conditional"${rewardStrategy==='conditional'?' selected':''}>条件</option></select></label>`;
   const storyOptions = storyReferenceOptions(ctx, 'story', state);
   const openingTitle = working ? working.openingTitle : row.openingTitle;
   const linkedStory = typeof fileEntry?.storyId === 'string' ? fileEntry.storyId : row.storyId;
@@ -206,52 +216,58 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     </div>`;
   const rewardEffects = (type: 'first' | 'repeat', label: string) =>
     `<section class="story-editor-reward-simple" data-editor-key="reward:${type}"><h4>${label}</h4>${editorPath(['completionReward', type], row.completionReward?.[type], '效果列表')}</section>`;
-  const conditionalRows=(row.conditionalRewards??[]).map((outcome,outcomeIndex)=>{
+  const rewardValue = fieldValue('conditionalRewards');
+  const conditionalRewards = Array.isArray(rewardValue) ? rewardValue : [];
+  const conditionalRows=conditionalRewards.map((outcome,outcomeIndex)=>{
     const path=['conditionalRewards',outcomeIndex] as (string|number)[];
     const stable=structuredKey(draft,'$authoring',[...base,...path]);
-    const attrs = `data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, ...path]))}"`;
+    const attrs = fileEntry ? `data-value-scope="$working-entry" data-value-path="${e(JSON.stringify(path))}"`
+      : `data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, ...path]))}"`;
+    const rewardLock = fileEntry ? fileDisabled : locked;
     return `<article class="story-editor-reward-row" data-editor-key="reward-outcome:${e(stable)}">
       <header class="story-editor-list-heading"><strong>条件奖励 ${outcomeIndex + 1}</strong>
         <div class="story-editor-actions story-editor-actions--tools">
-          <button type="button" class="mini-action" data-value-action="up" ${attrs}${outcomeIndex === 0 || locked ? ' disabled' : ''}>上移</button>
-          <button type="button" class="mini-action" data-value-action="down" ${attrs}${outcomeIndex === row.conditionalRewards!.length - 1 || locked ? ' disabled' : ''}>下移</button>
-          <button type="button" class="mini-action mini-action--danger" data-value-action="remove" ${attrs}${locked}>删除</button>
+          <button type="button" class="mini-action" data-value-action="up" ${attrs}${outcomeIndex === 0 || rewardLock ? ' disabled' : ''}>上移</button>
+          <button type="button" class="mini-action" data-value-action="down" ${attrs}${outcomeIndex === conditionalRewards.length - 1 || rewardLock ? ' disabled' : ''}>下移</button>
+          <button type="button" class="mini-action mini-action--danger" data-value-action="remove" ${attrs}${rewardLock}>删除</button>
         </div>
       </header>
       <div class="story-editor-entry-grid">
-        ${editorPath([...path, 'condition'], outcome.condition, '条件组')}
-        ${editorPath([...path, 'effects'], outcome.effects, '命中后发放的效果')}
+        ${editorPath([...path, 'condition'], outcome?.condition, '条件组')}
+        ${editorPath([...path, 'effects'], outcome?.effects, '命中后发放的效果')}
       </div>
     </article>`;
   }).join('');
   const rewards = `
     <section class="story-editor-entry-section">
       <h3>完结奖励</h3>
-      ${strategyControl}
+      ${strategyControl}${outcomeErrors}
       <p class="story-editor-hint">首次与重复奖励始终提供。条件模式下，每条命中的规则都会发放效果。</p>
       ${working ? `<div class="story-editor-entry-grid">${(['first', 'repeat'] as const).map(type =>
-        renderWorkingListButton(ctx, `completionReward.${type}`, type === 'first' ? '首次奖励' : '重复奖励', valueAt(working.completionReward, [type]),
-          state.storageBlocked || !working.located || working.completionRewardLocked || working.completionReward !== undefined
-          && (working.completionReward === null || typeof working.completionReward !== 'object' || Array.isArray(working.completionReward)))).join('')}</div>`
+        renderWorkingListButton(ctx, `completionReward.${type}`, type === 'first' ? '首次奖励' : '重复奖励', valueAt(fieldValue('completionReward'), [type]),
+          Boolean(fileDisabled) || fieldValue('completionReward') !== undefined
+          && (fieldValue('completionReward') === null || typeof fieldValue('completionReward') !== 'object' || Array.isArray(fieldValue('completionReward'))))).join('')}</div>`
         : row.completionReward ? `<div class="story-editor-entry-grid">${rewardEffects('first', '首次奖励')}${rewardEffects('repeat', '重复奖励')}</div>`
         : `<div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action" data-authoring-init-rewards${locked}>配置首次与重复奖励</button></div>`}
     </section>
     ${rewardStrategy === 'simple' ? '' : `<section class="story-editor-entry-section" aria-label="条件奖励表">
       <header class="story-editor-list-heading">
         <h3>条件奖励</h3>
-        <div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action" data-authoring-add-condition-reward${locked}>添加条件奖励</button></div>
+        <div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action"${fileEntry ? ' data-value-action="add" data-value-scope="$working-entry" data-value-path="[&quot;conditionalRewards&quot;]"' + fileDisabled : ' data-authoring-add-condition-reward' + locked}>添加条件奖励</button></div>
       </header>
       ${conditionalRows || '<p class="story-editor-hint">尚无条件奖励规则。</p>'}
     </section>`}`;
   const detailKeys=['availableInits','triggerCondition','owner','interruptible','leaveArea','blocksInteraction','block','travelToStartContext','revealTriggers','branchGuards','reactions','followUps'];
   const activationDetail=row.activation.kind==='random'?value('$authoring',[...base,'activation','weight'],row.activation.weight,'基础权重')+value('$authoring',[...base,'activation','repeatable'],row.activation.repeatable,'正式重复触发')+value('$authoring',[...base,'activation','cooldownFrames'],row.activation.cooldownFrames??0,'Entry 冷却帧数'):
     row.activation.kind==='affection'?value('$authoring',[...base,'activation','when'],row.activation.when,'好感等级或前置 Story')+value('$authoring',[...base,'activation','cooldownFrames'],row.activation.cooldownFrames??0,'Entry 冷却帧数'):'';
-  const applicableDetail=detailKeys.filter(key=>key!=='owner'&&(row.activation.kind!=='active'||!['interruptible','leaveArea','blocksInteraction','block'].includes(key)));
-  const addableDetail=applicableDetail.filter(key=>key!=='triggerCondition'&&!(key in row));
+  const activationKind = valueAt(fileEntry, ['activation', 'kind']) ?? row.activation.kind;
+  const applicableDetail=detailKeys.filter(key=>key!=='owner'&&(activationKind!=='active'||!['interruptible','leaveArea','blocksInteraction','block'].includes(key)));
+  const addableDetail=applicableDetail.filter(key=>key!=='triggerCondition' && fieldValue(key) === undefined
+    && (!fileEntry || isEntryOutcomeField([key])));
   const gateFields = applicableDetail.map(key => key === 'availableInits' && fileEntry ? renderWorkingEntryAvailability(ctx, fileEntry, fileDisabled)
     : key === 'triggerCondition' && working ? renderWorkingConditionField(ctx, key, '触发条件', working.triggerCondition,
       { readOnly: state.storageBlocked || !working.located, pending: working.triggerConditionLocked })
-    : key === 'triggerCondition' || key in row
+    : key === 'triggerCondition' || fieldValue(key) !== undefined
     ? editor(key, ENTRY_FIELD_SEEDS[key]?.label ?? key) : '').join('');
   const pools = draft.authoring!.passivePools.map((pool, poolIndex) => {
     const path = ['passivePools', poolIndex];
@@ -265,11 +281,12 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   }).join('');
   const detail = `
     <section class="story-editor-entry-section">
-      <h3>触发与限制</h3>
+      <h3>触发与限制</h3>${outcomeErrors}
       ${fileEntry ? '' : activationDetail}
       ${!fileEntry && (row.activation.kind === 'affection' || 'owner' in row) ? ownerField : ''}
       ${gateFields}
-      <label class="story-editor-property">添加详细门控字段<select data-authoring-field="${table}" data-authoring-index="${index}"${locked}><option value="">选择字段…</option>${addableDetail.map(key=>`<option value="${key}">${e(ENTRY_FIELD_SEEDS[key]?.label??key)}</option>`).join('')}${row.activation.kind!=='affection'&&!( 'owner' in row)?'<option value="owner">归属角色</option>':''}</select></label>
+      <label class="story-editor-property">添加详细门控字段<select${fileEntry ? ' data-working-entry-field="outcome-seed"' + fileDisabled
+        : ` data-authoring-field="${table}" data-authoring-index="${index}"${locked}`}><option value="">选择字段…</option>${addableDetail.map(key=>`<option value="${key}">${e(ENTRY_FIELD_SEEDS[key]?.label??key)}</option>`).join('')}${!fileEntry && row.activation.kind!=='affection'&&!( 'owner' in row)?'<option value="owner">归属角色</option>':''}</select></label>
     </section>
     <section class="story-editor-entry-section">
       <header class="story-editor-list-heading">
