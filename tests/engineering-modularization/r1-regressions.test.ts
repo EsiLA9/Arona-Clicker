@@ -646,6 +646,154 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('writes Entry activation, replay and identity commands to the owned declaration across files', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'working-entry-activation').pack;
+  const generated = await game.openPackWorkingCopy(edit.id);
+  const source = generated.baseline.find(file => file.path === 'content.json')!;
+  const content = JSON.parse(workingCopyModule.workingFileText(generated, source));
+  const story = content.stories[0];
+  const owner = content.characterVariants[0].id;
+  const areaId = content.areas[0].id;
+  const initId = content.inits[0].id;
+  const id = 'base:activestory:working_activation';
+  const guardedId = 'base:passivestory:working_guarded';
+  const common = { storyId: story.id, availableInits: [], triggerCondition: { type: 'AND', conditions: [] } };
+  const entry = { ...common, id, activation: { kind: 'active', fallback: { kind: 'fixed-area', areaId } },
+    completionReward: { first: [] } };
+  const guarded = { ...common, id: guardedId, activation: { kind: 'random', repeatable: false, weight: 4 } };
+  const pool = { id: 'base:passivepool:working_guard', name: '抽取池', children: [{ id: guardedId, weight: 1 }] };
+  const { passiveStories, ...main } = content;
+  main.activeStories.push(entry);
+  main.passivePools = [...main.passivePools ?? [], pool];
+  const copy: PackWorkingCopy = { ...generated, source: 'zip', baseline: [
+    ...generated.baseline.filter(file => file !== source),
+    { path: 'content.json', content: JSON.stringify(main) },
+    { path: 'story/passive.json', content: JSON.stringify({ passiveStories: [...passiveStories, guarded] }) },
+  ] };
+  await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: store.saveWorkingCopy });
+  await workingCopyModule.readWorkingProject(copy);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const row = (key: string, table?: string) => workingDefinitionFiles(latest(), ['activeStories', 'passiveStories'])
+    .flatMap(file => file.rows.map(row => ({ ...row, path: file.path }))).find(row => row.id === key && (!table || table === row.table));
+  const open = async (kind: 'story' | 'entry', id: string) => {
+    await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind, id }, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const pages = [...root.querySelectorAll<HTMLElement>('[data-editor-entry-page], [data-working-entry-id]')]
+        .map(element => element.dataset.workingEntryId ?? element.dataset.editorEntryPage);
+      expect(root.querySelector(kind === 'entry' ? `[data-working-entry-id="${id}"]` : '[data-editor-start-context]'),
+        JSON.stringify({ kind, id, target: ctrl.storyEditor.state.target, pages,
+          status: root.querySelector('.story-editor-center')?.textContent?.slice(0, 400) })).not.toBeNull();
+    });
+  };
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const field = (key: string) => root.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-working-entry-field="${key}"]`);
+  const set = (target: HTMLSelectElement | HTMLInputElement | null | undefined, value: string) => {
+    expect(target).toBeTruthy(); target!.value = value; expect(target!.value).toBe(value);
+    target!.dispatchEvent(new Event(target instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  const confirmActivation = () => click('[data-modal-action="confirm-entry-activation"]', document);
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    await open('entry', id);
+    set(field('activation.fallback.kind'), 'current-area');
+    expect(row(id)?.value.activation).toEqual({ kind: 'active', fallback: { kind: 'current-area' } });
+    expect(row(id)?.value.completionReward).toEqual(entry.completionReward);
+    set(field('replayable'), 'false');
+    expect(row(id)?.value.replayable).toBe(false);
+    set(field('replayable'), '');
+    expect(row(id)?.value).not.toHaveProperty('replayable');
+    click('[data-column-action="story-editor-entry-tab:gates"]');
+    const init = root.querySelector<HTMLInputElement>(`[data-working-entry-field="availableInits"][value="${initId}"]`)!;
+    init.click(); ctrl.flushUIUpdates();
+    expect(row(id)?.value.availableInits).toEqual([initId]);
+    click('[data-column-action="story-editor-entry-tab:basic"]');
+
+    const before = latest().revision;
+    set(field('activation.kind'), 'random');
+    expect(document.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value).toBe('story/passive.json');
+    confirmActivation();
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(row(id, 'passiveStories')?.path).toBe('story/passive.json');
+      expect(field('activation.weight')).not.toBeNull();
+    });
+    expect(row(id, 'activeStories')).toBeUndefined();
+    expect(latest().revision).toBe(before + 1);
+    expect(Object.keys(latest().changes)).toEqual(expect.arrayContaining(['content.json', 'story/passive.json']));
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(row(id, 'activeStories')).toBeDefined(); expect(row(id, 'passiveStories')).toBeUndefined();
+    await workingCopyModule.readWorkingProject(latest());
+    ctrl.flushUIUpdates();
+    set(field('activation.kind'), 'random');
+    confirmActivation();
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(field('activation.weight')).not.toBeNull(); });
+    set(field('activation.weight'), '-');
+    expect(latest().fieldInputs?.find(input => input.field === 'activation')?.raw).toContain('"weight":"-"');
+    expect(row(id)?.value.activation).toEqual({ kind: 'random', weight: 1, repeatable: false });
+    expect(field('activation.weight')?.value).toBe('-');
+    set(field('activation.weight'), '2.5');
+    set(field('activation.cooldownFrames'), '60');
+    expect(row(id)?.value.activation).toMatchObject({ weight: 2.5, cooldownFrames: 60 });
+
+    set(field('activation.kind'), 'affection');
+    set(document.querySelector<HTMLSelectElement>('[data-entry-activation-owner]'), owner);
+    confirmActivation();
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(field('activation.when.kind')).not.toBeNull(); });
+    set(field('activation.cooldownFrames'), '30');
+    set(field('activation.when.kind'), 'after-story');
+    expect(row(id)?.value).toMatchObject({ owner, activation: { kind: 'affection', cooldownFrames: 30, when: { kind: 'after-story', storyId: story.id } } });
+    expect(row(id)?.value).not.toHaveProperty('activation.when.level');
+
+    await open('entry', guardedId);
+    expect(field('activation.kind')?.value).toBe('random');
+    set(field('activation.kind'), 'affection');
+    set(document.querySelector<HTMLSelectElement>('[data-entry-activation-owner]'), owner);
+    confirmActivation();
+    await vi.waitFor(() => expect(document.querySelector('[data-working-entry-error]')?.textContent).toContain(pool.id));
+    expect(row(guardedId)?.value.activation).toEqual(guarded.activation);
+    click('.modal-close', document);
+
+    await open('entry', id);
+    click('[data-working-entry-action="rename"]');
+    set(document.querySelector<HTMLInputElement>('[data-working-entry-new-name]'), 'renamed_working_activation');
+    click('[data-modal-action="confirm-working-entry-identity"]', document);
+    const renamed = 'base:activestory:renamed_working_activation';
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.storyEditor.state.target?.id).toBe(renamed); });
+    expect(row(id)).toBeUndefined();
+    expect(row(renamed)?.path).toBe('story/passive.json');
+    click('[data-working-entry-action="delete"]');
+    click('[data-modal-action="confirm-working-entry-identity"]', document);
+    await vi.waitFor(() => expect(row(renamed)).toBeUndefined());
+
+    await open('story', story.id);
+    click('[data-editor-action="info"]');
+    click('[data-column-action="story-editor-inspector-tab:relations"]');
+    click('[data-working-entry-create="active"]');
+    set(document.querySelector<HTMLInputElement>('[data-working-entry-new-name]'), 'created_working_activation');
+    click('[data-modal-action="create-working-entry"]', document);
+    const created = 'base:activestory:created_working_activation';
+    await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(ctrl.storyEditor.state.target?.id).toBe(created); });
+    expect(row(created, 'activeStories')?.value).toMatchObject({ storyId: story.id, activation: { kind: 'active' } });
+    expect(game.registry.storyEntries.has(created)).toBe(false);
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 40_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

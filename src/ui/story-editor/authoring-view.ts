@@ -13,6 +13,7 @@ import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
 import { renderWorkingConditionField } from './condition-tree-dialog';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
+import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
@@ -57,7 +58,8 @@ function entryDirectorySummary(ctx: UIContext, row: StoryEntryDef, packId?: stri
   return names?.length ? names.join(' / ') : row.catalog ? storyCatalogLabel(row.catalog) : '使用自动归档';
 }
 
-function renderEntryConfiguration(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, table: string, index: number, row: StoryEntryDef): string {
+function renderEntryConfiguration(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, table: string, index: number, row: StoryEntryDef,
+  working?: WorkingEntryFields, fileDisabled = ''): string {
   const e=ctx.escapeHtml, locked=(state.storageBlocked || Boolean(state.readOnlyReason))?' disabled':'', base=[table,index], activation=row.activation;
   const pathAttrs=(path: (string|number)[])=>`data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base,...path]))}"`;
   const select=(part:string,label:string,value:string,options:[string,string][])=>`<label class="story-editor-property">${label}<select data-entry-activation-part="${part}" data-entry-table="${table}" data-entry-index="${index}"${locked}>${options.map(([id,title])=>`<option value="${id}"${value===id?' selected':''}>${title}</option>`).join('')}</select></label>`;
@@ -73,7 +75,7 @@ function renderEntryConfiguration(ctx: UIContext, state: StoryEditorState, draft
   }
   return `<section class="story-editor-entry-section" data-editor-key="entry-activation:${e(row.id)}">
     <h3>接取与目录</h3>
-    <div class="story-editor-entry-grid">${content}</div>
+    <div class="story-editor-entry-grid">${working?.entry ? renderWorkingEntryActivation(ctx, working.entry, working.entryInputs, fileDisabled) : content}</div>
     <section class="story-editor-trigger-condition" data-editor-key="entry-catalog">
       <div><h4>故事目录位置</h4><p>${e(entryDirectorySummary(ctx, row, draft.targetPackId))}</p></div>
       <div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action" data-editor-directory="entry">${state.readOnlyReason ? '查看目录' : '选择目录'}</button><button type="button" class="mini-action" data-authoring-catalog="${table}" data-authoring-index="${index}"${locked}>旧编排</button></div>
@@ -114,7 +116,7 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
   </section>`;
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
-  working?: { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
+  working?: WorkingEntryFields & { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
     readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean;
     readonly completionReward?: unknown; readonly completionRewardLocked?: boolean }): string {
   const draft = currentAuthoringDraft(state);
@@ -130,6 +132,11 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   });
   const poolTokens=new Set(state.entryPoolContext.poolKeys);
   const row=draft.authoring![table][index], base=[table,index], e=ctx.escapeHtml, value=authoringValueRenderer(ctx,state,draft);
+  const fileEntry = working?.entry;
+  const fileDisabled = state.storageBlocked || !working?.located ? ' disabled' : '';
+  const fileText = (field: 'tags' | 'extra', label: string) => fileEntry ? `<label class="story-editor-property">${label}
+    <textarea data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${fileDisabled}>${e(working?.entryInputs?.find(input => input.field === field)?.raw
+      ?? (fileEntry[field] === undefined ? '' : JSON.stringify(workingEntryInput(fileEntry, working?.entryInputs, field), null, 2)))}</textarea></label>` : '';
   const rowValues=row as unknown as Record<string,unknown>;
   const editor=(key:string,label:string)=>value('$authoring',[...base,key],rowValues[key],label);
   const editorPath=(path:(string|number)[],content:unknown,label:string)=>value('$authoring',[...base,...path],content,label);
@@ -140,7 +147,8 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const strategyControl=`<label class="story-editor-property">完成策略<select data-editor-key="value:${e(strategyKey)}" data-value-input="string" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base,'completionStrategy']))}"${locked}><option value="simple"${rewardStrategy==='simple'?' selected':''}>简单</option><option value="conditional"${rewardStrategy==='conditional'?' selected':''}>条件</option></select></label>`;
   const storyOptions = storyReferenceOptions(ctx, 'story', state);
   const openingTitle = working ? working.openingTitle : row.openingTitle;
-  const effectiveTitle = openingTitle || storyOptions.find(option => option.value === row.storyId)?.label || row.storyId;
+  const linkedStory = typeof fileEntry?.storyId === 'string' ? fileEntry.storyId : row.storyId;
+  const effectiveTitle = openingTitle || storyOptions.find(option => option.value === linkedStory)?.label || linkedStory;
   const workingAttribute = (field: 'openingTitle' | 'publicDescription') =>
     working?.located && !state.storageBlocked ? ` data-story-working-field="${field}"` : ' readonly';
   const resetTitle = working ? working.located && !state.storageBlocked && openingTitle !== undefined
@@ -157,10 +165,13 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const basic = `
     <section class="story-editor-entry-section">
       <h3>入口身份</h3>
-      <div class="story-editor-entry-grid story-editor-entry-identity">${textField('id', '入口 ID')}${textField('storyId', '关联剧情')}</div>
+      <div class="story-editor-entry-grid story-editor-entry-identity">${fileEntry
+        ? `<div><span>入口 ID</span> <code>${e(id)}</code> <button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
+            ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}`
+        : textField('id', '入口 ID') + textField('storyId', '关联剧情')}</div>
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
     </section>
-    ${renderEntryConfiguration(ctx, state, draft, table, index, row)}
+    ${renderEntryConfiguration(ctx, state, draft, table, index, row, working, fileDisabled)}
     <section class="story-editor-entry-section">
       <h3>展示与重读</h3>
       <div class="story-editor-actions story-editor-actions--tools story-editor-entry-title">
@@ -172,22 +183,26 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       ${working ? `<label class="story-editor-property">公开简介<textarea data-editor-key="working-entry-description"${workingAttribute('publicDescription')}>${e(working.publicDescription ?? '')}</textarea></label>`
         : renderPublicDescriptionField(ctx, draft, '$authoring', [...base, 'publicDescription'], row.publicDescription, locked,
           '入口可见且名称已揭示后展示。留空时可使用同 Mod 正文的公开简介。')}
-      <label class="story-editor-property">剧情重读
+      ${fileEntry ? renderWorkingEntrySelect(ctx, 'replayable', '剧情重读', fileEntry.replayable, fileDisabled,
+        [{ value: '', label: '按已读记录开放（默认）' }, { value: 'true', label: '允许重读' }, { value: 'false', label: '不开放重读' }])
+        : `<label class="story-editor-property">剧情重读
         <select ${binding('replayable')} data-value-input="boolean" data-entry-replay-policy${locked}>
           <option value=""${row.replayable === undefined ? ' selected' : ''}>按已读记录开放（默认）</option>
           <option value="true"${row.replayable === true ? ' selected' : ''}>允许重读</option>
           <option value="false"${row.replayable === false ? ' selected' : ''}>不开放重读</option>
         </select>
-      </label>
+      </label>`}
     </section>
     <details class="story-editor-entry-section story-editor-advanced" data-editor-key="entry-author-fields">
       <summary>标签与扩展数据</summary>
+      ${fileEntry ? fileText('tags', '标签 JSON') + fileText('extra', '扩展数据 JSON') : `
       ${'tags' in row ? editor('tags', '标签') : ''}
       ${'extra' in row ? editor('extra', '扩展数据') : ''}
-      ${authorFields.length ? `<label class="story-editor-property">添加字段<select data-authoring-field="${table}" data-authoring-index="${index}"${locked}><option value="">选择字段…</option>${authorFields.map(name => `<option value="${name}">${e(ENTRY_FIELD_SEEDS[name].label)}</option>`).join('')}</select></label>` : ''}
+      ${authorFields.length ? `<label class="story-editor-property">添加字段<select data-authoring-field="${table}" data-authoring-index="${index}"${locked}><option value="">选择字段…</option>${authorFields.map(name => `<option value="${name}">${e(ENTRY_FIELD_SEEDS[name].label)}</option>`).join('')}</select></label>` : ''}`}
     </details>
     <div class="story-editor-entry-section story-editor-actions story-editor-actions--tools">
-      <button type="button" class="mini-action mini-action--danger" data-value-action="remove" data-value-scope="$authoring" data-value-path="${e(JSON.stringify(base))}"${locked}>删除入口</button>
+      <button type="button" class="mini-action mini-action--danger"${fileEntry ? ` data-working-entry-action="delete"${fileDisabled}`
+        : ` data-value-action="remove" data-value-scope="$authoring" data-value-path="${e(JSON.stringify(base))}"${locked}`}>删除入口</button>
     </div>`;
   const rewardEffects = (type: 'first' | 'repeat', label: string) =>
     `<section class="story-editor-reward-simple" data-editor-key="reward:${type}"><h4>${label}</h4>${editorPath(['completionReward', type], row.completionReward?.[type], '效果列表')}</section>`;
@@ -233,8 +248,8 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     row.activation.kind==='affection'?value('$authoring',[...base,'activation','when'],row.activation.when,'好感等级或前置 Story')+value('$authoring',[...base,'activation','cooldownFrames'],row.activation.cooldownFrames??0,'Entry 冷却帧数'):'';
   const applicableDetail=detailKeys.filter(key=>key!=='owner'&&(row.activation.kind!=='active'||!['interruptible','leaveArea','blocksInteraction','block'].includes(key)));
   const addableDetail=applicableDetail.filter(key=>key!=='triggerCondition'&&!(key in row));
-  const gateFields = applicableDetail.map(key => key === 'triggerCondition' && working
-    ? renderWorkingConditionField(ctx, key, '触发条件', working.triggerCondition,
+  const gateFields = applicableDetail.map(key => key === 'availableInits' && fileEntry ? renderWorkingEntryAvailability(ctx, fileEntry, fileDisabled)
+    : key === 'triggerCondition' && working ? renderWorkingConditionField(ctx, key, '触发条件', working.triggerCondition,
       { readOnly: state.storageBlocked || !working.located, pending: working.triggerConditionLocked })
     : key === 'triggerCondition' || key in row
     ? editor(key, ENTRY_FIELD_SEEDS[key]?.label ?? key) : '').join('');
@@ -251,8 +266,8 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const detail = `
     <section class="story-editor-entry-section">
       <h3>触发与限制</h3>
-      ${activationDetail}
-      ${row.activation.kind === 'affection' || 'owner' in row ? ownerField : ''}
+      ${fileEntry ? '' : activationDetail}
+      ${!fileEntry && (row.activation.kind === 'affection' || 'owner' in row) ? ownerField : ''}
       ${gateFields}
       <label class="story-editor-property">添加详细门控字段<select data-authoring-field="${table}" data-authoring-index="${index}"${locked}><option value="">选择字段…</option>${addableDetail.map(key=>`<option value="${key}">${e(ENTRY_FIELD_SEEDS[key]?.label??key)}</option>`).join('')}${row.activation.kind!=='affection'&&!( 'owner' in row)?'<option value="owner">归属角色</option>':''}</select></label>
     </section>
@@ -265,14 +280,14 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     </section>`;
   const tab = state.entryEditorTab ?? 'basic';
   const page = tab === 'rewards' ? rewards : tab === 'gates' ? detail : basic;
-  return `<div data-editor-key="entry-authoring:${e(draft.draftId)}"><section class="story-editor-entry-page" data-editor-key="entry-page:${tab}" role="tabpanel">${page}</section></div>`;
+  return `<div data-editor-key="entry-authoring:${e(draft.draftId)}"${fileEntry ? ` data-working-entry-id="${e(id)}"` : ''}><section class="story-editor-entry-page" data-editor-key="entry-page:${tab}" role="tabpanel">${page}</section></div>`;
 }
-export function renderStoryAuthoringEntryRelations(ctx: UIContext, state: StoryEditorState, draft: StoryDraft): string {
+export function renderStoryAuthoringEntryRelations(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, fileLocated?: boolean): string {
   const e = ctx.escapeHtml;
   const related = draft.authoring;
   const entries = storyEntries(state, ctx.game.registry.storyEntries);
   const tables = [['activeStories','主动 Entry','active','activeStories'],['passiveStories','随机 Entry','random','passiveStories'],['passiveStories','好感／角色阶段 Entry','affection','affection']] as const;
-  const rows = tables.map(([table,label,kind,action]) => `<div class="story-editor-list-heading"><h3>${label}</h3><button type="button" class="mini-action" data-authoring-add="${action}" data-editor-key="authoring-add:${kind}"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>新增${label}</button></div>${(related?.[table] ?? []).filter(row=>row.activation.kind===kind).map(row =>
+  const rows = tables.map(([table,label,kind,action]) => `<div class="story-editor-list-heading"><h3>${label}</h3><button type="button" class="mini-action" ${fileLocated === undefined ? `data-authoring-add="${action}"` : `data-working-entry-create="${kind}"`} data-editor-key="authoring-add:${kind}"${state.storageBlocked || (fileLocated === undefined ? Boolean(state.readOnlyReason) : !fileLocated) ? ' disabled' : ''}>新增${label}</button></div>${(related?.[table] ?? []).filter(row=>row.activation.kind===kind).map(row =>
     renderStoryEditorTarget(ctx, 'entry', row.id, row.openingTitle || draft.document.name, true, {
       relation: { key: `entry:${table}:${row.id}`, detail: entryDirectorySummary(ctx, row, draft.targetPackId), showType: false },
       gradient: entries.get(row.id)?.cardGradient, entryType: storyEntryType(row),

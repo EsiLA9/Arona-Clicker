@@ -26,7 +26,7 @@
 | Story Choice、入口交互 | Click Inspector 按 Story 声明提交 `nodes`，选择作者文件中的主动 Entry 和 Area | 已交付自动化：`r1-regressions.test.ts` 验证次数及无效输入、Choice 编辑和条件恢复、标记解绑、入口卡及地点切换、丢失引用与撤销 | 0468（已归档） | 待验 |
 | Story 起点、表现和演出 | `startContext`、Talklet 内容和外观、Click 样式、定位和节奏 | Story 工作文件。画布拖动在松手时提交，试播读取启动修订 | 0469（已归档） | 工作台回归覆盖文件独有场景、清除覆写、撤销、取消拖动、非法坐标和试播隔离 |
 | Entry 标题、简介 | 文件表单读写原 Entry；普通标量共用工作副本存盘 | 已交付自动保存基础能力，`r1-regressions.test.ts` | — | 待验 |
-| Entry 接取、重读、触发 | `changeEntryActivation` 当前写 Story 草稿，工作文件迁接待办 | 待施工 | [[ai/plan/task-0470-author-entry-activation|0470]] | 待验 |
+| Entry 接取、重读、触发 | 激活、重读、适用世界线、触发及 Entry 资源操作 | 工作文件声明。跨表转换在一次修订中移动原 ID，引用冲突时阻断 | 0470（已归档） | 工作台回归覆盖跨文件撤销、坏输入、池约束和标签同步 |
 | Entry 奖励、限制、后续 | 既有 Entry 作者控件按现用分支接管 | 待施工 | [[ai/plan/task-0471-author-entry-outcomes|0471]] | 待验 |
 | Entry 抽取池成员 | 正式数据归 `PassivePoolDef.children`；现有 Entry 作者路径待切 | 待施工 | [[ai/plan/task-0472-author-entry-passive-pools|0472]] | 待验 |
 | IAS 已迁标量、标签、默认对象 | `world-browser.ts` 的标量与集合共同写入工作文件；集合冲突由定义弹窗统一处理 | 已交付自动化，`r1-regressions.test.ts` 覆盖标量/TagPath 原文保存、默认项移除再添加、撤销合同及 Registry 隔离 | 0462（已完成） | 待验 |

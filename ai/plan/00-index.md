@@ -21,7 +21,6 @@
 | [[ai/plan/task-0474-author-init-business-fields]] | 待处理 | E4a · 迁移 Init 的费用、起始剧情与揭示 |
 | [[ai/plan/task-0472-author-entry-passive-pools]] | 待处理 | E2c · 迁移 Entry 抽取池成员管理 |
 | [[ai/plan/task-0471-author-entry-outcomes]] | 待处理 | E2b · 迁移 Entry 奖励、限制与后续动作 |
-| [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 

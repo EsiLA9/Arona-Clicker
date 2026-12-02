@@ -35,7 +35,12 @@ import { openLocalFlagNavi } from './local-flag-navi';
 import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropdown';
 import { StoryInlineTextEditor } from './inline-text';
 import { parseLocalFlagInput } from './flag-fields';
-import { currentAuthoringDraft, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
+import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
+import { workingEntryReferenceBlockers } from './working-entry-commands';
+import { parseEntityId } from '../../engine/core/entity-id';
+import { workingEntryInput } from './working-entry-fields';
+import { validateStoryEntryActivation } from '../../data-services/validation/story-entry';
+import { storyReferenceOptions } from './property-options';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -570,6 +575,9 @@ export class StoryEditorController {
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
       completionReward: sourceCopy.kind === 'entry' ? fields?.completionReward : undefined,
+      entry: sourceCopy.kind === 'entry' ? fields : undefined,
+      entryInputs: working?.kind === 'entry' ? working.copy.fieldInputs?.filter(input => input.table === working.row.table
+        && input.path === working.path && input.id === working.row.id) : undefined,
       completionRewardLocked: Boolean(working?.hasPending('completionReward')),
       issues: workingIssues,
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
@@ -1408,8 +1416,10 @@ export class StoryEditorController {
     const projection = this.syncStoryExplorerSource(normalizedSource);
     if (this.isOpen()) {
       if (!this.canOpenFromExplorer(target, projection)) return false;
+      const previous = storyEditorTargetKey(this.state);
       this.openBrowseTarget(target, false, source);
       if (this.state.target?.kind !== target.kind || this.state.target.id !== target.id) return false;
+      if (previous !== storyEditorTargetKey(this.state)) this.requestRefresh();
       if (normalizedSource.kind === 'draft') {
         return (suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state))?.draftId === normalizedSource.draftId;
       }
@@ -2420,6 +2430,12 @@ export class StoryEditorController {
         this.editWorkingEntryTrigger(fileCondition);
         return;
       }
+      const entryAction = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-working-entry-action], [data-working-entry-create]') : null;
+      if (entryAction && !entryAction.disabled && root.contains(entryAction)) {
+        if (entryAction.dataset.workingEntryCreate) this.reviewWorkingEntryCreation(entryAction);
+        else this.reviewWorkingEntryIdentity(entryAction);
+        return;
+      }
       const rewardList = event.target instanceof Element
         ? event.target.closest<HTMLButtonElement>('[data-working-list^="completionReward."]') : null;
       if (rewardList && !rewardList.disabled && root.contains(rewardList)) {
@@ -2585,6 +2601,11 @@ export class StoryEditorController {
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
       if (target instanceof HTMLSelectElement && event.type === 'change' && this.editWorkingStartContext(target)) { this.requestRefresh(); return; }
+      if (target.hasAttribute('data-working-entry-field')) {
+        this.editWorkingEntryInput(target, event.type);
+        this.requestRefresh();
+        return;
+      }
       if (this.editWorkingInspectorInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.editWorkingTravelInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.writeBlocked) return;
@@ -3416,6 +3437,10 @@ export class StoryEditorController {
       this.inlineText.finish();
       this.state.error = null;
       const working = this.workingTargetSource();
+      if (working?.kind === 'entry') {
+        void this.startWorkingAuthoringPreview(working.copy, working.id, target);
+        return;
+      }
       if (working?.kind === 'story') {
         const { entryId } = storyPreviewEntries(this.state, draft, this.registry.storyEntries);
         void this.startWorkingAuthoringPreview(working.copy, entryId || { storyId: working.id }, target);
@@ -3811,7 +3836,8 @@ export class StoryEditorController {
     const live = () => this.isOpen() && field.isConnected && !field.disabled
       && !(field instanceof HTMLInputElement && field.readOnly)
       && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field))
-        || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext()))
+        || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext())
+        || field.hasAttribute('data-working-entry-field') && this.readWorkingTarget()?.kind === 'entry')
       && this.state.target?.kind === target?.kind && this.state.target?.id === target?.id && this.state.selectedNodeId === nodeId;
     if (!target || !live()) return;
     this.requiredFlagDropdown.close(); this.selectionNaviOpen = true;
@@ -4570,6 +4596,261 @@ export class StoryEditorController {
         this.requestRefresh();
       },
     });
+  }
+
+  private editWorkingEntryInput(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, eventType: string): void {
+    const working = this.readWorkingTarget();
+    if (working?.kind !== 'entry' || this.state.storageBlocked || target.disabled
+      || target.closest<HTMLElement>('[data-working-entry-id]')?.dataset.workingEntryId !== working.row.id) return;
+    if ((target instanceof HTMLSelectElement || target instanceof HTMLInputElement && target.type === 'checkbox')
+      && eventType !== 'change') return;
+    if (target instanceof HTMLSelectElement && target.selectedOptions[0]?.disabled) return;
+    const field = target.dataset.workingEntryField!;
+    const { copy, row } = working;
+    const current = row.value;
+    const address = { kind: 'field' as const, path: working.path, table: row.table, id: row.id, pointer: row.pointer };
+    const edits: WorkingDefinitionChange[] = [];
+    const put = (key: string, value: unknown, unresolved = false) => edits.push({
+      ...address, field: key, raw: JSON.stringify(value ?? null), unset: value === undefined, unresolved,
+    });
+    if (field === 'activation.kind') {
+      if (target.value === 'active' || target.value === 'random' || target.value === 'affection') {
+        this.reviewWorkingEntryActivation(target, defaultEntryActivation(target.value), working);
+      }
+      return;
+    }
+    try {
+      if (field.startsWith('activation.') || field === 'owner') {
+        let activation = structuredClone(workingEntryInput(current, copy.fieldInputs?.filter(input => input.path === working.path
+          && input.table === row.table && input.id === row.id), 'activation'));
+        if (!activation || typeof activation !== 'object' || Array.isArray(activation)) return;
+        const kind = valueAt(activation, ['kind']);
+        const known = (ref: Parameters<typeof storyReferenceOptions>[1], value: unknown) => !this.workingEntryReference(ref, value);
+        if (field === 'activation.fallback.kind' && kind === 'active') {
+          const areaId = this.ctrl.game.state.currentAreaId;
+          activation = target.value === 'fixed-area' ? { kind, fallback: { kind: 'fixed-area', areaId: known('area', areaId) ? areaId : '' } }
+            : target.value === 'current-area' ? { kind, fallback: { kind: 'current-area' } } : { kind };
+        } else if (field === 'activation.when.kind' && kind === 'affection') {
+          setValueAt(activation, ['when'], target.value === 'after-story' ? { kind: 'after-story', storyId: current.storyId } : { kind: 'level', level: 1 });
+        } else if (field === 'owner' && kind === 'affection') {
+          if (!known('variant', target.value)) throw new Error('请选择有效的归属角色。');
+          put('owner', target.value);
+        } else {
+          if (field === 'activation.fallback.areaId' && !known('area', target.value)) throw new Error('请选择有效的兜底接取地区。');
+          if (field === 'activation.when.storyId' && !known('story', target.value)) throw new Error('请选择有效的前置剧情。');
+          const path = field.split('.').slice(1);
+          const key = path.at(-1);
+          const raw = target.value.trim();
+          const numeric = key === 'level' || key === 'weight' || key === 'cooldownFrames';
+          const number = raw && Number.isFinite(Number(raw)) && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(raw) ? Number(raw) : target.value;
+          const remove = key === 'cooldownFrames' && !raw;
+          const value = numeric ? number : key === 'repeatable' ? target.value === 'true' : target.value;
+          if (!setValueAt(activation, path, value, remove)) return;
+        }
+        const candidate = { ...current, activation, ...(field === 'owner' ? { owner: target.value } : {}) };
+        let unresolved = false;
+        try { validateStoryEntryActivation(candidate, row.table === 'activeStories' ? 'active' : 'passive'); }
+        catch { unresolved = true; }
+        put('activation', activation, unresolved);
+      } else if (field === 'replayable') {
+        if (!['', 'false', 'true'].includes(target.value)) return;
+        put(field, target.value === '' ? undefined : target.value === 'true');
+      } else if (field === 'storyId') {
+        if (this.workingEntryReference('story', target.value)) throw new Error('请选择有效的关联剧情。');
+        put(field, target.value);
+      } else if (field === 'availableInits' && target instanceof HTMLInputElement) {
+        const previous = Array.isArray(current.availableInits) ? current.availableInits : [];
+        if (target.checked && this.workingEntryReference('init', target.value)) throw new Error('请选择有效的世界线。');
+        put(field, target.checked ? [...new Set([...previous, target.value])] : previous.filter(id => id !== target.value));
+      } else if (field === 'tags' || field === 'extra') {
+        const text = target.value.trim();
+        let unresolved = false;
+        if (text) try {
+          const value = JSON.parse(text);
+          unresolved = field === 'tags' ? !Array.isArray(value) || !value.every(tag => Array.isArray(tag)
+            && tag.length && tag.every(segment => typeof segment === 'string' && segment.length))
+            : !value || value.t !== 'dict' || typeof value.v !== 'object' || value.v === null || Array.isArray(value.v) || 'storyCatalog' in value.v;
+        } catch { unresolved = true; }
+        edits.push({ ...address, field, raw: target.value, unset: !text, unresolved });
+      } else return;
+      if (edits.length) this.commitWorkingEntryEdits(working, edits);
+    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+  }
+
+  private workingEntryReference(ref: Parameters<typeof storyReferenceOptions>[1], value: unknown): boolean {
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    return !storyReferenceOptions(ctx, ref, this.state).some(option => option.value === value && !option.disabled);
+  }
+
+  private commitWorkingEntryEdits(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
+    edits: readonly WorkingDefinitionChange[]) {
+    const { copies, copy } = working;
+    const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, edits);
+    void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    return next;
+  }
+
+  private workingEntryTables(copy: PackWorkingCopy, table: 'activeStories' | 'passiveStories', sourcePath: string) {
+    const files = workingDefinitionFiles(copy, ['stories', 'activeStories', 'passiveStories']);
+    const declared = files.filter(file => Array.isArray(file.document[table]));
+    return declared.length ? declared : files.filter(file => file.path === sourcePath);
+  }
+
+  private async checkWorkingEntryChange(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
+    change?: { table: 'activeStories' | 'passiveStories'; activation: string }): Promise<void> {
+    const copies = working.copies.capture();
+    const fallback = (this.packQuery.getPackCatalog?.().entries ?? []).filter(pack => isLoadedStoryPack(this.packQuery, pack))
+      .flatMap(pack => {
+        const record = this.packQuery.getPackRecord?.(pack.packRecordId ?? pack.id);
+        return record ? [record.datapack] : [];
+      });
+    const table = working.row.table === 'activeStories' ? 'activeStories' : 'passiveStories';
+    const blockers = await workingEntryReferenceBlockers(copies, fallback, working.row.id, table, change);
+    const latest = working.copies.capture();
+    if (copies.size !== latest.size || [...copies].some(([id, copy]) => latest.get(id) !== copy)) throw new Error('引用来源已变化，请重新核对。');
+    if (blockers.length) throw new Error(`请先处理 Entry 引用：${blockers.join('、')}`);
+  }
+
+  private reviewWorkingEntryChange(trigger: HTMLElement, title: string, body: string,
+    opened: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
+    commit: (panel: HTMLElement, current: typeof opened) => Promise<void>, actionName = 'confirm-working-entry-identity'): void {
+    let busy = false;
+    this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
+      title, body: body + '<p class="story-editor-error" data-working-entry-error role="alert" hidden></p>',
+      footer: `<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="${actionName}">确认</button>`,
+      onClose: () => { this.editorDialog = undefined; },
+      onAction: action => {
+        const panel = this.editorDialog;
+        if (action !== actionName || !panel || busy) return;
+        busy = true;
+        void (async () => {
+          try {
+            const current = this.readWorkingTarget();
+            if (!current || current.copy !== opened.copy || current.kind !== opened.kind || current.row.id !== opened.row.id
+              || !trigger.isConnected || this.state.storageBlocked) throw new Error('Entry 来源已变化，请重新打开。');
+            await commit(panel, current);
+          } catch (error) {
+            const message = panel.querySelector<HTMLElement>('[data-working-entry-error]')!;
+            message.textContent = error instanceof Error ? error.message : String(error);
+            message.hidden = false;
+          } finally { busy = false; }
+        })();
+      },
+    }, trigger);
+  }
+
+  private reviewWorkingEntryActivation(trigger: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement, next: EntryActivation,
+    opened: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>): void {
+    const previous = valueAt(opened.row.value.activation, ['kind']);
+    if (typeof previous === 'string') trigger.value = previous;
+    if (next.kind === previous) return;
+    if (opened.hasPending('activation')) { this.ctrl.toast.show('请先修正当前激活配置。', 'error'); return; }
+    const from = opened.row.table;
+    const to = next.kind === 'active' ? 'activeStories' : 'passiveStories';
+    const files = this.workingEntryTables(opened.copy, to, opened.path);
+    const preferred = files.find(file => file.path === opened.path)?.path ?? (files.length === 1 ? files[0].path : undefined);
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const e = ctx.escapeHtml;
+    const owners = next.kind === 'affection' ? storyReferenceOptions(ctx, 'variant') : [];
+    const names = { active: '主动接取', random: '随机抽取', affection: '好感／角色阶段' };
+    this.reviewWorkingEntryChange(trigger, '更改激活配置', `<p>将 ${e(opened.row.id)} 改为${names[next.kind]}。</p>
+      ${next.kind === 'active' ? '<p>会移除被动播放的限制和暂停配置。</p>' : ''}
+      ${next.kind === 'affection' ? `<label>归属角色<select data-entry-activation-owner><option value="">请选择</option>${owners.map(option =>
+        `<option value="${e(option.value)}"${opened.row.value.owner === option.value ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}
+      ${from !== to ? `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
+        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>` : ''}`,
+    opened, async (panel, current) => {
+      const owner = panel.querySelector<HTMLSelectElement>('[data-entry-activation-owner]')?.value;
+      if (next.kind === 'affection' && this.workingEntryReference('variant', owner)) throw new Error('请选择归属角色。');
+      const dest = panel.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value;
+      if (from !== to && !files.some(file => file.path === dest)) throw new Error('请选择目标工作文件。');
+      const candidate: WorkingDefinition = { ...current.row.value, activation: next, ...(owner ? { owner } : {}) };
+      if (to === 'activeStories') for (const key of ['block', 'interruptible', 'leaveArea', 'blocksInteraction']) delete candidate[key];
+      validateStoryEntryActivation(candidate, to === 'activeStories' ? 'active' : 'passive');
+      if (next.kind !== 'random' || from !== to) await this.checkWorkingEntryChange(current, { table: to, activation: next.kind });
+      if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
+      const address = { table: from, path: current.path, id: candidate.id, pointer: current.row.pointer };
+      this.commitWorkingEntryEdits(current, from === to ? [{ ...address, kind: 'replace', value: candidate }] : [
+        { ...address, kind: 'remove' }, { kind: 'add', path: dest!, table: to, id: candidate.id, value: candidate },
+      ]);
+      this.ctrl.modal.close();
+      this.requestRefresh();
+    }, 'confirm-entry-activation');
+  }
+
+  private reviewWorkingEntryIdentity(trigger: HTMLButtonElement): void {
+    const opened = this.readWorkingTarget();
+    if (opened?.kind !== 'entry' || this.state.storageBlocked) return;
+    const rename = trigger.dataset.workingEntryAction === 'rename';
+    const identity = parseEntityId(opened.row.id);
+    if (!identity) return;
+    const e = createUIContext(this.editorGame).escapeHtml;
+    this.reviewWorkingEntryChange(trigger, rename ? '更改 Entry ID' : '删除入口',
+      rename ? `<label>入口 ID <code>${e(opened.row.id)}</code><input data-working-entry-new-name value="${e(identity.name)}"></label>`
+        : `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened, async (panel, current) => {
+      const name = panel.querySelector<HTMLInputElement>('[data-working-entry-new-name]')?.value.trim() ?? '';
+      const id = `${identity.mod}:${identity.type}:${name}`;
+      if (rename) {
+        if (id === opened.row.id) { this.ctrl.modal.close(); return; }
+        if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
+        if (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
+          || this.authoringProjectIndex?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
+      }
+      await this.checkWorkingEntryChange(current);
+      if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
+      const address = { table: current.row.table, path: current.path, id: current.row.id, pointer: current.row.pointer };
+      const edits: WorkingDefinitionChange[] = [{ ...address, kind: 'remove' }];
+      if (rename) edits.push({ ...address, kind: 'add', id, value: { ...current.row.value, id } });
+      const next = this.commitWorkingEntryEdits(current, edits);
+      this.ctrl.modal.close();
+      if (rename) {
+        await readWorkingProject(next);
+        if (!this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== opened.row.id) return;
+        this.state.target = null;
+        this.syncSource(true);
+        this.selectBrowseTarget({ kind: 'entry', id });
+      }
+      this.requestRefresh();
+    });
+  }
+
+  private reviewWorkingEntryCreation(trigger: HTMLButtonElement): void {
+    const opened = this.readWorkingTarget();
+    const kind = trigger.dataset.workingEntryCreate;
+    if (opened?.kind !== 'story' || this.state.storageBlocked || kind !== 'active' && kind !== 'random' && kind !== 'affection') return;
+    const identity = parseEntityId(opened.row.id);
+    if (!identity) return;
+    const table = kind === 'active' ? 'activeStories' : 'passiveStories';
+    const files = this.workingEntryTables(opened.copy, table, opened.path);
+    const preferred = files.find(file => file.path === opened.path)?.path ?? (files.length === 1 ? files[0].path : undefined);
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const e = ctx.escapeHtml;
+    this.reviewWorkingEntryChange(trigger, '新增 Entry', `<label>入口名称<input data-working-entry-new-name value="${e(identity.name)}"></label>
+      <label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
+        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
+      ${kind === 'affection' ? `<label>归属角色<select data-entry-activation-owner><option value="">请选择</option>${storyReferenceOptions(ctx, 'variant').map(option =>
+        `<option value="${e(option.value)}"${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}`,
+    opened, async (panel, current) => {
+      const name = panel.querySelector<HTMLInputElement>('[data-working-entry-new-name]')?.value.trim() ?? '';
+      const id = `${identity.mod}:${kind === 'active' ? 'activestory' : 'passivestory'}:${name}`;
+      if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
+      const path = panel.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value;
+      if (!files.some(file => file.path === path)) throw new Error('请选择目标工作文件。');
+      if (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
+        || this.authoringProjectIndex?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
+      const owner = panel.querySelector<HTMLSelectElement>('[data-entry-activation-owner]')?.value;
+      if (kind === 'affection' && this.workingEntryReference('variant', owner)) throw new Error('请选择归属角色。');
+      const row = { id, storyId: current.row.id, availableInits: [], triggerCondition: { type: 'OR', conditions: [] },
+        activation: defaultEntryActivation(kind), ...(owner ? { owner } : {}) };
+      validateStoryEntryActivation(row, kind === 'active' ? 'active' : 'passive');
+      const next = this.commitWorkingEntryEdits(current, [{ kind: 'add', table, path: path!, id, value: row }]);
+      this.ctrl.modal.close();
+      await readWorkingProject(next);
+      if (!this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== current.row.id) return;
+      this.syncSource(true);
+      this.browseTarget({ kind: 'entry', id });
+      this.requestRefresh();
+    }, 'create-working-entry');
   }
 
   private editWorkingEntryReward(trigger: HTMLButtonElement): void {
