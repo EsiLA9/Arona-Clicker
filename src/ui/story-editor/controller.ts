@@ -790,7 +790,7 @@ export class StoryEditorController {
   }
 
   private draftSaveAllowed(draft: StoryDraft): boolean {
-    if (draft.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId)) return false;
+    if (this.workingCopyOwnsDraft(draft)) return false;
     if (!this.state.sourceOptions) return true;
     const source = draft.packSource;
     if (source && this.state.parkedDrafts?.some(other => other.draftId !== draft.draftId && (other.dirty || other.persisted)
@@ -803,8 +803,13 @@ export class StoryEditorController {
       && (!this.state.sourceSelection || this.state.sourceSelection === `pack:${source.packRecordId}`));
   }
 
+  private workingCopyOwnsDraft(draft: StoryDraft): boolean {
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    return [draft.targetPackId, draft.packSource?.packRecordId].some(id => id !== undefined && copies?.owns(id));
+  }
+
   private persist(state = this.state, force = false): boolean {
-    return this.persistence.save(state, force, draft => this.draftSaveAllowed(draft));
+    return this.persistence.save(state, force, draft => this.workingCopyOwnsDraft(draft) ? 'read-only' : this.draftSaveAllowed(draft));
   }
 
   private refreshPackSource(packId: string, previousDigest?: string, source = this.packSource(packId)): void {

@@ -42,7 +42,7 @@
 | 现有数据或路径 | 当前事实 | 交付处理 |
 | --- | --- | --- |
 | 工作文件与原始包 | `PackWorkingCopy.baseline/changes/revision/fieldInputs`，`pack-storage.ts` 存当前工作副本。原始导入 / 生成基线与差量各有职责 | 继续使用当前格式；浏览器验证原始基线、作者修订与应用快照 |
-| Story／IAS 的旧写法 | `StoryDraftPersistence`、`RuntimeEditorDraftPersistence` 仍有存储与当前入口；部分 Runtime 命令已有 `workingCopies.owns` 阻断 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 给已接管包补齐阻断；领域 Task 按控件退出；[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 移除无消费者的入口 |
-| 包库及热写 | `saveStoryAuthoringToPack`、`saveStoryDirectoryToPack`、`applyRuntimeWorldDraft`、`applyRuntimeSpotMutation` 等还存在 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 从真实菜单与调用验证；[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 清已迁作者直写。正式配置、快照及独立试播正常工作 |
+| Story／IAS 的旧写法 | 接管后 Story 的旧保存保留既存行，IAS 防抖回调在落盘前复查，旧 IAS 面板跳转工作文件 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 行为回归通过。领域 Task 按控件退出，[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 移除无消费者的入口 |
+| 包库及热写 | Story 与 Directory 的直接写包及热改按记录阻断，IAS 热改检查目标记录和现有覆盖层归属 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口拒绝后包库、Registry 和工作修订不变，仍可正式应用。[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 清理已迁消费者的旧入口 |
 | 旧版数据读取 | `migrateLegacyStoryEntries` 在解析、引用和持久化均有调用 | [[ai/plan/task-0480-author-current-format-only|0480]] 删除旧格式适配并改仓库样本；无历史草稿导入施工 |
 | 最终操作验证 | 当前主要证据为自动化记录 | [[ai/plan/task-0482-author-game-browser-acceptance|0482]] 补实际浏览器过程和产物，拆分后每项仍有独立验收 |

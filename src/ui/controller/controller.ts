@@ -417,7 +417,7 @@ export class UIController {
   readonly runtimeEditorPersistence = new RuntimeEditorDraftPersistence(undefined, message => {
     const editor = this.panelState.runtimeDatapackEditor;
     if (editor) editor.notice = message;
-  });
+  }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId));
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
   readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
@@ -1609,7 +1609,7 @@ export class UIController {
 
   openPackRecordEditor(recordId: string): boolean {
     const runtime = this.workbenchContentRuntime;
-    if (runtime?.workingCopies.owns(recordId) && this.workbench.isOpen) {
+    if (runtime?.workingCopies.owns(recordId)) {
       openPackWorkingFiles(this, runtime, recordId);
       return true;
     }

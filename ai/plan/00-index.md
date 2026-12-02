@@ -6,14 +6,14 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断可先领取，0473 Step 1 的共享条件控件和 0480 Step 1 的当前格式解析可并行推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
+现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 的公共解析已接线。0473 Step 1 的共享条件控件可并行推进。领取顺序和资源操作归属见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
 | [[ai/plan/task-0482-author-game-browser-acceptance]] | 待处理 | M3 · 验收高级编辑器的真实浏览器全链路 |
 | [[ai/plan/task-0481-author-legacy-writer-exit]] | 待处理 | M2b · 删除失去消费者的旧作者写路径 |
 | [[ai/plan/task-0480-author-current-format-only]] | 进行中 | M1 · 公共解析与引用已接线，接续存储读取 |
-| [[ai/plan/task-0479-author-legacy-write-guard]] | 待处理 | M2a · 封住已接管包的草稿、包库和热改写口 |
+| [[ai/plan/task-0479-author-legacy-write-guard]] | 已完成 | M2a · 写入阻断矩阵已验证，供 0480 Step 2 和 0481 使用 |
 | [[ai/plan/task-0478-author-directory-commands]] | 待处理 | E5 · 完成 Directory 资料与可恢复结构命令 |
 | [[ai/plan/task-0477-author-spot-functions]] | 待处理 | E4d · 迁移 Spot 的功能、揭示和卡池 |
 | [[ai/plan/task-0476-author-spot-payment-upgrades]] | 待处理 | E4c · 迁移 Spot 的支付和等级升级 |

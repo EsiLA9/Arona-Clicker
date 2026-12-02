@@ -670,7 +670,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   openEditingPack(packRecordId: string): RuntimeModApplyResult {
     return this.organizePacks('validating', () => {
-      if (this.workingCopies.owns(packRecordId)) return { ok: false, message: '该包已使用统一工作副本，请从数据包管理打开编辑文件。' };
+      if (this.legacyRuntimeWriteBlocked(packRecordId)) return { ok: false, message: '该包已使用统一工作副本，请从数据包管理打开编辑文件。' };
       const pack = this.packageLibrary.getPack(packRecordId);
       if (!pack || packEditingMode(pack) !== 'editing') return { ok: false, message: '目标记录不存在，或不是编辑态数据包。' };
       const draft = datapackToRuntimeModDraft(pack);
@@ -797,7 +797,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       return { ok: false, message: `当前已有临时 Mod：${currentModName}，请先删除后再创建其他 Mod。` };
     }
     const targetPackRecordId = metadata.targetPackRecordId ?? this.runtimeEditorPackRecordId;
-    if (targetPackRecordId && this.workingCopies.owns(targetPackRecordId)) {
+    if (this.legacyRuntimeWriteBlocked(targetPackRecordId)) {
       return { ok: false, message: '该包已使用统一工作副本，请从数据包管理打开编辑文件。' };
     }
     const targetPack = targetPackRecordId ? this.requireEditingPack(targetPackRecordId) : undefined;
@@ -920,7 +920,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   private applyRuntimeModContents(draft: RuntimeModDraft): RuntimeModApplyResult {
     try {
       const targetPackRecordId = draft.targetPackRecordId ?? this.runtimeEditorPackRecordId;
-      if (targetPackRecordId) this.checkLegacyPackWrite(targetPackRecordId);
+      if (this.legacyRuntimeWriteBlocked(targetPackRecordId)) {
+        return { ok: false, message: '该包已使用统一工作副本，请在文件中编辑并返回游戏。' };
+      }
       const targetPack = targetPackRecordId ? this.requireEditingPack(targetPackRecordId) : undefined;
       if (targetPack && (targetPack.manifest.modName !== draft.modName || targetPack.manifest.version !== draft.version)) {
         throw new Error('编辑态数据包的 ModId 与版本不可在编辑器内修改；请复制为新的数据包记录。');
@@ -1265,12 +1267,17 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     if (this.workingCopies.owns(id)) throw new Error('该包已使用统一工作副本，请在文件中编辑并返回游戏。');
   }
 
+  private legacyRuntimeWriteBlocked(targetId?: string | null): boolean {
+    return Boolean(targetId && this.workingCopies.owns(targetId)
+      || this.runtimeEditorPackRecordId && this.workingCopies.owns(this.runtimeEditorPackRecordId));
+  }
+
   private resolveRuntimeEditorTarget(packRecordId?: string): { pack?: StoredPack; error?: { code: 'target-datapack-required' | 'target-must-be-editing'; message: string } } {
     const targetId = packRecordId ?? this.runtimeEditorPackRecordId;
-    if (!targetId) return {};
-    if (this.workingCopies.owns(targetId)) {
+    if (this.legacyRuntimeWriteBlocked(targetId)) {
       return { error: { code: 'target-must-be-editing', message: '该包已使用统一工作副本，请在文件中编辑并返回游戏。' } };
     }
+    if (!targetId) return {};
     const pack = this.packageLibrary.getPack(targetId);
     if (!pack) return { error: { code: 'target-datapack-required', message: `指定的编辑态数据包不存在：${targetId}` } };
     if (packEditingMode(pack) !== 'editing') return { error: { code: 'target-must-be-editing', message: '新建或修改内容必须指定编辑态数据包。' } };
@@ -1283,6 +1290,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     const draft = this.runtimeMod;
     if (!targetId || !draft) return { ok: true, message: '' };
     try {
+      this.checkLegacyPackWrite(targetId);
       const existing = this.requireEditingPack(targetId);
       const datapack = runtimeModToDatapack(draft, existing.datapack, this.registry);
       this.packageLibrary.savePack({

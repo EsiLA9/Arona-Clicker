@@ -18,7 +18,7 @@
 
 ## 施工顺序
 
-1. **复用已交付的公共读写与应用。** 0457、0461 交付原始物理地址、同址修改和共用自动保存。0458、0459 交付按来源打开和失效，0460 交付搜索、引用和诊断，0462、0463 交付字段冲突、集合撤销及同包跨文件命令，0464 收口返回游戏的修订展示和失败处理。[0479](task-0479-author-legacy-write-guard.md) 的旧写入口阻断可先推进，[0480](task-0480-author-current-format-only.md) Step 1 的公共格式清理可并行。
+1. **复用已交付的公共读写与应用。** 0457、0461 交付原始物理地址、同址修改和共用自动保存。0458、0459 交付按来源打开和失效，0460 交付搜索、引用和诊断，0462、0463 交付字段冲突、集合撤销及同包跨文件命令，0464 收口返回游戏的修订展示和失败处理。[0479](task-0479-author-legacy-write-guard.md) 的旧写入口阻断已验证，[0480](task-0480-author-current-format-only.md) 接续清理存储读取。
 2. **接共用控件。** 0473 的条件与引用 Step 优先接 Entry 和 Area，效果及资源选择 Step 随后交给奖励、费用和升级。领域逻辑按实际数据结构保留。
 3. **按实际 Step 迁控件。** Story、Entry、IAS 和 Directory 各自沿已可用的公共能力交付。单声明编辑可以先验收。确实要联动多个文件的 Story 改 ID、Entry 跨表、Area 双向邻接和 Directory 同级排序按 0463 组织。上线前用 0479 验证该包的旧写入口已隔离。
 4. **清理与集成。** 0481 按调用关系清掉失去消费者的旧写口。0482 在真实 `/game` 汇总端到端证据，缺口交回有归属的 Task。
@@ -60,7 +60,7 @@
 | [0476](task-0476-author-spot-payment-upgrades.md) | E4c | 迁移 Spot 的支付和等级升级 | 0458、0462、0473 |
 | [0477](task-0477-author-spot-functions.md) | E4d | 迁移 Spot 的功能、揭示和卡池 | 0458、0460、0462、0473 |
 | [0478](task-0478-author-directory-commands.md) | E5 | 完成 Directory 资料与可恢复结构命令 | 0459、0460、0463 |
-| [0479](task-0479-author-legacy-write-guard.md) | M2a | 封住已接管包的草稿、包库和热改写口 | 可直接开工 |
+| [0479](task-0479-author-legacy-write-guard.md) | M2a | 封住已接管包的草稿、包库和热改写口 | 已完成，矩阵供 0480、0481 使用 |
 | [0480](task-0480-author-current-format-only.md) | M1 | 移除旧作者格式解析与自动迁移 | Step 1 可并行，Step 2 使用 0479 的证据 |
 | [0481](task-0481-author-legacy-writer-exit.md) | M2b | 删除失去消费者的旧作者写路径 | 领域控件交付、0479、0480 |
 | [0482](task-0482-author-game-browser-acceptance.md) | M3 | 验收高级编辑器的真实浏览器全链路 | 0460、0463、0464、0465（已完成）、0481 |

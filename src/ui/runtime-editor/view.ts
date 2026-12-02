@@ -397,16 +397,20 @@ export function renderRuntimeEditorPanel(
   surface: 'mod' | 'browser' | 'codex' | 'definition' | 'spot' = 'mod',
   codexState?: CodexShellState,
   codexInspectorTab: InspectorTab = 'overview',
+  workingFileOwned = false,
 ): string {
   const editor = state.runtimeDatapackEditor;
-  const hasTarget = Boolean(editor?.enabled && editor.packRecordId);
+  const hasTarget = Boolean(!workingFileOwned && editor?.enabled && editor.packRecordId);
   const status = surface === 'codex'
     ? '当前 Runtime 有效内容 · 只读'
+    : workingFileOwned ? '工作文件已接管此包'
     : hasTarget
     ? editor?.displayName || 'Runtime Mod 待配置'
     : '尚未开启编辑态';
   const body = surface === 'codex'
     ? renderRuntimeEditorCodex(ctx, codexState ?? { query: '', selectedModId: null, selectedKind: null, selectedEntryKey: null, mobilePane: 'mods', navigationMode: 'categories', kindFilterOpen: false, backStack: [], forwardStack: [] }, codexInspectorTab)
+    : workingFileOwned
+    ? '<div class="runtime-editor-empty-state"><button type="button" class="primary-button" data-runtime-editor-open-working-files>打开工作文件</button></div>'
     : !hasTarget
     ? renderRuntimeEditorEmptyState(ctx, state)
     : surface === 'mod'
@@ -426,7 +430,7 @@ export function renderRuntimeEditorPanel(
   const closeEditingAction = hasTarget
     ? '<button type="button" class="toolbar-button" data-runtime-editor-close>退出编辑态</button>'
     : '';
-  const back = surface === 'definition' || surface === 'spot' ? '<button type="button" class="toolbar-button runtime-editor-back" data-runtime-editor-surface="browser">返回内容浏览器</button>' : '';
+  const back = hasTarget && (surface === 'definition' || surface === 'spot') ? '<button type="button" class="toolbar-button runtime-editor-back" data-runtime-editor-surface="browser">返回内容浏览器</button>' : '';
   return `<aside class="runtime-editor-panel" data-runtime-editor-surface-current="${surface}" role="dialog" aria-modal="false" aria-labelledby="runtime-editor-panel-title"><header class="runtime-editor-panel-head" data-runtime-editor-panel-head><div><span class="eyebrow">RUNTIME EDITOR</span><h2 id="runtime-editor-panel-title">${surface === 'browser' ? '内容浏览器' : surface === 'codex' ? '超级图鉴' : surface === 'definition' ? '内容编辑器' : surface === 'spot' ? 'Spot 编辑器' : '编辑中 Mod'}</h2><p>${ctx.escapeHtml(status)}</p></div><div class="runtime-editor-panel-head-actions">${back}${nav}${exportAction}${closeEditingAction}<button type="button" class="icon-button" data-runtime-editor-panel-close aria-label="关闭编辑器面板" title="关闭">×</button></div></header><div class="runtime-editor-panel-body">${body}</div></aside>`;
 }
 

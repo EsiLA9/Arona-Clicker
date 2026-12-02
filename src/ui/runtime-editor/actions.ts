@@ -201,7 +201,9 @@ function openPreparedRuntimeEditorRecovery(ctrl: UIController, request: EditorRe
 }
 
 function closeRuntimeEditingState(ctrl: UIController): void {
-  ctrl.runtimeEditorPersistence.clear();
+  const packId = ctrl.panelState.runtimeDatapackEditor?.packRecordId;
+  if (packId && ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) ctrl.runtimeEditorPersistence.dispose();
+  else ctrl.runtimeEditorPersistence.clear();
   switchedRuntimeEditorDrafts.delete(ctrl);
   ctrl.panelState.runtimeDatapackEditor = undefined;
   ctrl.runtimeEditorDraftRestored = false;
@@ -453,12 +455,14 @@ export function syncRuntimeEditorPanel(ctrl: UIController): void {
   const host = existing ?? document.body.appendChild(Object.assign(document.createElement('div'), { className: 'runtime-editor-panel-host' }));
   host.dataset.runtimeEditorPanelHost = 'true';
   const nextHost = document.createElement('div');
+  const packId = ctrl.panelState.runtimeDatapackEditor?.packRecordId;
   nextHost.innerHTML = renderRuntimeEditorPanel(
     createUIContext(ctrl.game),
     ctrl.panelState,
     ctrl.runtimeEditorSurface,
     ctrl.runtimeEditorCodexState,
     ctrl.runtimeEditorCodexInspectorTab,
+    Boolean(packId && ctrl.workbenchContentRuntime?.workingCopies.owns(packId)),
   );
   // The active tab belongs on its button; duplicating that key on the inspector wrapper makes DOM queries ambiguous.
   nextHost.querySelectorAll<HTMLElement>('.codex-inspector[data-codex-inspector-tab]')
@@ -1223,6 +1227,11 @@ function hasRuntimeWorldContent(editor: ReturnType<typeof createRuntimeDatapackE
 
 function runtimeEditorWriteSourceReady(ctrl: UIController, editor: RuntimeDatapackEditorState): boolean {
   if (!editor.packRecordId) return !ctrl.runtimeEditorDraftRestored;
+  if (ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) {
+    setRuntimeEditorError(editor, '原编辑态数据包已由工作文件接管，请从数据包管理打开工作文件。');
+    syncRuntimeEditorPanel(ctrl);
+    return false;
+  }
   const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
   if (editor.packRecordId && runtimePackId(host, editor.modName) === editor.packRecordId) return true;
   setRuntimeEditorError(editor, '原编辑态数据包当前未载入。草稿已保留，请先载入原包。');
@@ -1625,10 +1634,14 @@ export function bindRuntimeDatapackEditorActions(ctrl: UIController, scope: Pare
   scope.querySelector('[data-runtime-editor-export]')?.addEventListener('click', () => {
     void downloadRuntimeEditorPack(ctrl, scope);
   });
+  scope.querySelector('[data-runtime-editor-open-working-files]')?.addEventListener('click', () => {
+    const packId = ctrl.panelState.runtimeDatapackEditor?.packRecordId;
+    if (packId) ctrl.openPackRecordEditor(packId);
+  });
   scope.querySelector<HTMLSelectElement>('[data-runtime-editor-target-pack]')?.addEventListener('change', event => {
     const target = event.currentTarget as HTMLSelectElement;
     if (!target.value) return;
-    if (!openRuntimeEditingPack(ctrl, target.value)) {
+    if (!ctrl.openPackRecordEditor(target.value)) {
       target.value = ctrl.panelState.runtimeDatapackEditor?.packRecordId ?? '';
     }
   });

@@ -85,6 +85,7 @@ export class RuntimeEditorDraftPersistence {
   constructor(
     private readonly storage: StorageAdapter = new LocalStorageAdapter(),
     private readonly onError?: (message: string) => void,
+    private readonly canWrite: (editor: RuntimeDatapackEditorState) => boolean = () => true,
   ) {}
 
   schedule(editor: RuntimeDatapackEditorState): void {
@@ -102,7 +103,7 @@ export class RuntimeEditorDraftPersistence {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.pendingEditor = null;
-    if (!editor) return { ok: true };
+    if (!editor || !this.canWrite(editor)) return { ok: true };
     try {
       const payload = snapshotRuntimeEditor(editor);
       const envelope: RuntimeEditorDraftEnvelope = {

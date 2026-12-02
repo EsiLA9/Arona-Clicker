@@ -116,6 +116,7 @@ function migrateEntryDraft(draft: Record<string, unknown>): boolean {
 }
 export class StoryDraftPersistence {
   private savedRows = new Map<string, Record<string, unknown>>();
+  private recoveryRows = new Map<string, Record<string, unknown>>();
   constructor(private readonly storage: StorageAdapter = new LocalStorageAdapter()) {}
 
   load(state: StoryEditorState): void {
@@ -195,6 +196,7 @@ export class StoryDraftPersistence {
       }
       state.drafts = drafts;
       this.savedRows = saved;
+      this.recoveryRows = recovery;
       if (typeof value.sourceSelection === 'string' && /^(pack|draft):.+/.test(value.sourceSelection)) state.sourceSelection = value.sourceSelection;
       const current = drafts.find(draft => draft.draftId === value.currentId);
       state.target = current ? current.entryOnly ? { kind: 'entry', id: current.entryOnly } : { kind: 'story', id: current.document.id } : null;
@@ -205,7 +207,7 @@ export class StoryDraftPersistence {
     }
   }
 
-  save(state: StoryEditorState, force = false, canSave: (draft: StoryDraft) => boolean = () => true): boolean {
+  save(state: StoryEditorState, force = false, canSave: (draft: StoryDraft) => boolean | 'read-only' = () => true): boolean {
     const allDrafts = [...state.drafts, ...(state.parkedDrafts ?? [])];
     for (const draft of allDrafts) if (stripLegacyStoryReplies(draft.document)) draft.dirty = true;
     if (!force && !allDrafts.some(draft => draft.dirty)) return true;
@@ -213,12 +215,21 @@ export class StoryDraftPersistence {
     const savedAt = Date.now();
     const drafts = allDrafts.filter(draft => draft.persisted || draft.dirty);
     try {
-      if (!drafts.every(draft => validDocument(draft.document) && validFlagInputs(draft.localFlagInputs, draft.document) && validEditorState(draft.editorState, draft.document) && validFlagImports(draft.flagImports))) throw new Error('草稿基本结构或节点身份无效');
       const saved = new Map<string, Record<string, unknown>>();
-      const recoveryDrafts: Record<string, unknown>[] = [];
+      const recoveryDrafts = new Map<string, Record<string, unknown>>();
       const committed: StoryDraft[] = [];
       for (const draft of drafts) {
         const allowed = canSave(draft);
+        const previous = this.savedRows.get(draft.draftId);
+        if (allowed === 'read-only') {
+          if (previous) saved.set(draft.draftId, previous);
+          const recovery = this.recoveryRows.get(draft.draftId);
+          if (recovery) recoveryDrafts.set(draft.draftId, recovery);
+          continue;
+        }
+        if (!validDocument(draft.document) || !validFlagInputs(draft.localFlagInputs, draft.document) || !validEditorState(draft.editorState, draft.document) || !validFlagImports(draft.flagImports)) {
+          throw new Error('草稿基本结构或节点身份无效');
+        }
         const row = { draftId: draft.draftId, sourceId: draft.sourceId, document: draft.document, savedAt: allowed && draft.dirty ? savedAt : draft.savedAt,
           ...(draft.targetPackId === undefined ? {} : {targetPackId:draft.targetPackId}),
           ...(draft.packSource === undefined ? {} : {packSource:draft.packSource}),
@@ -231,17 +242,17 @@ export class StoryDraftPersistence {
           ...(draft.entryBaseline === undefined ? {} : { entryBaseline: draft.entryBaseline }),
           ...(draft.structuredInputs === undefined ? {} : { structuredInputs: draft.structuredInputs }),
           ...(draft.structuredRows === undefined ? {} : { structuredRows: draft.structuredRows }) };
-        const previous = this.savedRows.get(draft.draftId);
         if (allowed) { saved.set(draft.draftId, cloneStory(row)); committed.push(draft); }
         else {
           if (previous) saved.set(draft.draftId, previous);
-          if (draft.dirty) recoveryDrafts.push(row);
+          if (draft.dirty) recoveryDrafts.set(draft.draftId, cloneStory(row));
         }
       }
       this.storage.set(STORY_EDITOR_STORAGE_KEY, JSON.stringify({ version: 1, currentId: state.suspendedDraftId ?? currentAuthoringDraft(state)?.draftId ?? null,
         ...(state.sourceSelection ? { sourceSelection: state.sourceSelection } : {}),
-        drafts: [...saved.values()], ...(recoveryDrafts.length ? { recoveryDrafts } : {}) }));
+        drafts: [...saved.values()], ...(recoveryDrafts.size ? { recoveryDrafts: [...recoveryDrafts.values()] } : {}) }));
       this.savedRows = saved;
+      this.recoveryRows = recoveryDrafts;
       for (const draft of committed) {
         if (draft.dirty) draft.savedAt = savedAt;
         draft.dirty = false;
