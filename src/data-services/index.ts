@@ -127,7 +127,9 @@ export type {
 export { PackManagerRepository, PackManagerCopyService, PackManagerExportService } from './datapack/datapack-services';
 export type { DatapackRepository, DatapackCopyService, DatapackImportService, DatapackExportService, PackageInspection, PackageDiagnostic } from './datapack/datapack-services';
 export { JsonPackSnapshotStore, IndexedDbPackSnapshotStore } from './datapack/pack-storage';
-export type { PackSnapshotStore, AsyncPackSnapshotStore } from './datapack/pack-storage';
+export type { PackSnapshotStore, AsyncPackSnapshotStore, PackageDirectorySnapshot } from './datapack/pack-storage';
+export type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRevision, AuthorPackRoot,
+  AuthorRecoveryInput, AuthorVersion } from './datapack/pack-file-storage';
 export { SaveSystem } from './persistence/storage';
 export { LocalStorageAdapter } from './persistence/storage-adapter';
 export type { StorageAdapter } from './persistence/storage-adapter';

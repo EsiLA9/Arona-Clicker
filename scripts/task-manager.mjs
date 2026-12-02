@@ -27,16 +27,20 @@ function cleanField(value, label) {
   return clean;
 }
 
+function taskFiles() {
+  return fs.readdirSync(planDir, { recursive: true })
+    .filter(file => /^task-\d+-.+\.md$/.test(path.basename(file)));
+}
+
 async function usedTaskIds() {
   const ids = new Set();
-  for (const name of fs.readdirSync(planDir)) {
-    const match = name.match(/^task-(\d+)-.+\.md$/);
-    if (match) ids.add(Number(match[1]));
+  for (const file of taskFiles()) {
+    ids.add(Number(path.basename(file).split('-')[1]));
   }
   if (fs.existsSync(archivePath)) {
     const zip = await JSZip.loadAsync(fs.readFileSync(archivePath), { checkCRC32: true });
     for (const name of Object.keys(zip.files)) {
-      const match = name.match(/^ai\/plan\/task-(\d+)-.+\.md$/);
+      const match = name.match(/^ai\/plan\/(?:[^/]+\/)*task-(\d+)-[^/]+\.md$/);
       if (match) ids.add(Number(match[1]));
     }
   }
@@ -44,7 +48,7 @@ async function usedTaskIds() {
 }
 
 function taskFile(taskId) {
-  const matches = fs.readdirSync(planDir).filter(name => name.startsWith(`${taskId}-`) && name.endsWith('.md'));
+  const matches = taskFiles().filter(file => path.basename(file).startsWith(`${taskId}-`));
   if (matches.length !== 1) fail(`${taskId} 必须唯一匹配一个活动 Task 文件，当前匹配 ${matches.length} 个。`);
   return path.join(planDir, matches[0]);
 }
@@ -144,17 +148,19 @@ function archiveTask(args) {
   });
   if (unfinishedSubtask) fail('仍有待分派、进行中或受阻的 SubTask，不能归档。');
 
-  const index = fs.readFileSync(indexPath, 'utf8');
-  const base = path.basename(filePath, '.md');
+  const taskDir = path.dirname(filePath);
+  const taskIndexPath = taskDir === planDir ? indexPath : path.join(taskDir, 'task-index.md');
+  const index = fs.readFileSync(taskIndexPath, 'utf8');
+  const link = `[[${relative.replace(/\.md$/, '')}]]`;
   const indexLines = index.split(/\r?\n/);
-  const row = indexLines.findIndex(line => line.includes(`[[ai/plan/${base}]]`));
+  const row = indexLines.findIndex(line => line.startsWith('|') && line.includes(link));
   if (row < 0) fail(`活动索引没有 ${taskId} 条目。`);
 
   const result = spawnSync(process.execPath, ['scripts/archive-docs.mjs', 'add', relative], { cwd: root, stdio: 'inherit' });
   if (result.error) throw result.error;
   if (result.status !== 0) fail(`归档命令失败，Task 原件与索引均保留：${taskId}`);
   indexLines.splice(row, 1);
-  fs.writeFileSync(indexPath, indexLines.join(lineEnding(index)));
+  fs.writeFileSync(taskIndexPath, indexLines.join(lineEnding(index)));
   console.log(`已归档 ${taskId}，并从活动索引移除。请检查正文中的旧 WikiLink 引用。`);
 }
 

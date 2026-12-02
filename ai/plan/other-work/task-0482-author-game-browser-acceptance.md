@@ -4,7 +4,7 @@
 
 ## 1. 任务目标与范围
 
-从正常 `/game` 高级编辑器入口，在真实浏览器走一轮文件、视图、保存、应用、失败回退及重启，用实际文件和修订作为证据。本切片对应 M04-B 的 M3，由 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456]] 跟踪。
+从正常 `/game` 高级编辑器入口，在真实浏览器走一轮文件、视图、保存、应用、失败回退及重启，用实际文件和修订作为证据。本切片对应 M04-B 的 M3，由 [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456]] 跟踪。
 
 ## 2. 当前实现
 
@@ -29,7 +29,7 @@
 ## 7. 工作项
 
 - [ ] 在真实浏览器验收并把缺陷交回所属任务。
-- [x] 通过行为回归并更新 [[ai/plan/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
+- [x] 通过行为回归并更新 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|交付台账]] 对应行。
 
 ## 8. 施工记录
 

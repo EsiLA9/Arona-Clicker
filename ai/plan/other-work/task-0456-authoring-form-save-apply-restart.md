@@ -2,7 +2,7 @@
 
 状态：进行中
 
-本页跟踪派生 Task。施工者领取一个独立编号并在其正文登记进展。全部子项的交付证据以各 Task 和 [[ai/plan/m04-b-authoring-delivery-ledger|按消费者交付台账]] 为准。拆分前的完整规格、原裁定及实际施工记录保存在 [[ai/plan/record-0456-before-split|0456 拆分前记录]]。其中的旧版兼容、历史导入和待裁定口径已由下面的裁定更新。
+本页跟踪派生 Task。施工者领取一个独立编号并在其正文登记进展。全部子项的交付证据以各 Task 和 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|按消费者交付台账]] 为准。拆分前的完整规格、原裁定及实际施工记录保存在 [[ai/plan/other-work/record-0456-before-split|0456 拆分前记录]]。其中的旧版兼容、历史导入和待裁定口径已由下面的裁定更新。
 
 ## 仍有效的交付合同
 

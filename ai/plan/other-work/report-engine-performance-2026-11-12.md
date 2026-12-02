@@ -18,7 +18,7 @@
 | 新增 128 个依赖型据点 · 写入加 Tick | 0.0786 | 0.1501 | 0.2372 |
 | 新增 512 个依赖型据点 · 写入加 Tick | 0.3424 | 0.5349 | 0.6904 |
 
-`TickSystem.tick()` 仍通过同一套状态写入口同步派发事件，表中两条默认路径的差值受测量波动影响。512 个依赖型据点样本的单次最大值为 5.27 ms。自动会话的调度间隔为一秒，表格测量同步计算部分。 [TickSystem](../../src/engine/system/tick-system.ts#L39) · [GameInstance](../../src/arona-clicker/runtime/runtime-game-instance.ts#L1930) · [EventBus](../../src/engine/core/event-bus.ts#L49)
+`TickSystem.tick()` 仍通过同一套状态写入口同步派发事件，表中两条默认路径的差值受测量波动影响。512 个依赖型据点样本的单次最大值为 5.27 ms。自动会话的调度间隔为一秒，表格测量同步计算部分。 [TickSystem](../../../src/engine/system/tick-system.ts#L39) · [GameInstance](../../../src/arona-clicker/runtime/runtime-game-instance.ts#L1930) · [EventBus](../../../src/engine/core/event-bus.ts#L49)
 
 | 离线场景 | 实际推进帧数 | P50（ms） | 最大（ms） |
 | --- | ---: | ---: | ---: |
@@ -27,7 +27,7 @@
 | 新增 128 个固定产出据点 · 8 小时 | 28,800 | 2,094.1 | 2,307.1 |
 | 默认内容 · 8 小时，所有初始据点等级置零 | 1 | 0.053 | 0.188 |
 
-以恢复存档使用的 `SessionService.setLastTick()` 设置时间基准，测量 `game.start()` 的同步耗时。补算会逐帧走正常结算与事件响应，首帧产出为空时退出。读档 I/O 和数据解码在计时范围之外。 [离线循环](../../src/engine/runtime/session-service.ts#L79) · [恢复时间基准](../../src/arona-clicker/runtime/runtime-save.ts#L81)
+以恢复存档使用的 `SessionService.setLastTick()` 设置时间基准，测量 `game.start()` 的同步耗时。补算会逐帧走正常结算与事件响应，首帧产出为空时退出。读档 I/O 和数据解码在计时范围之外。 [离线循环](../../../src/engine/runtime/session-service.ts#L79) · [恢复时间基准](../../../src/arona-clicker/runtime/runtime-save.ts#L81)
 
 ## GameNum 缓存、重建与 CPU 热点
 
@@ -37,9 +37,9 @@
 | 128 | 0.014 | 3.47 | 4.21 |
 | 512 | 0.013 | 24.92 | 29.90 |
 
-**固定产出在入账后也会失效。** 在默认与三组固定产出场景中，信用点 gain 和 flow 的资源依赖集合均为空。先查询使根节点变干净，再单独调用 `changeResource(credit, 1)`，四组根节点均由干净变为脏。原因是 `onResourceChanged()` 会按产出资源直接标脏该资源的全部 flow 节点，再沿父链接传播。另一次调用计数确认，这四组各有一次单帧空 flow 桶回退，来自 `evaluateAffectorFlowsNode()`。回退会复制活跃实例列表并逐项检查作用域。 [资源变化失效](../../src/engine/expression/game-num.ts#L158) · [标脏传播](../../src/engine/expression/game-num-tag.ts#L252) · [flow 求值](../../src/engine/expression/game-num-eval.ts#L258)
+**固定产出在入账后也会失效。** 在默认与三组固定产出场景中，信用点 gain 和 flow 的资源依赖集合均为空。先查询使根节点变干净，再单独调用 `changeResource(credit, 1)`，四组根节点均由干净变为脏。原因是 `onResourceChanged()` 会按产出资源直接标脏该资源的全部 flow 节点，再沿父链接传播。另一次调用计数确认，这四组各有一次单帧空 flow 桶回退，来自 `evaluateAffectorFlowsNode()`。回退会复制活跃实例列表并逐项检查作用域。 [资源变化失效](../../../src/engine/expression/game-num.ts#L158) · [标脏传播](../../../src/engine/expression/game-num-tag.ts#L252) · [flow 求值](../../../src/engine/expression/game-num-eval.ts#L258)
 
-**CPU 热点随负载变化。** 默认 Tick 中，`InformationRevealAdapter.handleAction()` 的含子调用样本占 38.4%。该路径在资源事件唤醒后重新读取观察规则并比较序列化后的描述。512 个依赖型据点样本中，`evaluateResourceGain()` 占 52.8%，`markDirty()` 占 21.3%，`flowBucketKey()` 占 10.1%。这几项存在调用包含关系，比例用于定位热点。 [揭示动作](../../src/arona-clicker/services/world/information-reveal-adapter.ts#L183) · [规则查询](../../src/arona-clicker/services/world/information-reveal-domain.ts#L161) · [flow 桶键](../../src/engine/expression/game-num-eval.ts#L285)
+**CPU 热点随负载变化。** 默认 Tick 中，`InformationRevealAdapter.handleAction()` 的含子调用样本占 38.4%。该路径在资源事件唤醒后重新读取观察规则并比较序列化后的描述。512 个依赖型据点样本中，`evaluateResourceGain()` 占 52.8%，`markDirty()` 占 21.3%，`flowBucketKey()` 占 10.1%。这几项存在调用包含关系，比例用于定位热点。 [揭示动作](../../../src/arona-clicker/services/world/information-reveal-adapter.ts#L183) · [规则查询](../../../src/arona-clicker/services/world/information-reveal-domain.ts#L161) · [flow 桶键](../../../src/engine/expression/game-num-eval.ts#L285)
 
 ## Trigger、Effect 与可见性
 
@@ -57,8 +57,8 @@
 | 可见性 · 2,048 个据点全部受影响 | 531.23 | 552.82 |
 | 可见性 · 2,048 个据点全量重算 | 342.46 | 392.86 |
 
-- **Trigger** 按事件类型分桶。同类场景中只有一条资源规则命中。它执行一次 `addResource`，再发出一条同类型、无匹配规则的资源事件。一次计时包含两轮候选扫描。2,048 条规则的 CPU 采样中，`processType()` 自身占 55.3%，构造候选快照的回调占 30.5%。二者集中在逐条复制和检查候选。异类规则使用 Tick 事件，测量仍发送资源事件。 [分桶与候选快照](../../src/engine/effect/trigger-system.ts#L272) · [资源写入](../../src/arona-clicker/state/state-mutation-service.ts#L294)
-- **Visibility** 每个据点有一条资源门槛。增量计时含派发资源变更、标脏和读取快照，只有命中同一资源依赖的据点重算。一个门槛命中时成本很低。2,048 个门槛一起命中时，增量路径的中位耗时为全量重算的约 1.55 倍。 [依赖索引](../../src/engine/visibility/visibility-index.ts#L52) · [增量与全量求值](../../src/engine/visibility/visibility-engine.ts#L48)
+- **Trigger** 按事件类型分桶。同类场景中只有一条资源规则命中。它执行一次 `addResource`，再发出一条同类型、无匹配规则的资源事件。一次计时包含两轮候选扫描。2,048 条规则的 CPU 采样中，`processType()` 自身占 55.3%，构造候选快照的回调占 30.5%。二者集中在逐条复制和检查候选。异类规则使用 Tick 事件，测量仍发送资源事件。 [分桶与候选快照](../../../src/engine/effect/trigger-system.ts#L272) · [资源写入](../../../src/arona-clicker/state/state-mutation-service.ts#L294)
+- **Visibility** 每个据点有一条资源门槛。增量计时含派发资源变更、标脏和读取快照，只有命中同一资源依赖的据点重算。一个门槛命中时成本很低。2,048 个门槛一起命中时，增量路径的中位耗时为全量重算的约 1.55 倍。 [依赖索引](../../../src/engine/visibility/visibility-index.ts#L52) · [增量与全量求值](../../../src/engine/visibility/visibility-engine.ts#L48)
 
 ## 后续性能工作的依据
 
@@ -70,7 +70,7 @@
 
 - Windows x64 10.0.26200、Intel Core i7-14650HX、Node 26.7.0、V8 14.6.202.34。使用 `fabdaf57` 的工作区。测量时工作区另有剧情编辑相关改动，测量没有改动引擎、运行时接线和 Base Datapack。
 - 单帧各预热 2,400 帧并采 12,400 次。离线每组新建会话 13 次，丢弃首次后取 12 次。其余微基准各预热 3 批并采 31 批，先算每批平均每次耗时，再取百分位。CPU 采样是独立运行，实际每组约 1.75–1.82 秒。单次耗时受 JIT、GC 和系统调度影响。
-- 保留运行时默认 `DevLog`，静音运行时全局 `console.debug`，避免 Node 控制台格式化与输出混入引擎计时。浏览器中的控制台成本、DOM 帧耗时、长时间内存、真实玩家存档与低配设备仍待测量。 [日志接线](../../src/arona-clicker/runtime/runtime-wiring.ts#L411)
+- 保留运行时默认 `DevLog`，静音运行时全局 `console.debug`，避免 Node 控制台格式化与输出混入引擎计时。浏览器中的控制台成本、DOM 帧耗时、长时间内存、真实玩家存档与低配设备仍待测量。 [日志接线](../../../src/arona-clicker/runtime/runtime-wiring.ts#L411)
 - 行为校验通过 35 个测试文件、404 项测试。命令为 `npm test -- tests/engine/core tests/engine/world/visibility-hot-spot.test.ts tests/engine/world/reveal.test.ts`。
 
 本地测量脚本、原始样本、CPU 采样和诊断计数存于 `.test-artifacts/engine-perf/`。从仓库根目录运行以下命令可生成 `results.json` 和三份 `.cpuprofile`。运行时避免同时执行测试或构建。

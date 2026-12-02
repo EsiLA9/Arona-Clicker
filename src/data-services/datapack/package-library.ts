@@ -23,6 +23,7 @@ export type MetadataWriteResult =
 export class PackageLibrary {
   private manager: PackManager;
   private asyncStore?: AsyncPackSnapshotStore;
+  private directoryRevision = 0;
   private tail?: Promise<void>;
   private runtimeHasUsedLibrary = false;
   private lastApplied?: AppliedPackSnapshot;
@@ -65,12 +66,21 @@ export class PackageLibrary {
     }
   }
 
-  private async writeSnapshot(store: Pick<PackSnapshotStore | AsyncPackSnapshotStore, 'save'>): Promise<void> {
+  private async saveDirectory(snapshot: PackManagerSnapshot): Promise<void> {
+    if (this.asyncStore) {
+      const next = await this.asyncStore.save(snapshot, this.directoryRevision);
+      if (next !== undefined) this.directoryRevision = next;
+    } else {
+      this.options.store?.save(snapshot);
+    }
+  }
+
+  private async writeSnapshot(): Promise<void> {
     const revision = this.persistence.acceptedRevision;
     try {
-      await store.save({ ...this.manager.snapshot(), lastApplied: this.lastApplied });
+      await this.saveDirectory({ ...this.manager.snapshot(), lastApplied: this.lastApplied });
     } catch (error) {
-      if (this.persistence.acceptedRevision === revision && this.persistence.persistedRevision !== revision) {
+      if (this.persistence.acceptedRevision === revision) {
         this.persistence = { ...this.persistence, status: 'failed', error: error instanceof Error ? error.message : String(error) };
       }
       throw error;
@@ -113,6 +123,7 @@ export class PackageLibrary {
       if (snapshot && this.runtimeHasUsedLibrary) throw new Error('游戏已开始使用包库，整库恢复只允许在启动阶段执行。');
       if (!snapshot) {
         this.asyncStore = store;
+        this.directoryRevision = 0;
         return;
       }
       const current = this.manager.snapshot();
@@ -125,21 +136,31 @@ export class PackageLibrary {
       this.manager = this.createManager(snapshot);
       this.lastApplied = snapshot.lastApplied;
       this.asyncStore = store;
+      this.directoryRevision = snapshot.directoryRevision ?? 0;
       this.changed(true);
-      await this.writeSnapshot(store);
+      // Opening an unchanged directory should not invalidate another window's revision.
+      const { directoryRevision, ...previous } = snapshot;
+      const normalized = { ...this.manager.snapshot(), lastApplied: this.lastApplied };
+      if (JSON.stringify(previous) !== JSON.stringify(normalized)) await this.writeSnapshot();
+      else {
+        const revision = this.persistence.acceptedRevision;
+        this.persistence = { acceptedRevision: revision, persistedRevision: revision, status: 'persisted' };
+        this.changed();
+      }
     });
   }
 
   save(store: AsyncPackSnapshotStore): Promise<void> {
     return this.enqueue(async () => {
+      if (this.asyncStore !== store) this.directoryRevision = 0;
       this.asyncStore = store;
-      await this.writeSnapshot(store);
+      await this.writeSnapshot();
     });
   }
 
   persist(): Promise<void> {
     return this.enqueue(async () => {
-      if (this.asyncStore) await this.writeSnapshot(this.asyncStore);
+      if (this.asyncStore) await this.writeSnapshot();
     });
   }
 
@@ -147,9 +168,8 @@ export class PackageLibrary {
     const revision = this.persistence.acceptedRevision;
     return this.enqueue(async () => {
       if (this.persistence.acceptedRevision !== revision) return 'superseded';
-      const store = this.asyncStore ?? this.options.store;
-      if (store) {
-        await this.writeSnapshot(store);
+      if (this.asyncStore || this.options.store) {
+        await this.writeSnapshot();
         return 'persisted';
       }
       return 'session-only';
@@ -185,7 +205,7 @@ export class PackageLibrary {
         }
         const updated = manager.getPack(packRecordId)!;
         try {
-          if (this.asyncStore) await this.writeSnapshot(this.asyncStore);
+          if (this.asyncStore) await this.writeSnapshot();
         } catch (error) {
           const current = manager.getPack(packRecordId);
           let compensated = false;
@@ -259,7 +279,7 @@ export class PackageLibrary {
       const enabled = new Set(draft.enabledIds);
       const ordered = applied.packs.map(pack => pack.id)[Symbol.iterator]();
       const order = draft.order.map(id => enabled.has(id) ? ordered.next().value! : id);
-      await store.save({ ...snapshot, enabledIds: draft.enabledIds, order, lastApplied: applied });
+      await this.saveDirectory({ ...snapshot, enabledIds: draft.enabledIds, order, lastApplied: applied });
       this.lastApplied = applied;
       this.manager.acceptConfiguration(draft, applied.packs);
       this.runtimeHasUsedLibrary = true;

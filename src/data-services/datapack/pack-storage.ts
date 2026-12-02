@@ -1,12 +1,18 @@
 import type { StorageAdapter } from '../persistence/storage-adapter';
-import type { PackManagerSnapshot } from './pack-manager';
+import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { validateStoryEntryActivation } from '../validation/story-entry';
 import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
+import { parsePackManifest } from './manifest';
+import { normalizeArchivePath } from '../archive/archive-writer';
+import { authorRecordRange, authorStores, commitAuthorFiles, nextRevision, requestResult, requireAuthorVersion, validateAuthorPaths,
+  type AuthorDirectoryChange, type AuthorFile, type AuthorFileCommit, type AuthorPackRevision, type AuthorPackRoot,
+  type AuthorRecoveryInput } from './pack-file-storage';
 
-function decodeSnapshot(raw: unknown): PackManagerSnapshot {
+function decodeSnapshot(raw: unknown, validateContent = true): PackManagerSnapshot {
   try {
     const value: unknown = typeof raw === 'string' ? JSON.parse(raw) : raw;
     if (typeof raw !== 'string' || !isSnapshot(value)) throw new Error('包库快照结构不受支持');
+    if (!validateContent) return value;
     for (const pack of [...value.packs, ...(value.lastApplied?.packs ?? [])]) {
       for (const [table, partition] of [['activeStories', 'active'], ['passiveStories', 'passive']] as const) {
         const rows = pack?.datapack?.[table];
@@ -27,9 +33,32 @@ export interface PackSnapshotStore {
 }
 
 export interface AsyncPackSnapshotStore {
-  load(): Promise<PackManagerSnapshot | null>;
-  save(snapshot: PackManagerSnapshot): Promise<void>;
-  clear(): Promise<void>;
+  load(): Promise<(PackManagerSnapshot & { readonly directoryRevision?: number }) | null>;
+  save(snapshot: PackManagerSnapshot, expectedDirectoryRevision: number): Promise<number | void>;
+  clear(expectedDirectoryRevision: number): Promise<number | void>;
+}
+
+export type PackageDirectorySnapshot = PackManagerSnapshot & { readonly directoryRevision: number };
+
+function readDirectoryRevision(snapshot: PackManagerSnapshot & { directoryRevision?: number } | null): number {
+  const revision = snapshot?.directoryRevision === undefined ? 0 : snapshot.directoryRevision;
+  if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('包库目录修订无效。');
+  return revision;
+}
+
+function packById(snapshot: PackManagerSnapshot | null): Map<string, StoredPack> {
+  return new Map(snapshot?.packs.map(pack => [pack.id, pack]));
+}
+
+function sameFileOwner(previous: StoredPack, next: StoredPack): boolean {
+  return (previous.packRecordId ?? previous.id) === (next.packRecordId ?? next.id)
+    && packEditingMode(previous) === packEditingMode(next)
+    && previous.sourceKind === next.sourceKind && previous.sourcePath === next.sourcePath
+    && previous.sourcePackRecordId === next.sourcePackRecordId && previous.sourceDigest === next.sourceDigest;
+}
+
+function manifestKey(manifest: unknown): string {
+  return JSON.stringify(parsePackManifest(manifest));
 }
 
 /** 将包库快照序列化到任意 StorageAdapter；介质可替换为 IndexedDB。 */
@@ -87,25 +116,177 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       this.dbPromise = Promise.reject(new Error('当前环境不支持 IndexedDB。'));
     } else {
       this.dbPromise = new Promise((resolve, reject) => {
-        const request = factory.open(dbName, 1);
-        request.onupgradeneeded = () => request.result.createObjectStore(storeName);
-        request.onsuccess = () => resolve(request.result);
+        const request = factory.open(dbName, 2);
+        let blocked = false;
+        request.onupgradeneeded = () => {
+          const db = request.result;
+          if (blocked) {
+            request.transaction!.abort();
+            return;
+          }
+          if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
+          for (const name of Object.values(authorStores)) db.createObjectStore(name);
+        };
+        request.onblocked = () => {
+          blocked = true;
+          reject(new Error('包库升级被其他窗口占用，请关闭旧窗口后重开。'));
+        };
+        request.onsuccess = () => {
+          const db = request.result;
+          db.onversionchange = () => db.close();
+          resolve(db);
+        };
         request.onerror = () => reject(request.error ?? new Error('IndexedDB 打开失败。'));
       });
     }
   }
 
-  async load(): Promise<PackManagerSnapshot | null> {
+  async load(): Promise<PackageDirectorySnapshot | null> {
     const raw = await this.request('readonly', objectStore => objectStore.get(this.key));
-    return raw === undefined ? null : decodeSnapshot(raw);
+    if (raw === undefined) return null;
+    const snapshot = decodeSnapshot(raw);
+    return { ...snapshot, directoryRevision: readDirectoryRevision(snapshot) };
   }
 
-  async save(snapshot: PackManagerSnapshot): Promise<void> {
-    await this.request('readwrite', objectStore => objectStore.put(JSON.stringify(snapshot), this.key));
+  async save(snapshot: PackManagerSnapshot, expectedDirectoryRevision: number, change?: AuthorDirectoryChange): Promise<number> {
+    const directoryRevision = nextRevision(expectedDirectoryRevision);
+    const serialized = JSON.stringify({ ...snapshot, directoryRevision });
+    const next = decodeSnapshot(serialized, false);
+    const target = change && packById(next).get(change.recordId);
+    if (change?.kind === 'create' || change?.kind === 'update-manifest') {
+      if (!target || (target.packRecordId ?? target.id) !== change.recordId) throw new Error('作者文件必须与目录中的包记录绑定。');
+      const entries = change.kind === 'create' ? change.files : change.commit.files.flatMap(row => row.file ? [row.file] : []);
+      const manifest = entries.find(file => file.path === 'datapack.json' && file.kind === 'json');
+      if (!manifest || manifestKey(JSON.parse(await manifest.bytes.text())) !== manifestKey(target.manifest)) {
+        throw new Error('作者 manifest 与目录记录不一致。');
+      }
+      if (change.kind === 'create') validateAuthorPaths(change.files.map(file => file.path));
+      else this.validateCommit(change.commit, true);
+    }
+    const stores = change ? [this.storeName, ...Object.values(authorStores)] : [this.storeName, authorStores.pack];
+    return this.transaction(stores, 'readwrite', async tx => {
+      const directory = tx.objectStore(this.storeName);
+      const raw = await requestResult(directory.get(this.key));
+      const previous = raw === undefined ? null : decodeSnapshot(raw, false);
+      if (readDirectoryRevision(previous) !== expectedDirectoryRevision) {
+        throw new Error('包库目录已在另一窗口更新，请重新打开后重试。');
+      }
+      const oldPacks = packById(previous);
+      const newPacks = packById(next);
+      const roots = tx.objectStore(authorStores.pack);
+      for (const recordId of await requestResult(roots.getAllKeys())) {
+        if (recordId === change?.recordId) continue;
+        const oldPack = oldPacks.get(String(recordId));
+        const newPack = newPacks.get(String(recordId));
+        if (!oldPack || !newPack || !sameFileOwner(oldPack, newPack) || manifestKey(oldPack.manifest) !== manifestKey(newPack.manifest)) {
+          throw new Error(`包记录与作者文件必须一起更新：${String(recordId)}`);
+        }
+      }
+      if (change?.kind === 'update-manifest') {
+        const oldPack = oldPacks.get(change.recordId);
+        if (!oldPack || !target || !sameFileOwner(oldPack, target)) throw new Error('作者文件所属包记录已变化。');
+      }
+      if (change) await this.writeAuthorDirectoryChange(tx, change, target);
+      directory.put(serialized, this.key);
+      return directoryRevision;
+    });
   }
 
-  async clear(): Promise<void> {
-    await this.request('readwrite', objectStore => objectStore.delete(this.key));
+  clear(expectedDirectoryRevision: number): Promise<number> {
+    // Keep the revision after clearing so a previously valid writer cannot publish again.
+    return this.save({ packs: [], enabledIds: [], order: [] }, expectedDirectoryRevision);
+  }
+
+  async close(): Promise<void> {
+    (await this.dbPromise).close();
+  }
+
+  private async writeAuthorDirectoryChange(tx: IDBTransaction, change: AuthorDirectoryChange, target: StoredPack | undefined): Promise<void> {
+    const packs = tx.objectStore(authorStores.pack);
+    if (change.kind === 'create') {
+      if (change.mode !== (packEditingMode(target!) === 'editing' ? 'editing' : 'source')) {
+        throw new Error('包记录和作者文件的编辑权限不一致。');
+      }
+      const root: AuthorPackRoot = { recordId: change.recordId, mode: change.mode, head: 0, baseline: 0, auxiliaryVersion: 0,
+        source: { ...change.source, archiveAvailable: change.archive !== undefined } };
+      const entries = new Map(change.files.map(file => [file.path, file]));
+      const revision: AuthorPackRevision = { recordId: root.recordId, revision: 0, parentRevision: null,
+        files: [...entries.keys()].sort().map(path => ({ path, fileRevision: 0 })), changedPaths: [...entries.keys()].sort() };
+      packs.add(root, root.recordId);
+      tx.objectStore(authorStores.revision).add(revision, [root.recordId, 0]);
+      for (const file of entries.values()) tx.objectStore(authorStores.file).add(file, [root.recordId, file.path, 0]);
+      if (change.archive) tx.objectStore(authorStores.archive).add(change.archive, root.recordId);
+    } else if (change.kind === 'update-manifest') {
+      if (packEditingMode(target!) !== 'editing') throw new Error('只有编辑态包可以修改作者 manifest。');
+      await commitAuthorFiles(tx, change.recordId, change.commit);
+    } else {
+      if (target) throw new Error('删除作者文件时必须同时移除目录记录。');
+      requireAuthorVersion(await requestResult(packs.get(change.recordId)), change.expected);
+      packs.delete(change.recordId);
+      tx.objectStore(authorStores.archive).delete(change.recordId);
+      const range = authorRecordRange(change.recordId);
+      for (const store of [authorStores.revision, authorStores.file, authorStores.recovery]) tx.objectStore(store).delete(range);
+    }
+  }
+
+  readAuthorPack(recordId: string): Promise<AuthorPackRoot | undefined> {
+    return this.transaction([authorStores.pack], 'readonly', tx => requestResult(tx.objectStore(authorStores.pack).get(recordId)));
+  }
+
+  readAuthorRevision(recordId: string, revision: number): Promise<AuthorPackRevision | undefined> {
+    return this.transaction([authorStores.revision], 'readonly',
+      tx => requestResult(tx.objectStore(authorStores.revision).get([recordId, revision])));
+  }
+
+  readAuthorFile(recordId: string, path: string, fileRevision: number): Promise<AuthorFile | undefined> {
+    return this.transaction([authorStores.file], 'readonly',
+      tx => requestResult(tx.objectStore(authorStores.file).get([recordId, normalizeArchivePath(path), fileRevision])));
+  }
+
+  readAuthorRecovery(recordId: string): Promise<AuthorRecoveryInput[]> {
+    return this.transaction([authorStores.recovery], 'readonly',
+      tx => requestResult(tx.objectStore(authorStores.recovery).getAll(authorRecordRange(recordId))));
+  }
+
+  readAuthorArchive(recordId: string): Promise<Blob | undefined> {
+    return this.transaction([authorStores.archive], 'readonly', tx => requestResult(tx.objectStore(authorStores.archive).get(recordId)));
+  }
+
+  async commitAuthorFiles(recordId: string, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
+    this.validateCommit(commit);
+    return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery],
+      'readwrite', tx => commitAuthorFiles(tx, recordId, commit));
+  }
+
+  private validateCommit(commit: AuthorFileCommit, manifestUpdate = false): void {
+    const paths = commit.files.map(change => change.path);
+    for (const change of commit.files) {
+      normalizeArchivePath(change.path);
+      if (change.file && change.file.path !== change.path) throw new Error(`作者文件地址不一致：${change.path}`);
+    }
+    if (new Set(paths).size !== paths.length) throw new Error('同一次提交的作者文件路径不能重复。');
+    if (paths.includes('datapack.json') && !manifestUpdate) throw new Error('manifest 必须与包目录一起提交。');
+    if (manifestUpdate && (paths.length !== 1 || paths[0] !== 'datapack.json' || !commit.files[0].file)) {
+      throw new Error('元信息提交只能更新 manifest。');
+    }
+  }
+
+  private async transaction<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {
+    const db = await this.dbPromise;
+    const tx = db.transaction(stores, mode);
+    const done = new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onabort = () => reject(tx.error ?? new Error('IndexedDB 事务中止。'));
+    });
+    try {
+      // work may await IndexedDB requests only. Archive reads and JSON preparation precede the transaction.
+      const [result] = await Promise.all([work(tx), done]);
+      return result;
+    } catch (error) {
+      try { tx.abort(); } catch { /* The storage engine already ended the transaction. */ }
+      await done.catch(() => undefined);
+      throw error;
+    }
   }
 
   async loadWorkingCopies(): Promise<readonly PackWorkingCopy[]> {

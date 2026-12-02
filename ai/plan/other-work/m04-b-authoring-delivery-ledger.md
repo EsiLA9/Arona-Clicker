@@ -46,4 +46,4 @@
 | Directory 直写与归档 | 已退出编辑器的直写命令及实例草稿归档分支。目录资料、结构和 Story／Entry 归档写各自工作文件 | 0481（已归档）。运行时具体类仍提供带接管阻断的目录写兼容方法，现有本地旧版测试使用，后续 R02-B/C 收尾 |
 | 包库及热写 | 已接管内容经构建及正式应用进入包库快照和 Registry。未接管的旧 Story 编辑态保存、ID 更改、临时应用以及旧 Runtime Init／Area／AreaMap 继续走具名入口 | Story 写入与隔离试播由 R02-B/C、R05 接续；Runtime Spot 由 RuntimeDefinitionEditor 和 SpotContentService 持有局部热操作，未接管 IAS 临时应用由 R04-C 接续。0479 的按记录阻断继续覆盖这些入口 |
 | 旧版数据读取 | 分片、引用和旧存储读取使用当前 Entry 合同。旧内容报具体位置，原始文件或信封保留 | 0480（已归档） 已交付。JSON 与 IndexedDB 包库拒绝旧 Entry，Story 与 IAS 原始草稿保留，当前格式快照和待修正输入回归通过 |
-| 最终操作验证 | 自动化回归覆盖工作文件、同包批量撤销、启用组合固定、应用失败回退与恢复 | [[ai/plan/task-0482-author-game-browser-acceptance|0482]] 已列证据与所需数据，真实输入法、页面刷新和独立重启的浏览器记录暂缓 |
+| 最终操作验证 | 自动化回归覆盖工作文件、同包批量撤销、启用组合固定、应用失败回退与恢复 | [[ai/plan/other-work/task-0482-author-game-browser-acceptance|0482]] 已列证据与所需数据，真实输入法、页面刷新和独立重启的浏览器记录暂缓 |

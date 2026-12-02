@@ -1,6 +1,6 @@
 # 0456 拆分前规格与施工记录
 
-本页保存拆分前的规格与施工记录。现行交付合同和派生 Task 见 [[ai/plan/task-0456-authoring-form-save-apply-restart|0456 交付索引]]。已结项前置 Task 按编号从 [[ai/archive/README]] 查询。以下保留当时提出的历史草稿迁移、兼容规则和待裁定内容，供追溯。
+本页保存拆分前的规格与施工记录。现行交付合同和派生 Task 见 [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456 交付索引]]。已结项前置 Task 按编号从 [[ai/archive/README]] 查询。以下保留当时提出的历史草稿迁移、兼容规则和待裁定内容，供追溯。
 
 # Task 0456 · M04-B · 领域表单接入文件工作副本与应用恢复闭环
 

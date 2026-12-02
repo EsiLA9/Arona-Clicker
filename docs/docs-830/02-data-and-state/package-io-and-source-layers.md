@@ -19,6 +19,14 @@
 
 TypeScript Base 文件夹导出通过 `scripts/export-base-datapack.mjs` 读取作者源，写入 `datapack.json`、图片资源和 `content/` 下的分片；`metadata.json` 保存 name/version，每个 Datapack 顶层字段各有一个 JSON fragment。`parsePack()` 会把这些文件合并为同一 Datapack。Runtime 静态 bundle 仍由 `scripts/sync-base-datapack-bundle.mjs` 生成到 `base-pack/content.json`，与面向包目录的多文件导出分开维护。
 
+## 包库目录与作者文件存储
+
+`IndexedDbPackSnapshotStore` 使用 `arona-clicker` schema v2。目录快照保存在 `pack-snapshots/current`，包含包记录、顺序、启用选择、上次正式应用产物和 `directoryRevision`。包库读回修订后用它提交目录；写入事务比较当前修订，成功才递增。旧目录快照没有修订时按 r0 读。其他窗口已先提交时，该次目录写入失败，须重新打开以核对当前目录。
+
+P01 增加了按包记录 ID 归属的文件存储入口。根记录指向当前作者修订，修订清单引用不可变文件版本。普通文件提交只推进作者头，待修正输入单独推进辅助版本。创建或删除已绑定作者文件的目录记录、更新作者 manifest 时由同一个事务提交目录和作者记录。旧工作副本和现有编辑入口仍由原链路处理，v2 升级保留其已有数据。
+
+源码入口见 `src/data-services/datapack/pack-storage.ts`、`pack-file-storage.ts` 和 `package-library.ts`。
+
 ## 来源层与覆盖解析
 
 `DefinitionSourceLayer` 将定义按 `base`、`pack`、`draft` 来源分层，每条记录由 `(table, id)` 定位。`resolveDefinition(layers, key)` 按调用方给定的优先顺序从上向下检查；每层先检查 tombstone，再检查该层记录。遇到记录即返回 `resolved`。遇到 suspend tombstone 时，如果传入的层中存在该 key 的记录，就返回 `suspended` 及查找到的被遮蔽记录；记录也可能属于 tombstone 所在层。没有记录时返回 `missing`。

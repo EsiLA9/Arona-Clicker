@@ -50,3 +50,5 @@ npm run task -- archive <task-id>
 按实际结果更新头部状态及施工记录，标明执行过的验证及仍需核对的事项。Task 已完成或取消，且没有待分派、进行中或受阻的 SubTask 时，用 `npm run task -- archive <task-id>` 写入归档并移出活动索引。配套资料另用 `npm run archive:docs -- add <路径>`，归档后核对现行引用。操作细节见 [[ai/archive/README]]。
 
 生命周期命令按文件、索引、状态和可选的 `SubTasks` 表工作。旧格式和合并章节的小 Task 可继续登记、分工和归档。当前待施工 Task 按实际需要迁移格式，已有规格和授权仍然有效。文档检查按 [[ai/guide/conventions/doc-maintenance]] 验证可机械检查的内容，设计质量由阅读和评审判断。
+
+整理工作区时，可以将 Task 移入 `ai/plan/` 的子目录，并将索引条目移入同目录的 `task-index.md`。移动后原编号和状态继续有效。新建 Task 仍登记在主索引。
