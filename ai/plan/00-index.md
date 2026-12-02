@@ -24,7 +24,6 @@
 | [[ai/plan/task-0471-author-entry-outcomes]] | 待处理 | E2b · 迁移 Entry 奖励、限制与后续动作 |
 | [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |
 | [[ai/plan/task-0469-author-story-inspector-presentation]] | 待处理 | E1d · 迁移 Story Inspector 的表现与演出 |
-| [[ai/plan/task-0468-author-story-click-options]] | 待处理 | E1c · 迁移 Story Click 的选项及入口交互 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
@@ -33,6 +32,8 @@ Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 
 ## 已归档 Task
+
+2026-12-02 Task 0468 已归档。Story Click 的次数、Choice、入口卡和地点续播均由工作文件持有，工程模块化回归 40 项通过。真实浏览器验收由 0482 承接。
 
 2026-12-02 Task 0483 已归档。AC-G01–G08 首轮 GALHCG 工程图及后续 Story 作者链路深化已交付，核对图修订为 `18`。对 0480–0482 的试查属于工程图验证，三个产品 Task 仍待施工。
 

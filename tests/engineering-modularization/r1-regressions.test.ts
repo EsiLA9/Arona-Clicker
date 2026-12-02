@@ -646,6 +646,166 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('edits Click press, Choice and source-owned entry cards in the selected Story file', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'click-working-file').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['stories', 'activeStories', 'areas']).find(item => item.rows.length)!;
+  const story = file.rows.find(row => row.table === 'stories')!;
+  const area = file.rows.find(row => row.table === 'areas')!;
+  const entry = file.rows.find(row => row.table === 'activeStories')!;
+  const targetEntry = { ...entry.value, id: 'base:activestory:working_card', openingTitle: '仅工作文件的入口' };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'add', path: file.path, table: 'activeStories', id: targetEntry.id, value: targetEntry },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const definition = () => workingDefinitionFiles(latest(), ['stories']).flatMap(item => item.rows).find(row => row.id === story.id)!.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button!.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const field = (dataset: 'storyPropertyPath' | 'storyBranchPath', path: (string | number)[]) =>
+    [...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')]
+      .find(item => item.dataset[dataset] === JSON.stringify(path));
+  const set = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | undefined, value: string) => {
+    expect(target).toBeDefined();
+    target!.value = value;
+    target!.dispatchEvent(new Event(target instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  const pathButton = (attr: string, path: (string | number)[]) => {
+    const button = [...root.querySelectorAll<HTMLButtonElement>(`button[${attr}]`)]
+      .find(candidate => candidate.getAttribute(attr) === JSON.stringify(path));
+    expect(button, `${attr} ${JSON.stringify(path)}`).toBeDefined();
+    expect(button!.disabled).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-editor-action="add-working-click"]');
+    const clickId = ctrl.storyEditor.state.selectedNodeId!;
+    const nodes = () => definition().nodes as { id: string; requiresFlag?: string; interaction?: Record<string, unknown> }[];
+    const interaction = () => nodes().find(node => node.id === clickId)!.interaction!;
+    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '-');
+    expect(interaction()).toMatchObject({ press: { rand: '-' } });
+    expect(root.querySelector('[data-story-issue-path$="interaction.press.base"]')).not.toBeNull();
+    set(field('storyPropertyPath', ['interaction', 'press', 'base']), '2');
+    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '3');
+    expect(interaction()).toMatchObject({ press: { base: 2, rand: 3 } });
+    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '');
+    set(field('storyPropertyPath', ['interaction', 'press', 'base']), '');
+    expect(interaction()).not.toHaveProperty('press');
+
+    set(field('storyBranchPath', ['interaction']), 'choice');
+    const optionsPath = ['interaction', 'options'];
+    const options = () => interaction().options as { id: string; text: string; marks?: string[] }[];
+    pathButton('data-story-row-path', optionsPath);
+    set(field('storyPropertyPath', [...optionsPath, 1, 'text']), '第二项');
+    const secondId = options()[1].id;
+    const rename = `[data-story-rename-option-id][data-story-option-id="${secondId}"]`;
+    click(rename);
+    set(document.querySelector<HTMLInputElement>('[data-story-option-id-input]')!, options()[0].id);
+    click('[data-modal-action="rename-story-option-id"]', document);
+    expect(options()[1].id).toBe(secondId);
+    set(document.querySelector<HTMLInputElement>('[data-story-option-id-input]')!, 'investigate');
+    click('[data-modal-action="rename-story-option-id"]', document);
+    expect(options()[1].id).toBe('investigate');
+    pathButton('data-story-path', [...optionsPath, 1, 'showWhen']);
+    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
+    set(document.querySelector<HTMLSelectElement>('[data-condition-field="operator"]')!, 'OR');
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(options()[1]).toMatchObject({ showWhen: { type: 'OR', conditions: [] } });
+
+    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
+    click('[data-condition-add="leaf"]', document);
+    click('[data-condition-select="1"]', document);
+    const conditionField = (name: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-condition-field="${name}"]`) ?? undefined;
+    set(conditionField('target'), 'alwaysTrue');
+    set(conditionField('comparator'), '==');
+    set(conditionField('value'), '-');
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(document.querySelector<HTMLButtonElement>('[data-modal-action="save-incomplete-condition"]')?.hidden).toBe(false);
+    click('[data-modal-action="save-incomplete-condition"]', document);
+    expect(options()[1]).toMatchObject({ showWhen: { conditions: [{ target: 'alwaysTrue', value: '-' }] } });
+    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
+    click('[data-condition-select="1"]', document);
+    expect(conditionField('value')?.value).toBe('-');
+    set(conditionField('value'), '1');
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(options()[1]).toMatchObject({ showWhen: { conditions: [{ target: 'alwaysTrue', value: 1 }] } });
+
+    const optionPath = [...optionsPath, 1];
+    pathButton('data-story-row-path', [...optionPath, 'marks']);
+    set(field('storyPropertyPath', [...optionPath, 'marks', 0]), 'investigated');
+    const follower = nodes().find(node => node.id !== clickId)!;
+    const linked = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [{ kind: 'field', field: 'nodes',
+      path: file.path, table: 'stories', id: story.id, raw: JSON.stringify(nodes().map(node => node.id === follower.id
+        ? { ...node, requiresFlag: 'investigated' } : node)) }]);
+    await workingCopyModule.readWorkingProject(linked);
+    ctrl.flushUIUpdates();
+    click(`[data-story-choice-flag-unbind][data-story-node-id="${follower.id}"]`);
+    expect(nodes().find(node => node.id === follower.id)).not.toHaveProperty('requiresFlag');
+    expect(options()[1].marks).toEqual(['investigated']);
+    const up = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="up"]')]
+      .find(button => button.dataset.storyRowPath === JSON.stringify(optionsPath) && !button.disabled)!;
+    expect(up).toBeDefined(); up.click(); ctrl.flushUIUpdates();
+    expect(options()[0]).toMatchObject({ id: 'investigate', text: '第二项', showWhen: { type: 'OR' } });
+    const remove = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="remove"]')]
+      .filter(button => button.dataset.storyRowPath === JSON.stringify(optionsPath)).at(-1);
+    expect(remove).toBeDefined(); remove!.click(); ctrl.flushUIUpdates();
+    expect(options().map(option => option.id)).toEqual(['investigate']);
+
+    set(field('storyBranchPath', ['interaction']), 'entryCard');
+    const request = ['interaction', 'card', 'request'];
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect((field('storyPropertyPath', [...request, 'entryId']) as HTMLSelectElement)?.querySelector(`option[value="${targetEntry.id}"]`)).not.toBeNull();
+    });
+    set(field('storyPropertyPath', [...request, 'entryId']), targetEntry.id);
+    expect(interaction()).toMatchObject({ kind: 'entryCard', card: { request: { entryType: 'active', intent: 'card', owner: null, entryId: targetEntry.id } } });
+    expect(interaction()).not.toHaveProperty('options');
+    const continuation = ['interaction', 'card', 'continuation'];
+    pathButton('data-story-path', continuation);
+    set(field('storyPropertyPath', [...continuation, 'areaId']), area.id);
+    expect(interaction()).toMatchObject({ card: { continuation: { areaId: area.id } } });
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(root.querySelector(`[data-editor-node="${clickId}"] [data-editor-entry-target="${targetEntry.id}"]`)?.textContent).toContain(targetEntry.openingTitle);
+    });
+    set(field('storyBranchPath', ['interaction']), 'areaContinue');
+    set(field('storyPropertyPath', ['interaction', 'areaId']), area.id);
+    expect(interaction()).toMatchObject({ kind: 'areaContinue', areaId: area.id });
+    expect(interaction()).not.toHaveProperty('card');
+    game.workingCopies.undo(edit.id); game.workingCopies.undo(edit.id);
+    expect(interaction()).toMatchObject({ kind: 'entryCard', card: { request: { entryId: targetEntry.id } } });
+    const removed = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
+      { kind: 'remove', path: file.path, table: 'activeStories', id: targetEntry.id },
+    ]);
+    await workingCopyModule.readWorkingProject(removed);
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const entrySelect = field('storyPropertyPath', [...request, 'entryId']) as HTMLSelectElement;
+      expect(entrySelect.querySelector<HTMLOptionElement>('[data-reference-missing]')?.value).toBe(targetEntry.id);
+    });
+    expect(interaction()).toMatchObject({ card: { request: { entryId: targetEntry.id } } });
+    expect(game.registry.activeStories.has(targetEntry.id)).toBe(false);
+    expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === clickId)).toBe(false);
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('inserts and switches Story travel nodes using unapplied file targets', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

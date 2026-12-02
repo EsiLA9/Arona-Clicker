@@ -9,7 +9,7 @@ import {
   type ConditionLeafView,
 } from './condition-leaf-editors';
 import {
-  compileConditionTree, conditionTreeLocation, createConditionTree, isTrueConditionRoot, moveConditionTreeNode,
+  compileConditionTree, conditionTreeDraft, conditionTreeLocation, createConditionTree, isTrueConditionRoot, moveConditionTreeNode,
   type ConditionRootMode, type ConditionTreeGroup, type ConditionTreeLeaf, type ConditionTreeNode,
 } from './condition-tree-model';
 import { patchEditorDOM } from '../workspace/editor-dom';
@@ -33,6 +33,7 @@ interface ConditionTreeOptions {
   beforeRemove: (root: HTMLElement) => void;
   onClose: () => void;
   commit: (value: ConditionGroup) => string | undefined;
+  commitIncomplete?: (value: unknown) => string | undefined;
 }
 
 export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, trigger: HTMLElement, options: ConditionTreeOptions): HTMLElement {
@@ -108,16 +109,23 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
       <section class="condition-tree-pane" aria-label="条件树" data-condition-tree><ul class="condition-tree-list">${renderNode(root)}</ul></section>
       <section class="condition-tree-pane" aria-label="节点属性" data-condition-properties>${properties()}</section>
     </div><div class="condition-reference-page" data-condition-reference-page hidden></div>`,
-    footer: '<p class="story-editor-error condition-tree-error" data-condition-error role="alert" hidden></p><button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认</button>',
+    footer: `<p class="story-editor-error condition-tree-error" data-condition-error role="alert" hidden></p><button type="button" class="modal-close">取消</button>${options.commitIncomplete
+      ? '<button type="button" class="mini-action" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>' : ''}<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认</button>`,
     onClose: options.onClose,
     onAction: action => {
-      if (action !== 'apply-condition-tree') return;
+      if (action !== 'apply-condition-tree' && action !== 'save-incomplete-condition') return;
       if (subEditor) {
         showError('请先确认或返回当前选择。');
         return;
       }
       const result = compileConditionTree(root, mode, options.targets);
       if ('message' in result) {
+        if (action === 'save-incomplete-condition' && options.commitIncomplete) {
+          const error = options.commitIncomplete(conditionTreeDraft(root, options.targets));
+          if (error) showError(error);
+          else modal.close();
+          return;
+        }
         const problem = conditionTreeLocation(root, result.nodeId);
         if (problem) {
           selected = problem.node;
@@ -149,9 +157,11 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
   const picker = panel.querySelector<HTMLElement>('[data-condition-reference-page]')!;
   const footer = panel.querySelector<HTMLElement>('.modal-foot')!;
   const errorMessage = panel.querySelector<HTMLElement>('[data-condition-error]')!;
+  const saveIncomplete = panel.querySelector<HTMLButtonElement>('[data-modal-action="save-incomplete-condition"]');
   const showError = (message = '') => {
     errorMessage.textContent = message;
     errorMessage.hidden = !message;
+    if (saveIncomplete) saveIncomplete.hidden = !message;
   };
   const patch = (element: HTMLElement, html: string) => {
     const next = element.cloneNode(false) as HTMLElement;

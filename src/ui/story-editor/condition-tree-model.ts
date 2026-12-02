@@ -66,8 +66,8 @@ export function createConditionTree(value: unknown, pendingValue?: (path: readon
     return node;
   };
 
-  if (plainRoot && Array.isArray(original?.conditions) && (original.type === 'AND' || original.type === 'OR')) {
-    root.operator = original.type;
+  if (plainRoot && Array.isArray(original?.conditions)) {
+    root.operator = original.type === 'AND' || original.type === 'OR' ? original.type : '';
     root.children = original.conditions.map((child, index) => read(child, ['conditions', index]));
   } else if (value !== undefined) {
     if (original?.type === 'OR' && Array.isArray(original.conditions)) {
@@ -110,6 +110,11 @@ export function conditionFromLeaf(node: ConditionTreeLeaf, targets = STORY_CONDI
     && parsed.ok && typeof parsed.value === 'number') {
     return { target, key, comparator, value: parsed.value };
   }
+}
+
+export function conditionTreeDraft(node: ConditionTreeNode, targets = STORY_CONDITION_TARGETS): unknown {
+  if (node.kind === 'group') return { type: node.operator, conditions: node.children.map(child => conditionTreeDraft(child, targets)) };
+  return conditionFromLeaf(node, targets) ?? { target: node.target, key: node.key ?? '', comparator: node.comparator, value: node.value };
 }
 
 export function compileConditionTree(root: ConditionTreeGroup, mode: ConditionRootMode, targets = STORY_CONDITION_TARGETS):

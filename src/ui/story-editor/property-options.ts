@@ -52,7 +52,8 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
   const authoring = authoringReferenceOptions(ctx, kind);
   const merge = (current: Array<{ value: string; label: string }>) => {
     const rows = new Map(authoring.map(option => [option.value, option]));
-    const prefersWorkingFiles = kind === 'story' || kind === 'area' || kind === 'variant';
+    const prefersWorkingFiles = kind === 'story' || kind === 'area' || kind === 'variant'
+      || kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry';
     for (const option of current) if (!rows.has(option.value)
       && (!prefersWorkingFiles || !isWorkingReferenceNamespace(ctx, option.value))) rows.set(option.value, option);
     return [...rows.values()];

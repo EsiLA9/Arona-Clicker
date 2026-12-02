@@ -11,6 +11,7 @@ import { projectStoryContent, storyNodeDisplay } from '../../data-services/autho
 import { renderStoryClickAppearance } from '../components/story/story';
 import { renderPublicDescriptionField, renderStoryAuthoringEntryRelations, renderStoryAuthoringTools, renderStoryEntryFields, renderStoryPreviewEntrySelect } from './authoring-view';
 import { renderStoryTransfer } from './transfer-view';
+import { isWorkingReferenceNamespace } from './property-options';
 import { renderStoryCardOverview, renderStoryEditorTarget, storyEditorTargetColor } from './target-view';
 import type { createStoryDirectoryManagement } from './directory-management';
 import { renderStoryEditorScene } from './scene-view';
@@ -219,9 +220,17 @@ export function renderEditorNode(ctx: UIContext, state: StoryEditorState, node: 
         : { type: 'chara', characterId: node.characterId ?? '' });
     }
   }
-  const entry = targetEntryId === undefined ? undefined : storyEntries(state, ctx.game.registry.storyEntries).get(targetEntryId);
+  const isEntryCard = node.type === 'click' && node.interaction?.kind === 'entryCard';
+  const targetDeclarations = targetEntryId === undefined ? []
+    : ctx.authoringProjectIndex?.candidates(isEntryCard ? 'activeStories' : 'storyEntries', targetEntryId) ?? [];
+  const fileEntry = targetDeclarations.length === 1 ? targetDeclarations[0] : undefined;
+  const covered = targetEntryId !== undefined && isWorkingReferenceNamespace(ctx, targetEntryId);
+  const entry = targetEntryId === undefined || covered || targetDeclarations.length ? undefined
+    : storyEntries(state, ctx.game.registry.storyEntries).get(targetEntryId);
   const entryTarget = targetEntryId === undefined ? '' : renderStoryEditorTarget(ctx, 'entry', targetEntryId,
-    entry ? entryName(ctx, state, entry) : '', Boolean(entry), { gradient: entry?.cardGradient, entryType: storyEntryType(entry) });
+    fileEntry?.declaration.name ?? (entry ? entryName(ctx, state, entry) : ''), Boolean(fileEntry || entry),
+    { gradient: entry?.cardGradient, entryType: fileEntry ? fileEntry.declaration.record.table === 'activeStories' ? 'active' : 'passive' : storyEntryType(entry),
+      sourceKey: fileEntry && `pack:${fileEntry.recordId}` });
   const flagRecord = node.requiresFlag ? renderFlowFlag(ctx, state, node.requiresFlag, 'read', 'story-editor-flag-reader-record') : '';
   const editing = state.performanceEditing?.[draft.draftId]?.includes(node.id) ?? false;
   const performanceToggle = hasStoryNodeOverlay(node) ? `<button type="button" class="mini-action story-editor-performance-toggle${editing ? ' is-active' : ''}" data-story-performance-toggle="${ctx.escapeHtml(node.id)}" data-editor-key="performance-toggle:${ctx.escapeHtml(node.id)}" aria-pressed="${editing}" title="${editing ? '结束此节点的演出编辑' : '在聊天窗格中编辑演出位置'}"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>${editing ? '结束演出' : '演出'}</button>` : '';

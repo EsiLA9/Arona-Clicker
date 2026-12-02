@@ -635,6 +635,14 @@ export class StoryEditorController {
     return this.mutateWorkingNode(mutate, node => node.type === 'operation');
   }
 
+  private acceptsWorkingInspectorProperty(target: HTMLElement, node: StoryDraftNode): boolean {
+    if (node.type === 'operation') return true;
+    if (node.type !== 'click') return false;
+    const path = this.parsePropertyPath(target.dataset.storyPropertyPath ?? target.dataset.storyBranchPath ?? target.dataset.storyOptionalPath
+      ?? target.dataset.storyRowPath ?? target.dataset.storyPath ?? target.dataset.valuePath);
+    return path?.[0] === 'interaction' || path?.[0] === 'requiresFlag';
+  }
+
   private mutateWorkingNode(mutate: (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => boolean,
     accepts: (node: StoryDraftNode) => boolean): boolean | undefined {
     const source = this.workingTargetSource();
@@ -645,7 +653,7 @@ export class StoryEditorController {
     if (!working || working.row.table !== 'stories' || !Array.isArray(working.row.value.nodes)) return undefined;
     const matches = working.row.value.nodes.filter((node): node is StoryDraftNode => valueAt(node, ['id']) === nodeId);
     if (matches.length !== 1 || !accepts(matches[0])) return undefined;
-    if (this.state.storageBlocked || working.hasPending('nodes') || working.hasPending('stages')) {
+    if (this.state.storageBlocked || working.hasPending('nodes')) {
       this.ctrl.toast.show('节点列表有待修正的文件输入，请先处理该输入。', 'error');
       return true;
     }
@@ -655,11 +663,9 @@ export class StoryEditorController {
       prototypeDocument: this.state.prototypeDocument?.draftId === base.draftId ? draft : this.state.prototypeDocument };
     try {
       mutate(draft, matches[0], proxy);
-      base.editorState = draft.editorState;
-      base.structuredInputs = draft.structuredInputs;
-      base.localFlagInputs = draft.localFlagInputs;
       const edits: WorkingDefinitionChange[] = [];
       for (const field of ['nodes', 'stages'] as const) if (JSON.stringify(working.row.value[field]) !== JSON.stringify(draft.document[field])) {
+        if (working.hasPending(field)) throw new Error('节点或阶段有待修正的文件输入，请先处理该输入。');
         edits.push({ kind: 'field', table: 'stories', path: working.path, id: working.row.id, pointer: working.row.pointer,
           field, raw: JSON.stringify(draft.document[field]) });
       }
@@ -667,7 +673,13 @@ export class StoryEditorController {
         const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
         void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
       }
-    } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+      base.editorState = draft.editorState;
+      base.structuredInputs = draft.structuredInputs;
+      base.localFlagInputs = draft.localFlagInputs;
+    } catch (error) {
+      this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
+      return false;
+    }
     return true;
   }
 
@@ -2184,10 +2196,14 @@ export class StoryEditorController {
         else if (this.beforeLeave()) { this.ctrl.navigateToService('datapack'); this.ctrl.render(); }
         return;
       }
-      if (this.writeBlocked && event.target instanceof Element && event.target.closest(
-        '[data-story-row-action], [data-story-init-branch], [data-story-init-condition], [data-story-init-object], [data-story-init-value], [data-story-remove-readonly], [data-story-rename-node-id], [data-story-rename-option-id], [data-story-choice-flag-unbind], [data-story-flag-import], [data-story-theme-content-open], [data-theme-content-action], [data-column-action^="story-editor-node-type:"]')
-        && this.selectedWorkingNode(event.target)?.type !== 'operation'
-        && !(event.target.closest('[data-column-action^="story-editor-node-type:"]') && this.selectedWorkingNode(event.target))) return;
+      const guardedInspector = event.target instanceof Element ? event.target.closest<HTMLElement>(
+        '[data-story-row-action], [data-story-init-branch], [data-story-init-condition], [data-story-init-object], [data-story-init-value], [data-story-remove-readonly], [data-story-rename-node-id], [data-story-rename-option-id], [data-story-choice-flag-unbind], [data-story-flag-import], [data-story-theme-content-open], [data-theme-content-action], [data-column-action^="story-editor-node-type:"]') : null;
+      if (guardedInspector && this.writeBlocked) {
+        const workingNode = this.selectedWorkingNode(guardedInspector);
+        if (!workingNode || !(this.acceptsWorkingInspectorProperty(guardedInspector, workingNode)
+          || guardedInspector.dataset.columnAction?.startsWith('story-editor-node-type:')
+          || workingNode.type === 'click' && guardedInspector.matches('[data-story-rename-option-id], [data-story-choice-flag-unbind]'))) return;
+      }
       const previewControl = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-preview-confirm], [data-preview-toggle]') : null;
       if (previewControl && root.contains(previewControl)) {
         const view = this.state.preview;
@@ -2397,8 +2413,14 @@ export class StoryEditorController {
         const draft=currentDraft(this.state); const optionIndex=Number(element.dataset.storyOptionIndex);
         const choiceNodeId=element.dataset.storyChoiceNode, optionId=element.dataset.storyOptionId;
         const flagName=element.dataset.storyFlagName, targetNodeId=element.dataset.storyNodeId;
-        const removed=draft&&Number.isInteger(optionIndex)&&choiceNodeId&&optionId&&flagName&&targetNodeId
-          ? unbindStoryNodeFromChoiceOption(draft,choiceNodeId,optionIndex,optionId,flagName,targetNodeId) : false;
+        let removed = false;
+        if (Number.isInteger(optionIndex) && choiceNodeId && optionId && flagName && targetNodeId) {
+          const unbind = (owner: StoryDraft) => {
+            removed = unbindStoryNodeFromChoiceOption(owner, choiceNodeId, optionIndex, optionId, flagName, targetNodeId);
+            return removed;
+          };
+          if (this.mutateWorkingNode(unbind, node => node.type === 'click' && node.id === choiceNodeId) === undefined && draft) unbind(draft);
+        }
         this.state.error=removed?null:'该局部标记关联已变化，请刷新后重试。';
       }
       else if (nodeTypeTab && ['talklet', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(nodeTypeTab)) {
@@ -2434,7 +2456,9 @@ export class StoryEditorController {
         const draft = currentDraft(this.state);
         if (draft && storySenders(createUIContext(this.editorGame)).some(item => item.id === sender)) composer(this.state).sender = sender;
       } else if (element.dataset.editorEntryTarget) {
-        this.browseTarget({ kind: 'entry', id: element.dataset.editorEntryTarget });
+        const target = { kind: 'entry' as const, id: element.dataset.editorEntryTarget };
+        if (element.dataset.editorTargetSource) this.openFromExplorer(target, element.dataset.editorTargetSource);
+        else this.browseTarget(target);
       } else if (element.hasAttribute('data-story-remove-readonly')) this.removeReadonlyProperty(element);
       else if (element.dataset.storyRowAction || element.dataset.storyConditionAdd || element.dataset.storyInitBranch || element.dataset.storyInitCondition || element.dataset.storyInitObject !== undefined || element.dataset.storyInitValue) this.propertyAction(element);
       else {
@@ -2507,7 +2531,7 @@ export class StoryEditorController {
         else if(target.dataset.themeContentKind==='number'&&target.value.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(target.value)&&Number.isFinite(Number(target.value)))value=Number(target.value);
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
-      if (this.editWorkingOperationInput(target, event.type)) { this.requestRefresh(); return; }
+      if (this.editWorkingInspectorInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.editWorkingTravelInput(target, event.type)) { this.requestRefresh(); return; }
       if (this.writeBlocked) return;
       const draft = currentDraft(this.state); const node = currentNode(this.state);
@@ -2999,6 +3023,7 @@ export class StoryEditorController {
 
   private openChoiceOptionIdPrompt(button: HTMLElement): void {
     const draft = currentDraft(this.state);
+    const working = this.readWorkingTarget();
     const nodeId = button.dataset.storyNodeId;
     const optionIndex = Number(button.dataset.storyOptionIndex);
     const oldId = button.dataset.storyOptionId;
@@ -3011,7 +3036,18 @@ export class StoryEditorController {
         if (action !== 'rename-story-option-id' || currentDraft(this.state) !== draft) return;
         const input = document.querySelector<HTMLInputElement>('.app-modal [data-story-option-id-input]');
         const requested = input?.value.trim() ?? '';
-        if (!renameStoryChoiceOptionId(draft, nodeId, optionIndex, oldId, requested)) {
+        let renamed = false;
+        if (working?.kind === 'story') {
+          if (!button.isConnected || this.readWorkingTarget()?.copy.recordId !== working.copy.recordId) return;
+          const result = this.mutateWorkingNode((owner, node) => {
+            renamed = renameStoryChoiceOptionId(owner, node.id, optionIndex, oldId, requested);
+            return renamed;
+          }, node => node.type === 'click' && node.id === nodeId);
+          if (result === false) renamed = false;
+        } else {
+          renamed = !this.writeBlocked && renameStoryChoiceOptionId(draft, nodeId, optionIndex, oldId, requested);
+        }
+        if (!renamed) {
           const error = document.querySelector<HTMLElement>('.app-modal [data-story-option-id-error]');
           if (error) { error.textContent = '请输入合法且未被此 Choice 使用的选项 ID。'; error.hidden = false; }
           input?.focus();
@@ -3264,7 +3300,7 @@ export class StoryEditorController {
       if (launch) this.startAuthoringPreview(launch.patch, launch.target, undefined, launch.source);
       return;
     }
-    if (target.hasAttribute('data-value-action') && this.applyWorkingOperationValueAction(target)) return;
+    if (target.hasAttribute('data-value-action') && this.applyWorkingNodeValueAction(target)) return;
     if (target.dataset.authoringAction === 'preview') {
       if (this.preview) return;
       const draft = currentAuthoringDraft(this.state);
@@ -3427,9 +3463,9 @@ export class StoryEditorController {
       this.save(false,false); this.state.notice = result.message;
     } catch (error) { this.state.error = error instanceof Error ? error.message : String(error); }
   }
-  private applyWorkingOperationValueAction(target: HTMLElement): boolean {
+  private applyWorkingNodeValueAction(target: HTMLElement): boolean {
     let handled = false;
-    this.mutateWorkingOperation(draft => {
+    this.mutateWorkingNode(draft => {
       const scope = target.dataset.valueScope;
       const path = this.parsePropertyPath(target.dataset.valuePath);
       const action = target.dataset.valueAction;
@@ -3458,7 +3494,7 @@ export class StoryEditorController {
       }
       handled = true;
       return true;
-    });
+    }, node => this.acceptsWorkingInspectorProperty(target, node));
     if (handled) { this.requestRefresh(); return true; }
     return false;
   }
@@ -3500,10 +3536,11 @@ export class StoryEditorController {
       return true;
     }, fresh => fresh.type === node.type) !== undefined;
   }
-  private editWorkingOperationInput(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, eventType: string): boolean {
+  private editWorkingInspectorInput(target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, eventType: string): boolean {
     const propertyHost = target.closest<HTMLElement>('[data-story-node-properties]');
     if (!propertyHost || propertyHost.dataset.storyNodeProperties !== this.state.selectedNodeId) return false;
-    const handled = this.mutateWorkingOperation((draft, node, scopedState) => {
+    const handled = this.mutateWorkingNode((draft, node, scopedState) => {
+      if (target instanceof HTMLSelectElement && target.selectedOptions[0]?.disabled) return true;
       const field = target.dataset.editorField;
       if (field && ['requires-flag', 'local-flag-op', 'local-flag-name', 'local-flag-type', 'local-flag-value'].includes(field)) {
         if (field === 'local-flag-name' && eventType !== 'change') return false;
@@ -3572,7 +3609,7 @@ export class StoryEditorController {
         editProperty(draft, node.id, path, Number(target.value));
       }
       return true;
-    });
+    }, node => this.acceptsWorkingInspectorProperty(target, node));
     return handled !== undefined;
   }
   private removeReadonlyProperty(element: HTMLElement): void {
@@ -3586,7 +3623,10 @@ export class StoryEditorController {
       }
       removeProperty(draft,node.id,path);return true;
     };
-    if(this.mutateWorkingOperation(apply)===undefined){const draft=currentDraft(this.state);const node=currentNode(this.state);if(draft&&node)apply(draft,node);}
+    if (this.mutateWorkingNode(apply, node => this.acceptsWorkingInspectorProperty(element, node)) === undefined) {
+      const draft = currentDraft(this.state); const node = currentNode(this.state);
+      if (draft && node) apply(draft, node);
+    }
   }
   private propertyAction(element: HTMLElement): void {
     const apply = (draft: StoryDraft, node: StoryDraftNode): boolean => {
@@ -3609,7 +3649,7 @@ export class StoryEditorController {
       if((action==='up'||action==='down')&&rowId)moveRowBy(draft,node.id,rowPath,rowId,action==='up'?-1:1);
       return true;
     };
-    if(this.mutateWorkingOperation((draft,node)=>apply(draft,node))!==undefined)return;
+    if (this.mutateWorkingNode(apply, node => this.acceptsWorkingInspectorProperty(element, node)) !== undefined) return;
     const draft=currentDraft(this.state); const node=currentNode(this.state);
     if(draft&&node)apply(draft,node);
   }
@@ -3667,10 +3707,18 @@ export class StoryEditorController {
   private openFlagNavi(input: HTMLInputElement, includeInternal: boolean): void {
     this.requiredFlagDropdown.close();
     const target = this.state.target;
-    if (!target || this.writeBlocked) return;
+    const fileNode = () => this.selectedWorkingNode(input)?.type === 'click';
+    if (!target || this.writeBlocked && !fileNode()) return;
     const nodeId = this.state.selectedNodeId;
-    const catalog = () => buildStoryFlagCatalog(this.state,buildStoryRelations(this.state,this.registry.stories,this.registry.storyEntries),target);
-    const live = () => this.isOpen() && input.isConnected && !input.disabled && !input.readOnly && !this.writeBlocked
+    const catalog = () => {
+      const draft = currentDraft(this.state);
+      const working = fileNode() ? this.readWorkingTarget() : undefined;
+      const projected = draft && working ? { ...draft, document: working.row.value as StoryDraft['document'] } : undefined;
+      const state = projected ? { ...this.state, drafts: this.state.drafts.map(item => item === draft ? projected : item),
+        prototypeDocument: this.state.prototypeDocument === draft ? projected : this.state.prototypeDocument } : this.state;
+      return buildStoryFlagCatalog(state, buildStoryRelations(state, this.registry.stories, this.registry.storyEntries), target);
+    };
+    const live = () => this.isOpen() && input.isConnected && !input.disabled && !input.readOnly && (!this.writeBlocked || fileNode())
       && this.state.target?.kind === target.kind && this.state.target.id === target.id && this.state.selectedNodeId === nodeId;
     this.selectionNaviOpen = true;
     openLocalFlagNavi(this.ctrl.modal,createUIContext(this.editorGame),catalog(),{
@@ -4333,14 +4381,34 @@ export class StoryEditorController {
   }
 
   private editChoiceCondition(trigger: HTMLButtonElement): void {
-    const draft = currentDraft(this.state), node = currentNode(this.state);
+    const working = this.readWorkingTarget();
+    const draft = currentDraft(this.state);
+    const fileNode = this.selectedWorkingNode(trigger, working);
+    const node = fileNode ?? currentNode(this.state);
     const path = this.parsePropertyPath(trigger.dataset.choiceCondition);
-    if (!draft || node?.type !== 'click' || node.interaction.kind !== 'choice' || !path || this.writeBlocked) return;
+    if (!draft || node?.type !== 'click' || node.interaction.kind !== 'choice' || !path || this.writeBlocked && !fileNode) return;
     const listPath = ['interaction', 'options'];
     const rowId = trigger.dataset.choiceConditionRow;
-    const original = readProperty(draft, node.id, path);
+    const optionId = fileNode ? node.interaction.options[Number(path[2])]?.id : undefined;
+    if (fileNode && !optionId) return;
+    const original = fileNode ? valueAt(fileNode, path) : readProperty(draft, node.id, path);
     const signature = JSON.stringify(original);
-    const ctx = createUIContext(this.editorGame);
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const writeWorkingChoice = (condition: unknown): string | undefined => {
+      const now = this.readWorkingTarget();
+      if (!this.isOpen() || !trigger.isConnected || !now || !working || now.copy.recordId !== working.copy.recordId
+        || now.path !== working.path || now.row.id !== working.row.id) return '条件所属的选项已变化。';
+      let written = false;
+      const result = this.mutateWorkingNode((owner, fresh) => {
+        if (fresh.type !== 'click' || fresh.interaction.kind !== 'choice') return false;
+        const matches = fresh.interaction.options.filter(option => option.id === optionId);
+        if (matches.length !== 1 || JSON.stringify(matches[0].showWhen) !== signature) return false;
+        written = editProperty(owner, fresh.id, [...listPath, fresh.interaction.options.indexOf(matches[0]), 'showWhen'], condition);
+        return written;
+      }, fresh => fresh.id === node.id && fresh.type === 'click');
+      if (!written || result === false) return '条件已变化，请重新打开。';
+      this.requestRefresh();
+    };
     this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
       original,
       label: '出现条件',
@@ -4355,7 +4423,9 @@ export class StoryEditorController {
       },
       beforeRemove: element => this.ctrl.popovers.dismissBeforeRootMutation(element),
       onClose: () => { this.editorDialog = undefined; },
+      commitIncomplete: fileNode ? writeWorkingChoice : undefined,
       commit: condition => {
+        if (fileNode) return writeWorkingChoice(condition);
         const current = currentNode(this.state);
         if (!this.isOpen() || this.writeBlocked || currentDraft(this.state) !== draft || current?.id !== node.id
           || current.type !== 'click' || current.interaction.kind !== 'choice') return '条件所属的选项已变化。';

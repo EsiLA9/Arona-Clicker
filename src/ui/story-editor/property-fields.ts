@@ -127,10 +127,10 @@ function storyReference(ctx: UIContext,state:StoryEditorState,path:Path,value:un
   return `<label class="story-editor-property">Story<select data-story-reference="story" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value=""${current?'':' selected'}>选择 Story…</option>${missing}${entries.map(item=>`<option value="${esc(ctx,item.value)}"${item.value===current?' selected':''}${'disabled' in item && item.disabled ? ' disabled' : ''}>${esc(ctx,item.label)}</option>`).join('')}</select></label>`;
 }
 function cursorOwnerSelect(ctx: UIContext, state: StoryEditorState, path: Path, owner: unknown): string {
-  const characters = [...ctx.game.registry.characters.values()];
-  const unknown = typeof owner === 'string' && !ctx.game.registry.characters.has(owner);
+  const characters = storyReferenceOptions(ctx, 'character', state);
+  const unknown = typeof owner === 'string' && !characters.some(character => character.value === owner);
   const missing = unknown ? `<option value="${esc(ctx,owner)}" selected data-reference-missing>${esc(ctx,owner)}（原值，角色目录中不存在）</option>` : '';
-  return `<label class="story-editor-property">游标归属<select data-story-reference="character" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value="__global__"${owner == null ? ' selected' : ''}>全局（null）</option>${characters.map(character => `<option value="${esc(ctx,character.id)}"${owner === character.id ? ' selected' : ''}>${esc(ctx,character.displayName)}</option>`).join('')}${missing}</select><small class="story-editor-hint">全局 null 与角色字符串是两种显式取值。</small></label>`;
+  return `<label class="story-editor-property">游标归属<select data-story-reference="character" data-editor-key="${esc(ctx,key(path))}" data-story-property-path="${esc(ctx,pathText(path))}"${disabled(state)}><option value="__global__"${owner == null ? ' selected' : ''}>全局（null）</option>${characters.map(character => `<option value="${esc(ctx,character.value)}"${owner === character.value ? ' selected' : ''}${character.disabled ? ' disabled' : ''}>${esc(ctx,character.label)}</option>`).join('')}${missing}</select><small class="story-editor-hint">全局 null 与角色字符串是两种显式取值。</small></label>`;
 }
 function entryCardEditor(ctx: UIContext, state: StoryEditorState, path: Path, card: Obj | null, requestPath: Path, draft: StoryDraft, nodeId: string): string {
   const request = record(val(card,'request')) ?? record(card);
@@ -447,7 +447,7 @@ function clickEditor(ctx: UIContext,state: StoryEditorState,path: Path,interacti
     const sp=[...path,'sharedActions'];
     if(interaction&&hasOwn(interaction,'sharedActions')) out.push(legacyChoiceField(ctx,state,'旧 Choice sharedActions',sp,interaction.sharedActions));
     const optionsPath=[...path,'options']; const options=array(val(interaction,'options'));
-    out.push(listHeader(ctx,'选项（按顺序）',optionsPath,state),...options.map((item,index)=>choiceOption(ctx,state,[...optionsPath,index],record(item),optionsPath,index,options.length,draft,nodeId)));
+    out.push(listHeader(ctx,'选项（按顺序）',optionsPath,state),...options.map((item,index)=>choiceOption(ctx,state,[...optionsPath,index],record(item),optionsPath,index,options.length,draft,nodeId,working)));
   }
   if(kind==='entryCard') out.push(entryCardEditor(ctx,state,[...path,'card'],record(val(interaction,'card')),[...path,'card','request'],draft,nodeId));
   if(kind==='areaContinue') out.push(scalar(ctx,'续播地点',[...path,'areaId'],val(interaction,'areaId'),state,'ref','area'));
@@ -474,18 +474,19 @@ function choiceMarkList(ctx:UIContext,state:StoryEditorState,path:Path,opt:Obj|n
   }).join('');
   return `<div class="story-editor-list-block" data-editor-key="choice-marks:${esc(ctx,pathText(path))}"><div class="story-editor-list-heading"><strong>选择标记</strong><button type="button" class="mini-action" data-story-row-action="add" data-story-row-path="${esc(ctx,pathText(marksPath))}"${disabled(state)}>添加标记</button></div>${rows}</div>`;
 }
-function choiceOption(ctx:UIContext,state:StoryEditorState,path:Path,opt:Obj|null,listPath:Path,index:number,total:number,draft:StoryDraft,nodeId:string):string {
+function choiceOption(ctx:UIContext,state:StoryEditorState,path:Path,opt:Obj|null,listPath:Path,index:number,total:number,draft:StoryDraft,nodeId:string,working:boolean):string {
   const id=val(opt,'id'); const out=[`<div class="story-editor-compact-property"><span>选项 ID <code>${esc(ctx,id)}</code></span><button type="button" class="mini-action" data-story-rename-option-id="true" data-story-node-id="${esc(ctx,nodeId)}" data-story-option-index="${index}" data-story-option-id="${esc(ctx,id)}" title="更改后，旧游标找不到此选项时会从 Entry 重新开始。"${disabled(state)}>更改 ID</button></div>`,scalar(ctx,'选项文案',[...path,'text'],val(opt,'text'),state,'textarea')];
   const oldConditionPath=[...path,'condition'];
   if(opt&&hasOwn(opt,'condition')) out.push(legacyChoiceField(ctx,state,'旧 Choice condition（禁用语义，不等同于 showWhen）',oldConditionPath,opt.condition));
   const showWhenPath=[...path,'showWhen']; const showWhen=val(opt,'showWhen'); const showWhenRecord=record(showWhen);
-  const showWhenGroup=Boolean(showWhenRecord&&['AND','OR'].includes(String(showWhenRecord.type))&&Array.isArray(showWhenRecord.conditions));
+  const showWhenGroup=Boolean(showWhenRecord&&Array.isArray(showWhenRecord.conditions)
+    && (working || ['AND','OR'].includes(String(showWhenRecord.type))));
   const showWhenCreate=`<button type="button" class="mini-action" data-story-init-condition="true" data-story-path="${esc(ctx,pathText(showWhenPath))}"${disabled(state)}>配置出现条件</button>`;
   out.push(showWhen!==undefined&&!showWhenGroup
     ? legacyChoiceField(ctx,state,'出现条件结构无效',showWhenPath,showWhen)
     : showWhenRecord ? `<div class="story-editor-compact-property" data-editor-key="choice-condition">
       <label class="story-editor-toggle"><input type="checkbox" data-story-optional-path="${esc(ctx,pathText(showWhenPath))}" checked${disabled(state)}>出现条件</label>
-      <small class="story-editor-hint">${showWhenRecord.type === 'AND' ? '全部满足' : '任一满足'} · ${array(showWhenRecord.conditions).length} 项</small>
+      <small class="story-editor-hint">${showWhenRecord.type === 'AND' ? '全部满足' : showWhenRecord.type === 'OR' ? '任一满足' : '待填写组内关系'} · ${array(showWhenRecord.conditions).length} 项</small>
       <button type="button" class="mini-action" data-choice-condition="${esc(ctx,pathText(showWhenPath))}" data-choice-condition-row="${esc(ctx,rowIdAt(draft,nodeId,listPath,index))}"${disabled(state)}>编辑</button>
     </div>` : showWhenCreate);
   if(opt&&hasOwn(opt,'result')) out.push(legacyChoiceField(ctx,state,'旧 Choice result（不再执行）',[...path,'result'],opt.result));
