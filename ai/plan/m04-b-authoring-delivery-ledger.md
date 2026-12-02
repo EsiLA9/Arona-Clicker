@@ -30,7 +30,7 @@
 | Entry 奖励、限制、后续 | 既有 Entry 作者控件按现用分支接管 | 待施工 | [[ai/plan/task-0471-author-entry-outcomes|0471]] | 待验 |
 | Entry 抽取池成员 | 正式数据归 `PassivePoolDef.children`；现有 Entry 作者路径待切 | 待施工 | [[ai/plan/task-0472-author-entry-passive-pools|0472]] | 待验 |
 | IAS 已迁标量、标签、默认对象 | `world-browser.ts` 的标量与集合共同写入工作文件；集合冲突由定义弹窗统一处理 | 已交付自动化，`r1-regressions.test.ts` 覆盖标量/TagPath 原文保存、默认项移除再添加、撤销合同及 Registry 隔离 | 0462（已完成） | 待验 |
-| IAS 条件、效果与引用 | Runtime 集合组件存在，现有文件路径仍主要覆盖标量和默认列表 | 部分 | [[ai/plan/task-0473-author-ias-shared-controls|0473]] | 待验 |
+| IAS 条件、效果与引用 | Entry `triggerCondition` 与 Area `enterCondition` 共用条件树和作者引用，各自提交工作文件字段 | Step 1 自动化通过。Step 2 待接效果与资源数量 | [[ai/plan/task-0473-author-ias-shared-controls|0473]] | 待验 |
 | Init 费用、起始剧情与揭示 | `InitDef` 的实际声明。现用入场效果由原文件保留 | 待施工 | [[ai/plan/task-0474-author-init-business-fields|0474]] | 待验 |
 | Area 拓扑、条件与访问揭示 | `AreaDef` 的实际声明；默认设施已有文件样板 | 部分 | [[ai/plan/task-0475-author-area-topology-access|0475]] | 待验 |
 | Spot 支付与升级 | 现有 Runtime `collections.ts` 读写控件负责旧入口；文件权威待接 | 待施工，旧业务行为参看 `runtime-editor-payment-actions.test.ts` | [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | 待验 |

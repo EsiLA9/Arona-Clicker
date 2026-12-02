@@ -254,6 +254,8 @@ export interface StoryWorkingView {
   readonly name: string;
   readonly publicDescription?: string;
   readonly openingTitle?: string;
+  readonly triggerCondition?: unknown;
+  readonly triggerConditionLocked?: boolean;
   readonly issues?: StoryDraft['editorIssues'];
   readonly document?: StoryDraft['document'];
   readonly located: boolean;

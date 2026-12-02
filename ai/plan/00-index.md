@@ -19,7 +19,7 @@
 | [[ai/plan/task-0476-author-spot-payment-upgrades]] | 待处理 | E4c · 迁移 Spot 的支付和等级升级 |
 | [[ai/plan/task-0475-author-area-topology-access]] | 待处理 | E4b · 迁移 Area 的拓扑、进入条件与揭示 |
 | [[ai/plan/task-0474-author-init-business-fields]] | 待处理 | E4a · 迁移 Init 的费用、起始剧情与揭示 |
-| [[ai/plan/task-0473-author-ias-shared-controls]] | 待处理 | E3 · 复用作者引用、条件、效果与资源量控件 |
+| [[ai/plan/task-0473-author-ias-shared-controls]] | 进行中 | E3 · Entry 与 Area 已共用条件树，接续效果与资源量 |
 | [[ai/plan/task-0472-author-entry-passive-pools]] | 待处理 | E2c · 迁移 Entry 抽取池成员管理 |
 | [[ai/plan/task-0471-author-entry-outcomes]] | 待处理 | E2b · 迁移 Entry 奖励、限制与后续动作 |
 | [[ai/plan/task-0470-author-entry-activation]] | 待处理 | E2a · 迁移 Entry 接取、重读与触发条件 |

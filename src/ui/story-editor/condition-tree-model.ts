@@ -101,8 +101,8 @@ export function moveConditionTreeNode(root: ConditionTreeGroup, id: string, pare
   return true;
 }
 
-export function conditionFromLeaf(node: ConditionTreeLeaf): Condition | undefined {
-  const target = STORY_CONDITION_TARGETS.find(([value]) => value === node.target)?.[0];
+export function conditionFromLeaf(node: ConditionTreeLeaf, targets = STORY_CONDITION_TARGETS): Condition | undefined {
+  const target = targets.find(([value]) => value === node.target)?.[0];
   const comparator = STORY_CONDITION_COMPARATORS.find(([value]) => value === node.comparator)?.[0];
   const parsed = readStructuredInput('number', node.value.trim());
   const key = node.key ?? (target === 'alwaysTrue' ? '' : undefined);
@@ -112,7 +112,7 @@ export function conditionFromLeaf(node: ConditionTreeLeaf): Condition | undefine
   }
 }
 
-export function compileConditionTree(root: ConditionTreeGroup, mode: ConditionRootMode):
+export function compileConditionTree(root: ConditionTreeGroup, mode: ConditionRootMode, targets = STORY_CONDITION_TARGETS):
   { condition: ConditionGroup } | { nodeId: string; message: string } {
   const readGroup = (group: ConditionTreeGroup): ReturnType<typeof compileConditionTree> => {
     if (!group.operator) return { nodeId: group.id, message: '请为条件组选择「全部满足」或「任一满足」。' };
@@ -123,7 +123,7 @@ export function compileConditionTree(root: ConditionTreeGroup, mode: ConditionRo
         if ('message' in result) return result;
         conditions.push(result.condition);
       } else {
-        const condition = conditionFromLeaf(node);
+        const condition = conditionFromLeaf(node, targets);
         if (!condition) {
           const labels = conditionFieldLabels(node.target);
           const fields = [labels.comparator, labels.value];

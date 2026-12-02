@@ -18,6 +18,9 @@ import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection }
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
 import { runtimeEditorFieldViews } from './form';
 import { renderTagList } from './collections';
+import { renderWorkingConditionField, type openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
+import { STORY_CONDITION_TARGETS } from '../story-editor/condition-fields';
+import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { WorldAuthoringSource } from './world-authoring-source';
 export { resolveWorldResourceRequest, worldEntityKey, type WorldBrowseInstance, type WorldBrowseInstanceState, type WorldEntityRef, type WorldProviderState } from './world-browser-provider';
 export type WorldBrowserSession = WorldBrowseInstance;
@@ -85,13 +88,13 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCo
     const defaults = table === 'spots' ? undefined : worldDefaults[table];
     const files = workingDefinitionFiles(copy, defaults ? [table, defaults.table] : [table]);
     const matches = files.flatMap(file => file.rows.filter(row => row.table === table && row.id === target.id)
-      .map(row => ({ path: file.path, value: row.value })));
+      .map(row => ({ path: file.path, value: row.value, pointer: row.pointer })));
     if (matches.length !== 1) return undefined;
-    const { path, value } = matches[0];
+    const { path, value, pointer } = matches[0];
     const hasPending = (field: string) => copy.fieldInputs?.find(input => input.path === path && input.table === table
       && input.id === value.id && input.field === field);
     const children = defaults ? files.flatMap(file => file.rows.filter(row => row.table === defaults.table)) : [];
-    return { copy, table, path, value, defaults, children, hasPending };
+    return { copy, table, path, value, pointer, defaults, children, hasPending };
   } catch { /* Invalid file text can be corrected in the file editor. */ }
   return undefined;
 }
@@ -176,7 +179,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     }
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
-  }).join('') + renderWorldDefaults(ctx, working) + tagForm;
+  }).join('') + renderWorldDefaults(ctx, working) + tagForm
+    + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
+      { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '');
 }
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
@@ -208,8 +213,10 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeof openConditionTreeDialog>[3]) => void;
+
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource): WorkspaceColumnSpec[] {
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
@@ -262,8 +269,41 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
           } catch (error) { report(error); }
         };
+        const editEnterCondition = (button: HTMLButtonElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (opened?.table !== 'areas' || opened.hasPending('enterCondition')) return;
+          const original = opened.value.enterCondition;
+          const commit = (condition: unknown): string | undefined => {
+            const current = worldWorkingFields(session, copies);
+            if (signal.aborted || !button.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+              || current.path !== opened.path || current.value.id !== opened.value.id || current.hasPending('enterCondition')
+              || JSON.stringify(current.value.enterCondition) !== JSON.stringify(original)) {
+              return '进入条件已变化，请关闭后重新打开。';
+            }
+            if (condition !== undefined && !isWorldCondition(condition)) return '进入条件必须包含有效条件。';
+            const { copy, table, path, value, pointer } = current;
+            try {
+              changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, id: value.id,
+                pointer, field: 'enterCondition', raw: JSON.stringify(condition ?? null), unset: condition === undefined }]);
+            } catch (error) { return error instanceof Error ? error.message : String(error); }
+          };
+          if (button.hasAttribute('data-working-clear-condition')) {
+            const error = commit(undefined);
+            if (error) report(error);
+            return;
+          }
+          openCondition?.(button, { original: original ?? { type: 'AND', conditions: [] }, label: '进入条件', plainRoot: true,
+            targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
+            availableInits: typeof opened.value.initId === 'string' ? [opened.value.initId] : [],
+            globalFlags: [], beforeRemove: () => {}, onClose: () => {}, commit });
+        };
         root.addEventListener('click', event => {
           const target = event.target instanceof Element ? event.target : null;
+          const conditionButton = target?.closest<HTMLButtonElement>('[data-working-condition="enterCondition"], [data-working-clear-condition="enterCondition"]');
+          if (conditionButton && !conditionButton.disabled && root.contains(conditionButton)) {
+            editEnterCondition(conditionButton);
+            return;
+          }
           const tagButton = target?.closest('button');
           if (tagButton?.closest<HTMLElement>('[data-runtime-collection]')?.dataset.runtimeCollection === 'tag-list') {
             if (tagButton.hasAttribute('data-runtime-collection-add')) editTags({ kind: 'add' });
@@ -321,6 +361,6 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 }
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource), ...worldEditorBusinessChrome(ctx) };
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition), ...worldEditorBusinessChrome(ctx) };
 }

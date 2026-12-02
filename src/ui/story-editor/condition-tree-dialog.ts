@@ -9,7 +9,7 @@ import {
   type ConditionLeafView,
 } from './condition-leaf-editors';
 import {
-  compileConditionTree, conditionTreeLocation, createConditionTree, moveConditionTreeNode,
+  compileConditionTree, conditionTreeLocation, createConditionTree, isTrueConditionRoot, moveConditionTreeNode,
   type ConditionRootMode, type ConditionTreeGroup, type ConditionTreeLeaf, type ConditionTreeNode,
 } from './condition-tree-model';
 import { patchEditorDOM } from '../workspace/editor-dom';
@@ -26,7 +26,7 @@ interface ConditionTreeOptions {
   defaultTrue?: boolean;
   plainRoot?: boolean;
   targets: typeof STORY_CONDITION_TARGETS;
-  state: StoryEditorState;
+  state?: StoryEditorState;
   globalFlags: readonly string[];
   availableInits: readonly string[];
   pendingValue?: (path: readonly (number | string)[]) => string | undefined;
@@ -38,7 +38,7 @@ interface ConditionTreeOptions {
 export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, trigger: HTMLElement, options: ConditionTreeOptions): HTMLElement {
   const seed = options.original === undefined && options.defaultTrue ? { type: 'AND', conditions: [] } : options.original;
   const { root, mode: initialMode, newGroup, newLeaf } = createConditionTree(seed, options.pendingValue, options.plainRoot);
-  const initial = compileConditionTree(root, initialMode);
+  const initial = compileConditionTree(root, initialMode, options.targets);
   let mode: ConditionRootMode = initialMode;
   let selected: ConditionTreeNode = root;
   let subEditor: ReturnType<typeof createConditionReferencePicker> | undefined;
@@ -116,7 +116,7 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
         showError('请先确认或返回当前选择。');
         return;
       }
-      const result = compileConditionTree(root, mode);
+      const result = compileConditionTree(root, mode, options.targets);
       if ('message' in result) {
         const problem = conditionTreeLocation(root, result.nodeId);
         if (problem) {
@@ -331,4 +331,20 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
   });
 
   return panel;
+}
+
+export function renderWorkingConditionField(ctx: Pick<UIContext, 'escapeHtml'>, field: string, label: string,
+  value: unknown, options: { pending?: boolean; optional?: boolean; readOnly?: boolean } = {}): string {
+  const e = ctx.escapeHtml;
+  const group = value as { type?: string; conditions?: unknown[]; target?: string } | undefined;
+  const summary = options.pending ? '请先修正工作文件字段的待处理输入。'
+    : value === undefined ? options.optional ? '未设置' : '待配置'
+      : isTrueConditionRoot(value) ? '恒为 True'
+        : Array.isArray(group?.conditions) ? `${group.type ?? ''} · ${group.conditions.length} 项`
+          : typeof group?.target === 'string' ? '单条条件' : '待配置';
+  const disabled = options.readOnly || options.pending ? ' disabled' : '';
+  return `<section class="story-editor-trigger-condition" data-editor-key="working-condition:${e(field)}">
+    <div><h3>${e(label)}</h3><p>${e(summary)}</p></div><div class="story-editor-actions story-editor-actions--tools">
+    <button type="button" class="mini-action" data-working-condition="${e(field)}"${disabled}>${value === undefined ? '配置条件' : '编辑条件'}</button>
+    ${options.optional && value !== undefined ? `<button type="button" class="mini-action" data-working-clear-condition="${e(field)}"${disabled}>移除条件</button>` : ''}</div></section>`;
 }

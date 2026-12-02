@@ -4,11 +4,11 @@ import { storyEntries, type StoryEditorState } from './model';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 import { storyReferenceDocuments, storyReferenceOptions, type StoryReferenceKind } from './property-options';
 
-export function conditionReferenceChoices(ctx: UIContext, state: StoryEditorState, kind: StoryReferenceKind, preferred: readonly string[]): ConditionReferenceRow[] {
+export function conditionReferenceChoices(ctx: UIContext, state: StoryEditorState | undefined, kind: StoryReferenceKind, preferred: readonly string[]): ConditionReferenceRow[] {
   const registry = ctx.game.registry;
   const entryKind = kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry';
   const stories = kind === 'story' || entryKind ? storyReferenceDocuments(ctx, state) : registry.stories;
-  const entries = entryKind ? storyEntries(state, registry.storyEntries) : registry.storyEntries;
+  const entries = entryKind && state ? storyEntries(state, registry.storyEntries) : registry.storyEntries;
   const areaScope = (id: string) => {
     const init = registry.areas.get(id)?.initId;
     return init ? [init] : null;

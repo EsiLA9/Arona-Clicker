@@ -59,6 +59,7 @@ import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation } from
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import { openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
 import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { SelectorPage } from '../navigation/selector-page';
@@ -2955,7 +2956,12 @@ export class UIController {
       ? this.storyEditor.businessProjection(ctx)
       : world ? createWorldEditorBusinessProjection(worldSource?.authoringIndex ? { ...ctx, authoringProjectIndex: worldSource.authoringIndex } : ctx,
         world, this.workbenchContentRuntime?.workingCopies,
-        message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource)
+        message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource,
+        (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
+          openConditionTreeDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {
+            ...options, beforeRemove: target => this.popovers.dismissBeforeRootMutation(target),
+          });
+        }))
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {

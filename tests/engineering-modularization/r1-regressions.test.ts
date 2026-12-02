@@ -576,6 +576,76 @@ it('rejects an empty ordinary Click label with its physical address and retains 
   }
 }, 20_000);
 
+it('edits Area and Entry conditions through the same tree and source-specific file fields', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const saveWorkingCopy = vi.fn(async () => {});
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'condition-working-file').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['areas', 'activeStories']).find(item => item.rows.length)!;
+  const area = file.rows.find(row => row.table === 'areas')!;
+  const entry = file.rows.find(row => row.table === 'activeStories')!;
+  const targetArea = { ...area.value, id: 'base:area:condition_working_only', name: '仅作者可见条件目标' };
+  const original = { type: 'AND', conditions: [{ target: 'area', key: area.id, comparator: '==', value: 1 }] };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'add', path: file.path, table: 'areas', id: targetArea.id, value: targetArea },
+    { kind: 'field', path: file.path, table: 'areas', id: area.id, field: 'enterCondition', raw: JSON.stringify(original) },
+    { kind: 'field', path: file.path, table: 'activeStories', id: entry.id, field: 'triggerCondition', raw: JSON.stringify(original) },
+  ]);
+  await game.workingCopies.flush(configured);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const click = <T extends HTMLElement>(selector: string, scope: ParentNode = root): T => {
+    const button = scope.querySelector<T>(selector);
+    expect(button, selector).not.toBeNull(); button!.click(); ctrl.flushUIUpdates(); return button!;
+  };
+  const workingValue = (table: 'areas' | 'activeStories', id: string, field: string) =>
+    workingDefinitionFiles(game.workingCopies.get(edit.id)!, [table]).flatMap(item => item.rows).find(row => row.id === id)?.value[field];
+  const changeOperator = () => {
+    const op = document.querySelector<HTMLSelectElement>('select[data-condition-field="operator"]')!;
+    expect(op?.value).toBe('AND');
+    op.value = 'OR'; op.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'area', id: area.id }, true, `pack:${edit.id}`)).toBe(true));
+    click('[data-working-condition="enterCondition"]');
+    changeOperator();
+    click('[data-condition-select="1"]', document);
+    click('[data-condition-open-editor]', document);
+    click(`[data-condition-picker-choice="${targetArea.id}"]`, document);
+    click('[data-condition-subeditor="confirm"]', document);
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(workingValue('areas', area.id, 'enterCondition')).toEqual({ type: 'OR', conditions: [{ ...original.conditions[0], key: targetArea.id }] });
+    expect(workingValue('activeStories', entry.id, 'triggerCondition')).toEqual(original);
+    const areaEdit = game.workingCopies.get(edit.id)!;
+    saveWorkingCopy.mockRejectedValueOnce(new Error('condition store unavailable'));
+    await expect(game.workingCopies.flush(areaEdit)).rejects.toThrow('condition store unavailable');
+    expect(game.workingCopies.get(edit.id)).toBe(areaEdit);
+    await game.workingCopies.flush(areaEdit);
+    game.workingCopies.undo(edit.id);
+    expect(workingValue('areas', area.id, 'enterCondition')).toEqual(original);
+
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-column-action="story-editor-entry-tab:gates"]');
+    click('[data-working-condition="triggerCondition"]');
+    changeOperator();
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(workingValue('activeStories', entry.id, 'triggerCondition')).toEqual({ ...original, type: 'OR' });
+    expect(workingValue('areas', area.id, 'enterCondition')).toEqual(original);
+    expect(game.registry.areas.has(targetArea.id)).toBe(false);
+    expect(game.registry.activeStories.get(entry.id)?.triggerCondition).not.toEqual({ ...original, type: 'OR' });
+    await game.workingCopies.flush(game.workingCopies.get(edit.id)!);
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 20_000);
+
 it('inserts and switches Story travel nodes using unapplied file targets', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

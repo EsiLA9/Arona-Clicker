@@ -78,7 +78,7 @@ export function conditionLeafEditor(target: string): ConditionLeafEditor | undef
 }
 
 export function renderConditionLeafFields(node: ConditionTreeLeaf, view: ConditionLeafView): string {
-  const target = STORY_CONDITION_TARGETS.find(([id]) => id === node.target)?.[0];
+  const target = view.targets.find(([id]) => id === node.target)?.[0];
   const targetControl = view.select('target', '判断对象', node.target, view.targets, '选择判断对象');
   if (!node.target) return targetControl;
   const editor = conditionLeafEditor(node.target);
@@ -102,7 +102,7 @@ export function renderConditionLeafFields(node: ConditionTreeLeaf, view: Conditi
 }
 
 export function describeConditionTreeLeaf(node: ConditionTreeLeaf, view: ConditionLeafView): string {
-  const condition = conditionFromLeaf(node);
+  const condition = conditionFromLeaf(node, view.targets);
   if (!condition) return '条件 · 待填写';
   const custom = conditionLeafEditor(condition.target)?.describe;
   if (custom) return custom(condition, view);

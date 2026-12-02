@@ -564,6 +564,8 @@ export class StoryEditorController {
     const view = sourceCopy && { name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+      triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
+      triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
       issues: workingIssues,
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
@@ -576,7 +578,8 @@ export class StoryEditorController {
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
       bind: (root: HTMLElement) => {
         const dispose = this.bind(root);
-        const unsubscribe = column.slot === 'right' && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
+        const editsInColumn = column.slot === (sourceCopy?.kind === 'entry' ? 'center' : 'right');
+        const unsubscribe = editsInColumn && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
           if (root.isConnected && this.isOpen()) this.requestRefresh();
         });
         return () => { if (unsubscribe) unsubscribe(); dispose?.(); };
@@ -2346,6 +2349,12 @@ export class StoryEditorController {
       const conditionTrigger = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-entry-condition]') : null;
       if (conditionTrigger && root.contains(conditionTrigger)) {
         if (!conditionTrigger.disabled) this.editEntryCondition(conditionTrigger);
+        return;
+      }
+      const fileCondition = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('[data-working-condition="triggerCondition"]') : null;
+      if (fileCondition && !fileCondition.disabled && root.contains(fileCondition)) {
+        this.editWorkingEntryTrigger(fileCondition);
         return;
       }
       const choiceCondition = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-choice-condition]') : null;
@@ -4356,6 +4365,36 @@ export class StoryEditorController {
         if (!editProperty(draft, node.id, nextPath, condition)) return '无法写入出现条件。';
         this.state.error = null;
         this.requestRefresh();
+      },
+    });
+  }
+
+  private editWorkingEntryTrigger(trigger: HTMLButtonElement): void {
+    const opened = this.readWorkingTarget();
+    if (opened?.kind !== 'entry' || opened.hasPending('triggerCondition') || this.state.storageBlocked) return;
+    const original = opened.row.value.triggerCondition;
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
+      original, label: '触发条件', plainRoot: true,
+      targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
+      state: this.state,
+      availableInits: Array.isArray(opened.row.value.availableInits) ? opened.row.value.availableInits : [],
+      globalFlags: storyFlagNames(currentStoryFlagCatalog(ctx, this.state), 'global'),
+      beforeRemove: element => this.ctrl.popovers.dismissBeforeRootMutation(element),
+      onClose: () => { this.editorDialog = undefined; },
+      commit: condition => {
+        const current = this.readWorkingTarget();
+        if (!this.isOpen() || !trigger.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+          || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
+          || current.hasPending('triggerCondition') || JSON.stringify(current.row.value.triggerCondition) !== JSON.stringify(original)) {
+          return '触发条件已变化，请关闭后重新打开。';
+        }
+        const { copies, copy, path, row } = current;
+        try {
+          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field: 'triggerCondition',
+            path, table: row.table, id: row.id, pointer: row.pointer, raw: JSON.stringify(condition) }]);
+          void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+        } catch (error) { return error instanceof Error ? error.message : String(error); }
       },
     });
   }

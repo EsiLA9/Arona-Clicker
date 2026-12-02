@@ -66,7 +66,7 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
       const stories = storyReferenceDocuments(ctx, state);
       return merge([...(state ? storyEntries(state,registry.storyEntries) : registry.storyEntries).values()].filter(x => kind === 'entry' || storyEntryType(x) === (kind === 'activeEntry' ? 'active' : 'passive')).map(x => ({ value: x.id, label: `${storyEntryType(x) === 'active' ? '主动' : '被动'} · ${x.openingTitle || stories.get(x.storyId)?.name || x.id}` })));
     }
-    case 'resource': return [...registry.resourceDisplays.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId }));
+    case 'resource': return merge([...registry.resourceDisplays.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId })));
     case 'spot': return merge([...registry.spots.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'area': return merge([...registry.areas.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'areaMap': return merge([...registry.areaMaps.values()].map(x => ({ value: x.id, label: x.name || x.id })));

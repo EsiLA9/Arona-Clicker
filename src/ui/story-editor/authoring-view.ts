@@ -11,6 +11,7 @@ import { parseCharacterStoryDirectoryId } from '../../data-services/contracts/st
 import { storyCatalogLabel } from './catalog-dialog';
 import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
+import { renderWorkingConditionField } from './condition-tree-dialog';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
@@ -112,7 +113,8 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
   </section>`;
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
-  working?: { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean }): string {
+  working?: { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
+    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean }): string {
   const draft = currentAuthoringDraft(state);
   const id = state.target?.kind === 'entry' ? state.target.id : undefined;
   if (!draft || id === undefined) return '<p class="story-editor-empty">找不到该 Entry 的作者草稿。</p>';
@@ -225,7 +227,10 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     row.activation.kind==='affection'?value('$authoring',[...base,'activation','when'],row.activation.when,'好感等级或前置 Story')+value('$authoring',[...base,'activation','cooldownFrames'],row.activation.cooldownFrames??0,'Entry 冷却帧数'):'';
   const applicableDetail=detailKeys.filter(key=>key!=='owner'&&(row.activation.kind!=='active'||!['interruptible','leaveArea','blocksInteraction','block'].includes(key)));
   const addableDetail=applicableDetail.filter(key=>key!=='triggerCondition'&&!(key in row));
-  const gateFields = applicableDetail.map(key => key === 'triggerCondition' || key in row
+  const gateFields = applicableDetail.map(key => key === 'triggerCondition' && working
+    ? renderWorkingConditionField(ctx, key, '触发条件', working.triggerCondition,
+      { readOnly: state.storageBlocked || !working.located, pending: working.triggerConditionLocked })
+    : key === 'triggerCondition' || key in row
     ? editor(key, ENTRY_FIELD_SEEDS[key]?.label ?? key) : '').join('');
   const pools = draft.authoring!.passivePools.map((pool, poolIndex) => {
     const path = ['passivePools', poolIndex];

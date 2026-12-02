@@ -12,7 +12,7 @@ export const STORY_CONDITION_TARGETS: readonly [ConditionTarget, string][] = [
 export const STORY_CONDITION_REFERENCES: Partial<Record<ConditionTarget, StoryReferenceKind>> = {
   resource: 'resource', spotLevel: 'spot', manager: 'spot', hasEnh: 'enhancement',
   hasReadStory: 'story', hasReadStoryInRun: 'story', visitedStoryInChain: 'story',
-  protoStat: 'character', affectionLevel: 'variant', area: 'area',
+  protoStat: 'character', affectionLevel: 'variant', area: 'area', hasAreaMap: 'areaMap',
 };
 
 export const STORY_CONDITION_COMPARATORS: readonly [Comparator, string][] = [
@@ -38,11 +38,12 @@ const FIELD_LABELS: Partial<Record<ConditionTarget, Partial<ConditionFieldLabels
   protoStat: { key: '角色原型', comparator: '次数关系', value: '累计获得次数' },
   affectionLevel: { key: '角色版本', value: '好感等级' },
   area: { key: '区域', value: '位置状态值' },
+  hasAreaMap: { key: '区域地图', value: '已收录状态值' },
 };
 
 export function conditionFieldLabels(target: string): ConditionFieldLabels {
-  const known = STORY_CONDITION_TARGETS.find(([id]) => id === target)?.[0];
-  return { key: '条件键', comparator: '比较方式', value: '比较值', ...(known && FIELD_LABELS[known]) };
+  return { key: '条件键', comparator: '比较方式', value: '比较值',
+    ...(Object.prototype.hasOwnProperty.call(FIELD_LABELS, target) ? FIELD_LABELS[target as ConditionTarget] : undefined) };
 }
 
 export const STORY_CONDITION_HINTS: Partial<Record<ConditionTarget, string>> = {
@@ -71,4 +72,3 @@ export function entryConditionField(path: readonly (string | number)[]): { label
   if (path[0] === 'revealTriggers') return { label: '揭示条件', optional: true, absent: '无条件揭示' };
   if (path[0] === 'reactions') return { label: '反应条件', optional: true, absent: '匹配事件即执行' };
 }
-
