@@ -39,7 +39,7 @@
 
 ## 5. 依赖与施工边界
 
-奖励 Step 使用 [[ai/plan/task-0473-author-ias-shared-controls|0473]] 的效果块。Entry 文件绑定可在 [[ai/plan/task-0470-author-entry-activation|0470]] Step 1 完成后复用，跨表与改 ID 可以各自验证。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。抽取池成员关系归 0472，激活归 0470。
+奖励 Step 使用 0473（已归档） 的效果块。Entry 文件绑定可在 [[ai/plan/task-0470-author-entry-activation|0470]] Step 1 完成后复用，跨表与改 ID 可以各自验证。文件归属上线前按 [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口隔离。抽取池成员关系归 0472，激活归 0470。
 
 ## 6. 验收标准
 

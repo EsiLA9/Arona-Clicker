@@ -8,6 +8,8 @@ import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
 import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
 import { patchEditorDOM } from '../workspace/editor-dom';
+import { renderWorkingListButton, type openWorkingListDialog } from '../workspace/working-list-controls';
+import { setValueAt, valueAt, type ValuePath } from '../story-editor/structured-value';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
@@ -99,6 +101,35 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCo
   return undefined;
 }
 
+function worldWorkingLists(working: NonNullable<ReturnType<typeof worldWorkingFields>>) {
+  const lists: Array<{ path: ValuePath; kind: Parameters<typeof openWorkingListDialog>[3]['kind']; label: string; value: unknown; pending?: boolean }> = [];
+  if (working.table === 'inits') {
+    const pending = working.hasPending('purchaseCost');
+    let value: unknown = working.value.purchaseCost;
+    if (pending) try { value = JSON.parse(pending.raw); } catch { value = pending.raw; }
+    lists.push({ path: ['purchaseCost'], kind: 'resource-amount', label: '解锁费用', value, pending: Boolean(pending) });
+  }
+  if (working.table !== 'spots') return lists;
+  const payments = (path: ValuePath, label: string) => {
+    const options = valueAt(working.value, path);
+    if (!Array.isArray(options)) return;
+    options.forEach((option, index) => {
+      const id = valueAt(option, ['id']);
+      if (typeof id !== 'string') return;
+      lists.push({ path: [...path, index, 'costs'], kind: 'payment-cost', label: `${label} · ${id}`, value: valueAt(option, ['costs']) });
+    });
+  };
+  payments(['purchaseOptions'], '购买费用');
+  if (Array.isArray(working.value.levelUpgrades)) working.value.levelUpgrades.forEach((upgrade, index) => {
+    const level = valueAt(upgrade, ['level']);
+    if (typeof level !== 'number') return;
+    const path = ['levelUpgrades', index];
+    lists.push({ path: [...path, 'effects'], kind: 'effect', label: `Lv.${level} 升级效果`, value: valueAt(upgrade, ['effects']) });
+    payments([...path, 'paymentOptions'], `Lv.${level} 升级费用`);
+  });
+  return lists;
+}
+
 function worldDefaultIds(working: NonNullable<ReturnType<typeof worldWorkingFields>>): string[] | undefined {
   if (!working.defaults || working.hasPending(working.defaults.field)) return undefined;
   const ids = working.value[working.defaults.field];
@@ -180,6 +211,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
       retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
   }).join('') + renderWorldDefaults(ctx, working) + tagForm
+    + worldWorkingLists(working).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
+      list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
+      ${list.pending ? '<span role="status">输入原文已保存，请修正后返回游戏。</span>' : ''}</p>`).join('')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
       { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '');
 }
@@ -213,10 +247,12 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+type OpenWorldList = (trigger: HTMLButtonElement, options: Parameters<typeof openWorkingListDialog>[3]) => void;
 type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeof openConditionTreeDialog>[3]) => void;
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition): WorkspaceColumnSpec[] {
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
+  openList?: OpenWorldList): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
@@ -297,8 +333,42 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             availableInits: typeof opened.value.initId === 'string' ? [opened.value.initId] : [],
             globalFlags: [], beforeRemove: () => {}, onClose: () => {}, commit });
         };
+        const editWorkingList = (button: HTMLButtonElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (!opened) return;
+          const list = worldWorkingLists(opened).find(list => JSON.stringify(list.path) === button.dataset.workingList);
+          if (!list) return;
+          const field = String(list.path[0]);
+          const original = opened.value[field];
+          const pending = opened.hasPending(field);
+          openList?.(button, { kind: list.kind, label: list.label,
+            path: list.path.map((part, index) => typeof part === 'number' ? `[${part}]` : index ? `.${part}` : part).join(''),
+            original: list.value,
+            commit: (value, unresolved) => {
+              const live = worldWorkingFields(session, copies);
+              if (signal.aborted || !button.isConnected || !live || live.copy.recordId !== opened.copy.recordId
+                || live.path !== opened.path || live.pointer !== opened.pointer || live.value.id !== opened.value.id
+                || JSON.stringify(live.hasPending(field)) !== JSON.stringify(pending) || JSON.stringify(live.value[field]) !== JSON.stringify(original)) {
+                return '列表已变化，请关闭后重新打开。';
+              }
+              const edited = structuredClone(live.value);
+              if (!setValueAt(edited, list.path, value)) return '无法定位列表。';
+              const { copy, table, path, pointer } = live;
+              try {
+                changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+                  { kind: 'field', table, path, id: live.value.id, pointer, field, raw: JSON.stringify(edited[field]), unresolved },
+                ]);
+              } catch (error) { return error instanceof Error ? error.message : String(error); }
+            },
+          });
+        };
         root.addEventListener('click', event => {
           const target = event.target instanceof Element ? event.target : null;
+          const listButton = target?.closest<HTMLButtonElement>('[data-working-list]');
+          if (listButton && !listButton.disabled && root.contains(listButton)) {
+            editWorkingList(listButton);
+            return;
+          }
           const conditionButton = target?.closest<HTMLButtonElement>('[data-working-condition="enterCondition"], [data-working-clear-condition="enterCondition"]');
           if (conditionButton && !conditionButton.disabled && root.contains(conditionButton)) {
             editEnterCondition(conditionButton);
@@ -361,6 +431,7 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 }
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
-  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition), ...worldEditorBusinessChrome(ctx) };
+  onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
+  openList?: OpenWorldList): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList), ...worldEditorBusinessChrome(ctx) };
 }

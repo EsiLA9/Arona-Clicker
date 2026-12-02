@@ -20,7 +20,7 @@ import {
 export const MAX_VALUE_EXPRESSION_DEPTH = 4;
 export const MAX_VALUE_EXPRESSION_NODES = 32;
 
-const EFFECT_OP_LABELS: ReadonlyArray<{ value: EffectOp; label: string }> = [
+export const EFFECT_OP_LABELS: ReadonlyArray<{ value: EffectOp; label: string }> = [
   { value: 'addResource', label: '增加资源' },
   { value: 'setResource', label: '设置资源' },
   { value: 'addSpotLevel', label: '提升设施等级' },
@@ -70,7 +70,7 @@ function serializeOpaque(value: unknown): string | undefined {
   }
 }
 
-function valueExpressionWithinLimit(value: unknown, depth = 1, state = { nodes: 0 }): value is ValueExpression {
+export function valueExpressionWithinLimit(value: unknown, depth = 1, state = { nodes: 0 }): value is ValueExpression {
   if (!isRecord(value) || typeof value.type !== 'string') return false;
   state.nodes += 1;
   if (depth > MAX_VALUE_EXPRESSION_DEPTH || state.nodes > MAX_VALUE_EXPRESSION_NODES) return false;

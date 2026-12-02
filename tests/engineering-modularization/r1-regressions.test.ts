@@ -646,6 +646,110 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
+it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'shared-working-lists').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['inits', 'spots', 'activeStories']).find(item => item.rows.length)!;
+  const init = file.rows.find(row => row.table === 'inits' && row.id === 'base:init:schale_office')!;
+  const spot = file.rows.find(row => row.table === 'spots')!;
+  const entry = file.rows.find(row => row.table === 'activeStories')!;
+  const previousCost = [{ resourceId: 'base:resource:credit', amount: 5 }];
+  const previousRewards = { first: [{ op: 'travelToArea', target: 'base:area:schale_main', value: 0, notice: true }],
+    repeat: [{ op: 'setFlag', target: 'keep', value: 'as-is' }] };
+  const upgrade = { level: 2, paymentOptions: [{ id: 'standard', costs: [] }],
+    effects: [{ op: 'addResource', target: 'base:resource:credit', value: 1 }] };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'field', path: file.path, table: 'inits', id: init.id, field: 'purchaseCost', raw: JSON.stringify(previousCost) },
+    { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'levelUpgrades', raw: JSON.stringify([upgrade]) },
+    { kind: 'field', path: file.path, table: 'activeStories', id: entry.id, field: 'completionReward', raw: JSON.stringify(previousRewards) },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const value = (table: 'inits' | 'spots' | 'activeStories', id: string, field: string) =>
+    workingDefinitionFiles(latest(), [table]).flatMap(file => file.rows).find(row => row.id === id)?.value[field];
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull();
+    expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const openList = (key: string) => {
+    const list = [...root.querySelectorAll<HTMLButtonElement>('[data-working-list]')].find(button => button.dataset.workingList === key);
+    expect(list, key).toBeDefined();
+    expect(list?.disabled, key).toBe(false);
+    list!.click();
+  };
+  const field = (key: string, row = 0) => document.querySelector<HTMLInputElement | HTMLSelectElement>(
+    `[data-working-list-row="${row}"] [data-working-list-field="${key}"]`) ?? undefined;
+  const set = (key: string, text: string, row = 0) => {
+    const input = field(key, row);
+    expect(input, key).toBeDefined();
+    input!.value = text;
+    expect(input!.value).toBe(text);
+    input!.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  };
+  const save = () => click('[data-modal-action="commit-working-list"]', document);
+  try {
+    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
+    openList('["purchaseCost"]');
+    const resource = field('resourceId')!.value;
+    expect(resource).toBe('base:resource:credit');
+    set('amount', '-'); save();
+    expect(latest().fieldInputs?.find(input => input.field === 'purchaseCost')?.raw).toContain('"amount":"-"');
+    expect(value('inits', init.id, 'purchaseCost')).toEqual(previousCost);
+    openList('["purchaseCost"]');
+    expect(field('amount')?.value).toBe('-');
+    set('amount', '12'); save();
+    expect(value('inits', init.id, 'purchaseCost')).toEqual([{ resourceId: resource, amount: 12 }]);
+    expect(latest().fieldInputs ?? []).toEqual([]);
+
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    openList('["levelUpgrades",0,"paymentOptions",0,"costs"]');
+    click('[data-working-list-action="add"]', document);
+    set('resourceId', resource);
+    set('amount', '{"type":"bogus"}'); save();
+    expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('levelUpgrades[0].paymentOptions[0].costs[0].amount');
+    const expression = { type: 'mul', left: { type: 'const', value: 2 }, right: { type: 'const', value: 5 } };
+    set('amount', JSON.stringify(expression)); save();
+    expect(value('spots', spot.id, 'levelUpgrades')).toMatchObject([{ paymentOptions: [{ costs: [{ type: 'resource', resourceId: resource, amount: expression }] }] }]);
+    openList('["levelUpgrades",0,"effects"]');
+    click('[data-working-list-action="add"]', document);
+    set('target', resource, 1); set('value', '7', 1);
+    click('[data-working-list-row="1"] [data-working-list-action="up"]', document); save();
+    expect(value('spots', spot.id, 'levelUpgrades')).toMatchObject([{ effects: [{ value: 7 }, { value: 1 }] }]);
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(value('spots', spot.id, 'levelUpgrades')).toMatchObject([{ effects: upgrade.effects,
+      paymentOptions: [{ costs: [{ amount: expression }] }] }]);
+
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
+    ctrl.flushUIUpdates();
+    click('[data-column-action="story-editor-entry-tab:rewards"]');
+    openList('completionReward.first');
+    expect(field('notice')?.value).toBe('true');
+    set('op', 'addResource');
+    expect(field('notice')).toBeUndefined();
+    set('target', resource); set('value', '9');
+    click('[data-working-list-action="add"]', document);
+    set('target', resource, 1); set('value', '11', 1);
+    click('[data-working-list-row="1"] [data-working-list-action="remove"]', document); save();
+    expect(value('activeStories', entry.id, 'completionReward')).toEqual({
+      first: [{ op: 'addResource', target: resource, value: 9 }], repeat: previousRewards.repeat,
+    });
+    expect(game.registry.activeStories.get(entry.id)?.completionReward?.first).not.toEqual([{ op: 'addResource', target: resource, value: 9 }]);
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('edits Click press, Choice and source-owned entry cards in the selected Story file', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

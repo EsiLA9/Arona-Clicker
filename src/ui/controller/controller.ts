@@ -59,6 +59,7 @@ import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation } from
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
 import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
@@ -2961,6 +2962,8 @@ export class UIController {
           openConditionTreeDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {
             ...options, beforeRemove: target => this.popovers.dismissBeforeRootMutation(target),
           });
+        }), (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
+          openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }))
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);

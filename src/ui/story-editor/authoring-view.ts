@@ -12,6 +12,7 @@ import { storyCatalogLabel } from './catalog-dialog';
 import { isTrueConditionRoot } from './condition-tree-model';
 import { entryConditionField } from './condition-fields';
 import { renderWorkingConditionField } from './condition-tree-dialog';
+import { renderWorkingListButton } from '../workspace/working-list-controls';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
@@ -114,7 +115,8 @@ function renderEntryConditionField(ctx: UIContext, state: StoryEditorState, draf
 }
 export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   working?: { readonly openingTitle?: string; readonly publicDescription?: string; readonly located: boolean;
-    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean }): string {
+    readonly triggerCondition?: unknown; readonly triggerConditionLocked?: boolean;
+    readonly completionReward?: unknown; readonly completionRewardLocked?: boolean }): string {
   const draft = currentAuthoringDraft(state);
   const id = state.target?.kind === 'entry' ? state.target.id : undefined;
   if (!draft || id === undefined) return '<p class="story-editor-empty">找不到该 Entry 的作者草稿。</p>';
@@ -212,7 +214,11 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       <h3>完结奖励</h3>
       ${strategyControl}
       <p class="story-editor-hint">首次与重复奖励始终提供。条件模式下，每条命中的规则都会发放效果。</p>
-      ${row.completionReward ? `<div class="story-editor-entry-grid">${rewardEffects('first', '首次奖励')}${rewardEffects('repeat', '重复奖励')}</div>`
+      ${working ? `<div class="story-editor-entry-grid">${(['first', 'repeat'] as const).map(type =>
+        renderWorkingListButton(ctx, `completionReward.${type}`, type === 'first' ? '首次奖励' : '重复奖励', valueAt(working.completionReward, [type]),
+          state.storageBlocked || !working.located || working.completionRewardLocked || working.completionReward !== undefined
+          && (working.completionReward === null || typeof working.completionReward !== 'object' || Array.isArray(working.completionReward)))).join('')}</div>`
+        : row.completionReward ? `<div class="story-editor-entry-grid">${rewardEffects('first', '首次奖励')}${rewardEffects('repeat', '重复奖励')}</div>`
         : `<div class="story-editor-actions story-editor-actions--tools"><button type="button" class="mini-action" data-authoring-init-rewards${locked}>配置首次与重复奖励</button></div>`}
     </section>
     ${rewardStrategy === 'simple' ? '' : `<section class="story-editor-entry-section" aria-label="条件奖励表">

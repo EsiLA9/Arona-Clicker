@@ -36,6 +36,7 @@ import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropd
 import { StoryInlineTextEditor } from './inline-text';
 import { parseLocalFlagInput } from './flag-fields';
 import { currentAuthoringDraft, storyEntries, storyPreviewEntries, suspendedStoryDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
+import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
@@ -568,6 +569,8 @@ export class StoryEditorController {
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
+      completionReward: sourceCopy.kind === 'entry' ? fields?.completionReward : undefined,
+      completionRewardLocked: Boolean(working?.hasPending('completionReward')),
       issues: workingIssues,
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
@@ -2415,6 +2418,12 @@ export class StoryEditorController {
         ? event.target.closest<HTMLButtonElement>('[data-working-condition="triggerCondition"]') : null;
       if (fileCondition && !fileCondition.disabled && root.contains(fileCondition)) {
         this.editWorkingEntryTrigger(fileCondition);
+        return;
+      }
+      const rewardList = event.target instanceof Element
+        ? event.target.closest<HTMLButtonElement>('[data-working-list^="completionReward."]') : null;
+      if (rewardList && !rewardList.disabled && root.contains(rewardList)) {
+        this.editWorkingEntryReward(rewardList);
         return;
       }
       const choiceCondition = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-choice-condition]') : null;
@@ -4559,6 +4568,34 @@ export class StoryEditorController {
         if (!editProperty(draft, node.id, nextPath, condition)) return '无法写入出现条件。';
         this.state.error = null;
         this.requestRefresh();
+      },
+    });
+  }
+
+  private editWorkingEntryReward(trigger: HTMLButtonElement): void {
+    const opened = this.readWorkingTarget();
+    const field = 'completionReward';
+    const kind = trigger.dataset.workingList?.split('.')[1];
+    if (opened?.kind !== 'entry' || opened.hasPending(field) || this.state.storageBlocked || kind !== 'first' && kind !== 'repeat') return;
+    const original = opened.row.value[field];
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    this.editorDialog = openWorkingListDialog(this.ctrl.modal, ctx, trigger, {
+      kind: 'effect', path: `${field}.${kind}`, label: kind === 'first' ? '首次奖励' : '重复奖励', original: valueAt(original, [kind]),
+      onClose: () => { this.editorDialog = undefined; },
+      commit: value => {
+        const current = this.readWorkingTarget();
+        if (!this.isOpen() || !trigger.isConnected || this.state.storageBlocked || !current || current.copy.recordId !== opened.copy.recordId
+          || current.path !== opened.path || current.row.id !== opened.row.id || current.row.table !== opened.row.table
+          || current.row.pointer !== opened.row.pointer || current.hasPending(field) || JSON.stringify(current.row.value[field]) !== JSON.stringify(original)) {
+          return '完成奖励已变化，请关闭后重新打开。';
+        }
+        const { copies, copy, path, row } = current;
+        try {
+          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field,
+            path, table: row.table, id: row.id, pointer: row.pointer, raw: JSON.stringify({ ...original as object, [kind]: value }) }]);
+          void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+          this.requestRefresh();
+        } catch (error) { return error instanceof Error ? error.message : String(error); }
       },
     });
   }
