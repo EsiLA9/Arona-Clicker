@@ -11,7 +11,6 @@ import type { SaveData } from './save-data';
 import type { DevLogEntry } from '../../../engine/core/dev-log';
 import type { ContentCatalogQueryPort } from './content-catalog';
 import type { StoryDef } from '../../../data-services/contracts/story';
-import type { StoryDirectoryDef } from '../../../data-services/contracts/story-directory';
 import type { ConditionGroup } from '../../../engine/types/expression';
 import type { AreaMapEdgeDef, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { WorldInformationDef } from '../../../data-services/contracts/world-reveal';
@@ -39,7 +38,7 @@ import type { StoryQueryPort } from '../story/story-query';
 import type { WorldCatalogQueryPort } from '../world/world-catalog';
 import type { UserThemeService } from '../../services/presentation/user-theme-service';
 import type { ShopQueryPort } from '../economy/shop-query';
-import type { RuntimeAreaTopologyDraft, RuntimeDefinitionEditorCommands, RuntimeModStateSnapshot, RuntimePaymentOptionDraft, RuntimeSpotFunctionalityDraft, RuntimeSpotLevelUpgradeDraft, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from './runtime-content';
+import type { RuntimeAreaTopologyDraft, RuntimeDefinitionEditorCommands, RuntimeModStateSnapshot, RuntimePaymentOptionDraft, RuntimeSpotFunctionalityDraft, RuntimeSpotLevelUpgradeDraft, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from './runtime-content';
 import type { DefMetadata } from '../../../data-services/contracts/common';
 import type { EnhancementAttachment } from '../../../data-services/contracts/enhancement';
 import type { EntityPresentationQueryPort } from '../presentation/entity-presentation-query';
@@ -328,8 +327,6 @@ export interface RuntimeModApplyResult {
     clonePackAsEditing?(sourcePackRecordId: string, targetIdentity?: DatapackIdentity): { ok: boolean; packRecordId?: string; message: string };
     exportPackRecord?(packRecordId: string, options?: { readonly versionId?: string }): { ok: boolean; pack?: StoredPack; message: string };
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;
-  /** 以单个 Spot 为单位提交热内容 CRUD；不接收完整 RuntimeModDraft。 */
-  applyRuntimeSpotMutation?(mutation: RuntimeSpotMutation): RuntimeSpotMutationResult;
   /** Init / Area 的局部热 CRUD；不触发整包 reload。 */
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   /** 设置临时 Mod 元信息；不触发数据包重载。 */
@@ -740,7 +737,6 @@ export interface GameCommands {
   applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   createStoryAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackSource): StoryAuthoringPreviewResult;
   saveStoryAuthoringToPack?(packRecordId: string, patch: StoryAuthoringPatch): StoryAuthoringResult;
-  saveStoryDirectoryToPack?(packRecordId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean): StoryAuthoringResult;
   renameStoryInPack?(packRecordId: string, change: StoryIdentityChange): StoryAuthoringResult;
   saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult;
   /** Restore the loaded source definition, or remove a Story created only in the current Registry. */
@@ -826,8 +822,6 @@ export interface GameCommands {
   startNewGame(initId: string): boolean;
   restartInit(): void;
   resumeInit(initId: string): boolean;
-  /** 运行时编辑能力：单个 Spot 热内容提交（不接收完整 Draft）。 */
-  applyRuntimeSpotMutation?(mutation: RuntimeSpotMutation): RuntimeSpotMutationResult;
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'> & { readonly targetPackRecordId?: string }): RuntimeModApplyResult;

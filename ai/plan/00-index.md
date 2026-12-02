@@ -10,11 +10,7 @@
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/task-0482-author-game-browser-acceptance]] | 待处理 | M3 · 验收高级编辑器的真实浏览器全链路 |
-| [[ai/plan/task-0481-author-legacy-writer-exit]] | 待处理 | M2b · 删除失去消费者的旧作者写路径 |
-| [[ai/plan/task-0480-author-current-format-only]] | 已完成 | M1 · 公共解析及存储读取只接受当前格式 |
-| [[ai/plan/task-0479-author-legacy-write-guard]] | 已完成 | M2a · 写入阻断矩阵已验证，供 0480 Step 2 和 0481 使用 |
-| [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
+| [[ai/plan/task-0482-author-game-browser-acceptance]] | 待验收 | M3 · 自动化证据已整理，真实浏览器验收暂缓 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
 Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 Explorer 已交付。后续切片和 Story／World 内部重整见 [接力路线](../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
@@ -22,6 +18,8 @@ Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 
 原型调查与设计从[蓝图目录](../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
 
 ## 已归档 Task
+
+2026-12-03 截至 0481 的施工已归档。Directory 与迁移后的领域表单写入工作文件，旧入口的保留范围见消费者台账。0482 保留为真实浏览器验收。
 
 2026-12-02 Task 0468 已归档。Story Click 的次数、Choice、入口卡和地点续播均由工作文件持有，工程模块化回归 40 项通过。真实浏览器验收由 0482 承接。
 

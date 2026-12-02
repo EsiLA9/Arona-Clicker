@@ -831,7 +831,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   /** 提交一个 Spot 内容 mutation；热路径只触及该 Spot 及其派生节点。 */
-  applyRuntimeSpotMutation(mutation: RuntimeSpotMutation): RuntimeSpotMutationResult {
+  private applyRuntimeSpotMutation(mutation: RuntimeSpotMutation): RuntimeSpotMutationResult {
     const target = this.resolveRuntimeEditorTarget(mutation.targetPackRecordId);
     if (target.error) {
       return {
@@ -1209,6 +1209,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     } catch (error) { return { ok: false, message: error instanceof Error ? error.message : String(error) }; }
   }
 
+  /** @deprecated Compatibility for pre-Workbench runtime consumers. */
   saveStoryDirectoryToPack(packRecordId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove = false): StoryAuthoringResult {
     try {
       this.checkLegacyPackWrite(packRecordId);

@@ -36,6 +36,8 @@ interface DirectoryManagementOptions {
   sourceMod?: string;
   appliedCatalog: () => ContentCatalogQueryPort;
   directoryCreationFiles?: readonly string[];
+  canCreateWorkingDirectory: boolean;
+  setupPacks: readonly string[];
   previewRevision?: string;
   archivePreviewRevision?: string;
   workingDirectories?: () => readonly StoryDirectoryDef[];
@@ -101,11 +103,11 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const tabScroll = navigation.tabScroll;
   const expanded = navigation.expandedPlacementKeys;
   const values = working.values;
-  const canSetPath = () => Boolean(state.archiveTarget && (initId || targetStory)
+  const canSetPath = () => Boolean(options.archivePreviewRevision && state.archiveTarget && (targetStory || targetEntry) && (initId || targetStory)
     && (!targetModName || !state.archiveTarget.modName || state.archiveTarget.modName === targetModName)
     && (!applicable?.length || applicable.includes(initId)));
   const canPlace = (node?: StoryDirectoryNode) => Boolean(canSetPath() && node && (node.source === 'Path'
-    || (initId && (node.modName === editing?.manifest.modName || targetEntry && node.definition?.acceptExternalEntries))));
+    || (initId && (node.modName === targetModName || targetEntry && node.definition?.acceptExternalEntries))));
   const button = (name: string, label: string, disabled = false) => `<button type="button" class="mini-action${name === 'confirm-remove' ? ' mini-action--danger' : ''}" data-directory-action="${name}"${disabled ? ' disabled' : ''}>${label}</button>`;
   const createButton = (name: string, label: string, owner?: string) =>
     `<button type="button" class="mini-action" data-directory-create="${name}"${owner ? ` data-directory-create-owner="${e(owner)}"` : ''}>${label}</button>`;
@@ -374,7 +376,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const ownsCurrent = ownsDesign(node);
     const busy = designDirty();
     const definition = pathNode ? selected?.definition : node?.definition;
-    const creationActions = options.save && initId && !busy && !working.sorting && !working.removing && !working.moving
+    const creationActions = options.canCreateWorkingDirectory && initId && !busy && !working.sorting && !working.removing && !working.moving
       ? (pathNode ? createButton('new-design', '创建手动资料') : '')
         + (!navigation.selectedDirectoryKey || !pathNode && node?.modName ? createButton('new', '新建子目录', node?.modName) : '')
         + (!navigation.selectedDirectoryKey || pathNode ? createButton('new-path', '新建路径目录') : '')
@@ -388,6 +390,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       <p class="story-hierarchy-path" title="层级位置">${e(pathNode ? `${initTitle} / ${node.hierarchyString.split('/').join(' / ')}` : path(navigation.selectedDirectoryKey))}</p>
       ${node?.modName && !pathNode ? `<p class="story-editor-hint">所属 Mod ${e(node.modName)}</p>` : ''}
       ${options.sourceLabel ? `<p class="story-editor-hint">${e(options.sourceLabel)}</p>` : ''}
+      ${options.setupPacks.map(id => `<button type="button" class="mini-action" data-directory-setup-pack="${e(id)}">建立工作副本 · ${e(id)}</button>`).join('')}
       ${details ? renderEditorReviewFields(ctx, '层级状态', [
         { label: '构建来源', content: e(details.origin) },
         { label: '手动资料', content: details.designs ? `${details.designs} 份` : '无' },
@@ -514,7 +517,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       values.delete('placement-hierarchy');
       return true;
     }
-    if (name === 'place' || name === 'place-path' || name === 'clear') {
+    if ((name === 'place' || name === 'place-path' || name === 'clear') && options.archivePreviewRevision) {
       if (!canSetPath() || name === 'place' && !canPlace(node)) return false;
       const order = read('placement-order', targetEntry?.directoryPlacements?.find(row => row.initId === initId)?.order);
       const hierarchyString = name === 'place-path'
@@ -526,17 +529,9 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
         ...(order === undefined ? {} : { order: Number(order) }),
       };
       if (position?.order !== undefined && !Number.isFinite(position.order)) { working.status = '请填写有效的顺序。'; return false; }
-      if (options.archivePreviewRevision) {
-        saveDirectoryPreview(state, { kind: 'archive', revision: options.archivePreviewRevision, mode: name, ...position });
-        working.status = '';
-        return false;
-      }
-      working.status = options.place(initId, position) ?? '';
-      if (!working.status) {
-        values.delete('placement-order');
-        values.delete('placement-hierarchy');
-      }
-      return !working.status;
+      saveDirectoryPreview(state, { kind: 'archive', revision: options.archivePreviewRevision, mode: name, ...position });
+      working.status = '';
+      return false;
     }
     if (!options.save || !initId) return false;
     if ((name === 'primary-design' || name === 'primary-path') && node?.source === 'Path' && !working.sorting && !working.moving && !working.removing) {

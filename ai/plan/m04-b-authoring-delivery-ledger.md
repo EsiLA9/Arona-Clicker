@@ -22,7 +22,7 @@
 | Story 名称、简介 | 专用表单读写工作文件，普通标量由工作副本统一防抖存盘 | 已交付，`r1-regressions.test.ts` 覆盖失焦前存盘及失败后返回重试；旧来源仍可独立进入其旧路径 | — | 待验 |
 | Story Talklet 正文、普通 Click、排序、Stage | 基础 Canvas 读取并批量修改同一个文件修订 | 已交付代表样本，`r1-regressions.test.ts`；Story ID 改名与已有 Entry 引用可跨分片同修订提交 | 0463（已完成） | 待验 |
 | Story Operation 动作 | Canvas 与 Inspector 从唯一 Story 工作文件声明读取并写入 `nodes`；状态效果复用有序同址写回 | 自动化已交付：`r1-regressions.test.ts`（30/30）经「编辑定义字段」入口插入 Operation、切换局部标记与状态动作、增删排序效果、撤销并应用；Stage 与应用前 Registry 不变。Overlay `show` → `clearId` 保留目标 ID。真实浏览器待 0482 | 0466（已完成、已归档） | 待验 |
-| Story Transfer、移动节点 | Canvas 和 Inspector 按唯一工作文件声明读写 `nodes`。目标卡片与选择使用作者引用 | 已交付自动化：`r1-regressions.test.ts` 验证三类节点、未启用目标、切换、断链定位、撤销和运行 Registry 隔离 | [[ai/plan/task-0467-author-story-travel-nodes|0467]] | 待验 |
+| Story Transfer、移动节点 | Canvas 和 Inspector 按唯一工作文件声明读写 `nodes`。目标卡片与选择使用作者引用 | 已交付自动化：`r1-regressions.test.ts` 验证三类节点、未启用目标、切换、断链定位、撤销和运行 Registry 隔离 | 0467（已归档） | 待验 |
 | Story Choice、入口交互 | Click Inspector 按 Story 声明提交 `nodes`，选择作者文件中的主动 Entry 和 Area | 已交付自动化：`r1-regressions.test.ts` 验证次数及无效输入、Choice 编辑和条件恢复、标记解绑、入口卡及地点切换、丢失引用与撤销 | 0468（已归档） | 待验 |
 | Story 起点、表现和演出 | `startContext`、Talklet 内容和外观、Click 样式、定位和节奏 | Story 工作文件。画布拖动在松手时提交，试播读取启动修订 | 0469（已归档） | 工作台回归覆盖文件独有场景、清除覆写、撤销、取消拖动、非法坐标和试播隔离 |
 | Entry 标题、简介 | 文件表单读写原 Entry；普通标量共用工作副本存盘 | 已交付自动保存基础能力，`r1-regressions.test.ts` | — | 待验 |
@@ -42,7 +42,8 @@
 | 现有数据或路径 | 当前事实 | 交付处理 |
 | --- | --- | --- |
 | 工作文件与原始包 | `PackWorkingCopy.baseline/changes/revision/fieldInputs`，`pack-storage.ts` 存当前工作副本。原始导入 / 生成基线与差量各有职责 | 继续使用当前格式；浏览器验证原始基线、作者修订与应用快照 |
-| Story／IAS 的旧写法 | 接管后 Story 的旧保存保留既存行，IAS 防抖回调在落盘前复查，旧 IAS 面板跳转工作文件 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 行为回归通过。领域 Task 按控件退出，[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 移除无消费者的入口 |
-| 包库及热写 | Story 与 Directory 的直接写包及热改按记录阻断，IAS 热改检查目标记录和现有覆盖层归属 | [[ai/plan/task-0479-author-legacy-write-guard|0479]] 验证旧入口拒绝后包库、Registry 和工作修订不变，仍可正式应用。[[ai/plan/task-0481-author-legacy-writer-exit|0481]] 清理已迁消费者的旧入口 |
-| 旧版数据读取 | 分片、引用和旧存储读取使用当前 Entry 合同。旧内容报具体位置，原始文件或信封保留 | [[ai/plan/task-0480-author-current-format-only|0480]] 已交付。JSON 与 IndexedDB 包库拒绝旧 Entry，Story 与 IAS 原始草稿保留，当前格式快照和待修正输入回归通过 |
-| 最终操作验证 | 当前主要证据为自动化记录 | [[ai/plan/task-0482-author-game-browser-acceptance|0482]] 补实际浏览器过程和产物，拆分后每项仍有独立验收 |
+| Story／IAS 草稿 | Workbench 中已接管的表单由工作文件持有。旧 Story 和 IAS 初稿、未接管项目和恢复会话继续读取自己的信封 | 0479（已归档）验证接管时冻结旧草稿。旧 Story 初始化、身份与预览由 R02-B/C 跟进，旧 IAS 和 AreaMap 热写收口归 R04-C |
+| Directory 直写与归档 | 已退出编辑器的直写命令及实例草稿归档分支。目录资料、结构和 Story／Entry 归档写各自工作文件 | 0481（已归档）。运行时具体类仍提供带接管阻断的目录写兼容方法，现有本地旧版测试使用，后续 R02-B/C 收尾 |
+| 包库及热写 | 已接管内容经构建及正式应用进入包库快照和 Registry。未接管的旧 Story 编辑态保存、ID 更改、临时应用以及旧 Runtime Init／Area／AreaMap 继续走具名入口 | Story 写入与隔离试播由 R02-B/C、R05 接续；Runtime Spot 由 RuntimeDefinitionEditor 和 SpotContentService 持有局部热操作，未接管 IAS 临时应用由 R04-C 接续。0479 的按记录阻断继续覆盖这些入口 |
+| 旧版数据读取 | 分片、引用和旧存储读取使用当前 Entry 合同。旧内容报具体位置，原始文件或信封保留 | 0480（已归档） 已交付。JSON 与 IndexedDB 包库拒绝旧 Entry，Story 与 IAS 原始草稿保留，当前格式快照和待修正输入回归通过 |
+| 最终操作验证 | 自动化回归覆盖工作文件、同包批量撤销、启用组合固定、应用失败回退与恢复 | [[ai/plan/task-0482-author-game-browser-acceptance|0482]] 已列证据与所需数据，真实输入法、页面刷新和独立重启的浏览器记录暂缓 |

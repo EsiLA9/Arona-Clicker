@@ -16,7 +16,7 @@ import type { TickResult } from '../../engine/contracts/tick';
 import type { TravelResult } from '../contracts/runtime/results';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import type { SaveData } from '../contracts/runtime/save-data';
-import type { RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeWorldApplyResult, RuntimeWorldDraft } from '../contracts/runtime/runtime-content';
+import type { RuntimeWorldApplyResult, RuntimeWorldDraft } from '../contracts/runtime/runtime-content';
 import type { RuntimeDefinitionEditorCommands } from '../contracts/runtime/runtime-content';
 import type { RuntimeModDraft, RuntimeModApplyResult } from '../contracts/runtime/runtime';
 import type { PlayerState } from '../types/state';
@@ -37,7 +37,6 @@ export interface GameCommandSource {
   applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   createStoryAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackSource): StoryAuthoringPreviewResult;
   saveStoryAuthoringToPack?(packRecordId: string, patch: StoryAuthoringPatch): StoryAuthoringResult;
-  saveStoryDirectoryToPack?: GameCommands['saveStoryDirectoryToPack'];
   renameStoryInPack?(packRecordId: string, change: StoryIdentityChange): StoryAuthoringResult;
   saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult;
   restoreStoryDefinition(storyId: string, packRecordId?: string): StoryDefinitionRestoreResult;
@@ -87,7 +86,6 @@ export interface GameCommandSource {
   inits: Pick<InitService, 'purchaseInit' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
   gachaService: Pick<GachaService, 'roll'>;
   mutations: UiMutationPort;
-  applyRuntimeSpotMutation?(mutation: RuntimeSpotMutation): RuntimeSpotMutationResult;
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'>): RuntimeModApplyResult;
   runtimeDefinitionEditor?: RuntimeDefinitionEditorCommands;
@@ -111,7 +109,6 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     applyStoryAuthoring: (patch, packId) => game.applyStoryAuthoring(patch, packId),
     createStoryAuthoringPreview: (patch, target, source) => game.createStoryAuthoringPreview(patch, target, source),
     ...(game.saveStoryAuthoringToPack ? { saveStoryAuthoringToPack: (id: string, patch: StoryAuthoringPatch) => game.saveStoryAuthoringToPack!(id, patch) } : {}),
-    ...(game.saveStoryDirectoryToPack ? { saveStoryDirectoryToPack: (id, directory, remove) => game.saveStoryDirectoryToPack!(id, directory, remove) } : {}),
     ...(game.renameStoryInPack ? { renameStoryInPack: (id: string, change: StoryIdentityChange) => game.renameStoryInPack!(id, change) } : {}),
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
@@ -232,7 +229,6 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     startNewGame: initId => game.inits.startNewGame(initId),
     restartInit: () => game.inits.restartInit(),
     resumeInit: initId => game.inits.resumeInit(initId),
-    ...(game.applyRuntimeSpotMutation ? { applyRuntimeSpotMutation: mutation => game.applyRuntimeSpotMutation!(mutation) } : {}),
     ...(game.applyRuntimeWorldDraft ? { applyRuntimeWorldDraft: draft => game.applyRuntimeWorldDraft!(draft) } : {}),
     ...(game.setRuntimeModMetadata ? { setRuntimeModMetadata: metadata => game.setRuntimeModMetadata!(metadata) } : {}),
     ...(game.runtimeDefinitionEditor ? { runtimeDefinitionEditor: game.runtimeDefinitionEditor } : {}),
