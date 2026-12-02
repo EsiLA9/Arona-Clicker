@@ -282,7 +282,9 @@ export class StoryEditorController {
     if (this.isOpen()) {
       this.syncSource(true);
       this.requestRefresh();
-    } else if (!this.disposed && this.ctrl.workbench.isOpen) this.ctrl.render();
+    } else if (!this.disposed && this.ctrl.browseInstances.active?.providerKey === storyDirectoryBrowseProviderKey) {
+      this.ctrl.render();
+    }
   }
   private get hasRuntimePackSources(): boolean {
     const query = this.packQuery;
