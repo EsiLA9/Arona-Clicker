@@ -1,3 +1,7 @@
+import { parseEntityId } from '../../engine/core/entity-id';
+import { readWorkingProject } from '../../data-services/datapack/working-copy';
+import type { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { renderInitStartStory, renderWorkingRevealList, validWorkingReveals, worldRevealTargets } from './working-world-reveal';
 import { runtimeWorldPack } from '../workspace/runtime-pack-source';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import { chooseEditorExplorerPosition, indexEditorExplorer } from '../workspace/editor-explorer-nodes';
@@ -130,6 +134,12 @@ function worldWorkingLists(working: NonNullable<ReturnType<typeof worldWorkingFi
   return lists;
 }
 
+function worldFieldValue(working: NonNullable<ReturnType<typeof worldWorkingFields>>, field: string): unknown {
+  const pending = working.hasPending(field);
+  if (!pending) return working.value[field];
+  try { return JSON.parse(pending.raw); } catch { return pending.raw; }
+}
+
 function worldDefaultIds(working: NonNullable<ReturnType<typeof worldWorkingFields>>): string[] | undefined {
   if (!working.defaults || working.hasPending(working.defaults.field)) return undefined;
   const ids = working.value[working.defaults.field];
@@ -172,6 +182,8 @@ function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typ
   const available = [...options].filter(([id]) => !ids.includes(id));
   return `<fieldset data-editor-key="ias-list:${field}"><legend>${label}</legend>
     ${ids.length ? `<ul>${ids.map((id, index) => `<li data-editor-key="ias-list:${field}:${index}">${e(options.get(id) ?? id)}
+      <button type="button" class="mini-action" data-ias-move-default="up" data-ias-default-index="${index}" data-ias-default-id="${e(id)}"${index ? '' : ' disabled'}>上移</button>
+      <button type="button" class="mini-action" data-ias-move-default="down" data-ias-default-index="${index}" data-ias-default-id="${e(id)}"${index + 1 < ids.length ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-ias-remove-default="${index}" data-ias-default-id="${e(id)}" aria-label="移除 ${e(options.get(id) ?? id)}">移除</button></li>`).join('')}</ul>` : ''}
     ${available.length ? `<label>添加${label}<select data-ias-add-default data-editor-key="ias-add:${field}">
       <option value="">选择…</option>${available.map(([id, name]) => `<option value="${e(id)}">${e(name)}</option>`).join('')}</select></label>` : ''}
@@ -195,7 +207,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     const value = retained?.raw ?? view.value;
     const attr = `data-ias-working-field="${key}" data-editor-key="ias:${key}"`;
     let control: string;
-    if (view.control === 'checkbox') {
+    if (working.table === 'inits' && view.key === 'startStoryId') {
+      control = renderInitStartStory(ctx, attr, value);
+    } else if (view.control === 'checkbox') {
       const invalid = ['', 'true', 'false'].includes(value) ? '' : `<option value="${e(value)}" selected disabled>${e(value)}</option>`;
       control = `<select ${attr}>${[['', '默认'], ['true', '是'], ['false', '否']].map(([option, label]) =>
         `<option value="${option}"${value === option ? ' selected' : ''}>${label}</option>`).join('')}${invalid}</select>`;
@@ -214,6 +228,10 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + worldWorkingLists(working).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
       ${list.pending ? '<span role="status">输入原文已保存，请修正后返回游戏。</span>' : ''}</p>`).join('')
+    + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
+    + (working.table === 'inits' ? `<div class="story-editor-actions">
+      <button type="button" class="mini-action" data-working-init-action="create">新增 Init</button>
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 Init</button></div>` : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
       { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '');
 }
@@ -247,12 +265,13 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+type OpenWorldAction = (trigger: HTMLElement, options: Parameters<typeof openStoryEditorDialog>[1]) => HTMLElement;
 type OpenWorldList = (trigger: HTMLButtonElement, options: Parameters<typeof openWorkingListDialog>[3]) => void;
 type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeof openConditionTreeDialog>[3]) => void;
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList): WorkspaceColumnSpec[] {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onInitCreated?: (id: string, recordId: string) => void): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
@@ -288,7 +307,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             ]);
           } catch (error) { report(error); }
         };
-        const editDefaults = (edit: { add: string } | { index: number; id: string }) => {
+        const editDefaults = (edit: { add: string } | { index: number; id: string; direction?: -1 | 1 }) => {
           const current = worldWorkingFields(session, copies);
           if (!current?.defaults) return;
           const ids = worldDefaultIds(current);
@@ -298,8 +317,15 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if ('add' in edit) {
             if (!edit.add || ids.includes(edit.add)) return;
             nextIds = [...ids, edit.add];
-          } else if (ids[edit.index] === edit.id) nextIds = ids.filter((_id, index) => index !== edit.index);
-          else return;
+          } else {
+            if (ids[edit.index] !== edit.id) return;
+            nextIds = [...ids];
+            if (edit.direction) {
+              const adjacent = edit.index + edit.direction;
+              if (adjacent < 0 || adjacent >= nextIds.length) return;
+              [nextIds[adjacent], nextIds[edit.index]] = [nextIds[edit.index], nextIds[adjacent]];
+            } else nextIds.splice(edit.index, 1);
+          }
           try {
             changeWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
@@ -362,8 +388,126 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             },
           });
         };
+        const editReveal = (control: HTMLButtonElement | HTMLSelectElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (!opened || opened.table !== 'inits' && opened.table !== 'spots') return;
+          const field = 'revealTriggers';
+          const original = worldFieldValue(opened, field);
+          if (original !== undefined && !Array.isArray(original)) return;
+          const rows = structuredClone(original ?? []) as Record<string, unknown>[];
+          const index = Number(control.closest<HTMLElement>('[data-world-reveal-row]')?.dataset.worldRevealRow);
+          const commit = (incomplete = false): string | undefined => {
+            const current = worldWorkingFields(session, copies);
+            if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
+              || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
+              || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '揭示规则已变化，请重新打开。';
+            const { copy, table, path, pointer, value } = current;
+            try {
+              changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
+                field, raw: JSON.stringify(rows), unresolved: incomplete || !validWorkingReveals(rows) }]);
+            } catch (error) { return error instanceof Error ? error.message : String(error); }
+          };
+          const mutateCondition = (condition: unknown, incomplete = false) => {
+            if (!setValueAt(rows, [index, 'condition'], condition, condition === undefined)) return '无法定位该揭示条件。';
+            return commit(incomplete);
+          };
+          const action = control.dataset.worldRevealAction;
+          if (action === 'add') rows.push({ reveal: 'name' });
+          else if (!Number.isInteger(index) || index < 0 || index >= rows.length) return;
+          else if (control.hasAttribute('data-working-condition')) {
+            if (!rows[index] || typeof rows[index] !== 'object') return;
+            openCondition?.(control as HTMLButtonElement, {
+              original: rows[index].condition ?? { type: 'AND', conditions: [] }, label: '揭示条件', plainRoot: true,
+              targets: [...STORY_CONDITION_TARGETS, ['hasAreaMap', '已收录区域地图']],
+              availableInits: opened.table === 'inits' ? [opened.value.id] : [], globalFlags: [],
+              beforeRemove: () => {}, onClose: () => {}, commit: mutateCondition,
+              commitIncomplete: condition => mutateCondition(condition, true),
+            });
+            return;
+          } else if (control.hasAttribute('data-working-clear-condition')) {
+            const error = mutateCondition(undefined);
+            if (error) report(error);
+            return;
+          } else if (control instanceof HTMLSelectElement) {
+            if (!worldRevealTargets.some(([key]) => key === control.value)) return;
+            rows[index] = { ...rows[index], reveal: control.value };
+          } else if (action === 'remove') rows.splice(index, 1);
+          else {
+            const adjacent = index + (action === 'up' ? -1 : 1);
+            if (adjacent < 0 || adjacent >= rows.length) return;
+            [rows[index], rows[adjacent]] = [rows[adjacent], rows[index]];
+          }
+          const error = commit();
+          if (error) report(error);
+        };
+
+        const editInit = (button: HTMLButtonElement) => {
+          const opened = worldWorkingFields(session, copies);
+          if (!opened || opened.table !== 'inits' || !openAction) return;
+          const identity = parseEntityId(opened.value.id);
+          if (!identity) return;
+          const files = workingDefinitionFiles(opened.copy, ['inits']);
+          const create = button.dataset.workingInitAction === 'create';
+          const e = ctx.escapeHtml;
+          const panel = openAction(button, {
+            title: create ? '新增 Init' : '删除 Init',
+            body: (create ? `<label>文件<select data-working-init-path>${files.map(file =>
+              `<option value="${e(file.path)}"${file.path === opened.path ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
+              <label>ID 名称<input data-working-init-id></label><label>显示名称<input data-working-init-name></label>
+              <label>描述<textarea data-working-init-description></textarea></label>` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
+              + '<p class="story-editor-error" data-working-init-error role="alert" hidden></p>',
+            footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
+            onAction: action => {
+              if (action !== 'commit-working-init') return;
+              void (async () => {
+                try {
+                  const current = worldWorkingFields(session, copies);
+                  if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error('Init 来源已变化，请重新打开。');
+                  if (create) {
+                    const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim();
+                    const description = panel.querySelector<HTMLTextAreaElement>('[data-working-init-description]')?.value ?? '';
+                    const suffix = panel.querySelector<HTMLInputElement>('[data-working-init-id]')?.value.trim() ?? '';
+                    const id = `${identity.mod}:init:${suffix}`;
+                    const path = panel.querySelector<HTMLSelectElement>('[data-working-init-path]')?.value;
+                    if (!parseEntityId(id) || !path || !files.some(file => file.path === path) || !name) throw new Error('请选择目标文件并填写有效的 ID 和名称。');
+                    const next = changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
+                      [{ kind: 'add', table: 'inits', path, id, value: { id, name, description, defaultAreas: [] } }]);
+                    panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
+                    await readWorkingProject(next);
+                    if (!signal.aborted && copies.get(next.recordId) === next) onInitCreated?.(id, next.recordId);
+                  } else {
+                    const id = current.value.id;
+                    const project = await readWorkingProject(current.copy);
+                    const references = ctx.authoringProjectIndex?.candidates('inits', id).filter(row => row.recordId === current.copy.recordId)
+                      .flatMap(row => ctx.authoringProjectIndex!.references(row.declaration, 'in').incoming) ?? [];
+                    const local = project.definitions.find(row => row.table !== 'inits'
+                      && (valueAt(row.value, ['initId']) === id || (valueAt(row.value, ['availableInits']) as unknown[] | undefined)?.includes?.(id)));
+                    const runtimeArea = [...ctx.game.registry.areas.values()].some(area => area.initId === id);
+                    if (references.length || local || runtimeArea) {
+                      const first = references[0]?.source.source.path ?? local?.source.path ?? 'Registry Area';
+                      throw new Error(`Init 仍被引用：${first}`);
+                    }
+                    if (signal.aborted || !panel.isConnected || copies.get(current.copy.recordId) !== current.copy) return;
+                    changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
+                      [{ kind: 'remove', table: 'inits', path: current.path, pointer: current.pointer, id }]);
+                    panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
+                  }
+                } catch (error) {
+                  const message = panel.querySelector<HTMLElement>('[data-working-init-error]')!;
+                  message.textContent = error instanceof Error ? error.message : String(error);
+                  message.hidden = false;
+                }
+              })();
+            },
+          });
+        };
+
         root.addEventListener('click', event => {
           const target = event.target instanceof Element ? event.target : null;
+          const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
+          if (initAction && !initAction.disabled && root.contains(initAction)) { editInit(initAction); return; }
+          const revealAction = target?.closest<HTMLButtonElement>('button[data-world-reveal-action], button[data-working-condition^="revealTriggers:"], button[data-working-clear-condition^="revealTriggers:"]');
+          if (revealAction && !revealAction.disabled && root.contains(revealAction)) { editReveal(revealAction); return; }
           const listButton = target?.closest<HTMLButtonElement>('[data-working-list]');
           if (listButton && !listButton.disabled && root.contains(listButton)) {
             editWorkingList(listButton);
@@ -382,6 +526,11 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             }
             return;
           }
+          const move = target?.closest<HTMLButtonElement>('[data-ias-move-default]');
+          if (move && !move.disabled && root.contains(move) && move.dataset.iasDefaultId !== undefined) {
+            editDefaults({ index: Number(move.dataset.iasDefaultIndex), id: move.dataset.iasDefaultId, direction: move.dataset.iasMoveDefault === 'up' ? -1 : 1 });
+            return;
+          }
           const button = target?.closest<HTMLElement>('[data-ias-remove-default]');
           if (button && root.contains(button) && button.dataset.iasDefaultId !== undefined) {
             editDefaults({ index: Number(button.dataset.iasRemoveDefault), id: button.dataset.iasDefaultId });
@@ -390,8 +539,9 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         root.addEventListener('change', event => {
           const select = event.target;
           if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
+          if (select instanceof HTMLSelectElement && select.hasAttribute('data-world-reveal-target')) editReveal(select);
         }, { signal });
-        root.addEventListener('input', event => {
+        const editField = (event: Event) => {
           const field = event.target;
           if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
           if (field.hasAttribute('data-runtime-collection-input') && field.closest('[data-runtime-collection="tag-list"]')) {
@@ -399,6 +549,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             return;
           }
           const name = field.dataset.iasWorkingField;
+          if (event.type === 'change' && !(field instanceof HTMLSelectElement)) return;
+          if (field instanceof HTMLSelectElement && (event.type !== 'change' || field.selectedOptions[0]?.disabled)) return;
           const kind = session.state.provider.target?.kind;
           if (!name || !kind || name === 'idName') return;
           const spec = requireContentPolicy(worldTables[kind]).fields.find(candidate => candidate.key === name);
@@ -414,7 +566,9 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
                 unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))) }]);
           } catch (error) { report(error); }
-        }, { signal });
+        };
+        root.addEventListener('input', editField, { signal });
+        root.addEventListener('change', editField, { signal });
         return () => { if (unsubscribe) unsubscribe(); if (unsubscribePersistence) unsubscribePersistence(); };
       }) }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
@@ -432,6 +586,6 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList), ...worldEditorBusinessChrome(ctx) };
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onInitCreated?: (id: string, recordId: string) => void): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onInitCreated), ...worldEditorBusinessChrome(ctx) };
 }

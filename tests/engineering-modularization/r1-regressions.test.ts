@@ -1001,6 +1001,99 @@ it('updates only the selected pool declaration and retains its attachment while 
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
+it('authors Init launch, reveal rules, defaults and definition identity through working files', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await library.restore(store);
+  await game.workingCopies.restore(store);
+  loadDefaultDatapack(game);
+  const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+  const edit = library.createEditingPack(base.id, undefined, 'working-init-business').pack;
+  const copy = await game.openPackWorkingCopy(edit.id);
+  const file = workingDefinitionFiles(copy, ['inits', 'areas', 'activeStories']).find(file => file.rows.length)!;
+  const init = file.rows.find(row => row.id === 'base:init:schale_office')!;
+  const worldAreas = file.rows.filter(row => row.table === 'areas' && row.value.initId === init.id).slice(0, 2).map(row => row.id);
+  expect(worldAreas).toHaveLength(2);
+  const prototype = file.rows.find(row => row.table === 'activeStories')!;
+  const entry = { ...prototype.value, id: 'base:activestory:launch_working_init' };
+  const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
+    { kind: 'add', path: file.path, table: 'activeStories', id: entry.id, value: entry },
+    { kind: 'field', path: file.path, table: 'inits', id: init.id, field: 'defaultAreas', raw: JSON.stringify(worldAreas) },
+  ]);
+  await workingCopyModule.readWorkingProject(configured);
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const latest = () => game.workingCopies.get(edit.id)!;
+  const row = (id = init.id) => workingDefinitionFiles(latest(), ['inits']).flatMap(file => file.rows).find(row => row.id === id)?.value;
+  const click = (selector: string, scope: ParentNode = root) => {
+    const button = scope.querySelector<HTMLButtonElement>(selector);
+    expect(button, selector).not.toBeNull(); expect(button?.disabled, selector).toBe(false);
+    button!.click(); ctrl.flushUIUpdates();
+  };
+  const set = (selector: string, value: string, scope: ParentNode = root) => {
+    const input = scope.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector);
+    expect(input, selector).not.toBeNull();
+    input!.value = value; expect(input!.value).toBe(value);
+    input!.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+  };
+  try {
+    ctrl.resumeInit(init.id); game.tick();
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect([...root.querySelectorAll<HTMLOptionElement>('[data-ias-working-field="startStoryId"] option')]
+        .some(option => option.value === entry.id && !option.disabled)).toBe(true);
+    });
+    set('[data-ias-working-field="startStoryId"]', entry.id);
+    expect(row()?.startStoryId).toBe(entry.id);
+    set('[data-ias-working-field="startStoryId"]', '');
+    expect(row()).not.toHaveProperty('startStoryId');
+    click('[data-ias-move-default="down"]:not([disabled])');
+    expect(row()?.defaultAreas).toEqual([...worldAreas].reverse());
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(row()?.defaultAreas).toEqual(worldAreas);
+
+    const oldReveals = Array.isArray(row()?.revealTriggers) ? row()!.revealTriggers as unknown[] : [];
+    const index = oldReveals.length;
+    const reveal = `[data-world-reveal-row="${index}"]`;
+    click('[data-world-reveal-action="add"]');
+    set(`${reveal} [data-world-reveal-target]`, 'utility');
+    click(`${reveal} [data-working-condition]`);
+    set('[data-condition-field="operator"]', 'OR', document);
+    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(row()?.revealTriggers).toEqual([...oldReveals, { reveal: 'utility', condition: { type: 'OR', conditions: [] } }]);
+    click(`${reveal} [data-working-clear-condition]`);
+    expect(row()?.revealTriggers).toEqual([...oldReveals, { reveal: 'utility' }]);
+    expect(row()?.enterEffects).toEqual(init.value.enterEffects);
+
+    click('[data-working-init-action="remove"]');
+    click('[data-modal-action="commit-working-init"]', document);
+    await vi.waitFor(() => expect(document.querySelector('[data-working-init-error]')?.textContent).toContain('仍被引用'));
+    expect(row()).toBeDefined();
+    click('.modal-close', document);
+    click('[data-working-init-action="create"]');
+    set('[data-working-init-id]', 'working_business', document);
+    set('[data-working-init-name]', '文件世界线', document);
+    set('[data-working-init-description]', '待应用世界线', document);
+    click('[data-modal-action="commit-working-init"]', document);
+    const newId = 'base:init:working_business';
+    expect(row(newId)).toEqual({ id: newId, name: '文件世界线', description: '待应用世界线', defaultAreas: [] });
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(ctrl.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(newId);
+    });
+    click('[data-working-init-action="remove"]');
+    click('[data-modal-action="commit-working-init"]', document);
+    await vi.waitFor(() => expect(row(newId)).toBeUndefined());
+    expect(game.registry.inits.has(newId)).toBe(false);
+    game.workingCopies.undo(edit.id);
+    expect(row(newId)?.name).toBe('文件世界线');
+    await game.workingCopies.flush(latest());
+  } finally { ctrl.destroy(); game.dispose(); }
+}, 30_000);
+
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},

@@ -59,6 +59,7 @@ import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation } from
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
+import { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openConditionTreeDialog } from '../story-editor/condition-tree-dialog';
 import { openPackWorkingDefinitions } from '../workspace/pack-working-definitions';
@@ -2964,7 +2965,8 @@ export class UIController {
           });
         }), (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
           openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
-        }))
+        }), (trigger, options) => openStoryEditorDialog(this.modal, options, trigger),
+        (id, recordId) => { this.openWorldResource({ kind: 'init', id }, true, `pack:${recordId}`); })
         : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
     const projection = this.workbench.project(ctx, business);
     const frame = { ...projection.frame, onBack: () => {

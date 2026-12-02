@@ -31,7 +31,7 @@
 | Entry 抽取池成员 | 池反查、成员顺序、权重和冷却、条件及归属 | 写池所属工作文件，解除后当前编辑会话保留池入口 | 0472（已归档） | 工作台回归覆盖同 ID 跨包、错误原文修复、循环拒绝、回退和运行隔离 |
 | IAS 已迁标量、标签、默认对象 | `world-browser.ts` 的标量与集合共同写入工作文件；集合冲突由定义弹窗统一处理 | 已交付自动化，`r1-regressions.test.ts` 覆盖标量/TagPath 原文保存、默认项移除再添加、撤销合同及 Registry 隔离 | 0462（已完成） | 待验 |
 | IAS 条件、效果与引用 | Entry 和 Area 共用条件树。Entry 奖励和 Spot 升级共用效果列表。Init 和 Spot 共用资源选择 | 各消费者按声明写回工作文件，Init 金额保留待修正原文 | 0473（已归档） | 工作台回归覆盖引用、效果分支、排序、费用表达式、修正及撤销 |
-| Init 费用、起始剧情与揭示 | `InitDef` 的实际声明。现用入场效果由原文件保留 | 待施工 | [[ai/plan/task-0474-author-init-business-fields|0474]] | 待验 |
+| Init 费用、起始剧情与揭示 | 购买费用、起始剧情、默认区域顺序、揭示及资源操作 | 由 Init 工作文件持有，揭示条件共用条件树 | 0474（已归档） | 定向回归覆盖工作文件独有 Entry、清空起始字段、引用保护和撤销 |
 | Area 拓扑、条件与访问揭示 | `AreaDef` 的实际声明；默认设施已有文件样板 | 部分 | [[ai/plan/task-0475-author-area-topology-access|0475]] | 待验 |
 | Spot 支付与升级 | 现有 Runtime `collections.ts` 读写控件负责旧入口；文件权威待接 | 待施工，旧业务行为参看 `runtime-editor-payment-actions.test.ts` | [[ai/plan/task-0476-author-spot-payment-upgrades|0476]] | 待验 |
 | Spot 功能、揭示和池 | `SpotDef` 的原集合；旧 Runtime 编辑器持状态 | 待施工 | [[ai/plan/task-0477-author-spot-functions|0477]] | 待验 |
