@@ -1203,11 +1203,14 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
   const resourceId = 'base:resource:credit';
   const originalCost = { type: 'resource', resourceId, amount: { type: 'const', value: 10 } };
   const initial = [{ id: 'buy', costs: [originalCost] }];
+  const untouched = { id: 'base:flow:untouched', kind: 'variantTrainingEntry' };
+  const flow = { id: 'base:flow:working_output', kind: 'flow', resource: resourceId, amount: { type: 'const', value: 5 }, requiresOwned: false };
   const upgrade = { level: 2, paymentOptions: [{ id: 'standard', costs: [] }], effects: [] };
   const configured = changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [
     { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'purchaseOptions', raw: JSON.stringify(initial) },
     { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'levelUpgrades', raw: JSON.stringify([upgrade]) },
     { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'maxLevel', raw: '8' },
+    { kind: 'field', path: file.path, table: 'spots', id: spot.id, field: 'functionalities', raw: JSON.stringify([flow, untouched]) },
   ]);
   await workingCopyModule.readWorkingProject(configured);
   const root = document.body.appendChild(document.createElement('div'));
@@ -1235,6 +1238,40 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
   try {
     ctrl.resumeInit('base:init:schale_office'); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    click('[data-working-init-action="create"]');
+    set('[data-working-init-id]', 'author_test_spot', document);
+    set('[data-working-init-name]', 'Author Spot', document);
+    click('[data-modal-action="commit-working-init"]', document);
+    const addedId = 'base:spot:author_test_spot';
+    const allSpots = () => workingDefinitionFiles(latest(), ['spots']).flatMap(file => file.rows);
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(allSpots().find(item => item.id === addedId)?.value).toMatchObject({ areaId: spot.value.areaId, purchaseOptions: [] });
+      expect(root.textContent).toContain(addedId);
+    });
+    click('[data-working-init-action="remove"]');
+    click('[data-modal-action="commit-working-init"]', document);
+    await vi.waitFor(() => expect(allSpots().some(item => item.id === addedId)).toBe(false));
+    game.workingCopies.undo(edit.id);
+    expect(allSpots().some(item => item.id === addedId)).toBe(true);
+    game.workingCopies.undo(edit.id);
+    await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    ctrl.flushUIUpdates();
+
+    const firstFunction = '[data-spot-function-row="0"]';
+    set(`${firstFunction} [data-spot-function-field="amount"]`, '-');
+    expect(latest().fieldInputs?.find(input => input.field === 'functionalities')?.raw).toContain('"amount":"-"');
+    expect(row().functionalities).toEqual([flow, untouched]);
+    set(`${firstFunction} [data-spot-function-field="kind"]`, 'linearYield');
+    set(`${firstFunction} [data-spot-function-field="amountPerLevel"]`, '0');
+    const { amount: _amount, ...common } = flow;
+    const converted = { ...common, kind: 'linearYield', amountPerLevel: 0 };
+    expect(row().functionalities).toEqual([converted, untouched]);
+    click(`${firstFunction} [data-spot-function-command="down"]`);
+    expect(row().functionalities).toEqual([untouched, converted]);
+    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
+    expect(row().functionalities).toEqual([converted, untouched]);
+
     openList('["purchaseOptions",0,"costs"]');
     set('[data-working-list-field="amount"]', '-', document); commit();
     expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('purchaseOptions[0].costs[0].amount');

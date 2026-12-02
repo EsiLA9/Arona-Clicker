@@ -15,7 +15,6 @@
 | [[ai/plan/task-0480-author-current-format-only]] | 已完成 | M1 · 公共解析及存储读取只接受当前格式 |
 | [[ai/plan/task-0479-author-legacy-write-guard]] | 已完成 | M2a · 写入阻断矩阵已验证，供 0480 Step 2 和 0481 使用 |
 | [[ai/plan/task-0478-author-directory-commands]] | 待处理 | E5 · 完成 Directory 资料与可恢复结构命令 |
-| [[ai/plan/task-0477-author-spot-functions]] | 待处理 | E4d · 迁移 Spot 的功能、揭示和卡池 |
 | [[ai/plan/task-0467-author-story-travel-nodes]] | 已完成 | E1b · Transfer 和两类移动节点已接工作文件 |
 | [[ai/plan/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
