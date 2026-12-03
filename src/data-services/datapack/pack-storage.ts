@@ -2,6 +2,7 @@ import type { StorageAdapter } from '../persistence/storage-adapter';
 import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { validateStoryEntryActivation } from '../validation/story-entry';
 import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
+import type { AuthorPackPreview } from './pack-authoring-source';
 import { parsePackManifest } from './manifest';
 import { normalizeArchivePath } from '../archive/archive-writer';
 import { authorRecordRange, authorStores, commitAuthorFiles, nextRevision, requestResult, requireAuthorVersion, validateAuthorPaths,
@@ -264,6 +265,31 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       const recovery = await requestResult<AuthorRecoveryInput[]>(
         tx.objectStore(authorStores.recovery).getAll(authorRecordRange(recordId)));
       return { root, recovery };
+    });
+  }
+
+  pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
+    return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery], 'readonly', async tx => {
+      const packs = tx.objectStore(authorStores.pack);
+      const revisions = tx.objectStore(authorStores.revision);
+      const files = tx.objectStore(authorStores.file);
+      const recovery = tx.objectStore(authorStores.recovery);
+      const snapshots = await Promise.all(recordIds.map(async (recordId): Promise<AuthorPackPreview> => {
+        const root = await requestResult<AuthorPackRoot>(packs.get(recordId));
+        if (!root) throw new Error(`作者文件记录不存在：${recordId}`);
+        const [revision, pending] = await Promise.all([
+          requestResult<AuthorPackRevision>(revisions.get([recordId, root.head])),
+          requestResult<AuthorRecoveryInput[]>(recovery.getAll(authorRecordRange(recordId))),
+        ]);
+        if (!revision) throw new Error(`作者文件清单不存在：${recordId} r${root.head}`);
+        const pinned = await Promise.all(revision.files.map(async ({ path, fileRevision }) => {
+          const file = await requestResult<AuthorFile>(files.get([recordId, path, fileRevision]));
+          if (!file) throw new Error(`作者文件不存在：${recordId} ${path} r${fileRevision}`);
+          return { ...file, fileRevision };
+        }));
+        return { recordId, root, files: pinned, recovery: pending, source: root.source };
+      }));
+      return new Map(snapshots.map(snapshot => [snapshot.recordId, snapshot]));
     });
   }
 

@@ -197,8 +197,8 @@ export class PackageLibrary {
       source: { kind: 'generated-from-record', originalRecordId }, files };
   }
 
-  async authorFileHead(recordId: string): Promise<number | undefined> {
-    return this.hasAuthorFileStorage ? (await this.authorStore().readAuthorPack(recordId))?.head : undefined;
+  async pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
+    return recordIds.length ? this.authorStore().pinAuthorFiles(recordIds) : new Map();
   }
 
   saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {

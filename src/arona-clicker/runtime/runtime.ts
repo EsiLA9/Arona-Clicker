@@ -9,7 +9,7 @@ import { GameInstance } from './runtime-game-instance';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingPack, PackWorkingCopies, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { buildWorkingPack, PackWorkingCopies, readWorkingProject, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
 import type { AuthorPackPreview, PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
@@ -522,18 +522,15 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     this.pendingWorkspaceSave = undefined;
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
-      const inputs = this.packageLibrary.recordsForConfiguration(plan);
-      for (const record of inputs) {
-        if (record.authorFiles && packEditingMode(record) === 'editing' && (await this.packageLibrary.authorFileHead(record.id) ?? 0) > 0) {
-          throw new Error(`数据包 ${record.id} 有新版作者文件，当前应用入口尚不能使用该修订。`);
-        }
-      }
+      let inputs = this.packageLibrary.recordsForConfiguration(plan);
+      const authorFiles = this.packageLibrary.hasAuthorFileStorage;
       if (this.authoringCheckpoint && this.authoringCheckpoint.revision !== revision) {
         throw new Error('进入编辑器后运行版本已变化，请返回游戏后重新进入。');
       }
       checkpoint = this.authoringCheckpoint?.save ?? this.save();
       const copies = this.workingCopies.capture();
-      const saving = [...copies.values()];
+      const enabled = new Set(inputs.map(record => record.id));
+      const saving = [...copies.values()].filter(copy => !authorFiles || enabled.has(copy.recordId));
       phase = 'save-working-files';
       const outcomes = await Promise.allSettled(saving.map(copy => this.workingCopies.flush(copy)));
       const failed = outcomes.flatMap((outcome, index) => outcome.status === 'rejected'
@@ -556,14 +553,26 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         }
       }
       phase = 'build-candidate';
+      const buildCopies = new Map(saving.filter(copy => !this.workingCopies.isAuthorView(copy.recordId)).map(copy => [copy.recordId, copy]));
+      if (authorFiles) {
+        const current = this.packageLibrary.recordsForConfiguration(plan);
+        // The first save of a generated preview may add its owner marker without changing the catalog content.
+        if (current.length !== inputs.length || current.some((pack, i) => pack.id !== inputs[i].id || pack.contentDigest !== inputs[i].contentDigest)) {
+          throw new Error('准备工作文件时启用包目录已变化，请重新应用。');
+        }
+        inputs = current;
+        const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(record => record.authorFiles
+          && packEditingMode(record) === 'editing').map(record => record.id));
+        for (const [id, snapshot] of pinned) buildCopies.set(id, await workingViewFromAuthor(snapshot));
+      }
       const applied: AppliedPackSnapshot = {
         packs: await Promise.all(inputs.map(async record => {
-          const copy = copies.get(record.id);
+          const copy = buildCopies.get(record.id);
           if (copy) return buildWorkingPack(copy, record);
           return record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) };
         })),
         workingRevisions: Object.fromEntries(inputs.flatMap(record => {
-          const copy = copies.get(record.id);
+          const copy = buildCopies.get(record.id);
           return copy ? [[record.id, copy.revision]] : [];
         })),
       };
@@ -571,7 +580,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         throw new Error('运行版本或包记录已发生变化，请重试。');
       }
       phase = 'validate-candidate';
-      await this.validateWorkingStories(copies, inputs);
+      await this.validateWorkingStories(buildCopies, inputs);
       const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
       validatedAt = performance.now();
       const unchanged = !this.runtimeMod && !this.runningStoryContents.size && applied.packs.length === before.length

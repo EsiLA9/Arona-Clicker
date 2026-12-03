@@ -46,6 +46,21 @@ function fieldKey(input: WorkingFieldInput): string {
   return JSON.stringify(fieldAddress(input));
 }
 
+/** Convert one fixed author revision to the existing declaration and project readers. */
+export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise<PackWorkingCopy> {
+  const baseline = await Promise.all(preview.files.map(async file => ({
+    path: file.path, content: file.kind === 'json' ? await file.bytes.text() : new Uint8Array(await file.bytes.arrayBuffer()),
+  })));
+  return { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
+    source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
+    baseline, changes: {}, revision: preview.root?.head ?? 0,
+    fieldInputs: preview.recovery?.map(input => ({
+      path: input.path, table: input.table, id: input.declarationId,
+      field: input.fieldPath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~'),
+      baseRevision: input.baseRevision, original: input.original, raw: input.rawInput,
+    })) };
+}
+
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
@@ -137,19 +152,9 @@ export class PackWorkingCopies {
 
   async attachAuthorPreview(preview: AuthorPackPreview,
     save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>): Promise<PackWorkingCopy> {
-    const baseline = await Promise.all(preview.files.map(async file => ({
-      path: file.path, content: file.kind === 'json' ? await file.bytes.text() : new Uint8Array(await file.bytes.arrayBuffer()),
-    })));
+    const copy = await workingViewFromAuthor(preview);
     const existing = this.get(preview.recordId);
     if (existing) return existing;
-    const copy: PackWorkingCopy = { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
-      source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
-      baseline, changes: {}, revision: preview.root?.head ?? 0,
-      fieldInputs: preview.recovery?.map(input => ({
-        path: input.path, table: input.table, id: input.declarationId,
-        field: input.fieldPath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~'),
-        baseRevision: input.baseRevision, original: input.original, raw: input.rawInput,
-      })) };
     this.authors.set(copy.recordId, { preview, disk: copy, save });
     this.copies.set(copy.recordId, copy);
     this.persisted.set(copy.recordId, copy.revision);

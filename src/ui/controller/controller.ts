@@ -2693,6 +2693,10 @@ export class UIController {
     const configuration = selection ? { enabledIds: selection.draftEnabledIds, order: selection.draftOrder } : formal;
     const needsApply = startNewTest || Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
       const copy = runtime.workingCopies.get(id);
+      if (runtime.hasStoredAuthorFilePack?.(id)) {
+        return !copy || copy.revision !== runtime.workingCopies.savedRevision(id)
+          || runtime.workingCopies.authorHead(id) !== runtime.getAppliedWorkingRevision(id);
+      }
       return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
     });
     if (!needsApply && !runtime.workingCopies.hasUnsavedWork) {

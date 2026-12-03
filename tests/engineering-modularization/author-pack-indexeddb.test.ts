@@ -373,6 +373,29 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await restarted.runtime.removePackFromDirectory(sourceId);
   check(!await restarted.store.readAuthorArchive(sourceId) && (await restarted.store.readAuthorPack(forkId))?.head === 0,
     'removing the imported source damaged the editor fork');
+  const disabled = restarted.runtime.workingCopies.get(review.packRecordId)!;
+  const flush = restarted.runtime.workingCopies.flush.bind(restarted.runtime.workingCopies);
+  restarted.runtime.workingCopies.flush = copy => copy.recordId === disabled.recordId
+    ? Promise.reject(new Error('disabled file must not be flushed')) : flush(copy);
+  const enabledId = empty.packRecordId;
+  const configuration = { enabledIds: [enabledId], order: restarted.library.configuration().order };
+  const pin = restarted.library.pinAuthorFiles.bind(restarted.library);
+  restarted.library.pinAuthorFiles = async ids => {
+    const snapshots = await pin(ids);
+    const preview = snapshots.get(enabledId)!;
+    const content = preview.files.find(file => file.path === 'content.json')!;
+    const bytes = new Blob([await content.bytes.text(), '\n']);
+    await restarted.runtime.saveAuthorFilePack(preview, { expected: preview.root!,
+      files: [{ path: content.path, expectedFileRevision: content.fileRevision, file: { ...content, bytes } }] });
+    return snapshots;
+  };
+  const applied = await restarted.runtime.applyWorkspaceConfiguration(configuration, true);
+  check(applied.ok && restarted.runtime.getAppliedWorkingRevision(enabledId) === 0
+    && (await restarted.store.readAuthorPack(enabledId))?.head === 1, applied.message);
+  const appliedRestart = await open();
+  check(appliedRestart.runtime.restoreAppliedWorkspace() && appliedRestart.runtime.getAppliedWorkingRevision(enabledId) === 0,
+    'the independently reopened game lost the fixed revision');
+  await appliedRestart.store.close();
   await restarted.store.close();
   return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0 | empty ${empty.packRecordId} r0 | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
 }
