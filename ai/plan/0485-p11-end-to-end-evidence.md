@@ -1,6 +1,6 @@
 # 0485 / P11 · 双版本、真实存储与运行验收
 
-状态：施工规格草案，未分配正式 Task 编号。
+状态：基础管线与真实 Chromium 自动化已交付。正式 `/game` 交互验收由 0482 跟踪。
 
 ## 目标行为
 
@@ -8,7 +8,7 @@
 
 ## 当前实现
 
-复用 tests/engineering-modularization 的护栏、读取与回归用例及 tests/ui/workspace/content-columns.test.ts。现有证据以自动化为主，真实 IndexedDB 生命周期和故障需要新覆盖。 文件路径和调用者见 [[ai/plan/0485-current-data-map|当前数据地图]]。
+共用入口是包库导入、按 `recordId` 打开的作者文件视图、文件命令和正式应用。普通文件保存只更新包所属存储。P11 把打开视图和归档时的逐文件事务改成按修订批量读取。文件路径和调用者见 [[ai/plan/0485-current-data-map|当前数据地图]]。
 
 ## 数据与施工
 
@@ -32,9 +32,23 @@ P01–P10。测试夹具可在 P03 时开始，与施工复用。
 
 ## 工作项
 
-- [ ] 接通所列入口和数据变化。
-- [ ] 跑本切片的正常、失败、重开、隔离与冲突检查，记录实际结果。
+- [x] 接通包库、作者文件、正式应用、可编辑归档和旧入口清理。
+- [x] 用真实存储核对正常、故障、独立重开和冲突，记录实际结果。
+- [ ] 按 0482 从完整 `/game` 界面逐项核对专用控件、真实输入法、多标签和独立浏览器重启。
 
 ## 施工记录
 
-待施工。返回 [[ai/plan/task-0485-authoring-pack-owns-files|0485 总索引]]。
+在 Windows 的 Chrome 使用独立测试配置文件和真实 IndexedDB。用例位于 [author-pack-indexeddb.test.ts](../../tests/engineering-modularization/author-pack-indexeddb.test.ts)。设置 `ARONA_TEST_CHROME` 后通过 `npm test -- tests/engineering-modularization/author-pack-indexeddb.test.ts` 运行。独立重开使用同一浏览器配置文件内的新库连接、新包库和新 Runtime。
+
+| 核对 | 观测 |
+| --- | --- |
+| 来源和同 ModId 隔离 | 导入 `p02-sample@1` 保留 ZIP 原件和 r0 的二进制。`1-dev` 的 ID 是 `editing:1177bd82-3aa5-42c5-81a1-ed8b15d3aa17`，始终在 r0。`1-review` 的 ID 是 `editing:f3f60b24-75a7-4902-89cb-c9c73088148b`，推进到 r7。导入取消、重复 ZIP 条目、配额错误均没有留下半包。 |
+| 首次生成基线 | `editing:p02-legacy@1` 预览时没有作者根。首次真实保存把基线 r0 和改动 r1 原子落盘，目录从 r7 到 r8。独立重开读到原始坏 JSON 字节。 |
+| 共用文件和恢复 | `1-review` 的 `world/spot.json` 从 Spot 字段命令保存为 r1，`-` 仅落恢复项。重开修正后为 r2，JSON 弹窗保存坏 JSON 后为 r3。双文件操作、撤销、重做分别增加 r4、r5、r6，随后从历史恢复单文件成为 r7。文件视图与字段命令读同一作者记录。 |
+| 运行与回退 | `editing:60d05fad-89f0-4a3a-b41d-84e40b4a03ea` 与 `p11-companion@1` 是合法启用组合。同 ModId 双版本和缺失依赖均被拒绝。停用包的 flush 被置为必失败，启用组合仍可应用。固定 r0 后写入 r1，运行使用 r0。再注入 `pack-snapshots/current` 发布故障，恢复运行 r0，保留作者 r1。新 Runtime 重开时仍为 r0。 |
+| 归档、删除与退出 | 可编辑归档重导分配新 ID，保留基线、坏 JSON 或待修正输入。有效运行 ZIP 能按普通包读取。删除不影响同源作者分支。v3 只物理删除旧 `work:` 与两个 Draft 键，独立重开仍有作者记录和应用结果。 |
+| 内容规模 | 合成样本为 3,000 个 Story 分片、100 个 Area 分片、4 MiB 资产。几次冷打开并解析耗时 0.54–4.05 秒，同修订缓存读取低于 1 毫秒，改一个文件约 12–17 毫秒。资产继续引用原版本。计时范围是文件视图与项目解析。 |
+
+Chromium 存储、作者索引、旧写护栏、工作区栏位和顶栏入口的定向回归共 43 项通过。TypeScript、架构检查、文档检查和生产构建通过。全量初跑发现打开编辑入口错误依赖工厂方法是否存在，导致无作者存储的宿主绕过启用集门禁。修复后以当前记录能否打开作者文件作为判定，原有门禁用例通过。最终全量报 4,028 项通过、172 项失败和一个 Vitest worker 序列化错误。对照 P02 基线 `f0fb294` 复跑初跑的 19 个相关文件，失败用例名称完全一致，worker 的 `RangeError: Invalid array length` 也可复现。
+
+删除后已不在当前文件列表中的路径暂无直接恢复按钮。可编辑归档携带基线与选中作者修订，跨版本历史留在原包库。真实输入法、完整工作台逐控件交互和独立浏览器进程重启留给 [[ai/plan/other-work/task-0482-author-game-browser-acceptance|0482]]。返回 [[ai/plan/task-0485-authoring-pack-owns-files|0485 总索引]]。

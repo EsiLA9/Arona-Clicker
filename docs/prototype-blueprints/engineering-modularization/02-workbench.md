@@ -1,5 +1,7 @@
 # 02 · Workbench、玩家界面与作者工具
 
+0485 将工作台的文件来源落到包记录自身。打开实体可准备只读视图，首次写入才创建缺失的作者基线，包的启用选择仅决定正式运行组合。见 [当前包文件合同](../../docs-830/02-data-and-state/package-io-and-source-layers.md)。
+
 ## 第一个作者样本
 
 所有作者样本从 `/game` 进入高级编辑器。本文的 Workbench、Explorer、包管理、Story 和 World 均指该入口中的现用工作区。

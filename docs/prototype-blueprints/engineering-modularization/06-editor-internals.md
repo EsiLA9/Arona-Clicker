@@ -1,5 +1,7 @@
 # 06 · Story 与 World 编辑器内部构造
 
+0485 下的 Story 与 World 从包记录的作者文件投影声明，与 JSON 共用文件写入与恢复。本文涉及旧草稿服务的内容保留为迁移设计。见 [当前编辑器合同](../../docs-830/07-tooling/runtime-editor-and-project-checks.md)。
+
 本页规定现有作者编辑器完整迁移的内部装配。宿主生命周期和来源资格见 [Workbench](02-workbench.md)，工作副本、文件编辑和全量应用见 [作者环境](03-content-authoring.md)。旧热改仅承担迁移前的入口兼容。
 
 ## Story 的装配与依赖

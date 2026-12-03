@@ -4,13 +4,13 @@
 
 ## 编辑器职责
 
-游戏内 Runtime Editor 位于 `src/ui/runtime-editor/`。它集成在当前游戏 Runtime 中，提供包目录、内容草稿、定义编辑、诊断与内容浏览等 UI；创建、替换或删除定义通过 Controller 命令交给 Runtime 内容协调器，由 Runtime 校验并写入对应编辑包。图鉴只读查询使用当前 Registry，不等于编辑草稿。
+游戏内 Runtime Editor 位于 `src/ui/runtime-editor/`，提供包目录、定义编辑、诊断与内容浏览。高级编辑器以文件读取结果投影表单与 Explorer，编辑命令按记录 ID 和文件路径保存。图鉴查询当前运行 Registry。
 
 ### 高级编辑器的文件保存与返回游戏
 
-接入文件编辑的包在 `PackWorkingCopies` 保留建立副本时的文件基线和一份可写工作副本。已迁移的表单和文件视图共同编辑工作文件。保存工作文件后，游戏仍使用原运行内容。「返回游戏」在等待保存前固定启用计划、依赖顺序和工作修订。候选校验、Registry 安装、测试续接和应用记录保存成功后，下次启动使用这套已应用快照。应用过程中产生的更新修订继续留在工作文件中。
+`PackWorkingCopies` 持有页面内的文件视图与编辑队列，包的作者文件、历史以及待修正输入保存在 IndexedDB。表单和 JSON 共用同一文件。普通字段改动自动保存，非法中间输入可恢复；待修正输入会阻止对应运行候选。文件「更多」可恢复原版、选中的历史版本或当前已应用版本。
 
-打开高级编辑器时，Runtime 在当前页面记录进入前的测试检查点。应用失败时可以沿用旧组合和测试进度，应用记录也保留上次成功结果。新组合无法续接时，可明确选择用新组合开始测试。只有未启用包保存失败时，才会提供「应用启用包并返回」。确认对应本次启用计划、工作修订和失败包；未保存文件保留在当前页面，刷新后只恢复已落盘版本。实现见 `src/arona-clicker/runtime/runtime.ts` 和 `src/data-services/datapack/package-library.ts`，回归见 `tests/engineering-modularization/r1-regressions.test.ts`。
+「返回游戏」等待启用包的保存后固定依赖顺序、作者修订和待修正输入，再校验、重建 Registry、尝试续接测试并保存应用记录。停用包的编辑可独立保存。应用失败时恢复旧组合和测试检查点，重新启动使用上次成功应用。新组合无法续接时，可以选择开始新测试。实现见 `src/arona-clicker/runtime/runtime.ts` 和 `src/data-services/datapack/package-library.ts`，存储回归见 `tests/engineering-modularization/author-pack-indexeddb.test.ts`。
 
 ### 世界编辑器：Init／Area／Spot 目录
 

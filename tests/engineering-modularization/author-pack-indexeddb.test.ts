@@ -11,7 +11,7 @@ import type { preparePackImport } from '../../src/data-services/datapack/pack-au
 import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
 import type { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
-import type { workingFileText } from '../../src/data-services/datapack/working-copy';
+import type { readWorkingProject, workingFileText } from '../../src/data-services/datapack/working-copy';
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../src/ui/interaction/modal';
 import type { prepareLibraryImport } from '../../src/data-services/datapack/pack-editable-archive';
@@ -423,7 +423,16 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   restarted.runtime.workingCopies.flush = copy => copy.recordId === disabled.recordId
     ? Promise.reject(new Error('disabled file must not be flushed')) : flush(copy);
   const enabledId = empty.packRecordId;
-  const configuration = { enabledIds: [enabledId], order: restarted.library.configuration().order };
+  const companion = new Zip();
+  companion.file('datapack.json', JSON.stringify({ modName: 'p11-companion', name: 'Companion', version: '1', dependencies: ['empty-p02'] }));
+  companion.file('identity.json', JSON.stringify({ name: 'Companion', version: '1' }));
+  const companionId = await restarted.runtime.registerZipSource(await prepare(await companion.generateAsync({ type: 'blob' })));
+  const order = restarted.library.configuration().order;
+  check(!(await restarted.runtime.applyWorkspaceConfiguration({ enabledIds: [forkId, review.packRecordId], order }, true)).ok,
+    'two versions of the same ModId were enabled together');
+  check(!(await restarted.runtime.applyWorkspaceConfiguration({ enabledIds: [companionId], order }, true)).ok,
+    'a package with an omitted dependency was enabled');
+  const configuration = { enabledIds: [enabledId, companionId], order };
   const pin = restarted.library.pinAuthorFiles.bind(restarted.library);
   restarted.library.pinAuthorFiles = async ids => {
     const snapshots = await pin(ids);
@@ -437,9 +446,23 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const applied = await restarted.runtime.applyWorkspaceConfiguration(configuration, true);
   check(applied.ok && restarted.runtime.getAppliedWorkingRevision(enabledId) === 0
     && (await restarted.store.readAuthorPack(enabledId))?.head === 1, applied.message);
+  restarted.library.pinAuthorFiles = pin;
+  const beforeFailure = restarted.runtime.getRunningPackRevision();
+  IDBObjectStore.prototype.put = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+    if (this.name === 'pack-snapshots' && key === 'current') throw new DOMException('Injected applied-record write failure', 'QuotaExceededError');
+    return put.call(this, value, key);
+  };
+  try {
+    const failed = await restarted.runtime.applyWorkspaceConfiguration(configuration, true);
+    check(!failed.ok && failed.phase === 'record-applied-version', `Expected publication failure, got ${failed.message}`);
+  } finally { IDBObjectStore.prototype.put = put; }
+  check(restarted.runtime.getRunningPackRevision() === beforeFailure
+    && restarted.runtime.getAppliedWorkingRevision(enabledId) === 0
+    && (await restarted.store.readAuthorPack(enabledId))?.head === 1, 'publication failure did not restore the running revision or retain author edits');
   const appliedRestart = await open();
   check(appliedRestart.runtime.restoreAppliedWorkspace() && appliedRestart.runtime.getAppliedWorkingRevision(enabledId) === 0,
     'the independently reopened game lost the fixed revision');
+  check(appliedRestart.runtime.getRunningPackId('p11-companion') === companionId, 'the applied dependency combination did not reopen');
   check((await appliedRestart.store.readAuthorRecovery(transit))[0]?.rawInput === '-',
     'independent reopen lost imported recovery');
   const runtimeZip = await appliedRestart.runtime.exportAuthorArchive(enabledId, 'runtime');
@@ -483,7 +506,56 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await rejects(new Store('p02-import').load(), /VersionError|version/i);
   check((await modern.readAuthorPack(forkId))?.head === 0, 'v3 changed already-owned files');
   await modern.close();
-  return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0 | empty ${empty.packRecordId} r0 | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
+  return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0→r7 | empty ${empty.packRecordId} applied r0, saved r1 | ${companionId} | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
+}
+
+async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
+  Runtime: typeof AronaClickerRuntime, readProject: typeof readWorkingProject) {
+  function check(value: unknown, message: string): asserts value {
+    if (!value) throw new Error(message);
+  }
+  const store = new Store('p11-capacity');
+  async function runtimeFor(connection: IndexedDbPackSnapshotStore) {
+    const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+    await library.restore(connection);
+    return new Runtime({ packageLibrary: library });
+  }
+  const runtime = await runtimeFor(store);
+  const created = await runtime.createEmptyAuthorEditingPack({ modId: 'capacity', versionId: '1' });
+  check(created.ok && created.packRecordId, created.message);
+  const recordId = created.packRecordId;
+  const initial = await runtime.previewAuthorFilePack(recordId);
+  const make = (table: string, type: string, count: number) => Array.from({ length: count }, (_, i) => ({
+    path: `${table}/${i}.json`, kind: 'json' as const,
+    bytes: new Blob([JSON.stringify({ [table]: [{ id: `capacity:${type}:${i}`, name: `${type} ${i}` }] })]),
+  }));
+  const assetPath = 'assets/size.ogg';
+  await runtime.saveAuthorFilePack(initial, { expected: initial.root!, files: [
+    ...make('stories', 'story', 3000), ...make('areas', 'area', 100),
+    { path: assetPath, kind: 'asset' as const, bytes: new Blob([new Uint8Array(4 * 1024 * 1024)]) },
+  ].map(file => ({ path: file.path, expectedFileRevision: null, file })) });
+  await store.close();
+  const reopened = new Store('p11-capacity');
+  try {
+    const reader = await runtimeFor(reopened);
+    const start = performance.now();
+    const view = await reader.openAuthoringWorkingView(recordId);
+    const project = await readProject(view);
+    const cold = performance.now() - start;
+    check(project.definitions.length >= 3100, `only indexed ${project.definitions.length} declarations`);
+    const hotStart = performance.now();
+    check(await readProject(await reader.openAuthoringWorkingView(recordId)) === project, 'same revision rebuilt its project index');
+    const hot = performance.now() - hotStart;
+    const target = make('stories', 'story', 1)[0];
+    const saveStart = performance.now();
+    const edited = reader.workingCopies.write(recordId, view.revision, [{ path: target.path, text: await target.bytes.text() + '\n' }]);
+    await reader.workingCopies.flush(edited);
+    const save = performance.now() - saveStart;
+    const revision = await reopened.readAuthorRevision(recordId, 2);
+    check(revision?.changedPaths.join() === target.path && revision.files.find(file => file.path === assetPath)?.fileRevision === 1,
+      'single-file save duplicated an asset or changed unrelated files');
+    return `capacity ${recordId} r1→r2, 3000 Story + 100 Area + 4 MiB asset: cold ${Math.round(cold)} ms, cached ${hot.toFixed(1)} ms, single-file save ${Math.round(save)} ms`;
+  } finally { await reopened.close(); }
 }
 
 const chrome = process.env.ARONA_TEST_CHROME;
@@ -496,7 +568,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { AronaClickerRuntime } from './src/arona-clicker/runtime/runtime';
       import { ImportExportService } from './src/ui/utilities/import-export';
       import { changeWorkingDefinitions, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
-      import { workingFileText } from './src/data-services/datapack/working-copy';
+      import { readWorkingProject, workingFileText } from './src/data-services/datapack/working-copy';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
@@ -505,7 +577,8 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
-        await fetch('/result', { method: 'POST', body: 'passed' + String.fromCharCode(10) + evidence });
+        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject);
+        await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
     bundle: true, format: 'esm', write: false,
@@ -535,7 +608,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
     `--user-data-dir=${profile}`, `http://127.0.0.1:${address.port}/`], { windowsHide: true, stdio: 'ignore' });
   browser.once('error', error => finish(String(error)));
   browser.once('exit', code => finish(`Chromium exited with ${code}`));
-  const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), 20_000);
+  const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), 30_000);
   try {
     const report = await result;
     expect(report).toMatch(/^passed\n/);
@@ -547,4 +620,4 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
     server.closeAllConnections();
     server.close();
   }
-}, 30_000);
+}, 40_000);

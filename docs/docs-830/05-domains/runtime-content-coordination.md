@@ -2,6 +2,8 @@
 
 本文回答：游戏运行期间的内容编辑如何校验、提交并同步到 Registry。
 
+`/game` 的包作者入口通过包记录和文件路径保存。编辑器可以读取尚未应用的修订，玩家查询当前运行 Registry。正式应用固定启用组合后重建 Registry；运行期协调器下文的提交合同适用于仍调用这些接口的服务及其测试。旧 Story 和 Runtime Draft 已从 `/game` 的作者恢复路径退出。见 [[package-io-and-source-layers]]。
+
 ## 两类草稿
 
 `RuntimeContentCoordinator` 管理短生命周期的 Spot 编辑会话；`RuntimeWorldContentCoordinator` 管理 Init、Area 及拓扑连接草稿。两者按创建时指定的 Mod 和 `ContentAuthoringPolicy` 验证输入，统一生成稳定 ID、诊断信息和定义变更，不直接把 UI 表单对象当成 Registry 定义。

@@ -195,7 +195,7 @@ export class PackageLibrary {
   async exportEditableArchive(recordId: string): Promise<Uint8Array> {
     const snapshot = (await this.pinAuthorFiles([recordId])).get(recordId)!;
     if (snapshot.root?.mode !== 'editing') throw new Error('请选择已保存的编辑态包。');
-    return archiveAuthorRevision(snapshot, await this.filesAt(recordId, snapshot.root.baseline));
+    return archiveAuthorRevision(snapshot, await this.authorStore().readAuthorFilesAt(recordId, snapshot.root.baseline));
   }
 
   removeFilePack(recordId: string): Promise<void> {
@@ -212,26 +212,15 @@ export class PackageLibrary {
     });
   }
 
-  private async filesAt(recordId: string, revision: number): Promise<Array<AuthorFile & { fileRevision: number }>> {
-    const store = this.authorStore();
-    const manifest = await store.readAuthorRevision(recordId, revision);
-    if (!manifest) throw new Error(`作者清单不存在：${recordId} r${revision}`);
-    return Promise.all(manifest.files.map(async ({ path, fileRevision }) => {
-      const file = await store.readAuthorFile(recordId, path, fileRevision);
-      if (!file) throw new Error(`作者文件不存在：${path} r${fileRevision}`);
-      return { ...file, fileRevision };
-    }));
-  }
-
   async previewAuthorFilePack(recordId: string): Promise<AuthorPackPreview> {
     const pack = this.manager.getPack(recordId);
     if (!pack || packEditingMode(pack) !== 'editing') throw new Error('请选择一个编辑态数据包。');
     const store = this.authorStore();
-    const { root, recovery } = await store.readAuthorState(recordId);
-    if (root) {
-      const files = await this.filesAt(recordId, root.head);
-      const baselineFiles = root.head === root.baseline ? files : await this.filesAt(recordId, root.baseline);
-      return { recordId, root, recovery, source: root.source, files, baselineFiles };
+    if (await store.readAuthorPack(recordId)) {
+      const pinned = (await store.pinAuthorFiles([recordId])).get(recordId)!;
+      const root = pinned.root!;
+      const baselineFiles = root.head === root.baseline ? pinned.files : await store.readAuthorFilesAt(recordId, root.baseline);
+      return { ...pinned, baselineFiles };
     }
     if (pack.authorFiles) throw new Error('包目录引用的作者文件不存在，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;

@@ -1,5 +1,7 @@
 # 03 · Content、Authoring 与 Runtime 应用
 
+0485 的当前实现按包记录持有不可变文件版本、作者头和待修正输入。应用只固定启用组合，安装候选后写入成功记录，失败恢复旧运行。下文保留早期装配设计。见 [当前包文件合同](../../docs-830/02-data-and-state/package-io-and-source-layers.md)。
+
 ## 作者环境的实际装配和所有权
 
 ```ts

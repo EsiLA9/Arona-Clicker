@@ -322,6 +322,7 @@ export interface RuntimeModApplyResult {
   convertAuthorPackToNormal?(sourcePackRecordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime'): Promise<{ bytes: Uint8Array; filename: string }>;
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
+  canOpenAuthorFilePack?(packRecordId: string): boolean;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;
   validatePackConfiguration?(draft: PackConfigurationDraft): PackValidationReport;
     applyPackConfiguration?(draft: PackConfigurationDraft): PackApplyResult;

@@ -1,5 +1,7 @@
 # M04 作者项目会话与草稿服务
 
+0485 已将 `/game` 的持久化所有权落到编辑态包，旧 `work:`、Story Draft、Runtime Draft 随 v3 升级退出。下文保留会话原型形成过程。见 [当前编辑器合同](../../docs-830/07-tooling/runtime-editor-and-project-checks.md)。
+
 ## 1. 现况与改造原因
 
 独立 EditorModel 用 table/index/path 持有数据，提交时制作快照并 Undo/Redo；Story Editor 有自己的 Story、Entry、Pool 草稿、来源及保存流程；Runtime Editor 另有字段编辑和受限在线写入。它们的编辑状态和提交对象不同（A04、A06–A08）。当前 BrowseInstanceManager 管的是浏览实例生命周期，而不是全部作者数据。不能直接把草稿放进实例 Manager，或者在每个 Provider 再建一份数据底稿。

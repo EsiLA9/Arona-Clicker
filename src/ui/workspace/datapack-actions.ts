@@ -387,7 +387,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     listen(button, 'click', () => {
       const packRecordId = button.dataset.packOpenEditing;
       if (!packRecordId) return;
-      if (!host.createAuthorEditingPack && hasDatapackWorkspaceChanges(draftView(), host.getPackConfiguration?.())) {
+      if (!host.canOpenAuthorFilePack?.(packRecordId) && hasDatapackWorkspaceChanges(draftView(), host.getPackConfiguration?.())) {
         session.report({ ok: false, message: '请先应用启用集草案，再进入编辑模式。' });
         render();
         return;
