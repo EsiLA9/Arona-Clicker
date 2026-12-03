@@ -283,7 +283,7 @@ export interface StoryWorkingView extends WorkingEntryFields {
 }
 
 function authorFileActions(working?: StoryWorkingView): string {
-  return working?.entityFile ? `<details data-editor-key="author-file-actions"><summary>更多</summary><button type="button" class="mini-action" data-editor-action="restore-working-file">恢复到原版</button>${authorConflictControls}</details>` : '';
+  return working?.entityFile ? `<details data-editor-key="author-file-actions"><summary>更多</summary><button type="button" class="mini-action" data-editor-action="restore-working-file">恢复到原版</button>${working.document ? '<button type="button" class="mini-action mini-action--danger" data-editor-action="remove-working-story">删除 Story</button>' : ''}${authorConflictControls}</details>` : '';
 }
 
 function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, working?: StoryWorkingView): string {

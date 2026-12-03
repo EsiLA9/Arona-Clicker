@@ -69,6 +69,10 @@ export async function parsePack(source: PackSource, onProgress?: PackProgressRep
   const manifest = parsePackManifest(await readJson(manifestEntry), manifestEntry.path);
   advance();
   const ignoredCount = entries.length - 1 - jsonEntries.length - imageEntries.length;
+  if (manifest.formatVersion) {
+    const asset = entries.find(entry => !/\.json$/i.test(entry.path) && !entry.path.startsWith('assets/'));
+    if (asset) throw new PackParseError('资产须位于 assets/。', asset.path);
+  }
   if (jsonEntries.length === 0 && !manifest.formatVersion) throw new PackParseError('除 manifest 外未找到任何 .json 分片。');
   if (manifest.formatVersion) jsonEntries.sort((left, right) => left.path.localeCompare(right.path, 'en'));
   const fragments = await Promise.all(jsonEntries.map(async entry => {

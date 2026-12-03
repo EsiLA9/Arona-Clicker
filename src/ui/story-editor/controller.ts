@@ -4832,7 +4832,7 @@ export class StoryEditorController {
         if (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
           || this.authoringProjectIndex?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
       }
-      await this.checkWorkingEntryChange(current);
+      if (!current.copy.entityFileMod) await this.checkWorkingEntryChange(current);
       if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
       const address = { table: current.row.table, path: current.path, id: current.row.id, pointer: current.row.pointer };
       const edits: WorkingDefinitionChange[] = [{ ...address, kind: 'remove' }];
@@ -5179,6 +5179,7 @@ export class StoryEditorController {
   }
 
   private changeStoryId(trigger?: HTMLElement): void {
+    if (this.reviewWorkingStoryFile(true, trigger)) return;
     const draft=currentDraft(this.state);
     const fileBacked = Boolean(draft?.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId));
     if (!draft || this.writeBlocked && !fileBacked) return;
@@ -5276,9 +5277,39 @@ export class StoryEditorController {
     selectPack();
   }
 
+  private reviewWorkingStoryFile(rename: boolean, trigger?: HTMLElement): boolean {
+    const opened = this.readWorkingTarget();
+    if (opened?.kind !== 'story' || !opened.copy.entityFileMod || this.state.storageBlocked) return false;
+    const identity = parseEntityId(opened.id);
+    if (!identity) return false;
+    const e = createUIContext(this.editorGame).escapeHtml;
+    this.reviewWorkingEntryChange(trigger ?? this.ctrl.root, rename ? '更改 Story ID' : '删除 Story',
+      (rename ? `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label>` : `<p>删除 ${e(opened.id)}？</p>`)
+        + '<p>其他对象的引用会保留，可从引用诊断定位。</p>', opened, async (panel, current) => {
+        const name = panel.querySelector<HTMLInputElement>('[data-working-story-id]')?.value.trim() ?? '';
+        const id = `${identity.mod}:story:${name}`;
+        if (rename && id === current.id) { this.ctrl.modal.close(); return; }
+        if (rename && !parseEntityId(id)) throw new Error('请填写有效的 Story ID。');
+        const address = { path: current.path, table: 'stories' as const, id: current.id, pointer: current.row.pointer };
+        const edits: WorkingDefinitionChange[] = [{ kind: 'remove', ...address }];
+        if (rename) edits.push({ kind: 'add', path: '', table: 'stories', id, value: { ...current.row.value, id } });
+        const next = changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision, edits);
+        await current.copies.flush(next);
+        await readWorkingProject(next);
+        if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
+        this.state.target = null;
+        this.syncSource(true);
+        if (rename) this.openBrowseTarget({ kind: 'story', id }, false, `pack:${next.recordId}`);
+        this.ctrl.modal.close();
+        this.requestRefresh();
+      }, 'confirm-working-story-file');
+    return true;
+  }
+
   private action(action: string, trigger?: HTMLElement): void {
     if (action === 'history-back' || action === 'history-forward') { this.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
+    if (action === 'remove-working-story') { this.reviewWorkingStoryFile(false, trigger); return; }
     if (action === 'restore-working-file') {
       const working = this.readWorkingTarget();
       if (!working?.copy.entityFileMod || this.state.storageBlocked) return;

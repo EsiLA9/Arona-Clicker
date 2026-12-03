@@ -27,6 +27,8 @@ TypeScript Base 文件夹导出通过 `scripts/export-base-datapack.mjs` 读取�
 
 包库确认导入 ZIP 后，目录记录、只读来源 r0、条目字节和 ZIP 原件同事务落盘。从普通态创建文件编辑态时使用新的记录 ID 和独立 r0，保留原有分片和资产字节。已有编辑态记录首次打开可预览生成基线，实际保存才提交 r0 和首个修改版本。停用只改变运行选择，包的作者内容仍可读取和保存。
 
+新建编辑态包的 `datapack.json` 带 `formatVersion: 1`，空包基线只有这一份清单。实体按类型各有一个文件，例如 `world/spots/lighthouse.json` 包含一条 `spots` 声明。对象显示名、父级归属变化后路径保持稳定。按这一格式导出的运行 ZIP 保留分片与资产路径，读取时由清单注入包身份并合并定义。
+
 可编辑归档带当前文件、恢复基线和待修正输入，导入后拥有独立记录 ID。运行 ZIP 从固定的有效修订生成，走相同的运行包校验。正式应用固定启用组合和各作者修订，候选通过后安装 Registry 并保存应用记录，失败恢复旧运行组合。
 
 源码入口见 `src/data-services/datapack/pack-storage.ts`、`pack-file-storage.ts` 和 `package-library.ts`。

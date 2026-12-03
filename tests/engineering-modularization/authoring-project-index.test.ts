@@ -52,3 +52,24 @@ it('keeps legacy Entry declarations at their source and does not infer converted
   const outgoing = index.references({ packageRef: source.packageRef, occurrenceId: source.occurrenceId }, 'out').outgoing;
   expect(outgoing.some(reference => reference.value === entry.pushAfterStory)).toBe(false);
 });
+
+it('re-resolves a reference from an unchanged declaration when its target file disappears', async () => {
+  const identity = (name: string) => ({ name, version: '1.0.0' });
+  const areaId = 'world:area:harbor';
+  const stories = await project('stories', 'stories', {
+    'identity.json': identity('stories'),
+    'story/arrival.json': { stories: [{ id: 'stories:story:arrival', name: 'Arrival', startContext: { type: 'area', areaId }, nodes: [] }] },
+  }, ['world']);
+  const before = await project('world', 'world', { 'identity.json': identity('world'), 'area.json': { areas: [{ id: areaId, name: 'Harbor' }] } });
+  const after = await project('world', 'world', { 'identity.json': identity('world') });
+  const link = (world: typeof before) => {
+    const index = createAuthoringProjectIndex([
+      { recordId: 'story', revision: 0, label: 'Story', project: stories },
+      { recordId: 'world', revision: world === before ? 1 : 2, label: 'World', project: world },
+    ])!;
+    return index.references(index.candidates('stories', 'stories:story:arrival')[0].declaration, 'out')
+      .outgoing.find(reference => reference.value === areaId);
+  };
+  expect(link(before)?.status).toBe('resolved');
+  expect(link(after)?.status).toBe('missing');
+});

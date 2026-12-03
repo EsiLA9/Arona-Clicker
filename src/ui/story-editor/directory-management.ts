@@ -279,10 +279,10 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const renderRemove = (node: StoryDirectoryNode) => {
     const refs = options.references(packId, node);
     return `<div class="story-editor-authoring">
-      <p>${refs.length ? '请先整理以下引用，再移除目录。' : node.source === 'Path' ? `删除「${e(candidate(node)?.definition.title || candidate(node)?.definition.id || '目录资料')}」？此路径下的故事和阅读记录会保留。` : node.source === 'AutoCreated' ? '确认恢复此角色目录的默认资料？' : '确认移除此空目录？'}</p>
+      <p>${refs.length ? options.defaultEntityFiles ? '移除目录后可按以下位置处理引用。' : '请先整理以下引用，再移除目录。' : node.source === 'Path' ? `删除「${e(candidate(node)?.definition.title || candidate(node)?.definition.id || '目录资料')}」？此路径下的故事和阅读记录会保留。` : node.source === 'AutoCreated' ? '确认恢复此角色目录的默认资料？' : '确认移除此目录？'}</p>
       ${refs.map(ref => `<button type="button" class="story-editor-list-item" data-directory-reference-kind="${ref.kind}" data-directory-reference-id="${e(ref.id)}"
         data-directory-reference-init="${e(initId)}"${ref.source ? ` data-directory-reference-source="${e(ref.source)}"` : ''}><strong>${e(ref.title)}</strong><small>${e(ref.sourceLabel || (ref.kind === 'directory' ? '子目录' : ref.kind === 'story' ? '正文' : '入口'))} · ${e(ref.id)}</small></button>`).join('')}
-      <div class="story-editor-actions story-editor-actions--tools">${button('confirm-remove', node.source === 'Path' ? '确认删除' : node.source === 'AutoCreated' ? '确认恢复' : '确认移除', Boolean(refs.length))}${button('cancel-remove', '取消')}</div>
+      <div class="story-editor-actions story-editor-actions--tools">${button('confirm-remove', node.source === 'Path' ? '确认删除' : node.source === 'AutoCreated' ? '确认恢复' : '确认移除', !options.defaultEntityFiles && Boolean(refs.length))}${button('cancel-remove', '取消')}</div>
     </div>`;
   };
 
@@ -607,7 +607,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     }
     if (working.removing && node && currentDefinition && ownsDesign(node)) {
       if (name === 'cancel-remove') cancelPreview();
-      else if (name === 'confirm-remove' && !options.references(packId, node).length && commit(currentDefinition, true)) {
+      else if (name === 'confirm-remove' && (options.defaultEntityFiles || !options.references(packId, node).length) && commit(currentDefinition, true)) {
         working.removing = false;
         saveDirectoryPreview(state);
         working.editingDesign = false;

@@ -10,7 +10,7 @@
 
 | Task | 状态 | 下一步 |
 | --- | --- | --- |
-| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place]] | 待处理 | R02-C · 点开查看完整 IAS 详情，原位编辑、自动保存与单对象恢复 |
+| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place]] | 待验收 | R02-C · 核对默认实体文件的 IAS 详情、原位保存与单对象恢复 |
 | [[ai/plan/other-work/task-0482-author-game-browser-acceptance]] | 待验收 | M3 · 自动化证据已整理，真实浏览器验收暂缓 |
 | [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 

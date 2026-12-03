@@ -1,7 +1,7 @@
 import { projectRecord, type ProjectDiagnostic, type SourcePoint } from '../datapack/project-source';
 import { collectDefinitionReferences } from '../registry/runtime-content-reference-rules';
 import { collectOperationReferences } from '../registry/runtime-content-operation-references';
-import type { ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';
+import type { ReferenceEntry, ReferenceRequest, ReferenceSubject } from '../registry/runtime-content-reference-types';
 import { matchesDefinitionTable, type CatalogDeclaration, type DeclarationRef, type DefinitionCatalog } from './definition-catalog';
 import { validateStoryEntryActivation } from '../validation/story-entry';
 
@@ -29,6 +29,7 @@ export interface AuthorReference {
 export type ReferenceDirection = 'in' | 'out' | 'both';
 
 const indexedFields = new WeakMap<object, Map<string, RawField | undefined>>();
+const sourceRequests = new WeakMap<object, { kind: string; requests: readonly ReferenceRequest[] }>();
 
 export function createReferenceIndex(catalog: DefinitionCatalog) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
@@ -36,6 +37,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
   const diagnostics: ProjectDiagnostic[] = [];
   const byRef = new Map<ReferenceSubject, CatalogDeclaration>();
   const byKey = new Map<string, CatalogDeclaration[]>();
+  const inputsByKindAndId = new Map<string, ReferenceEntry[]>();
   const inputs = catalog.declarations.map(entry => {
     const { table, value, source } = entry.record;
     const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
@@ -49,7 +51,9 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
     }
     byRef.set(ref, entry);
     if (entry.key !== undefined) addTo(byKey, entry.key, entry);
-    return { entry, ref, value };
+    const input = { entry, ref, value };
+    if (ref.fullId !== null) addTo(inputsByKindAndId, JSON.stringify([table, ref.fullId]), input);
+    return input;
   });
   const coverage = catalog.coverage;
   const partial = coverage.missingDependencies.length > 0 || coverage.projects.some(input => input.status === 'incomplete');
@@ -81,7 +85,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
     const additional = authorRequests(ref, value);
     const declared = new Set(additional.map(request => request.path));
     const requests = [
-      ...collectDefinitionReferences(ref, value, inputs)
+      ...definitionRequests(ref, value, (kind, id) => inputsByKindAndId.get(JSON.stringify([kind, id])) ?? [])
         .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request)),
       ...collectOperationReferences(ref, value, inputs),
       ...additional,
@@ -134,6 +138,19 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
       };
     },
   };
+}
+
+function definitionRequests(ref: ReferenceSubject, value: unknown, find: (kind: string, id: string) => readonly ReferenceEntry[]) {
+  const key = value && typeof value === 'object' ? value : undefined;
+  const cached = key && sourceRequests.get(key);
+  if (cached?.kind === ref.definitionKind) return cached.requests;
+  let external = false;
+  const requests = collectDefinitionReferences(ref, value, (kind, id) => {
+    external = true;
+    return find(kind, id);
+  });
+  if (key && !external) sourceRequests.set(key, { kind: ref.definitionKind, requests });
+  return requests;
 }
 
 function addTo<K, V>(index: Map<K, V[]>, key: K, value: V): void {

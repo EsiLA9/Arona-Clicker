@@ -304,7 +304,7 @@ function entityPresentationLocations(entry: ReferenceEntry | undefined, optionId
 export function collectDefinitionReferences(
   source: ReferenceSubject,
   value: unknown,
-  entries: readonly ReferenceEntry[],
+  entries: readonly ReferenceEntry[] | ((kind: string, id: string) => readonly ReferenceEntry[]),
 ): readonly ReferenceRequest[] {
   if (source.definitionKind.toLowerCase().includes('operation')) return [];
 
@@ -321,6 +321,8 @@ export function collectDefinitionReferences(
     if (confidence === 'declared') declaredPaths.add(path);
   };
   const kind = source.definitionKind;
+  const findEntries = typeof entries === 'function' ? entries
+    : (targetKind: string, id: string) => entries.filter(entry => entry.ref.definitionKind === targetKind && entry.ref.fullId === id);
   const addStoryEntryRequest = (requestPath: string, request: unknown) => {
     if (!isRecord(request)) return;
     const value = safeRecord(request);
@@ -399,7 +401,7 @@ export function collectDefinitionReferences(
             const targetRef = { definitionKind: entity.kind, fullId: entity.id };
             add(`${path}.command.target`, entity.id, '实体表现目标', [entity.kind]);
             if (command.command === 'setEntityPresentation' && typeof command.optionId === 'string') {
-              const locations = entries.filter(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id)
+              const locations = findEntries(entity.kind, entity.id)
                 .flatMap(entry => entityPresentationLocations(entry, command.optionId as string));
               add(`${path}.command.optionId`, command.optionId, '实体表现选项', undefined, 'local', targetRef, locations);
             }
@@ -488,7 +490,7 @@ export function collectDefinitionReferences(
           const targetRef = { definitionKind: entity.kind, fullId: entity.id };
           add(`${path}.target`, entity.id, '实体表现目标', [entity.kind]);
           if (node.op === 'setEntityPresentation' && effectValue && typeof effectValue.optionId === 'string') {
-            const locations = entries.filter(entry => entry.ref.definitionKind === entity.kind && entry.ref.fullId === entity.id)
+            const locations = findEntries(entity.kind, entity.id)
               .flatMap(entry => entityPresentationLocations(entry, effectValue.optionId as string));
             add(`${path}.value.optionId`, effectValue.optionId, '实体表现选项', undefined, 'local', targetRef, locations);
           }

@@ -201,6 +201,9 @@ export async function readProject(source: PackSource, includeAssetBytes = true):
   if (result.manifest?.formatVersion) {
     if (layout) report(PROJECT_LAYOUT_PATH, '默认实体文件包使用声明内的顺序。');
     for (const file of result.files) {
+      if ((file.role === 'asset' || file.role === 'other') && !/\.json$/i.test(file.path) && !file.path.startsWith('assets/')) {
+        report(file.path, '资产须位于 assets/。');
+      }
       if (file.raw && /\.json$/i.test(file.path)) {
         try { validateEntityFile(file.path, file.raw, result.manifest.modName); }
         catch (error) { report(file.path, error); }

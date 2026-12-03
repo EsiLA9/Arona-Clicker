@@ -64,10 +64,10 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
   const changes: Record<string, string> = Object.create(null);
   const originals = new Map(preview.baselineFiles?.map(file => [file.path, file]));
   const baseline = await Promise.all(preview.files.map(async file => {
+    if (file.kind !== 'json') return { path: file.path, content: '', blob: file.bytes };
     const origin = originals.get(file.path) ?? file;
-    if (file.kind === 'json' && file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
-    return origin.kind === 'json' ? { path: file.path, content: await origin.bytes.text() }
-      : { path: file.path, content: '', blob: origin.bytes };
+    if (file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
+    return { path: file.path, content: await origin.bytes.text() };
   }));
   const manifest = preview.files.find(file => file.path === 'datapack.json');
   const identity = manifest && JSON.parse(await manifest.bytes.text());

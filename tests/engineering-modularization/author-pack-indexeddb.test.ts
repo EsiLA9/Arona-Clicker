@@ -522,7 +522,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
 async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, readProject: typeof readWorkingProject,
   createFile: typeof createWorkingDefinitionFile, removeFile: typeof removeWorkingDefinitionFile,
-  change: typeof changeWorkingDefinitions) {
+  change: typeof changeWorkingDefinitions, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -533,6 +533,22 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     return new Runtime({ packageLibrary: library });
   }
   const runtime = await runtimeFor(store);
+  const seed = await runtime.createEmptyAuthorEditingPack({ modId: 'file-dialog', versionId: '1' });
+  check(seed.ok && seed.packRecordId, seed.message);
+  const modal = new Modal();
+  const controls = { modal, render() {}, toast: { show(message: string) { throw new Error(message); } } };
+  await runtime.openAuthoringWorkingView(seed.packRecordId);
+  openFiles(controls as unknown as Parameters<typeof openFiles>[0], runtime, seed.packRecordId);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  document.querySelector<HTMLInputElement>('[data-author-init-id]')!.value = 'start';
+  document.querySelector<HTMLInputElement>('[data-author-init-name]')!.value = 'Start';
+  document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!.click();
+  await runtime.workingCopies.flush(runtime.workingCopies.get(seed.packRecordId)!);
+  check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.join() === 'world/inits/start.json'
+    && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/start.json',
+  'new Init was not saved and selected by the normal file dialog');
+  modal.close();
+  modal.dispose();
   const example = await runtime.createEmptyAuthorEditingPack({ modId: 'new-files', versionId: '1' });
   check(example.ok && example.packRecordId, example.message);
   const empty = await runtime.openAuthoringWorkingView(example.packRecordId);
@@ -556,9 +572,17 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   await runtime.workingCopies.flush(converted);
   check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.join() === 'story/entries/arrival.json',
     'entry activation change did not preserve its file identity');
+  const renamedStoryId = 'new-files:story:arrival-updated';
+  const renamed = change(runtime.workingCopies, story.recordId, converted.revision, [
+    { kind: 'remove', path: 'story/stories/arrival.json', table: 'stories', id: storyId },
+    { kind: 'add', path: '', table: 'stories', id: renamedStoryId, value: { id: renamedStoryId, name: 'Arrival', nodes: [] } },
+  ]);
+  await runtime.workingCopies.flush(renamed);
+  const untouched = (await store.readAuthorRevision(story.recordId, 3))?.files.find(file => file.path === 'story/entries/arrival.json');
+  check(untouched?.fileRevision === 2, 'changing the story identity rewrote the referencing Entry');
   const id = 'new-files:spot:beacon';
   const path = 'world/spots/beacon.json';
-  const first = createFile(runtime.workingCopies, converted, 'spots', { id, name: 'Beacon' });
+  const first = createFile(runtime.workingCopies, renamed, 'spots', { id, name: 'Beacon' });
   await runtime.workingCopies.flush(first);
   const copied = await runtime.createAuthorEditingPack(example.packRecordId, '2');
   check(copied.ok && copied.packRecordId, copied.message);
@@ -668,7 +692,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
-        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions);
+        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions, openPackWorkingFiles, ModalManager);
         await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
