@@ -14,7 +14,7 @@
 - 创建、编写、拆分或交接施工 Task：[[ai/guide/task-workflow]]。
 - 跨会话原型架构调查、蓝图评审与后续施工交接：[[ai/guide/prototype-blueprint-workflow]]。
 
-“编辑器”默认指游戏内 `src/ui/`；只有明确点名独立 Datapack / Schema Editor 才进入 `tools/datapack-editor/`。
+包管理与内容编辑统一从 `/game` 高级编辑器进入，产品源码在 `src/ui/`。独立 `/editor` 已弃用。涉及旧入口追溯或现存 Schema 生成与同步时，按 Datapack 领域指引定位 `tools/datapack-editor/`。
 
 ## 工作边界
 

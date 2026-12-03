@@ -5,7 +5,7 @@ read_when:
   - 设计或重塑游戏内 UI，使用 Agent 的 frontend-design skill
   - 审查风格复用、DOM 刷新、scroll / click 连续性或装饰性结构
 avoid_when:
-  - 独立数据包编辑器 tools/datapack-editor 的专用 UI 施工
+  - 追溯已弃用的独立 /editor UI
 related_modules:
   - ui
   - runtime-editor
@@ -18,7 +18,7 @@ related_modules:
 
 ## 适用范围与权威
 
-适用 `src/ui/` 游戏 UI，包含游戏内编辑界面；独立 `tools/datapack-editor/` 不默认套用本协议。
+适用 `src/ui/` 游戏 UI，包含 `/game` 高级编辑器。独立 `/editor` 已弃用。
 
 当前游戏内前端施工以桌面宽屏为目标；无需考虑窄屏或移动端适配，也不要求对这些视口做验收。仅当具体任务明确提出时再处理窄屏。
 

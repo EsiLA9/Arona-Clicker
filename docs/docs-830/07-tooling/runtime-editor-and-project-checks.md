@@ -22,7 +22,7 @@
 
 游戏内 Runtime Editor 可编辑 AreaMap 的名称、描述与收录方式，并以 JSON 集合维护节点、连线、`openCondition` 和 `reveal`；Area 也可编辑 `enterCondition`、`onVisitReveal` 与四面信息规则。每次应用仍经过内容策略、地图形状 / 引用校验与 Registry 热提交；相互引用的地图批量提交，失败会回滚。编辑地图只是作者操作，不会收录玩家地图或观察其隐藏信息。Schema 的复杂 AreaMap 与 Story 节点字段保留 JSON 编辑能力，完整约束仍由源契约和 Registry 校验。
 
-独立 Datapack Editor 位于 `tools/datapack-editor/`，以 Schema 驱动的本地模型为中心，导入/导出 JSON 或 ZIP；它不连接当前游戏 Runtime。两者共享内容契约和 Schema，但拥有不同的状态与提交边界，具体见 [[datapack-editor-and-schema]]。
+独立 `/editor` 已弃用。包管理与内容编辑的现行入口是 `/game` 高级编辑器。旧工具的实现记录见 [[datapack-editor-and-schema]]。
 
 ### Story Editor E1
 
@@ -151,7 +151,7 @@ Story 编辑器在左栏「管理」打开目录工作区。中栏列出当前�
 
 ## 应用入口与工程检查
 
-Vite 配置把 `/game` 与 `/editor` 分别路由到游戏 UI 和独立 Editor HTML，并以多页入口构建 portal、game、editor。项目脚本承担生成、诊断与测试：
+Vite 配置将 `/game` 路由到游戏 UI。已弃用的 `/editor` 仍有旧 HTML 路由及构建配置。项目脚本承担生成、诊断与测试：
 
 | 命令 | 用途 |
 | --- | --- |

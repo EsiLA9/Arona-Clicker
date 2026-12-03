@@ -1,6 +1,6 @@
 # 05-conventions/schema-sync — Datapack Schema 同步
 
-> 本文回答：修改数据契约后，如何同步独立 Datapack Editor 使用的 Schema。
+> 本文回答：修改数据契约后，如何维护现有 Schema 生成产物和同步检查。独立 `/editor` 已弃用，包管理与内容编辑入口是 `/game`。
 
 ## 权威输入与生成结果
 

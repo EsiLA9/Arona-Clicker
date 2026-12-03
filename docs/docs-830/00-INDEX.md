@@ -53,7 +53,7 @@
 | 更新调度与 Surface | [[update-dispatch-and-surface]] |
 | Story/Chat 与主题投影 | [[story-chat-and-theme-presentation]] |
 | UI 风格体系与复用约定 | [[ui-style-conventions]] |
-| 独立 Datapack Editor 与 Schema | [[datapack-editor-and-schema]] |
+| 已弃用的 `/editor` 与 Schema 资料 | [[datapack-editor-and-schema]] |
 | 从 Schema 到编辑器表单 | [[editor-schema-to-form]] |
 | Operation 内容作者案例 | [[operation-content-authoring]] |
 | Runtime Editor 与项目检查 | [[runtime-editor-and-project-checks]] |

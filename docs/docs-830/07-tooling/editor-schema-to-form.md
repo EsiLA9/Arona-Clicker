@@ -1,6 +1,6 @@
 # 独立编辑器：从 Schema 到字段表单
 
-本文说明独立 Datapack Editor 如何把源契约转成可编辑字段，以及修改契约后应该核对什么。编辑器整体见 [[datapack-editor-and-schema]]；游戏内编辑器的提交路径见 [[runtime-editor-and-project-checks]]。
+本文记录已弃用的 `/editor` 如何把源契约转成字段，以及现存 Schema 检查所覆盖的结构。旧工具整体见 [[datapack-editor-and-schema]]，当前作者入口见 [[runtime-editor-and-project-checks]]。
 
 ## 一条字段从哪里来
 

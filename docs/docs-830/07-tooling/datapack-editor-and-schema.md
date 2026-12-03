@@ -1,6 +1,6 @@
 # docs-830/07-tooling/datapack-editor-and-schema — 独立 Datapack Editor 与 Schema
 
-本文回答：独立 Datapack Editor 如何将契约转换为表单、校验并导入/导出内容包。
+独立 `/editor` 已弃用。现行包管理与内容编辑入口见 [[runtime-editor-and-project-checks]]。本文保留旧入口的表单、校验、文件组织和导入／导出实现供追溯。Schema 生成与同步仍按 [[ai/guide/conventions/schema-sync]] 列出的现行流程维护。
 
 ## 编辑器组成
 
@@ -36,7 +36,7 @@ CLI 和界面共用 `src/data-services/authoring/definition-catalog.ts:createDef
 
 源码入口：`tools/datapack-editor/ui/main.ts`、`model/editor-model.ts`、`ui/io.ts`、`schema/merge.ts`、`schema/editor-extras.ts`、`validate/index.ts`、`scripts/gen-engine-schema.mjs`。
 
-相关测试见 `tools/datapack-editor/model/editor-model.test.ts`、`schema/datapack.schema.test.ts`、`schema/engine-schema.sync.test.ts`、`ui/io.test.ts`。游戏内 Runtime Editor 是另一条写入 Runtime 内容草稿的路径，见 [[runtime-editor-and-project-checks]]。
+旧入口相关测试见 `tools/datapack-editor/model/editor-model.test.ts`、`schema/datapack.schema.test.ts`、`schema/engine-schema.sync.test.ts`、`ui/io.test.ts`。
 
 ## 字段变更应该看哪里
 
