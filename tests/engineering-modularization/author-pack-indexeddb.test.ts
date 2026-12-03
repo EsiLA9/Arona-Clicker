@@ -10,6 +10,10 @@ import type { PackageLibrary } from '../../src/data-services/datapack/package-li
 import type { preparePackImport } from '../../src/data-services/datapack/pack-authoring-source';
 import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
+import type { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
+import type { workingFileText } from '../../src/data-services/datapack/working-copy';
+import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
+import type { ModalManager } from '../../src/ui/interaction/modal';
 import type JSZip from 'jszip';
 
 async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary) {
@@ -167,7 +171,8 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
 
 async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
-  Importer: typeof ImportExportService) {
+  Importer: typeof ImportExportService, change: typeof changeWorkingDefinitions, definitions: typeof workingDefinitionFiles,
+  textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -188,7 +193,8 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   localStorage.setItem('acprogram_runtime_editor_draft', 'p02-runtime-sentinel');
   await store.saveWorkingCopy({ originalId: 'unrelated-old', recordId: 'legacy-work', source: 'generated',
     baseline: [], changes: {}, revision: 0 }, null);
-  const fragment = '{"spots":[]}\n';
+  const spotId = 'p02-sample:spot:one';
+  const fragment = JSON.stringify({ spots: [{ id: spotId, name: 'Before', areaId: 'p02-sample:area:one' }] }) + '\n';
   const media = new Uint8Array([0, 241, 13, 255]);
   const zip = new Zip();
   zip.file('datapack.json', JSON.stringify({ modName: 'p02-sample', name: 'Sample', version: '1' }));
@@ -274,6 +280,21 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const review = await runtime.createAuthorEditingPack(sourceId, '1-review');
   check(review.ok && review.packRecordId && review.packRecordId !== forkId
     && (await store.readAuthorPack(review.packRecordId))?.head === 0, 'same ModId editing variants share a root');
+  const worldCopy = await runtime.openAuthoringWorkingView(review.packRecordId);
+  const spotFile = definitions(worldCopy, ['spots']).find(file => file.rows.some(row => row.id === spotId))!;
+  const modified = change(runtime.workingCopies, worldCopy.recordId, worldCopy.revision,
+    [{ kind: 'field', table: 'spots', path: spotFile.path, id: spotId, field: 'name', raw: 'After', asText: true }]);
+  check(textOf(modified, modified.baseline.find(file => file.path === spotFile.path)!).includes('After'), 'JSON view did not see Spot command');
+  await new Promise<void>((resolve, reject) => {
+    const stop = runtime.workingCopies.subscribePersistence(worldCopy.recordId, (saved, error) => {
+      if (saved !== modified) return;
+      stop();
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+  check((await store.readAuthorPack(worldCopy.recordId))?.head === 1 && (await store.readAuthorPack(forkId))?.head === 0,
+    'Spot autosave did not isolate its root');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
@@ -305,6 +326,25 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await store.close();
   await sibling.store.close();
   const restarted = await open();
+  const reopenedSpot = await restarted.runtime.openAuthoringWorkingView(review.packRecordId);
+  check(definitions(reopenedSpot, ['spots']).some(file => file.rows.some(row => row.id === spotId && row.value.name === 'After')),
+    'fresh world session did not read the saved Spot');
+  const modal = new Modal();
+  const controls = { modal, render() {}, toast: { show(message: string) { throw new Error(message); } } };
+  openFiles(controls as unknown as Parameters<typeof openFiles>[0], restarted.runtime, review.packRecordId);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const select = document.querySelector<HTMLSelectElement>('[data-working-file]')!;
+  select.value = spotFile.path;
+  select.dispatchEvent(new Event('change'));
+  const textarea = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+  check(textarea.value.includes('After'), 'the real JSON modal read a different document');
+  textarea.value = '{bad spot JSON';
+  textarea.dispatchEvent(new Event('input'));
+  modal.close();
+  await restarted.runtime.workingCopies.flush(restarted.runtime.workingCopies.get(review.packRecordId)!);
+  check(await (await restarted.store.readAuthorFile(review.packRecordId, spotFile.path, 2))?.bytes.text() === '{bad spot JSON',
+    'closing the JSON modal did not preserve malformed text');
+  modal.dispose();
   check((await restarted.store.loadWorkingCopies()).some(copy => copy.recordId === 'legacy-work')
     && localStorage.getItem('acprogram_story_editor_drafts') === 'p02-story-sentinel'
     && localStorage.getItem('acprogram_runtime_editor_draft') === 'p02-runtime-sentinel', 'P02 modified old working files or draft envelopes');
@@ -333,10 +373,14 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { preparePackImport } from './src/data-services/datapack/pack-authoring-source';
       import { AronaClickerRuntime } from './src/arona-clicker/runtime/runtime';
       import { ImportExportService } from './src/ui/utilities/import-export';
+      import { changeWorkingDefinitions, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
+      import { workingFileText } from './src/data-services/datapack/working-copy';
+      import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
+      import { ModalManager } from './src/ui/interaction/modal';
       import JSZip from 'jszip';
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
-        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService);
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager);
         await fetch('/result', { method: 'POST', body: 'passed' + String.fromCharCode(10) + evidence });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },

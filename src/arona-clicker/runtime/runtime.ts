@@ -444,11 +444,21 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   canOpenAuthorFilePack(id: string): boolean {
-    return this.packageLibrary.hasAuthorFileStorage && !this.workingCopies.owns(id);
+    return this.packageLibrary.hasAuthorFileStorage && (!this.workingCopies.owns(id) || this.workingCopies.isAuthorView(id));
+  }
+
+  hasStoredAuthorFilePack(id: string): boolean {
+    const pack = this.packageLibrary.getPack(id);
+    return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
+  }
+
+  async openAuthoringWorkingView(id: string) {
+    return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(await this.previewAuthorFilePack(id),
+      (preview, commit) => this.saveAuthorFilePack(preview, commit));
   }
 
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
-    if (this.workingCopies.owns(preview.recordId)) throw new Error('该包仍有旧工作副本，请从其他编辑态记录开始。');
+    if (!this.canOpenAuthorFilePack(preview.recordId)) throw new Error('该包仍有旧工作副本，或作者文件存储不可用。');
     return this.packageLibrary.saveAuthorFilePack(preview, commit);
   }
 

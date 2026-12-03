@@ -3,14 +3,15 @@ import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../.
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'canOpenAuthorFilePack' | 'previewAuthorFilePack' | 'saveAuthorFilePack' |
+  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' |
   'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
   onOpen?: (copy: PackWorkingCopy) => void): void {
-  if (!onOpen && runtime.canOpenAuthorFilePack?.(id)) {
-    void runtime.previewAuthorFilePack(id).then(preview => openAuthorFiles(ctrl, runtime, preview),
+  const open = onOpen ?? (copy => openFiles(ctrl, runtime, copy));
+  if (runtime.canOpenAuthorFilePack?.(id)) {
+    void runtime.openAuthoringWorkingView(id).then(copy => { ctrl.render(); open(copy); },
       error => {
         const message = document.createElement('span');
         message.textContent = error instanceof Error ? error.message : String(error);
@@ -18,7 +19,6 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       });
     return;
   }
-  const open = onOpen ?? (copy => openFiles(ctrl, runtime, copy));
   const copies = runtime.workingCopies;
   const existing = copies.get(id);
   if (existing) {
@@ -47,68 +47,6 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       });
     },
   });
-}
-
-function openAuthorFiles(ctrl: UIController, runtime: WorkbenchContentRuntime,
-  initial: Awaited<ReturnType<WorkbenchContentRuntime['previewAuthorFilePack']>>): void {
-  let preview = initial;
-  const dialog = ctrl.modal.open({
-    title: '数据包工作文件', appearance: 'editor', width: 960,
-    body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>',
-    footer: '<button class="mini-action" data-modal-action="save">保存文件</button><button class="modal-close">关闭</button>',
-    onAction: action => { if (action === 'save') void save(); },
-  });
-  const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
-  const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
-  const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
-  const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="save"]')!;
-  let original = '';
-  let showing = 0;
-  function updateButton() {
-    button.disabled = text.readOnly || text.value === original;
-    // Keep a pending edit attached to the displayed path until it is saved or discarded.
-    select.disabled = !text.readOnly && text.value !== original;
-  }
-  async function showFile() {
-    const request = ++showing;
-    const file = preview.files.find(item => item.path === select.value);
-    if (!file) return;
-    text.readOnly = true;
-    button.disabled = true;
-    try {
-      const contents = file.kind === 'json' ? await file.bytes.text() : '二进制文件';
-      if (!dialog.isConnected || request !== showing) return;
-      text.value = original = contents;
-      text.readOnly = !editableWorkingFile(file.path);
-      status.textContent = preview.root ? `已保存 r${preview.root.head}` : '预览 · 首次保存时建立作者文件';
-      updateButton();
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : String(error);
-    }
-  }
-  async function save() {
-    const file = preview.files.find(item => item.path === select.value);
-    if (button.disabled || !file) return;
-    const contents = text.value;
-    button.disabled = select.disabled = text.readOnly = true;
-    try {
-      await runtime.saveAuthorFilePack(preview, {
-        expected: preview.root ?? { head: 0, auxiliaryVersion: 0 },
-        files: [{ path: file.path, expectedFileRevision: file.fileRevision, file: { ...file, bytes: new Blob([contents]) } }],
-      });
-      preview = await runtime.previewAuthorFilePack(preview.recordId);
-      await showFile();
-    } catch (error) {
-      status.textContent = error instanceof Error ? error.message : String(error);
-      text.readOnly = false;
-      updateButton();
-    }
-  }
-  for (const file of preview.files) select.add(new Option(file.path, file.path));
-  select.value = preview.files.find(file => editableWorkingFile(file.path))?.path ?? preview.files[0]?.path ?? '';
-  select.addEventListener('change', () => { void showFile(); });
-  text.addEventListener('input', updateButton);
-  void showFile();
 }
 
 export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string, path: string): void {
@@ -147,15 +85,16 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const showRevision = (): void => {
     const applied = runtime.getAppliedWorkingRevision(id);
     const saved = copies.savedRevision(id);
-    const saveLabel = saved === copy.revision ? `已保存 r${saved}` : '正在保存';
+    const revision = copies.isAuthorView(id) ? copies.authorHead(id) : saved;
+    const saveLabel = saved === copy.revision ? revision === undefined ? '预览 · 首次编辑时保存' : `已保存 r${revision}` : '正在保存';
     const active = !runtime.getPackConfiguration().enabledIds.includes(id) ? '游戏未启用此包'
-      : applied !== copy.revision ? '待应用' : `游戏已应用 r${applied}`;
+      : revision === undefined || applied !== revision ? '待应用' : `游戏已应用 r${applied}`;
     const fields = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正表单输入` : '';
     status.textContent = `${copy.source === 'generated' ? '兼容基线' : '原始 ZIP'} · ${saveLabel} · ${active}${fields}`;
   };
   const showFile = (): void => {
     const file = copy.baseline.find(entry => entry.path === select.value)!;
-    text.readOnly = !editableWorkingFile(file.path);
+    text.readOnly = !editableWorkingFile(file.path) || Boolean(copies.isAuthorView(id) && copy.fieldInputs?.some(input => input.path === file.path));
     text.value = typeof file.content !== 'string' && !/\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path)
       ? '二进制文件' : workingFileText(copy, file);
   };

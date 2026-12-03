@@ -431,6 +431,7 @@ export class UIController {
     editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; project?: ProjectRead; unsubscribe?: () => void }>();
+  private readonly requestedWorldAuthorViews = new Set<string>();
   private authoringProjectIndexCache?: { key: string; index: AuthoringProjectIndex };
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
@@ -3037,7 +3038,15 @@ export class UIController {
     for (const entry of entries) {
       const id = entry.packRecordId ?? entry.id;
       const copy = runtime.workingCopies.get(id);
-      if (!copy) continue;
+      if (!copy) {
+        if (runtime.hasStoredAuthorFilePack?.(id) && !this.requestedWorldAuthorViews.has(id)) {
+          this.requestedWorldAuthorViews.add(id);
+          void runtime.openAuthoringWorkingView(id).then(() => this.refreshMountedEditorExplorer(), error => {
+            console.warn('读取作者文件失败', error);
+          });
+        }
+        continue;
+      }
       let cached = this.worldProjectCache.get(id);
       if (!cached || cached.copy !== copy) {
         cached?.unsubscribe?.();

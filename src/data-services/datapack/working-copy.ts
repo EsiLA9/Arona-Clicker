@@ -3,6 +3,8 @@ import { parsePack } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { readProject, type ProjectRead } from './project-source';
+import type { AuthorPackPreview } from './pack-authoring-source';
+import type { AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
 
 export interface WorkingFile {
   readonly path: string;
@@ -102,6 +104,11 @@ export class PackWorkingCopies {
   private readonly listeners = new Map<string, Set<(copy: PackWorkingCopy) => void>>();
   private readonly persistenceListeners = new Map<string, Set<(copy: PackWorkingCopy, error?: unknown) => void>>();
   private readonly flushTimers = new Map<string, { copy: PackWorkingCopy; timer: ReturnType<typeof setTimeout> }>();
+  private readonly authors = new Map<string, {
+    preview: AuthorPackPreview;
+    disk: PackWorkingCopy;
+    save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>;
+  }>();
   private store?: WorkingCopyStore;
   get available(): boolean { return Boolean(this.store); }
 
@@ -116,6 +123,24 @@ export class PackWorkingCopies {
   get(id: string): PackWorkingCopy | undefined { return this.copies.get(id); }
   savedRevision(id: string): number | undefined { return this.persisted.get(id); }
   owns(id: string): boolean { return this.copies.has(id); }
+  isAuthorView(id: string): boolean { return this.authors.has(id); }
+  authorHead(id: string): number | undefined { return this.authors.get(id)?.preview.root?.head; }
+
+  async attachAuthorPreview(preview: AuthorPackPreview,
+    save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>): Promise<PackWorkingCopy> {
+    const baseline = await Promise.all(preview.files.map(async file => ({
+      path: file.path, content: file.kind === 'json' ? await file.bytes.text() : new Uint8Array(await file.bytes.arrayBuffer()),
+    })));
+    const existing = this.get(preview.recordId);
+    if (existing) return existing;
+    const copy: PackWorkingCopy = { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
+      source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
+      baseline, changes: {}, revision: preview.root?.head ?? 0 };
+    this.authors.set(copy.recordId, { preview, disk: copy, save });
+    this.copies.set(copy.recordId, copy);
+    this.persisted.set(copy.recordId, copy.revision);
+    return copy;
+  }
   subscribe(id: string, listener: (copy: PackWorkingCopy) => void): () => void {
     const listeners = this.listeners.get(id) ?? new Set();
     this.listeners.set(id, listeners);
@@ -233,13 +258,38 @@ export class PackWorkingCopies {
     const task = (previous?.catch(() => {}) ?? Promise.resolve()).then(async () => {
       const expected = this.persisted.get(recordId) ?? null;
       if (expected !== null && expected >= copy.revision) return;
-      if (!this.store) throw new Error('工作文件存储不可用。');
-      await this.store.saveWorkingCopy(copy, expected);
+      const author = this.authors.get(recordId);
+      if (author) await this.flushAuthor(copy, author);
+      else {
+        if (!this.store) throw new Error('工作文件存储不可用。');
+        await this.store.saveWorkingCopy(copy, expected);
+      }
       this.persisted.set(recordId, copy.revision);
     });
     this.writes.set(recordId, task);
     void task.finally(() => { if (this.writes.get(recordId) === task) this.writes.delete(recordId); }).catch(() => {});
     return task;
+  }
+
+  private async flushAuthor(copy: PackWorkingCopy, author: NonNullable<ReturnType<typeof this.authors.get>>): Promise<void> {
+    const { preview, disk } = author;
+    const edited = new Set([...Object.keys(copy.changes), ...Object.keys(disk.changes)]);
+    const baselineByPath = new Map(copy.baseline.filter(file => edited.has(file.path)).map(file => [file.path, file]));
+    const files = preview.files.flatMap(file => {
+      const baseline = baselineByPath.get(file.path);
+      if (!baseline) return [];
+      const text = workingFileText(copy, baseline);
+      return text === workingFileText(disk, baseline) ? [] : [{ path: file.path, expectedFileRevision: file.fileRevision,
+        file: { ...file, bytes: new Blob([text]) } }];
+    });
+    if (!files.length) return;
+    const root = await author.save(preview, { expected: preview.root ?? { head: 0, auxiliaryVersion: 0 }, files });
+    const updated = new Map(files.map(change => [change.path, change.file]));
+    author.preview = { ...preview, root, files: preview.files.map(file => {
+      const next = updated.get(file.path);
+      return next ? { ...next, fileRevision: root.head } : file;
+    }) };
+    author.disk = copy;
   }
 
   capture(): ReadonlyMap<string, PackWorkingCopy> { return new Map(this.copies); }
