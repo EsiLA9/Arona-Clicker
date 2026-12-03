@@ -22,7 +22,7 @@ import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
-import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -241,7 +241,9 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities'))) : '')
     + `<div class="story-editor-actions">
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
+      ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
       <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
+    + (working.copy.entityFileMod ? '<details><summary>更多</summary><button type="button" class="mini-action" data-ias-restore>恢复到原版</button></details>' : '')
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value)
       + renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal'))) : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
@@ -727,22 +729,23 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         const editDefinition = (button: HTMLButtonElement) => {
           const opened = worldWorkingFields(session, copies);
           if (!opened || !openAction) return;
-          const table = opened.table;
+          const child = button.dataset.workingInitAction === 'create-child';
+          const table = child ? opened.table === 'inits' ? 'areas' : 'spots' : opened.table;
           const kind = table === 'inits' ? 'init' : table === 'areas' ? 'area' : 'spot';
           const label = kind === 'init' ? 'Init' : kind === 'area' ? 'Area' : 'Spot';
           const identity = parseEntityId(opened.value.id);
           if (!identity) return;
           const files = workingDefinitionFiles(opened.copy, [table]);
-          const create = button.dataset.workingInitAction === 'create';
+          const create = child || button.dataset.workingInitAction === 'create';
           const e = ctx.escapeHtml;
           const panel = openAction(button, {
             title: `${create ? '新增' : '删除'} ${label}`,
-            body: (create ? `<label>文件<select data-working-init-path>${files.map(file =>
+            body: (create ? (opened.copy.entityFileMod ? '' : `<label>文件<select data-working-init-path>${files.map(file =>
               `<option value="${e(file.path)}"${file.path === opened.path ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
-              <label>ID 名称<input data-working-init-id></label><label>显示名称<input data-working-init-name></label>
+              `) + `<label>ID 名称<input data-working-init-id></label><label>显示名称<input data-working-init-name></label>
               <label>描述<textarea data-working-init-description></textarea></label>
-              ${kind === 'area' ? `<label>所属世界线${renderAreaReference(ctx, 'data-working-area-init', opened.value.initId, 'init')}</label>`
-              : kind === 'spot' ? `<label>所属区域${renderAreaReference(ctx, 'data-working-spot-area', opened.value.areaId, 'area')}</label>` : ''}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
+              ${kind === 'area' ? `<label>所属世界线${renderAreaReference(ctx, 'data-working-area-init', child ? opened.value.id : opened.value.initId, 'init')}</label>`
+              : kind === 'spot' ? `<label>所属区域${renderAreaReference(ctx, 'data-working-spot-area', child ? opened.value.id : opened.value.areaId, 'area')}</label>` : ''}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
               + '<p class="story-editor-error" data-working-init-error role="alert" hidden></p>',
             footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
             onAction: action => {
@@ -757,7 +760,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                     const suffix = panel.querySelector<HTMLInputElement>('[data-working-init-id]')?.value.trim() ?? '';
                     const id = `${identity.mod}:${kind}:${suffix}`;
                     const path = panel.querySelector<HTMLSelectElement>('[data-working-init-path]')?.value;
-                    if (!parseEntityId(id) || !path || !files.some(file => file.path === path) || !name) throw new Error('请选择目标文件并填写有效的 ID 和名称。');
+                    if (!parseEntityId(id) || !name) throw new Error('请填写有效的 ID 和名称。');
+                    if (!current.copy.entityFileMod && (!path || !files.some(file => file.path === path))) throw new Error('请选择目标文件。');
                     const initId = panel.querySelector<HTMLSelectElement>('[data-working-area-init]')?.value;
                     if (kind === 'area' && !storyReferenceOptions(ctx, 'init').some(option => option.value === initId && !option.disabled)) throw new Error('请选择有效的所属 Init。');
                     const areaId = panel.querySelector<HTMLSelectElement>('[data-working-spot-area]')?.value;
@@ -765,13 +769,19 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                     const value = kind === 'init' ? { id, name, description, defaultAreas: [] }
                       : kind === 'area' ? { id, name, description, initId, defaultSpots: [] }
                         : { id, name, description, areaId, purchaseOptions: [] };
-                    const next = changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
-                      [{ kind: 'add', table, path, id, value }]);
+                    const next = current.copy.entityFileMod ? createWorkingDefinitionFile(copies, current.copy, table, value)
+                      : changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
+                        [{ kind: 'add', table, path: path!, id, value }]);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
                     await readWorkingProject(next);
                     if (!signal.aborted && copies.get(next.recordId) === next) onCreated?.(id, next.recordId, kind);
                   } else {
                     const id = current.value.id;
+                    if (current.copy.entityFileMod) {
+                      removeWorkingDefinitionFile(copies, current.copy, current.path);
+                      panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
+                      return;
+                    }
                     const project = await readWorkingProject(current.copy);
                     const references = ctx.authoringProjectIndex?.candidates(table, id).filter(row => row.recordId === current.copy.recordId)
                       .flatMap(row => ctx.authoringProjectIndex!.references(row.declaration, 'in').incoming) ?? [];
@@ -805,6 +815,22 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
 
         root.addEventListener('click', event => {
           const target = event.target instanceof Element ? event.target : null;
+          const restore = target?.closest<HTMLButtonElement>('[data-ias-restore]');
+          if (restore && openAction && root.contains(restore)) {
+            const current = worldWorkingFields(session, copies);
+            if (!current) return;
+            const panel = openAction(restore, {
+              title: '恢复到原版', body: `<p>恢复 ${ctx.escapeHtml(current.value.id)} 的初始声明？</p>`,
+              footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="restore">恢复</button>',
+              onAction: action => {
+                if (action !== 'restore') return;
+                void copies.restoreBaselineFile(current.copy, current.path).then(() => {
+                  panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
+                }, report);
+              },
+            });
+            return;
+          }
           const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
           if (initAction && !initAction.disabled && root.contains(initAction)) { editDefinition(initAction); return; }
           const spot = target?.closest<HTMLButtonElement>('button[data-spot-function-command], button[data-spot-pool-command], button[data-working-condition^="spotFunction:"], button[data-working-clear-condition^="spotFunction:"]');

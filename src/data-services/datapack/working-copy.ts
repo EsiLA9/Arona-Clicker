@@ -4,7 +4,7 @@ import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { readProject, type ProjectRead } from './project-source';
 import type { AuthorPackPreview } from './pack-authoring-source';
-import type { AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
+import type { AuthorFileChange, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
 
 export interface WorkingFile {
   readonly path: string;
@@ -16,6 +16,7 @@ export interface PackWorkingCopy {
   readonly recordId: string;
   readonly source: 'zip' | 'generated';
   readonly sourceVersion?: string;
+  readonly entityFileMod?: string;
   readonly baseline: readonly WorkingFile[];
   readonly changes: Readonly<Record<string, string>>;
   readonly revision: number;
@@ -55,8 +56,11 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
     if (file.kind === 'json' && file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
     return { path: file.path, content: origin.kind === 'json' ? await origin.bytes.text() : new Uint8Array(await origin.bytes.arrayBuffer()) };
   }));
+  const manifest = preview.files.find(file => file.path === 'datapack.json');
+  const identity = manifest && JSON.parse(await manifest.bytes.text());
   return { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
     source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
+    ...(identity?.formatVersion === 1 ? { entityFileMod: identity.modName } : {}),
     baseline, changes, revision: preview.root?.head ?? 0,
     fieldInputs: preview.recovery?.map(input => ({
       path: input.path, table: input.table, id: input.declarationId,
@@ -156,6 +160,14 @@ export class PackWorkingCopies {
   authorHead(id: string): number | undefined { return this.authors.get(id)?.preview.root?.head; }
   authorBaseline(id: string): number | undefined { return this.authors.get(id)?.preview.root?.baseline; }
 
+  async restoreBaselineFile(copy: PackWorkingCopy, path: string): Promise<void> {
+    const original = this.authors.get(copy.recordId)?.preview.baselineFiles?.find(file => file.path === path);
+    if (!original || !copy.entityFileMod) throw new Error('包的基线中没有此实体文件。');
+    if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此实体的待修正输入。');
+    const next = this.write(copy.recordId, copy.revision, [{ path, text: await original.bytes.text() }]);
+    await this.flush(next);
+  }
+
   forgetAuthorView(id: string): void {
     if (!this.authors.delete(id)) return;
     clearTimeout(this.flushTimers.get(id)?.timer);
@@ -236,16 +248,33 @@ export class PackWorkingCopies {
     return this.write(id, copy.revision, [{ path, text }]);
   }
 
-  write(id: string, expectedRevision: number, files: readonly { path: string; text: string }[],
+  write(id: string, expectedRevision: number, files: readonly ({ path: string; text: string | null; create?: true })[],
     fieldInputs?: readonly WorkingFieldInput[]): PackWorkingCopy {
     const copy = this.get(id);
     if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
     if (new Set(files.map(file => file.path)).size !== files.length) throw new Error('同一事务内的文件路径不能重复。');
     const changes = { ...copy.changes };
+    let baseline = copy.baseline;
     let changedPath: string | undefined;
-    for (const { path, text } of files) {
-      const file = copy.baseline.find(entry => entry.path === path);
-      if (!file || !editableWorkingFile(path)) throw new Error(`此工作文件不可编辑：${path}`);
+    for (const { path, text, create } of files) {
+      const file = baseline.find(entry => entry.path === path);
+      if (!editableWorkingFile(path)) throw new Error(`此工作文件不可编辑：${path}`);
+      if (create || text === null) {
+        if (!copy.entityFileMod || !this.authors.has(id)) throw new Error('当前包不支持独立实体文件操作。');
+        normalizeArchivePath(path);
+        if (create && text !== null) {
+          if (baseline.some(entry => entry.path.toLowerCase() === path.toLowerCase())) throw new Error(`文件路径已存在：${path}`);
+          baseline = [...baseline, { path, content: text }];
+        } else {
+          if (!file) throw new Error(`文件不存在：${path}`);
+          if ((fieldInputs ?? copy.fieldInputs)?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+          baseline = baseline.filter(entry => entry !== file);
+          delete changes[path];
+        }
+        changedPath ??= path;
+        continue;
+      }
+      if (!file) throw new Error(`此工作文件不可编辑：${path}`);
       if (workingFileText(copy, file) === text) continue;
       Object.defineProperty(changes, path, { value: text, enumerable: true, configurable: true, writable: true });
       changedPath ??= path;
@@ -257,7 +286,7 @@ export class PackWorkingCopies {
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
     this.redoHistory.delete(id);
-    return this.replace({ ...copy, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 });
+    return this.replace({ ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 });
   }
 
   undo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
@@ -322,19 +351,28 @@ export class PackWorkingCopies {
 
   private async flushAuthor(copy: PackWorkingCopy, author: NonNullable<ReturnType<typeof this.authors.get>>): Promise<void> {
     const { preview, disk } = author;
-    const edited = new Set([...Object.keys(copy.changes), ...Object.keys(disk.changes)]);
-    const baselineByPath = new Map(copy.baseline.filter(file => edited.has(file.path)).map(file => [file.path, file]));
-    const files = preview.files.flatMap(file => {
-      const baseline = baselineByPath.get(file.path);
-      if (!baseline) return [];
-      const text = workingFileText(copy, baseline);
-      return text === workingFileText(disk, baseline) ? [] : [{ path: file.path, expectedFileRevision: file.fileRevision,
-        file: { ...file, bytes: new Blob([text]) } }];
-    });
+    const onDisk = new Map(disk.baseline.map(file => [file.path, file]));
+    const versions = new Map(preview.files.map(file => [file.path, file]));
+    const removed = new Set(onDisk.keys());
+    const files: AuthorFileChange[] = [];
+    for (const file of copy.baseline) {
+      removed.delete(file.path);
+      if (!editableWorkingFile(file.path)) continue;
+      const previous = onDisk.get(file.path);
+      if (previous === file && copy.changes[file.path] === disk.changes[file.path]) continue;
+      const text = workingFileText(copy, file);
+      if (previous && workingFileText(disk, previous) === text) continue;
+      files.push({ path: file.path, expectedFileRevision: versions.get(file.path)?.fileRevision ?? null,
+        file: { path: file.path, kind: 'json', bytes: new Blob([text]) } });
+    }
+    for (const path of removed) files.push({ path, expectedFileRevision: versions.get(path)!.fileRevision, file: null });
     const expected = preview.root ?? { head: 0, auxiliaryVersion: 0 };
     const head = expected.head + Number(files.length > 0);
     const fileVersions = new Map(preview.files.map(file => [file.path, file.fileRevision]));
-    for (const file of files) fileVersions.set(file.path, head);
+    for (const file of files) {
+      if (file.file) fileVersions.set(file.path, head);
+      else fileVersions.delete(file.path);
+    }
     const before = new Map((disk.fieldInputs ?? []).map(input => [fieldKey(input), input]));
     const after = new Map((copy.fieldInputs ?? []).map(input => [fieldKey(input), input]));
     const recovery: NonNullable<AuthorFileCommit['recovery']>[number][] = [];
@@ -350,11 +388,11 @@ export class PackWorkingCopies {
     }
     if (!files.length && !recovery.length) return;
     const root = await author.save(preview, { expected, files, recovery });
-    const updated = new Map(files.map(change => [change.path, change.file]));
-    author.preview = { ...preview, root, files: preview.files.map(file => {
-      const next = updated.get(file.path);
-      return next ? { ...next, fileRevision: root.head } : file;
-    }) };
+    for (const { path, file } of files) {
+      if (file) versions.set(path, { ...file, fileRevision: root.head });
+      else versions.delete(path);
+    }
+    author.preview = { ...preview, root, files: [...versions.values()] };
     author.disk = copy;
   }
 

@@ -1,8 +1,26 @@
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
 import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from './working-copy';
+import { entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
+
+export function createWorkingDefinitionFile(copies: PackWorkingCopies, copy: PackWorkingCopy, table: DatapackListField,
+  value: WorkingDefinition): PackWorkingCopy {
+  if (!copy.entityFileMod || !definition(value)) throw new Error('新声明必须有明确的 ID 和所属包。');
+  if (workingDefinitionFiles(copy, [table]).some(file => file.rows.some(row => row.id === value.id))) {
+    throw new Error(`定义 ID 已存在：${value.id}`);
+  }
+  const path = entityFilePath(table, value.id, copy.entityFileMod);
+  return copies.write(copy.recordId, copy.revision, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
+}
+
+export function removeWorkingDefinitionFile(copies: PackWorkingCopies, copy: PackWorkingCopy, path: string): PackWorkingCopy {
+  const file = copy.baseline.find(entry => entry.path === path);
+  if (!copy.entityFileMod || !file || !editableWorkingFile(path)) throw new Error('找不到可删除的实体文件。');
+  validateEntityFile(path, parseWorkingJson(path, workingFileText(copy, file)), copy.entityFileMod);
+  return copies.write(copy.recordId, copy.revision, [{ path, text: null }]);
+}
 
 function definition(value: unknown): value is WorkingDefinition {
   return value !== null && typeof value === 'object' && !Array.isArray(value)

@@ -1,5 +1,7 @@
 import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
 import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
+import { parseEntityId } from '../../engine/core/entity-id';
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
@@ -69,10 +71,24 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>'
+      + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
       + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button></details>' : ''),
     footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
+      if (action === 'create-init') {
+        const suffix = dialog.querySelector<HTMLInputElement>('[data-author-init-id]')?.value.trim();
+        const name = dialog.querySelector<HTMLInputElement>('[data-author-init-name]')?.value.trim();
+        const entityId = `${copy.entityFileMod}:init:${suffix ?? ''}`;
+        try {
+          if (!name || !parseEntityId(entityId)) throw new Error('请填写有效的 ID 和名称。');
+          const next = createWorkingDefinitionFile(copies, copy, 'inits', { id: entityId, name, defaultAreas: [] });
+          select.value = next.baseline[next.baseline.length - 1].path;
+          showFile();
+          save();
+        } catch (error) { status.textContent = String(error instanceof Error ? error.message : error); }
+        return;
+      }
       if (action.startsWith('restore-')) {
         const field = dialog.querySelector<HTMLInputElement>('[data-author-history]');
         const revision = action === 'restore-baseline' ? copies.authorBaseline(id)
@@ -91,7 +107,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         const undone = action === 'undo' ? copies.undo(id) : copies.redo(id);
         if (!undone) return;
         copy = undone.copy;
-        select.value = undone.path;
+        if (undone.copy.baseline.some(file => file.path === undone.path)) select.value = undone.path;
         showFile();
       }
       save();
@@ -117,9 +133,16 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     text.value = typeof file.content !== 'string' && !/\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path)
       ? '二进制文件' : workingFileText(copy, file);
   };
+  const showPaths = (path?: string): void => {
+    select.replaceChildren(...copy.baseline.map(file => new Option(file.path, file.path)));
+    select.value = path && copy.baseline.some(file => file.path === path) ? path
+      : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
+  };
   const unsubscribe = copies.subscribe(id, next => {
     if (writing || !dialog.isConnected) return;
+    const pathsChanged = copy.baseline !== next.baseline;
     copy = next;
+    if (pathsChanged) showPaths(select.value);
     showFile();
     showRevision();
   });
@@ -128,14 +151,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (error) status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
     else showRevision();
   });
-  for (const file of copy.baseline) {
-    const option = document.createElement('option');
-    option.value = file.path;
-    option.textContent = file.path;
-    select.append(option);
-  }
-  select.value = initialPath && copy.baseline.some(file => file.path === initialPath) ? initialPath
-    : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
+  showPaths(initialPath);
   select.addEventListener('change', showFile);
   const recordInput = () => {
     if (text.readOnly) return;

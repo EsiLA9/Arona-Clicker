@@ -10,7 +10,7 @@ import type { PackageLibrary } from '../../src/data-services/datapack/package-li
 import type { preparePackImport } from '../../src/data-services/datapack/pack-authoring-source';
 import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
-import type { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
+import type { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import type { readWorkingProject, workingFileText } from '../../src/data-services/datapack/working-copy';
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../src/ui/interaction/modal';
@@ -512,7 +512,8 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
 }
 
 async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
-  Runtime: typeof AronaClickerRuntime, readProject: typeof readWorkingProject) {
+  Runtime: typeof AronaClickerRuntime, readProject: typeof readWorkingProject,
+  createFile: typeof createWorkingDefinitionFile, removeFile: typeof removeWorkingDefinitionFile) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -523,6 +524,30 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     return new Runtime({ packageLibrary: library });
   }
   const runtime = await runtimeFor(store);
+  const example = await runtime.createEmptyAuthorEditingPack({ modId: 'new-files', versionId: '1' });
+  check(example.ok && example.packRecordId, example.message);
+  const empty = await runtime.openAuthoringWorkingView(example.packRecordId);
+  const id = 'new-files:spot:beacon';
+  const path = 'world/spots/beacon.json';
+  const first = createFile(runtime.workingCopies, empty, 'spots', { id, name: 'Beacon' });
+  await runtime.workingCopies.flush(first);
+  const copied = await runtime.createAuthorEditingPack(example.packRecordId, '2');
+  check(copied.ok && copied.packRecordId, copied.message);
+  const baseline = await runtime.openAuthoringWorkingView(copied.packRecordId);
+  const second = createFile(runtime.workingCopies, baseline, 'spots', { id: 'new-files:spot:dock', name: 'Dock' });
+  await runtime.workingCopies.flush(second);
+  const changed = runtime.workingCopies.write(second.recordId, second.revision, [{ path, text: '{"spots":[{"id":"new-files:spot:beacon","name":"Moved"}]}' }]);
+  await runtime.workingCopies.flush(changed);
+  await runtime.workingCopies.restoreBaselineFile(changed, path);
+  const restored = await store.readAuthorFile(second.recordId, path, 3);
+  check(restored && (await restored.bytes.text()).includes('Beacon')
+    && (await store.readAuthorRevision(second.recordId, 3))?.changedPaths.join() === path, 'restore changed more than the entity file');
+  const deleted = removeFile(runtime.workingCopies, runtime.workingCopies.get(second.recordId)!, path);
+  await runtime.workingCopies.flush(deleted);
+  check((await store.readAuthorRevision(second.recordId, 4))?.files.every(file => file.path !== path), 'entity deletion did not remove its file');
+  const undo = runtime.workingCopies.undo(second.recordId)!;
+  await runtime.workingCopies.flush(undo.copy);
+  check((await store.readAuthorRevision(second.recordId, 5))?.files.some(file => file.path === path && file.fileRevision === 5), 'undo did not restore the file');
   const created = await runtime.createEmptyAuthorEditingPack({ modId: 'capacity', versionId: '1' });
   check(created.ok && created.packRecordId, created.message);
   const recordId = created.packRecordId;
@@ -540,6 +565,9 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   const reopened = new Store('p11-capacity');
   try {
     const reader = await runtimeFor(reopened);
+    const reopenedEntity = await reader.openAuthoringWorkingView(second.recordId);
+    check(reopenedEntity.baseline.some(file => file.path === path) && reopenedEntity.baseline.some(file => file.path === 'world/spots/dock.json'),
+      'reopen did not retain both independent entity files');
     const start = performance.now();
     const view = await reader.openAuthoringWorkingView(recordId);
     const project = await readProject(view);
@@ -569,7 +597,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { preparePackImport } from './src/data-services/datapack/pack-authoring-source';
       import { AronaClickerRuntime } from './src/arona-clicker/runtime/runtime';
       import { ImportExportService } from './src/ui/utilities/import-export';
-      import { changeWorkingDefinitions, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
+      import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
       import { readWorkingProject, workingFileText } from './src/data-services/datapack/working-copy';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
@@ -579,7 +607,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
-        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject);
+        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile);
         await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
