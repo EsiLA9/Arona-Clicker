@@ -2,6 +2,7 @@ import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
 import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
+import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
@@ -72,7 +73,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>'
       + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
-      + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button></details>' : ''),
+      + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + authorConflictControls + '</details>' : ''),
     footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
@@ -116,6 +117,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
+  bindAuthorConflictControls(dialog, copies, id);
   let writing = false;
   const showRevision = (): void => {
     const applied = runtime.getAppliedWorkingRevision(id);
@@ -130,11 +132,20 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const showFile = (): void => {
     const file = copy.baseline.find(entry => entry.path === select.value)!;
     text.readOnly = !editableWorkingFile(file.path) || Boolean(copies.isAuthorView(id) && copy.fieldInputs?.some(input => input.path === file.path));
-    text.value = typeof file.content !== 'string' && !/\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path)
+    const textual = /\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path);
+    text.value = (file.blob || typeof file.content !== 'string') && !textual
       ? '二进制文件' : workingFileText(copy, file);
+    if (file.blob && textual) void file.blob.text().then(value => {
+      if (dialog.isConnected && select.value === file.path) text.value = value;
+    });
   };
   const showPaths = (path?: string): void => {
-    select.replaceChildren(...copy.baseline.map(file => new Option(file.path, file.path)));
+    select.replaceChildren(...copy.baseline.map(file => {
+      const option = document.createElement('option');
+      option.value = file.path;
+      option.textContent = file.path;
+      return option;
+    }));
     select.value = path && copy.baseline.some(file => file.path === path) ? path
       : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
   };

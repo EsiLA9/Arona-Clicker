@@ -6,11 +6,13 @@ const directories: Partial<Record<DatapackListField, string>> = {
   passivePools: 'story/pools', storyDirectories: 'story/directories',
 };
 
+export function entityFileDirectory(table: DatapackListField): string { return directories[table] ?? table; }
+
 export function entityFilePath(table: DatapackListField, id: string, modName: string): string {
   const name = id.startsWith(`${modName}:`) ? id.split(':').slice(2).join(':') || id : id;
   const filename = encodeURIComponent(name).replace(/\./g, '%2E')
     .replace(/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i, value => `%${value.charCodeAt(0).toString(16)}${value.slice(1)}`);
-  return `${directories[table] ?? table}/${filename}.json`;
+  return `${entityFileDirectory(table)}/${filename}.json`;
 }
 
 export function validateEntityFile(path: string, raw: unknown, modName: string): void {

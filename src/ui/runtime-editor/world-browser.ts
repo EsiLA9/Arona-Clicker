@@ -19,10 +19,11 @@ import { patchEditorDOM } from '../workspace/editor-dom';
 import { renderWorkingListButton, type openWorkingListDialog } from '../workspace/working-list-controls';
 import { setValueAt, valueAt, type ValuePath } from '../story-editor/structured-value';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
+import { authorConflictControls, bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
-import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -96,14 +97,14 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCo
   try {
     const table = worldTables[target.kind];
     const defaults = table === 'spots' ? undefined : worldDefaults[table];
-    const files = workingDefinitionFiles(copy, defaults ? [table, defaults.table] : [table]);
+    const files = workingEntityFiles(copy, [table], target.id);
     const matches = files.flatMap(file => file.rows.filter(row => row.table === table && row.id === target.id)
       .map(row => ({ path: file.path, value: row.value, pointer: row.pointer })));
     if (matches.length !== 1) return undefined;
     const { path, value, pointer } = matches[0];
     const hasPending = (field: string) => copy.fieldInputs?.find(input => input.path === path && input.table === table
       && input.id === value.id && input.field === field);
-    const children = defaults ? files.flatMap(file => file.rows.filter(row => row.table === defaults.table)) : [];
+    const children = defaults ? workingDefinitionFiles(copy, [defaults.table]).flatMap(file => file.rows) : [];
     return { copy, table, path, value, pointer, defaults, children, hasPending };
   } catch { /* Invalid file text can be corrected in the file editor. */ }
   return undefined;
@@ -200,12 +201,14 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   const working = worldWorkingFields(session, copies);
   if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
   const e = ctx.escapeHtml;
+  const saveStatus = (copies.savedRevision(packRecordId) === working.copy.revision)
+    ? copies.authorHead(packRecordId) === undefined ? '首次编辑时保存' : `已保存 r${copies.authorHead(packRecordId)}` : '正在保存';
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
   const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')
     ? '<p role="status">标签原文已保存，请补齐每一级路径或移除未完成的标签。</p>' : '')
     : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
-  return runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
+  return `<p role="status" data-ias-save-status>${saveStatus}</p>` + runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
     const value = retained?.raw ?? view.value;
@@ -247,7 +250,8 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value)
       + renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal'))) : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
-      { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '');
+      { optional: true, pending: Boolean(working.hasPending('enterCondition')) }) : '')
+    + `<details data-editor-key="ias-source-file"><summary>完整声明</summary><code>${e(working.path)}</code><pre>${e(JSON.stringify(working.value, null, 2))}</pre></details>`;
 }
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
@@ -291,8 +295,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
   return [
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',
       workspaceOwner: 'world-editor', themeScope: 'center.world-editor',
-      content: `<section data-world-detail>${detail}</section>`, bind: copies && ((root, signal) => {
+      content: `<section data-world-detail>${detail}${session.state.provider.packRecordId && copies?.isAuthorView(session.state.provider.packRecordId)
+        ? `<details><summary>处理保存冲突</summary>${authorConflictControls}</details>` : ''}</section>`, bind: copies && ((root, signal) => {
         const packId = session.state.provider.packRecordId;
+        if (packId) bindAuthorConflictControls(root, copies, packId, signal);
         const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
         const unsubscribe = packId && copies.subscribe(packId, () => {
           const fields = root.querySelector<HTMLElement>('[data-ias-working-fields]');
@@ -302,7 +308,11 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           patchEditorDOM(fields, next, () => {});
         });
         const unsubscribePersistence = packId && copies.subscribePersistence(packId, (saved, error) => {
-          if (error && copies.get(packId) === saved) report(error);
+          if (copies.get(packId) !== saved) return;
+          const status = root.querySelector<HTMLElement>('[data-ias-save-status]');
+          const head = copies.authorHead(packId) ?? copies.savedRevision(packId);
+          if (status) status.textContent = error ? '保存失败，请重新读取并核对。' : `已保存 r${head}`;
+          if (error) report(error);
         });
         const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
           const current = worldWorkingFields(session, copies);

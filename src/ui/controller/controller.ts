@@ -2664,8 +2664,13 @@ export class UIController {
       this.requestedWorldAuthorViews.add(id);
       void runtime.openAuthoringWorkingView(id).then(() => {
         this.refreshMountedEditorExplorer();
+        const active = this.activeWorldBrowseInstance();
+        if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
         if (this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
-      }, error => console.warn('读取作者文件失败', error));
+      }, error => {
+        this.requestedWorldAuthorViews.delete(id);
+        console.warn('读取作者文件失败', error);
+      });
     }
   }
 
@@ -3108,13 +3113,12 @@ export class UIController {
     const registry = ctx.game.registry as unknown as Record<string, Map<string, unknown>>;
     const dependencyHints = query.getPackCatalog?.().dependencies ?? [];
     return sources.map(source => {
-      const referenceDiagnostics = (authoringIndex?.referenceDiagnostics() ?? []).filter(item => item.recordId === source.packRecordId
-        && (item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
+      const referenceDiagnostics = (authoringIndex?.referenceDiagnostics(source.packRecordId) ?? []).filter(item =>
+        item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
           ? ctx.game.registry.storyEntries.has(item.reference.value)
           : kind === 'resources' ? ctx.game.registry.resourceDisplays.has(item.reference.value)
-            : registry[kind]?.has(item.reference.value))));
-      const duplicateDefinitions = (authoringIndex?.search('') ?? []).filter(item => item.recordId === source.packRecordId
-        && item.declaration.state === 'duplicate');
+            : registry[kind]?.has(item.reference.value)));
+      const duplicateDefinitions = (authoringIndex?.declarationsForRecord(source.packRecordId) ?? []).filter(item => item.declaration.state === 'duplicate');
       const authoringDiagnostics = [
         ...referenceDiagnostics.map(item => `${item.reference.status} ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ${item.reference.relation}`),
         ...duplicateDefinitions.map(item => `duplicate ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} · ${item.declaration.record.source.path}`),
@@ -3229,7 +3233,7 @@ export class UIController {
     const requestedPack = sourceKey?.startsWith('pack:') ? sourceKey.slice(5) : undefined;
     const source = requestedPack ? this.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack) : undefined;
     const copyExists = Boolean(requestedPack && this.workbenchContentRuntime?.workingCopies.owns(requestedPack));
-    if (requestedPack && copyExists && !source) return false;
+    if (requestedPack && copyExists && !source && runtimeWorldPack(ctx, ref) !== requestedPack) return false;
     if (source && !this.worldAuthoringDeclarationUnique(source, ref)) return false;
     if (requestedPack && !copyExists && runtimeWorldPack(ctx, ref) !== requestedPack) return false;
     const packId = requestedPack ?? runtimeWorldPack(ctx, ref);

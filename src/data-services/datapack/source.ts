@@ -6,6 +6,7 @@ export interface PackEntry {
   path: string;
   originalPath?: string;
   read(): Promise<Uint8Array>;
+  readJson?(): unknown;
 }
 
 export interface PackSource {
@@ -28,7 +29,8 @@ export class FolderPackSource implements PackSource {
   constructor(private readonly entries: readonly PackEntry[]) {}
 
   async list(): Promise<PackEntry[]> {
-    return this.entries.map(entry => ({ path: entry.path, read: () => entry.read() }));
+    return this.entries.map(entry => ({ path: entry.path, read: () => entry.read(),
+      ...(entry.readJson && { readJson: () => entry.readJson!() }) }));
   }
 }
 

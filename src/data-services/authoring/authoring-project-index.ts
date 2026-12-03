@@ -27,28 +27,46 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
     const source = byPackage.get(declaration.packageRef);
     return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration } : undefined;
   };
+  const byTable = new Map<string, AuthoringDeclaration[]>();
+  const byRecord = new Map<string, AuthoringDeclaration[]>();
+  const searchable = catalog.declarations.flatMap(declaration => {
+    const row = address(declaration);
+    if (!row) return [];
+    const table = declaration.record.table;
+    const aliases = table === 'activeStories' || table === 'passiveStories' ? [table, 'storyEntries'] : [table];
+    for (const name of aliases) {
+      if (!byTable.has(name)) byTable.set(name, []);
+      byTable.get(name)!.push(row);
+    }
+    if (!byRecord.has(row.recordId)) byRecord.set(row.recordId, []);
+    byRecord.get(row.recordId)!.push(row);
+    return [{ row, keys: [declaration.name, declaration.key, table, declaration.record.source.path, row.label]
+      .flatMap(key => key ? [key.toLocaleLowerCase()] : []) }];
+  });
+  const missing = new Map<string, { source: AuthoringDeclaration; reference: AuthorReference }[]>();
+  function referenceDiagnostics(recordId: string) {
+    if (!missing.has(recordId)) {
+      missing.set(recordId, (byRecord.get(recordId) ?? []).flatMap(source => {
+        const outgoing = referenceIndex.relations(source.declaration, 'out').outgoing ?? [];
+        return outgoing.filter(reference => reference.status !== 'resolved').map(reference => ({ source, reference }));
+      }));
+    }
+    return missing.get(recordId)!;
+  }
   return {
     catalog,
     coverage: catalog.coverage,
     diagnostics: referenceIndex.diagnostics,
-    referenceDiagnostics: () => catalog.declarations.flatMap(declaration => {
-      const outgoing = referenceIndex.relations({
-        packageRef: declaration.packageRef, occurrenceId: declaration.occurrenceId,
-      }, 'out').outgoing ?? [];
-      return outgoing.filter(reference => reference.status !== 'resolved').flatMap(reference => {
-        const source = address(declaration);
-        return source ? [{ ...source, reference }] : [];
-      });
-    }),
+    referenceDiagnostics: (recordId?: string) => (recordId === undefined ? [...byRecord.keys()] : [recordId])
+      .flatMap(id => referenceDiagnostics(id).map(({ source, reference }) => ({ ...source, reference }))),
+    declarationsForRecord: (recordId: string): readonly AuthoringDeclaration[] => byRecord.get(recordId) ?? [],
     search(query: string): AuthoringDeclaration[] {
       const needle = query.trim().toLocaleLowerCase();
-      return catalog.declarations.filter(item => !needle || [item.name, item.key, item.record.table,
-        item.record.source.path, byPackage.get(item.packageRef)?.label].some(value => value?.toLocaleLowerCase().includes(needle)))
-        .flatMap(item => { const result = address(item); return result ? [result] : []; });
+      return searchable.filter(item => !needle || item.keys.some(key => key.includes(needle))).map(item => item.row);
     },
     candidates(table: string, id?: string): AuthoringDeclaration[] {
-      const rows = id === undefined ? catalog.declarations.filter(item => item.record.table === table)
-        : catalog.candidates(table, id);
+      if (id === undefined) return [...(byTable.get(table) ?? [])];
+      const rows = catalog.candidates(table, id);
       return rows.flatMap(item => { const result = address(item); return result ? [result] : []; });
     },
     references(ref: { packageRef: string; occurrenceId: string }, direction: ReferenceDirection = 'both') {

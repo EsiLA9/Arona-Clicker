@@ -110,7 +110,7 @@ export function normalizeProjectPath(path: string): string {
   return normalized;
 }
 
-export async function readProject(source: PackSource): Promise<ProjectRead> {
+export async function readProject(source: PackSource, includeAssetBytes = true): Promise<ProjectRead> {
   const project = `project-${++nextProject}`;
   const result: ProjectReadBase = { project, packageRef: project, files: [], definitions: [], diagnostics: [] };
   const fragments = new Map<string, DatapackFragment>();
@@ -138,9 +138,9 @@ export async function readProject(source: PackSource): Promise<ProjectRead> {
       const normalized = normalizeProjectPath(entry.originalPath ?? entry.path);
       if (normalized !== entry.path || seen.has(normalized.toLowerCase())) throw new Error('文件路径越界或重复。');
       seen.add(normalized.toLowerCase());
-      file.bytes = new Uint8Array(await entry.read());
+      if (includeAssetBytes || role !== 'asset' && role !== 'other') file.bytes = new Uint8Array(await entry.read());
       if (role === 'other' || role === 'asset') continue;
-      const decoded: unknown = JSON.parse(new TextDecoder().decode(file.bytes));
+      const decoded: unknown = entry.readJson ? entry.readJson() : JSON.parse(new TextDecoder().decode(file.bytes));
       if (role === 'layout') {
         const info = projectRecord(decoded);
         if (!info || (info.standalone !== undefined && info.standalone !== true)
@@ -197,7 +197,7 @@ export async function readProject(source: PackSource): Promise<ProjectRead> {
   if (!result.manifest && source.kind !== 'file' && !layout?.standalone && !seen.has(MANIFEST_PATH)) {
     report(MANIFEST_PATH, '缺少根目录包清单。');
   }
-  const readablePaths = new Set(result.files.filter(file => file.bytes).map(file => file.path));
+  const readablePaths = new Set(result.files.filter(file => file.bytes || !includeAssetBytes && file.role === 'asset').map(file => file.path));
   if (result.manifest?.formatVersion) {
     if (layout) report(PROJECT_LAYOUT_PATH, '默认实体文件包使用声明内的顺序。');
     for (const file of result.files) {

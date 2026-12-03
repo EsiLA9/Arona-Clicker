@@ -537,7 +537,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async openAuthoringWorkingView(id: string) {
     return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(await this.previewAuthorFilePack(id),
-      (preview, commit) => this.saveAuthorFilePack(preview, commit));
+      (preview, commit) => this.saveAuthorFilePack(preview, commit), () => this.previewAuthorFilePack(id));
   }
 
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {

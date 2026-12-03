@@ -5,10 +5,12 @@ import { FolderPackSource, type PackSource } from './source';
 import { readProject, type ProjectRead } from './project-source';
 import type { AuthorPackPreview } from './pack-authoring-source';
 import type { AuthorFileChange, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
+import { authorConflict, mergeAuthorFile } from './author-file-merge';
 
 export interface WorkingFile {
   readonly path: string;
   readonly content: string | Uint8Array;
+  readonly blob?: Blob;
 }
 
 export interface PackWorkingCopy {
@@ -47,6 +49,16 @@ function fieldKey(input: WorkingFieldInput): string {
   return JSON.stringify(fieldAddress(input));
 }
 
+function fieldValueAt(text: string | undefined, input: WorkingFieldInput): string | undefined | typeof authorConflict {
+  if (text === undefined) return authorConflict;
+  try {
+    const rows: unknown = JSON.parse(text)?.[input.table];
+    const matches = Array.isArray(rows) ? rows.filter(row => row && row.id === input.id) : [];
+    if (matches.length !== 1) return authorConflict;
+    return Object.prototype.hasOwnProperty.call(matches[0], input.field) ? JSON.stringify(matches[0][input.field]) : undefined;
+  } catch { return authorConflict; }
+}
+
 /** Convert one fixed author revision to the existing declaration and project readers. */
 export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise<PackWorkingCopy> {
   const changes: Record<string, string> = Object.create(null);
@@ -54,7 +66,8 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
   const baseline = await Promise.all(preview.files.map(async file => {
     const origin = originals.get(file.path) ?? file;
     if (file.kind === 'json' && file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
-    return { path: file.path, content: origin.kind === 'json' ? await origin.bytes.text() : new Uint8Array(await origin.bytes.arrayBuffer()) };
+    return origin.kind === 'json' ? { path: file.path, content: await origin.bytes.text() }
+      : { path: file.path, content: '', blob: origin.bytes };
   }));
   const manifest = preview.files.find(file => file.path === 'datapack.json');
   const identity = manifest && JSON.parse(await manifest.bytes.text());
@@ -71,6 +84,16 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
 
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
+const parsedFiles = new WeakMap<WorkingFile, { text: string; value: unknown }>();
+
+function readWorkingJson(copy: PackWorkingCopy, file: WorkingFile): unknown {
+  const text = workingFileText(copy, file);
+  const previous = parsedFiles.get(file);
+  if (previous?.text === text) return previous.value;
+  const value = JSON.parse(text);
+  parsedFiles.set(file, { text, value });
+  return value;
+}
 
 export function workingFileText(copy: PackWorkingCopy, file: WorkingFile): string {
   return Object.prototype.hasOwnProperty.call(copy.changes, file.path) ? copy.changes[file.path]
@@ -84,8 +107,10 @@ export function editableWorkingFile(path: string): boolean {
 function asSource(copy: PackWorkingCopy): PackSource {
   return new FolderPackSource(copy.baseline.map(file => ({
     path: file.path,
-    read: async () => Object.prototype.hasOwnProperty.call(copy.changes, file.path) || typeof file.content === 'string'
+    read: async () => file.blob ? new Uint8Array(await file.blob.arrayBuffer())
+      : Object.prototype.hasOwnProperty.call(copy.changes, file.path) || typeof file.content === 'string'
       ? encoder.encode(workingFileText(copy, file)) : file.content,
+    ...(!file.blob && { readJson: () => readWorkingJson(copy, file) }),
   })));
 }
 
@@ -96,7 +121,7 @@ const completedProjectReads = new WeakMap<PackWorkingCopy, ProjectRead>();
 export function readWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
   let result = projectReads.get(copy);
   if (!result) {
-    result = readProject(asSource(copy)).then(project => {
+    result = readProject(asSource(copy), false).then(project => {
       completedProjectReads.set(copy, project);
       return project;
     });
@@ -141,6 +166,7 @@ export class PackWorkingCopies {
     preview: AuthorPackPreview;
     disk: PackWorkingCopy;
     save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>;
+    reload: () => Promise<AuthorPackPreview>;
   }>();
   private store?: WorkingCopyStore;
   get available(): boolean { return Boolean(this.store); }
@@ -179,14 +205,98 @@ export class PackWorkingCopies {
   }
 
   async attachAuthorPreview(preview: AuthorPackPreview,
-    save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>): Promise<PackWorkingCopy> {
+    save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>,
+    reload: () => Promise<AuthorPackPreview>): Promise<PackWorkingCopy> {
     const copy = await workingViewFromAuthor(preview);
     const existing = this.get(preview.recordId);
     if (existing) return existing;
-    this.authors.set(copy.recordId, { preview, disk: copy, save });
+    this.authors.set(copy.recordId, { preview, disk: copy, save, reload });
     this.copies.set(copy.recordId, copy);
     this.persisted.set(copy.recordId, copy.revision);
     return copy;
+  }
+
+  async reconcileAuthorView(id: string, selection?: { head: number; auxiliaryVersion: number; localRevision: number; keepLocal: boolean }) {
+    await this.writes.get(id)?.catch(() => {});
+    const author = this.authors.get(id);
+    const local = this.get(id);
+    if (!author || !local) throw new Error('请先打开作者文件。');
+    const original = author.disk;
+    const preview = await author.reload();
+    const saved = await workingViewFromAuthor(preview);
+    if (this.get(id) !== local || author.disk !== original) throw new Error('核对期间编辑已变化，请重新核对。');
+    const head = preview.root?.head ?? 0;
+    const auxiliaryVersion = preview.root?.auxiliaryVersion ?? 0;
+    if (selection && (selection.head !== head || selection.auxiliaryVersion !== auxiliaryVersion || selection.localRevision !== local.revision)) {
+      throw new Error('作者版本已再次变化，请重新核对。');
+    }
+    const mapFiles = (copy: PackWorkingCopy) => new Map(copy.baseline.map(file => [file.path, file]));
+    const baseFiles = mapFiles(original);
+    const localFiles = mapFiles(local);
+    const savedFiles = mapFiles(saved);
+    const baseline = new Map(savedFiles);
+    const changes: Record<string, string> = { ...saved.changes };
+    const conflicts = new Map<string, { path: string; local?: string; saved?: string }>();
+    const content = (copy: PackWorkingCopy, files: Map<string, WorkingFile>, path: string) => {
+      const file = files.get(path);
+      return file && workingFileText(copy, file);
+    };
+    for (const path of new Set([...baseFiles.keys(), ...localFiles.keys()])) {
+      if (!editableWorkingFile(path)) continue;
+      const old = content(original, baseFiles, path);
+      const pending = content(local, localFiles, path);
+      if (old === pending) continue;
+      const current = content(saved, savedFiles, path);
+      let merged = mergeAuthorFile(old, pending, current);
+      if (merged === authorConflict) {
+        conflicts.set(path, { path, local: pending, saved: current });
+        merged = selection ? mergeAuthorFile(old, pending, current, selection.keepLocal) : current;
+        if (merged === authorConflict) throw new Error(`无法解决作者文件冲突：${path}。`);
+      }
+      if (merged === current) continue;
+      if (merged === undefined) {
+        baseline.delete(path);
+        delete changes[path];
+      } else if (baseline.has(path)) {
+        Object.defineProperty(changes, path, { value: merged, enumerable: true, configurable: true, writable: true });
+      } else {
+        baseline.set(path, { path, content: merged });
+      }
+    }
+    const inputs = (copy: PackWorkingCopy) => new Map((copy.fieldInputs ?? []).map(input => [fieldKey(input), input]));
+    const originalInputs = inputs(original);
+    const localInputs = inputs(local);
+    const mergedInputs = inputs(saved);
+    for (const key of new Set([...originalInputs.keys(), ...localInputs.keys()])) {
+      const old = originalInputs.get(key);
+      const pending = localInputs.get(key);
+      if (JSON.stringify(old) === JSON.stringify(pending)) continue;
+      const current = mergedInputs.get(key);
+      const address = (pending ?? old)!;
+      const path = address.path;
+      const storedValue = fieldValueAt(content(saved, savedFiles, path), address);
+      const changedInStorage = JSON.stringify(current) !== JSON.stringify(old)
+        || storedValue !== fieldValueAt(content(original, baseFiles, path), address);
+      if (changedInStorage) {
+        if (!conflicts.has(path)) conflicts.set(path, { path, local: pending?.raw, saved: current?.raw ?? content(saved, savedFiles, path) });
+        if (!selection?.keepLocal) continue;
+        if (storedValue === authorConflict) throw new Error(`待修正输入的声明已无法定位：${path}。请采用已保存版本。`);
+      }
+      if (pending) mergedInputs.set(key, changedInStorage ? { ...pending, original: storedValue as string | undefined } : pending);
+      else mergedInputs.delete(key);
+    }
+    if (conflicts.size && !selection) return { head, auxiliaryVersion, localRevision: local.revision, conflicts: [...conflicts.values()] };
+
+    author.disk = saved;
+    author.preview = preview;
+    this.persisted.set(id, saved.revision);
+    this.undoHistory.delete(id);
+    this.redoHistory.delete(id);
+    const next = this.replace({ ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
+      revision: Math.max(saved.revision, local.revision) + 1 });
+    await this.flush(next);
+    this.notifyPersistence(next);
+    return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [] };
   }
   subscribe(id: string, listener: (copy: PackWorkingCopy) => void): () => void {
     const listeners = this.listeners.get(id) ?? new Set();

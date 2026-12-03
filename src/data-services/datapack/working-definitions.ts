@@ -1,7 +1,7 @@
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
 import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from './working-copy';
-import { entityFilePath, validateEntityFile } from './entity-file-layout';
+import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
 
@@ -28,8 +28,11 @@ function definition(value: unknown): value is WorkingDefinition {
 }
 
 /** Use the same current-format fragment decoding as runtime pack parsing. */
-export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[]) {
-  return copy.baseline.filter(file => editableWorkingFile(file.path)).flatMap(file => {
+export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[], paths?: ReadonlySet<string>) {
+  const directories = copy.entityFileMod ? new Set(tables.map(entityFileDirectory)) : undefined;
+  return copy.baseline.filter(file => editableWorkingFile(file.path)
+    && (!paths || paths.has(file.path))
+    && (!directories || directories.has(file.path.slice(0, file.path.lastIndexOf('/'))))).flatMap(file => {
     const text = workingFileText(copy, file);
     try {
       const document = parseWorkingJson(file.path, text) as Record<string, unknown>;
@@ -44,6 +47,11 @@ export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly D
       throw error;
     }
   });
+}
+
+export function workingEntityFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[], id: string) {
+  const mod = copy.entityFileMod;
+  return workingDefinitionFiles(copy, tables, mod ? new Set(tables.map(table => entityFilePath(table, id, mod))) : undefined);
 }
 
 function parseWorkingJson(path: string, text: string): unknown {
@@ -84,10 +92,17 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
   const copy = copies.get(recordId);
   if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
   const allFiles = workingDefinitionFiles(copy, [...new Set(edits.map(edit => edit.table))]);
+  const currentPaths = new Set(copy.baseline.map(file => file.path));
   const touched = new Map<string, Record<string, unknown>>();
   let inputs = [...(copy.fieldInputs ?? [])];
-  for (const edit of edits) {
-    const file = allFiles.find(candidate => candidate.path === edit.path);
+  for (const operation of edits) {
+    const edit = operation.kind === 'add' && copy.entityFileMod
+      ? { ...operation, path: entityFilePath(operation.table, operation.id, copy.entityFileMod) } : operation;
+    let file = allFiles.find(candidate => candidate.path === edit.path);
+    if (!file && edit.kind === 'add' && copy.entityFileMod && !currentPaths.has(edit.path)) {
+      file = { path: edit.path, document: {}, rows: [] };
+      allFiles.push(file);
+    }
     if (!file) throw new Error(`找不到工作文件：${edit.path}`);
     const matches = allFiles.flatMap(candidate => (Array.isArray(candidate.document[edit.table]) ? candidate.document[edit.table] as unknown[] : [])
       .flatMap((row, index) => definition(row) && row.id === edit.id ? [{ candidate, index, row }] : []));
@@ -107,12 +122,18 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
       }
       if (edit.kind === 'remove' || edit.kind === 'replace') {
         if (inputs.some(entityInput)) throw new Error('此定义有待修正的输入，请先处理。');
-        if (edit.kind === 'remove') existing.splice(index, 1);
+        if (edit.kind === 'remove') {
+          if (copy.entityFileMod) {
+            validateEntityFile(edit.path, file.document, copy.entityFileMod);
+            delete file.document[edit.table];
+          } else existing.splice(index, 1);
+        }
         else {
           if (!definition(edit.value) || edit.value.id !== edit.id) throw new Error('替换定义需要保留 ID。');
           existing[index] = edit.value;
         }
       } else if (edit.kind === 'field') {
+        if (copy.entityFileMod && edit.field === 'id') throw new Error('请使用更改实体 ID 命令。');
         const original = Object.prototype.hasOwnProperty.call(row, edit.field) ? JSON.stringify(row[edit.field]) : undefined;
         const sameField = (input: (typeof inputs)[number]) => entityInput(input) && input.field === edit.field;
         const previous = inputs.find(sameField);
@@ -144,7 +165,13 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
     }
     touched.set(edit.path, file.document);
   }
-  return copies.write(recordId, expectedRevision, [...touched].map(([path, doc]) => ({ path, text: serializeArchiveJson(doc) })), inputs);
+  return copies.write(recordId, expectedRevision, [...touched].map(([path, doc]) => {
+    if (!copy.entityFileMod) return { path, text: serializeArchiveJson(doc) };
+    if (!Object.keys(doc).length) return { path, text: null };
+    validateEntityFile(path, doc, copy.entityFileMod);
+    const text = serializeArchiveJson(doc);
+    return currentPaths.has(path) ? { path, text } : { path, text, create: true as const };
+  }), inputs);
 }
 
 /** Existing content may only be recovered over the unmodified source definition. */

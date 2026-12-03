@@ -28,13 +28,14 @@ export interface AuthorReference {
 
 export type ReferenceDirection = 'in' | 'out' | 'both';
 
+const indexedFields = new WeakMap<object, Map<string, RawField | undefined>>();
+
 export function createReferenceIndex(catalog: DefinitionCatalog) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
   const incoming = new Map<CatalogDeclaration, AuthorReference[]>();
   const diagnostics: ProjectDiagnostic[] = [];
   const byRef = new Map<ReferenceSubject, CatalogDeclaration>();
   const byKey = new Map<string, CatalogDeclaration[]>();
-  const fields = new Map<CatalogDeclaration, Map<string, RawField | undefined>>();
   const inputs = catalog.declarations.map(entry => {
     const { table, value, source } = entry.record;
     const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
@@ -56,11 +57,12 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
   function locate(entry: CatalogDeclaration, path?: string): { point: ReferencePoint; rawValue?: unknown } {
     const source = entry.record.source;
     let field: RawField | undefined;
-    if (path !== undefined) {
-      let paths = fields.get(entry);
+    const value = entry.record.value;
+    if (path !== undefined && value && typeof value === 'object') {
+      let paths = indexedFields.get(value);
       if (!paths) {
-        paths = indexRawFields(entry.record.value);
-        fields.set(entry, paths);
+        paths = indexRawFields(value);
+        indexedFields.set(value, paths);
       }
       field = paths.get(path);
     }
