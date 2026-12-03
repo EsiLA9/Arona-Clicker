@@ -1187,6 +1187,17 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget) {
     try {
+      if (this.workingCopies.isAuthorView(copy.recordId)) {
+        const buffer = copy;
+        await this.workingCopies.flush(buffer);
+        const head = this.workingCopies.authorHead(buffer.recordId);
+        if (this.workingCopies.get(buffer.recordId) !== buffer) throw new Error('试播文件修订已变化，请重新打开试播。');
+        if (head !== undefined) {
+          const pinned = (await this.packageLibrary.pinAuthorFiles([buffer.recordId])).get(buffer.recordId);
+          if (pinned?.root?.head !== head) throw new Error('试播文件修订已变化，请重新打开试播。');
+          copy = await workingViewFromAuthor(pinned);
+        }
+      }
       const record = this.packageLibrary.getPack(copy.recordId);
       if (!record) throw new Error('找不到工作文件所属的数据包。');
       const content = this.resolveLoadedStoryDependencies(record.manifest.modName, record.manifest.dependencies);

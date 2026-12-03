@@ -1,6 +1,6 @@
 # 0485 / P09b · Story、Entry、Pool 与 Directory 文件命令接入
 
-状态：施工规格草案，未分配正式 Task 编号。
+状态：已接入共用作者文件会话，整组界面验收在 P11。
 
 ## 目标行为
 
@@ -30,4 +30,4 @@ P05 与 P06 首链验收通过。三条消费者切片按既有地址和命令�
 
 ## 施工记录
 
-待施工。返回 [[ai/plan/task-0485-authoring-pack-owns-files|0485 总索引]]。
+Story、Entry／Pool、Directory 原文件命令消费同一作者会话缓冲与批次。部分文件损坏时目录引用按健康声明投影。 定向自动化覆盖原有命令和新存储首链。返回 [[ai/plan/task-0485-authoring-pack-owns-files|0485 总索引]]。

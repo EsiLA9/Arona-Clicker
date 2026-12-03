@@ -1613,7 +1613,7 @@ export class UIController {
 
   openPackRecordEditor(recordId: string): boolean {
     const runtime = this.workbenchContentRuntime;
-    if (runtime?.workingCopies.owns(recordId)) {
+    if (runtime && (runtime.workingCopies.owns(recordId) || runtime.canOpenAuthorFilePack?.(recordId))) {
       openPackWorkingFiles(this, runtime, recordId);
       return true;
     }
@@ -2646,6 +2646,22 @@ export class UIController {
   private pauseWorkbenchGame(): void {
     this.resumeWorkbenchGame = this.game.pauseForAuthoring();
     this.workbenchContentRuntime?.beginWorkspaceAuthoring();
+    this.prepareAuthoringSources();
+  }
+
+  private prepareAuthoringSources(): void {
+    const runtime = this.workbenchContentRuntime;
+    if (!runtime) return;
+    for (const entry of runtime.getPackCatalog().entries) {
+      const id = entry.packRecordId ?? entry.id;
+      if (entry.editingMode !== 'editing' || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
+        || this.requestedWorldAuthorViews.has(id)) continue;
+      this.requestedWorldAuthorViews.add(id);
+      void runtime.openAuthoringWorkingView(id).then(() => {
+        this.refreshMountedEditorExplorer();
+        if (this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
+      }, error => console.warn('读取作者文件失败', error));
+    }
   }
 
   private workspaceRevisionSummary(runtime: WorkbenchContentRuntime, configuration: { enabledIds: readonly string[] }): string[] {
@@ -2656,7 +2672,8 @@ export class UIController {
     return [...ids].map(id => {
       const copy = copies.get(id);
       const entry = entries.find(item => (item.packRecordId ?? item.id) === id);
-      return `${entry?.name ?? id}：工作 ${revision(copy?.revision)} · 已保存 ${revision(runtime.workingCopies.savedRevision(id))}`
+      const saved = runtime.workingCopies.isAuthorView(id) ? runtime.workingCopies.authorHead(id) : runtime.workingCopies.savedRevision(id);
+      return `${entry?.name ?? id}：工作 ${revision(copy?.revision)} · 已保存 ${revision(saved)}`
         + ` · 已应用 ${revision(runtime.getAppliedWorkingRevision(id))}`;
     });
   }
@@ -3031,6 +3048,7 @@ export class UIController {
   private worldAuthoringSources(ctx: UIContext): WorldAuthoringSource[] {
     const runtime = this.workbenchContentRuntime;
     if (!runtime) return [];
+    if (this.workbench.isOpen) this.prepareAuthoringSources();
     const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
     const entries = query.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing') ?? [];
     const activeIds = new Set(entries.map(entry => entry.packRecordId ?? entry.id));
@@ -3042,15 +3060,7 @@ export class UIController {
     for (const entry of entries) {
       const id = entry.packRecordId ?? entry.id;
       const copy = runtime.workingCopies.get(id);
-      if (!copy) {
-        if (runtime.hasStoredAuthorFilePack?.(id) && !this.requestedWorldAuthorViews.has(id)) {
-          this.requestedWorldAuthorViews.add(id);
-          void runtime.openAuthoringWorkingView(id).then(() => this.refreshMountedEditorExplorer(), error => {
-            console.warn('读取作者文件失败', error);
-          });
-        }
-        continue;
-      }
+      if (!copy) continue;
       let cached = this.worldProjectCache.get(id);
       if (!cached || cached.copy !== copy) {
         cached?.unsubscribe?.();

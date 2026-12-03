@@ -7,6 +7,8 @@ import { displayName } from '../../engine/core/display-name';
 import { runtimePackId } from '../workspace/runtime-pack-source';
 import type { StoryDraft, StoryEditorState } from './model';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import { isListField, mergeFragments } from '../../data-services/datapack/fragment-parser';
+import { projectEntityKey, type ProjectRead } from '../../data-services/datapack/project-source';
 
 export type StoryExplorerSource = { kind: 'runtime' } | { kind: 'pack'; packId: string } | { kind: 'draft'; draftId: string };
 export type StoryDirectoryMode = 'all' | 'stories' | 'entries';
@@ -126,4 +128,17 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     colorEquipments: index(pack => pack.colorEquipments, id),
     resourceDisplays: index(pack => pack.resourceDisplays, row => row.resourceId),
   };
+}
+
+export function storyDatapackFromProject(project: ProjectRead, modName: string): Datapack {
+  if (project.status === 'complete') return project.datapack;
+  const tables = new Map<string, unknown[]>();
+  for (const record of project.definitions) {
+    if (!isListField(record.table) || !projectEntityKey(record.value)) continue;
+    const rows = tables.get(record.table) ?? [];
+    rows.push(record.value);
+    tables.set(record.table, rows);
+  }
+  const data = mergeFragments([]);
+  return { ...data, ...Object.fromEntries(tables), modName };
 }

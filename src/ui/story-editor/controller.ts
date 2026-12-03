@@ -64,7 +64,7 @@ import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
-import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, runningStoryPacks, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
+import { createStoryExplorerState, isLoadedStoryPack, parseStoryExplorerSource, runningStoryPacks, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
   type StoryPackEntry, type StoryExplorerProjection } from './pack-source';
 import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
 import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceViewAttributes, setEditorWorkspaceView, type EditorWorkspaceView, renderEditorWorkspaceRegions } from '../workspace/editor-workspace';
@@ -942,11 +942,13 @@ export class StoryEditorController {
   }
 
   private readScopedSource(source: StoryPackSource, view: 'prototype' | 'effective' = 'prototype') {
-    const copy = view === 'effective' ? this.ctrl.workbenchContentRuntime?.workingCopies.get(source.packRecordId) : undefined;
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const copy = view === 'effective' ? copies?.get(source.packRecordId) : undefined;
     if (copy) {
       this.observeWorkingSource(copy.recordId);
       const project = cachedWorkingProject(copy);
-      const fallbackCatalog = () => this.lastGoodWorkingStoryCatalog.get(copy.recordId)
+      const authorOwned = copies?.isAuthorView(copy.recordId);
+      const fallbackCatalog = () => authorOwned ? storyPackCatalog([]) : this.lastGoodWorkingStoryCatalog.get(copy.recordId)
         ?? storyPackCatalog(this.packQuery.getPackRecord?.(copy.recordId)?.datapack
           ? [this.packQuery.getPackRecord(copy.recordId)!.datapack] : []);
       if (!project) {
@@ -961,7 +963,8 @@ export class StoryEditorController {
         return { sourceRegistry: fallbackCatalog(), sourcePics: new PicService(new Map(), new ImageStore()),
           sourceWarning: '正在读取当前工作文件。' };
       }
-      if (project.status !== 'complete') return { sourceRegistry: fallbackCatalog(),
+      if (project.status !== 'complete') return { sourceRegistry: authorOwned
+        ? storyPackCatalog([storyDatapackFromProject(project, source.modName)]) : fallbackCatalog(),
         sourcePics: new PicService(new Map(), new ImageStore()),
         sourceWarning: project.diagnostics.map(item => `${item.path}：${item.message}`).join('；') || '工作文件不完整。' };
       const sourceRegistry = storyPackCatalog([project.datapack]);
@@ -4218,6 +4221,11 @@ export class StoryEditorController {
       if (copy && !project) void readWorkingProject(copy).then(() => this.ctrl.render(), () => {});
       if (project?.status === 'complete') {
         add(storyDirectoryReferences(id, project.datapack), `pack:${recordId}`, `${entry.name} · ${entry.version}`);
+        continue;
+      }
+      if (this.ctrl.workbenchContentRuntime?.workingCopies.isAuthorView(recordId)) {
+        if (project) add(storyDirectoryReferences(id, storyDatapackFromProject(project, entry.modName)),
+          `pack:${recordId}`, `${entry.name} · ${entry.version}`);
         continue;
       }
       const root = this.packQuery.getPackRecord?.(recordId)?.datapack
