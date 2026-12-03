@@ -11,8 +11,10 @@ import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
 import { buildWorkingPack, PackWorkingCopies, readWorkingProject, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
-import type { AuthorPackPreview, PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import { preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
+import { jsonArchiveEntry, writeZipArchive } from '../../data-services/archive/archive-writer';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
 import { createProductPackageLibrary } from '../content/package-library';
 import type { MetadataWriteResult, PackageLibrary } from '../../data-services/datapack/package-library';
@@ -191,6 +193,45 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   async registerZipSource(prepared: PreparedPackImport): Promise<string> {
     return (await this.packageLibrary.importZipSource(prepared)).id;
+  }
+
+  async registerEditableArchive(prepared: PreparedEditableArchive, version: string): Promise<string> {
+    return (await this.packageLibrary.importEditableArchive(prepared, version)).id;
+  }
+
+  async exportAuthorArchive(recordId: string, format: 'editing' | 'runtime'): Promise<{ bytes: Uint8Array; filename: string }> {
+    const pack = this.requireEditingPack(recordId);
+    const prefix = `${pack.manifest.modName}-${pack.manifest.version}`;
+    if (format === 'editing') {
+      return { bytes: await this.packageLibrary.exportEditableArchive(recordId), filename: `${prefix}.editing.zip` };
+    }
+    const configuration = this.packageLibrary.configuration();
+    const enabledIds = configuration.enabledIds.filter(id => this.packageLibrary.getPack(id)?.manifest.modName !== pack.manifest.modName);
+    const inputs = this.packageLibrary.recordsForConfiguration({ ...configuration, enabledIds: [...enabledIds, recordId] });
+    const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(item => this.hasStoredAuthorFilePack(item.id)).map(item => item.id));
+    const target = pinned.get(recordId);
+    if (!target) throw new Error('请先保存作者文件。');
+    const built = await Promise.all(inputs.map(async item => {
+      const snapshot = pinned.get(item.id);
+      return snapshot ? buildWorkingPack(await workingViewFromAuthor(snapshot), item) : item;
+    }));
+    this.validatePackDatapacks(built.map(item => item.datapack));
+    const output = built.find(item => item.id === recordId)!;
+    const assets = await Promise.all(target.files.filter(file => file.kind !== 'json').map(async file =>
+      ({ path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()) })));
+    return { bytes: await writeZipArchive({ entries: [jsonArchiveEntry('datapack.json', output.manifest),
+      jsonArchiveEntry('content.json', output.datapack), ...assets] }), filename: `${prefix}.runtime.zip` };
+  }
+
+  async convertAuthorPackToNormal(recordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }> {
+    if (!this.hasStoredAuthorFilePack(recordId)) return this.convertEditingPackToNormal(recordId);
+    try {
+      const { bytes } = await this.exportAuthorArchive(recordId, 'runtime');
+      const packRecordId = await this.registerZipSource(await preparePackImport(new Blob([new Uint8Array(bytes)])));
+      return { ok: true, packRecordId, message: '已从固定作者修订创建普通态包。' };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
   }
 
   getPackOrganizationStatus(): PackOrganizationStatus {

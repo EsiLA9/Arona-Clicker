@@ -2,6 +2,7 @@ import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPack
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
 import { forkAuthorFiles, generateAuthorFiles, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
+import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
 
 interface PackageLibraryOptions {
   store?: PackSnapshotStore;
@@ -157,6 +158,44 @@ export class PackageLibrary {
       return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
         source: { kind: 'generated-from-record' }, files: await generateAuthorFiles(pack) });
     });
+  }
+
+  importEditableArchive(archive: PreparedEditableArchive, version: string): Promise<StoredPack> {
+    return this.enqueue(async () => {
+      if (!version || /\s/.test(version)) throw new Error('目标版本不能为空或包含空白字符。');
+      const stage = new PackManager(this.manager.snapshot());
+      const { pack } = stage.createEmptyEditing({ modId: archive.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
+      const manifest = { ...archive.manifest, version };
+      const record = { ...pack, manifest, datapack: { ...pack.datapack, name: manifest.name }, contentDigest: undefined };
+      const [baseline, current] = await Promise.all([
+        forkAuthorFiles(archive.baseline, { manifest: { ...archive.baselineManifest, version } }),
+        forkAuthorFiles(archive.files, { manifest }),
+      ]);
+      const originals = new Map(baseline.map(file => [file.path, file]));
+      const files: AuthorFileCommit['files'][number][] = [];
+      for (const file of current) {
+        const previous = originals.get(file.path);
+        originals.delete(file.path);
+        const bytes = new Uint8Array(await file.bytes.arrayBuffer());
+        const old = previous && new Uint8Array(await previous.bytes.arrayBuffer());
+        if (!old || old.length !== bytes.length || !old.every((byte, index) => byte === bytes[index])) {
+          files.push({ path: file.path, expectedFileRevision: previous ? 0 : null, file });
+        }
+      }
+      for (const path of originals.keys()) files.push({ path, expectedFileRevision: 0, file: null });
+      const changed = new Set(files.map(file => file.path));
+      const recovery = archive.recovery.map(input => ({ kind: 'set' as const, input: { ...input,
+        baseRevision: Number(files.length > 0), baseFileRevision: Number(changed.has(input.path)) } }));
+      return this.publishFiles(record, { kind: 'create', recordId: record.id, mode: 'editing',
+        source: { kind: 'imported-editing', originalRecordId: archive.sourceRecordId, sourceRevision: archive.sourceRevision },
+        files: baseline, firstCommit: files.length || recovery.length ? { expected: { head: 0, auxiliaryVersion: 0 }, files, recovery } : undefined });
+    });
+  }
+
+  async exportEditableArchive(recordId: string): Promise<Uint8Array> {
+    const snapshot = (await this.pinAuthorFiles([recordId])).get(recordId)!;
+    if (snapshot.root?.mode !== 'editing') throw new Error('请选择已保存的编辑态包。');
+    return archiveAuthorRevision(snapshot, await this.filesAt(recordId, snapshot.root.baseline));
   }
 
   removeFilePack(recordId: string): Promise<void> {

@@ -9,7 +9,7 @@ export const authorStores = {
 } as const;
 
 export interface AuthorPackSource {
-  readonly kind: 'imported-archive' | 'generated-from-record' | 'copied';
+  readonly kind: 'imported-archive' | 'generated-from-record' | 'copied' | 'imported-editing';
   readonly originalRecordId?: string;
   readonly sourceRevision?: number;
 }

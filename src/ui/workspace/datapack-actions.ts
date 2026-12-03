@@ -10,6 +10,7 @@ import {
 import type { PackConfigurationSession } from './datapack-workspace-state';
 import type { ImportExportService } from '../utilities/import-export';
 import type { ToastService } from '../components/shared/toast';
+import { downloadBytes } from '../utilities/file-download';
 
 interface DatapackActionPorts {
   readonly packs: Partial<PackCatalogReadModel & PackCatalogCommands>;
@@ -354,15 +355,34 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-convert-normal]').forEach(button => {
-    listen(button, 'click', () => {
+    listen(button, 'click', async () => {
       const sourceId = button.dataset.packConvertNormal;
-      if (!sourceId || !host.convertEditingPackToNormal) return;
-      const result = host.convertEditingPackToNormal(sourceId);
+      if (!sourceId || button.disabled) return;
+      button.disabled = true;
+      const result = host.convertAuthorPackToNormal ? await host.convertAuthorPackToNormal(sourceId) : host.convertEditingPackToNormal?.(sourceId);
+      button.disabled = false;
+      if (!result) return;
       session.report({ ok: result.ok, message: result.message });
       if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
       render();
     });
   });
+  for (const format of ['editing', 'runtime'] as const) {
+    scope.querySelectorAll<HTMLButtonElement>(`[data-pack-export-${format}]`).forEach(button => {
+      listen(button, 'click', async () => {
+        const id = button.getAttribute(`data-pack-export-${format}`);
+        if (!id || !host.exportAuthorArchive || button.disabled) return;
+        button.disabled = true;
+        try {
+          const { bytes, filename } = await host.exportAuthorArchive(id, format);
+          downloadBytes(bytes, filename, 'application/zip');
+        } catch (error) {
+          session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
+          render();
+        } finally { button.disabled = false; }
+      });
+    });
+  }
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-open-editing]').forEach(button => {
     listen(button, 'click', () => {
       const packRecordId = button.dataset.packOpenEditing;

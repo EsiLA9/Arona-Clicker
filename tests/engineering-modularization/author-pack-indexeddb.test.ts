@@ -14,6 +14,7 @@ import type { changeWorkingDefinitions, workingDefinitionFiles } from '../../src
 import type { workingFileText } from '../../src/data-services/datapack/working-copy';
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../src/ui/interaction/modal';
+import type { prepareLibraryImport } from '../../src/data-services/datapack/pack-editable-archive';
 import type JSZip from 'jszip';
 
 async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary) {
@@ -172,7 +173,8 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
 async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
   Importer: typeof ImportExportService, change: typeof changeWorkingDefinitions, definitions: typeof workingDefinitionFiles,
-  textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager) {
+  textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
+  readArchive: typeof prepareLibraryImport) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -302,6 +304,12 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     && (await store.readAuthorPack(worldCopy.recordId))?.auxiliaryVersion === 1
     && (await store.readAuthorRecovery(worldCopy.recordId))[0]?.rawInput === '-',
   'invalid field input did not persist separately');
+  const editable = await runtime.exportAuthorArchive(worldCopy.recordId, 'editing');
+  const decoded = await readArchive(new Blob([new Uint8Array(editable.bytes)]));
+  check(decoded.kind === 'editable', 'editable archive was routed as a runtime ZIP');
+  const transit = await runtime.registerEditableArchive(decoded.prepared, '1-roundtrip');
+  check(transit !== worldCopy.recordId && (await store.readAuthorRecovery(transit))[0]?.rawInput === '-',
+    'editable import failed to rebind pending data to a new record');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
@@ -374,6 +382,14 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await restarted.runtime.restoreAuthorEditorFile(batch.recordId, spotFile.path, 3);
   check((await restarted.store.readAuthorRevision(batch.recordId, 7))?.changedPaths.join() === spotFile.path,
     'historical file restore wrote other paths');
+  const damagedArchive = await restarted.runtime.exportAuthorArchive(batch.recordId, 'editing');
+  const damaged = await readArchive(new Blob([new Uint8Array(damagedArchive.bytes)]));
+  check(damaged.kind === 'editable', 'damaged editing package lost its archive identity');
+  const damagedId = await restarted.runtime.registerEditableArchive(damaged.prepared, '1-damaged');
+  check(await (await restarted.store.readAuthorFile(damagedId, spotFile.path, 1))?.bytes.text() === '{bad spot JSON'
+    && await (await restarted.store.readAuthorFile(damagedId, spotFile.path, 0))?.bytes.text() === fragment,
+  'damaged archive did not retain its current content and baseline');
+  await rejects(restarted.runtime.exportAuthorArchive(damagedId, 'runtime'), /world\/spot.json/);
   const duplicated = await restarted.runtime.createAuthorEditingPack(batch.recordId, '1-copy');
   check(duplicated.ok && duplicated.packRecordId && duplicated.packRecordId !== batch.recordId, duplicated.message);
   const duplicatedId = duplicated.packRecordId;
@@ -423,6 +439,11 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const appliedRestart = await open();
   check(appliedRestart.runtime.restoreAppliedWorkspace() && appliedRestart.runtime.getAppliedWorkingRevision(enabledId) === 0,
     'the independently reopened game lost the fixed revision');
+  check((await appliedRestart.store.readAuthorRecovery(transit))[0]?.rawInput === '-',
+    'independent reopen lost imported recovery');
+  const runtimeZip = await appliedRestart.runtime.exportAuthorArchive(enabledId, 'runtime');
+  check((await readArchive(new Blob([new Uint8Array(runtimeZip.bytes)]))).kind === 'runtime',
+    'valid run ZIP could not be read as a normal package');
   await appliedRestart.store.close();
   await restarted.store.close();
   return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0 | empty ${empty.packRecordId} r0 | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
@@ -441,10 +462,11 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { workingFileText } from './src/data-services/datapack/working-copy';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
+      import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
       import JSZip from 'jszip';
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
-        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager);
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport);
         await fetch('/result', { method: 'POST', body: 'passed' + String.fromCharCode(10) + evidence });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },

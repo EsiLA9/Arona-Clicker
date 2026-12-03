@@ -319,6 +319,8 @@ export interface RuntimeModApplyResult {
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
+  convertAuthorPackToNormal?(sourcePackRecordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
+  exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime'): Promise<{ bytes: Uint8Array; filename: string }>;
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;
   validatePackConfiguration?(draft: PackConfigurationDraft): PackValidationReport;

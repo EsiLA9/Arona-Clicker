@@ -157,16 +157,31 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     const target = change && packById(next).get(change.recordId);
     if (change?.kind === 'create' || change?.kind === 'update-manifest') {
       if (!target || (target.packRecordId ?? target.id) !== change.recordId) throw new Error('作者文件必须与目录中的包记录绑定。');
-      const entries = change.kind === 'create' ? change.files : change.commit.files.flatMap(row => row.file ? [row.file] : []);
+      const manifestChange = change.kind === 'create'
+        ? change.firstCommit?.files.find(file => file.path === 'datapack.json')
+        : change.commit.files.find(file => file.path === 'datapack.json');
+      const entries = change.kind === 'create' && !manifestChange ? change.files : manifestChange?.file ? [manifestChange.file] : [];
       const manifest = entries.find(file => file.path === 'datapack.json' && file.kind === 'json');
       if (!manifest || manifestKey(JSON.parse(await manifest.bytes.text())) !== manifestKey(target.manifest)) {
         throw new Error('作者 manifest 与目录记录不一致。');
       }
       if (change.kind === 'create') {
         validateAuthorPaths(change.files.map(file => file.path));
-        if (change.firstCommit) this.validateCommit(change.firstCommit);
+        if (change.firstCommit) {
+          this.validateCommit(change.firstCommit, Boolean(manifestChange));
+          if (manifestChange) {
+            const initial = change.files.find(file => file.path === 'datapack.json');
+            const identity = initial && parsePackManifest(JSON.parse(await initial.bytes.text()));
+            if (identity?.modName !== target.manifest.modName || identity.version !== target.manifest.version) {
+              throw new Error('归档基线与当前清单的包身份不同。');
+            }
+          }
+        }
       }
-      else this.validateCommit(change.commit, true);
+      else {
+        this.validateCommit(change.commit, true);
+        if (change.commit.files.length !== 1) throw new Error('元信息提交只能更新 manifest。');
+      }
     }
     const stores = change ? [this.storeName, ...Object.values(authorStores)] : [this.storeName, authorStores.pack];
     return this.transaction(stores, 'readwrite', async tx => {
@@ -311,9 +326,6 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     }
     if (new Set(paths).size !== paths.length) throw new Error('同一次提交的作者文件路径不能重复。');
     if (paths.includes('datapack.json') && !manifestUpdate) throw new Error('manifest 必须与包目录一起提交。');
-    if (manifestUpdate && (paths.length !== 1 || paths[0] !== 'datapack.json' || !commit.files[0].file)) {
-      throw new Error('元信息提交只能更新 manifest。');
-    }
   }
 
   private async transaction<T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>): Promise<T> {

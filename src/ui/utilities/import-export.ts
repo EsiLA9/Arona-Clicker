@@ -5,7 +5,8 @@ import type { Datapack } from '../../data-services/contracts/datapack';
 // ============================================================
 
 import { parsePackFromZipFile } from '../../data-services/datapack/pack-parser';
-import { preparePackImport, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import type { PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import { prepareLibraryImport, type PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { PackManifest } from '../../data-services/datapack/manifest';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import type { } from '../../engine/types/index';
@@ -46,6 +47,7 @@ interface ImportExportGame extends GameReadModel {
     ignoredCount: number;
   }): void;
   registerZipSource?(source: PreparedPackImport): Promise<string>;
+  registerEditableArchive?(source: PreparedEditableArchive, version: string): Promise<string>;
   applyEnabledPacks?(): void;
 }
 
@@ -67,7 +69,32 @@ export class ImportExportService {
       const { game, toast } = this.host;
       const loading = toast.showProgress(`正在读取数据包 · ${file.name}`);
       try {
-        const prepared = game.registerZipSource ? await preparePackImport(file, loading.update) : undefined;
+        const source = game.registerZipSource ? await prepareLibraryImport(file, loading.update) : undefined;
+        if (source?.kind === 'editable') {
+          if (!game.registerEditableArchive) throw new Error('当前环境不能导入可编辑归档。');
+          let importing = false;
+          const dialog = this.host.modal.open({
+            title: '导入可编辑归档', appearance: options.appearance,
+            body: '<label>目标版本 <input data-editing-import-version></label><p role="status" data-editing-import-status></p>',
+            footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="confirm-editing-import">导入</button>',
+            onAction: async action => {
+              if (action !== 'confirm-editing-import' || importing) return;
+              importing = true;
+              try {
+                const id = await game.registerEditableArchive!(source.prepared, dialog.querySelector<HTMLInputElement>('[data-editing-import-version]')!.value.trim());
+                (options.onImported ?? this.host.onPackImported)?.(id);
+                if (dialog.isConnected) this.host.modal.close();
+                this.host.render();
+              } catch (error) {
+                dialog.querySelector('[data-editing-import-status]')!.textContent = error instanceof Error ? error.message : String(error);
+              } finally { importing = false; }
+            },
+          });
+          dialog.querySelector<HTMLInputElement>('[data-editing-import-version]')!.value = source.prepared.manifest.version;
+          loading.finish('已读取可编辑归档。', 'success');
+          return;
+        }
+        const prepared = source?.prepared;
         const { manifest, datapack, jsonFileCount, ignoredCount, images } = prepared?.parsed
           ?? await parsePackFromZipFile(file, loading.update);
         if ((prepared && game.registerZipSource) || (game.registerParsedPack && game.applyEnabledPacks)) {

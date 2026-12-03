@@ -42,6 +42,10 @@ function zipEntryCount(bytes: ArrayBuffer): number {
 }
 
 export async function preparePackImport(archive: Blob, onProgress?: (completed: number, total: number) => void): Promise<PreparedPackImport> {
+  return prepareRuntimeImport(archive, await extractPackFiles(archive), onProgress);
+}
+
+export async function extractPackFiles(archive: Blob): Promise<AuthorFile[]> {
   const bytes = await archive.arrayBuffer();
   const count = zipEntryCount(bytes);
   const source = await openZipPackSource(bytes, true);
@@ -53,11 +57,15 @@ export async function preparePackImport(archive: Blob, onProgress?: (completed: 
     return original;
   });
   validateAuthorPaths(paths);
-  const files = await Promise.all(entries.map(async (entry, index): Promise<AuthorFile> => {
+  return Promise.all(entries.map(async (entry, index): Promise<AuthorFile> => {
     const path = paths[index];
     const kind = /\.json$/i.test(path) ? 'json' : isPackImagePath(path) ? 'asset' : 'other';
     return { path, kind, bytes: new Blob([new Uint8Array(await entry.read())]) };
   }));
+}
+
+export async function prepareRuntimeImport(archive: Blob, files: readonly AuthorFile[],
+  onProgress?: (completed: number, total: number) => void): Promise<PreparedPackImport> {
   const parsed = await parsePack(new FolderPackSource(files.map(file => ({
     path: file.path, read: async () => new Uint8Array(await file.bytes.arrayBuffer()),
   }))), onProgress);
@@ -77,7 +85,7 @@ export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[
   return [jsonFile('datapack.json', pack.manifest), jsonFile('content.json', pack.datapack), ...assets];
 }
 
-export async function forkAuthorFiles(files: readonly AuthorFile[], target: StoredPack): Promise<AuthorFile[]> {
+export async function forkAuthorFiles(files: readonly AuthorFile[], target: Pick<StoredPack, 'manifest'>): Promise<AuthorFile[]> {
   return Promise.all(files.map(async file => {
     if (file.path === 'datapack.json') {
       const raw = JSON.parse(await file.bytes.text());
