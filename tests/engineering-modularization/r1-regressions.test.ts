@@ -53,6 +53,13 @@ function app() {
   return { game, configuration, library, root, controller, click };
 }
 
+function loadEditingPack(game: ReturnType<typeof createAppRuntimeWithLibrary>['game'],
+  library: ReturnType<typeof createAppRuntimeWithLibrary>['library'], originalId: string, editingId: string) {
+  const current = library.configuration();
+  expect(game.applyPackConfiguration({ ...current,
+    enabledIds: current.enabledIds.map(id => id === originalId ? editingId : id) }).ok).toBe(true);
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.replaceChildren();
@@ -342,7 +349,7 @@ it('keeps physical declaration pointers when layout order changes display ordina
     ]);
 });
 
-it('finds and opens a Spot from an unenabled working pack without changing the running Registry', async () => {
+it('opens working files only for the running pack record without changing the running Registry', async () => {
   const persisted = new Map<string, PackWorkingCopy>();
   const store = { load: async () => null, save: async () => {}, clear: async () => {}, loadWorkingCopies: async () => [],
     saveWorkingCopy: async (copy: PackWorkingCopy) => { persisted.set(copy.recordId, structuredClone(copy)); } };
@@ -354,6 +361,8 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
   const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
   const gameplay = library.listPacks().find(pack => pack.manifest.modName === 'gameplay-b')!;
   const secondEdit = library.createEditingPack(gameplay.id, undefined, 'dev').pack;
+  const unopened = library.createEditingPack(base.id, undefined, 'unopened').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.length)!;
   const fileOnlySpot = { ...spotFile.rows[0].value, id: 'base:spot:author_file_only', name: '只在作者文件中的 Spot' };
@@ -404,14 +413,17 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   try {
+    vi.spyOn(game, 'canOpenAuthorFilePack').mockReturnValue(true);
+    const openAuthoring = vi.spyOn(game, 'openAuthoringWorkingView');
     expect(ctrl.openWorldResource({ kind: 'init', id: 'base:init:schale_office' }, true)).toBe(true);
     const query = root.querySelector<HTMLInputElement>('[data-editor-explorer-query="default"]')!;
     query.value = fileOnlySpot.id;
     query.dispatchEvent(new Event('input', { bubbles: true }));
     await vi.waitFor(() => expect(root.querySelector(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)).not.toBeNull());
-    await vi.waitFor(() => expect(root.querySelector(
-      `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${secondEdit.id}"] [data-editor-explorer-action="open"]`)).not.toBeNull());
+    expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${secondEdit.id}"]`)).toBeNull();
+    expect(ctrl.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${secondEdit.id}`)).toBe(false);
+    expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
     ctrl.flushUIUpdates();
     root.querySelector<HTMLButtonElement>(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)!.click();
@@ -430,15 +442,16 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
     ]);
     await vi.waitFor(() => expect(root.querySelector('[data-world-detail]')!.textContent).toContain('已从当前工作文件删除'));
     expect(root.querySelector(`[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"]`)).toBeNull();
-    root.querySelector<HTMLButtonElement>(
-      `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${secondEdit.id}"] [data-editor-explorer-action="open"]`)!.click();
-    await vi.waitFor(() => expect(ctrl.activeWorldBrowseInstance()?.state.provider.packRecordId).toBe(secondEdit.id));
-    expect(root.querySelector('[data-world-detail]')!.textContent).toContain('另一个包中的同 ID Spot');
     expect(game.registry.spots.has(fileOnlySpot.id)).toBe(false);
-    expect(game.getRunningPackId('base')).toBe(base.id);
+    expect(game.getRunningPackId('base')).toBe(edit.id);
     expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();
     ctrl.storyEditor.open();
     await vi.waitFor(() => expect(ctrl.storyEditor.isOpen()).toBe(true));
+    expect(ctrl.storyEditor.state.sourceOptions?.map(option => option.value)).not.toContain(`pack:${secondEdit.id}`);
+    expect(ctrl.authoringProjectIndex()?.declarationsForRecord(secondEdit.id)).toEqual([]);
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${secondEdit.id}`)).toBe(false);
+    expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${secondEdit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(false);
+    expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
     ctrl.storyEditor.state.sourceSelection = `pack:${edit.id}`;
     ctrl.storyEditor.state.targetPackId = edit.id;
     (ctrl.storyEditor as unknown as { syncSource(force: boolean): void }).syncSource(true);
@@ -507,6 +520,10 @@ it('finds and opens a Spot from an unenabled working pack without changing the r
     expect(game.registry.storyEntries.has(fileOnlyEntry.id)).toBe(false);
     expect(ctrl.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(true);
     expect((ctrl.browseInstances.active!.state as StoryDirectoryBrowseState).management.resource.sourceKey).toBe(`pack:${edit.id}`);
+    loadEditingPack(game, library, edit.id, base.id);
+    expect(ctrl.authoringProjectIndex()).toBeUndefined();
+    expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: fileOnlyStory.id }, `pack:${edit.id}`)).toBe(false);
+    expect(game.workingCopies.owns(edit.id)).toBe(true);
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
@@ -586,6 +603,7 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'condition-working-file').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['areas', 'activeStories']).find(item => item.rows.length)!;
   const area = file.rows.find(row => row.table === 'areas')!;
@@ -655,6 +673,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-entry-activation').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const generated = await game.openPackWorkingCopy(edit.id);
   const source = generated.baseline.find(file => file.path === 'content.json')!;
   const content = JSON.parse(workingCopyModule.workingFileText(generated, source));
@@ -803,6 +822,7 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'entry-outcomes').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['activeStories', 'areas']).find(item => item.rows.length)!;
   const entry = file.rows.find(row => row.table === 'activeStories')!;
@@ -910,6 +930,7 @@ it('updates only the selected pool declaration and retains its attachment while 
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'pool-a').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const secondOriginalId = 'base-author-fixture-v2';
   library.importPack({ ...base, id: secondOriginalId, packRecordId: secondOriginalId, contentDigest: undefined,
     manifest: { ...base.manifest, version: secondOriginalId }, datapack: { ...base.datapack, version: secondOriginalId } });
@@ -962,36 +983,39 @@ it('updates only the selected pool declaration and retains its attachment while 
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:gates"]');
     expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('作者池 A');
-    (await poolButton(b.recordId)).click();
+    expect([...root.querySelectorAll<HTMLElement>('[data-working-pool]')]
+      .some(node => node.dataset.workingPool === JSON.stringify([b.recordId, 'story/pools.json', poolId]))).toBe(false);
+    expect(ctrl.authoringProjectIndex()?.declarationsForRecord(b.recordId)).toEqual([]);
+    (await poolButton(a.recordId)).click();
     click('[data-pool-child="1"] [data-pool-edit="up"]', document);
     set('[data-pool-child="1"] [data-pool-field="weight"]', '-');
     click('[data-modal-action="commit-working-pool"]', document);
     expect(document.querySelector('[data-pool-error]')?.textContent).toContain('children[1].weight');
     click('[data-modal-action="retain-working-pool"]', document);
-    expect(head(b.recordId).fieldInputs?.at(0)?.raw).toContain('"weight":"-"');
-    expect(pool(b.recordId).children).toEqual(attached);
-    (await poolButton(b.recordId)).click();
+    expect(head(a.recordId).fieldInputs?.at(0)?.raw).toContain('"weight":"-"');
+    expect(pool(a.recordId).children).toEqual(attached);
+    (await poolButton(a.recordId)).click();
     expect(document.querySelector<HTMLInputElement>('[data-pool-child="1"] [data-pool-field="weight"]')?.value).toBe('-');
     set('[data-pool-child="1"] [data-pool-field="weight"]', '');
     click('[data-modal-action="commit-working-pool"]', document);
-    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
-    expect(pool(a.recordId).children).toEqual(attached);
-    expect(Object.keys(head(b.recordId).changes)).toEqual(['story/pools.json']);
+    expect(pool(a.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
+    expect(pool(b.recordId).children).toEqual(attached);
+    expect(Object.keys(head(a.recordId).changes)).toEqual(['story/pools.json']);
     expect(game.registry.passivePools.has(poolId)).toBe(false);
 
-    (await poolButton(b.recordId)).click();
+    (await poolButton(a.recordId)).click();
     set('[data-pool-child="1"] [data-pool-field="id"]', poolId);
     click('[data-modal-action="commit-working-pool"]', document);
     expect(document.querySelector('[data-pool-error]')?.textContent).toContain('循环');
     click('[data-pool-child="1"] [data-pool-edit="remove"]', document);
     saveWorkingCopy.mockRejectedValueOnce(new Error('store temporarily unavailable'));
     click('[data-modal-action="commit-working-pool"]', document);
-    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }]);
-    expect((await poolButton(b.recordId)).closest('details')?.textContent).toContain('已解除关联');
-    await game.workingCopies.flush(head(b.recordId));
-    game.workingCopies.undo(b.recordId);
-    await workingCopyModule.readWorkingProject(head(b.recordId));
-    expect(pool(b.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
+    expect(pool(a.recordId).children).toEqual([{ id: prototype.id, weight: 3 }]);
+    expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('已解除关联');
+    await game.workingCopies.flush(head(a.recordId));
+    game.workingCopies.undo(a.recordId);
+    await workingCopyModule.readWorkingProject(head(a.recordId));
+    expect(pool(a.recordId).children).toEqual([{ id: prototype.id, weight: 3 }, { id }]);
     (await poolButton(a.recordId, 'condition')).click();
     set('[data-condition-field="operator"]', 'OR');
     click('[data-modal-action="apply-condition-tree"]', document);
@@ -1010,6 +1034,7 @@ it('authors Init launch, reveal rules, defaults and definition identity through 
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-init-business').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['inits', 'areas', 'activeStories']).find(file => file.rows.length)!;
   const init = file.rows.find(row => row.id === 'base:init:schale_office')!;
@@ -1103,6 +1128,7 @@ it('commits both Area edges across source files and keeps access and reveal fiel
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-area-topology').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const generated = await game.openPackWorkingCopy(edit.id);
   const rootFile = generated.baseline.find(file => file.path === 'content.json')!;
   const content = JSON.parse(workingCopyModule.workingFileText(generated, rootFile));
@@ -1197,6 +1223,7 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-spot-payments').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['spots']).find(item => item.rows.length)!;
   const spot = file.rows[0];
@@ -1325,6 +1352,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'shared-working-lists').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['inits', 'spots', 'activeStories']).find(item => item.rows.length)!;
   const init = file.rows.find(row => row.table === 'inits' && row.id === 'base:init:schale_office')!;
@@ -1429,6 +1457,7 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'click-working-file').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['stories', 'activeStories', 'areas']).find(item => item.rows.length)!;
   const story = file.rows.find(row => row.table === 'stories')!;
@@ -1589,6 +1618,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'story-presentation').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const file = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants', 'characters']).find(file => file.rows.length)!;
   const area = file.rows.find(row => row.table === 'areas')!;
@@ -1729,6 +1759,7 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
   loadDefaultDatapack(game);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'travel-working-file').pack;
+  loadEditingPack(game, library, base.id, edit.id);
   const copy = await game.openPackWorkingCopy(edit.id);
   const content = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants']).find(file => file.rows.length)!;
   const story = content.rows.find(row => row.table === 'stories')!;

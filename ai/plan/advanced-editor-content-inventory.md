@@ -13,7 +13,7 @@
 | 实例与工具条 | 打开、切换、关闭实例。当前实例决定标题、命令和状态。布局还有栏目宽度、滚动和选中恢复。Story 试播期间部分栏目切换为试播投影。 | 工作台会话状态、视图布局及反馈。 |
 | 返回游戏 | 检查并保存当前输入，走正式应用流程，失败时展示阻断信息。包管理另有启用草案与正式配置状态。 | 作者文件提交、正式启用组合、候选 Runtime 与玩家状态各有独立职责。 |
 
-三个目录的查询对象不同。Datapacks 按已载入包及版本列 Story／Entry／Init／Area／Spot，可按类型筛选。Storys 提供来源选择、目录入口、按世界线及 Story／Entry 类型筛选，来源不可用时有提示，另有发出方选择分支。IAS 列 Init／Area／Spot，使用 Registry 和已准备好的作者包投影，可按类型筛选。应用前的作者包内容要从支持其投影的入口核对。 [Datapacks 目录](../../src/ui/workspace/datapack-explorer.ts) · [Storys 目录](../../src/ui/story-editor/view.ts) · [IAS 目录](../../src/ui/runtime-editor/world-browser.ts)
+三个内容目录以实际载入的包记录及版本为范围。Datapacks 列 Story／Entry／Init／Area／Spot，可按类型筛选。Storys 提供来源选择、目录入口、世界线及 Story／Entry 筛选和发出方选择。IAS 列 Init／Area／Spot。Storys 与 IAS 可显示已载入编辑态包中待应用的工作文件修订，搜索、引用候选和诊断也只读取已载入包。包库内其他版本仍可在数据包管理中选择和应用。 [Datapacks 目录](../../src/ui/workspace/datapack-explorer.ts) · [Storys 目录](../../src/ui/story-editor/view.ts) · [IAS 目录](../../src/ui/runtime-editor/world-browser.ts)
 
 [工作台注册与两栏投影](../../src/ui/workspace/editor-workbench.ts) · [产品实际注册与 provider](../../src/ui/controller/controller.ts) · [浏览实例管理](../../src/ui/workspace/browse-instance-manager.ts)
 
@@ -70,4 +70,4 @@
 
 - `workbench-registration` 可佐证注册合同，`authoring-project-index` 可佐证作者索引，`authoring-current-format` 与 `authoring-legacy-writes` 可佐证格式和旧写门控，`author-pack-indexeddb` 可佐证存储。各测试的覆盖范围以断言为准。本轮静态核对没有重跑这些测试。 [工程测试](../../tests/engineering-modularization)
 - 旧交付台账给出领域控件的历史施工证据。当前文件模式的证据优先看 0485 及 0486–0491，特别留意旧源文件选择、草稿按钮和旧写路径的条件差异。 [历史台账](other-work/m04-b-authoring-delivery-ledger.md) · [0485 证据](0485-p11-end-to-end-evidence.md) · [当前任务索引](00-index.md)
-- 交互设计审查需在真实 `/game` 分别打开同名双来源、未启用作者包、损坏声明、缺引用、恢复和多标签冲突。记录控件隐藏／禁用及理由、提示位置、是否保留焦点与原文，以及关闭和重新打开后的结果。正式浏览器验收仍按 0482。 [0482](other-work/task-0482-author-game-browser-acceptance.md)
+- 交互设计审查需在真实 `/game` 核对同名来源、未载入作者包是否从内容目录和引用中排除，以及损坏声明、缺引用、恢复和多标签冲突。记录控件状态、提示位置、焦点与原文是否保留，以及关闭和重新打开后的结果。正式浏览器验收仍按 0482。 [0482](other-work/task-0482-author-game-browser-acceptance.md)

@@ -8,14 +8,12 @@ import { isLoadedStoryPack } from './pack-source';
 
 export function storyEditingMods(game: object) {
   const query = game as Partial<PackCatalogReadModel>;
-  const copies = (game as { workingCopies?: { owns(id: string): boolean } }).workingCopies;
   return (query.getPackCatalog?.().entries ?? []).filter(pack => pack.editingMode === 'editing'
-    && ((!query.getRunningStoryPackId || isLoadedStoryPack(query, pack))
-      || Boolean(copies?.owns(pack.packRecordId ?? pack.id))));
+    && isLoadedStoryPack(query, pack));
 }
 export function knownModStoryIds(game: object, mod: string): string[] {
   const query=game as Partial<PackCatalogReadModel>;
-  return (query.getPackCatalog?.().entries ?? []).filter(pack=>pack.modName===mod).flatMap(pack=>
+  return (query.getPackCatalog?.().entries ?? []).filter(pack=>pack.modName===mod && isLoadedStoryPack(query, pack)).flatMap(pack=>
     query.getPackRecord?.(pack.packRecordId ?? pack.id)?.datapack.stories.map(story=>story.id) ?? []);
 }
 export function storyEditingMod(game: object, id: string) {

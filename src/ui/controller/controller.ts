@@ -8,7 +8,7 @@ import type { EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
 import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
-import { runtimeWorldPack } from '../workspace/runtime-pack-source';
+import { runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
@@ -2491,6 +2491,7 @@ export class UIController {
   openStoryDirectoryResource(resource: StoryDirectoryBrowseState['management']['resource'], archiveTarget?: StoryDirectoryBrowseState['management']['archiveTarget']): boolean {
     if (!this.workbench.isOpen) return false;
     const seed = this.storyEditor.createDirectoryBrowseSeed(resource, archiveTarget);
+    if (!seed) return false;
     return this.transitionWorkbench((rollback, prepareLeave) => {
       const opened = this.browseInstances.openOrReuse(seed, candidate => {
         const leaving = prepareLeave();
@@ -2657,19 +2658,23 @@ export class UIController {
   private prepareAuthoringSources(): void {
     const runtime = this.workbenchContentRuntime;
     if (!runtime) return;
+    const query = this.game as Partial<PackCatalogReadModel>;
     for (const entry of runtime.getPackCatalog().entries) {
       const id = entry.packRecordId ?? entry.id;
-      if (entry.editingMode !== 'editing' || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
+      if (entry.editingMode !== 'editing' || runtimePackId(query, entry.modName) !== id
+        || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
         || this.requestedWorldAuthorViews.has(id)) continue;
       this.requestedWorldAuthorViews.add(id);
       void runtime.openAuthoringWorkingView(id).then(() => {
+        this.requestedWorldAuthorViews.delete(id);
+        if (runtimePackId(query, entry.modName) !== id) return;
         this.refreshMountedEditorExplorer();
         const active = this.activeWorldBrowseInstance();
         if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
         if (this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
       }, error => {
         this.requestedWorldAuthorViews.delete(id);
-        console.warn('读取作者文件失败', error);
+        if (runtimePackId(query, entry.modName) === id) console.warn('读取作者文件失败', error);
       });
     }
   }
@@ -3060,7 +3065,8 @@ export class UIController {
     if (!runtime) return [];
     if (this.workbench.isOpen) this.prepareAuthoringSources();
     const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
-    const entries = query.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing') ?? [];
+    const entries = query.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing'
+      && runtimePackId(query, entry.modName) === (entry.packRecordId ?? entry.id)) ?? [];
     const activeIds = new Set(entries.map(entry => entry.packRecordId ?? entry.id));
     for (const [id, cached] of this.worldProjectCache) if (!activeIds.has(id) || !runtime.workingCopies.owns(id)) {
       cached.unsubscribe?.();
@@ -3078,7 +3084,8 @@ export class UIController {
         this.worldProjectCache.set(id, cached);
         const load = (snapshot: PackWorkingCopy) => {
           void readWorkingProject(snapshot).then(project => {
-            if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
+            if (runtimePackId(query, entry.modName) !== id || this.worldProjectCache.get(id) !== cached
+              || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
             cached!.project = project;
             const active = this.activeWorldBrowseInstance();
             if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
@@ -3087,7 +3094,7 @@ export class UIController {
           });
         };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
-          if (cached!.copy === next) return;
+          if (runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
           cached!.copy = next;
           cached!.project = undefined;
           load(next);
