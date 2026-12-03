@@ -77,6 +77,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
   readonly workingCopies = new PackWorkingCopies();
+  private fileOnlyAuthoring = false;
+  get legacyAuthoringRetired(): boolean { return this.fileOnlyAuthoring; }
+  retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
   private applyingWorkspace = false;
   private authoringCheckpoint?: { revision: number; save: ReturnType<GameInstance['save']> };
   private pendingWorkspaceSave?: {
@@ -474,6 +477,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   async openPackWorkingCopy(id: string, zip?: Blob) {
+    if (this.fileOnlyAuthoring) throw new Error('请从包库打开作者文件。');
     const pack = this.requireEditingPack(id);
     if (pack.authorFiles) throw new Error('该包已有作者文件，请通过文件入口打开。');
     const source = pack.sourcePackRecordId ? this.packageLibrary.getPack(pack.sourcePackRecordId) : undefined;
@@ -1405,7 +1409,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   private hasFileAuthoringOwner(id: string): boolean {
-    return this.workingCopies.owns(id) || this.packageLibrary.getPack(id)?.authorFiles === true;
+    const pack = this.packageLibrary.getPack(id);
+    return this.workingCopies.owns(id) || Boolean(pack && (pack.authorFiles
+      || this.fileOnlyAuthoring && packEditingMode(pack) === 'editing'));
   }
 
   private needsAuthoringApply(id: string): boolean {
@@ -1419,7 +1425,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   private legacyRuntimeWriteBlocked(targetId?: string | null): boolean {
-    return Boolean(targetId && this.hasFileAuthoringOwner(targetId)
+    return this.fileOnlyAuthoring || Boolean(targetId && this.hasFileAuthoringOwner(targetId)
       || this.runtimeEditorPackRecordId && this.hasFileAuthoringOwner(this.runtimeEditorPackRecordId));
   }
 

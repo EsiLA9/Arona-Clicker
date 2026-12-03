@@ -2,6 +2,7 @@ import type { AronaClickerRuntime } from '../arona-clicker/runtime/runtime';
 import { runStartupPhase } from './startup/startup-phase';
 import type { StartupLog, StartupServerTiming } from './startup/startup-phase';
 import { describeStartupContent } from './startup/startup-content';
+import { discardLegacyAuthoringDrafts } from './utilities/legacy-authoring';
 
 interface StartupShell {
   begin(id: string, label: string, detail?: string): void;
@@ -120,7 +121,8 @@ async function boot(): Promise<void> {
 
     const { game, library, configuration } = await runPhase('runtime', '正在创建游戏运行环境…', () => runtimeBootstrap.createAppRuntimeWithLibrary(),
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
-    const packStore = new dataServices.IndexedDbPackSnapshotStore();
+    game.retireLegacyAuthoring();
+    const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
     const contentDetails = (): string => {
       const enabled = new Set(library.configuration().enabledIds);
       const records = library.getLastApplied()?.packs ?? library.listPacks().filter(pack => enabled.has(pack.id));
@@ -131,6 +133,7 @@ async function boot(): Promise<void> {
       await runPhase('pack-library', '正在恢复本机数据包…', async () => {
         await library.restore(packStore);
         await game.workingCopies.restore(packStore);
+        discardLegacyAuthoringDrafts(localStorage, error => console.warn('旧作者草稿未能从本机清理，将继续忽略。', error));
         window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。\n${contentDetails()}`);
       }, '读取浏览器中的本机数据包、包顺序与启用选择。');
     } catch (error) {

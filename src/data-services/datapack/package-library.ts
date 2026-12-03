@@ -571,6 +571,11 @@ export class PackageLibrary {
   }
 
   savePack(...args: Parameters<PackManager['savePack']>) {
+    const current = this.manager.getPack(args[0].id);
+    if (current?.authorFiles || current && packEditingMode(current) === 'editing'
+      && this.asyncStore instanceof IndexedDbPackSnapshotStore && this.asyncStore.legacyAuthoringRetired) {
+      throw new Error('请通过该包的作者文件保存内容。');
+    }
     return this.recordChange(this.manager.savePack(...args));
   }
 

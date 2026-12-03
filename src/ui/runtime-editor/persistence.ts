@@ -12,7 +12,8 @@ import {
   type RuntimeEditorFilter,
 } from './state';
 
-export const RUNTIME_EDITOR_DRAFT_STORAGE_KEY = 'acprogram_runtime_editor_draft';
+import { RUNTIME_EDITOR_DRAFT_STORAGE_KEY } from '../utilities/legacy-authoring';
+export { RUNTIME_EDITOR_DRAFT_STORAGE_KEY } from '../utilities/legacy-authoring';
 export const RUNTIME_EDITOR_DRAFT_SCHEMA_VERSION = 1;
 export const RUNTIME_EDITOR_DRAFT_DEBOUNCE_MS = 180;
 
@@ -87,9 +88,11 @@ export class RuntimeEditorDraftPersistence {
     private readonly storage: StorageAdapter = new LocalStorageAdapter(),
     private readonly onError?: (message: string) => void,
     private readonly canWrite: (editor: RuntimeDatapackEditorState) => boolean = () => true,
+    private readonly enabled: () => boolean = () => true,
   ) {}
 
   schedule(editor: RuntimeDatapackEditorState): void {
+    if (!this.enabled()) return;
     this.pendingEditor = editor;
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -104,7 +107,7 @@ export class RuntimeEditorDraftPersistence {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.pendingEditor = null;
-    if (!editor || !this.canWrite(editor)) return { ok: true };
+    if (!this.enabled() || !editor || !this.canWrite(editor)) return { ok: true };
     if (this.loadError) return { ok: false, message: this.loadError };
     try {
       const payload = snapshotRuntimeEditor(editor);
@@ -124,6 +127,7 @@ export class RuntimeEditorDraftPersistence {
   }
 
   load(): RuntimeEditorDraftLoadResult {
+    if (!this.enabled()) return { status: 'empty' };
     try {
       const raw = this.storage.get(RUNTIME_EDITOR_DRAFT_STORAGE_KEY);
       this.loadError = undefined;
@@ -141,7 +145,7 @@ export class RuntimeEditorDraftPersistence {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     this.pendingEditor = null;
-    if (!this.loadError) this.removeStoredDraft();
+    if (this.enabled() && !this.loadError) this.removeStoredDraft();
   }
 
   dispose(): void {

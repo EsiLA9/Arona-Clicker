@@ -151,6 +151,7 @@ function runtimeRecoverySessions(ctrl: UIController): RuntimeDatapackEditorState
 }
 
 export function runtimeEditorRecoveryItems(ctrl: UIController): EditorRecoveryItem[] {
+  if (ctrl.legacyAuthoringRetired) return [];
   const sessions = runtimeRecoverySessions(ctrl);
   const copies = ctrl.workbenchContentRuntime?.workingCopies;
   return sessions.length ? projectRuntimeEditorRecovery(createUIContext(ctrl.game), sessions, id => copies?.owns(id) ?? false) : [];

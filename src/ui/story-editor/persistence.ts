@@ -7,7 +7,8 @@ import type { LocalFlagInputs } from './flag-fields';
 import { isStoryFlagValue } from '../../data-services/validation/story-run-flags';
 import type { StoryEditorDraftState } from './model';
 
-export const STORY_EDITOR_STORAGE_KEY = 'acprogram_story_editor_drafts';
+import { STORY_EDITOR_STORAGE_KEY } from '../utilities/legacy-authoring';
+export { STORY_EDITOR_STORAGE_KEY } from '../utilities/legacy-authoring';
 const record = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const localId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(value);
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string';

@@ -3,7 +3,7 @@ import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../.
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' |
+  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
   'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
@@ -23,6 +23,10 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
   const existing = copies.get(id);
   if (existing) {
     open(existing);
+    return;
+  }
+  if (runtime.legacyAuthoringRetired) {
+    ctrl.toast.show('作者文件存储不可用，请重新打开包库。', 'error');
     return;
   }
   const dialog = ctrl.modal.open({

@@ -902,7 +902,14 @@ export class StoryEditorController {
   }
 
   private persist(state = this.state, force = false): boolean {
+    if (this.ctrl.legacyAuthoringRetired) return true;
     return this.persistence.save(state, force, draft => this.workingCopyOwnsDraft(draft) ? 'read-only' : this.draftSaveAllowed(draft));
+  }
+
+  private loadDraftPersistence(): void {
+    if (this.loaded) return;
+    if (!this.ctrl.legacyAuthoringRetired) this.persistence.load(this.state);
+    this.loaded = true;
   }
 
   private refreshPackSource(packId: string, previousDigest?: string, source = this.packSource(packId)): void {
@@ -998,8 +1005,9 @@ export class StoryEditorController {
   }
 
   recoveryItems(): EditorRecoveryItem[] {
+    if (this.ctrl.legacyAuthoringRetired) return [];
     if (!this.hasRuntimePackSources) return [];
-    if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
+    this.loadDraftPersistence();
     const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
       .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
     if (!bank.size) { this.recoveryMetadata.clear(); return []; }
@@ -1033,7 +1041,7 @@ export class StoryEditorController {
   }
 
   private syncStoryExplorerSource(source = this.explorerState.source): StoryExplorerProjection {
-    if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
+    this.loadDraftPersistence();
     this.authoringProjectIndex = this.ctrl.authoringProjectIndex();
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const catalog = this.packQuery.getPackCatalog?.();
@@ -1645,7 +1653,7 @@ export class StoryEditorController {
     if (this.disposed) return;
     if (this.isOpen()) return;
     const enteringWorkbench = !this.ctrl.workbench.isOpen;
-    if (!this.loaded) { this.persistence.load(this.state); this.loaded = true; }
+    this.loadDraftPersistence();
     const previousActive = this.browseInstances.active;
     const rememberedStory = this.browseInstances.lastActive(storyWorkType);
     if (!rememberedStory) {
@@ -1678,6 +1686,19 @@ export class StoryEditorController {
   save(manual = false, refresh = true): boolean {
     this.inlineText.finish();
     if (!this.loaded) return true;
+    if (manual && this.ctrl.legacyAuthoringRetired) {
+      const source = this.workingTargetSource();
+      if (source) {
+        void source.copies.flush(source.copy).catch(error => {
+          this.state.error = error instanceof Error ? error.message : String(error);
+          this.requestRefresh();
+        });
+        return true;
+      }
+      this.state.error = '请打开 Story 所属的文件后再保存。';
+      if (refresh && this.isOpen()) this.requestRefresh();
+      return false;
+    }
     const draft = currentAuthoringDraft(this.state);
     if (manual && (this.state.suspendedDraftId || draft && !this.draftSaveAllowed(draft))) {
       this.persist();
@@ -4075,6 +4096,7 @@ export class StoryEditorController {
   }
 
   private reviewRecoveryDraft(): void {
+    if (this.ctrl.legacyAuthoringRetired) return;
     const draft = suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state);
     if (!draft || !this.state.sourceSelection?.startsWith('draft:')) return;
     const snapshot = structuredClone(draft);

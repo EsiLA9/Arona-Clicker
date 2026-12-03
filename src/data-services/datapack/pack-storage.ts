@@ -108,17 +108,24 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
 
+  static openGameLibrary(): IndexedDbPackSnapshotStore {
+    return new IndexedDbPackSnapshotStore(undefined, undefined, undefined, undefined, true);
+  }
+
+  get legacyAuthoringRetired(): boolean { return this.retireLegacyAuthoring; }
+
   constructor(
     private readonly dbName = 'arona-clicker',
     private readonly storeName = 'pack-snapshots',
     private readonly key = 'current',
     factory: IDBFactory | undefined = globalThis.indexedDB,
+    private readonly retireLegacyAuthoring = false,
   ) {
     if (!factory) {
       this.dbPromise = Promise.reject(new Error('当前环境不支持 IndexedDB。'));
     } else {
       this.dbPromise = new Promise((resolve, reject) => {
-        const request = factory.open(dbName, 2);
+        const request = factory.open(dbName, retireLegacyAuthoring ? 3 : 2);
         let blocked = false;
         request.onupgradeneeded = () => {
           const db = request.result;
@@ -127,7 +134,10 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
             return;
           }
           if (!db.objectStoreNames.contains(storeName)) db.createObjectStore(storeName);
-          for (const name of Object.values(authorStores)) db.createObjectStore(name);
+          for (const name of Object.values(authorStores)) {
+            if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+          }
+          if (retireLegacyAuthoring) request.transaction!.objectStore(storeName).delete(IDBKeyRange.bound('work:', 'work;', false, true));
         };
         request.onblocked = () => {
           blocked = true;
@@ -198,7 +208,8 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
         if (recordId === change?.recordId) continue;
         const oldPack = oldPacks.get(String(recordId));
         const newPack = newPacks.get(String(recordId));
-        if (!oldPack || !newPack || !sameFileOwner(oldPack, newPack) || manifestKey(oldPack.manifest) !== manifestKey(newPack.manifest)) {
+        if (!oldPack || !newPack || !sameFileOwner(oldPack, newPack) || manifestKey(oldPack.manifest) !== manifestKey(newPack.manifest)
+          || oldPack.contentDigest !== newPack.contentDigest) {
           throw new Error(`包记录与作者文件必须一起更新：${String(recordId)}`);
         }
       }
@@ -347,10 +358,12 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
   }
 
   async loadWorkingCopies(): Promise<readonly PackWorkingCopy[]> {
+    if (this.retireLegacyAuthoring) return [];
     return this.request('readonly', store => store.getAll(IDBKeyRange.bound('work:', 'work;')));
   }
 
   async saveWorkingCopy(copy: PackWorkingCopy, expectedRevision: number | null): Promise<void> {
+    if (this.retireLegacyAuthoring) throw new Error('旧工作副本写入入口已退出。');
     await this.transaction([this.storeName, authorStores.pack], 'readwrite', async transaction => {
       const store = transaction.objectStore(this.storeName);
       const key = 'work:' + copy.originalId;

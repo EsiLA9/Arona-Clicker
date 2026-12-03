@@ -420,7 +420,8 @@ export class UIController {
   readonly runtimeEditorPersistence = new RuntimeEditorDraftPersistence(undefined, message => {
     const editor = this.panelState.runtimeDatapackEditor;
     if (editor) editor.notice = message;
-  }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId));
+  }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
+  () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
   readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
@@ -1628,6 +1629,10 @@ export class UIController {
     const runtime = this.game as GameInstance & Partial<WorkbenchContentRuntime>;
     return runtime.workingCopies?.available && runtime.applyWorkspaceConfiguration
       ? runtime as GameInstance & WorkbenchContentRuntime : undefined;
+  }
+
+  get legacyAuthoringRetired(): boolean {
+    return Boolean((this.game as GameInstance & Partial<WorkbenchContentRuntime>).legacyAuthoringRetired);
   }
 
   withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {

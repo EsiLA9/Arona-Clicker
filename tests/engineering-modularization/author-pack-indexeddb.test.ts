@@ -15,6 +15,7 @@ import type { workingFileText } from '../../src/data-services/datapack/working-c
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../src/ui/interaction/modal';
 import type { prepareLibraryImport } from '../../src/data-services/datapack/pack-editable-archive';
+import type { discardLegacyAuthoringDrafts } from '../../src/ui/utilities/legacy-authoring';
 import type JSZip from 'jszip';
 
 async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary) {
@@ -174,7 +175,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
   Importer: typeof ImportExportService, change: typeof changeWorkingDefinitions, definitions: typeof workingDefinitionFiles,
   textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
-  readArchive: typeof prepareLibraryImport) {
+  readArchive: typeof prepareLibraryImport, discardDrafts: typeof discardLegacyAuthoringDrafts) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -446,6 +447,42 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     'valid run ZIP could not be read as a normal package');
   await appliedRestart.store.close();
   await restarted.store.close();
+  const modern = new Store('p02-import', undefined, undefined, undefined, true);
+  const modernLibrary = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+  const modernRuntime = new Runtime({ packageLibrary: modernLibrary });
+  modernRuntime.retireLegacyAuthoring();
+  await modernLibrary.restore(modern);
+  await modernRuntime.workingCopies.restore(modern);
+  localStorage.setItem('unrelated-player-data', 'keep');
+  discardDrafts(localStorage, error => { throw error; });
+  check(localStorage.getItem('acprogram_story_editor_drafts') === null
+    && localStorage.getItem('acprogram_runtime_editor_draft') === null
+    && localStorage.getItem('unrelated-player-data') === 'keep', 'draft cleanup exceeded its namespace');
+  const physical = await new Promise<unknown>((resolve, reject) => {
+    const request = indexedDB.open('p02-import');
+    request.onsuccess = () => {
+      const db = request.result;
+      const key = db.transaction('pack-snapshots').objectStore('pack-snapshots').get('work:unrelated-old');
+      key.onsuccess = () => { db.close(); resolve(key.result); };
+      key.onerror = () => { db.close(); reject(key.error); };
+    };
+    request.onerror = () => reject(request.error);
+  });
+  check(physical === undefined && modernRuntime.restoreAppliedWorkspace() && modernRuntime.getAppliedWorkingRevision(enabledId) === 0,
+    'v3 did not clear just the old work namespace');
+  await rejects(modernRuntime.openPackWorkingCopy(forkId), /包库打开作者文件/);
+  check(!modernRuntime.openEditingPack(legacyId).ok, 'runtime object editor still accepts a file-owned record');
+  let acceptedLegacyPatch = false;
+  try {
+    modernLibrary.savePack({ ...modernLibrary.getPack(legacyId)!, contentDigest: 'legacy-patch' });
+    acceptedLegacyPatch = true;
+  } catch { /* The directory port must reject direct authoring writes. */ }
+  check(!acceptedLegacyPatch, 'legacy object save bypassed author files');
+  await rejects(modern.saveWorkingCopy({ originalId: 'old', recordId: forkId, source: 'generated',
+    baseline: [], changes: {}, revision: 0 }, null), /已退出/);
+  await rejects(new Store('p02-import').load(), /VersionError|version/i);
+  check((await modern.readAuthorPack(forkId))?.head === 0, 'v3 changed already-owned files');
+  await modern.close();
   return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0 | empty ${empty.packRecordId} r0 | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
 }
 
@@ -463,10 +500,11 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
+      import { discardLegacyAuthoringDrafts } from './src/ui/utilities/legacy-authoring';
       import JSZip from 'jszip';
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
-        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport);
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
         await fetch('/result', { method: 'POST', body: 'passed' + String.fromCharCode(10) + evidence });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
