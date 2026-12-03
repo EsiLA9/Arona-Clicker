@@ -189,7 +189,11 @@ export class PackageLibrary {
     if (!pack || packEditingMode(pack) !== 'editing') throw new Error('请选择一个编辑态数据包。');
     const store = this.authorStore();
     const { root, recovery } = await store.readAuthorState(recordId);
-    if (root) return { recordId, root, recovery, source: root.source, files: await this.filesAt(recordId, root.head) };
+    if (root) {
+      const files = await this.filesAt(recordId, root.head);
+      const baselineFiles = root.head === root.baseline ? files : await this.filesAt(recordId, root.baseline);
+      return { recordId, root, recovery, source: root.source, files, baselineFiles };
+    }
     if (pack.authorFiles) throw new Error('包目录引用的作者文件不存在，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;
     const files = (await generateAuthorFiles(pack)).map(file => ({ ...file, fileRevision: 0 }));
@@ -199,6 +203,14 @@ export class PackageLibrary {
 
   async pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
     return recordIds.length ? this.authorStore().pinAuthorFiles(recordIds) : new Map();
+  }
+
+  async readAuthorFileAt(recordId: string, path: string, revision: number): Promise<AuthorFile> {
+    const store = this.authorStore();
+    const reference = (await store.readAuthorRevision(recordId, revision))?.files.find(file => file.path === path);
+    const file = reference && await store.readAuthorFile(recordId, path, reference.fileRevision);
+    if (!file) throw new Error(`修订 r${revision} 中没有文件：${path}`);
+    return file;
   }
 
   saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {

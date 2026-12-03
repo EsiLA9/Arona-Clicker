@@ -3,7 +3,7 @@ import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../.
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' |
+  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' |
   'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
@@ -64,12 +64,27 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   };
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
-    body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>',
-    footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>'
+      + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button></details>' : ''),
+    footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
-      if (action === 'undo') {
-        const undone = copies.undo(id);
+      if (action.startsWith('restore-')) {
+        const field = dialog.querySelector<HTMLInputElement>('[data-author-history]');
+        const revision = action === 'restore-baseline' ? copies.authorBaseline(id)
+          : action === 'restore-applied' ? runtime.getAppliedWorkingRevision(id)
+          : field?.value ? field.valueAsNumber : undefined;
+        if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0 || !editableWorkingFile(select.value)) {
+          status.textContent = '当前文件没有可取回的指定修订。';
+          return;
+        }
+        void runtime.restoreAuthorEditorFile(id, select.value, revision).then(showRevision, error => {
+          status.textContent = error instanceof Error ? error.message : String(error);
+        });
+        return;
+      }
+      if (action === 'undo' || action === 'redo') {
+        const undone = action === 'undo' ? copies.undo(id) : copies.redo(id);
         if (!undone) return;
         copy = undone.copy;
         select.value = undone.path;

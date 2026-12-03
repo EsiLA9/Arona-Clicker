@@ -462,6 +462,16 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.packageLibrary.saveAuthorFilePack(preview, commit);
   }
 
+  async restoreAuthorEditorFile(id: string, path: string, revision: number): Promise<PackWorkingCopy> {
+    const copy = this.workingCopies.get(id);
+    if (!copy || !this.workingCopies.isAuthorView(id)) throw new Error('请先打开作者文件。');
+    if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+    const file = await this.packageLibrary.readAuthorFileAt(id, path, revision);
+    const next = this.workingCopies.write(id, copy.revision, [{ path, text: await file.bytes.text() }]);
+    await this.workingCopies.flush(next);
+    return next;
+  }
+
   private installPinnedPacks(records: readonly StoredPack[]): void {
     const datapacks = records.map(pack => {
       this.runningPackRecords.set(pack.datapack, pack.id);

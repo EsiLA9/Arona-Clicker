@@ -19,6 +19,7 @@ export interface AuthorPackPreview {
   readonly recovery?: readonly AuthorRecoveryInput[];
   readonly source: AuthorPackSource;
   readonly files: readonly (AuthorFile & { readonly fileRevision: number })[];
+  readonly baselineFiles?: AuthorPackPreview['files'];
 }
 
 /** JSZip indexes by name. Check the directory count before trusting that index. */

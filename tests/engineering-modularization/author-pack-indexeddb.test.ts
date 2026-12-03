@@ -358,6 +358,22 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   check(await (await restarted.store.readAuthorFile(review.packRecordId, spotFile.path, 3))?.bytes.text() === '{bad spot JSON',
     'closing the JSON modal did not preserve malformed text');
   modal.dispose();
+  const batch = restarted.runtime.workingCopies.get(review.packRecordId)!;
+  const identity = batch.baseline.find(file => file.path === 'identity.json')!;
+  const committed = restarted.runtime.workingCopies.write(batch.recordId, batch.revision, [
+    { path: spotFile.path, text: fragment },
+    { path: identity.path, text: textOf(batch, identity) + '\n' },
+  ]);
+  await restarted.runtime.workingCopies.flush(committed);
+  const r4 = await restarted.store.readAuthorRevision(batch.recordId, 4);
+  check(r4?.changedPaths.length === 2, 'batch did not commit both files in one head');
+  await restarted.runtime.workingCopies.flush(restarted.runtime.workingCopies.undo(batch.recordId)!.copy);
+  await restarted.runtime.workingCopies.flush(restarted.runtime.workingCopies.redo(batch.recordId)!.copy);
+  check((await restarted.store.readAuthorRevision(batch.recordId, 5))?.changedPaths.length === 2
+    && (await restarted.store.readAuthorRevision(batch.recordId, 6))?.changedPaths.length === 2, 'undo/redo split the file batch');
+  await restarted.runtime.restoreAuthorEditorFile(batch.recordId, spotFile.path, 3);
+  check((await restarted.store.readAuthorRevision(batch.recordId, 7))?.changedPaths.join() === spotFile.path,
+    'historical file restore wrote other paths');
   check((await restarted.store.loadWorkingCopies()).some(copy => copy.recordId === 'legacy-work')
     && localStorage.getItem('acprogram_story_editor_drafts') === 'p02-story-sentinel'
     && localStorage.getItem('acprogram_runtime_editor_draft') === 'p02-runtime-sentinel', 'P02 modified old working files or draft envelopes');

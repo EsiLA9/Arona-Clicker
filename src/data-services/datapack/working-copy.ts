@@ -48,12 +48,16 @@ function fieldKey(input: WorkingFieldInput): string {
 
 /** Convert one fixed author revision to the existing declaration and project readers. */
 export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise<PackWorkingCopy> {
-  const baseline = await Promise.all(preview.files.map(async file => ({
-    path: file.path, content: file.kind === 'json' ? await file.bytes.text() : new Uint8Array(await file.bytes.arrayBuffer()),
-  })));
+  const changes: Record<string, string> = Object.create(null);
+  const originals = new Map(preview.baselineFiles?.map(file => [file.path, file]));
+  const baseline = await Promise.all(preview.files.map(async file => {
+    const origin = originals.get(file.path) ?? file;
+    if (file.kind === 'json' && file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
+    return { path: file.path, content: origin.kind === 'json' ? await origin.bytes.text() : new Uint8Array(await origin.bytes.arrayBuffer()) };
+  }));
   return { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
     source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
-    baseline, changes: {}, revision: preview.root?.head ?? 0,
+    baseline, changes, revision: preview.root?.head ?? 0,
     fieldInputs: preview.recovery?.map(input => ({
       path: input.path, table: input.table, id: input.declarationId,
       field: input.fieldPath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~'),
@@ -125,6 +129,7 @@ export class PackWorkingCopies {
   private readonly persisted = new Map<string, number>();
   private readonly writes = new Map<string, Promise<void>>();
   private readonly undoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
+  private readonly redoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
   private readonly listeners = new Map<string, Set<(copy: PackWorkingCopy) => void>>();
   private readonly persistenceListeners = new Map<string, Set<(copy: PackWorkingCopy, error?: unknown) => void>>();
   private readonly flushTimers = new Map<string, { copy: PackWorkingCopy; timer: ReturnType<typeof setTimeout> }>();
@@ -149,6 +154,7 @@ export class PackWorkingCopies {
   owns(id: string): boolean { return this.copies.has(id); }
   isAuthorView(id: string): boolean { return this.authors.has(id); }
   authorHead(id: string): number | undefined { return this.authors.get(id)?.preview.root?.head; }
+  authorBaseline(id: string): number | undefined { return this.authors.get(id)?.preview.root?.baseline; }
 
   async attachAuthorPreview(preview: AuthorPackPreview,
     save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>): Promise<PackWorkingCopy> {
@@ -240,13 +246,26 @@ export class PackWorkingCopies {
     history.push({ path: changedPath ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, copy });
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
+    this.redoHistory.delete(id);
     return this.replace({ ...copy, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 });
   }
 
   undo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
+    return this.moveHistory(id, this.undoHistory, this.redoHistory);
+  }
+
+  redo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
+    return this.moveHistory(id, this.redoHistory, this.undoHistory);
+  }
+
+  private moveHistory(id: string, source: typeof this.undoHistory, target: typeof this.undoHistory) {
     const copy = this.copies.get(id);
-    const last = this.undoHistory.get(id)?.pop();
-    if (copy && last) return { copy: this.replace({ ...last.copy, revision: copy.revision + 1 }), path: last.path };
+    const last = source.get(id)?.pop();
+    if (!copy || !last) return undefined;
+    const history = target.get(id) ?? [];
+    history.push({ copy, path: last.path });
+    target.set(id, history);
+    return { copy: this.replace({ ...last.copy, revision: copy.revision + 1 }), path: last.path };
   }
 
   private replace(next: PackWorkingCopy): PackWorkingCopy {
