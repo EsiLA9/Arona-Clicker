@@ -427,12 +427,14 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   companion.file('datapack.json', JSON.stringify({ modName: 'p11-companion', name: 'Companion', version: '1', dependencies: ['empty-p02'] }));
   companion.file('identity.json', JSON.stringify({ name: 'Companion', version: '1' }));
   const companionId = await restarted.runtime.registerZipSource(await prepare(await companion.generateAsync({ type: 'blob' })));
+  const unrelated = await restarted.runtime.createEmptyAuthorEditingPack({ modId: 'unrelated', versionId: '1' });
+  check(unrelated.ok && unrelated.packRecordId, unrelated.message);
   const order = restarted.library.configuration().order;
   check(!(await restarted.runtime.applyWorkspaceConfiguration({ enabledIds: [forkId, review.packRecordId], order }, true)).ok,
     'two versions of the same ModId were enabled together');
   check(!(await restarted.runtime.applyWorkspaceConfiguration({ enabledIds: [companionId], order }, true)).ok,
     'a package with an omitted dependency was enabled');
-  const configuration = { enabledIds: [enabledId, companionId], order };
+  const configuration = { enabledIds: [enabledId, companionId, unrelated.packRecordId], order };
   const pin = restarted.library.pinAuthorFiles.bind(restarted.library);
   restarted.library.pinAuthorFiles = async ids => {
     const snapshots = await pin(ids);
@@ -466,6 +468,12 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   check(appliedRestart.runtime.getRunningPackId('p11-companion') === companionId, 'the applied dependency combination did not reopen');
   check((await appliedRestart.store.readAuthorRecovery(transit))[0]?.rawInput === '-',
     'independent reopen lost imported recovery');
+  const unrelatedPreview = await appliedRestart.runtime.previewAuthorFilePack(unrelated.packRecordId);
+  const invalidPath = 'config/extras.json';
+  await appliedRestart.runtime.saveAuthorFilePack(unrelatedPreview, { expected: unrelatedPreview.root!, files: [
+    { path: invalidPath, expectedFileRevision: null, file: { path: invalidPath, kind: 'json', bytes: new Blob(['{unreadable']) } },
+  ] });
+  check(!(await appliedRestart.runtime.applyWorkspaceConfiguration(configuration, true)).ok, 'invalid enabled content was applied');
   const runtimeZip = await appliedRestart.runtime.exportAuthorArchive(enabledId, 'runtime');
   const published = await readArchive(new Blob([new Uint8Array(runtimeZip.bytes)]));
   check(published.kind === 'runtime' && published.prepared.files.map(file => file.path).sort().join() === 'config/extras.json,datapack.json',

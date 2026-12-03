@@ -208,23 +208,60 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     if (format === 'editing') {
       return { bytes: await this.packageLibrary.exportEditableArchive(recordId), filename: `${prefix}.editing.zip` };
     }
-    const configuration = this.packageLibrary.configuration();
-    const enabledIds = configuration.enabledIds.filter(id => this.packageLibrary.getPack(id)?.manifest.modName !== pack.manifest.modName);
-    const inputs = this.packageLibrary.recordsForConfiguration({ ...configuration, enabledIds: [...enabledIds, recordId] });
-    const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(item => this.hasStoredAuthorFilePack(item.id)).map(item => item.id));
+    const inputs = this.publicationInputs(pack);
+    const { applied, pinned } = await this.buildPackageCandidate(inputs, new Map());
     const target = pinned.get(recordId);
     if (!target) throw new Error('请先保存作者文件。');
-    const built = await Promise.all(inputs.map(async item => {
-      const snapshot = pinned.get(item.id);
-      return snapshot ? buildWorkingPack(await workingViewFromAuthor(snapshot), item) : item;
-    }));
-    this.validatePackDatapacks(built.map(item => item.datapack));
-    const output = built.find(item => item.id === recordId)!;
+    const output = applied.packs.find(item => item.id === recordId)!;
     const files = await Promise.all(target.files.filter(file => output.manifest.formatVersion || file.kind !== 'json').map(async file =>
       ({ path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()) })));
     const entries = output.manifest.formatVersion ? files : [jsonArchiveEntry('datapack.json', output.manifest),
       jsonArchiveEntry('content.json', output.datapack), ...files];
     return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip` };
+  }
+
+  private publicationInputs(target: StoredPack): readonly StoredPack[] {
+    const configuration = this.packageLibrary.configuration();
+    const enabled = new Set(configuration.enabledIds);
+    const selected = new Map([[target.manifest.modName, target.id]]);
+    const required = configuration.order.flatMap(id => {
+      const record = this.packageLibrary.getPack(id);
+      return enabled.has(id) && record?.manifest.modName === 'base' && target.manifest.modName !== 'base' ? [record] : [];
+    });
+    for (const record of required) selected.set(record.manifest.modName, record.id);
+    const pending = [target, ...required];
+    for (const record of pending) {
+      for (const mod of record.manifest.dependencies) {
+        if (selected.has(mod)) continue;
+        const candidates = configuration.order.map(id => this.packageLibrary.getPack(id)!)
+          .filter(candidate => candidate.manifest.modName === mod);
+        const dependency = candidates.find(candidate => enabled.has(candidate.id)) ?? (candidates.length === 1 ? candidates[0] : undefined);
+        if (!dependency) throw new Error(candidates.length ? `依赖 ${mod} 有多个版本，请先选择启用版本。` : `缺少依赖：${mod}。`);
+        selected.set(mod, dependency.id);
+        pending.push(dependency);
+      }
+    }
+    return this.packageLibrary.recordsForConfiguration({ ...configuration, enabledIds: [...selected.values()] });
+  }
+
+  private async buildPackageCandidate(inputs: readonly StoredPack[], copies: Map<string, PackWorkingCopy>, beforeValidate?: () => void) {
+    const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(record => record.authorFiles
+      && packEditingMode(record) === 'editing').map(record => record.id));
+    for (const [id, snapshot] of pinned) copies.set(id, await workingViewFromAuthor(snapshot));
+    const applied: AppliedPackSnapshot = {
+      packs: await Promise.all(inputs.map(async record => {
+        const copy = copies.get(record.id);
+        if (copy) return buildWorkingPack(copy, record);
+        return record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) };
+      })),
+      workingRevisions: Object.fromEntries(inputs.flatMap(record => {
+        const copy = copies.get(record.id);
+        return copy ? [[record.id, copy.revision]] : [];
+      })),
+    };
+    beforeValidate?.();
+    await this.validateWorkingStories(copies, inputs);
+    return { applied, pinned, candidate: this.validatePackDatapacks(applied.packs.map(pack => pack.datapack)) };
   }
 
   async convertAuthorPackToNormal(recordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }> {
@@ -617,27 +654,13 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
           throw new Error('准备工作文件时启用包目录已变化，请重新应用。');
         }
         inputs = current;
-        const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(record => record.authorFiles
-          && packEditingMode(record) === 'editing').map(record => record.id));
-        for (const [id, snapshot] of pinned) buildCopies.set(id, await workingViewFromAuthor(snapshot));
       }
-      const applied: AppliedPackSnapshot = {
-        packs: await Promise.all(inputs.map(async record => {
-          const copy = buildCopies.get(record.id);
-          if (copy) return buildWorkingPack(copy, record);
-          return record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) };
-        })),
-        workingRevisions: Object.fromEntries(inputs.flatMap(record => {
-          const copy = buildCopies.get(record.id);
-          return copy ? [[record.id, copy.revision]] : [];
-        })),
-      };
-      if (revision !== this.runningPackRevision || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
-        throw new Error('运行版本或包记录已发生变化，请重试。');
-      }
-      phase = 'validate-candidate';
-      await this.validateWorkingStories(buildCopies, inputs);
-      const candidate = this.validatePackDatapacks(applied.packs.map(pack => pack.datapack));
+      const { applied, candidate } = await this.buildPackageCandidate(inputs, buildCopies, () => {
+        if (revision !== this.runningPackRevision || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
+          throw new Error('运行版本或包记录已发生变化，请重试。');
+        }
+        phase = 'validate-candidate';
+      });
       validatedAt = performance.now();
       const unchanged = !this.runtimeMod && !this.runningStoryContents.size && applied.packs.length === before.length
         && applied.packs.every((pack, index) => {
