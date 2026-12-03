@@ -901,7 +901,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                     worldFieldValue(current, 'levelUpgrades') ?? [], Number(field.value)))) }]);
           } catch (error) { report(error); }
         };
-        root.addEventListener('input', editField, { signal });
+        root.addEventListener('input', event => {
+          if (!(event instanceof InputEvent) || !event.isComposing) editField(event);
+        }, { signal });
+        root.addEventListener('compositionend', editField, { signal });
         root.addEventListener('change', editField, { signal });
         return () => { if (unsubscribe) unsubscribe(); if (unsubscribePersistence) unsubscribePersistence(); };
       }) }),

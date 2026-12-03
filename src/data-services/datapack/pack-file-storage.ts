@@ -46,6 +46,7 @@ export interface AuthorFieldAddress {
 
 export interface AuthorRecoveryInput extends AuthorFieldAddress {
   readonly rawInput: string;
+  readonly original?: string;
   readonly baseRevision: number;
   readonly baseFileRevision: number;
   readonly updatedAt: number;

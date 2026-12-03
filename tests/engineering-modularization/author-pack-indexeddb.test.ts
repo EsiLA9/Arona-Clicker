@@ -295,6 +295,13 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   });
   check((await store.readAuthorPack(worldCopy.recordId))?.head === 1 && (await store.readAuthorPack(forkId))?.head === 0,
     'Spot autosave did not isolate its root');
+  const incomplete = change(runtime.workingCopies, modified.recordId, modified.revision,
+    [{ kind: 'field', table: 'spots', path: spotFile.path, id: spotId, field: 'maxLevel', raw: '-' }]);
+  await runtime.workingCopies.flush(incomplete);
+  check((await store.readAuthorPack(worldCopy.recordId))?.head === 1
+    && (await store.readAuthorPack(worldCopy.recordId))?.auxiliaryVersion === 1
+    && (await store.readAuthorRecovery(worldCopy.recordId))[0]?.rawInput === '-',
+  'invalid field input did not persist separately');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
@@ -329,6 +336,12 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const reopenedSpot = await restarted.runtime.openAuthoringWorkingView(review.packRecordId);
   check(definitions(reopenedSpot, ['spots']).some(file => file.rows.some(row => row.id === spotId && row.value.name === 'After')),
     'fresh world session did not read the saved Spot');
+  check(reopenedSpot.fieldInputs?.[0]?.raw === '-', 'fresh world session lost pending input');
+  const corrected = change(restarted.runtime.workingCopies, reopenedSpot.recordId, reopenedSpot.revision,
+    [{ kind: 'field', table: 'spots', path: spotFile.path, id: spotId, field: 'maxLevel', raw: '2' }]);
+  await restarted.runtime.workingCopies.flush(corrected);
+  check(!(await restarted.store.readAuthorRecovery(reopenedSpot.recordId)).length
+    && (await restarted.store.readAuthorPack(reopenedSpot.recordId))?.head === 2, 'correction did not clear recovery atomically');
   const modal = new Modal();
   const controls = { modal, render() {}, toast: { show(message: string) { throw new Error(message); } } };
   openFiles(controls as unknown as Parameters<typeof openFiles>[0], restarted.runtime, review.packRecordId);
@@ -342,7 +355,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   textarea.dispatchEvent(new Event('input'));
   modal.close();
   await restarted.runtime.workingCopies.flush(restarted.runtime.workingCopies.get(review.packRecordId)!);
-  check(await (await restarted.store.readAuthorFile(review.packRecordId, spotFile.path, 2))?.bytes.text() === '{bad spot JSON',
+  check(await (await restarted.store.readAuthorFile(review.packRecordId, spotFile.path, 3))?.bytes.text() === '{bad spot JSON',
     'closing the JSON modal did not preserve malformed text');
   modal.dispose();
   check((await restarted.store.loadWorkingCopies()).some(copy => copy.recordId === 'legacy-work')

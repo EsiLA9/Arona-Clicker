@@ -188,8 +188,8 @@ export class PackageLibrary {
     const pack = this.manager.getPack(recordId);
     if (!pack || packEditingMode(pack) !== 'editing') throw new Error('请选择一个编辑态数据包。');
     const store = this.authorStore();
-    const root = await store.readAuthorPack(recordId);
-    if (root) return { recordId, root, source: root.source, files: await this.filesAt(recordId, root.head) };
+    const { root, recovery } = await store.readAuthorState(recordId);
+    if (root) return { recordId, root, recovery, source: root.source, files: await this.filesAt(recordId, root.head) };
     if (pack.authorFiles) throw new Error('包目录引用的作者文件不存在，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;
     const files = (await generateAuthorFiles(pack)).map(file => ({ ...file, fileRevision: 0 }));

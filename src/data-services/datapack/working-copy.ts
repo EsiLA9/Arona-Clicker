@@ -37,6 +37,15 @@ export interface WorkingCopyStore {
   saveWorkingCopy(copy: PackWorkingCopy, expectedRevision: number | null): Promise<void>;
 }
 
+function fieldAddress(input: WorkingFieldInput) {
+  return { path: input.path, table: input.table, declarationId: input.id,
+    fieldPath: '/' + input.field.replace(/~/g, '~0').replace(/\//g, '~1') };
+}
+
+function fieldKey(input: WorkingFieldInput): string {
+  return JSON.stringify(fieldAddress(input));
+}
+
 const decoder = new TextDecoder();
 const encoder = new TextEncoder();
 
@@ -135,7 +144,12 @@ export class PackWorkingCopies {
     if (existing) return existing;
     const copy: PackWorkingCopy = { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
       source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
-      baseline, changes: {}, revision: preview.root?.head ?? 0 };
+      baseline, changes: {}, revision: preview.root?.head ?? 0,
+      fieldInputs: preview.recovery?.map(input => ({
+        path: input.path, table: input.table, id: input.declarationId,
+        field: input.fieldPath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~'),
+        baseRevision: input.baseRevision, original: input.original, raw: input.rawInput,
+      })) };
     this.authors.set(copy.recordId, { preview, disk: copy, save });
     this.copies.set(copy.recordId, copy);
     this.persisted.set(copy.recordId, copy.revision);
@@ -282,8 +296,25 @@ export class PackWorkingCopies {
       return text === workingFileText(disk, baseline) ? [] : [{ path: file.path, expectedFileRevision: file.fileRevision,
         file: { ...file, bytes: new Blob([text]) } }];
     });
-    if (!files.length) return;
-    const root = await author.save(preview, { expected: preview.root ?? { head: 0, auxiliaryVersion: 0 }, files });
+    const expected = preview.root ?? { head: 0, auxiliaryVersion: 0 };
+    const head = expected.head + Number(files.length > 0);
+    const fileVersions = new Map(preview.files.map(file => [file.path, file.fileRevision]));
+    for (const file of files) fileVersions.set(file.path, head);
+    const before = new Map((disk.fieldInputs ?? []).map(input => [fieldKey(input), input]));
+    const after = new Map((copy.fieldInputs ?? []).map(input => [fieldKey(input), input]));
+    const recovery: NonNullable<AuthorFileCommit['recovery']>[number][] = [];
+    for (const [key, input] of before) {
+      if (!after.has(key)) recovery.push({ kind: 'clear', address: fieldAddress(input) });
+    }
+    for (const [key, input] of after) {
+      if (JSON.stringify(before.get(key)) === JSON.stringify(input)) continue;
+      const baseFileRevision = fileVersions.get(input.path);
+      if (baseFileRevision === undefined) throw new Error(`待修正输入的文件不存在：${input.path}`);
+      recovery.push({ kind: 'set', input: { ...fieldAddress(input), rawInput: input.raw, original: input.original,
+        baseRevision: head, baseFileRevision, updatedAt: Date.now() } });
+    }
+    if (!files.length && !recovery.length) return;
+    const root = await author.save(preview, { expected, files, recovery });
     const updated = new Map(files.map(change => [change.path, change.file]));
     author.preview = { ...preview, root, files: preview.files.map(file => {
       const next = updated.get(file.path);

@@ -118,14 +118,18 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   select.value = initialPath && copy.baseline.some(file => file.path === initialPath) ? initialPath
     : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
   select.addEventListener('change', showFile);
-  text.addEventListener('input', () => {
+  const recordInput = () => {
     if (text.readOnly) return;
     writing = true;
     try { copy = copies.write(id, copy.revision, [{ path: select.value, text: text.value }]); }
     catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
     finally { writing = false; }
     showRevision();
+  };
+  text.addEventListener('input', event => {
+    if (!(event instanceof InputEvent) || !event.isComposing) recordInput();
   });
+  text.addEventListener('compositionend', recordInput);
   showFile();
   showRevision();
 }

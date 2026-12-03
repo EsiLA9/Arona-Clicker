@@ -1,5 +1,5 @@
 import { serializeArchiveJson } from '../archive/archive-writer';
-import type { AuthorFile, AuthorPackRoot, AuthorPackSource } from './pack-file-storage';
+import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
 import type { StoredPack } from './pack-manager';
 import { isPackImagePath, parsePack, type ParsedPack } from './pack-parser';
 import { validateAuthorPaths } from './pack-file-storage';
@@ -16,6 +16,7 @@ export interface AuthorPackPreview {
   readonly recordId: string;
   readonly root?: AuthorPackRoot;
   readonly recordDigest?: string;
+  readonly recovery?: readonly AuthorRecoveryInput[];
   readonly source: AuthorPackSource;
   readonly files: readonly (AuthorFile & { readonly fileRevision: number })[];
 }

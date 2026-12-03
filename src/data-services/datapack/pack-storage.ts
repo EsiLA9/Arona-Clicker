@@ -258,6 +258,15 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       tx => requestResult(tx.objectStore(authorStores.recovery).getAll(authorRecordRange(recordId))));
   }
 
+  readAuthorState(recordId: string): Promise<{ root?: AuthorPackRoot; recovery: readonly AuthorRecoveryInput[] }> {
+    return this.transaction([authorStores.pack, authorStores.recovery], 'readonly', async tx => {
+      const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId));
+      const recovery = await requestResult<AuthorRecoveryInput[]>(
+        tx.objectStore(authorStores.recovery).getAll(authorRecordRange(recordId)));
+      return { root, recovery };
+    });
+  }
+
   readAuthorArchive(recordId: string): Promise<Blob | undefined> {
     return this.transaction([authorStores.archive], 'readonly', tx => requestResult(tx.objectStore(authorStores.archive).get(recordId)));
   }
