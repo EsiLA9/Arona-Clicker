@@ -13,3 +13,5 @@
 [[ai/plan/other-work/task-index|其他 Task 与资料]]
 
 [[ai/plan/advanced-editor-content-inventory|高级编辑器内容与控件调查]] · 交互设计底稿
+
+[[ai/plan/game-data-member-inventory|游戏实际数据成员核对]] · 当前包契约、内置数据与旧 Schema 对照

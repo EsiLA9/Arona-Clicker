@@ -1,0 +1,1835 @@
+# 游戏数据契约嵌套成员附录
+
+本页对应[游戏实际数据成员核对](game-data-member-inventory.md)。沿 Datapack 和 PackManifest 的类型引用展开项目内接口、结构和联合分支，保留可选标记及判别值。简单字符串和数字 ID 使用原类型名。来源为声明，实际样本及编辑入口见主册。
+
+## affection-config.ts
+
+- `AffectionConfigDef`。 [源码](../../src/data-services/contracts/affection-config.ts#L5)
+  - `expCurve?: number[];`
+  - `expBeyond?: number;`
+  - `maxLevel?: number;`
+  - `defaultLevelCapByStar?: number[];`
+
+## area-map.ts
+
+- `AreaMapDef`。 [源码](../../src/data-services/contracts/area-map.ts#L10)
+  - `id: AreaMapId;`
+  - `name: string;`
+  - `description?: string;`
+  - `reveal?: WorldInformationDef;`
+  - `openCondition?: ConditionGroup;`
+  - `collection?: 'onOpen' | 'explicit';`
+  - `nodes: AreaMapNodeDef[];`
+  - `edges: AreaMapEdgeDef[];`
+- `AreaMapNodeDef`。 [源码](../../src/data-services/contracts/area-map.ts#L23)
+  - `id: AreaMapNodeId;`
+  - `name?: string;`
+  - `description?: string;`
+  - `position: { x: number; y: number };`
+  - `appearance?: { kind?: 'point' | 'landmark' | 'portal'; iconPicId?: string; };`
+  - `reveal?: WorldInformationDef;`
+  - `actionCondition?: ConditionGroup;`
+  - `action?: AreaMapNodeAction;`
+- `AreaMapNodeAction`。 [源码](../../src/data-services/contracts/area-map.ts#L42)
+  - `{ kind: 'inspect' }`
+  - `{ kind: 'attemptAreaTravel'; areaId: string; travelMode?: 'route' | 'mapDirect' }`
+  - `{ kind: 'openMap'; mapId: AreaMapId }`
+- `AreaMapEdgeDef`。 [源码](../../src/data-services/contracts/area-map.ts#L48)
+  - `fromNodeId: AreaMapNodeId;`
+  - `toNodeId: AreaMapNodeId;`
+
+## chara-profile.ts
+
+- `CharaNameEntry`。 [源码](../../src/data-services/contracts/chara-profile.ts#L4)
+  - `id: string;`
+  - `text: string;`
+- `CharaAvatarEntry`。 [源码](../../src/data-services/contracts/chara-profile.ts#L9)
+  - `id: string;`
+  - `pic: PicId;`
+- `CharaProfileDef`。 [源码](../../src/data-services/contracts/chara-profile.ts#L14)
+  - `id: Character;`
+  - `names: CharaNameEntry[];`
+  - `avatars: CharaAvatarEntry[];`
+  - `activeName?: string;`
+  - `activeAvatar?: string;`
+
+## character-data.ts
+
+- `CharacterData`。 [源码](../../src/data-services/contracts/character-data.ts#L10)
+  - `id: Character;`
+  - `name: string;`
+  - `displayName: string;`
+  - `school: CharacterSchool;`
+  - `rarity: CharacterRarity;`
+  - `description: string;`
+  - `tags?: TagPath[];`
+  - `bond?: CharacterBondDef;`
+  - `extra?: ExtraCompound;`
+
+## character-persist.ts
+
+- `CharacterPersistScope`。 [源码](../../src/data-services/contracts/character-persist.ts#L1)
+  - `'global'`
+  - `'init'`
+- `CharacterPersistConfig`。 [源码](../../src/data-services/contracts/character-persist.ts#L3)
+  - `roster?: CharacterPersistScope;`
+  - `gacha?: CharacterPersistScope;`
+  - `equips?: CharacterPersistScope;`
+  - `chatRead?: CharacterPersistScope;`
+
+## character-progression-def.ts
+
+- `ProgressionCostDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L17)
+  - `resource?: string;`
+  - `item?: ItemId;`
+  - `amount: ValueExpression;`
+- `SkillDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L27)
+  - `id: SkillId;`
+  - `name: string;`
+  - `description?: string;`
+  - `maxLevel: number;`
+  - `levelCosts?: ProgressionCostDef[];`
+  - `levelEffects?: Effect[];`
+  - `extra?: ExtraCompound;`
+- `GearSlotKind`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L44)
+  - `'attack'`
+  - `'defense'`
+  - `'special'`
+- `GearCostDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L47)
+  - `itemId: ItemId;`
+  - `amount: number;`
+- `GearTierDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L58)
+  - `tier: number;`
+  - `levelCap: number;`
+  - `baseLevel?: number;`
+  - `expPerLevel: number;`
+  - `upgradeCost?: GearCostDef[];`
+  - `baseEffects?: Effect[];`
+  - `perLevelEffects?: Effect[];`
+  - `extra?: ExtraCompound;`
+- `GearDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L77)
+  - `id: GearId;`
+  - `name: string;`
+  - `description?: string;`
+  - `slot: GearSlotKind;`
+  - `tiers: GearTierDef[];`
+  - `extra?: ExtraCompound;`
+- `GearSlotDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L92)
+  - `slot: GearSlotKind;`
+  - `gear: GearId;`
+- `GearConfigDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L100)
+  - `expItems: { itemId: ItemId; exp: number }[];`
+  - `levelCost?: GearCostDef;`
+- `FavoriteStageDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L108)
+  - `tier: number;`
+  - `unlock?: Condition | ConditionGroup;`
+  - `cost?: ProgressionCostDef;`
+  - `effects: Effect[];`
+- `FavoriteItemDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L120)
+  - `id: FavoriteItemId;`
+  - `owner: VariantId;`
+  - `name: string;`
+  - `description?: string;`
+  - `stages: FavoriteStageDef[];`
+  - `extra?: ExtraCompound;`
+- `UniqueWeaponStarDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L135)
+  - `star: number;`
+  - `cost?: ProgressionCostDef;`
+  - `effects: Effect[];`
+- `UniqueWeaponDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L145)
+  - `id: UniqueWeaponId;`
+  - `owner: VariantId;`
+  - `name: string;`
+  - `description?: string;`
+  - `stars: UniqueWeaponStarDef[];`
+  - `extra?: ExtraCompound;`
+- `TraitDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L160)
+  - `id: TraitId;`
+  - `name: string;`
+  - `description?: string;`
+  - `effects?: Effect[];`
+  - `learnCondition?: Condition | ConditionGroup;`
+  - `abandonCondition?: Condition | ConditionGroup;`
+  - `extra?: ExtraCompound;`
+- `VariantProgressionDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L177)
+  - `skills?: SkillDef[];`
+  - `gearSlots?: [GearSlotDef, GearSlotDef, GearSlotDef];`
+  - `favoriteItem?: FavoriteItemId;`
+  - `uniqueWeapon?: UniqueWeaponId;`
+  - `initialTraits?: TraitId[];`
+- `CharacterBondMilestoneDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L191)
+  - `totalAffection: number;`
+  - `effects: Effect[];`
+- `CharacterBondDef`。 [源码](../../src/data-services/contracts/character-progression-def.ts#L199)
+  - `milestones: CharacterBondMilestoneDef[];`
+
+## character-variant.ts
+
+- `CharacterVariantDef`。 [源码](../../src/data-services/contracts/character-variant.ts#L12)
+  - `id: VariantId;`
+  - `proto: Character;`
+  - `name: string;`
+  - `displayName: string;`
+  - `school: CharacterSchool;`
+  - `rarity: CharacterRarity;`
+  - `description: string;`
+  - `avatar?: string;`
+  - `colorGroupId?: ColorGroupId;`
+  - `isDefault?: boolean;`
+  - `curve?: CultivateCurveId;`
+  - `theme?: ThemeDef;`
+  - `presentation?: EntityPresentationDef;`
+  - `affectionLevelCapByStar?: number[];`
+  - `progression?: VariantProgressionDef;`
+  - `extra?: ExtraCompound;`
+
+## color.ts
+
+- `ThemeDesignDef`。 [源码](../../src/data-services/contracts/color.ts#L5)
+  - `id: string;`
+  - `name: string;`
+  - `description?: string;`
+  - `entityKey?: string;`
+  - `theme: ThemeDef;`
+  - `unlock?: Condition | ConditionGroup;`
+- `CompositionType`。 [源码](../../src/data-services/contracts/color.ts#L14)
+  - `'solid'`
+  - `'gradient'`
+  - `'duotone'`
+  - `'pie'`
+  - `'radial'`
+- `ColorGroupRole`。 [源码](../../src/data-services/contracts/color.ts#L15)
+  - `'primary'`
+  - `'secondary'`
+  - `'accent'`
+  - `'highlight'`
+  - `'shadow'`
+  - `'edge'`
+- `ColorGroupSlot`。 [源码](../../src/data-services/contracts/color.ts#L17)
+  - `role: ColorGroupRole;`
+  - `color: string;`
+- `ColorGroupDef`。 [源码](../../src/data-services/contracts/color.ts#L22)
+  - `id: ColorGroupId;`
+  - `name: string;`
+  - `description?: string;`
+  - `compositionType: CompositionType;`
+  - `slots: ColorGroupSlot[];`
+  - `systemColorLayerIgnored?: boolean;`
+  - `theme?: Partial<Record<ThemeToken, string>>;`
+  - `unlock?: Condition | ConditionGroup;`
+- `ColorEquipmentDef`。 [源码](../../src/data-services/contracts/color.ts#L34)
+  - `id: EquipmentId;`
+  - `name: string;`
+  - `description?: string;`
+  - `colorGroupId: ColorGroupId;`
+  - `effects: Effect[];`
+  - `theme?: ThemeDef;`
+  - `unlock?: Condition | ConditionGroup;`
+  - `category?: 'common' | 'rare' | 'epic';`
+
+## common.ts
+
+- `DefMetadata`。 [源码](../../src/data-services/contracts/common.ts#L10)
+  - `createdAt: number;`
+  - `updatedAt: number;`
+- `ResourceDisplayDef`。 [源码](../../src/data-services/contracts/common.ts#L32)
+  - `resourceId: string;`
+  - `label: string;`
+  - `detailLabel?: string;`
+  - `showWhen?: 'always' | 'hasAmount';`
+  - `order?: number;`
+- `TagDef`。 [源码](../../src/data-services/contracts/common.ts#L45)
+  - `id: string;`
+  - `parent?: string;`
+  - `name: string;`
+  - `description?: string;`
+
+## cost.ts
+
+- `CostItem`。 [源码](../../src/data-services/contracts/cost.ts#L5)
+  - `{ type: 'resource'; resourceId: string; amount: ValueExpression }`
+  - `{ type: 'item'; itemId: ItemId; amount: ValueExpression }`
+- `PaymentOptionDef`。 [源码](../../src/data-services/contracts/cost.ts#L10)
+  - `id: string;`
+  - `label?: string;`
+  - `condition?: ConditionGroup;`
+  - `costs: CostItem[];`
+
+## cultivate-curve.ts
+
+- `CultivateCurveDef`。 [源码](../../src/data-services/contracts/cultivate-curve.ts#L8)
+  - `id: CultivateCurveId;`
+  - `maxLevel: number;`
+  - `expTable?: number[];`
+  - `starMax?: number;`
+  - `starCost?: number[];`
+  - `levelBonusPerLevel?: ValueExpression;`
+
+## datapack.ts
+
+- `MilestoneDef`。 [源码](../../src/data-services/contracts/datapack.ts#L56)
+  - `id: string;`
+  - `condition: Condition | ConditionGroup;`
+- `MilestoneListenerDef`。 [源码](../../src/data-services/contracts/datapack.ts#L64)
+  - `id: string;`
+  - `milestoneId: string;`
+  - `areaId: string;`
+  - `then: Effect[];`
+- `AchievementDef`。 [源码](../../src/data-services/contracts/datapack.ts#L72)
+  - `id: string;`
+  - `listenerId: string;`
+  - `title: string;`
+  - `clue: string;`
+  - `rewardDescription: string;`
+
+## drop-table.ts
+
+- `DropTableEntry`。 [源码](../../src/data-services/contracts/drop-table.ts#L5)
+  - `itemId: ItemId;`
+  - `min: number;`
+  - `max: number;`
+  - `weight: number;`
+  - `condition?: ConditionGroup;`
+- `DropTableDef`。 [源码](../../src/data-services/contracts/drop-table.ts#L13)
+  - `id: string;`
+  - `entries: DropTableEntry[];`
+  - `guaranteed?: { itemId: ItemId; count: number }[];`
+  - `maxRolls: number;`
+  - `condition?: ConditionGroup;`
+  - `extra?: ExtraCompound;`
+
+## enhancement.ts
+
+- `EnhancementAttachment`。 [源码](../../src/data-services/contracts/enhancement.ts#L12)
+  - `{ kind: 'area'; areaId: AreaId }`
+  - `{ kind: 'init'; initId: InitId }`
+  - `{ kind: 'global' }`
+- `EnhancementDef`。 [源码](../../src/data-services/contracts/enhancement.ts#L17)
+  - `id: EnhancementId;`
+  - `name: string;`
+  - `description: string;`
+  - `effects: Effect[];`
+  - `autoApply: boolean;`
+  - `maxStacks?: number;`
+  - `price?: ResourceAmount[];`
+  - `tags?: TagPath[];`
+  - `attachment?: EnhancementAttachment;`
+  - `irreversible?: boolean;`
+  - `theme?: ThemeDef;`
+  - `presentation?: EntityPresentationDef;`
+  - `addsFunctionalities?: SpotFunctionalityDef[];`
+  - `affectorPackIds?: AffectorPackRef[];`
+  - `revealTriggers?: RevealTrigger[];`
+  - `extra?: ExtraCompound;`
+
+## entity-presentation.ts
+
+- `EntityPresentationValue`。 [源码](../../src/data-services/contracts/entity-presentation.ts#L5)
+  - `name: string;`
+  - `description: string;`
+  - `theme?: ThemeDef;`
+- `EntityPresentationOverride`。 [源码](../../src/data-services/contracts/entity-presentation.ts#L15)
+  - `name?: string;`
+  - `description?: string;`
+  - `theme?: ThemeDef;`
+- `EntityPresentationOption`。 [源码](../../src/data-services/contracts/entity-presentation.ts#L25)
+  - `id: string;`
+  - `label: string;`
+  - `override: EntityPresentationOverride;`
+  - `availableWhen?: Condition | ConditionGroup;`
+- `EntityPresentationDef`。 [源码](../../src/data-services/contracts/entity-presentation.ts#L37)
+  - `default: EntityPresentationValue;`
+  - `additions?: EntityPresentationOption[];`
+- `EntityPresentationEntityType`。 [源码](../../src/data-services/contracts/entity-presentation.ts#L44)
+  - `'init'`
+  - `'area'`
+  - `'spot'`
+  - `'enhancement'`
+  - `'variant'`
+- `EntityPresentationKey` · ``${EntityPresentationEntityType}:${string}``。 [源码](../../src/data-services/contracts/entity-presentation.ts#L45)
+
+## gacha-pool.ts
+
+- `GachaMode` · `BaClassic = 'ba-classic'`。 [源码](../../src/data-services/contracts/gacha-pool.ts#L5)
+- `DupRewards`。 [源码](../../src/data-services/contracts/gacha-pool.ts#L9)
+  - `shards: number;`
+  - `bonusResources?: Record<string, number>;`
+- `GachaPityDef`。 [源码](../../src/data-services/contracts/gacha-pool.ts#L14)
+  - `guaranteedAt: number;`
+  - `keepOnHit?: boolean;`
+- `GachaRateEntry`。 [源码](../../src/data-services/contracts/gacha-pool.ts#L19)
+  - `rarity: CharacterRarity;`
+  - `weight: number;`
+- `GachaPoolDef`。 [源码](../../src/data-services/contracts/gacha-pool.ts#L24)
+  - `id: GachaPoolId;`
+  - `name: string;`
+  - `description?: string;`
+  - `mode: GachaMode;`
+  - `currency: string;`
+  - `costPerPull: number;`
+  - `rates: GachaRateEntry[];`
+  - `featured?: VariantId[];`
+  - `pity?: GachaPityDef;`
+  - `dupRewards?: DupRewards;`
+  - `members: VariantId[];`
+  - `closeWhen?: Condition | ConditionGroup;`
+
+## gameplay-map-effects.ts
+
+- `GameplayMapEffectUnit`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L22)
+  - `'source'`
+  - `'primary'`
+- `GameplayMapStatusCategory`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L24)
+  - `'harmful'`
+  - `'beneficial'`
+- `GameplayMapEffectLoopUnit`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L25)
+  - `GameplayMapEffectUnit`
+  - `'loopTarget'`
+- `GameplayMapEffectValueUnit`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L26)
+  - `GameplayMapEffectUnit`
+  - `'target'`
+- `GameplayMapEffectAccount`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L28)
+  - `'sourceActor'`
+  - `'primaryActor'`
+  - `'sourceTeam'`
+- `GameplayMapEffectBalanceAccount`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L29)
+  - `GameplayMapEffectAccount`
+  - `'additionalActor'`
+  - `'loopTargetActor'`
+- `GameplayMapEffectWriteAccount`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L31)
+  - `GameplayMapEffectAccount`
+  - `'additionalActor'`
+  - `'loopTargetActor'`
+- `GameplayMapEffectValueDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L34)
+  - `{ readonly kind: 'literal'; readonly value: number }`
+  - `{ readonly kind: 'hp' | 'hpCap' | 'missingHp'; readonly unit: GameplayMapEffectValueUnit }`
+  - `{ readonly kind: 'counter'; readonly counterId: string }`
+  - `{ readonly kind: 'resourceBalance'; readonly account: GameplayMapEffectBalanceAccount; readonly resourceId: string }`
+  - `{ readonly kind: 'mapRunCounter'; readonly counterId: string }`
+  - `{ readonly kind: 'round' | 'targetCount' }`
+  - `{ readonly kind: 'add' | 'sub' | 'mul' | 'divFloor' | 'min' | 'max'; readonly left: GameplayMapEffectValueDef; readonly right: GameplayMapEffectValueDef }`
+  - `{ readonly kind: 'clamp'; readonly value: GameplayMapEffectValueDef; readonly min: GameplayMapEffectValueDef; readonly max: GameplayMapEffectValueDef }`
+  - `{ readonly kind: 'abs'; readonly value: GameplayMapEffectValueDef }`
+- `GameplayMapEffectTargetSetDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L45)
+  - `readonly side: 'party' | 'enemy';`
+  - `readonly filter?: 'living' | 'all';`
+  - `readonly order?: 'definition' | 'hpRatioAscending' | 'hpRatioDescending' | 'random';`
+  - `readonly limit?: number;`
+- `GameplayMapEffectDamageTargetDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L53)
+  - `'primary'`
+  - `{ readonly set: GameplayMapEffectTargetSetDef }`
+- `GameplayMapEffectProgramDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L55)
+  - `readonly prepare?: readonly GameplayMapEffectPrepareDef[];`
+  - `readonly resolve?: readonly GameplayMapEffectStatementDef[];`
+  - `readonly triggers?: readonly GameplayMapEffectTriggerDef[];`
+- `GameplayMapEffectTriggerDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L65)
+  - `{ readonly id: string; readonly event: 'healApplied' | 'damageApplied'; readonly minimumActualAmount?: number; readonly effect: { readonly op: 'resourceChange'; readonly account: 'primaryActor'; readonly resourceId: string; readonly delta: number; }; }`
+  - `{ readonly id: string; readonly event: 'enemyDefeated'; readonly effect: { readonly op: 'resourceChange'; readonly account: 'sourceActor'; readonly resourceId: string; readonly delta: number; }; }`
+- `GameplayMapEffectPrepareDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L94)
+  - `readonly op: 'discountSCost';`
+  - `readonly amount: number;`
+- `GameplayMapEffectStatementDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L101)
+  - `{ readonly op: 'damage'; readonly target: GameplayMapEffectDamageTargetDef; readonly amount: number | GameplayMapEffectValueDef; readonly repeat?: number | GameplayMapEffectValueDef; }`
+  - `{ readonly op: 'heal'; readonly target: GameplayMapEffectDamageTargetDef; readonly amount: number | GameplayMapEffectValueDef; readonly repeat?: number | GameplayMapEffectValueDef; }`
+  - `{ readonly op: 'revive'; readonly target: 'primary'; readonly amount: number; }`
+  - `{ readonly op: 'hpChange'; readonly target: GameplayMapEffectUnit; readonly delta: number; }`
+  - `{ readonly op: 'resourceChange'; readonly account: GameplayMapEffectWriteAccount; readonly resourceId: string; readonly delta: number; }`
+  - `{ readonly op: 'counterAdd'; readonly counterId: string; readonly delta: number; }`
+  - `{ readonly op: 'flagSet'; readonly flagId: string; readonly value: boolean; }`
+  - `{ readonly op: 'statusApply'; readonly target: GameplayMapEffectUnit; readonly statusId: string; readonly stacks: number; readonly durationRounds: number; }`
+  - `{ readonly op: 'statusRemove'; readonly target: GameplayMapEffectUnit; readonly statusId: string; }`
+  - `{ readonly op: 'statusConsume'; readonly target: GameplayMapEffectUnit; readonly statusId: string; readonly stacks: number; }`
+  - `{ readonly op: 'statusRemoveCategory'; readonly target: GameplayMapEffectUnit; readonly category: GameplayMapStatusCategory; }`
+  - `{ readonly op: 'shieldAdd'; readonly target: GameplayMapEffectUnit; readonly amount: number | GameplayMapEffectValueDef; }`
+  - `{ readonly op: 'when'; readonly condition: GameplayMapEffectConditionDef; readonly then: readonly GameplayMapEffectStatementDef[]; readonly else?: readonly GameplayMapEffectStatementDef[]; }`
+  - `{ readonly op: 'forTargets'; readonly targetSet: GameplayMapEffectTargetSetDef; readonly body: readonly GameplayMapEffectLoopStatementDef[]; }`
+  - `{ readonly op: 'mapRunCounterAdd'; readonly counterId: string; readonly delta: number }`
+  - `{ readonly op: 'mapRunFlagSet'; readonly flagId: string; readonly value: boolean }`
+  - `{ readonly op: 'cardEffectModifier'; readonly path: 'resolve[0].amount'; readonly operation: 'add'; readonly delta: number }`
+- `GameplayMapEffectConditionDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L232)
+  - `{ readonly kind: 'all' | 'any'; readonly conditions: readonly GameplayMapEffectConditionDef[]; }`
+  - `{ readonly kind: 'not'; readonly condition: GameplayMapEffectConditionDef }`
+  - `{ readonly kind: 'hpAtLeast' | 'hpAtMost'; readonly target: GameplayMapEffectUnit; readonly value: number; }`
+  - `{ readonly kind: 'hpRatioAtLeast' | 'hpRatioAtMost'; readonly target: GameplayMapEffectUnit; readonly numerator: number; readonly denominator: number; }`
+  - `{ readonly kind: 'preparedTagCount'; readonly side: 'party'; readonly tag: TagRef; readonly comparison: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number; }`
+  - `{ readonly kind: 'counter'; readonly counterId: string; readonly comparison: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number; }`
+  - `{ readonly kind: 'flag'; readonly flagId: string; readonly value: boolean; }`
+  - `{ readonly kind: 'mapRunCounter'; readonly counterId: string; readonly comparison: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number; }`
+  - `{ readonly kind: 'mapRunFlag'; readonly flagId: string; readonly value: boolean }`
+  - `{ readonly kind: 'resourceAtLeast'; readonly account: GameplayMapEffectBalanceAccount; readonly resourceId: string; readonly value: number; }`
+- `GameplayMapEffectLoopValueDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L307)
+  - `GameplayMapEffectValueDef`
+  - `{ readonly kind: 'hp' | 'hpCap' | 'missingHp'; readonly unit: GameplayMapEffectLoopUnit | 'target' }`
+  - `{ readonly kind: 'add' | 'sub' | 'mul' | 'divFloor' | 'min' | 'max'; readonly left: GameplayMapEffectLoopValueDef; readonly right: GameplayMapEffectLoopValueDef }`
+  - `{ readonly kind: 'clamp'; readonly value: GameplayMapEffectLoopValueDef; readonly min: GameplayMapEffectLoopValueDef; readonly max: GameplayMapEffectLoopValueDef }`
+  - `{ readonly kind: 'abs'; readonly value: GameplayMapEffectLoopValueDef }`
+- `GameplayMapEffectLoopConditionDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L315)
+  - `GameplayMapEffectConditionDef`
+  - `{ readonly kind: 'hpAtLeast' | 'hpAtMost'; readonly target: GameplayMapEffectLoopUnit; readonly value: number }`
+  - `{ readonly kind: 'hpRatioAtLeast' | 'hpRatioAtMost'; readonly target: GameplayMapEffectLoopUnit; readonly numerator: number; readonly denominator: number }`
+  - `{ readonly kind: 'all' | 'any'; readonly conditions: readonly GameplayMapEffectLoopConditionDef[] }`
+  - `{ readonly kind: 'not'; readonly condition: GameplayMapEffectLoopConditionDef }`
+- `GameplayMapEffectLoopStatementDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L323)
+  - `Exclude<GameplayMapEffectStatementDef, { readonly op: 'shieldAdd' | 'revive' }>`
+  - `{ readonly op: 'damage' | 'heal'; readonly target: GameplayMapEffectDamageTargetDef; readonly amount: number | GameplayMapEffectLoopValueDef; readonly repeat?: number | GameplayMapEffectLoopValueDef }`
+  - `{ readonly op: 'hpChange'; readonly target: GameplayMapEffectLoopUnit; readonly delta: number }`
+  - `{ readonly op: 'shieldAdd'; readonly target: GameplayMapEffectUnit; readonly amount: number | GameplayMapEffectLoopValueDef }`
+  - `{ readonly op: 'statusApply'; readonly target: GameplayMapEffectLoopUnit; readonly statusId: string; readonly stacks: number; readonly durationRounds: number }`
+  - `{ readonly op: 'when'; readonly condition: GameplayMapEffectLoopConditionDef; readonly then: readonly GameplayMapEffectLoopStatementDef[]; readonly else?: readonly GameplayMapEffectLoopStatementDef[] }`
+  - `{ readonly op: 'forTargets'; readonly targetSet: GameplayMapEffectTargetSetDef; readonly body: readonly GameplayMapEffectLoopStatementDef[] }`
+- `GameplayMapEncounterLocalsDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L332)
+  - `readonly counters?: readonly GameplayMapEncounterCounterDef[];`
+  - `readonly flags?: readonly GameplayMapEncounterFlagDef[];`
+- `GameplayMapEncounterCounterDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L339)
+  - `readonly id: string;`
+  - `readonly initial: number;`
+  - `readonly min: number;`
+  - `readonly max: number;`
+- `GameplayMapEncounterFlagDef`。 [源码](../../src/data-services/contracts/gameplay-map-effects.ts#L350)
+  - `readonly id: string;`
+  - `readonly initial: boolean;`
+
+## gameplay-map.ts
+
+- `GameplayMapDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L6)
+  - `readonly id: string;`
+  - `readonly name: string;`
+  - `readonly entryInfo?: { readonly description?: string; readonly tips?: readonly string[]; };`
+  - `readonly resumeVersion: number;`
+  - `readonly executionContractId?: GameplayMapExecutionContractId;`
+  - `readonly startNodeId: string;`
+  - `readonly exitNodeIds: readonly string[];`
+  - `readonly partyCharacterIds: readonly Character[];`
+  - `readonly initialPartyHp: readonly GameplayMapInitialPartyHpDef[];`
+  - `readonly partyAgility?: readonly GameplayMapPartyAgilityDef[];`
+  - `readonly initialPlayerCost: number;`
+  - `readonly mapRunFacts?: GameplayMapRunFactsDef;`
+  - `readonly actions?: readonly GameplayMapActionDef[];`
+  - `readonly candidatePools?: readonly GameplayMapCandidatePoolDef[];`
+  - `readonly statuses?: readonly GameplayMapStatusDef[];`
+  - `readonly initialActorResources?: readonly GameplayMapInitialActorResourceDef[];`
+  - `readonly initialTeamResources?: readonly GameplayMapInitialTeamResourceDef[];`
+  - `readonly nodes: readonly GameplayMapNodeDef[];`
+  - `readonly edges: readonly GameplayMapEdgeDef[];`
+- `GameplayMapRunFactsDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L62)
+  - `readonly counters?: readonly GameplayMapRunCounterDef[];`
+  - `readonly flags?: readonly GameplayMapRunFlagDef[];`
+- `GameplayMapRunCounterDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L70)
+  - `readonly id: string;`
+  - `readonly initial: number;`
+  - `readonly min: number;`
+  - `readonly max: number;`
+- `GameplayMapRunFlagDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L82)
+  - `readonly id: string;`
+  - `readonly initial: boolean;`
+- `GameplayMapExecutionContractId`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L90)
+  - `'E1-COMPAT-1'`
+  - `'AG-1'`
+- `GameplayMapPartyAgilityDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L93)
+  - `readonly characterId: Character;`
+  - `readonly agility: number;`
+- `GameplayMapStatusDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L101)
+  - `{ readonly id: string; readonly lifetime?: 'encounter' | 'mapRun'; readonly name: string; readonly description?: string; readonly category?: 'harmful' | 'beneficial'; readonly onExpire?: { readonly resourceId: string; readonly delta: number }; readonly onDamageTaken?: { readonly resourceId: string; readonly delta: number }; readonly kind: 'burn'; readonly hpPerStack: number; readonly maxStacks: number; }`
+  - `{ readonly id: string; readonly lifetime?: 'encounter' | 'mapRun'; readonly name: string; readonly description?: string; readonly category?: 'harmful' | 'beneficial'; readonly onExpire?: { readonly resourceId: string; readonly delta: number }; readonly onDamageTaken?: { readonly resourceId: string; readonly delta: number }; readonly kind: 'regen'; readonly hpPerStack: number; readonly maxStacks: number; }`
+  - `{ readonly id: string; readonly lifetime?: 'encounter' | 'mapRun'; readonly name: string; readonly description?: string; readonly onExpire?: { readonly resourceId: string; readonly delta: number }; readonly onDamageTaken?: { readonly resourceId: string; readonly delta: number }; readonly category: 'beneficial'; readonly kind: 'damageReduction'; readonly damageReductionPerStack: number; readonly maxStacks: number; }`
+  - `{ readonly id: string; readonly lifetime?: 'encounter' | 'mapRun'; readonly name: string; readonly description?: string; readonly onExpire?: { readonly resourceId: string; readonly delta: number }; readonly onDamageTaken?: { readonly resourceId: string; readonly delta: number }; readonly category: 'beneficial'; readonly kind: 'damageProtection'; readonly maxStacks: number; }`
+- `GameplayMapActionDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L174)
+  - `readonly id: string;`
+  - `readonly name: string;`
+  - `readonly description?: string;`
+  - `readonly agility?: GameplayMapActionAgilityDef;`
+  - `readonly tags?: readonly TagRef[];`
+  - `readonly eligibleCharacterIds: readonly Character[];`
+  - `readonly target: GameplayMapActionTargetDef;`
+  - `readonly additionalTarget?: 'partyCharacter' | 'enemy';`
+  - `readonly tendencyRole?: 'recovery' | 'defense' | 'attack';`
+  - `readonly costs?: readonly GameplayMapActionResourceCostDef[];`
+  - `readonly effectProgram?: GameplayMapEffectProgramDef;`
+- `GameplayMapActionAgilityDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L204)
+  - `readonly base: number;`
+  - `readonly max: number;`
+- `GameplayMapCandidatePoolDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L212)
+  - `readonly id: string;`
+  - `readonly entries: readonly GameplayMapCandidatePoolEntryDef[];`
+  - `readonly gate?: GameplayMapCandidatePoolGateDef;`
+- `GameplayMapCandidatePoolGateDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L222)
+  - `{ readonly kind: 'counter'; readonly counterId: string; readonly comparison: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number; }`
+  - `{ readonly kind: 'flag'; readonly flagId: string; readonly value: boolean; }`
+- `GameplayMapCandidatePoolEntryDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L238)
+  - `{ readonly kind: 'action'; readonly actionId: string; readonly weight: number }`
+  - `{ readonly kind: 'tag'; readonly tag: TagRef; readonly weight: number }`
+  - `{ readonly kind: 'pool'; readonly poolId: string; readonly weight: number }`
+- `GameplayMapActionTargetDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L244)
+  - `{ readonly kind: 'none' }`
+  - `{ readonly kind: 'self' }`
+  - `{ readonly kind: 'partyCharacter'; readonly includeDefeated?: boolean; readonly preference?: 'stableOrder' | 'lowestHpRatio' | 'highestMissingHpRatio'; }`
+  - `{ readonly kind: 'enemy'; readonly preference?: 'stableOrder' | 'lowestHpRatio' | 'highestMissingHpRatio'; }`
+  - `{ readonly kind: 'card'; readonly side: 'self' | 'ally' | 'opponent' | 'any'; readonly preference?: 'stableOrder'; }`
+- `GameplayMapActionResourceCostDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L268)
+  - `readonly scope: 'actor' | 'team';`
+  - `readonly resourceId: string;`
+  - `readonly amount: number;`
+- `GameplayEncounterInitialEnemyResourceDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L278)
+  - `readonly resourceId: string;`
+  - `readonly value: number;`
+- `GameplayMapInitialPartyHpDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L286)
+  - `readonly characterId: Character;`
+  - `readonly initialHp: number;`
+  - `readonly maxHp: number;`
+- `GameplayMapInitialActorResourceDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L296)
+  - `readonly characterId: Character;`
+  - `readonly resourceId: string;`
+  - `readonly value: number;`
+- `GameplayMapInitialTeamResourceDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L306)
+  - `readonly resourceId: string;`
+  - `readonly value: number;`
+- `GameplayMapPartySetupDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L320)
+  - `readonly initialPartyHp: readonly GameplayMapInitialPartyHpDef[];`
+  - `readonly partyAgility: readonly GameplayMapPartyAgilityDef[];`
+  - `readonly initialPlayerCost: number;`
+  - `readonly initialActorResources?: readonly GameplayMapInitialActorResourceDef[];`
+  - `readonly initialTeamResources?: readonly GameplayMapInitialTeamResourceDef[];`
+- `GameplayMapNodeDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L334)
+  - `readonly id: string;`
+  - `readonly title: string;`
+  - `readonly description?: string;`
+  - `readonly partySetup?: GameplayMapPartySetupDef;`
+  - `readonly encounter?: GameplayEncounterDef;`
+  - `readonly activities?: readonly GameplayMapActivityDef[];`
+- `GameplayMapActivityDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L366)
+  - `readonly id: string;`
+  - `readonly title?: string;`
+  - `readonly encounter?: GameplayEncounterDef;`
+  - `readonly shop?: GameplayShopDef;`
+- `GameplayShopDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L378)
+  - `readonly title?: string;`
+  - `readonly description?: string;`
+  - `readonly offers: readonly GameplayShopOfferDef[];`
+- `GameplayShopOfferDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L388)
+  - `readonly id: string;`
+  - `readonly name: string;`
+  - `readonly description?: string;`
+  - `readonly costs?: readonly GameplayShopOfferCostDef[];`
+  - `readonly effects?: readonly GameplayShopOfferEffectDef[];`
+  - `readonly heal?: GameplayShopOfferHealDef;`
+- `GameplayShopOfferCostDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L404)
+  - `readonly resourceId: string;`
+  - `readonly amount: number;`
+- `GameplayShopOfferEffectDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L412)
+  - `readonly resourceId: string;`
+  - `readonly amount: number;`
+- `GameplayShopOfferHealDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L420)
+  - `readonly characterId: Character;`
+  - `readonly amount: number;`
+- `GameplayMapEdgeDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L428)
+  - `readonly fromNodeId: string;`
+  - `readonly toNodeId: string;`
+  - `readonly condition?: GameplayMapEdgeConditionDef;`
+- `GameplayMapEdgeConditionDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L441)
+  - `{ readonly kind: 'teamResourceAtLeast'; readonly resourceId: string; readonly amount: number; }`
+  - `{ readonly kind: 'counter'; readonly counterId: string; readonly comparison: 'eq' | 'lt' | 'lte' | 'gt' | 'gte'; readonly value: number; }`
+  - `{ readonly kind: 'flag'; readonly flagId: string; readonly value: boolean; }`
+- `GameplayEncounterDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L465)
+  - `readonly title: string;`
+  - `readonly description?: string;`
+  - `readonly completion?: GameplayEncounterCompletionDef;`
+  - `readonly locals?: GameplayMapEncounterLocalsDef;`
+  - `readonly rounds?: number;`
+  - `readonly enemies?: readonly GameplayEncounterEnemyDef[];`
+  - `readonly initialEnemyTeamResources?: readonly GameplayEncounterInitialEnemyResourceDef[];`
+  - `readonly abilityActionIds?: readonly string[];`
+  - `readonly itemActions?: readonly GameplayEncounterItemActionDef[];`
+  - `readonly participants?: readonly GameplayEncounterParticipantDef[];`
+- `GameplayEncounterParticipantDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L498)
+  - `readonly characterId: Character;`
+  - `readonly actions: readonly GameplayEncounterActionCandidateDef[];`
+  - `readonly candidatePoolIds?: readonly string[];`
+- `GameplayEncounterActionCandidateDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L511)
+  - `readonly actionId: string;`
+  - `readonly tendencyWeight: number;`
+- `GameplayEncounterCompletionDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L519)
+  - `{ readonly kind: 'manual'; readonly label: string; }`
+  - `{ readonly kind: 'condition'; readonly label: string; readonly condition: GameplayMapEffectConditionDef; }`
+- `GameplayEncounterEnemyDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L534)
+  - `readonly id: string;`
+  - `readonly initialHp: number;`
+  - `readonly maxHp: number;`
+  - `readonly agility?: number;`
+  - `readonly actions?: readonly GameplayEncounterActionCandidateDef[];`
+  - `readonly candidatePoolIds?: readonly string[];`
+  - `readonly initialResources?: readonly GameplayEncounterInitialEnemyResourceDef[];`
+- `GameplayEncounterItemActionDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L552)
+  - `readonly itemId: string;`
+  - `readonly actionId: string;`
+
+## item.ts
+
+- `ItemDef`。 [源码](../../src/data-services/contracts/item.ts#L8)
+  - `id: ItemId;`
+  - `name: string;`
+  - `description: string;`
+  - `icon?: string;`
+  - `maxStack: number;`
+  - `rarity: 'common' | 'rare' | 'epic' | 'legendary';`
+  - `type: 'consumable' | 'material' | 'key';`
+  - `revealTriggers?: RevealTrigger[];`
+  - `useCondition?: ConditionGroup;`
+  - `useEffects?: Effect[];`
+  - `pickupEffects?: Effect[];`
+  - `sellPrice?: ResourceAmount;`
+  - `affectorPackIds?: AffectorPackRef[];`
+  - `extra?: ExtraCompound;`
+
+## operation.ts
+
+- `OperationActorKind`。 [源码](../../src/data-services/contracts/operation.ts#L6)
+  - `'student'`
+  - `'opponent'`
+  - `'environment'`
+- `OperationRewardDef`。 [源码](../../src/data-services/contracts/operation.ts#L11)
+  - `readonly kind: 'resource';`
+  - `readonly resourceId: string;`
+  - `readonly amount: number;`
+- `OperationEventRewardsDef`。 [源码](../../src/data-services/contracts/operation.ts#L17)
+  - `readonly success?: OperationRewardDef;`
+  - `readonly partialSuccess?: OperationRewardDef;`
+- `OperationPredicateOperator`。 [源码](../../src/data-services/contracts/operation.ts#L22)
+  - `'eq'`
+  - `'neq'`
+  - `'gt'`
+  - `'gte'`
+  - `'lt'`
+  - `'lte'`
+- `OperationPredicateLeafDef`。 [源码](../../src/data-services/contracts/operation.ts#L23)
+  - `{ readonly kind: 'track'; readonly trackId: string; readonly operator: OperationPredicateOperator; readonly value: number }`
+  - `{ readonly kind: 'knownFact'; readonly factId: string; readonly present: boolean }`
+- `OperationPredicateDef`。 [源码](../../src/data-services/contracts/operation.ts#L26)
+  - `OperationPredicateLeafDef`
+  - `{ readonly kind: 'all' | 'any'; readonly terms: readonly OperationPredicateLeafDef[] }`
+- `OperationObjectiveDef`。 [源码](../../src/data-services/contracts/operation.ts#L30)
+  - `readonly id: string;`
+  - `readonly description: string;`
+  - `readonly kind: 'primary' | 'secondary';`
+  - `readonly predicate: OperationPredicateDef;`
+- `OperationOutcomeConditionDef`。 [源码](../../src/data-services/contracts/operation.ts#L38)
+  - `readonly id: string;`
+  - `readonly description: string;`
+  - `readonly predicate: OperationPredicateDef;`
+- `OperationBoundedValueDef`。 [源码](../../src/data-services/contracts/operation.ts#L44)
+  - `readonly initial: number;`
+  - `readonly min: number;`
+  - `readonly max: number;`
+- `OperationTrackDef` `extends OperationBoundedValueDef`。 [源码](../../src/data-services/contracts/operation.ts#L50)
+  - `readonly id: string;`
+- `OperationActorDef`。 [源码](../../src/data-services/contracts/operation.ts#L54)
+  - `readonly id: string;`
+  - `readonly type: string;`
+  - `readonly displayName?: string;`
+  - `readonly avatarRef?: string;`
+  - `readonly description?: string;`
+  - `readonly positionId?: string;`
+  - `readonly weaponId?: string;`
+  - `readonly hp: OperationBoundedValueDef;`
+  - `readonly resources?: Readonly<Record<string, OperationBoundedValueDef>>;`
+  - `readonly teamId?: string;`
+  - `readonly targetPriorityActorIds?: readonly string[];`
+- `OperationTeamDef`。 [源码](../../src/data-services/contracts/operation.ts#L71)
+  - `readonly id: string;`
+  - `readonly resources?: Readonly<Record<string, OperationBoundedValueDef>>;`
+- `OperationPlayerRouteStateDef`。 [源码](../../src/data-services/contracts/operation.ts#L76)
+  - `readonly playerCost: number;`
+- `OperationPlayerSceneCardDef`。 [源码](../../src/data-services/contracts/operation.ts#L80)
+  - `readonly id: string;`
+  - `readonly actionId: string;`
+  - `readonly playerCost: number;`
+  - `readonly timing: 'scene';`
+  - `readonly copies: number;`
+  - `readonly title?: string;`
+  - `readonly description?: string;`
+  - `readonly selectionPolicy?: 'required' | 'fixed';`
+  - `readonly performerPolicy?: 'selected-student' | 'none' | 'optional-student';`
+- `OperationPlayerSceneDeckDef`。 [源码](../../src/data-services/contracts/operation.ts#L95)
+  - `readonly cards: readonly OperationPlayerSceneCardDef[];`
+  - `readonly initialDraw: number;`
+  - `readonly locationEntryDraw: number;`
+  - `readonly maxHandSize: number;`
+- `OperationActionTargetRelation`。 [源码](../../src/data-services/contracts/operation.ts#L102)
+  - `'self'`
+  - `'sameTeam'`
+  - `'otherTeam'`
+  - `'any'`
+- `OperationActionTargetSelectionMode`。 [源码](../../src/data-services/contracts/operation.ts#L104)
+  - `'select'`
+  - `'all-eligible'`
+- `OperationActionTargetDef`。 [源码](../../src/data-services/contracts/operation.ts#L105)
+  - `{ readonly kind: 'none' }`
+  - `{ readonly kind: 'actor'; readonly relation: OperationActionTargetRelation; readonly selectionMode?: OperationActionTargetSelectionMode; readonly allowedActorIds?: readonly string[]; readonly allowedActorTypes?: readonly string[]; readonly allowedPositionIds?: readonly string[]; }`
+- `OperationActionCostDef`。 [源码](../../src/data-services/contracts/operation.ts#L120)
+  - `readonly scope: 'actor' | 'team';`
+  - `readonly resourceId: string;`
+  - `readonly amount: number;`
+- `OperationActionEffectDef`。 [源码](../../src/data-services/contracts/operation.ts#L126)
+  - `{ readonly kind: 'actorHpDelta'; readonly recipient: 'actor' | 'target'; readonly amount: number }`
+  - `{ readonly kind: 'actorResourceDelta'; readonly recipient: 'actor' | 'target'; readonly resourceId: string; readonly amount: number }`
+  - `{ readonly kind: 'actorPosition'; readonly recipient: 'actor' | 'target'; readonly positionId: string }`
+  - `{ readonly kind: 'teamResourceDelta'; readonly recipient: 'actorTeam' | 'targetTeam'; readonly resourceId: string; readonly amount: number }`
+  - `{ readonly kind: 'eventTrackDelta'; readonly trackId: string; readonly amount: number }`
+  - `{ readonly kind: 'eventFact'; readonly factId: string; readonly op: 'reveal' | 'forget' }`
+  - `{ readonly kind: 'heldItem'; readonly itemId: string; readonly op: 'grant' | 'remove' }`
+- `OperationActionDef`。 [源码](../../src/data-services/contracts/operation.ts#L136)
+  - `readonly id: string;`
+  - `readonly title: string;`
+  - `readonly description?: string;`
+  - `readonly allowedParticipantKinds: readonly OperationActorKind[];`
+  - `readonly requiredCapabilityIds: readonly string[];`
+  - `readonly reasonIds: readonly string[];`
+  - `readonly tagIds: readonly string[];`
+  - `readonly strategyTagIds?: readonly string[];`
+  - `readonly cardCondition?: OperationCardConditionDef;`
+  - `readonly cost?: OperationActionCostDef;`
+  - `readonly target: OperationActionTargetDef;`
+  - `readonly effects: readonly OperationActionEffectDef[];`
+- `OperationCombinationTargetMatch`。 [源码](../../src/data-services/contracts/operation.ts#L154)
+  - `'same-target'`
+  - `'no-target'`
+- `OperationCombinationRuleDef`。 [源码](../../src/data-services/contracts/operation.ts#L157)
+  - `readonly id: string;`
+  - `readonly priority: number;`
+  - `readonly inputTagIds: readonly [string, string];`
+  - `readonly targetMatch: OperationCombinationTargetMatch;`
+  - `readonly effects: readonly OperationActionEffectDef[];`
+- `OperationRouteEdgeDef`。 [源码](../../src/data-services/contracts/operation.ts#L166)
+  - `readonly id: string;`
+  - `readonly targetLocationId: string;`
+  - `readonly label: string;`
+  - `readonly description: string;`
+  - `readonly requiredHeldItemId?: string;`
+  - `readonly anyOfHeldItemIds?: readonly string[];`
+  - `readonly consumeRequiredHeldItem?: boolean;`
+- `OperationSceneActionMode`。 [源码](../../src/data-services/contracts/operation.ts#L177)
+  - `'individual'`
+  - `'global'`
+- `OperationSceneActionDef`。 [源码](../../src/data-services/contracts/operation.ts#L180)
+  - `readonly id: string;`
+  - `readonly actionId: string;`
+  - `readonly scope: OperationSceneActionMode;`
+  - `readonly playerCost: number;`
+  - `readonly title?: string;`
+  - `readonly description?: string;`
+  - `readonly performerPolicy?: 'selected-student' | 'none' | 'optional-student';`
+  - `readonly selectionPolicy?: 'required' | 'fixed';`
+- `OperationSceneActionChoiceDef`。 [源码](../../src/data-services/contracts/operation.ts#L194)
+  - `readonly candidateSceneActionIds: readonly string[];`
+  - `readonly chooseExactly: number;`
+- `OperationScenePurchaseOfferDef`。 [源码](../../src/data-services/contracts/operation.ts#L202)
+  - `readonly id: string;`
+  - `readonly actionId: string;`
+  - `readonly playerCost: number;`
+  - `readonly purchaseFactId: string;`
+  - `readonly title?: string;`
+  - `readonly description?: string;`
+- `OperationSceneDef`。 [源码](../../src/data-services/contracts/operation.ts#L215)
+  - `readonly id: string;`
+  - `readonly title: string;`
+  - `readonly description?: string;`
+  - `readonly enabledActionIds?: readonly string[];`
+  - `readonly autoCharacterActions?: boolean;`
+  - `readonly actionMode?: OperationSceneActionMode;`
+  - `readonly sceneActions?: readonly OperationSceneActionDef[];`
+  - `readonly sceneActionBatches?: number;`
+  - `readonly sceneActionChoice?: OperationSceneActionChoiceDef;`
+  - `readonly purchaseOffers?: readonly OperationScenePurchaseOfferDef[];`
+  - `readonly completion?: OperationPredicateDef;`
+- `OperationLocationDef`。 [源码](../../src/data-services/contracts/operation.ts#L238)
+  - `readonly id: string;`
+  - `readonly stage: 'combat' | 'scene';`
+  - `readonly interactionSceneId?: string;`
+  - `readonly activityId?: string;`
+  - `readonly cardPoolIds?: readonly string[];`
+  - `readonly enabledActionIds: readonly string[];`
+  - `readonly combinationRules: readonly OperationCombinationRuleDef[];`
+  - `readonly scenes?: readonly OperationSceneDef[];`
+  - `readonly actionMode?: OperationSceneActionMode;`
+  - `readonly sceneActions?: readonly OperationSceneActionDef[];`
+  - `readonly sceneActionBatches?: number;`
+  - `readonly sceneActionChoice?: OperationSceneActionChoiceDef;`
+  - `readonly purchaseOffers?: readonly OperationScenePurchaseOfferDef[];`
+  - `readonly costGain?: number;`
+  - `readonly maxCarryCost?: number;`
+  - `readonly objectives?: readonly OperationObjectiveDef[];`
+  - `readonly partialOutcomes?: readonly OperationOutcomeConditionDef[];`
+  - `readonly failureConditions?: readonly OperationOutcomeConditionDef[];`
+  - `readonly maxBeats?: number;`
+  - `readonly maxVisits?: number;`
+  - `readonly routeEdges: readonly OperationRouteEdgeDef[];`
+- `OperationParticipantSpec`。 [源码](../../src/data-services/contracts/operation.ts#L269)
+  - `{ readonly actorId: string; readonly kind: 'student'; readonly profileId?: string }`
+  - `{ readonly actorId: string; readonly kind: 'opponent' | 'environment'; readonly factionId?: string; readonly candidateActionIds: readonly string[]; }`
+- `StudentOperationProfileDef`。 [源码](../../src/data-services/contracts/operation.ts#L279)
+  - `readonly id: string;`
+  - `readonly characterId: string;`
+  - `readonly candidateActionIds: readonly string[];`
+  - `readonly actionPriorityIds: readonly string[];`
+  - `readonly capabilityIds: readonly string[];`
+  - `readonly reasonIds: readonly string[];`
+  - `readonly strategyProfileId?: string;`
+  - `readonly cardPoolIds?: readonly string[];`
+  - `readonly randomSkillRuleId?: string;`
+- `OperationCardConditionDef`。 [源码](../../src/data-services/contracts/operation.ts#L297)
+  - `readonly sceneIds?: readonly string[];`
+  - `readonly activityIds?: readonly string[];`
+  - `readonly positionIds?: readonly string[];`
+  - `readonly weaponIds?: readonly string[];`
+  - `readonly requiredFactIds?: readonly string[];`
+  - `readonly forbiddenFactIds?: readonly string[];`
+- `OperationStrategyProfileDef`。 [源码](../../src/data-services/contracts/operation.ts#L307)
+  - `readonly id: string;`
+  - `readonly biases: readonly { readonly tagId: string; readonly biasBps: number }[];`
+- `OperationCardPoolDef`。 [源码](../../src/data-services/contracts/operation.ts#L313)
+  - `readonly id: string;`
+  - `readonly selector?: OperationCardConditionDef;`
+  - `readonly entries: readonly { readonly actionId: string; readonly weight: number }[];`
+- `OperationStudentSkillRuleDef`。 [源码](../../src/data-services/contracts/operation.ts#L320)
+  - `readonly id: string;`
+  - `readonly triggerActionIds: readonly string[];`
+  - `readonly chanceBps: number;`
+  - `readonly effects: readonly OperationActionEffectDef[];`
+- `OperationEventContentDef`。 [源码](../../src/data-services/contracts/operation.ts#L328)
+  - `readonly id: string;`
+  - `readonly title?: string;`
+  - `readonly description?: string;`
+  - `readonly initId: string;`
+  - `readonly resumeVersion: number;`
+  - `readonly locationIds: readonly string[];`
+  - `readonly initialLocationId: string;`
+  - `readonly maxLocationVisits: number;`
+  - `readonly tracks: readonly OperationTrackDef[];`
+  - `readonly factIds: readonly string[];`
+  - `readonly knownFactIds: readonly string[];`
+  - `readonly itemIds: readonly string[];`
+  - `readonly cardPoolIds?: readonly string[];`
+  - `readonly characterHandSize?: number;`
+  - `readonly heldItemIds: readonly string[];`
+  - `readonly objectives?: readonly OperationObjectiveDef[];`
+  - `readonly partialOutcomes?: readonly OperationOutcomeConditionDef[];`
+  - `readonly hardFailureConditions?: readonly OperationOutcomeConditionDef[];`
+  - `readonly rewards?: OperationEventRewardsDef;`
+  - `readonly actors: readonly OperationActorDef[];`
+  - `readonly teams?: readonly OperationTeamDef[];`
+  - `readonly participants: readonly OperationParticipantSpec[];`
+  - `readonly studentSkillRules?: readonly OperationStudentSkillRuleDef[];`
+  - `readonly playerRouteState: OperationPlayerRouteStateDef;`
+  - `readonly playerSceneDeck?: OperationPlayerSceneDeckDef;`
+  - `readonly randomSeed?: number;`
+
+## passive-pool.ts
+
+- `PassivePoolChild`。 [源码](../../src/data-services/contracts/passive-pool.ts#L4)
+  - `id: string;`
+  - `weight?: number;`
+  - `cooldownFrames?: number;`
+- `PassivePoolDef`。 [源码](../../src/data-services/contracts/passive-pool.ts#L5)
+  - `id: string;`
+  - `name?: string;`
+  - `tags?: TagPath[];`
+  - `condition?: ConditionGroup;`
+  - `owner?: string;`
+  - `cooldownFrames?: number;`
+  - `children: PassivePoolChild[];`
+
+## pic.ts
+
+- `PicDef`。 [源码](../../src/data-services/contracts/pic.ts#L4)
+  - `id: PicId;`
+  - `src: string;`
+  - `label?: string;`
+  - `alt?: string;`
+  - `role?: 'avatar' | 'background' | 'overlay' | 'icon' | 'sticker' | 'banner';`
+  - `focalPoint?: { x: number; y: number };`
+  - `defaultFit?: 'cover' | 'contain' | 'natural';`
+  - `tintable?: boolean;`
+  - `preload?: boolean;`
+
+## shop.ts
+
+- `ShopDef`。 [源码](../../src/data-services/contracts/shop.ts#L10)
+  - `id: ShopId;`
+  - `name: string;`
+  - `description?: string;`
+  - `condition?: ConditionGroup;`
+  - `theme?: ThemeDef;`
+  - `sections?: ShopSectionDef[];`
+  - `entries: ShopEntryDef[];`
+  - `extra?: ExtraCompound;`
+- `ShopSectionDef`。 [源码](../../src/data-services/contracts/shop.ts#L28)
+  - `id: string;`
+  - `name: string;`
+  - `description?: string;`
+  - `condition?: ConditionGroup;`
+- `ShopEntryDef`。 [源码](../../src/data-services/contracts/shop.ts#L35)
+  - `id: string;`
+  - `name: string;`
+  - `description?: string;`
+  - `sectionId?: string;`
+  - `offer: ShopOffer;`
+  - `price: ShopPrice;`
+  - `condition?: ConditionGroup;`
+  - `revealTriggers?: RevealTrigger[];`
+  - `visibility?: 'hidden-until-available' | 'show-locked';`
+  - `stock?: ShopStock;`
+  - `purchase?: ShopPurchasePolicy;`
+  - `onPurchase?: Effect[];`
+  - `extra?: ExtraCompound;`
+- `ShopOffer`。 [源码](../../src/data-services/contracts/shop.ts#L54)
+  - `{ type: 'item'; itemId: ItemId; amount: number }`
+  - `{ type: 'resource'; resourceId: string; amount: ValueExpression }`
+- `ShopPrice`。 [源码](../../src/data-services/contracts/shop.ts#L58)
+  - `unitCosts: ShopCost[];`
+- `ShopCost` · `CostItem`。 [源码](../../src/data-services/contracts/shop.ts#L63)
+- `ShopStock`。 [源码](../../src/data-services/contracts/shop.ts#L65)
+  - `{ type: 'unlimited' }`
+  - `{ type: 'once' }`
+  - `{ type: 'limited'; max: number }`
+- `ShopPurchasePolicy`。 [源码](../../src/data-services/contracts/shop.ts#L71)
+  - `min?: number;`
+  - `maxPerCheckout?: number;`
+  - `quantity?: 'single' | 'multiple';`
+  - `scope?: ShopPurchaseScope;`
+- `ShopPurchaseScope`。 [源码](../../src/data-services/contracts/shop.ts#L78)
+  - `lifetime: 'global' | 'init';`
+  - `owner: 'shop' | 'spot';`
+
+## story-card-gradient.ts
+
+- `StoryCardGradient`。 [源码](../../src/data-services/contracts/story-card-gradient.ts#L2)
+  - `start: string;`
+  - `end: string;`
+
+## story-directory.ts
+
+- `StoryDirectoryDef`。 [源码](../../src/data-services/contracts/story-directory.ts#L15)
+  - `id: string;`
+  - `initId: InitId;`
+  - `hierarchyString?: HierachyString;`
+  - `primary?: 'design' | 'path';`
+  - `themeDesignId?: string;`
+  - `characterId?: string;`
+  - `parentId?: string;`
+  - `title?: string;`
+  - `description?: string;`
+  - `coverPicId?: PicId;`
+  - `public?: boolean;`
+  - `acceptExternalEntries?: boolean;`
+  - `order?: number;`
+- `StoryEntryDirectoryPlacement`。 [源码](../../src/data-services/contracts/story-directory.ts#L45)
+  - `initId: InitId;`
+  - `hierarchyString?: HierachyString;`
+  - `directoryId?: string;`
+  - `order?: number;`
+
+## story-entry.ts
+
+- `ConditionalReward`。 [源码](../../src/data-services/contracts/story-entry.ts#L10)
+  - `condition: ConditionGroup;`
+  - `effects: Effect[];`
+- `BranchGuard`。 [源码](../../src/data-services/contracts/story-entry.ts#L11)
+  - `storyId: StoryId;`
+  - `prerequisites: { storyId: StoryId; talkletIndex: number }[];`
+  - `denialMessage: string;`
+- `StoryEntryReaction`。 [源码](../../src/data-services/contracts/story-entry.ts#L13)
+  - `id: string;`
+  - `activation?: 'after-completion';`
+  - `lifetime?: 'current-init' | 'until-consumed';`
+  - `on: TriggerEventDef;`
+  - `condition?: Condition | ConditionGroup;`
+  - `effects: Effect[];`
+  - `once?: boolean;`
+- `StoryFollowUp`。 [源码](../../src/data-services/contracts/story-entry.ts#L23)
+  - `id: string;`
+  - `waitFor: { kind: 'next-enter-area'; areaId: AreaId };`
+  - `outcome: { kind: 'start-story-entry'; storyEntryId: StoryEntryId };`
+- `StoryEntryBase`。 [源码](../../src/data-services/contracts/story-entry.ts#L28)
+  - `id: StoryEntryId;`
+  - `storyId: StoryId;`
+  - `availableInits: InitId[];`
+  - `tags?: TagPath[];`
+  - `triggerCondition: ConditionGroup;`
+  - `catalog?: StoryEntryCatalog;`
+  - `directoryPlacements?: StoryEntryDirectoryPlacement[];`
+  - `publicDescription?: string;`
+  - `cardGradient?: StoryCardGradient;`
+  - `owner?: string;`
+  - `completionReward?: { first?: Effect[]; repeat?: Effect[] };`
+  - `revealTriggers?: RevealTrigger[];`
+  - `replayable?: boolean;`
+  - `travelToStartContext?: boolean;`
+  - `completionStrategy?: 'simple' | 'conditional';`
+  - `conditionalRewards?: ConditionalReward[];`
+  - `branchGuards?: BranchGuard[];`
+  - `openingTitle?: string;`
+  - `extra?: ExtraCompound;`
+  - `kizuna?: { entryId: StoryEntryId; areaId?: AreaId; returnFlags?: string[] };`
+  - `reactions?: StoryEntryReaction[];`
+  - `followUps?: StoryFollowUp[];`
+- `ActiveStoryEntry` `extends StoryEntryBase`。 [源码](../../src/data-services/contracts/story-entry.ts#L47)
+  - `activation: ActiveStoryActivation;`
+  - `block?: never;`
+  - `interruptible?: never;`
+  - `leaveArea?: never;`
+  - `blocksInteraction?: never;`
+- `StoryEntryCatalog`。 [源码](../../src/data-services/contracts/story-entry.ts#L51)
+  - `category: string;`
+  - `part: string;`
+  - `chapter?: string;`
+  - `order?: number;`
+- `ActiveStoryActivation`。 [源码](../../src/data-services/contracts/story-entry.ts#L55)
+  - `kind: 'active';`
+  - `fallback?: { kind: 'current-area' } | { kind: 'fixed-area'; areaId: AreaId };`
+- `RandomStoryActivation`。 [源码](../../src/data-services/contracts/story-entry.ts#L60)
+  - `kind: 'random';`
+  - `weight: number;`
+  - `repeatable: boolean;`
+  - `cooldownFrames?: number;`
+- `AffectionStoryActivation`。 [源码](../../src/data-services/contracts/story-entry.ts#L64)
+  - `kind: 'affection';`
+  - `when: { kind: 'level'; level: number } | { kind: 'after-story'; storyId: StoryId };`
+  - `cooldownFrames?: number;`
+- `PassiveStoryBehavior`。 [源码](../../src/data-services/contracts/story-entry.ts#L69)
+  - `block?: ConditionGroup;`
+  - `interruptible?: boolean;`
+  - `leaveArea?: boolean;`
+  - `blocksInteraction?: boolean;`
+- `RandomStoryEntry` `extends StoryEntryBase, PassiveStoryBehavior`。 [源码](../../src/data-services/contracts/story-entry.ts#L74)
+  - `activation: RandomStoryActivation;`
+- `AffectionStoryEntry` `extends StoryEntryBase, PassiveStoryBehavior`。 [源码](../../src/data-services/contracts/story-entry.ts#L75)
+  - `owner: string;`
+  - `activation: AffectionStoryActivation;`
+- `PassiveStoryEntry`。 [源码](../../src/data-services/contracts/story-entry.ts#L76)
+  - `RandomStoryEntry`
+  - `AffectionStoryEntry`
+
+## story-node-actions.ts
+
+- `StoryLocalFlagAction`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L25)
+  - `{ readonly kind: 'localFlag'; readonly op: 'set'; readonly name: string; readonly value: StoryFlagValue }`
+  - `{ readonly kind: 'localFlag'; readonly op: 'remove'; readonly name: string }`
+- `StoryNumericValue`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L30)
+  - `number`
+  - `ValueExpression`
+- `StoryThemeValue` · `Omit<ThemeEffectValue, 'scope' | 'entityKey'> & ( | { readonly scope?: 'ephemeral'; readonly entityKey?: never } | { readonly scope: 'area'; readonly entityKey: `area:${string}` } | { readonly scope: 'student'; readonly entityKey: `variant:${string}` } )`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L33)
+- `StoryStateAction`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L43)
+  - `{ readonly op: 'setResource'; readonly resourceId: string; readonly amount: StoryNumericValue }`
+  - `{ readonly op: 'addResource'; readonly resourceId: string; readonly amount: StoryNumericValue }`
+  - `{ readonly op: 'setSpotLevel'; readonly spotId: SpotId; readonly amount: StoryNumericValue }`
+  - `{ readonly op: 'addSpotLevel'; readonly spotId: SpotId; readonly amount: StoryNumericValue }`
+  - `{ readonly op: 'setManager'; readonly spotId: SpotId; readonly managerId: Character }`
+  - `{ readonly op: 'addEnhancement'; readonly enhancementId: EnhancementId }`
+  - `{ readonly op: 'addItem'; readonly itemId: ItemId; readonly amount: StoryNumericValue }`
+  - `{ readonly op: 'unlockInit'; readonly initId: InitId }`
+  - `{ readonly op: 'acquireAreaMap'; readonly mapId: string }`
+  - `{ readonly op: 'revealInformation'; readonly target: WorldInformationTargetRef }`
+  - `{ readonly op: 'setFlag'; readonly flagId: string; readonly value: string | number | boolean | ValueExpression; }`
+  - `{ readonly op: 'setExtra'; readonly path: ExtraPath; readonly value: ExtraValue | number | string | boolean | ValueExpression; }`
+  - `{ readonly op: 'addExtra'; readonly path: ExtraPath; readonly amount: StoryNumericValue; }`
+  - `{ readonly op: 'removeExtra'; readonly path: ExtraPath; }`
+  - `{ readonly op: 'grantCharacter'; readonly variantId: VariantId; }`
+  - `{ readonly op: 'addAffectionExp'; readonly variantId: VariantId; readonly amount: StoryNumericValue; }`
+- `StoryEntryRequest`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L109)
+  - `{ readonly entryId: StoryEntryId; readonly entryType: 'active'; readonly owner: string | null; readonly intent: 'ordinary' | 'system'; }`
+  - `{ readonly entryId: StoryEntryId; readonly entryType: 'active'; readonly owner: string | null; readonly intent: 'card'; }`
+  - `{ readonly entryId: StoryEntryId; readonly entryType: 'passive'; readonly owner: string | null; readonly intent: 'ordinary' | 'system'; }`
+- `StoryEntryCard`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L134)
+  - `readonly request: Extract<StoryEntryRequest, { readonly intent: 'card' }>;`
+  - `readonly continuation?: { readonly areaId?: AreaId; readonly returnFlags?: readonly string[] };`
+  - `readonly title?: string;`
+  - `readonly buttonText?: string;`
+  - `readonly align?: 'left' | 'right';`
+- `StoryOverlayTextTemplate` · `Exclude<ChatTextKind, 'kizuna'>`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L144)
+- `StoryOverlayContent`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L147)
+  - `{ readonly kind: 'text'; readonly text: string; readonly template?: StoryOverlayTextTemplate; readonly style?: ChatTextStyle; }`
+  - `{ readonly kind: 'message'; readonly content: StoryContent; readonly presentation?: StoryPresentation; readonly style?: ChatTextStyle; }`
+  - `{ readonly kind: 'entryCard'; readonly card: StoryEntryCard }`
+- `StoryOverlayCommand`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L163)
+  - `{ readonly command: 'show'; readonly id: string; readonly x?: number; readonly y?: number; readonly align?: 'left' | 'center' | 'right'; readonly content: StoryOverlayContent; }`
+  - `{ readonly command: 'clearId'; readonly id: string; }`
+  - `{ readonly command: 'clearAllTexts' }`
+  - `{ readonly command: 'clearFlow' }`
+- `StoryPresentationCommand`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L188)
+  - `{ readonly command: 'theme'; readonly value: StoryThemeValue; }`
+  - `{ readonly command: 'setEntityPresentation'; readonly target: EntityPresentationKey; readonly optionId: string; readonly owner: string; readonly lifetime?: EntityPresentationOverrideLifetime; }`
+  - `{ readonly command: 'clearEntityPresentation'; readonly target: EntityPresentationKey; readonly owner: string; }`
+  - `{ readonly command: 'openingTitle'; readonly title?: string; }`
+- `StoryAction`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L216)
+  - `StoryLocalFlagAction`
+  - `{ readonly kind: 'clearNode'; readonly storyId: StoryId; readonly nodeId: string }`
+  - `{ readonly kind: 'state'; readonly effects: readonly StoryStateAction[] }`
+  - `{ readonly kind: 'travel'; readonly areaId: AreaId; readonly notice?: boolean }`
+  - `{ readonly kind: 'overlay'; readonly command: StoryOverlayCommand }`
+  - `{ readonly kind: 'presentation'; readonly command: StoryPresentationCommand }`
+  - `{ readonly kind: 'entryRequest'; readonly request: StoryEntryRequest }`
+- `StoryTransfer`。 [源码](../../src/data-services/contracts/story-node-actions.ts#L227)
+  - `readonly mode: 'goto' | 'insert';`
+  - `readonly storyId: StoryId;`
+
+## story-node.ts
+
+- `StoryStageAdvance`。 [源码](../../src/data-services/contracts/story-node.ts#L18)
+  - `'auto'`
+  - `'input'`
+- `StoryStageDeclaration`。 [源码](../../src/data-services/contracts/story-node.ts#L21)
+  - `readonly advance: StoryStageAdvance;`
+- `StoryNodeDocument`。 [源码](../../src/data-services/contracts/story-node.ts#L32)
+  - `readonly id: StoryId;`
+  - `readonly name: string;`
+  - `readonly publicDescription?: string;`
+  - `readonly cardGradient?: StoryCardGradient;`
+  - `readonly initId?: InitId;`
+  - `readonly hierarchyString?: HierachyString;`
+  - `readonly directoryId?: string;`
+  - `readonly startContext: StoryStartContext;`
+  - `readonly nodes: readonly StoryNode[];`
+  - `readonly stages: Readonly<Record<StoryStageId, StoryStageDeclaration>>;`
+  - `readonly extra?: ExtraCompound;`
+- `StoryStartContext`。 [源码](../../src/data-services/contracts/story-node.ts#L57)
+  - `{ readonly type: 'area'; readonly areaId: AreaId }`
+  - `{ readonly type: 'chara'; readonly characterId: VariantId }`
+- `StoryNode`。 [源码](../../src/data-services/contracts/story-node.ts#L62)
+  - `StoryTalkletNode`
+  - `StoryClickNode`
+  - `StoryOperationNode`
+  - `StoryTransferNode`
+  - `StoryMoveToAreaNode`
+  - `StoryMoveToCharaspaceNode`
+- `StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L71)
+  - `readonly id: StoryNodeId;`
+  - `readonly requiresFlag?: string;`
+- `StoryNodeAppearance`。 [源码](../../src/data-services/contracts/story-node.ts#L79)
+  - `readonly template?: StoryNodeTemplate;`
+  - `readonly style?: ChatTextStyle;`
+  - `readonly presentation?: StoryPresentation;`
+- `StoryClickDirection`。 [源码](../../src/data-services/contracts/story-node.ts#L86)
+  - `readonly layout?: StoryNodeLayout;`
+  - `readonly style?: ChatTextStyle;`
+- `StoryNodeDirection` `extends StoryClickDirection`。 [源码](../../src/data-services/contracts/story-node.ts#L92)
+  - `readonly template?: StoryNodeTemplate;`
+  - `readonly pacing?: StoryPacing;`
+- `StoryTalkletNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L99)
+  - `readonly type: 'talklet';`
+  - `readonly stageId: StoryStageId;`
+  - `readonly content: StoryContent;`
+  - `readonly presentation?: StoryPresentation;`
+  - `readonly pacing?: StoryPacing;`
+  - `readonly appearance?: StoryNodeAppearance;`
+  - `readonly performance?: StoryNodeDirection;`
+- `StoryClickNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L115)
+  - `readonly type: 'click';`
+  - `readonly stageId: StoryStageId;`
+  - `readonly interaction: StoryClickInteraction;`
+  - `readonly appearance?: { readonly style?: ChatTextStyle };`
+  - `readonly performance?: StoryClickDirection;`
+- `StoryOperationNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L126)
+  - `readonly type: 'operation';`
+  - `readonly action: StoryAction;`
+- `StoryTransferNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L133)
+  - `readonly type: 'transfer';`
+  - `readonly transfer: StoryTransfer;`
+- `StoryMoveToAreaNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L140)
+  - `readonly type: 'moveToArea';`
+  - `readonly areaId: AreaId;`
+- `StoryMoveToCharaspaceNode` `extends StoryNodeBase`。 [源码](../../src/data-services/contracts/story-node.ts#L146)
+  - `readonly type: 'moveToCharaspace';`
+  - `readonly characterId: VariantId;`
+- `StoryContent`。 [源码](../../src/data-services/contracts/story-node.ts#L152)
+  - `StoryTalkContent`
+  - `StoryNarrationContent`
+- `StoryTalkContent`。 [源码](../../src/data-services/contracts/story-node.ts#L155)
+  - `readonly kind: 'talk';`
+  - `readonly text: string;`
+  - `readonly characterId?: string;`
+  - `readonly speaker?: string;`
+  - `readonly displayName?: string;`
+  - `readonly image?: string;`
+- `StoryNarrationContent`。 [源码](../../src/data-services/contracts/story-node.ts#L165)
+  - `readonly kind: 'narration';`
+  - `readonly text: string;`
+- `StoryPresentation`。 [源码](../../src/data-services/contracts/story-node.ts#L171)
+  - `readonly side?: 'left' | 'right';`
+  - `readonly align?: 'center' | 'left' | 'right';`
+  - `readonly avatar?: string;`
+  - `readonly avatarMode?: 'auto' | 'hide' | 'show';`
+- `StoryPacing`。 [源码](../../src/data-services/contracts/story-node.ts#L179)
+  - `readonly typing?: number;`
+  - `readonly thinking?: number;`
+- `StoryClickInteraction`。 [源码](../../src/data-services/contracts/story-node.ts#L187)
+  - `StoryButtonInteraction`
+  - `StoryChoiceInteraction`
+  - `StoryEntryCardInteraction`
+  - `{ readonly kind: 'kizunaCard'; readonly buttonText?: string; }`
+  - `{ readonly kind: 'areaContinue'; readonly areaId: AreaId; readonly buttonText?: string; }`
+- `StoryButtonInteraction`。 [源码](../../src/data-services/contracts/story-node.ts#L201)
+  - `readonly kind: 'button';`
+  - `readonly text: string;`
+  - `readonly press?: StoryClickPress;`
+- `StoryClickPress`。 [源码](../../src/data-services/contracts/story-node.ts#L208)
+  - `readonly base: number;`
+  - `readonly rand?: number;`
+- `StoryChoiceInteraction`。 [源码](../../src/data-services/contracts/story-node.ts#L214)
+  - `readonly kind: 'choice';`
+  - `readonly options: readonly StoryChoiceOption[];`
+- `StoryChoiceOption`。 [源码](../../src/data-services/contracts/story-node.ts#L220)
+  - `readonly id: string;`
+  - `readonly text: string;`
+  - `readonly showWhen?: ConditionGroup;`
+  - `readonly requiresFlag?: string;`
+  - `readonly marks?: readonly string[];`
+- `StoryEntryCardInteraction`。 [源码](../../src/data-services/contracts/story-node.ts#L229)
+  - `readonly kind: 'entryCard';`
+  - `readonly card: StoryEntryCard;`
+
+## story.ts
+
+- `StoryDef` `extends StoryNodeDocument`。 [源码](../../src/data-services/contracts/story.ts#L33)
+
+## world-reveal.ts
+
+- `WorldInformationRule`。 [源码](../../src/data-services/contracts/world-reveal.ts#L6)
+  - `{ mode: 'condition'; condition: Condition | ConditionGroup }`
+  - `{ mode: 'explicit' }`
+- `WorldInformationDef` · `Partial<Record<WorldInformationTarget, WorldInformationRule>>`。 [源码](../../src/data-services/contracts/world-reveal.ts#L9)
+
+## world.ts
+
+- `EntryEffectDef`。 [源码](../../src/data-services/contracts/world.ts#L20)
+  - `first?: boolean;`
+  - `condition?: ConditionGroup;`
+  - `effects: Effect[];`
+- `InitDef`。 [源码](../../src/data-services/contracts/world.ts#L26)
+  - `id: InitId;`
+  - `name: string;`
+  - `description: string;`
+  - `enterEffects?: EntryEffectDef[];`
+  - `defaultAreas: AreaId[];`
+  - `startStoryId?: StoryId;`
+  - `triggers?: TriggerDef[];`
+  - `revealTriggers?: RevealTrigger[];`
+  - `purchaseCost?: ResourceAmount[];`
+  - `worldTilt?: string;`
+  - `worldTiltAlias?: string;`
+  - `theme?: ThemeDef;`
+  - `presentation?: EntityPresentationDef;`
+  - `tags?: TagPath[];`
+  - `extra?: ExtraCompound;`
+- `AreaDef`。 [源码](../../src/data-services/contracts/world.ts#L61)
+  - `navigationMapId?: string;`
+  - `id: AreaId;`
+  - `initId: InitId;`
+  - `name: string;`
+  - `description: string;`
+  - `defaultSpots: SpotId[];`
+  - `enterEffects?: EntryEffectDef[];`
+  - `adjacentAreaIds?: AreaId[];`
+  - `quickPassage?: boolean;`
+  - `reveal?: WorldInformationDef;`
+  - `enterCondition?: ConditionGroup;`
+  - `onVisitReveal?: WorldInformationTarget[];`
+  - `tags?: TagPath[];`
+  - `theme?: ThemeDef;`
+  - `presentation?: EntityPresentationDef;`
+  - `extra?: ExtraCompound;`
+- `SpotDef`。 [源码](../../src/data-services/contracts/world.ts#L92)
+  - `id: SpotId;`
+  - `metadata?: DefMetadata;`
+  - `areaId: AreaId;`
+  - `name: string;`
+  - `description: string;`
+  - `purchaseOptions: PaymentOptionDef[];`
+  - `conditionText?: string;`
+  - `levelUpgrades?: LevelUpgradeDef[];`
+  - `maxLevel?: number;`
+  - `tags: TagPath[];`
+  - `global?: boolean;`
+  - `revealTriggers?: RevealTrigger[];`
+  - `functionalities?: SpotFunctionalityDef[];`
+  - `gachaPools?: GachaPoolId[];`
+  - `theme?: ThemeDef;`
+  - `presentation?: EntityPresentationDef;`
+  - `colorGroupId?: ColorGroupId;`
+  - `extra?: ExtraCompound;`
+- `SpotFunctionalityDef`。 [源码](../../src/data-services/contracts/world.ts#L126)
+  - `id: string;`
+  - `requiresOwned?: boolean;`
+  - `condition?: ConditionGroup;`
+  - `kind: 'flow' | 'linearYield' | 'restartInit' | 'hardResetInit' | 'gacha' | 'shop' | 'operationEntry' | 'mapEntry' | 'variantTrainingEntry';`
+  - `shopId?: ShopId;`
+  - `operationEventId?: string;`
+  - `mapId?: string;`
+  - `mapEntryLabel?: string;`
+  - `resource?: string;`
+  - `amount?: number | ValueExpression;`
+  - `amountPerLevel?: number;`
+  - `startLevel?: number;`
+  - `extra?: ExtraCompound;`
+- `LevelUpgradeDef`。 [源码](../../src/data-services/contracts/world.ts#L153)
+  - `level: number;`
+  - `paymentOptions: PaymentOptionDef[];`
+  - `condition?: ConditionGroup;`
+  - `effects: Effect[];`
+
+## manifest.ts
+
+- `PackManifestColor`。 [源码](../../src/data-services/datapack/manifest.ts#L1)
+  - `{ r: number; g: number; b: number }`
+  - `{ h: number; s: number; l: number }`
+- `PackManifest`。 [源码](../../src/data-services/datapack/manifest.ts#L5)
+  - `formatVersion?: 1;`
+  - `modName: string;`
+  - `name: string;`
+  - `version: string;`
+  - `author?: string;`
+  - `dependencies: string[];`
+  - `icon?: string;`
+  - `color?: PackManifestColor;`
+
+## affector.ts
+
+- `ServiceCapabilityId`。 [源码](../../src/engine/contracts/affector.ts#L7)
+  - `'user-theme.editor'`
+  - `(string & {})`
+- `AffectorCapabilityGrant`。 [源码](../../src/engine/contracts/affector.ts#L8)
+  - `kind: 'service';`
+  - `id: ServiceCapabilityId;`
+  - `mode: 'enable';`
+- `AffectorGraphGrant`。 [源码](../../src/engine/contracts/affector.ts#L13)
+  - `kind: 'graph';`
+  - `graphId: string;`
+  - `nodeId: string;`
+  - `mode: 'enable';`
+- `AffectorFlow`。 [源码](../../src/engine/contracts/affector.ts#L24)
+  - `resource: string;`
+  - `value: number | ValueExpression;`
+  - `applySpotMultiplier?: boolean;`
+- `AreaConnectionDef`。 [源码](../../src/engine/contracts/affector.ts#L33)
+  - `fromAreaId: AreaId;`
+  - `toAreaId: AreaId;`
+  - `direction?: 'oneWay' | 'twoWay';`
+- `AreaTransitNetworkDef`。 [源码](../../src/engine/contracts/affector.ts#L39)
+  - `name: string;`
+  - `areaIds: AreaId[];`
+- `AffectorEffect`。 [源码](../../src/engine/contracts/affector.ts#L53)
+  - `id: string;`
+  - `condition?: ConditionGroup;`
+  - `effects: Effect[];`
+  - `perTickEffects?: Effect[];`
+  - `flows?: AffectorFlow[];`
+  - `zoneModifiers?: ZoneModifierDecl[];`
+  - `areaConnections?: AreaConnectionDef[];`
+  - `areaTransitNetworks?: AreaTransitNetworkDef[];`
+- `AffectorPackDef`。 [源码](../../src/engine/contracts/affector.ts#L54)
+  - `id: string;`
+  - `entries: AffectorEffect[];`
+  - `capabilities?: Array<AffectorCapabilityGrant | AffectorGraphGrant>;`
+  - `extra?: ExtraCompound;`
+- `AffectorPackRef`。 [源码](../../src/engine/contracts/affector.ts#L63)
+  - `string`
+  - `AffectorPackDef`
+
+## chat-presentation.ts
+
+- `ChatTextKind`。 [源码](../../src/engine/contracts/chat-presentation.ts#L4)
+  - `'default'`
+  - `'kizuna'`
+  - `'title'`
+  - `'badge'`
+  - `'note'`
+- `ChatTextFont`。 [源码](../../src/engine/contracts/chat-presentation.ts#L7)
+  - `'default'`
+  - `'serif'`
+  - `'sans'`
+  - `'mono'`
+  - `'handwritten'`
+- `ChatTextStyle`。 [源码](../../src/engine/contracts/chat-presentation.ts#L10)
+  - `font?: ChatTextFont;`
+  - `fontSize?: string;`
+  - `color?: string;`
+  - `background?: boolean;`
+  - `backgroundColor?: string;`
+- `StoryNodeLayout`。 [源码](../../src/engine/contracts/chat-presentation.ts#L19)
+  - `{ readonly mode: 'flow' }`
+  - `{ readonly mode: 'positioned'; readonly x: number; readonly y: number; readonly unit?: 'percent' | 'px'; readonly anchor?: { readonly x: 'left' | 'center' | 'right'; readonly y: 'bottom' | 'center' | 'top' }; readonly align?: 'left' | 'center' | 'right'; }`
+- `StoryNodeTemplate`。 [源码](../../src/engine/contracts/chat-presentation.ts#L30)
+  - `'message'`
+  - `'default'`
+  - `'title'`
+  - `'badge'`
+  - `'note'`
+- `ChatTextEffectValue`。 [源码](../../src/engine/contracts/chat-presentation.ts#L47)
+  - `text?: string;`
+  - `talklet?: EngineTalklet;`
+  - `x?: number;`
+  - `y?: number;`
+  - `align?: 'left' | 'center' | 'right';`
+  - `kind?: ChatTextKind;`
+  - `style?: ChatTextStyle;`
+  - `title?: string;`
+  - `buttonText?: string;`
+  - `targetStoryId?: string;`
+
+## expression.ts
+
+- `ValueSource`。 [源码](../../src/engine/contracts/expression.ts#L1)
+  - `'const'`
+  - `'res'`
+  - `'spotLevel'`
+  - `'areaSpotCount'`
+  - `'managerCount'`
+  - `'funclet'`
+  - `'data'`
+- `Value`。 [源码](../../src/engine/contracts/expression.ts#L10)
+  - `type: 'value';`
+  - `source: ValueSource;`
+  - `params: Record<string, string | number>;`
+- `ValueExpression`。 [源码](../../src/engine/contracts/expression.ts#L16)
+  - `{ type: 'const'; value: number }`
+  - `{ type: 'value'; value: Value }`
+  - `{ type: 'add' | 'sub' | 'mul' | 'div' | 'min' | 'max' | 'pow'; left: ValueExpression; right: ValueExpression }`
+  - `{ type: 'floor' | 'ceil' | 'round'; expr: ValueExpression }`
+  - `{ type: 'clamp'; expr: ValueExpression; min: ValueExpression; max: ValueExpression }`
+
+## extra.ts
+
+- `ExtraValue`。 [源码](../../src/engine/contracts/extra.ts#L5)
+  - `{ t: 'int'; v: number }`
+  - `{ t: 'float'; v: number }`
+  - `{ t: 'str'; v: string }`
+  - `{ t: 'bool'; v: boolean }`
+  - `{ t: 'list'; v: ExtraValue[] }`
+  - `{ t: 'dict'; v: Record<string, ExtraValue> }`
+- `ExtraCompound` · `{ t: 'dict'; v: Record<string, ExtraValue> }`。 [源码](../../src/engine/contracts/extra.ts#L13)
+
+## resource.ts
+
+- `ResourceAmount`。 [源码](../../src/engine/contracts/resource.ts#L2)
+  - `resourceId: string;`
+  - `amount: number;`
+
+## reveal.ts
+
+- `RevealTarget`。 [源码](../../src/engine/contracts/reveal.ts#L12)
+  - `'existence'`
+  - `'name'`
+  - `'condition'`
+  - `'utility'`
+  - `'unlock'`
+- `RevealTrigger`。 [源码](../../src/engine/contracts/reveal.ts#L14)
+  - `reveal: RevealTarget;`
+  - `condition?: Condition | ConditionGroup;`
+
+## story-run-flags.ts
+
+- `StoryFlagValue`。 [源码](../../src/engine/contracts/story-run-flags.ts#L2)
+  - `string`
+  - `number`
+  - `boolean`
+  - `null`
+  - `readonly StoryFlagValue[]`
+  - `{ readonly [key: string]: StoryFlagValue }`
+
+## talklet.ts
+
+- `EngineTalklet`。 [源码](../../src/engine/contracts/talklet.ts#L2)
+  - `readonly [key: string]: unknown;`
+  - `text: string;`
+  - `speaker?: string;`
+  - `characterId?: string;`
+  - `displayName?: string;`
+  - `avatar?: string;`
+  - `image?: string;`
+
+## world-information.ts
+
+- `WorldInformationTarget`。 [源码](../../src/engine/contracts/world-information.ts#L2)
+  - `'existence'`
+  - `'name'`
+  - `'utility'`
+  - `'condition'`
+- `WorldInformationTargetRef`。 [源码](../../src/engine/contracts/world-information.ts#L3)
+  - `{ readonly entityKind: 'area'; readonly entityId: string; readonly target: WorldInformationTarget }`
+  - `{ readonly entityKind: 'areaMap'; readonly entityId: string; readonly target: WorldInformationTarget }`
+  - `{ readonly entityKind: 'areaMapNode'; readonly mapId: string; readonly nodeId: string; readonly target: WorldInformationTarget }`
+
+## tag.ts
+
+- `TagPath` · `string[]`。 [源码](../../src/engine/core/tag.ts#L10)
+- `TagRef` · `string & { readonly [tagRefBrand]: true }`。 [源码](../../src/engine/core/tag.ts#L15)
+
+## expression.ts
+
+- `Comparator`。 [源码](../../src/engine/types/expression.ts#L18)
+  - `'=='`
+  - `'!='`
+  - `'>='`
+  - `'<='`
+  - `'>'`
+  - `'<'`
+- `ConditionTarget`。 [源码](../../src/engine/types/expression.ts#L19)
+  - `'alwaysTrue'`
+  - `'resource'`
+  - `'spotLevel'`
+  - `'manager'`
+  - `'flag'`
+  - `'hasEnh'`
+  - `'hasTag'`
+  - `'countTags'`
+  - `'tagCount'`
+  - `'stat'`
+  - `'hasReadStory'`
+  - `'hasReadStoryInRun'`
+  - `'visitedStoryInChain'`
+  - `'extra'`
+  - `'protoStat'`
+  - `'affectionLevel'`
+  - `'area'`
+  - `'hasAreaMap'`
+- `Condition`。 [源码](../../src/engine/types/expression.ts#L59)
+  - `target: ConditionTarget;`
+  - `key: string;`
+  - `comparator: Comparator;`
+  - `value: number;`
+- `ConditionGroup` · `{ type: 'AND' | 'OR'; conditions: (Condition | ConditionGroup)[] }`。 [源码](../../src/engine/types/expression.ts#L66)
+- `EffectOp`。 [源码](../../src/engine/types/expression.ts#L70)
+  - `'setResource'`
+  - `'addResource'`
+  - `'setSpotLevel'`
+  - `'addSpotLevel'`
+  - `'setManager'`
+  - `'addEnhancement'`
+  - `'addItem'`
+  - `'loot'`
+  - `'unlockInit'`
+  - `'acquireAreaMap'`
+  - `'revealInformation'`
+  - `'setFlag'`
+  - `'triggerStory'`
+  - `'travelToArea'`
+  - `'setSpotMaxLevel'`
+  - `'removeSpotMaxLevel'`
+  - `'setExtra'`
+  - `'addExtra'`
+  - `'removeExtra'`
+  - `'grantCharacter'`
+  - `'addAffectionExp'`
+  - `'setTheme'`
+  - `'setEntityPresentation'`
+  - `'clearEntityPresentation'`
+  - `'clearAllChatFlow'`
+  - `'showChatText'`
+  - `'clearIdChatFlow'`
+  - `'clearAllChatText'`
+  - `'showOpeningTitle'`
+- `ThemeEffectValue`。 [源码](../../src/engine/types/expression.ts#L161)
+  - `colorGroupId?: string;`
+  - `palette?: string[];`
+  - `tokens?: Record<string, string>;`
+  - `nodes?: Partial<Record<import('./theme').ThemeNodeName, string>>;`
+  - `background?: import('./theme').BackgroundLayerDef[];`
+  - `scope?: 'ephemeral' | 'area' | 'student';`
+  - `entityKey?: string;`
+- `EntityPresentationOverrideLifetime`。 [源码](../../src/engine/types/expression.ts#L183)
+  - `'story'`
+  - `'area'`
+  - `'init'`
+  - `'manual'`
+- `EntityPresentationEffectValue`。 [源码](../../src/engine/types/expression.ts#L185)
+  - `optionId?: string;`
+  - `owner?: string;`
+  - `lifetime?: EntityPresentationOverrideLifetime;`
+- `Effect`。 [源码](../../src/engine/types/expression.ts#L191)
+  - `op: EffectOp;`
+  - `target: string;`
+  - `value: number | string | boolean | ValueExpression | ExtraValue | ThemeEffectValue | EntityPresentationEffectValue | ChatTextEffectValue | WorldInformationTargetRef;`
+  - `owner?: string;`
+  - `notice?: boolean;`
+- `FuncletDef`。 [源码](../../src/engine/types/expression.ts#L210)
+  - `id: FuncletId;`
+  - `description: string;`
+  - `params: { name: string; type: 'number' | 'string' }[];`
+  - `calc: ValueExpression;`
+  - `extra?: ExtraCompound;`
+
+## theme.ts
+
+- `ThemeNodeName`。 [源码](../../src/engine/types/theme.ts#L15)
+  - `'primary'`
+  - `'primaryStrong'`
+  - `'bg'`
+  - `'bgAlt'`
+  - `'panel'`
+  - `'panelLight'`
+  - `'text'`
+  - `'muted'`
+  - `'line'`
+  - `'active'`
+  - `'highlight'`
+  - `'success'`
+  - `'warning'`
+  - `'danger'`
+  - `'accent'`
+  - `'playerBubble'`
+  - `'npcBubble'`
+- `BackgroundLayerKind`。 [源码](../../src/engine/types/theme.ts#L20)
+  - `'empty'`
+  - `'solid'`
+  - `'gradient'`
+  - `'image'`
+- `PresentationTextColorMode`。 [源码](../../src/engine/types/theme.ts#L21)
+  - `'auto'`
+  - `'light'`
+  - `'dark'`
+- `PresentationShape`。 [源码](../../src/engine/types/theme.ts#L22)
+  - `'rounded-rectangle'`
+  - `'rounded-parallelogram'`
+- `PresentationDecorationStyle`。 [源码](../../src/engine/types/theme.ts#L23)
+  - `'solid'`
+  - `'dashed'`
+  - `'dotted'`
+- `PresentationDecorationDef`。 [源码](../../src/engine/types/theme.ts#L25)
+  - `color?: string;`
+  - `width?: number;`
+  - `inset?: number;`
+  - `opacity?: number;`
+  - `style?: PresentationDecorationStyle;`
+- `PresentationRegion`。 [源码](../../src/engine/types/theme.ts#L38)
+  - `'shell'`
+  - `'header'`
+  - `'leftPanel'`
+  - `'centerPanel'`
+  - `'rightPanel'`
+  - `'footer'`
+  - `'story'`
+  - `'modal'`
+- `PlacementAnchor`。 [源码](../../src/engine/types/theme.ts#L48)
+  - `'top-left'`
+  - `'top-right'`
+  - `'bottom-left'`
+  - `'bottom-right'`
+  - `'center'`
+- `MotionPreset`。 [源码](../../src/engine/types/theme.ts#L49)
+  - `'none'`
+  - `'fade'`
+  - `'fade-up'`
+  - `'soft-scale'`
+  - `'slide-in'`
+  - `'pulse'`
+- `MotionDef`。 [源码](../../src/engine/types/theme.ts#L51)
+  - `enter?: MotionPreset;`
+  - `exit?: MotionPreset;`
+  - `hover?: MotionPreset;`
+  - `duration?: 'fast' | 'normal' | 'slow';`
+- `StateAppearanceDef`。 [源码](../../src/engine/types/theme.ts#L58)
+  - `state: 'locked' | 'available' | 'active' | 'completed' | 'warning';`
+  - `label?: string;`
+  - `icon?: string;`
+  - `colorToken?: string;`
+  - `emphasis?: 'quiet' | 'normal' | 'strong';`
+- `PanelPresentationDef`。 [源码](../../src/engine/types/theme.ts#L66)
+  - `region: PresentationRegion;`
+  - `opacity?: number;`
+  - `layers?: PresentationLayerDef[];`
+  - `header?: { icon?: string; eyebrow?: string; accent?: string };`
+  - `emptyState?: { icon?: string; title?: string; description?: string };`
+- `InfoItemPresentationDef`。 [源码](../../src/engine/types/theme.ts#L75)
+  - `id: string;`
+  - `label: string;`
+  - `valueSource: string;`
+  - `icon?: string;`
+  - `colorToken?: string;`
+  - `visibleWhen?: Condition;`
+  - `priority?: number;`
+- `BackgroundLayerDef`。 [源码](../../src/engine/types/theme.ts#L85)
+  - `id?: string;`
+  - `kind: BackgroundLayerKind;`
+  - `value: string;`
+  - `opacity?: number;`
+  - `position?: string;`
+  - `size?: string;`
+  - `repeat?: string;`
+  - `blendMode?: string;`
+  - `attachment?: 'scroll' | 'fixed' | 'local';`
+  - `scale?: number;`
+  - `rotation?: number;`
+  - `enabled?: boolean;`
+- `ThemeBackgroundVariant`。 [源码](../../src/engine/types/theme.ts#L112)
+  - `id: string;`
+  - `layers: BackgroundLayerDef[];`
+- `PresentationLayerDef` `extends BackgroundLayerDef`。 [源码](../../src/engine/types/theme.ts#L119)
+  - `region: PresentationRegion;`
+- `ComponentPlacementDef`。 [源码](../../src/engine/types/theme.ts#L124)
+  - `id: string;`
+  - `parent: string;`
+  - `asset?: string;`
+  - `anchor: PlacementAnchor;`
+  - `offset?: { x: number; y: number; unit: 'percent' | 'px' };`
+  - `size?: { width?: number; height?: number; unit: 'percent' | 'px' | 'auto' };`
+  - `fit?: 'contain' | 'cover' | 'natural';`
+  - `visibleWhen?: Condition;`
+  - `responsive?: { narrow?: Partial<Pick<ComponentPlacementDef, 'anchor' | 'offset' | 'size' | 'fit'>> & { visible?: boolean }; };`
+- `PresentationHostDef`。 [源码](../../src/engine/types/theme.ts#L147)
+  - `id: string;`
+  - `parent?: string;`
+  - `layers?: BackgroundLayerDef[];`
+  - `layerOrder?: string[];`
+  - `opacity?: number;`
+  - `shape?: PresentationShape;`
+  - `cornerRadius?: number;`
+  - `skewXDeg?: number;`
+  - `decoration?: PresentationDecorationDef;`
+  - `textColorMode?: PresentationTextColorMode;`
+  - `states?: Partial<Record<PresentationHostState, PresentationHostStateDef>>;`
+- `PresentationHostState`。 [源码](../../src/engine/types/theme.ts#L172)
+  - `'default'`
+  - `'active'`
+  - `'inactive'`
+  - `'disabled'`
+- `PresentationHostStateDef`。 [源码](../../src/engine/types/theme.ts#L174)
+  - `layers?: BackgroundLayerDef[];`
+  - `decoration?: Partial<PresentationDecorationDef>;`
+  - `layerOrder?: string[];`
+  - `textColorMode?: PresentationTextColorMode;`
+- `PresentationDef`。 [源码](../../src/engine/types/theme.ts#L185)
+  - `layers?: PresentationLayerDef[];`
+  - `components?: ComponentPlacementDef[];`
+  - `panels?: PanelPresentationDef[];`
+  - `infoItems?: InfoItemPresentationDef[];`
+  - `motions?: Record<string, MotionDef>;`
+  - `states?: StateAppearanceDef[];`
+  - `hosts?: PresentationHostDef[];`
+- `ThemeDef`。 [源码](../../src/engine/types/theme.ts#L202)
+  - `colorGroupId?: string;`
+  - `systemColorLayerIgnored?: boolean;`
+  - `palette?: string[];`
+  - `tokens?: Partial<Record<ThemeToken, string>>;`
+  - `nodes?: Partial<Record<ThemeNodeName, string>>;`
+  - `background?: BackgroundLayerDef[];`
+  - `backgroundVariants?: ThemeBackgroundVariant[];`
+  - `presentation?: PresentationDef;`
+
+## trigger.ts
+
+- `TriggerEventDef`。 [源码](../../src/engine/types/trigger.ts#L14)
+  - `{ kind: 'tick'; every?: number }`
+  - `{ kind: 'resource'; resource?: string }`
+  - `{ kind: 'spotLevel'; spotId?: string }`
+  - `{ kind: 'item'; itemId?: string }`
+  - `{ kind: 'story'; storyId?: string }`
+  - `{ kind: 'init'; initId?: string }`
+  - `{ kind: 'area'; areaId?: string }`
+  - `{ kind: 'shop'; shopId?: string; entryId?: string }`
+  - `{ kind: 'character'; variantId?: string }`
+  - `{ kind: 'cultivated'; variantId?: string; cultivation?: 'exp' | 'star' }`
+- `TriggerDef`。 [源码](../../src/engine/types/trigger.ts#L31)
+  - `id?: string;`
+  - `on: TriggerEventDef;`
+  - `condition?: Condition | ConditionGroup;`
+  - `effects: Effect[];`
+  - `once?: boolean;`
+  - `extra?: ExtraCompound;`

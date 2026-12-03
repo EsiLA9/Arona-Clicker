@@ -2,6 +2,8 @@
 
 调查日期 2026-12-03，源码基线 `dc4b001`。用途是供作者后续设计交互和工厂套件。按用户能打开的内容盘点，记录控件、可做的动作、写入归属及出现条件。Story、Entry、Pool 和 Directory 逐项见 [剧情侧成员清单](advanced-editor-story-inventory.md)。链接指向核对的实现入口。实现与绑定为本轮证据，视觉状态、交互顺畅度和真实浏览器行为仍待实测。
 
+与控件对应的真实声明成员、默认文件位置及内置包字段见[游戏实际数据成员核对](game-data-member-inventory.md)。
+
 ## 工作台入口与共用内容
 
 | 用户打开的内容 | 提供的操作与状态 | 归属 |
@@ -38,7 +40,7 @@
 | --- | --- | --- |
 | Init 基础 | `name`、`description`、`startStoryId`、`worldTilt`、`worldTiltAlias`；`defaultAreas` 逐个增删；`tags` 为标签路径；`purchaseCost` 资源与数量列表；`revealTriggers` 规则列表。 | 起始剧情的候选区分正文和主动 Entry。默认区域是引用集合；修改它与新建 Area 是两个动作。`enterEffects`、`triggers`、`theme`、`extra` 没有专用控件。 |
 | Area 基础 | `name`、`description`、`initId`、`navigationMapId`、`quickPassage`；`defaultSpots` 增删；`tags`；`enterCondition` 编辑、清除。 | 导航图是一个 AreaMap 引用。`enterEffects`、`theme`、`extra` 没有专用控件。 |
-| Area 拓扑 | `topology` 相邻区域，添加／移除出边、补成双向、移除双向；候选按当前 Init 筛选，已有缺引用单独显示。 | 单向命令只改当前声明。双向命令明确涉及两个，需校验同包的目标和提交批次。 |
+| Area 拓扑 | `adjacentAreaIds` 相邻区域，添加／移除出边、补成双向、移除双向；候选按当前 Init 筛选，已有缺引用单独显示。 | 单向命令只改当前声明。双向命令明确涉及两个，需校验同包的目标和提交批次。 |
 | Area 信息规则 | `reveal` 分存在、名称、条件、用途四面，逐项选择模式或编辑条件；`onVisitReveal` 各项勾选及恢复默认。 | 单项缺省、规则条件和访问揭示选择对应独立语义。 |
 | Spot 基础 | `name`、`description`、`areaId`、`maxLevel`、`conditionText`、`global`、`tags`。 | 条件文本是给玩家看的内容。`global` 等可选布尔会区分默认、是和否。 |
 | Spot 支付／等级 | `purchaseOptions` 和每条 `levelUpgrades[].paymentOptions` 的方案 ID、显示名、条件、费用与排序；费用行可选资源／物品、具体对象和数值或表达式。升级行的 `level`、条件、效果、增删和排序。 | 支付方案可复用相同的编辑语义，升级有独立的等级验证与效果列表。 |
