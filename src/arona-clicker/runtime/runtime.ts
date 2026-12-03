@@ -220,10 +220,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }));
     this.validatePackDatapacks(built.map(item => item.datapack));
     const output = built.find(item => item.id === recordId)!;
-    const assets = await Promise.all(target.files.filter(file => file.kind !== 'json').map(async file =>
+    const files = await Promise.all(target.files.filter(file => output.manifest.formatVersion || file.kind !== 'json').map(async file =>
       ({ path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()) })));
-    return { bytes: await writeZipArchive({ entries: [jsonArchiveEntry('datapack.json', output.manifest),
-      jsonArchiveEntry('content.json', output.datapack), ...assets] }), filename: `${prefix}.runtime.zip` };
+    const entries = output.manifest.formatVersion ? files : [jsonArchiveEntry('datapack.json', output.manifest),
+      jsonArchiveEntry('content.json', output.datapack), ...files];
+    return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip` };
   }
 
   async convertAuthorPackToNormal(recordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }> {

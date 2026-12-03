@@ -3,6 +3,8 @@ export type PackManifestColor =
   | { h: number; s: number; l: number };
 
 export interface PackManifest {
+  /** One declaration per entity file. */
+  formatVersion?: 1;
   modName: string;
   name: string;
   version: string;
@@ -55,6 +57,9 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     throw new ManifestError('顶层必须是对象。', path);
   }
   const raw = input as Record<string, unknown>;
+  if (raw.formatVersion !== undefined && raw.formatVersion !== 1) {
+    throw new ManifestError('不支持此包文件格式版本。', path);
+  }
   const modName = requiredString(raw, 'modName', path);
   if (!/^[a-z0-9-]+$/.test(modName)) {
     throw new ManifestError('字段 "modName" 只能包含小写字母、数字和连字符。', path);
@@ -76,6 +81,7 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     throw new ManifestError('字段 "dependencies" 中的 modName 格式无效。', path);
   }
   return {
+    ...(raw.formatVersion === 1 ? { formatVersion: 1 } : {}),
     modName,
     name,
     version,

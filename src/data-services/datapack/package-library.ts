@@ -155,8 +155,9 @@ export class PackageLibrary {
     return this.enqueue(async () => {
       const stage = new PackManager(this.manager.snapshot());
       const { pack } = stage.createEmptyEditing(identity, `editing:${crypto.randomUUID()}`);
-      return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
-        source: { kind: 'generated-from-record' }, files: await generateAuthorFiles(pack) });
+      const record = { ...pack, manifest: { ...pack.manifest, formatVersion: 1 as const } };
+      return this.publishFiles(record, { kind: 'create', recordId: pack.id, mode: 'editing',
+        source: { kind: 'generated-from-record' }, files: await generateAuthorFiles(record) });
     });
   }
 

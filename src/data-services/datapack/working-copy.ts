@@ -110,7 +110,7 @@ export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack
     const input = copy.fieldInputs?.[0];
     if (input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
     const parsed = await parsePack(asSource(copy));
-    if (parsed.manifest.modName !== record.manifest.modName
+    if (parsed.manifest.modName !== record.manifest.modName || parsed.manifest.formatVersion !== record.manifest.formatVersion
       || (parsed.manifest.version !== record.manifest.version && parsed.manifest.version !== copy.sourceVersion)
       || JSON.stringify(parsed.manifest.dependencies) !== JSON.stringify(record.manifest.dependencies)) {
       throw new Error('datapack.json 的 Mod、版本与依赖须与编辑态记录一致。');

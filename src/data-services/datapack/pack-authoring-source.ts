@@ -82,7 +82,8 @@ export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[
     if (!response.ok) throw new Error(`无法读取包记录中的资产：${path}`);
     return { path, kind: 'asset', bytes: await response.blob() };
   }));
-  return [jsonFile('datapack.json', pack.manifest), jsonFile('content.json', pack.datapack), ...assets];
+  return [jsonFile('datapack.json', pack.manifest),
+    ...(!pack.manifest.formatVersion ? [jsonFile('content.json', pack.datapack)] : []), ...assets];
 }
 
 export async function forkAuthorFiles(files: readonly AuthorFile[], target: Pick<StoredPack, 'manifest'>): Promise<AuthorFile[]> {

@@ -437,10 +437,11 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   restarted.library.pinAuthorFiles = async ids => {
     const snapshots = await pin(ids);
     const preview = snapshots.get(enabledId)!;
-    const content = preview.files.find(file => file.path === 'content.json')!;
-    const bytes = new Blob([await content.bytes.text(), '\n']);
+    check(preview.files.map(file => file.path).join() === 'datapack.json', 'new package must begin with only its manifest');
+    const path = 'config/extras.json';
+    const bytes = new Blob(['{"extras":{}}']);
     await restarted.runtime.saveAuthorFilePack(preview, { expected: preview.root!,
-      files: [{ path: content.path, expectedFileRevision: content.fileRevision, file: { ...content, bytes } }] });
+      files: [{ path, expectedFileRevision: null, file: { path, kind: 'json', bytes } }] });
     return snapshots;
   };
   const applied = await restarted.runtime.applyWorkspaceConfiguration(configuration, true);
@@ -466,8 +467,9 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   check((await appliedRestart.store.readAuthorRecovery(transit))[0]?.rawInput === '-',
     'independent reopen lost imported recovery');
   const runtimeZip = await appliedRestart.runtime.exportAuthorArchive(enabledId, 'runtime');
-  check((await readArchive(new Blob([new Uint8Array(runtimeZip.bytes)]))).kind === 'runtime',
-    'valid run ZIP could not be read as a normal package');
+  const published = await readArchive(new Blob([new Uint8Array(runtimeZip.bytes)]));
+  check(published.kind === 'runtime' && published.prepared.files.map(file => file.path).sort().join() === 'config/extras.json,datapack.json',
+    'runtime ZIP failed to preserve the default file layout');
   await appliedRestart.store.close();
   await restarted.store.close();
   const modern = new Store('p02-import', undefined, undefined, undefined, true);
@@ -526,7 +528,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   const recordId = created.packRecordId;
   const initial = await runtime.previewAuthorFilePack(recordId);
   const make = (table: string, type: string, count: number) => Array.from({ length: count }, (_, i) => ({
-    path: `${table}/${i}.json`, kind: 'json' as const,
+    path: `${table === 'stories' ? 'story' : 'world'}/${table}/${i}.json`, kind: 'json' as const,
     bytes: new Blob([JSON.stringify({ [table]: [{ id: `capacity:${type}:${i}`, name: `${type} ${i}` }] })]),
   }));
   const assetPath = 'assets/size.ogg';

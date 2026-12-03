@@ -1,0 +1,32 @@
+import { DATAPACK_SINGLETON_FIELDS, isListField, type DatapackListField } from './fragment-parser';
+
+const directories: Partial<Record<DatapackListField, string>> = {
+  inits: 'world/inits', areas: 'world/areas', spots: 'world/spots', maps: 'world/maps', areaMaps: 'world/area-maps',
+  stories: 'story/stories', activeStories: 'story/entries', passiveStories: 'story/entries',
+  passivePools: 'story/pools', storyDirectories: 'story/directories',
+};
+
+export function entityFilePath(table: DatapackListField, id: string, modName: string): string {
+  const name = id.startsWith(`${modName}:`) ? id.split(':').slice(2).join(':') || id : id;
+  const filename = encodeURIComponent(name).replace(/\./g, '%2E')
+    .replace(/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i, value => `%${value.charCodeAt(0).toString(16)}${value.slice(1)}`);
+  return `${directories[table] ?? table}/${filename}.json`;
+}
+
+export function validateEntityFile(path: string, raw: unknown, modName: string): void {
+  const entries = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : [];
+  const [[table, value] = []] = entries;
+  if (entries.length === 1 && typeof table === 'string') {
+    const config = table === 'extras' || (DATAPACK_SINGLETON_FIELDS as readonly string[]).includes(table);
+    if (config && /^config\/[^/]+\.json$/.test(path) && value && typeof value === 'object' && !Array.isArray(value)) return;
+    if (isListField(table) && Array.isArray(value) && value.length === 1) {
+      const id = value[0]?.id ?? value[0]?.resourceId;
+      if (typeof id === 'string' && id.length > 0) {
+        const expected = entityFilePath(table, id, modName);
+        if (path === expected) return;
+        throw new Error(`声明 ${id} 应保存到 ${expected}。`);
+      }
+    }
+  }
+  throw new Error('每个实体文件须包含一条带 ID 的声明，全包配置须位于 config/。');
+}

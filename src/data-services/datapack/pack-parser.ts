@@ -1,6 +1,7 @@
 import type { Datapack } from '../contracts/datapack';
 import { parsePackManifest, type PackManifest } from './manifest';
-import { mergeFragments, parseFragment, type DatapackFragment } from './fragment-parser';
+import { mergeFragments, parseFragmentValue, type DatapackFragment } from './fragment-parser';
+import { validateEntityFile } from './entity-file-layout';
 import { openZipPackSource, PROJECT_LAYOUT_PATH, type PackSource } from './source';
 
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|svg|apng|avif|bmp|ico)$/i;
@@ -68,9 +69,15 @@ export async function parsePack(source: PackSource, onProgress?: PackProgressRep
   const manifest = parsePackManifest(await readJson(manifestEntry), manifestEntry.path);
   advance();
   const ignoredCount = entries.length - 1 - jsonEntries.length - imageEntries.length;
-  if (jsonEntries.length === 0) throw new PackParseError('除 manifest 外未找到任何 .json 分片。');
+  if (jsonEntries.length === 0 && !manifest.formatVersion) throw new PackParseError('除 manifest 外未找到任何 .json 分片。');
+  if (manifest.formatVersion) jsonEntries.sort((left, right) => left.path.localeCompare(right.path, 'en'));
   const fragments = await Promise.all(jsonEntries.map(async entry => {
-    const fragment = parseFragment(entry.path, new TextDecoder().decode(await entry.read()));
+    const raw = await readJson(entry);
+    if (manifest.formatVersion) {
+      try { validateEntityFile(entry.path, raw, manifest.modName); }
+      catch (error) { throw new PackParseError((error as Error).message, entry.path); }
+    }
+    const fragment = parseFragmentValue(entry.path, raw);
     advance();
     return fragment;
   }));
@@ -86,6 +93,7 @@ export async function parsePack(source: PackSource, onProgress?: PackProgressRep
 
 export function mergePackFragments(fragments: readonly DatapackFragment[], manifest: PackManifest): Datapack {
   const datapack = { ...mergeFragments(fragments), modName: manifest.modName };
+  if (manifest.formatVersion) return { ...datapack, name: manifest.name, version: manifest.version };
   if (datapack.name !== manifest.name || datapack.version !== manifest.version) {
     throw new PackParseError('manifest 与 Datapack 分片的 name/version 不一致。', 'datapack.json');
   }
