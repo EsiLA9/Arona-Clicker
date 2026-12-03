@@ -6,11 +6,11 @@
 
 作者在 `/game` 高级编辑器点开 Init、Area 或 Spot，能在当前详情查看该对象这一层的全部声明信息。修改已有字段时直接在详情里操作，由系统保存到该对象的工作文件。以「每个 IAS 实体各有一份 JSON 文件」作为本任务的验收数据形态。
 
-本任务是 [R02-C](../../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md) 的交互切片。先用一个现有 Spot 跑通，再沿用同一模式接 Area 和 Init。目标是让普通查看、修改和恢复都留在当前对象详情。
+本任务是 [R02-C](../../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md) 的交互切片，也是 [[ai/plan/task-0486-game-package-management-pipeline|0486]] 的首个领域消费者。先用一个现有 Spot 跑通，再沿用同一模式接 Area 和 Init。普通查看、修改和恢复都留在当前对象详情。
 
 ## 2. 当前实现
 
-`src/ui/controller/controller.ts` 的 `openWorldResource()` 根据来源和工作副本状态选择运行目录或作者目录。 `src/ui/runtime-editor/world-browser.ts` 的 `renderWorldSessionDetail()` 显示对象摘要，专用表单依赖 `worldWorkingFields()` 能定位到工作声明。通过「编辑定义字段」打开时，`src/ui/workspace/pack-working-definitions.ts` 会调用 `openPackWorkingFiles()`。副本不存在时，该入口先要求选择源 ZIP 或生成兼容基线。
+`src/ui/controller/controller.ts` 的 `openWorldResource()` 根据来源和文件视图状态选择运行目录或作者目录。`src/ui/runtime-editor/world-browser.ts` 的 `renderWorldSessionDetail()` 显示对象摘要，专用表单通过 `worldWorkingFields()` 定位声明。0485 上线后，编辑态记录可直接预览作者文件或后台生成基线；世界表单仍依赖已准备好的文件视图，现有 JSON 窗口提供整文件恢复。
 
 `src/data-services/datapack/working-copy.ts` 已提供工作副本、初始文件、修订、防抖保存和撤销。 `src/data-services/datapack/working-definitions.ts` 的 `changeWorkingDefinitions()` 已按源文件及预期修订提交指定字段，并能保存待修正输入。专用 IAS 表单已有上述机制的实际消费者。
 
@@ -41,6 +41,8 @@ Init 展示自身的默认 Area、费用及起始配置。Area 展示自身的�
 3. 将相同行为接入 Area 和 Init，并通过现有工作副本提交接上对象恢复。核对本次写入清单只包含当前声明；包含其他对象的复合命令另行处理。
 
 ## 5. 依赖与施工边界
+
+[[ai/plan/task-0487-author-file-session-and-conflict|0487]] 负责共用的定位、首次保存、冲突重读与单声明恢复。0484 接管对象详情与真实交互，从 Spot 开始验收这一接口。Spot 首链可用现有定位能力，[[ai/plan/task-0488-author-declaration-index|0488]] 接管共享索引后复跑定位与归属变化。
 
 复用 0450–0455 的 Workbench 和工作副本，以及 0457–0481 的物理定位、自动保存、实体控件和应用边界。用已有单实体分片的工作副本验收文件隔离，用没有工作副本的编辑态记录单独验收首次编辑。统一重新分片、文件级新建与删除、整包重置、游戏版本历史、统一索引服务和 Registry 装载重构属于后续切片。已经聚合的工作副本按其当前的声明地址工作，恢复时仍只替换当前声明。编辑态包的文件归属、旧 Draft 退出及应用范围由 [[ai/plan/task-0485-authoring-pack-owns-files|0485]] 接管。0482 继续负责原定的全链路浏览器验收。
 
