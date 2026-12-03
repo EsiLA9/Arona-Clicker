@@ -521,7 +521,8 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
 
 async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, readProject: typeof readWorkingProject,
-  createFile: typeof createWorkingDefinitionFile, removeFile: typeof removeWorkingDefinitionFile) {
+  createFile: typeof createWorkingDefinitionFile, removeFile: typeof removeWorkingDefinitionFile,
+  change: typeof changeWorkingDefinitions) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -535,9 +536,29 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   const example = await runtime.createEmptyAuthorEditingPack({ modId: 'new-files', versionId: '1' });
   check(example.ok && example.packRecordId, example.message);
   const empty = await runtime.openAuthoringWorkingView(example.packRecordId);
+  const storyId = 'new-files:story:arrival';
+  const entryId = 'new-files:activestory:arrival';
+  const entry = { id: entryId, storyId, availableInits: [], activation: { kind: 'active' } };
+  const story = change(runtime.workingCopies, empty.recordId, empty.revision, [
+    { kind: 'add', path: '', table: 'stories', id: storyId, value: { id: storyId, name: 'Arrival', nodes: [] } },
+    { kind: 'add', path: '', table: 'activeStories', id: entryId, value: entry },
+    { kind: 'add', path: '', table: 'storyDirectories', id: 'new-files:storydirectory:harbor', value: { id: 'new-files:storydirectory:harbor', name: 'Harbor' } },
+    { kind: 'add', path: '', table: 'passivePools', id: 'new-files:passivepool:daily', value: { id: 'new-files:passivepool:daily', name: 'Daily', children: [] } },
+  ]);
+  await runtime.workingCopies.flush(story);
+  check([...(await store.readAuthorRevision(story.recordId, 1))?.changedPaths ?? []].sort().join()
+    === 'story/directories/harbor.json,story/entries/arrival.json,story/pools/daily.json,story/stories/arrival.json',
+  'story domain batch did not make independent files');
+  const converted = change(runtime.workingCopies, story.recordId, story.revision, [
+    { kind: 'remove', path: 'story/entries/arrival.json', table: 'activeStories', id: entryId },
+    { kind: 'add', path: '', table: 'passiveStories', id: entryId, value: { ...entry, activation: { kind: 'random', weight: 1, repeatable: false } } },
+  ]);
+  await runtime.workingCopies.flush(converted);
+  check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.join() === 'story/entries/arrival.json',
+    'entry activation change did not preserve its file identity');
   const id = 'new-files:spot:beacon';
   const path = 'world/spots/beacon.json';
-  const first = createFile(runtime.workingCopies, empty, 'spots', { id, name: 'Beacon' });
+  const first = createFile(runtime.workingCopies, converted, 'spots', { id, name: 'Beacon' });
   await runtime.workingCopies.flush(first);
   const copied = await runtime.createAuthorEditingPack(example.packRecordId, '2');
   check(copied.ok && copied.packRecordId, copied.message);
@@ -556,6 +577,34 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   const undo = runtime.workingCopies.undo(second.recordId)!;
   await runtime.workingCopies.flush(undo.copy);
   check((await store.readAuthorRevision(second.recordId, 5))?.files.some(file => file.path === path && file.fileRevision === 5), 'undo did not restore the file');
+  const peerStore = new Store('p11-capacity');
+  try {
+    const peer = await runtimeFor(peerStore);
+    await peer.openAuthoringWorkingView(second.recordId);
+    const edit = (owner: AronaClickerRuntime, name: string, description?: string) => owner.workingCopies.edit(second.recordId, path,
+      JSON.stringify({ spots: [{ id, name, ...(description === undefined ? {} : { description }) }] }));
+    const remote = edit(runtime, 'Beacon', 'Published description');
+    const local = edit(peer, 'Local name');
+    await runtime.workingCopies.flush(remote);
+    const stale = await Promise.allSettled([peer.workingCopies.flush(local)]);
+    check(stale[0].status === 'rejected', 'same-record revision check let a stale writer through');
+    const merged = await peer.workingCopies.reconcileAuthorView(second.recordId);
+    const mergedFile = await store.readAuthorFile(second.recordId, path, 7);
+    check(!merged.conflicts.length && mergedFile && (await mergedFile.bytes.text()).includes('Published description')
+      && (await mergedFile.bytes.text()).includes('Local name'), 'independent fields did not rebase');
+    await runtime.workingCopies.reconcileAuthorView(second.recordId);
+    const savedName = edit(runtime, 'Published name', 'Published description');
+    const unsavedName = edit(peer, 'Keep this input', 'Published description');
+    await runtime.workingCopies.flush(savedName);
+    const failed = await Promise.allSettled([peer.workingCopies.flush(unsavedName)]);
+    check(failed[0].status === 'rejected', 'same-field write was not rejected');
+    const compared = await peer.workingCopies.reconcileAuthorView(second.recordId);
+    check(compared.conflicts[0]?.path === path && compared.conflicts[0].local?.includes('Keep this input')
+      && compared.conflicts[0].saved?.includes('Published name'), 'rebase did not expose both values');
+    await peer.workingCopies.reconcileAuthorView(second.recordId, { ...compared, keepLocal: true });
+    const reconciled = await store.readAuthorFile(second.recordId, path, 9);
+    check(reconciled && (await reconciled.bytes.text()).includes('Keep this input'), 'explicit conflict choice did not save');
+  } finally { await peerStore.close(); }
   const created = await runtime.createEmptyAuthorEditingPack({ modId: 'capacity', versionId: '1' });
   check(created.ok && created.packRecordId, created.message);
   const recordId = created.packRecordId;
@@ -581,6 +630,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     const project = await readProject(view);
     const cold = performance.now() - start;
     check(project.definitions.length >= 3100, `only indexed ${project.definitions.length} declarations`);
+    check(!project.files.find(file => file.path === assetPath)?.bytes, 'author index read the contents of an unrelated asset');
     const hotStart = performance.now();
     check(await readProject(await reader.openAuthoringWorkingView(recordId)) === project, 'same revision rebuilt its project index');
     const hot = performance.now() - hotStart;
@@ -589,6 +639,9 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     const edited = reader.workingCopies.write(recordId, view.revision, [{ path: target.path, text: await target.bytes.text() + '\n' }]);
     await reader.workingCopies.flush(edited);
     const save = performance.now() - saveStart;
+    const updated = await readProject(edited);
+    const unrelatedValue = (source: typeof project) => source.definitions.find(row => row.source.path === 'story/stories/1.json')!.value;
+    check(unrelatedValue(project) === unrelatedValue(updated), 'unchanged entity file was decoded again on another file save');
     const revision = await reopened.readAuthorRevision(recordId, 2);
     check(revision?.changedPaths.join() === target.path && revision.files.find(file => file.path === assetPath)?.fileRevision === 1,
       'single-file save duplicated an asset or changed unrelated files');
@@ -615,7 +668,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       try {
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
-        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile);
+        const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions);
         await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },

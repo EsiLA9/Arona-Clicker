@@ -1,6 +1,7 @@
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import type { EditorExplorerDescription } from '../workspace/editor-explorer-column';
 import { editorLayout } from '../workspace/editor-workspace';
+import { authorConflictControls } from '../workspace/author-save-conflicts';
 import type { BrowseInstanceSnapshot } from '../workspace/browse-instance-manager';
 import type { StoryBrowseInstanceState } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -275,9 +276,14 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly issues?: StoryDraft['editorIssues'];
   readonly document?: StoryDraft['document'];
   readonly located: boolean;
+  readonly entityFile?: boolean;
   readonly bodyLocked: boolean;
   readonly startContextLocked: boolean;
   readonly deleteLocked: boolean;
+}
+
+function authorFileActions(working?: StoryWorkingView): string {
+  return working?.entityFile ? `<details data-editor-key="author-file-actions"><summary>更多</summary><button type="button" class="mini-action" data-editor-action="restore-working-file">恢复到原版</button>${authorConflictControls}</details>` : '';
 }
 
 function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: StoryDraft, working?: StoryWorkingView): string {
@@ -572,6 +578,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
     content: `<div class="story-editor-flow" data-editor-key="flow"${workingOrder ? ' data-story-working-order' : ''}>${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
   footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
       ${sourceStatus(ctx, state)}
+      ${authorFileActions(working)}
       <p class="story-editor-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>
       <p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>
       ${working ? fileControls : `<div class="story-editor-composer-talklet chat-talk chat-talk-npc" data-editor-key="composer-talklet">
@@ -614,7 +621,7 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
         ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx, state, working) : empty(working ? '当前工作文件无法定位该 Entry。'
           : pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
-      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
+      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${authorFileActions(working)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
     { ...baseColumn(ctx, state, 'story-editor-inspector', 'right', 'Entry 属性'),
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });
   } else columns.push(createStoryEditorFlowColumn(ctx, state, working), createStoryEditorInspectorColumn(ctx, state, working));

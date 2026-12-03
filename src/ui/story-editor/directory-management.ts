@@ -36,6 +36,7 @@ interface DirectoryManagementOptions {
   sourceMod?: string;
   appliedCatalog: () => ContentCatalogQueryPort;
   directoryCreationFiles?: readonly string[];
+  defaultEntityFiles?: boolean;
   canCreateWorkingDirectory: boolean;
   setupPacks: readonly string[];
   previewRevision?: string;
@@ -322,9 +323,9 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       return `<div class="story-editor-authoring">
         ${working.create === 'path' ? field('new-hierarchy', '层级路径', pathNode ? node.hierarchyString + '/' : '') : ''}
         ${field('id', pathForm ? '资料短名' : '目录短名')}
-        <label class="story-editor-property">源文件<select data-directory-field="definition-file">
+        ${options.defaultEntityFiles ? '' : `<label class="story-editor-property">源文件<select data-directory-field="definition-file">
           ${options.directoryCreationFiles?.map(path => `<option value="${e(path)}"${value('definition-file') === path ? ' selected' : ''}>${e(path)}</option>`).join('') ?? ''}
-        </select></label>
+        </select></label>`}
         <div class="story-editor-actions story-editor-actions--tools">${button('save', '创建并编辑')}${button('cancel', '取消')}</div>
       </div>`;
     }

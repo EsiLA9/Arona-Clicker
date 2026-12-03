@@ -1,6 +1,7 @@
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFiles } from '../workspace/pack-working-files';
+import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
 import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catalog-view';
@@ -46,7 +47,7 @@ import { validateStoryEntryActivation } from '../../data-services/validation/sto
 import { storyReferenceOptions } from './property-options';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
-import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, workingEntityFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
@@ -608,7 +609,7 @@ export class StoryEditorController {
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
         : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
-      located: Boolean(working),
+      located: Boolean(working), entityFile: Boolean(working?.copy.entityFileMod),
       bodyLocked: Boolean(working?.hasPending('nodes')),
       startContextLocked: Boolean(working?.hasPending('startContext')),
       deleteLocked: Boolean(working?.hasPending('stages')) };
@@ -617,11 +618,13 @@ export class StoryEditorController {
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
       bind: (root: HTMLElement) => {
         const dispose = this.bind(root);
+        const fileBinding = sourceCopy?.copy.entityFileMod && column.slot === 'center' ? new AbortController() : undefined;
+        if (fileBinding && sourceCopy) bindAuthorConflictControls(root, sourceCopy.copies, sourceCopy.copy.recordId, fileBinding.signal);
         const editsInColumn = column.slot === (sourceCopy?.kind === 'entry' ? 'center' : 'right');
         const unsubscribe = editsInColumn && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
           if (root.isConnected && this.isOpen()) this.requestRefresh();
         });
-        return () => { if (unsubscribe) unsubscribe(); dispose?.(); };
+        return () => { fileBinding?.abort(); if (unsubscribe) unsubscribe(); dispose?.(); };
       },
     }));
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
@@ -649,7 +652,7 @@ export class StoryEditorController {
   private readWorkingTarget(source = this.workingTargetSource()) {
     if (!source) return undefined;
     try {
-      const files = workingDefinitionFiles(source.copy, source.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories']);
+      const files = workingEntityFiles(source.copy, source.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'], source.id);
       const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
       if (matches.length === 1) {
         const { path, row } = matches[0];
@@ -3992,9 +3995,9 @@ export class StoryEditorController {
     const files = workingDefinitionFiles(copy, ['stories']);
     const target = files.find(file => file.path === targetPath
       && (Array.isArray(file.document.stories) || copy.source === 'generated' && files.length === 1));
-    if (!target) throw new Error('目标 Story 工作文件已变化，请重新选择。');
+    if (!target && !copy.entityFileMod) throw new Error('目标 Story 工作文件已变化，请重新选择。');
     const next = changeWorkingDefinitions(copies, packId, copy.revision, [
-      { kind: 'add', path: target.path, table: 'stories', id: value.id, value },
+      { kind: 'add', path: target?.path ?? '', table: 'stories', id: value.id, value },
     ]);
     void (async () => {
       await copies.flush(next);
@@ -4058,7 +4061,7 @@ export class StoryEditorController {
         .map(file => `<option value="${e(file.path)}">${e(file.path)}</option>`).join('');
     };
     const panel = this.ctrl.modal.open({appearance:'editor',title:'选择新 Story 所属 Mod',panelClass:'story-editor-identity',width:520,
-      body:`<label class="story-editor-property">编辑态 Mod<select data-story-new-mod>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===defaultId?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label><label class="story-editor-property">目标 JSON 文件<select data-story-new-file>${storyFiles(defaultId)}</select></label>${packs.length?'':'<p>暂无有工作副本的编辑态 Mod，请在数据包管理中创建编辑副本。</p>'}<p class="story-editor-error" data-story-identity-error hidden></p>`,
+      body:`<label class="story-editor-property">编辑态 Mod<select data-story-new-mod>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===defaultId?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label><label class="story-editor-property" data-story-new-file-label${this.ctrl.workbenchContentRuntime?.workingCopies.get(defaultId)?.entityFileMod ? ' hidden' : ''}>目标 JSON 文件<select data-story-new-file>${storyFiles(defaultId)}</select></label>${packs.length?'':'<p>请先在数据包管理创建编辑态包。</p>'}<p class="story-editor-error" data-story-identity-error hidden></p>`,
       footer:`<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="create-story-in-mod"${packs.length?'':' disabled'}>确认并新建</button>`,
       onAction:action=>{
         if (action!=='create-story-in-mod' || !this.isOpen() || this.state.storageBlocked) return;
@@ -4074,14 +4077,14 @@ export class StoryEditorController {
           const candidate = createStoryEditorState();
           const draft = newStory(candidate, record.manifest.modName,
             new Set([...this.registry.stories.keys(), ...knownModStoryIds(this.ctrl.game, record.manifest.modName), ...declared]), id);
-          const startAreaId = record.datapack.areas?.[0]?.id;
+          const startAreaId = workingDefinitionFiles(copy, ['areas']).flatMap(file => file.rows)[0]?.id ?? record.datapack.areas?.[0]?.id;
           if (!startAreaId) throw new Error('所选包没有可用于新 Story 的起始场景。');
           draft.document = { ...draft.document, startContext: { type: 'area', areaId: startAreaId } };
           const projected = storyDefinitionFromDraft(draft);
           if (!projected.ok) throw new Error(projected.message);
           this.closeAuthoringPreview();this.closeThemeContentEdit();
           this.ctrl.modal.close();
-          if (!path) throw new Error('请选择目标 Story 文件。');
+          if (!path && !copy.entityFileMod) throw new Error('请选择目标 Story 文件。');
           this.addWorkingStoryDeclaration(id, projected.story as unknown as WorkingDefinition, path);
         } catch (error) {
           const message=document.querySelector<HTMLElement>('[data-story-identity-error]');
@@ -4092,6 +4095,7 @@ export class StoryEditorController {
       const id = (event.currentTarget as HTMLSelectElement).value;
       const select = panel.querySelector<HTMLSelectElement>('[data-story-new-file]');
       if (select) select.innerHTML = storyFiles(id);
+      panel.querySelector('[data-story-new-file-label]')?.toggleAttribute('hidden', Boolean(this.ctrl.workbenchContentRuntime?.workingCopies.get(id)?.entityFileMod));
     });
   }
 
@@ -4281,6 +4285,7 @@ export class StoryEditorController {
         return remove ? { kind: 'remove', path: present.path, table: 'storyDirectories', id: update.id }
           : { kind: 'replace', path: present.path, table: 'storyDirectories', id: update.id, value: { ...update } };
       }
+      if (!remove && copy.entityFileMod) return { kind: 'add', path: '', table: 'storyDirectories', id: update.id, value: { ...update } };
       const targets = files.filter(file => Array.isArray(file.document.storyDirectories));
       const candidates = targets.length ? targets : copy.source === 'generated' ? files : [];
       const target = creationPath !== undefined ? candidates.find(file => file.path === creationPath)
@@ -4391,7 +4396,8 @@ export class StoryEditorController {
       canCreateWorkingDirectory: Boolean(copies),
       setupPacks: copies ? [...new Set([binding?.packRecordId, targetRef?.targetPackId])]
         .filter((id): id is string => Boolean(id && !copies.owns(id))) : [],
-      directoryCreationFiles: directoryCopy && !workingIssue ? directoryFiles()
+      defaultEntityFiles: Boolean(directoryCopy && directoryCopy.entityFileMod),
+      directoryCreationFiles: directoryCopy && !directoryCopy.entityFileMod && !workingIssue ? directoryFiles()
         .filter(file => directoryCopy.source === 'generated' || Array.isArray(file.document.storyDirectories)).map(file => file.path) : undefined,
       appliedCatalog: () => this.ctrl.game.registry,
       sourceMod: sourceProjection.sourceMod,
@@ -4787,13 +4793,13 @@ export class StoryEditorController {
       ${next.kind === 'active' ? '<p>会移除被动播放的限制和暂停配置。</p>' : ''}
       ${next.kind === 'affection' ? `<label>归属角色<select data-entry-activation-owner><option value="">请选择</option>${owners.map(option =>
         `<option value="${e(option.value)}"${opened.row.value.owner === option.value ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}
-      ${from !== to ? `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
+      ${from !== to && !opened.copy.entityFileMod ? `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
         `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>` : ''}`,
     opened, async (panel, current) => {
       const owner = panel.querySelector<HTMLSelectElement>('[data-entry-activation-owner]')?.value;
       if (next.kind === 'affection' && this.workingEntryReference('variant', owner)) throw new Error('请选择归属角色。');
       const dest = panel.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value;
-      if (from !== to && !files.some(file => file.path === dest)) throw new Error('请选择目标工作文件。');
+      if (from !== to && !current.copy.entityFileMod && !files.some(file => file.path === dest)) throw new Error('请选择目标工作文件。');
       const candidate: WorkingDefinition = { ...current.row.value, activation: next, ...(owner ? { owner } : {}) };
       if (to === 'activeStories') for (const key of ['block', 'interruptible', 'leaveArea', 'blocksInteraction']) delete candidate[key];
       validateStoryEntryActivation(candidate, to === 'activeStories' ? 'active' : 'passive');
@@ -4801,7 +4807,7 @@ export class StoryEditorController {
       if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
       const address = { table: from, path: current.path, id: candidate.id, pointer: current.row.pointer };
       this.commitWorkingEntryEdits(current, from === to ? [{ ...address, kind: 'replace', value: candidate }] : [
-        { ...address, kind: 'remove' }, { kind: 'add', path: dest!, table: to, id: candidate.id, value: candidate },
+        { ...address, kind: 'remove' }, { kind: 'add', path: dest ?? '', table: to, id: candidate.id, value: candidate },
       ]);
       this.ctrl.modal.close();
       this.requestRefresh();
@@ -4856,8 +4862,8 @@ export class StoryEditorController {
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const e = ctx.escapeHtml;
     this.reviewWorkingEntryChange(trigger, '新增 Entry', `<label>入口名称<input data-working-entry-new-name value="${e(identity.name)}"></label>
-      <label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
-        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
+      ${opened.copy.entityFileMod ? '' : `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
+        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`}
       ${kind === 'affection' ? `<label>归属角色<select data-entry-activation-owner><option value="">请选择</option>${storyReferenceOptions(ctx, 'variant').map(option =>
         `<option value="${e(option.value)}"${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}`,
     opened, async (panel, current) => {
@@ -4865,7 +4871,7 @@ export class StoryEditorController {
       const id = `${identity.mod}:${kind === 'active' ? 'activestory' : 'passivestory'}:${name}`;
       if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
       const path = panel.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value;
-      if (!files.some(file => file.path === path)) throw new Error('请选择目标工作文件。');
+      if (!current.copy.entityFileMod && !files.some(file => file.path === path)) throw new Error('请选择目标工作文件。');
       if (workingDefinitionFiles(current.copy, ['activeStories', 'passiveStories']).some(file => file.rows.some(row => row.id === id))
         || this.authoringProjectIndex?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
       const owner = panel.querySelector<HTMLSelectElement>('[data-entry-activation-owner]')?.value;
@@ -4873,7 +4879,7 @@ export class StoryEditorController {
       const row = { id, storyId: current.row.id, availableInits: [], triggerCondition: { type: 'OR', conditions: [] },
         activation: defaultEntryActivation(kind), ...(owner ? { owner } : {}) };
       validateStoryEntryActivation(row, kind === 'active' ? 'active' : 'passive');
-      const next = this.commitWorkingEntryEdits(current, [{ kind: 'add', table, path: path!, id, value: row }]);
+      const next = this.commitWorkingEntryEdits(current, [{ kind: 'add', table, path: path ?? '', id, value: row }]);
       this.ctrl.modal.close();
       await readWorkingProject(next);
       if (!this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== current.row.id) return;
@@ -4950,15 +4956,15 @@ export class StoryEditorController {
     const preferred = targets.find(file => file.path === entry.path)?.path ?? (targets.length === 1 ? targets[0].path : undefined);
     const e = createUIContext(this.editorGame).escapeHtml;
     this.reviewWorkingEntryChange(trigger, '新增关联抽取池', `<label>池 ID 名称<input data-working-pool-name value="${e(identity.name)}"></label>
-      <label>工作文件<select data-working-pool-file><option value="">请选择</option>${targets.map(file =>
-        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`,
+      ${entry.copy.entityFileMod ? '' : `<label>工作文件<select data-working-pool-file><option value="">请选择</option>${targets.map(file =>
+        `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`}`,
     entry, async (panel, current) => {
       const name = panel.querySelector<HTMLInputElement>('[data-working-pool-name]')?.value.trim() ?? '';
       const id = `${identity.mod}:passivepool:${name}`;
       const path = panel.querySelector<HTMLSelectElement>('[data-working-pool-file]')?.value;
       if (!parseEntityId(id)) throw new Error('池 ID 名称只能使用小写字母、数字、下划线和连字符。');
-      if (!path || !targets.some(file => file.path === path)) throw new Error('请选择目标工作文件。');
-      this.commitWorkingEntryEdits(current, [{ kind: 'add', table: 'passivePools', path, id,
+      if (!current.copy.entityFileMod && (!path || !targets.some(file => file.path === path))) throw new Error('请选择目标工作文件。');
+      this.commitWorkingEntryEdits(current, [{ kind: 'add', table: 'passivePools', path: path ?? '', id,
         value: { id, name, children: [{ id: current.id, weight: 1 }] } }]);
       this.ctrl.modal.close();
       this.requestRefresh();
@@ -5273,6 +5279,22 @@ export class StoryEditorController {
   private action(action: string, trigger?: HTMLElement): void {
     if (action === 'history-back' || action === 'history-forward') { this.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
+    if (action === 'restore-working-file') {
+      const working = this.readWorkingTarget();
+      if (!working?.copy.entityFileMod || this.state.storageBlocked) return;
+      this.ctrl.modal.open({ appearance: 'editor', title: '恢复到原版',
+        body: `<p>恢复 ${createUIContext(this.editorGame).escapeHtml(working.id)} 的初始声明？</p>`,
+        footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="restore">恢复</button>',
+        onAction: choice => {
+          if (choice !== 'restore') return;
+          void working.copies.restoreBaselineFile(working.copy, working.path).then(() => {
+            this.ctrl.modal.close();
+            this.requestRefresh();
+          }, error => this.ctrl.toast.show(createUIContext(this.editorGame).escapeHtml(String(error)), 'error'));
+        },
+      });
+      return;
+    }
     if (action === 'reset-draft') { this.confirmResetDraft(); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
