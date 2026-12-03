@@ -86,7 +86,10 @@ export async function forkAuthorFiles(files: readonly AuthorFile[], target: Stor
         : jsonFile(file.path, { ...raw, name: target.manifest.name, version: target.manifest.version });
     }
     if (file.kind !== 'json') return file;
-    const raw = JSON.parse(await file.bytes.text());
+    let raw;
+    const text = await file.bytes.text();
+    try { raw = JSON.parse(text); }
+    catch { return file; }
     const nameChanged = typeof raw?.name === 'string' && raw.name !== target.manifest.name;
     const versionChanged = typeof raw?.version === 'string' && raw.version !== target.manifest.version;
     return nameChanged || versionChanged

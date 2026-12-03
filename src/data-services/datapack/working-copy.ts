@@ -156,6 +156,16 @@ export class PackWorkingCopies {
   authorHead(id: string): number | undefined { return this.authors.get(id)?.preview.root?.head; }
   authorBaseline(id: string): number | undefined { return this.authors.get(id)?.preview.root?.baseline; }
 
+  forgetAuthorView(id: string): void {
+    if (!this.authors.delete(id)) return;
+    clearTimeout(this.flushTimers.get(id)?.timer);
+    this.flushTimers.delete(id);
+    this.copies.delete(id);
+    this.persisted.delete(id);
+    this.undoHistory.delete(id);
+    this.redoHistory.delete(id);
+  }
+
   async attachAuthorPreview(preview: AuthorPackPreview,
     save: (preview: AuthorPackPreview, commit: AuthorFileCommit) => Promise<AuthorPackRoot>): Promise<PackWorkingCopy> {
     const copy = await workingViewFromAuthor(preview);
@@ -294,6 +304,7 @@ export class PackWorkingCopies {
     }
     const previous = this.writes.get(recordId);
     const task = (previous?.catch(() => {}) ?? Promise.resolve()).then(async () => {
+      if (!this.copies.has(recordId)) throw new Error('该文件会话已关闭或所属包已移除。');
       const expected = this.persisted.get(recordId) ?? null;
       if (expected !== null && expected >= copy.revision) return;
       const author = this.authors.get(recordId);

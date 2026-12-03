@@ -374,6 +374,18 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await restarted.runtime.restoreAuthorEditorFile(batch.recordId, spotFile.path, 3);
   check((await restarted.store.readAuthorRevision(batch.recordId, 7))?.changedPaths.join() === spotFile.path,
     'historical file restore wrote other paths');
+  const duplicated = await restarted.runtime.createAuthorEditingPack(batch.recordId, '1-copy');
+  check(duplicated.ok && duplicated.packRecordId && duplicated.packRecordId !== batch.recordId, duplicated.message);
+  const duplicatedId = duplicated.packRecordId;
+  check((await restarted.store.readAuthorPack(duplicatedId))?.source.sourceRevision === 7
+    && await (await restarted.store.readAuthorFile(duplicatedId, spotFile.path, 0))?.bytes.text() === '{bad spot JSON',
+  'copy did not use the fixed author file revision');
+  const duplicateView = await restarted.runtime.openAuthoringWorkingView(duplicatedId);
+  await restarted.runtime.workingCopies.flush(restarted.runtime.workingCopies.edit(duplicatedId, spotFile.path, fragment));
+  await restarted.runtime.removePackFromDirectory(duplicatedId);
+  await rejects(restarted.runtime.workingCopies.flush(duplicateView), /会话已关闭/);
+  check(!await restarted.store.readAuthorPack(duplicatedId) && (await restarted.store.readAuthorPack(batch.recordId))?.head === 7,
+    'copy/delete changed its source');
   check((await restarted.store.loadWorkingCopies()).some(copy => copy.recordId === 'legacy-work')
     && localStorage.getItem('acprogram_story_editor_drafts') === 'p02-story-sentinel'
     && localStorage.getItem('acprogram_runtime_editor_draft') === 'p02-runtime-sentinel', 'P02 modified old working files or draft envelopes');

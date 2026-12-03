@@ -1511,8 +1511,13 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       this.packageLibrary.removePack(id);
       return;
     }
-    if (packEditingMode(pack) === 'editing') throw new PackManagerError('该包拥有作者修订；编辑态移除尚未接入。');
-    await this.packageLibrary.removeImportedZip(id);
+    if (this.applyingWorkspace) throw new PackManagerError('应用候选使用的数据包暂不能移除。');
+    const open = this.workingCopies.get(id);
+    if (open && open.revision !== this.workingCopies.savedRevision(id)) {
+      throw new PackManagerError('请先处理该包未保存的文件。', 'editor-dirty');
+    }
+    await this.packageLibrary.removeFilePack(id);
+    this.workingCopies.forgetAuthorView(id);
   }
 
   private requireRemovablePack(id: string, options: { readonly editorDirty?: boolean }): StoredPack {

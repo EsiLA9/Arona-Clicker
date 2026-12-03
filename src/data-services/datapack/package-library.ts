@@ -132,18 +132,18 @@ export class PackageLibrary {
     return this.enqueue(async () => {
       const stage = new PackManager(this.manager.snapshot());
       const source = stage.getPack(sourceId);
-      if (!source || packEditingMode(source) === 'editing') throw new Error('请选择一个普通态源包。');
+      if (!source || packEditingMode(source) === 'editing' && !source.authorFiles) throw new Error('编辑态源包须先保存到作者文件。');
       const version = versionId?.trim() ?? source.manifest.version;
       if (!version || /\s/.test(version) || (versionId !== undefined && version === source.manifest.version)) {
         throw new Error('新版本不能为空、不能含空白字符，并须与源版本不同。');
       }
       const result = stage.cloneAsEditing(sourceId, { modId: source.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
       if (result.kind === 'existing') return result;
-      const origin = await this.authorStore().readAuthorPack(sourceId);
-      const files = origin ? await this.filesAt(sourceId, origin.head) : await generateAuthorFiles(source);
+      const pinned = source.authorFiles ? (await this.pinAuthorFiles([sourceId])).get(sourceId) : undefined;
+      const files = pinned?.files ?? await generateAuthorFiles(source);
       const pack = await this.publishFiles({ ...result.pack, contentDigest: undefined }, {
         kind: 'create', recordId: result.pack.id, mode: 'editing',
-        source: { kind: origin ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: origin?.head },
+        source: { kind: pinned ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: pinned?.root?.head },
         files: await forkAuthorFiles(files, result.pack),
       });
       return { kind: 'created', pack };
@@ -159,11 +159,11 @@ export class PackageLibrary {
     });
   }
 
-  removeImportedZip(recordId: string): Promise<void> {
+  removeFilePack(recordId: string): Promise<void> {
     return this.enqueue(async () => {
       const record = this.manager.getPack(recordId);
       const root = await this.authorStore().readAuthorPack(recordId);
-      if (!record?.authorFiles || root?.mode !== 'source') throw new Error('该数据包不是带原件的普通态 ZIP。');
+      if (!record?.authorFiles || !root) throw new Error('该数据包没有可移除的文件记录。');
       const stage = new PackManager(this.manager.snapshot());
       if (stage.snapshot().enabledIds.includes(recordId)) throw new Error('请先将该数据包移出启用集并应用。');
       stage.removePack(recordId);

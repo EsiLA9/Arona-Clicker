@@ -57,6 +57,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
     if (editing) {
       actions.push({ action: 'open-editing', label: '打开编辑器', group: 'content' },
         { action: 'convert-normal', label: '复制为普通态', group: 'content' });
+      if (host.createAuthorEditingPack) actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
     } else actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
     if (!capabilities.required && capabilities.removable && !selected.enabled) {
       actions.push({ action: 'remove', label: '从包库移除', group: 'configuration' });
