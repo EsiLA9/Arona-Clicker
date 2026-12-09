@@ -39,7 +39,7 @@ related_modules:
 | 游戏内 UI / 主题 / 表现 | [[ai/guide/context-packs/ui-presentation]] 中命中的子题 | UI 定向测试；按 [[ai/guide/conventions/testing]] 选择浏览器验证 |
 | 世界线 / Init / Spot / Lobby / 存档 | [[ai/guide/context-packs/world-lifecycle]] 中命中的子题 | 生命周期 / 存档定向测试、类型检查 |
 | 文档维护 / 上下文治理 | [[ai/guide/conventions/doc-maintenance]] | `npm run check:docs`、`git --no-pager diff --check` |
-| 玩法需求讨论与 Task 规划 | [[ai/guide/task-workflow]]、相关 Task；按事实问题选择领域包 | 逐项记录事实依据 |
+| 玩法需求、原型讨论与 Task 规划 | [[ai/initiatives/README|Initiative 入口]]、[[ai/guide/task-workflow]]；按事实问题选择领域包 | 核实会影响方向的事实，按本轮授权决定交付 |
 
 表中“类型检查”指 `npx tsc --noEmit`。验证按上述分级选择；Schema 同步、架构边界及其他工程护栏仍遵守 `AGENTS.md`。
 

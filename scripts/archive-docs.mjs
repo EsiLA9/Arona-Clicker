@@ -1,9 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import JSZip from 'jszip';
+import { archiveTaskId, initiativeId, taskName } from './work-structure.mjs';
 
-const root = process.cwd();
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const archiveName = 'ai/archive/history.zip';
+const membershipName = 'task-membership.json';
 const usage = `npm run archive:docs -- add <ai/plan/文件或子目录 | ai/archive/inbox/内容> [...]
 npm run archive:docs -- list [包内路径前缀]
 npm run archive:docs -- read <完整包内路径>
@@ -26,7 +29,7 @@ async function loadArchive() {
   return fs.existsSync(file) ? JSZip.loadAsync(fs.readFileSync(file), { checkCRC32: true }) : new JSZip();
 }
 
-async function add(names) {
+export async function add(names, { task = false, formerInitiative } = {}) {
   const files = new Map();
   const directories = new Set();
   function collect(full) {
@@ -36,6 +39,9 @@ async function add(names) {
       directories.add(full);
       for (const child of fs.readdirSync(full).sort()) collect(path.join(full, child));
     } else if (stat.isFile()) {
+      if (!task && name.startsWith('ai/plan/') && taskName.test(path.basename(name))) {
+        throw new Error(`正式 Task 请使用 npm run task -- archive：${name}`);
+      }
       if (files.has(name)) throw new Error(`投入路径重复：${name}`);
       files.set(name, fs.readFileSync(full));
     } else throw new Error(`不支持的文件类型：${name}`);
@@ -57,6 +63,27 @@ async function add(names) {
   let temporaryWritten = false;
   try {
     const zip = await loadArchive();
+    let membership;
+    if (task) {
+      const [relative] = files.keys();
+      const id = archiveTaskId(relative);
+      const conflict = Object.keys(zip.files).find(name => !zip.files[name].dir && archiveTaskId(name) === id);
+      if (conflict) throw new Error(`归档已有 ${id}，保留源文件：${conflict}`);
+      if (formerInitiative) {
+        const written = zip.file(membershipName);
+        const data = written ? JSON.parse((await written.async('string')).replace(/^\uFEFF/, '')) : {};
+        if (!data || typeof data !== 'object' || Array.isArray(data)
+          || Object.entries(data).some(([key, owners]) => !/^task-\d{4,}$/.test(key) || !Array.isArray(owners)
+            || owners.length > 32 || owners.some(owner => typeof owner !== 'string' || owner.length > 120
+              || !initiativeId.test(owner) || owner === 'temp'))) {
+          throw new Error(`无法读取归档中的 ${membershipName}，保留源文件。`);
+        }
+        if (Object.hasOwn(data, id)) throw new Error(`归档已有 ${id} 的历史归属，保留源文件。`);
+        membership = Buffer.from(JSON.stringify({ ...data, [id]: [formerInitiative] }, null, 2) + '\n');
+        if (membership.length > 512 * 1024) throw new Error(`${membershipName} 超出 Work Monitor 的读取上限。`);
+        zip.file(membershipName, membership);
+      }
+    }
     for (const [name, content] of files) {
       if (zip.files[name]) throw new Error(`包内已存在，拒绝覆盖：${name}`);
       zip.file(name, content, { createFolders: false });
@@ -64,6 +91,9 @@ async function add(names) {
     fs.writeFileSync(temporary, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }), { flag: 'wx' });
     temporaryWritten = true;
     const verified = await JSZip.loadAsync(fs.readFileSync(temporary), { checkCRC32: true });
+    if (membership && !(await verified.file(membershipName).async('nodebuffer')).equals(membership)) {
+      throw new Error(`压缩校验失败：${membershipName}`);
+    }
     for (const [name, content] of files) {
       if (!(await verified.file(name).async('nodebuffer')).equals(content)) throw new Error(`压缩校验失败：${name}`);
     }
@@ -85,7 +115,7 @@ async function add(names) {
   }
 }
 
-try {
+async function main() {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'add' && args.length) await add(args);
   else if (command === 'list' && args.length <= 1) {
@@ -98,7 +128,12 @@ try {
     process.stdout.write(await entry.async('nodebuffer'));
   } else if (!command || command === '--help') console.log(usage);
   else throw new Error(usage);
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { await main(); }
+  catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }
 }

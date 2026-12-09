@@ -51,7 +51,7 @@ function mpaRoutes(): Plugin {
 export default defineConfig({
   root: '.',
   optimizeDeps: {
-    // 显式列出需要预打包的依赖，让冷启动跳过四个 HTML 入口的扫描。
+    // 显式列出需要预打包的依赖，避免冷启动扫描 HTML 入口。
     noDiscovery: true,
     include: ['jszip'],
   },
@@ -76,7 +76,6 @@ export default defineConfig({
         portal: resolveEntry('index.html'),
         game: resolveEntry('src/ui/index.html'),
         editor: resolveEntry('tools/datapack-editor/ui/index.html'),
-        infiniteBoard: resolveEntry('prototypes/infinite-board/index.html'),
       },
     },
   },

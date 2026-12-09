@@ -6,17 +6,17 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-现有 Runtime 热改、临时编辑包覆盖和运行回写仅保留旧入口兼容。M04 按 [文件内容所有权与迁移验收](../../../docs/prototype-blueprints/engineering-modularization/07-file-content-ownership.md) 逐项将现用作者控件接到工作文件，复用已交付的显式全量应用，再按包退出旧写路径。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 已收口公共解析与存储读取。0473 已交付共享条件、效果和资源量控件。领取顺序和资源操作归属见 [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456 交付索引]]，进度按 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|消费者台账]] 跟踪。
+作者文件所有权和旧写路径退出的交付记录见 [[ai/plan/task-0485-authoring-pack-owns-files|Task 0485]]。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 已收口公共解析与存储读取。0473 已交付共享条件、效果和资源量控件。[[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456 交付索引]] 和 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|消费者台账]] 用于追溯已有交付。
 
-| Task | 状态 | 下一步 |
-| --- | --- | --- |
-| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place]] | 待验收 | R02-C · 核对默认实体文件的 IAS 详情、原位保存与单对象恢复 |
-| [[ai/plan/other-work/task-0482-author-game-browser-acceptance]] | 待验收 | M3 · 自动化证据已整理，真实浏览器验收暂缓 |
-| [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart]] | 进行中 | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
+| Task | 下一步 |
+| --- | --- |
+| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place]] | R02-C · 核对默认实体文件的 IAS 详情、原位保存与单对象恢复 |
+| [[ai/plan/other-work/task-0482-author-game-browser-acceptance]] | M3 · 自动化证据已整理，真实浏览器验收暂缓 |
+| [[ai/plan/other-work/task-0456-authoring-form-save-apply-restart]] | M04-B · 交付索引。0457–0482 独立施工，只支持当前数据格式 |
 
-Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 Explorer 已交付。后续切片和 Story／World 内部重整见 [接力路线](../../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md)。
+Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 Explorer 的既有交付见下方归档记录。当前游戏内数据包管理与验收从[对应 Initiative](../../initiatives/game-package-pipeline/README.md)进入。
 
-原型调查与设计从[蓝图目录](../../../docs/prototype-blueprints/README.md)、[工程模块化蓝图 V2](../../../docs/prototype-blueprints/engineering-modularization/README.md)和 [[ai/guide/prototype-blueprint-workflow]] 进入。
+立项、后续设计与原型讨论从 [[ai/initiatives/README|Initiative 入口]] 进入。
 
 ## 已归档 Task
 
@@ -24,7 +24,7 @@ Workbench 公共生命周期、World 文档、Story／Directory 文档与公共 
 
 2026-12-02 Task 0468 已归档。Story Click 的次数、Choice、入口卡和地点续播均由工作文件持有，工程模块化回归 40 项通过。真实浏览器验收由 0482 承接。
 
-2026-12-02 Task 0483 已归档。AC-G01–G08 首轮 GALHCG 工程图及后续 Story 作者链路深化已交付，核对图修订为 `18`。对 0480–0482 的试查属于工程图验证。产品施工进度见上方任务表。
+Task 0483 的首轮 GALHCG 工程图交付及图修订 32 的续作记录均已归档。续作全文用 `npm run archive:docs -- read ai/archive/inbox/galhcg-map-delivery/task-0483-galhcg-initial-map.md` 查看。现行地图入口见 [[ai/guide/galhcg-project-map]]。
 
 2026-12-02 Tasks 0450–0455 已归档。已交付 Workbench 宿主与文档生命周期、Explorer 和公共栏位、显式应用与测试往返、工作文件自动保存与恢复。Tasks 0457–0466 也已逐项从归档包回读确认。M04-B 的剩余交付和真实浏览器验收继续由活动 Task 跟踪。
 

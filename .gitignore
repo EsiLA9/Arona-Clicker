@@ -3,13 +3,13 @@
 !/.gitignore
 !/.gitattributes
 !/AGENTS.md
+!/README.md
 !/index.html
 !/package.json
 !/package-lock.json
 !/tsconfig.json
 !/vite.config.ts
 !/vitest.config.ts
-!/demo-initial.yaml
 !/.env.example
 
 !/src/
@@ -39,6 +39,7 @@
 /src/ui/dist/
 **/node_modules/
 /.test-artifacts/
+/ai/plan/.task-manager.lock
 /coverage/
 /.nyc_output/
 /.vite/
@@ -52,6 +53,7 @@
 !/tests/tooling/
 /tests/tooling/*
 !/tests/tooling/startup-assets.test.ts
+!/tests/tooling/task-manager.test.ts
 !/tests/ui/
 /tests/ui/*
 !/tests/ui/controller/
@@ -96,6 +98,5 @@ pnpm-debug.log*
 *.tmp
 *.temp
 *.bak
-/count-src-lines.mjs
 /.aoci/
 /aoci*.txt

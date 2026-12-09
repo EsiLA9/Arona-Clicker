@@ -11,7 +11,7 @@ function mdFilesUnder(dir) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (['node_modules', '.git', 'dist'].includes(entry.name)) continue;
+      if (['node_modules', '.git', 'dist'].includes(entry.name) || full === path.join(root, 'ai/initiatives/temp')) continue;
       out.push(...mdFilesUnder(full));
     } else if (entry.name.endsWith('.md')) {
       out.push(full);
@@ -26,6 +26,7 @@ const estimateTokens = (chars) => Math.ceil(chars / 4);
 const groups = [
   ['docs/docs-830', 'docs/docs-830'],
   ['ai/guide', 'ai/guide'],
+  ['ai/initiatives', 'ai/initiatives'],
   ['ai/plan', 'ai/plan'],
   ['ai/archive', 'ai/archive'],
   ['docs/newPlan', 'docs/newPlan'],

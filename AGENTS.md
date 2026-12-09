@@ -11,13 +11,13 @@
 - 游戏内 UI、主题、表现：[[ai/guide/context-packs/ui-presentation]]。
 - 其他机制、模块或状态：[[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]；领域未知或跨领域时用 [[ai/guide/task-read-set-routing]]。
 - 文档维护：[[ai/guide/conventions/doc-maintenance]]。
-- 创建、编写、拆分或交接施工 Task：[[ai/guide/task-workflow]]。
-- 跨会话原型架构调查、蓝图评审与后续施工交接：[[ai/guide/prototype-blueprint-workflow]]。
+- 立项、原型讨论和方向裁定：[[ai/initiatives/README|Initiative 入口]]；登记、施工或交接 Task：[[ai/guide/task-workflow]]。
 
 包管理与内容编辑统一从 `/game` 高级编辑器进入，产品源码在 `src/ui/`。独立 `/editor` 已弃用。涉及旧入口追溯或现存 Schema 生成与同步时，按 Datapack 领域指引定位 `tools/datapack-editor/`。
 
 ## 工作边界
 
+- Initiative 保留目标与裁定，Task 保存交付规格。公开 Focus 只表达选择，施工以用户授权为准。讨论与审阅按请求取用对应资料，待审与历史材料只在明确调查时读取。
 - 普通小需求直接实施，按影响验证；重要结构设计和已报告 bug 按 [[ai/guide/conventions/testing]] 优先行为 / 回归测试与严格审查。
 - 局部 CSS 调整直接看相关选择器和使用处，修改后核对差异即可。跨区域布局或交互受影响时按 [[ai/guide/conventions/testing]] 选检查，用户明确要求的验证照做。
 - 改状态写入、跨层依赖或世界线归属时读 [[ai/guide/conventions/architecture-discipline]] 与命中的状态页；改字段 / 枚举时读 [[ai/guide/conventions/schema-sync]]。设计或重塑 UI 时使用 `frontend-design` skill，并按 UI 领域包读项目视觉约定。
@@ -29,4 +29,4 @@
 
 遇到未知实现、新内容或文件关系时，用 `graph_project(workspace_path="<任务绝对目录>")` 核对 AronaClicker 的登记根，后续显式传返回的 `project_id`。按 [[ai/guide/galhcg-project-map]] 查询，并回到当前源码核实。工具缺失、项目未登记或图尚无覆盖时，沿领域包、Wiki 和源码继续调查。
 
-旧项目图已退役。获得建图授权后再读 [[ai/guide/galhcg-writing-guide]]。健康检查、显式复核及后续处理流程等新版指引完善后再接入日常工作。
+查公开 Focus、Initiative 或 Task 时用 `work_monitor`，按 [[ai/guide/galhcg-work-monitor]] 续读。获得图维护或显式复核授权后，再按 [[ai/guide/galhcg-writing-guide]] 操作。

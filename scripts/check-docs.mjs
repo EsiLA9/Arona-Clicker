@@ -14,7 +14,7 @@ import { buildWikiIndex, formatWikiLinks, projectWikiPath } from './wiki-link-fo
 const root = process.cwd();
 const docsRoot = path.join(root, 'docs');
 const PLAN_DIR = 'ai/plan/';
-const ARCHIVE_DIRS = new Set(['ai/archive', 'docs/archive', 'docs/plan-work/archive']);
+const ARCHIVE_DIRS = new Set(['ai/archive', 'ai/initiatives/temp', 'docs/archive', 'docs/plan-work/archive']);
 const NAV_BASE = '00-index';
 
 const errors = [];

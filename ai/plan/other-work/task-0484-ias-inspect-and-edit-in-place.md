@@ -1,12 +1,14 @@
 # Task 0484 · IAS 点开查看与原位编辑保存
 
-状态：默认布局已接入，待产品验收
+状态：待验收
+
+阶段说明：默认布局已接入，待产品验收
 
 ## 1. 任务目标与范围
 
 作者在 `/game` 高级编辑器点开 Init、Area 或 Spot，能在当前详情查看该对象这一层的全部声明信息。修改已有字段时直接在详情里操作，由系统保存到该对象的工作文件。以「每个 IAS 实体各有一份 JSON 文件」作为本任务的验收数据形态。
 
-本任务是 [R02-C](../../../docs/prototype-blueprints/engineering-modularization/05-staged-roadmap.md) 的交互切片，也是 [[ai/plan/task-0486-game-package-management-pipeline|0486]] 的首个领域消费者。先用一个现有 Spot 跑通，再沿用同一模式接 Area 和 Init。普通查看、修改和恢复都留在当前对象详情。
+本任务源于 R02-C 的交互设计，也是 [[ai/plan/task-0486-game-package-management-pipeline|0486]] 的首个领域消费者。先用一个现有 Spot 跑通，再沿用同一模式接 Area 和 Init。普通查看、修改和恢复都留在当前对象详情。
 
 ## 2. 当前实现
 

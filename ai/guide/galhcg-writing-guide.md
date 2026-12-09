@@ -1,6 +1,6 @@
 # GALHCG 知识编写指南
 
-本页依据 GALHCG 的 `New-For-Other-Docus` 知识编写指南整理。日常调查从 [[ai/guide/galhcg-project-map]] 进入。首次建图、大规模补图、纠错或重整前，在获得对应授权后读本页。AronaClicker 将逐步为 GALHCG 提供真实工程样本，用于验证知识表达、查询和源码导航。
+本页对照 GALHCG 的 `docs/agent-maintenance.md`，补充 AronaClicker 的内容范围和写法。日常调查从 [[ai/guide/galhcg-project-map]] 进入。收到建图、补图、纠错、重整或显式复核授权后，按本页处理实际影响范围。
 
 ## 写给会核实的 Agent 和希望看懂的人
 
@@ -53,7 +53,8 @@
 2. 授权内通过 `graph_edit` 以实际 revision 分批提交。每批最多 32 项，先建父级和关系端点。重大移动或删除用 `preview=true` 核对影响。正式批次是原子的，各批独立提交。冲突后重读并重新判断。
 3. 更新 aliases 时提交完整的新数组并保留正确旧项。名称或归属变化用 `rename`、`move`；路径变化先核对真实新文件，再同批 `unmap` 和 `map`。删除前读完子项、边和映射，核对递归影响及授权。
 4. 提交后用 `graph_inspect` 核对摘要、归属、关系方向及映射，用 `graph_search` 试查名称与别名，用 `graph_read` 试读关键符号。记录实际提交和回读结果。
-5. `graph_health` 是只读检查，显式 `review` 才写入复核基线。AronaClicker 的健康管理、复核时机与后续处置等新版指引完善后再补。以上写入回读用于核对具体交付。
+5. 先按实际问题选健康检查。`graph_health(check="attention")` 获取关注项，`check="quality"` 查看结构线索，`check="changed", name=...` 或 `path=...` 核对受影响映射。`unreviewed` 表示缺少复核基线。`changed`、`missing`、`inaccessible`、`unstable` 分别表示内容已变、文件缺失、不可读、读取时发生变化。回到源码判断知识是否仍准确，按本轮范围处理。
+6. 仅在本轮授权包含显式复核时，核对目标 Concept 及其实际映射后，用独立的 `graph_edit(project_id=..., revision=..., changes=[{"op":"review","name":...}])` 保存基线。按回执确认新修订，按需再读卡片或健康结果。遇到修订冲突，先重新核对相关范围。
 
 ## 后续覆盖和验收
 

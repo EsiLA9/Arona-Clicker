@@ -1,14 +1,35 @@
-# Task 工作流
+# Initiative–Task 工作流
 
 Task 是交给施工者的工程规格。它说明为什么要改、系统如何运作、改成什么、怎样迁移以及如何判定交付。需要跨会话跟踪、协作或交接时建立 Task，普通小需求可以直接处理。立项讨论与调查证据可另存，施工者从 Task 正文取得本次建设所需的设计。
+
+## 从讨论到交付
+
+Initiative 保存一项持续工作的初心、预期体验和整体结项依据。从 [[ai/initiatives/README|Initiative 入口]] 选择对应工作，先读其 README，再按问题取用附属设计。讨论或继续原型时，用真实场景描述玩家或作者做了什么、看到什么、下一步能做什么。可以保留多个候选和原始意图，后续裁定注明原因和影响。调查中需要核实哪些现有能力时，再读对应源码与测试。讨论和评审的产物是设计、判断和待确认事项。
+
+收到形成 Task 的明确请求，或负责人确认范围并要求交接时，把可独立交付的结果登记成 Task。只有部分方向成熟时，其余 Slice 原样留在设计中。P、M、R、AP 等编号保留在正文方便追踪。正式 Task 可以独立存在，也可以由一个 Initiative 的清单登记。顺序、并行和跨组引用写在正文。`SubTasks` 表用于单份 Task 内部分工。
+
+获得施工授权后，从 Task 写明的真实入口开始，按影响核对所属 Initiative 的相关裁定和现行约定。交接说明实际交付、版本、验证方式和证据，再交代未验项或首个可执行动作。施工者自测、自动化回归、真实浏览器操作和负责人体验验收各写实际结果。全部 Task 结束后，由负责人依据整体目的审阅能否结项。
+
+Focus 是工作树公开选中的语境。查看、创建和修改状态均保留现有选择。若用户要公开聚焦某个 Initiative 或 Task，显式执行 `focus`。施工授权来自请求，多个 Agent 可各自处理被安排的 Task。
 
 ## 创建与协作
 
 ```powershell
 npm run task -- newTask <slug> "<标题>"
 npm run task -- newSubtask <task-id> "<范围>" "<负责人>"
-npm run task -- archive <task-id>
+npm run task -- newInitiative <initiative-id> "<标题>"
+npm run task -- addTask <initiative-id> <task-id>
+npm run task -- removeTask <initiative-id> <task-id>
+npm run task -- initiativeState <initiative-id> <active|deferred|completed|retired>
+npm run task -- focus <initiative-id> [task-id]
+npm run task -- focus - <未归组-task-id>
+npm run task -- clearFocus
+npm run task -- overview
+npm run task -- check
+npm run task -- archive <task-id> [--from <initiative-id>]
 ```
+
+例如 `npm run task -- focus authoring-package` 选择原型语境，`npm run task -- focus game-package-pipeline task-0484` 选择组内 Task。改组时先切换或清除指向该 Task 的 Focus，再从旧组移除并登记到新组。可手动编辑 JSON 与 Task，完成后运行 `check`。`initiative.json` 的成员顺序用于展示，可在清单中手动调整。文件规则见 [[ai/guide/galhcg-work-monitor]]。
 
 `newTask` 从 [[ai/guide/templates/execution-task]] 生成骨架，以活动文件和 `ai/archive/history.zip` 中的最大编号递增，写入文件名、标题和 `ai/plan/00-index.md`。创建时状态为「待处理」。交付规格前，先按 [[ai/guide/task-read-set-routing]] 核对改动涉及的源码、直接调用方和测试，再填写正文并删除模板提示。已知领域直接走 [[AGENTS]] 的对应入口。
 
@@ -29,7 +50,7 @@ npm run task -- archive <task-id>
 
 用完整的中文段落解释因果、行为和施工决策。列表适合工作项和并列规则，表格适合字段及行为对照，代码块适合实际结构和样例。「统一合同」「稳定身份」「保持行为」等概括必须落到对象、字段或可观察结果。复杂设计按主题开小节，禁止用术语堆叠、调查步骤或测试清单代替设计和建设。兼容方案服务于已经确认的结构改造，禁止借兼容或最小改动缩减建设范围。修订时逐项保留已确认要求和仍有效的证据；裁定改变时交代改变了哪项要求。确有未决细节时，给出当前推荐结构、待确认的问题及判定依据。
 
-原型衍生 Task 应独立写明自己负责的设计。引用蓝图用于追踪来由、联系相邻工作，接手者应能从 Task 直接理解本次施工和失败处理。调查资料可以单独跟踪，包含调查入口、方法和预期产出；进入施工前，把调查结论转成可执行的设计。
+原型衍生 Task 应独立写明自己负责的设计。引用 Initiative 用于追踪来由、联系相邻工作，接手者应能从 Task 直接理解本次施工和失败处理。调查资料可以单独跟踪，包含调查入口、方法和预期产出；进入施工前，把调查结论转成可执行的设计。
 
 交付前按接手者的视角复读。能否指出第一处建设动作、解释数据如何穿过真实调用，以及判断一次失败后应得到什么结果？按实际建设补齐缺失内容。篇幅由设计需要决定，章节数、字数和列表数量均无机械门槛。
 
@@ -47,8 +68,10 @@ npm run task -- archive <task-id>
 
 ## 完成与归档
 
-按实际结果更新头部状态及施工记录，标明执行过的验证及仍需核对的事项。Task 已完成或取消，且没有待分派、进行中或受阻的 SubTask 时，用 `npm run task -- archive <task-id>` 写入归档并移出活动索引。配套资料另用 `npm run archive:docs -- add <路径>`，归档后核对现行引用。操作细节见 [[ai/archive/README]]。
+Task 头部的 `状态：…` 是状态的唯一登记处。使用 `待处理`、`进行中`、`受阻`、`暂缓`、`待验收`、`已完成` 或 `已取消`，将原因和证据写入阶段说明或施工记录。Task 已完成或取消，且没有待分派、进行中或受阻的 SubTask 时，先确认它已退出 Focus 和 Initiative 成员清单，再用 `npm run task -- archive <task-id>`。已结束的组内成员可以保留到组结项，之后明确移除成员再归档。已确认原归属时，加 `--from <initiative-id>` 供 Work Monitor 显示该条历史关系。配套资料另用 `npm run archive:docs -- add <路径>`，归档后核对现行引用。操作细节见 [[ai/archive/README]]。
 
 生命周期命令按文件、索引、状态和可选的 `SubTasks` 表工作。旧格式和合并章节的小 Task 可继续登记、分工和归档。当前待施工 Task 按实际需要迁移格式，已有规格和授权仍然有效。文档检查按 [[ai/guide/conventions/doc-maintenance]] 验证可机械检查的内容，设计质量由阅读和评审判断。
 
-整理工作区时，可以将 Task 移入 `ai/plan/` 的子目录，并将索引条目移入同目录的 `task-index.md`。移动后原编号和状态继续有效。新建 Task 仍登记在主索引。
+整理工作区时，可以将 Task 移入 `ai/plan/` 的子目录，更新导航链接。移动后原编号和状态继续有效。新建 Task 仍登记在主索引，索引只保存导航和下一步。
+
+已结项或退役的 Initiative 可暂留清单，方便回顾。需要整体归档时，先切换指向该 Initiative 的 Focus，并明确处理仍登记的 Task，再按资料归档流程移出 Initiative 正文与清单。已有 Task 的独立交付和历史编号沿用原记录。

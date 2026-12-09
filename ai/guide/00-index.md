@@ -6,9 +6,10 @@
 | 需要 | 阅读 |
 | --- | --- |
 | Task 创建、施工规格、验收与交接 | [[ai/guide/task-workflow]] |
-| 跨会话原型架构调查、蓝图评审与后续施工交接 | [[ai/guide/prototype-blueprint-workflow]] |
+| 立项目标、跨会话调查和原型设计 | [[ai/initiatives/README|Initiative 入口]] |
 | GALHCG 项目接入、查询与分页 | [[ai/guide/galhcg-project-map]] |
-| GALHCG 知识编写与后续覆盖验收 | 获建图授权后读 [[ai/guide/galhcg-writing-guide]] |
+| GALHCG Work Monitor 如何读取工作清单 | [[ai/guide/galhcg-work-monitor]] |
+| GALHCG 知识编写、维护与复核 | 获对应授权后读 [[ai/guide/galhcg-writing-guide]] |
 | 领域未知、跨领域或正式施工时选择 Read Set | [[ai/guide/task-read-set-routing]]；已知领域从 [[AGENTS]] 直接进入下方领域包 |
 | 架构、Schema、测试和文档维护约定 | [[ai/guide/conventions/00-index]] |
 | 通用 UI 设计；游戏内 UI 的数据、刷新与施工补充；已有风格入口 | Agent 的 `frontend-design` skill；[[ai/guide/frontend-design-project-overlay]]；[[ui-style/00-index]] |
@@ -24,7 +25,6 @@
 
 ## 提示词
 
-- [[ai/guide/prompts/prototype-blueprint-review]]：用真实操作、源码和验收结果编写新人能接手的原型蓝图。
 - [[ai/guide/prompts/sol-discussion]]：外部方案讨论；输出是建议，不是项目决定或实现事实。
 - [[ai/guide/prompts/local-fact-review]]：按 Task 的关键问题核对必要源码与测试。
 
@@ -36,4 +36,4 @@
 
 - [[AGENTS]] 是新会话的简短分流入口；稳定工程约束由命中的规范页说明。本索引只做 `ai/guide/` 内部导航，列出的页面不构成必读清单。
 - [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]] 是当前机制、结构和架构说明入口。
-- [[ai/plan/00-index]] 记录目标意图、裁定和阶段状态；[[ai/archive/README]] 保存退役材料。两者都不替代当前源码核验。
+- [[ai/initiatives/README|Initiative 入口]] 记录目标、设计和裁定，[[ai/plan/00-index]] 导航施工规格，[[ai/archive/README]] 提供历史定位。当前实现按对应领域核实。

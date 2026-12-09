@@ -1,6 +1,8 @@
 # Task 0486 · 统一游戏内数据包管理管线
 
-状态：基础管线已施工，待产品验收
+状态：待验收
+
+阶段说明：基础管线已施工，待产品验收
 
 ## 1. 任务目标与范围
 
@@ -38,14 +40,16 @@ assets/images/lighthouse.webp
 
 运行 ZIP 保留实体、配置与资产路径。候选构建据根清单和实体文件形成 Registry 所需的合并定义。按文件枚举时使用确定的路径顺序，业务顺序读声明内已有顺序字段或嵌套列表。完整文件历史留在包库，可编辑归档继续携带当前文件、基线和恢复数据。默认布局适用于新工作，历史聚合包、任意目录重组和旧布局格式兼容退出本组范围。
 
-| Task | 独立交付 | 依赖 |
-| --- | --- | --- |
-| [[ai/plan/task-0487-author-file-session-and-conflict|0487 · 文件会话]] | 按对象打开、保存、冲突重读与单声明恢复的共用入口 | 0485 |
-| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place|0484 · IAS 原位编辑]] | 先验 Spot，再接 Area 和 Init | 0487 的有效保存与恢复入口 |
-| [[ai/plan/task-0488-author-declaration-index|0488 · 作者索引]] | 查询摘要、按需读取、受影响文件重索引 | 文件地址合同明确后可并行 |
-| [[ai/plan/task-0489-story-package-file-consumers|0489 · Story 接线]] | Story、Entry、Pool 与 Directory 使用同一作者文件服务 | Spot 首链及 0487、0488 的消费接口 |
-| [[ai/plan/task-0490-game-package-file-layout|0490 · 默认文件布局]] | /game 包管理展示文件结构，新建实体自动落位 | 0487 的批次合同。与 0491 验收新文件往返 |
-| [[ai/plan/task-0491-package-candidate-build|0491 · 候选构建]] | 正式应用、运行导出和普通态转换复用构建，发行包保留分片 | 可与首链并行 |
+| Task                                                                              | 独立交付                                    | 依赖                        |
+| --------------------------------------------------------------------------------- | --------------------------------------- | ------------------------- |
+| [[ai/plan/task-0487-author-file-session-and-conflict         \| 0487 · 文件会话]]     | 按对象打开、保存、冲突重读与单声明恢复的共用入口                | 0485                      |
+| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place \| 0484 · IAS 原位编辑]] | 先验 Spot，再接 Area 和 Init                  | 0487 的有效保存与恢复入口           |
+| [[ai/plan/task-0488-author-declaration-index                 \| 0488 · 作者索引]]     | 查询摘要、按需读取、受影响文件重索引                      | 文件地址合同明确后可并行              |
+| [[ai/plan/task-0489-story-package-file-consumers             \| 0489 · Story 接线]] | Story、Entry、Pool 与 Directory 使用同一作者文件服务 | Spot 首链及 0487、0488 的消费接口  |
+| [[ai/plan/task-0490-game-package-file-layout                 \| 0490 · 默认文件布局]]   | /game 包管理展示文件结构，新建实体自动落位                | 0487 的批次合同。与 0491 验收新文件往返 |
+| [[ai/plan/task-0491-package-candidate-build                  \| 0491 · 候选构建]]     | 正式应用、运行导出和普通态转换复用构建，发行包保留分片             | 可与首链并行                    |
+
+
 
 ## 4. 施工方案
 

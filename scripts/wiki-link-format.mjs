@@ -35,7 +35,9 @@ export function markdownFiles(root, { skipArchives = false } = {}) {
 
 export function buildWikiIndex(projectRoot, vaultRoot = findVaultRoot(projectRoot)) {
   const names = new Map();
+  const review = path.resolve(projectRoot, 'ai/initiatives/temp') + path.sep;
   for (const file of markdownFiles(vaultRoot)) {
+    if (path.resolve(file).startsWith(review)) continue;
     const base = path.basename(file).replace(/\.md$/i, '').toLowerCase();
     if (!names.has(base)) names.set(base, []);
     names.get(base).push(path.resolve(file));
@@ -123,7 +125,7 @@ export function formatWikiLinks(text, index) {
 export function activeMarkdownFiles(projectRoot) {
   const roots = ['docs', 'ai', 'ui-style'];
   const result = roots.flatMap(dir => markdownFiles(path.join(projectRoot, dir), { skipArchives: true })
-    .filter(file => !['ai/archive/', 'docs/archive/', 'docs/plan-work/archive/']
+    .filter(file => !['ai/archive/', 'ai/initiatives/temp/', 'docs/archive/', 'docs/plan-work/archive/']
       .some(prefix => path.relative(projectRoot, file).split(path.sep).join('/').startsWith(prefix))));
   const agents = path.join(projectRoot, 'AGENTS.md');
   if (fs.existsSync(agents)) result.push(agents);
