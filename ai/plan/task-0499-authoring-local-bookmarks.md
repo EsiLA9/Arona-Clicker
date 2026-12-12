@@ -1,6 +1,6 @@
 # Task 0499 · 本地收藏与失效内容定位
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -44,4 +44,4 @@
 
 ## 8. 施工记录
 
-待施工。
+工作文件详情通过 memberIndex 和已装载记录校验收藏，存储键 acprogram.author-bookmarks.v1。自动化 author-bookmarks 通过，tsc 无诊断。Chrome 进程退出、Edge 等待 IndexedDB 报告超时。待 0501 核对归档及重开。负责人待体验。跨记录目前提示切换包，资料删除在读取缺失时标记失效。

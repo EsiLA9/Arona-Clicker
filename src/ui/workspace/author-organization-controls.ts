@@ -1,10 +1,11 @@
+import { bookmarks, type Bookmark } from './author-bookmarks';
 import {
   isAuthorControl, planAuthorOrganization, queryAuthorGroups, readAuthorOrganization, type AuthorGroupEdit, type AuthorOrganizationAction,
 } from '../../data-services/datapack/author-organization';
 import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
 export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCopies, id: string,
-  file: HTMLSelectElement, openFile: (path: string) => boolean, canEdit: () => boolean, escape: (value: string) => string): () => void {
+  file: HTMLSelectElement, openFile: (path: string) => boolean, canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean): () => void {
   const panel = root.querySelector<HTMLElement>('[data-author-organization]')!;
   const content = panel.querySelector<HTMLElement>('[data-author-organization-fields]')!;
   const feedback = panel.querySelector<HTMLElement>('[data-author-organization-status]')!;
@@ -27,6 +28,56 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(label)}</option>`;
   const button = (action: string, label: string, value?: string) =>
     `<button type="button" class="mini-action" data-org-action="${action}"${value === undefined ? '' : ` data-org-value="${escape(value)}"`}>${label}</button>`;
+
+  const favorites = document.createElement('details');
+  groupPanel.before(favorites);
+  function renderFavorites() {
+    if (!state || !snapshot?.root) return;
+    const revision = snapshot.root.head;
+    const index = state.memberIndex;
+    const section = document.createElement('div');
+    const add = (label: string, action: () => void) => {
+      const control = document.createElement('button');
+      control.type = 'button';
+      control.className = 'mini-action';
+      control.textContent = label;
+      control.onclick = () => {
+        if (busy || !current() || copies.authorSnapshot(id) !== snapshot) return;
+        try { action(); } catch (error) { section.append(String(error)); }
+      };
+      section.append(control);
+    };
+    try {
+      const store = bookmarks();
+      store.invalidate(id, new Set(state.markdownPaths), revision);
+      for (const member of index.members.filter(m => m.address.path === file.value)) {
+        const item: Bookmark = { record: id, address: member.address, title: member.label, revision };
+        if (loaded(id) && !store.has(item)) add('收藏 ' + member.label, () => {
+          if (loaded(id)) store.set(item, true);
+          renderFavorites();
+        });
+      }
+      for (const row of store.read()) {
+        const member = row.record === id && !row.missing && index.resolve(row.address);
+        section.append(document.createElement('br'), row.record + ' · ');
+        if (!loaded(row.record)) section.append(row.title + '（未装载）');
+        else if (row.record !== id) section.append(row.title + '（请进入该包）');
+        else if (!member) section.append(row.title + '（已失效）');
+        else add(row.title, () => {
+          if (!loaded(id) || !openFile(member.address.path)) throw new Error('收藏来源不可用。');
+          if (member.address.id) {
+            const token = JSON.stringify(member.address.id);
+            const start = editor.value.indexOf(token);
+            if (start >= 0) { editor.focus(); editor.setSelectionRange(start, start + token.length); }
+          }
+        });
+        add('移除', () => { store.set(row, false); renderFavorites(); });
+      }
+    } catch (error) { section.append(String(error)); }
+    const summary = document.createElement('summary');
+    summary.textContent = '本地收藏';
+    favorites.replaceChildren(summary, section);
+  }
 
   function renderGroups(): void {
     if (!state) return;
@@ -86,6 +137,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     if (serial !== request || !current() || snapshot !== preview) return;
     const refreshGroups = state !== data;
     state = data;
+    renderFavorites();
     rendered = { preview, path };
     if (refreshGroups) {
       if (createdGroupId) {
@@ -187,9 +239,14 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     groupFields.inert = true;
     status.textContent = '';
     void copies.commitAuthorOrganization(id, snapshot, preview => planAuthorOrganization(preview, action), current).then(root => {
+      let warning = '';
+      if (action.kind === 'move' && root.head !== previousHead) {
+        try { bookmarks().move(id, action.from, action.to, root.head); }
+        catch { warning = ' 收藏更新失败，请重新收藏。'; }
+      }
       if (!current()) return;
       if (action.kind === 'move') openFile(action.to);
-      status.textContent = root.head === previousHead ? '没有需要保存的变化。' : `已提交作者修订 r${root.head}。`;
+      status.textContent = root.head === previousHead ? '没有需要保存的变化。' : `已提交作者修订 r${root.head}。` + warning;
       return refresh();
     }, error => {
       createdGroupId = undefined;

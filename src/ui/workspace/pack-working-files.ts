@@ -8,7 +8,7 @@ import { authorConflictControls, bindAuthorConflictControls } from './author-sav
 import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 
-export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
+export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
   'readPackWorkStates' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
@@ -164,7 +164,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     select.value = path;
     showFile();
     return true;
-  }, canEdit, escapeHtml) : undefined;
+  }, canEdit, escapeHtml, record => runtime.getRunningPackSources?.().some(s => s.packRecordId === record) ?? false) : undefined;
   let writing = false;
   let statusRequest = 0;
   const showRevision = (): void => {
