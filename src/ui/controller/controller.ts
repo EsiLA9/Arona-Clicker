@@ -146,6 +146,7 @@ import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
+import { settingsPane, settingsTool } from '../workspace/entity-settings';
 import { entityExplorers, entityTool, entityPane } from '../workspace/entity-workbench';
 import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
 import {
@@ -425,7 +426,7 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([entityTool(() => this, seed => this.openPackManagementRecord(seed)), createPackManagementTool(() => this.panelState.datapackWorkspace,
+  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), entityTool(() => this, seed => this.openPackManagementRecord(seed)), createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
       const bind = () => bindDatapackActions(this, root, { selection, signal });
       bind();
@@ -3263,7 +3264,8 @@ export class UIController {
   private explorerBindings(provider: EditorExplorerProvider, section: 'story' | 'world' | 'datapacks', ctx: UIContext): EditorExplorerProvider {
     return { ...provider, describe: () => {
       const description = provider.describe();
-      if (section === 'datapacks') return description;
+      if (section === 'datapacks') return { ...description, panes: [...description.panes,
+        settingsPane(this, ctx, seed => this.openPackManagementRecord(seed))] };
       const pane = entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
       return { ...description, panes: [...description.panes, { ...pane, title: section === 'story' ? '被动池' : '地图' }] };
     }, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),

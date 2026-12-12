@@ -1,0 +1,102 @@
+import {configPaths,validateEntityFile} from '../../data-services/datapack/entity-file-layout';
+import {editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy} from '../../data-services/datapack/working-copy';
+import {isAuthorControl} from '../../data-services/datapack/author-organization';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type {UIController} from '../controller/controller';
+import type {UIContext} from '../runtime/context';
+import type {WorkbenchToolProvider} from './editor-workbench';
+import {createEditorWorkspaceColumn} from './editor-workspace-frame';
+import {entityRoute} from './entity-routes';
+import type {documentSeed} from './entity-document';
+
+type Setting = keyof typeof configPaths;
+export function readSetting(copy:PackWorkingCopy,key:Setting) {
+  const found = copy.baseline.flatMap(file => {
+    if (!editableWorkingFile(file.path) || isAuthorControl(file.path)
+      || copy.entityFileMod && file.path !== configPaths[key]) return [];
+    const doc = JSON.parse(workingFileText(copy,file));
+    return doc && Object.prototype.hasOwnProperty.call(doc,key) ? [{path:file.path,doc,value:doc[key]}] : [];
+  });
+  if (found.length > 1) throw new Error('配置存在多个来源。');
+  return found[0] ?? {path:configPaths[key],doc:{},value:undefined};
+}
+
+export function writeSetting(copies:PackWorkingCopies,id:string,key:Setting,path:string,original:unknown,text:string) {
+  const copy = copies.get(id);
+  if (!copy) throw new Error('工作副本不可用。');
+  const current = readSetting(copy,key);
+  if (current.path !== path || JSON.stringify(current.value) !== JSON.stringify(original)) throw new Error('配置已经变化，请重新核对。');
+  const value = JSON.parse(text);
+  if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('配置必须为对象。');
+  const doc = {...current.doc,[key]:value};
+  if (copy.entityFileMod) validateEntityFile(path,doc,copy.entityFileMod);
+  if (original === undefined && (!copy.entityFileMod || copy.baseline.some(f=>f.path===path))) throw new Error('无法安全创建，请从源文件添加配置。');
+  return copies.write(id,copy.revision,[{path,text:JSON.stringify(doc,null,2)+'\n',...(original===undefined?{create:true as const}:{})}]);
+}
+
+interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;message:string}
+function enabled(ctrl:UIController,id:string) {
+  const query = ctrl.game as Partial<PackCatalogReadModel>;
+  return !query.isPackInteractionBlocked?.() && query.getRunningPackSources?.().some(p=>p.packRecordId===id);
+}
+
+export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnType<typeof documentSeed>)=>boolean) {
+  const e = ctx.escapeHtml;
+  const packs = (ctrl.game as Partial<PackCatalogReadModel>).getRunningPackSources?.() ?? [];
+  const list = packs.filter(p=>ctrl.workbenchContentRuntime?.workingCopies.owns(p.packRecordId)).map(p =>
+    `<details><summary>${e(p.name)} · ${e(p.packRecordId)}</summary>${Object.keys(configPaths).map(key=>
+      `<button class="story-editor-list-item" data-config-pack="${e(p.packRecordId)}" data-config-name="${key}">${entityRoute(key)?.label}</button>`).join('')}</details>`).join('');
+  return {key:'settings',title:'包级设置',listKey:'settings',scrollKey:'settings',list:list||'暂无已加载的编辑包。',
+    mount(root:HTMLElement,{signal}:{signal:AbortSignal}){
+      root.addEventListener('click',event=>{
+        if (!(event.target instanceof Element)) return;
+        const button=event.target.closest<HTMLElement>('[data-config-name]');
+        const id=button?.dataset.configPack;
+        const key=button?.dataset.configName as Setting;
+        if (!id || !enabled(ctrl,id)) return;
+        const copy=ctrl.workbenchContentRuntime?.workingCopies.get(id);
+        if (!copy) return;
+        try {
+          const {value,path}=readSetting(copy,key);
+          const tool:SettingDraft={id,key,path,original:value,text:JSON.stringify(value ?? {},null,2),message:''};
+          open({kind:'tool',providerKey:'entity-settings',reuseKey:JSON.stringify([id,key]),state:{tool},
+            presentation:{title:entityRoute(key)!.label+' · '+id}});
+        } catch(error){ctrl.toast.show(e(String(error)),'error');}
+      },{signal});
+    }};
+}
+
+export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
+  return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
+    project(ctx,state){
+      const draft=state.tool as SettingDraft;
+      const e=ctx.escapeHtml;
+      const columns=(['center','right'] as const).map(slot=>createEditorWorkspaceColumn(ctx,{
+        slot,key:'settings-'+slot,hostId:'settings-'+slot,bindingKey:JSON.stringify([slot,draft.id,draft.key]),
+        workspaceOwner:'editor-workbench',themeScope:slot+'.editor',title:slot==='center'?entityRoute(draft.key)!.label:'设置来源',
+        content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(draft.path)}</code>`:
+          `<label class="story-editor-property">${draft.key}<textarea rows="18" data-setting-value>${e(draft.text)}</textarea></label>
+          <button class="mini-action" data-save-setting>${draft.original===undefined?'未声明 · 创建配置':'保存配置'}</button>
+          <p role="status">${e(draft.message)}</p>`,
+        bind(root,signal){
+          if(slot!=='center')return;
+          root.addEventListener('input',event=>{
+            if(event.target instanceof HTMLTextAreaElement)draft.text=event.target.value;
+          },{signal});
+          root.addEventListener('click',async event=>{
+            if(!(event.target instanceof Element)||!event.target.closest('[data-save-setting]'))return;
+            try {
+              const copies=host().workbenchContentRuntime?.workingCopies;
+              if(!copies||!enabled(host(),draft.id))throw new Error('来源已停用。');
+              const next=writeSetting(copies,draft.id,draft.key,draft.path,draft.original,draft.text);
+              draft.original=JSON.parse(draft.text);
+              await copies.flush(next);
+              draft.message='已保存 r'+next.revision;
+            }catch(error){draft.message=String(error);}
+            if(!signal.aborted)root.querySelector('[role=status]')!.textContent=draft.message;
+          },{signal});
+        },
+      }));
+      return {columns,commands:'',status:draft.id,canDuplicate:false};
+    }};
+}

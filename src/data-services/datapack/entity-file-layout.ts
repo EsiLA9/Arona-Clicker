@@ -5,7 +5,7 @@ const directories: Partial<Record<DatapackListField, string>> = {
   stories: 'story/stories', activeStories: 'story/entries', passiveStories: 'story/entries',
   passivePools: 'story/pools', storyDirectories: 'story/directories',
 };
-const configPaths: Readonly<Record<DatapackSingletonField | 'extras', string>> = {
+export const configPaths: Readonly<Record<DatapackSingletonField | 'extras', string>> = {
   gearConfig: 'config/gear.json', characterPersistConfig: 'config/character-persist.json',
   affectionConfig: 'config/affection.json', extras: 'config/extras.json',
 };
