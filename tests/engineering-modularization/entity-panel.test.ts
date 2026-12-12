@@ -23,5 +23,11 @@ it('opens a read-only item through the rail and preserves the active tab on expl
     expect(root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')?.readOnly).toBe(true);
     expect(ctrl.setActiveEditorExplorer('world')).toBe(true);
     expect(ctrl.browseInstances.active?.providerKey).toBe('entity-document');
+    expect(ctrl.locateActiveEditorResource('type')).toBe(true);
+    expect(ctrl.workbench.activeExplorerType).toBe('economy');
+    for (const type of ['characters','rules','operations','presentation','datapacks','story','world']) {
+      expect(ctrl.setActiveEditorExplorer(type)).toBe(true);
+      expect(ctrl.browseInstances.active?.providerKey).toBe('entity-document');
+    }
   } finally {ctrl.destroy();game.dispose();root.remove();}
 });

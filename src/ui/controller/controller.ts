@@ -147,6 +147,8 @@ import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
 import { settingsPane, settingsTool } from '../workspace/entity-settings';
+import { documentFields, documentSeed, entityRows, type EntityDraft } from '../workspace/entity-document';
+import { entityRoute } from '../workspace/entity-routes';
 import { entityExplorers, entityTool, entityPane } from '../workspace/entity-workbench';
 import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
 import {
@@ -2482,6 +2484,23 @@ export class UIController {
     }, { signal: abort.signal });
   }
 
+  openAuthorDeclaration(record: string, table: string, id: string): boolean {
+    if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
+    const sourceKey = 'pack:' + record;
+    if (table === 'stories' || table === 'activeStories' || table === 'passiveStories') {
+      const kind = table === 'stories' ? 'story' : 'entry';
+      const { resourceKey } = storyBrowseIdentity({kind,id},sourceKey);
+      return this.dispatchEditorResource({origin:'external',sourceKey,resource:{providerKey:'story',kind,id,resourceKey}});
+    }
+    if (table === 'inits' || table === 'areas' || table === 'spots') {
+      return this.openWorldResource({kind:table === 'inits'?'init':table === 'areas'?'area':'spot',id},true,sourceKey);
+    }
+    const field = table as keyof typeof documentFields;
+    if (!Object.prototype.hasOwnProperty.call(documentFields,field)) return false;
+    const matches = entityRows(this,[field]).filter(r=>r.record===record && r.key===id);
+    return matches.length === 1 && this.openPackManagementRecord(documentSeed(matches[0]));
+  }
+
   dispatchEditorResource(request: EditorResourceOpenRequest): boolean {
     if (this.workbench.transitionInProgress || this.packInteractionBlocked()) return false;
     const opened = this.openEditorResource(request);
@@ -3548,6 +3567,11 @@ export class UIController {
     const active = this.browseInstances.active;
     if (!active?.resourceKey) return;
     const ctx = this.createPanelUIContext();
+    if (destination === 'type' && active.providerKey === 'entity-document' && 'tool' in active.state) {
+      const { row } = active.state.tool as EntityDraft;
+      const route = entityRoute(row.table);
+      if (route) return {type:route.section,resourceKey:active.resourceKey,sourceKey:'pack:'+row.record};
+    }
     if (destination === 'path') {
       const target = this.activeDatapackTarget(ctx);
       return target && { type: 'datapacks', ...target };

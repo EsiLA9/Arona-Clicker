@@ -35,7 +35,9 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
     <button class="mini-action" data-item-create>创建物品</button></details>` : '';
-  const matches = (r: typeof rows[number],label:string) => (!state.filters.record || state.filters.record === r.record)
+  const addressOf = (r: typeof rows[number]) => JSON.stringify([r.record,r.table,r.key]);
+  const revealing = (r: typeof rows[number]) => state.reveal?.resourceKey === addressOf(r);
+  const matches = (r: typeof rows[number],label:string) => revealing(r) || (!state.filters.record || state.filters.record === r.record)
     && [r.label, r.key, r.source, label].some(text => text.toLowerCase().includes(term));
   const parent = (r: typeof rows[number]) => {
     const found = rows.filter(item => item.table === 'characters' && item.record === r.record && item.key === r.value.proto);
@@ -43,14 +45,14 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
   };
   const children = (r: typeof rows[number]) => r.table === 'characters'
     ? rows.filter(child => child.table === 'characterVariants' && parent(child) === r && matches(child,'变体')) : [];
-  const leaf = (r: typeof rows[number]) => `<button type="button" class="story-editor-list-item" data-entity-open="${e(JSON.stringify([r.record,r.table,r.key]))}">
+  const leaf = (r: typeof rows[number]) => `<button type="button" class="story-editor-list-item" data-editor-placement-select data-editor-placement-key="${e(addressOf(r))}" ${revealing(r) ? 'data-editor-reveal-target' : ''} data-entity-open="${e(addressOf(r))}" >
     <strong>${e(r.label)}${r.value.isDefault ? ' · 默认' : ''}</strong><small>${e(r.key)} · ${e(r.source)}</small></button>`;
   const list = fields.map(({table, label}) => {
     const filtered = rows.filter(r => r.table === table && !(table === 'characterVariants' && parent(r))
       && (matches(r,label) || children(r).length));
     if (!filtered.length) return '';
     const key = (term ? 'search:' : 'group:') + table;
-    return `<details data-entity-group="${key}" ${state.filters[key] === 'closed' ? '' : 'open'}>
+    return `<details data-entity-group="${key}" ${state.filters[key] === 'closed' && !filtered.some(r=>revealing(r)||children(r).some(revealing)) ? '' : 'open'}>
       <summary>${e(table === 'characterVariants' ? '待归属变体' : label)} · ${filtered.length}</summary>
       ${filtered.map(r => {
         const variants = children(r);
@@ -92,7 +94,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
         const [record, table, key] = JSON.parse(address);
         const matches = entityRows(ctrl,[table]).filter(r => r.record === record && r.key === key);
         if (matches.length !== 1) ctrl.toast.show('目标缺失或重复，请刷新来源。','error');
-        else open(documentSeed(matches[0]));
+        else ctrl.openAuthorDeclaration(record,table,key);
       }, {signal: controls.signal});
     }};
 }
@@ -154,6 +156,14 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
       const palette = [...slots,...tokens].map(([name,color]) =>
         typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)
           ? `<p><span style="background-color:${color};display:inline-block;width:2em;height:1em"></span> ${e(String(name))} · ${e(color)}</p>` : '').join('');
+      if (Array.isArray(row.value.entries)) for (const entry of row.value.entries) {
+        const item = entry?.itemId ?? entry?.offer?.itemId;
+        if (typeof item === 'string') jumps.push({table:'items',key:item});
+        if (typeof entry?.actionId === 'string') jumps.push({table:'operationActions',key:entry.actionId});
+      }
+      if (Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
+        if (typeof avatar?.pic === 'string') jumps.push({table:'pics',key:avatar.pic});
+      }
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
         <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${jumps.map(({table,key},i) =>
           `<button class="mini-action" data-entity-jump="${i}">${e(entityRoute(table)?.label ?? table)} · ${e(key)}</button>`).join('')}

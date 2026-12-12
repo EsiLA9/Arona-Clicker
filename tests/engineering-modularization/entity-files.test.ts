@@ -5,12 +5,14 @@ import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
 import { documentFields,saveEntity,validateEdges } from '../../src/ui/workspace/entity-document';
-import type {DatapackListField} from '../../src/data-services/datapack/fragment-parser';
+import {DATAPACK_LIST_FIELDS, type DatapackListField} from '../../src/data-services/datapack/fragment-parser';
 
 it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
 const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
+  maps:{id:'demo:map:entry',name:'Entry',startNodeId:'a',nodes:[{id:'a'}],edges:[]},
+  storyDirectories:{id:'demo:story-hierarchy:one',title:'One',initId:'base:init:schale_office'},
   operationEvents:{id:'event',title:'Demo',initId:'init',resumeVersion:1,locationIds:['place'],initialLocationId:'place',
     maxLocationVisits:3,tracks:[],factIds:[],knownFactIds:[],itemIds:[],heldItemIds:[],actors:[],participants:[],playerRouteState:{playerCost:0}},
   operationLocations:{id:'place',stage:'combat',maxBeats:3,enabledActionIds:['act'],combinationRules:[],routeEdges:[]},
@@ -44,22 +46,48 @@ it('creates a resource file without synthetic id and rejects duplicate keys',asy
   expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDisplays/test.json')!))).toEqual({resourceDisplays:[value]});
   expect(()=>writeResourceDisplay(copies,next,value)).toThrow(/重复/);
 });
-const tables:DatapackListField[] = ['colorGroups','colorEquipments','themeDesigns','pics','resourceDisplays','tags','operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+const legacy:Partial<Record<DatapackListField,string>> = {
+  stories:'name',activeStories:'openingTitle',passiveStories:'triggerCondition',storyDirectories:'title',
+  inits:'name',areas:'name',spots:'name',
+};
+const tables = DATAPACK_LIST_FIELDS;
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
   const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
     ? 'datapack-dev/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
-  const field = table === 'operationStrategyProfiles' ? 'biases' : table === 'operationCardPools' ? 'entries' : table === 'milestones' ? 'condition' : table === 'milestoneListeners' ? 'then' : table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
-  const next = field === 'biases' ? [{tagId:'tag',biasBps:30}] : table === 'operationCardPools' ? [{actionId:'act',weight:2}]
-    : field === 'stage' ? 'scene' : field === 'condition' ? {...value.condition,value:7} : field === 'then' ? [{...value.then[0],value:4}] : field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
+  const special: Partial<Record<DatapackListField,string>> = {
+    operationStrategyProfiles:'biases', operationCardPools:'entries', milestones:'condition',
+    milestoneListeners:'then', triggerDefs:'once', affectorPacks:'entries',charaProfiles:'names',
+  };
+  const field = legacy[table] ?? special[table] ?? documentFields[table]!.split(' ')
+    .find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
+  const replacement: Record<string,()=>unknown> = {
+    biases:()=>[{tagId:'tag',biasBps:30}],
+    entries:()=>table==='operationCardPools' ? [{actionId:'act',weight:2}] :
+      [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)],
+    stage:()=> 'scene',
+    condition:()=>({...value.condition,value:7}),
+    then:()=>[{...value.then[0],value:4}],
+    once:()=> !value.once,
+    names:()=>[...value.names].reverse(),
+    triggerCondition:()=>({...value.triggerCondition,type:'OR'}),
+  };
+  const next = replacement[field]?.() ?? (typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1);
+  expect(value[field]).not.toEqual(next);
   expected[table][0][field] = next;
   const copies = new PackWorkingCopies();
   let readback = '';
   await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
     saveWorkingCopy:async copy => {readback=workingFileText(copy,file);}});
   const row = {table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
-  await copies.flush(saveEntity(copies,{row,inputs:new Map([[field,typeof next === 'string' ? next : JSON.stringify(next)]]),message:''}));
+  const draft = {row,inputs:new Map([[field,typeof next === 'string' ? next : JSON.stringify(next)]]),message:''};
+  const stale = structuredClone(draft);
+  const saved = saveEntity(copies,draft);
+  expect(saved.revision).toBe(2);
+  await copies.flush(saved);
+  expect(()=>saveEntity(copies,stale)).toThrow();
+  expect(stale.inputs.has(field)).toBe(true);
   expect(JSON.parse(readback)).toEqual(expected);
 });
