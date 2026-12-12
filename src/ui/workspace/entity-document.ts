@@ -1,0 +1,92 @@
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
+import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
+import type { UIController } from '../controller/controller';
+import type { BrowseInstanceSeed } from './browse-instance-manager';
+import type { WorkbenchToolState } from './editor-browse-instances';
+
+export const documentFields: Partial<Record<DatapackListField, string>> = {
+  items: 'name description type rarity maxStack useEffects',
+};
+
+export interface EntityRow {
+  record: string;
+  source: string;
+  table: DatapackListField;
+  key: string;
+  label: string;
+  path?: string;
+  value: Record<string, unknown>;
+}
+export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
+  const query = ctrl.game as Partial<PackCatalogReadModel>;
+  const index = ctrl.authoringProjectIndex();
+  const rows: EntityRow[] = [];
+  for (const pack of query.getRunningPackSources?.() ?? []) {
+    const record = pack.packRecordId;
+    const info = query.getPackRecord?.(record);
+    const source = pack.name + ' · ' + pack.version + ' · ' + record;
+    if (info?.editingMode === 'editing') {
+      for (const { declaration: d } of index?.declarationsForRecord(record) ?? []) {
+        const table = d.record.table as DatapackListField;
+        if (!tables.includes(table) || !d.key) continue;
+        rows.push({record, source, table, key: d.key, label: d.name || d.key, path: d.record.source.path,
+          value: d.record.value as Record<string, unknown>});
+      }
+    } else if (info) for (const table of tables) {
+      const values = info.datapack[table];
+      if (!Array.isArray(values)) continue;
+      for (const item of values) {
+        const value = item as unknown as Record<string, unknown>;
+        const key = String(value.id ?? value.resourceId);
+        rows.push({record, source, table, key, value, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key)});
+      }
+    }
+  }
+  return rows;
+}
+
+export function documentSeed(row: EntityRow): BrowseInstanceSeed<WorkbenchToolState> {
+  const reuseKey = JSON.stringify([row.record, row.table, row.key]);
+  return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
+    state: {tool: {row, inputs: new Map(), message: ''} satisfies EntityDraft},
+    presentation: { title: row.label, status: row.source } };
+}
+
+export interface EntityDraft {
+  row: EntityRow;
+  inputs: Map<string, string>;
+  message: string;
+  selected?: string;
+}
+
+export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
+  const {row} = draft;
+  const {record, table, path, key} = row;
+  const copy = copies.get(record);
+  if (!copy || !path) throw new Error('来源不可写。');
+  const matches = workingDefinitionFiles(copy, [table]).flatMap(file =>
+    file.rows.filter(r => r.id === key).map(r => ({path: file.path, r})));
+  const match = matches[0];
+  if (matches.length !== 1 || match.path !== path || JSON.stringify(match.r.value) !== JSON.stringify(row.value)
+    || copy.fieldInputs?.some(input => input.path === path && input.table === table && input.id === key)) {
+    throw new Error('目标缺失、重复或已修改，请核对工作文件。原输入仍保留。');
+  }
+  const value = {...match.r.value} as WorkingDefinition;
+  for (const [field, text] of draft.inputs) {
+    if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)) throw new Error('不可编辑该字段。');
+    const old = value[field];
+    try {
+      const next = typeof old === 'string' ? text : JSON.parse(text);
+      if (typeof old !== typeof next || Array.isArray(old) !== Array.isArray(next) || next === null && old !== null
+        || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
+      value[field] = next;
+    } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  const next = changeWorkingDefinitions(copies, record, copy.revision,
+    [{kind:'replace', table, path, id:key, pointer:match.r.pointer, value}]);
+  row.value = value;
+  draft.inputs.clear();
+  return next;
+}

@@ -146,6 +146,7 @@ import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
+import { entityExplorers, entityTool } from '../workspace/entity-workbench';
 import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
 import {
   backWorkspaceNavigation,
@@ -424,13 +425,14 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([createPackManagementTool(() => this.panelState.datapackWorkspace,
+  readonly workbench: EditorWorkbench = new EditorWorkbench([entityTool(() => this), createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
       const bind = () => bindDatapackActions(this, root, { selection, signal });
       bind();
       return { afterContentUpdate: bind, dispose: () => {} };
     })],
-    editorExplorerTypes.map(type => ({ ...type, provider: ctx => this.explorerBindings(this.explorerProviders[type.id](ctx)) })));
+    [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx)) })),
+      ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed))]);
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void }>();
   private readonly requestedWorldAuthorViews = new Map<string, number | undefined>();

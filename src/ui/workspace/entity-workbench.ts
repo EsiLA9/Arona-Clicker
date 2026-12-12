@@ -1,0 +1,165 @@
+import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
+import { entityFilePath } from '../../data-services/datapack/entity-file-layout';
+import { parseEntityId } from '../../engine/core/entity-id';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
+import type { UIController } from '../controller/controller';
+import type { UIContext } from '../runtime/context';
+import { createEditorWorkspaceColumn } from './editor-workspace-frame';
+import { editorToolIcon } from './editor-workspace';
+import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
+import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
+import { documentFields, documentSeed, entityRows, saveEntity, type EntityDraft } from './entity-document';
+import { openPackWorkingFile } from './pack-working-files';
+
+type Host = () => UIController;
+type Open = (seed: ReturnType<typeof documentSeed>) => boolean;
+const icons = {economy:'apply', characters:'mode', rules:'check', operations:'play', presentation:'edit'} as const;
+
+export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySection, open: Open) {
+  const e = ctx.escapeHtml;
+  const state = ctrl.workbench.explorer.snapshot(section);
+  const channel = 'entities-' + section;
+  const term = state.queries[channel]?.trim().toLowerCase() ?? '';
+  const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
+  const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
+  const packages = new Map(rows.map(r => [r.record,r.source]));
+  const packs = (ctrl.game as Partial<PackCatalogReadModel>).getRunningPackSources?.() ?? [];
+  const writable = packs.filter(p => ctrl.workbenchContentRuntime?.workingCopies.get(p.packRecordId)?.entityFileMod);
+  const create = section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
+    <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
+    <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
+    <button class="mini-action" data-item-create>创建物品</button></details>` : '';
+  const list = fields.map(({table, label}) => {
+    const filtered = rows.filter(r => r.table === table && (!state.filters.record || state.filters.record === r.record)
+      && [r.label, r.key, r.source, label].some(text => text.toLowerCase().includes(term)));
+    if (!filtered.length) return '';
+    const key = (term ? 'search:' : 'group:') + table;
+    return `<details data-entity-group="${key}" ${state.filters[key] === 'closed' ? '' : 'open'}>
+      <summary>${e(label)} · ${filtered.length}</summary>
+      ${filtered.map(r => `<button type="button" class="story-editor-list-item" data-entity-open="${e(JSON.stringify([r.record,r.table,r.key]))}">
+        <strong>${e(r.label)}</strong><small>${e(r.key)} · ${e(r.source)}</small></button>`).join('')}</details>`;
+  }).join('');
+  return { key: channel, title: entityRoutes[section].label, scrollKey: channel, listKey: channel, search: {channel},
+    filters: {id: channel, facets: [{key:'record',label:'来源', options:[{value:'',label:'全部包'},
+      ...Array.from(packages, ([value,label]) => ({value,label}))]}]},
+    list: create + (list || (term || state.filters.record ? '无匹配结果，请清除筛选。' : '当前装载范围暂无内容。')),
+    mount(root: HTMLElement, controls: {signal: AbortSignal; setFilter(k:string,v:string):void}) {
+      root.addEventListener('click', event => {
+        if (!(event.target instanceof Element)) return;
+        if (event.target.closest('[data-item-create]')) {
+          const record = root.querySelector<HTMLSelectElement>('[data-item-pack]')!.value;
+          const copies = ctrl.workbenchContentRuntime?.workingCopies;
+          const copy = copies?.get(record);
+          const query = ctrl.game as Partial<PackCatalogReadModel>;
+          if (!copies || !copy?.entityFileMod || query.isPackInteractionBlocked?.()
+            || !query.getRunningPackSources?.().some(p => p.packRecordId === record)) return;
+          const key = copy.entityFileMod + ':item:' + root.querySelector<HTMLInputElement>('[data-item-key]')!.value.trim();
+          const name = root.querySelector<HTMLInputElement>('[data-item-name]')!.value.trim();
+          if (!parseEntityId(key) || !name) return ctrl.toast.show('请填写正确的物品 ID 和名称。','error');
+          const value = {id:key,name,description:'',type:'material',rarity:'common',maxStack:99,useEffects:[]};
+          try {
+            const next = createWorkingDefinitionFile(copies,copy,'items',value);
+            open(documentSeed({record,source:record,key,label:name,value,table:'items',path:entityFilePath('items',key,copy.entityFileMod)}));
+            void copies.flush(next).catch(error => ctrl.toast.show(e(String(error)),'error'));
+          } catch (error) { ctrl.toast.show(e(String(error)),'error'); }
+          return;
+        }
+        const group = event.target.closest('summary')?.parentElement;
+        if (group instanceof HTMLDetailsElement && group.dataset.entityGroup) {
+          event.preventDefault();
+          controls.setFilter(group.dataset.entityGroup, group.open ? 'closed' : 'open');
+        }
+        const address = event.target.closest<HTMLElement>('[data-entity-open]')?.dataset.entityOpen;
+        if (!address) return;
+        const [record, table, key] = JSON.parse(address);
+        const matches = entityRows(ctrl,[table]).filter(r => r.record === record && r.key === key);
+        if (matches.length !== 1) ctrl.toast.show('目标缺失或重复，请刷新来源。','error');
+        else open(documentSeed(matches[0]));
+      }, {signal: controls.signal});
+    }};
+}
+
+export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegistration[] {
+  return (Object.keys(icons) as (keyof typeof icons)[]).filter(id =>
+    entityFields.some(f => f.section === id && documentFields[f.table as DatapackListField])).map(id => ({
+      id, name:entityRoutes[id].label, icon: editorToolIcon(icons[id]),
+      provider: ctx => ({describe: () => ({title:entityRoutes[id].label, panes:[entityPane(host(),ctx,id,open)]})}),
+    }));
+}
+
+export function entityTool(host: Host): WorkbenchToolProvider {
+  return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
+    create() { throw new Error('请从浏览树选择实体。'); },
+    project(ctx,state) {
+      const ctrl = host();
+      const draft = state.tool as EntityDraft;
+      const {row} = draft;
+      const e = ctx.escapeHtml;
+      const query = ctrl.game as Partial<PackCatalogReadModel>;
+      const available = () => !query.isPackInteractionBlocked?.() && !!query.getRunningPackSources?.().some(p => p.packRecordId === row.record);
+      const writable = () => available() && !!row.path && query.getPackRecord?.(row.record)?.editingMode === 'editing';
+      const order = documentFields[row.table]?.split(' ') ?? [];
+      const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
+      const form = fields.map(field => {
+        const value = row.value[field];
+        const text = draft.inputs.get(field) ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
+        const locked = !writable() || field === 'id' || field === 'resourceId';
+        return `<label class="story-editor-property">${e(field)}
+          <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
+      }).join('');
+      const index = ctrl.authoringProjectIndex();
+      const declaration = index?.candidates(row.table,row.key).find(d => d.recordId === row.record)?.declaration;
+      const links = declaration && index?.references(declaration);
+      const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
+        ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];
+      const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
+        <p>${e(row.key)}</p><h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
+        <pre data-entity-preview>${e(draft.selected ?? '')}</pre>`;
+      const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
+        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,slot]),
+        workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
+        title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
+        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>保存到工作文件</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
+          <p role="status" data-entity-status>${e(available()?draft.message:'来源已停用，保留原内容。')}</p>${form}`,
+        bind(root, signal) {
+          if (slot !== 'center') return;
+          const preview = (input: HTMLTextAreaElement) => {
+            draft.selected = input.dataset.entityField + '\n' + input.value;
+            const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
+            if (right) right.textContent = draft.selected;
+          };
+          root.addEventListener('focusin', event => {
+            if (event.target instanceof HTMLTextAreaElement && event.target.dataset.entityField) preview(event.target);
+          },{signal});
+          const status = (message:string) => {
+            draft.message = message;
+            const element = root.querySelector<HTMLElement>('[data-entity-status]');
+            if (!signal.aborted && element) element.textContent = message;
+          };
+          root.addEventListener('input',event => {
+            const input = event.target;
+            if (!(input instanceof HTMLTextAreaElement) || !input.dataset.entityField || input.readOnly) return;
+            preview(input);
+            draft.inputs.set(input.dataset.entityField,input.value);
+            status('待保存');
+          },{signal});
+          root.addEventListener('click',async event => {
+            const runtime = ctrl.workbenchContentRuntime;
+            if (!(event.target instanceof Element) || !runtime) return;
+            if (!writable()) return status('来源不可用。');
+            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl,runtime,row.record,row.path!,writable);
+            if (!event.target.closest('[data-entity-save]')) return;
+            try {
+              const next = saveEntity(runtime.workingCopies,draft);
+              status('正在保存…');
+              await runtime.workingCopies.flush(next);
+              if (!draft.inputs.size) status('已保存工作修订 r'+next.revision);
+            } catch (error) { status(String(error)); }
+          },{signal});
+        },
+      }));
+      return {columns, canDuplicate:false,commands:'',status:row.source};
+    },
+  };
+}

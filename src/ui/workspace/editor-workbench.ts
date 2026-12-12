@@ -27,6 +27,7 @@ export interface WorkbenchExplorerRegistration {
 }
 
 export interface WorkbenchToolProvider {
+  readonly documentOnly?: boolean;
   readonly id: string;
   readonly name: string;
   readonly icon: string;
@@ -240,13 +241,13 @@ export class EditorWorkbench {
 
   rail(): readonly EditorWorkspaceRailItem[] {
     return createEditorWorkbenchRail(this.activeExplorerType, this.explorers.size ? this.explorers.values() : editorExplorerTypes,
-      this.tools.values());
+      [...this.tools.values()].filter(tool => !tool.documentOnly));
   }
 
   composition(): EditorWorkbenchCompositionContext<EditorBrowseInstanceState> {
     return {
       activeExplorerType: this.activeExplorerType, explorers: this.explorers.size ? [...this.explorers.values()] : editorExplorerTypes,
-      tools: [...this.tools.values()], explorerState: this.explorer.snapshot(this.activeExplorerType),
+      tools: [...this.tools.values()].filter(tool => !tool.documentOnly), explorerState: this.explorer.snapshot(this.activeExplorerType),
       browseInstances: this.browseInstances.snapshot(), layout: editorLayout.state,
     };
   }
