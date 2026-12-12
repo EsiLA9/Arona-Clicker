@@ -1,3 +1,4 @@
+import { openAuthorNavi } from '../workspace/author-navi';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
@@ -3925,6 +3926,28 @@ export class StoryEditorController {
     this.requiredFlagDropdown.close(); this.selectionNaviOpen = true;
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const kind = field.dataset.storyReference;
+    if (kind === 'story' && field.dataset.workingEntryField === 'storyId') {
+      const generation = this.packQuery.getRunningPackRevision?.();
+      const index = this.ctrl.authoringProjectIndex();
+      const origin = this.readWorkingTarget();
+      const rows = storyReferenceOptions({ ...ctx, authoringProjectIndex: index }, 'story', this.state).map(option => {
+        const source = index?.candidates('stories', option.value)[0];
+        return { ...option, kind, source: source?.recordId ?? 'Registry', path: source?.declaration.record.source.path ?? '' };
+      });
+      this.selectionNaviOpen = false;
+      openAuthorNavi(rows, kind, row => {
+        const current = this.readWorkingTarget();
+        if (!live() || this.packQuery.isPackInteractionBlocked?.() || generation !== this.packQuery.getRunningPackRevision?.()
+          || this.ctrl.authoringProjectIndex() !== index || origin?.kind !== 'entry' || current?.kind !== 'entry'
+          || origin.copy !== current.copy || origin.path !== current.path || row.disabled
+          || !referenceChoices(field).some(option => option.value === row.value && !option.disabled)
+          || this.workingEntryReference('story', row.value)) return false;
+        field.value = row.value;
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+        return true;
+      });
+      return;
+    }
     const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
     const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
       : kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry'

@@ -1,6 +1,6 @@
 # Task 0500 · Navi 共用查询、下拉选择与综合搜索
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -52,4 +52,4 @@ createAuthoringProjectIndex 已提供 search、candidates、declarationsForRecor
 
 ## 8. 施工记录
 
-待施工。
+已接 Entry.storyId 选择按钮与意群阶段搜索，复用原 change 和成员打开。自动化 author-navi、authoring-project-index 与 workspace-session 合计 9 项通过。Story 工作区旧套件接入前后均 43 项失败，逐名一致。浏览器待 0501。待补可搜索下拉续词、依赖范围精确校验和歧义分源浏览，负责人待体验。

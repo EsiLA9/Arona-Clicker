@@ -1,6 +1,7 @@
+import { openAuthorNavi, naviResults } from './author-navi';
 import { bookmarks, type Bookmark } from './author-bookmarks';
 import {
-  isAuthorControl, planAuthorOrganization, queryAuthorGroups, readAuthorOrganization, type AuthorGroupEdit, type AuthorOrganizationAction,
+  isAuthorControl, planAuthorOrganization, readAuthorOrganization, type AuthorGroupEdit, type AuthorOrganizationAction,
 } from '../../data-services/datapack/author-organization';
 import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
@@ -79,10 +80,13 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     favorites.replaceChildren(summary, section);
   }
 
+  const groupRows = () => (state?.groups ?? []).map(group => ({ kind: 'group', source: id, path: group.path,
+    label: group.name, value: group.id, stage: group.stage ?? undefined, group }));
+
   function renderGroups(): void {
     if (!state) return;
     if (typeof stageFilter === 'string' && !state.stages.includes(stageFilter)) stageFilter = undefined;
-    const groups = queryAuthorGroups(state, stageFilter);
+    const groups = naviResults(groupRows(), 'group', '', stageFilter).map(row => row.group);
     const group = groups.find(item => item.path === selectedGroupPath);
     selectedGroupPath = group?.path ?? '';
     const list = group?.members.map(({ address, resolved }, index) => {
@@ -98,6 +102,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
       ${option('null', '未设阶段', stageFilter === null)}
       ${state.stages.map(stage => option(JSON.stringify(stage), stage, stageFilter === stage)).join('')}
       </select></label>
+      ${button('group-search', '搜索意群')}
       <label>意群<select data-group-select>${option('', '新建意群', !group)}
       ${groups.map(item => option(item.path, `${item.name} · ${item.stage ?? '未设阶段'}`, item === group)).join('')}</select></label>
       <label>名称<input data-group-name value="${escape(group?.name ?? '')}"></label>
@@ -199,6 +204,17 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
       const group = state.groups.find(item => item.path === selectedGroupPath);
       const index = Number(orgValue);
       let edit: AuthorGroupEdit;
+      if (orgAction === 'group-search') {
+        const origin = snapshot;
+        openAuthorNavi(groupRows(), 'group', row => {
+          if (!current() || busy || copies.authorSnapshot(id) !== origin) return false;
+          selectedGroupPath = row.path;
+          stageFilter = row.stage ?? null;
+          renderGroups();
+          return true;
+        }, stageFilter);
+        return;
+      }
       if (orgAction === 'group-open') {
         const member = group?.members[index]?.resolved;
         status.textContent = member && openFile(member.address.path) ? '' : '成员当前不可用，请核对工作副本。';

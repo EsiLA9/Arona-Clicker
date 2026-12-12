@@ -1,3 +1,4 @@
+import { naviResults } from '../workspace/author-navi';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { UIContext } from '../runtime/context';
 import { storyEntries, type StoryEditorState } from './model';
@@ -60,7 +61,11 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
   };
   switch (kind) {
     case 'funclet': return [...registry.funcletDefs.values()].map(x=>({value:x.id,label:x.description || x.id}));
-    case 'story': return merge([...storyReferenceDocuments(ctx, state).values()].map(x => ({ value: x.id, label: x.name || x.id })));
+    case 'story': {
+      const options = merge([...storyReferenceDocuments(ctx, state).values()].map(x => ({ value: x.id, label: x.name || x.id })));
+      return naviResults(options.map(option => ({ ...option, kind, source: '', path: '' })), kind, '')
+        .map(({value, label, disabled}) => ({value, label, disabled}));
+    }
     case 'entry':
     case 'activeEntry':
     case 'passiveEntry': {
