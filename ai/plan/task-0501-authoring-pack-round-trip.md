@@ -1,6 +1,6 @@
 # Task 0501 · 作者数据包工程化首链与阶段验收
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -49,4 +49,4 @@
 
 ## 8. 施工记录
 
-待施工。
+自动化 npm test -- author-roundtrip 通过。addition_test.zip → local-a 模拟 r12，资料关联、排除标注、两阶段各两成员、移动至 notes/review.md，编辑归档 r21 重新解析并以新记录读取；固定 r21 后 r22 放行不影响既有 ZIP。两类归档均不含个人标题。该测试以内存修订驱动真实归档 API，不替代运行发布。浏览器 Chrome 启动退出，Edge 无头超时，ARONA_TEST_CHROME=manual 的独立页面 180 秒未收到报告，/game 连接超时。恢复条件为浏览器可访问本地测试端口，重放 npm test -- author-pack-indexeddb 并检查实际启用及并发回滚。负责人待体验。

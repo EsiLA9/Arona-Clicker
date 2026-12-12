@@ -1623,11 +1623,13 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
   await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('Test server did not start');
-  const browser = spawn(chrome!, ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
+  const manual = chrome === 'manual';
+  if (manual) console.info('Open the isolated IndexedDB test at http://127.0.0.1:' + address.port + '/');
+  const browser = manual ? undefined : spawn(chrome!, ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     `--user-data-dir=${profile}`, `http://127.0.0.1:${address.port}/`], { windowsHide: true, stdio: 'ignore' });
-  browser.once('error', error => finish(String(error)));
-  browser.once('exit', code => finish(`Chromium exited with ${code}`));
-  const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), 30_000);
+  browser?.once('error', error => finish(String(error)));
+  browser?.once('exit', code => finish(`Chromium exited with ${code}`));
+  const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), manual ? 180_000 : 30_000);
   try {
     const report = await result;
     expect(report).toMatch(/^passed\n/);
@@ -1635,8 +1637,8 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
   }
   finally {
     clearTimeout(timeout);
-    browser.kill();
+    browser?.kill();
     server.closeAllConnections();
     server.close();
   }
-}, 40_000);
+}, chrome === 'manual' ? 190_000 : 40_000);
