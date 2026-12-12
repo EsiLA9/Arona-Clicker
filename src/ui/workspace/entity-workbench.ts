@@ -105,7 +105,7 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-export function entityTool(host: Host): WorkbenchToolProvider {
+export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
     project(ctx,state) {
@@ -140,8 +140,17 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const links = declaration && index?.references(declaration);
       const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
         ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];
+      const targets: [string,DatapackListField][] = [
+        ['listenerId','milestoneListeners'],['milestoneId','milestones'],['areaId','areas'],
+        ['curve','cultivateCurves'],['proto','characters'],['colorGroupId','colorGroups'],
+        ['characterId','characters'],['initialLocationId','operationLocations'],['initId','inits'],
+      ];
+      const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
+        ? [{table,key:String(row.value[field])}] : []);
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
-        <p>${e(row.key)}</p><h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
+        <p>${e(row.key)}</p><h4>前往关联内容</h4>${jumps.map(({table,key},i) =>
+          `<button class="mini-action" data-entity-jump="${i}">${e(entityRoute(table)?.label ?? table)} · ${e(key)}</button>`).join('')}
+        <h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(draft.selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,slot]),
@@ -150,7 +159,19 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>保存到工作文件</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
           <p role="status" data-entity-status>${e(available()?draft.message:'来源已停用，保留原内容。')}</p>${form}`,
         bind(root, signal) {
-          if (slot !== 'center') return;
+          if (slot === 'right') {
+            root.addEventListener('click', event => {
+              if (!(event.target instanceof Element) || !available()) return;
+              const target = jumps[Number(event.target.closest<HTMLElement>('[data-entity-jump]')?.dataset.entityJump)];
+              if (!target) return;
+              const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
+              if (matches.length !== 1) return ctrl.toast.show('来源缺失或有歧义。','error');
+              if (target.table === 'areas' || target.table === 'inits') {
+                ctrl.openWorldResource({kind:target.table === 'areas' ? 'area' : 'init', id:target.key},true,'pack:'+matches[0].record);
+              } else open(documentSeed(matches[0]));
+            },{signal});
+            return;
+          }
           const preview = (input: HTMLTextAreaElement) => {
             draft.selected = input.dataset.entityField + '\n' + input.value;
             const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');

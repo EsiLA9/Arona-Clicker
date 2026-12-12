@@ -25,6 +25,9 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   triggerDefs: 'on condition effects once',
   affectorPacks: 'entries capabilities',
   funcletDefs: 'description params calc',
+  milestones: 'condition',
+  milestoneListeners: 'milestoneId areaId then',
+  achievements: 'title clue rewardDescription listenerId',
   items: 'name description type rarity maxStack useEffects',
 };
 

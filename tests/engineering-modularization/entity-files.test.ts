@@ -13,14 +13,15 @@ const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
   uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
   traits:{id:'demo:trait:c',name:'C',effects:[]},
 };
-const tables:DatapackListField[] = ['enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+const tables:DatapackListField[] = ['milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
-  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync('datapack/base@1.0.3/content/'+path,'utf8')};
+  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['milestones','milestoneListeners','achievements'].includes(table)
+    ? 'datapack-dev/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
-  const field = table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
-  const next = field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
+  const field = table === 'milestones' ? 'condition' : table === 'milestoneListeners' ? 'then' : table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
+  const next = field === 'condition' ? {...value.condition,value:7} : field === 'then' ? [{...value.then[0],value:4}] : field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
   expected[table][0][field] = next;
   const copies = new PackWorkingCopies();
   let readback = '';

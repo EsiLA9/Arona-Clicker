@@ -425,7 +425,7 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([entityTool(() => this), createPackManagementTool(() => this.panelState.datapackWorkspace,
+  readonly workbench: EditorWorkbench = new EditorWorkbench([entityTool(() => this, seed => this.openPackManagementRecord(seed)), createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
       const bind = () => bindDatapackActions(this, root, { selection, signal });
       bind();
