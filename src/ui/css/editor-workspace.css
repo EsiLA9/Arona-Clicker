@@ -253,6 +253,9 @@ button.editor-workspace__tool { cursor: pointer; }
 .editor-workspace__documents > .mini-action:disabled { opacity: 1; color: color-mix(in srgb, var(--ink-on-canvas, var(--ink)) 56%, transparent); }
 .editor-workspace__documents > .mini-action:hover:not(:disabled) { background: rgb(0 0 0 / 5.2%); }
 .editor-workspace__rail:not([hidden]) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
   display: flex;
   flex: 0 0 39px;
   flex-direction: column;

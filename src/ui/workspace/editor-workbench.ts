@@ -1,3 +1,4 @@
+import { entityRoutes } from './entity-routes';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
@@ -11,9 +12,9 @@ import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
 import { createEditorExplorerColumn, type EditorExplorerProvider } from './editor-explorer-column';
 
 export const editorExplorerTypes = [
-  { id: 'datapacks', name: 'Datapacks', icon: editorToolIcon('pack') },
-  { id: 'story', name: 'Storys', get icon() { return storyWorkIcon; } },
-  { id: 'world', name: 'IAS', icon: editorToolIcon('locate') },
+  { id: 'datapacks', name: entityRoutes.datapacks.label, icon: editorToolIcon('pack') },
+  { id: 'story', name: entityRoutes.story.label, get icon() { return storyWorkIcon; } },
+  { id: 'world', name: entityRoutes.world.label, icon: editorToolIcon('locate') },
 ] as const;
 
 export type EditorExplorerType = string;
