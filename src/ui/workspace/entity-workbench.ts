@@ -147,8 +147,15 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
+      const group = row.table === 'colorEquipments' ? entityRows(ctrl,['colorGroups']).find(r =>
+        r.record === row.record && r.key === row.value.colorGroupId)?.value : row.value;
+      const slots = Array.isArray(group?.slots) ? group.slots.map(item => [item?.role,item?.color]) : [];
+      const tokens = row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
+      const palette = [...slots,...tokens].map(([name,color]) =>
+        typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)
+          ? `<p><span style="background-color:${color};display:inline-block;width:2em;height:1em"></span> ${e(String(name))} · ${e(color)}</p>` : '').join('');
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
-        <p>${e(row.key)}</p><h4>前往关联内容</h4>${jumps.map(({table,key},i) =>
+        <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${jumps.map(({table,key},i) =>
           `<button class="mini-action" data-entity-jump="${i}">${e(entityRoute(table)?.label ?? table)} · ${e(key)}</button>`).join('')}
         <h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(draft.selected ?? '')}</pre>`;

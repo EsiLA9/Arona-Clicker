@@ -44,7 +44,7 @@ it('creates a resource file without synthetic id and rejects duplicate keys',asy
   expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDisplays/test.json')!))).toEqual({resourceDisplays:[value]});
   expect(()=>writeResourceDisplay(copies,next,value)).toThrow(/重复/);
 });
-const tables:DatapackListField[] = ['pics','resourceDisplays','tags','operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+const tables:DatapackListField[] = ['colorGroups','colorEquipments','themeDesigns','pics','resourceDisplays','tags','operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
   const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
