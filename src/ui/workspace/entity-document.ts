@@ -28,6 +28,12 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   milestones: 'condition',
   milestoneListeners: 'milestoneId areaId then',
   achievements: 'title clue rewardDescription listenerId',
+  operationEvents: 'title initId resumeVersion initialLocationId locationIds tracks objectives cardPoolIds',
+  operationLocations: 'stage enabledActionIds scenes routeEdges',
+  operationActions: 'title allowedParticipantKinds requiredCapabilityIds effects target',
+  studentOperationProfiles: 'characterId candidateActionIds actionPriorityIds strategyProfileId',
+  operationStrategyProfiles: 'biases',
+  operationCardPools: 'entries selector',
   items: 'name description type rarity maxStack useEffects',
 };
 
@@ -104,6 +110,9 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  if (table === 'operationEvents' && (!Array.isArray(value.locationIds) || !value.locationIds.includes(value.initialLocationId))) {
+    throw new Error('首地点必须属于当前事件的地点列表。');
   }
   if (table === 'funcletDefs' && Array.isArray(value.params)
     && new Set(value.params.map(p => p?.name)).size !== value.params.length) throw new Error('函数参数重名。');

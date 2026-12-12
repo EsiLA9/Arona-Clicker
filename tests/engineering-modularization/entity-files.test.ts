@@ -1,3 +1,5 @@
+import { validateOperationDatapackContent } from '../../src/data-services/registry/operation-content-validation';
+import type { Datapack } from '../../src/data-services/contracts/datapack';
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -8,20 +10,37 @@ it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
 const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
+  operationEvents:{id:'event',title:'Demo',initId:'init',resumeVersion:1,locationIds:['place'],initialLocationId:'place',
+    maxLocationVisits:3,tracks:[],factIds:[],knownFactIds:[],itemIds:[],heldItemIds:[],actors:[],participants:[],playerRouteState:{playerCost:0}},
+  operationLocations:{id:'place',stage:'combat',maxBeats:3,enabledActionIds:['act'],combinationRules:[],routeEdges:[]},
+  operationActions:{id:'act',title:'Action',allowedParticipantKinds:['student'],requiredCapabilityIds:[],reasonIds:[],tagIds:[],target:{kind:'none'},effects:[]},
+  studentOperationProfiles:{id:'student',characterId:'arona',candidateActionIds:['act'],actionPriorityIds:['act'],capabilityIds:[],reasonIds:[],strategyProfileId:'policy'},
+  operationStrategyProfiles:{id:'policy',biases:[{tagId:'tag',biasBps:10}]},
+  operationCardPools:{id:'pool',entries:[{actionId:'act',weight:1}]},
   funcletDefs:{id:'demo:funclet:f',description:'f',params:[],calc:1},
   favoriteItems:{id:'demo:favorite:a',name:'A',owner:'Arona',stages:[]},
   uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
   traits:{id:'demo:trait:c',name:'C',effects:[]},
 };
-const tables:DatapackListField[] = ['milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+it('checks the six operation tables as one set and rejects broken links',()=>{
+  const pack = Object.fromEntries(Object.entries(samples).filter(([k])=>/operation/i.test(k)).map(([k,v])=>[k,[structuredClone(v)]])) as unknown as Datapack;
+  const check=()=>validateOperationDatapackContent(pack,{characterIds:new Set(['arona']),initIds:new Set(['init'])});
+  expect(check()).toEqual([]);
+  Object.assign(pack.operationEvents![0],{initialLocationId:'missing'});
+  Object.assign(pack.studentOperationProfiles![0],{candidateActionIds:['missing']});
+  expect(check().join(' ')).toMatch(/initialLocationId/);
+  expect(check().join(' ')).toMatch(/candidateActionIds/);
+});
+const tables:DatapackListField[] = ['operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
   const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['milestones','milestoneListeners','achievements'].includes(table)
     ? 'datapack-dev/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
-  const field = table === 'milestones' ? 'condition' : table === 'milestoneListeners' ? 'then' : table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
-  const next = field === 'condition' ? {...value.condition,value:7} : field === 'then' ? [{...value.then[0],value:4}] : field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
+  const field = table === 'operationStrategyProfiles' ? 'biases' : table === 'operationCardPools' ? 'entries' : table === 'milestones' ? 'condition' : table === 'milestoneListeners' ? 'then' : table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
+  const next = field === 'biases' ? [{tagId:'tag',biasBps:30}] : table === 'operationCardPools' ? [{actionId:'act',weight:2}]
+    : field === 'stage' ? 'scene' : field === 'condition' ? {...value.condition,value:7} : field === 'then' ? [{...value.then[0],value:4}] : field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
   expected[table][0][field] = next;
   const copies = new PackWorkingCopies();
   let readback = '';
