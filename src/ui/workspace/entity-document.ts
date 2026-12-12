@@ -13,6 +13,9 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   passivePools: 'name children tags owner cooldownFrames condition',
   areaMaps: 'name nodes edges collection openCondition',
   maps: 'name startNodeId nodes edges encounters entryInfo',
+  characters: 'name displayName school rarity description',
+  characterVariants: 'name proto isDefault curve progression colorGroupId',
+  charaProfiles: 'activeName activeAvatar names avatars',
   items: 'name description type rarity maxStack useEffects',
 };
 
@@ -89,6 +92,12 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  if (table === 'charaProfiles') for (const [field, list] of [['activeAvatar','avatars'],['activeName','names']]) {
+    const options = value[list];
+    if (value[field] !== undefined && (!Array.isArray(options) || !options.some(x => x?.id === value[field]))) {
+      throw new Error(field+' 在当前档案中不存在。');
+    }
   }
   if (table === 'maps' || table === 'areaMaps') validateEdges(value);
   const next = changeWorkingDefinitions(copies, record, copy.revision,

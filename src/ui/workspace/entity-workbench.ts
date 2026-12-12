@@ -35,15 +35,27 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
     <button class="mini-action" data-item-create>创建物品</button></details>` : '';
+  const matches = (r: typeof rows[number],label:string) => (!state.filters.record || state.filters.record === r.record)
+    && [r.label, r.key, r.source, label].some(text => text.toLowerCase().includes(term));
+  const parent = (r: typeof rows[number]) => {
+    const found = rows.filter(item => item.table === 'characters' && item.record === r.record && item.key === r.value.proto);
+    return found.length === 1 ? found[0] : undefined;
+  };
+  const children = (r: typeof rows[number]) => r.table === 'characters'
+    ? rows.filter(child => child.table === 'characterVariants' && parent(child) === r && matches(child,'变体')) : [];
+  const leaf = (r: typeof rows[number]) => `<button type="button" class="story-editor-list-item" data-entity-open="${e(JSON.stringify([r.record,r.table,r.key]))}">
+    <strong>${e(r.label)}${r.value.isDefault ? ' · 默认' : ''}</strong><small>${e(r.key)} · ${e(r.source)}</small></button>`;
   const list = fields.map(({table, label}) => {
-    const filtered = rows.filter(r => r.table === table && (!state.filters.record || state.filters.record === r.record)
-      && [r.label, r.key, r.source, label].some(text => text.toLowerCase().includes(term)));
+    const filtered = rows.filter(r => r.table === table && !(table === 'characterVariants' && parent(r))
+      && (matches(r,label) || children(r).length));
     if (!filtered.length) return '';
     const key = (term ? 'search:' : 'group:') + table;
     return `<details data-entity-group="${key}" ${state.filters[key] === 'closed' ? '' : 'open'}>
-      <summary>${e(label)} · ${filtered.length}</summary>
-      ${filtered.map(r => `<button type="button" class="story-editor-list-item" data-entity-open="${e(JSON.stringify([r.record,r.table,r.key]))}">
-        <strong>${e(r.label)}</strong><small>${e(r.key)} · ${e(r.source)}</small></button>`).join('')}</details>`;
+      <summary>${e(table === 'characterVariants' ? '待归属变体' : label)} · ${filtered.length}</summary>
+      ${filtered.map(r => {
+        const variants = children(r);
+        return leaf(r) + (variants.length ? '<ul>'+variants.map(v=>'<li>'+leaf(v)+'</li>').join('')+'</ul>' : '');
+      }).join('')}</details>`;
   }).join('');
   return { key: channel, title: entityRoutes[section].label, scrollKey: channel, listKey: channel, search: {channel},
     filters: {id: channel, facets: [{key:'record',label:'来源', options:[{value:'',label:'全部包'},
