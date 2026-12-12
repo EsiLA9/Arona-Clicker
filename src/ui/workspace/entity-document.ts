@@ -11,6 +11,8 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   shops: 'name sections entries condition theme',
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
   passivePools: 'name children tags owner cooldownFrames condition',
+  areaMaps: 'name nodes edges collection openCondition',
+  maps: 'name startNodeId nodes edges encounters entryInfo',
   items: 'name description type rarity maxStack useEffects',
 };
 
@@ -88,9 +90,20 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
   }
+  if (table === 'maps' || table === 'areaMaps') validateEdges(value);
   const next = changeWorkingDefinitions(copies, record, copy.revision,
     [{kind:'replace', table, path, id:key, pointer:match.r.pointer, value}]);
   row.value = value;
   draft.inputs.clear();
   return next;
+}
+
+export function validateEdges(value: Record<string, unknown>) {
+  if (!Array.isArray(value.nodes) || !Array.isArray(value.edges)) throw new Error('请提供节点和边。');
+  const ids = new Set(value.nodes.map(node => node?.id));
+  if (ids.size !== value.nodes.length || ids.has(undefined)) throw new Error('节点 ID 缺失或重复。');
+  if (value.startNodeId !== undefined && !ids.has(value.startNodeId)) throw new Error('起点不存在。');
+  value.edges.forEach((edge,i) => {
+    if (!ids.has(edge?.fromNodeId) || !ids.has(edge?.toNodeId)) throw new Error('第 '+(i+1)+' 条边的端点不存在。');
+  });
 }

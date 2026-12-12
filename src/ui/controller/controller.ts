@@ -3263,9 +3263,9 @@ export class UIController {
   private explorerBindings(provider: EditorExplorerProvider, section: 'story' | 'world' | 'datapacks', ctx: UIContext): EditorExplorerProvider {
     return { ...provider, describe: () => {
       const description = provider.describe();
-      if (section !== 'story') return description;
+      if (section === 'datapacks') return description;
       const pane = entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
-      return { ...description, panes: [...description.panes, { ...pane, title: '被动池' }] };
+      return { ...description, panes: [...description.panes, { ...pane, title: section === 'story' ? '被动池' : '地图' }] };
     }, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),
       openResource: request => this.dispatchEditorResource(request) };
   }
