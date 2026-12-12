@@ -1,19 +1,21 @@
 import { openAuthorNavi, naviResults } from './author-navi';
 import { bookmarks, type Bookmark } from './author-bookmarks';
 import {
-  isAuthorControl, planAuthorOrganization, readAuthorOrganization, type AuthorGroupEdit, type AuthorOrganizationAction,
+  isAuthorControl, planAuthorOrganization, readAuthorOrganization, type AuthorAddress, type AuthorGroupEdit, type AuthorOrganizationAction,
 } from '../../data-services/datapack/author-organization';
 import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
 export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCopies, id: string,
-  file: HTMLSelectElement, openFile: (path: string) => boolean, canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean): () => void {
+  file: HTMLSelectElement, openFile: (path: string) => boolean,
+  openMember: (record: string, address: AuthorAddress) => Promise<boolean>,
+  canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean): () => void {
   const panel = root.querySelector<HTMLElement>('[data-author-organization]')!;
   const content = panel.querySelector<HTMLElement>('[data-author-organization-fields]')!;
   const feedback = panel.querySelector<HTMLElement>('[data-author-organization-status]')!;
+  const editor = root.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const groupPanel = root.querySelector<HTMLElement>('[data-author-groups]')!;
   const groupFields = groupPanel.querySelector<HTMLElement>('[data-author-group-fields]')!;
   const groupFeedback = groupPanel.querySelector<HTMLElement>('[data-author-group-status]')!;
-  const editor = root.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   let request = 0;
   let busy = false;
   let rendered: { preview: unknown; path: string } | undefined;
@@ -29,8 +31,16 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(label)}</option>`;
   const button = (action: string, label: string, value?: string) =>
     `<button type="button" class="mini-action" data-org-action="${action}"${value === undefined ? '' : ` data-org-value="${escape(value)}"`}>${label}</button>`;
+  const navigate = (record: string, address: AuthorAddress, status: HTMLElement): void => {
+    void openMember(record, address).then(opened => {
+      if (status.isConnected) status.textContent = opened ? '' : '目标当前不可用，请核对装载来源及工作文件。';
+    }, error => {
+      if (status.isConnected) status.textContent = error instanceof Error ? error.message : String(error);
+    });
+  };
 
   const favorites = document.createElement('details');
+  favorites.dataset.authorBookmarks = '';
   groupPanel.before(favorites);
   function renderFavorites() {
     if (!state || !snapshot?.root) return;
@@ -50,6 +60,8 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     };
     try {
       const store = bookmarks();
+      const status = document.createElement('p');
+      status.setAttribute('role', 'status');
       store.invalidate(id, new Set(state.markdownPaths), revision);
       for (const member of index.members.filter(m => m.address.path === file.value)) {
         const item: Bookmark = { record: id, address: member.address, title: member.label, revision };
@@ -62,18 +74,11 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
         const member = row.record === id && !row.missing && index.resolve(row.address);
         section.append(document.createElement('br'), row.record + ' · ');
         if (!loaded(row.record)) section.append(row.title + '（未装载）');
-        else if (row.record !== id) section.append(row.title + '（请进入该包）');
-        else if (!member) section.append(row.title + '（已失效）');
-        else add(row.title, () => {
-          if (!loaded(id) || !openFile(member.address.path)) throw new Error('收藏来源不可用。');
-          if (member.address.id) {
-            const token = JSON.stringify(member.address.id);
-            const start = editor.value.indexOf(token);
-            if (start >= 0) { editor.focus(); editor.setSelectionRange(start, start + token.length); }
-          }
-        });
+        else if (row.missing || row.record === id && !member) section.append(row.title + '（已失效）');
+        else add(row.title, () => navigate(row.record, row.address, status));
         add('移除', () => { store.set(row, false); renderFavorites(); });
       }
+      section.append(status);
     } catch (error) { section.append(String(error)); }
     const summary = document.createElement('summary');
     summary.textContent = '本地收藏';
@@ -217,7 +222,8 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
       }
       if (orgAction === 'group-open') {
         const member = group?.members[index]?.resolved;
-        status.textContent = member && openFile(member.address.path) ? '' : '成员当前不可用，请核对工作副本。';
+        if (member && loaded(id)) navigate(id, member.address, status);
+        else status.textContent = member && openFile(member.address.path) ? '' : '成员当前不可用，请核对工作副本。';
         return;
       }
       if (orgAction === 'group-save') {

@@ -9,7 +9,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityRows, saveEntity, type EntityDraft } from './entity-document';
+import { documentFields, documentSeed, entityRows, itemRarities, itemTypes, saveEntity, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
 function splitRows(text: string): string[] {
@@ -107,9 +107,10 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
+export function entityTool(host: Host): WorkbenchToolProvider {
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
+    hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
     project(ctx,state) {
       const ctrl = host();
       const draft = state.tool as EntityDraft;
@@ -125,6 +126,14 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
         const value = row.value[field];
         const text = draft.inputs.get(field) ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
         const locked = !editable || field === 'id' || field === 'resourceId';
+        const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
+        if (choices) return `<label class="story-editor-property">${e(field)}
+          <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
+            ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}
+            ${choices.map(choice => `<option value="${choice}"${choice === text ? ' selected' : ''}>${choice}</option>`).join('')}
+          </select></label>`;
+        if (row.table === 'items' && field === 'maxStack') return `<label class="story-editor-property">${e(field)}
+          <input data-entity-field="maxStack" inputmode="numeric" value="${e(text)}"${locked ? ' readonly' : ''}></label>`;
         if (Array.isArray(value) && value.length) {
           const lines: string[] = draft.inputs.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
           if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
@@ -146,6 +155,7 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
         ['listenerId','milestoneListeners'],['milestoneId','milestones'],['areaId','areas'],
         ['curve','cultivateCurves'],['proto','characters'],['colorGroupId','colorGroups'],
         ['characterId','characters'],['initialLocationId','operationLocations'],['initId','inits'],
+        ['avatar','pics'],['strategyProfileId','operationStrategyProfiles'],
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
@@ -183,19 +193,19 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
               if (!target) return;
               const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
               if (matches.length !== 1) return ctrl.toast.show('来源缺失或有歧义。','error');
-              if (target.table === 'areas' || target.table === 'inits') {
-                ctrl.openWorldResource({kind:target.table === 'areas' ? 'area' : 'init', id:target.key},true,'pack:'+matches[0].record);
-              } else open(documentSeed(matches[0]));
+              ctrl.openAuthorDeclaration(matches[0].record, target.table, target.key);
             },{signal});
             return;
           }
-          const preview = (input: HTMLTextAreaElement) => {
+          const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
             draft.selected = input.dataset.entityField + '\n' + input.value;
             const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
             if (right) right.textContent = draft.selected;
           };
           root.addEventListener('focusin', event => {
-            if (event.target instanceof HTMLTextAreaElement && event.target.dataset.entityField) preview(event.target);
+            const input = event.target;
+            if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
+              && input.dataset.entityField) preview(input);
           },{signal});
           const status = (message:string) => {
             draft.message = message;
@@ -204,7 +214,8 @@ export function entityTool(host: Host, open: Open): WorkbenchToolProvider {
           };
           root.addEventListener('input',event => {
             const input = event.target;
-            if (!(input instanceof HTMLTextAreaElement) || !input.dataset.entityField || input.readOnly) return;
+            if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
+              || !input.dataset.entityField || !writable() || input.disabled || 'readOnly' in input && input.readOnly) return;
             preview(input);
             const array = input.closest('[data-entity-array]');
             const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;

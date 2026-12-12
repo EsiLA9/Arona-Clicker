@@ -31,3 +31,28 @@ it('isolates equal ids, rebases sibling saves and keeps conflicts in the tab', a
   first.inputs.set('useEffects','{');
   expect(()=>saveEntity(copies,first)).toThrow(/useEffects/);
 });
+
+it('retains the item draft and revision until invalid fields are corrected', async () => {
+  const copies = new PackWorkingCopies();
+  const value = { id: 'base:item:energy_drink', type: 'consumable', rarity: 'common', maxStack: 10 };
+  const file = { path: 'items.json', content: JSON.stringify({ items: [value] }) };
+  let persisted = '';
+  await copies.restore({
+    loadWorkingCopies: async () => [{ baseline: [file], originalId: 'base', recordId: 'edit', source: 'generated', revision: 1, changes: {} }],
+    saveWorkingCopy: async copy => { persisted = workingFileText(copy, file); },
+  });
+  const { state } = documentSeed({ record: 'edit', source: 'base', table: 'items', key: value.id, label: '饮料', path: file.path, value });
+  const draft = state.tool as EntityDraft;
+  for (const [field, text] of [['type', 'bogus'], ['rarity', 'bogus'], ['maxStack', '-2'], ['maxStack', '1.5']]) {
+    draft.inputs.clear();
+    draft.inputs.set(field, text);
+    expect(() => saveEntity(copies, draft)).toThrow();
+    expect(draft.inputs.get(field)).toBe(text);
+    expect(copies.get('edit')?.revision).toBe(1);
+  }
+  expect(persisted).toBe('');
+  draft.inputs.set('maxStack', '12');
+  await copies.flush(saveEntity(copies, draft));
+  expect(draft.inputs.size).toBe(0);
+  expect(JSON.parse(persisted)).toEqual({ items: [{ ...value, maxStack: 12 }] });
+});

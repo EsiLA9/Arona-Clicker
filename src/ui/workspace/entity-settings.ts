@@ -34,7 +34,7 @@ export function writeSetting(copies:PackWorkingCopies,id:string,key:Setting,path
   return copies.write(id,copy.revision,[{path,text:JSON.stringify(doc,null,2)+'\n',...(original===undefined?{create:true as const}:{})}]);
 }
 
-interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;message:string}
+interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
 function enabled(ctrl:UIController,id:string) {
   const query = ctrl.game as Partial<PackCatalogReadModel>;
   return !query.isPackInteractionBlocked?.() && query.getRunningPackSources?.().some(p=>p.packRecordId===id);
@@ -68,6 +68,10 @@ export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnTy
 
 export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
   return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
+    hasPendingInput(state) {
+      const draft = state.tool as SettingDraft;
+      return draft.text !== (draft.savedText ?? JSON.stringify(draft.original ?? {}, null, 2));
+    },
     project(ctx,state){
       const draft=state.tool as SettingDraft;
       const e=ctx.escapeHtml;
@@ -90,6 +94,7 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
               if(!copies||!enabled(host(),draft.id))throw new Error('来源已停用。');
               const next=writeSetting(copies,draft.id,draft.key,draft.path,draft.original,draft.text);
               draft.original=JSON.parse(draft.text);
+              draft.savedText = draft.text;
               await copies.flush(next);
               draft.message='已保存 r'+next.revision;
             }catch(error){draft.message=String(error);}

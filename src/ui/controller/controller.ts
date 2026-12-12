@@ -10,7 +10,7 @@ import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
-import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
@@ -20,6 +20,7 @@ import { worldCatalogFromProject, type WorldAuthoringSource } from '../runtime-e
 import { applyEditorWorkspaceWidths, bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, reflectEditorWorkspaceChrome, reflectEditorWorkspaceRail, setEditorWorkspaceView, type EditorWorkspaceBinding, type EditorWorkspaceChrome } from '../workspace/editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from '../story-editor/directory-instance';
+import { storyHierarchyNodeId } from '../../arona-clicker/content/story/story-directory';
 import { cloneStoryDirectoryManagementState } from '../story-editor/directory-management-state';
 import type { BrowseInstanceSeed } from '../workspace/browse-instance-manager';
 import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '../workspace/editor-return';
@@ -428,7 +429,7 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), entityTool(() => this, seed => this.openPackManagementRecord(seed)), createPackManagementTool(() => this.panelState.datapackWorkspace,
+  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), entityTool(() => this), createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
       const bind = () => bindDatapackActions(this, root, { selection, signal });
       bind();
@@ -2484,9 +2485,23 @@ export class UIController {
     }, { signal: abort.signal });
   }
 
-  openAuthorDeclaration(record: string, table: string, id: string): boolean {
+  openAuthorDeclaration(record: string, table: string, id: string, path?: string): boolean {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
+    const packs = this.game as Partial<PackCatalogReadModel>;
+    if (!packs.getRunningPackSources?.().some(pack => pack.packRecordId === record)) return false;
+    const declarations = path || table === 'storyDirectories'
+      ? this.authoringProjectIndex()?.candidates(table, id).filter(candidate => candidate.recordId === record) ?? []
+      : [];
+    if (path && (declarations.length !== 1 || declarations[0].declaration.record.source.path !== path)) return false;
     const sourceKey = 'pack:' + record;
+    if (table === 'storyDirectories') {
+      if (declarations.length !== 1) return false;
+      const value = declarations[0].declaration.record.value as { initId?: unknown; hierarchyString?: unknown };
+      return typeof value.initId === 'string' && this.openStoryDirectoryResource({
+        sourceKey, initId: value.initId,
+        logicalDirectoryKey: typeof value.hierarchyString === 'string' ? storyHierarchyNodeId(value.hierarchyString) : id,
+      });
+    }
     if (table === 'stories' || table === 'activeStories' || table === 'passiveStories') {
       const kind = table === 'stories' ? 'story' : 'entry';
       const { resourceKey } = storyBrowseIdentity({kind,id},sourceKey);
@@ -2498,7 +2513,7 @@ export class UIController {
     const field = table as keyof typeof documentFields;
     if (!Object.prototype.hasOwnProperty.call(documentFields,field)) return false;
     const matches = entityRows(this,[field]).filter(r=>r.record===record && r.key===id);
-    return matches.length === 1 && this.openPackManagementRecord(documentSeed(matches[0]));
+    return matches.length === 1 && (!path || matches[0].path === path) && this.openPackManagementRecord(documentSeed(matches[0]));
   }
 
   dispatchEditorResource(request: EditorResourceOpenRequest): boolean {
@@ -2776,6 +2791,8 @@ export class UIController {
     const dirtyDirectories = this.browseInstances.snapshot().instances.filter(instance => instance.providerKey === storyDirectoryBrowseProviderKey
       && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management));
     if (dirtyDirectories.length && !window.confirm(`有 ${dirtyDirectories.length} 个目录实例含未完成的修改。退出编辑器会保留它们在当前页面会话中；刷新页面会丢失。仍要退出吗？`)) return;
+    if (!approvedSave && this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingToolInput(instance))
+      && !window.confirm('实体或包级设置有尚未提交的输入。退出后可在当前页面重新进入工作台继续编辑；刷新页面会丢失。仍要退出吗？')) return;
     const finish = (newTest = false): void => {
       if (storyActive) this.storyEditor.commitWorkbenchLeave();
       this.modal.close();
@@ -3202,6 +3219,8 @@ export class UIController {
   private closeWorkbenchInstance(id: BrowseInstanceId): boolean {
     const closing = this.browseInstances.get(id);
     if (!closing) return false;
+    if (this.workbench.hasPendingToolInput(closing)
+      && !window.confirm('此标签有尚未提交的输入。放弃这些修改并关闭吗？')) return false;
     const active = this.browseInstances.activeId === id;
     return this.transitionWorkbench((rollback, prepareLeave) => {
       if (active) {
@@ -3329,7 +3348,7 @@ export class UIController {
       let cached = this.worldProjectCache.get(id);
       if (!cached || cached.copy !== copy || cached.generation !== generation) {
         cached?.unsubscribe?.();
-        cached = { copy, generation };
+        cached = { copy, generation, project: cachedWorkingProject(copy) };
         this.worldProjectCache.set(id, cached);
         const load = (snapshot: PackWorkingCopy) => {
           void readWorkingProject(snapshot).then(project => {
@@ -3346,7 +3365,7 @@ export class UIController {
           cached!.project = undefined;
           load(next);
         });
-        load(copy);
+        if (!cached.project) load(copy);
       }
       if (cached.project && cached.copy === copy) sources.push({ packRecordId: id, sourceKey: `pack:${id}`,
         label: `${entry.name} · ${entry.version} · ${id}`, project: cached.project, catalog: worldCatalogFromProject(cached.project),

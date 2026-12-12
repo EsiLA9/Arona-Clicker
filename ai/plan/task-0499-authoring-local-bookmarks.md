@@ -44,4 +44,4 @@
 
 ## 8. 施工记录
 
-工作文件详情通过 memberIndex 和已装载记录校验收藏，存储键 acprogram.author-bookmarks.v1。自动化 author-bookmarks 通过，tsc 无诊断。Chrome 进程退出、Edge 等待 IndexedDB 报告超时。待 0501 核对归档及重开。负责人待体验。跨记录目前提示切换包，资料删除在读取缺失时标记失效。
+首次施工接入工作文件详情及本机存储 `acprogram.author-bookmarks.v1`。0518 补齐跨包打开。通过当前装载记录和原始地址重新解析，Story 进入工作台原标签，Markdown 切至对应包的文件详情。隔离 Chromium 使用两包同路径 Markdown 验证了来源隔离。资料缺失时标记失效。关闭界面期间若同路径完成删除和重建，现行地址仍缺可独立辨认两份资料的持久身份，留在本 Task 验收。负责人待体验。

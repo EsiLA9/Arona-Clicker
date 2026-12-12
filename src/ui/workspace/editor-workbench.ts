@@ -33,6 +33,7 @@ export interface WorkbenchToolProvider {
   readonly icon: string;
   create(): WorkbenchToolState;
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
+  hasPendingInput?(state: WorkbenchToolState): boolean;
   dispose?(state: WorkbenchToolState): void;
 }
 
@@ -233,6 +234,11 @@ export class EditorWorkbench {
 
   disposeTool(instance: BrowseInstance<EditorBrowseInstanceState>): void {
     if (instance.kind === 'tool') this.tool(instance.providerKey)?.dispose?.(instance.state as WorkbenchToolState);
+  }
+
+  hasPendingToolInput(instance: BrowseInstance<EditorBrowseInstanceState>): boolean {
+    return instance.kind === 'tool'
+      && (this.tool(instance.providerKey)?.hasPendingInput?.(instance.state as WorkbenchToolState) ?? false);
   }
 
   get session(): EditorWorkbenchExternalSession | undefined { return this.current; }

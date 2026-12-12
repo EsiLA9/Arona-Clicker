@@ -52,4 +52,4 @@ createAuthoringProjectIndex 已提供 search、candidates、declarationsForRecor
 
 ## 8. 施工记录
 
-已接 Entry.storyId 选择按钮与意群阶段搜索，复用原 change 和成员打开。自动化 author-navi、authoring-project-index 与 workspace-session 合计 9 项通过。Story 工作区旧套件接入前后均 43 项失败，逐名一致。浏览器待 0501。待补可搜索下拉续词、依赖范围精确校验和歧义分源浏览，负责人待体验。
+首次施工接入 Entry.storyId 和意群阶段搜索。0518 将同一组候选和查询排序接到下拉及综合弹窗，按原装载记录重新解析来源。回填限制为当前包、基础包和已装载依赖闭包内的唯一 ID。全结果以来源拆行并提供独立查看动作。真实 Chromium 核对了下拉搜索词续接、通过原 Entry 字段写回及保存文件回读。排序、来源歧义和依赖闭包有定向回归，最终布局与键盘体验待负责人复核。

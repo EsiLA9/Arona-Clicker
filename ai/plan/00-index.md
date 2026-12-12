@@ -4,6 +4,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0518-authoring-workbench-closeout]] | 首链共享缺陷已修复，等待负责人体验验收 |
 | [[ai/plan/task-0517-workbench-interaction-reflection]] | 左轨反射已统一并通过 Chromium 验证，待接入统一浏览意图 |
 | [[ai/plan/task-0516-entity-journeys]] | 汇合各域与 0499、0500、0501 |
 | [[ai/plan/task-0515-entity-config]] | 0504 后接单例写入 |

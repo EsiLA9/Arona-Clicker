@@ -41,3 +41,5 @@
 ## 8. 施工记录
 
 阶段收尾。npm test -- entity-panel entity-files entity-settings workbench-registration 通过 50 项。entity-files 由 DATAPACK_LIST_FIELDS 逐表驱动 41 例，包含基础包、开发包及 12 张样本不足的构造表；每例验证 r1 到 r2、保留同文件内容和拒绝旧写。entity-settings 四例覆盖包对象。挂载 Controller 打开物品、切换八席与显式定位通过。tsc --noEmit 无诊断，check:docs 通过。工作副本回读不能证明每个专用编辑器和运行链均通过。浏览器未完成，参见 0501。待补收藏与意群统一分发、完整域控件、两主题实际页面走查及负责人体验。按用户要求在本阶段停止。
+
+0518 补齐收藏与意群的统一分发。真实 Chromium 验证 Story 复用标签、Markdown 跨包同路径定位、Entry 写回和实体文件保存。新增 Controller 挂载用例重放商店商品到物品、成就经监听到 IAS 区域、角色变体到配色与图片。各表专用入口、布局和两主题矩阵仍在本 Task 跟踪。

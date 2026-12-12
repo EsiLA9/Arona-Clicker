@@ -23,6 +23,10 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-action';
     button.dataset.referenceNavi = ''; button.textContent = '选择…'; button.title = `打开${label} Navi`;
     button.setAttribute('aria-label', `选择${label}`); button.disabled = field.disabled || field instanceof HTMLInputElement && field.readOnly;
+    if (field.dataset.storyReference === 'story' && field.dataset.workingEntryField === 'storyId') {
+      row.classList.add('story-editor-required-flag');
+      button.setAttribute('aria-expanded', 'false');
+    }
     field.before(row); row.append(field, button);
     const kind = referenceTargetKind(field.dataset.storyReference);
     if (kind) {

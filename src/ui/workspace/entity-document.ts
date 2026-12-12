@@ -2,6 +2,7 @@ import { writeResourceDisplay } from '../../data-services/datapack/resource-disp
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 import type { UIController } from '../controller/controller';
 import type { BrowseInstanceSeed } from './browse-instance-manager';
@@ -95,6 +96,9 @@ export interface EntityDraft {
   selected?: string;
 }
 
+export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['type'][];
+export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
+
 export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
   const {row} = draft;
   const {record, table, path, key} = row;
@@ -129,6 +133,17 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  if (table === 'items') {
+    if (draft.inputs.has('type') && !itemTypes.some(type => type === value.type)) {
+      throw new Error('物品类型应为 consumable、material 或 key。');
+    }
+    if (draft.inputs.has('rarity') && !itemRarities.some(rarity => rarity === value.rarity)) {
+      throw new Error('物品稀有度应为 common、rare、epic 或 legendary。');
+    }
+    if (draft.inputs.has('maxStack') && (!Number.isSafeInteger(value.maxStack) || Number(value.maxStack) < 1)) {
+      throw new Error('物品最大堆叠应为正整数。');
+    }
   }
   if (table === 'operationEvents' && (!Array.isArray(value.locationIds) || !value.locationIds.includes(value.initialLocationId))) {
     throw new Error('首地点必须属于当前事件的地点列表。');

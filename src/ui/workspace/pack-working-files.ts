@@ -1,8 +1,9 @@
 import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
-import { editableWorkingFile, isWorkingMarkdown, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { editableWorkingFile, isWorkingMarkdown, readWorkingProject, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { bindAuthorOrganization } from './author-organization-controls';
+import { readAuthorOrganization, type AuthorAddress } from '../../data-services/datapack/author-organization';
 import { escapeHtml } from '../runtime/context';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { showPackWorkState } from './pack-work-state';
@@ -159,12 +160,47 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const markdownPath = dialog.querySelector<HTMLInputElement>('[data-working-markdown-path]');
   const deleteMarkdown = dialog.querySelector<HTMLButtonElement>('[data-modal-action="delete-markdown"]');
   bindAuthorConflictControls(dialog, copies, id, undefined, canEdit);
-  const refreshOrganization = authorFiles ? bindAuthorOrganization(dialog, copies, id, select, path => {
+  const openFile = (path: string): boolean => {
     if (!copy.baseline.some(file => file.path === path)) return false;
     select.value = path;
     showFile();
     return true;
-  }, canEdit, escapeHtml, record => runtime.getRunningPackSources?.().some(s => s.packRecordId === record) ?? false) : undefined;
+  };
+  const loaded = (record: string) => !ctrl.packInteractionBlocked?.()
+    && (runtime.getRunningPackSources?.().some(source => source.packRecordId === record) ?? false);
+  let memberRequest = 0;
+  const openMember = async (record: string, address: AuthorAddress): Promise<boolean> => {
+    const request = ++memberRequest;
+    const originPath = select.value;
+    const current = () => request === memberRequest && select.value === originPath && dialog.isConnected && canEdit() && loaded(record);
+    if (!current()) return false;
+    if (!copies.authorSnapshot(record) && runtime.canOpenAuthorFilePack(record)) {
+      await runtime.openAuthoringWorkingView(record, current);
+    }
+    const preview = copies.authorSnapshot(record);
+    if (!current() || !preview?.root) return false;
+    const { memberIndex } = await readAuthorOrganization(preview);
+    const target = memberIndex.resolve(address)?.address;
+    if (!current() || copies.authorSnapshot(record) !== preview || !target || target.path !== address.path) return false;
+    if (target.table && target.id && ctrl.workbench?.isOpen) {
+      const sourceCopy = copies.get(record);
+      if (!sourceCopy) return false;
+      await readWorkingProject(sourceCopy);
+      if (!current() || copies.get(record) !== sourceCopy || copies.authorSnapshot(record) !== preview) return false;
+      if (!ctrl.openAuthorDeclaration(record, target.table, target.id, target.path)) return false;
+      if (dialog.isConnected) ctrl.modal.close();
+      return true;
+    }
+    if (record === id) return openFile(target.path);
+    const sourceCopy = copies.get(record);
+    if (!sourceCopy?.baseline.some(file => file.path === target.path)) return false;
+    ctrl.modal.close();
+    openFiles(ctrl, runtime, sourceCopy, target.path, () => loaded(record));
+    return true;
+  };
+  const refreshOrganization = authorFiles
+    ? bindAuthorOrganization(dialog, copies, id, select, openFile, openMember, canEdit, escapeHtml, loaded)
+    : undefined;
   let writing = false;
   let statusRequest = 0;
   const showRevision = (): void => {
