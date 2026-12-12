@@ -97,7 +97,10 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
   const workingRevisions = lastApplied?.workingRevisions;
   const appliedValid = lastApplied === undefined || Boolean(lastApplied && Array.isArray(lastApplied.packs)
     && workingRevisions && typeof workingRevisions === 'object' && !Array.isArray(workingRevisions)
-    && Object.values(workingRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0));
+    && Object.values(workingRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0)
+    && (lastApplied.lastSuccessfulRevisions === undefined || (lastApplied.lastSuccessfulRevisions
+      && typeof lastApplied.lastSuccessfulRevisions === 'object' && !Array.isArray(lastApplied.lastSuccessfulRevisions)
+      && Object.values(lastApplied.lastSuccessfulRevisions).every(revision => Number.isSafeInteger(revision) && revision >= 0))));
   return Array.isArray(snapshot.packs)
     && Array.isArray(snapshot.enabledIds)
     && Array.isArray(snapshot.order)
@@ -264,6 +267,18 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       const range = authorRecordRange(change.recordId);
       for (const store of [authorStores.revision, authorStores.file, authorStores.recovery]) tx.objectStore(store).delete(range);
     }
+  }
+
+  readAuthorWorkStates(recordIds: readonly string[]) {
+    return this.transaction([authorStores.pack, authorStores.recovery], 'readonly', async tx =>
+      new Map(await Promise.all(recordIds.map(async recordId => {
+        const [root, pendingInputCount] = await Promise.all([
+          requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId)),
+          requestResult<number>(tx.objectStore(authorStores.recovery).count(authorRecordRange(recordId))),
+        ]);
+        if (!root) throw new Error(`作者文件记录不存在：${recordId}`);
+        return [recordId, { root, pendingInputCount }] as const;
+      }))));
   }
 
   readAuthorPack(recordId: string): Promise<AuthorPackRoot | undefined> {

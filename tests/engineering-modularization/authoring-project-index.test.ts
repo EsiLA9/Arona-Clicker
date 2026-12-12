@@ -3,6 +3,8 @@ import { createAuthoringProjectIndex } from '../../src/data-services/authoring/a
 import { readProject } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { parseFragmentValue } from '../../src/data-services/datapack/fragment-parser';
+import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+import bundledBaseManifest from '../../src/arona-clicker/content/base-pack/datapack.json';
 
 const encoder = new TextEncoder();
 async function project(recordId: string, modName: string, files: Record<string, unknown>, dependencies: string[] = []) {
@@ -10,6 +12,27 @@ async function project(recordId: string, modName: string, files: Record<string, 
     'datapack.json': { modName, name: modName, version: '1.0.0', dependencies }, ...files,
   }).map(([path, value]) => ({ path, read: async () => encoder.encode(JSON.stringify(value)) }))));
 }
+
+it('resolves bundled base references and still reports a missing drop item', async () => {
+  const itemId = 'base:item:removed_from_test';
+  const [first, ...remaining] = defaultDatapack.dropTables!;
+  const content = { ...defaultDatapack, dropTables: [
+    { ...first, entries: [...first.entries, { itemId, min: 1, max: 1, weight: 1 }] },
+    ...remaining,
+  ] };
+  const base = await project('base-editing', 'base', { 'datapack.json': bundledBaseManifest, 'content.json': content });
+  expect(base.status).toBe('complete');
+  const index = createAuthoringProjectIndex([{ recordId: 'base-editing', revision: 1, label: 'base 编辑副本', project: base }])!;
+  const issues = index.referenceDiagnostics('base-editing');
+  expect(issues.map(issue => [issue.reference.value, issue.reference.status, issue.reference.targetKinds]))
+    .toEqual([[itemId, 'missing', ['items']]]);
+  const table = index.candidates('dropTables', first.id)[0].declaration;
+  const outgoing = index.references(table, 'out').outgoing;
+  expect(outgoing).toContainEqual(expect.objectContaining({
+    value: first.guaranteed![0].itemId, status: 'resolved', targetKinds: ['items'],
+    source: expect.objectContaining({ source: expect.objectContaining({ documentPointer: '/dropTables/0/guaranteed/0/itemId' }) }),
+  }));
+});
 
 it('searches current project definitions by display, table, and physical file and keeps reference addresses', async () => {
   const stories = await project('story-pack', 'story-pack', {

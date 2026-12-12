@@ -9,4 +9,4 @@
 | `ai/plan/` | 活动 Task、调查报告与阶段记录 | [[ai/plan/00-index]] |
 | `ai/archive/history.zip` | 后续退役资料的单一压缩包，首次投入时创建 | [[ai/archive/README]] |
 
-当前机制 Wiki 位于 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]；计划和归档记录不作为实现事实来源。
+当前机制 Wiki 位于 [[docs/docs-830/00-INDEX|00-INDEX]]；计划和归档记录不作为实现事实来源。

@@ -4,8 +4,10 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 
 | Initiative | 入口 |
 | --- | --- |
+| 高级编辑器实体分区与逐类编辑 | [类型归属、交互和交付顺序](workbench-entities/README.md) |
 | 游戏内数据包管理与验收 | [工作目标和结项依据](game-package-pipeline/README.md) |
 | 作者数据包工程化与内容组织 | [原型和当前讨论](authoring-package/README.md) |
+| 高级编辑器工作台的跨项目学习 | [Luna 调查安排与结项依据](advanced-editor-framework-learning/README.md) |
 
 每个 Initiative 用 `README.md` 保存设计，用 `initiative.json` 登记标题、状态和正式 Task ID。设计中的 Slice 可以继续讨论、合并或放弃。方向明确并获得交接授权后，才把独立成果写成 Task。任务间的先后和相互引用写在正文。
 

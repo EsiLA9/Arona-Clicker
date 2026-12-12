@@ -42,12 +42,12 @@ assets/images/lighthouse.webp
 
 | Task                                                                              | 独立交付                                    | 依赖                        |
 | --------------------------------------------------------------------------------- | --------------------------------------- | ------------------------- |
-| [[ai/plan/task-0487-author-file-session-and-conflict         \| 0487 · 文件会话]]     | 按对象打开、保存、冲突重读与单声明恢复的共用入口                | 0485                      |
-| [[ai/plan/other-work/task-0484-ias-inspect-and-edit-in-place \| 0484 · IAS 原位编辑]] | 先验 Spot，再接 Area 和 Init                  | 0487 的有效保存与恢复入口           |
-| [[ai/plan/task-0488-author-declaration-index                 \| 0488 · 作者索引]]     | 查询摘要、按需读取、受影响文件重索引                      | 文件地址合同明确后可并行              |
-| [[ai/plan/task-0489-story-package-file-consumers             \| 0489 · Story 接线]] | Story、Entry、Pool 与 Directory 使用同一作者文件服务 | Spot 首链及 0487、0488 的消费接口  |
-| [[ai/plan/task-0490-game-package-file-layout                 \| 0490 · 默认文件布局]]   | /game 包管理展示文件结构，新建实体自动落位                | 0487 的批次合同。与 0491 验收新文件往返 |
-| [[ai/plan/task-0491-package-candidate-build                  \| 0491 · 候选构建]]     | 正式应用、运行导出和普通态转换复用构建，发行包保留分片             | 可与首链并行                    |
+| [0487 · 文件会话](task-0487-author-file-session-and-conflict.md)     | 按对象打开、保存、冲突重读与单声明恢复的共用入口                | 0485                      |
+| [0484 · IAS 原位编辑](other-work/task-0484-ias-inspect-and-edit-in-place.md) | 先验 Spot，再接 Area 和 Init                  | 0487 的有效保存与恢复入口           |
+| [0488 · 作者索引](task-0488-author-declaration-index.md)     | 查询摘要、按需读取、受影响文件重索引                      | 文件地址合同明确后可并行              |
+| [0489 · Story 接线](task-0489-story-package-file-consumers.md) | Story、Entry、Pool 与 Directory 使用同一作者文件服务 | Spot 首链及 0487、0488 的消费接口  |
+| [0490 · 默认文件布局](task-0490-game-package-file-layout.md)   | /game 包管理展示文件结构，新建实体自动落位                | 0487 的批次合同。与 0491 验收新文件往返 |
+| [0491 · 候选构建](task-0491-package-candidate-build.md)     | 正式应用、运行导出和普通态转换复用构建，发行包保留分片             | 可与首链并行                    |
 
 
 

@@ -2,6 +2,7 @@ import type { DatapackListField } from '../../data-services/datapack/fragment-pa
 import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { SourceFile } from '../../data-services/datapack/project-source';
+import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 import { createUIContext, type UIContext } from '../runtime/context';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
@@ -23,14 +24,14 @@ export function workingDefinitionButton(ctx: UIContext, recordId: string | undef
 }
 
 export function openPackWorkingDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime,
-  packId: string, table?: string, id?: string): void {
+  packId: string, table?: string, id?: string, canEdit: () => boolean = () => true): void {
   const visibleTables = table === 'entry' ? ['activeStories', 'passiveStories'] as const : tables.filter(key => !table || table === key);
   if (!visibleTables.length || !runtime.getPackCatalog().entries.some(pack => (pack.packRecordId ?? pack.id) === packId && pack.editingMode === 'editing')) return;
-  openPackWorkingFiles(ctrl, runtime, packId, copy => openDefinitions(ctrl, runtime, copy, visibleTables, id));
+  openPackWorkingFiles(ctrl, runtime, packId, copy => openDefinitions(ctrl, runtime, copy, visibleTables, id, canEdit), canEdit);
 }
 
 function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy,
-  visibleTables: readonly WorkingTable[], initialId?: string): void {
+  visibleTables: readonly WorkingTable[], initialId: string | undefined, canEdit: () => boolean): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   const e = createUIContext(ctrl.game).escapeHtml;
@@ -39,7 +40,6 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let writing = false;
   let selected: { recordId: string; revision: number; path: string; table: WorkingTable; id: string; pointer: string; ordinal: number } | undefined;
   let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string; ordinal: number }[] }[] = [];
-  let diagnostics: { path: string; message: string }[] = [];
   let readGeneration = 0;
   const save = () => {
     const saving = copy;
@@ -50,15 +50,16 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   ctrl.modal.close();
   const dialog = ctrl.modal.open({
     title: '数据包定义字段', appearance: 'editor', width: 960,
-    body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p>',
+    body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p><p data-working-definition-diagnostics hidden></p>',
     footer: '<button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
+      if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'open-file') {
         if (stale || !selected || selected.recordId !== copy.recordId || selected.revision !== copy.revision) return;
         const path = selected.path;
         ctrl.modal.close();
-        openPackWorkingFile(ctrl, runtime, id, path);
+        openPackWorkingFile(ctrl, runtime, id, path, canEdit);
         return;
       }
       if (action === 'reload') { copy = copies.get(id) ?? copy; stale = false; refresh(); return; }
@@ -76,6 +77,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const fields = dialog.querySelector<HTMLElement>('[data-working-definition-fields]')!;
   const address = dialog.querySelector<HTMLElement>('[data-working-definition-address]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-definition-status]')!;
+  const diagnostics = dialog.querySelector<HTMLElement>('[data-working-definition-diagnostics]')!;
   const unsubscribe = copies.subscribe(id, next => {
     if (!dialog.isConnected) { unsubscribe(); return; }
     if (writing || next === copy) return;
@@ -83,25 +85,26 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     status.textContent = '工作文件已变化，请重新读取后继续编辑。';
   });
   const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+  let statusRequest = 0;
   const showStatus = () => {
-    const saved = copies.savedRevision(id) === copy.revision ? `已保存 r${copy.revision}` : '正在保存';
-    const applied = !runtime.getPackConfiguration().enabledIds.includes(id) ? '游戏未启用此包'
-      : runtime.getAppliedWorkingRevision(id) === copy.revision ? `游戏已应用 r${copy.revision}` : '待应用';
-    const pending = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正输入` : '';
-    status.textContent = `${saved} · ${applied}${pending}`;
+    const request = ++statusRequest;
+    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => !stale && request === statusRequest);
   };
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
     if (copy !== saved || stale) return;
-    if (error) status.textContent = `保存失败：${message(error)}`;
-    else showStatus();
+    if (error) {
+      statusRequest++;
+      status.textContent = `保存失败：${message(error)}`;
+    } else showStatus();
   });
   let options: Array<NonNullable<typeof selected>> = [];
   const refresh = () => {
     const snapshot = copy;
     const generation = ++readGeneration;
     void readWorkingProject(snapshot).then(project => {
-      if (!dialog.isConnected || generation !== readGeneration || copy !== snapshot || copies.get(id) !== snapshot) return;
-      diagnostics = project.diagnostics;
+      if (!dialog.isConnected || !canEdit() || generation !== readGeneration || copy !== snapshot || copies.get(id) !== snapshot) return;
+      diagnostics.hidden = !project.diagnostics.length;
+      diagnostics.textContent = project.diagnostics.map(item => `${item.path} · ${item.message}`).join(' / ');
       const sourceFiles = project.files.filter((file): file is SourceFile & { raw: Record<string, unknown> } =>
         editableWorkingFile(file.path) && file.raw !== undefined);
       files = sourceFiles.map(file => ({ path: file.path, document: file.raw, rows: project.definitions
@@ -120,7 +123,6 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       list.value = index >= 0 ? String(index) : '';
       renderFields();
       showStatus();
-      if (diagnostics.length) status.textContent += ` · 读取诊断：${diagnostics.map(item => `${item.path}：${item.message}`).join('；')}`;
     }, error => {
       if (dialog.isConnected && generation === readGeneration && copy === snapshot && copies.get(id) === snapshot)
         status.textContent = `读取失败：${message(error)}`;
@@ -157,6 +159,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   };
   const write = (edit: WorkingDefinitionChange, updateView = false) => {
     if (stale) return;
+    if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     if (selected) {
       const matches = files.flatMap(item => item.rows.filter(row => row.table === selected!.table && row.id === selected!.id));
       if (matches.length > 1) { status.textContent = `同包定义 ID 有歧义，已阻断编辑：${matches.map(row => `${row.id} (${row.pointer})`).join('、')}`; return; }
@@ -196,7 +199,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   });
   fields.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
-    if (!button || stale) return;
+    if (!button || stale || !canEdit()) return;
     if (button.hasAttribute('data-working-remove') && selected) {
       if (window.confirm(`删除 ${selected.id}？`)) write({ ...selected, kind: 'remove' }, true);
     } else if (button.hasAttribute('data-working-add')) {

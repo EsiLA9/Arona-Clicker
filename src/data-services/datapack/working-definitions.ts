@@ -1,3 +1,4 @@
+import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
 import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from './working-copy';
@@ -30,7 +31,7 @@ function definition(value: unknown): value is WorkingDefinition {
 /** Use the same current-format fragment decoding as runtime pack parsing. */
 export function workingDefinitionFiles(copy: PackWorkingCopy, tables: readonly DatapackListField[], paths?: ReadonlySet<string>) {
   const directories = copy.entityFileMod ? new Set(tables.map(entityFileDirectory)) : undefined;
-  return copy.baseline.filter(file => editableWorkingFile(file.path)
+  return copy.baseline.filter(file => editableWorkingFile(file.path) && !isAuthorControl(file.path)
     && (!paths || paths.has(file.path))
     && (!directories || directories.has(file.path.slice(0, file.path.lastIndexOf('/'))))).flatMap(file => {
     const text = workingFileText(copy, file);

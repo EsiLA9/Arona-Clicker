@@ -9,7 +9,7 @@
 - Datapack、Registry、Schema、独立编辑器：[[ai/guide/context-packs/datapack-schema]]。
 - 世界线、Init、Spot、Lobby、存档：[[ai/guide/context-packs/world-lifecycle]]。
 - 游戏内 UI、主题、表现：[[ai/guide/context-packs/ui-presentation]]。
-- 其他机制、模块或状态：[[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]；领域未知或跨领域时用 [[ai/guide/task-read-set-routing]]。
+- 其他机制、模块或状态：[[docs/docs-830/00-INDEX|00-INDEX]]；领域未知或跨领域时用 [[ai/guide/task-read-set-routing]]。
 - 文档维护：[[ai/guide/conventions/doc-maintenance]]。
 - 立项、原型讨论和方向裁定：[[ai/initiatives/README|Initiative 入口]]；登记、施工或交接 Task：[[ai/guide/task-workflow]]。
 

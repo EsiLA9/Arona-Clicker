@@ -13,7 +13,7 @@ related_modules:
 
 # GALHCG 项目地图使用指南
 
-GALHCG 为开发者和 Agent 提供共享的工程知识与源码导航。当前机制以工作树源码、相关测试和 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]] 核实。本页对照 GALHCG 的 `docs/agent-project-instructions.md`、`docs/agent-reading.md` 和 `docs/tool-reference.md`，调用以当前客户端注册的 schema 为准。
+GALHCG 为开发者和 Agent 提供共享的工程知识与源码导航。当前机制以工作树源码、相关测试和 [[docs/docs-830/00-INDEX|00-INDEX]] 核实。本页对照 GALHCG 的 `docs/agent-project-instructions.md`、`docs/agent-reading.md` 和 `docs/tool-reference.md`，调用以当前客户端注册的 schema 为准。
 
 工作清单与公开 Focus 的外部读取方法见 [[ai/guide/galhcg-work-monitor]]。
 

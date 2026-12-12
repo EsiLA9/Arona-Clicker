@@ -1,3 +1,4 @@
+import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from './story-authoring';
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 import type { MapActionRelation, MapDeclaredEffectSummary } from '../map/map-relations';
@@ -169,13 +170,33 @@ export interface RunningPackSource {
   readonly entries: readonly { readonly id: string; readonly label: string; readonly type: 'active' | 'passive' }[];
 }
 
+export interface PackWorkState {
+  readonly recordId: string;
+  readonly name: string;
+  readonly editing: boolean;
+  readonly workingRevision?: number;
+  readonly hasUnsavedInput: boolean;
+  readonly savedRevision?: number;
+  readonly baselineRevision?: number;
+  readonly pendingInputCount: number;
+  readonly savedPendingInputCount: number;
+  readonly running?: { readonly name: string; readonly modName: string; readonly version: string; readonly editing: boolean };
+  readonly lastSuccessfulRevision?: number;
+}
+
+export interface AuthorReleaseInput {
+  readonly savedRevision: number;
+}
+
 export interface PackCatalogReadModel {
+  readPackWorkStates?(recordIds: readonly string[]): Promise<readonly PackWorkState[]>;
   getPackOrganizationStatus?(): PackOrganizationStatus;
   onPackOrganizationChange?(listener: (status: PackOrganizationStatus) => void): () => void;
   getPackCatalog(): { entries: readonly PackCatalogEntry[]; dependencies: readonly PackCatalogDependencyHint[]; panes?: readonly PackCatalogPane[] };
   getPackRecord?(packRecordId: string): PackCatalogRecord | null;
   getStoryPackSources?(source: StoryPackSource, view?: 'prototype' | 'effective'): StoryPackContent;
   getRunningPackRevision?(): number;
+  isPackInteractionBlocked?(): boolean;
   getRunningPackSources?(): readonly RunningPackSource[];
   getRunningPackId?(modName: string): string | undefined;
   getRunningStoryPackId?(modName: string): string | undefined;
@@ -319,8 +340,9 @@ export interface RuntimeModApplyResult {
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
-  convertAuthorPackToNormal?(sourcePackRecordId: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
-  exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime'): Promise<{ bytes: Uint8Array; filename: string }>;
+  savePackWorkForRelease?(recordId: string, workingRevision: number): Promise<AuthorReleaseInput>;
+  convertAuthorPackToNormal?(sourcePackRecordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }>;
+  exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime', input?: AuthorReleaseInput): Promise<{ bytes: Uint8Array; filename: string; savedRevision?: number; report?: PackReleaseReport }>;
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
   canOpenAuthorFilePack?(packRecordId: string): boolean;
   openEditingPack?(packRecordId: string): RuntimeModApplyResult;

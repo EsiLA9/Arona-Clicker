@@ -6,7 +6,8 @@ import { parseEntityId } from '../../engine/core/entity-id';
 import { readWorkingProject } from '../../data-services/datapack/working-copy';
 import type { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { renderInitStartStory, renderWorkingRevealList, validWorkingReveals, worldRevealTargets } from './working-world-reveal';
-import { runtimeWorldPack } from '../workspace/runtime-pack-source';
+import { runtimePackAvailable, runtimeWorldPack } from '../workspace/runtime-pack-source';
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import { chooseEditorExplorerPosition, indexEditorExplorer } from '../workspace/editor-explorer-nodes';
 import { editorExplorerKindFilter, type EditorExplorerDescription } from '../workspace/editor-explorer-column';
@@ -266,6 +267,9 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
         data-editor-resource-id="${e(resource.id)}" data-editor-resource-kind="${e(resource.kind)}"
         data-editor-resource-key="${e(resource.resourceKey)}" data-editor-resource-source="${e(sourceKey ?? '')}">打开旧编辑会话</button>`;
   }
+  if (packRecordId && !runtimePackAvailable(ctx.game as Partial<PackCatalogReadModel>, packRecordId)) {
+    return '<p role="status">此数据包当前不可用。可在数据包管理中继续处理其工作文件。</p>';
+  }
   const hasWorkingCopy = Boolean(packRecordId && copies?.owns(packRecordId));
   const catalog = hasWorkingCopy ? authoringSource?.catalog : ctx.game.registry;
   const summary = target && catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
@@ -298,11 +302,22 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
       content: `<section data-world-detail>${detail}${session.state.provider.packRecordId && copies?.isAuthorView(session.state.provider.packRecordId)
         ? `<details><summary>处理保存冲突</summary>${authorConflictControls}</details>` : ''}</section>`, bind: copies && ((root, signal) => {
         const packId = session.state.provider.packRecordId;
-        if (packId) bindAuthorConflictControls(root, copies, packId, signal);
+        const query = ctx.game as Partial<PackCatalogReadModel>;
+        const revision = query.getRunningPackRevision?.();
+        const available = () => !signal.aborted && Boolean(packId && runtimePackAvailable(query, packId, revision));
+        const workingFields = () => available() ? worldWorkingFields(session, copies) : undefined;
+        for (const name of ['click', 'change', 'input', 'compositionend']) {
+          root.addEventListener(name, event => {
+            if (!packId || available()) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          }, { signal, capture: true });
+        }
+        if (packId) bindAuthorConflictControls(root, copies, packId, signal, available);
         const report = (error: unknown) => onSaveError?.(error instanceof Error ? error.message : String(error));
         const unsubscribe = packId && copies.subscribe(packId, () => {
           const fields = root.querySelector<HTMLElement>('[data-ias-working-fields]');
-          if (!fields) return;
+          if (!fields || !available()) return;
           const next = fields.cloneNode(false) as HTMLElement;
           next.innerHTML = renderWorldWorkingFields(ctx, session, copies);
           patchEditorDOM(fields, next, () => {});
@@ -315,7 +330,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if (error) report(error);
         });
         const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
-          const current = worldWorkingFields(session, copies);
+          const current = workingFields();
           if (!current) return;
           const tags = worldTagInputs(current);
           if (!tags || 'index' in edit && (!Number.isInteger(edit.index) || edit.index < 0 || edit.index >= tags.length)) return;
@@ -332,7 +347,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           } catch (error) { report(error); }
         };
         const editDefaults = (edit: { add: string } | { index: number; id: string; direction?: -1 | 1 }) => {
-          const current = worldWorkingFields(session, copies);
+          const current = workingFields();
           if (!current?.defaults) return;
           const ids = worldDefaultIds(current);
           if (!ids) return;
@@ -356,11 +371,11 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           } catch (error) { report(error); }
         };
         const editEnterCondition = (button: HTMLButtonElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (opened?.table !== 'areas' || opened.hasPending('enterCondition')) return;
           const original = opened.value.enterCondition;
           const commit = (condition: unknown): string | undefined => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !button.isConnected || !current || current.copy.recordId !== opened.copy.recordId
               || current.path !== opened.path || current.value.id !== opened.value.id || current.hasPending('enterCondition')
               || JSON.stringify(current.value.enterCondition) !== JSON.stringify(original)) {
@@ -384,7 +399,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             globalFlags: [], beforeRemove: () => {}, onClose: () => {}, commit });
         };
         const editWorkingList = (button: HTMLButtonElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (!opened) return;
           const list = worldWorkingLists(opened).find(list => JSON.stringify(list.path) === button.dataset.workingList);
           if (!list) return;
@@ -395,7 +410,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             path: list.path.map((part, index) => typeof part === 'number' ? `[${part}]` : index ? `.${part}` : part).join(''),
             original: list.value, allowIncomplete: opened.table === 'spots',
             commit: (value, unresolved) => {
-              const live = worldWorkingFields(session, copies);
+              const live = workingFields();
               if (signal.aborted || !button.isConnected || !live || live.copy.recordId !== opened.copy.recordId
                 || live.path !== opened.path || live.pointer !== opened.pointer || live.value.id !== opened.value.id
                 || JSON.stringify(live.hasPending(field)) !== JSON.stringify(pending) || JSON.stringify(worldFieldValue(live, field)) !== JSON.stringify(original)) {
@@ -416,7 +431,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           });
         };
         const editReveal = (control: HTMLButtonElement | HTMLSelectElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (!opened || opened.table !== 'inits' && opened.table !== 'spots') return;
           const field = 'revealTriggers';
           const original = worldFieldValue(opened, field);
@@ -424,7 +439,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const rows = structuredClone(original ?? []) as Record<string, unknown>[];
           const index = Number(control.closest<HTMLElement>('[data-world-reveal-row]')?.dataset.worldRevealRow);
           const commit = (incomplete = false): string | undefined => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '揭示规则已变化，请重新打开。';
@@ -469,7 +484,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         };
 
         const editSpotCollection = (control: HTMLButtonElement | HTMLInputElement | HTMLSelectElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (opened?.table !== 'spots') return;
           const poolRow = control.closest<HTMLElement>('[data-spot-pool-index]');
           const pool = Boolean(poolRow || control.hasAttribute('data-spot-pool-add'));
@@ -480,7 +495,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const index = Number(poolRow?.dataset.spotPoolIndex ?? control.closest<HTMLElement>('[data-spot-function-row]')?.dataset.spotFunctionRow);
           const row = rows[index];
           const commit = (incomplete = false): string | undefined => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '设施集合已变化，请重新打开。';
@@ -542,7 +557,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         };
 
         const editSpotPayment = (control: HTMLInputElement | HTMLButtonElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (opened?.table !== 'spots') return;
           let path: ValuePath;
           try {
@@ -556,7 +571,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const original = worldFieldValue(opened, field);
           const state = { [field]: structuredClone(original ?? []) };
           const commit = (incomplete = false): string | undefined => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '支付或升级已变化，请重新打开。';
@@ -618,7 +633,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         };
 
         const editAreaEdge = (button: HTMLButtonElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (opened?.table !== 'areas' || opened.hasPending('adjacentAreaIds')) return;
           const action = button.dataset.areaEdgeAction;
           const add = action === 'add' || action === 'add-both';
@@ -658,7 +673,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           }
           if (!edits.length) { explain('双向连接已存在。'); return; }
           const commit = () => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !button.isConnected || current?.copy !== opened.copy) throw new Error('拓扑已变化，请重新核对。');
             changeWorkingDefinitions(copies, opened.copy.recordId, opened.copy.revision, edits);
           };
@@ -682,12 +697,12 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         };
 
         const editAreaInformation = (control: HTMLInputElement | HTMLButtonElement | HTMLSelectElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (opened?.table !== 'areas') return;
           const field = control.hasAttribute('data-area-visit-key') || control.hasAttribute('data-area-visit-reset') ? 'onVisitReveal' : 'reveal';
           const original = worldFieldValue(opened, field);
           const commit = (next: unknown, unresolved = false): string | undefined => {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '区域信息已变化，请重新打开。';
@@ -737,7 +752,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         };
 
         const editDefinition = (button: HTMLButtonElement) => {
-          const opened = worldWorkingFields(session, copies);
+          const opened = workingFields();
           if (!opened || !openAction) return;
           const child = button.dataset.workingInitAction === 'create-child';
           const table = child ? opened.table === 'inits' ? 'areas' : 'spots' : opened.table;
@@ -762,7 +777,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               if (action !== 'commit-working-init') return;
               void (async () => {
                 try {
-                  const current = worldWorkingFields(session, copies);
+                  const current = workingFields();
                   if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error(`${label} 来源已变化，请重新打开。`);
                   if (create) {
                     const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim();
@@ -827,7 +842,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const target = event.target instanceof Element ? event.target : null;
           const restore = target?.closest<HTMLButtonElement>('[data-ias-restore]');
           if (restore && openAction && root.contains(restore)) {
-            const current = worldWorkingFields(session, copies);
+            const current = workingFields();
             if (!current) return;
             const panel = openAction(restore, {
               title: '恢复到原版', body: `<p>恢复 ${ctx.escapeHtml(current.value.id)} 的初始声明？</p>`,
@@ -911,7 +926,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           if (!name || !kind || name === 'idName') return;
           const spec = requireContentPolicy(worldTables[kind]).fields.find(candidate => candidate.key === name);
           if (!spec) return;
-          const current = worldWorkingFields(session, copies);
+          const current = workingFields();
           if (!current) return;
           try {
             const { copy, table, path, value } = current;

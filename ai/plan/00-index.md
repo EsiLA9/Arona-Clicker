@@ -4,6 +4,32 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0517-workbench-interaction-reflection]] | 左轨反射已统一并通过 Chromium 验证，待接入统一浏览意图 |
+| [[ai/plan/task-0516-entity-journeys]] | 汇合各域与 0499、0500、0501 |
+| [[ai/plan/task-0515-entity-config]] | 0504 后接单例写入 |
+| [[ai/plan/task-0514-entity-colors]] | 0503、0504 后接局部样片 |
+| [[ai/plan/task-0513-entity-presentation]] | 0504 后补齐特殊键写入 |
+| [[ai/plan/task-0512-entity-operations]] | 0504 后建六表夹具 |
+| [[ai/plan/task-0511-entity-goals]] | 0510 后打通成就链 |
+| [[ai/plan/task-0510-entity-rules]] | 0504 后接嵌套规则 |
+| [[ai/plan/task-0509-entity-growth]] | 0508 后接培养关系 |
+| [[ai/plan/task-0508-entity-characters]] | 0504 后建立角色树 |
+| [[ai/plan/task-0507-entity-world]] | 复用 0484 并接两类地图 |
+| [[ai/plan/task-0506-entity-story]] | 先复核 0492 目录现场 |
+| [[ai/plan/task-0505-entity-economy]] | 0504 后接入三类列表 |
+| [[ai/plan/task-0504-entity-document]] | 0503 后先跑通物品 |
+| [[ai/plan/task-0503-entity-routes]] | 可立即登记类型 |
+| [[ai/plan/task-0502-workbench-blank-instance]] | 已验证空白复用、明确目标去重及浏览器刷新恢复，等待体验验收 |
+| [[ai/plan/task-0493-authoring-pack-loaded-scope]] | 已验证停用、迟到读取与失败回退，等待体验验收 |
+| [[ai/plan/task-0494-authoring-pack-work-state]] | 已验证保存、运行、恢复与固定发行输入，等待体验验收 |
+| [[ai/plan/task-0495-authoring-pack-release-build]] | 已验证文件筛选、依赖投影与普通态 ZIP 往返，等待体验验收 |
+| [[ai/plan/task-0496-authoring-markdown-files]] | 已验证 Markdown 纯文本 CRUD、双窗口冲突和归档往返，等待体验验收 |
+| [[ai/plan/task-0497-authoring-file-organization]] | 已验证 Story 资料关联、发行标注和原子移动，等待体验验收 |
+| [[ai/plan/task-0498-authoring-content-groups]] | 已验证意群筛选、成员定位和归档往返，等待体验验收 |
+| [[ai/plan/task-0499-authoring-local-bookmarks]] | 建立本地收藏与目标权限和失效检查 |
+| [[ai/plan/task-0500-authoring-navi-search]] | 接通共用查询和 Story、意群两个真实入口 |
+| [[ai/plan/task-0501-authoring-pack-round-trip]] | 准备样本，分阶段重放编辑、运行与发行往返 |
+| [[ai/plan/task-0492-advanced-editor-workbench-enhancements]] | 通用交互已施工，Story 目录 A/B 试点暂缓 |
 | [[ai/plan/task-0486-game-package-management-pipeline]] | 核对完整 `/game` 首链和分片包往返 |
 | [[ai/plan/task-0487-author-file-session-and-conflict]] | 核对详情中的首次保存、跨窗口冲突和恢复 |
 | [[ai/plan/task-0488-author-declaration-index]] | 核对大包摘要、单文件更新和跨包引用 |

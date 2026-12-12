@@ -13,7 +13,7 @@ async function loadStoryEditorStyles(): Promise<void> {
 
 const surfaceStyles = {
   story: loadStoryEditorStyles,
-  'world-editor': loadEditorWorkspaceStyles,
+  'world-editor': loadStoryEditorStyles,
   runtime: () => import('../css/runtime-editor.css'),
   operation: () => import('../css/operation-workspace.css'),
   'map-entry': () => import('../css/map-entry-workspace.css'),

@@ -1,6 +1,6 @@
 # ai/guide/examples — 内容作者示例
 
-本目录保存可供任务、演练和作者参考使用的 Gameplay B Datapack 示例说明。机制事实仍以 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]、源码和测试为准。
+本目录保存可供任务、演练和作者参考使用的 Gameplay B Datapack 示例说明。机制事实仍以 [[docs/docs-830/00-INDEX|00-INDEX]]、源码和测试为准。
 
 | 示例 | 内容 |
 | --- | --- |

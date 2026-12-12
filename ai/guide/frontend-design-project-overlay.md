@@ -26,7 +26,7 @@ related_modules:
 
 通用复用原则、风格目录维护、新视觉方向确认、装饰约束、结构草图和交互连续性要求统一由 Agent 的 `frontend-design` skill 维护，本文只补充项目约束。
 
-项目视觉约定与复用入口见 [[ui-style/00-index]]；机制、架构和刷新事实见 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]，共享结构变化更新对应 Wiki 页。
+项目视觉约定与复用入口见 [[ui-style/00-index]]；机制、架构和刷新事实见 [[docs/docs-830/00-INDEX|00-INDEX]]，共享结构变化更新对应 Wiki 页。
 
 ## 数据与表现入口
 

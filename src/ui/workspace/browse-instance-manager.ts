@@ -10,9 +10,15 @@ export interface BrowseInstancePresentation {
 }
 
 /** Business payload stays opaque to the manager and is interpreted by its Provider. */
+export type BrowseInstanceTarget =
+  | { readonly view: 'blank'; readonly kind: string }
+  | { readonly view: 'record'; readonly kind: string; readonly id: string }
+  | { readonly view: 'query'; readonly kind: string };
+
 export interface BrowseInstanceSeed<TState = unknown> {
   readonly providerKey: string;
   readonly kind?: 'document' | 'tool';
+  readonly target?: BrowseInstanceTarget;
   readonly resourceKey?: string;
   readonly reuseKey?: string;
   readonly state: TState;
@@ -210,6 +216,55 @@ export class BrowseInstanceManager<TState = unknown> {
       return { ok: true, value: replacement };
     }
     return this.createPrepared(() => ({ ok: true, value: seed }), true, prepareActivation);
+  }
+
+  openBlank(
+    seed: BrowseInstanceSeed<TState>,
+    prepare: (target: BrowseInstance<TState>) => BrowseInstancePreparation<unknown>,
+  ): BrowseInstanceResult<BrowseInstance<TState>> {
+    if (seed.target?.view !== 'blank' || !isValidSeed(seed)) {
+      return { ok: false, code: 'invalid-instance', message: '工作台首页目标无效。' };
+    }
+    const existing = this.order.map(id => this.records.get(id))
+      .find(record => record?.target?.view === 'blank');
+    if (!existing) return this.createPrepared(() => ({ ok: true, value: seed }), true, prepare);
+    if (existing.target?.kind === seed.target.kind) return this.activate(existing.id, prepare);
+    return this.replaceAndActivate(existing.id, seed, prepare);
+  }
+
+  openTarget(
+    seed: BrowseInstanceSeed<TState>,
+    prepare: (target: BrowseInstance<TState>) => BrowseInstancePreparation<unknown>,
+    prepareReuse?: BrowseInstanceReusePreparation<TState>,
+  ): BrowseInstanceResult<BrowseInstance<TState>> {
+    if (!isValidSeed(seed) || seed.target?.view === 'blank' || seed.reuseKey === undefined) {
+      return { ok: false, code: 'invalid-instance', message: '工作台内容目标无效。' };
+    }
+    const active = this.active;
+    if (this.findReusable(seed.providerKey, seed.reuseKey) || active?.target?.view !== 'blank') {
+      return this.openOrReuse(seed, prepare, prepareReuse);
+    }
+    return this.replaceAndActivate(active.id, seed, prepare);
+  }
+
+  restoreSeed(id: BrowseInstanceId, seed: BrowseInstanceSeed<TState>): boolean {
+    if (!isValidSeed(seed) || !id || this.records.has(id)) return false;
+    if (seed.target?.view === 'blank' && [...this.records.values()].some(record => record.target?.view === 'blank')) return false;
+    if (this.findReusable(seed.providerKey, seed.reuseKey)) return false;
+    this.records.set(id, freezeRecord({ ...seed, id }));
+    this.order.push(id);
+    return true;
+  }
+
+  private replaceAndActivate(id: BrowseInstanceId, seed: BrowseInstanceSeed<TState>,
+    prepare: (target: BrowseInstance<TState>) => BrowseInstancePreparation<unknown>): BrowseInstanceResult<BrowseInstance<TState>> {
+    const replacement = freezeRecord({ ...seed, id });
+    const failure = runPreparation(() => prepare(replacement));
+    if (failure) return failure;
+    this.records.set(id, replacement);
+    this.activeBrowseInstanceId = id;
+    this.rememberActivation(id);
+    return { ok: true, value: replacement };
   }
 
   duplicate(

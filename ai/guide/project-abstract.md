@@ -2,7 +2,7 @@
 
 > 本文是 AronaClicker 的玩法策划上下文，供临时聊天、玩法推演和内容设计使用。
 > 它描述当前项目已经形成的游戏心智模型，并明确哪些内容是现有实现、哪些内容仍属于可继续策划的空间。
-> 当前机制 Wiki 见 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]。本文提供玩法心智模型，不替代类型定义、Datapack Schema 或算法文档。
+> 当前机制 Wiki 见 [[docs/docs-830/00-INDEX|00-INDEX]]。本文提供玩法心智模型，不替代类型定义、Datapack Schema 或算法文档。
 
 ## 1. 一句话概念
 

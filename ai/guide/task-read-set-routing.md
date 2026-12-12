@@ -19,7 +19,7 @@ related_modules:
 
 ## 使用规则
 
-1. 先写明本次要回答的问题。陌生领域、新内容或关系未知时，按 [[ai/guide/galhcg-project-map]] 查候选 Module / Concept / 路径，再进入下表命中的领域包。需要整体概览时才读 [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]；需要跨模块运行关系时读 [[system-composition]]；需要启动与装配顺序时读 [[startup-and-runtime]]。
+1. 先写明本次要回答的问题。陌生领域、新内容或关系未知时，按 [[ai/guide/galhcg-project-map]] 查候选 Module / Concept / 路径，再进入下表命中的领域包。需要整体概览时才读 [[docs/docs-830/00-INDEX|00-INDEX]]；需要跨模块运行关系时读 [[system-composition]]；需要启动与装配顺序时读 [[startup-and-runtime]]。
 2. 领域包只选命中的子题行；同时涉及多个子题时再合并，重复文档只读一次。读取目标源码、直接调用方和相关测试，不把整个目录视为必读正文。
 3. 事实不足时才扩展 Optional Read Set。压缩归档默认不读；追溯历史理由时按 [[ai/archive/README]] 列目录并直接读取所需的 1–2 篇，再回到源码确认当前实现，不把正文解压到 Vault。
 4. 文档与源码事实冲突时先核对并记录；在用户授权范围内可自行解决的问题直接处理。涉及尚未裁定的产品或架构选择时，明确待决问题并继续不受影响的工作。
@@ -30,7 +30,7 @@ related_modules:
 
 | 任务 | 下一站 | 按影响选择的验证入口 |
 | --- | --- | --- |
-| 引擎机制 / 新增子系统 | [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]] 选 Engine 主题；生产链见 [[ai/guide/context-packs/production]] | 定向测试、类型检查；触及数据服务边界时检查架构 |
+| 引擎机制 / 新增子系统 | [[docs/docs-830/00-INDEX|00-INDEX]] 选 Engine 主题；生产链见 [[ai/guide/context-packs/production]] | 定向测试、类型检查；触及数据服务边界时检查架构 |
 | PlayerState / 状态分层 | [[state-and-events]]、[[save-system-and-recovery]] | 状态定向测试、类型检查 |
 | 实体字段 / 枚举 / Datapack Schema | [[ai/guide/context-packs/datapack-schema]] 中命中的子题 | Schema 生成与相关定向测试、类型检查 |
 | 生产 / GameNum / Affector / Trigger | [[ai/guide/context-packs/production]] 中命中的子题 | 生产 / Effect 定向测试、类型检查 |
@@ -57,7 +57,7 @@ related_modules:
 ## 相关入口
 
 - [[system-composition]]
-- [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]]
+- [[docs/docs-830/00-INDEX|00-INDEX]]
 - [[ai/guide/galhcg-project-map]]
 - [[ai/guide/00-index]]
 - [[ai/guide/templates/execution-task]]

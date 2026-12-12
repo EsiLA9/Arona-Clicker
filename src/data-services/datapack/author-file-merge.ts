@@ -2,9 +2,15 @@ import { serializeArchiveJson } from '../archive/archive-writer';
 
 export const authorConflict = Symbol('author-file-conflict');
 
-export function mergeAuthorFile(base: string | undefined, local: string | undefined, saved: string | undefined, keepLocal?: boolean) {
+export function mergeAuthorText<T>(base: T, local: T, saved: T, keepLocal?: boolean) {
   if (local === base || local === saved) return saved;
   if (saved === base) return local;
+  return keepLocal === undefined ? authorConflict : keepLocal ? local : saved;
+}
+
+export function mergeAuthorFile(base: string | undefined, local: string | undefined, saved: string | undefined, keepLocal?: boolean) {
+  const merged = mergeAuthorText(base, local, saved);
+  if (merged !== authorConflict) return merged;
   const conflict = () => keepLocal === undefined ? authorConflict : keepLocal ? local : saved;
   if (base === undefined || local === undefined || saved === undefined) return conflict();
   try {

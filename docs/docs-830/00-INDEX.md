@@ -39,7 +39,7 @@
 
 ## 产品领域
 
-[[1-项目/ACProgram/docs/docs-830/05-domains/00-INDEX|00-INDEX]] 按世界与 Spot、资源交易、角色获取培养、剧情、Runtime 内容编辑、地图和 Operation 进入领域流程页。
+[[docs/docs-830/05-domains/00-INDEX|00-INDEX]] 按世界与 Spot、资源交易、角色获取培养、剧情、Runtime 内容编辑、地图和 Operation 进入领域流程页。
 
 ## 呈现与工具
 

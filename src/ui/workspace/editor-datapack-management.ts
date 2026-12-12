@@ -7,15 +7,38 @@ import { renderEditorReviewFields, renderEditorReviewSection } from './editor-re
 import { editorToolIcon } from './editor-workspace';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { EditorWorkbenchBusinessProjection, WorkbenchToolProvider } from './editor-workbench';
+import type { BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
-import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
+import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
 import { workingDefinitionButton } from './pack-working-definitions';
 
 export const packManagementWorkType = 'pack-management';
 
+type PackToolState = { readonly tool: DatapackWorkspaceSelection; readonly recordId?: string };
+
 export function packToolSelection(state: WorkbenchToolState): DatapackWorkspaceSelection {
-  return state.tool as DatapackWorkspaceSelection;
+  return (state as PackToolState).tool;
+}
+
+export function reconcilePackToolSelection(state: WorkbenchToolState, entries: readonly PackCatalogEntry[]): void {
+  const { tool, recordId } = state as PackToolState;
+  if (recordId) tool.selectedPackId = findPackManagementRecord(entries, recordId)?.id ?? null;
+  else if (tool.selectedPackId && !entries.some(entry => entry.id === tool.selectedPackId)) tool.selectedPackId = null;
+}
+
+export function findPackManagementRecord(entries: readonly PackCatalogEntry[], id: string): PackCatalogEntry | undefined {
+  return entries.find(entry => entry.id === id || entry.packRecordId === id);
+}
+
+export function packManagementRecordSeed(id: string, entry?: PackCatalogEntry): BrowseInstanceSeed<PackToolState> {
+  const recordId = entry?.packRecordId ?? entry?.id ?? id;
+  return {
+    kind: 'tool', providerKey: packManagementWorkType, reuseKey: JSON.stringify(['record', recordId]),
+    target: { view: 'record', kind: packManagementWorkType, id: recordId },
+    state: { tool: { section: 'all', mode: 'classic', selectedPackId: entry?.id ?? null }, recordId },
+    presentation: { title: entry?.name ?? recordId, typeLabel: '数据包', icon: editorToolIcon('pack') },
+  };
 }
 
 export function createPackManagementTool(readDraft: () => DatapackWorkspaceState | undefined,
@@ -25,10 +48,10 @@ export function createPackManagementTool(readDraft: () => DatapackWorkspaceState
     name: '数据包管理',
     icon: editorToolIcon('apply'),
     create: () => ({ tool: { section: 'all', mode: 'classic', selectedPackId: null } satisfies DatapackWorkspaceSelection }),
-    project(ctx, state) {
+    project(ctx, state, slots) {
       const draft = readDraft();
       const selection = packToolSelection(state);
-      const project = createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...selection });
+      const project = createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...selection }, (state as PackToolState).recordId, slots);
       return bind ? { ...project, columns: project.columns.map(column => ({ ...column, bind: bind(selection) })) } : project;
     },
   };
@@ -113,7 +136,7 @@ function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
   </div>`;
 }
 
-function renderInspector(ctx: UIContext, model: DatapackManagementView): string {
+function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRecordId?: string): string {
   const { selected, metadata, dependencies, related, conflict } = model;
   if (!selected) return '<p class="editor-empty">选择一条数据包记录以查看详情</p>';
   const e = ctx.escapeHtml;
@@ -149,7 +172,9 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView): string 
   };
   return `<div class="editor-pack-inspector" ${part}>
     <h3 class="editor-pack-identity">${renderPackIcon(ctx, selected)}<span>${e(selected.name)}</span></h3>
+    ${fixedRecordId ? '' : `<button type="button" class="mini-action" data-editor-pack-record="${e(selected.packRecordId ?? selected.id)}">固定为标签</button>`}
     ${properties}
+    <p data-pack-work-state="${e(selected.id)}" role="status"></p>
     ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
     ${form}
     ${renderEditorReviewSection(ctx, 'pack-dependencies', '依赖', dependencyRows, '无依赖')}
@@ -160,18 +185,22 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView): string 
   </div>`;
 }
 
-export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: DatapackWorkspaceState): EditorWorkbenchBusinessProjection {
+export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: DatapackWorkspaceState,
+  fixedRecordId?: string, slots: readonly WorkspaceSlot[] = ['center', 'right']): EditorWorkbenchBusinessProjection {
   const model = createDatapackManagementView(ctx, workspace);
+  const fixed = fixedRecordId && findPackManagementRecord(model.view.entries, fixedRecordId);
+  const home = '<button type="button" class="mini-action" data-editor-workspace-action="work-type" data-editor-work-type="pack-management">打开数据包首页</button>';
   const columns = ([
-    ['left', '数据包工具', renderTools(ctx, model)],
-    ['center', '启用集与加载顺序', renderLanes(ctx, model)],
-    ['right', '数据包详情', renderInspector(ctx, model)],
-  ] as const).map(([slot, title, content]) => createEditorWorkspaceColumn(ctx, {
+    ['center', fixedRecordId ? '数据包记录' : '启用集与加载顺序',
+      () => fixedRecordId ? home + (fixed ? renderInspector(ctx, model, fixedRecordId)
+        : '<p class="editor-empty" role="status">该数据包记录已从包库移除或暂不可用。</p>') : renderTools(ctx, model) + renderLanes(ctx, model)],
+    ['right', '数据包详情', () => renderInspector(ctx, model)],
+  ] as const).filter(([slot]) => slots.includes(slot) && (!fixedRecordId || slot !== 'right')).map(([slot, title, content]) => createEditorWorkspaceColumn(ctx, {
     key: `pack-management-${slot}`, hostId: `pack-management-${slot}`, slot, bindingKey: packManagementWorkType,
     workspaceOwner: 'editor-workbench', themeScope: `${slot}.editor`,
     className: `pack-management-column pack-management-column--${slot}`,
-    scroll: slot === 'center' ? 'content' : 'auto', title, content,
-    footer: slot === 'center' ? renderFooter(ctx, model) : undefined,
+    scroll: slot === 'center' && !fixedRecordId ? 'content' : 'auto', title, content: content(),
+    footer: slot === 'center' && (!fixedRecordId || fixed) ? renderFooter(ctx, model) : undefined,
   }));
-  return { columns, leftColumnPolicy: 'provider', canDuplicate: false, commands: '', status: '数据包管理' };
+  return { columns, canDuplicate: false, commands: '', status: '数据包管理' };
 }

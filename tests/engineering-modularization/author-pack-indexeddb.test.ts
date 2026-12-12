@@ -316,6 +316,8 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
   check(existing.ok && existing.packRecordId, existing.message);
   const legacyId = existing.packRecordId;
+  await rejects(runtime.exportAuthorArchive(legacyId, 'runtime'), /尚未建立作者文件记录.*保存实际修改/);
+  await rejects(runtime.exportAuthorArchive(legacyId, 'editing'), /尚未建立作者文件记录.*保存实际修改/);
   await library.persist();
   const before = (await store.load())!.directoryRevision;
   const preview = await runtime.previewAuthorFilePack(legacyId);
@@ -442,11 +444,21 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     check(preview.files.map(file => file.path).join() === 'datapack.json', 'new package must begin with only its manifest');
     const path = 'config/extras.json';
     const bytes = new Blob(['{"extras":{}}']);
-    await restarted.runtime.saveAuthorFilePack(preview, { expected: preview.root!,
-      files: [{ path, expectedFileRevision: null, file: { path, kind: 'json', bytes } }] });
+    const peer = await open();
+    try {
+      await peer.runtime.saveAuthorFilePack(preview, { expected: preview.root!,
+        files: [{ path, expectedFileRevision: null, file: { path, kind: 'json', bytes } }] });
+    } finally {
+      peer.runtime.dispose();
+      await peer.store.close();
+    }
     return snapshots;
   };
   const applied = await restarted.runtime.applyWorkspaceConfiguration(configuration, true);
+  const [concurrent] = await restarted.runtime.readPackWorkStates([enabledId]);
+  check(applied.appliedRevisions?.[enabledId] === 0 && concurrent.savedRevision === 1
+    && concurrent.lastSuccessfulRevision === 0 && concurrent.running?.modName === 'empty-p02',
+  'a post-pin commit hid the saved/running divergence');
   check(applied.ok && restarted.runtime.getAppliedWorkingRevision(enabledId) === 0
     && (await restarted.store.readAuthorPack(enabledId))?.head === 1, applied.message);
   restarted.library.pinAuthorFiles = pin;
@@ -478,6 +490,38 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const published = await readArchive(new Blob([new Uint8Array(runtimeZip.bytes)]));
   check(published.kind === 'runtime' && published.prepared.files.map(file => file.path).sort().join() === 'config/extras.json,datapack.json',
     'runtime ZIP failed to preserve the default file layout');
+  const originalSave = appliedRestart.store.save.bind(appliedRestart.store);
+  const beforeDisable = appliedRestart.runtime.getRunningPackRevision();
+  let finishWrite!: () => void;
+  let beginWrite!: () => void;
+  const writeStarted = new Promise<void>(resolve => { beginWrite = resolve; });
+  appliedRestart.store.save = async (...args) => {
+    await new Promise<void>(resolve => { finishWrite = resolve; beginWrite(); });
+    return originalSave(...args);
+  };
+  const disabling = appliedRestart.runtime.applyWorkspaceConfiguration({ enabledIds: [enabledId], order }, true);
+  try {
+    await Promise.race([writeStarted, disabling.then(result => { throw new Error(result.message); })]);
+    check(appliedRestart.runtime.isPackInteractionBlocked()
+      && appliedRestart.runtime.getRunningPackRevision() === beforeDisable
+      && appliedRestart.runtime.getRunningPackId('p11-companion') === companionId
+      && appliedRestart.runtime.getRunningPackSources().some(source => source.packRecordId === companionId),
+    'candidate scope was visible before the directory write finished');
+  } finally {
+    appliedRestart.store.save = originalSave;
+    finishWrite?.();
+  }
+  const disabledResult = await disabling;
+  check(disabledResult.ok && !appliedRestart.runtime.isPackInteractionBlocked()
+    && appliedRestart.runtime.getRunningPackRevision() > beforeDisable
+    && appliedRestart.runtime.getRunningPackId('p11-companion') === undefined, disabledResult.message);
+  const stoppedRestart = await open();
+  check(stoppedRestart.runtime.restoreAppliedWorkspace() && stoppedRestart.runtime.getRunningPackId('p11-companion') === undefined
+    && stoppedRestart.runtime.getRunningPackId('empty-p02') === enabledId, 'persisted deactivation did not reopen');
+  const [stoppedState] = await stoppedRestart.runtime.readPackWorkStates([unrelated.packRecordId]);
+  check(!stoppedState.running && stoppedState.savedRevision === 1 && stoppedState.lastSuccessfulRevision === 0,
+    'a stopped author pack lost its last successful revision');
+  await stoppedRestart.store.close();
   await appliedRestart.store.close();
   await restarted.store.close();
   const modern = new Store('p02-import', undefined, undefined, undefined, true);
@@ -501,7 +545,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     };
     request.onerror = () => reject(request.error);
   });
-  check(physical === undefined && modernRuntime.restoreAppliedWorkspace() && modernRuntime.getAppliedWorkingRevision(enabledId) === 0,
+  check(physical === undefined && modernRuntime.restoreAppliedWorkspace() && modernRuntime.getAppliedWorkingRevision(enabledId) === 1,
     'v3 did not clear just the old work namespace');
   await rejects(modernRuntime.openPackWorkingCopy(forkId), /包库打开作者文件/);
   check(!modernRuntime.openEditingPack(legacyId).ok, 'runtime object editor still accepts a file-owned record');
@@ -516,7 +560,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await rejects(new Store('p02-import').load(), /VersionError|version/i);
   check((await modern.readAuthorPack(forkId))?.head === 0, 'v3 changed already-owned files');
   await modern.close();
-  return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0→r7 | empty ${empty.packRecordId} applied r0, saved r1 | ${companionId} | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
+  return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0→r7 | empty ${empty.packRecordId} applied r0 then r1 | ${companionId} disabled after publication | ${legacyId} r0→r1 | directory ${before}→${before + 1}`;
 }
 
 async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
@@ -673,6 +717,594 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   } finally { await reopened.close(); }
 }
 
+async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
+  Runtime: typeof AronaClickerRuntime, readArchive: typeof prepareLibraryImport) {
+  function check(value: unknown, message: string): asserts value {
+    if (!value) throw new Error(message);
+  }
+  const open = async (key: string) => {
+    const store = new Store(key);
+    const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+    const runtime = new Runtime({ packageLibrary: library });
+    await runtime.restorePackManager(store);
+    await runtime.workingCopies.restore(store);
+    return { store, library, runtime };
+  };
+  const owner = await open('release-work');
+  const install = async (modName: string, files: Record<string, unknown>, dependencies: string[] = [], version = '1-edit', aggregate = false) => {
+    const manifest = { ...(!aggregate ? { formatVersion: 1 as const } : {}), modName, name: modName, version, dependencies };
+    const input = Object.entries({ 'datapack.json': manifest, ...files }).map(([path, value]) => ({
+      path, kind: (path.endsWith('.json') ? 'json' : path.endsWith('.svg') ? 'asset' : 'other') as 'json' | 'asset' | 'other',
+      bytes: new Blob([path.endsWith('.json') ? JSON.stringify(value) : String(value)]),
+    }));
+    return owner.runtime.registerEditableArchive({ manifest, baselineManifest: manifest, files: input, baseline: input,
+      recovery: [], sourceRecordId: modName, sourceRevision: 0 }, version);
+  };
+  const mark = async (recordId: string, files: Record<string, string>) => {
+    const view = await owner.runtime.previewAuthorFilePack(recordId);
+    const path = '.author/release.json';
+    const previous = view.files.find(file => file.path === path);
+    return owner.runtime.saveAuthorFilePack(view, { expected: view.root!, files: [{
+      path, expectedFileRevision: previous?.fileRevision ?? null,
+      file: { path, kind: 'json', bytes: new Blob([JSON.stringify({ files })]) },
+    }] });
+  };
+  const failure = async (id: string, pattern: RegExp) => {
+    try { await owner.runtime.exportAuthorArchive(id, 'runtime'); }
+    catch (error) { check(pattern.test(String(error)), String(error)); return; }
+    throw new Error('Release should have failed: ' + pattern);
+  };
+  try {
+    const itemPath = 'items/token.json';
+    const item = { items: [{ id: 'release-dep:item:token', name: 'Token', description: '', rarity: 'common', type: 'key', maxStack: 1 }] };
+    const picPath = 'pics/icon.json';
+    const image = 'assets/icon.svg';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
+    const notes = 'notes/design.md';
+    const sharedNotes = 'assets/review.md';
+    const fixed = '.author/groups/sample.json';
+    const dropPath = 'dropTables/reward.json';
+    const target = await install('release-target', {
+      [dropPath]: { dropTables: [{ id: 'release-target:droptable:reward', maxRolls: 1,
+        entries: [{ itemId: 'release-dep:item:token', weight: 1, min: 1, max: 1 }] }] },
+      [picPath]: { pics: [{ id: 'release-target:item(pic):icon', src: 'zip:' + image }] },
+      [image]: svg, [notes]: '# Design', [sharedNotes]: '# Review', [fixed]: { id: 'sample' },
+    }, ['release-dep']);
+    await failure(target, /缺少依赖.*release-dep/);
+    const dep = await install('release-dep', { [itemPath]: item });
+    await install('release-dep', { [itemPath]: item }, [], 'alternate');
+    await failure(target, /依赖 release-dep 有多个版本/);
+    const plan = { enabledIds: [dep, target], order: owner.runtime.getPackConfiguration().order };
+    const first = await owner.runtime.applyWorkspaceConfiguration(plan, true);
+    check(first.ok && owner.runtime.registry.dropTables.has('release-target:droptable:reward'), first.message);
+    const firstRuntime = await owner.runtime.exportAuthorArchive(target, 'runtime');
+    const firstZip = await readArchive(new Blob([new Uint8Array(firstRuntime.bytes)]));
+    check(firstZip.kind === 'runtime' && firstZip.prepared.files.map(file => file.path).sort().join()
+      === [dropPath, picPath, image, 'datapack.json'].sort().join(), 'default projection did not keep entities and asset bytes');
+    check(await firstZip.prepared.files.find(file => file.path === image)?.bytes.text() === svg, 'asset bytes changed');
+    const stopped = await owner.runtime.applyWorkspaceConfiguration({ ...plan, enabledIds: [dep] }, true);
+    check(stopped.ok && !owner.runtime.getRunningPackId('release-target'), stopped.message);
+    await install('unrelated-broken', { 'invalid.json': { bad: true } });
+
+    await mark(target, { [image]: 'exclude' });
+    await failure(target, /pics\/icon.json#\/pics\/0\/src.*assets\/icon.svg/);
+    await mark(target, { [notes]: 'allow' });
+    await failure(target, /notes\/design.md.*assets\//);
+    await mark(dep, { [itemPath]: 'exclude' });
+    const targetRoot = await mark(target, { [sharedNotes]: 'allow', [notes]: 'exclude', [fixed]: 'allow' });
+    await failure(target, /dropTables\/reward.json#.*release-dep:item:token.*release-dep@.*items\/token.json 已排除/);
+    await mark(dep, { [itemPath]: 'allow' });
+
+    const pin = owner.library.pinAuthorFiles.bind(owner.library);
+    const peer = await open('release-work');
+    try {
+      owner.library.pinAuthorFiles = async ids => {
+        const snapshots = await pin(ids);
+        const view = snapshots.get(target)!;
+        const marked = view.files.find(file => file.path === '.author/release.json')!;
+        await peer.runtime.saveAuthorFilePack(view, { expected: view.root!, files: [{
+          path: marked.path, expectedFileRevision: marked.fileRevision,
+          file: { path: marked.path, kind: 'json', bytes: new Blob([JSON.stringify({ files: { [sharedNotes]: 'exclude' } })]) },
+        }] });
+        return snapshots;
+      };
+      const release = await owner.runtime.exportAuthorArchive(target, 'runtime', { savedRevision: targetRoot.head });
+      check(release.savedRevision === targetRoot.head && release.report && release.report.inputs.some(input => input.recordId === dep && input.savedRevision === 2),
+        'release report ignored the fixed dependency revision');
+      const report = release.report.inputs.find(input => input.recordId === target)!;
+      check(report.decisions.some(row => row.path === fixed && row.action === 'exclude' && row.reason === 'fixed')
+        && report.decisions.some(row => row.path === sharedNotes && row.action === 'include' && row.reason === 'marked')
+        && report.decisions.some(row => row.path === notes && row.action === 'exclude' && row.reason === 'marked'),
+      'author decisions are missing from the report');
+      owner.library.pinAuthorFiles = pin;
+      const prepared = await readArchive(new Blob([new Uint8Array(release.bytes)]));
+      check(prepared.kind === 'runtime' && prepared.prepared.files.some(file => file.path === sharedNotes)
+        && !prepared.prepared.files.some(file => file.path.startsWith('.author/') || file.path === itemPath),
+      'after-pin save replaced the release projection or bundled a dependency');
+      const dependency = await owner.runtime.exportAuthorArchive(dep, 'runtime');
+      const dependencyZip = await readArchive(new Blob([new Uint8Array(dependency.bytes)]));
+      check(dependencyZip.kind === 'runtime', 'dependency must be importable');
+      const fresh = await open('release-clean-import');
+      try {
+        const importedDep = await fresh.runtime.registerZipSource(dependencyZip.prepared);
+        const importedTarget = await fresh.runtime.registerZipSource(prepared.prepared);
+        const active = await fresh.runtime.applyWorkspaceConfiguration({
+          enabledIds: [importedDep, importedTarget], order: fresh.runtime.getPackConfiguration().order,
+        }, true);
+        check(active.ok && fresh.runtime.registry.items.has('release-dep:item:token')
+          && fresh.runtime.registry.dropTables.has('release-target:droptable:reward'), active.message);
+      } finally { fresh.runtime.dispose(); await fresh.store.close(); }
+
+      const editable = await owner.runtime.exportAuthorArchive(target, 'editing');
+      const archive = await readArchive(new Blob([new Uint8Array(editable.bytes)]));
+      check(archive.kind === 'editable' && [notes, sharedNotes, fixed, '.author/release.json']
+        .every(path => archive.prepared.files.some(file => file.path === path)), 'editing archive lost author files');
+      const legacy = await install('release-legacy', {
+        'identity.json': { name: 'release-legacy', version: '1-edit' },
+        'inventory.json': { items: [{ ...item.items[0], id: 'release-legacy:item:token' }] },
+        [image]: svg, [notes]: '# Legacy note',
+      }, [], '1-edit', true);
+      await mark(legacy, { [notes]: 'allow' });
+      const exportedLegacy = await owner.runtime.exportAuthorArchive(legacy, 'runtime');
+      const parsedLegacy = await readArchive(new Blob([new Uint8Array(exportedLegacy.bytes)]));
+      check(parsedLegacy.kind === 'runtime' && parsedLegacy.prepared.parsed.datapack.items[0]?.id === 'release-legacy:item:token'
+        && parsedLegacy.prepared.files.map(file => file.path).sort().join() === [image, notes, 'content.json', 'datapack.json'].sort().join()
+        && exportedLegacy.report?.inputs[0]?.decisions.some(row => row.path === 'inventory.json' && row.action === 'merge'),
+      'legacy compatibility did not validate and ship the generated aggregate');
+      const converted = await owner.runtime.convertAuthorPackToNormal(legacy);
+      check(converted.ok && converted.report?.inputs[0]?.recordId === legacy
+        && owner.runtime.getPackCatalog().entries.some(row => row.id === converted.packRecordId && row.editingMode === 'normal'),
+      'ordinary-copy did not use the same release report and ZIP');
+      const malformedId = await install('bad-annotation', { '.author/release.json': { files: { 'datapack.json': 'maybe' } } });
+      await failure(malformedId, /\.author\/release.json.*datapack.json.*allow/);
+    } finally {
+      owner.library.pinAuthorFiles = pin;
+      peer.runtime.dispose();
+      await peer.store.close();
+    }
+  } finally { owner.runtime.dispose(); await owner.store.close(); }
+}
+
+async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
+  Runtime: typeof AronaClickerRuntime, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
+  readArchive: typeof prepareLibraryImport) {
+  function check(value: unknown, message: string): asserts value {
+    if (!value) throw new Error(message);
+  }
+  const open = async () => {
+    const store = new Store('markdown-workfiles');
+    const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+    const runtime = new Runtime({ packageLibrary: library });
+    await runtime.restorePackManager(store);
+    await runtime.workingCopies.restore(store);
+    return { runtime, store };
+  };
+  const modal = new Modal();
+  const controls = { modal, render() {}, toast: { show(message: string) { throw new Error(message); } } } as unknown as Parameters<typeof openFiles>[0];
+  const select = () => document.querySelector<HTMLSelectElement>('[data-working-file]')!;
+  const text = () => document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+  const button = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modal-action="${action}"]`)!;
+  const status = () => document.querySelector<HTMLElement>('[data-working-status]')?.textContent ?? '';
+  const wait = async (condition: () => boolean, message: string) => {
+    for (let i = 0; i < 60; i++) {
+      if (condition()) return;
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    throw new Error(message);
+  };
+  const create = (path: string) => {
+    document.querySelector<HTMLInputElement>('[data-working-markdown-path]')!.value = path;
+    button('create-markdown').click();
+  };
+  const choose = (path: string) => {
+    select().value = path;
+    select().dispatchEvent(new Event('change'));
+  };
+  const input = (value: string) => {
+    text().value = value;
+    text().dispatchEvent(new Event('input'));
+    button('save').click();
+  };
+  const first = await open();
+  const windows = [first];
+  const confirm = window.confirm;
+  try {
+    const created = await first.runtime.createEmptyAuthorEditingPack({ modId: 'notes-test', versionId: '1' });
+    check(created.ok && created.packRecordId, created.message);
+    const id = created.packRecordId;
+    const path = 'notes/创作记录.md';
+    const empty = 'notes/empty.md';
+    const invalid = 'notes/invalid.md';
+    const original = '{"a":"抵达","b":"原文"}\n';
+    const local = '{"a":"抵达","b":"我的编辑"}\n';
+    const remote = '{"a":"其他窗口","b":"原文"}\n';
+    const flush = (runtime: AronaClickerRuntime) => runtime.workingCopies.flush(runtime.workingCopies.get(id)!);
+    openFiles(controls, first.runtime, id);
+    await wait(() => Boolean(select()), 'Work file dialog did not open');
+    create('../escape.md');
+    check(status().includes('路径'), 'Path traversal did not show an error');
+    create('创作记录.md');
+    check(select().value === path && !text().readOnly && text().value === '', 'New Markdown was not selected as an empty text file');
+    input(original);
+    await flush(first.runtime);
+    create('empty.md');
+    await flush(first.runtime);
+    create('NOTES/EMPTY.MD');
+    check(status().includes('文件路径已存在'), 'Case-insensitive collision was accepted');
+    create('notes/empty.md/leaf.md');
+    check(status().includes('目录冲突'), 'File/directory collision was accepted');
+    const snapshot = await first.runtime.previewAuthorFilePack(id);
+    check(snapshot.files.find(file => file.path === path)?.kind === 'other'
+      && await snapshot.files.find(file => file.path === path)?.bytes.text() === original
+      && snapshot.files.find(file => file.path === empty)?.bytes.size === 0, 'Text and empty file did not commit correctly');
+    const badBytes = new Uint8Array([255, 254]);
+    await first.runtime.saveAuthorFilePack(snapshot, { expected: snapshot.root!, files: [{
+      path: invalid, expectedFileRevision: null, file: { path: invalid, kind: 'other', bytes: new Blob([badBytes]) },
+    }] });
+    modal.close();
+
+    const second = await open();
+    windows.push(second);
+    openFiles(controls, second.runtime, id);
+    await wait(() => Boolean(select()), 'Reopen did not load Markdown files');
+    choose(path);
+    check(text().value === original && !text().readOnly, 'Reopen did not load the saved text');
+    choose(invalid);
+    check(text().readOnly && document.querySelector('[data-working-text-error]')?.textContent?.includes(invalid),
+      'Malformed UTF-8 was not shown as read-only');
+    choose(path);
+    await first.runtime.workingCopies.reconcileAuthorView(id);
+    await first.runtime.workingCopies.flush(first.runtime.workingCopies.edit(id, path, remote));
+    input(local);
+    await wait(() => status().includes('保存失败'), 'Concurrent save did not report a conflict');
+    check(String(text().value) === local, 'Concurrent save discarded local text');
+    document.querySelector<HTMLButtonElement>('[data-author-reload]')!.click();
+    await wait(() => {
+      const conflict = document.querySelector('[data-author-conflict-results]')?.textContent ?? '';
+      return conflict.includes(path) && conflict.includes('我的编辑') && conflict.includes('其他窗口');
+    }, 'Conflict review did not show both whole-file versions');
+    document.querySelector<HTMLButtonElement>('[data-author-conflict-choice="local"]')!.click();
+    await wait(() => document.querySelector('[data-author-conflict-results]')?.textContent?.includes('已读取最新版本') ?? false,
+      'Explicit conflict choice did not save');
+    const saved = await second.runtime.previewAuthorFilePack(id);
+    check(await saved.files.find(file => file.path === path)?.bytes.text() === local,
+      'JSON-looking Markdown was merged as a structured document');
+
+    const exported = await second.runtime.exportAuthorArchive(id, 'editing');
+    const archive = await readArchive(new Blob([new Uint8Array(exported.bytes)]));
+    check(archive.kind === 'editable' && archive.prepared.files.find(file => file.path === empty)?.bytes.size === 0,
+      'Editing archive omitted the empty Markdown');
+    const imported = await second.runtime.registerEditableArchive(archive.prepared, '2');
+    const restored = await second.runtime.previewAuthorFilePack(imported);
+    check(await restored.files.find(file => file.path === path)?.bytes.text() === local
+      && new Uint8Array(await restored.files.find(file => file.path === invalid)!.bytes.arrayBuffer()).join() === badBytes.join(),
+    'Editing archive round trip changed text, paths or invalid raw bytes');
+
+    choose(path);
+    window.confirm = () => false;
+    button('delete-markdown').click();
+    check(select().value === path, 'Cancelling Markdown deletion changed the current file');
+    window.confirm = () => true;
+    button('delete-markdown').click();
+    await flush(second.runtime);
+    check(!(await second.runtime.previewAuthorFilePack(id)).files.some(file => file.path === path), 'Deletion did not reach IndexedDB');
+    button('undo').click();
+    await flush(second.runtime);
+    check(await (await second.runtime.previewAuthorFilePack(id)).files.find(file => file.path === path)?.bytes.text() === local,
+      'Undo lost deleted Markdown text');
+    modal.close();
+
+    const applied = await second.runtime.applyWorkspaceConfiguration({
+      enabledIds: [id], order: second.runtime.getPackConfiguration().order,
+    }, true);
+    check(applied.ok, applied.message);
+    const release = await second.runtime.exportAuthorArchive(id, 'runtime');
+    const ordinary = await readArchive(new Blob([new Uint8Array(release.bytes)]));
+    check(ordinary.kind === 'runtime' && !ordinary.prepared.files.some(file => file.path.endsWith('.md')),
+      'Default runtime ZIP unexpectedly contained author Markdown');
+  } finally {
+    window.confirm = confirm;
+    modal.close();
+    modal.dispose();
+    for (const { store, runtime } of windows) {
+      runtime.dispose();
+      await store.close();
+    }
+  }
+}
+
+async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
+  Runtime: typeof AronaClickerRuntime, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
+  createStory: typeof createWorkingDefinitionFile, readArchive: typeof prepareLibraryImport,
+  Controller: typeof import('../../src/ui/controller/controller').UIController, readOrganization: typeof import('../../src/data-services/datapack/author-organization').readAuthorOrganization) {
+  function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
+  const open = async () => {
+    const store = new Store('organization-workfiles');
+    const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+    const runtime = new Runtime({ packageLibrary: library });
+    await runtime.restorePackManager(store);
+    await runtime.workingCopies.restore(store);
+    return { runtime, store };
+  };
+  const owner = await open();
+  const windows = [owner];
+  const modal = new Modal();
+  const controls = { modal, render() {}, toast: { show(message: string) { throw new Error(message); } } } as unknown as Parameters<typeof openFiles>[0];
+  const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const wait = async (predicate: () => boolean, message: string) => {
+    for (let i = 0; i < 80; i++) {
+      if (predicate()) return;
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    throw new Error(message + ' / ' + get('[data-author-group-status]')?.textContent + ' / ' + get('[data-author-organization-status]')?.textContent);
+  };
+  const choose = (path: string) => {
+    const select = get<HTMLSelectElement>('[data-working-file]');
+    select.value = path;
+    select.dispatchEvent(new Event('change'));
+  };
+  const feedback = () => get('[data-author-organization-status]')?.textContent ?? '';
+  const groupFeedback = () => get('[data-author-group-status]')?.textContent ?? '';
+  const input = (selector: string, value: string) => { get<HTMLInputElement>(selector).value = value; };
+  const select = (selector: string, value: string) => {
+    const control = get<HTMLSelectElement>(selector);
+    control.value = value;
+    control.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const groupPath = () => get<HTMLSelectElement>('[data-group-select]').value;
+  const groupWrite = async (command: string, message = '已提交') => {
+    action(command);
+    await wait(() => groupFeedback().includes(message) && !get('[data-author-group-fields]').inert,
+      command + ' did not finish: ' + groupFeedback());
+  };
+  const addMember = async (match: string, expected?: string) => {
+    const picker = get<HTMLSelectElement>('[data-group-candidate]');
+    const option = [...picker.options].find(item => item.textContent?.includes(match));
+    check(option, 'Missing saved candidate ' + match);
+    picker.value = option.value;
+    await groupWrite('group-add', expected);
+  };
+  const createGroup = async (name: string, stage: string) => {
+    select('[data-group-select]', '');
+    input('[data-group-name]', name);
+    input('[data-group-stage]', stage);
+    await groupWrite('group-save');
+    check(groupPath().startsWith('.author/groups/'), 'New group was not selected');
+    return groupPath();
+  };
+  const openMember = (index: number, path: string) => {
+    const button = get('[data-org-action="group-open"][data-org-value="' + index + '"]');
+    check(button, 'Group has no openable member ' + index);
+    button.click();
+    check(get<HTMLSelectElement>('[data-working-file]').value === path, 'Group opened the wrong file: ' + path);
+  };
+  const action = (value: string) => get('[data-org-action="' + value + '"]').click();
+  const json = async (view: Awaited<ReturnType<AronaClickerRuntime['previewAuthorFilePack']>>, path: string) =>
+    JSON.parse(await view.files.find(file => file.path === path)!.bytes.text());
+  try {
+    const created = await owner.runtime.createEmptyAuthorEditingPack({ modId: 'story-materials', versionId: '1' });
+    check(created.ok && created.packRecordId, created.message);
+    const id = created.packRecordId;
+    const storyId = 'story-materials:story:arrival';
+    const storyPath = 'story/stories/arrival.json';
+    const from = 'notes/航线.md';
+    const to = 'assets/notes/航线.md';
+    const body = '# 航线\r\n从港口出发。\r\n';
+    const unaffected = 'notes/keep.md';
+    const assoc = '.author/associations.json';
+    const releaseRule = '.author/release.json';
+    const annotations = '.author/annotations.json';
+    const initial = await owner.runtime.openAuthoringWorkingView(id);
+    const initId = 'story-materials:init:route';
+    const areaId = 'story-materials:area:port';
+    const init = createStory(owner.runtime.workingCopies, initial, 'inits', { id: initId, name: '航线', description: '', defaultAreas: [areaId] });
+    const area = createStory(owner.runtime.workingCopies, init, 'areas', { id: areaId, initId, name: '港口', description: '', defaultSpots: [] });
+    const story = createStory(owner.runtime.workingCopies, area, 'stories', {
+      id: storyId, name: '抵达', initId, startContext: { type: 'area', areaId }, nodes: [], stages: {},
+    });
+    const docs = owner.runtime.workingCopies.write(id, story.revision, [
+      { path: from, text: body, create: true }, { path: unaffected, text: '保留', create: true },
+    ]);
+    await owner.runtime.workingCopies.flush(docs);
+    openFiles(controls, owner.runtime, id);
+    await wait(() => Boolean(get('[data-working-file]')), 'No file editor');
+    choose(from);
+    await wait(() => Boolean(get('[data-org-action="associate"]')), 'Saved Markdown did not offer Story association');
+    action('associate');
+    await wait(() => feedback().includes('已提交') && Boolean(get('[data-org-action="open"]')), 'Association did not save');
+    check(get('[data-org-action="open"]').dataset.orgValue === storyPath, 'Markdown could not locate the physical Story');
+    action('open');
+    await wait(() => get('[data-org-action="open"]')?.dataset.orgValue === from, 'Story could not locate the same Markdown');
+    action('open');
+    await wait(() => Boolean(get('[data-org-mark]')), 'Markdown did not offer release rule');
+    get<HTMLSelectElement>('[data-org-mark]').value = 'exclude';
+    action('mark');
+    await wait(() => feedback().includes('已提交') && get<HTMLSelectElement>('[data-org-mark]')?.value === 'exclude', 'Release mark did not save');
+    const marked = await owner.runtime.previewAuthorFilePack(id);
+    const row = (await json(marked, assoc)).entries[0];
+    check(row.source.id === storyId && row.source.path === storyPath && row.target.path === from
+      && (await json(marked, releaseRule)).files[from] === 'exclude', 'Structured local association or mark was not persisted');
+    const excluded = await owner.runtime.exportAuthorArchive(id, 'runtime');
+    check(excluded.report?.inputs[0].decisions.some(rule => rule.path === from && rule.reason === 'marked' && rule.action === 'exclude'),
+      '0495 did not consume the current saved mark');
+
+    await wait(() => Boolean(get('[data-group-select]')), 'No group controls in working files');
+    get<HTMLDetailsElement>('[data-author-groups]').open = true;
+    const group = await createGroup('抵达准备', ' 起稿 ');
+    await addMember(storyId);
+    await addMember(from);
+    const afterAdd = owner.runtime.workingCopies.authorHead(id);
+    await addMember(storyId, '没有需要保存');
+    check(owner.runtime.workingCopies.authorHead(id) === afterAdd, 'Duplicate member wrote a revision');
+    const reviewGroup = await createGroup('抵达审阅', '校对');
+    await addMember(storyId);
+    await addMember(unaffected);
+    for (const [stage, path, note] of [['起稿', group, from], ['校对', reviewGroup, unaffected]]) {
+      select('[data-group-stage-filter]', JSON.stringify(stage));
+      check([...get<HTMLSelectElement>('[data-group-select]').options].map(row => row.value).join() === ',' + path,
+        'Stage filtering leaked groups from another stage');
+      select('[data-group-select]', path);
+      openMember(0, storyPath);
+      openMember(1, note);
+    }
+    select('[data-group-stage-filter]', '');
+    select('[data-group-select]', group);
+    const beforeRename = await owner.runtime.previewAuthorFilePack(id);
+    input('[data-group-name]', '抵达大纲');
+    input('[data-group-stage]', '');
+    await groupWrite('group-save');
+    const renamed = await owner.runtime.previewAuthorFilePack(id);
+    const changed = await owner.store.readAuthorRevision(id, renamed.root!.head);
+    const renamedGroup = await json(renamed, group);
+    check(changed?.changedPaths.join() === group && renamedGroup.name === '抵达大纲'
+      && renamedGroup.stage === undefined && renamedGroup.id === (await json(beforeRename, group)).id
+      && await renamed.files.find(file => file.path === storyPath)?.bytes.text() === await beforeRename.files.find(file => file.path === storyPath)?.bytes.text(),
+      'Renaming or clearing a stage modified assets or changed the stable group ID');
+    select('[data-group-stage-filter]', 'null');
+    check([...get<HTMLSelectElement>('[data-group-select]').options].map(row => row.value).join() === ',' + group,
+      'Cleared stage did not appear under the unset filter');
+    select('[data-group-stage-filter]', '');
+    select('[data-group-select]', group);
+    choose(from);
+    await wait(() => Boolean(get('[data-org-move]')), 'The saved Markdown was not ready');
+    const peer = await open();
+    windows.push(peer);
+    const preview = await peer.runtime.previewAuthorFilePack(id);
+    const file = (path: string, value: unknown) => ({ path,
+      expectedFileRevision: preview.files.find(file => file.path === path)?.fileRevision ?? null,
+      file: { path, kind: 'json' as const, bytes: new Blob([JSON.stringify(value)]) } });
+    const peerGroup = await json(preview, group);
+    const peerRoot = await peer.runtime.saveAuthorFilePack(preview, { expected: preview.root!, files: [
+      file(assoc, { entries: [{ ...row, label: '另一窗口保留的资料' }] }),
+      file(annotations, { entries: [{ id: 'comment', source: { path: from }, text: '注释' }] }),
+      file(group, { ...peerGroup, name: '另一窗口的意群', reviewer: '保留' }),
+    ] });
+    input('[data-group-name]', '旧窗口不应覆盖');
+    await groupWrite('group-save', '另一窗口');
+    check((await json(await peer.runtime.previewAuthorFilePack(id), group)).name === '另一窗口的意群',
+      'A stale group form overwrote the committed group');
+    get<HTMLInputElement>('[data-org-move]').value = to;
+    action('move');
+    await wait(() => feedback().includes('另一窗口'), 'Stale move did not report a transaction conflict');
+    const still = await peer.runtime.previewAuthorFilePack(id);
+    check(still.root?.head === peerRoot.head && still.files.some(file => file.path === from)
+      && !still.files.some(file => file.path === to) && (await json(still, assoc)).entries[0].target.path === from
+      && (await json(still, releaseRule)).files[from] === 'exclude', 'Failed move published a partial revision');
+    get('[data-author-reload]').click();
+    await wait(() => owner.runtime.workingCopies.authorHead(id) === peerRoot.head
+      && Boolean(get('[data-org-move]')), 'Reload did not restore current metadata');
+    get<HTMLInputElement>('[data-org-move]').value = to;
+    action('move');
+    await wait(() => get<HTMLSelectElement>('[data-working-file]')?.value === to && feedback().includes('已提交'),
+      'Move did not select the new file');
+    const moved = await owner.runtime.previewAuthorFilePack(id);
+    const revision = await owner.store.readAuthorRevision(id, moved.root!.head);
+    const expectedChanges = [from, to, assoc, releaseRule, annotations, group].sort().join();
+    check(moved.root?.head === peerRoot.head + 1 && revision?.changedPaths.slice().sort().join() === expectedChanges,
+      'The path, links and rules were not written in one author revision');
+    const movedLink = (await json(moved, assoc)).entries[0];
+    check(movedLink.id === row.id && movedLink.target.path === to && movedLink.label === '另一窗口保留的资料'
+      && (await json(moved, group)).members[1].path === to && (await json(moved, group)).reviewer === '保留'
+      && moved.files.find(file => file.path === reviewGroup)?.fileRevision === renamed.files.find(file => file.path === reviewGroup)?.fileRevision
+      && (await json(moved, annotations)).entries[0].source.path === to
+      && (await json(moved, releaseRule)).files[to] === 'exclude' && !(from in (await json(moved, releaseRule)).files)
+      && await moved.files.find(file => file.path === to)?.bytes.text() === body
+      && await moved.files.find(file => file.path === unaffected)?.bytes.text() === '保留'
+      && moved.files.find(file => file.path === storyPath)?.fileRevision === marked.files.find(file => file.path === storyPath)?.fileRevision,
+      'The move changed unrelated content, stale paths or original bytes');
+
+    const release = await owner.runtime.exportAuthorArchive(id, 'runtime');
+    check(release.report?.inputs[0].decisions.some(rule => rule.path === to && rule.reason === 'marked' && rule.action === 'exclude'),
+      'Release used the old annotated path');
+    const editable = await owner.runtime.exportAuthorArchive(id, 'editing');
+    const archive = await readArchive(new Blob([new Uint8Array(editable.bytes)]));
+    check(archive.kind === 'editable', 'Organization did not export as an editing archive');
+    const importedId = await owner.runtime.registerEditableArchive(archive.prepared, '2');
+    const imported = await owner.runtime.previewAuthorFilePack(importedId);
+    check(importedId !== id && (await json(imported, assoc)).entries[0].target.path === to
+      && imported.files.some(file => file.path === to) && (await json(imported, releaseRule)).files[to] === 'exclude',
+      'Editing ZIP did not preserve relative links and release marks');
+    modal.close();
+    openFiles(controls, owner.runtime, importedId);
+    await wait(() => Boolean(get('[data-working-file]')), 'Did not reopen the imported package');
+    await wait(() => Boolean(get('[data-group-select]')), 'Reimport is missing group controls');
+    select('[data-group-stage-filter]', 'null');
+    select('[data-group-select]', group);
+    openMember(0, storyPath);
+    openMember(1, to);
+    select('[data-group-stage-filter]', JSON.stringify('校对'));
+    select('[data-group-select]', reviewGroup);
+    openMember(0, storyPath);
+    openMember(1, unaffected);
+    choose(storyPath);
+    await wait(() => get('[data-org-action="open"]')?.dataset.orgValue === to, 'Reimported Story did not resolve the local Markdown');
+    action('open');
+    await wait(() => Boolean(get('[data-org-mark]')), 'Did not open the reimported Markdown');
+    get<HTMLSelectElement>('[data-org-mark]').value = 'allow';
+    action('mark');
+    await wait(() => feedback().includes('已提交') && get<HTMLSelectElement>('[data-org-mark]')?.value === 'allow', 'Allow did not save');
+    const allowed = await owner.runtime.exportAuthorArchive(importedId, 'runtime');
+    const ordinary = await readArchive(new Blob([new Uint8Array(allowed.bytes)]));
+    check(ordinary.kind === 'runtime' && await ordinary.prepared.files.find(file => file.path === to)?.bytes.text() === body
+      && !ordinary.prepared.files.some(file => file.path.startsWith('.author/')), 'Release did not use the reimported marked path');
+
+    modal.close();
+    const applied = await owner.runtime.applyWorkspaceConfiguration({ enabledIds: [importedId], order: owner.runtime.getPackConfiguration().order }, true);
+    check(applied.ok, applied.message);
+    const root = document.body.appendChild(document.createElement('main'));
+    const controller = new Controller(owner.runtime, root);
+    try {
+      controller.storyEditor.preferAdvancedWorkspace();
+      await wait(() => controller.storyEditor.openFromExplorer({ kind: 'story', id: storyId }, 'pack:' + importedId),
+        'Story editor could not open the reimported Story');
+      await wait(() => Boolean(root.querySelector('[data-editor-action="open-story-materials"]')), 'Story lacked its material entry');
+      root.querySelector<HTMLButtonElement>('[data-editor-action="open-story-materials"]')!.click();
+      await wait(() => get('[data-org-action="open"]')?.dataset.orgValue === to, 'Story entry did not resolve the saved Markdown');
+      controller.modal.close();
+    } finally { controller.destroy(); root.remove(); }
+
+    const beforeDamage = await owner.runtime.previewAuthorFilePack(importedId);
+    const annotationsFile = beforeDamage.files.find(file => file.path === annotations)!;
+    const noteFile = beforeDamage.files.find(file => file.path === to)!;
+    const damageRoot = await owner.runtime.saveAuthorFilePack(beforeDamage, { expected: beforeDamage.root!, files: [
+      { path: annotations, expectedFileRevision: annotationsFile.fileRevision,
+        file: { path: annotations, kind: 'json', bytes: new Blob(['{"formatVersion":99,"entries":[]}']) } },
+      { path: to, expectedFileRevision: noteFile.fileRevision, file: null },
+    ] });
+    const damaged = await readOrganization(await owner.runtime.previewAuthorFilePack(importedId));
+    check(damaged.stories.some(story => story.address.id === storyId)
+      && damaged.diagnostics.some(issue => issue.includes(annotations) && issue.includes('格式'))
+      && damaged.diagnostics.some(issue => issue.includes(assoc) && issue.includes(to))
+      && damaged.groups.find(item => item.path === group)?.members[1].resolved === undefined,
+    'Broken author files and dangling links hid healthy declarations or lacked addresses');
+    openFiles(controls, owner.runtime, importedId);
+    await wait(() => Boolean(get('[data-group-select]')), 'No groups after reopening the damaged project');
+    get('[data-author-reload]').click();
+    await wait(() => owner.runtime.workingCopies.authorHead(importedId) === damageRoot.head
+      && Boolean(get('[data-group-select]')), 'Did not read the latest saved group members');
+    select('[data-group-select]', group);
+    check(!get('[data-org-action="group-open"][data-org-value="1"]')
+      && get('[data-author-group-fields]').textContent?.includes(to), 'Missing member did not show its saved address');
+    get('[data-org-action="group-remove"][data-org-value="1"]').click();
+    await wait(() => groupFeedback().includes('已提交') && !get('[data-author-group-fields]').inert, 'Could not remove the broken member');
+    check((await json(await owner.runtime.previewAuthorFilePack(importedId), group)).members.length === 1,
+      'Removing a member did not update the group');
+    const confirm = window.confirm;
+    window.confirm = () => true;
+    try {
+      select('[data-group-select]', reviewGroup);
+      await groupWrite('group-delete');
+    } finally { window.confirm = confirm; }
+    const withoutGroup = await owner.runtime.previewAuthorFilePack(importedId);
+    check(!withoutGroup.files.some(file => file.path === reviewGroup) && withoutGroup.files.some(file => file.path === unaffected)
+      && withoutGroup.files.some(file => file.path === storyPath), 'Deleting a group deleted a member file');
+  } finally {
+    modal.close();
+    modal.dispose();
+    for (const { runtime, store } of windows) { runtime.dispose(); await store.close(); }
+  }
+}
+
 const chrome = process.env.ARONA_TEST_CHROME;
 it.skipIf(!chrome)('commits and reopens imported and generated author file revisions in Chromium IndexedDB', async () => {
   const bundle = await build({
@@ -684,19 +1316,291 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { ImportExportService } from './src/ui/utilities/import-export';
       import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
       import { readWorkingProject, workingFileText } from './src/data-services/datapack/working-copy';
+      import { createAuthoringProjectIndex } from './src/data-services/authoring/authoring-project-index';
+      import { readAuthorOrganization } from './src/data-services/datapack/author-organization';
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
+      import { UIController } from './src/ui/controller/controller';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
       import { discardLegacyAuthoringDrafts } from './src/ui/utilities/legacy-authoring';
       import JSZip from 'jszip';
       try {
+        const marker = 'workbench-reload-acceptance';
+        const savedTabs = sessionStorage.getItem(marker);
+        const browseRuntime = new AronaClickerRuntime();
+        const browseRoot = document.body.appendChild(document.createElement('main'));
+        browseRuntime.applyEnabledPacks();
+        const browserController = new UIController(browseRuntime, browseRoot);
+        const clickWorkbench = selector => {
+          const button = browseRoot.querySelector(selector);
+          if (!button) throw new Error('Workbench control missing: ' + selector);
+          button.click();
+        };
+        try {
+          if (savedTabs) browserController.openWorldBrowser(true);
+          else browserController.openStoryEditor(true);
+          if (!savedTabs) {
+            const base = browseRuntime.getPackCatalog().entries.find(pack => pack.modName === 'base');
+            clickWorkbench('[data-editor-work-type="pack-management"]');
+            clickWorkbench('[data-pack-select="' + base.id + '"]');
+            clickWorkbench('[data-editor-pack-record]');
+            const record = browserController.browseInstances.active;
+            if (record?.target?.view !== 'record') throw new Error('Pack record failed to occupy the blank tab');
+            clickWorkbench('[data-editor-work-type="pack-management"]');
+            const home = browserController.browseInstances.active;
+            clickWorkbench('[data-pack-select="' + base.id + '"]');
+            sessionStorage.setItem(marker, JSON.stringify([record.id, home.id]));
+          } else {
+            sessionStorage.removeItem(marker);
+            const { instances, activeBrowseInstanceId } = browserController.browseInstances.snapshot();
+            const [record, home] = JSON.parse(savedTabs);
+            if (instances.map(instance => instance.id).join() !== [record, home].join() || activeBrowseInstanceId !== home
+              || browserController.activePackManagementSelection()?.selectedPackId !== null) {
+              throw new Error('Reload changed durable tab order, active blank or retained a preview');
+            }
+            clickWorkbench('[data-editor-workspace-action="activate"][data-editor-instance="' + record + '"]');
+            if (!browseRoot.querySelector('[data-pack-work-state]')) throw new Error('Restored record did not read the pack library');
+          }
+        } finally {
+          browserController.destroy();
+          browseRuntime.dispose();
+          browseRoot.remove();
+          if (savedTabs) localStorage.removeItem('arona-clicker.workbench-descriptions');
+        }
+        if (!savedTabs) await new Promise(() => location.reload());
+        const baseStore = new IndexedDbPackSnapshotStore('bundled-base-references');
+        try {
+          const runtime = new AronaClickerRuntime();
+          await runtime.restorePackManager(baseStore);
+          const base = runtime.getPackCatalog().entries.find(entry => entry.modName === 'base');
+          if (!base) throw new Error('Bundled base pack is missing');
+          const fork = await runtime.createAuthorEditingPack(base.packRecordId ?? base.id, '1.0.3-author-test');
+          if (!fork.ok || !fork.packRecordId) throw new Error(fork.message);
+          const copy = await runtime.openAuthoringWorkingView(fork.packRecordId);
+          const project = await readWorkingProject(copy);
+          const index = createAuthoringProjectIndex([{ recordId: fork.packRecordId, revision: copy.revision, label: 'base', project }]);
+          const issues = index?.referenceDiagnostics();
+          if (!issues || project.status !== 'complete' || issues.length) {
+            throw new Error(JSON.stringify([project.diagnostics, issues?.map(issue => issue.reference)]));
+          }
+          const exported = await runtime.exportAuthorArchive(fork.packRecordId, 'runtime');
+          if (!exported.bytes.length) throw new Error('The initial author revision must be exportable without edits');
+        } finally {
+          await baseStore.close();
+        }
+        const scopeStore = new IndexedDbPackSnapshotStore('pack-scope-ui');
+        const scopeRuntime = new AronaClickerRuntime();
+        const root = document.body.appendChild(document.createElement('main'));
+        let controller;
+        try {
+          await scopeRuntime.restorePackManager(scopeStore);
+          await scopeRuntime.workingCopies.restore(scopeStore);
+          scopeRuntime.applyEnabledPacks();
+          const catalog = scopeRuntime.getPackCatalog().entries;
+          const base = catalog.find(entry => entry.modName === 'base');
+          const optional = catalog.find(entry => entry.modName === 'gameplay-b');
+          if (!base || !optional) throw new Error('Missing built-in test packs');
+          const spot = scopeRuntime.getPackRecord(optional.id)?.datapack.spots[0];
+          if (!spot) throw new Error('Optional pack must provide a Spot');
+          const fork = await scopeRuntime.createAuthorEditingPack(optional.id, 'scope-test');
+          const id = fork.packRecordId;
+          if (!fork.ok || !id) throw new Error(fork.message);
+          controller = new UIController(scopeRuntime, root);
+          const target = { kind: 'spot', id: spot.id };
+          const request = { origin: 'instance-link', sourceKey: 'pack:' + id,
+            resource: { providerKey: 'world', kind: 'spot', id: spot.id, resourceKey: 'spot:' + spot.id } };
+          const fromFork = () => controller.openWorldResource(target, true, 'pack:' + id);
+          if (fromFork()) throw new Error('A registered but inactive author pack was visible in World');
+          const plan = { enabledIds: [base.id, id], order: scopeRuntime.getPackConfiguration().order };
+          const first = await scopeRuntime.applyWorkspaceConfiguration(plan, true);
+          if (!first.ok) throw new Error(first.message);
+          const loadedRevision = scopeRuntime.getRunningPackRevision();
+          const preview = scopeRuntime.previewAuthorFilePack.bind(scopeRuntime);
+          let returnPreview;
+          scopeRuntime.previewAuthorFilePack = async recordId => {
+            const snapshot = await preview(recordId);
+            await new Promise(resolve => { returnPreview = resolve; });
+            return snapshot;
+          };
+          const lateRead = scopeRuntime.openAuthoringWorkingView(id, () =>
+            loadedRevision === scopeRuntime.getRunningPackRevision() && scopeRuntime.getRunningPackId('gameplay-b') === id)
+            .then(() => false, () => true);
+          while (!returnPreview) await new Promise(resolve => setTimeout(resolve, 5));
+          const stopped = await scopeRuntime.applyWorkspaceConfiguration({ ...plan, enabledIds: [base.id] }, true);
+          const restarted = await scopeRuntime.applyWorkspaceConfiguration(plan, true);
+          scopeRuntime.previewAuthorFilePack = preview;
+          returnPreview();
+          if (!stopped.ok || !restarted.ok || !await lateRead || scopeRuntime.workingCopies.owns(id)) {
+            throw new Error('A read from an earlier activation of the same record attached to the workbench');
+          }
+          if (!fromFork()) throw new Error('Enabling the author pack did not expose its Spot');
+          for (let i = 0; i < 30 && !root.querySelector('[data-ias-working-fields] input'); i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          const oldInput = root.querySelector('[data-ias-working-fields] input');
+          if (!oldInput) throw new Error('An enabled source did not expose editable fields');
+          const oldCopy = scopeRuntime.workingCopies.get(id);
+          const disabled = await scopeRuntime.applyWorkspaceConfiguration({ ...plan, enabledIds: [base.id] }, true);
+          controller.render();
+          oldInput.value = 'stale input';
+          oldInput.dispatchEvent(new Event('input', { bubbles: true }));
+          if (!disabled.ok || fromFork() || controller.dispatchEditorResource(request)
+            || scopeRuntime.workingCopies.get(id) !== oldCopy || !root.textContent.includes('数据包当前不可用')) {
+            throw new Error('An inactive source still exposed editing or a stale navigation action');
+          }
+          const manage = root.querySelector('[data-editor-work-type="pack-management"]');
+          manage?.click();
+          const pick = [...root.querySelectorAll('[data-pack-select]')].find(button => button.dataset.packSelect === id);
+          pick?.click();
+          const inspector = root.querySelector('[data-pack-work-state]');
+          for (let i = 0; i < 30 && !inspector?.textContent; i++) await new Promise(resolve => setTimeout(resolve, 20));
+          if (!inspector?.textContent.includes('上次成功运行 r0') || !inspector.textContent.includes('当前未装载')) {
+            throw new Error('The inspector omitted the stopped pack’s persisted run');
+          }
+          root.querySelector('[data-pack-working-files]')?.click();
+          for (let i = 0; i < 30 && !document.querySelector('[data-working-text]'); i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          if (!document.querySelector('[data-working-text]') || scopeRuntime.getRunningPackId('gameplay-b')) {
+            throw new Error('Management must open the inactive pack without loading its services');
+          }
+          controller.modal.close();
+          const readState = async () => (await scopeRuntime.readPackWorkStates([id]))[0];
+          const copy = scopeRuntime.workingCopies.get(id);
+          const row = (await readWorkingProject(copy)).definitions.find(row => row.table === 'spots' && row.value.id === spot.id);
+          const path = row.source.path;
+          const idText = row.value.id;
+          const files = name => {
+            const document = JSON.parse(workingFileText(copy, copy.baseline.find(file => file.path === path)));
+            document.spots.find(spot => spot.id === idText).name = name;
+            return [{ path, text: JSON.stringify(document) }];
+          };
+          const edited = scopeRuntime.workingCopies.write(id, copy.revision, files('0494 first run'));
+          const editing = await readState();
+          if (!editing.hasUnsavedInput || editing.savedRevision !== 0 || editing.lastSuccessfulRevision !== 0 || editing.running) {
+            throw new Error('The active edit, stored baseline and past run were not distinguished');
+          }
+          const forRelease = await scopeRuntime.savePackWorkForRelease(id, edited.revision);
+          if (forRelease.savedRevision !== 1 || (await readState()).hasUnsavedInput) throw new Error('Hard save did not update the work state');
+          scopeRuntime.endWorkspaceAuthoring();
+          const run = await scopeRuntime.applyWorkspaceConfiguration(plan, true);
+          const loadedName = scopeRuntime.registry.spots.get(idText)?.name;
+          if (!run.ok || loadedName !== '0494 first run') throw new Error('Saved content did not run: ' + run.message + ' / ' + loadedName);
+          const newer = scopeRuntime.workingCopies.write(id, edited.revision, files('0494 saved but untested'));
+          await scopeRuntime.workingCopies.flush(newer);
+          const pending = scopeRuntime.workingCopies.write(id, newer.revision, [], [{
+            path, table: 'spots', id: idText, field: 'name', baseRevision: newer.revision,
+            original: JSON.stringify('0494 saved but untested'), raw: 'not a JSON string',
+          }]);
+          await scopeRuntime.workingCopies.flush(pending);
+          const saved = await readState();
+          if (saved.savedRevision !== 2 || saved.lastSuccessfulRevision !== 1 || saved.hasUnsavedInput
+            || saved.pendingInputCount !== 1 || saved.savedPendingInputCount !== 1) {
+            throw new Error('Persisting recovery moved the saved file or running revision');
+          }
+          const failed = await scopeRuntime.applyWorkspaceConfiguration(plan, true);
+          if (failed.ok || !failed.message.includes(path) || !failed.message.includes(idText + '.name')
+            || scopeRuntime.registry.spots.get(idText)?.name !== '0494 first run') throw new Error('Invalid recovery replaced a successful run');
+          const stoppedForRelease = await scopeRuntime.applyWorkspaceConfiguration({ ...plan, enabledIds: [base.id] }, true);
+          if (!stoppedForRelease.ok || (await readState()).lastSuccessfulRevision !== 1) throw new Error('Deactivation lost the past author revision');
+          const peerStore = new IndexedDbPackSnapshotStore('pack-scope-ui');
+          const peer = new AronaClickerRuntime();
+          try {
+            await peer.restorePackManager(peerStore);
+            const reopened = await peer.openAuthoringWorkingView(id);
+            if (reopened.fieldInputs?.[0]?.raw !== 'not a JSON string') throw new Error('Reopen lost stored recovery');
+          } finally {
+            peer.dispose();
+            await peerStore.close();
+          }
+
+          const unsaved = scopeRuntime.workingCopies.write(id, pending.revision, files('0494 unsaved'), []);
+          const flush = scopeRuntime.workingCopies.flush.bind(scopeRuntime.workingCopies);
+          let releaseAutosave;
+          const autosaveGate = new Promise(resolve => { releaseAutosave = resolve; });
+          scopeRuntime.workingCopies.flush = async active => {
+            if (active === unsaved) await autosaveGate;
+            return flush(active);
+          };
+          controller.render();
+          const find = async selector => {
+            for (let i = 0; i < 60; i++) {
+              const node = document.querySelector(selector);
+              if (node) return node;
+              await new Promise(resolve => setTimeout(resolve, 15));
+            }
+            throw new Error('Missing UI control: ' + selector);
+          };
+          let exported;
+          const exportArchive = scopeRuntime.exportAuthorArchive.bind(scopeRuntime);
+          scopeRuntime.exportAuthorArchive = async (...args) => exported = await exportArchive(...args);
+          try {
+            (await find('[data-pack-export-runtime]')).click();
+            const chooseSaved = await find('[data-modal-action="release-saved"]');
+            if (!document.querySelector('[data-modal-action="release-save"]')) throw new Error('Unsaved input lacked the save option');
+            chooseSaved.parentElement.querySelector('.modal-close').click();
+            if (exported || !(await readState()).hasUnsavedInput) throw new Error('Cancellation consumed pending edits');
+            (await find('[data-pack-export-runtime]')).click();
+            (await find('[data-modal-action="release-saved"]')).click();
+            for (let i = 0; i < 60 && !exported; i++) await new Promise(resolve => setTimeout(resolve, 15));
+            if (exported?.savedRevision !== 2 || (await readState()).lastSuccessfulRevision !== 1
+              || !(await readState()).hasUnsavedInput) throw new Error('Release changed the active editor or running revision');
+            if ((await scopeStore.readAuthorRecovery(id))[0]?.rawInput !== 'not a JSON string') throw new Error('Release discarded stored recovery');
+            const report = await find('[data-pack-release-report]');
+            if (!report.textContent.includes('gameplay-b@scope-test') || !report.textContent.includes('r2')) {
+              throw new Error('The release modal omitted the fixed target identity');
+            }
+            const zip = await JSZip.loadAsync(exported.bytes);
+            const bytes = await zip.file(path)?.async('string');
+            if (!bytes?.includes('0494 saved but untested') || bytes.includes('0494 unsaved')) throw new Error('ZIP used the wrong author input');
+          } finally {
+            scopeRuntime.exportAuthorArchive = exportArchive;
+            scopeRuntime.workingCopies.flush = flush;
+            releaseAutosave();
+          }
+          await flush(unsaved);
+          const staleRelease = await exportArchive(id, 'runtime', { savedRevision: 2 }).then(() => false,
+            error => /修订已变化/.test(String(error)));
+          if (!staleRelease) throw new Error('A stale release confirmation silently selected a newer revision');
+          if (!exported.bytes.length || scopeRuntime.getRunningPackId('gameplay-b')) {
+            throw new Error('An inactive pack export changed the running scope');
+          }
+          const imported = await scopeRuntime.registerZipSource(await preparePackImport(new Blob([exported.bytes])));
+          controller.modal.close();
+          controller.closeEditorWorkspace();
+          controller.navigateToService('datapack');
+          const draft = controller.packConfiguration.read();
+          if (!draft || controller.packConfiguration.move(draft.revision, scopeRuntime.getPackCatalog().entries,
+            imported, true, 1) !== 'moved') throw new Error('Could not stage Settings enablement');
+          if (scopeRuntime.getRunningPackId('gameplay-b')) throw new Error('A Settings draft changed the running scope');
+          controller.render();
+          root.querySelector('[data-pack-apply]')?.click();
+          await find('[data-modal-action="apply-datapack"]');
+          const summary = await find('[data-pack-application-states] li');
+          if (!summary.parentElement.textContent.includes('普通态')) throw new Error('Apply review omitted running pack metadata');
+          document.querySelector('[data-modal-action="apply-datapack"]')?.click();
+          for (let i = 0; i < 60 && scopeRuntime.getRunningPackId('gameplay-b') !== imported; i++) {
+            await new Promise(resolve => setTimeout(resolve, 20));
+          }
+          if (scopeRuntime.getRunningPackId('gameplay-b') !== imported || scopeRuntime.isPackInteractionBlocked()) {
+            throw new Error('Settings Apply did not publish the regular pack');
+          }
+        } finally {
+          controller?.destroy();
+          root.remove();
+          scopeRuntime.dispose();
+          await scopeStore.close();
+        }
+        await (${exerciseOrganization.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, createWorkingDefinitionFile, prepareLibraryImport, UIController, readAuthorOrganization);
+        await (${exerciseMarkdown.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, prepareLibraryImport);
+        await (${exerciseRelease.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, prepareLibraryImport);
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
         const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions, openPackWorkingFiles, ModalManager);
         await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
       } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
     `, resolveDir: process.cwd() },
-    bundle: true, format: 'esm', write: false,
+    bundle: true, format: 'esm', write: false, loader: { '.svg': 'text', '.css': 'empty' },
   });
   let finish!: (result: string) => void;
   const result = new Promise<string>(resolve => { finish = resolve; });

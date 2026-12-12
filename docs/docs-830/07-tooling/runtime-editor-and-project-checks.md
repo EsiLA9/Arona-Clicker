@@ -12,11 +12,35 @@
 
 「返回游戏」等待启用包的保存后固定依赖顺序、作者修订和待修正输入，再校验、重建 Registry、尝试续接测试并保存应用记录。停用包的编辑可独立保存。应用失败时恢复旧组合和测试检查点，重新启动使用上次成功应用。新组合无法续接时，可以选择开始新测试。实现见 `src/arona-clicker/runtime/runtime.ts` 和 `src/data-services/datapack/package-library.ts`，存储回归见 `tests/engineering-modularization/author-pack-indexeddb.test.ts`。
 
+候选安装和写入应用记录期间，游戏界面暂停交互，来源查询继续读取上次成功装载的组合。保存应用记录成功后发布新的来源及装载代次。World 和 Story 可以读取已装载编辑包的最新作者工作文件。来源退出后，旧工作台实例无法通过之前的入口读取或修改该包，作者仍可从包管理显式打开文件。
+
+包管理和文件编辑器的工作状态分别读页面内输入、IndexedDB 已提交文件和成功运行记录。恢复输入有独立的辅助版本，单独保存恢复输入不会增加文件修订。包停用后，包管理仍显示它的上次成功运行修订。应用以本次固定的作者修订为准，固定后在另一窗口保存的内容会显示为待应用。
+
+导出运行 ZIP 或复制为普通态时，可保存当前输入后继续、采用确认时的已保存修订或取消。采用已保存修订时，构建只读取固定的已提交文件，待修正表单输入仍可在编辑器中恢复。确认后已提交文件若已更新，入口要求重新确认。可编辑归档继续保存作者恢复数据。
+
+在编辑包的「编辑文件」入口可新建、打开、保存和删除 Markdown。只填文件名时创建到 `notes/`。双窗口冲突用现有「重新读取并核对」比较整份文档。无法解码的 UTF-8 文件显示路径和错误，编辑归档保留原字节。
+
+「资料关联与发行」通过编辑包的工作文件入口打开。选择 Story 可打开其已关联的 Markdown，选择 Markdown 可关联已保存的 Story、修改发行标注或填写移动目标。资料地址相对于包根，编辑归档重新导入后按新包记录解析。移动会在一笔作者文件事务里更新资料路径、关联、标注和已存在的注释及意群成员，遇到另一窗口先提交时提示重新读取。
+
+「意群」也从同一工作文件窗口打开。每组保存到 `.author/groups/<id>.json`，独立维护名称、可选阶段与有序包内成员地址。成员定位按已保存的文件与声明读取，缺失或歧义显示原地址并允许移出。写入沿用文件修订事务，编辑归档保留意群并在新包记录内解析相对地址。阶段候选从当前包的意群提取，筛选作用于意群列表，Story、其他实体和 Runtime 的数据结构沿用原合同。详见 [[ai/plan/task-0498-authoring-content-groups]]。
+
+### 普通态发行文件
+
+运行 ZIP 和普通态复制从固定的目标与依赖开始。普通依赖使用包库的已有内容身份，编辑态依赖按自己固定的作者修订和标注筛选。发行报告显示目标及依赖的身份、文件决策与诊断。ZIP 只写通过普通包解析及 Registry 校验的目标文件集合。v1 保留实体分片路径，兼容聚合格式生成并重新解析根清单与 `content.json`。
+
+首批文件规则按固定排除、作者标注、种类默认值执行。编辑归档描述、待修正记录、作者布局、`.author/` 下的发行标注、关联、注释、意群和收藏控制文件固定排除。Markdown 默认排除。已有其他兼容文件默认保留。v1 放行的非 JSON 文件仍须位于 `assets/`。例如在 `.author/release.json` 中填写 `{"files":{"assets/review.md":"allow","notes/draft.md":"exclude"}}`。标注使用实际存在的规范相对路径，格式或路径出错时报告该文件。普通运行剥离作者控制文件并沿用已有游戏文件，发行时再应用文件级标注。编辑态归档原样保留工程资料。0497 负责管理界面的标注读写与文件移动联动。
+
 ### 世界编辑器：Init／Area／Spot 目录
 
 顶部服务按钮和高级编辑器的工作类型栏共用世界浏览入口。世界浏览用当前 Registry 的只读定义，沿 Area 的 Init 归属与 Spot 的 Area 归属建树。默认内容单独标记，缺少父项的定义仍可在目录中查看。摘要提供父子链接，跳转沿用同一个浏览实例。目录节点的 key 与实体引用各自独立，折叠和定位跟随目录路径，摘要按实体解析。
 
 世界浏览与 Story 共用 Editor Workspace 栏位、标题、面板表面、外壳和返回位置契约，并由公共 `EditorLayoutService` 持有布局偏好。三栏的右侧为预留信息面板，专注以零宽轨道折叠已挂载侧栏。由 Story 切往世界前先保存草稿，保存失败保留当前工作区。跨业务实例切换保留各自资源目标、Story 草稿、世界目录 placement、展开和滚动；退出编辑器恢复最初的页面，但不会隐式关闭 browse instances。World Provider 持有只读资源目标、身份与摘要投影，World browse record 与 Story records 共用 `BrowseInstanceManager`。实现见 `src/ui/runtime-editor/world-browser-provider.ts`、`src/ui/runtime-editor/world-browser.ts`、`src/ui/workspace/editor-browse-instances.ts`，回归见 `tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
+
+## 工作台空白实例与会话描述
+
+`BrowseInstanceManager.openBlank` 维护全局唯一的 `{ view: "blank", kind }`。`openTarget` 先按 Provider 规范键查标签，再决定是否复用活动空白的 ID 和位置。Story、目录范围、World 与包记录沿用各自的解析和授权。挂载失败由工作台事务恢复注册表及活动顺序。故事左轨、布局与启用集草案仍由各自服务持有。
+
+`EditorWorkbench` 在成功挂载后将空白业务、独立包记录、标签顺序及活动 ID 保存到浏览器本地。同源刷新后从 Story 或 World 编辑器入口恢复描述，活动页按当前数据重新读取。列表选择、筛选、编辑输入和临时查询留在内存。Story、World 内容标签的跨页面恢复由各业务后续接入。详见 [[ai/plan/task-0502-workbench-blank-instance]]。
 
 ### AreaMap 与世界信息
 

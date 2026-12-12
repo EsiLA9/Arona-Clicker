@@ -1,3 +1,4 @@
+import { patchEditorDOM } from './editor-dom';
 import type { PackCatalogReadModel, PackOrganizationStatus } from '../../arona-clicker/contracts/runtime/runtime';
 import type { WorkspaceSlot } from '../components/shared/workspace-frame';
 import type { UIContext } from '../runtime/context';
@@ -49,6 +50,7 @@ function persistLayout(state: EditorLayoutState): boolean {
 
 export class EditorLayoutService {
   private value = defaults();
+  private readonly folded = new Set<EditorWorkspaceEdge>();
 
   constructor() {
     const current = preferenceRecord(layoutKey);
@@ -71,9 +73,19 @@ export class EditorLayoutService {
     return { ...this.value, widths: { ...this.value.widths } };
   }
 
+  get foldedEdges(): ReadonlySet<EditorWorkspaceEdge> { return this.folded; }
+
+  setFolded(edge: EditorWorkspaceEdge, folded: boolean): void {
+    if (folded) this.folded.add(edge);
+    else this.folded.delete(edge);
+  }
+
+  clearFoldedEdges(): void { this.folded.clear(); }
+
   setMode(mode: EditorWorkspaceMode): void { this.value.mode = mode; persistLayout(this.value); }
   setView(view: EditorWorkspaceView): void { this.value.view = view; persistLayout(this.value); }
   revealLeft(): void {
+    this.setFolded('left', false);
     if (this.value.view === 'focus') this.setView('browse');
   }
   setRibbon(ribbon: EditorRibbonDensity, persist = true): void {
@@ -90,16 +102,33 @@ export const editorLayout = new EditorLayoutService();
 
 const editorCenterMinWidth = 340;
 const editorPaneInsetTotal = 12;
+const foldedTrack = 8;
+const editorEdges = ['left', 'right'] as const;
+const otherEdge = (edge: EditorWorkspaceEdge): EditorWorkspaceEdge => edge === 'left' ? 'right' : 'left';
 
-export function actualEditorWidths(stageWidth: number, widths: EditorLayoutState['widths'], view: EditorWorkspaceView): EditorLayoutState['widths'] {
-  if (view === 'focus') return { left: 0, right: 0 };
-  const available = Math.max(0, stageWidth - editorCenterMinWidth - editorPaneInsetTotal);
-  if (view === 'browse') return { left: Math.min(widths.left, available), right: 0 };
-  const total = widths.left + widths.right;
-  if (total <= available || total === 0) return { ...widths };
-  const scale = available / total;
-  return { left: widths.left * scale, right: widths.right * scale };
+function sideBudget(stageWidth: number, foldedCount = 0): number {
+  return Math.max(0, stageWidth - editorCenterMinWidth - editorPaneInsetTotal - foldedTrack * foldedCount);
 }
+
+export function actualEditorWidths(
+  stageWidth: number, widths: EditorLayoutState['widths'], view: EditorWorkspaceView,
+  folded?: ReadonlySet<EditorWorkspaceEdge>,
+): EditorLayoutState['widths'] {
+  if (view === 'focus') return { left: 0, right: 0 };
+  if (view === 'browse') return { left: Math.min(widths.left, sideBudget(stageWidth)), right: 0 };
+  const left = folded?.has('left') ? 0 : widths.left;
+  const right = folded?.has('right') ? 0 : widths.right;
+  const available = sideBudget(stageWidth, folded?.size);
+  const scale = left + right > available ? available / (left + right) : 1;
+  return {
+    left: folded?.has('left') ? foldedTrack : left * scale,
+    right: folded?.has('right') ? foldedTrack : right * scale,
+  };
+}
+
+type EditorWorkspaceRailEntry = { id: string; name: string; icon: string };
+export type EditorWorkspaceRailItem = EditorWorkspaceRailEntry
+  & ({ kind: 'navigation'; active: boolean } | { kind: 'command' });
 
 export interface EditorWorkspaceChrome {
   exitLabel?: string;
@@ -108,7 +137,7 @@ export interface EditorWorkspaceChrome {
   temporaryView: boolean;
   instancesVisible?: boolean;
   edges: readonly EditorWorkspaceEdge[];
-  workTypes: readonly { id: string; name: string; icon: string; active: boolean }[];
+  workTypes: readonly EditorWorkspaceRailItem[];
   instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean; locatable?: boolean }[];
   canDuplicate: boolean;
   commands: string;
@@ -178,10 +207,26 @@ export function editorWorkspaceViewAttributes(spec: EditorWorkspaceChrome) {
   };
 }
 
-export function applyEditorWorkspaceWidths(shell: HTMLElement, layout = editorLayout.state, view?: EditorWorkspaceView): void {
+export function applyEditorWorkspaceWidths(
+  shell: HTMLElement, layout = editorLayout.state, view?: EditorWorkspaceView, folded = editorLayout.foldedEdges,
+): void {
   const stage = shell.querySelector<HTMLElement>('.editor-workspace__stage');
-  const effective = editorWorkspaceView(['left', 'right'], view ?? layout.view);
-  const widths = actualEditorWidths(stage?.clientWidth ?? 0, layout.widths, effective);
+  const effective = editorWorkspaceView(editorEdges, view ?? layout.view);
+  const collapsible = effective === 'three' && shell.dataset.editorWorkspaceMode === 'advanced'
+    && shell.dataset.editorWorkspaceTemporary === 'false';
+  const widths = actualEditorWidths(stage?.clientWidth ?? 0, layout.widths, effective, collapsible ? folded : undefined);
+  for (const edge of editorEdges) {
+    const isFolded = collapsible && folded.has(edge);
+    shell.toggleAttribute('data-editor-folded-' + edge, isFolded);
+    const grip = stage?.querySelector<HTMLElement>('[data-editor-workspace-edge="' + edge + '"]');
+    if (!grip) continue;
+    const label = edge === 'left' ? '导航' : '属性';
+    const width = Math.round(widths[edge]);
+    grip.setAttribute('aria-label', (isFolded ? '展开' : '调整') + label + '栏');
+    grip.setAttribute('aria-valuenow', String(isFolded ? 0 : width));
+    grip.setAttribute('aria-valuetext', isFolded ? '已折叠' : width + ' 像素');
+    grip.title = isFolded ? '点击或向外拖动展开' : '拖动调整栏宽度，双击复位';
+  }
   shell.style.setProperty('--editor-left-width', `${layout.widths.left}px`);
   shell.style.setProperty('--editor-right-width', `${layout.widths.right}px`);
   shell.style.setProperty('--editor-track-left', `${widths.left}px`);
@@ -217,7 +262,17 @@ export function setEditorWorkspaceView(
 }
 
 export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, binding: EditorWorkspaceBinding): void {
-  bindEditorWorkspaceResize(root, signal);
+  const cancelResize = bindEditorWorkspaceResize(root, signal);
+  root.addEventListener('wheel', event => {
+    if (!event.cancelable || event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+    const bar = event.target instanceof Element
+      ? event.target.closest<HTMLElement>('[data-editor-workspace-documents]') : null;
+    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+    const unit = event.deltaMode === 2 ? bar.clientWidth : event.deltaMode === 1 ? 16 : 1;
+    const before = bar.scrollLeft;
+    bar.scrollLeft += event.deltaY * unit;
+    if (bar.scrollLeft !== before) event.preventDefault();
+  }, { passive: false, signal });
   const options = { signal };
   const shellFor = (target: EventTarget | null): HTMLElement | undefined => target instanceof Element
     ? target.closest<HTMLElement>('[data-editor-workspace]') ?? undefined : undefined;
@@ -233,6 +288,7 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
       return;
     }
     const mode = editorLayout.state.mode === 'advanced' ? 'classic' : 'advanced';
+    cancelResize();
     editorLayout.setMode(mode);
     shell.dataset.editorWorkspaceMode = mode;
     applyEditorWorkspaceWidths(shell, editorLayout.state);
@@ -244,161 +300,250 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
       ? event.target : null;
     if (!shell || !select || !editorWorkspaceViews(binding.edges).includes(select.value as EditorWorkspaceView)) return;
     event.stopImmediatePropagation();
+    cancelResize();
     setEditorWorkspaceView(shell, binding.edges, select.value as EditorWorkspaceView, binding);
   }, options);
 }
 
-function bindEditorWorkspaceResize(root: HTMLElement, signal: AbortSignal): void {
-  const shellFor = () => root.matches('[data-editor-workspace]') ? root : root.querySelector<HTMLElement>('[data-editor-workspace]');
-  const view = (shell: HTMLElement) => editorWorkspaceView(['left', 'right'], shell.dataset.editorWorkspaceView as EditorWorkspaceView);
+function bindEditorWorkspaceResize(root: HTMLElement, signal: AbortSignal): () => void {
+  const shellFor = () => root.matches('[data-editor-workspace]') ? root
+    : root.querySelector<HTMLElement>('[data-editor-workspace]') ?? undefined;
+  const view = (shell: HTMLElement) => editorWorkspaceView(editorEdges, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
+  const refresh = (shell: HTMLElement) => applyEditorWorkspaceWidths(shell, editorLayout.state, view(shell));
+  const cancelRibbon = bindRibbonResize(root, signal);
+  const options = { signal };
+
+  function metrics(shell: HTMLElement, grip: HTMLElement) {
+    const edge = grip.dataset.editorWorkspaceEdge as EditorWorkspaceEdge;
+    const other = otherEdge(edge);
+    const stageWidth = grip.parentElement!.clientWidth;
+    const mode = view(shell);
+    const folded = mode === 'three' ? editorLayout.foldedEdges : undefined;
+    const widths = editorLayout.state.widths;
+    const actual = actualEditorWidths(stageWidth, widths, mode, folded);
+    const available = sideBudget(stageWidth, folded?.size);
+    const otherWidth = folded?.has(other) ? 0 : actual[other];
+    return { edge, stageWidth, mode, available, startWidth: actual[edge], max: Math.min(720, available - otherWidth),
+      otherPreference: mode === 'three' && !folded?.has(other) ? widths[other] : 0, folded: Boolean(folded?.has(edge)) };
+  }
+
+  let drag: (ReturnType<typeof metrics> & {
+    shell: HTMLElement; grip: HTMLElement; pointerId: number; start: number; previewFolded: boolean;
+  }) | undefined;
+
+  function preferredWidth(position: ReturnType<typeof metrics>, desired: number): number {
+    const width = Math.max(150, Math.min(position.max, desired));
+    return editorWidth(width + position.otherPreference > position.available
+      ? width * position.otherPreference / Math.max(1, position.available - width) : width);
+  }
+  function proposal(current: NonNullable<typeof drag>, delta: number): { folded: boolean; width?: number } {
+    if (current.folded) return { folded: delta <= 8 };
+    const desired = current.startWidth + delta;
+    const foldThreshold = Math.min(150, current.startWidth) - (current.previewFolded ? 4 : 12);
+    if (current.mode === 'three' && desired <= foldThreshold) return { folded: true };
+    return { folded: false, width: current.max >= 150 ? preferredWidth(current, desired) : undefined };
+  }
+  const deltaFor = (current: NonNullable<typeof drag>, x: number) =>
+    (x - current.start) * (current.edge === 'left' ? 1 : -1);
+
+  const cancelSide = () => {
+    const current = drag;
+    drag = undefined;
+    if (!current) return;
+    delete current.grip.dataset.dragging;
+    if (current.grip.hasPointerCapture?.(current.pointerId)) current.grip.releasePointerCapture(current.pointerId);
+    refresh(current.shell);
+  };
+  const cancel = () => { cancelSide(); cancelRibbon(); };
+
   let observedStage: HTMLElement | undefined;
-  const resizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
-    const shell = shellFor();
-    if (shell) applyEditorWorkspaceWidths(shell, editorLayout.state, view(shell));
-  });
+  let activeTabKey: string | undefined;
+  let shellView: string | undefined;
   const observeShell = (): void => {
     const shell = shellFor();
-    if (!shell) return;
-    applyEditorWorkspaceWidths(shell, editorLayout.state, view(shell));
-    const stage = shell.querySelector<HTMLElement>('.editor-workspace__stage');
-    if (stage && stage !== observedStage) {
+    const stage = shell?.querySelector<HTMLElement>('.editor-workspace__stage') ?? undefined;
+    const nextView = shell && [shell.dataset.editorWorkspaceMode, shell.dataset.editorWorkspaceView, shell.dataset.editorWorkspaceTemporary].join('/');
+    if (stage !== observedStage || nextView !== shellView) cancel();
+    shellView = nextView;
+    if (stage !== observedStage) {
       if (observedStage) resizeObserver?.unobserve(observedStage);
       observedStage = stage;
-      resizeObserver?.observe(stage);
+      if (stage) resizeObserver?.observe(stage);
     }
+    if (!shell) return;
+    if (drag && !drag.grip.isConnected) cancelSide();
+    if (!drag) refresh(shell);
+    const tab = shell.querySelector<HTMLElement>('[data-editor-workspace-documents]:not([hidden]) > [data-current="true"]');
+    const key = tab?.dataset.editorKey;
+    if (key === activeTabKey) return;
+    activeTabKey = key;
+    if (!tab) return;
+    const bar = tab.parentElement!;
+    const bounds = bar.getBoundingClientRect();
+    const active = tab.getBoundingClientRect();
+    const right = bounds.left + bar.clientWidth;
+    if (active.left < bounds.left) bar.scrollLeft += active.left - bounds.left;
+    else if (active.right > right) bar.scrollLeft += active.right - right;
   };
+  const resizeObserver = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
+    if (drag && drag.stageWidth !== observedStage?.clientWidth) cancelSide();
+    observeShell();
+  });
   const mutationObserver = typeof MutationObserver === 'undefined' ? undefined : new MutationObserver(observeShell);
-  mutationObserver?.observe(root, { childList: true, subtree: true });
+  mutationObserver?.observe(root, { childList: true, subtree: true, attributes: true,
+    attributeFilter: ['data-editor-workspace-view', 'data-editor-workspace-mode', 'data-editor-workspace-temporary', 'data-current'] });
   observeShell();
-  signal.addEventListener('abort', () => { mutationObserver?.disconnect(); resizeObserver?.disconnect(); }, { once: true });
-  bindRibbonResize(root, signal);
-  const options = { signal };
-  let drag: {
-    shell: HTMLElement;
-    handle: HTMLElement;
-    pointerId: number;
-    edge: EditorWorkspaceEdge;
-    start: number;
-    startWidth: number;
-    available: number;
-    max: number;
-    otherPreference: number;
-  } | undefined;
+  signal.addEventListener('abort', () => { cancel(); mutationObserver?.disconnect(); resizeObserver?.disconnect(); }, { once: true });
+
   const splitter = (event: Event) => event.target instanceof Element
     ? event.target.closest<HTMLElement>('[data-editor-workspace-edge]') : null;
-  const advancedShell = (handle: HTMLElement | null) => handle?.closest<HTMLElement>(
+  const advancedShell = (grip: HTMLElement | null) => grip?.closest<HTMLElement>(
     '[data-editor-workspace-mode="advanced"][data-editor-workspace-temporary="false"]',
   );
   root.addEventListener('pointerdown', event => {
-    const handle = splitter(event);
-    const shell = advancedShell(handle);
-    if (!shell || !handle || event.button !== 0 || drag) return;
-    const edge = handle.dataset.editorWorkspaceEdge as EditorWorkspaceEdge;
-    const stage = handle.parentElement!;
-    const column = stage.querySelector<HTMLElement>(`.workspace-column--${edge}`);
-    if (!column) return;
-    const visibleEdges = [...stage.querySelectorAll<HTMLElement>('[data-editor-workspace-edge]')]
-      .filter(splitter => getComputedStyle(splitter).display !== 'none').length;
-    if (!visibleEdges || getComputedStyle(handle).display === 'none') return;
-    const actual = actualEditorWidths(stage.clientWidth, editorLayout.state.widths, view(shell));
-    const width = actual[edge];
-    const available = Math.max(0, stage.clientWidth - editorCenterMinWidth - editorPaneInsetTotal);
-    const other: EditorWorkspaceEdge = edge === 'left' ? 'right' : 'left';
-    const max = Math.min(720, available - actual[other]);
-    if (!width || max < 150) return;
-    handle.setPointerCapture?.(event.pointerId);
-    handle.dataset.dragging = '';
-    drag = {
-      shell, handle, pointerId: event.pointerId, edge, max, available,
-      start: event.clientX, startWidth: width,
-      otherPreference: editorLayout.state.widths[other],
-    };
+    const grip = splitter(event);
+    const shell = advancedShell(grip);
+    if (!shell || !grip || event.button !== 0 || drag || getComputedStyle(grip).display === 'none') return;
+    const position = metrics(shell, grip);
+    drag = { shell, grip, pointerId: event.pointerId, start: event.clientX, previewFolded: position.folded, ...position };
+    grip.focus({ preventScroll: true });
+    grip.setPointerCapture?.(event.pointerId);
+    grip.dataset.dragging = '';
     event.preventDefault();
   }, options);
   root.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.pointerId || !drag.handle.isConnected) return;
-    const delta = (event.clientX - drag.start) * (drag.edge === 'left' ? 1 : -1);
-    const desired = Math.max(150, Math.min(drag.max, drag.startWidth + delta));
-    const preference = desired + drag.otherPreference > drag.available
-      ? desired * drag.otherPreference / (drag.available - desired)
-      : desired;
-    const preview: EditorLayoutState = {
-      ...editorLayout.state,
-      widths: { ...editorLayout.state.widths, [drag.edge]: editorWidth(preference) },
-    };
-    applyEditorWorkspaceWidths(drag.shell, preview, view(drag.shell));
+    if (!drag || event.pointerId !== drag.pointerId || !drag.grip.isConnected) return;
+    const next = proposal(drag, deltaFor(drag, event.clientX));
+    drag.previewFolded = next.folded;
+    const folded = new Set(editorLayout.foldedEdges);
+    if (next.folded) folded.add(drag.edge);
+    else folded.delete(drag.edge);
+    const layout = editorLayout.state;
+    const widths = next.width === undefined ? layout.widths : { ...layout.widths, [drag.edge]: next.width };
+    applyEditorWorkspaceWidths(drag.shell, { ...layout, widths }, drag.mode, folded);
   }, options);
-  const end = (event: PointerEvent): void => {
+  root.addEventListener('pointerup', event => {
     if (!drag || drag.pointerId !== event.pointerId) return;
-    delete drag.handle.dataset.dragging;
-    if (event.type === 'pointercancel' || event.type === 'lostpointercapture') {
-      applyEditorWorkspaceWidths(drag.shell, editorLayout.state, view(drag.shell));
-    } else {
-      const delta = (event.clientX - drag.start) * (drag.edge === 'left' ? 1 : -1);
-      const desired = Math.max(150, Math.min(drag.max, drag.startWidth + delta));
-      const preference = desired + drag.otherPreference > drag.available
-        ? desired * drag.otherPreference / (drag.available - desired)
-        : desired;
-      editorLayout.setWidth(drag.edge, preference, false);
-      persistLayout(editorLayout.state as EditorLayoutState);
-      applyEditorWorkspaceWidths(drag.shell, editorLayout.state, view(drag.shell));
-    }
-    drag = undefined;
-  };
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) root.addEventListener(type, end, options);
-  root.addEventListener('dblclick', event => {
-    const handle = splitter(event);
-    const shell = advancedShell(handle);
-    if (!shell || !handle) return;
-    const edge = handle.dataset.editorWorkspaceEdge as EditorWorkspaceEdge;
-    editorLayout.setWidth(edge, editorDefaultWidths[edge]);
-    applyEditorWorkspaceWidths(shell, editorLayout.state, view(shell));
+    const delta = deltaFor(drag, event.clientX);
+    const next = proposal(drag, delta);
+    if (drag.mode === 'three') editorLayout.setFolded(drag.edge, next.folded && !(drag.folded && Math.abs(delta) < 5));
+    if (next.width !== undefined && Math.abs(delta) >= 1) editorLayout.setWidth(drag.edge, next.width);
+    cancelSide();
   }, options);
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+    root.addEventListener(type, event => { if (drag?.pointerId === event.pointerId) cancelSide(); }, options);
+  }
+  root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && drag) {
+      event.preventDefault();
+      cancelSide();
+      return;
+    }
+    const grip = splitter(event);
+    const shell = advancedShell(grip);
+    if (!shell || !grip || !['ArrowLeft', 'ArrowRight', 'Home', 'Enter', ' '].includes(event.key)) return;
+    const toggle = event.key === 'Enter' || event.key === ' ';
+    if (toggle && view(shell) !== 'three') return;
+    event.preventDefault();
+    cancelSide();
+    const position = metrics(shell, grip);
+    const { edge, folded, mode, startWidth, max } = position;
+    const delta = (event.key === 'ArrowLeft' ? -24 : 24) * (edge === 'left' ? 1 : -1);
+    if (event.key === 'Home') {
+      editorLayout.setFolded(edge, false);
+      editorLayout.setWidth(edge, editorDefaultWidths[edge]);
+    } else if (toggle) {
+      editorLayout.setFolded(edge, !folded);
+    } else if (folded) {
+      if (delta > 0) editorLayout.setFolded(edge, false);
+    } else if (mode === 'three' && delta < 0 && startWidth <= 150) {
+      editorLayout.setFolded(edge, true);
+    } else if (max >= 150) {
+      editorLayout.setWidth(edge, preferredWidth(position, startWidth + delta));
+    }
+    refresh(shell);
+  }, options);
+  root.addEventListener('dblclick', event => {
+    const grip = splitter(event);
+    const shell = advancedShell(grip);
+    if (!shell || !grip) return;
+    const edge = grip.dataset.editorWorkspaceEdge as EditorWorkspaceEdge;
+    cancelSide();
+    editorLayout.setFolded(edge, false);
+    editorLayout.setWidth(edge, editorDefaultWidths[edge]);
+    refresh(shell);
+  }, options);
+  return cancel;
 }
 
 function ribbonGripValue(ribbon: EditorRibbonDensity) {
   return ribbon === 'expanded' ? { value: '1', label: '展开' } : { value: '0', label: '紧凑' };
 }
 
-function bindRibbonResize(root: HTMLElement, signal: AbortSignal): void {
+function bindRibbonResize(root: HTMLElement, signal: AbortSignal): () => void {
   const options = { signal };
   const gripFor = (event: Event) => event.target instanceof Element
     ? event.target.closest<HTMLElement>('[data-editor-workspace-ribbon-grip]') : null;
   let drag: { grip: HTMLElement; pointerId: number; start: number; original: EditorRibbonDensity } | undefined;
   const set = (grip: HTMLElement, ribbon: EditorRibbonDensity): void => {
-    editorLayout.setRibbon(ribbon, false);
     grip.closest('[data-editor-workspace-header]')?.setAttribute('data-editor-workspace-ribbon', ribbon);
     const { value, label } = ribbonGripValue(ribbon);
     grip.setAttribute('aria-valuenow', value);
     grip.setAttribute('aria-valuetext', label);
   };
+  const densityFor = (original: EditorRibbonDensity, delta: number): EditorRibbonDensity =>
+    delta >= 20 ? 'expanded' : delta <= -20 ? 'compact' : original;
+  const commit = (grip: HTMLElement, ribbon: EditorRibbonDensity) => {
+    editorLayout.setRibbon(ribbon);
+    set(grip, ribbon);
+  };
+  const cancel = () => {
+    const current = drag;
+    drag = undefined;
+    if (!current) return;
+    set(current.grip, current.original);
+    if (current.grip.hasPointerCapture?.(current.pointerId)) current.grip.releasePointerCapture(current.pointerId);
+  };
   root.addEventListener('pointerdown', event => {
     const grip = gripFor(event);
-    if (!grip || event.button !== 0 || drag) return;
+    if (!grip || event.button !== 0 || drag?.grip.isConnected) return;
+    grip.focus({ preventScroll: true });
     grip.setPointerCapture?.(event.pointerId);
     drag = { grip, pointerId: event.pointerId, start: event.clientY, original: editorLayout.state.ribbon };
     event.preventDefault();
   }, options);
   root.addEventListener('pointermove', event => {
     if (!drag || event.pointerId !== drag.pointerId || !drag.grip.isConnected) return;
-    const delta = event.clientY - drag.start;
-    const ribbon = delta >= 20 ? 'expanded' : delta <= -20 ? 'compact' : drag.original;
-    if (ribbon !== editorLayout.state.ribbon) set(drag.grip, ribbon);
+    set(drag.grip, densityFor(drag.original, event.clientY - drag.start));
   }, options);
-  const end = (event: PointerEvent): void => {
-    if (!drag || drag.pointerId !== event.pointerId) return;
-    if (event.type === 'pointercancel') set(drag.grip, drag.original);
-    else if (editorLayout.state.ribbon !== drag.original) persistLayout(editorLayout.state as EditorLayoutState);
+  root.addEventListener('pointerup', event => {
+    if (!drag || drag.pointerId !== event.pointerId || !drag.grip.isConnected) return;
+    const { grip, start, original } = drag;
     drag = undefined;
-  };
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) root.addEventListener(type, end, options);
+    commit(grip, densityFor(original, event.clientY - start));
+  }, options);
+  for (const type of ['pointercancel', 'lostpointercapture'] as const) {
+    root.addEventListener(type, event => { if (drag?.pointerId === event.pointerId) cancel(); }, options);
+  }
   root.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && drag) {
+      event.preventDefault();
+      cancel();
+      return;
+    }
     const grip = gripFor(event);
     if (!grip || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     event.preventDefault();
-    set(grip, event.key === 'ArrowUp' ? 'compact' : 'expanded');
-    persistLayout(editorLayout.state as EditorLayoutState);
+    cancel();
+    commit(grip, event.key === 'ArrowUp' ? 'compact' : 'expanded');
   }, options);
+  root.addEventListener('dblclick', event => {
+    const grip = gripFor(event);
+    if (!grip) return;
+    cancel();
+    commit(grip, editorLayout.state.ribbon === 'expanded' ? 'compact' : 'expanded');
+  }, options);
+  return cancel;
 }
 
 export function editorPackOrganizationLabel({ stage, loadedCount }: PackOrganizationStatus): string {
@@ -410,6 +555,22 @@ export function editorPackOrganizationLabel({ stage, loadedCount }: PackOrganiza
     case 'loading': return '数据包 · 正在装载运行时内容';
     case 'ready': return '数据包 · 已就绪（' + loadedCount + ' 个已载入）';
     case 'failed': return loadedCount ? '数据包 · 组织失败（' + loadedCount + ' 个已载入）' : '数据包 · 组织失败';
+  }
+}
+
+function editorRailPressed(item: EditorWorkspaceRailItem): string | null {
+  return item.kind === 'navigation' ? String(item.active) : null;
+}
+
+export function reflectEditorWorkspaceRail(shell: HTMLElement, items: readonly EditorWorkspaceRailItem[]): void {
+  const byId = new Map(items.map(item => [item.id, item]));
+  for (const button of shell.querySelectorAll<HTMLElement>('[data-editor-workspace-rail] [data-editor-work-type]')) {
+    const item = byId.get(button.dataset.editorWorkType ?? '');
+    if (!item) continue;
+    const pressed = editorRailPressed(item);
+    if (button.getAttribute('aria-pressed') === pressed) continue;
+    if (pressed === null) button.removeAttribute('aria-pressed');
+    else button.setAttribute('aria-pressed', pressed);
   }
 }
 
@@ -429,7 +590,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
       ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', `<div class="editor-workspace__tool-stack">${view}${mode}${exit}</div>`)}</div>
         <div class="editor-workspace__ribbon-grip" data-editor-workspace-ribbon-grip data-editor-key="ribbon-grip"
           role="separator" tabindex="0" aria-orientation="horizontal" aria-label="工具栏高度" aria-valuemin="0" aria-valuemax="1"
-          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="向下拖动展开，向上拖动收起"></div>`
+          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="拖动或双击切换工具栏密度"></div>`
         : '<button type="button" class="mini-action editor-workspace__mode" data-editor-workspace-action="mode" data-editor-key="editor-workspace-mode">高级模式</button>'}
     </header>`,
     documents: `<nav class="editor-workspace__documents" data-editor-workspace-documents aria-label="浏览实例"${advanced && (!spec.temporaryView || spec.instancesVisible) ? '' : ' hidden'}>
@@ -437,7 +598,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
           ${spec.instances.map(item => {
             const name = e([item.typeLabel, item.title, item.status].filter(Boolean).join(' · '));
             const title = e(item.status ? `${item.label ?? item.title} · ${item.status}` : item.label ?? item.title);
-            return `<div class="editor-workspace__document" data-editor-key="browse-instance:${item.id}" data-current="${item.active}"${item.status ? ` data-status="${e(item.status)}"` : ''}>
+            return `<div class="editor-workspace__document" data-editor-tab="${item.id}" data-editor-key="browse-instance:${item.id}" data-current="${item.active}"${item.status ? ` data-status="${e(item.status)}"` : ''}>
               ${item.locatable === false ? `<span class="mini-action editor-workspace__document-icon" aria-hidden="true">${item.icon}</span>` : `<button type="button" class="mini-action editor-workspace__document-icon" data-editor-workspace-action="locate-instance" data-editor-instance="${item.id}" aria-label="定位 ${name}" title="单击按类型定位，双击按数据包路径定位">${item.icon?.trimStart().startsWith('<svg') ? item.icon : editorToolIcon('open')}</button>`}
               <button type="button" class="mini-action" data-editor-workspace-action="activate" data-editor-instance="${item.id}" aria-label="${name}" aria-pressed="${item.active}" title="${title}"><span class="editor-workspace__document-title">${e(item.title)}</span></button>
               <button type="button" class="mini-action" data-editor-workspace-action="close" data-editor-instance="${item.id}" aria-label="关闭 ${name}" title="关闭实例">×</button>
@@ -445,12 +606,35 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
           }).join('')}
           ${spec.temporaryView ? '' : `<button type="button" class="mini-action" data-editor-workspace-action="duplicate"${spec.canDuplicate ? '' : ' disabled'} title="在新实例中打开当前内容">＋ 新建实例</button>`}` : ''}
     </nav>`,
-    rail: `<nav class="editor-workspace__rail" data-editor-workspace-rail aria-label="工作类型"${advanced && (spec.temporaryView || editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) !== 'focus') ? '' : ' hidden'}>${spec.workTypes.map(type => `
-      <button type="button" class="editor-workspace__work-type" data-editor-workspace-action="work-type" data-editor-work-type="${e(type.id)}" title="${e(type.name)}" aria-label="${e(type.name)}" aria-pressed="${type.active}">${type.icon}</button>`).join('')}</nav>`,
+    rail: `<nav class="editor-workspace__rail" data-editor-workspace-rail aria-label="工作类型"${advanced && (spec.temporaryView || editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) !== 'focus') ? '' : ' hidden'}>${spec.workTypes.map(type => {
+      const pressed = editorRailPressed(type);
+      return `<button type="button" class="editor-workspace__work-type" data-editor-workspace-action="work-type" data-editor-work-type="${e(type.id)}" title="${e(type.name)}" aria-label="${e(type.name)}"${pressed === null ? '' : ` aria-pressed="${pressed}"`}>${type.icon}</button>`;
+    }).join('')}</nav>`,
     status: `<footer class="editor-workspace__status" data-editor-workspace-status${advanced ? '' : ' hidden'}>${spec.status}${
       packStatus === undefined ? '' : `<span class="editor-workspace__pack-status" data-editor-key="pack-organization"
         data-editor-pack-organization role="status" title="${packStatus}">${packStatus}</span>`}</footer>`,
   };
+}
+
+export function reflectEditorWorkspaceChrome(ctx: UIContext, shell: HTMLElement, spec: EditorWorkspaceChrome,
+  beforeRemove: (root: HTMLElement) => void,
+  regions?: readonly ('header' | 'documents' | 'rail' | 'status')[]): boolean {
+  const markup = renderEditorWorkspaceRegions(ctx, spec);
+  const targets = (regions ?? ['header', 'documents', 'rail', 'status'] as const)
+    .map(name => ({ name, root: shell.querySelector<HTMLElement>(`[data-editor-workspace-${name}]`) }));
+  if (targets.some(target => !target.root)) return false;
+  const template = document.createElement('template');
+  if (!regions) {
+    for (const [key, value] of Object.entries(editorWorkspaceViewAttributes(spec))) {
+      if (shell.getAttribute(key) !== value) shell.setAttribute(key, value);
+    }
+    applyEditorWorkspaceWidths(shell, spec.layout, spec.viewOverride);
+  }
+  for (const { name, root } of targets) {
+    template.innerHTML = markup[name];
+    patchEditorDOM(root!, template.content.firstElementChild as HTMLElement, beforeRemove);
+  }
+  return true;
 }
 
 export function renderEditorWorkspace(ctx: UIContext, spec: EditorWorkspaceChrome, frame: string): string {
@@ -463,7 +647,7 @@ export function renderEditorWorkspace(ctx: UIContext, spec: EditorWorkspaceChrom
       ${rail}
       <div class="editor-workspace__stage">
         <div class="editor-workspace__frame" data-editor-workspace-frame-host>${frame}</div>
-        ${spec.edges.map(edge => `<div class="editor-workspace__splitter" data-editor-workspace-edge="${edge}" role="separator" aria-orientation="vertical" aria-label="调整${edge === 'left' ? '导航' : '属性'}栏宽度" title="拖动调整栏宽度，双击复位"></div>`).join('')}
+        ${spec.edges.map(edge => `<div class="editor-workspace__splitter" data-editor-workspace-edge="${edge}" role="separator" tabindex="0" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="720" aria-label="调整${edge === 'left' ? '导航' : '属性'}栏宽度" title="拖动调整栏宽度，双击复位"></div>`).join('')}
       </div>
     </div>
     ${status}

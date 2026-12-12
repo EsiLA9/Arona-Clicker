@@ -66,7 +66,7 @@ export interface UIContext {
 
 const formatNumber = (value: number) => Math.floor(value).toLocaleString('en-US');
 
-const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
+export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
 }[character] ?? character));
 

@@ -3,10 +3,10 @@ import type { EditorReturn } from './editor-return';
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
-import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceView } from './editor-workspace';
-import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
+import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
+import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
 import type { UIContext } from '../runtime/context';
-import type { BrowseInstance, BrowseInstancePreparation, BrowseInstanceSnapshot } from './browse-instance-manager';
+import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceSeed, BrowseInstanceSnapshot, BrowseInstanceTarget } from './browse-instance-manager';
 import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
 import { createEditorExplorerColumn, type EditorExplorerProvider } from './editor-explorer-column';
 
@@ -30,7 +30,7 @@ export interface WorkbenchToolProvider {
   readonly name: string;
   readonly icon: string;
   create(): WorkbenchToolState;
-  project(ctx: UIContext, state: WorkbenchToolState): EditorWorkbenchBusinessProjection;
+  project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
   dispose?(state: WorkbenchToolState): void;
 }
 
@@ -62,16 +62,25 @@ export interface EditorWorkbenchProjection {
 }
 
 /** Short-lived read view assembled from the three authoritative services for one render/update. */
-export interface EditorWorkbenchCompositionContext {
+export interface EditorWorkbenchCompositionContext<TState = unknown> {
   readonly activeExplorerType: EditorExplorerType;
   readonly explorers: readonly Pick<WorkbenchExplorerRegistration, 'id' | 'name' | 'icon'>[];
   readonly tools?: readonly Pick<WorkbenchToolProvider, 'id' | 'name' | 'icon'>[];
   readonly explorerState: EditorExplorerStateSnapshot;
-  readonly browseInstances: BrowseInstanceSnapshot<unknown>;
+  readonly browseInstances: BrowseInstanceSnapshot<TState>;
   readonly layout: Readonly<EditorLayoutState>;
 }
 
 const storyWorkIcon = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4h4.5A2.5 2.5 0 0 1 10 6.5V17a3.2 3.2 0 0 0-2.5-1.3H3zm14 0h-4.5A2.5 2.5 0 0 0 10 6.5V17a3.2 3.2 0 0 1 2.5-1.3H17z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>';
+
+function createEditorWorkbenchRail(activeExplorerType: EditorExplorerType,
+  explorers: Iterable<Pick<WorkbenchExplorerRegistration, 'id' | 'name' | 'icon'>>,
+  tools: Iterable<Pick<WorkbenchToolProvider, 'id' | 'name' | 'icon'>> = []): EditorWorkspaceRailItem[] {
+  return [
+    ...Array.from(explorers, ({ id, name, icon }) => ({ id, name, icon, kind: 'navigation' as const, active: id === activeExplorerType })),
+    ...Array.from(tools, ({ id, name, icon }) => ({ id, name, icon, kind: 'command' as const })),
+  ];
+}
 
 export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionContext,
   business?: EditorWorkbenchBusinessChrome): EditorWorkspaceChrome {
@@ -80,16 +89,13 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
     layout: context.layout, edges: editorWorkspaceEdges(['left', 'center', 'right']),
     temporaryView: business?.temporaryView ?? false, viewOverride: business?.viewOverride,
     instancesVisible: business?.instancesVisible,
-    workTypes: [
-      ...context.explorers.map(({ id, name, icon }) => ({ id, name, icon, active: active?.kind !== 'tool' && context.activeExplorerType === id })),
-      ...(context.tools ?? []).map(tool => ({ ...tool, active: active?.providerKey === tool.id })),
-    ],
+    workTypes: createEditorWorkbenchRail(context.activeExplorerType, context.explorers, context.tools),
     instances: context.browseInstances.instances.map(instance => ({
       id: instance.id, title: instance.presentation.title,
       typeLabel: instance.presentation.typeLabel, label: instance.presentation.title,
       icon: instance.presentation.icon, status: instance.presentation.status,
       active: instance.id === context.browseInstances.activeBrowseInstanceId,
-      ...(instance.kind === 'tool' ? { locatable: false } : {}),
+      ...(instance.kind === 'tool' || instance.target?.view === 'blank' ? { locatable: false } : {}),
     })),
     canDuplicate: business?.canDuplicate ?? false,
     commands: business?.commands ?? '', status: business?.status ?? '尚未打开浏览实例',
@@ -107,6 +113,7 @@ export class EditorWorkbench {
   private readonly explorers = new Map<string, WorkbenchExplorerRegistration>();
   private projectedActive?: string;
   private activationGeneration = 0;
+  private loadedDescriptions = false;
 
   constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = []) {
     for (const tool of tools) this.registerTool(tool);
@@ -127,8 +134,11 @@ export class EditorWorkbench {
       run();
     } catch (error) {
       if (!committed()) {
-        const previous = new Set(instances.instances.map(instance => instance.id));
-        const discarded = this.browseInstances.snapshot().instances.filter(instance => !previous.has(instance.id));
+        const previous = new Map(instances.instances.map(instance => [instance.id, instance]));
+        const discarded = this.browseInstances.snapshot().instances.filter(instance => {
+          const prior = previous.get(instance.id);
+          return !prior || prior.target?.view === 'blank' && prior.target !== instance.target;
+        });
         this.browseInstances.restoreTransition(instances);
         this.activeExplorerType = explorer;
         this.current = session;
@@ -141,6 +151,14 @@ export class EditorWorkbench {
       }
       throw error;
     } finally {
+      if (committed()) {
+        for (const prior of instances.instances) {
+          const current = this.browseInstances.get(prior.id);
+          if (current && prior.target?.view === 'blank' && prior.target !== current.target) {
+            try { this.disposeTool(prior); } catch (cleanupError) { reportCleanup(cleanupError); }
+          }
+        }
+      }
       this.transitioning = false;
     }
   }
@@ -164,22 +182,51 @@ export class EditorWorkbench {
     return createEditorExplorerColumn(ctx, type, this.explorer, explorer.provider(ctx));
   }
 
-  projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined) {
+  projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {
     return instance?.kind === 'tool'
-      ? this.tool(instance.providerKey)?.project(ctx, instance.state as WorkbenchToolState)
+      ? this.tool(instance.providerKey)?.project(ctx, instance.state as WorkbenchToolState, slots)
       : undefined;
   }
 
-  openTool(tool: WorkbenchToolProvider, prepare: () => BrowseInstancePreparation<unknown>) {
-    const existing = this.browseInstances.findReusable(tool.id, tool.id);
-    if (existing) return this.browseInstances.activate(existing.id, prepare);
-    let state: WorkbenchToolState | undefined;
-    const opened = this.browseInstances.createPrepared(() => ({ ok: true, value: {
-      kind: 'tool', providerKey: tool.id, reuseKey: tool.id, state: state = tool.create(),
-      presentation: { title: tool.name, icon: tool.icon },
-    } }), true, prepare);
-    if (!opened.ok && state) tool.dispose?.(state);
-    return opened;
+  toolSeed(tool: WorkbenchToolProvider): BrowseInstanceSeed<EditorBrowseInstanceState> {
+    return {
+      kind: 'tool', providerKey: tool.id, reuseKey: 'blank', target: { view: 'blank', kind: tool.id },
+      state: tool.create(), presentation: { title: tool.name, icon: tool.icon },
+    };
+  }
+
+  hasSavedDescriptions(): boolean {
+    return !this.loadedDescriptions && Boolean(readWorkbenchDescriptions());
+  }
+
+  restoreDescriptions(seedFor: (target: BrowseInstanceTarget) => BrowseInstanceSeed<EditorBrowseInstanceState> | undefined) {
+    if (this.loadedDescriptions || this.browseInstances.snapshot().instances.length) return;
+    const session = readWorkbenchDescriptions();
+    if (!session) return;
+    const restored = session.tabs.flatMap(tab => {
+      const seed = seedFor(tab.target);
+      return seed && this.browseInstances.restoreSeed(tab.id, seed) ? [tab.id] : [];
+    });
+    return restored.find(id => id === session.activeId) ?? restored.at(-1);
+  }
+
+  saveDescriptions(): void {
+    this.loadedDescriptions = true;
+    const snapshot = this.browseInstances.snapshot();
+    const tabs = snapshot.instances.flatMap(instance => {
+      const target = durableWorkbenchTarget(instance.target);
+      return target ? [{ id: instance.id, target }] : [];
+    });
+    if (!tabs.length && !readWorkbenchDescriptions()) return;
+    const activeId = tabs.some(tab => tab.id === snapshot.activeBrowseInstanceId)
+      ? snapshot.activeBrowseInstanceId
+      : snapshot.activeBrowseInstanceId && this.browseInstances.lastActiveExcept(snapshot.activeBrowseInstanceId,
+        instance => tabs.some(tab => tab.id === instance.id));
+    try {
+      const description = JSON.stringify({ version: 1, tabs, activeId });
+      if (localStorage.getItem(workbenchDescriptionKey) !== description) localStorage.setItem(workbenchDescriptionKey, description);
+    }
+    catch { /* Browsing continues if storage is unavailable. */ }
   }
 
   disposeTool(instance: BrowseInstance<EditorBrowseInstanceState>): void {
@@ -190,7 +237,12 @@ export class EditorWorkbench {
   get isOpen(): boolean { return Boolean(this.current); }
   get activeTheme(): EditorWorkspaceTheme | undefined { return this.current?.theme; }
 
-  composition(): EditorWorkbenchCompositionContext {
+  rail(): readonly EditorWorkspaceRailItem[] {
+    return createEditorWorkbenchRail(this.activeExplorerType, this.explorers.size ? this.explorers.values() : editorExplorerTypes,
+      this.tools.values());
+  }
+
+  composition(): EditorWorkbenchCompositionContext<EditorBrowseInstanceState> {
     return {
       activeExplorerType: this.activeExplorerType, explorers: this.explorers.size ? [...this.explorers.values()] : editorExplorerTypes,
       tools: [...this.tools.values()], explorerState: this.explorer.snapshot(this.activeExplorerType),
@@ -198,15 +250,23 @@ export class EditorWorkbench {
     };
   }
 
-  /** Compose only the common frame and chrome; provider columns/commands are read from this call's live projection. */
-  project(ctx: UIContext, input?: EditorWorkbenchBusinessProjection | EditorExplorerProvider,
-    providedBusiness?: EditorWorkbenchBusinessProjection): EditorWorkbenchProjection {
-    const composition = this.composition();
-    const activeId = composition.browseInstances.activeBrowseInstanceId;
-    if (activeId !== this.projectedActive) {
-      this.projectedActive = activeId;
+  prepareProjection(): void {
+    const active = this.browseInstances.active;
+    const projectionKey = active && JSON.stringify([active.id, active.providerKey, active.target?.view]);
+    if (projectionKey !== this.projectedActive) {
+      this.projectedActive = projectionKey;
       this.activationGeneration++;
     }
+  }
+
+  /** Compose shared chrome and frame from the prepared navigation and provider state. */
+  project(ctx: UIContext, input?: EditorWorkbenchBusinessProjection | EditorExplorerProvider,
+    providedBusiness?: EditorWorkbenchBusinessProjection, options?: {
+      explorerColumn?: WorkspaceColumnSpec;
+      composition?: EditorWorkbenchCompositionContext;
+    }): EditorWorkbenchProjection {
+    const composition = options?.composition ?? this.composition();
+    const activeId = composition.browseInstances.activeBrowseInstanceId;
     const fallback = input && 'describe' in input ? input : undefined;
     const business = input && 'columns' in input ? input : providedBusiness;
     const businessColumns = business?.columns ?? [];
@@ -218,7 +278,7 @@ export class EditorWorkbench {
     }
     const temporary = business?.temporaryLeftColumn?.column;
     const temporaryColumn = temporary && { ...temporary, bindingKey: `${temporary.bindingKey ?? temporary.key}:${activeId}:${this.activationGeneration}` };
-    const columns = [businessLeft ?? temporaryColumn ?? (fallback
+    const columns = [businessLeft ?? temporaryColumn ?? options?.explorerColumn ?? (fallback
       ? createEditorExplorerColumn(ctx, this.activeExplorerType, this.explorer, fallback) : this.explorerColumn(ctx)),
       businessColumns.find(column => column.slot === 'center') ?? createEditorWorkspaceColumn(ctx, { key: 'editor-content', slot: 'center', bindingKey: 'empty-workbench',
         workspaceOwner: 'editor-workbench', hostId: 'editor-content', themeScope: 'center.editor', title: '内容',
@@ -242,4 +302,27 @@ export class EditorWorkbench {
     this.projectedActive = undefined;
     return session;
   }
+}
+
+const workbenchDescriptionKey = 'arona-clicker.workbench-descriptions';
+
+function durableWorkbenchTarget(target?: Partial<BrowseInstanceTarget>): BrowseInstanceTarget | undefined {
+  if (typeof target?.kind !== 'string' || !target.kind) return;
+  if (target.view === 'blank') return { view: 'blank', kind: target.kind };
+  if (target.view === 'record' && typeof target.id === 'string' && target.id) {
+    return { view: 'record', kind: target.kind, id: target.id };
+  }
+}
+
+function readWorkbenchDescriptions() {
+  try {
+    const session = JSON.parse(localStorage.getItem(workbenchDescriptionKey) ?? 'null');
+    if (session?.version !== 1 || !Array.isArray(session.tabs)) return;
+    const tabs = (session.tabs as Array<{ id?: unknown; target?: Partial<BrowseInstanceTarget> } | null>).flatMap(tab => {
+      if (!tab || typeof tab.id !== 'string' || !/^browse:[\w-]{1,80}$/.test(tab.id)) return [];
+      const target = durableWorkbenchTarget(tab.target);
+      return target ? [{ id: tab.id as BrowseInstanceId, target }] : [];
+    });
+    return { tabs, activeId: typeof session.activeId === 'string' ? session.activeId : undefined };
+  } catch { return; }
 }

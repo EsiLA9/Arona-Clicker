@@ -43,25 +43,26 @@ describe('Datapack 作者侧查询', () => {
     expect(catalog.coverage.missingDependencies).toEqual(['dependency']);
   });
 
-  it('以单条声明迁移旧 Entry，保留原文及准确的旧字段指针', async () => {
+  it('按现行 Entry 声明定位剧情引用及准确的字段指针', async () => {
     const id = 'test:story:preceding';
     const project = await pack('test', {
-      passiveStories: [{ id: 'old', type: 'passive', pushAfterStory: id, storyId: id, weight: 1, repeatable: true }],
+      passiveStories: [{ id: 'follow-up', storyId: id, owner: 'test:variant:owner', availableInits: [],
+        activation: { kind: 'affection', when: { kind: 'after-story', storyId: id } } }],
       stories: [{ id, initId: 'init', directoryId: 'child' }],
       inits: [{ id: 'init' }],
       storyDirectories: [{ id: 'parent', initId: 'init' }, { id: 'child', initId: 'init', parentId: 'parent' }],
     });
     const catalog = createDefinitionCatalog(project);
     const index = createReferenceIndex(catalog);
-    const [entry] = catalog.candidates('passiveStories', 'old');
+    const [entry] = catalog.candidates('passiveStories', 'follow-up');
     const [story] = catalog.candidates('stories', id);
     const [parent] = catalog.candidates('storyDirectories', 'parent');
     expect(index.diagnostics).toEqual([]);
-    expect(entry.record.value).not.toHaveProperty('activation');
+    expect(entry.record.value).toHaveProperty('activation.when.storyId', id);
     expect(index.relations(entry).outgoing).toContainEqual(expect.objectContaining({
       rawValue: id, value: id, status: 'resolved',
       source: expect.objectContaining({ path: '$.activation.when.storyId', precision: 'field',
-        source: expect.objectContaining({ documentPointer: '/passiveStories/0/pushAfterStory' }) }),
+        source: expect.objectContaining({ documentPointer: '/passiveStories/0/activation/when/storyId' }) }),
     }));
     expect(index.relations(story, 'in').incoming?.filter(edge => edge.status === 'resolved')).toHaveLength(2);
     expect(index.relations(parent, 'in').incoming).toContainEqual(expect.objectContaining({
@@ -76,7 +77,7 @@ describe('Datapack 作者侧查询', () => {
     const project = await readProject(new FolderPackSource([
       json('datapack.json', { modName: 'test', name: 'test', version: '1', dependencies: ['dep'] }),
       json('nested/content.json', {
-        stories: [{ id: 'same' }], activeStories: [{ id: 'entry', storyId: 'same', availableInits: ['missing'],
+        stories: [{ id: 'same' }], activeStories: [{ id: 'entry', storyId: 'same', availableInits: ['missing'], activation: { kind: 'active' },
           'extra.v': { t: 'str', v: 'dep:story:candidate' },
           extra: { 'odd/~key': { t: 'str', v: 'dep:story:candidate' } } }],
       }),

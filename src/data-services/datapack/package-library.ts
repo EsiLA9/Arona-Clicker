@@ -230,6 +230,12 @@ export class PackageLibrary {
       source: { kind: 'generated-from-record', originalRecordId }, files };
   }
 
+  async readAuthorWorkStates(recordIds: readonly string[]) {
+    return recordIds.length ? this.authorStore().readAuthorWorkStates(recordIds) : new Map<string, {
+      root: AuthorPackRoot; pendingInputCount: number;
+    }>();
+  }
+
   async pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
     return recordIds.length ? this.authorStore().pinAuthorFiles(recordIds) : new Map();
   }
@@ -453,7 +459,7 @@ export class PackageLibrary {
     return this.manager.recordsForConfiguration(draft);
   }
 
-  publishConfiguration(draft: PackConfigurationDraft, inputs: readonly StoredPack[], applied: AppliedPackSnapshot): Promise<void> {
+  publishConfiguration(draft: PackConfigurationDraft, inputs: readonly StoredPack[], applied: AppliedPackSnapshot, onPublished?: () => void): Promise<void> {
     return this.enqueue(async () => {
       const current = this.manager.recordsForConfiguration(draft);
       if (current.length !== inputs.length || current.some((record, index) => record !== inputs[index])) {
@@ -465,10 +471,14 @@ export class PackageLibrary {
       const enabled = new Set(draft.enabledIds);
       const ordered = applied.packs.map(pack => pack.id)[Symbol.iterator]();
       const order = draft.order.map(id => enabled.has(id) ? ordered.next().value! : id);
-      await this.saveDirectory({ ...snapshot, enabledIds: draft.enabledIds, order, lastApplied: applied });
-      this.lastApplied = applied;
+      const successful = { ...this.lastApplied?.lastSuccessfulRevisions, ...this.lastApplied?.workingRevisions, ...applied.workingRevisions };
+      const lastApplied = { ...applied, lastSuccessfulRevisions: Object.fromEntries(snapshot.packs.flatMap(pack =>
+        Object.prototype.hasOwnProperty.call(successful, pack.id) ? [[pack.id, successful[pack.id]]] : [])) };
+      await this.saveDirectory({ ...snapshot, enabledIds: draft.enabledIds, order, lastApplied });
+      this.lastApplied = lastApplied;
       this.manager.acceptConfiguration(draft, applied.packs);
       this.runtimeHasUsedLibrary = true;
+      onPublished?.();
       this.changed(true);
       this.persistence = { acceptedRevision: this.persistence.acceptedRevision,
         persistedRevision: this.persistence.acceptedRevision, status: 'persisted' };

@@ -207,9 +207,12 @@ export class EditorExplorerService {
         open: (request, control) => {
           if (!control) return options.open(request);
           const previous = this.state(type).selectedPlacementKey;
-          this.selectPlacementInColumn(root, type, request.placementKey, control);
-          if (options.open(request)) return true;
-          this.selectPlacementInColumn(root, type, previous);
+          this.selectPlacement(type, request.placementKey);
+          if (options.open(request)) {
+            if (root.isConnected) this.selectPlacementInColumn(root, type, request.placementKey, control);
+            return true;
+          }
+          this.selectPlacement(type, previous);
           return false;
         },
       });

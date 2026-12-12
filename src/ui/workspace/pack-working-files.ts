@@ -1,21 +1,30 @@
 import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
-import { editableWorkingFile, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { editableWorkingFile, isWorkingMarkdown, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
+import { bindAuthorOrganization } from './author-organization-controls';
+import { escapeHtml } from '../runtime/context';
 import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
+import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
-  'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
+  'readPackWorkStates' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
-  onOpen?: (copy: PackWorkingCopy) => void): void {
-  const open = onOpen ?? (copy => openFiles(ctrl, runtime, copy));
+  onOpen?: (copy: PackWorkingCopy) => void, canOpen: () => boolean = () => true): void {
+  if (!canOpen()) return;
+  const open = onOpen ?? (copy => openFiles(ctrl, runtime, copy, undefined, canOpen));
   if (runtime.canOpenAuthorFilePack?.(id)) {
-    void runtime.openAuthoringWorkingView(id).then(copy => { ctrl.render(); open(copy); },
+    void runtime.openAuthoringWorkingView(id, canOpen).then(copy => {
+      if (!canOpen()) return;
+      ctrl.render();
+      if (canOpen()) open(copy);
+    },
       error => {
+        if (!canOpen()) return;
         const message = document.createElement('span');
         message.textContent = error instanceof Error ? error.message : String(error);
         ctrl.toast.show(message.innerHTML, 'error');
@@ -44,7 +53,7 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')];
       buttons.forEach(button => { button.disabled = true; });
       void runtime.openPackWorkingCopy(id, zip).then(copy => {
-        if (dialog.isConnected) {
+        if (dialog.isConnected && canOpen()) {
           ctrl.render();
           open(copy);
         }
@@ -56,27 +65,56 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
   });
 }
 
-export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string, path: string): void {
-  openPackWorkingFiles(ctrl, runtime, id, copy => openFiles(ctrl, runtime, copy, path));
+export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string, path: string,
+  canOpen: () => boolean = () => true): void {
+  openPackWorkingFiles(ctrl, runtime, id, copy => openFiles(ctrl, runtime, copy, path, canOpen), canOpen);
 }
 
-function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath?: string): void {
+function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath: string | undefined,
+  canEdit: () => boolean): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   let copy = initial;
+  const authorFiles = copies.isAuthorView(id);
+  const isWritable = (path: string) => editableWorkingFile(path) || (authorFiles && isWorkingMarkdown(path));
   const save = (): void => {
-    void copies.flush(copy).then(showRevision, error => {
-      status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
-    });
+    void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
   };
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
-    body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="status" data-working-status></p>'
+    body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
+      + (authorFiles ? '<details><summary>新建 Markdown</summary><label>包内路径<input type="text" data-working-markdown-path placeholder="notes/创作笔记.md" spellcheck="false"></label><button class="mini-action" data-modal-action="create-markdown">新建空文件</button></details>' : '')
+      + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
+      + (authorFiles ? '<details data-author-organization hidden><summary>资料关联与发行</summary><div data-author-organization-fields></div><p role="status" data-author-organization-status></p></details>' : '')
       + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
       + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + authorConflictControls + '</details>' : ''),
-    footer: '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
+      + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
+      if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
+      if (action === 'create-markdown' || action === 'delete-markdown') {
+        if (!authorFiles) return;
+        const creating = action === 'create-markdown';
+        const raw = markdownPath?.value.trim() ?? '';
+        const path = creating ? (raw && !raw.includes('/') ? `notes/${raw}` : raw) : select.value;
+        try {
+          if (!isWorkingMarkdown(path)) throw new Error('请填写以 .md 结尾的包内路径。');
+          if (!creating && !window.confirm(`删除 Markdown 文件「${path}」？`)) return;
+          copy = copies.write(id, copy.revision, [creating ? { path, create: true, text: '' } : { path, text: null }]);
+          if (creating) {
+            select.value = path;
+            markdownPath!.value = '';
+            showFile();
+            text.focus();
+          }
+          save();
+        } catch (error) {
+          statusRequest++;
+          status.textContent = error instanceof Error ? error.message : String(error);
+        }
+        return;
+      }
       if (action === 'create-init') {
         const suffix = dialog.querySelector<HTMLInputElement>('[data-author-init-id]')?.value.trim();
         const name = dialog.querySelector<HTMLInputElement>('[data-author-init-name]')?.value.trim();
@@ -95,7 +133,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         const revision = action === 'restore-baseline' ? copies.authorBaseline(id)
           : action === 'restore-applied' ? runtime.getAppliedWorkingRevision(id)
           : field?.value ? field.valueAsNumber : undefined;
-        if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0 || !editableWorkingFile(select.value)) {
+        if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0 || !isWritable(select.value)) {
           status.textContent = '当前文件没有可取回的指定修订。';
           return;
         }
@@ -117,26 +155,41 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
-  bindAuthorConflictControls(dialog, copies, id);
+  const textError = dialog.querySelector<HTMLElement>('[data-working-text-error]')!;
+  const markdownPath = dialog.querySelector<HTMLInputElement>('[data-working-markdown-path]');
+  const deleteMarkdown = dialog.querySelector<HTMLButtonElement>('[data-modal-action="delete-markdown"]');
+  bindAuthorConflictControls(dialog, copies, id, undefined, canEdit);
+  const refreshOrganization = authorFiles ? bindAuthorOrganization(dialog, copies, id, select, path => {
+    if (!copy.baseline.some(file => file.path === path)) return false;
+    select.value = path;
+    showFile();
+    return true;
+  }, canEdit, escapeHtml) : undefined;
   let writing = false;
+  let statusRequest = 0;
   const showRevision = (): void => {
-    const applied = runtime.getAppliedWorkingRevision(id);
-    const saved = copies.savedRevision(id);
-    const revision = copies.isAuthorView(id) ? copies.authorHead(id) : saved;
-    const saveLabel = saved === copy.revision ? revision === undefined ? '预览 · 首次编辑时保存' : `已保存 r${revision}` : '正在保存';
-    const active = !runtime.getPackConfiguration().enabledIds.includes(id) ? '游戏未启用此包'
-      : revision === undefined || applied !== revision ? '待应用' : `游戏已应用 r${applied}`;
-    const fields = copy.fieldInputs?.length ? ` · ${copy.fieldInputs.length} 个待修正表单输入` : '';
-    status.textContent = `${copy.source === 'generated' ? '兼容基线' : '原始 ZIP'} · ${saveLabel} · ${active}${fields}`;
+    const request = ++statusRequest;
+    void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
   };
   const showFile = (): void => {
+    refreshOrganization?.();
     const file = copy.baseline.find(entry => entry.path === select.value)!;
-    text.readOnly = !editableWorkingFile(file.path) || Boolean(copies.isAuthorView(id) && copy.fieldInputs?.some(input => input.path === file.path));
+    const markdown = isWorkingMarkdown(file.path);
+    const invalidEncoding = authorFiles && markdown && Boolean(file.blob);
+    if (deleteMarkdown) deleteMarkdown.hidden = !markdown;
+    text.readOnly = !isWritable(file.path) || invalidEncoding
+      || Boolean(authorFiles && copy.fieldInputs?.some(input => input.path === file.path));
+    textError.hidden = !invalidEncoding;
+    if (invalidEncoding) {
+      text.value = '';
+      textError.textContent = `[${file.path}] 文件含无效 UTF-8 字节，原始文件已保留。`;
+      return;
+    }
     const textual = /\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path);
     text.value = (file.blob || typeof file.content !== 'string') && !textual
       ? '二进制文件' : workingFileText(copy, file);
     if (file.blob && textual) void file.blob.text().then(value => {
-      if (dialog.isConnected && select.value === file.path) text.value = value;
+      if (dialog.isConnected && select.value === file.path && copy.baseline.includes(file)) text.value = value;
     });
   };
   const showPaths = (path?: string): void => {
@@ -147,7 +200,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       return option;
     }));
     select.value = path && copy.baseline.some(file => file.path === path) ? path
-      : copy.baseline.find(file => editableWorkingFile(file.path))?.path ?? copy.baseline[0].path;
+      : copy.baseline.find(file => isWritable(file.path))?.path ?? copy.baseline[0].path;
   };
   const unsubscribe = copies.subscribe(id, next => {
     if (writing || !dialog.isConnected) return;
@@ -159,13 +212,16 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   });
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
     if (copy !== saved) return;
-    if (error) status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
-    else showRevision();
+    if (error) {
+      statusRequest++;
+      status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;
+    } else { showRevision(); refreshOrganization?.(); }
   });
   showPaths(initialPath);
   select.addEventListener('change', showFile);
   const recordInput = () => {
     if (text.readOnly) return;
+    if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     writing = true;
     try { copy = copies.write(id, copy.revision, [{ path: select.value, text: text.value }]); }
     catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }

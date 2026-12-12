@@ -1,0 +1,203 @@
+import {
+  isAuthorControl, planAuthorOrganization, queryAuthorGroups, readAuthorOrganization, type AuthorGroupEdit, type AuthorOrganizationAction,
+} from '../../data-services/datapack/author-organization';
+import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
+
+export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCopies, id: string,
+  file: HTMLSelectElement, openFile: (path: string) => boolean, canEdit: () => boolean, escape: (value: string) => string): () => void {
+  const panel = root.querySelector<HTMLElement>('[data-author-organization]')!;
+  const content = panel.querySelector<HTMLElement>('[data-author-organization-fields]')!;
+  const feedback = panel.querySelector<HTMLElement>('[data-author-organization-status]')!;
+  const groupPanel = root.querySelector<HTMLElement>('[data-author-groups]')!;
+  const groupFields = groupPanel.querySelector<HTMLElement>('[data-author-group-fields]')!;
+  const groupFeedback = groupPanel.querySelector<HTMLElement>('[data-author-group-status]')!;
+  const editor = root.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+  let request = 0;
+  let busy = false;
+  let rendered: { preview: unknown; path: string } | undefined;
+  let state: Awaited<ReturnType<typeof readAuthorOrganization>> | undefined;
+  let snapshot = copies.authorSnapshot(id);
+  let selectedGroupPath = '';
+  let createdGroupId: string | undefined;
+  let stageFilter: string | null | undefined;
+  const getValue = (container: HTMLElement, selector: string) =>
+    container.querySelector<HTMLInputElement | HTMLSelectElement>(selector)?.value ?? '';
+  const current = () => root.isConnected && canEdit();
+  const option = (value: string, label: string, selected = false) =>
+    `<option value="${escape(value)}"${selected ? ' selected' : ''}>${escape(label)}</option>`;
+  const button = (action: string, label: string, value?: string) =>
+    `<button type="button" class="mini-action" data-org-action="${action}"${value === undefined ? '' : ` data-org-value="${escape(value)}"`}>${label}</button>`;
+
+  function renderGroups(): void {
+    if (!state) return;
+    if (typeof stageFilter === 'string' && !state.stages.includes(stageFilter)) stageFilter = undefined;
+    const groups = queryAuthorGroups(state, stageFilter);
+    const group = groups.find(item => item.path === selectedGroupPath);
+    selectedGroupPath = group?.path ?? '';
+    const list = group?.members.map(({ address, resolved }, index) => {
+      const value = resolved?.address ?? address;
+      const label = resolved?.label ?? address.id ?? address.path;
+      const location = value.path + (value.documentPointer ? ` · ${value.documentPointer}` : '');
+      return `<li>${resolved ? button('group-open', escape(label), String(index)) : `${escape(label)} · 无法定位`}
+        <small>${escape(location)}</small> ${button('group-remove', '移出', String(index))}</li>`;
+    }).join('');
+    const candidates = state.memberIndex.members;
+    groupFields.innerHTML = `<label>阶段筛选<select data-group-stage-filter>
+      ${option('', '全部阶段', stageFilter === undefined)}
+      ${option('null', '未设阶段', stageFilter === null)}
+      ${state.stages.map(stage => option(JSON.stringify(stage), stage, stageFilter === stage)).join('')}
+      </select></label>
+      <label>意群<select data-group-select>${option('', '新建意群', !group)}
+      ${groups.map(item => option(item.path, `${item.name} · ${item.stage ?? '未设阶段'}`, item === group)).join('')}</select></label>
+      <label>名称<input data-group-name value="${escape(group?.name ?? '')}"></label>
+      <label>阶段<input data-group-stage value="${escape(group?.stage ?? '')}"></label>
+      ${button('group-save', group ? '保存意群' : '创建意群')}
+      ${group ? button('group-delete', '删除意群') + (list ? `<ol>${list}</ol>` : '<p>暂无成员。</p>')
+        + (candidates.length ? `<label>已保存成员<select data-group-candidate>${candidates.map(({ address, label }, index) =>
+          option(String(index), address.id ? `${label} · ${address.id} · ${address.path}` : label)).join('')}</select></label>`
+          + button('group-add', '加入成员') : '<p>保存实体或 Markdown 后即可加入。</p>') : ''}`;
+    groupPanel.hidden = false;
+  }
+
+  groupFields.addEventListener('change', event => {
+    if (!(event.target instanceof HTMLSelectElement) || busy || !current()) return;
+    if (event.target.matches('[data-group-stage-filter]')) {
+      stageFilter = event.target.value ? JSON.parse(event.target.value) : undefined;
+      renderGroups();
+      groupFields.querySelector<HTMLElement>('[data-group-stage-filter]')?.focus({ preventScroll: true });
+    } else if (event.target.matches('[data-group-select]')) {
+      selectedGroupPath = event.target.value;
+      renderGroups();
+      groupFields.querySelector<HTMLElement>('[data-group-select]')?.focus({ preventScroll: true });
+    }
+  });
+
+  async function refresh(): Promise<void> {
+    const serial = ++request;
+    const path = file.value;
+    const preview = copies.authorSnapshot(id);
+    snapshot = preview;
+    if (!preview?.root) {
+      panel.hidden = groupPanel.hidden = true;
+      return;
+    }
+    if (rendered?.preview === preview && rendered.path === path) return;
+    const data = await readAuthorOrganization(preview);
+    if (serial !== request || !current() || snapshot !== preview) return;
+    const refreshGroups = state !== data;
+    state = data;
+    rendered = { preview, path };
+    if (refreshGroups) {
+      if (createdGroupId) {
+        const group = data.groups.find(item => item.id === createdGroupId);
+        if (group) {
+          selectedGroupPath = group.path;
+          if (stageFilter !== undefined && (group.stage ?? null) !== stageFilter) stageFilter = undefined;
+          createdGroupId = undefined;
+        }
+      }
+      renderGroups();
+    }
+    const markdown = isWorkingMarkdown(path) && !isAuthorControl(path);
+    const storedMarkdown = markdown && data.markdownPaths.includes(path);
+    const stories = data.stories.filter(story => story.address.path === path);
+    const links = data.associations.filter(link => markdown ? link.target.path === path
+      : link.story?.address.path === path || link.source.path === path);
+    panel.hidden = !markdown && !stories.length && !data.diagnostics.length;
+    if (panel.hidden) return;
+    const diagnostics = data.diagnostics.length ? `<ul>${data.diagnostics.map(issue => `<li>${escape(issue)}</li>`).join('')}</ul>` : '';
+    const related = links.length ? `<ul>${links.map(link => {
+      const destination = markdown ? link.story?.address.path : link.targetExists ? link.target.path : undefined;
+      const label = markdown ? link.story?.label ?? link.source.id ?? link.source.path : link.target.path;
+      return `<li>${destination ? button('open', escape(label), destination) : escape(label)} ${button('unlink', '解除关联', link.id)}</li>`;
+    }).join('')}</ul>` : '';
+    const candidates = markdown ? data.stories : stories;
+    const attach = candidates.length && (storedMarkdown || (!markdown && data.markdownPaths.length))
+      ? `<label>Story<select data-org-story>${candidates.map(story =>
+        option(JSON.stringify(story.address), `${story.label} · ${story.address.id}`)).join('')}</select></label>`
+        + (!markdown ? `<label>Markdown<select data-org-note>${data.markdownPaths.map(note => option(note, note)).join('')}</select></label>` : '')
+        + button('associate', '关联资料') : '';
+    const mark = data.marks.get(path) ?? '';
+    const documentActions = storedMarkdown
+      ? `<label>发行标注<select data-org-mark>${option('', '默认', !mark)}${option('allow', '放行', mark === 'allow')}${option('exclude', '排除', mark === 'exclude')}</select></label>`
+        + button('mark', '保存标注')
+        + `<label>目标包内路径<input type="text" data-org-move value="${escape(path)}" spellcheck="false"></label>`
+        + button('move', '移动文件')
+      : markdown ? '<p>保存这份 Markdown 后即可关联、标注或移动。</p>' : '';
+    const stale = [...data.marks].filter(([marked]) => isWorkingMarkdown(marked) && !data.markdownPaths.includes(marked));
+    const clearMarks = stale.map(([marked]) => `<p>${escape(marked)} ${button('clear-mark', '清除此失效标注', marked)}</p>`).join('');
+    content.innerHTML = related + attach + documentActions + diagnostics + clearMarks;
+  }
+
+  root.addEventListener('click', event => {
+    if (!(event.target instanceof Element) || busy || !current()) return;
+    const target = event.target.closest<HTMLElement>('[data-org-action]');
+    if (!target || !state || !snapshot || copies.authorSnapshot(id) !== snapshot) return;
+    const { orgAction, orgValue } = target.dataset;
+    if (orgAction === 'open' && orgValue) {
+      if (!openFile(orgValue)) feedback.textContent = '文件当前不可用，请核对工作副本。';
+      return;
+    }
+    const path = file.value;
+    const value = (selector: string) => getValue(content, selector);
+    let action: AuthorOrganizationAction;
+    const inGroups = groupPanel.contains(target);
+    const status = inGroups ? groupFeedback : feedback;
+    if (inGroups) {
+      const group = state.groups.find(item => item.path === selectedGroupPath);
+      const index = Number(orgValue);
+      let edit: AuthorGroupEdit;
+      if (orgAction === 'group-open') {
+        const member = group?.members[index]?.resolved;
+        status.textContent = member && openFile(member.address.path) ? '' : '成员当前不可用，请核对工作副本。';
+        return;
+      }
+      if (orgAction === 'group-save') {
+        const name = getValue(groupFields, '[data-group-name]');
+        const stage = getValue(groupFields, '[data-group-stage]');
+        edit = group ? { kind: 'update', path: group.path, name, stage } : { kind: 'create', id: crypto.randomUUID(), name, stage };
+      } else {
+        if (!group) return;
+        if (orgAction === 'group-delete') {
+          if (!window.confirm(`删除意群「${group.name}」？`)) return;
+          edit = { kind: 'delete', path: group.path };
+        } else if (orgAction === 'group-remove') edit = { kind: 'remove', path: group.path, index };
+        else if (orgAction === 'group-add') {
+          const member = state.memberIndex.members[Number(getValue(groupFields, '[data-group-candidate]'))];
+          if (!member) return;
+          edit = { kind: 'add', path: group.path, member: member.address };
+        } else return;
+      }
+      action = { kind: 'group', edit };
+    } else if (orgAction === 'associate') {
+      const story = state.stories.find(row => JSON.stringify(row.address) === value('[data-org-story]'));
+      if (!story) return;
+      action = { kind: 'associate', source: story.address, targetPath: isWorkingMarkdown(path) ? path : value('[data-org-note]') };
+    } else if (orgAction === 'unlink' && orgValue) action = { kind: 'unlink', id: orgValue };
+    else if (orgAction === 'clear-mark' && orgValue) action = { kind: 'mark', path: orgValue };
+    else if (orgAction === 'mark') {
+      const mark = value('[data-org-mark]');
+      action = { kind: 'mark', path, mark: mark === 'allow' || mark === 'exclude' ? mark : undefined };
+    } else if (orgAction === 'move') action = { kind: 'move', from: path, to: value('[data-org-move]').trim() };
+    else return;
+    busy = true;
+    editor.disabled = file.disabled = true;
+    const previousHead = snapshot.root?.head;
+    createdGroupId = action.kind === 'group' && action.edit.kind === 'create' ? action.edit.id : undefined;
+    groupFields.inert = true;
+    status.textContent = '';
+    void copies.commitAuthorOrganization(id, snapshot, preview => planAuthorOrganization(preview, action), current).then(root => {
+      if (!current()) return;
+      if (action.kind === 'move') openFile(action.to);
+      status.textContent = root.head === previousHead ? '没有需要保存的变化。' : `已提交作者修订 r${root.head}。`;
+      return refresh();
+    }, error => {
+      createdGroupId = undefined;
+      if (current()) status.textContent = error instanceof Error ? error.message : String(error);
+    }).finally(() => { busy = false; editor.disabled = file.disabled = groupFields.inert = false; });
+  });
+
+  return () => {
+    void refresh().catch(error => { if (current()) feedback.textContent = error instanceof Error ? error.message : String(error); });
+  };
+}

@@ -395,10 +395,10 @@ export class PackConfigurationSession {
     this.revision++;
   }
 
-  apply<T>(ticket: ApplyTicket, execute: () => T): T {
+  async apply<T>(ticket: ApplyTicket, execute: () => T | Promise<T>): Promise<T> {
     if (this.active !== ticket || ticket.revision !== this.revision) throw new Error('数据包草案已变化，请重新核对。');
     this.accepting = true;
-    try { return execute(); }
+    try { return await execute(); }
     finally { this.accepting = false; }
   }
 

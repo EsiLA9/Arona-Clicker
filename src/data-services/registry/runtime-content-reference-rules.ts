@@ -35,6 +35,11 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.sellPrice\.resourceId$/, '出售资源', ['resourceDisplays']],
     [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
   ],
+  dropTables: [
+    [/^\$\.entries\[\d+\]\.itemId$/, '掉落物品', ['items']],
+    [/^\$\.guaranteed\[\d+\]\.itemId$/, '保底物品', ['items']],
+  ],
+  colorEquipments: [[/^\$\.colorGroupId$/, '配色色组', ['colorGroups']]],
   stories: [
     [/^\$\.initId$/, '所属世界线', ['inits']],
     [/^\$\.startContext\.areaId$/, '起始 Area', ['areas']],
@@ -115,6 +120,7 @@ const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
   gachaPools: [/^\$\.closeWhen$/],
   enhancements: [/^\$\.revealTriggers\[\d+\]\.condition$/, /^\$\.addsFunctionalities\[\d+\]\.condition$/],
   items: [/^\$\.useCondition$/, /^\$\.revealTriggers\[\d+\]\.condition$/],
+  dropTables: [/^\$\.condition$/, /^\$\.entries\[\d+\]\.condition$/],
   passivePools: [/^\$\.condition$/],
   triggerDefs: [/^\$\.condition$/],
   affectorPacks: [/^\$\.entries\[\d+\]\.condition$/],
@@ -347,6 +353,9 @@ export function collectDefinitionReferences(
       if (interaction.kind === 'entryCard' && isRecord(interaction.card)) {
         const card = safeRecord(interaction.card);
         addStoryEntryRequest(`${path}.card.request`, card.request);
+        if (isRecord(card.continuation)) {
+          add(`${path}.card.continuation.areaId`, card.continuation.areaId, '续播返回 Area', ['areas']);
+        }
       }
     }
 
@@ -415,6 +424,11 @@ export function collectDefinitionReferences(
       const type = node.type;
       if (type === 'resource') add(`${path}.resourceId`, node.resourceId, '支付资源', ['resourceDisplays']);
       else if (type === 'item') add(`${path}.itemId`, node.itemId, '支付物品', ['items']);
+    }
+    if (kind === 'shops' && isRecord(node) && /^\$\.entries\[\d+\]\.(offer|price\.unitCosts\[\d+\])$/.test(path)) {
+      const relation = path.endsWith('.offer') ? '商店商品' : '商店支付';
+      if (node.type === 'item') add(`${path}.itemId`, node.itemId, relation, ['items']);
+      else if (node.type === 'resource') add(`${path}.resourceId`, node.resourceId, relation, ['resourceDisplays']);
     }
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.resource') && isRecord(parent) && parent.kind === 'linearYield') {
       add(path, node, '产出资源', ['resourceDisplays']);
@@ -518,9 +532,14 @@ export function collectDefinitionReferences(
       else if (node.trim() && !/^(https?|data):|^[/\\.]/i.test(node)) add(path, node, '可能的背景图片', undefined, 'candidate', undefined, undefined, 'inferred');
     }
 
+    // These fields name their own declaration or a target in the product's navigation graph.
+    const declarationOrGraphAddress = (kind === 'resourceDisplays' && path === '$.resourceId')
+      || (kind === 'affectorPacks' && isRecord(parent) && parent.kind === 'graph'
+        && /^\$\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(path));
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {
       add(`${path}.v`, node.v, 'Extra 扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
-    } else if (typeof node === 'string' && isQualifiedId(node) && isIdLikeField(path) && !declaredPaths.has(path) && !isOperationField(path)) {
+    } else if (typeof node === 'string' && isQualifiedId(node) && isIdLikeField(path) && !declaredPaths.has(path)
+      && !isOperationField(path) && !declarationOrGraphAddress) {
       add(path, node, '未知扩展候选', undefined, 'candidate', undefined, undefined, 'inferred');
     }
   });

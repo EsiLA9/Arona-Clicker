@@ -64,7 +64,7 @@ Promise<{ kind: 'runtime'; prepared: PreparedPackImport } | { kind: 'editable'; 
 }
 
 export async function archiveAuthorRevision(snapshot: AuthorPackPreview, baseline: readonly AuthorFile[]): Promise<Uint8Array> {
-  if (!snapshot.root) throw new Error('请先保存作者文件再导出。');
+  if (!snapshot.root) throw new Error('无法生成编辑 ZIP：未取得此包的已保存作者修订。');
   const entries = await Promise.all([
     ...snapshot.files.map(file => ({ file, prefix: 'files/' })),
     ...baseline.map(file => ({ file, prefix: 'baseline/' })),

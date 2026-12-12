@@ -93,6 +93,8 @@ export interface PackManagerSnapshot {
 export interface AppliedPackSnapshot {
   readonly packs: readonly StoredPack[];
   readonly workingRevisions: Readonly<Record<string, number>>;
+  /** Most recent successful author revision for records still in the library, including stopped packs. */
+  readonly lastSuccessfulRevisions?: Readonly<Record<string, number>>;
 }
 
 export interface PackApplyTarget {

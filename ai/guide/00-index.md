@@ -35,5 +35,5 @@
 ## 权威关系
 
 - [[AGENTS]] 是新会话的简短分流入口；稳定工程约束由命中的规范页说明。本索引只做 `ai/guide/` 内部导航，列出的页面不构成必读清单。
-- [[1-项目/ACProgram/docs/docs-830/00-INDEX|00-INDEX]] 是当前机制、结构和架构说明入口。
+- [[docs/docs-830/00-INDEX|00-INDEX]] 是当前机制、结构和架构说明入口。
 - [[ai/initiatives/README|Initiative 入口]] 记录目标、设计和裁定，[[ai/plan/00-index]] 导航施工规格，[[ai/archive/README]] 提供历史定位。当前实现按对应领域核实。

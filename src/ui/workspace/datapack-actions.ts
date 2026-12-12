@@ -1,6 +1,6 @@
 import type { ModalManager, ModalOptions } from '../interaction/modal';
 import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
-import type { PackApplyResult } from '../../arona-clicker/contracts/runtime/runtime';
+import type { AuthorReleaseInput, PackApplyResult, PackCatalogCommands as RuntimePackCommands } from '../../arona-clicker/contracts/runtime/runtime';
 import {
   hasDatapackWorkspaceChanges,
   type DatapackWorkspaceSelection,
@@ -11,6 +11,8 @@ import type { PackConfigurationSession } from './datapack-workspace-state';
 import type { ImportExportService } from '../utilities/import-export';
 import type { ToastService } from '../components/shared/toast';
 import { downloadBytes } from '../utilities/file-download';
+import { PackReleaseError, type PackReleaseReport } from '../../data-services/datapack/pack-release';
+import { describePackWorkState } from './pack-work-state';
 
 interface DatapackActionPorts {
   readonly packs: Partial<PackCatalogReadModel & PackCatalogCommands>;
@@ -28,11 +30,26 @@ interface DatapackActionPorts {
   withDatapackSurface(trigger: Element, action: () => void): void;
   openPackRecordEditor(id: string): boolean;
   applyOnReturn?: () => void;
+  applyConfiguration?: (draft: Parameters<NonNullable<RuntimePackCommands['applyPackConfiguration']>>[0]) => Promise<PackApplyResult>;
   render(): void;
 }
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character] ?? character));
+}
+
+function renderReleaseReport(report: PackReleaseReport): string {
+  const actionLabels = { include: '保留', exclude: '排除', merge: '合并到 content.json' };
+  const reasons = { fixed: '作者控制文件，固定排除', marked: '作者标注', documentation: '创作资料默认排除', compatibility: '兼容聚合格式' };
+  const rows = report.inputs.map(input => {
+    const identity = input.savedRevision === undefined ? input.contentDigest ?? '' : `r${input.savedRevision}`;
+    const role = input.recordId === report.targetRecordId ? '目标' : '依赖';
+    return `<li><strong>${role} · ${escapeHtml(input.label)}</strong> · <code>${escapeHtml(identity)}</code>`
+      + (input.decisions.length ? `<details><summary>文件决策 · ${input.decisions.length}</summary><ul>`
+        + input.decisions.map(decision => `<li><code>${escapeHtml(decision.path)}</code> · ${actionLabels[decision.action]} · ${reasons[decision.reason]}</li>`).join('')
+        + '</ul></details>' : '') + '</li>';
+  });
+  return `<div data-pack-release-report>${rows.length ? `<ul>${rows.join('')}</ul>` : ''}</div>`;
 }
 
 export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, selection: DatapackWorkspaceSelection, workbench: boolean,
@@ -48,7 +65,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
   const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, workbench ? ['center', 'right'] : ['left', 'right']);
-  const applyWithProgress = async (apply: () => PackApplyResult): Promise<PackApplyResult> => {
+  const applyWithProgress = async (apply: () => Promise<PackApplyResult>): Promise<PackApplyResult> => {
     const loading = ctrl.toast.showProgress('正在加载数据包…');
     ctrl.modal.close();
     try {
@@ -57,7 +74,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         if (document.visibilityState === 'visible') requestAnimationFrame(() => setTimeout(resolve, 0));
         else setTimeout(resolve, 0);
       });
-      const result = apply();
+      const result = await apply();
       loading.finish(result.message, result.ok ? 'success' : 'error');
       return result;
     } catch (error) {
@@ -354,17 +371,82 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       movePack(id, targetEnabled, targetIndex);
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-pack-convert-normal]').forEach(button => {
-    listen(button, 'click', async () => {
-      const sourceId = button.dataset.packConvertNormal;
-      if (!sourceId || button.disabled) return;
-      button.disabled = true;
-      const result = host.convertAuthorPackToNormal ? await host.convertAuthorPackToNormal(sourceId) : host.convertEditingPackToNormal?.(sourceId);
-      button.disabled = false;
-      if (!result) return;
-      session.report({ ok: result.ok, message: result.message });
-      if (result.ok && result.packRecordId) setDatapackSelection(selection, result.packRecordId);
+  const confirmRelease = async (button: HTMLButtonElement, id: string, title: string,
+    release: (input?: AuthorReleaseInput) => Promise<PackReleaseReport | undefined>) => {
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const [state] = await host.readPackWorkStates?.([id]) ?? [];
+      if (!ctrl.isCurrent()) return;
+      const savedRevision = state?.baselineRevision === undefined ? undefined : state.savedRevision;
+      const canSave = state?.hasUnsavedInput && state.workingRevision !== undefined
+        && host.canOpenAuthorFilePack?.(id) && host.savePackWorkForRelease;
+      if (!state || (savedRevision === undefined && !canSave)) {
+        await release();
+        render();
+        return;
+      }
+      let busy = false;
+      const dialog = openModal({
+        title,
+        body: `<p><strong>${escapeHtml(state.name)}</strong></p><p>${escapeHtml(describePackWorkState(state))}</p>
+          <p>${savedRevision === undefined ? '先提交当前编辑以取得发行输入。'
+            : `可采用已提交的 r${savedRevision}。${state.pendingInputCount || state.savedPendingInputCount ? '待修正输入仍保留在编辑器中。' : ''}`}</p>
+          <p role="alert" data-pack-release-error hidden></p><div data-pack-release-details></div>`,
+        footer: '<button class="modal-close">取消</button>'
+          + (savedRevision === undefined ? '' : '<button class="mini-action" data-modal-action="release-saved">采用已保存版本</button>')
+          + (canSave ? '<button class="primary-button" data-modal-action="release-save">保存后继续</button>' : ''),
+        onAction: async action => {
+          if (busy || !ctrl.isCurrent() || (action !== 'release-saved' && action !== 'release-save')) return;
+          if (action === 'release-save' ? !canSave : savedRevision === undefined) return;
+          const status = dialog.querySelector<HTMLElement>('[data-pack-release-error]')!;
+          const controls = dialog.querySelectorAll<HTMLButtonElement>('button');
+          busy = true;
+          controls.forEach(control => { control.disabled = true; });
+          const details = dialog.querySelector<HTMLElement>('[data-pack-release-details]')!;
+          details.replaceChildren();
+          status.hidden = true;
+          try {
+            const input = action === 'release-save'
+              ? await host.savePackWorkForRelease!(id, state.workingRevision!) : { savedRevision: savedRevision! };
+            const report = await release(input);
+            if (dialog.isConnected) {
+              if (report) openModal({ title: '发行报告', body: renderReleaseReport(report) });
+              else ctrl.modal.close();
+            }
+            render();
+          } catch (error) {
+            status.textContent = error instanceof Error ? error.message : String(error);
+            status.hidden = false;
+            if (error instanceof PackReleaseError) {
+              details.innerHTML = renderReleaseReport(error.report);
+            }
+          } finally {
+            busy = false;
+            controls.forEach(control => { control.disabled = false; });
+          }
+        },
+      });
+    } catch (error) {
+      session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
       render();
+    } finally {
+      button.disabled = false;
+    }
+  };
+  scope.querySelectorAll<HTMLButtonElement>('[data-pack-convert-normal]').forEach(button => {
+    listen(button, 'click', () => {
+      const id = button.dataset.packConvertNormal;
+      if (!id) return;
+      void confirmRelease(button, id, '复制为普通态', async input => {
+        const result = host.convertAuthorPackToNormal ? await host.convertAuthorPackToNormal(id, input) : host.convertEditingPackToNormal?.(id);
+        if (!result) return;
+        const report = 'report' in result ? result.report as PackReleaseReport | undefined : undefined;
+        if (!result.ok) throw report ? new PackReleaseError(report) : new Error(result.message);
+        session.report({ ok: true, message: result.message });
+        if (result.packRecordId) setDatapackSelection(selection, result.packRecordId);
+        return report;
+      });
     });
   });
   for (const format of ['editing', 'runtime'] as const) {
@@ -372,11 +454,19 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       listen(button, 'click', async () => {
         const id = button.getAttribute(`data-pack-export-${format}`);
         if (!id || !host.exportAuthorArchive || button.disabled) return;
-        button.disabled = true;
-        try {
-          const { bytes, filename } = await host.exportAuthorArchive(id, format);
+        const release = async (input?: AuthorReleaseInput) => {
+          const { bytes, filename, savedRevision, report } = await host.exportAuthorArchive!(id, format, input);
           downloadBytes(bytes, filename, 'application/zip');
-        } catch (error) {
+          if (savedRevision !== undefined) session.report({ ok: true, message: `已从已保存修订 r${savedRevision} 导出运行 ZIP。` });
+          return report;
+        };
+        if (format === 'runtime') {
+          await confirmRelease(button, id, '导出运行 ZIP', release);
+          return;
+        }
+        button.disabled = true;
+        try { await release(); }
+        catch (error) {
           session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
           render();
         } finally { button.disabled = false; }
@@ -444,8 +534,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   listen(scope.querySelector('[data-pack-apply]'), 'click', () => {
-    if (ctrl.applyOnReturn) { ctrl.applyOnReturn(); return; }
-    if (!host.applyPackConfiguration || draftView().busy || draftView().conflicts?.length) return;
+    if ((!ctrl.applyOnReturn && !ctrl.applyConfiguration && !host.applyPackConfiguration) || draftView().busy || draftView().conflicts?.length) return;
     const { revision, draftEnabledIds, draftOrder } = draftView();
     const draft = { enabledIds: draftEnabledIds, order: draftOrder };
     const signature = () => JSON.stringify([
@@ -456,19 +545,25 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     const confirmed = signature();
     const staleMessage = '数据包草案或包库已变化，请重新核对后应用。';
     const report = host.validatePackConfiguration?.(draft);
-    if (report && !report.ok) {
+    if (!ctrl.applyOnReturn && !ctrl.applyConfiguration && report && !report.ok) {
       session.validate({ ok: false, errors: report.errors, warnings: report.warnings });
       session.report({ ok: false, message: report.errors[0] ?? '启用集校验失败。' });
       refreshDraft();
       return;
     }
-    openModal({
+    const dialog = openModal({
       title: '确认应用启用集',
-      body: '<p>确认前会先保存当前进度；保存成功后才会重新加载数据包序列，并重建 Registry、图片索引和主题资源。</p><p class="muted">保存失败或取消时不会改变正式数据包序列。</p>',
+      body: '<p>应用会先保存启用包的工作文件，再固定本次运行输入。校验失败时继续使用上次成功运行的版本。</p>'
+        + '<ul data-pack-application-states></ul>',
       footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="apply-datapack">保存并应用</button>',
       onAction: async action => {
-        if (action !== 'apply-datapack' || draftView().busy) return;
-        const ticket = signature() === confirmed ? session.begin(revision, confirmed) : undefined;
+        if (action !== 'apply-datapack' || !ctrl.isCurrent() || draftView().busy) return;
+        if (ctrl.applyOnReturn && signature() === confirmed && draftView().revision === revision) {
+          ctrl.modal.close();
+          ctrl.applyOnReturn();
+          return;
+        }
+        const ticket = !ctrl.applyOnReturn && signature() === confirmed ? session.begin(revision, confirmed) : undefined;
         if (!ticket) {
           session.report({ ok: false, message: staleMessage });
           ctrl.modal.close();
@@ -480,7 +575,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           const saved = ctrl.saveProgress();
           if (!saved) throw new Error('应用已停止：当前进度保存失败，数据包序列未重载。');
           if (!session.isCurrent(ticket, signature())) throw new Error(staleMessage);
-          return session.apply(ticket, () => host.applyPackConfiguration!(ticket.draft));
+          return session.apply(ticket, () => ctrl.applyConfiguration ? ctrl.applyConfiguration(ticket.draft) : host.applyPackConfiguration!(ticket.draft));
         });
         session.finish(ticket, result,
           host.getPackCatalog?.().entries ?? [], host.getPackConfiguration?.());
@@ -496,5 +591,19 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         } else refreshDraft();
       },
     });
+    const list = dialog.querySelector<HTMLElement>('[data-pack-application-states]')!;
+    if (host.readPackWorkStates) {
+      list.textContent = '正在读取数据包工作状态…';
+      void host.readPackWorkStates(draft.enabledIds).then(states => {
+        if (!dialog.isConnected) return;
+        list.replaceChildren(...states.map(state => {
+          const item = document.createElement('li');
+          item.textContent = `${state.name} · ${describePackWorkState(state)}`;
+          return item;
+        }));
+      }, error => {
+        if (dialog.isConnected) list.textContent = error instanceof Error ? error.message : String(error);
+      });
+    }
   });
 }
