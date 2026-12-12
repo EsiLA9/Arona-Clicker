@@ -8,7 +8,7 @@
 
 | 交付 | Rail | 左树主路径 | 数据字段 |
 | --- | --- | --- | --- |
-| [task-0503](../../plan/task-0503-entity-routes.md) | 公共 | 既有三入口 → 角色、物资、规则、行动、表现 | — |
+| 0503 实体路由（已归档） | 公共 | 既有三入口 → 角色、物资、规则、行动、表现 | — |
 | [task-0504](../../plan/task-0504-entity-document.md) | 物资 | 物品 → 能量饮料 | items |
 | [task-0505](../../plan/task-0505-entity-economy.md) | 物资 | 掉落表、商店、招募池 | dropTables、shops、gachaPools |
 | [task-0506](../../plan/task-0506-entity-story.md) | 剧情 | 剧情目录 → 故事与入口；被动池 | stories、activeStories、passiveStories、passivePools、storyDirectories |

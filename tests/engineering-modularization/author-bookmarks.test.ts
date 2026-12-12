@@ -16,12 +16,13 @@ it('keeps local addresses isolated across records, revisions and failed moves', 
   s.set({...a, address: {path: 'story.json', table: 'stories', id: 'one'}}, true);
   expect(bookmarks(storage).read()).toHaveLength(3);
   blocked = true;
-  expect(() => s.move('a','a.md','b.md',3)).toThrow('quota');
+  expect(() => s.move(a, 'b.md', 3)).toThrow('quota');
   expect(s.has(a)).toBe(true);
   blocked = false;
-  s.move('a','a.md','b.md',3);
-  s.invalidate('a', new Set(),4);
-  s.invalidate('a', new Set(['b.md']),5);
+  s.move(a, 'b.md', 3);
+  s.invalidate([a]);
+  expect(s.read()[0]).not.toHaveProperty('missing');
+  s.invalidate([s.read()[0]]);
   expect(s.read()[0]).toMatchObject({missing: true, address: {path: 'b.md'}});
   expect(s.has({...a, record: 'b'})).toBe(true);
   s.set(s.read()[0], false);

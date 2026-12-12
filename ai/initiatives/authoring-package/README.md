@@ -131,7 +131,7 @@ Markdown 复用包管理的工作文件入口，提供 UTF-8 纯文本创建、�
 | --- | --- | --- |
 | 1. 包的装载、保存和发行 | AP01 [0493 装载作用域](../../plan/task-0493-authoring-pack-loaded-scope.md)、AP05 [0494 三个工作位置](../../plan/task-0494-authoring-pack-work-state.md)、AP02 [0495 普通态发行构建](../../plan/task-0495-authoring-pack-release-build.md) | 小编辑包可启停，失败后可以恢复上次成功运行。已保存版本可生成基础发行包并重新导入。 |
 | 2. 作者文件和内容组织 | AP03 [0496 Markdown 工作文件](../../plan/task-0496-authoring-markdown-files.md)、AP06 [0497 标注文件与地址](../../plan/task-0497-authoring-file-organization.md)、AP04 [0498 意群和阶段](../../plan/task-0498-authoring-content-groups.md) | 故事、Markdown 和意群可往返，移动资料时同步路径标注，0495 接入真实文件标注并核对产物。 |
-| 3. 收藏、查询和贯穿验收 | AP07 [0499 本地收藏](../../plan/task-0499-authoring-local-bookmarks.md)、AP08 [0500 Navi 查询与选择](../../plan/task-0500-authoring-navi-search.md)、[0501 阶段贯穿验收](../../plan/task-0501-authoring-pack-round-trip.md) | 从两个 Navi 入口与收藏定位真实内容。重放编辑工程、游戏运行和普通发行的完整往返。 |
+| 3. 收藏、查询和贯穿验收 | AP07 0499 本地收藏（已归档）、AP08 [0500 Navi 查询与选择](../../plan/task-0500-authoring-navi-search.md)、[0501 阶段贯穿验收](../../plan/task-0501-authoring-pack-round-trip.md) | 从两个 Navi 入口与收藏定位真实内容。重放编辑工程、游戏运行和普通发行的完整往返。 |
 
 0493 的作用域边界、0494 的状态投影和 0495 的基础产物构建可以并行，随后用同一小包联调。0496 的 Markdown 文件能力可与 0497-A 的地址和标注仓库并行。0498 基于 0497-A 的意群文件入口施工，之后由 0497-B 完成包含意群的移动验收。0499 与 0500 分别接入共同地址和作用域，查询服务可先用现有声明索引验证。0501 提前建立样本，并随各阶段补齐验证。
 

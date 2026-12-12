@@ -54,6 +54,22 @@ function resultButton(row: NaviRow, select: () => void): HTMLButtonElement {
   return button;
 }
 
+function bindResultKeys(input: HTMLInputElement, results: HTMLElement): void {
+  const navigate = (event: KeyboardEvent) => {
+    if (event.isComposing || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+    const buttons = [...results.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    if (!buttons.length) return;
+    const current = buttons.findIndex(button => button === document.activeElement);
+    const next = current < 0 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1)
+      : current + (event.key === 'ArrowDown' ? 1 : -1);
+    event.preventDefault();
+    event.stopPropagation();
+    (buttons[next] ?? input).focus();
+  };
+  input.addEventListener('keydown', navigate);
+  results.addEventListener('keydown', navigate);
+}
+
 export function openAuthorNaviDropdown(anchor: HTMLElement, rows: NaviRow[], kind: string, select: NaviSelect,
   more: (query: string) => void): () => void {
   const panel = document.createElement('span');
@@ -101,11 +117,13 @@ export function openAuthorNaviDropdown(anchor: HTMLElement, rows: NaviRow[], kin
     if (!(event.relatedTarget instanceof Node && panel.contains(event.relatedTarget))) close();
   });
   panel.addEventListener('keydown', event => {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault();
     event.stopPropagation();
     close();
     anchor.focus({ preventScroll: true });
   });
+  bindResultKeys(input, results);
   panel.append(input, results, message, browse);
   anchor.after(panel);
   anchor.setAttribute('aria-expanded', 'true');
@@ -140,12 +158,14 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
   input.value = initial;
   const filter = document.createElement('select');
   filter.hidden = kind !== 'group';
+  filter.setAttribute('aria-label', '阶段筛选');
   filter.add(new Option('全部阶段', ''));
   filter.add(new Option('未设阶段', 'null'));
   for (const name of new Set(rows.flatMap(r => r.stage ? [r.stage] : []))) filter.add(new Option(name, JSON.stringify(name)));
   filter.value = JSON.stringify(stage) ?? '';
   const list = document.createElement('div');
   const message = document.createElement('p');
+  message.setAttribute('role', 'status');
   const cancel = document.createElement('button');
   cancel.textContent = '取消';
   cancel.onclick = () => panel.close();
@@ -176,6 +196,7 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
     }));
   };
   input.oninput = filter.onchange = render;
+  bindResultKeys(input, list);
   panel.onclose = () => { panel.remove(); onClose?.(); };
   document.body.append(panel);
   render();

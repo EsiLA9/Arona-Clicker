@@ -8,7 +8,8 @@ import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/d
 export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCopies, id: string,
   file: HTMLSelectElement, openFile: (path: string) => boolean,
   openMember: (record: string, address: AuthorAddress) => Promise<boolean>,
-  canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean): () => void {
+  canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean,
+  pathContinues: (record: string, path: string, from: number, through?: number) => Promise<boolean>): () => void {
   const panel = root.querySelector<HTMLElement>('[data-author-organization]')!;
   const content = panel.querySelector<HTMLElement>('[data-author-organization-fields]')!;
   const feedback = panel.querySelector<HTMLElement>('[data-author-organization-status]')!;
@@ -42,8 +43,13 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
   const favorites = document.createElement('details');
   favorites.dataset.authorBookmarks = '';
   groupPanel.before(favorites);
-  function renderFavorites() {
-    if (!state || !snapshot?.root) return;
+  let favoritesRequest = 0;
+  async function renderFavorites() {
+    if (busy || !state || !snapshot?.root) return;
+    const serial = ++favoritesRequest;
+    const origin = snapshot;
+    const path = file.value;
+    const latest = () => !busy && serial === favoritesRequest && current() && copies.authorSnapshot(id) === origin && file.value === path;
     const revision = snapshot.root.head;
     const index = state.memberIndex;
     const section = document.createElement('div');
@@ -53,7 +59,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
       control.className = 'mini-action';
       control.textContent = label;
       control.onclick = () => {
-        if (busy || !current() || copies.authorSnapshot(id) !== snapshot) return;
+        if (!latest()) return;
         try { action(); } catch (error) { section.append(String(error)); }
       };
       section.append(control);
@@ -62,24 +68,43 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
       const store = bookmarks();
       const status = document.createElement('p');
       status.setAttribute('role', 'status');
-      store.invalidate(id, new Set(state.markdownPaths), revision);
-      for (const member of index.members.filter(m => m.address.path === file.value)) {
+      const rows = store.read();
+      const missing = new Set(await Promise.all(rows
+        .filter(row => !row.missing && !row.address.table && loaded(row.record))
+        .map(async row => await pathContinues(row.record, row.address.path, row.revision) ? undefined : row)));
+      if (!latest()) return;
+      const invalid = rows.filter(row => missing.has(row));
+      try {
+        if (invalid.length) store.invalidate(invalid);
+      } catch {
+        status.textContent = '无法保存收藏失效状态，仍可查看现有收藏。';
+      }
+      for (const member of index.members.filter(m => m.address.path === path)) {
         const item: Bookmark = { record: id, address: member.address, title: member.label, revision };
-        if (loaded(id) && !store.has(item)) add('收藏 ' + member.label, () => {
+        if (loaded(id) && !rows.some(row => !missing.has(row) && !row.missing && row.record === id
+          && index.resolve(row.address) === member)) add('收藏 ' + member.label, () => {
           if (loaded(id)) store.set(item, true);
-          renderFavorites();
+          void renderFavorites();
         });
       }
-      for (const row of store.read()) {
+      for (const row of rows) {
         const member = row.record === id && !row.missing && index.resolve(row.address);
         section.append(document.createElement('br'), row.record + ' · ');
         if (!loaded(row.record)) section.append(row.title + '（未装载）');
-        else if (row.missing || row.record === id && !member) section.append(row.title + '（已失效）');
-        else add(row.title, () => navigate(row.record, row.address, status));
-        add('移除', () => { store.set(row, false); renderFavorites(); });
+        else if (row.missing || missing.has(row) || row.record === id && !member) section.append(row.title + '（已失效）');
+        else add(row.title, () => {
+          if (row.address.table) { navigate(row.record, row.address, status); return; }
+          void pathContinues(row.record, row.address.path, row.revision).then(valid => {
+            if (!latest() || !loaded(row.record)) return;
+            if (valid) navigate(row.record, row.address, status);
+            else void renderFavorites();
+          }, error => { if (latest()) status.textContent = String(error); });
+        });
+        add('移除', () => { store.set(row, false); void renderFavorites(); });
       }
       section.append(status);
     } catch (error) { section.append(String(error)); }
+    if (!latest()) return;
     const summary = document.createElement('summary');
     summary.textContent = '本地收藏';
     favorites.replaceChildren(summary, section);
@@ -147,7 +172,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     if (serial !== request || !current() || snapshot !== preview) return;
     const refreshGroups = state !== data;
     state = data;
-    renderFavorites();
+    void renderFavorites();
     rendered = { preview, path };
     if (refreshGroups) {
       if (createdGroupId) {
@@ -260,10 +285,15 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     createdGroupId = action.kind === 'group' && action.edit.kind === 'create' ? action.edit.id : undefined;
     groupFields.inert = true;
     status.textContent = '';
-    void copies.commitAuthorOrganization(id, snapshot, preview => planAuthorOrganization(preview, action), current).then(root => {
+    void copies.commitAuthorOrganization(id, snapshot, preview => planAuthorOrganization(preview, action), current).then(async root => {
       let warning = '';
-      if (action.kind === 'move' && root.head !== previousHead) {
-        try { bookmarks().move(id, action.from, action.to, root.head); }
+      if (action.kind === 'move' && previousHead !== undefined && root.head !== previousHead) {
+        try {
+          const store = bookmarks();
+          const row = store.read().find(item => item.record === id && !item.address.table
+            && item.address.path === action.from && item.revision <= previousHead);
+          if (row && await pathContinues(id, action.from, row.revision, previousHead)) store.move(row, action.to, root.head);
+        }
         catch { warning = ' 收藏更新失败，请重新收藏。'; }
       }
       if (!current()) return;
@@ -273,7 +303,11 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     }, error => {
       createdGroupId = undefined;
       if (current()) status.textContent = error instanceof Error ? error.message : String(error);
-    }).finally(() => { busy = false; editor.disabled = file.disabled = groupFields.inert = false; });
+    }).finally(() => {
+      busy = false;
+      editor.disabled = file.disabled = groupFields.inert = false;
+      if (current()) void renderFavorites();
+    });
   });
 
   return () => {

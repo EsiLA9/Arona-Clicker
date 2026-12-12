@@ -32,7 +32,8 @@ it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary 
   let raw='';
   const store=bookmarks({getItem:()=>raw||null,setItem:(_,v)=>{raw=v;}});
   store.set({record:recordId,address:story,title:'local-only',revision:12},true);
-  store.set({record:recordId,address:{path:from},title:from,revision:12},true);
+  const noteBookmark = {record:recordId,address:{path:from},title:from,revision:12};
+  store.set(noteBookmark,true);
   await apply({kind:'associate',source:story,targetPath:from});
   await apply({kind:'mark',path:from,mark:'exclude'});
   for(const stage of ['draft','review']){
@@ -42,7 +43,7 @@ it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary 
     await apply({kind:'group',edit:{kind:'add',path,member:{path:from}}});
   }
   await apply({kind:'move',from,to});
-  store.move(recordId,from,to,snapshot.root!.head);
+  store.move(noteBookmark,to,snapshot.root!.head);
   const fixed=snapshot;
   const editing=await prepareLibraryImport(new Blob([new Uint8Array(await archiveAuthorRevision(fixed,files))]));
   if(editing.kind!=='editable')throw new Error('expected editing archive');

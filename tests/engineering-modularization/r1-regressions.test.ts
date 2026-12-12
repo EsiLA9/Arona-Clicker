@@ -1726,6 +1726,9 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     expect(placed.performance.layout.x).toBeCloseTo(0.3);
     expect(placed.performance.layout.y).toBeCloseTo(0.1);
 
+    const shellBeforePreview = root.querySelector<HTMLElement>('[data-editor-workspace]')!;
+    const beforePreview = ctrl.browseInstances.activeId;
+    const explorerBeforePreview = ctrl.workbench.activeExplorerType;
     click('[data-authoring-action="preview"][data-editor-key="quick-preview"]');
     changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
       { kind: 'field', field: 'startContext', path: file.path, table: 'stories', id: story.id, raw: JSON.stringify(story.startContext) },
@@ -1738,7 +1741,12 @@ it('edits Story presentation in working files and pins the sandbox to the launch
       .toMatchObject({ mode: 'positioned', x: placed.performance.layout.x, y: placed.performance.layout.y });
     expect(game.registry.stories.has(story.id)).toBe(false);
     expect(game.registry.characterVariants.has(variant.id)).toBe(false);
+    expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('true');
     click('[data-authoring-action="close-preview"]');
+    expect(root.querySelector('[data-editor-workspace]')).toBe(shellBeforePreview);
+    expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('false');
+    expect(ctrl.browseInstances.activeId).toBe(beforePreview);
+    expect(ctrl.workbench.activeExplorerType).toBe(explorerBeforePreview);
     click('[data-editor-action="add-working-click"]');
     const clickId = ctrl.storyEditor.state.selectedNodeId;
     set(property(['appearance', 'style', 'background']), 'false');
@@ -3040,6 +3048,13 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
     expect(controller.browseInstances.activeId).toBe(pack.id);
     expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
     expect(root.querySelector(`[data-editor-tab="${world.id}"]`)).toBe(worldTab);
+    const placement = root.querySelector(logo)!;
+    placement.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    placement.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    expect(controller.browseInstances.activeId).toBe(world.id);
+    expect(controller.workbench.activeExplorerType).toBe('datapacks');
+    expect(document.activeElement?.matches('[data-editor-placement-select][aria-pressed="true"]')).toBe(true);
+    expect(root.querySelector('[data-editor-workspace]')).toBe(shell);
   } finally {
     vi.useRealTimers();
     controller.destroy();

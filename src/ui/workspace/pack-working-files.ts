@@ -11,7 +11,7 @@ import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
-  'readPackWorkStates' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
+  'readPackWorkStates' | 'authorPathContinues' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
@@ -199,7 +199,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     return true;
   };
   const refreshOrganization = authorFiles
-    ? bindAuthorOrganization(dialog, copies, id, select, openFile, openMember, canEdit, escapeHtml, loaded)
+    ? bindAuthorOrganization(dialog, copies, id, select, openFile, openMember, canEdit, escapeHtml, loaded,
+      (record, path, from, through) => runtime.authorPathContinues(record, path, from, through))
     : undefined;
   let writing = false;
   let statusRequest = 0;

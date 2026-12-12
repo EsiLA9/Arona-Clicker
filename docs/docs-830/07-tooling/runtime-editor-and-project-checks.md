@@ -40,7 +40,7 @@
 
 `BrowseInstanceManager.openBlank` 维护全局唯一的 `{ view: "blank", kind }`。`openTarget` 先按 Provider 规范键查标签，再决定是否复用活动空白的 ID 和位置。Story、目录范围、World 与包记录沿用各自的解析和授权。挂载失败由工作台事务恢复注册表及活动顺序。故事左轨、布局与启用集草案仍由各自服务持有。
 
-`EditorWorkbench` 在成功挂载后将空白业务、独立包记录、标签顺序及活动 ID 保存到浏览器本地。同源刷新后从 Story 或 World 编辑器入口恢复描述，活动页按当前数据重新读取。列表选择、筛选、编辑输入和临时查询留在内存。Story、World 内容标签的跨页面恢复由各业务后续接入。详见 [[ai/plan/task-0502-workbench-blank-instance]]。
+`EditorWorkbench` 在成功挂载后将空白业务、独立包记录、标签顺序及活动 ID 保存到浏览器本地。同源刷新后从 Story 或 World 编辑器入口恢复描述，活动页按当前数据重新读取。列表选择、筛选、编辑输入和临时查询留在内存。Story、World 内容标签的跨页面恢复由各业务后续接入。Task 0502 的交付记录见 [[ai/plan/other-work/task-index#已归档 Task]]。
 
 ### AreaMap 与世界信息
 

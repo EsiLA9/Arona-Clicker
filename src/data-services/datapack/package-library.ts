@@ -248,6 +248,10 @@ export class PackageLibrary {
     return file;
   }
 
+  authorPathContinues(recordId: string, path: string, from: number, through?: number): Promise<boolean> {
+    return this.authorStore().authorPathContinues(recordId, path, from, through);
+  }
+
   saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
     return this.enqueue(async () => {
       const pack = this.manager.getPack(preview.recordId);

@@ -632,6 +632,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.packageLibrary.previewAuthorFilePack(id);
   }
 
+  authorPathContinues(id: string, path: string, from: number, through?: number): Promise<boolean> {
+    return this.packageLibrary.authorPathContinues(id, path, from, through);
+  }
+
   canOpenAuthorFilePack(id: string): boolean {
     return this.packageLibrary.hasAuthorFileStorage && (!this.workingCopies.owns(id) || this.workingCopies.isAuthorView(id));
   }

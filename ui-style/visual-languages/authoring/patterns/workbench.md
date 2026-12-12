@@ -14,13 +14,17 @@ Story／StoryEntry 与 World 共用 Advanced Workbench 外壳。工作类型 SVG
 
 Story、StoryEntry 与世界使用 `editor-workspace-frame.ts` 的面板、标题与轨道。视图由全局 `EditorLayoutService` 偏好决定，并按当前可用栏位计算有效呈现；切换工作类型和活动实例沿用同一布局。三栏右侧可显示便捷信息预留栏；折叠保留已挂载栏位与滚动宿主，专注时侧栏轨道为零。可见侧栏显示分隔条，三栏收起侧保留展开握把。共享目录使用 `.editor-directory-tree`、`.editor-directory-row`、`.editor-directory-chevron` 等公共 class；hover 不改变行尺寸，选中与 focus-visible 分别由 `aria-pressed` 和轮廓表达。共享样式在 `src/ui/css/editor-directory.css`，World 不依赖 Story 专属样式。
 
+## 交互提交与区域反射
+
+普通标签切换和目录切换在现有工作台外壳内提交。目录切换只更换左导航，后台关闭只更新标签条。定位按钮单击按业务类型定位，双击按数据包路径定位。定位先解析对应目录节点，再一起提交目标标签与左导航，随后聚焦目标行。无法定位时保留现场。Story 临时预览退出后恢复原目录和标签。Task 0517 的交付记录见 [[ai/plan/other-work/task-index#已归档 Task]]。
+
 ## 空白实例与数据包管理
 
 打开普通业务首页时激活唯一的空白标签。跨业务切换沿用标签 ID 和位置并重新投影首页。Story 左轨保留共享目录，「打开故事首页」才打开首页标签。内容入口先按规范身份查现有标签，命中时保留空白。打开新目标才原位使用当前空白。从内容打开另一个目标时，已有标签保留。
 
 数据包管理沿用共享 Explorer。中栏顶部放包库范围、导入与新建编辑态，以下两列分别管理未启用与启用记录，各自滚动。点击记录只更新中栏选中标记与右栏预览。右栏「固定为标签」打开独立包记录，并复用同一套审阅字段与包库动作。独立包记录在中栏呈现，提供返回数据包首页。启用集草案、校验反馈、放弃与应用仍由包配置会话持有，反馈与动作使用栏级固定 footer。包色用于记录图标，选中与拖放反馈使用主题角色。
 
-工作台与设置共用包库投影和数据包动作，各自绑定 DOM。空白恢复时从当前业务读首页，筛选和临时预览重置。容器留白见 [[ui-style/shared-patterns/workspace]]，会话与目标规则见 [[ai/plan/task-0502-workbench-blank-instance]]。入口为 `editor-workbench.ts`、`editor-datapack-management.ts` 与 `controller-actions-datapack.ts`。
+工作台与设置共用包库投影和数据包动作，各自绑定 DOM。空白恢复时从当前业务读首页，筛选和临时预览重置。容器留白见 [[ui-style/shared-patterns/workspace]]，会话恢复见 [[runtime-editor-and-project-checks]]。入口为 `editor-workbench.ts`、`editor-datapack-management.ts` 与 `controller-actions-datapack.ts`。
 
 ## 编辑器模态工作区
 

@@ -29,14 +29,17 @@ export function bookmarks(storage: Pick<Storage, 'getItem' | 'setItem'> = window
     set(item: Bookmark, enabled: boolean) {
       update(rows => [...rows.filter(row => identity(row) !== identity(item)), ...enabled ? [item] : []]);
     },
-    move(record: string, from: string, to: string, revision: number) {
-      update(rows => rows.map(row => row.record === record && !row.missing && !row.address.table
-        && row.address.path === from && row.revision < revision
-        ? { ...row, address: { path: to }, title: to, revision } : row));
+    move(item: Bookmark, to: string, revision: number) {
+      update(rows => {
+        const source = rows.find(row => identity(row) === identity(item) && row.revision === item.revision);
+        if (!source) return rows;
+        const moved: Bookmark = { record: item.record, address: { path: to }, title: to, revision };
+        return rows.filter(row => row === source || identity(row) !== identity(moved)).map(row => row === source ? moved : row);
+      });
     },
-    invalidate(record: string, paths: Set<string>, revision: number) {
-      update(rows => rows.map(row => row.record === record && !row.address.table && !paths.has(row.address.path)
-        && row.revision <= revision ? { ...row, missing: true } : row));
+    invalidate(items: Bookmark[]) {
+      const revisions = new Map(items.map(row => [identity(row), row.revision]));
+      update(rows => rows.map(row => revisions.get(identity(row)) === row.revision ? { ...row, missing: true } : row));
     },
   };
 }

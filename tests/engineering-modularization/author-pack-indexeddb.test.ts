@@ -1018,8 +1018,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
   createStory: typeof createWorkingDefinitionFile, readArchive: typeof prepareLibraryImport,
   Controller: typeof import('../../src/ui/controller/controller').UIController, readOrganization: typeof import('../../src/data-services/datapack/author-organization').readAuthorOrganization) {
   function check(value: unknown, message: string): asserts value { if (!value) throw new Error(message); }
-  const open = async () => {
-    const store = new Store('organization-workfiles');
+  const open = async (name = 'organization-workfiles') => {
+    const store = new Store(name);
     const library = new Library({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
     const runtime = new Runtime({ packageLibrary: library });
     await runtime.restorePackManager(store);
@@ -1079,12 +1079,33 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     check(get<HTMLSelectElement>('[data-working-file]').value === path, 'Group opened the wrong file: ' + path);
   };
   const action = (value: string) => get('[data-org-action="' + value + '"]').click();
+  const key = (element: HTMLElement, value: string) => {
+    element.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true, cancelable: true }));
+  };
   const json = async (view: Awaited<ReturnType<AronaClickerRuntime['previewAuthorFilePack']>>, path: string) =>
     JSON.parse(await view.files.find(file => file.path === path)!.bytes.text());
   try {
-    const created = await owner.runtime.createEmptyAuthorEditingPack({ modId: 'story-materials', versionId: '1' });
-    check(created.ok && created.packRecordId, created.message);
-    const id = created.packRecordId;
+    const unaffected = 'notes/keep.md';
+    const companion = await owner.runtime.createEmptyAuthorEditingPack({ modId: 'materials-companion', versionId: '1' });
+    check(companion.ok && companion.packRecordId, companion.message);
+    const companionId = companion.packRecordId;
+    const companionCopy = await owner.runtime.openAuthoringWorkingView(companionId);
+    await owner.runtime.workingCopies.flush(owner.runtime.workingCopies.write(companionId, companionCopy.revision, [
+      { path: unaffected, create: true, text: '另一包的同路径资料' },
+    ]));
+    const manifest = { formatVersion: 1 as const, modName: 'story-materials', name: '航线',
+      version: '1', dependencies: ['materials-companion'] };
+    const asset = 'assets/port.svg';
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';
+    const picId = 'story-materials:item(pic):port';
+    const seed = [
+      { path: 'datapack.json', kind: 'json' as const, bytes: new Blob([JSON.stringify(manifest)]) },
+      { path: 'pics/port.json', kind: 'json' as const, bytes: new Blob([JSON.stringify({ pics: [{ id: picId, src: 'zip:' + asset }] })]) },
+      { path: asset, kind: 'asset' as const, bytes: new Blob([svg]) },
+    ];
+    const id = await owner.runtime.registerEditableArchive({
+      manifest, baselineManifest: manifest, files: seed, baseline: seed, recovery: [], sourceRecordId: 'story-materials', sourceRevision: 0,
+    }, '1');
     const storyId = 'story-materials:story:arrival';
     const alternativeId = 'story-materials:story:alternative';
     const entryId = 'story-materials:activestory:arrival';
@@ -1093,7 +1114,6 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     const from = 'notes/航线.md';
     const to = 'assets/notes/航线.md';
     const body = '# 航线\r\n从港口出发。\r\n';
-    const unaffected = 'notes/keep.md';
     const assoc = '.author/associations.json';
     const releaseRule = '.author/release.json';
     const annotations = '.author/annotations.json';
@@ -1140,7 +1160,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     check(row.source.id === storyId && row.source.path === storyPath && row.target.path === from
       && (await json(marked, releaseRule)).files[from] === 'exclude', 'Structured local association or mark was not persisted');
     const excluded = await owner.runtime.exportAuthorArchive(id, 'runtime');
-    check(excluded.report?.inputs[0].decisions.some(rule => rule.path === from && rule.reason === 'marked' && rule.action === 'exclude'),
+    check(excluded.report?.inputs.find(input => input.recordId === id)?.decisions
+      .some(rule => rule.path === from && rule.reason === 'marked' && rule.action === 'exclude'),
       '0495 did not consume the current saved mark');
 
     await wait(() => Boolean(get('[data-group-select]')), 'No group controls in working files');
@@ -1229,7 +1250,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       'The move changed unrelated content, stale paths or original bytes');
 
     const release = await owner.runtime.exportAuthorArchive(id, 'runtime');
-    check(release.report?.inputs[0].decisions.some(rule => rule.path === to && rule.reason === 'marked' && rule.action === 'exclude'),
+    check(release.report?.inputs.find(input => input.recordId === id)?.decisions
+      .some(rule => rule.path === to && rule.reason === 'marked' && rule.action === 'exclude'),
       'Release used the old annotated path');
     const editable = await owner.runtime.exportAuthorArchive(id, 'editing');
     const archive = await readArchive(new Blob([new Uint8Array(editable.bytes)]));
@@ -1264,13 +1286,6 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       && !ordinary.prepared.files.some(file => file.path.startsWith('.author/')), 'Release did not use the reimported marked path');
 
     modal.close();
-    const companion = await owner.runtime.createEmptyAuthorEditingPack({ modId: 'materials-companion', versionId: '1' });
-    check(companion.ok && companion.packRecordId, companion.message);
-    const companionId = companion.packRecordId;
-    const companionCopy = await owner.runtime.openAuthoringWorkingView(companionId);
-    await owner.runtime.workingCopies.flush(owner.runtime.workingCopies.write(companionId, companionCopy.revision, [
-      { path: unaffected, create: true, text: '另一包的同路径资料' },
-    ]));
     const applied = await owner.runtime.applyWorkspaceConfiguration({
       enabledIds: [importedId, companionId], order: owner.runtime.getPackConfiguration().order,
     }, true);
@@ -1295,18 +1310,44 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         'Bookmark did not reuse the open Story tab');
       openFiles(controller, owner.runtime, importedId);
       await wait(() => Boolean(get('[data-group-select]')), 'The opened project did not show its saved groups');
-      select('[data-group-select]', group);
+      select('[data-group-stage-filter]', JSON.stringify('校对'));
+      action('group-search');
+      const groupSearch = get<HTMLDialogElement>('[data-author-navi-dialog][open]');
+      check(groupSearch?.querySelector('select')?.value === JSON.stringify('校对'), 'Group search lost its stage preset');
+      const stagePicker = groupSearch.querySelector('select')!;
+      stagePicker.value = 'null';
+      stagePicker.dispatchEvent(new Event('change', { bubbles: true }));
+      const groupQuery = groupSearch.querySelector('input')!;
+      groupQuery.focus();
+      key(groupQuery, 'ArrowDown');
+      const groupResult = document.activeElement as HTMLButtonElement;
+      check(groupResult.classList.contains('story-editor-list-item') && groupSearch.contains(groupResult),
+        'Keyboard focus did not move to the filtered group result');
+      groupResult.click();
+      await wait(() => groupPath() === group && !groupSearch.open, 'Group search did not choose from the new stage');
       action('group-open');
       await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
         'Group member did not reuse the same Story tab');
       check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Entry could not open from its record');
       const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi]';
       await wait(() => Boolean(root.querySelector(navi)), 'Entry lacked its Story picker');
-      root.querySelector<HTMLButtonElement>(navi)!.click();
+      const naviButton = root.querySelector<HTMLButtonElement>(navi)!;
+      naviButton.click();
+      const cancelQuery = get<HTMLInputElement>('[data-author-navi-dropdown] input');
+      const originalReference = root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!.value;
+      key(cancelQuery, 'Escape');
+      check(!get('[data-author-navi-dropdown]') && document.activeElement === naviButton
+        && root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!.value === originalReference,
+      'Cancelling the dropdown lost focus or changed the current reference');
+      naviButton.click();
       const query = get<HTMLInputElement>('[data-author-navi-dropdown] input');
       check(query, 'Story picker did not open a search dropdown');
       query.value = '备选航线';
       query.dispatchEvent(new Event('input', { bubbles: true }));
+      key(query, 'ArrowDown');
+      check(document.activeElement?.textContent?.includes(alternativeId), 'The dropdown did not focus the first available result');
+      key(document.activeElement as HTMLElement, 'ArrowUp');
+      check(document.activeElement === query, 'ArrowUp from the first result did not return to the search input');
       const more = [...document.querySelectorAll<HTMLButtonElement>('[data-author-navi-dropdown] button')]
         .find(button => button.textContent === '查看全部结果');
       check(more, 'Story picker did not offer comprehensive search');
@@ -1315,6 +1356,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       check(full?.querySelector('input')?.value === '备选航线', 'Comprehensive search did not retain the query');
       const result = [...full.querySelectorAll<HTMLButtonElement>('.story-editor-list-item')].find(button => button.textContent?.includes(alternativeId));
       check(result && !result.disabled, 'Same-record Story could not be selected');
+      key(full.querySelector('input')!, 'ArrowDown');
+      check(document.activeElement === result, 'The full picker did not focus the same first result');
       const previousRevision = owner.runtime.workingCopies.get(importedId)!.revision;
       result.click();
       await wait(() => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')?.value === alternativeId,
@@ -1336,6 +1379,59 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       bookmark(unaffected)!.click();
       await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '另一包的同路径资料',
         'Bookmark resolved the same path in the wrong pack');
+      const movedNote = 'notes/moved-keep.md';
+      const storageKey = 'acprogram.author-bookmarks.v1';
+      const savedBookmarks = localStorage.getItem(storageKey);
+      const setItem = Storage.prototype.setItem;
+      try {
+        Storage.prototype.setItem = function (key, value) {
+          if (key === storageKey) throw new DOMException('Bookmark write blocked', 'QuotaExceededError');
+          setItem.call(this, key, value);
+        };
+        await wait(() => Boolean(get('[data-org-move]')), 'Could not move the bookmarked companion note');
+        get<HTMLInputElement>('[data-org-move]').value = movedNote;
+        action('move');
+        await wait(() => feedback().includes('收藏更新失败'), 'The move did not report the local bookmark failure');
+        await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes(unaffected + '（已失效）')),
+          'The original bookmark was hidden after the local write failed');
+        check(!bookmark(unaffected) && bookmark('抵达'), 'A failed write left a stale bookmark openable or hid another bookmark');
+        const moved = await owner.runtime.previewAuthorFilePack(companionId);
+        check(!moved.files.some(file => file.path === unaffected)
+          && await moved.files.find(file => file.path === movedNote)?.bytes.text() === '另一包的同路径资料',
+          'The bookmark failure discarded the committed Markdown move');
+        check(localStorage.getItem(storageKey) === savedBookmarks, 'The failed write changed the saved bookmarks');
+      } finally { Storage.prototype.setItem = setItem; }
+      const movedAgain = 'notes/recreated.md';
+      await wait(() => Boolean(bookmark('收藏 ' + movedNote)), 'The moved file could not be bookmarked');
+      bookmark('收藏 ' + movedNote)!.click();
+      await wait(() => Boolean(bookmark(movedNote)), 'The new bookmark was not saved');
+      get<HTMLInputElement>('[data-org-move]').value = movedAgain;
+      action('move');
+      await wait(() => Boolean(bookmark(movedAgain)), 'The bookmark did not follow a confirmed move');
+      controller.modal.close();
+      const copies = owner.runtime.workingCopies;
+      const saveCompanion = async (change: Parameters<typeof copies.write>[2][number]) =>
+        copies.flush(copies.write(companionId, copies.get(companionId)!.revision, [change]));
+      await saveCompanion({ path: movedAgain, text: '原资料续写' });
+      openFiles(controller, owner.runtime, importedId);
+      await wait(() => Boolean(bookmark(movedAgain)), 'Editing a note invalidated its bookmark');
+      bookmark(movedAgain)!.click();
+      await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',
+        'The bookmark did not open the edited note');
+      controller.modal.close();
+      await saveCompanion({ path: movedAgain, text: null });
+      await saveCompanion({ path: movedAgain, create: true, text: '原资料续写' });
+      openFiles(controller, owner.runtime, importedId);
+      await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes(movedAgain + '（已失效）')),
+        'The old bookmark was not marked missing after deletion and same-path recreation');
+      check(!bookmark(movedAgain), 'The old bookmark would open the replacement with identical text');
+      controller.modal.close();
+      openFiles(controller, owner.runtime, companionId);
+      await wait(() => Boolean(get('[data-working-file]')), 'Could not reopen the companion file view');
+      choose(movedAgain);
+      await wait(() => Boolean(bookmark('收藏 ' + movedAgain)), 'The replacement could not be bookmarked separately');
+      bookmark('收藏 ' + movedAgain)!.click();
+      await wait(() => Boolean(bookmark(movedAgain)), 'The replacement bookmark did not become usable');
       controller.modal.close();
       const itemPath = 'items/supply.json';
       await wait(() => controller.openAuthorDeclaration(importedId, 'items', itemId, itemPath),
@@ -1358,6 +1454,48 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         'The item did not report a saved revision');
       const savedItem = await json(await owner.runtime.previewAuthorFilePack(importedId), itemPath);
       check(savedItem.items[0].maxStack === 12, 'The item editor did not persist the corrected stack');
+      const createItem = root.querySelector<HTMLButtonElement>('[data-item-create]')!;
+      const targetPack = root.querySelector<HTMLSelectElement>('[data-item-pack]')!;
+      const itemKey = root.querySelector<HTMLInputElement>('[data-item-key]')!;
+      const itemName = root.querySelector<HTMLInputElement>('[data-item-name]')!;
+      createItem.closest('details')!.open = true;
+      targetPack.value = importedId;
+      check(targetPack.value === importedId, 'The item form did not offer the writable source');
+      itemKey.value = 'supply';
+      itemName.value = '重复新增草稿';
+      const savedItemRevision = owner.runtime.workingCopies.get(importedId)!.revision;
+      createItem.click();
+      check([...document.querySelectorAll('.toast-error')].some(node => node.textContent?.includes('定义 ID 已存在')),
+        'Creating a duplicate item did not report the duplicate ID');
+      check(owner.runtime.workingCopies.get(importedId)!.revision === savedItemRevision
+        && controller.browseInstances.active?.id === itemTab && itemName.value === '重复新增草稿',
+        'A duplicate item consumed the draft, replaced the tab, or changed the working revision');
+      check(owner.runtime.registry.storyEntries.get(entryId)?.storyId === storyId,
+        'Saving the author reference prematurely changed the running Entry');
+      const released = await owner.runtime.exportAuthorArchive(importedId, 'runtime');
+      const releasedStory = await readArchive(new Blob([new Uint8Array(released.bytes)]));
+      check(releasedStory.kind === 'runtime' && !releasedStory.prepared.files.some(file => file.path.startsWith('.author/'))
+        && await releasedStory.prepared.files.find(file => file.path === to)?.bytes.text() === body,
+        'The final release lost the allowed notes or exposed author files');
+      check(releasedStory.prepared.parsed.manifest.dependencies?.includes('materials-companion')
+        && await releasedStory.prepared.files.find(file => file.path === asset)?.bytes.text() === svg,
+        'The release lost the dependency or changed the referenced asset');
+      const companionRelease = await owner.runtime.exportAuthorArchive(companionId, 'runtime');
+      const releasedCompanion = await readArchive(new Blob([new Uint8Array(companionRelease.bytes)]));
+      check(releasedCompanion.kind === 'runtime', 'The declared dependency did not export as an ordinary package');
+      const installed = await open('organization-release-clean');
+      windows.push(installed);
+      const dependencyId = await installed.runtime.registerZipSource(releasedCompanion.prepared);
+      const releaseId = await installed.runtime.registerZipSource(releasedStory.prepared);
+      check(!installed.runtime.getRunningPackId('story-materials'), 'Importing a release exposed it before enabling');
+      const releaseRun = await installed.runtime.applyWorkspaceConfiguration({
+        enabledIds: [dependencyId, releaseId], order: installed.runtime.getPackConfiguration().order,
+      }, true);
+      check(releaseRun.ok && installed.runtime.getRunningPackId('story-materials') === releaseId
+        && installed.runtime.getRunningPackId('materials-companion') === dependencyId
+        && installed.runtime.registry.storyEntries.get(entryId)?.storyId === alternativeId
+        && installed.runtime.registry.items.get(itemId)?.maxStack === 12,
+        'The ordinary release did not run with the new Story reference and item: ' + releaseRun.message);
       check(controller.setActiveEditorExplorer('datapacks'), 'Could not open package settings explorer');
       const setting = () => root.querySelector<HTMLButtonElement>('[data-config-name="extras"][data-config-pack="' + importedId + '"]');
       check(setting(), 'The imported editing record lacked its package settings');
@@ -1398,6 +1536,35 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       await wait(() => Boolean(get('[data-author-bookmarks]')?.textContent?.includes('抵达（未装载）')),
         'A disabled bookmark was not retained with its source state');
       check(!bookmark('抵达'), 'A disabled bookmark remained actionable');
+      controller.modal.close();
+      owner.runtime.endWorkspaceAuthoring();
+      const enabledAgain = await owner.runtime.applyWorkspaceConfiguration({
+        enabledIds: [importedId, companionId], order: owner.runtime.getPackConfiguration().order,
+      }, true);
+      check(enabledAgain.ok, enabledAgain.message);
+      const editingExport = await owner.runtime.exportAuthorArchive(companionId, 'editing');
+      const runtimeExport = await owner.runtime.exportAuthorArchive(companionId, 'runtime');
+      const editingZip = await readArchive(new Blob([new Uint8Array(editingExport.bytes)]));
+      const runtimeZip = await readArchive(new Blob([new Uint8Array(runtimeExport.bytes)]));
+      check(editingZip.kind === 'editable' && runtimeZip.kind === 'runtime', 'Bookmark test produced the wrong archive types');
+      const importedCompanion = await owner.runtime.registerEditableArchive(editingZip.prepared, '2');
+      const storedRows = JSON.parse(localStorage.getItem(storageKey) ?? '[]') as { record: string }[];
+      check(importedCompanion !== companionId && storedRows.some(row => row.record === companionId)
+        && storedRows.every(row => row.record !== importedCompanion), 'An imported record inherited the original local bookmarks');
+      check([...editingZip.prepared.files, ...runtimeZip.prepared.files].every(file => !file.path.includes('bookmark')),
+        'An archive exposed the local bookmarks');
+      const restarted = await open();
+      windows.push(restarted);
+      check(restarted.runtime.restoreAppliedWorkspace(), 'The restarted runtime did not restore the enabled sources');
+      const restartRoot = document.body.appendChild(document.createElement('main'));
+      const reopened = new Controller(restarted.runtime, restartRoot);
+      try {
+        openFiles(reopened, restarted.runtime, companionId);
+        await wait(() => Boolean(bookmark(movedAgain) && bookmark('抵达')), 'Bookmarks did not return in a fresh runtime after re-enable');
+        bookmark(movedAgain)!.click();
+        await wait(() => get<HTMLTextAreaElement>('[data-working-text]')?.value === '原资料续写',
+          'The fresh runtime did not open the saved replacement bookmark');
+      } finally { reopened.destroy(); restartRoot.remove(); }
     } finally { controller.destroy(); root.remove(); }
 
     const beforeDamage = await owner.runtime.previewAuthorFilePack(importedId);

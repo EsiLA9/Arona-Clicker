@@ -1400,7 +1400,7 @@ export class UIController {
   /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
   render(): void { this.renderApp(); }
 
-  private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false): void {
+  private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false, verifyWorkbenchSource?: () => void): void {
     if (this.packInteractionBlocked()) return;
     this.restoreStoryChannel();
     if (!workbenchCommit) this.areaMaps.beforeRender();
@@ -1481,7 +1481,10 @@ export class UIController {
         nextWorkbenchFrame.hidden = false;
         location.replaceWith(nextWorkbenchFrame);
       }
-      try { this.popovers.dismissBeforeRootMutation(); } catch (error) {
+      try {
+        verifyWorkbenchSource?.();
+        this.popovers.dismissBeforeRootMutation();
+      } catch (error) {
         stagedWorkbench.discard();
         throw error;
       }
@@ -2987,7 +2990,7 @@ export class UIController {
     return true;
   }
 
-  private installWorkbenchRegions(commit: () => void, preserveMounts: boolean, retainExplorer: boolean,
+  private installWorkbenchRegions(commit: () => void, verifySource: () => void, preserveMounts: boolean, retainExplorer: boolean,
     locatedExplorer?: WorkspaceColumnSpec): boolean {
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
@@ -2999,6 +3002,7 @@ export class UIController {
     const ctx = this.createPanelUIContext();
     const previousFrame = this.columnFrames.get('editor-workbench');
     if (preserveMounts && !locatedExplorer) {
+      verifySource();
       const chrome = createEditorWorkbenchChrome(this.workbench.composition(), this.appliedWorkbenchChrome);
       reflectEditorWorkspaceChrome(ctx, shell, chrome, beforeRemove, ['documents']);
       commit();
@@ -3041,6 +3045,7 @@ export class UIController {
       throw error;
     }
     try {
+      verifySource();
       for (const column of [...current.children] as HTMLElement[]) {
         if (!retained.has(column.dataset.columnInstance ?? '')) beforeRemove(column);
       }
@@ -3103,7 +3108,14 @@ export class UIController {
       this.toast.show('工作台正在切换，请稍后重试。', 'error');
       return false;
     }
-    this.workbenchIntent++;
+    const intent = ++this.workbenchIntent;
+    const packs = this.game as Partial<PackCatalogReadModel>;
+    const runningRevision = packs.getRunningPackRevision?.();
+    const verifySource = () => {
+      if (this.workbenchIntent !== intent || this.packInteractionBlocked() || packs.getRunningPackRevision?.() !== runningRevision) {
+        throw new Error('工作台来源已变化，请重新打开目标。');
+      }
+    };
     const storyLeaving = this.storyEditor.isOpen();
     const focus = this.root.contains(document.activeElement) && document.activeElement instanceof HTMLElement
       ? document.activeElement : undefined;
@@ -3169,10 +3181,12 @@ export class UIController {
       this.workbench.transition(() => {
         const restored = !previousSession ? this.workbench.restoreDescriptions(target => this.workbenchDescriptionSeed(target)) : undefined;
         prepare(action => undo.push(action), prepareLeave, restored);
-        if (previousSession && this.installWorkbenchRegions(commit, preserveMounts,
+        verifySource();
+        if (previousSession && this.installWorkbenchRegions(commit, verifySource, preserveMounts,
           previousExplorerType === this.workbench.activeExplorerType
             && (previousExplorerType !== 'story' || storyLeaving === this.storyEditor.isOpen()), location?.column)) return;
-        this.renderApp(commit, storyLeaving && this.storyEditor.isOpen());
+        this.renderApp(commit, storyLeaving && this.storyEditor.isOpen(), verifySource);
+        if (!installed) throw new Error('工作台目标未能挂载。');
       }, () => installed, rollback, error => this.reportWorkbenchCleanup(error));
     } catch (error) {
       if (!installed) {

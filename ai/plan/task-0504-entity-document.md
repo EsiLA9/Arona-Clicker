@@ -34,7 +34,7 @@ UIController.worldAuthoringSources 按装载记录和 copy.revision 建只读索
 
 ## 7. 工作项
 
-- [ ] 让物资 Explorer 从 authoringProjectIndex 枚举物品，普通包只读
+- [x] 让物资 Explorer 从 authoringProjectIndex 枚举物品，普通包只读。
 - [ ] 接入现有工作台并覆盖失败分支。
 - [ ] 对照上述验收记录自动化与体验差异。
 
@@ -43,3 +43,5 @@ UIController.worldAuthoringSources 按装载记录和 copy.revision 建只读索
 物品首件已通过工作副本跨文件写入、同键不同包、冲突与非法数组保留测试，entity-panel 通过真实 Controller 挂载及只读切换。tsc 无诊断。自动化 2 项通过；浏览器及负责人待体验。当前嵌套效果按 JSON 编辑，右侧为选中字段与引用，待 0505 加入逐行编辑。切换保存输入在标签内，关闭未提交输入的保护待补。
 
 0518 为物品类型、稀有度和堆叠接入专用控件及提交值域，非法输入保留在标签内。关闭实体标签会询问是否放弃输入，取消不切换活动标签。Chromium 以已装载编辑包中的物品验证了来源定位、非法堆叠拒绝和合法值的磁盘修订回读。效果节点的专用控件仍随物资切片推进。
+
+收尾期间从 Chromium 的物资目录复验。对已存在的 `story-materials:item:supply` 再提交创建会明确报告重复 ID，工作修订、活动标签和创建输入保持原样。`author-pack-indexeddb`、`entity-document` 与 `entity-panel` 共六项通过。下一步在真实持久化环境核对两标签分别保存同包不同文件、重开回读与失败现场。

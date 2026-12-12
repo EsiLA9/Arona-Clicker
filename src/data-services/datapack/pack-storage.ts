@@ -290,6 +290,26 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       tx => requestResult(tx.objectStore(authorStores.revision).get([recordId, revision])));
   }
 
+  authorPathContinues(recordId: string, path: string, from: number, through?: number): Promise<boolean> {
+    return this.transaction([authorStores.pack, authorStores.revision], 'readonly', async tx => {
+      const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId));
+      if (!root) return false;
+      const end = through ?? root.head;
+      if (from < 0 || from > end || end > root.head) return false;
+      const revisions = tx.objectStore(authorStores.revision);
+      let revision = end;
+      while (revision >= from) {
+        const manifest = await requestResult<AuthorPackRevision | undefined>(revisions.get([recordId, revision]));
+        const file = manifest?.files.find(entry => entry.path === path);
+        if (!file || file.fileRevision > revision) return false;
+        if (file.fileRevision <= from) return true;
+        // Unrelated commits keep the file's version. Check the revision immediately before each write.
+        revision = file.fileRevision - 1;
+      }
+      return false;
+    });
+  }
+
   readAuthorFile(recordId: string, path: string, fileRevision: number): Promise<AuthorFile | undefined> {
     return this.transaction([authorStores.file], 'readonly',
       tx => requestResult(tx.objectStore(authorStores.file).get([recordId, normalizeArchivePath(path), fileRevision])));

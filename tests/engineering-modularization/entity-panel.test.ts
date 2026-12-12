@@ -64,6 +64,12 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     expect(name().readOnly).toBe(false);
     name().value = 'unsaved content';
     name().dispatchEvent(new Event('input', { bubbles: true }));
+    for (const type of ['characters', 'economy', 'world'] as const) {
+      expect(ctrl.setActiveEditorExplorer(type), JSON.stringify(toast.mock.calls)).toBe(true);
+      expect(ctrl.workbench.activeExplorerType).toBe(type);
+      expect(ctrl.browseInstances.active?.id).toBe(id);
+      expect(name().value).toBe('unsaved content');
+    }
     root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${background}"][data-editor-workspace-action="activate"]`)!.click();
     expect(ctrl.browseInstances.active?.id).toBe(background);
