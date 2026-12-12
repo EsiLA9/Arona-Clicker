@@ -10,6 +10,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   dropTables: 'entries guaranteed maxRolls condition',
   shops: 'name sections entries condition theme',
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
+  passivePools: 'name children tags owner cooldownFrames condition',
   items: 'name description type rarity maxStack useEffects',
 };
 

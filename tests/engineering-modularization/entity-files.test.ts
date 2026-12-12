@@ -4,7 +4,7 @@ import { PackWorkingCopies, workingFileText } from '../../src/data-services/data
 import { documentFields,saveEntity } from '../../src/ui/workspace/entity-document';
 import type {DatapackListField} from '../../src/data-services/datapack/fragment-parser';
 
-const tables:DatapackListField[] = ['items','shops','dropTables','gachaPools'];
+const tables:DatapackListField[] = ['passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the real pack fragment without changing siblings',async table => {
   const path = table+'.json';
   const file = {path,content:readFileSync('datapack/base@1.0.3/content/'+path,'utf8')};
