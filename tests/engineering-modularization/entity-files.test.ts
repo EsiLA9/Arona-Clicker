@@ -1,5 +1,6 @@
 import { validateOperationDatapackContent } from '../../src/data-services/registry/operation-content-validation';
 import type { Datapack } from '../../src/data-services/contracts/datapack';
+import { writeResourceDisplay } from '../../src/data-services/datapack/resource-display-working';
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -31,10 +32,22 @@ it('checks the six operation tables as one set and rejects broken links',()=>{
   expect(check().join(' ')).toMatch(/initialLocationId/);
   expect(check().join(' ')).toMatch(/candidateActionIds/);
 });
-const tables:DatapackListField[] = ['operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+it('creates a resource file without synthetic id and rejects duplicate keys',async()=>{
+  const copies=new PackWorkingCopies();
+  const source={kind:'generated-from-record' as const,archiveAvailable:false};
+  const root={recordId:'edit',source,mode:'editing' as const,head:1,baseline:1,auxiliaryVersion:0};
+  const preview={recordId:'edit',source,root,files:[{kind:'json' as const,path:'datapack.json',fileRevision:1,
+    bytes:new Blob([JSON.stringify({formatVersion:1,modName:'base'})])}]};
+  await copies.attachAuthorPreview(preview,async()=>({...root,head:2}),async()=>preview);
+  const value={resourceId:'base:resource:test',label:'Test'};
+  const next=writeResourceDisplay(copies,copies.get('edit')!,value);
+  expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDisplays/test.json')!))).toEqual({resourceDisplays:[value]});
+  expect(()=>writeResourceDisplay(copies,next,value)).toThrow(/重复/);
+});
+const tables:DatapackListField[] = ['pics','resourceDisplays','tags','operationEvents','operationLocations','operationActions','studentOperationProfiles','operationStrategyProfiles','operationCardPools','milestones','milestoneListeners','achievements','enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
-  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['milestones','milestoneListeners','achievements'].includes(table)
+  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
     ? 'datapack-dev/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
@@ -46,7 +59,7 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   let readback = '';
   await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
     saveWorkingCopy:async copy => {readback=workingFileText(copy,file);}});
-  const row = {table,key:value.id,record:'edit',source:'base',label:'sample',path,value};
+  const row = {table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
   await copies.flush(saveEntity(copies,{row,inputs:new Map([[field,typeof next === 'string' ? next : JSON.stringify(next)]]),message:''}));
   expect(JSON.parse(readback)).toEqual(expected);
 });

@@ -1,3 +1,4 @@
+import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
@@ -34,6 +35,9 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   studentOperationProfiles: 'characterId candidateActionIds actionPriorityIds strategyProfileId',
   operationStrategyProfiles: 'biases',
   operationCardPools: 'entries selector',
+  pics: 'label src',
+  resourceDisplays: 'label order detailLabel showWhen',
+  tags: 'name parent description',
   items: 'name description type rarity maxStack useEffects',
 };
 
@@ -93,6 +97,18 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
   const {record, table, path, key} = row;
   const copy = copies.get(record);
   if (!copy || !path) throw new Error('来源不可写。');
+  if (table === 'resourceDisplays') {
+    const value = {...row.value};
+    for (const [field,text] of draft.inputs) {
+      if (field === 'id' || field === 'resourceId') throw new Error('资源键不能更改。');
+      value[field] = field === 'order' ? JSON.parse(text) : text;
+      if (field === 'order' && !Number.isFinite(value[field])) throw new Error('排序须为数字。');
+    }
+    const next = writeResourceDisplay(copies,copy,value,{path,value:row.value});
+    row.value = value;
+    draft.inputs.clear();
+    return next;
+  }
   const matches = workingDefinitionFiles(copy, [table]).flatMap(file =>
     file.rows.filter(r => r.id === key).map(r => ({path: file.path, r})));
   const match = matches[0];
