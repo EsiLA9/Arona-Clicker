@@ -12,6 +12,11 @@ import { entityFields, entityRoute, entityRoutes, type EntitySection } from './e
 import { documentFields, documentSeed, entityRows, saveEntity, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
+function splitRows(text: string): string[] {
+  try { return JSON.parse(text).map((item: unknown) => JSON.stringify(item,null,2)); }
+  catch { return []; } // Invalid input is restored in the complete field editor.
+}
+
 type Host = () => UIController;
 type Open = (seed: ReturnType<typeof documentSeed>) => boolean;
 const icons = {economy:'apply', characters:'mode', rules:'check', operations:'play', presentation:'edit'} as const;
@@ -99,12 +104,22 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const query = ctrl.game as Partial<PackCatalogReadModel>;
       const available = () => !query.isPackInteractionBlocked?.() && !!query.getRunningPackSources?.().some(p => p.packRecordId === row.record);
       const writable = () => available() && !!row.path && query.getPackRecord?.(row.record)?.editingMode === 'editing';
+      const editable = writable();
       const order = documentFields[row.table]?.split(' ') ?? [];
       const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
       const form = fields.map(field => {
         const value = row.value[field];
         const text = draft.inputs.get(field) ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
-        const locked = !writable() || field === 'id' || field === 'resourceId';
+        const locked = !editable || field === 'id' || field === 'resourceId';
+        if (Array.isArray(value) && value.length) {
+          const lines: string[] = draft.inputs.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
+          if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
+            const section = field === 'entries' && row.table === 'shops' && Array.isArray(row.value.sections)
+              ? row.value.sections.find(s => s.id === value[i]?.sectionId)?.name ?? '未归组' : '';
+            return `<label class="story-editor-property">${i+1} ${e(section)}
+              <textarea rows="${line.includes('\n') ? 5 : 1}" data-entity-field="${e(field)}" data-entity-index="${i}"${locked?' readonly':''}>${e(line)}</textarea></label>`;
+          }).join('')}</details>`;
+        }
         return `<label class="story-editor-property">${e(field)}
           <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
       }).join('');
@@ -141,7 +156,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement) || !input.dataset.entityField || input.readOnly) return;
             preview(input);
-            draft.inputs.set(input.dataset.entityField,input.value);
+            const array = input.closest('[data-entity-array]');
+            const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;
+            draft.inputs.set(input.dataset.entityField,text);
             status('待保存');
           },{signal});
           root.addEventListener('click',async event => {

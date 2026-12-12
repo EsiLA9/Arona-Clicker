@@ -7,6 +7,9 @@ import type { BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
+  dropTables: 'entries guaranteed maxRolls condition',
+  shops: 'name sections entries condition theme',
+  gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
   items: 'name description type rarity maxStack useEffects',
 };
 
