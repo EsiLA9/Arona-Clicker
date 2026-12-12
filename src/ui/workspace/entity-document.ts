@@ -16,6 +16,11 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   characters: 'name displayName school rarity description',
   characterVariants: 'name proto isDefault curve progression colorGroupId',
   charaProfiles: 'activeName activeAvatar names avatars',
+  cultivateCurves: 'maxLevel expTable starMax starCost levelBonusPerLevel',
+  gears: 'name slot tiers description',
+  favoriteItems: 'name owner stages description',
+  uniqueWeapons: 'name owner stars description',
+  traits: 'name description effects learnCondition',
   items: 'name description type rarity maxStack useEffects',
 };
 
@@ -92,6 +97,9 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  if (table === 'cultivateCurves' && (!Number.isSafeInteger(value.maxLevel) || Number(value.maxLevel) < 1)) {
+    throw new Error('等级上限应为正整数。');
   }
   if (table === 'charaProfiles') for (const [field, list] of [['activeAvatar','avatars'],['activeName','names']]) {
     const options = value[list];

@@ -7,10 +7,15 @@ import type {DatapackListField} from '../../src/data-services/datapack/fragment-
 it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
-const tables:DatapackListField[] = ['characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
-it.each(tables)('round trips %s using the real pack fragment without changing siblings',async table => {
+const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
+  favoriteItems:{id:'demo:favorite:a',name:'A',owner:'Arona',stages:[]},
+  uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
+  traits:{id:'demo:trait:c',name:'C',effects:[]},
+};
+const tables:DatapackListField[] = ['cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
-  const file = {path,content:readFileSync('datapack/base@1.0.3/content/'+path,'utf8')};
+  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync('datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
   const field = table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
