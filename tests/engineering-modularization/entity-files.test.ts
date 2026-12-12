@@ -8,18 +8,19 @@ it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
 const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
+  funcletDefs:{id:'demo:funclet:f',description:'f',params:[],calc:1},
   favoriteItems:{id:'demo:favorite:a',name:'A',owner:'Arona',stages:[]},
   uniqueWeapons:{id:'demo:unique:b',name:'B',owner:'Arona',stars:[]},
   traits:{id:'demo:trait:c',name:'C',effects:[]},
 };
-const tables:DatapackListField[] = ['cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
+const tables:DatapackListField[] = ['enhancements','triggerDefs','affectorPacks','funcletDefs','cultivateCurves','gears','favoriteItems','uniqueWeapons','traits','characters','characterVariants','charaProfiles','areaMaps','passivePools','items','shops','dropTables','gachaPools'];
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
   const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync('datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
-  const field = table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
-  const next = field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
+  const field = table === 'triggerDefs' ? 'once' : table === 'affectorPacks' ? 'entries' : table === 'charaProfiles' ? 'names' : documentFields[table]!.split(' ').find(k => typeof value[k] === 'string' || typeof value[k] === 'number')!;
+  const next = field === 'once' ? !value.once : field === 'entries' ? [{...value.entries[0],id:'base:affector:edited'},...value.entries.slice(1)] : field === 'names' ? [...value.names].reverse() : typeof value[field] === 'string' ? value[field]+' 2' : value[field]+1;
   expected[table][0][field] = next;
   const copies = new PackWorkingCopies();
   let readback = '';
