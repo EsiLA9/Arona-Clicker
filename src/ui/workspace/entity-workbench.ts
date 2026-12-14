@@ -1,3 +1,6 @@
+import type { EditorExplorerNode } from './editor-explorer-nodes';
+import { singleTree } from './single-tree';
+import type { ExplorerPane } from './editor-explorer-column';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { entityFilePath } from '../../data-services/datapack/entity-file-layout';
 import { parseEntityId } from '../../engine/core/entity-id';
@@ -25,7 +28,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
   const e = ctx.escapeHtml;
   const state = ctrl.workbench.explorer.snapshot(section);
   const channel = 'entities-' + section;
-  const term = state.queries[channel]?.trim().toLowerCase() ?? '';
+  const category = state.reveal ? '' : state.filters.category ?? '';
   const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
   const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
   const packages = new Map(rows.map(r => [r.record,r.source]));
@@ -36,33 +39,67 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
     <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
     <button class="mini-action" data-item-create>创建物品</button></details>` : '';
   const addressOf = (r: typeof rows[number]) => JSON.stringify([r.record,r.table,r.key]);
-  const revealing = (r: typeof rows[number]) => state.reveal?.resourceKey === addressOf(r);
-  const matches = (r: typeof rows[number],label:string) => revealing(r) || (!state.filters.record || state.filters.record === r.record)
-    && [r.label, r.key, r.source, label].some(text => text.toLowerCase().includes(term));
-  const parent = (r: typeof rows[number]) => {
-    const found = rows.filter(item => item.table === 'characters' && item.record === r.record && item.key === r.value.proto);
-    return found.length === 1 ? found[0] : undefined;
-  };
-  const children = (r: typeof rows[number]) => r.table === 'characters'
-    ? rows.filter(child => child.table === 'characterVariants' && parent(child) === r && matches(child,'变体')) : [];
-  const leaf = (r: typeof rows[number]) => `<button type="button" class="story-editor-list-item" data-editor-placement-select data-editor-placement-key="${e(addressOf(r))}" ${revealing(r) ? 'data-editor-reveal-target' : ''} data-entity-open="${e(addressOf(r))}" >
-    <strong>${e(r.label)}${r.value.isDefault ? ' · 默认' : ''}</strong><small>${e(r.key)} · ${e(r.source)}</small></button>`;
-  const list = fields.map(({table, label}) => {
-    const filtered = rows.filter(r => r.table === table && !(table === 'characterVariants' && parent(r))
-      && (matches(r,label) || children(r).length));
-    if (!filtered.length) return '';
-    const key = (term ? 'search:' : 'group:') + table;
-    return `<details data-entity-group="${key}" ${state.filters[key] === 'closed' && !filtered.some(r=>revealing(r)||children(r).some(revealing)) ? '' : 'open'}>
-      <summary>${e(table === 'characterVariants' ? '待归属变体' : label)} · ${filtered.length}</summary>
-      ${filtered.map(r => {
-        const variants = children(r);
-        return leaf(r) + (variants.length ? '<ul>'+variants.map(v=>'<li>'+leaf(v)+'</li>').join('')+'</ul>' : '');
-      }).join('')}</details>`;
-  }).join('');
-  return { key: channel, title: entityRoutes[section].label, scrollKey: channel, listKey: channel, search: {channel},
-    filters: {id: channel, facets: [{key:'record',label:'来源', options:[{value:'',label:'全部包'},
-      ...Array.from(packages, ([value,label]) => ({value,label}))]}]},
-    list: create + (list || (term || state.filters.record ? '无匹配结果，请清除筛选。' : '当前装载范围暂无内容。')),
+  const positions: EditorExplorerNode[] = [];
+  const counts = new Map<string, number>();
+  for (const row of rows) counts.set(addressOf(row), (counts.get(addressOf(row)) ?? 0) + 1);
+  const seen = new Set<string>();
+  const prototypes = new Map<string, string | null>();
+  for (const row of rows) if (row.table === 'characters') {
+    const key = JSON.stringify([row.record, row.key]);
+    prototypes.set(key, prototypes.has(key) ? null : addressOf(row));
+  }
+  const owners = new Map<string, string>();
+  for (const row of rows) if (row.table === 'characterVariants') {
+    const parent = prototypes.get(JSON.stringify([row.record, row.value.proto]));
+    if (parent) owners.set(addressOf(row), parent);
+  }
+  const context = new Set(owners.values());
+  const groups = new Map<string, EditorExplorerNode[]>();
+  for (const row of rows) {
+    const address = addressOf(row);
+    if (seen.has(address)) continue;
+    seen.add(address);
+    const duplicate = counts.get(address)! > 1;
+    const owner = owners.get(address);
+    const ancestor = category === 'characterVariants' && context.has(address);
+    if (category && row.table !== category && !ancestor) continue;
+    const table = owner && !category ? 'characters' : row.table;
+    const label = entityRoute(row.table)?.label ?? row.table;
+    const bucket = groups.get(table) ?? [];
+    groups.set(table, bucket);
+    bucket.push({
+      placementKey: address, folder:context.has(address) ? {} : undefined, parentKey: owner ?? (category ? undefined : 'group:' + table),
+      label: row.label + (row.value.isDefault ? ' · 默认' : ''),
+      selectDisabledReason:duplicate ? '同包内声明重复，请先处理冲突。' : undefined,
+      searchableText: [row.label, row.key, row.source, label],
+      filterValues: {record:row.record},
+      presentation: {entityAddress:address, tooltip:[row.label,row.key,row.source].join(' · '),
+        auxiliaryLabel: duplicate ? '重复' : packages.size > 1 ? row.record : undefined},
+      select: () => {
+        if (!ctrl.openAuthorDeclaration(row.record,row.table,row.key,row.path)) {
+          ctrl.toast.show('目标不可用或重复，请刷新来源。','error');
+        }
+      },
+    });
+  }
+  for (const {table,label} of fields) {
+    const items = groups.get(table);
+    if (!items) continue;
+    if (!category) positions.push({placementKey:'group:'+table, folder:{},
+      label:table === 'characterVariants' ? '待归属变体' : label, searchableText:[label],
+      presentation:{auxiliaryLabel:String(items.filter(item => item.parentKey === 'group:'+table).length)}});
+    positions.push(...items);
+  }
+  const pane: ExplorerPane = { key:channel, title:entityRoutes[section].label, scrollKey:channel, listKey:channel,
+    search:{channel}, controls: !category || category === 'items' ? create : '',
+    filters: packages.size > 1 ? {id:channel, facets:[{key:'record',label:'来源',presentation:'select',
+      options:[{value:'',label:'全部包'},...Array.from(packages,([value,label])=>({value,label}))]}]} : undefined,
+    tree:{positions, options:{
+      revealPlacementKey:state.reveal?.resourceKey, selectedPlacementKey:state.selectedPlacementKey,
+      expandedOverrides:state.expandedOverrides, searchExpandedOverrides:state.searchExpandedOverrides,
+      domainVisible:node => category !== 'characterVariants' || !context.has(node.placementKey),
+      defaultExpanded:node => category === 'characterVariants' || node.placementKey === 'group:'+fields[0]?.table,
+    }, emptyMessage:ctrl.explorerSourcesPending ? '正在读取工作文件…' : '当前装载范围暂无内容。',noMatchMessage:'无匹配结果，请调整条件。'},
     mount(root: HTMLElement, controls: {signal: AbortSignal; setFilter(k:string,v:string):void}) {
       root.addEventListener('click', event => {
         if (!(event.target instanceof Element)) return;
@@ -84,26 +121,16 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
           } catch (error) { ctrl.toast.show(e(String(error)),'error'); }
           return;
         }
-        const group = event.target.closest('summary')?.parentElement;
-        if (group instanceof HTMLDetailsElement && group.dataset.entityGroup) {
-          event.preventDefault();
-          controls.setFilter(group.dataset.entityGroup, group.open ? 'closed' : 'open');
-        }
-        const address = event.target.closest<HTMLElement>('[data-entity-open]')?.dataset.entityOpen;
-        if (!address) return;
-        const [record, table, key] = JSON.parse(address);
-        const matches = entityRows(ctrl,[table]).filter(r => r.record === record && r.key === key);
-        if (matches.length !== 1) ctrl.toast.show('目标缺失或重复，请刷新来源。','error');
-        else ctrl.openAuthorDeclaration(record,table,key);
       }, {signal: controls.signal});
     }};
+  return {pane, choices:fields.map(f=>({value:f.table,label:f.label}))};
 }
 
 export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegistration[] {
   return (Object.keys(icons) as (keyof typeof icons)[]).filter(id =>
     entityFields.some(f => f.section === id && documentFields[f.table as DatapackListField])).map(id => ({
       id, name:entityRoutes[id].label, icon: editorToolIcon(icons[id]),
-      provider: ctx => ({describe: () => ({title:entityRoutes[id].label, panes:[entityPane(host(),ctx,id,open)]})}),
+      provider: ctx => ({pending:{},describe: () => singleTree(id, host().workbench.explorer.snapshot(id), entityPane(host(),ctx,id,open))}),
     }));
 }
 

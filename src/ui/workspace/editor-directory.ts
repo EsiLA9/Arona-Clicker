@@ -159,10 +159,14 @@ export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplo
       ? '' : renderEditorEntityIcon(entityKind, node.presentation?.entryType);
     const opensResource = Boolean(node.resource && !node.folder);
     const disabledReason = opensResource ? node.openDisabledReason : node.selectDisabledReason;
+    const { entityAddress, setting, sender } = node.presentation ?? {};
     const control = `<button type="button" class="editor-directory-row"`
+      + (entityAddress ? ` data-entity-open="${e(entityAddress)}"` : '')
+      + (setting ? ` data-config-pack="${e(setting.record)}" data-config-name="${e(setting.key)}"` : '')
+      + (sender ? ` data-editor-sender="${e(sender.id)}"${disabledReason ? ' disabled' : ''}` : '')
       + ` data-editor-key="placement-label" data-editor-placement-select data-editor-placement-key="${key}"${opensResource ? ' data-editor-explorer-action="open"' : node.select ? ' data-editor-explorer-action="select"' : ''}`
       + ` aria-pressed="${node.isSelected}" title="${e(disabledReason ?? node.presentation?.tooltip ?? node.label)}"${disabledReason ? ' aria-disabled="true"' : ''}>`
-      + `${rowIcon}${label}</button>`;
+      + `${sender?.avatar ?? rowIcon}${label}</button>`;
     const actions = [...(node.actions ?? [])];
     if (node.folder && node.resource) actions.unshift({ id: 'open', icon: 'gear',
       label: node.resourceActionLabel ?? `打开 ${node.label}`, disabledReason: node.openDisabledReason });
@@ -183,7 +187,7 @@ export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplo
   };
   return projection.roots.length
     ? renderEditorDirectoryList(projection.roots.map(root => renderNode(root, 0)).join(''))
-    : `<p class="editor-explorer-empty" role="status">${e(emptyMessage)}</p>`;
+    : renderEditorDirectoryList('') + `<p class="editor-explorer-empty" role="status">${e(emptyMessage)}</p>`;
 }
 
 /** Resolve tree commands against the current data, using only the position and action from the DOM. */
@@ -197,7 +201,7 @@ export function editorDirectoryClick(root: HTMLElement, event: MouseEvent, resol
   const target = event.target instanceof Element
     ? event.target.closest<HTMLElement>('[data-editor-expand], [data-editor-explorer-action], [data-editor-placement-select]') : null;
   const row = target?.closest<HTMLElement>('li[data-editor-placement-key]');
-  if (!target || !row || !root.contains(row)) return false;
+  if (!target || !row || target.hasAttribute('data-editor-sender') || !root.contains(row)) return false;
   const key = row.dataset.editorPlacementKey!;
   event.preventDefault();
   event.stopImmediatePropagation();

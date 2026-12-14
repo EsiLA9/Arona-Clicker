@@ -1,3 +1,4 @@
+import { singleTree } from '../workspace/single-tree';
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type { EditorBrowseInstanceState, WorkbenchToolState } from '../workspace/editor-browse-instances';
 import { createPackManagementTool, findPackManagementRecord, packManagementRecordSeed, packManagementWorkType, packToolSelection, reconcilePackToolSelection } from '../workspace/editor-datapack-management';
@@ -440,7 +441,11 @@ export class UIController {
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void }>();
   private readonly requestedWorldAuthorViews = new Map<string, number | undefined>();
-  private authoringProjectIndexCache?: { key: string; index: AuthoringProjectIndex };
+  private authoringProjectIndexCache?: {
+    generation?: number;
+    inputs: {recordId:string; revision:number; label:string; project:ProjectRead}[];
+    index: AuthoringProjectIndex;
+  };
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
   private runtimeEditorPersistenceBound = false;
@@ -638,6 +643,7 @@ export class UIController {
     this.editorWorkbenchBinding = undefined;
     for (const source of this.worldProjectCache.values()) source.unsubscribe?.();
     this.worldProjectCache.clear();
+    this.authoringProjectIndexCache = undefined;
     this.storyEditor.dispose();
     this.resumeWorkbenchGame = false;
     this.endEditorSession();
@@ -2447,7 +2453,7 @@ export class UIController {
       const workType = action === 'work-type' && type && this.workbench.navigation(type);
       if (workType) {
         event.preventDefault(); event.stopPropagation();
-        if (this.setActiveEditorExplorer(workType.id) && editorLayout.foldedEdges.has('left')) {
+        if (this.setActiveEditorExplorer(workType.id, undefined, true) && editorLayout.foldedEdges.has('left')) {
           const mountedShell = this.root.querySelector<HTMLElement>('[data-editor-workspace]') ?? shell;
           editorLayout.setFolded('left', false);
           applyEditorWorkspaceWidths(mountedShell, editorLayout.state, mountedShell.dataset.editorWorkspaceView as EditorWorkspaceView);
@@ -2746,12 +2752,16 @@ export class UIController {
     this.prepareAuthoringSources();
   }
 
-  private prepareAuthoringSources(): void {
+  get explorerSourcesPending(): boolean {
+    return this.requestedWorldAuthorViews.size > 0 || [...this.worldProjectCache.values()].some(entry => !entry.project);
+  }
+
+  private prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>): void {
     const runtime = this.workbenchContentRuntime;
     if (!runtime || this.packInteractionBlocked()) return;
     const query = this.game as Partial<PackCatalogReadModel>;
     const revision = query.getRunningPackRevision?.();
-    for (const entry of runtime.getPackCatalog().entries) {
+    for (const entry of (catalog ?? runtime.getPackCatalog()).entries) {
       const id = entry.packRecordId ?? entry.id;
       if (entry.editingMode !== 'editing' || runtimePackId(query, entry.modName) !== id
         || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
@@ -2770,7 +2780,7 @@ export class UIController {
         if (this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
       }, error => {
         clear();
-        if (current()) console.warn('读取作者文件失败', error);
+        if (current() && this.workbench.isOpen) this.toast.show('读取作者文件失败：' + String(error), 'error');
       });
     }
   }
@@ -3314,12 +3324,12 @@ export class UIController {
   };
 
   private explorerBindings(provider: EditorExplorerProvider, section: 'story' | 'world' | 'datapacks', ctx: UIContext): EditorExplorerProvider {
-    return { ...provider, describe: () => {
+    return { pending:{}, ...provider, describe: () => {
       const description = provider.describe();
-      if (section === 'datapacks') return { ...description, panes: [...description.panes,
-        settingsPane(this, ctx, seed => this.openPackManagementRecord(seed))] };
-      const pane = entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
-      return { ...description, panes: [...description.panes, { ...pane, title: section === 'story' ? '被动池' : '地图' }] };
+      const extra = section === 'datapacks'
+        ? settingsPane(this, ctx, seed => this.openPackManagementRecord(seed))
+        : entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
+      return singleTree(section, this.workbench.explorer.snapshot(section), extra, description);
     }, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),
       openResource: request => this.dispatchEditorResource(request) };
   }
@@ -3341,13 +3351,16 @@ export class UIController {
     return { resourceKey: worldEntityKey(target), sourceKey: packRecordId ? 'pack:' + packRecordId : undefined };
   }
 
-  private worldAuthoringSources(ctx: UIContext): WorldAuthoringSource[] {
+  private readonly worldCatalogCache = new WeakMap<ProjectRead, ReturnType<typeof worldCatalogFromProject>>();
+
+  private worldAuthoringSources(ctx: UIContext, indexOnly = false): WorldAuthoringSource[] {
     const runtime = this.workbenchContentRuntime;
     if (!runtime) return [];
-    if (this.workbench.isOpen) this.prepareAuthoringSources();
     const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
+    const catalog = query.getPackCatalog?.();
+    if (this.workbench.isOpen) this.prepareAuthoringSources(catalog);
     const generation = query.getRunningPackRevision?.();
-    const entries = query.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing'
+    const entries = catalog?.entries.filter(entry => entry.editingMode === 'editing'
       && runtimePackId(query, entry.modName) === (entry.packRecordId ?? entry.id)) ?? [];
     const activeIds = new Set(entries.map(entry => entry.packRecordId ?? entry.id));
     for (const [id, cached] of this.worldProjectCache) if (!activeIds.has(id) || !runtime.workingCopies.owns(id)) {
@@ -3371,6 +3384,11 @@ export class UIController {
             cached!.project = project;
             if (this.packInteractionBlocked()) return;
             this.refreshWorkbenchData(false, id);
+          }, error => {
+            if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot) return;
+            cached!.unsubscribe?.();
+            this.worldProjectCache.delete(id);
+            if (this.workbench.isOpen) this.toast.show('读取工作项目失败：' + String(error), 'error');
           });
         };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
@@ -3381,9 +3399,16 @@ export class UIController {
         });
         if (!cached.project) load(copy);
       }
-      if (cached.project && cached.copy === copy) sources.push({ packRecordId: id, sourceKey: `pack:${id}`,
-        label: `${entry.name} · ${entry.version} · ${id}`, project: cached.project, catalog: worldCatalogFromProject(cached.project),
-        diagnostics: cached.project.diagnostics });
+      if (cached.project && cached.copy === copy) {
+        let catalog = this.worldCatalogCache.get(cached.project);
+        if (!catalog) {
+          catalog = worldCatalogFromProject(cached.project);
+          this.worldCatalogCache.set(cached.project, catalog);
+        }
+        sources.push({ packRecordId: id, sourceKey: `pack:${id}`,
+          label: `${entry.name} · ${entry.version} · ${id}`, project: cached.project, catalog,
+          diagnostics: cached.project.diagnostics });
+      }
     }
     const inputs = sources.map(source => ({
       recordId: source.packRecordId,
@@ -3391,14 +3416,21 @@ export class UIController {
       label: source.label,
       project: source.project,
     }));
-    const key = JSON.stringify(inputs.map(input => [input.recordId, input.revision, input.project.project]));
-    if (inputs.length && this.authoringProjectIndexCache?.key !== key) {
+    // Working projects are immutable snapshots. Never serialize their entire file trees on a keystroke.
+    const cachedIndex = this.authoringProjectIndexCache;
+    if (!inputs.length) this.authoringProjectIndexCache = undefined;
+    else if (!cachedIndex || cachedIndex.generation !== generation || cachedIndex.inputs.length !== inputs.length
+      || inputs.some(({recordId,revision,label,project},i) => {
+        const old = cachedIndex.inputs[i];
+        return old.project !== project || old.recordId !== recordId || old.revision !== revision || old.label !== label;
+      })) {
       const index = createAuthoringProjectIndex(inputs);
-      if (index) this.authoringProjectIndexCache = { key, index };
+      this.authoringProjectIndexCache = index ? { generation, inputs, index } : undefined;
     }
-    const authoringIndex = this.authoringProjectIndexCache?.key === key ? this.authoringProjectIndexCache.index : undefined;
+    const authoringIndex = this.authoringProjectIndexCache?.index;
+    if (indexOnly) return sources.map(source => ({ ...source, authoringIndex }));
     const registry = ctx.game.registry as unknown as Record<string, Map<string, unknown>>;
-    const dependencyHints = query.getPackCatalog?.().dependencies ?? [];
+    const dependencyHints = catalog?.dependencies ?? [];
     return sources.map(source => {
       const referenceDiagnostics = (authoringIndex?.referenceDiagnostics(source.packRecordId) ?? []).filter(item =>
         item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
@@ -3417,7 +3449,7 @@ export class UIController {
   }
 
   authoringProjectIndex() {
-    return this.worldAuthoringSources(this.createPanelUIContext())[0]?.authoringIndex;
+    return this.worldAuthoringSources(this.createPanelUIContext(), true)[0]?.authoringIndex;
   }
 
   private activeDatapackTarget(ctx: UIContext): { resourceKey: string; sourceKey: string } | undefined {
@@ -3439,7 +3471,7 @@ export class UIController {
     return { resourceKey: storyBrowseIdentity(target, sourceKey).resourceKey, sourceKey };
   }
 
-  setActiveEditorExplorer(type: EditorExplorerType, search?: { pane: string; channel: string }): boolean {
+  setActiveEditorExplorer(type: EditorExplorerType, search?: { pane: string; channel: string }, defer = false): boolean {
     if (!this.workbench.isOpen || !this.workbench.navigation(type)) return false;
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     if (!shell || shell.dataset.editorWorkspaceTemporary === 'true') return false;
@@ -3457,7 +3489,7 @@ export class UIController {
         explorer.requestFocus(type, `search:${search.channel}`);
       }
       this.workbench.activeExplorerType = type;
-      location.column = this.workbench.explorerColumn(this.createPanelUIContext(), type);
+      location.column = this.workbench.explorerColumn(this.createPanelUIContext(), type, defer);
     }, true, undefined, location);
   }
 
@@ -3577,6 +3609,7 @@ export class UIController {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return;
     if (this.storyEditor.isOpen() && (!workingRecordId || this.storyEditor.state.target?.kind === 'entry')) {
       this.storyEditor.requestRefresh();
+      if (this.workbench.activeExplorerType !== 'story') this.refreshMountedEditorExplorer();
       return;
     }
     const world = this.activeWorldBrowseInstance();

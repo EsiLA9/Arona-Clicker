@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>0519 · Explorer baseline</title>
+<title>0529 · Explorer baseline</title>
 <div id="ui-background-layer" class="console-background"></div>
 <div id="app"></div>
 <script>
@@ -19,7 +19,18 @@ import { createAppRuntimeWithLibrary } from '/src/app/runtime-bootstrap.ts';
 import { UIController } from '/src/ui/controller/controller.ts';
 import { loadSurfaceStyles } from '/src/ui/utilities/surface-styles.ts';
 import { editorLayout } from '/src/ui/workspace/editor-workspace.ts';
-const report = { rows: [], actions: [] };
+if (location.search === '?baseline') {
+  const frame = document.createElement('iframe');
+  frame.style.border = 'none';
+  frame.width = '2042';
+  frame.height = '1046';
+  frame.src = location.pathname;
+  document.body.append(frame);
+} else {
+  await runSample();
+}
+async function runSample() {
+const report = { rows: [], actions: [], timings: [] };
 const all = (s, root = document) => [...root.querySelectorAll(s)];
 const wait = (ms = 80) => new Promise(resolve => setTimeout(resolve, ms));
 const pane = () => all('[data-editor-explorer-pane]').find(p => p.offsetHeight);
@@ -27,18 +38,38 @@ const viewport = () => pane().querySelector('.editor-directory-scroll-body');
 const rail = () => all('[data-editor-work-type]').filter(b => b.offsetHeight);
 const key = b => b.dataset.editorWorkType;
 const click = async b => { b.click(); await wait(); };
-const go = id => click(rail().find(b => key(b) === id));
+const go = async id => {
+  const button = rail().find(b => key(b) === id);
+  const start = performance.now();
+  button.click();
+  const returned = performance.now();
+  if (id !== 'pack-management' && windowController.workbench.activeExplorerType !== id) throw Error('Rail not committed: '+id);
+  await wait(1);
+  for (let i=0; i<100 && pane()?.dataset.editorExplorerPane === 'pending'; i++) await wait(20);
+  report.timings.push([id,Math.round(returned-start),Math.round(performance.now()-start)]);
+  if (id !== 'pack-management' && (!document.querySelector('.explorer-category') ||
+    windowController.workbench.activeExplorerType !== id)) throw Error('Rail failed: '+id+' '+pane()?.innerText.slice(0,100));
+};
+let windowController;
 const rect = e => e.getBoundingClientRect();
 try {
   await loadSurfaceStyles('world-editor');
   const {game, configuration} = createAppRuntimeWithLibrary();
   game.applyEnabledPacks();
   const ctrl = new UIController(game,document.querySelector('#app'),undefined,configuration);
+  windowController = ctrl;
   ctrl.openWorldBrowser(true);
   await wait(300);
   report.screen = [innerWidth, innerHeight, devicePixelRatio];
   report.rail = rail().map(b => [key(b), b.title, rect(b).top, rect(b).bottom]);
   report.sources = ctrl.game.getRunningPackSources().map(p => p.packRecordId);
+  const choose = value => {
+    const select = document.querySelector('.explorer-category');
+    select.value = value;
+    select.dispatchEvent(new Event('change',{bubbles:true}));
+    if (select.value !== value) throw Error('Missing category: '+value);
+  };
+  const samples = {datapacks:['settings'],story:['passivePools'],world:['areaMaps','maps'],economy:['items','dropTables']};
   for (const color of [null, '#9343ad']) {
     if (color) ctrl.activeEditorTheme().selectDefinition({ tokens: { primary: color } }, 'purple');
     for (const width of [300,150]) {
@@ -48,16 +79,19 @@ try {
       for (const [id] of report.rail) {
         if (id === 'pack-management') continue;
         await go(id);
-        for (const p of all("[data-editor-explorer-pane]").filter(x=>x.offsetHeight)) {
+        for (const value of ['', ...samples[id] ?? []]) {
+        choose(value);
+        const p = pane();
         const v = p.querySelector(".editor-directory-scroll-body"), box = rect(v);
         const host = pane().closest('[data-column-instance]');
         const items = all('[data-editor-placement-select],[data-config-name]', v).filter(b => b.offsetHeight);
         const full = items.filter(b => rect(b).top >= box.top && rect(b).bottom <= box.bottom);
-        report.rows.push([ctrl.activeEditorTheme().resolve().tokens.primary, width, id, p.dataset.editorExplorerPane,
+        report.rows.push([ctrl.activeEditorTheme().resolve().tokens.primary, width, id, value || "all",
           Math.round(rect(host).width),Math.round(box.top-rect(host).top),v.clientHeight,v.clientWidth,
           full.length,items.length,v.scrollWidth-v.clientWidth, v.scrollHeight-v.clientHeight,items[0]?.innerText.slice(0,28)]);
         report.font ??= getComputedStyle(items[0] || v).font;
         }
+        choose('');
       }
     }
   }
@@ -84,17 +118,15 @@ try {
   if (character) await click(character);
   record('character-open');
   await go('economy');
-  report.groups = all('summary', viewport()).map(e => e.innerText);
-  const toggleItems = () => click(viewport().querySelector('summary'));
-  await toggleItems();
-  record('items-collapsed');
-  const drop = viewport().querySelector('details[open] [data-entity-open]');
+  report.groups = all('.explorer-category option').map(e => e.innerText);
+  choose('dropTables');
+  const drop = viewport().querySelector('[data-entity-open]');
   if (drop) {
     report.groups.push(drop.dataset.entityOpen);
     await click(drop);
     record('drop-open');
   }
-  await toggleItems();
+  choose('items');
   viewport().scrollTop = 320;
   await wait();
   record('economy-scroll');
@@ -113,6 +145,7 @@ try {
 } catch (error) { report.error = String(error) + error.stack; }
 const output = document.createElement('pre');
 output.style.cssText='position:fixed;inset:0;background:white;color:black;z-index:99999;overflow:auto;font:14px monospace';
-output.textContent = ['0519',JSON.stringify([report.screen,report.sources,report.font]),...report.rows.map(row=>row.slice(0,12).join(' ')),JSON.stringify(report.groups),...report.actions.map(row=>row.join(' ')),report.error].join('\n');
+output.textContent = ['0529',JSON.stringify([report.screen,report.sources,report.font]),...report.rows.map(row=>row.slice(0,12).join(' ')),JSON.stringify(report.groups),JSON.stringify(report.timings),...report.actions.map(row=>row.join(' ')),report.error].join('\n');
 document.body.append(output);
+}
 </script>

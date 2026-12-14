@@ -7,6 +7,9 @@ export interface EditorExplorerNodePresentation {
   readonly auxiliaryLabel?: string;
   readonly auxiliaryTone?: string;
   readonly tooltip?: string;
+  readonly entityAddress?: string;
+  readonly setting?: { record: string; key: string };
+  readonly sender?: { id: string; avatar: string };
   readonly markers?: readonly string[];
 }
 

@@ -4,6 +4,7 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 
 | Initiative | 入口 |
 | --- | --- |
+| 模块与文件关系、运行效率及职责统一性审查 | [范围、分工与判据](module-health/README.md) |
 | 高级编辑器实体分区与逐类编辑 | [类型归属、交互和交付顺序](workbench-entities/README.md) |
 | 游戏内数据包管理与验收 | [工作目标和结项依据](game-package-pipeline/README.md) |
 | 作者数据包工程化与内容组织 | [原型和当前讨论](authoring-package/README.md) |

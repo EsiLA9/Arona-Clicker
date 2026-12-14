@@ -291,7 +291,7 @@ export class StoryEditorController {
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
-  private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
+  private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : !this.advanced && this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
   directoryExplorerSourceKey(): string { return this.explorerSnapshot.reveal?.sourceKey ?? storyExplorerSourceValue(this.explorerState.source); }
   directoryRootResource(initId = this.ctrl.game.state.activeInit): StoryDirectoryResourceRef {
     return { sourceKey: this.directoryExplorerSourceKey(), initId, logicalDirectoryKey: '' };
@@ -558,7 +558,9 @@ export class StoryEditorController {
     }
   }
   explorerProvider(ctx: UIContext): EditorExplorerProvider {
+    const home = '<button type="button" class="mini-action" data-editor-workspace-action="story-home">打开故事首页</button>';
     return {
+      pending: {tools:home,className:'story-editor-column story-editor-left'},
       describe: () => {
         const active = this.browseInstances.active;
         const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
@@ -570,7 +572,7 @@ export class StoryEditorController {
           this.advanced ? editorRecoveryNodes(this.recoveryItems()).map(node => node.resource ? { ...node,
             filterValues: { ...node.filterValues, kind: node.resource.kind === 'story' ? 'stories' : 'entries' } } : node) : []);
         return { ...description, panes: description.panes.map(pane => !pane.hidden ? {
-          ...pane, tools: '<button type="button" class="mini-action" data-editor-workspace-action="story-home">打开故事首页</button>' + (pane.tools ?? ''),
+          ...pane, tools: home + (pane.tools ?? ''),
         } : pane) };
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
@@ -2060,7 +2062,10 @@ export class StoryEditorController {
     return () => abort.abort();
   }
 
-  private get sidebarScrollKey() { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : 'stories'; }
+  private get sidebarScrollKey() {
+    return this.editorScrollHost('left')?.dataset.scrollKey
+      ?? (this.explorerState.auxiliaryTool === 'senders' ? 'senders' : 'stories');
+  }
 
   refresh(ctx: UIContext): boolean {
     if (!this.isOpen()) return false;
@@ -3317,7 +3322,7 @@ export class StoryEditorController {
   }
   private editorScrollHost(panel: 'left' | 'center' | 'right'): HTMLElement | null {
     const selector = panel === 'left'
-      ? '.story-editor-left .story-editor-sidebar-pane:not([hidden]) :is(.story-editor-list, .story-editor-sender-list)'
+      ? '.story-editor-left .editor-explorer-pane:not([hidden]) .editor-directory-scroll-body'
       : `.story-editor-${panel} .workspace-column__body`;
     return this.ctrl.root.querySelector<HTMLElement>(selector);
   }

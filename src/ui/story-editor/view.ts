@@ -489,8 +489,6 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
   const draft = currentDraft(state);
   const isSenderMode = !explorer.reveal && explorerState.auxiliaryTool === 'senders' && senderEnabled && Boolean(draft);
   const senders = storySenders(documentContext);
-  const senderSearch = (explorer.queries.senders ?? '').trim().toLocaleLowerCase();
-  const visibleSenders = senders.filter(sender => !senderSearch || `${sender.label}\n${sender.id}`.toLocaleLowerCase().includes(senderSearch));
   const selectedSender = composer(state).sender;
   const mode = isSenderMode ? 'senders' : 'directory';
   return {
@@ -530,8 +528,16 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
       search: { channel: 'senders', label: '搜索发出方', className: 'story-editor-search',
         attributes: 'data-editor-key="sender-search" data-editor-sender-search' },
       scrollKey: 'senders', listKey: 'sender-list', listClass: 'story-editor-sender-list',
-      controls: draft ? '' : empty('先选择或新建一个 Story。'),
-      list: visibleSenders.map(sender => `<button type="button" class="story-editor-list-item story-editor-sender-item${sender.id === selectedSender ? ' is-selected' : ''}" data-editor-key="sender:${e(sender.id)}" data-editor-sender="${e(sender.id)}" aria-pressed="${sender.id === selectedSender}"${!draft || (state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>${senderAvatar(documentContext, sender)}<strong>${e(sender.label)}</strong></button>`).join('') || empty('没有匹配的发出方。'),
+      controls: draft && senderEnabled ? '' : empty('先选择或新建一个 Story。'),
+      tree: {
+        positions: senders.map(sender => ({
+          placementKey:'sender:'+sender.id, label:sender.label, searchableText:[sender.label,sender.id],
+          presentation:{sender:{id:sender.id,avatar:senderAvatar(documentContext,sender)}},
+          selectDisabledReason:!draft || !senderEnabled || state.storageBlocked || state.readOnlyReason ? '请先打开可编辑的 Story。' : undefined,
+        })),
+        options:{selectedPlacementKey:'sender:'+selectedSender},
+        emptyMessage:'没有发出方。', noMatchMessage:'没有匹配的发出方。',
+      },
     }],
   };
 }

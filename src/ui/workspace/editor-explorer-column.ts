@@ -42,7 +42,7 @@ export function editorExplorerKindFilter(kinds: readonly (keyof typeof explorerK
     ...kinds.map(value => ({ value, label: explorerKindLabels[value] }))] };
 }
 
-interface ExplorerPane {
+export interface ExplorerPane {
   key: string;
   title: string;
   scrollKey: string;
@@ -66,6 +66,7 @@ interface ExplorerPane {
 
 export interface EditorExplorerDescription {
   title: string;
+  categories?: { value: string; options: readonly ExplorerOption[] };
   views?: { id: string; value: string; options: readonly ExplorerOption[]; actionPrefix?: string };
   source?: ExplorerSelect;
   sourceWarning?: string;
@@ -76,6 +77,7 @@ export interface EditorExplorerDescription {
 }
 
 export interface EditorExplorerProvider {
+  pending?: { tools?: string; className?: string };
   describe: () => EditorExplorerDescription;
   canOpen?: (request: EditorResourceOpenRequest) => boolean;
   openResource?: (request: EditorResourceOpenRequest) => boolean;
@@ -101,7 +103,10 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   const views = spec.views;
   const selectedView = views?.options.find(option => option.value === views.value);
   const nextView = views?.options[(views.options.findIndex(option => option === selectedView) + 1) % views.options.length];
-  const titleActions = views && selectedView && nextView ? `<div class="editor-explorer-view" role="group" aria-label="左栏视图">
+  const titleActions = spec.categories && spec.categories.options.length > 1
+    ? `<select class="explorer-category" aria-label="浏览种类" data-editor-explorer-control="category">${spec.categories.options.map(option =>
+      `<option value="${e(option.value)}"${option.value === spec.categories!.value ? ' selected' : ''}>${e(option.label)}</option>`).join('')}</select>`
+    : views && selectedView && nextView ? `<div class="editor-explorer-view" role="group" aria-label="左栏视图">
     <button type="button" class="mini-action" data-sidebar-mode-cycle data-editor-explorer-control="view" value="${e(nextView.value)}" title="切换到${e(nextView.label)}" aria-label="${e(selectedView.label)}，切换到${e(nextView.label)}">${e(selectedView.label)}</button>
     <button type="button" class="mini-action" popovertarget="${e(views.id)}" aria-label="选择左栏视图" title="选择左栏视图"><span aria-hidden="true">▾</span></button>
     <div id="${e(views.id)}" class="editor-explorer-views" popover="auto" role="group" aria-label="选择左栏视图">${views.options.map(option => choice('view', option, views)).join('')}</div>
@@ -125,6 +130,27 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const content = tree && pane.tree
       ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage)
       : pane.list ?? '';
+    if (spec.categories) {
+      const source = spec.source && spec.source.groups.flatMap(g => g.options).length > 1 ? select(spec.source,'source') : '';
+      const count = activeFacets.length + (source && spec.source?.value ? 1 : 0);
+      const panel = pane.filters && (source || facets.length) ? pane.filters.id : '';
+      const conditions = facets.map(facet => {
+        const value = facet.selected?.value ?? '';
+        return select({...facet,value,groups:[{options:facet.options}]}, 'filter:'+facet.key);
+      }).join('');
+      return `<section class="editor-explorer-pane explorer-single" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="single-pane"
+        aria-label="${e(pane.title)}"${filtering ? ' data-editor-filter-active' : ''}>
+        <div class="explorer-query" data-editor-key="query">${renderEditorExplorerSearch(ctx,{...pane.search!,query,className:undefined})}
+        ${panel ? `<button type="button" class="mini-action" data-sidebar-action="filters" data-editor-explorer-control="filters"
+          aria-expanded="${filtersOpen}" aria-controls="${e(panel)}">筛选${count ? ' '+count : ''}</button>` : ''}</div>
+        ${panel ? `<div class="editor-explorer-filters" id="${e(panel)}" data-editor-key="sidebar-filters"${filtersOpen ? '' : ' hidden'}>
+          ${source}${conditions}${activeFacets.length ? '<button type="button" class="mini-action" data-editor-explorer-control="clear">清除条件</button>' : ''}</div>` : ''}
+        ${pane.tools ? renderEditorDirectoryTools('目录工具',pane.tools,'tools') : ''}
+        ${pane.controls ?? ''}
+        ${renderEditorDirectoryScroll(ctx,pane.scrollKey,pane.listKey,'',pane.navigationAttribute
+          ? `<nav data-world-tree aria-label="${e(pane.title)}">${content}</nav>` : content)}
+      </section>`;
+    }
     return `<section class="editor-explorer-pane ${pane.className ?? ''}" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="${e(pane.key)}" aria-label="${e(pane.title)}"${pane.hidden ? ' hidden' : ''}${filtering ? ' data-editor-filter-active' : ''}>
     ${pane.tools || pane.filters ? renderEditorDirectoryTools('目录工具', (pane.filters
       ? `<button type="button" class="mini-action" data-sidebar-action="filters" data-editor-explorer-control="filters" aria-expanded="${filtersOpen}" aria-controls="${e(pane.filters.id)}">搜索与筛选 <span aria-hidden="true">${filtersOpen ? '▾' : '▸'}</span></button>` : '') + (pane.tools ?? ''), `${pane.key}-tools`) : ''}
@@ -144,7 +170,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
   return createEditorWorkspaceColumn(ctx, { key: 'editor-explorer', slot: 'left', title: spec.title, titleActions,
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
-    content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${spec.source ? select(spec.source, 'source') : ''}
+    content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${!spec.categories && spec.source ? select(spec.source, 'source') : ''}
       ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${panes}</div>` });
 }
 
@@ -179,8 +205,12 @@ export function editorExplorerScroll(root: HTMLElement | undefined, action: 'cap
 }
 
 export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, service: EditorExplorerService,
-  provider: EditorExplorerProvider) {
-  let description = provider.describe();
+  provider: EditorExplorerProvider, pendingTitle?: string) {
+  // Rail transitions commit the destination first. Explicit locate/open callers need the real nodes immediately.
+  let description: EditorExplorerDescription = pendingTitle ? {
+    title: pendingTitle, className:provider.pending?.className, panes:[{tools:provider.pending?.tools,key:'pending',title:pendingTitle,scrollKey:'pending',listKey:'resource-list',
+      tree:{positions:[],options:{},emptyMessage:'正在读取目录…',noMatchMessage:''}}],
+  } : provider.describe();
   const render = () => renderEditorExplorerColumn(ctx, type, description, service.snapshot(type));
   return { ...render(), bind: (root: HTMLElement) => {
     const mountedPanes = new Map<string, { root: HTMLElement; abort: AbortController }>();
@@ -218,10 +248,11 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       for (const host of hosts()) if (visible(host)) host.scrollTop = service.scrollTop(type, host.dataset.scrollKey!);
       refreshEditorDirectoryScrollbars(root);
     };
-    const refresh = (captureScroll = true) => {
+    const refresh = (captureScroll = true, reusePositions = false) => {
       if (captureScroll) capture();
-      description = provider.describe();
-      const next = render();
+      const updated = reusePositions ? description : provider.describe();
+      const next = renderEditorExplorerColumn(ctx,type,updated,service.snapshot(type));
+      description = updated;
       for (const [selector, markup] of [['.workspace-column__body', next.content], ['.workspace-column__header', next.header]] as const) {
         const current = root.querySelector<HTMLElement>(selector);
         if (!current) continue;
@@ -233,6 +264,24 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       restore();
       mountPanes();
     };
+    let frame: number | undefined;
+    let timer: number | undefined;
+    const load = () => {
+      if (!root.isConnected || !mountedExplorer.has(root) || description.panes[0]?.key !== 'pending') return;
+      try { refresh(false); }
+      catch (error) {
+        const status = root.querySelector('.editor-explorer-empty');
+        if (status) {
+          status.textContent = '目录读取失败：' + String(error);
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'mini-action';
+          retry.textContent = '重试';
+          retry.onclick = load;
+          status.append(retry);
+        }
+      }
+    };
     mountedExplorer.set(root, { refresh, capture, restore });
     const unbind = service.bindColumn(root, type, {
       resolve: row => {
@@ -241,7 +290,17 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
           .find(node => node.placementKey === row.dataset.editorPlacementKey);
       },
       open: request => (provider.canOpen?.(request) ?? true) && (provider.openResource?.(request) ?? false),
-      onQuery: () => refresh(),
+      onQuery: () => {
+        // A query changes visibility, not the underlying declarations. Explicit reveals must be re-resolved.
+        const tree = description.panes[0]?.tree;
+        const reuse = !!description.categories && !!tree && !tree.options.revealPlacementKey;
+        if (reuse) {
+          const state = service.snapshot(type);
+          tree.options = {...tree.options, searchExpandedOverrides:{}, expandedOverrides:state.expandedOverrides,
+            selectedPlacementKey:state.selectedPlacementKey ?? tree.options.selectedPlacementKey};
+        }
+        refresh(true, reuse);
+      },
       onTreeChange: refresh,
     });
     const unbindScrollbars = bindEditorDirectoryScrollbars(root);
@@ -251,9 +310,34 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       if (!control) return;
       const paneKey = target.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
       const pane = description.panes.find(candidate => candidate.key === paneKey);
+      if (control === 'category' && description.categories) {
+        const value = target.value;
+        if (!description.categories.options.some(o => o.value === value)) return;
+        const previous = service.snapshot(type);
+        const old = description.categories.value;
+        event.stopImmediatePropagation();
+        try {
+          service.setFilter(type,'category',value);
+          if (type === 'story') {
+            service.setFilter(type,'kind',value === 'stories' || value === 'entries' ? value : '');
+            provider.changeControl?.('view',value === 'senders' ? 'senders' : 'directory');
+          }
+          refresh();
+        } catch (error) {
+          if (type === 'story') provider.changeControl?.('view',old === 'senders' ? 'senders' : 'directory');
+          service.restore(type,previous);
+          target.value = old;
+          const message = document.createElement('p');
+          message.setAttribute('role','alert');
+          message.textContent = '切换失败：' + String(error);
+          root.querySelector('.explorer-query')?.after(message);
+          return;
+        }
+        return;
+      }
       if (pane?.filters && control === 'filters') service.setFilterPanel(type, pane.key, target.getAttribute('aria-expanded') !== 'true');
       else if (pane?.filters && control === 'clear') service.clearFilters(type, pane.filters.facets.map(facet => facet.key),
-        pane.filters.clearQueryChannels ?? (pane.search ? [pane.search.channel] : []));
+        description.categories ? [] : pane.filters.clearQueryChannels ?? (pane.search ? [pane.search.channel] : []));
       else if (pane?.filters && control.startsWith('filter:')) {
         const facet = pane.filters.facets.find(item => `filter:${item.key}` === control);
         if (!facet?.options.some(option => option.value === target.value)) return;
@@ -279,6 +363,8 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     }, { signal: controls.signal });
     let unbindActions: (() => void) | undefined;
     const dispose = () => {
+      if (frame !== undefined) window.cancelAnimationFrame(frame);
+      if (timer !== undefined) window.clearTimeout(timer);
       mountedExplorer.delete(root);
       for (const pane of mountedPanes.values()) pane.abort.abort();
       mountedPanes.clear();
@@ -288,6 +374,9 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       unbindActions?.();
     };
     try {
+      if (pendingTitle) frame = window.requestAnimationFrame(() => {
+        timer = window.setTimeout(load, 0);
+      });
       unbindActions = provider.bindActions?.(root);
       restore();
       mountPanes();

@@ -1,0 +1,13 @@
+source	line	symbol	relation	target	binding	evidence
+src/arona-clicker/services/story/chat-flow-service.ts	41	this.eventBus.emit	publish	event:?	?	AST-name
+src/arona-clicker/state/state-mutation-service.ts	285	this.eventBus.emit	publish	event:?	?	AST-name
+src/engine/effect/event-driven-reactor.ts	25	this.eventBus.on	subscribe	event:?	?	AST-name
+src/ui/controller/controller-events.ts	37	ctrl.game.eventBus.on	subscribe	event:?	?	AST-name
+src/ui/controller/controller.ts	2335	this.game.eventBus.on	subscribe	event:?	?	AST-name
+src/ui/development/development-datapack-loader.ts	4	import.meta.glob	glob	unresolved:src/datapack-dev/**/*	../../datapack-dev/**/*	AST
+tools/datapack-editor/schema/engine-schema.sync.test.ts	10	module	value	unresolved:../../../scripts/gen-engine-schema	import { parseEngineSchema } from	AST
+tools/datapack-editor/ui/components/enum-options.ts	4	module	type	unresolved:../model/editor-model	import type { EditorModel } from	AST
+tools/datapack-editor/ui/components/enum-options.ts	5	module	type	unresolved:../schema/types	import type { TableKey } from	AST
+tools/datapack-editor/ui/components/field-editor.ts	7	module	type	unresolved:../model/editor-model	import type { EditorModel } from	AST
+tools/datapack-editor/ui/components/field-editor.ts	8	module	type	unresolved:../schema/types	import type { FieldDef, FieldType, TableKey } from	AST
+tools/datapack-editor/ui/io.ts	65	import.meta.glob	glob	unresolved:datapack/AronaClickerCore/*.json	../../../datapack/AronaClickerCore/*.json	AST

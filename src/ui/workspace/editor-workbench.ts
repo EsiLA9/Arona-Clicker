@@ -179,10 +179,11 @@ export class EditorWorkbench {
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
   navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.get(key); }
 
-  explorerColumn(ctx: UIContext, type = this.activeExplorerType): WorkspaceColumnSpec {
+  explorerColumn(ctx: UIContext, type = this.activeExplorerType, defer = false): WorkspaceColumnSpec {
     const explorer = this.navigation(type);
     if (!explorer) throw new Error(`找不到工作台导航：${type}`);
-    return createEditorExplorerColumn(ctx, type, this.explorer, explorer.provider(ctx));
+    const provider = explorer.provider(ctx);
+    return createEditorExplorerColumn(ctx, type, this.explorer, provider, defer && provider.pending ? explorer.name : undefined);
   }
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {

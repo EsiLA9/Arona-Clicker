@@ -1,5 +1,5 @@
 import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
-import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { ItemDef } from '../../data-services/contracts/item';
@@ -54,13 +54,21 @@ export interface EntityRow {
   path?: string;
   value: Record<string, unknown>;
 }
+// The runtime replaces RunningPackSource objects when the mounted package set changes.
+// Keep one read snapshot per live source; mutable draft rows are always created separately.
+const sourceRecords = new WeakMap<object, PackCatalogRecord>();
+
 export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
   const query = ctrl.game as Partial<PackCatalogReadModel>;
   const index = ctrl.authoringProjectIndex();
   const rows: EntityRow[] = [];
   for (const pack of query.getRunningPackSources?.() ?? []) {
     const record = pack.packRecordId;
-    const info = query.getPackRecord?.(record);
+    let info = sourceRecords.get(pack);
+    if (!info) {
+      info = query.getPackRecord?.(record) ?? undefined;
+      if (info) sourceRecords.set(pack, info);
+    }
     const source = pack.name + ' · ' + pack.version + ' · ' + record;
     if (info?.editingMode === 'editing') {
       for (const { declaration: d } of index?.declarationsForRecord(record) ?? []) {

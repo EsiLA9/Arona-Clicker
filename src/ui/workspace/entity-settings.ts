@@ -1,3 +1,4 @@
+import type { EditorExplorerNode } from './editor-explorer-nodes';
 import {configPaths,validateEntityFile} from '../../data-services/datapack/entity-file-layout';
 import {editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy} from '../../data-services/datapack/working-copy';
 import {isAuthorControl} from '../../data-services/datapack/author-organization';
@@ -43,17 +44,18 @@ function enabled(ctrl:UIController,id:string) {
 export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnType<typeof documentSeed>)=>boolean) {
   const e = ctx.escapeHtml;
   const packs = (ctrl.game as Partial<PackCatalogReadModel>).getRunningPackSources?.() ?? [];
-  const list = packs.filter(p=>ctrl.workbenchContentRuntime?.workingCopies.owns(p.packRecordId)).map(p =>
-    `<details><summary>${e(p.name)} · ${e(p.packRecordId)}</summary>${Object.keys(configPaths).map(key=>
-      `<button class="story-editor-list-item" data-config-pack="${e(p.packRecordId)}" data-config-name="${key}">${entityRoute(key)?.label}</button>`).join('')}</details>`).join('');
-  return {key:'settings',title:'包级设置',listKey:'settings',scrollKey:'settings',list:list||'暂无已加载的编辑包。',
-    mount(root:HTMLElement,{signal}:{signal:AbortSignal}){
-      root.addEventListener('click',event=>{
-        if (!(event.target instanceof Element)) return;
-        const button=event.target.closest<HTMLElement>('[data-config-name]');
-        const id=button?.dataset.configPack;
-        const key=button?.dataset.configName as Setting;
-        if (!id || !enabled(ctrl,id)) return;
+  const positions:EditorExplorerNode[]=[];
+  for (const pack of packs.filter(p=>ctrl.workbenchContentRuntime?.workingCopies.owns(p.packRecordId))) {
+    const id=pack.packRecordId;
+    const parentKey='settings:'+id;
+    positions.push({placementKey:parentKey,label:pack.name,folder:{},searchableText:[pack.name,id],
+      presentation:{auxiliaryLabel:id}});
+    for (const key of Object.keys(configPaths) as Setting[]) {
+      const label=entityRoute(key)!.label;
+      positions.push({placementKey:JSON.stringify(['setting',id,key]),parentKey,label,
+        searchableText:[label,key,id,pack.name],presentation:{setting:{record:id,key}},
+        select:()=>{
+        if (!enabled(ctrl,id)) return ctrl.toast.show('来源包已停用。','error');
         const copy=ctrl.workbenchContentRuntime?.workingCopies.get(id);
         if (!copy) return;
         try {
@@ -62,8 +64,12 @@ export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnTy
           open({kind:'tool',providerKey:'entity-settings',reuseKey:JSON.stringify([id,key]),state:{tool},
             presentation:{title:entityRoute(key)!.label+' · '+id}});
         } catch(error){ctrl.toast.show(e(String(error)),'error');}
-      },{signal});
-    }};
+        }});
+    }
+  }
+  return {pane:{key:'settings',title:'包级设置',scrollKey:'settings',listKey:'settings',
+    tree:{positions,options:{defaultExpanded:()=>true},emptyMessage:'暂无已加载的编辑包。',noMatchMessage:'无匹配设置。'}},
+    choices:[{value:'settings',label:'包级设置'}]};
 }
 
 export function settingsTool(host:()=>UIController):WorkbenchToolProvider {

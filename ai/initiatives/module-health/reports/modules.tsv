@@ -1,0 +1,257 @@
+scope	from	to	relation	pairs
+ignored-test	Application	Application	value	2
+ignored-test	Application	Content	type	14
+ignored-test	Application	Content	value	16
+ignored-test	Application	Engine	erased	1
+ignored-test	Application	Engine	value	5
+ignored-test	Application	Game Runtime	type	7
+ignored-test	Application	Game Runtime	value	14
+ignored-test	Application	Game UI	value	1
+ignored-test	Application	UI Infrastructure	value	1
+ignored-test	Authoring	Authoring	value	6
+ignored-test	Authoring	Content	type	8
+ignored-test	Authoring	Content	value	8
+ignored-test	Authoring	Game Runtime	type	3
+ignored-test	Authoring	Game Runtime	value	6
+ignored-test	Authoring	Tooling	value	2
+ignored-test	Authoring UI	Authoring	type	1
+ignored-test	Authoring UI	Authoring	value	13
+ignored-test	Authoring UI	Authoring UI	type	19
+ignored-test	Authoring UI	Authoring UI	value	127
+ignored-test	Authoring UI	Content	erased	1
+ignored-test	Authoring UI	Content	type	13
+ignored-test	Authoring UI	Content	value	23
+ignored-test	Authoring UI	Engine	type	3
+ignored-test	Authoring UI	Engine	value	2
+ignored-test	Authoring UI	Game Runtime	type	8
+ignored-test	Authoring UI	Game Runtime	value	23
+ignored-test	Authoring UI	Game UI	value	2
+ignored-test	Authoring UI	UI Infrastructure	erased	1
+ignored-test	Authoring UI	UI Infrastructure	type	11
+ignored-test	Authoring UI	UI Infrastructure	value	48
+ignored-test	Content	Authoring	type	1
+ignored-test	Content	Authoring	value	4
+ignored-test	Content	Content	type	20
+ignored-test	Content	Content	value	37
+ignored-test	Content	Engine	value	2
+ignored-test	Content	Game Runtime	type	1
+ignored-test	Content	Game Runtime	value	3
+ignored-test	Content	Tooling	value	1
+ignored-test	Engine	Content	type	39
+ignored-test	Engine	Content	value	52
+ignored-test	Engine	Engine	erased	6
+ignored-test	Engine	Engine	type	22
+ignored-test	Engine	Engine	value	95
+ignored-test	Engine	Game Runtime	erased	2
+ignored-test	Engine	Game Runtime	type	21
+ignored-test	Engine	Game Runtime	value	79
+ignored-test	Engine	Game UI	value	1
+ignored-test	Game Runtime	Application	value	1
+ignored-test	Game Runtime	Authoring	value	17
+ignored-test	Game Runtime	Authoring UI	value	3
+ignored-test	Game Runtime	Content	type	140
+ignored-test	Game Runtime	Content	value	174
+ignored-test	Game Runtime	Engine	erased	1
+ignored-test	Game Runtime	Engine	type	28
+ignored-test	Game Runtime	Engine	value	32
+ignored-test	Game Runtime	Game Runtime	erased	2
+ignored-test	Game Runtime	Game Runtime	type	144
+ignored-test	Game Runtime	Game Runtime	value	277
+ignored-test	Game Runtime	Game UI	value	7
+ignored-test	Game Runtime	Tooling	value	1
+ignored-test	Game Runtime	UI Infrastructure	value	2
+ignored-test	Game UI	Application	value	5
+ignored-test	Game UI	Authoring	value	4
+ignored-test	Game UI	Authoring UI	type	1
+ignored-test	Game UI	Authoring UI	value	7
+ignored-test	Game UI	Content	type	11
+ignored-test	Game UI	Content	value	33
+ignored-test	Game UI	Engine	erased	1
+ignored-test	Game UI	Engine	type	3
+ignored-test	Game UI	Engine	value	5
+ignored-test	Game UI	Game Runtime	type	19
+ignored-test	Game UI	Game Runtime	value	47
+ignored-test	Game UI	Game UI	type	11
+ignored-test	Game UI	Game UI	value	70
+ignored-test	Game UI	UI Infrastructure	type	11
+ignored-test	Game UI	UI Infrastructure	value	58
+ignored-test	Tooling	Tooling	value	2
+ignored-test	UI Infrastructure	Application	value	1
+ignored-test	UI Infrastructure	Authoring	value	1
+ignored-test	UI Infrastructure	Authoring UI	erased	1
+ignored-test	UI Infrastructure	Authoring UI	value	2
+ignored-test	UI Infrastructure	Content	type	2
+ignored-test	UI Infrastructure	Content	value	14
+ignored-test	UI Infrastructure	Engine	type	1
+ignored-test	UI Infrastructure	Game Runtime	type	5
+ignored-test	UI Infrastructure	Game Runtime	value	27
+ignored-test	UI Infrastructure	Game UI	type	4
+ignored-test	UI Infrastructure	Game UI	value	23
+ignored-test	UI Infrastructure	UI Infrastructure	type	13
+ignored-test	UI Infrastructure	UI Infrastructure	value	56
+page	Game UI	UI Infrastructure	resource	1
+page	Tooling	Tooling	resource	4
+product	Application	Application	reexport	1
+product	Application	Application	value	2
+product	Application	Content	type	1
+product	Application	Content	value	3
+product	Application	Game Runtime	reexport	1
+product	Application	Game Runtime	type	6
+product	Application	Game Runtime	value	4
+product	Authoring	Authoring	reexport	1
+product	Authoring	Authoring	type	28
+product	Authoring	Authoring	value	40
+product	Authoring	Content	reexport	1
+product	Authoring	Content	type	53
+product	Authoring	Content	value	42
+product	Authoring	Engine	type	8
+product	Authoring	Engine	value	9
+product	Authoring UI	Authoring	type	43
+product	Authoring UI	Authoring	value	49
+product	Authoring UI	Authoring UI	erased	2
+product	Authoring UI	Authoring UI	reexport	15
+product	Authoring UI	Authoring UI	type	197
+product	Authoring UI	Authoring UI	value	308
+product	Authoring UI	Content	type	48
+product	Authoring UI	Content	value	34
+product	Authoring UI	Engine	type	16
+product	Authoring UI	Engine	value	14
+product	Authoring UI	Game Runtime	reexport	1
+product	Authoring UI	Game Runtime	type	49
+product	Authoring UI	Game Runtime	value	5
+product	Authoring UI	Game UI	reexport	1
+product	Authoring UI	Game UI	type	6
+product	Authoring UI	Game UI	value	26
+product	Authoring UI	UI Infrastructure	reexport	2
+product	Authoring UI	UI Infrastructure	type	97
+product	Authoring UI	UI Infrastructure	value	28
+product	Content	Authoring	reexport	4
+product	Content	Authoring	type	13
+product	Content	Authoring	value	9
+product	Content	Content	reexport	74
+product	Content	Content	type	264
+product	Content	Content	value	144
+product	Content	Engine	erased	2
+product	Content	Engine	reexport	1
+product	Content	Engine	type	161
+product	Content	Engine	value	36
+product	Content	Game Runtime	erased	1
+product	Content	Game Runtime	reexport	2
+product	Content	Game Runtime	type	23
+product	Content	Game Runtime	value	28
+product	Engine	Engine	erased	38
+product	Engine	Engine	reexport	56
+product	Engine	Engine	type	151
+product	Engine	Engine	value	49
+product	Game Runtime	Authoring	type	16
+product	Game Runtime	Authoring	value	15
+product	Game Runtime	Content	erased	14
+product	Game Runtime	Content	reexport	6
+product	Game Runtime	Content	type	217
+product	Game Runtime	Content	value	52
+product	Game Runtime	Engine	erased	67
+product	Game Runtime	Engine	inject	1
+product	Game Runtime	Engine	type	204
+product	Game Runtime	Engine	value	51
+product	Game Runtime	Game Runtime	erased	33
+product	Game Runtime	Game Runtime	reexport	37
+product	Game Runtime	Game Runtime	type	548
+product	Game Runtime	Game Runtime	value	205
+product	Game UI	Authoring UI	type	4
+product	Game UI	Authoring UI	value	1
+product	Game UI	Content	reexport	1
+product	Game UI	Content	type	32
+product	Game UI	Content	value	5
+product	Game UI	Engine	erased	3
+product	Game UI	Engine	type	26
+product	Game UI	Engine	value	21
+product	Game UI	Game Runtime	type	45
+product	Game UI	Game Runtime	value	7
+product	Game UI	Game UI	erased	1
+product	Game UI	Game UI	reexport	10
+product	Game UI	Game UI	type	43
+product	Game UI	Game UI	value	141
+product	Game UI	UI Infrastructure	erased	16
+product	Game UI	UI Infrastructure	type	76
+product	Game UI	UI Infrastructure	value	46
+product	UI Infrastructure	Application	dynamic	1
+product	UI Infrastructure	Application	type	1
+product	UI Infrastructure	Application	value	3
+product	UI Infrastructure	Authoring	type	6
+product	UI Infrastructure	Authoring	value	3
+product	UI Infrastructure	Authoring UI	dynamic	4
+product	UI Infrastructure	Authoring UI	type	24
+product	UI Infrastructure	Authoring UI	value	44
+product	UI Infrastructure	Content	dynamic	2
+product	UI Infrastructure	Content	type	6
+product	UI Infrastructure	Content	value	2
+product	UI Infrastructure	Engine	erased	1
+product	UI Infrastructure	Engine	type	10
+product	UI Infrastructure	Engine	value	7
+product	UI Infrastructure	Game Runtime	erased	1
+product	UI Infrastructure	Game Runtime	type	35
+product	UI Infrastructure	Game Runtime	value	14
+product	UI Infrastructure	Game UI	dynamic	10
+product	UI Infrastructure	Game UI	erased	1
+product	UI Infrastructure	Game UI	reexport	3
+product	UI Infrastructure	Game UI	type	26
+product	UI Infrastructure	Game UI	value	82
+product	UI Infrastructure	UI Infrastructure	dynamic	4
+product	UI Infrastructure	UI Infrastructure	erased	4
+product	UI Infrastructure	UI Infrastructure	type	69
+product	UI Infrastructure	UI Infrastructure	value	81
+style	Authoring UI	Authoring UI	resource	3
+style	Game UI	Authoring UI	resource	3
+style	Game UI	Game UI	resource	14
+style	Game UI	UI Infrastructure	resource	7
+style	UI Infrastructure	UI Infrastructure	resource	3
+support	Tooling	Application	type	1
+support	Tooling	Authoring	type	5
+support	Tooling	Authoring	value	6
+support	Tooling	Content	type	2
+support	Tooling	Content	value	4
+support	Tooling	Engine	type	1
+support	Tooling	Game UI	entry	1
+support	Tooling	Game UI	value	1
+support	Tooling	Tooling	entry	2
+support	Tooling	Tooling	type	28
+support	Tooling	Tooling	value	34
+test	Authoring	Application	value	2
+test	Authoring	Authoring	type	9
+test	Authoring	Authoring	value	11
+test	Authoring	Authoring UI	type	3
+test	Authoring	Authoring UI	value	13
+test	Authoring	Content	type	4
+test	Authoring	Content	value	9
+test	Authoring	Game Runtime	type	1
+test	Authoring	Game Runtime	value	1
+test	Authoring	UI Infrastructure	type	4
+test	Authoring	UI Infrastructure	value	3
+test	Authoring UI	Application	value	2
+test	Authoring UI	Authoring	type	2
+test	Authoring UI	Authoring	value	8
+test	Authoring UI	Authoring UI	type	1
+test	Authoring UI	Authoring UI	value	12
+test	Authoring UI	Content	type	1
+test	Authoring UI	Content	value	2
+test	Authoring UI	Game Runtime	value	2
+test	Authoring UI	UI Infrastructure	value	6
+test	Game UI	Content	value	2
+test	Game UI	Engine	value	2
+test	Game UI	Game Runtime	value	2
+test	Game UI	Game UI	value	2
+test	Game UI	UI Infrastructure	value	3
+test	Tooling	Authoring	type	2
+test	Tooling	Authoring	value	5
+test	Tooling	Content	type	2
+test	Tooling	Content	value	7
+test	Tooling	Engine	value	2
+test	Tooling	Game Runtime	type	1
+test	Tooling	Game Runtime	value	1
+test	Tooling	Tooling	type	3
+test	Tooling	Tooling	value	19
+test	UI Infrastructure	Content	value	2
+test	UI Infrastructure	Game Runtime	value	2
+test	UI Infrastructure	Game UI	value	2
+test	UI Infrastructure	UI Infrastructure	type	1
+test	UI Infrastructure	UI Infrastructure	value	7

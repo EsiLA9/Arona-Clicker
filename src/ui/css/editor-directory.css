@@ -160,3 +160,18 @@ label.editor-explorer-source,
 .editor-explorer-summary > .mini-action { flex: none; margin-left: auto; }
 .editor-explorer-filters .mini-action[aria-pressed="true"] { border-color: var(--cyan); }
 .editor-explorer-filters[hidden] { display: none; }
+
+/* One title selector and a stable search field share the width of the left track. */
+.workspace-title:has(.explorer-category) { min-width: 0; flex: 1; gap: 4px; }
+.workspace-title:has(.explorer-category) > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.workspace-title__actions:has(.explorer-category) { min-width: 0; max-width: 65%; }
+.explorer-category { min-width: 0; max-width: 100%; width: 9em; font-size: 12px; padding: 3px; }
+.explorer-query { display: flex; gap: 4px; align-items: center; }
+.explorer-query input { flex: 1; min-width: 0; width: 0; padding: 4px 6px; }
+.explorer-query button { flex: none; padding: 3px 5px; font-size: 12px; }
+.explorer-single .editor-explorer-filters:not([hidden]) { display: grid; min-width: 0; gap: 4px; }
+.explorer-single .editor-explorer-filters label { min-width: 0; }
+.explorer-single [data-editor-sender] img { width: 22px; height: 22px; object-fit: cover; }
+
+.explorer-single .editor-directory-note { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
+.explorer-single [data-world-tree] { display: block; min-width: 0; }

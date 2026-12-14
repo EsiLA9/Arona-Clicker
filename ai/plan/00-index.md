@@ -4,6 +4,21 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0544-audit-synthesis]] | 跨模块复核与整改排序 |
+| [[ai/plan/task-0543-audit-tooling]] | 构建、生成物与测试工具 |
+| [[ai/plan/task-0542-audit-editor-write]] | 编辑工具、保存与应用反馈 |
+| [[ai/plan/task-0541-audit-editor-ui]] | 工作台、目录检索与编辑实例 |
+| [[ai/plan/task-0540-audit-game-ui]] | 玩家界面、命令与展示模型 |
+| [[ai/plan/task-0539-audit-ui-host]] | 界面宿主、导航与刷新 |
+| [[ai/plan/task-0538-audit-sessions]] | 地图与行动会话的规则边界 |
+| [[ai/plan/task-0537-audit-story]] | 剧情投递、播放与结算 |
+| [[ai/plan/task-0536-audit-economy]] | 资源交易、角色与成长规则 |
+| [[ai/plan/task-0535-audit-world]] | 运行状态、世界线与存读档 |
+| [[ai/plan/task-0534-audit-engine]] | 求值、事件与 Tick 热路径 |
+| [[ai/plan/task-0533-audit-authoring]] | 作者文件、工作副本与发行构建 |
+| [[ai/plan/task-0532-audit-content]] | 包读取、运行定义与索引 |
+| [[ai/plan/task-0531-audit-application]] | 启动、装配与内容切换 |
+| [[ai/plan/task-0530-audit-inventory]] | 验收基线与未解析关系清单 |
 | [[ai/plan/task-0529-navigation-single-tree]] | 补全施工规格 |
 | [[ai/plan/task-0528-navigation-closure]] | 补全施工规格 |
 | [[ai/plan/task-0527-navigation-narrative]] | 补全施工规格 |

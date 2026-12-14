@@ -33,7 +33,7 @@ it('opens a read-only item through the rail and preserves the active tab on expl
   } finally {ctrl.destroy();game.dispose();root.remove();}
 });
 
-it('preserves unsaved entity input when closing a background tab is cancelled', () => {
+it('preserves unsaved entity input when closing a background tab is cancelled', async () => {
   const { game, configuration } = createAppRuntimeWithLibrary();
   game.applyEnabledPacks();
   const record = game.getRunningPackSources()[0].packRecordId;
@@ -49,6 +49,8 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     declarationsForRecord: (id: string) => id === record ? [{ recordId: record, declaration }] : [],
     candidates: () => [{ recordId: record, declaration }],
     references: () => ({ incoming: [], outgoing: [] }),
+    referenceDiagnostics: () => [],
+    search: () => [],
   }));
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const toast = vi.spyOn(ctrl.toast, 'show');
@@ -64,8 +66,12 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     expect(name().readOnly).toBe(false);
     name().value = 'unsaved content';
     name().dispatchEvent(new Event('input', { bubbles: true }));
-    for (const type of ['characters', 'economy', 'world'] as const) {
-      expect(ctrl.setActiveEditorExplorer(type), JSON.stringify(toast.mock.calls)).toBe(true);
+    for (const type of ['story', 'characters', 'economy', 'world'] as const) {
+      root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
+      await vi.waitFor(() => {
+        const error = root.querySelector('.editor-explorer-empty')?.textContent;
+        expect(root.querySelector('.explorer-category'), type+' '+error+' '+JSON.stringify(toast.mock.calls)).toBeTruthy();
+      });
       expect(ctrl.workbench.activeExplorerType).toBe(type);
       expect(ctrl.browseInstances.active?.id).toBe(id);
       expect(name().value).toBe('unsaved content');
@@ -136,4 +142,105 @@ it('opens linked items, IAS areas, colors and pictures through their workbench i
     game.dispose();
     root.remove();
   }
+});
+
+it('projects every Rail category into one stable tree and keeps navigation separate from opening', async () => {
+  const {game,configuration} = createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game,root,undefined,configuration);
+  try {
+    ctrl.openWorldBrowser(true);
+    const active = ctrl.browseInstances.active;
+    const press = (type:string) => root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
+    press('characters');
+    expect(ctrl.workbench.activeExplorerType).toBe('characters');
+    expect(root.querySelector('[data-editor-explorer-pane="pending"]')).not.toBeNull();
+    press('rules');
+    expect(ctrl.workbench.activeExplorerType).toBe('rules');
+    for (const type of ['economy','characters','rules','operations','presentation','datapacks','story','world']) {
+      root.querySelector<HTMLButtonElement>(`[data-editor-work-type="${type}"]`)!.click();
+      expect(ctrl.workbench.activeExplorerType).toBe(type);
+      const host = root.querySelector<HTMLElement>('[data-column-instance="editor-workbench/editor-explorer"]')!;
+      await vi.waitFor(() => expect(host.querySelector('.explorer-category')).toBeTruthy());
+      const select = host.querySelector<HTMLSelectElement>('.explorer-category')!;
+      const query = host.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
+      const viewport = host.querySelector('.editor-directory-scroll-body');
+      const tree = host.querySelector('.editor-directory-tree');
+      const stable = () => {
+        expect(host.querySelectorAll('.editor-directory-scroll-body')).toHaveLength(1);
+        expect(host.querySelector('.editor-directory-scroll-body')).toBe(viewport);
+        expect(host.querySelector('[data-editor-explorer-query]')).toBe(query);
+        expect(host.querySelector('.editor-directory-tree')).toBe(tree);
+        expect([...host.querySelectorAll('.editor-directory-tree')].filter(t => !t.parentElement!.closest('.editor-directory-tree'))).toHaveLength(1);
+        expect(ctrl.browseInstances.active).toBe(active);
+      };
+      const choose = (value:string) => {
+        select.value = value;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+        expect(select.value).toBe(value);
+        stable();
+      };
+      if (type === 'characters') {
+        const address = JSON.stringify([game.getRunningPackId('base'),'characters','arona']);
+        const row = [...tree!.querySelectorAll<HTMLElement>('[data-entity-open]')].find(b=>b.dataset.entityOpen === address);
+        expect(row?.closest('li')?.querySelector('[data-editor-expand]')).toBeTruthy();
+        expect(row?.closest('li')?.querySelector('ul [data-entity-open]')).toBeTruthy();
+      }
+      for (const option of Array.from(select.options, o=>o.value)) choose(option);
+      choose('');
+      const reads = vi.spyOn(ctrl, 'authoringProjectIndex');
+      query.value = 'zzzz-no-match-0529';
+      query.dispatchEvent(new Event('input',{bubbles:true}));
+      stable();
+      expect(tree!.children.length).toBe(0);
+      expect(reads).not.toHaveBeenCalled();
+      reads.mockRestore();
+      if (type === 'economy') {
+        choose('dropTables');
+        expect(query.value).toBe('zzzz-no-match-0529');
+        query.value = '';
+        query.dispatchEvent(new Event('input',{bubbles:true}));
+        stable();
+        expect(tree!.querySelectorAll('[data-entity-open]')).toHaveLength(5);
+      }
+    }
+  } finally { ctrl.destroy(); game.dispose(); root.remove(); }
+});
+
+it('fills an editing Rail once its project is ready, including variants under an editable prototype', async () => {
+  const {game, configuration} = createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const record = 'editing:base@newVersion';
+  const pack = game.getRunningPackSources()[0];
+  const info = game.getPackRecord(pack.packRecordId)!;
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game,root,undefined,configuration);
+  try {
+    ctrl.openWorldBrowser(true);
+    const loaded = [{...pack, packRecordId:record}];
+    vi.spyOn(game,'getRunningPackSources').mockReturnValue(loaded);
+    const read = vi.spyOn(game,'getPackRecord').mockReturnValue({...info,editingMode:'editing',packRecordId:record});
+    const declaration = (table:string, key:string, proto?:string) => ({recordId:record,
+      declaration:{key,name:key,record:{table,source:{path:key+'.json'},value:{id:key,proto}}}});
+    const rows = [declaration('characters','arona'),declaration('characterVariants','default','arona'),
+      declaration('characterVariants','unassigned','missing')];
+    const index = vi.spyOn(ctrl,'authoringProjectIndex').mockReturnValue(Object.assign(Object.create(null),{
+      declarationsForRecord:()=>rows,
+    }));
+    root.querySelector<HTMLButtonElement>('[data-editor-work-type="characters"]')!.click();
+    expect(ctrl.workbench.activeExplorerType).toBe('characters');
+    expect(index).not.toHaveBeenCalled();
+    const find = (table:string,key:string) => [...root.querySelectorAll<HTMLElement>('[data-entity-open]')]
+      .find(item=>item.dataset.entityOpen===JSON.stringify([record,table,key]));
+    await vi.waitFor(()=>expect(find('characters','arona')).toBeTruthy());
+    expect(find('characters','arona')!.closest('li')!.contains(find('characterVariants','default')!)).toBe(true);
+    expect(find('characterVariants','unassigned')).toBeTruthy();
+    const reads = read.mock.calls.length;
+    const input = root.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
+    input.value = 'default';
+    input.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(find('characterVariants','default')).toBeTruthy();
+    expect(read).toHaveBeenCalledTimes(reads);
+  } finally { ctrl.destroy(); game.dispose(); root.remove(); }
 });

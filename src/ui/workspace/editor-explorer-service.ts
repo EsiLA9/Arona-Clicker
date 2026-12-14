@@ -43,6 +43,7 @@ function createState(): MutableExplorerState {
 
 /** Owns common navigation and search state. Providers describe entities and available filters. */
 export class EditorExplorerService {
+  private readonly categoryExpansions = new Map<string, Map<string, boolean>>();
   private readonly states = new Map<EditorExplorerType, MutableExplorerState>();
 
   private state(type: EditorExplorerType): MutableExplorerState {
@@ -72,7 +73,12 @@ export class EditorExplorerService {
   setQuery(type: EditorExplorerType, channel: string, value: string): void { this.state(type).queries.set(channel, value); }
   filter(type: EditorExplorerType, key: string): string { return this.state(type).filters.get(key) ?? ''; }
   setFilter(type: EditorExplorerType, key: string, value: string): void {
-    const filters = this.state(type).filters;
+    const current = this.state(type);
+    const filters = current.filters;
+    if (key === 'category' && value !== (filters.get(key) ?? '')) {
+      this.categoryExpansions.set(JSON.stringify([type, filters.get(key) ?? '']), current.expanded);
+      current.expanded = this.categoryExpansions.get(JSON.stringify([type,value])) ?? new Map();
+    }
     if (value) filters.set(key, value);
     else filters.delete(key);
     this.clearSearchExpansions(type);
@@ -219,6 +225,7 @@ export class EditorExplorerService {
       if (refresh) options.onTreeChange?.();
     }, { signal: abort.signal });
     root.addEventListener('input', event => {
+      if (event instanceof InputEvent && event.isComposing) return;
       const field = event.target;
       if (!(field instanceof HTMLInputElement) || !root.contains(field)) return;
       const channel = field.dataset.editorExplorerQuery;
