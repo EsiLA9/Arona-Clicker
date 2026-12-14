@@ -1,0 +1,7 @@
+source	symbol	target	binding	relation	finding
+src/ui/main.ts	development-reconcile	src/data-services/datapack/pack-manager.ts	reconcileDevelopmentPacks	经 PackageLibrary 传入成功列表	0531-01
+src/data-services/datapack/package-library.ts	recordChange	src/data-services/datapack/package-library.ts	writeSnapshot	异步存储经 persist 入队	0531-01
+src/app/pack-configuration.ts	connectPackConfiguration	src/data-services/datapack/package-library.ts	subscribe	经 Runtime.subscribePackLibrary 注册	0531-02
+src/data-services/datapack/package-library.ts	changed	src/arona-clicker/services/runtime/pack-configuration-session.ts	synchronize	经装配闭包同步	0531-02
+src/arona-clicker/runtime/runtime.ts	installPinnedPacks	src/arona-clicker/runtime/runtime-game-instance.ts	init	经 reload 安装	0531-03
+src/app/runtime-bootstrap.ts	createAppRuntime	src/arona-clicker/services/operation/registry-operation-content-resolver.ts	createRegistryOperationContentResolver	首次查询绑定活动 Registry	0531-03

@@ -1,0 +1,29 @@
+path	origin	depth	result
+src/app/index.ts	tracked	source	app 导出面，未验证外部使用
+src/app/pack-configuration.ts	tracked	source+probe	连接回调释放缺口 0531-02
+src/app/runtime-bootstrap.ts	tracked	source+probe	装配、恢复和解析器 0531-02/03
+src/arona-clicker/runtime/runtime-options.ts	tracked	source	wiring 与 resolver 注入契约
+src/arona-clicker/runtime/runtime-wiring.ts	tracked	source+probe	同实例一次装配
+src/arona-clicker/services/runtime/pack-configuration-session.ts	tracked	source+probe	核对 synchronize 与旧回调
+src/arona-clicker/services/runtime/runtime-content-coordinator.ts	tracked	source	局部内容提交与重置边界
+src/main.ts	tracked	source	同步存储入口，当前 MPA 未确认消费
+src/ui/main.ts	tracked	source	发现后先协调再提示，未验整页
+src/ui/startup/startup-content.ts	tracked	source	声明计数与生效版本分开
+src/ui/startup/startup-phase.ts	tracked	source	绘制等待、执行、完成分开
+tests/engine/runtime-content/arona-runtime-pack.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/registry.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/runtime-content-browser-published-content.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/runtime-content-browser-rules.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/runtime-content-coordinator.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/runtime-hot-content.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/runtime-world-hot-crud.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/shop-service.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/spot-content-service.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/spot-functionality.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/spot-payment.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/spot-reveal.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/engine/runtime-content/spot-tag.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/ui/startup/development-datapack-loader.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/ui/startup/startup-content.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/ui/startup/startup-phase.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现
+tests/ui/startup/startup-shell.test.ts	ignored-test	suite	本地回归通过，未逐例审查实现

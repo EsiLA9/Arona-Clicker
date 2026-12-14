@@ -4,21 +4,21 @@
 
 | Task | 下一步 |
 | --- | --- |
-| [[ai/plan/task-0544-audit-synthesis]] | 跨模块复核与整改排序 |
-| [[ai/plan/task-0543-audit-tooling]] | 构建、生成物与测试工具 |
-| [[ai/plan/task-0542-audit-editor-write]] | 编辑工具、保存与应用反馈 |
-| [[ai/plan/task-0541-audit-editor-ui]] | 工作台、目录检索与编辑实例 |
-| [[ai/plan/task-0540-audit-game-ui]] | 玩家界面、命令与展示模型 |
-| [[ai/plan/task-0539-audit-ui-host]] | 界面宿主、导航与刷新 |
-| [[ai/plan/task-0538-audit-sessions]] | 地图与行动会话的规则边界 |
-| [[ai/plan/task-0537-audit-story]] | 剧情投递、播放与结算 |
-| [[ai/plan/task-0536-audit-economy]] | 资源交易、角色与成长规则 |
-| [[ai/plan/task-0535-audit-world]] | 运行状态、世界线与存读档 |
-| [[ai/plan/task-0534-audit-engine]] | 求值、事件与 Tick 热路径 |
-| [[ai/plan/task-0533-audit-authoring]] | 作者文件、工作副本与发行构建 |
-| [[ai/plan/task-0532-audit-content]] | 包读取、运行定义与索引 |
-| [[ai/plan/task-0531-audit-application]] | 启动、装配与内容切换 |
-| [[ai/plan/task-0530-audit-inventory]] | 验收基线与未解析关系清单 |
+| [[ai/plan/task-0544-audit-synthesis]] | [按真实后果排序，先处理事务正确性](../initiatives/module-health/reports/summary.md) |
+| [[ai/plan/task-0543-audit-tooling]] | [恢复可复现测试，分开旧页面与协议寿命](../initiatives/module-health/reports/task-0543.md) |
+| [[ai/plan/task-0542-audit-editor-write]] | [区分受理、落盘与应用，核对旧回调的目标修订](../initiatives/module-health/reports/task-0542.md) |
+| [[ai/plan/task-0541-audit-editor-ui]] | [保留单树和异步填充，拆开投影与结构失效](../initiatives/module-health/reports/task-0541.md) |
+| [[ai/plan/task-0540-audit-game-ui]] | [购物失败保留购物车，错误码在展示层翻译](../initiatives/module-health/reports/task-0540.md) |
+| [[ai/plan/task-0539-audit-ui-host]] | [保留过期丢弃，归并两处有效性判断](../initiatives/module-health/reports/task-0539.md) |
+| [[ai/plan/task-0538-audit-sessions]] | [保持会话版本和随机语义独立](../initiatives/module-health/reports/task-0538.md) |
+| [[ai/plan/task-0537-audit-story]] | [完成记录与通知失败分开恢复](../initiatives/module-health/reports/task-0537.md) |
+| [[ai/plan/task-0536-audit-economy]] | [同币种费用合计后再授权，单抽异常需保护余额](../initiatives/module-health/reports/task-0536.md) |
+| [[ai/plan/task-0535-audit-world]] | [把无写入预检移到训练重置前](../initiatives/module-health/reports/task-0535.md) |
+| [[ai/plan/task-0534-audit-engine]] | [保留同资源聚合与重入防护，先测失效扫描](../initiatives/module-health/reports/task-0534.md) |
+| [[ai/plan/task-0533-audit-authoring]] | [保留按包排队，清单可避免二次解码](../initiatives/module-health/reports/task-0533.md) |
+| [[ai/plan/task-0532-audit-content]] | [先修 Area 反向索引，再讨论装载复用](../initiatives/module-health/reports/task-0532.md) |
+| [[ai/plan/task-0531-audit-application]] | [区分发现、恢复、启用和应用，补订阅释放](../initiatives/module-health/reports/task-0531.md) |
+| [[ai/plan/task-0530-audit-inventory]] | [按运行值与类型边分别复核依赖](../initiatives/module-health/reports/baseline.md) |
 | [[ai/plan/task-0529-navigation-single-tree]] | 补全施工规格 |
 | [[ai/plan/task-0528-navigation-closure]] | 补全施工规格 |
 | [[ai/plan/task-0527-navigation-narrative]] | 补全施工规格 |
