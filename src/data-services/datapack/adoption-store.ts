@@ -1,0 +1,255 @@
+import type { ContentInput } from './content-build';
+import type { PackConfigurationDraft, PackManagerSnapshot, StoredPack } from './pack-manager';
+import { authorStores, nextRevision, requestResult, type AuthorPackRevision, type AuthorPackRoot } from './pack-file-storage';
+
+export const CURRENT_ADOPTION_FORMAT = 'ac-adoption-1';
+export const adoptionStores = {
+  head: 'adoption',
+  material: 'adoption-material',
+  progress: 'progress',
+  receipt: 'adoption-receipts',
+} as const;
+
+type Tx = <T>(stores: string[], mode: IDBTransactionMode, work: (tx: IDBTransaction) => Promise<T>) => Promise<T>;
+
+export type DurableHead = Readonly<{ adoptionId: string; saveRevision: number }>;
+
+export type AdoptionSource =
+  | Readonly<{ kind: 'fixed'; recordId: string; recordEpoch?: string }>
+  | Readonly<{ kind: 'saved'; recordId: string; recordEpoch: string; head: number; auxiliaryVersion: number;
+    files: readonly { path: string; fileRevision: number }[] }>;
+
+export interface AdoptionIdentity {
+  readonly ruleVersion: string;
+  readonly effectiveDigest: string;
+  readonly assetDigest: string;
+  readonly materialDigest: string;
+}
+
+export interface AdoptionHead {
+  readonly format: typeof CURRENT_ADOPTION_FORMAT;
+  readonly adoptionId: string;
+  readonly operationId: string;
+  readonly directoryRevisionAtCommit: number;
+  readonly selection: PackConfigurationDraft;
+  readonly ordered: readonly string[];
+  readonly sources: readonly AdoptionSource[];
+  readonly identity: AdoptionIdentity;
+}
+
+export interface AdoptionMaterial {
+  readonly adoptionId: string;
+  readonly inputs: readonly ContentInput[];
+}
+
+export interface ProgressSlot<Checkpoint> {
+  readonly adoptionId: string;
+  readonly saveRevision: number;
+  readonly operationId: string;
+  readonly checkpoint: Checkpoint;
+  readonly integrity: string;
+}
+
+export interface AdoptReceipt {
+  readonly operationId: string;
+  readonly requestDigest: string;
+  readonly after: DurableHead;
+  readonly directoryRevision: number;
+  readonly materialDigest: string;
+}
+
+export interface AdoptionSnapshot<Checkpoint> {
+  readonly head: AdoptionHead;
+  readonly material: AdoptionMaterial;
+  readonly progress: ProgressSlot<Checkpoint>;
+}
+
+export interface AdoptionWrite<Checkpoint> {
+  readonly operationId: string;
+  readonly requestDigest: string;
+  readonly expected: DurableHead | null;
+  readonly directoryRevision: number;
+  readonly directory: PackManagerSnapshot;
+  readonly head: Omit<AdoptionHead, 'directoryRevisionAtCommit' | 'format'>;
+  readonly material: AdoptionMaterial;
+  readonly checkpoint: Checkpoint;
+  readonly progressDigest: string;
+}
+
+export class AdoptionConflict extends Error {
+  readonly code = 'stale' as const;
+  constructor(message: string, readonly actual: DurableHead | null) {
+    super(message);
+    this.name = 'AdoptionConflict';
+  }
+}
+
+export const durableHead = <T>(value: AdoptionSnapshot<T> | null): DurableHead | null => value
+  ? { adoptionId: value.head.adoptionId, saveRevision: value.progress.saveRevision } : null;
+
+export function sameDurableHead(left: DurableHead | null, right: DurableHead | null): boolean {
+  return left === right || Boolean(left && right && left.adoptionId === right.adoptionId && left.saveRevision === right.saveRevision);
+}
+
+function isRevision(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function assertSnapshot<T>(
+  head: AdoptionHead | undefined, material: AdoptionMaterial | undefined, progress: ProgressSlot<T> | undefined,
+): AdoptionSnapshot<T> | null {
+  if (head === undefined && material === undefined && progress === undefined) return null;
+  if (!head || !material || !progress || head.format !== CURRENT_ADOPTION_FORMAT
+    || typeof head.adoptionId !== 'string' || !head.adoptionId || typeof head.operationId !== 'string'
+    || material.adoptionId !== head.adoptionId || progress.adoptionId !== head.adoptionId
+    || !isRevision(progress.saveRevision) || !isRevision(head.directoryRevisionAtCommit)
+    || !Array.isArray(head.ordered) || !Array.isArray(head.sources) || !Array.isArray(material.inputs)
+    || typeof progress.integrity !== 'string' || progress.checkpoint === undefined
+    || !head.identity || !head.selection
+    || head.ordered.length !== material.inputs.length || head.sources.length !== head.ordered.length
+    || material.inputs.some(({ record }, index) => !record || record.id !== head.ordered[index])
+    || head.sources.some((row, index) => row.recordId !== head.ordered[index])) {
+    throw new Error('本机采用记录不完整或不支持；原件已保留。');
+  }
+  return { head, material, progress };
+}
+
+function assertHead(current: AdoptionHead | undefined, progress: ProgressSlot<unknown> | undefined,
+  expected: DurableHead | null): DurableHead | null {
+  if (current === undefined && progress === undefined) {
+    if (expected) throw new AdoptionConflict('本机采用记录已改变。', null);
+    return null;
+  }
+  if (!current || !progress || current.format !== CURRENT_ADOPTION_FORMAT || !isRevision(progress.saveRevision)
+    || typeof current.adoptionId !== 'string' || current.adoptionId !== progress.adoptionId) {
+    throw new Error('采用指针与游戏进度不匹配；拒绝覆盖原记录。');
+  }
+  const actual = { adoptionId: current.adoptionId, saveRevision: progress.saveRevision };
+  if (!sameDurableHead(actual, expected)) throw new AdoptionConflict('另一个窗口已经保存或采用了更新的游戏记录。', actual);
+  return actual;
+}
+
+function directoryRecordEpoch(record?: StoredPack): string | undefined {
+  return (record as (StoredPack & { readonly authorRecordEpoch?: string }) | undefined)?.authorRecordEpoch;
+}
+
+function rootRecordEpoch(root: AuthorPackRoot): string | undefined {
+  return (root as AuthorPackRoot & { readonly recordEpoch?: string }).recordEpoch;
+}
+
+const normalizeFiles = (files: readonly { path: string; fileRevision: number }[]) =>
+  [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+
+/**
+ * All port methods run using the caller's one package-library IDB connection.
+ * The transaction runner MUST return only after the transaction completes or aborts.
+ */
+export class AdoptionStore<Checkpoint> {
+  constructor(private readonly run: Tx, private readonly directoryStore: string, private readonly directoryKey: string) {}
+
+  read(): Promise<AdoptionSnapshot<Checkpoint> | null> {
+    return this.run([adoptionStores.head, adoptionStores.material, adoptionStores.progress], 'readonly', async tx => {
+      const [current, material, progress] = await Promise.all([
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<AdoptionMaterial | undefined>(tx.objectStore(adoptionStores.material).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+      ]);
+      return assertSnapshot(current, material, progress);
+    });
+  }
+
+  readHead(): Promise<DurableHead | null> {
+    return this.run([adoptionStores.head, adoptionStores.progress], 'readonly', async tx => {
+      const [head, progress] = await Promise.all([
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+      ]);
+      if (head === undefined && progress === undefined) return null;
+      if (!head || !progress || head.format !== CURRENT_ADOPTION_FORMAT || head.adoptionId !== progress.adoptionId
+        || !isRevision(progress.saveRevision)) throw new Error('采用指针与游戏进度不匹配。');
+      return { adoptionId: head.adoptionId, saveRevision: progress.saveRevision };
+    });
+  }
+
+  receipt(operationId: string): Promise<AdoptReceipt | undefined> {
+    return this.run([adoptionStores.receipt], 'readonly',
+      tx => requestResult(tx.objectStore(adoptionStores.receipt).get(operationId)));
+  }
+
+  async adopt(write: AdoptionWrite<Checkpoint>): Promise<{ receipt: AdoptReceipt; replay: boolean }> {
+    const nextDirectoryRevision = nextRevision(write.directoryRevision);
+    const nextSaveRevision = nextRevision(write.expected?.saveRevision ?? 0);
+    const nextHead: AdoptionHead = { ...write.head, format: CURRENT_ADOPTION_FORMAT,
+      directoryRevisionAtCommit: nextDirectoryRevision };
+    if (nextHead.operationId !== write.operationId || !write.operationId || !write.requestDigest) {
+      throw new Error('采用操作凭据无效。');
+    }
+    const nextProgress: ProgressSlot<Checkpoint> = { adoptionId: nextHead.adoptionId, operationId: write.operationId,
+      saveRevision: nextSaveRevision, checkpoint: write.checkpoint, integrity: write.progressDigest };
+    assertSnapshot(nextHead, write.material, nextProgress);
+    // All JSON encoding, cryptographic hashing and game preparation are outside the IDB short write region.
+    const nextDirectory = JSON.stringify({ ...write.directory, directoryRevision: nextDirectoryRevision });
+    const receipt: AdoptReceipt = {
+      operationId: write.operationId, requestDigest: write.requestDigest, directoryRevision: nextDirectoryRevision,
+      after: { adoptionId: nextHead.adoptionId, saveRevision: nextSaveRevision }, materialDigest: nextHead.identity.materialDigest,
+    };
+    const scope = [this.directoryStore, ...Object.values(adoptionStores), authorStores.pack, authorStores.revision];
+    return this.run(scope, 'readwrite', async tx => {
+      const proofs = tx.objectStore(adoptionStores.receipt);
+      const old = await requestResult<AdoptReceipt | undefined>(proofs.get(write.operationId));
+      if (old) {
+        if (old.requestDigest !== write.requestDigest) throw new Error('同一采用操作号不能用于不同请求。');
+        return { receipt: old, replay: true };
+      }
+      const [raw, head, material, progress] = await Promise.all([
+        requestResult<string | undefined>(tx.objectStore(this.directoryStore).get(this.directoryKey)),
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<AdoptionMaterial | undefined>(tx.objectStore(adoptionStores.material).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+      ]);
+      assertSnapshot(head, material, progress);
+      const actual = assertHead(head, progress, write.expected);
+      const directory = raw === undefined ? undefined
+        : JSON.parse(raw) as PackManagerSnapshot & { directoryRevision: number };
+      if ((directory?.directoryRevision ?? 0) !== write.directoryRevision) {
+        throw new AdoptionConflict('包库目录已经变化，请更新选择后重试。', actual);
+      }
+      const previousPacks = new Map((directory?.packs ?? write.directory.packs).map(pack => [pack.id, pack]));
+      for (const stamp of nextHead.sources) {
+        const previousPack = previousPacks.get(stamp.recordId);
+        if (!previousPack || directoryRecordEpoch(previousPack) !== stamp.recordEpoch) {
+          throw new AdoptionConflict(`所选包记录已变化：${stamp.recordId}`, actual);
+        }
+        if (stamp.kind === 'fixed') continue;
+        const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(stamp.recordId));
+        const manifest = await requestResult<AuthorPackRevision | undefined>(
+          tx.objectStore(authorStores.revision).get([stamp.recordId, stamp.head]));
+        if (!root || rootRecordEpoch(root) !== stamp.recordEpoch || root.head !== stamp.head
+          || root.auxiliaryVersion !== stamp.auxiliaryVersion || root.mode !== 'editing' || !manifest
+          || JSON.stringify(normalizeFiles(manifest.files)) !== JSON.stringify(normalizeFiles(stamp.files))) {
+          throw new AdoptionConflict(`所选作者保存版本已变化：${stamp.recordId}`, actual);
+        }
+      }
+      tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);
+      tx.objectStore(adoptionStores.material).put(write.material, 'current');
+      tx.objectStore(adoptionStores.progress).put(nextProgress, 'current');
+      tx.objectStore(adoptionStores.head).put(nextHead, 'current');
+      proofs.add(receipt, write.operationId);
+      return { receipt, replay: false };
+    });
+  }
+
+  saveProgress(expected: DurableHead, row: Omit<ProgressSlot<Checkpoint>, 'adoptionId' | 'saveRevision'>): Promise<DurableHead> {
+    const next = { ...expected, saveRevision: nextRevision(expected.saveRevision) };
+    return this.run([adoptionStores.head, adoptionStores.progress], 'readwrite', async tx => {
+      const saves = tx.objectStore(adoptionStores.progress);
+      const [current, progress] = await Promise.all([
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(saves.get('current')),
+      ]);
+      assertHead(current, progress, expected);
+      saves.put({ ...row, ...next }, 'current');
+      return next;
+    });
+  }
+}

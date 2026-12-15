@@ -22,7 +22,6 @@ interface DatapackActionPorts {
   readonly toast: Pick<ToastService, 'show' | 'showProgress'>;
   readonly io: Pick<ImportExportService, 'importDatapack'>;
   isCurrent(): boolean;
-  saveProgress(): boolean;
   hasUnsavedPack(id: string): boolean;
   refreshDatapackWorkspace(workbench: boolean, panels?: Array<'left' | 'center' | 'right'>): void;
   resetDatapackDraft(): void;
@@ -571,9 +570,6 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           return;
         }
         const result = await applyWithProgress(() => {
-          if (!session.isCurrent(ticket, signature())) throw new Error(staleMessage);
-          const saved = ctrl.saveProgress();
-          if (!saved) throw new Error('应用已停止：当前进度保存失败，数据包序列未重载。');
           if (!session.isCurrent(ticket, signature())) throw new Error(staleMessage);
           return session.apply(ticket, () => ctrl.applyConfiguration ? ctrl.applyConfiguration(ticket.draft) : host.applyPackConfiguration!(ticket.draft));
         });
