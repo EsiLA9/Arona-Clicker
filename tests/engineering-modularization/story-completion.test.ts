@@ -18,6 +18,8 @@ const pack = (first:Effect[]) => ({
   activeStories:[...structuredClone(defaultDatapack.activeStories ?? []), {
     id:A, storyId:ROOT, availableInits:[], activation:{kind:'active' as const},
     triggerCondition:and(), replayable:true, completionReward:{first,repeat:[{op:'addResource' as const,target:GOLD,value:2}]},
+    reactions:[{id:'after-this-entry',on:{kind:'story' as const,storyId:ROOT},
+      effects:[{op:'addResource' as const,target:'test:currency:later-reaction',value:1}]}],
   }, {
     id:B, storyId:ROOT, availableInits:[], activation:{kind:'active' as const},
     triggerCondition:and(), replayable:true, completionReward:{
@@ -68,6 +70,7 @@ it('commits reward, exact entry, story eligibility and notification evidence bef
     settlement:{status:'committed',notificationWarnings:[{message:'first visual observer'}]},
   });
   expect(observer).toHaveBeenCalledTimes(1);
+  expect(game.state.resources['test:currency:later-reaction']).toBeUndefined();
   expect(game.state.storyEntryReads?.[A]).toBe('completed');
   expect(game.state.storyEntryReads?.[B]).toBeUndefined();
   const repeated = commands.continueStory(null, token);
@@ -77,6 +80,7 @@ it('commits reward, exact entry, story eligibility and notification evidence bef
   const second = reachEnd(play,B);
   expect(second.ended).toMatchObject({settlement:{status:'committed',result:{entryId:B,wasFirst:false}}});
   expect(game.state.resources[GOLD]).toBe(10);
+  expect(game.state.resources['test:currency:later-reaction']).toBe(1);
   expect(game.state.storyLog.filter(row => row.settlementStoryId === ROOT)).toHaveLength(2);
 
   const replay = commands.replayStory(A,null);
@@ -84,6 +88,7 @@ it('commits reward, exact entry, story eligibility and notification evidence bef
   const replayView = game.story.getReplayPlaybackView(replay.replayId)!;
   expect(commands.continueReplayStory(replay.replayId,replayView.token!)).toMatchObject({success:true,finished:true});
   expect(game.state.resources[GOLD]).toBe(10);
+  expect(game.state.resources['test:currency:later-reaction']).toBe(1);
   expect(game.state.storyLog.filter(row => row.settlementStoryId === ROOT)).toHaveLength(2);
 });
 
@@ -162,4 +167,35 @@ it('resumes only the failed presentation step after save and reopening', () => {
   expect(reopened.game.state.storyLog.filter(row=>row.entryId===A)).toHaveLength(1);
   expect(reopened.game.story.getPlaybackView(null).entries.filter(row => row.kind === 'reward')).toHaveLength(2);
   expect(repeatedCommit).not.toHaveBeenCalled();
+});
+
+it('hands an accepted personal completion to its durable tail without starting it before the first ending releases', async () => {
+  vi.spyOn(console,'debug').mockImplementation(()=>{});
+  const owner = 'Shiroko';
+  const TAIL = 'test:story:tail';
+  const ENTRY = 'test:passivestory:tail';
+  const base = pack([{op:'addResource',target:GOLD,value:7}]);
+  const game = new GameInstance();
+  game.init([{
+    ...base,
+    stories:[...base.stories,{id:TAIL,name:'After the letter',startContext:{type:'chara',characterId:owner},
+      stages:{one:{advance:'input'}},nodes:[{id:'tail',type:'talklet',stageId:'one',content:{kind:'narration',text:'The promised tail.'}}]}],
+    passiveStories:[...(base.passiveStories ?? []),{id:ENTRY,storyId:TAIL,owner,availableInits:[],triggerCondition:and(),
+      activation:{kind:'affection',when:{kind:'after-story',storyId:ROOT}}}],
+  }]);
+  games.push(game);
+  const command = createGameCommands(game);
+  expect(command.startActiveStory(A,owner).success).toBe(true);
+  const entered = game.story.getPlaybackView(owner);
+  const observed = vi.fn();
+  game.eventBus.observe('storyTriggered', observed);
+  const settled = command.continueStory(owner,entered.token!);
+  expect(settled).toMatchObject({settlement:{status:'committed'}});
+  expect(game.state.storyEffectStarts).toMatchObject([{entryId:ENTRY,owner}]);
+  expect(observed).not.toHaveBeenCalled();
+  await Promise.resolve();
+  expect(game.story.getCurrentStoryId(owner)).toBe(ENTRY);
+  expect(observed).toHaveBeenCalledTimes(1);
+  expect(game.state.storyEffectStarts).toEqual([]);
+  expect(game.state.resources[GOLD]).toBe(7);
 });

@@ -38,7 +38,7 @@ import {
 } from './story-node-session';
 import {
   guardPrerequisiteMet, guardPrereqsMet, isStoryCursorSnapshot, readyStepIds, triggerAffectionPush,
-  triggerPassiveStory, triggerTailPush, type StoryEntrySelectionContext,
+  triggerPassiveStory, triggerTailPush, selectTailPush, type StoryEntrySelectionContext,
 } from './story-entry-selection';
 import { planCompletionReward, recordPassiveFacts } from './story-rewards';
 import { completionEffectKind } from './completion-effect-plan';
@@ -782,6 +782,7 @@ export class StoryService {
   }
 
   startStory(storyId: string, expectedType: 'active' | 'passive', owner?: string | null, options?: StartOptions): StoryStartResult {
+    if (this.opts.commandCommit.isQuarantined || this.opts.eventBus.preparing || this.opts.eventBus.deliveringObservation) return {success:false,error:'Busy'};
     if (this.activeSource?.parentHistoryId || this.activeSource?.replayId && this.activeSource.isReplay === false) return { success: false, error: 'AlreadyActive' };
     if (this.transactionDepth) {
       const checked = this.resolveStartDocument(storyId, expectedType, options?.initialFlags);
@@ -840,7 +841,7 @@ export class StoryService {
       this.opts.mutations.removeStoryEffectStart(request.requestId);
       const synthetic: StoryNodeSource = {
         entryId:entry.id, rootStoryId:entry.storyId, owner:request.owner,
-        causalChainId:request.causalChainId, handoffCount:request.handoffCount,
+        causalChainId:request.causalChainId, handoffCount:Math.max(0,request.handoffCount - 1),
       };
       try {
         const result = this.withSource(synthetic, () => this.startStory(entry.id, storyEntryType(entry), request.owner));
@@ -1567,6 +1568,18 @@ export class StoryService {
         ...summary, completionId, operationId:ctx.operationId, ruleBinding, wasFirst:plan.wasFirst,
         committedAtFrame:this.state.totalFrames, matchedConditions:plan.matched, awards, facts:[],
       }, this.captureDirectoryPath(session.entry.id, true), session.areaDelivery);
+      const source = session.source;
+      const handoffCount = (source.handoffCount ?? 0) + 1;
+      if (source.owner !== null && !source.parentHistoryId && handoffCount <= 64) {
+        const tail = selectTailPush(this.selection,source.owner,summary.settlementStoryId);
+        if (tail) {
+          const requestId = ctx.operationId + ':tail';
+          if (!this.opts.mutations.enqueueStoryEffectStart({
+            requestId,entryId:tail.id,owner:source.owner,worldProgressId,
+            causalChainId:source.causalChainId ?? historyId,handoffCount,
+          })) throw new Error('StoryTailRequestConflict');
+        }
+      }
       return ready(this.opts.mutations.writeCompletionFacts(completionId, ctx.facts()));
     }));
 

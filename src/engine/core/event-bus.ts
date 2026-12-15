@@ -189,6 +189,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
 
   get dispatching(): boolean { return this.depth > 0 || this.flushing || this.observing > 0; }
   get preparing(): boolean { return this.capture !== undefined; }
+  get deliveringObservation(): boolean { return this.observing > 0; }
 
   /**
    * Capture detached facts in occurrence order, while synchronous rules still

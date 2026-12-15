@@ -61,9 +61,15 @@ export class StoryEntryReactionMount {
     const group = `story-entry:${entry.id}`;
     if (this.groups.has(group)) return;
     this.groups.add(group);
-    for (const reaction of entry.reactions ?? []) {
+    let firstOrder = 0;
+    for (const known of this.entries()) {
+      if (known.id === entry.id) break;
+      firstOrder += known.reactions?.length ?? 0;
+    }
+    for (const [index,reaction] of (entry.reactions ?? []).entries()) {
       if (reaction.activation && reaction.activation !== 'after-completion') continue;
-      this.triggerSystem.mount(this.toTrigger(entry, reaction), group);
+      this.triggerSystem.mountForOrigin(this.toTrigger(entry,reaction),
+        {kind:'reaction',entryId:entry.id,id:reaction.id,order:firstOrder+index},group);
     }
   }
 

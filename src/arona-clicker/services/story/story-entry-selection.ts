@@ -65,15 +65,20 @@ export function triggerPassiveStory(ctx: StoryEntrySelectionContext, initId = ct
   return ctx.startStory(selected.entryId,'passive',owner,{passiveOrigin:selected});
 }
 
+export function selectTailPush(ctx:StoryEntrySelectionContext, owner:string, storyId:string):PassiveStoryEntry|undefined {
+  const state = ctx.getState();
+  const level = ctx.conditionSystem.affectionLevelReader(owner,state);
+  const blocked = !!state.studentBlocks?.[owner];
+  return [...ctx.registry.passiveStories.values()].find(entry=>entry.activation.kind === 'affection'
+    && entry.activation.when.kind === 'after-story' && entry.activation.when.storyId === storyId
+    && isReadyStep(ctx,entry,owner,level,blocked,null));
+}
+
 export function triggerTailPush(ctx: StoryEntrySelectionContext, owner: string, storyId: string): StoryStartResult {
   if (ctx.getCurrentStoryId(owner) !== null) return { success: false, error: 'AlreadyActive' };
-  const state = ctx.getState();
-  const level = ctx.conditionSystem.affectionLevelReader(owner, state);
-  const blocked = !!state.studentBlocks?.[owner];
-  const tail = [...ctx.registry.passiveStories.values()].find(entry =>
-    entry.activation.kind === 'affection' && entry.activation.when.kind === 'after-story' && entry.activation.when.storyId === storyId && isReadyStep(ctx, entry, owner, level, blocked, null));
-  if (!tail) return { success: false, error: 'NoAvailableStory' };
-  return ctx.startStory(tail.id, 'passive', owner, { skipConditions: true });
+  const tail = selectTailPush(ctx,owner,storyId);
+  if (!tail) return { success:false,error:'NoAvailableStory' };
+  return ctx.startStory(tail.id,'passive',owner);
 }
 
 function isReadyStep(
