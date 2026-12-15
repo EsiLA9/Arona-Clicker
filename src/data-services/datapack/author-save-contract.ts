@@ -32,6 +32,8 @@ export interface AuthorSaveReceipt extends AuthorBatch {
   readonly before: SavedStamp;
   readonly saved: SavedStamp;
   readonly proof: 'commit' | 'verified-no-change';
+  /** Digest of the frozen path guards, file bytes, and recovery operations. */
+  readonly requestDigest: string;
 }
 
 export type AuthorSaveOutcome = ActionRef & (
@@ -51,6 +53,16 @@ export class AuthorWriteConflict extends Error {
   constructor(readonly reason: AuthorConflictCode, message: string, readonly path?: string) {
     super(message);
     this.name = 'AuthorWriteConflict';
+  }
+}
+
+
+export class AuthorStorageAbort extends Error {
+  constructor(readonly cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = 'AuthorStorageAbort';
+    // Keep useful platform error types in older direct storage clients.
+    if (cause instanceof DOMException) this.name = cause.name;
   }
 }
 

@@ -7,7 +7,7 @@ export interface EventCatalogEntry {
 }
 
 export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
-  resourceChanged: { purpose: '资源增减（生产失效驱动核心）', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'game-num', 'trigger-system'] },
+  resourceChanged: { purpose: '资源增减事实；写入方在派发前完成必要的数值失效', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'trigger-system'] },
   spotLevelChanged: { purpose: '设施等级变化', emit: ['state-mutation-service'], subscribe: ['affector-engine', 'condition-deps', 'game-num', 'tag-stats', 'trigger-system'] },
   spotDefinitionChanged: { purpose: 'Spot 内容定义或解析状态变化（热 CRUD）', emit: ['runtime-content-coordinator'], subscribe: ['game-num', 'visibility', 'spot-service'] },
   initDefinitionChanged: { purpose: 'Init 内容定义局部热变更', emit: ['runtime-world-content-coordinator'], subscribe: ['init-service', 'visibility', 'trigger-system'] },
@@ -34,7 +34,8 @@ export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
   tick: { purpose: '每帧', emit: ['tick-system'], subscribe: ['trigger-system'] },
   flagChanged: { purpose: 'flag 写入', emit: ['state-mutation-service'], subscribe: ['color-unlock-reactor', 'condition-deps'] },
   extraChanged: { purpose: 'Extra 树写入', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'game-num'] },
-  spotProduced: { purpose: 'Spot 产出结算', emit: ['tick-system'], subscribe: [] },
+  frameSettled: { purpose: '已完成的帧，提交后用于观察与汇总', emit: ['runtime-game-instance'], subscribe: ['dev-log'] },
+  spotProduced: { purpose: '当前帧资源生产实际入账', emit: ['tick-system'], subscribe: [] },
   spotTagChanged: { purpose: 'Spot tag 增撤', emit: ['spot-service'], subscribe: ['affector-engine', 'condition-deps', 'game-num'] },
   tagCollectedChanged: { purpose: 'tag 收集集合变化', emit: ['tag-stats'], subscribe: ['condition-deps'] },
   affectorMounted: { purpose: 'Affector 实例挂载', emit: ['affector-engine'], subscribe: ['game-num'] },

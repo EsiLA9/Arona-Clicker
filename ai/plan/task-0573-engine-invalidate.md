@@ -33,7 +33,7 @@ GameNumSystem.onResourceChanged 扫描收益、区域依赖，flowNodesByInput �
 
 每一步对照完整重算，覆盖随机写、通配重叠、写读写及来源移除。报告访问节点、时间、常驻内存和撤销后残余。
 
-定向回归从 `npm test -- tests/engine/core/game-num-invalidation.test.ts tests/engine/core/game-num-hot-spot.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/game-num-invalidation.test.ts tests/engine/effects/source-contributions.test.ts tests/engine/effects/owned-affectors-runtime.test.ts` 开始。
 
 ## 7. 工作项
 
@@ -46,3 +46,11 @@ GameNumSystem.onResourceChanged 扫描收益、区域依赖，flowNodesByInput �
 2026-12-15。旧实现先复现最后一个来源移除后仍标脏。以 ResourceReaders 统一表达式、flow 和区域的直接与通配订阅，按贡献计数撤销。移除 gain 整树依赖收集与区域全扫。100 步写读对照完整重算，三轮千键挂卸无残余订阅。10 包千键稀疏路由从 7.827 降至 0.195 ms，集中组撤销略贵，保留反向索引。
 
 详见[[ai/initiatives/engine-pipeline/engine-profile|装载基线与成本对照]]。npm test -- tests/engine/core 通过 34 文件 400 项，TypeScript 无错误。未测浏览器、物理文件 I/O 或全游戏帧率。
+
+### 新运行边界复验
+
+2026-12-15，保留现有 ResourceReaders，依 0568 真实贡献身份分开登记目标、作用输出与乘区／平区，资源变更不再沿同目标的所有资源树失效。输入通配改为独立标识，普通资源名（包括最小夹具的字面 `*`）不能误触发通配。注销量失衡报错，不以忽略弥补来源重复。父边使用实际节点身份；新父边不会因旧节点已脏被漏掉。结构变更保持单一完整建树，删除从未接通的局部撤树实现。资源枚举按声明顺序再按规范键添未显式排序的输出，动态重建不修改已取得的枚举。
+
+产品写资源时已先走必要数值失效；删除普通事件中的重复失效和离线批次前再次标脏。值表达式使用与写入相同的权威账户，既不会读到可能存在的同名本地副本，也不会在草案读取时借用当前窗口。草案的值和执行中的正式旧态读都不更新正式缓存。成功提交后观察者才能查询最终缓存；失败保持旧值，并沿命令回滚协议重建确实变化的派生关系。本轮不决定离线时钟语义（见 0569），不替代持续来源的所有权（见 0568）。退出解绑本局专属监听与投影，释放实际节点、反查和来源。
+
+定向五套／33 项全部通过，覆盖双来源与通配、精确输出、动态挂卸、真实出产、固定跑数和通知隔离。特别验证事务写后两次读在草案见 18/22 而正式观察仍见 16；提交后正式见 22；下次在发布资源事实前失败，余额和收益保持原样。固定种子 573 的 100 步分别对照独立数值树全量重算与手算，三次全撤均无动态反向读者。另一实例不随前者释放而失效。CPU 性能历史数据仅作对照，未声称本轮浏览器与整帧加速。

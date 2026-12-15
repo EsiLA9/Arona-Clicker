@@ -1,4 +1,4 @@
-import { bindPreparedContent, buildContent } from '../../src/data-services/datapack/content-build';
+import { bindPreparedContent, buildContent, compiledProject } from '../../src/data-services/datapack/content-build';
 import { buildReleaseContent, buildReleasePack, releasePackReport } from '../../src/data-services/datapack/pack-release';
 import { expect, it } from 'vitest';
 import { createAuthoringProjectIndex, type AuthoringProjectSource } from '../../src/data-services/authoring/authoring-project-index';
@@ -122,4 +122,17 @@ it('recomputes selected scope, reports an excluded target and rejects absent ima
   const incomplete = buildContent([{ record: { ...record, manifest: { ...manifest, icon: 'assets/missing.svg' } } }], 'check');
   expect(incomplete.report.problems[0]).toContain('assets/missing.svg');
   expect(incomplete.kind).toBe('blocked');
+});
+
+it('does not build a project report about values that the runtime would not bind', () => {
+  const datapack = structuredClone(defaultDatapack);
+  const record = { id: 'base', manifest: { modName: 'base', version: datapack.version, name: datapack.name, dependencies: [] },
+    datapack, sourceKind: 'bundle' as const, importedAt: 0, images: [] };
+  const project = structuredClone(compiledProject(record));
+  const row = project.definitions.find(def => def.table === 'spots')!;
+  row.value = { ...row.value as object, name: 'report-only replacement' };
+  const result = buildContent([{ record, project }], 'prepare');
+  expect(result.kind).toBe('blocked');
+  expect(result.report.counts.candidates).toBe(0);
+  expect(result.report.problems).toContainEqual(expect.stringContaining('声明与实际装载行不符'));
 });

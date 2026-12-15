@@ -23,6 +23,7 @@ import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor
 import { TickSystem } from '../../engine/system/tick-system';
 import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
+import { readResourceAmount } from '../state/resource-balances';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
 import { StarSettlementService } from '../services/character/star-settlement';
@@ -73,7 +74,6 @@ export interface WiringHooks {
   getState(): PlayerState;
   setState(next: PlayerState): void;
   refreshVisibility(): void;
-  settleOfflineTicks(frames: number): void;
 }
 
 /** 组装全部子系统并接线；调用方随后即可使用 GameInstance。 */
@@ -85,7 +85,7 @@ export function wireGameInstance(
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem();
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount);
   g.conditionSystem = new ConditionSystem();
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
@@ -231,14 +231,11 @@ export function wireGameInstance(
     registry: g.registry,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
+    readRuleState: getRuleState,
   });
+  g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
-  g.tickSystem = new TickSystem(
-    g.valueSystem,
-    g.eventBus,
-    g.gameNumSystem,
-    g.mutations,
-  );
+  g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
   g.triggerSystem.setStateReader(getRuleState);
   g.effectEngine.setStateReader(getRuleState);
@@ -399,11 +396,8 @@ export function wireGameInstance(
 
   g.sessionService = new SessionService({
     doTick: () => g.tick(),
-    doOfflineTicks: hooks.settleOfflineTicks,
+    canStart: () => Boolean(getRuleState().activeInit),
     devLog: g.devLog,
-    eventBus: g.eventBus,
-    effectEngine: g.effectEngine,
-    getState: getRuleState,
   });
   g.itemService = new ItemService({
     registry: g.registry,
@@ -449,6 +443,7 @@ export function wireGameInstance(
     g.gameNumSystem.buildAll(published);
   });
 
+  g.eventBus.observe('frameSettled', event => g.devLog.recordTick(event.result), 'frame-summary');
   g.eventBus.observeAny((event) => {
     console.debug(`[Event] ${event.type}`, event);
     g.devLog.recordEvent(event, hooks.getState().totalFrames);

@@ -57,18 +57,23 @@ export function createOwnedAffectorSources(
     },
     validate(pack) { validateRuleTargets(registry, pack); },
     validateTimedBinding(request, initId) { validateTimedBinding(registry, request, initId); },
-    hasTimedOwner(source) {
-      const [owner, , item] = source.owner;
-      const state = readState();
-      switch (source.family) {
-        case 'inventory': return (state.inventory[owner] ?? 0) > 0;
-        case 'enhancementOwn': case 'enhancementFn': return state.unlockedEnhancements.includes(owner);
-        case 'equipped': return state.roster?.[owner]?.colorEquipment === item && state.equipmentsOwned?.includes(item) === true;
-        case 'spotOwn': return (state.spotLevels[owner] ?? 0) > 0;
-        default: return false;
-      }
-    },
+    hasTimedOwner(source) { return timedAffectorOwnerPresent(readState(), source); },
   };
+}
+
+export type TimedAffectorHolderFacts = Pick<PlayerState,
+  'inventory' | 'unlockedEnhancements' | 'roster' | 'equipmentsOwned' | 'spotLevels'>;
+
+/** Accepts proposed/parked facts; it has no reference to the live state owner. */
+export function timedAffectorOwnerPresent(state: TimedAffectorHolderFacts, source: AffectorSourceKey): boolean {
+  const [owner, , item] = source.owner;
+  switch (source.family) {
+    case 'inventory': return (state.inventory[owner] ?? 0) > 0;
+    case 'enhancementOwn': case 'enhancementFn': return state.unlockedEnhancements.includes(owner);
+    case 'equipped': return state.roster?.[owner]?.colorEquipment === item && state.equipmentsOwned?.includes(item) === true;
+    case 'spotOwn': return (state.spotLevels[owner] ?? 0) > 0;
+    default: return false;
+  }
 }
 
 /** This gate is shared by live issuance and the isolated restore adapter. */

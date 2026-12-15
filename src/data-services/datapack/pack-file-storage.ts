@@ -39,6 +39,8 @@ export interface AuthorPackRevision {
   readonly parentRevision: number | null;
   readonly files: readonly { readonly path: string; readonly fileRevision: number }[];
   readonly changedPaths: readonly string[];
+  /** Absent means a broad touch. These keys have been checked against the actual bytes. */
+  readonly authoredLeaves?: readonly string[];
 }
 
 export interface AuthorFieldAddress {
@@ -68,6 +70,9 @@ export type AuthorFileChange = { readonly path: string; readonly expectedFileRev
 export interface AuthorFileCommit {
   readonly expected: AuthorVersion;
   readonly batch?: AuthorBatch;
+  readonly authoredLeaves?: readonly string[];
+  /** Supplied only after the storage adapter verifies the actual staged material. */
+  readonly requestDigest?: string;
   readonly files: readonly AuthorFileChange[];
   readonly recovery?: readonly (
     { readonly kind: 'set'; readonly input: AuthorRecoveryInput }
@@ -87,6 +92,25 @@ export function requestResult<T>(request: IDBRequest<T>): Promise<T> {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
+}
+
+export async function prepareAuthorCommit(commit: AuthorFileCommit): Promise<AuthorFileCommit> {
+  const files = commit.files.map(change => ({ ...change, file: change.file && { ...change.file } }));
+  const recovery = commit.recovery?.map(change => change.kind === 'clear'
+    ? { kind: 'clear' as const, address: { ...change.address } }
+    : { kind: 'set' as const, input: { ...change.input } });
+  const expected = { ...commit.expected };
+  const authoredLeaves = commit.authoredLeaves && [...commit.authoredLeaves];
+  const batch = commit.batch && { ...commit.batch,
+    actions: commit.batch.actions.map(action => ({ ...action, requested: { ...action.requested } })) };
+  if (!batch) return { expected, files, recovery };
+  const digest = async (bytes: ArrayBuffer) =>
+    Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), byte => byte.toString(16).padStart(2, '0')).join('');
+  const payload = Promise.all(files.map(async ({ path, expectedFileRevision, file }) => [
+    path, expectedFileRevision, file?.kind ?? null, file ? await digest(await file.bytes.arrayBuffer()) : null,
+  ]));
+  const encoded = new TextEncoder().encode(JSON.stringify({ expected, files: await payload, recovery, authoredLeaves }));
+  return { expected, files, recovery, batch, authoredLeaves, requestDigest: await digest(encoded.buffer) };
 }
 
 /** Keys in the child stores start with recordId, then a string or number. */
@@ -114,7 +138,7 @@ export function nextRevision(revision: number): number {
 }
 
 export function requireAuthorVersion(root: AuthorPackRoot | undefined, expected: AuthorVersion): AuthorPackRoot {
-  if (!root || !root.recordEpoch || (expected.recordEpoch !== undefined && root.recordEpoch !== expected.recordEpoch)) {
+  if (!root || !root.recordEpoch || root.recordEpoch !== expected.recordEpoch) {
     throw new AuthorWriteConflict('record-replaced', '作者文件记录不存在或已重建，请重新打开。');
   }
   if (root.head !== expected.head || root.auxiliaryVersion !== expected.auxiliaryVersion) {
@@ -136,6 +160,7 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
   const receipts = batch && tx.objectStore(authorStores.receipt);
   if (batch && receipts) {
     assertAuthorBatch(batch, recordId);
+    if (!commit.requestDigest) throw new Error('作者保存批次缺少冻结材料摘要。');
     if (await requestResult(receipts.getKey(authorBatchKey(batch))) !== undefined) throw new Error('作者保存批次已经使用。');
   }
   const root = requireAuthorVersion(await requestResult<AuthorPackRoot | undefined>(packs.get(recordId)), {
@@ -188,6 +213,7 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
       recordId, revision: head, parentRevision: root.head,
       files: [...manifest.keys()].sort().map(path => ({ path, fileRevision: manifest.get(path)! })),
       changedPaths: commit.files.map(change => change.path),
+      ...(commit.authoredLeaves?.length && { authoredLeaves: commit.authoredLeaves }),
     };
     revisions.add(revision, [recordId, head]);
   }
@@ -204,7 +230,7 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
     const receipt: AuthorSaveReceipt = { ...batch, before: stamp(root, current.files),
       saved: stamp(next, [...manifest].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
         .map(([path, fileRevision]) => ({ path, fileRevision }))),
-      proof: changed ? 'commit' : 'verified-no-change' };
+      proof: changed ? 'commit' : 'verified-no-change', requestDigest: commit.requestDigest! };
     receipts.add(receipt, key);
     for (const action of batch.actions) receipts.add(key, authorActionKey(action));
   }

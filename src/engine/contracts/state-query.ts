@@ -5,6 +5,7 @@
 import type { Character, EnhancementId, AreaId, SpotId } from '../types/ids';
 import type { TagEffectRecord } from '../expression/tag-effect';
 import type { TagPath } from '../core/tag';
+import type { ResourceBalanceView } from './resource';
 
 /** Condition 只观察故事完成记录的稳定 ID，不依赖产品的 passive/active 记录形状。 */
 export interface StoryCompletionState {
@@ -61,7 +62,7 @@ export interface StatsState {
 }
 
 /** ValueExpression 求值所需的状态读取面。 */
-export interface ValueState {
+export interface ValueState extends ResourceBalanceView {
   resources: Record<string, number>;
   spotLevels: Record<string, number>;
   spotManagers: Record<string, string>;
