@@ -148,12 +148,32 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (this.destroyed || this.writeBarrier) throw new Error('游戏正在切换或已经退出。');
   }
 
+  private assertTemporaryGamePort(): void {
+    if (this.adoption) throw new Error('正式会话不能使用旧存档或临时重装接口，请使用当前采用和存档服务。');
+  }
+
+  override save(): ReturnType<GameInstance['save']> {
+    this.assertTemporaryGamePort();
+    return super.save();
+  }
+
+  override load(...args: Parameters<GameInstance['load']>): ReturnType<GameInstance['load']> {
+    this.assertTemporaryGamePort();
+    return super.load(...args);
+  }
+
+  override reset(...args: Parameters<GameInstance['reset']>): ReturnType<GameInstance['reset']> {
+    this.assertTemporaryGamePort();
+    return super.reset(...args);
+  }
+
   attachAdoptionStorage(store: IndexedDbPackSnapshotStore, readLocalPicture?: ReadLocalPicture): void {
     if (this.adoption || this.activeDatapacks.length) throw new Error('采用存储只能在启动时配置一次。');
     if (this.gameOptions.operationContentResolver || this.gameOptions.variantTranslationContentResolver) {
       throw new Error('自定义内容读取器尚未提供固定可恢复的材料，请使用临时会话。');
     }
     this.adoption = store.openAdoption<SaveCheckpoint>();
+    this.retireLegacyAuthoring();
     this.readAdoptedPicture = readLocalPicture;
     if (typeof BroadcastChannel !== 'undefined') {
       const channel = new BroadcastChannel(`ac:progress:${store.namespace}`);
@@ -740,10 +760,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   reloadPreservingState(datapacks: Datapack[]): void {
+    this.assertTemporaryGamePort();
     this.installTemporary(datapacks, { kind: 'continue', checkpoint: this.active.game.captureSaveData() });
   }
 
   private installTemporary(datapacks: readonly Datapack[], start: GameStart): void {
+    this.assertTemporaryGamePort();
     this.assertCommandAvailable();
     if (this.observing || this.applyingWorkspace) throw new Error('游戏正在处理另一项变更。');
     const sources = this.knownSources(datapacks);
@@ -1000,6 +1022,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     content: PreparedContent,
     accept: boolean,
   ): ReturnType<PackageLibrary['acceptPreparedConfiguration']> | undefined {
+    this.assertTemporaryGamePort();
     this.assertCommandAvailable();
     if (this.applyingWorkspace || this.observing) throw new Error('游戏正在处理另一项变更。');
     const old = this.active.game;
@@ -1016,6 +1039,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   applyEnabledPacks(): void {
+    this.assertTemporaryGamePort();
     this.organizePacks('validating', () => {
       let draft = this.packageLibrary.configuration();
       let records = this.packageLibrary.recordsForConfiguration(draft);

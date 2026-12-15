@@ -1,3 +1,4 @@
+import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
 import { webcrypto } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -353,4 +354,50 @@ it('reports a committed adoption when the new driver cannot activate, without re
     expect(reopened.game.getAppliedContent()?.adoptionId).toBe(durable.head.adoptionId);
     expect(reopened.game.getRunningPackId('gameplay-b')).toBeUndefined();
   } finally { once.mockRestore(); }
+});
+
+it('keeps legacy readout, load, reset and synchronous reload off the attached formal facade', async () => {
+  const a = await startup();
+  const temporary = createAppRuntimeWithLibrary();
+  product.push(temporary);
+  temporary.game.applyEnabledPacks();
+  expect(temporary.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  temporary.game.tick();
+  const oldFormat = temporary.game.save();
+  expect(oldFormat.version).not.toBe('4.0.0');
+  temporary.game.load(oldFormat);
+  expect(temporary.game.state.totalFrames).toBe(1);
+
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  await a.game.persistProgress();
+  const before = await a.adoption.read();
+  const state = a.game.state;
+  const registry = a.game.registry;
+  const configuration = a.library.configuration();
+  const scope = a.game.getAppliedContent();
+  const commands = createGameCommands(a.game);
+  for (const forbidden of [
+    () => a.game.save(),
+    () => a.game.load(oldFormat),
+    () => a.game.reset(),
+    () => commands.save(),
+    () => commands.load(oldFormat),
+    () => commands.reset(),
+    () => a.game.init([]),
+    () => a.game.reload([]),
+    () => a.game.reloadPreservingState([]),
+    () => a.game.applyEnabledPacks(),
+    () => a.game.restoreAppliedWorkspace(),
+  ]) expect(forbidden).toThrow('正式会话');
+  expect(a.game.state).toBe(state);
+  expect(a.game.registry).toBe(registry);
+  expect(a.game.state.totalFrames).toBe(1);
+  expect(a.game.getAppliedContent()).toEqual(scope);
+  expect(a.library.configuration()).toEqual(configuration);
+  expect(await a.adoption.read()).toEqual(before);
+  // Current commands still work, and use the typed official storage path.
+  a.game.tick();
+  await a.game.persistProgress();
+  expect(checkpointFrame((await a.adoption.read())!.progress.checkpoint)).toBe(2);
 });
