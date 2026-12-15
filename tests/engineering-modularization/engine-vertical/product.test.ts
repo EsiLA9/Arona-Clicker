@@ -10,7 +10,7 @@ import { writeZipArchive, type ArchiveEntry } from '../../../src/data-services/a
 import { preparePackImport } from '../../../src/data-services/datapack/pack-authoring-source';
 import { parsePackFromZipBuffer } from '../../../src/data-services/datapack/pack-parser';
 import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
-import { COVER_SPOT, coverFiles, EXPECTED, ID, mainFiles, MOVED_SPOT } from './fixture';
+import { activityFiles, COVER_SPOT, coverFiles, EXPECTED, ID, mainFiles, MOVED_SPOT } from './fixture';
 
 const originalDebug = console.debug;
 beforeEach(() => { console.debug = () => {}; });
@@ -107,6 +107,8 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(b.command.startNewGame(ID.init)).toBe(true);
     expect(a.game.state.resources[ID.C]).toBe(15);
     const originalA = actualSpot(a,EXPECTED.r1.name,record,COVER_SPOT);
+    // Warm the user-facing Map resolver before changing any package.
+    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r1.name+'路线');
     const originalB = actualSpot(b,EXPECTED.M.name,mainB);
     const produce = (product:Product) => committed(product.command.tick()).result.productions
       .find(row => row.resource === ID.X)?.amount;
@@ -123,7 +125,9 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
     expect(changed.ok,changed.message).toBe(true);
     const appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
+    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
     expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
+    expect(appliedR2.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
     expect(a.game.state.resources[ID.X]).toBe(10);
     expect(produce(a)).toBe(13);
 
@@ -150,6 +154,8 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const moved = await a.game.applySavedConfiguration(adoptedA,[r3],false);
     expect(moved.ok,moved.message).toBe(true);
     const appliedR3 = actualSpot(a,EXPECTED.r3.name,record,MOVED_SPOT);
+    expect(appliedR3.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
+    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r3.name+'路线');
     expect(produce(a)).toBe(17);
     expect(a.game.state.resources[ID.X]).toBe(40);
     expect(a.game.state.resources[ID.Q]).toBe(1);
@@ -180,6 +186,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const baseOnly = await cold.game.applySavedConfiguration(plan(cold,mainA),[],false);
     expect(baseOnly.ok,baseOnly.message).toBe(true);
     actualSpot(cold,EXPECTED.M.name,mainA);
+    expect(cold.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.M.name+'路线');
     expect(produce(cold)).toBe(10);
     expect(cold.game.state.resources[ID.X]).toBe(50);
     expect(cold.game.state.resources[ID.Q]).toBe(1);
@@ -287,5 +294,52 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(reopened.game.state.resources[ID.X]).toBe(EXPECTED.deadline.total);
     expect(reopened.game.state.resources[ID.Q]).toBe(1);
     expect(reopened.game.save().timedEffects?.rows).toEqual([]);
+  } finally { for (const item of opened.reverse()) await close(item); }
+},35_000);
+
+it('0576 product: same adopted Map and Operation continue from real saved progress and the original random cursor', async () => {
+  const factory = new IDBFactory();
+  const opened: Product[] = [];
+  try {
+    const fresh = await open(factory,'vertical-activity');
+    opened.push(fresh);
+    const main = await importZip(fresh,mainFiles());
+    const extras = await importZip(fresh,activityFiles());
+    const adoption = await fresh.game.applySavedConfiguration(plan(fresh,main,extras),[],true);
+    expect(adoption.ok,adoption.message).toBe(true);
+    expect(fresh.command.startNewGame(ID.init)).toBe(true);
+    const initialMap = fresh.command.startMap(ID.optionalMap);
+    expect(initialMap.party).toEqual([{characterId:'shiroko',variantId:'Shiroko'}]);
+    expect(initialMap.currentNodeId).toBe('entry');
+    const desk = fresh.command.moveMap(initialMap.runId,'desk');
+    const definitions = fresh.game.operationEntry.getLaunchEntries();
+    expect(definitions).toEqual(expect.arrayContaining([expect.objectContaining({eventId:ID.operation})]));
+    const initial = fresh.game.operationEntry.start(ID.operation,['shiroko']);
+    expect(initial.currentLocationId).toBe(ID.room);
+    const commitOne = {runId:initial.runId,planVersion:initial.planVersion,
+      selections:[{sceneActionId:'record',targetActorIds:[]}],cards:[]};
+    fresh.game.operationEntry.commitSceneActionBatch(commitOne);
+    const progressed = fresh.game.operationEntry.getSnapshot()!;
+    expect(progressed.eventState.tracks).toEqual({log:1});
+    expect(progressed.playerRouteState.playerCost).toBe(1);
+    expect(progressed.resolutions).toHaveLength(1);
+    await fresh.game.persistProgress();
+    const current = applied(fresh).adoptionId;
+    await close(fresh);
+    const cold = await open(factory,'vertical-activity',false);
+    opened.push(cold);
+    expect(cold.started).toBe('restored');
+    expect(applied(cold).adoptionId).toBe(current);
+    expect(cold.game.mapRun.getSnapshot()).toEqual(desk);
+    expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
+    const end = cold.command.moveMap(initialMap.runId,'exit');
+    expect(end.currentNodeId).toBe('exit');
+    cold.game.operationEntry.commitSceneActionBatch({...commitOne,planVersion:progressed.planVersion});
+    const continued = cold.game.operationEntry.getSnapshot()!;
+    expect(continued.eventState.tracks).toEqual({log:2});
+    expect(continued.playerRouteState.playerCost).toBe(0);
+    expect(continued.resolutions).toHaveLength(2);
+    expect(continued.random).toEqual(progressed.random);
+    expect(cold.game.state.resources[ID.C]).toBe(15);
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
