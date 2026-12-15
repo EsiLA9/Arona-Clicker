@@ -1,0 +1,38 @@
+import type { ObservationFailure } from '../../../engine/core/event-bus';
+
+export type NotificationWarning = ObservationFailure;
+export type RejectionCategory = 'denied' | 'conflict' | 'rule-fault' | 'unavailable';
+
+export type CommandRejection<D = unknown> = Readonly<{
+  status: 'rejected';
+  category: RejectionCategory;
+  reason: string;
+  detail?: D;
+}>;
+
+export type CommandOutcome<T, D = unknown> =
+  | CommandRejection<D>
+  | Readonly<{ status: 'indeterminate'; operationId: string; reason: string; knownPrefix?: T }>
+  | Readonly<{
+      status: 'committed'; operationId: string; result: T;
+      replayed: boolean; notificationWarnings: readonly NotificationWarning[];
+    }>;
+
+export type FactRef = Readonly<{ operationId: string; sequence: number; cause: number | null; type: string }>;
+
+export function rejected<D = never>(category: RejectionCategory, reason: string, detail?: D): CommandRejection<D> {
+  return Object.freeze(detail === undefined ? { status: 'rejected', category, reason } : { status: 'rejected', category, reason, detail });
+}
+
+export function replay<T, D>(result: CommandOutcome<T, D>): CommandOutcome<T, D> {
+  return result.status === 'committed' ? Object.freeze({ ...result, replayed: true }) : result;
+}
+
+export type CommandLookup =
+  | Readonly<{ state: 'unknown' }>
+  | Readonly<{ state: 'in-progress'; operationId: string }>
+  | Readonly<{
+      state: 'committed'; operationId: string; kind: string; result: unknown;
+      delivery: 'notifying' | 'complete'; warnings: readonly NotificationWarning[];
+    }>
+  | Readonly<{ state: 'indeterminate'; operationId: string; kind: string; reason: string }>;
