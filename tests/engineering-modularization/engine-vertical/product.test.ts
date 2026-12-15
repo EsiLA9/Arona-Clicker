@@ -566,3 +566,85 @@ it('0576 product: an authored terminal Operation with unpaid obligations blocks 
     expect(paid.game.state.resources[ID.C]).toBe(15);
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
+
+it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation hold, cover adoption and withdrawal', async () => {
+  const factory = new IDBFactory();
+  const opened: Product[] = [];
+  try {
+    const a = await open(factory,'vertical-full-loop-A');
+    opened.push(a);
+    const b = await open(factory,'vertical-full-loop-B');
+    opened.push(b);
+    const mainA = await importZip(a,mainFiles({authorVoucher:true}));
+    const mainB = await importZip(b,mainFiles());
+    const v = await importZip(a,activityFiles(false,true));
+    const zipO = await importZip(a,coverFiles('r3'));
+    const authored = await a.game.createAuthorEditingPack(zipO);
+    expect(authored.ok).toBe(true);
+    const o = authored.packRecordId!;
+    const r3 = await savedStamp(a,o);
+    expect(await a.game.applySavedConfiguration(plan(a,mainA),[],true)).toMatchObject({ok:true});
+    expect(await b.game.applySavedConfiguration(plan(b,mainB),[],true)).toMatchObject({ok:true});
+    expect(a.command.startNewGame(ID.init)).toBe(true);
+    expect(b.command.startNewGame(ID.init)).toBe(true);
+    const originalB = applied(b);
+    expect(a.command.quoteInit(ID.J)).toMatchObject({status:'blocked',reason:'InsufficientFunds'});
+    finishStoryEntry(a,ID.E1);
+    finishStoryEntry(a,ID.E3);
+    const authorized = a.command.quoteInit(ID.J);
+    if (authorized.status !== 'ready') throw new Error(authorized.reason);
+    committed(a.command.purchaseInit({accepted:authorized.terms}));
+    const ledger = (p:Product) => [p.game.state.totalFrames,p.game.state.resources[ID.X]??0,p.game.state.resources[ID.P]??0,
+      p.game.state.resources[ID.Q]??0,p.game.state.resources[ID.C]??0];
+    const production = (p:Product) => committed(p.command.tick()).result.productions.find(row=>row.resource===ID.X)?.amount;
+    expect([production(a),production(a)]).toEqual([15,15]);
+    expect(ledger(a)).toEqual([2,30,7,1,0]);
+    await a.game.persistProgress();
+    const before = currentWorld((await a.db.read())!.progress.checkpoint);
+    expect(before.effects.rows).toMatchObject([{remainingFrames:1}]);
+
+    expect(await a.game.applySavedConfiguration(plan(a,mainA,v),[],false)).toMatchObject({ok:true});
+    const started = a.game.operationEntry.start(ID.operation,['shiroko']);
+    const request = {runId:started.runId,planVersion:started.planVersion,selections:[{sceneActionId:'record',targetActorIds:[]}]};
+    const stored = a.game.operationEntry.commitSceneActionBatch(request);
+    const activeRun = a.game.operationEntry.getSnapshot()!;
+    await a.game.persistProgress();
+    const active = currentWorld((await a.db.read())!.progress.checkpoint).operation;
+    expect(active.kind).toBe('active');
+    expect(await a.game.applySavedConfiguration(plan(a,mainA),[],false)).toMatchObject({ok:true});
+    expect(a.game.operationEntry.getSnapshot()).toBeNull();
+    expect(currentWorld((await a.db.read())!.progress.checkpoint).operation).toEqual({kind:'held',reason:'missing-content',material:active});
+    const later = await a.game.advance(3);
+    expect(later.totals).toContainEqual({resource:ID.X,actual:35});
+    expect(ledger(a)).toEqual([5,65,7,1,0]);
+    expect(a.game.operationEntry.getSnapshot()).toBeNull();
+
+    expect(await a.game.applySavedConfiguration(plan(a,mainA,v),[],false)).toMatchObject({ok:true});
+    expect(a.game.operationEntry.getSnapshot()).toEqual(activeRun);
+    expect(a.game.operationEntry.commitSceneActionBatch(request)).toMatchObject({operationId:stored.operationId,replayed:true});
+    for (const offset of [1,2]) a.game.operationEntry.commitSceneActionBatch({...request,planVersion:request.planVersion+offset});
+    const done = a.game.operationEntry.getSnapshot()!;
+    expect(done).toMatchObject({status:'success',eventState:{tracks:{log:3}},random:activeRun.random});
+    const claim = {runId:done.runId,planVersion:done.planVersion};
+    const credit = committed(a.game.operationEntry.claimOutcomeReward(claim));
+    expect(credit.result.award.rawAfter).toBe(credit.result.award.rawBefore+7);
+    expect(ledger(a)).toEqual([5,65,7,1,0]);
+
+    expect(await a.game.applySavedConfiguration(plan(a,mainA,v,o),[r3],false)).toMatchObject({ok:true});
+    expect(actualSpot(a,EXPECTED.r3.name,o,MOVED_SPOT).adoptionId).not.toBe(originalB.adoptionId);
+    expect(production(a)).toBe(17);
+    expect(ledger(a)).toEqual([6,82,7,1,0]);
+    expect(await a.game.applySavedConfiguration(plan(a,mainA,v),[],false)).toMatchObject({ok:true});
+    expect(production(a)).toBe(10);
+    expect(ledger(a)).toEqual([7,92,7,1,0]);
+    expect(ledger(b)).toEqual([0,0,0,0,15]);
+    expect(production(b)).toBe(10);
+    expect(ledger(b)).toEqual([1,10,0,0,15]);
+    expect(applied(b)).toEqual(originalB);
+    await a.game.persistProgress();
+    const final = currentWorld((await a.db.read())!.progress.checkpoint);
+    expect(final.worldProgressId).toBe(before.worldProgressId);
+    expect(final.effects.rows).toEqual([]);
+    expect(final.operation).toMatchObject({kind:'terminal',data:{run:{rewardClaim:{operationId:credit.operationId}}}});
+  } finally { for (const item of opened.reverse()) await close(item); }
+},35_000);
