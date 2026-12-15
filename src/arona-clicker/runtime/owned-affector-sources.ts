@@ -95,6 +95,12 @@ export function validateTimedBinding(registry: Registry, request: TimedAffectorR
   if (!validHost) throw new Error('TimedAffectorUnknownHost');
   const [owner, slot, equipment] = request.source.owner;
   switch (request.source.family) {
+    case 'trigger':
+      if (request.source.ownerScope.kind !== 'init' || request.terms.binding !== 'independentOfOwner'
+        || !['global', 'init', 'reaction'].includes(owner) || request.source.owner.length < 2) {
+        throw new Error('TimedAffectorUnknownSource');
+      }
+      break;
     case 'inventory':
       if (request.source.owner.length !== 1 || request.source.ownerScope.kind !== 'init' || !registry.items.has(owner)) throw new Error('TimedAffectorUnknownSource');
       break;

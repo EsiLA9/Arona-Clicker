@@ -122,7 +122,18 @@ const globalFacts: ReadField = (value, path) => {
   });
 };
 const worldFacts: ReadField = (value, path) => {
-  const cooldowns: ReadField = (v, p) => { fields(v, p, { entries: dictionary(count), pools: dictionary(count) }); };
+  const edges: ReadField = (v, p) => {
+    const seen = new Set<string>();
+    for (const [index, edge] of list(v, p).entries()) {
+      const key = at(p, index);
+      const row = fields(edge, key, { poolId: id, childKind: id, childId: id, frame: count });
+      if (row.childKind !== 'entry' && row.childKind !== 'pool') rejectInput('cooldown-edge', key, 'Unknown passive cooldown edge target.');
+      const identity = JSON.stringify([row.poolId, row.childKind, row.childId]);
+      if (seen.has(identity)) rejectInput('cooldown-edge', key, 'Duplicate passive cooldown edge.');
+      seen.add(identity);
+    }
+  };
+  const cooldowns: ReadField = (v, p) => { fields(v, p, { entries: dictionary(count), pools: dictionary(count), edges }); };
   const block: ReadField = (v, p) => { fields(v, p, { entryId: id, setAtFrame: count }); };
   fields(value, path, {
     ...holdingFields, currentAreaId: nullableId, visitedAreas: ids, collectedAreaMapIds: ids,

@@ -4850,7 +4850,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:credit_printer",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -4876,7 +4876,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:credit_printer",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -4997,7 +4997,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:comms_terminal",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5023,7 +5023,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:comms_terminal",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5151,7 +5151,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:data_wiper",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5177,7 +5177,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:data_wiper",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5262,7 +5262,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:field_work",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5288,7 +5288,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:field_work",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5420,7 +5420,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:tactical_desk",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5446,7 +5446,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:tactical_desk",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5557,7 +5557,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:abydos_rehab",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5583,7 +5583,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:abydos_rehab",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5668,7 +5668,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:abydos_cafe",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5694,7 +5694,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:abydos_cafe",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5810,7 +5810,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_lab",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5836,7 +5836,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_lab",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -5921,7 +5921,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_game",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -5947,7 +5947,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_game",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6058,7 +6058,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:archive",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6084,7 +6084,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:archive",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6165,7 +6165,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_supply",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6191,7 +6191,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_supply",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6305,7 +6305,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_dispatch_deck",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6331,7 +6331,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_dispatch_deck",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6499,7 +6499,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_maintenance_bay",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6525,7 +6525,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_maintenance_bay",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6704,7 +6704,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_command_link",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6730,7 +6730,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:hangar_command_link",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -6912,7 +6912,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:pool_train",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -6938,7 +6938,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:pool_train",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7019,7 +7019,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:canteen_vendor",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7045,7 +7045,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:canteen_vendor",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7163,7 +7163,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_ai_cluster",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7189,7 +7189,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:millennium_ai_cluster",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7277,7 +7277,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_donation",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7303,7 +7303,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_donation",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7388,7 +7388,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_repair",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7414,7 +7414,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_repair",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7528,7 +7528,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_tea_prep",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7554,7 +7554,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:trinity_tea_prep",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7668,7 +7668,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:gehenna_hall",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7694,7 +7694,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:gehenna_hall",
-              "value": "3"
+              "value": 3
             }
           ]
         }
@@ -7782,7 +7782,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:gehenna_bureau",
-              "value": "2"
+              "value": 2
             }
           ]
         },
@@ -7808,7 +7808,7 @@
             {
               "op": "setSpotLevel",
               "target": "base:spot:gehenna_bureau",
-              "value": "3"
+              "value": 3
             }
           ]
         }

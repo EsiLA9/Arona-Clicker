@@ -86,6 +86,7 @@ export interface OperationSceneActionBatchPreview {
 
 /** Runtime-owned, explicitly staged player batch. The preview preserves its accepted fee snapshot. */
 export interface OperationSceneActionBatchDraft {
+  readonly draftId: string;
   readonly command: OperationSceneActionBatchCommand;
   readonly preview: OperationSceneActionBatchPreview;
 }

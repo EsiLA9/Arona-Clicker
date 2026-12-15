@@ -1,3 +1,4 @@
+import { isFrozenDocument } from '../datapack/source-snapshot';
 import { projectRecord, type ProjectDiagnostic, type SourcePoint } from '../datapack/project-source';
 import { collectDefinitionReferences } from '../registry/runtime-content-reference-rules';
 import { collectOperationReferences } from '../registry/runtime-content-operation-references';
@@ -29,10 +30,13 @@ export interface AuthorReference {
 export type ReferenceDirection = 'in' | 'out' | 'both';
 
 const indexedFields = new WeakMap<object, Map<string, RawField | undefined>>();
-const sourceRequests = new WeakMap<object, { kind: string; requests: readonly ReferenceRequest[] }>();
+const sourceRequests = new WeakMap<object, { kind: string; id: string | null; requests: readonly ReferenceRequest[] }>();
 
 export function createReferenceIndex(catalog: DefinitionCatalog, effective?: ReadonlySet<CatalogDeclaration>) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
+  // Fixed decoded documents can share location-free facts. Compiled objects
+  // can be supplied by callers and may be edited in place between builds.
+  const frameFieldIndexes = new WeakMap<object, Map<string, RawField | undefined>>();
   const incoming = new Map<CatalogDeclaration, AuthorReference[]>();
   const analyzed = catalog.coverage.projects.filter(project => project.formatVersion === 2);
   const analyzedRefs = new Set(analyzed.map(project => project.packageRef));
@@ -65,10 +69,11 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
     let field: RawField | undefined;
     const value = entry.record.value;
     if (path !== undefined && value && typeof value === 'object') {
-      let paths = indexedFields.get(value);
+      const owner = isFrozenDocument(value) ? indexedFields : frameFieldIndexes;
+      let paths = owner.get(value);
       if (!paths) {
         paths = indexRawFields(value);
-        indexedFields.set(value, paths);
+        owner.set(value, paths);
       }
       field = paths.get(path);
     }
@@ -152,16 +157,21 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
 }
 
 function definitionRequests(ref: ReferenceSubject, value: unknown, find: (kind: string, id: string) => readonly ReferenceEntry[]) {
-  const key = value && typeof value === 'object' ? value : undefined;
+  const key = value && typeof value === 'object' && isFrozenDocument(value) ? value : undefined;
   const cached = key && sourceRequests.get(key);
-  if (cached?.kind === ref.definitionKind) return cached.requests;
+  if (cached?.kind === ref.definitionKind && cached.id === ref.fullId) return cached.requests;
   let external = false;
   const requests = collectDefinitionReferences(ref, value, (kind, id) => {
     external = true;
     return find(kind, id);
   });
-  if (key && !external && !requests.some(request => request.context || request.locations)) sourceRequests.set(key, { kind: ref.definitionKind, requests });
-  return requests;
+  if (!key || external || requests.some(request => request.context || request.locations)) return requests;
+  const templates = Object.freeze(requests.map(request => Object.freeze({
+    ...request,
+    targetKinds: request.targetKinds && Object.freeze([...request.targetKinds]),
+  })));
+  sourceRequests.set(key, { kind: ref.definitionKind, id: ref.fullId, requests: templates });
+  return templates;
 }
 
 function addTo<K, V>(index: Map<K, V[]>, key: K, value: V): void {

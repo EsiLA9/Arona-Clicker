@@ -1,11 +1,11 @@
-import type { EventResult, EventRun } from './operation';
+import type { EventRun } from './operation';
 
 /** Bounded Operation Run state. Content definitions and view projections are resolved from Registry. */
 export interface OperationRunSaveSnapshot {
+  readonly format: 'operation-run-v2';
   readonly eventId: string;
   readonly resumeVersion: number;
   readonly run: EventRun;
-  readonly result: EventResult | null;
 }
 
 export type OperationRunRestoreFailureReason =

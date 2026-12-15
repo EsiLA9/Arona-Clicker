@@ -8,6 +8,7 @@ import type {
 import { gachaPoolSeed, isGachaPoolProgress } from '../services/economy/gacha-random';
 import type { InitSnapshot, PlayerState } from '../types/state';
 import { isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
+import { restoreWorldTiming } from './runtime-checkpoint-domains';
 import { captureCheckpoint, type CaptureCheckpointResult } from './current-save-codec';
 import {
   captureCurrentWorldFacts,
@@ -19,7 +20,7 @@ import {
 } from './player-checkpoint-facts';
 
 export type SavedStoryFacts = Pick<InitSnapshot, 'storyLog' | 'areaStoryDeliveries' | 'storyReadLogs'
-  | 'storyEntryReads' | 'storyDirectoryPaths'> & { storyCursors: StoryCursorCollection };
+  | 'storyEntryReads' | 'storyDirectoryPaths' | 'storyEffectStarts'> & { storyCursors: StoryCursorCollection };
 
 export type CapturedWorldDomains = Readonly<{
   timing: SavedWorldTiming;
@@ -131,7 +132,7 @@ export function materializeRuntimeProgress(
   for (const world of checkpoint.worlds) {
     if (world === selectedWorld) continue;
     initSnapshots[world.initId] = {
-      ...worldPlayerFacts(world.facts), totalFrames: world.totalFrames, worldProgressId: world.worldProgressId,
+      ...worldPlayerFacts(world.facts), ...restoreWorldTiming(world.facts), totalFrames: world.totalFrames, worldProgressId: world.worldProgressId,
       ...structuredClone(storyOf(world)), timedEffects: structuredClone(world.effects) as unknown as SavedTimedAffectorEffects,
     };
   }
@@ -143,7 +144,7 @@ export function materializeRuntimeProgress(
   } = { ...current, ...story };
   const state: PlayerState = {
     resources: {}, visitedAreas: [], inventory: {}, flags: {}, storyLog: [],
-    ...global, ...local, initExtras,
+    ...global, ...local, ...(selectedWorld && restoreWorldTiming(selectedWorld.facts)), initExtras,
     spotLevels: { ...global.spotLevels, ...spotLevels },
     spotManagers: { ...global.spotManagers, ...spotManagers },
     unlockedEnhancements: [...global.unlockedEnhancements, ...(unlockedEnhancements ?? [])],

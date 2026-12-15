@@ -5,6 +5,7 @@
 import type { ExtraCompound, ExtraPath, ExtraValue } from './extra';
 import type { FuncletId } from './ids';
 import type { ChatTextEffectValue } from '../contracts/chat-presentation';
+import type { TimedAffectorEffectValue } from '../contracts/timed-affector';
 import type { WorldInformationTargetRef } from '../contracts/world-information';
 export { type ValueSource, type Value, type ValueExpression } from '../contracts/expression';
 import type { Value, ValueExpression } from '../contracts/expression';
@@ -83,6 +84,8 @@ export type EffectOp =
   | 'revealInformation'
   | 'setFlag'
   | 'triggerStory'
+  /** Queue a declared continuous grant for the next admitted frame. */
+  | 'applyAffector'
   /** 剧情演出要求移动 Area（由 Story 自身发起，不受玩家移动限制）。 */
   | 'travelToArea'
   /** Affector 专有：设定 Spot 等级上限（多个 Affector 取最高者）。 */
@@ -192,7 +195,7 @@ export interface Effect {
   op: EffectOp;
   target: string;
   /** 数值、字符串、布尔、ValueExpression（引擎结算时按当前状态求值）、ExtraValue（setExtra）、ThemeEffectValue（setTheme）、EntityPresentationEffectValue 或 ChatTextEffectValue（showChatText）。 */
-  value: number | string | boolean | ValueExpression | ExtraValue | ThemeEffectValue | EntityPresentationEffectValue | ChatTextEffectValue | WorldInformationTargetRef;
+  value: number | string | boolean | ValueExpression | ExtraValue | ThemeEffectValue | EntityPresentationEffectValue | ChatTextEffectValue | WorldInformationTargetRef | TimedAffectorEffectValue;
   /**
    * 沙盒归属（仅 triggerStory / startStory 使用）：决定剧情启动到哪个游标。
    * 缺省 = 全局游标（active 主线 / 一般闲聊）；设为 VariantId 则启动到该角色聊天沙盒游标。

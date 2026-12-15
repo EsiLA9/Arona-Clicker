@@ -181,7 +181,7 @@ function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinition
     }
     ownsDefinitions(world.facts, definitions, world, fields);
     const cooldowns = world.facts.passiveCooldowns;
-    if ([...Object.values(cooldowns.entries), ...Object.values(cooldowns.pools), ...Object.values(world.facts.studentBlocks).map(v => v.setAtFrame)]
+    if ([...Object.values(cooldowns.entries), ...Object.values(cooldowns.pools), ...cooldowns.edges.map(v => v.frame), ...Object.values(world.facts.studentBlocks).map(v => v.setAtFrame)]
       .some(frame => frame > world.totalFrames)) {
       rejectInput('future-frame', fields, 'Cooldown or student block was recorded after the current completed frame.');
     }

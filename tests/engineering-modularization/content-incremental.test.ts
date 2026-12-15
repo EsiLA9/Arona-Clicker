@@ -326,3 +326,27 @@ it('matches the full linker on deletion, negative dependencies, path changes, br
     }
   } finally { lane.close(); }
 });
+
+it('does not carry compiled mutable facts or raw field values into another reference report', () => {
+  const datapack = structuredClone(defaultDatapack);
+  const spot = datapack.spots[0];
+  const initialArea = spot.areaId;
+  const movedArea = datapack.areas.find(area => area.id !== initialArea)!.id;
+  const record = {
+    id: 'base@' + datapack.version, datapack,
+    manifest: { modName:'base', name:datapack.name, version:datapack.version, dependencies:[] },
+    images:[], sourceKind:'bundle' as const, importedAt:0,
+  };
+  const makeReport = () => buildContent([{record}], 'inspect').report.index!;
+  const outgoing = (index: ReturnType<typeof makeReport>) => {
+    const location = index.candidates('spots',spot.id)[0];
+    return index.references(location.declaration).outgoing.find(row => row.source.path === '$.areaId')!;
+  };
+  const first = makeReport();
+  expect(outgoing(first)).toMatchObject({ status:'resolved', value:initialArea, rawValue:initialArea });
+  spot.areaId = movedArea;
+  const after = makeReport();
+  expect(outgoing(after)).toMatchObject({ status:'resolved', value:movedArea, rawValue:movedArea });
+  expect(outgoing(after).candidates[0].declaration?.key).toBe(movedArea);
+  expect(outgoing(first)).toMatchObject({ status:'resolved', value:initialArea, rawValue:initialArea });
+});
