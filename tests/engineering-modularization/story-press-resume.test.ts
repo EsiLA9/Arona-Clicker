@@ -119,4 +119,3 @@ it('draws the identical next amount online and cold, even at two insertions, and
   expect(second.address.waitSequence).toBeGreaterThan(first.address.waitSequence);
   expect(second.total).toBe(base + Math.floor(storyPressUnit(live.state.gachaSeed, live.state.worldProgressId!, second.address) * rand));
 });
-

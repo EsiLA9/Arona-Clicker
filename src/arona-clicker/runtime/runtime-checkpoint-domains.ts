@@ -356,4 +356,3 @@ export function validateStoryWorld(collection: StoryCursorCollection, initId: st
     }
   }
 }
-
