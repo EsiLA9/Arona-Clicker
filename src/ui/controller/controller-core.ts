@@ -170,7 +170,7 @@ export function trimHistory(ctrl: UIController, entries: ChatEntry[]): ChatEntry
 }
 
 /** 保存前：把各聊天沙盒 + 一般聊天历史（限 N 条）写入 SaveData（typing 瞬态条目不入档）。 */
-export function withHistories(ctrl: UIController, data: SaveData): SaveData {
+export function withHistories<T extends Pick<SaveData, 'chatHistories'>>(ctrl: UIController, data: T): T {
   const histories: Record<string, unknown[]> = {};
   for (const [variantId, entries] of Object.entries(ctrl.panelState.studentChats)) {
     histories[`variant:${variantId}`] = trimHistory(ctrl, persistableEntries(entries));
@@ -185,7 +185,7 @@ function persistableEntries(entries: ChatEntry[]): ChatEntry[] {
 }
 
 /** 读档后：把持久化的聊天历史恢复到各沙盒（需在 resetSessionPanel 清空之后调用）。 */
-export function restoreHistories(ctrl: UIController, data: SaveData): void {
+export function restoreHistories(ctrl: UIController, data: Pick<SaveData, 'chatHistories'>): void {
   const histories = data.chatHistories;
   if (!histories) return;
   ctrl.panelState.studentChats = {};

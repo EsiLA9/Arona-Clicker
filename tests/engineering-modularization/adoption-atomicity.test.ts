@@ -3,11 +3,15 @@ import { webcrypto } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID } from '../../src/app/runtime-bootstrap';
-import type { SaveData } from '../../src/arona-clicker/contracts/runtime/save-data';
+import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
 
+function checkpointFrame(checkpoint: SaveCheckpoint): number {
+  const { selection } = checkpoint;
+  return selection.kind === 'world' ? checkpoint.worlds.find(world => world.worldProgressId === selection.worldProgressId)!.totalFrames : 0;
+}
 let factory: IDBFactory;
 let product: Array<ReturnType<typeof createAppRuntimeWithLibrary>> = [];
 beforeEach(() => {
@@ -33,28 +37,28 @@ async function startup(namespace = '0560-current') {
   opened.game.attachAdoptionStorage(store, async path =>
     'data:image/' + (path.endsWith('.png') ? 'png' : 'svg+xml') + ';base64,' + (await readFile('.' + path)).toString('base64'));
   const start = await opened.game.bootAdoptedSession();
-  return { ...opened, store, start, adoption: store.openAdoption<SaveData>() };
+  return { ...opened, store, start, adoption: store.openAdoption<SaveCheckpoint>() };
 }
 
 it('boots from the one adopted image and the checkpoint at the handover barrier, not the recent save', async () => {
   const a = await startup();
   const boot = (await a.adoption.read())!;
   expect(a.start).toBe('new');
-  expect(boot.progress.checkpoint.playerState.activeInit).toBe('');
+  expect(boot.progress.checkpoint.selection.kind).toBe('lobby');
   expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   const previousSave = (await a.adoption.read())!;
   a.game.tick();
   const latest = a.game.state.totalFrames;
-  expect(latest).toBeGreaterThan(previousSave.progress.checkpoint.playerState.totalFrames);
+  expect(latest).toBeGreaterThan(checkpointFrame(previousSave.progress.checkpoint));
   const selection = a.library.configuration();
   const baseOnly = { ...selection, enabledIds: selection.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
   expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, undefined, 'saved')).toMatchObject({ ok: true });
   const adopted = (await a.adoption.read())!;
   expect(adopted.head.adoptionId).not.toBe(boot.head.adoptionId);
   expect(adopted.head.ordered).toEqual(baseOnly.enabledIds);
-  expect(adopted.progress.checkpoint.playerState.totalFrames).toBe(latest);
+  expect(checkpointFrame(adopted.progress.checkpoint)).toBe(latest);
   const cold = await startup();
   expect(cold.start).toBe('restored');
   expect(cold.game.getAppliedContent()?.adoptionId).toBe(adopted.head.adoptionId);
@@ -139,8 +143,8 @@ it('writes a new Lobby checkpoint on clear instead of deleting authority', async
   const after = (await a.adoption.read())!;
   expect(after.head.adoptionId).toBe(before.head.adoptionId);
   expect(after.progress.saveRevision).toBe(before.progress.saveRevision + 2);
-  expect(after.progress.checkpoint.playerState.activeInit).toBe('');
-  expect(after.progress.checkpoint.playerState.totalFrames).toBe(0);
+  expect(after.progress.checkpoint.selection.kind).toBe('lobby');
+  expect(checkpointFrame(after.progress.checkpoint)).toBe(0);
   expect((await startup()).game.state.activeInit).toBe('');
 });
 
@@ -191,4 +195,32 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect(JSON.parse(content).items[0].name).toBe('r3');
   expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
   expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
+});
+
+it('consumes a cold v4 time window by CAS, including a later window below the offline threshold', async () => {
+  let now = 500_000;
+  vi.spyOn(Date, 'now').mockImplementation(() => now);
+  const a = await startup();
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.start();
+  await a.game.persistProgress();
+  const anchor = (await a.adoption.read())!;
+  expect(anchor.progress.checkpoint.clock).toEqual({ mode: 'running', savedAt: now, offlineEligible: true });
+  const fromF = a.game.state.totalFrames;
+  a.game.dispose();
+  now += 7_000;
+  const cold = await startup();
+  const after = (await cold.adoption.read())!;
+  expect(cold.game.state.totalFrames).toBe(fromF + 7);
+  expect(after.progress.saveRevision).toBe(anchor.progress.saveRevision + 1);
+  expect(after.progress.checkpoint.clock.savedAt).toBe(now);
+  const again = await startup();
+  expect(again.game.state.totalFrames).toBe(fromF + 7);
+  expect((await again.adoption.read())?.progress.saveRevision).toBe(after.progress.saveRevision);
+  now += 1_000;
+  const below = await startup();
+  const consumed = (await below.adoption.read())!;
+  expect(consumed.progress.checkpoint.clock.savedAt).toBe(now);
+  expect(consumed.progress.saveRevision).toBe(after.progress.saveRevision + 1);
+  expect(below.game.state.totalFrames).toBe(fromF + 7);
 });

@@ -11,7 +11,7 @@ export async function handleSave(ctrl: UIController): Promise<void> {
   const port = persistence(ctrl);
   try {
     if (!port.hasPersistentSession || !port.persistProgress) throw new Error('这是临时会话，不能写入正式存档。');
-    await port.persistProgress({ chatHistories: ctrl.withHistories(ctrl.commands.save()).chatHistories });
+    await port.persistProgress({ chatHistories: ctrl.withHistories({ chatHistories: undefined } as Pick<ReturnType<UIController['commands']['save']>, 'chatHistories'>).chatHistories });
     ctrl.game.devLog.record('本地存档已保存', { source: 'save', level: 'success' });
     ctrl.toast.show('存档已保存', 'success');
   } catch (error) {
@@ -26,7 +26,7 @@ export async function handleLoad(ctrl: UIController): Promise<void> {
     if (!port.restoreProgress || !port.hasPersistentSession) throw new Error('此会话没有当前存档。');
     const data = await port.restoreProgress();
     ctrl.resetSessionPanel();
-    ctrl.restoreHistories(data);
+    if (data) ctrl.restoreHistories(data);
     ctrl.started = Boolean(ctrl.game.state.activeInit);
     ctrl.navigateToService('game');
     ctrl.game.devLog.record('本地存档已读取', { source: 'save', level: 'success' });

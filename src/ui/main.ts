@@ -212,7 +212,7 @@ ${contentDetails()}`);
       const restored = game.consumeBootPresentation();
       if (restored) instance.restoreHistories(restored);
       instance.mount();
-      if (game.state.activeInit) game.start();
+      game.startColdDriver();
       await nextPaint();
       return instance;
     }, `已完成游戏内容校验，正在挂载大厅与交互组件。\n${contentDetails()}\n等待首个画面显示后进入游戏。`);
@@ -239,7 +239,7 @@ ${contentDetails()}`);
     window.__ui = controller;
     const persist = () => {
       if (!game.running || game.isPackInteractionBlocked()) return;
-      void game.persistProgress({ chatHistories: controller.withHistories(game.save()).chatHistories }).catch(error =>
+      void game.persistProgress({ chatHistories: controller.withHistories({ chatHistories: undefined } as Pick<ReturnType<typeof game.save>, 'chatHistories'>).chatHistories }).catch(error =>
         game.devLog.record(`自动保存未完成：${error instanceof Error ? error.message : String(error)}`,
           { source: 'save', level: 'warning' }));
     };

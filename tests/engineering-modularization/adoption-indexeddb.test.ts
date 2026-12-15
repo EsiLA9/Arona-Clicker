@@ -13,6 +13,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
       import { IndexedDbPackSnapshotStore } from './src/data-services/datapack/pack-storage';
       import { adoptionStores } from './src/data-services/datapack/adoption-store';
       const check = (condition, message) => { if (!condition) throw Error(message); };
+      const frames = checkpoint => checkpoint.worlds.find(row => row.worldProgressId === checkpoint.selection.worldProgressId)?.totalFrames ?? 0;
       const post = body => fetch('/result', { method: 'POST', body });
       async function open() {
         const product = createAppRuntimeWithLibrary();
@@ -75,7 +76,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
           check(result.committed && !result.ok && a.game.registry === oldRegistry && a.game.isPackInteractionBlocked(),
             'committed interruption was neither reported nor isolated');
           const saved = await peer.authority.read();
-          check(saved.head.adoptionId !== old.head.adoptionId && saved.progress.checkpoint.playerState.totalFrames === 1,
+          check(saved.head.adoptionId !== old.head.adoptionId && frames(saved.progress.checkpoint) === 1,
             'peer did not read the new content and last active progression together');
           const stale = await peer.game.persistProgress().then(() => false, () => true);
           check(stale, 'old window saved over new head before re-reading it');
