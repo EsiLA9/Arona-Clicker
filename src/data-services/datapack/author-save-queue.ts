@@ -1,4 +1,4 @@
-import { AuthorWriteConflict, sameBatch, type ActionTicket, type AuthorBatch, type AuthorRecordRef,
+import { AuthorStorageAbort, AuthorWriteConflict, sameBatch, type ActionTicket, type AuthorBatch, type AuthorRecordRef,
   type AuthorSaveOutcome, type AuthorSaveReceipt } from './author-save-contract';
 
 /** These are source edits, not UI dirty hints; a missing scope means the action is indivisible. */
@@ -18,8 +18,9 @@ interface Attempt {
 }
 
 interface Entry<Copy> {
-  readonly copy: Copy;
+  copy: Copy;
   readonly actionId: string;
+  readonly requestedRevision: number;
   readonly scope?: AuthorLeafScope;
   attempt: Attempt;
   barrier: boolean;
@@ -57,7 +58,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   private blocked?: 'storage' | 'conflict';
 
   constructor(readonly record: AuthorRecordRef, readonly sessionId: string,
-    private readonly freeze: (copy: Copy, batch: AuthorBatch) => FrozenWrite,
+    private readonly freeze: (copy: Copy, batch: AuthorBatch, leaves: readonly string[]) => FrozenWrite,
     private readonly onResult: (copy: Copy, outcome: AuthorSaveOutcome) => void,
     private readonly canSupersede: () => boolean) {}
 
@@ -77,7 +78,8 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   accept(copy: Copy, scope?: AuthorLeafScope): ActionTicket {
     if (this.closed) throw new Error('作者会话已关闭。');
     const actionId = crypto.randomUUID();
-    const entry = { copy, actionId, scope, attempt: this.newAttempt(copy, actionId, 1), barrier: false };
+    const entry = { copy, actionId, requestedRevision: copy.revision, scope,
+      attempt: this.newAttempt(copy.revision, actionId, 1), barrier: false };
     this.byCopy.set(copy, entry);
     this.byTicket.set(entry.attempt.ticket, entry);
     this.acceptedCount++;
@@ -129,6 +131,14 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
     return this.save(attempt.ticket);
   }
 
+  /** The accepted action keeps its identity when an unrelated committed leaf changes its working base. */
+  rebaseInFlight(from: Copy, to: Copy): void {
+    const entry = this.byCopy.get(from);
+    if (!entry || (this.flight && this.flight.entries[this.flight.entries.length - 1]) !== entry || this.closed) throw new Error('此作者保存前缀已失效。');
+    entry.copy = to;
+    this.byCopy.set(to, entry);
+  }
+
   /** Replace the persisted base after explicit conflict reconciliation, never while a result is unknown. */
   reconcile(): void {
     if (this.flight || this.closed) throw new Error('请先确认正在提交的作者动作。');
@@ -148,9 +158,9 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
     });
   }
 
-  private newAttempt(copy: Copy, actionId: string, attempt: number): Attempt {
+  private newAttempt(revision: number, actionId: string, attempt: number): Attempt {
     let resolve!: (outcome: AuthorSaveOutcome) => void;
-    const requested = Object.freeze({ ...this.record, sessionId: this.sessionId, revision: copy.revision });
+    const requested = Object.freeze({ ...this.record, sessionId: this.sessionId, revision });
     const action = Object.freeze({ actionId, sessionId: this.sessionId, attempt, requested });
     const ticket = Object.freeze({ ...action, result: new Promise<AuthorSaveOutcome>(done => { resolve = done; }) });
     const state: Attempt = { ticket, finish: resolution => {
@@ -162,7 +172,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   }
 
   private advanceAttempt(entry: Entry<Copy>): void {
-    entry.attempt = this.newAttempt(entry.copy, entry.actionId, entry.attempt.ticket.attempt + 1);
+    entry.attempt = this.newAttempt(entry.requestedRevision, entry.actionId, entry.attempt.ticket.attempt + 1);
     this.byTicket.set(entry.attempt.ticket, entry);
   }
 
@@ -209,7 +219,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
     const batch = Object.freeze({ ...this.record, batchId: crypto.randomUUID(),
       actions: Object.freeze(entries.map(({ attempt: { ticket: { result: _result, ...action } } }) => Object.freeze(action))) });
     try {
-      const write = this.freeze(entries[entries.length - 1].copy, batch);
+      const write = this.freeze(entries[entries.length - 1].copy, batch, [...leaves]);
       const flight: Flight<Copy> = { entries, batch, write };
       this.flight = flight;
       void this.writeFlight(flight);
@@ -224,6 +234,11 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
       receipt = await flight.write.write();
       if (!sameBatch(flight.batch, receipt)) throw new Error('作者保存回执与本次提交不符。');
     } catch (cause) {
+      if (cause instanceof AuthorStorageAbort || cause instanceof AuthorWriteConflict) {
+        this.flight = undefined;
+        this.failUncommitted(flight.entries, cause);
+        return;
+      }
       // Do not reissue a non-idempotent operation before proving whether its transaction completed.
       flight.uncertainty = { cause };
       await this.inspectFlight(flight);
