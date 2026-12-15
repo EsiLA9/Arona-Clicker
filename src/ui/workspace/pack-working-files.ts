@@ -1,3 +1,4 @@
+import { downloadBytes } from '../utilities/file-download';
 import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
 import { editableWorkingFile, isWorkingMarkdown, readWorkingProject, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
@@ -9,7 +10,8 @@ import { authorConflictControls, bindAuthorConflictControls } from './author-sav
 import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 
-export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
+export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'
+  | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery' | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
   'readPackWorkStates' | 'authorPathContinues' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
@@ -85,6 +87,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
       + (authorFiles ? '<details><summary>新建 Markdown</summary><label>包内路径<input type="text" data-working-markdown-path placeholder="notes/创作笔记.md" spellcheck="false"></label><button class="mini-action" data-modal-action="create-markdown">新建空文件</button></details>' : '')
+      + (authorFiles && runtime.listAuthorSwitchRecovery ? '<details data-author-switch-drafts hidden><summary>切换前保留的草稿</summary><div data-author-switch-rows></div><p role="status" data-author-switch-status></p></details>' : '')
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
       + (authorFiles ? '<details data-author-organization hidden><summary>资料关联与发行</summary><div data-author-organization-fields></div><p role="status" data-author-organization-status></p></details>' : '')
       + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
@@ -156,6 +159,64 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
+  const capsulePanel = dialog.querySelector<HTMLDetailsElement>('[data-author-switch-drafts]');
+  if (capsulePanel && runtime.listAuthorSwitchRecovery) {
+    const rows = capsulePanel.querySelector<HTMLElement>('[data-author-switch-rows]')!;
+    const notice = capsulePanel.querySelector<HTMLElement>('[data-author-switch-status]')!;
+    const refresh = async () => {
+      const capsules = await runtime.listAuthorSwitchRecovery!(id);
+      if (!dialog.isConnected || !canEdit()) return;
+      rows.replaceChildren();
+      capsulePanel.hidden = !capsules.length;
+      for (const capsule of capsules) {
+        const row = document.createElement('div');
+        const label = document.createElement('p');
+        label.textContent = `工作 r${capsule.stamp.revision} · ${capsule.paths.length} 个文件 · ${capsule.unfinishedCount} 个未提交输入`
+          + (capsule.orphaned ? ' · 原作者记录已不在' : '');
+        row.append(label);
+        const addButton = (name: string, run: () => Promise<void>) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = 'mini-action';
+          button.textContent = name;
+          button.addEventListener('click', () => {
+            if (!canEdit()) return;
+            button.disabled = true;
+            void run().catch(error => { if (dialog.isConnected) notice.textContent = error instanceof Error ? error.message : String(error); })
+              .finally(() => { button.disabled = false; });
+          });
+          row.append(button);
+        };
+        if (!capsule.orphaned && runtime.restoreAuthorSwitchRecovery) addButton('恢复到工作文件', async () => {
+          const result = await runtime.restoreAuthorSwitchRecovery!(capsule.stamp);
+          if (!dialog.isConnected || !canEdit()) return;
+          notice.textContent = '草稿已恢复，核对后可保存。封存原件仍在。';
+          if (result.unfinished?.fields.length) {
+            const original = document.createElement('textarea');
+            original.readOnly = true;
+            original.value = result.unfinished.fields.map(field => field.path + '#' + field.documentPointer + '\n' + field.raw).join('\n\n');
+            original.setAttribute('aria-label', '恢复的未提交输入，供复制');
+            notice.append(original);
+          }
+        });
+        if (runtime.exportAuthorSwitchRecovery) addButton('下载恢复材料', async () => {
+          const bytes = await runtime.exportAuthorSwitchRecovery!(capsule.stamp);
+          if (canEdit()) downloadBytes(bytes, `author-draft-r${capsule.stamp.revision}.zip`, 'application/zip');
+        });
+        if (runtime.discardAuthorSwitchRecovery) addButton('丢弃封存草稿', async () => {
+          if (!window.confirm('丢弃这份封存草稿？已保存文件不会改变。')) return;
+          if (!await runtime.discardAuthorSwitchRecovery!(capsule.stamp)) throw new Error('草稿已变化，未丢弃。');
+          await refresh();
+        });
+        rows.append(row);
+      }
+    };
+    void refresh().catch(error => {
+      if (!dialog.isConnected) return;
+      capsulePanel.hidden = false;
+      notice.textContent = '无法读取切换草稿：' + String(error);
+    });
+  }
   const textError = dialog.querySelector<HTMLElement>('[data-working-text-error]')!;
   const markdownPath = dialog.querySelector<HTMLInputElement>('[data-working-markdown-path]');
   const deleteMarkdown = dialog.querySelector<HTMLButtonElement>('[data-modal-action="delete-markdown"]');

@@ -1,5 +1,6 @@
 import type { ContentInput } from './content-build';
 import type { PackConfigurationDraft, PackManagerSnapshot, StoredPack } from './pack-manager';
+import { authorSwitchDraftKey, sameAuthorSwitchDraft, type AuthorSwitchDraft, type AuthorSwitchDraftStamp } from './author-switch-draft';
 import { authorStores, nextRevision, requestResult, type AuthorPackRevision, type AuthorPackRoot } from './pack-file-storage';
 
 export const CURRENT_ADOPTION_FORMAT = 'ac-adoption-1';
@@ -74,6 +75,7 @@ export interface AdoptionWrite<Checkpoint> {
   readonly material: AdoptionMaterial;
   readonly checkpoint: Checkpoint;
   readonly progressDigest: string;
+  readonly protectedDrafts?: readonly AuthorSwitchDraftStamp[];
 }
 
 export class AdoptionConflict extends Error {
@@ -220,7 +222,8 @@ export class AdoptionStore<Checkpoint> {
       operationId: write.operationId, requestDigest: write.requestDigest, directoryRevision: nextDirectoryRevision,
       after: { adoptionId: nextHead.adoptionId, saveRevision: nextSaveRevision }, materialDigest: nextHead.identity.materialDigest,
     };
-    const scope = [this.directoryStore, ...Object.values(adoptionStores), authorStores.pack, authorStores.revision];
+    const scope = [this.directoryStore, ...Object.values(adoptionStores), authorStores.pack, authorStores.revision,
+      ...(write.protectedDrafts?.length ? [authorStores.switchDraft] : [])];
     return this.run(scope, 'readwrite', async tx => {
       const proofs = tx.objectStore(adoptionStores.receipt);
       const old = await requestResult<AdoptReceipt | undefined>(proofs.get(write.operationId));
@@ -255,6 +258,13 @@ export class AdoptionStore<Checkpoint> {
           || root.auxiliaryVersion !== stamp.auxiliaryVersion || root.mode !== 'editing' || !manifest
           || JSON.stringify(normalizeFiles(manifest.files)) !== JSON.stringify(normalizeFiles(stamp.files))) {
           throw new AdoptionConflict(`所选作者保存版本已变化：${stamp.recordId}`, actual);
+        }
+      }
+      for (const stamp of write.protectedDrafts ?? []) {
+        const saved = await requestResult<AuthorSwitchDraft | undefined>(
+          tx.objectStore(authorStores.switchDraft).get(authorSwitchDraftKey(stamp)));
+        if (!saved || !sameAuthorSwitchDraft(stamp, saved.stamp)) {
+          throw new AdoptionConflict(`作者恢复袋已变化：${stamp.recordId}`, actual);
         }
       }
       tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);

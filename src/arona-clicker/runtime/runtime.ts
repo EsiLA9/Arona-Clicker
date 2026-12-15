@@ -1,3 +1,4 @@
+import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
 import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -40,8 +41,10 @@ import { ThemeContentEditorService } from '../services/presentation/theme-conten
 import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/spot-content-service';
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
-import { buildContent, prepareCompiledDatapacks, validateDatapacks, validateStoryValue, type PreparedContent } from '../../data-services/datapack/content-build';
+import { buildContent, prepareCompiledDatapacks, validateDatapacks, validateStoryValue, type ContentInput, type PreparedContent } from '../../data-services/datapack/content-build';
 
+import { ContentBuildLane } from '../../data-services/datapack/content-build-lane';
+import { savedAuthorProjectInput } from '../../data-services/datapack/content-project-input';
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
   type AdoptionSource, type AdoptionStore, type DurableHead } from '../../data-services/datapack/adoption-store';
 import { adoptionDigest } from '../../data-services/datapack/adoption-digest';
@@ -58,7 +61,7 @@ export interface WorkspaceSaveFailure {
 }
 
 export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'build-candidate' | 'validate-candidate'
-  | 'install-candidate' | 'resume-current-test' | 'record-applied-version';
+  | 'protect-working-drafts' | 'install-candidate' | 'resume-current-test' | 'record-applied-version';
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
   const replacedModNames = new Set([...previousModNames, replacement.modName ?? 'base']);
@@ -97,6 +100,7 @@ interface CandidateGame {
  */
 export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatalogReadModel, PackCatalogCommands {
   private readonly packageLibrary: PackageLibrary;
+  private readonly adoptedBuildLane = new ContentBuildLane<ContentInput[]>();
   private readonly gameOptions: GameInstanceOptions;
   private active: OwnedGame;
   private nextInstanceId = 1;
@@ -637,35 +641,47 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private async buildPackageCandidate(inputs: readonly StoredPack[], copies: Map<string, PackWorkingCopy>, beforeValidate?: () => void,
     savedOnly = false, expected = new Map<string, SavedStamp>()) {
+    const owner = this.active;
     const pinned = await this.pinCandidateAuthors(inputs);
     for (const [id, snapshot] of pinned) {
       const requested = expected.get(id);
-      if (requested) {
-        const root = snapshot.root;
-        if (!root || !sameSavedStamp(requested, { recordId: id, recordEpoch: root.recordEpoch,
-          head: root.head, auxiliaryVersion: root.auxiliaryVersion,
-          files: snapshot.files.map(({ path, fileRevision }) => ({ path, fileRevision })) })) {
-          throw new Error(`选定的已保存文件已经改变：${id}`);
-        }
-        expected.delete(id);
+      if (!requested) continue;
+      const root = snapshot.root;
+      if (!root || !sameSavedStamp(requested, { recordId: id, recordEpoch: root.recordEpoch,
+        head: root.head, auxiliaryVersion: root.auxiliaryVersion,
+        files: snapshot.files.map(({ path, fileRevision }) => ({ path, fileRevision })) })) {
+        throw new Error(`选定的已保存文件已经改变：${id}`);
       }
-      const selected = runtimeAuthorFiles(snapshot);
-      copies.set(id, await workingViewFromAuthor(savedOnly ? { ...selected, recovery: [] } : selected));
+      expected.delete(id);
     }
     if (expected.size) throw new Error('选择中的作者版本已不存在。');
-    const selected = await Promise.all(inputs.map(async record => {
-      const copy = copies.get(record.id);
-      if (copy) return buildWorkingInput(copy, record);
-      return { record: record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) } };
-    }));
+    const sources = inputs.flatMap(record => {
+      const snapshot = pinned.get(record.id);
+      return snapshot ? [[record.id, savedAuthorProjectInput(record, snapshot, { savedOnly })] as const] : [];
+    });
+    const sourcePositions = new Map(sources.map(([id, input], i) => [id, { input, i }]));
+    const preparation = await this.adoptedBuildLane.run({
+      inputs: sources.map(([, input]) => input),
+      stillCurrent: () => !this.destroyed && this.active === owner,
+      build: snapshots => Promise.all(inputs.map(async record => {
+        const source = sourcePositions.get(record.id);
+        if (source) return source.input.compile(snapshots[source.i]);
+        const copy = copies.get(record.id);
+        if (copy) return buildWorkingInput(copy, record);
+        return { record: record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) } };
+      })),
+    });
+    if (preparation.kind === 'failed') throw preparation.error;
+    if (preparation.kind !== 'published') throw new Error('准备过程中游戏实例已变化。');
+    const selected = preparation.value;
     beforeValidate?.();
     const build = buildContent(selected, 'prepare');
     if (build.kind !== 'prepared') throw new Error(build.report.problems[0]);
     const applied: AppliedPackSnapshot = {
       packs: build.ordered,
       workingRevisions: Object.fromEntries(inputs.flatMap(record => {
-        const copy = copies.get(record.id);
-        return copy ? [[record.id, copy.revision]] : [];
+        const revision = pinned.get(record.id)?.root?.head ?? copies.get(record.id)?.revision;
+        return revision === undefined ? [] : [[record.id, revision]];
       })),
     };
     const byId = new Map(selected.map(input => [input.record.id, input]));
@@ -1023,6 +1039,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview, {
       save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
       readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
+      protectSwitchDraft: request => this.packageLibrary.protectAuthorSwitchDraft(request),
       readLeafReplay: (base, stamp, leaves) => this.packageLibrary.readAuthorLeafReplay(base, stamp, leaves),
       reload: () => this.previewAuthorFilePack(id),
     }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
@@ -1031,6 +1048,48 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
     if (!this.canOpenAuthorFilePack(preview.recordId)) throw new Error('该包仍有旧工作副本，或作者文件存储不可用。');
     return this.packageLibrary.saveAuthorFilePack(preview, commit);
+  }
+
+  async listAuthorSwitchRecovery(id?: string) {
+    const drafts = await this.packageLibrary.listAuthorSwitchDrafts(id);
+    return drafts.map(draft => {
+      const owner = this.packageLibrary.getPack(draft.stamp.recordId);
+      return { stamp: draft.stamp, createdAt: draft.createdAt, paths: draft.files.map(file => file.path),
+        unfinishedCount: draft.unfinished?.fields.length ?? 0,
+        orphaned: owner?.authorRecordEpoch !== draft.stamp.recordEpoch };
+    });
+  }
+
+  async restoreAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    const draft = (await this.packageLibrary.listAuthorSwitchDrafts(stamp.recordId))
+      .find(item => sameAuthorSwitchDraft(item.stamp, stamp));
+    if (!draft || (await sealAuthorSwitchDraftRequest(draft)).digest !== draft.stamp.digest) {
+      throw new Error('所选草稿已变化或损坏，不恢复任何内容。');
+    }
+    if (!this.workingCopies.isAuthorView(stamp.recordId)) await this.openAuthoringWorkingView(stamp.recordId);
+    const copy = await this.workingCopies.restoreSwitchDraft(draft);
+    return { copy, unfinished: draft.unfinished };
+  }
+
+  async exportAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    const draft = (await this.packageLibrary.listAuthorSwitchDrafts(stamp.recordId))
+      .find(item => sameAuthorSwitchDraft(item.stamp, stamp));
+    if (!draft) throw new Error('所选草稿已变化，无法导出。');
+    const stored = async (prefix: string, file: { path: string; bytes: Blob }) => ({
+      path: prefix + file.path, content: new Uint8Array(await file.bytes.arrayBuffer()),
+    });
+    return writeZipArchive({ entries: [
+      { path: 'switch-draft.json', content: JSON.stringify({ stamp: draft.stamp, base: draft.base,
+        source: draft.source, files: draft.files.map(({ path, file, expectedFileRevision }) => ({
+          path, expectedFileRevision, operation: file ? 'replace' : 'remove', kind: file?.kind,
+        })), recovery: draft.recovery, unfinished: draft.unfinished }, null, 2) },
+      ...await Promise.all(draft.baseFiles.map(file => stored('base/', file))),
+      ...await Promise.all(draft.files.flatMap(({ file }) => file ? [stored('changes/', file)] : [])),
+    ] });
+  }
+
+  async discardAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    return this.packageLibrary.discardAuthorSwitchDraft(stamp);
   }
 
   async restoreAuthorEditorFile(id: string, path: string, revision: number): Promise<PackWorkingCopy> {
@@ -1139,6 +1198,15 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           return { ok: false, phase, saveFailure, message: `工作文件保存失败：${failed.map(row => `${row.recordId}（${row.reason}）`).join('、')}` };
         }
       }
+      phase = 'protect-working-drafts';
+      const capturedDrafts = this.adoption ? [...this.workingCopies.capture()]
+        .filter(([id]) => this.workingCopies.isAuthorView(id)) : [];
+      const protectedDrafts = (await Promise.all(capturedDrafts.map(([id]) =>
+        this.workingCopies.protectSwitchDraft(id))))
+        .flatMap(result => result.kind === 'protected' ? [result.stamp] : []);
+      const draftsStillCurrent = () => capturedDrafts.every(([id, copy]) => this.workingCopies.get(id) === copy)
+        && protectedDrafts.every(stamp => this.workingCopies.switchDraftStillCurrent(stamp));
+
       phase = 'build-candidate';
       const buildCopies = new Map(saving.filter(copy => !this.workingCopies.isAuthorView(copy.recordId)).map(copy => [copy.recordId, copy]));
       if (authorFiles) {
@@ -1177,6 +1245,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       wasRunning = old.game.pauseForAuthoring();
       if (this.progressWrite) await this.progressWrite;
       if (this.destroyed || this.authorityLost || this.active !== old) throw new Error('当前游戏授权已经变化。');
+      if (!draftsStillCurrent()) {
+        phase = 'protect-working-drafts';
+        throw new Error('本次封存后又有新输入，请先保留新稿再采用。');
+      }
       if (!startNewTest) {
         phase = 'resume-current-test';
         candidate.owner.game.load(old.game.captureSaveData(), { strictResume: true });
@@ -1201,16 +1273,17 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         const heading: Omit<AdoptionHead, 'format' | 'directoryRevisionAtCommit'> = {
           adoptionId, operationId, selection: plan, ordered: applied.packs.map(pack => pack.id), sources: sourceVector, identity,
         };
-        const requestDigest = await adoptionDigest({ source, startNewTest, oldProgress, identity, plan, sourceVector });
+        const requestDigest = await adoptionDigest({ source, startNewTest, oldProgress, identity, plan, sourceVector, protectedDrafts });
         const progressDigest = await adoptionDigest(checkpoint);
         this.durableOperation = true;
         let submitted = false;
         try {
           const proof = await this.packageLibrary.publishAdoption(plan, inputs, applied.packs, directoryRevision,
             directory => {
+              if (!draftsStillCurrent()) throw new Error('封存后仍有新输入，本次采用没有写入。');
               submitted = true;
               return store.adopt({ operationId, requestDigest, expected: oldProgress, directoryRevision, directory,
-                head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest });
+                head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts });
             }, receipt => {
               takeover();
               this.adoptedHead = { ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision };
@@ -1382,6 +1455,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.destroyed = true;
     for (const disconnect of this.packSubscriptions) disconnect();
     this.packOrganizationListeners.clear();
+    this.adoptedBuildLane.close();
     this.active.disconnect();
     this.peerUpdates?.close();
     this.currentGame.dispose();

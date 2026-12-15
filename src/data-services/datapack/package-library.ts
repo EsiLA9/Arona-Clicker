@@ -1,5 +1,6 @@
 import type { AdoptReceipt } from './adoption-store';
 import { attestAuthorPin } from './author-source-proof';
+import type { AuthorSwitchDraftRequest, AuthorSwitchDraftStamp } from './author-switch-draft';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
@@ -303,6 +304,22 @@ export class PackageLibrary {
     const receipt = await this.readAuthorBatch(commit.batch);
     if (!receipt) throw new Error('作者保存未能取得事务回执。');
     return receipt;
+  }
+
+  protectAuthorSwitchDraft(request: AuthorSwitchDraftRequest) {
+    const owner = this.manager.getPack(request.work.recordId);
+    if (!owner?.authorFiles || owner.authorRecordEpoch !== request.work.recordEpoch || packEditingMode(owner) !== 'editing') {
+      throw new AuthorWriteConflict('record-replaced', '切换草稿不属于当前作者记录。');
+    }
+    return this.authorStore().protectAuthorSwitchDraft(request);
+  }
+
+  listAuthorSwitchDrafts(recordId?: string) {
+    return this.authorStore().listAuthorSwitchDrafts(recordId);
+  }
+
+  discardAuthorSwitchDraft(stamp: AuthorSwitchDraftStamp) {
+    return this.authorStore().discardAuthorSwitchDraft(stamp);
   }
 
   async readAuthorLeafReplay(preview: AuthorPackPreview, expected: SavedStamp, leaves: readonly string[]) {

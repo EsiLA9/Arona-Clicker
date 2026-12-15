@@ -302,6 +302,70 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(service.get(base.recordId)).toBe(local);
   });
 
+  it('protects r3 separately from the author head, reopens it as a draft, and never copies it into r2', async () => {
+    const { runtime, service, addPack, field, store, connect, read } = await fixtures();
+    const r2 = await addPack();
+    const recordId = r2.recordId;
+    const peer = connect();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const r3 = field(r2, 'name', 'Private work r3');
+      const ticket = service.actionTicket(r3)!;
+      const capture = await service.protectSwitchDraft(recordId, { generation: 1, fields: [
+        { path, documentPointer: '/items/0/maxStack', raw: '-' },
+      ] });
+      if (capture.kind !== 'protected') throw new Error('did not protect');
+      expect(service.switchDraftStillCurrent(capture.stamp, 1)).toBe(true);
+      expect(service.switchDraftStillCurrent(capture.stamp, 2)).toBe(false);
+      expect((await read(peer, recordId)).values[0].name).toBe('Before');
+      expect(await store.readAuthorAction(ticket)).toBeUndefined();
+      const newer = await service.protectSwitchDraft(recordId, { generation: 2, fields: [
+        { path, documentPointer: '/items/0/maxStack', raw: '-1' },
+      ] });
+      if (newer.kind !== 'protected') throw new Error('did not protect latest');
+      expect(newer.stamp.draftRevision).toBe(capture.stamp.draftRevision + 1);
+      expect(await runtime.discardAuthorSwitchRecovery(capture.stamp)).toBe(false);
+      service.forgetAuthorView(recordId);
+
+      const reopened = new AronaClickerRuntime();
+      closers.push(async () => { reopened.workingCopies.forgetAuthorView(recordId); reopened.dispose(); });
+      await reopened.restorePackManager(peer);
+      expect((await reopened.listAuthorSwitchRecovery(recordId))[0]).toMatchObject({
+        stamp: newer.stamp, orphaned: false, unfinishedCount: 1,
+      });
+      const restored = await reopened.restoreAuthorSwitchRecovery(newer.stamp);
+      expect(restored.unfinished?.fields[0].raw).toBe('-1');
+      expect(reopened.workingCopies.isDirty(recordId)).toBe(true);
+      expect(workingFileText(restored.copy, restored.copy.baseline.find(file => file.path === path)!)).toContain('Private work r3');
+      expect((await read(peer, recordId)).values[0].name).toBe('Before');
+      expect((await reopened.exportAuthorSwitchRecovery(newer.stamp)).length).toBeGreaterThan(0);
+      expect(await reopened.discardAuthorSwitchRecovery(newer.stamp)).toBe(true);
+      expect(await reopened.listAuthorSwitchRecovery(recordId)).toEqual([]);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('does not acknowledge prior draft protection when the recovery transaction hits quota', async () => {
+    const { runtime, service, addPack, field, connect, read } = await fixtures();
+    const r2 = await addPack();
+    const recordId = r2.recordId;
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      field(r2, 'name', 'Not durable yet');
+      const put = IDBObjectStore.prototype.put;
+      vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value, key) {
+        if (this.name === 'author-switch-draft') throw new DOMException('Draft quota exhausted', 'QuotaExceededError');
+        return put.call(this, value, key);
+      });
+      await expect(service.protectSwitchDraft(recordId)).rejects.toThrow('Draft quota exhausted');
+      expect(await runtime.listAuthorSwitchRecovery(recordId)).toEqual([]);
+      expect(service.isDirty(recordId)).toBe(true);
+      expect((await read(connect(), recordId)).values[0].name).toBe('Before');
+    } finally {
+      service.forgetAuthorView(recordId);
+      vi.useRealTimers();
+    }
+  });
+
   it('locates every multi-path edit in its original syntax tree before removing any array rows', async () => {
     const { service, addPack, connect, read } = await fixtures();
     const base = await addPack();
