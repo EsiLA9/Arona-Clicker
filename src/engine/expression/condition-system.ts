@@ -24,12 +24,7 @@ const TARGET_EVALUATORS: Record<ConditionTarget, TargetEvaluator> = {
     const manager = state.spotManagers[cond.key];
     return manager && manager !== 'none' ? 1 : 0;
   },
-  flag: (_sys, cond, state) => {
-    // flag 条件: cond.value=1 检查 flag 存在且非空, cond.value=0 检查不存在或为空
-    const flagVal = state.flags[cond.key];
-    if (cond.value === 0) return (!flagVal || flagVal === '') ? 1 : 0;
-    return (flagVal && flagVal !== '') ? 1 : 0;
-  },
+  flag: (_sys, cond, state) => state.flags[cond.key] ? 1 : 0,
   hasEnh: (_sys, cond, state) => state.unlockedEnhancements.includes(cond.key) ? 1 : 0,
   hasTag: (sys, cond, state) => (sys.countOwnedTagSpots(parseTagId(cond.key), state) > 0 ? 1 : 0),
   countTags: (sys, cond, state) => sys.countOwnedTagSpots(parseTagId(cond.key), state),
