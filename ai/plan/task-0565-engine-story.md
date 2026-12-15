@@ -45,4 +45,6 @@ completeSession 同时维护 finishing、settled、completionRecorded 和奖励�
 
 首轮将 Story 点击的业务结算接入 0563。实际 Entry 决定规则和读状态，结算故事决定世界内首次，historyId 与 worldProgressId 构成完成身份；完成回执记录匹配条件、实际授予、事实及 operationId。事务内计算和写入，同一奖励失败全退；事务外才出表现。正式推进 token 区分同输入回放和替换输入冲突；没有 token 不冒领最新游标。源于同一完成事件的镜像展示不再生成第二份收益。
 
-已以真实 GameCommands 验证两个 Entry 共享结算故事、通知失败继续业务、同 token 回执、重播、第二奖强制规则失败和仅重试终局。测试见 tests/engineering-modularization/story-completion.test.ts。新存档表现恢复、父子续接、被动池、尾推及 0570 的稳定 reaction 票、0576 Chromium 合测仍在进行。
+已以真实 GameCommands 验证两个 Entry 共享结算故事、通知失败继续业务、同 token 回执、重播、第二奖强制规则失败和仅重试终局。测试见 tests/engineering-modularization/story-completion.test.ts。父子续接专项、被动池原始字游标、尾推及 0570 的稳定 reaction 票、0576 Chromium 合测仍在进行。
+
+补测：模拟第二个表现动作连续失败两次，第一动作不重复；保存结算回执及表现下标，重新打开后只再执行故障表现，两个资源、回执和完成事件不重播。父子接续固定接受时允许透传的旗标，父游标更新前不关闭子表现。当前 v4 持久化、真实嵌套夹具仍待联合验证。

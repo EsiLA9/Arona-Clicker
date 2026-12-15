@@ -15,6 +15,7 @@ export type StoryFinishing = Readonly<{
     steps: readonly StoryPlaybackStep[];
     nextIndex: number;
     issue?: string;
+    retry?: number;
   }>;
 }>;
 
@@ -26,7 +27,7 @@ export interface StoryCursorSnapshot {
   /** Story document whose Choice supplied lastChoiceIndex, even after insert transfers. */
   readonly lastChoiceStoryId: string | null;
   readonly flags: readonly string[];
-  readonly continuation?: { readonly state: 'running' | 'returned'; readonly childHistoryId: string };
+  readonly continuation?: { readonly state: 'running' | 'returned'; readonly childHistoryId: string; readonly returnFlags: readonly string[] };
   readonly called?: boolean;
   readonly continued?: boolean;
   readonly scene?: { readonly type: 'area'; readonly areaId: string } | { readonly type: 'chara'; readonly characterId: string };
