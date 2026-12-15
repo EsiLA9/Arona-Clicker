@@ -2,7 +2,7 @@
 import type { AffectorFlowTarget, AffectorPackDef, AffectorSourceKey } from '../contracts/affector';
 import type {
   AffectorDuration, QueuedTimedAffector, EffectiveTimedAffector, TimedAffectorRequest,
-  TimedAffectorRestorePlan,
+  TimedAffectorRestorePlan, TimedAffectorEffectValue, TimedAffectorTerms,
 } from '../contracts/timed-affector';
 import { stableSerialize } from '../core/anonymous-id';
 import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
@@ -82,23 +82,33 @@ function readTarget(value: unknown, path: string): AffectorFlowTarget {
 
 const REQUEST_FIELDS = ['source', 'rule', 'host', 'target', 'terms'] as const;
 
-function readRequest(row: Record<string, unknown>, initId: string, path: string): TimedAffectorRequest {
-  const source = readSource(row.source, initId, `${path}.source`);
-  const host = strictObject(row.host, `${path}.host`, ['kind', 'id']);
-  const terms = strictObject(row.terms, `${path}.terms`, ['grantKey', 'stackGroup', 'policy', 'duration', 'binding']);
+const TERM_FIELDS = ['grantKey', 'stackGroup', 'policy', 'duration', 'binding'] as const;
+function readHost(value: unknown, path: string): TimedAffectorEffectValue['host'] {
+  const row = strictObject(value, path, ['kind', 'id']);
+  return { kind: id(row.kind, `${path}.kind`), id: id(row.id, `${path}.id`) };
+}
+function readTerms(terms: Record<string, unknown>, path: string): TimedAffectorTerms {
   if (terms.policy !== 'independent' && terms.policy !== 'replace' && terms.policy !== 'refresh') throw new TimedAffectorDataError('InvalidStackPolicy', path);
   if (terms.binding !== 'independentOfOwner' && terms.binding !== 'requiresOwner') throw new TimedAffectorDataError('InvalidOwnerBinding', path);
-  if (terms.grantKey !== source.grantKey) throw new TimedAffectorDataError('GrantKeyMismatch', path);
   return {
-    source,
-    rule: id(row.rule, `${path}.rule`),
-    host: { kind: id(host.kind, `${path}.host.kind`), id: id(host.id, `${path}.host.id`) },
-    target: readTarget(row.target, `${path}.target`),
-    terms: {
-      grantKey: source.grantKey, stackGroup: id(terms.stackGroup, `${path}.terms.stackGroup`),
-      policy: terms.policy, binding: terms.binding, duration: readDuration(terms.duration, `${path}.terms.duration`),
-    },
+    grantKey: id(terms.grantKey, `${path}.grantKey`), stackGroup: id(terms.stackGroup, `${path}.stackGroup`),
+    policy: terms.policy, binding: terms.binding, duration: readDuration(terms.duration, `${path}.duration`),
   };
+}
+
+/** The author supplies only host, target and terms. Actual sources and clocks are never author fields. */
+export function decodeTimedAffectorTemplate(raw: unknown): TimedAffectorEffectValue {
+  const row = strictObject(raw, 'applyAffector.value', ['host', 'target', ...TERM_FIELDS]);
+  return { ...readTerms(row, 'applyAffector.value'), host: readHost(row.host, 'applyAffector.value.host'),
+    target: readTarget(row.target, 'applyAffector.value.target') };
+}
+
+function readRequest(row: Record<string, unknown>, initId: string, path: string): TimedAffectorRequest {
+  const source = readSource(row.source, initId, `${path}.source`);
+  const terms = readTerms(strictObject(row.terms, `${path}.terms`, TERM_FIELDS), `${path}.terms`);
+  if (terms.grantKey !== source.grantKey) throw new TimedAffectorDataError('GrantKeyMismatch', path);
+  return { source, rule: id(row.rule, `${path}.rule`), host: readHost(row.host, `${path}.host`),
+    target: readTarget(row.target, `${path}.target`), terms };
 }
 
 export function validateTimedAffectorRequest(request: unknown, initId: string): TimedAffectorRequest {

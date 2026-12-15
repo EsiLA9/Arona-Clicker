@@ -1,6 +1,6 @@
 import { isGlobalResource } from '../types/ids';
 import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
-import type { TimedAffectorEffectValue } from '../../engine/contracts/timed-affector';
+import { decodeTimedAffectorTemplate } from '../../engine/effect/timed-affector';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 // ============================================================
 // arona-clicker/runtime-wiring.ts — AronaClicker 领域组合根装配
@@ -144,8 +144,7 @@ export function wireGameInstance(
     };
     switch (effect.op) {
       case 'applyAffector': {
-        const value = effect.value as TimedAffectorEffectValue;
-        const { host, target, ...terms } = value;
+        const { host, target, ...terms } = decodeTimedAffectorTemplate(effect.value);
         const origin = context.origin;
         const state = getRuleState();
         if (!origin?.length || !host || !target || !state.activeInit) throw new Error('TimedGrantOriginOrRuleUnavailable');

@@ -118,7 +118,7 @@ import { UserThemeService } from '../services/presentation/user-theme-service';
 import { ShopService } from '../services/economy/shop-service';
 import type { StoryFollowUpMount } from '../services/story/story-follow-up-mount';
 import { AreaMapQuery } from '../services/world/area-map-query';
-import { timedAffectorOwnerPresent, validateOwnedAffectorContent } from './owned-affector-sources';
+import { timedAffectorOwnerPresent, validateAuthoredTimedTriggerGrants, validateOwnedAffectorContent } from './owned-affector-sources';
 import { AreaMapCommandService } from '../services/world/area-map-commands';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import { AreaTravelGraph } from '../services/world/area-travel-routes';
@@ -1111,6 +1111,7 @@ export class GameInstance {
     if (this.boundContent) throw new Error('同一游戏实例不能重复绑定内容。');
     const plan = bindPreparedContent(content, this.registry);
     validateOwnedAffectorContent(this.registry, plan.affectors);
+    validateAuthoredTimedTriggerGrants(this.registry, plan.affectors, plan.triggers);
     this.boundContent = content;
     this.sessionService.invalidateTimerLease();
     this.affectorEngine.load(plan.affectors);

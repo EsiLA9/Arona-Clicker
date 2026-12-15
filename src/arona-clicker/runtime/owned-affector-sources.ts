@@ -2,7 +2,9 @@ import type {
   AffectorBindRequest, AffectorHostRef, AffectorOwnerSelector, AffectorPackDef, AffectorPackRef,
   AffectorScope, AffectorSourceKey,
 } from '../../engine/contracts/affector';
-import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
+import type { TimedAffectorEffectValue, TimedAffectorRequest } from '../../engine/contracts/timed-affector';
+import type { Effect, TriggerDef } from '../../engine/types';
+import { assertTimedRuleTargets, decodeTimedAffectorTemplate, endOfGrant } from '../../engine/effect/timed-affector';
 import type { SpotFunctionalityView } from '../../engine/contracts/spot-functionality-query';
 import { selectAffectorOwner, validateAffectorPackDefinition, validateWearableAffectorRule, type AffectorOwnedSourceProvider } from '../../engine/effect/affector-engine';
 import { Expr, value } from '../../engine/types';
@@ -76,23 +78,32 @@ export function timedAffectorOwnerPresent(state: TimedAffectorHolderFacts, sourc
   }
 }
 
-/** This gate is shared by live issuance and the isolated restore adapter. */
-export function validateTimedBinding(registry: Registry, request: TimedAffectorRequest, initId: string): void {
-  const worldOf = (kind: 'spot' | 'area' | 'init', id: string) => {
-    if (kind === 'init') return registry.inits.has(id) ? id : undefined;
-    if (kind === 'area') return registry.areas.get(id)?.initId;
-    const spot = registry.spots.get(id);
-    return spot ? registry.areas.get(spot.areaId)?.initId : undefined;
-  };
-  if (request.target.kind !== 'root' && worldOf(request.target.kind, request.target.id) !== initId) {
-    throw new Error('TimedAffectorTargetOutsideWorld');
-  }
-  const { kind, id } = request.host;
+function hostWorld(registry: Registry, kind: 'spot' | 'area' | 'init', id: string): string | undefined {
+  if (kind === 'init') return registry.inits.has(id) ? id : undefined;
+  if (kind === 'area') return registry.areas.get(id)?.initId;
+  const spot = registry.spots.get(id);
+  return spot ? registry.areas.get(spot.areaId)?.initId : undefined;
+}
+
+/** Material-only check used before binding as well as at issuance and restore. */
+function timedGrantWorld(registry: Registry, spec: Pick<TimedAffectorEffectValue, 'host' | 'target'>): string | undefined {
+  const { kind, id } = spec.host;
+  const world = kind === 'spot' || kind === 'area' || kind === 'init' ? hostWorld(registry, kind, id) : undefined;
   const validHost = kind === 'item' ? registry.items.has(id)
     : kind === 'character' ? registry.characterVariants.has(id)
-    : kind === 'enhancement' ? registry.enhancements.has(id)
-    : kind === 'spot' || kind === 'area' || kind === 'init' ? worldOf(kind, id) === initId : false;
+    : kind === 'enhancement' ? registry.enhancements.has(id) : world !== undefined;
   if (!validHost) throw new Error('TimedAffectorUnknownHost');
+  if (spec.target.kind === 'root') return world;
+  const targetWorld = hostWorld(registry, spec.target.kind, spec.target.id);
+  if (!targetWorld) throw new Error('TimedAffectorUnknownTarget');
+  if (world && targetWorld !== world) throw new Error('TimedAffectorTargetOutsideWorld');
+  return targetWorld;
+}
+
+/** This gate is shared by live issuance and the isolated restore adapter. */
+export function validateTimedBinding(registry: Registry, request: TimedAffectorRequest, initId: string): void {
+  const world = timedGrantWorld(registry, request);
+  if (world && world !== initId) throw new Error('TimedAffectorTargetOutsideWorld');
   const [owner, slot, equipment] = request.source.owner;
   switch (request.source.family) {
     case 'trigger':
@@ -116,11 +127,43 @@ export function validateTimedBinding(registry: Registry, request: TimedAffectorR
       break;
     case 'spotOwn': {
       const definition = registry.spots.get(owner);
-      if (request.source.owner.length !== 1 || !definition || worldOf('spot', owner) !== initId
+      if (request.source.owner.length !== 1 || !definition || hostWorld(registry, 'spot', owner) !== initId
         || Boolean(definition.global) !== (request.source.ownerScope.kind === 'account')) throw new Error('TimedAffectorUnknownSource');
       break;
     }
     default: throw new Error('TimedAffectorUnknownSource');
+  }
+}
+
+/**
+ * Check only author-declared grants that can be reached by the prepared Trigger system.
+ * Current eligibility, conditional branches, actual Init, stack, serial and frame are determined later.
+ */
+export function validateAuthoredTimedTriggerGrants(registry: Registry, affectors: readonly AffectorPackDef[], triggers: readonly TriggerDef[]): void {
+  const named = new Map(affectors.map(rule => [rule.id, rule]));
+  function check(owner: string, effects: readonly Effect[], allowedInits?: readonly string[]): void {
+    for (const [index, effect] of effects.entries()) {
+      if (effect.op !== 'applyAffector') continue;
+      try {
+        const template = decodeTimedAffectorTemplate(effect.value);
+        if (template.binding !== 'independentOfOwner') throw new Error('TimedTriggerCannotProveARequiredHolder');
+        const rule = named.get(effect.target);
+        if (!rule) throw new Error(`UnboundAffectorRule:${effect.target}`);
+        assertTimedRuleTargets(rule, template.target);
+        endOfGrant(1, template.duration);
+        const world = timedGrantWorld(registry, template);
+        if (world && allowedInits?.length && !allowedInits.includes(world)) throw new Error('TimedAffectorTargetOutsideWorld');
+      } catch (error) {
+        throw new Error(`TimedGrantBinding:${owner}/effects/${index}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+  for (const trigger of triggers) check(trigger.id, trigger.effects);
+  for (const init of registry.inits.values()) {
+    for (const trigger of init.triggers ?? []) check(`${init.id}/${trigger.id}`, trigger.effects, [init.id]);
+  }
+  for (const entry of registry.storyEntries.values()) {
+    for (const reaction of entry.reactions ?? []) check(`${entry.id}/${reaction.id}`, reaction.effects, entry.availableInits);
   }
 }
 
