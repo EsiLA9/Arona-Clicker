@@ -9,6 +9,7 @@
 
 import { ValueExpression, Value, ValueSource, FuncletDef, ExtraPath, ExtraValue } from '../types';
 import type { ValueState } from '../contracts/state-query';
+import { readLocalResourceAmount, type ReadResourceAmount } from '../contracts/resource';
 import type { ValueEvaluationContext } from '../contracts/evaluation-context';
 import { toNumber } from '../extra/index';
 
@@ -35,7 +36,7 @@ type SourceEvaluator = (sys: ValueSystem, val: Value, state: ValueState) => numb
 const SOURCE_EVALUATORS: Record<ValueSource, SourceEvaluator> = {
   const: (_sys, val) => Number(val.params.value ?? 0),
 
-  res: (_sys, val, state) => state.resources[String(val.params.resource)] ?? 0,
+  res: (sys, val, state) => sys.readResourceAmount(String(val.params.resource), state),
 
   spotLevel: (_sys, val, state) => state.spotLevels[String(val.params.spot ?? '')] ?? 0,
 
@@ -93,7 +94,10 @@ export class ValueSystem implements ValueEvaluationContext {
   /** @internal Extra 三层合并视图读取器（由 GameInstance.getExtra 提供）。 */
   extraReader: (path: ExtraPath) => ExtraValue | undefined = () => undefined;
 
-  constructor(funcletDefs: Map<string, FuncletDef> = new Map()) {
+  constructor(
+    funcletDefs: Map<string, FuncletDef> = new Map(),
+    readonly readResourceAmount: ReadResourceAmount = readLocalResourceAmount,
+  ) {
     this.funcletDefs = funcletDefs;
   }
 
