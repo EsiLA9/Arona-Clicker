@@ -5,6 +5,8 @@ import { Resource } from '../../src/arona-clicker/types/ids';
 import type { GameInstanceOptions } from '../../src/arona-clicker/runtime/runtime-options';
 import type { OperationResolvedContent } from '../../src/arona-clicker/contracts/operation/operation-content-resolver';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
+import { mapEncounterChoiceKey } from '../../src/arona-clicker/services/map/map-encounter-confirmation';
+import type { GameplayMapDef } from '../../src/data-services/contracts/gameplay-map';
 import type { Datapack } from '../../src/data-services/contracts/datapack';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../../src/arona-clicker/services/story/story-rewards';
@@ -372,6 +374,56 @@ describe('0567 v4 actual isolated GameInstance', () => {
       status: 'rejected', issue: { code: 'operation-restore' },
     });
     expect(rejected.state.activeInit).toBe('');
+  });
+
+  it('carries a verified closed Map while absent without allocating another Run or accepting a new choice', () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const id = 'test:map:terminal-current';
+    const map: GameplayMapDef = {
+      id, name: 'Last round', executionContractId: 'AG-1', resumeVersion: 1, startNodeId: 'last', exitNodeIds: ['last'],
+      partyCharacterIds: ['shiroko', 'serika'], initialPartyHp: [{ characterId: 'shiroko', initialHp: 9, maxHp: 10 },
+        { characterId: 'serika', initialHp: 8, maxHp: 10 }], initialPlayerCost: 0,
+      nodes: [{ id: 'last', title: 'Wait together', encounter: { title: 'Last', rounds: 1 } }], edges: [],
+    };
+    const exact = (domain: string, key: string) => domain === 'map' && key === id
+      ? { key, logicalOrigin: 'exact-map-owner', declaredVersion: 1, rulesDigest: 'map-same-version-and-value', dependencies: {} } : null;
+    const setup = (pack: Datapack) => { pack.maps = [map]; };
+    const source = fixture(false, setup);
+    source.inits.startNewGame(worldId);
+    for (const character of map.partyCharacterIds) {
+      const variant = [...source.registry.characterVariants.values()].find(row => row.proto === character);
+      if (!variant) throw Error(character);
+      source.mutations.acquireCharacter(variant.id, 'story');
+    }
+    const live = source.startMap(id);
+    const encounter = live.activeEncounter!;
+    const command = { runId: live.runId, requestId: 'confirmed', expectedStep: live.step,
+      expectedCommitVersion: live.commitVersion, choiceKey: mapEncounterChoiceKey(encounter),
+      draft: { nodeId: encounter.nodeId, round: encounter.round, draftVersion: encounter.draftVersion } };
+    const ended = source.commitMapEncounterRound(command);
+    expect(ended).toMatchObject({ status: 'success', step: 1 });
+    const saved = source.captureCurrentCheckpoint(basis, clock, exact);
+    if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
+    expect(saved.checkpoint.worlds[0].map).toMatchObject({
+      kind: 'terminal', data: { format: 'map-run-v2', run: { lastAccepted: { operationId: ended.lastAccepted?.operationId } } },
+    });
+    const outside = { ...basis, effectiveDigest: 'without-map' };
+    const held = fixture();
+    const absent = held.prepareCurrentRestore(saved.checkpoint, outside, { kind: 'adopt-continue', source: basis }, binding);
+    if (absent.status !== 'ready') throw Error(JSON.stringify(absent));
+    expect(absent.plan.holds[0]).toMatchObject({ key: id, reason: 'missing-content' });
+    held.installCurrentRestore(absent.plan);
+    expect(held.mapRun.getSnapshot()).toBeNull();
+    const frozen = held.captureCurrentCheckpoint(outside, clock, binding);
+    if (frozen.status !== 'captured') throw Error(JSON.stringify(frozen));
+    const target = fixture(false, setup);
+    const ready = target.prepareCurrentRestore(frozen.checkpoint, basis, { kind: 'adopt-continue', source: outside }, exact);
+    if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
+    target.installCurrentRestore(ready.plan);
+    expect(target.commitMapEncounterRound({ ...command, requestId: 'retry' })).toMatchObject({
+      replayed: true, runId: live.runId, lastAccepted: { operationId: ended.lastAccepted?.operationId },
+    });
+    expect(() => target.commitMapEncounterRound({ ...command, choiceKey: '[[["shiroko","swap","other"]],[],null,null]' })).toThrow('StepConflict');
   });
 
 });

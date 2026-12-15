@@ -271,9 +271,8 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
       status !== 'success' && status !== 'failure' && (domain !== 'operation' || status !== 'partialSuccess')) {
     rejectInput('session-status', path, 'Saved slot status disagrees with its domain state.');
   }
-  if (domain === 'operation' && material.data.format !== 'operation-run-v2') {
-    rejectInput('session-format', path, 'Expected a current Operation checkpoint.');
-  }
+  const expected = domain === 'map' ? 'map-run-v2' : 'operation-run-v2';
+  if (material.data.format !== expected) rejectInput('session-format', path, 'Expected a current ' + domain + ' checkpoint.');
 }
 
 /**
@@ -283,11 +282,16 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
  */
 export function canIsolateSavedSession(domain: SessionDomain,
   material: Exclude<SessionSlot, { kind: 'empty' | 'held' }>): boolean {
-  if (material.kind !== 'active') return false;
   const verdict = domainCheck(() => {
     verifySessionEnvelope(domain, material);
-    const row = record(material.data.run, '$.worlds.' + domain);
-    return row.status === 'inProgress';
+    if (material.kind === 'active') return true;
+    // Map has no independently claimable award. A transferred terminal Map
+    // is inert replay evidence, but a terminal Operation may still owe one.
+    if (domain !== 'map') return false;
+    const row = record(material.data.run, '$.worlds.map');
+    const accepted = record(row.lastAccepted, '$.worlds.map.run.lastAccepted');
+    return accepted.runId === row.runId && accepted.afterStep === row.step
+      && typeof accepted.operationId === 'string' && accepted.operationId.length > 0;
   });
   return verdict.status === 'prepared' && verdict.data;
 }
