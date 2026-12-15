@@ -20,7 +20,6 @@ import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/dat
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { PackWorkingCopies, workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
-import { SaveSystem } from '../../src/data-services/persistence/storage';
 import { UIController } from '../../src/ui/controller/controller';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { readProject, type ProjectRead } from '../../src/data-services/datapack/project-source';
@@ -3271,7 +3270,6 @@ it.each([false, true])('reports the outcome of a superseded metadata write (succ
 
 it('keeps the accepted configuration failure available across a newer draft and both pack screens', async () => {
   const { game, configuration, library, controller, root, click } = app();
-  vi.spyOn(SaveSystem, 'save').mockReturnValue(true);
   const id = library.createEmptyEditing({ modId: 'applied-plan', versionId: '1.0.0' }).pack.id;
   const otherId = library.createEmptyEditing({ modId: 'next-draft', versionId: '1.0.0' }).pack.id;
   const storage = controlledStore();

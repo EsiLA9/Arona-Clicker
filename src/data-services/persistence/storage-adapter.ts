@@ -1,4 +1,4 @@
-/** 持久化介质的最小读写能力；SaveSystem 不依赖浏览器存储 API。 */
+/** 普通工作区与编辑器偏好的最小存储读写接口。正式游戏进度不经过此接口。 */
 export interface StorageAdapter {
   get(key: string): string | null;
   set(key: string, value: string): void;
