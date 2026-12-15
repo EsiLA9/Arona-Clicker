@@ -532,7 +532,10 @@ export class PackManager {
     });
   }
 
-  reconcileDevelopmentPacks(discovered: readonly StoredPack[]): void {
+  reconcileDevelopmentPacks(discovered: readonly StoredPack[], scan?: {
+    readonly complete: boolean;
+    readonly issues: readonly { readonly sourcePath: string }[];
+  }): void {
     const sourcePaths = new Set<string>();
     for (const pack of discovered) {
       if (!pack.sourcePath) throw new PackManagerError(`自动发现的数据包缺少 sourcePath：${pack.id}。`);
@@ -540,8 +543,9 @@ export class PackManager {
       sourcePaths.add(pack.sourcePath);
     }
 
+    for (const issue of scan?.issues ?? []) sourcePaths.add(issue.sourcePath);
     for (const pack of this.orderedPacks()) {
-      if (pack.sourcePath && !sourcePaths.has(pack.sourcePath)) this.removePack(pack.id);
+      if (scan?.complete !== false && pack.sourcePath && !sourcePaths.has(pack.sourcePath)) this.removePack(pack.id);
     }
 
     const previousIds = new Set(this.packs.keys());

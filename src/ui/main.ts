@@ -53,6 +53,8 @@ async function runPhase<T>(id: string, message: string, work: () => T | Promise<
 }
 
 async function boot(): Promise<void> {
+  let runtime: AronaClickerRuntime | undefined;
+  let mounted: Window['__ui'];
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('areaMapDemo') === '1') {
     try {
       setStartupStatus('demo', '正在准备地图演示…');
@@ -121,6 +123,7 @@ async function boot(): Promise<void> {
 
     const { game, library, configuration } = await runPhase('runtime', '正在创建游戏运行环境…', () => runtimeBootstrap.createAppRuntimeWithLibrary(),
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
+    runtime = game;
     game.retireLegacyAuthoring();
     const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
     const contentDetails = (): string => {
@@ -155,7 +158,7 @@ async function boot(): Promise<void> {
       }), '扫描开发数据包目录与 ZIP；逐包读取清单、内容及图片文件。');
 
     await runPhase('development-reconcile', '正在登记开发数据包…', () => {
-      library.reconcileDevelopmentPacks(developmentPacks.packs);
+      library.reconcileDevelopmentPacks(developmentPacks.packs, developmentPacks);
       for (const issue of developmentPacks.issues) {
         const message = `[Development Datapack] ${issue.sourcePath}: ${issue.message}`;
         console.warn(message);
@@ -183,6 +186,7 @@ async function boot(): Promise<void> {
       '读取大厅、工作区、内容编辑与交互控制模块。');
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
       const instance = new UIController(game, root, loadSurfaceStyles, configuration);
+      mounted = instance;
       instance.mount();
       await nextPaint();
       return instance;
@@ -222,6 +226,10 @@ async function boot(): Promise<void> {
     document.querySelector('#startup-shell')?.remove();
     window.__startupShell?.finish();
   } catch (error) {
+    try { mounted?.destroy(); } catch (cleanupError) { console.warn('[Startup] UI cleanup failed', cleanupError); }
+    try { runtime?.dispose(); } catch (cleanupError) { console.warn('[Startup] Runtime cleanup failed', cleanupError); }
+    if (window.__ui === mounted) delete window.__ui;
+    if (window.__game === runtime) delete window.__game;
     console.error('[Startup] 游戏启动失败：', error);
     window.__startupShell?.fail(activePhase, error);
   }

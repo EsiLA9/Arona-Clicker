@@ -34,7 +34,9 @@ const sourceRequests = new WeakMap<object, { kind: string; requests: readonly Re
 export function createReferenceIndex(catalog: DefinitionCatalog) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
   const incoming = new Map<CatalogDeclaration, AuthorReference[]>();
-  const diagnostics: ProjectDiagnostic[] = [];
+  const analyzed = catalog.coverage.projects.filter(project => project.formatVersion === 2);
+  const analyzedRefs = new Set(analyzed.map(project => project.packageRef));
+  const diagnostics: ProjectDiagnostic[] = analyzed.flatMap(project => project.diagnostics);
   const byRef = new Map<ReferenceSubject, CatalogDeclaration>();
   const byKey = new Map<string, CatalogDeclaration[]>();
   const inputsByKindAndId = new Map<string, ReferenceEntry[]>();
@@ -42,7 +44,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
     const { table, value, source } = entry.record;
     const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
       declarationKey: JSON.stringify([entry.packageRef, entry.occurrenceId]) };
-    if (table === 'activeStories' || table === 'passiveStories') {
+    if (!analyzedRefs.has(entry.packageRef) && (table === 'activeStories' || table === 'passiveStories')) {
       try {
         validateStoryEntryActivation(value, table === 'activeStories' ? 'active' : 'passive');
       } catch (error) {
@@ -81,7 +83,8 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
     };
   }
 
-  for (const { entry, ref, value } of inputs) {
+  // Collect located requests before binding. A missing target cannot erase the source field.
+  const demands = inputs.flatMap(({ entry, ref, value }) => {
     const additional = authorRequests(ref, value);
     const declared = new Set(additional.map(request => request.path));
     const requests = [
@@ -90,43 +93,49 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
       ...collectOperationReferences(ref, value, inputs),
       ...additional,
     ];
-    for (const request of requests) {
-      const { path, relation, confidence, scope, targetKinds } = request;
+    return requests.map(request => {
+      const { path } = request;
       const sourcePath = value !== entry.record.value && path === '$.activation.when.storyId'
         && projectRecord(entry.record.value)?.pushAfterStory === request.value ? '$.pushAfterStory' : path;
       const { point, rawValue } = locate(entry, sourcePath);
-      const matches: { entry: CatalogDeclaration; path?: string }[] = [];
-      if (request.locations) {
-        for (const location of request.locations) {
-          const declaration = byRef.get(location.ref);
-          if (declaration) matches.push({ entry: declaration, path: location.path });
-        }
-      } else if (scope !== 'local') {
-        for (const declaration of byKey.get(request.value) ?? []) {
-          if (!targetKinds || targetKinds.some(kind => matchesDefinitionTable(kind, declaration.record.table))) matches.push({ entry: declaration });
-        }
+      return { entry, request, point, rawValue };
+    });
+  });
+
+  for (const { entry, request, point, rawValue } of demands) {
+    const { path, relation, confidence, scope, targetKinds } = request;
+    const matches: { entry: CatalogDeclaration; path?: string }[] = [];
+    if (request.locations) {
+      for (const location of request.locations) {
+        const declaration = byRef.get(location.ref);
+        if (declaration) matches.push({ entry: declaration, path: location.path });
       }
-      const owner = request.context && byRef.get(request.context);
-      const ambiguousOwner = owner && owner !== entry && owner.state === 'duplicate';
-      const uncertain = scope === 'candidate' || confidence === 'inferred';
-      const unknownTable = targetKinds?.some(kind => kind === 'resources' || coverage.unindexedTables.includes(kind));
-      const generatedDirectory = targetKinds?.includes('storyDirectories') && request.value.startsWith('@character/');
-      const status = matches.length > 1 || ambiguousOwner ? 'ambiguous'
-        : uncertain ? 'unverified'
-          : matches.length === 1 ? 'resolved'
-            : (partial || unknownTable || generatedDirectory) && !(scope === 'local' && owner === entry) ? 'unverified' : 'missing';
-      const edge: AuthorReference = {
-        source: { ...point, path }, rawValue, value: request.value, relation, confidence, scope, targetKinds, status,
-        context: owner ? locate(owner).point : undefined,
-        candidates: matches.map(match => locate(match.entry, match.path).point),
-      };
-      addTo(outgoing, entry, edge);
-      for (const target of new Set(matches.map(match => match.entry))) addTo(incoming, target, edge);
+    } else if (scope !== 'local') {
+      for (const declaration of byKey.get(request.value) ?? []) {
+        if (!targetKinds || targetKinds.some(kind => matchesDefinitionTable(kind, declaration.record.table))) matches.push({ entry: declaration });
+      }
     }
+    const owner = request.context && byRef.get(request.context);
+    const ambiguousOwner = owner && owner !== entry && owner.state === 'duplicate';
+    const uncertain = scope === 'candidate' || confidence === 'inferred';
+    const unknownTable = targetKinds?.some(kind => kind === 'resources' || coverage.unindexedTables.includes(kind));
+    const generatedDirectory = targetKinds?.includes('storyDirectories') && request.value.startsWith('@character/');
+    const status = matches.length > 1 || ambiguousOwner ? 'ambiguous'
+      : uncertain ? 'unverified'
+        : matches.length === 1 ? 'resolved'
+          : (partial || unknownTable || generatedDirectory) && !(scope === 'local' && owner === entry) ? 'unverified' : 'missing';
+    const edge: AuthorReference = {
+      source: { ...point, path }, rawValue, value: request.value, relation, confidence, scope, targetKinds, status,
+      context: owner ? locate(owner).point : undefined,
+      candidates: matches.map(match => locate(match.entry, match.path).point),
+    };
+    addTo(outgoing, entry, edge);
+    for (const target of new Set(matches.map(match => match.entry))) addTo(incoming, target, edge);
   }
   return {
     coverage,
     diagnostics,
+    demands,
     relations(ref: DeclarationRef, direction: ReferenceDirection = 'both'): {
       incoming?: readonly AuthorReference[];
       outgoing?: readonly AuthorReference[];
@@ -149,7 +158,7 @@ function definitionRequests(ref: ReferenceSubject, value: unknown, find: (kind: 
     external = true;
     return find(kind, id);
   });
-  if (key && !external) sourceRequests.set(key, { kind: ref.definitionKind, requests });
+  if (key && !external && !requests.some(request => request.context || request.locations)) sourceRequests.set(key, { kind: ref.definitionKind, requests });
   return requests;
 }
 

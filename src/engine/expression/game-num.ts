@@ -20,6 +20,7 @@ import type { GameNumState } from '../contracts/state-query';
 import type { EventBus } from '../core/event-bus';
 import type { GameNumRegistryContext, GameNumFlowSource } from '../contracts/evaluation-context';
 import type { GameNumAffectorContext } from '../contracts/evaluation-context';
+import { ResourceReaders } from './resource-readers';
 import { ValueSystem } from './value-system';
 import type { GameNum, GameNumEvalDeps, BreakdownResult } from './game-num-eval';
 import { evaluateGameNum, evaluateGameNumBreakdown } from './game-num-eval';
@@ -41,7 +42,6 @@ import {
   markAllDirty,
   markDirty,
   markZoneDirty,
-  markSubtreeDirty,
 } from './game-num-tag';
 
 export { aggregateZone } from './game-num-eval';
@@ -95,14 +95,9 @@ export class GameNumSystem {
   /** source -> 其写入区表的位置，撤销时不扫描整张 state 表。 */
   sourceEffectLocations = new Map<string, Set<{ table: 'tag' | 'entity'; key: string; recordId: string }>>();
 
-  /** 每个 primitiveGain 的资源依赖集合（buildAll 静态扫描产物；resourceChanged 定向失效的数据基础）。 */
-  gainResourceDeps = new Map<string, Set<string>>();
-  /** 任一 gain 读资源时为 true（gainResourceDeps 的派生）。 */
-  mayReadResources = false;
-  /** 区表 key -> 该键下登记记录 expr 所读资源集合（register 时累积，resourceChanged 定向失效用）。 */
-  zoneKeyResourceDeps = new Map<string, Set<string>>();
-  /** 输入资源 -> 读取它的 flow 节点。 */
-  flowNodesByInput = new Map<string, Map<GameNum, number>>();
+  /** 区表按键路由到当前标签，表达式和 flow 直接指向叶子。 */
+  readonly zoneReaders = new ResourceReaders<string>();
+  readonly nodeReaders = new ResourceReaders<GameNum>();
   flowNodesByInstance = new Map<string, Set<Extract<GameNum, { kind: 'affectorFlows' }>>>();
   flowIndexReady = false;
   /** `(resource, mount, applySpotMultiplier)` -> 当前活跃 flow 来源；仅由 Affector 同步过程重建。 */
@@ -139,24 +134,9 @@ export class GameNumSystem {
     this.bus?.on('affectorRuntimeChanged', event => this.onAffectorInstancesChanged(event.instanceIds));
   }
 
-  /**
-   * resourceChanged 定向失效（Phase 5）：只重算受该资源影响的子树——
-   * ① 静态依赖该资源的 primitiveGain（gainResourceDeps）；
-   * ② 登记过读该资源 expr 的区表 key 命中的 zone 节点；
-   * ③ flows expr 读该资源的 affectorFlows 节点。
-   * 不读任何资源的 gain 保持跨帧缓存。
-   */
   onResourceChanged(resource: string): void {
-    for (const [gainId, deps] of this.gainResourceDeps) {
-      if (!deps.has(resource) && !deps.has('*')) continue;
-      const gain = this.gains.get(gainId);
-      if (gain) markSubtreeDirty(gain);
-    }
-    for (const [key, deps] of this.zoneKeyResourceDeps) {
-      if (deps.has(resource) || deps.has('*')) markZoneDirty(this, key);
-    }
-    for (const node of this.flowNodesByInput.get(resource)?.keys() ?? []) markDirty(this, node);
-    for (const node of this.flowNodesByInput.get('*')?.keys() ?? []) markDirty(this, node);
+    this.zoneReaders.visit(resource, key => markZoneDirty(this, key));
+    this.nodeReaders.visit(resource, node => markDirty(this, node));
   }
 
   /**

@@ -1,3 +1,4 @@
+import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, AuthorReleaseInput } from '../contracts/runtime/runtime';
@@ -958,7 +959,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         const overlay = cloneJson(pack.datapack);
         this.storyOverlaySources.set(overlay, packRecordId);
         const datapacks = replaceRuntimeDatapack(active, overlay, this.runtimeMod ? [this.runtimeMod.modName] : []);
-        this.validatePackDatapacks(datapacks);
+        validateSaveLocation(this.state, this.validatePackDatapacks(datapacks));
         this.setPackOrganizationStage('loading');
         this.reloadPreservingState(datapacks);
         this.runtimeMod = draft;
@@ -991,8 +992,20 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.packageLibrary.configurationPersistence();
   }
 
+  private readonly packSubscriptions = new Set<() => void>();
+
+  override dispose(): void {
+    for (const disconnect of this.packSubscriptions) disconnect();
+    super.dispose();
+  }
+
   subscribePackLibrary(listener: () => void): () => void {
-    return this.packageLibrary.subscribe(listener);
+    const unsubscribe = this.packageLibrary.subscribe(listener);
+    const disconnect = () => {
+      if (this.packSubscriptions.delete(disconnect)) unsubscribe();
+    };
+    this.packSubscriptions.add(disconnect);
+    return disconnect;
   }
 
   validatePackConfiguration(draft: PackConfigurationDraft): { ok: boolean; errors: readonly string[]; warnings: readonly string[] } {
@@ -1301,7 +1314,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const backgroundRegistry = new Registry();
       for (const datapack of background) backgroundRegistry.load(datapack);
       assertRuntimeDefinitionConflicts(backgroundRegistry, draft, this.runtimeMod);
-      this.validatePackDatapacks(datapacks);
+      validateSaveLocation(this.state, this.validatePackDatapacks(datapacks));
       this.setPackOrganizationStage('loading');
       this.reloadPreservingState(datapacks);
       this.runtimeMod = {
@@ -1773,9 +1786,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
   }
 
-  reconcileDevelopmentPacks(packs: readonly StoredPack[]): void {
+  reconcileDevelopmentPacks(...args: Parameters<typeof this.packageLibrary.reconcileDevelopmentPacks>): void {
     this.organizePacks('registering', () => {
-      this.packageLibrary.reconcileDevelopmentPacks(packs);
+      this.packageLibrary.reconcileDevelopmentPacks(...args);
     });
   }
 

@@ -1929,8 +1929,10 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
   if (!address || typeof address === 'string') throw new Error('Test server did not start');
   const manual = chrome === 'manual';
   if (manual) console.info('Open the isolated IndexedDB test at http://127.0.0.1:' + address.port + '/');
-  const browser = manual ? undefined : spawn(chrome!, ['--headless', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
-    `--user-data-dir=${profile}`, `http://127.0.0.1:${address.port}/`], { windowsHide: true, stdio: 'ignore' });
+  const browser = manual ? undefined : spawn(chrome!, ['--headless', '--disable-gpu', '--enable-logging=stderr', '--no-first-run', '--no-default-browser-check',
+    `--user-data-dir=${profile}`, `http://127.0.0.1:${address.port}/`], { windowsHide: true, stdio: 'pipe' });
+  browser?.stdout?.resume();
+  browser?.stderr?.resume();
   browser?.once('error', error => finish(String(error)));
   browser?.once('exit', code => finish(`Chromium exited with ${code}`));
   const timeout = setTimeout(() => finish('Chromium did not report the IndexedDB result'), manual ? 180_000 : 30_000);

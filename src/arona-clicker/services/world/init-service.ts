@@ -1,3 +1,4 @@
+import { isGlobalResource } from '../../types/ids';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
 //
@@ -196,9 +197,9 @@ export class InitService {
 
   // --- 公开 API（GameInstance 门面委托） ---
 
-  /** 读取资源持有量：全局资源 + 当前世界线局部资源（局部优先覆盖同名）。 */
+  /** 与 StateMutationService.resourceBucket 使用同一扣款账户。 */
   getResourceAmount(resourceId: string): number {
-    return ((this.state.globalResources ?? {})[resourceId] ?? 0) + (this.state.resources[resourceId] ?? 0);
+    return (isGlobalResource(resourceId) ? this.state.globalResources : this.state.resources)?.[resourceId] ?? 0;
   }
 
   unlockInit(initId: string): void {
@@ -408,16 +409,18 @@ export class InitService {
       return { success: true, initId };
     }
 
-    for (const c of cost) {
-      if (this.getResourceAmount(c.resourceId) < c.amount) {
+    const totals = new Map<string, number>();
+    for (const { resourceId, amount } of cost) {
+      if (amount < 0 || !Number.isFinite(amount)) return { success: false, initId, error: 'InsufficientResource' };
+      totals.set(resourceId, (totals.get(resourceId) ?? 0) + amount);
+    }
+    for (const [resourceId, amount] of totals) {
+      if (!Number.isFinite(amount) || this.getResourceAmount(resourceId) < amount) {
         return { success: false, initId, error: 'InsufficientResource' };
       }
     }
 
-    for (const c of cost) {
-      this.opts.mutations.changeResource(c.resourceId, -c.amount);
-    }
-    this.unlockInit(initId);
+    this.opts.mutations.commitInitPurchase(initId, totals);
 
     this.opts.devLog.record(`已解锁世界线：${init.name}`, {
       source: 'init',

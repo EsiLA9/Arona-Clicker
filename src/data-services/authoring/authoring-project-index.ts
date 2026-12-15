@@ -1,4 +1,4 @@
-import { createDefinitionCatalog, type CatalogDeclaration } from './definition-catalog';
+import { createDefinitionCatalog, type DeclarationIdentity, type CatalogDeclaration } from './definition-catalog';
 import { createReferenceIndex, type AuthorReference, type ReferenceDirection } from './reference-index';
 import type { ProjectRead } from '../datapack/project-source';
 
@@ -55,6 +55,15 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
   }
   return {
     catalog,
+    resolve({ recordId, table, key }: DeclarationIdentity) {
+      const rows = catalog.candidates(table, key).flatMap(item => {
+        const row = address(item);
+        return row?.recordId === recordId ? [row] : [];
+      });
+      if (!rows.length) return { kind: 'missing' as const };
+      if (rows.length > 1) return { kind: 'ambiguous' as const, rows };
+      return { kind: 'unique' as const, row: rows[0] };
+    },
     coverage: catalog.coverage,
     diagnostics: referenceIndex.diagnostics,
     referenceDiagnostics: (recordId?: string) => (recordId === undefined ? [...byRecord.keys()] : [recordId])

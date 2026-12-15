@@ -63,7 +63,7 @@ export function isListField(key: string): key is DatapackListField {
   return (DATAPACK_LIST_FIELDS as readonly string[]).includes(key);
 }
 
-function isSingletonField(key: string): key is DatapackSingletonField {
+export function isSingletonField(key: string): key is DatapackSingletonField {
   return (DATAPACK_SINGLETON_FIELDS as readonly string[]).includes(key);
 }
 

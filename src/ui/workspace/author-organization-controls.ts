@@ -162,6 +162,14 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     const serial = ++request;
     const path = file.value;
     const preview = copies.authorSnapshot(id);
+    if (snapshot !== preview) {
+      // Old member addresses must never be actionable against the next revision.
+      state = undefined;
+      rendered = undefined;
+      groupFields.replaceChildren();
+      content.replaceChildren();
+      favorites.replaceChildren();
+    }
     snapshot = preview;
     if (!preview?.root) {
       panel.hidden = groupPanel.hidden = true;
@@ -169,7 +177,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCop
     }
     if (rendered?.preview === preview && rendered.path === path) return;
     const data = await readAuthorOrganization(preview);
-    if (serial !== request || !current() || snapshot !== preview) return;
+    if (serial !== request || !current() || copies.authorSnapshot(id) !== preview || snapshot !== preview) return;
     const refreshGroups = state !== data;
     state = data;
     void renderFavorites();

@@ -33,11 +33,14 @@ export interface SpotTransactionCommit {
 }
 
 export interface InitMutationPort extends StateMutationHostPort {
+  commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void;
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
 }
 
 export interface GachaMutationPort extends StateMutationHostPort {
+  commitGachaPull(pool: import('../../../data-services/contracts/gacha-pool').GachaPoolDef,
+    variantId: string, counters: { pity: number; pulls: number }): ReturnType<GachaMutationPort['acquireCharacter']>;
   acquireCharacter(variantId: string, via: import('../../../engine/types/index').CharacterAcquireVia, dupRewards?: import('../../../data-services/contracts/gacha-pool').DupRewards): { duplicate: boolean; shards: number; bonusResources: Record<string, number> };
   setGachaCounters(poolId: string, counters: { pity: number; pulls: number }): void;
 }

@@ -339,7 +339,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     const x = object(v, path, ['request', 'continuation', 'title', 'buttonText', 'align']) ?? {};
     const out: Obj = { request: request(x.request, `${path}.request`, true) };
     if (hasOwn(x, 'continuation')) {
-      const c = object(x.continuation, `${path}.continuation`, ['areaId', 'returnFlags']) ?? {};
+      const c = { ...object(x.continuation, `${path}.continuation`, ['areaId', 'returnFlags']) };
       if (hasOwn(c, 'areaId')) { c.areaId = string(c.areaId, `${path}.continuation.areaId`, true); ref('areas', c.areaId as string, `${path}.continuation.areaId`); }
       if (hasOwn(c, 'returnFlags')) {
         if (!Array.isArray(c.returnFlags) || c.returnFlags.some(flag => typeof flag !== 'string' || !flag.trim()) || new Set(c.returnFlags).size !== c.returnFlags.length) fail(`${path}.continuation.returnFlags`, '回传标记必须是唯一的非空字符串');

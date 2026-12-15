@@ -91,16 +91,14 @@ export class GachaService implements GachaQueryPort {
     const highestRarity = this.highestRarity(pool);
     for (let i = 0; i < count; i++) {
       if (this.getBalance(pool.currency) < pool.costPerPull) { summary.stopped = 'insufficient-currency'; break; }
-      this.mutations.changeResource(pool.currency, -pool.costPerPull);
       const variantId = impl({ pool, drawable, variants: id => this.registry.characterVariants.get(id), pity: counters.pity, rng: this.rng });
       const pulled = this.registry.characterVariants.get(variantId);
       if (!pulled) throw new Error(`[gacha] 卡池 ${poolId} 引用未知差分: ${variantId}`);
       if (pool.pity && counters.pity + 1 >= pool.pity.guaranteedAt) counters = { ...counters, pity: 0 };
       else if (pulled.rarity === highestRarity && !pool.pity?.keepOnHit) counters = { ...counters, pity: 0 };
       else counters = { ...counters, pity: counters.pity + 1 };
-      const acquired = this.mutations.acquireCharacter(variantId, 'gacha', pool.dupRewards);
       counters = { ...counters, pulls: counters.pulls + 1 };
-      this.mutations.setGachaCounters(poolId, counters);
+      const acquired = this.mutations.commitGachaPull(pool, variantId, counters);
       summary.results.push({ variantId, duplicate: acquired.duplicate, shards: acquired.shards, bonusResources: acquired.bonusResources });
     }
     if (summary.results.length > 0 || summary.stopped) this.eventBus.emit({ type: 'gachaResolved', poolId, count: summary.results.length });

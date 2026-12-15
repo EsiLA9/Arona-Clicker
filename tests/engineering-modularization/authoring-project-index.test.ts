@@ -1,3 +1,4 @@
+import { sameResource, sameDeclaration } from '../../src/data-services/authoring/definition-catalog';
 import { expect, it } from 'vitest';
 import { createAuthoringProjectIndex } from '../../src/data-services/authoring/authoring-project-index';
 import { readProject } from '../../src/data-services/datapack/project-source';
@@ -50,7 +51,7 @@ it('searches current project definitions by display, table, and physical file an
   const byFile = index.search('story/one.json');
   expect(byFile.map(row => [row.recordId, row.revision, row.declaration.record.table, row.declaration.record.source.path]))
     .toContainEqual(['story-record', 3, 'stories', 'story/one.json']);
-  expect(index.search('欢迎剧情')[0]?.declaration.state).toBe('duplicate');
+  expect(index.search('欢迎剧情')[0]?.declaration.state).toBe('unique');
   const source = byFile.find(row => row.declaration.record.table === 'activeStories')!;
   const outgoing = index.references({ packageRef: source.declaration.packageRef, occurrenceId: source.declaration.occurrenceId }, 'out').outgoing;
   expect(outgoing).toContainEqual(expect.objectContaining({ value: 'story-pack:story:welcome', status: 'ambiguous',
@@ -95,4 +96,24 @@ it('re-resolves a reference from an unchanged declaration when its target file d
   };
   expect(link(before)?.status).toBe('resolved');
   expect(link(after)?.status).toBe('missing');
+});
+
+it('relocates by source and table without treating an alias or a duplicate as a writable row', async () => {
+  const key = 'a:story:one';
+  const identity = {recordId:'record',table:'stories',key};
+  expect(sameDeclaration(identity, {...identity})).toBe(true);
+  expect(sameDeclaration(identity, {...identity,recordId:'overlay'})).toBe(false);
+  expect(sameResource(identity, {...identity,recordId:'overlay'})).toBe(true);
+  expect(sameResource({...identity,table:'activeStories'}, {...identity,table:'passiveStories'})).toBe(false);
+  for (const path of ['old.json','old.json','moved.json']) {
+    const input = await project('record','a',{[path]:{stories:[{id:key}]}});
+    const index = createAuthoringProjectIndex([{recordId:'record',revision:2,label:'a',project:input}])!;
+    expect(index.resolve(identity)).toMatchObject({kind:'unique',row:{declaration:{record:{source:{path}}}}});
+    expect(index.resolve({...identity,recordId:'b'}).kind).toBe('missing');
+  }
+  const input = await project('record','a',{'a.json':{stories:[{id:key},{id:key}],activeStories:[{id:key}],passiveStories:[{id:key}]}});
+  const index = createAuthoringProjectIndex([{recordId:'record',revision:3,label:'a',project:input}])!;
+  expect(index.resolve(identity).kind).toBe('ambiguous');
+  expect(index.resolve({...identity,table:'storyEntries'}).kind).toBe('ambiguous');
+  expect(index.resolve({...identity,table:'activeStories'}).kind).toBe('unique');
 });

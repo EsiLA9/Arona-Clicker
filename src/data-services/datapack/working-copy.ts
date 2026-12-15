@@ -1,5 +1,6 @@
+import { freezeDocument, snapshotSource, type SourceSnapshot } from './source-snapshot';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
-import { parsePack } from './pack-parser';
+import { PackParseError, parsePack, type ParsedPack } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { normalizeProjectPath, readProject, type ProjectRead } from './project-source';
@@ -24,6 +25,15 @@ export interface PackWorkingCopy {
   readonly changes: Readonly<Record<string, string>>;
   readonly revision: number;
   readonly fieldInputs?: readonly WorkingFieldInput[];
+}
+
+// A whole-copy replacement (restore, undo or rebase) starts a new evidence boundary.
+const fileRevisions = new WeakMap<PackWorkingCopy, { base: number; changed: Map<string, number> }>();
+
+export function matchesWorkingFile(copy: PackWorkingCopy, path: string, revision: number): boolean {
+  const versions = fileRevisions.get(copy);
+  const lastChange = versions?.changed.get(path) ?? versions?.base ?? copy.revision;
+  return lastChange <= revision && revision <= copy.revision;
 }
 
 export interface WorkingFieldInput {
@@ -78,17 +88,19 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
     if (file.fileRevision !== origin.fileRevision) changes[file.path] = await file.bytes.text();
     return { path: file.path, content: await origin.bytes.text() };
   }));
-  const manifest = preview.files.find(file => file.path === 'datapack.json');
-  const identity = manifest && JSON.parse(await manifest.bytes.text());
-  return { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
+  const copy: PackWorkingCopy = { recordId: preview.recordId, originalId: preview.source.originalRecordId ?? preview.recordId,
     source: preview.source.kind === 'generated-from-record' ? 'generated' : 'zip',
-    ...(identity?.formatVersion === 1 ? { entityFileMod: identity.modName } : {}),
     baseline, changes, revision: preview.root?.head ?? 0,
     fieldInputs: preview.recovery?.map(input => ({
       path: input.path, table: input.table, id: input.declarationId,
       field: input.fieldPath.slice(1).replace(/~1/g, '/').replace(/~0/g, '~'),
       baseRevision: input.baseRevision, original: input.original, raw: input.rawInput,
     })) };
+  const manifest = baseline.find(file => file.path === 'datapack.json');
+  if (!manifest) return copy;
+  const identity = readWorkingJson(copy, manifest) as { formatVersion?: unknown; modName?: unknown } | null;
+  return identity?.formatVersion === 1 && typeof identity.modName === 'string'
+    ? { ...copy, entityFileMod: identity.modName } : copy;
 }
 
 const decoder = new TextDecoder();
@@ -99,7 +111,7 @@ function readWorkingJson(copy: PackWorkingCopy, file: WorkingFile): unknown {
   const text = workingFileText(copy, file);
   const previous = parsedFiles.get(file);
   if (previous?.text === text) return previous.value;
-  const value = JSON.parse(text);
+  const value = freezeDocument(JSON.parse(text));
   parsedFiles.set(file, { text, value });
   return value;
 }
@@ -124,13 +136,14 @@ export async function readWorkingMarkdown(path: string, bytes: Blob): Promise<st
 
 function asSource(copy: PackWorkingCopy, includeMarkdown = true): PackSource {
   const files = includeMarkdown ? copy.baseline : copy.baseline.filter(file => !isWorkingMarkdown(file.path) && !isOrganizationControl(file.path));
-  return new FolderPackSource(files.map(file => ({
+  const source = new FolderPackSource(files.map(file => ({
     path: file.path,
     read: async () => file.blob ? new Uint8Array(await file.blob.arrayBuffer())
       : Object.prototype.hasOwnProperty.call(copy.changes, file.path) || typeof file.content === 'string'
       ? encoder.encode(workingFileText(copy, file)) : file.content,
     ...(/\.json$/i.test(file.path) && !file.blob && { readJson: () => readWorkingJson(copy, file) }),
-  })));
+  })), true);
+  return Object.assign(source, { revision: () => copy.revision });
 }
 
 const projectReads = new WeakMap<PackWorkingCopy, Promise<ProjectRead>>();
@@ -159,12 +172,17 @@ export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack
     if (input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
     return await buildStoredPackFromSource(asSource(copy), record, copy.sourceVersion);
   } catch (error) {
-    throw new Error(`${record.manifest.modName}@${record.manifest.version}：${String(error instanceof Error ? error.message : error)}`);
+    const message = `${record.manifest.modName}@${record.manifest.version}：${String(error instanceof Error ? error.message : error)}`;
+    if (error instanceof PackParseError && error.diagnostics) throw new PackParseError(message, undefined, error.diagnostics);
+    throw new Error(message);
   }
 }
 
-export async function buildStoredPackFromSource(source: PackSource, record: StoredPack, sourceVersion?: string): Promise<StoredPack> {
-  const parsed = await parsePack(source);
+export async function buildStoredPackFromSource(source: PackSource | SourceSnapshot, record: StoredPack, sourceVersion?: string): Promise<StoredPack> {
+  return storedPackFromParsed(await parsePack(source), record, sourceVersion);
+}
+
+export function storedPackFromParsed(parsed: ParsedPack, record: StoredPack, sourceVersion?: string): StoredPack {
   if (parsed.manifest.modName !== record.manifest.modName || parsed.manifest.formatVersion !== record.manifest.formatVersion
     || (parsed.manifest.version !== record.manifest.version && parsed.manifest.version !== sourceVersion)
     || JSON.stringify(parsed.manifest.dependencies) !== JSON.stringify(record.manifest.dependencies)) {
@@ -410,8 +428,9 @@ export class PackWorkingCopies {
     const existing = this.copies.get(record.id);
     if (existing) { await this.flush(existing); return existing; }
     if (!this.store) throw new Error('工作文件存储不可用。');
-    const baseline: WorkingFile[] = source
-      ? await Promise.all((await source.list()).map(async entry => ({
+    const snapshot = source && await snapshotSource(source);
+    const baseline: WorkingFile[] = snapshot
+      ? await Promise.all(snapshot.entries.map(async entry => ({
         path: normalizeArchivePath(entry.originalPath ?? entry.path), content: await entry.read(),
       })))
       : [
@@ -422,6 +441,7 @@ export class PackWorkingCopies {
           content: Uint8Array.from(atob(image.url.split(',')[1] ?? ''), char => char.charCodeAt(0)),
         })),
       ];
+    await snapshot?.verify();
     if (baseline.length !== new Set(baseline.map(file => file.path)).size) throw new Error('源包含有重复文件路径。');
     const copy: PackWorkingCopy = { originalId, recordId: record.id, source: source ? 'zip' : 'generated',
       sourceVersion: source ? sourceVersion : undefined, baseline, changes: {}, revision: 0 };
@@ -486,7 +506,12 @@ export class PackWorkingCopies {
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
     this.redoHistory.delete(id);
-    return this.replace({ ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 });
+    const next = { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 };
+    const previous = fileRevisions.get(copy);
+    const changed = new Map(previous?.changed);
+    for (const file of files) changed.set(file.path, next.revision);
+    fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
+    return this.replace(next);
   }
 
   undo(id: string): { copy: PackWorkingCopy; path: string } | undefined {

@@ -1,3 +1,4 @@
+import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
 import type { ExplorerPane } from './editor-explorer-column';
@@ -38,7 +39,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
     <button class="mini-action" data-item-create>创建物品</button></details>` : '';
-  const addressOf = (r: typeof rows[number]) => JSON.stringify([r.record,r.table,r.key]);
+  const addressOf = (r: typeof rows[number]) => declarationAddress(r.record, r.table, r.key);
   const positions: EditorExplorerNode[] = [];
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(addressOf(row), (counts.get(addressOf(row)) ?? 0) + 1);
@@ -116,7 +117,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
           const value = {id:key,name,description:'',type:'material',rarity:'common',maxStack:99,useEffects:[]};
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
-            open(documentSeed({record,source:record,key,label:name,value,table:'items',path:entityFilePath('items',key,copy.entityFileMod)}));
+            open(documentSeed({record,source:record,key,label:name,value,revision:next.revision,table:'items',path:entityFilePath('items',key,copy.entityFileMod)}));
             void copies.flush(next).catch(error => ctrl.toast.show(e(String(error)),'error'));
           } catch (error) { ctrl.toast.show(e(String(error)),'error'); }
           return;
@@ -174,7 +175,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
       }).join('');
       const index = ctrl.authoringProjectIndex();
-      const declaration = index?.candidates(row.table,row.key).find(d => d.recordId === row.record)?.declaration;
+      const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
+      const declaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = declaration && index?.references(declaration);
       const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
         ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];

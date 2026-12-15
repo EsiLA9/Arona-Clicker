@@ -81,9 +81,15 @@ describe('Datapack 作者文件来源与布局', () => {
     const source = await readProject(new FolderPackSource([
       json('datapack.json', manifest),
       json('source.json', { name: manifest.name, version: manifest.version, passiveStories: ['a', 'b', 'c'].map(id => ({
-        id, activation: { kind: 'random', weight: 1 },
+        id, activation: { kind: 'random', weight: 1, repeatable: true },
       })) }),
     ]));
+    const invalid = await readProject(new FolderPackSource([
+      json('datapack.json', manifest),
+      json('source.json', { passiveStories: [{ id: 'a', activation: { kind: 'random', weight: 1 } }] }),
+    ]));
+    expect(invalid.status).toBe('incomplete');
+    expect(invalid.diagnostics[0].message).toContain('activation.repeatable');
     const moved = archive(source, {
       kind: 'group', by: 'custom', rules: ['a', 'b', 'c'].map(key => ({
         key, path: key === 'b' ? 'world/other.json' : 'pack/group.json',

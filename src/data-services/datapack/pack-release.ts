@@ -1,15 +1,16 @@
+import { snapshotSource } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { createAuthoringProjectIndex } from '../authoring/authoring-project-index';
 import { matchesDefinitionTable } from '../authoring/definition-catalog';
 import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
 import { isAuthorControl, readReleaseMarks, RELEASE_RULE_PATH } from './author-organization';
-import type { AuthorPackPreview } from './pack-authoring-source';
+import { generateAuthorFiles, type AuthorPackPreview } from './pack-authoring-source';
 import { validateAuthorPaths, type AuthorFile } from './pack-file-storage';
-import { parsePack } from './pack-parser';
+import { parsePack, parsePackWithProject } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { normalizeProjectPath, projectEntityKey, projectRecord, readProject, type ProjectRead } from './project-source';
 import { FolderPackSource } from './source';
-import { buildStoredPackFromSource } from './working-copy';
+import { storedPackFromParsed } from './working-copy';
 
 export interface ReleaseFileDecision {
   readonly path: string;
@@ -49,7 +50,7 @@ export function runtimeAuthorFiles(snapshot: AuthorPackPreview): AuthorPackPrevi
 
 function source(files: readonly AuthorFile[]) {
   return new FolderPackSource(files.map(file => ({ path: file.path,
-    read: async () => new Uint8Array(await file.bytes.arrayBuffer()) })));
+    read: async () => new Uint8Array(await file.bytes.arrayBuffer()) })), true);
 }
 
 function jsonFile(path: string, value: unknown): AuthorFile {
@@ -96,6 +97,9 @@ export async function selectReleaseFiles(snapshot: AuthorPackPreview, aggregate:
 }
 
 export async function buildReleasePack(record: StoredPack, selection?: Awaited<ReturnType<typeof selectReleaseFiles>>) {
+  if (!selection && record.manifest.formatVersion === 2) {
+    selection = { kept: await generateAuthorFiles(record), excluded: [], decisions: [] };
+  }
   if (!selection) {
     const { formatVersion: _, ...manifest } = record.manifest;
     const images = record.images.map(({ path }): AuthorFile => ({ path, kind: 'asset', bytes: new Blob() }));
@@ -103,13 +107,21 @@ export async function buildReleasePack(record: StoredPack, selection?: Awaited<R
     return { record, project, files: [], excluded: [] };
   }
   const { kept, excluded } = selection;
-  const parsed = await buildStoredPackFromSource(source(kept), record);
+  const input = await snapshotSource(source(kept));
+  const build = await parsePackWithProject(input);
+  const parsed = storedPackFromParsed(build.parsed, record);
+  if (build.project) {
+    const paths = new Set(['datapack.json', ...parsed.manifest.definitions!]);
+    const files = kept.filter(file => !/\.json$/i.test(file.path) || paths.has(file.path));
+    validateAuthorPaths(files.map(file => normalizeProjectPath(file.path)));
+    return { record: parsed, project: build.project, files, excluded };
+  }
   const files = parsed.manifest.formatVersion ? kept : [
     jsonFile('datapack.json', parsed.manifest), jsonFile('content.json', parsed.datapack),
     ...kept.filter(file => !/\.json$/i.test(file.path)),
   ];
   validateAuthorPaths(files.map(file => normalizeProjectPath(file.path)));
-  const output = source(files);
+  const output = files === kept ? input : await snapshotSource(source(files));
   const project = await readProject(output, false);
   if (parsed.manifest.formatVersion) return { record: parsed, project, files, excluded };
   const ordinary = await parsePack(output);

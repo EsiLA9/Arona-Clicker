@@ -1,10 +1,12 @@
-import { normalizeArchivePath } from '../archive/archive-writer';
+import { readDeclaredProject } from './declared-project';
+import { snapshotSource, type SourceSnapshot } from './source-snapshot';
+export { normalizeProjectPath } from './source-snapshot';
 import type { Datapack } from '../contracts/datapack';
 import { ZIP_PREFIX } from '../contracts/pic';
 import { DATAPACK_SINGLETON_FIELDS, isListField, mergeFragments, parseFragmentValue, type DatapackFragment } from './fragment-parser';
 import { parsePackManifest, type PackManifest } from './manifest';
 import { validateEntityFile } from './entity-file-layout';
-import { isPackImagePath, mergePackFragments } from './pack-parser';
+import { mergePackFragments } from './pack-parser';
 import type { PackSource } from './source';
 
 import { PROJECT_LAYOUT_PATH } from './source';
@@ -20,7 +22,20 @@ export interface SourcePoint {
 }
 
 export interface ProjectDiagnostic extends SourcePoint {
+  code?: string;
+  stage?: 'decode' | 'collect' | 'analyze';
+  severity?: 'error';
+  blocks?: 'package';
+  related?: SourcePoint[];
+  params?: Record<string, string>;
+  revision?: string | number;
   message: string;
+}
+
+export function formatProjectDiagnostic(issue: ProjectDiagnostic): string {
+  const field = issue.documentPointer ? '#' + issue.documentPointer : '';
+  const rule = issue.code ? ' [' + issue.code + ']' : '';
+  return issue.path + field + rule + '：' + issue.message;
 }
 
 export interface SourceFile {
@@ -33,6 +48,7 @@ export interface SourceFile {
 
 export interface DefinitionRecord {
   occurrenceId: string;
+  key?: string;
   table: string;
   value: unknown;
   source: SourcePoint;
@@ -101,16 +117,7 @@ export function projectOrderFingerprint(value: unknown): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-export function normalizeProjectPath(path: string): string {
-  const normalized = normalizeArchivePath(path);
-  if (normalized.split('/').some(part => /[<>:"|?*\x00-\x1f]|[. ]$/u.test(part)
-    || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
-    throw new Error('路径包含不可移植的文件名。');
-  }
-  return normalized;
-}
-
-export async function readProject(source: PackSource, includeAssetBytes = true): Promise<ProjectRead> {
+export async function readProject(source: PackSource | SourceSnapshot, includeAssetBytes = true): Promise<ProjectRead> {
   const project = `project-${++nextProject}`;
   const result: ProjectReadBase = { project, packageRef: project, files: [], definitions: [], diagnostics: [] };
   const fragments = new Map<string, DatapackFragment>();
@@ -121,26 +128,24 @@ export async function readProject(source: PackSource, includeAssetBytes = true):
   function report(path: string, error: unknown): void {
     result.diagnostics.push({ packageRef: result.packageRef, path, message: error instanceof Error ? error.message : String(error) });
   }
-  let entries;
-  try { entries = await source.list(); }
+  let snapshot;
+  try { snapshot = await snapshotSource(source); }
   catch (error) {
-    report('.', error);
+    report(error instanceof Error && 'path' in error ? String(error.path) : '.', error);
     return { ...result, status: 'incomplete' };
   }
-  for (const entry of entries) {
-    const role = entry.path === PROJECT_LAYOUT_PATH && source.kind !== 'file' ? 'layout'
-      : entry.path === MANIFEST_PATH && source.kind !== 'file' ? 'manifest'
-      : /\.json$/i.test(entry.path) || source.kind === 'file' ? 'definition'
-      : isPackImagePath(entry.path) || /\.(mp3|ogg|wav|m4a|webm|mp4)$/i.test(entry.path) ? 'asset' : 'other';
+  const root = snapshot.entries.find(entry => entry.role === 'manifest');
+  const rawManifest = await root?.decode().catch(() => undefined);
+  if (projectRecord(rawManifest)?.formatVersion === 2) return readDeclaredProject(snapshot, rawManifest, includeAssetBytes);
+  for (const entry of snapshot.entries) {
+    const role = entry.role;
     const file: SourceFile = { path: entry.path, role, writable: false };
     result.files.push(file);
     try {
-      const normalized = normalizeProjectPath(entry.originalPath ?? entry.path);
-      if (normalized !== entry.path || seen.has(normalized.toLowerCase())) throw new Error('文件路径越界或重复。');
-      seen.add(normalized.toLowerCase());
-      if (includeAssetBytes || role !== 'asset' && role !== 'other') file.bytes = new Uint8Array(await entry.read());
+      seen.add(entry.path);
+      if (includeAssetBytes) file.bytes = await entry.read();
       if (role === 'other' || role === 'asset') continue;
-      const decoded: unknown = entry.readJson ? entry.readJson() : JSON.parse(new TextDecoder().decode(file.bytes));
+      const decoded = await entry.decode();
       if (role === 'layout') {
         const info = projectRecord(decoded);
         if (!info || (info.standalone !== undefined && info.standalone !== true)
@@ -178,7 +183,15 @@ export async function readProject(source: PackSource, includeAssetBytes = true):
       }
       fragments.set(entry.path, parseFragmentValue(entry.path, structuredClone(raw)));
       if (typeof raw.modName === 'string') standaloneModName ??= raw.modName;
-    } catch (error) { report(entry.path, error); }
+    } catch (error) {
+      if (!file.bytes) file.bytes = await entry.read().catch(() => undefined);
+      report(entry.path, error);
+    }
+  }
+  try { await snapshot.verify(); }
+  catch (error) {
+    report('.', error);
+    return { project, packageRef: project, files: [], definitions: [], diagnostics: result.diagnostics, status: 'incomplete' };
   }
   if (layout?.definitionFiles) {
     const byPath = new Map(result.files.map(file => [file.path, file]));

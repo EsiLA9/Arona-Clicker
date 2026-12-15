@@ -2498,14 +2498,14 @@ export class UIController {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
     const packs = this.game as Partial<PackCatalogReadModel>;
     if (!packs.getRunningPackSources?.().some(pack => pack.packRecordId === record)) return false;
-    const declarations = path || table === 'storyDirectories'
-      ? this.authoringProjectIndex()?.candidates(table, id).filter(candidate => candidate.recordId === record) ?? []
-      : [];
-    if (path && (declarations.length !== 1 || declarations[0].declaration.record.source.path !== path)) return false;
+    const resolution = this.authoringProjectIndex()?.resolve({ recordId: record, table, key: id });
+    if (resolution?.kind === 'ambiguous') return false;
+    const declaration = resolution?.kind === 'unique' ? resolution.row.declaration : undefined;
+    if (path && declaration?.record.source.path !== path) return false;
     const sourceKey = 'pack:' + record;
     if (table === 'storyDirectories') {
-      if (declarations.length !== 1) return false;
-      const value = declarations[0].declaration.record.value as { initId?: unknown; hierarchyString?: unknown };
+      if (!declaration) return false;
+      const value = declaration.record.value as { initId?: unknown; hierarchyString?: unknown };
       return typeof value.initId === 'string' && this.openStoryDirectoryResource({
         sourceKey, initId: value.initId,
         logicalDirectoryKey: typeof value.hierarchyString === 'string' ? storyHierarchyNodeId(value.hierarchyString) : id,

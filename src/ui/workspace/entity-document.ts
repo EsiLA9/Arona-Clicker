@@ -1,7 +1,8 @@
+import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { matchesWorkingFile, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 import type { UIController } from '../controller/controller';
@@ -52,6 +53,7 @@ export interface EntityRow {
   key: string;
   label: string;
   path?: string;
+  revision?: number;
   value: Record<string, unknown>;
 }
 // The runtime replaces RunningPackSource objects when the mounted package set changes.
@@ -71,10 +73,10 @@ export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
     }
     const source = pack.name + ' · ' + pack.version + ' · ' + record;
     if (info?.editingMode === 'editing') {
-      for (const { declaration: d } of index?.declarationsForRecord(record) ?? []) {
+      for (const { declaration: d, revision } of index?.declarationsForRecord(record) ?? []) {
         const table = d.record.table as DatapackListField;
         if (!tables.includes(table) || !d.key) continue;
-        rows.push({record, source, table, key: d.key, label: d.name || d.key, path: d.record.source.path,
+        rows.push({record, revision, source, table, key: d.key, label: d.name || d.key, path: d.record.source.path,
           value: d.record.value as Record<string, unknown>});
       }
     } else if (info) for (const table of tables) {
@@ -91,7 +93,7 @@ export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
 }
 
 export function documentSeed(row: EntityRow): BrowseInstanceSeed<WorkbenchToolState> {
-  const reuseKey = JSON.stringify([row.record, row.table, row.key]);
+  const reuseKey = declarationAddress(row.record, row.table, row.key);
   return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
     state: {tool: {row, inputs: new Map(), message: ''} satisfies EntityDraft},
     presentation: { title: row.label, status: row.source } };
@@ -112,6 +114,9 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
   const {record, table, path, key} = row;
   const copy = copies.get(record);
   if (!copy || !path) throw new Error('来源不可写。');
+  if (row.revision === undefined || !matchesWorkingFile(copy, path, row.revision)) {
+    throw new Error('来源文件已修改，请重新打开核对。原输入仍保留。');
+  }
   if (table === 'resourceDisplays') {
     const value = {...row.value};
     for (const [field,text] of draft.inputs) {
@@ -120,6 +125,7 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
       if (field === 'order' && !Number.isFinite(value[field])) throw new Error('排序须为数字。');
     }
     const next = writeResourceDisplay(copies,copy,value,{path,value:row.value});
+    row.revision = next.revision;
     row.value = value;
     draft.inputs.clear();
     return next;
@@ -170,6 +176,7 @@ export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
   if (table === 'maps' || table === 'areaMaps') validateEdges(value);
   const next = changeWorkingDefinitions(copies, record, copy.revision,
     [{kind:'replace', table, path, id:key, pointer:match.r.pointer, value}]);
+  row.revision = next.revision;
   row.value = value;
   draft.inputs.clear();
   return next;

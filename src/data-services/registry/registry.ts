@@ -196,12 +196,13 @@ export class Registry {
         table: 'areas',
         merge: dp => {
           for (const area of dp.areas) {
+            const previous = this._areas.get(area.id);
+            if (previous?.initId !== area.initId) {
+              if (previous) this.removeAreaFromIndex(previous);
+              this.addAreaToIndex(area);
+            }
             this._areas.set(area.id, area);
             this._areaSourceModNames.set(area.id, this.currentPackModName);
-            if (!this._areasByInit.has(area.initId)) {
-              this._areasByInit.set(area.initId, []);
-            }
-            this._areasByInit.get(area.initId)!.push(area.id);
           }
         },
         clear: () => { this._areas.clear(); this._areaSourceModNames.clear(); this._areasByInit.clear(); },

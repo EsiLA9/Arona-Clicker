@@ -19,7 +19,7 @@ import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contr
 import type { StatsContext } from '../../engine/contracts/stats';
 import type { ProductionResult } from '../../engine/contracts/tick';
 import type { CharaCustomOverride } from '../types/chara-profile';
-import type { DupRewards } from '../../data-services/contracts/gacha-pool';
+import type { DupRewards, GachaPoolDef } from '../../data-services/contracts/gacha-pool';
 import type { AreaStoryDelivery, CompletedStory } from '../types/story-state';
 import type {
   AronaClickerState,
@@ -269,6 +269,24 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return this.state;
   }
 
+  // Observers may issue another command synchronously. Publish only after all
+  // validated writes for this purchase are visible, in their original event order.
+  private purchaseEvents?: GameEvent[];
+
+  private publishAfterPurchase<T>(write: () => T): T {
+    if (this.purchaseEvents) throw new Error('Nested purchase during state update');
+    const events: GameEvent[] = [];
+    this.purchaseEvents = events;
+    let result: T;
+    try {
+      result = write();
+    } finally {
+      this.purchaseEvents = undefined;
+    }
+    for (const event of events) this.eventBus.emit(event);
+    return result;
+  }
+
   private emit(event: GameEvent): void {
     const payload = { ...event } as GameEvent;
     // 惰性统计上下文：仅在消费方实际访问 event.stats 时才深拷贝三层统计，
@@ -282,7 +300,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
         get: () => (cached ??= statsService.getContext()),
       });
     }
-    this.eventBus.emit(payload);
+    if (this.purchaseEvents) this.purchaseEvents.push(payload);
+    else this.eventBus.emit(payload);
   }
 
   /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
@@ -469,6 +488,23 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       source: 'addAffectionExp',
     });
     return { ok: true, newLevel: result.entry.affectionLevel ?? 1, newExp: result.entry.affectionExp ?? 0 };
+  }
+
+  commitGachaPull(pool: GachaPoolDef, variantId: VariantId, counters: { pity: number; pulls: number }) {
+    if (!this.characterCatalog?.getVariant(variantId)) throw new Error('[gacha] 未知差分: ' + variantId);
+    return this.publishAfterPurchase(() => {
+      this.changeResource(pool.currency, -pool.costPerPull);
+      const acquired = this.acquireCharacter(variantId, 'gacha', pool.dupRewards);
+      this.setGachaCounters(pool.id, counters);
+      return acquired;
+    });
+  }
+
+  commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void {
+    this.publishAfterPurchase(() => {
+      for (const [resourceId, amount] of costs) this.changeResource(resourceId, -amount);
+      this.unlockInit(initId);
+    });
   }
 
   /** 卡池计数写入（pity/pulls；由 GachaService 结算后调用）。 */

@@ -3,8 +3,9 @@ export type PackManifestColor =
   | { h: number; s: number; l: number };
 
 export interface PackManifest {
-  /** One declaration per entity file. */
-  formatVersion?: 1;
+  formatVersion?: 1 | 2;
+  definitions?: string[];
+  order?: Record<string, string[]>;
   modName: string;
   name: string;
   version: string;
@@ -57,8 +58,22 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     throw new ManifestError('顶层必须是对象。', path);
   }
   const raw = input as Record<string, unknown>;
-  if (raw.formatVersion !== undefined && raw.formatVersion !== 1) {
+  if (raw.formatVersion !== undefined && raw.formatVersion !== 1 && raw.formatVersion !== 2) {
     throw new ManifestError('不支持此包文件格式版本。', path);
+  }
+  const scope: Partial<PackManifest> = {};
+  if (raw.formatVersion === 2) {
+    if (!Array.isArray(raw.definitions) || raw.definitions.some(path => typeof path !== 'string')) {
+      throw new ManifestError('definitions 必须是文件路径数组。', path);
+    }
+    const order = raw.order === undefined ? {} : raw.order;
+    if (!order || typeof order !== 'object' || Array.isArray(order)
+      || Object.values(order).some(keys => !Array.isArray(keys) || keys.some(key => typeof key !== 'string'))) {
+      throw new ManifestError('order 必须按表提供键数组。', path);
+    }
+    scope.formatVersion = 2;
+    scope.definitions = [...raw.definitions];
+    scope.order = structuredClone(order as Record<string, string[]>);
   }
   const modName = requiredString(raw, 'modName', path);
   if (!/^[a-z0-9-]+$/.test(modName)) {
@@ -81,6 +96,7 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     throw new ManifestError('字段 "dependencies" 中的 modName 格式无效。', path);
   }
   return {
+    ...scope,
     ...(raw.formatVersion === 1 ? { formatVersion: 1 } : {}),
     modName,
     name,

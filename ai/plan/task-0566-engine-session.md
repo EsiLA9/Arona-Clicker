@@ -1,0 +1,46 @@
+# Task 0566 · 地图与行动的重试识别和冲突拒绝
+
+状态：待处理
+
+## 1. 任务目标与范围
+
+阻止同一基础版本下的不同选择被误认成重试。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0538|审查 0538]]。
+
+## 2. 当前实现
+
+commitSceneActionBatch 在 runId 与 latest.basePlanVersion 命中时可直接返回 latest；地图商店还比较请求输入。
+
+- `src/arona-clicker/services/map/map-run-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-game-instance.ts`
+- `src/arona-clicker/services/operation/operation-runtime-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-game-instance.ts`
+
+## 3. 目标设计
+
+重试依据为会话、步骤版本、命令类型和规范化的业务输入。有序行动保留次序，纯展示字段排除。已提交同输入返回原回执；同版本异输入拒绝并附当前版本，超过保留窗口明确过期。
+
+判断必须发生在随机取样、扣款和推进游标之前。会话持有最近一次可核对的输入和结果，存档按 0567 的现行格式保存。禁止只按请求号或版本号猜测成功。
+
+## 4. 施工方案
+
+用同一组反例先约束地图商店和行动批次，再收敛判别函数。保留独立规划器，删掉只比较 runId 与版本的提前成功。
+
+## 5. 依赖与施工边界
+
+可独立启动。可先复演现状和编写失败样本。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+
+直接后续为 [[ai/plan/task-0567-engine-resume|0567]]。
+
+## 6. 验收标准
+
+同输入重复、同版换目标、步骤乱序、切会话复用旧请求和下一版本分别试验。拒绝不消耗资源或随机数；读档后重放结果一致。
+
+定向回归从 `npm test -- tests/engine/gameplay-b/gameplay-b-map-cards.test.ts tests/engine/operation/operation-runtime-service.test.ts` 开始。
+
+## 7. 工作项
+
+- [ ] 确定规范输入与有限重试窗口。
+- [ ] 两种玩法共同验证冲突和随机游标。
+- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+
+## 8. 施工记录
+
+待施工。

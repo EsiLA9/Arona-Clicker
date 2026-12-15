@@ -1,4 +1,4 @@
-import { DATAPACK_SINGLETON_FIELDS, isListField } from '../datapack/fragment-parser';
+import { declarationKey } from '../datapack/declarations';
 import { projectRecord, type DefinitionRecord, type ProjectRead } from '../datapack/project-source';
 
 export interface DeclarationRef {
@@ -11,6 +11,24 @@ export interface CatalogDeclaration extends DeclarationRef {
   readonly key?: string;
   readonly name: string;
   readonly state: 'unique' | 'duplicate' | 'unkeyed';
+}
+
+export interface DeclarationIdentity {
+  readonly recordId: string;
+  readonly table: string;
+  readonly key: string;
+}
+
+export function declarationAddress(recordId: string, table: string, key: string): string {
+  return JSON.stringify([recordId, table, key]);
+}
+
+export function sameResource(a: DeclarationIdentity, b: DeclarationIdentity): boolean {
+  return a.table === b.table && a.key === b.key;
+}
+
+export function sameDeclaration(a: DeclarationIdentity, b: DeclarationIdentity): boolean {
+  return a.recordId === b.recordId && sameResource(a, b);
 }
 
 export interface DefinitionFilter {
@@ -46,20 +64,26 @@ export function createDefinitionCatalog(project: ProjectRead, dependencies: read
     }
   }
   for (const group of definitionKeys.values()) {
-    if (group.length > 1) for (const entry of group) entry.state = 'duplicate';
+    if (group.length < 2) continue;
+    const seen = new Map<string, IndexedDeclaration>();
+    for (const entry of group) {
+      const prior = seen.get(entry.packageRef);
+      if (prior) prior.state = entry.state = 'duplicate';
+      else seen.set(entry.packageRef, entry);
+    }
   }
   const modNameOf = (input: ProjectRead) => input.manifest?.modName
     ?? (input.status === 'complete' ? input.datapack.modName : undefined);
   const provided = new Set(projects.map(modNameOf));
   const coverage = {
     projects: projects.map(input => ({
-      packageRef: input.packageRef, modName: modNameOf(input),
+      packageRef: input.packageRef, modName: modNameOf(input), formatVersion: input.manifest?.formatVersion,
       status: input.status, diagnostics: input.diagnostics,
     })),
     missingDependencies: [...new Set(projects.flatMap(input => input.manifest?.dependencies ?? []))]
       .filter(name => !provided.has(name)),
     unindexedTables: ['tags', 'extras'].filter(table => projects.some(input =>
-      input.files.some(file => file.raw && Object.prototype.hasOwnProperty.call(file.raw, table)))),
+      input.manifest?.formatVersion !== 2 && input.files.some(file => file.raw && Object.prototype.hasOwnProperty.call(file.raw, table)))),
   };
   return {
     declarations: declarations as readonly CatalogDeclaration[],
@@ -86,11 +110,8 @@ export function matchesDefinitionTable(kind: string, table: string): boolean {
   return kind === table || (kind === 'storyEntries' && storyEntryTables.includes(table));
 }
 
-function definitionKey({ table, value }: DefinitionRecord): string | undefined {
-  if ((DATAPACK_SINGLETON_FIELDS as readonly string[]).includes(table)) return table;
-  if (!isListField(table) || table === 'tags') return undefined;
-  const key = projectRecord(value)?.[table === 'resourceDisplays' ? 'resourceId' : 'id'];
-  return typeof key === 'string' && key.trim() ? key : undefined;
+export function definitionKey(record: DefinitionRecord): string | undefined {
+  return record.key ?? (record.table === 'tags' ? undefined : declarationKey(record.table, record.value));
 }
 
 function definitionName(value: unknown): string | undefined {

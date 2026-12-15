@@ -2,7 +2,7 @@
 // engine/expression/game-num-build.ts — GameNumSystem 树构建
 // 从 game-num.ts 拆出：buildAll / buildResourceGain（显式四级层级树）
 //   / buildZoneNode / rebuildZoneIndex / registerZoneNode
-//   / attachAffectorFlow / scopeTags / setParent / collect / gainResourceDeps
+//   / attachAffectorFlow / scopeTags / setParent / collect
 //
 // Phase 6 起每资源一棵显式层级树（tree-design.md §2）：
 //   primitiveGain:<res> = globalProduct + globalFlat + globalFlows
@@ -39,14 +39,14 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.allNodes = [];
   system.zoneNodes = [];
   system.sourceEffectLocations.clear();
-  system.zoneKeyResourceDeps.clear();
+  system.zoneReaders.clear();
   system.spotProductNodes.clear();
   system.spotFullNodes.clear();
   system.spotExtraNodes.clear();
   system.areaExtraNodes.clear();
   system.initExtraNodes.clear();
   system.flowsNodeById.clear();
-  system.flowNodesByInput.clear();
+  system.nodeReaders.clear();
   system.flowNodesByInstance.clear();
   system.affectorFlowSources.clear();
   system.flowIndexReady = false;
@@ -71,8 +71,6 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
     system.gains.set(res, buildResourceGain(system, res));
   }
   rebuildSpotSubtreeIndex(system);
-  system.gainResourceDeps = gainResourceDeps(system);
-  system.mayReadResources = [...system.gainResourceDeps.values()].some(s => s.size > 0);
   if (state) system.syncAffectorZoneEffects(system.affectorEngine, state);
 }
 
@@ -290,10 +288,6 @@ export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string,
     const gain = buildResourceGain(system, resource);
     system.gains.set(resource, gain);
     system.resourceSet.add(resource);
-    const deps = new Set<string>();
-    nodeResourceDeps(gain, deps);
-    system.gainResourceDeps.set(resource, deps);
-    system.mayReadResources ||= deps.size > 0;
     for (const spotId of system.registry.spots.keys()) {
       const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`)!;
       const current = system.spotSubtrees.get(spotId);
@@ -478,7 +472,10 @@ function detachNode(system: GameNumSystem, node: GameNum): void {
   else system.parents.set(node.id, remainingParents);
 
   const index = system.allNodes.indexOf(node);
-  if (index >= 0) system.allNodes.splice(index, 1);
+  if (index >= 0) {
+    system.allNodes.splice(index, 1);
+    if (node.kind === 'expr') system.nodeReaders.update(node, exprResourceDepsOf(node.expr), -1);
+  }
   if (node.kind !== 'zone') return;
 
   const zoneIndex = system.zoneIndex;
@@ -562,11 +559,12 @@ export function setParent(system: GameNumSystem, child: GameNum, parent: GameNum
 export function collect(system: GameNumSystem, node: GameNum): void {
   if (system.allNodes.includes(node)) return;
   system.allNodes.push(node);
+  if (node.kind === 'expr') system.nodeReaders.update(node, exprResourceDepsOf(node.expr), 1);
   const kids: GameNum[] = node.kind === 'add' || node.kind === 'sub' || node.kind === 'mul' ? node.children : [];
   for (const c of kids) collect(system, c);
 }
 
-// ---- 内部：gain 资源依赖静态扫描 ----
+// ---- 内部：表达式输入资源提取 ----
 
 /** Value 叶子的资源依赖：仅 source='res' 直接读 state.resources。 */
 function valueResourceDeps(val: Value, out: Set<string>): void {
@@ -606,33 +604,4 @@ export function exprResourceDepsOf(expr: ValueExpression): Set<string> {
   const out = new Set<string>();
   exprResourceDeps(expr, out);
   return out;
-}
-
-/** GameNum 子树的资源依赖。zone/affectorFlows 叶子的动态值不经本树求值，不计入（与旧扫描等价）。 */
-function nodeResourceDeps(node: GameNum, out: Set<string>): void {
-  switch (node.kind) {
-    case 'const':
-    case 'owned':
-    case 'zone':
-    case 'affectorFlows':
-      return;
-    case 'expr':
-      exprResourceDeps(node.expr, out);
-      return;
-    case 'add':
-    case 'sub':
-    case 'mul':
-      for (const c of node.children) nodeResourceDeps(c, out);
-  }
-}
-
-/** 每个 primitiveGain 一个资源依赖集合（resourceChanged 定向失效用，Phase 5 接线）。 */
-export function gainResourceDeps(system: GameNumSystem): Map<string, Set<string>> {
-  const deps = new Map<string, Set<string>>();
-  for (const [resource, gain] of system.gains) {
-    const set = new Set<string>();
-    nodeResourceDeps(gain, set);
-    deps.set(resource, set);
-  }
-  return deps;
 }

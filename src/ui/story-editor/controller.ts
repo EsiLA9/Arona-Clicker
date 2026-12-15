@@ -44,6 +44,7 @@ import { locateWorkingPool, openWorkingPoolDialog, poolCycle, workingPoolKey, wo
 import { workingEntryReferenceBlockers } from './working-entry-commands';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { workingEntryInput } from './working-entry-fields';
+import { formatProjectDiagnostic } from '../../data-services/datapack/project-source';
 import { validateStoryEntryActivation } from '../../data-services/validation/story-entry';
 import { storyReferenceOptions } from './property-options';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
@@ -1007,7 +1008,7 @@ export class StoryEditorController {
       if (project.status !== 'complete') return { sourceRegistry: authorOwned
         ? storyPackCatalog([storyDatapackFromProject(project, source.modName)]) : fallbackCatalog(),
         sourcePics: new PicService(new Map(), new ImageStore()),
-        sourceWarning: project.diagnostics.map(item => `${item.path}：${item.message}`).join('；') || '工作文件不完整。' };
+        sourceWarning: project.diagnostics.map(formatProjectDiagnostic).join('；') || '工作文件不完整。' };
       const sourceRegistry = storyPackCatalog([project.datapack]);
       this.lastGoodWorkingStoryCatalog.set(copy.recordId, sourceRegistry);
       const sourcePics = new PicService(sourceRegistry.pics, new ImageStore());
@@ -1461,10 +1462,9 @@ export class StoryEditorController {
     if (projection.source.kind === 'pack') {
       const packId = projection.source.packId;
       if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) {
-        const tables = target.kind === 'story' ? ['stories'] : ['storyEntries'];
-        const matches = tables.flatMap(table => projection.authoringProjectIndex?.candidates(table, target.id) ?? [])
-          .filter(row => row.recordId === packId);
-        if (matches.length > 1) return false;
+        const index = projection.authoringProjectIndex;
+        const table = target.kind === 'story' ? 'stories' : 'storyEntries';
+        if (index && index.resolve({ recordId: packId, table, key: target.id }).kind !== 'unique') return false;
       }
       const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
       if (!projection.sourceRegistry && owner && runtimePackId(this.packQuery, owner) !== packId) return false;

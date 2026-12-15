@@ -81,7 +81,7 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   let readback = '';
   await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
     saveWorkingCopy:async copy => {readback=workingFileText(copy,file);}});
-  const row = {table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
+  const row = {revision:1,table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
   const draft = {row,inputs:new Map([[field,typeof next === 'string' ? next : JSON.stringify(next)]]),message:''};
   const stale = structuredClone(draft);
   const saved = saveEntity(copies,draft);

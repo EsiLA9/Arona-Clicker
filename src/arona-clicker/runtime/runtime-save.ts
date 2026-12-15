@@ -26,6 +26,7 @@ export function clonePlayerState(raw: PlayerState): PlayerState {
 }
 
 export interface RestoreContext {
+  beforeInstall?: () => void;
   registry: Registry;
   devLog: DevLog;
   mutations: RuntimeMutationPort;
@@ -44,10 +45,20 @@ export interface RestoreContext {
   setTagResidue?: (residue: TagOverrideResidue) => void;
 }
 
+export function validateSaveLocation(state: PlayerState, registry: Registry): void {
+  if (state.activeInit && !registry.inits.has(state.activeInit)) {
+    throw new Error('MissingSaveInit:' + state.activeInit);
+  }
+  if (state.currentAreaId && !registry.areas.has(state.currentAreaId)) {
+    throw new Error('MissingSaveArea:' + state.currentAreaId);
+  }
+}
+
 export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.version !== GAME_SAVE_VERSION || !saveData.storyPlayback) throw new Error('UnsupportedSaveFormat:story-nodes');
   ctx.storyService.validateCursors(saveData.storyPlayback);
   const state = clonePlayerState(saveData.playerState);
+  validateSaveLocation(state, ctx.registry);
   const tagOverrides = splitTagOverrides(
     mergeTagOverrides(state.spotTagOverrides, saveData.retained),
     ctx.registry.loadedModNames,
@@ -58,6 +69,7 @@ export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
     ctx.registry.loadedModNames,
   );
   state.tagEffects = tagEffects.active;
+  ctx.beforeInstall?.();
   ctx.setTagResidue?.({ ...tagOverrides.residue, ...(Object.keys(tagEffects.residue).length ? { tagEffects: tagEffects.residue } : {}) });
   ctx.initService.invalidateRuntimeGeneration();
   ctx.initService.withdrawInformationRevealWatches();

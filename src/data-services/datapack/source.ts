@@ -10,6 +10,10 @@ export interface PackEntry {
 }
 
 export interface PackSource {
+  /** Every listed reader is pinned to immutable bytes for this request, including lazy assets. */
+  readonly fixed?: boolean;
+  /** Must change on any edit, including deletion followed by recreation. */
+  revision?(): string | number;
   readonly kind: 'file' | 'folder' | 'zip';
   list(): Promise<PackEntry[]>;
 }
@@ -26,16 +30,17 @@ export class SingleFilePackSource implements PackSource {
 export class FolderPackSource implements PackSource {
   readonly kind = 'folder' as const;
 
-  constructor(private readonly entries: readonly PackEntry[]) {}
+  constructor(private readonly entries: readonly PackEntry[], readonly fixed = false) {}
 
   async list(): Promise<PackEntry[]> {
-    return this.entries.map(entry => ({ path: entry.path, read: () => entry.read(),
+    return this.entries.map(entry => ({ path: entry.path, originalPath: entry.originalPath, read: () => entry.read(),
       ...(entry.readJson && { readJson: () => entry.readJson!() }) }));
   }
 }
 
 /** 将 ZIP 视为不可变虚拟文件夹，向上层提供统一条目读取接口。 */
 export class ZipPackSource implements PackSource {
+  readonly fixed = true;
   readonly kind = 'zip' as const;
 
   constructor(private readonly zip: JSZip) {}

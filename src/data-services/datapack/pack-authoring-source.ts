@@ -1,9 +1,11 @@
+import { declarationKey, usesManifestOrder } from './declarations';
+import { DATAPACK_LIST_FIELDS } from './fragment-parser';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
 import type { StoredPack } from './pack-manager';
 import { isPackImagePath, parsePack, type ParsedPack } from './pack-parser';
 import { validateAuthorPaths } from './pack-file-storage';
-import { normalizeProjectPath } from './project-source';
+import { snapshotSource } from './source-snapshot';
 import { FolderPackSource, openZipPackSource } from './source';
 
 export interface PreparedPackImport {
@@ -50,12 +52,8 @@ export async function extractPackFiles(archive: Blob): Promise<AuthorFile[]> {
   const count = zipEntryCount(bytes);
   const source = await openZipPackSource(bytes, true);
   if (source.entryCount !== count) throw new Error('ZIP 包含重复或冲突的文件路径。');
-  const entries = await source.list();
-  const paths = entries.map(entry => {
-    const original = normalizeProjectPath(entry.originalPath ?? entry.path);
-    if (original !== entry.path) throw new Error(`ZIP 路径被改写：${original}`);
-    return original;
-  });
+  const { entries } = await snapshotSource(source);
+  const paths = entries.map(entry => entry.path);
   validateAuthorPaths(paths);
   return Promise.all(entries.map(async (entry, index): Promise<AuthorFile> => {
     const path = paths[index];
@@ -68,7 +66,7 @@ export async function prepareRuntimeImport(archive: Blob, files: readonly Author
   onProgress?: (completed: number, total: number) => void): Promise<PreparedPackImport> {
   const parsed = await parsePack(new FolderPackSource(files.map(file => ({
     path: file.path, read: async () => new Uint8Array(await file.bytes.arrayBuffer()),
-  }))), onProgress);
+  })), true), onProgress);
   return { archive, files, parsed };
 }
 
@@ -82,6 +80,21 @@ export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[
     if (!response.ok) throw new Error(`无法读取包记录中的资产：${path}`);
     return { path, kind: 'asset', bytes: await response.blob() };
   }));
+  if (pack.manifest.formatVersion === 2) {
+    const order: Record<string, string[]> = {};
+    for (const table of DATAPACK_LIST_FIELDS) {
+      const rows = pack.datapack[table];
+      if (!rows?.length || !usesManifestOrder(table)) continue;
+      order[table] = rows.map(row => {
+        const key = declarationKey(table, row);
+        if (!key) throw new Error(table + ' 声明缺少稳定键。');
+        return key;
+      });
+    }
+    const path = 'content.json';
+    return [jsonFile('datapack.json', { ...pack.manifest, definitions: [path], order }),
+      jsonFile(path, pack.datapack), ...assets];
+  }
   return [jsonFile('datapack.json', pack.manifest),
     ...(!pack.manifest.formatVersion ? [jsonFile('content.json', pack.datapack)] : []), ...assets];
 }

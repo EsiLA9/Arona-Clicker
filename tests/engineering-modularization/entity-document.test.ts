@@ -10,7 +10,7 @@ it('isolates equal ids, rebases sibling saves and keeps conflicts in the tab', a
   let stored: PackWorkingCopy | undefined;
   await copies.restore({loadWorkingCopies:async()=>[{baseline,originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
     saveWorkingCopy:async copy => {stored=copy;}});
-  const make = (i:number,record='edit') => documentSeed({record,source:'pack',table:'items',key:values[i].id,
+  const make = (i:number,record='edit') => documentSeed({revision:1,record,source:'pack',table:'items',key:values[i].id,
     path:baseline[i].path,label:'item',value:values[i]});
   const manager = createEditorBrowseInstanceManager();
   const open = (record:string) => manager.openTarget(make(0,record),()=>({ok:true,value:undefined}));
@@ -41,7 +41,7 @@ it('retains the item draft and revision until invalid fields are corrected', asy
     loadWorkingCopies: async () => [{ baseline: [file], originalId: 'base', recordId: 'edit', source: 'generated', revision: 1, changes: {} }],
     saveWorkingCopy: async copy => { persisted = workingFileText(copy, file); },
   });
-  const { state } = documentSeed({ record: 'edit', source: 'base', table: 'items', key: value.id, label: '饮料', path: file.path, value });
+  const { state } = documentSeed({ revision: 1, record: 'edit', source: 'base', table: 'items', key: value.id, label: '饮料', path: file.path, value });
   const draft = state.tool as EntityDraft;
   for (const [field, text] of [['type', 'bogus'], ['rarity', 'bogus'], ['maxStack', '-2'], ['maxStack', '1.5']]) {
     draft.inputs.clear();
@@ -55,4 +55,18 @@ it('retains the item draft and revision until invalid fields are corrected', asy
   await copies.flush(saveEntity(copies, draft));
   expect(draft.inputs.size).toBe(0);
   expect(JSON.parse(persisted)).toEqual({ items: [{ ...value, maxStack: 12 }] });
+});
+
+it('refuses a stale editor even when an identical declaration returns to the path', async () => {
+  const copies = new PackWorkingCopies();
+  const value = {id:'a',name:'a'};
+  const file = {path:'a.json',content:JSON.stringify({items:[value]})};
+  await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
+    saveWorkingCopy:async()=>{}});
+  const draft = documentSeed({revision:1,record:'edit',source:'base',table:'items',key:'a',path:file.path,label:'A',value}).state.tool as EntityDraft;
+  copies.edit('edit',file.path,'{"items":[]}');
+  await copies.flush(copies.edit('edit',file.path,file.content));
+  draft.inputs.set('name','late');
+  expect(()=>saveEntity(copies,draft)).toThrow(/已修改/);
+  expect(draft.inputs.get('name')).toBe('late');
 });

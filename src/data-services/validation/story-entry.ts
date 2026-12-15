@@ -1,8 +1,15 @@
 
+export class StoryEntryError extends Error {
+  readonly code = 'entry.invalid';
+  constructor(readonly field: string, id: unknown) {
+    super(`${id}.${field} 非法`);
+  }
+}
+
 /** Shared import/publish boundary. Never infer activation from legacy optional fields. */
 export function validateStoryEntryActivation(value: unknown, partition: 'active' | 'passive', draftOnly = false): void {
   const object = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
-  const fail = (path: string): never => { throw new Error(`${object(value) ? value.id : 'StoryEntry'}.${path} 非法`); };
+  const fail = (path: string): never => { throw new StoryEntryError(path, object(value) ? value.id : 'StoryEntry'); };
   if (!object(value)) fail('entry');
   const row = value as Record<string, any>, a = row.activation;
   const keys = (v: Record<string, any>, allowed: string[], path: string) => { for (const key of Object.keys(v)) if (!allowed.includes(key)) fail(`${path}.${key}`); };
@@ -23,10 +30,12 @@ export function validateStoryEntryActivation(value: unknown, partition: 'active'
     if (a.cooldownFrames !== undefined && !number(a.cooldownFrames)) fail('activation.cooldownFrames');
     if (a.kind === 'random') {
       keys(a,['kind','weight','repeatable','cooldownFrames'],'activation');
-      if (!number(a.weight) || typeof a.repeatable !== 'boolean') fail('activation.weight/repeatable');
+      if (!number(a.weight)) fail('activation.weight');
+      if (typeof a.repeatable !== 'boolean') fail('activation.repeatable');
     } else {
       keys(a,['kind','when','cooldownFrames'],'activation');
-      if ((!draftOnly && !text(row.owner)) || !object(a.when)) fail('activation.when/owner');
+      if (!draftOnly && !text(row.owner)) fail('owner');
+      if (!object(a.when)) fail('activation.when');
       if (a.when.kind === 'level' && number(a.when.level)) keys(a.when,['kind','level'],'activation.when');
       else if (a.when.kind === 'after-story' && text(a.when.storyId)) keys(a.when,['kind','storyId'],'activation.when');
       else fail('activation.when');

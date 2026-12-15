@@ -116,7 +116,7 @@ function readGroup(files: readonly AuthorFile[], path: string) {
 
 async function readDeclarations(snapshot: AuthorPackPreview) {
   const project = await readProject(new FolderPackSource(snapshot.files.filter(file => file.kind === 'json' && !isAuthorControl(file.path))
-    .map(file => ({ path: file.path, read: async () => new Uint8Array(await file.bytes.arrayBuffer()) }))), false);
+    .map(file => ({ path: file.path, read: async () => new Uint8Array(await file.bytes.arrayBuffer()) })), true), false);
   return project.definitions.flatMap(row => {
     const id = projectEntityKey(row.value);
     if (!id) return [];

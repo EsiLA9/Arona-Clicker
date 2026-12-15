@@ -2,7 +2,6 @@ import { createMapWorkspaceQuery } from '../services/map/projection/workspace-qu
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
-import { GAME_SAVE_VERSION } from '../../engine/contracts/save-version';
 import type { Datapack } from '../../data-services/contracts/datapack';
 // ============================================================
 // arona-clicker/runtime-game-instance.ts — AronaClicker Runtime（组合根 + 门面）
@@ -989,12 +988,12 @@ export class GameInstance {
 
   /** 加载数据包并初始化游戏 */
   init(datapacks: Datapack[], options: RuntimeInitOptions = {}): void {
-    this._variantTranslationService.invalidatePreviews();
-    this.variantTrainingService.reset();
     // Prove the complete navigation reference set before disposing any live owners/state.
     const candidate = new Registry();
     for (const datapack of datapacks) candidate.load(datapack);
     candidate.validateAreaMapRefs();
+    this._variantTranslationService.invalidatePreviews();
+    this.variantTrainingService.reset();
     this.storyAuthoringSources = [...datapacks];
     const sourceStoryDefinitions = new Map([...candidate.stories].map(([id, story]) => [id, structuredClone(story)]));
     this.operationObservationStore.clear();
@@ -1255,14 +1254,14 @@ export class GameInstance {
 
   /** 从存档数据恢复 */
   load(saveData: SaveData, options?: { strictResume?: boolean }): void {
-    this._variantTranslationService.invalidatePreviews();
-    this.variantTrainingService.reset();
-    if (saveData.version !== GAME_SAVE_VERSION || !saveData.storyPlayback) throw new Error('UnsupportedSaveFormat:story-playback-v2');
-    this.storyService.validateCursors(saveData.storyPlayback);
-    this.operationObservationStore.clear();
-    this.#operationRuntimeOwner.reset();
-    this.replaceMapRunOwner();
     restoreFromSave({
+      beforeInstall: () => {
+        this._variantTranslationService.invalidatePreviews();
+        this.variantTrainingService.reset();
+        this.operationObservationStore.clear();
+        this.#operationRuntimeOwner.reset();
+        this.replaceMapRunOwner();
+      },
       registry: this.registry,
       devLog: this.devLog,
       mutations: this.mutations,

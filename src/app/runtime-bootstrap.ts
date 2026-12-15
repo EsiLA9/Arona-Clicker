@@ -15,7 +15,12 @@ export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions 
   });
   const game = createAppRuntime({ ...options, packageLibrary: library });
   const configuration = new PackConfigurationSession();
-  connectPackConfiguration(configuration, game);
+  try {
+    connectPackConfiguration(configuration, game);
+  } catch (error) {
+    game.dispose();
+    throw error;
+  }
   return { library, configuration, game };
 }
 

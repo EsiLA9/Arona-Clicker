@@ -4,6 +4,8 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 
 | Initiative | 入口 |
 | --- | --- |
+| 引擎修复、内容管线与运行接口成熟化及性能提升 | [目标、接口与交付顺序](engine-pipeline/README.md) |
+| 前端服务整改、编辑工作台与玩家反馈 | [目标、接口与交付顺序](frontend-services/README.md) |
 | 模块与文件关系、运行效率及职责统一性审查 | [范围、分工与判据](module-health/README.md) |
 | 高级编辑器实体分区与逐类编辑 | [类型归属、交互和交付顺序](workbench-entities/README.md) |
 | 游戏内数据包管理与验收 | [工作目标和结项依据](game-package-pipeline/README.md) |

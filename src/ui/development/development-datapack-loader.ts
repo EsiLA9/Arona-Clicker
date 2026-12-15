@@ -1,7 +1,7 @@
 import { FolderPackSource, parsePack, parsePackFromZipBuffer, type PackEntry, type StoredPack } from '../../data-services/index';
 
-const DEVELOPMENT_ROOT = '../../datapack-dev/';
-const DEVELOPMENT_ASSETS = import.meta.glob<string>('../../datapack-dev/**/*', {
+const DEVELOPMENT_ROOT = '../../../datapack-dev/';
+const DEVELOPMENT_ASSETS = import.meta.glob<string>('../../../datapack-dev/**/*', {
   eager: true,
   query: '?url',
   import: 'default',
@@ -13,6 +13,7 @@ export interface DevelopmentPackIssue {
 }
 
 export interface DevelopmentPackDiscovery {
+  readonly complete: boolean;
   readonly packs: readonly StoredPack[];
   readonly issues: readonly DevelopmentPackIssue[];
 }
@@ -44,7 +45,9 @@ export function parseDevelopmentPackFolderName(name: string): {
 function relativeDevelopmentPath(assetPath: string): string | null {
   const normalized = assetPath.replace(/\\/g, '/');
   const prefix = DEVELOPMENT_ROOT.replace(/\\/g, '/');
-  return normalized.startsWith(prefix) ? normalized.slice(prefix.length) : null;
+  if (normalized.startsWith(prefix)) return normalized.slice(prefix.length);
+  const legacy = '../../datapack-dev/';
+  return normalized.startsWith(legacy) ? normalized.slice(legacy.length) : null;
 }
 
 function toStoredPack(
@@ -76,10 +79,12 @@ export async function discoverDevelopmentDatapacks(
   },
   onProgress?: DevelopmentPackProgressReporter,
 ): Promise<DevelopmentPackDiscovery> {
+  let complete = true;
   const byPath = new Map<string, string>();
   for (const [assetPath, url] of Object.entries(assets)) {
     const relativePath = relativeDevelopmentPath(assetPath);
     if (relativePath) byPath.set(relativePath, url);
+    else complete = false;
   }
 
   const packs: StoredPack[] = [];
@@ -149,7 +154,7 @@ export async function discoverDevelopmentDatapacks(
   onProgress?.({ completed, total: workItems.length, currentPackage: null });
 
   issues.sort((left, right) => left.sourcePath.localeCompare(right.sourcePath));
-  return { packs, issues };
+  return { packs, issues, complete };
 }
 
 export function discoverBundledDevelopmentDatapacks(

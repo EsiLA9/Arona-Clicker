@@ -33,25 +33,15 @@ function recordValueResourceDeps(record: TagEffectRecord): Set<string> {
   return exprResourceDepsOf(v.expr);
 }
 
-/** 区记录 value 读资源时登记 key -> 资源依赖（resourceChanged 定向失效用；只增不减，过标记安全）。 */
-function accumulateKeyResourceDeps(system: GameNumSystem, key: string, record: TagEffectRecord): void {
-  const deps = recordValueResourceDeps(record);
-  if (deps.size === 0) return;
-  const set = system.zoneKeyResourceDeps.get(key) ?? new Set<string>();
-  for (const d of deps) set.add(d);
-  system.zoneKeyResourceDeps.set(key, set);
-}
-
 export function registerTagEffect(system: GameNumSystem, state: GameNumState, tagKey: string, record: TagEffectRecord): void {
   const list = ((state.tagEffects ??= {})[tagKey] ??= []);
   const i = list.findIndex(r => r.id === record.id);
   if (i >= 0) {
-    removeSourceLocation(system, list[i], 'tag', tagKey);
+    unindexZoneRecord(system, list[i], 'tag', tagKey);
     list[i] = record;
   }
   else list.push(record);
-  addSourceLocation(system, record, 'tag', tagKey);
-  accumulateKeyResourceDeps(system, tagKey, record);
+  indexZoneRecord(system, record, 'tag', tagKey);
   markZoneDirty(system, tagKey);
 }
 
@@ -59,12 +49,11 @@ export function registerEntityEffect(system: GameNumSystem, state: GameNumState,
   const list = ((state.entityEffects ??= {})[entityKeyStr] ??= []);
   const i = list.findIndex(r => r.id === record.id);
   if (i >= 0) {
-    removeSourceLocation(system, list[i], 'entity', entityKeyStr);
+    unindexZoneRecord(system, list[i], 'entity', entityKeyStr);
     list[i] = record;
   }
   else list.push(record);
-  addSourceLocation(system, record, 'entity', entityKeyStr);
-  accumulateKeyResourceDeps(system, entityKeyStr, record);
+  indexZoneRecord(system, record, 'entity', entityKeyStr);
   markZoneDirty(system, entityKeyStr);
 }
 
@@ -74,7 +63,7 @@ export function removeTagEffect(system: GameNumSystem, state: GameNumState, tagK
     const i = list.findIndex(r => r.id === id);
     if (i >= 0) {
       const [removed] = list.splice(i, 1);
-      removeSourceLocation(system, removed, 'tag', tagKey);
+      unindexZoneRecord(system, removed, 'tag', tagKey);
     }
   }
   markZoneDirty(system, tagKey);
@@ -90,6 +79,7 @@ export function removeTagEffectsBySource(system: GameNumSystem, state: GameNumSt
     if (!list) continue;
     const index = list.findIndex(record => record.id === location.recordId && record.source === source);
     if (index >= 0) {
+      system.zoneReaders.update(location.key, recordValueResourceDeps(list[index]), -1);
       list.splice(index, 1);
       affectedKeys.add(location.key);
     }
@@ -98,12 +88,13 @@ export function removeTagEffectsBySource(system: GameNumSystem, state: GameNumSt
   for (const key of affectedKeys) markZoneDirty(system, key);
 }
 
-function addSourceLocation(
+function indexZoneRecord(
   system: GameNumSystem,
   record: TagEffectRecord,
   table: 'tag' | 'entity',
   key: string,
 ): void {
+  system.zoneReaders.update(key, recordValueResourceDeps(record), 1);
   if (!record.source) return;
   const locations = system.sourceEffectLocations.get(record.source) ?? new Set();
   for (const location of locations) {
@@ -113,13 +104,15 @@ function addSourceLocation(
   system.sourceEffectLocations.set(record.source, locations);
 }
 
-function removeSourceLocation(
+function unindexZoneRecord(
   system: GameNumSystem,
   record: TagEffectRecord | undefined,
   table: 'tag' | 'entity',
   key: string,
 ): void {
-  if (!record?.source) return;
+  if (!record) return;
+  system.zoneReaders.update(key, recordValueResourceDeps(record), -1);
+  if (!record.source) return;
   const locations = system.sourceEffectLocations.get(record.source);
   if (!locations) return;
   for (const location of locations) {
@@ -135,8 +128,7 @@ export function indexExistingZoneEffects(system: GameNumSystem, state: GameNumSt
   for (const [table, effects] of [['tag', state.tagEffects], ['entity', state.entityEffects]] as const) {
     for (const [key, records] of Object.entries(effects ?? {})) {
       for (const record of records) {
-        addSourceLocation(system, record, table, key);
-        accumulateKeyResourceDeps(system, key, record);
+        indexZoneRecord(system, record, table, key);
       }
     }
   }
@@ -169,7 +161,7 @@ export function syncAffectorZoneEffects(
       const key = flowBucketKey(node.resource, node.mount, node.applySpotMultiplier);
       const bucket = system.affectorFlowSources.get(key)!;
       for (const previous of bucket.get(instanceId) ?? []) {
-        updateFlowReaders(system, node, previous.resourceDeps, -1);
+        system.nodeReaders.update(node, previous.resourceDeps, -1);
       }
       bucket.delete(instanceId);
       if (bucket.size === 0) system.affectorFlowSources.delete(key);
@@ -203,24 +195,13 @@ export function syncAffectorZoneEffects(
         flows.push({ flow, resourceDeps });
         bucket.set(instance.instanceId, flows);
         system.affectorFlowSources.set(key, bucket);
-        updateFlowReaders(system, node, resourceDeps, 1);
+        system.nodeReaders.update(node, resourceDeps, 1);
         markDirty(system, node);
       }
     }
     if (nodes.size > 0) system.flowNodesByInstance.set(instance.instanceId, nodes);
   }
   system.flowIndexReady = true;
-}
-
-function updateFlowReaders(system: GameNumSystem, node: GameNum, inputs: ReadonlySet<string>, delta: 1 | -1): void {
-  for (const input of inputs) {
-    const readers = system.flowNodesByInput.get(input) ?? new Map<GameNum, number>();
-    const count = (readers.get(node) ?? 0) + delta;
-    if (count > 0) readers.set(node, count);
-    else readers.delete(node);
-    if (readers.size > 0) system.flowNodesByInput.set(input, readers);
-    else system.flowNodesByInput.delete(input);
-  }
 }
 
 function isActiveEntry(instance: { activeEntryIds: readonly string[]; activeEntryIdSet?: ReadonlySet<string> }, entryId: string): boolean {
@@ -278,22 +259,5 @@ export function markDirty(system: GameNumSystem, node: GameNum): void {
     if (n.dirty === true) continue;
     n.dirty = true;
     for (const p of system.parents.get(n.id) ?? []) stack.push(p);
-  }
-}
-
-/** 自根向下整棵子树标脏（resourceChanged 定向失效：受影响 primitiveGain 的子树整体重算；
- * DAG 共享节点（zone 节点）会被多次标记，无害）。 */
-export function markSubtreeDirty(root: GameNum): void {
-  const stack: GameNum[] = [root];
-  const seen = new Set<GameNum>();
-  while (stack.length) {
-    const n = stack.pop()!;
-    if (seen.has(n)) continue;
-    seen.add(n);
-    n.dirty = true;
-    n.cached = undefined;
-    if (n.kind === 'add' || n.kind === 'sub' || n.kind === 'mul') {
-      for (const c of n.children) stack.push(c);
-    }
   }
 }
