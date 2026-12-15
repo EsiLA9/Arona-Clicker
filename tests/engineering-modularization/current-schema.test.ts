@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { gameplayBMapDatapack } from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
 import { writeZipArchive, jsonArchiveEntry } from '../../src/data-services/archive/archive-writer';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { renderCurrentContentSchema } from '../../scripts/gen-engine-schema.mjs';
@@ -58,3 +59,20 @@ describe('0575 current serialized author structure', () => {
     await expect(parsePackFromZipBuffer(await pack({spots:[{ id:'bad',areaId:'x',name:'x',description:'',purchaseOptions:[],tags:[],baseCapacity:50 }]})))
       .rejects.toMatchObject({diagnostics:expect.arrayContaining([expect.objectContaining({path:'good.json',documentPointer:'/spots/0/baseCapacity',code:'shape.unknown-field',blocks:'package'})])});
   });
+
+it('locks the current author scheduler union and rejects missing or retired Map contracts at JSON pointers',async()=>{
+  const maps=gameplayBMapDatapack.maps!;
+  expect(maps.length).toBeGreaterThan(0);
+  expect(checkCurrentFragment({maps})).toEqual([]);
+  const {executionContractId:_explicit,...missing}=maps[0];
+  const material = (value:unknown) => writeZipArchive({entries:[
+    jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['maps.json'],modName:'route',name:'Route',version:'1'}),
+    jsonArchiveEntry('maps.json',{maps:[value]}),
+  ]});
+  await expect(parsePackFromZipBuffer(await material(missing))).rejects.toMatchObject({diagnostics:expect.arrayContaining([
+    expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/executionContractId',code:'shape.missing-field'}),
+  ])});
+  await expect(parsePackFromZipBuffer(await material({...missing,executionContractId:'E1-COMPAT-1'}))).rejects.toMatchObject({
+    diagnostics:expect.arrayContaining([expect.objectContaining({path:'maps.json',documentPointer:'/maps/0/executionContractId',code:'shape.variant'})]),
+  });
+});

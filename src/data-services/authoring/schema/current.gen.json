@@ -5969,8 +5969,8 @@
         },
         "executionContractId": {
           "node": 776,
-          "required": false,
-          "help": "Selects the MapRun source scheduling / payment contract; omitted Maps retain E1 compatibility."
+          "required": true,
+          "help": "Authored scheduling semantics, required even when a Map has no callable Encounter."
         },
         "exitNodeIds": {
           "node": 735,
@@ -8324,7 +8324,7 @@
     },
     {
       "kind": "literal",
-      "value": "E1-COMPAT-1"
+      "value": "E1-GROUPED-1"
     },
     {
       "kind": "literal",
