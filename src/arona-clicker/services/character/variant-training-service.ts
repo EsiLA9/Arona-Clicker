@@ -1,3 +1,4 @@
+import { mapEncounterChoiceKey } from '../map/map-encounter-confirmation';
 import type { PlayerState } from '../../types/state';
 import type { MapRun } from '../../contracts/map/map-run';
 import type {
@@ -86,7 +87,7 @@ export class VariantTrainingService implements VariantTrainingPort {
     }
     this.run = this.owner.commitEncounterRound({
       runId: run.runId, requestId: `${run.runId}:training:${run.commitVersion}`,
-      expectedCommitVersion,
+      expectedCommitVersion, expectedStep:run.step, choiceKey:mapEncounterChoiceKey(encounter),
       draft: { nodeId: encounter.nodeId, round: encounter.round, draftVersion: encounter.draftVersion },
     });
     if (this.run.status === 'inProgress' && !this.run.activeEncounter) {

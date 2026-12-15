@@ -1593,7 +1593,8 @@ export class GameInstance {
       mapRun: () => {
         const snapshot = this.#mapRunOwner.createSaveSnapshot();
         return snapshot?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
-          ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : snapshot;
+          ? snapshot.run.status === 'inProgress' ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : null
+          : snapshot;
       },
     });
   }

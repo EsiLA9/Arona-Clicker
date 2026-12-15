@@ -1,3 +1,4 @@
+import { mapEncounterChoiceKey } from '../../../arona-clicker/services/map/map-encounter-confirmation';
 import type {
   MapRunActiveWorkspaceView,
   MapRunFailureWorkspaceView,
@@ -730,7 +731,7 @@ function renderCommitDock(
   const primaryLabel = action.kind === 'commit' ? action.label ?? label : label;
   const moveLabel = action.kind === 'move' ? '选择目的地点' : label;
   const actionAttributes = action.kind === 'commit'
-    ? ` data-map-commit${focusKey(ctx, 'commit')} data-map-expected-commit-version="${action.view.run.commitVersion}"${draftAttributes(ctx, action.view.run.runId, action.preview.draft)}`
+    ? ` data-map-commit${focusKey(ctx, 'commit')} data-map-expected-commit-version="${action.view.run.commitVersion}" data-map-base-step="${action.view.run.step}" data-map-choice-key="${escape(ctx, mapEncounterChoiceKey(action.view.run.activeEncounter!))}"${draftAttributes(ctx, action.view.run.runId, action.preview.draft)}`
     : action.kind === 'complete'
       ? ` data-map-complete-encounter${focusKey(ctx, `complete:${action.nodeId}`)} data-map-run-id="${escape(ctx, action.runId)}"`
       : action.kind === 'move'
@@ -744,7 +745,7 @@ function renderCommitDock(
     ? renderCommitPreviewSummary(ctx, commitAction.view, commitAction.preview.commitPreview)
     : '';
   const secondaryCommit = options.secondaryAction
-    ? `<button type="button" class="map-workspace__complete map-workspace__complete-secondary" data-map-commit${focusKey(ctx, 'commit')} data-map-expected-commit-version="${options.secondaryAction.view.run.commitVersion}"${draftAttributes(ctx, options.secondaryAction.view.run.runId, options.secondaryAction.preview.draft)} aria-label="提交本轮">提交本轮</button>`
+    ? `<button type="button" class="map-workspace__complete map-workspace__complete-secondary" data-map-commit${focusKey(ctx, 'commit')} data-map-expected-commit-version="${options.secondaryAction.view.run.commitVersion}" data-map-base-step="${options.secondaryAction.view.run.step}" data-map-choice-key="${escape(ctx, mapEncounterChoiceKey(options.secondaryAction.view.run.activeEncounter!))}"${draftAttributes(ctx, options.secondaryAction.view.run.runId, options.secondaryAction.preview.draft)} aria-label="提交本轮">提交本轮</button>`
     : '';
   return `<footer class="map-workspace__commit-dock" data-map-region-key="commit-dock">
     <div class="map-workspace__commit-balance" aria-label="当前剩余 PlayerCost">

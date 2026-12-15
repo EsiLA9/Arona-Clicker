@@ -253,6 +253,8 @@ export interface MapRunEncounterEnemyActionSettlement {
 
 /** Immutable idempotency receipt for the latest successful Commit in an Encounter. */
 export interface MapRunEncounterCommitReceipt {
+  readonly operationId: string;
+  readonly choiceKey: string;
   readonly requestId: string;
   /** MapRun-wide version accepted by this Commit. */
   readonly commandVersion: number;
@@ -467,6 +469,8 @@ export type MapRunEncounterExecutionTarget =
 
 /** Full-round Commit request tied to both the MapRun and U3 Encounter draft versions. */
 export interface MapRunEncounterCommitCommand {
+  readonly expectedStep: number;
+  readonly choiceKey: string;
   readonly runId: string;
   readonly requestId: string;
   readonly expectedCommitVersion: number;
@@ -686,6 +690,7 @@ export interface MapRunFailureResult {
 
 /** Owner-private checkpoint for resuming one active MapRun against current content. */
 export interface MapRunSaveSnapshot {
+  readonly format: 'map-run-v2';
   readonly mapId: string;
   readonly resumeVersion: number;
   readonly run: MapRun;
