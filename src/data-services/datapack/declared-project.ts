@@ -1,4 +1,5 @@
-import { declarationKey, localIssue, pointerToken, usesManifestOrder } from './declarations';
+import { pointerToken, usesManifestOrder } from './declarations';
+import { declaredDocumentFacts } from './declared-document';
 import { isListField, isSingletonField, mergeFragments, type DatapackFragment } from './fragment-parser';
 import { parsePackManifest, type PackManifest } from './manifest';
 import type { DefinitionRecord, ProjectDiagnostic, ProjectRead, SourceFile, SourcePoint } from './project-source';
@@ -42,30 +43,18 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
   }
 
   function collect(path: string, raw: Record<string, unknown>) {
-    for (const [table, values] of Object.entries(raw)) {
-      if (!isListField(table) && !isSingletonField(table) && table !== 'extras') continue;
-      const base = '/' + table;
+    const facts = declaredDocumentFacts(raw);
+    partial ||= facts.partial;
+    for (const { name: table, rows: localRows } of facts.tables) {
       const rows = groups.get(table) ?? [];
       groups.set(table, rows);
-      function add(value: unknown, documentPointer: string, key = declarationKey(table, value)) {
-        const source = { packageRef: project, path, documentPointer };
-        const row = { source, occurrenceId: JSON.stringify([path, documentPointer]), table, key, value, ordinal: rows.length };
-        rows.push(row);
-        const issue = localIssue(row);
-        if (issue) {
-          const suffix = issue.field.split('.').map(pointerToken).join('/');
-          report({ ...source, documentPointer: documentPointer + '/' + suffix }, issue.code, issue.message,
-            'analyze', [], { field: issue.field });
-        }
+      for (const { pointer: documentPointer, key, value } of localRows) {
+        rows.push({ source: { packageRef: project, path, documentPointer },
+          occurrenceId: JSON.stringify([path, documentPointer]), table, key, value, ordinal: rows.length });
       }
-      if (isListField(table) && Array.isArray(values)) values.forEach((v, i) => add(v, base + '/' + i));
-      else if (table === 'extras' && object(values)) {
-        for (const [key, value] of Object.entries(values)) add(value, base + '/' + pointerToken(key), key);
-      } else if (isSingletonField(table) && object(values)) add(values, base);
-      else {
-        report({ path, documentPointer: base }, 'table.shape', table + ' 字段形状错误。');
-        partial = true;
-      }
+    }
+    for (const { pointer, code, message, stage, field } of facts.diagnostics) {
+      report({ path, documentPointer: pointer }, code, message, stage, [], field === undefined ? {} : { field });
     }
   }
 

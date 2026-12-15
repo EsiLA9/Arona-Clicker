@@ -809,7 +809,8 @@ async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library
         }] });
         return snapshots;
       };
-      const release = await owner.runtime.exportAuthorArchive(target, 'runtime', { savedRevision: targetRoot.head });
+      const [state] = await owner.runtime.readPackWorkStates([target]);
+      const release = await owner.runtime.exportAuthorArchive(target, 'runtime', { savedRevision: targetRoot.head, savedStamp: state.savedStamp! });
       check(release.savedRevision === targetRoot.head && release.report && release.report.inputs.some(input => input.recordId === dep && input.savedRevision === 2),
         'release report ignored the fixed dependency revision');
       const report = release.report.inputs.find(input => input.recordId === target)!;
@@ -1785,7 +1786,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           if (!editing.hasUnsavedInput || editing.savedRevision !== 0 || editing.lastSuccessfulRevision !== 0 || editing.running) {
             throw new Error('The active edit, stored baseline and past run were not distinguished');
           }
-          const forRelease = await scopeRuntime.savePackWorkForRelease(id, edited.revision);
+          const forRelease = await scopeRuntime.savePackWorkForRelease(id, scopeRuntime.workingCopies.workingStamp(edited));
           if (forRelease.savedRevision !== 1 || (await readState()).hasUnsavedInput) throw new Error('Hard save did not update the work state');
           scopeRuntime.endWorkspaceAuthoring();
           const run = await scopeRuntime.applyWorkspaceConfiguration(plan, true);

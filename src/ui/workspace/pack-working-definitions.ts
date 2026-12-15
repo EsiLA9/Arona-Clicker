@@ -34,6 +34,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   visibleTables: readonly WorkingTable[], initialId: string | undefined, canEdit: () => boolean): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
+  const inputChannel = crypto.randomUUID();
   const e = createUIContext(ctrl.game).escapeHtml;
   let copy = initial;
   let stale = false;
@@ -167,7 +168,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     }
     writing = true;
     try {
-      copy = changeWorkingDefinitions(copies, id, copy.revision, [edit]);
+      copy = changeWorkingDefinitions(copies, id, copy.revision, [edit], edit.kind === 'field' ? inputChannel : undefined, copy);
       if (selected) {
         selected = { ...selected, revision: copy.revision };
         address.textContent = `读取地址：${selected.recordId} · r${selected.revision} · ${selected.path} · ${selected.table} · ${selected.id} · ${selected.pointer}`;
@@ -213,7 +214,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       try {
         writing = true;
         const index = Number(button.dataset.workingDiscard);
-        copy = copies.write(id, copy.revision, [], copy.fieldInputs?.filter((_, i) => i !== index));
+        copy = copies.writeFrom(copy, [], copy.fieldInputs?.filter((_, i) => i !== index));
         refresh();
         save();
       } catch (error) { status.textContent = message(error); }

@@ -15,7 +15,7 @@ import type { OperationSceneActionBatchCommand, OperationSceneActionBatchPreview
 import type { OperationAdmissionSummary, OperationEventLaunchEntry, OperationView } from '../../contracts/operation/operation-view';
 import type { OperationAdmission, OperationParticipantSpec } from '../../contracts/operation/operation-participant';
 import type { OperationContentResolver } from '../../contracts/operation/operation-content-resolver';
-import type { OperationRuntimeService } from './operation-runtime-service';
+import type { OperationRuntimeService, PreparedOperationRestore } from './operation-runtime-service';
 import type { CharacterSystem } from '../character/character-system';
 import type { RosterSystem } from '../character/roster-system';
 import { OperationAdmissionError, OperationParticipantAdmission } from './operation-participant-admission';
@@ -61,9 +61,19 @@ export interface CreateOperationEntryOptions extends OperationEntryContext {
   readonly applyReward?: (reward: OperationRewardDef) => void;
 }
 
-/** Returns the narrow public facade while keeping the raw owner in the service's private closure. */
+type OperationRestorePreparation =
+  | Extract<OperationRunRestoreResult, { status: 'none' | 'rejected' }>
+  | Readonly<{ status: 'prepared'; plan: PreparedOperationRestore }>;
+
+export interface OperationRecovery {
+  prepare(snapshot: unknown, activeInit: string | undefined): OperationRestorePreparation;
+  install(plan: PreparedOperationRestore): OperationRunRestoreResult;
+}
+
+/** Returns the narrow public facade and a separate recovery port for the owning instance. */
 export function createOperationEntry(options: CreateOperationEntryOptions): {
   readonly facade: OperationEntryFacade;
+  readonly recovery: OperationRecovery;
 } {
   const service = new OperationEntryService(options);
   const facade: OperationEntryFacade = Object.freeze({
@@ -88,7 +98,11 @@ export function createOperationEntry(options: CreateOperationEntryOptions): {
     commitSceneActionBatch: service.commitSceneActionBatch.bind(service),
     transitionRoute: service.transitionRoute.bind(service),
   });
-  return { facade };
+  const recovery: OperationRecovery = Object.freeze({
+    prepare: service.prepareRestoreSnapshot.bind(service),
+    install: service.installPreparedRestore.bind(service),
+  });
+  return { facade, recovery };
 }
 
 class OperationEntryService {
@@ -205,15 +219,13 @@ class OperationEntryService {
 
   getLastRestoreResult(): OperationRunRestoreResult | null { return this.#lastRestoreResult; }
 
-  restoreSaveSnapshot(value: unknown): OperationRunRestoreResult {
-    if (value === null || value === undefined) {
-      return this.#lastRestoreResult = { status: 'none' };
-    }
+  prepareRestoreSnapshot(value: unknown, activeInit: string | undefined): OperationRestorePreparation {
+    if (value === null || value === undefined) return { status: 'none' };
     if (!isRecord(value) || typeof value.eventId !== 'string' || value.eventId.trim() === ''
       || !Number.isSafeInteger(value.resumeVersion) || (value.resumeVersion as number) < 1
       || !isRecord(value.run) || value.run.eventId !== value.eventId
       || !Array.isArray(value.run.actorStates)) {
-      return this.rejectRestore('invalid-snapshot', 'Operation Run save snapshot has an invalid header or run state');
+      return restoreRejection('invalid-snapshot', 'Operation Run save snapshot has an invalid header or run state');
     }
 
     const eventId = value.eventId;
@@ -221,21 +233,20 @@ class OperationEntryService {
     try {
       resolved = this.#resolver.resolve(eventId);
     } catch (error) {
-      return this.rejectRestore('invalid-content', 'Operation content could not be resolved: ' + errorMessage(error), eventId);
+      return restoreRejection('invalid-content', 'Operation content could not be resolved: ' + errorMessage(error), eventId);
     }
-    if (!resolved) return this.rejectRestore('unknown-event', 'Operation Event is not available in the current Registry: ' + eventId, eventId);
+    if (!resolved) return restoreRejection('unknown-event', 'Operation Event is not available in the current Registry: ' + eventId, eventId);
       if (resolved.eventDefinition.id !== eventId) {
-      return this.rejectRestore('invalid-content', 'Operation content resolver returned a different eventId', eventId);
+      return restoreRejection('invalid-content', 'Operation content resolver returned a different eventId', eventId);
     }
     if (resolved.eventDefinition.resumeVersion !== value.resumeVersion) {
-      return this.rejectRestore('content-version-mismatch', 'Operation Event resumeVersion changed from '
+      return restoreRejection('content-version-mismatch', 'Operation Event resumeVersion changed from '
         + value.resumeVersion + ' to ' + String(resolved.eventDefinition.resumeVersion), eventId);
     }
-    const state = this.#getState?.();
     const requiredInitId = resolved.eventDefinition.initId;
-    if (requiredInitId !== undefined && state?.activeInit !== requiredInitId) {
-      return this.rejectRestore('init-mismatch', 'Operation Event requires Init ' + requiredInitId
-        + ', current Init is ' + String(state?.activeInit), eventId);
+    if (requiredInitId !== undefined && activeInit !== requiredInitId) {
+      return restoreRejection('init-mismatch', 'Operation Event requires Init ' + requiredInitId
+        + ', saved Init is ' + String(activeInit), eventId);
     }
 
     let runStart: ReturnType<typeof resolveOperationRunResume>;
@@ -251,18 +262,32 @@ class OperationEntryService {
         && error.diagnostics.some(diagnostic => diagnostic.includes('unknown Character'))
         ? 'character-missing'
         : 'invalid-content';
-      return this.rejectRestore(reason, message, eventId);
+      return restoreRejection(reason, message, eventId);
     }
 
     try {
-      const run = this.#owner.restoreSaveSnapshot(value, runStart);
-      return this.#lastRestoreResult = { status: 'restored', eventId, runId: run.runId };
+      return { status: 'prepared', plan: this.#owner.prepareRestoreSnapshot(value, runStart) };
     } catch (error) {
       const reason: OperationRunRestoreFailureReason = error instanceof OperationRuntimeError
         ? 'invalid-run'
         : 'invalid-snapshot';
-      return this.rejectRestore(reason, errorMessage(error), eventId);
+      return restoreRejection(reason, errorMessage(error), eventId);
     }
+  }
+
+  installPreparedRestore(plan: PreparedOperationRestore): OperationRunRestoreResult {
+    try {
+      const run = this.#owner.installPreparedRestore(plan);
+      return this.#lastRestoreResult = { status: 'restored', eventId: run.eventId, runId: run.runId };
+    } catch (error) {
+      return this.#lastRestoreResult = restoreRejection('invalid-run', errorMessage(error), plan.eventId);
+    }
+  }
+
+  restoreSaveSnapshot(value: unknown): OperationRunRestoreResult {
+    const prepared = this.prepareRestoreSnapshot(value, this.#getState?.()?.activeInit);
+    if (prepared.status === 'prepared') return this.installPreparedRestore(prepared.plan);
+    return this.#lastRestoreResult = prepared;
   }
 
   previewIntervention(input: OperationInterventionCommand): OperationInterventionPreview {
@@ -304,10 +329,12 @@ class OperationEntryService {
   transitionRoute(input: OperationRouteCommand): EventRun {
     return this.#owner.transitionRoute(input);
   }
+}
 
-  private rejectRestore(reason: OperationRunRestoreFailureReason, message: string, eventId = ''): OperationRunRestoreResult {
-    return this.#lastRestoreResult = { status: 'rejected', eventId, reason, diagnostics: [message] };
-  }
+function restoreRejection(
+  reason: OperationRunRestoreFailureReason, message: string, eventId = '',
+): Extract<OperationRunRestoreResult, { status: 'rejected' }> {
+  return { status: 'rejected', eventId, reason, diagnostics: [message] };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
