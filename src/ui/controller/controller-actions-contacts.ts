@@ -183,12 +183,18 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-breakthrough]').forEach(button => {
+    const variantId = button.dataset.breakthrough!;
+    const quote = ctrl.commands.quoteStar(variantId);
     button.addEventListener('click', () => {
-      const variantId = button.dataset.breakthrough!;
-      const r = ctrl.commands.breakthroughStar(variantId);
-      if (!r.ok) ctrl.toast.show('碎片不足或已达上限', 'error');
-      else ctrl.toast.show(`突破成功 ★${r.newStars}`, 'success');
-      refreshCultivation(ctrl, variantId, r.ok ? `突破成功，当前 ${r.newStars} 星。` : '碎片不足或已达星级上限。');
+      if (quote.status !== 'ready') {
+        ctrl.toast.show(quote.reason === 'InsufficientFragments' ? '本差分碎片不足' : `无法突破：${quote.reason}`, 'error');
+        return;
+      }
+      const r = ctrl.commands.breakthroughStar({ accepted: quote.terms });
+      if (r.status === 'rejected') ctrl.toast.show(`未突破：${r.reason}`, 'error');
+      else if (r.status === 'indeterminate') ctrl.toast.show(`待确认，请勿重试（${r.operationId}）`, 'error');
+      else if (!r.replayed) ctrl.toast.show(`突破成功 ★${r.result.starsAfter}，消耗 ${r.result.spentFragments} 碎片`, 'success');
+      refreshCultivation(ctrl, variantId);
     });
   });
   if (ctrl.panelState.workspace?.type === 'shop') {

@@ -122,6 +122,7 @@ export function authorizePayment(
     accounts.push({
       account, rawBefore, before: amount(before.units, scale), debit: amount(debit, scale), credit: amount(credit, scale),
       missing: amount(missing, scale), capacityExceeded,
+      rawAfterDebit: missing ? null : checkedBalance(before, before.units - debit, scale),
       rawAfter: missing || capacityExceeded ? null : checkedBalance(before, after, scale),
       after: missing || capacityExceeded ? null : amount(after, scale),
       ...(capacity === undefined ? {} : { capacity: amount(capacity, scale) }),

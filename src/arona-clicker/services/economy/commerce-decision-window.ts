@@ -2,7 +2,7 @@ import type { QuoteStamp, QuoteTerms } from '../../contracts/economy/payment';
 import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, type CommandCommit } from '../../runtime/command-commit';
 
-type Scope = Readonly<{ generation: number; initId: string | null }>;
+type Scope = Omit<QuoteStamp, 'instance' | 'baseDecision'>;
 type Record = Readonly<{
   kind: string; base: number; signature: string; operationId: string; result: unknown;
 }>;
@@ -50,7 +50,8 @@ export class CommerceDecisionWindow {
     if (this.commits.isBusy) return rejected('unavailable', 'Busy');
     const current = this.stamp();
     const accepted = terms?.stamp;
-    if (accepted?.instance !== current.instance || accepted.generation !== current.generation || accepted.initId !== current.initId) {
+    if (accepted?.instance !== current.instance || accepted.generation !== current.generation || accepted.initId !== current.initId
+      || accepted.progressId !== current.progressId || accepted.worldProgressId !== current.worldProgressId) {
       return rejected('conflict', 'StaleCommerceBinding');
     }
     const base = accepted.baseDecision;

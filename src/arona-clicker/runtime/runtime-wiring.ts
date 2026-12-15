@@ -11,7 +11,7 @@ import type { EntityPresentationKey } from '../../data-services/contracts/entity
 import type { TagStatKind } from '../../engine/stats/tag-stats';
 import { Registry } from '../../data-services/registry/registry';
 import { EventBus } from '../../engine/core/event-bus';
-import { DevLog, DevLogOptions } from '../../engine/core/dev-log';
+import { DevLog } from '../../engine/core/dev-log';
 import { ValueSystem } from '../../engine/expression/value-system';
 import { ConditionSystem } from '../../engine/expression/condition-system';
 import { FuncletExecutor } from '../../engine/expression/funclet-executor';
@@ -26,6 +26,8 @@ import { StateMutationService } from '../state/state-mutation-service';
 import { readResourceAmount } from '../state/resource-balances';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
+import { StarSettlementService } from '../services/character/star-settlement';
+import type { GameInstanceOptions } from './runtime-options';
 import { RosterSystem } from '../services/character/roster-system';
 import { CharacterAvailabilityService } from '../services/character/character-availability';
 import { ColorSystem } from '../services/progression/color-system';
@@ -79,7 +81,7 @@ export interface WiringHooks {
 export function wireGameInstance(
   g: GameInstanceMutable,
   hooks: WiringHooks,
-  options: { devLog?: DevLogOptions } = {},
+  options: Pick<GameInstanceOptions,'devLog'|'gachaRandomUnit'> = {},
 ): void {
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
@@ -96,6 +98,8 @@ export function wireGameInstance(
   const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
     generation: g.initService.getRuntimeGeneration(),
     initId: getRuleState().activeInit || null,
+    progressId: getRuleState().progressId,
+    worldProgressId: getRuleState().worldProgressId ?? null,
   }));
 
   g.mutations.setProgression({
@@ -157,7 +161,7 @@ export function wireGameInstance(
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
   );
-  g.rosterSystem = new RosterSystem(g.registry);
+  g.rosterSystem = new RosterSystem(g.registry, new StarSettlementService(g.registry, g.mutations, getRuleState, commerce));
   // affectionLevel 条件：读取该角色的当前好感等级（未拥有 → 0）
   g.conditionSystem.setAffectionLevelReader(variantId =>
     g.rosterSystem.affectionLevelOf(getRuleState(), variantId));
@@ -186,10 +190,19 @@ export function wireGameInstance(
     g.registry,
     g.mutations,
     g.mutations.commandCommit,
+    commerce,
     g.eventBus,
     getRuleState,
-    resourceId => g.initService.getResourceAmount(resourceId),
     pool => g.availabilityService.drawableOf(pool, getRuleState()),
+    input => {
+      if (input.via.kind === 'general') return true;
+      const state = getRuleState();
+      const spot = g.registry.spots.get(input.via.spotId);
+      return !!spot && spot.areaId === state.currentAreaId
+        && g.spotFunctionalitySystem.hasFunctionality(spot, state, 'gacha')
+        && (input.via.tab === 'global' || !!spot.gachaPools?.includes(input.poolId));
+    },
+    options.gachaRandomUnit,
   );
   // 差分目录接线：acquireCharacter/培养/色彩装备解析经 registry 解析原型与曲线（与 extraReader 同模式）
   g.mutations.setCharacterCatalog({

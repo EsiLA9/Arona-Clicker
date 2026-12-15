@@ -140,6 +140,13 @@ export class CommandCommit {
     }
   }
 
+  /** A synchronous series has one already-committed first unit and may stop after its real prefix. */
+  recordCompositeResult<T>(operationId: string, kind: string, result: T, warnings: readonly NotificationWarning[]): void {
+    const original = this.records.get(operationId);
+    if (original?.state !== 'committed' || original.delivery !== 'complete') throw new Error('InvalidCompositeOperation');
+    this.remember({ state:'committed', operationId, kind, result:detachReceipt(result), delivery:'complete', warnings: Object.freeze([...warnings]) });
+  }
+
   private discard(drafts: readonly CommitDraft[], changedProjection: boolean): string | undefined {
     let failure: string | undefined;
     for (const draft of [...drafts].reverse()) {
