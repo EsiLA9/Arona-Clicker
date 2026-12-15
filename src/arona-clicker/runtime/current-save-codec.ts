@@ -31,6 +31,10 @@ const count: ReadField = (value, path) => {
     rejectInput('number', path, 'Expected a nonnegative safe integer.');
   }
 };
+const uint32: ReadField = (value, path) => {
+  count(value, path);
+  if ((value as number) > 0xffff_ffff) rejectInput('number', path, 'Expected a uint32 seed.');
+};
 const positive: ReadField = (value, path) => {
   count(value, path);
   if (value === 0) rejectInput('number', path, 'Expected a positive safe integer.');
@@ -113,7 +117,7 @@ const holdingFields = {
 };
 const globalFacts: ReadField = (value, path) => {
   fields(value, path, {
-    ...holdingFields, unlockedInits: ids, visitedInits: ids,
+    ...holdingFields, unlockedInits: ids, visitedInits: ids, gachaSeed: uint32,
     informationRevealProgress: object, milestoneProgress: object, customizations: object, accountFacts: object,
   });
 };
@@ -159,8 +163,7 @@ const effects: ReadField = (value, path) => {
   fields(value, path, { nextSerial: positive, rows: grantRows, pending: grantRows });
 };
 const randomState: ReadField = (value, path) => {
-  const obj = fields(value, path, { algorithm: id, seed: count, cursor: count });
-  if ((obj.seed as number) > 0xffff_ffff) rejectInput('random', at(path, 'seed'), 'Random seed must be a uint32.');
+  fields(value, path, { algorithm: id, seed: uint32, cursor: count });
 };
 const randomStreams: ReadField = (value, path) => {
   fields(value, path, {}, { storyPress: randomState, passivePool: randomState, loot: randomState });
