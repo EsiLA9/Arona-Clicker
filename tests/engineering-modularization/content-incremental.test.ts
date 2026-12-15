@@ -3,7 +3,7 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 import { createAuthoringProjectIndex, type AuthoringProjectSource } from '../../src/data-services/authoring/authoring-project-index';
 import type { CatalogDeclaration } from '../../src/data-services/authoring/definition-catalog';
 import type { StoryDef } from '../../src/data-services/contracts/story';
-import { buildContent } from '../../src/data-services/datapack/content-build';
+import { buildContent, preparedFacts, type ContentInput } from '../../src/data-services/datapack/content-build';
 import { ContentBuildLane, versionedBuildInput, type BuildLaneInput, type BuildLaneOutcome } from '../../src/data-services/datapack/content-build-lane';
 import { declarationsForTesting, describeProject } from './incremental-assertions';
 import { readProject, type ProjectRead } from '../../src/data-services/datapack/project-source';
@@ -351,3 +351,145 @@ it('does not carry compiled mutable facts or raw field values into another refer
   expect(outgoing(after).candidates[0].declaration?.key).toBe(movedArea);
   expect(outgoing(first)).toMatchObject({ status:'resolved', value:initialArea, rawValue:initialArea });
 });
+
+it('0574 seed 574: 100 proof-carrying rebuilds match cold source, canonical link and strict materialization', async () => {
+  const seed = 574;
+  let entropy = seed;
+  const next = () => entropy = (Math.imul(entropy,1664525) + 1013904223) >>> 0;
+  const x = 'left:area:desk';
+  const y = 'left:area:hall';
+  const z = 'right:area:gallery';
+  const missing = 'left:area:return';
+  const init = 'left:init:reading';
+  const watched = 'watcher:spot:record';
+  const area = (id:string, name:string) => ({id,initId:init,name,description:'',defaultSpots:[]});
+  const fixed = doc('world/init.json',{inits:[{id:init,name:'Reading',description:'',defaultAreas:[y]}]});
+  const hall = doc('world/hall.json',{areas:[area(y,'Hall')]});
+  const books = Array.from({length:32},(_,i) => doc('library/p'+i+'.json',{items:[{
+    id:'left:item:paper-'+i,name:'Paper '+i,description:'',maxStack:9,rarity:'common',type:'material',
+  }]}));
+  const lane = new ContentBuildLane<ReturnType<typeof buildContent>>();
+  type LinkIn = Parameters<Parameters<typeof lane.run>[0]['build']>[0];
+  const cursor = { warmReads:0,coldReads:0,warmDecodes:0,coldDecodes:0,peakRetained:0,links:0,validations:0,blocked:0 };
+  const times: Array<{ warmMs:number;coldMs:number }> = [];
+  const convert = (project:ProjectRead,recordId:string):ContentInput => {
+    if (!project.manifest) throw new Error('No manifest for the probe');
+    return {project,record:{
+      id:recordId,manifest:project.manifest,images:[],sourceKind:'folder',importedAt:0,
+      get datapack() {
+        if (project.status !== 'complete') throw new Error('Incomplete source must not reach physical materialization');
+        return project.datapack;
+      },
+    }};
+  };
+  try {
+    for(let cycle=0;cycle<10;cycle++) {
+      const name = 'Desk '+(next() % 10000);
+      const r = cycle * 20 + 80; // nonreused file versions within a given owner epoch
+      const leftArea = doc('world/desk.json',{areas:[area(x,name)]},r);
+      const moved = doc('world/later/desk.json',{areas:[area(x,name)]},r+4);
+      const damaged = doc(moved.path,'{',r+5);
+      const repaired = doc(moved.path,moved.value,r+6);
+      const found = doc('world/return.json',{areas:[area(missing,'Returned')]},r+7);
+      const cover = doc('world/cover.json',{areas:[area(x,name)]},r);
+      const gallery = doc('world/gallery.json',{areas:[area(z,'Gallery')]});
+      const epoch = 'session:' + cycle;
+      const nextBooks = [...books];
+      const edited = next() % books.length;
+      nextBooks[edited] = doc(books[edited].path,{items:[{
+        id:'left:item:paper-'+edited,name:'Revised '+name,description:'',maxStack:9,rarity:'common',type:'material',
+      }]},r+9);
+      const watcher = (target:string, version:number) => doc('world/spot.json',{spots:[{
+        id:watched,areaId:target,name:'Record',description:'',purchaseOptions:[],tags:[],
+      }]},version);
+      const frames = [
+        {file:leftArea,target:x,state:'resolved',winner:'left',path:leftArea.path,order:[x,y]},
+        {file:leftArea,target:x,state:'resolved',winner:'right',path:cover.path,overlay:'last',order:[x,y,z]},
+        {file:leftArea,target:x,state:'resolved',winner:'left',path:leftArea.path,overlay:'first',order:[x,z,y]},
+        {file:undefined,target:x,state:'resolved',winner:'right',path:cover.path,overlay:'last',order:[y,x,z]},
+        {file:undefined,target:x,state:'missing'},
+        {file:moved,target:x,state:'resolved',winner:'left',path:moved.path,order:[x,y]},
+        {file:damaged,target:x,state:'unverified'},
+        {file:repaired,target:missing,state:'missing'},
+        {file:repaired,target:missing,state:'resolved',winner:'left',path:found.path,added:true,order:[x,y,missing]},
+        {file:leftArea,target:x,state:'resolved',winner:'left',path:leftArea.path,newOwner:true,order:[x,y]},
+      ] as const;
+      for(let step=0;step<frames.length;step++) {
+        const f=frames[step];
+        const at='cycle '+cycle+' step '+step;
+        const read = (kind:'warm'|'cold') => () => { cursor[kind === 'warm'?'warmReads':'coldReads']++; };
+        const make = (kind:'warm'|'cold') => {
+          const targetRead=read(kind);
+          const left = sourceOf('left',[fixed,...(f.file?[f.file]:[]),hall,...('added' in f?[found]:[]),
+            ...(('newOwner' in f)?nextBooks:books)],{
+            epoch:'newOwner' in f?epoch+':replaced':epoch,
+            manifestRevision:r+step,read:targetRead,
+            order:{inits:[init],areas:[...(f.file?[x]:[]),y,...('added' in f?[missing]:[])],
+              items:books.map((_,i)=>'left:item:paper-'+i)},
+          });
+          const right = sourceOf('right',[cover,gallery],{manifestRevision:r,read:targetRead,order:{areas:[x,z]}});
+          const spot = sourceOf('watcher',[watcher(f.target,f.target===x?r:r+1)],{manifestRevision:r,
+            dependencies:['left'],read:targetRead,order:{spots:[watched]}});
+          return 'overlay' in f ? f.overlay === 'first' ? [right,left,spot] : [left,right,spot] : [left,spot];
+        };
+        const ids = (sources: ReturnType<typeof make>) => sources.map(source=>source.proof!.recordId);
+        const warm = make('warm');
+        const cold = make('cold');
+        const build = async (input:LinkIn, recordIds:readonly string[]) => buildContent(
+          await Promise.all(input.map(async (source,i)=>convert(await readProject(source,false),recordIds[i]))),'prepare');
+        const warmStarted=performance.now();
+        const hit = result(await lane.run({inputs:warm,build:snapshots=>build(snapshots,ids(warm))}));
+        const coldStarted=performance.now();
+        const full = buildContent(await Promise.all(cold.map(async (input,i)=>
+          convert(await readProject(input.source,false),ids(cold)[i]))),'prepare');
+        times.push({warmMs:coldStarted-warmStarted,coldMs:performance.now()-coldStarted});
+        const actual=hit.value;
+        cursor.warmDecodes+=actual.report.reads.reduce((n,row)=>n+(row.source?.decodes??0),0);
+        cursor.coldDecodes+=full.report.reads.reduce((n,row)=>n+(row.source?.decodes??0),0);
+        cursor.peakRetained=Math.max(cursor.peakRetained,lane.retainedDocuments);
+        cursor.links+=actual.report.counts.links;
+        cursor.validations+=actual.report.counts.candidates;
+        cursor.blocked+=Number(actual.kind==='blocked');
+        expect(actual.report.counts.writes,at).toBe(0);
+        expect(actual.report.problems,at).toEqual(full.report.problems);
+        expect(actual.report.problems,at).not.toContain('Incomplete source must not reach physical materialization');
+        expect(actual.report.sources.map(row=>describeProject(row.project)),at).toEqual(full.report.sources.map(row=>describeProject(row.project)));
+        expect(actual.kind,at+' '+actual.report.problems.join('\n')).toBe(f.state==='resolved'?'prepared':'blocked');
+        expect(actual.kind,at).toBe(full.kind);
+        const report=actual.report.index!;
+        expect(declarationsForTesting(report),at).toEqual(declarationsForTesting(full.report.index!));
+        const from=report.candidates('spots',watched)[0].declaration;
+        const ref=report.references(from).outgoing.find(row=>row.value===f.target);
+        expect(ref?.status,at).toBe(f.state);
+        for(const candidate of report.candidates('areas',f.target)) {
+          const incoming=report.references(candidate.declaration).incoming.filter(row=>row.value===f.target);
+          expect(incoming,at).toHaveLength('winner' in f && candidate.recordId===f.winner?1:0);
+        }
+        if('winner' in f && actual.kind==='prepared' && full.kind==='prepared') {
+          const winning=ref?.candidates[0]?.declaration;
+          expect(winning && report.address(winning)?.recordId,at).toBe(f.winner);
+          expect(winning?.record.source.path,at).toBe(f.path);
+          const actualFacts=preparedFacts(actual.content) as {registry:{_areas:readonly [string,unknown][]}};
+          expect(actualFacts,at).toEqual(preparedFacts(full.content));
+          expect(actualFacts.registry._areas.map(([key])=>key),at).toEqual(f.order);
+        }
+        expect(lane.current?.generation,at).toBe(hit.generation);
+      }
+    }
+    // Bounded cache and exactly one current canonical link per warm action.
+    expect(cursor).toEqual({warmReads:910,coldReads:3880,warmDecodes:910,coldDecodes:3880,
+      peakRetained:41,links:100,validations:70,blocked:30});
+    if(process.env.ENGINE_INCREMENTAL_PROFILE==='1') {
+      const percentile=(values:number[],rank:number)=>values.sort((a,b)=>a-b)[rank-1];
+      console.info('0574 deterministic matrix:',JSON.stringify({
+        seed,actions:times.length,...cursor,
+        p50warm:percentile(times.map(t=>t.warmMs),50),p95warm:percentile(times.map(t=>t.warmMs),95),
+        p50cold:percentile(times.map(t=>t.coldMs),50),p95cold:percentile(times.map(t=>t.coldMs),95),
+        memory:process.memoryUsage(),activeReportSlots:Number(lane.current!==undefined),
+      }));
+    }
+  } finally {lane.close();}
+  expect(lane.retainedDocuments).toBe(0);
+  expect(lane.current).toBeUndefined();
+  expect(await lane.run({inputs:[],build:()=>{ throw new Error('closed lane restarted'); }})).toEqual({kind:'obsolete'});
+},50_000);
