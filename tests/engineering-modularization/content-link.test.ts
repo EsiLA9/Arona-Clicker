@@ -8,23 +8,24 @@ import { usesManifestOrder, declarationKey } from '../../src/data-services/datap
 import { Registry } from '../../src/data-services/registry/registry';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 
-async function source(modName: string, data: Record<string, unknown[]> = {}, dependencies: string[] = []) {
+async function source(modName: string, data: Record<string, unknown[]> = {}, dependencies: string[] = [], recordId = modName) {
   const order = Object.fromEntries(Object.entries(data).filter(([key]) => usesManifestOrder(key))
     .map(([key, values]) => [key, [...new Set(values.map(value => declarationKey(key, value)))]]));
   const manifest = { formatVersion: 2, modName, name: modName, version: '1', dependencies, definitions: ['defs.json'], order };
   const source = new FolderPackSource([manifest, data].map((value, i) => ({
     path: i ? 'defs.json' : 'datapack.json', read: async () => new TextEncoder().encode(JSON.stringify(value)),
   })), true);
-  return { recordId: modName, revision: 1, label: modName, project: await readProject(source) };
+  return { recordId, revision: 1, label: modName, project: await readProject(source) };
 }
 const link = (...sources: AuthoringProjectSource[]) => createAuthoringProjectIndex(sources, 'link')!;
 const id = 'left:area:place';
+const spot = (id:string,areaId:string) => ({id,areaId,name:'Shop',description:'',purchaseOptions:[],tags:[]});
 const area = (n: number) => ({ id, initId: defaultDatapack.inits[n].id, name: 'Area', description: '', defaultSpots: [], adjacentAreaIds: [] });
 
 it('selects the last legal override, preserving catalog history and a single parent', async () => {
   const left = await source('left', { areas: [area(0)] });
   const right = await source('right', { areas: [area(1)] });
-  const consumer = await source('third', { spots: [{ id: 'third:spot:shop', areaId: id }] });
+  const consumer = await source('third', { spots: [spot('third:spot:shop',id)] });
   for (const list of [[left, right], [right, left], [left]]) {
     const index = link(consumer, ...list);
     const chain = index.link!.chain('areas', id);
@@ -57,7 +58,7 @@ it('selects the last legal override, preserving catalog history and a single par
 });
 
 it('distinguishes missing keys, unavailable dependencies, conflicts and cycles from content links', async () => {
-  const user = await source('user', { spots: [{ id: 'shop', areaId: id }] }, ['left']);
+  const user = await source('user', { spots: [spot('shop',id)] }, ['left']);
   const target = await source('left', { areas: [area(0)] });
   const status = (index: ReturnType<typeof link>) => index.references(index.candidates('spots')[0].declaration).outgoing[0].status;
   expect(status(link(user, target))).toBe('resolved');
@@ -65,18 +66,20 @@ it('distinguishes missing keys, unavailable dependencies, conflicts and cycles f
   expect(status(link(user))).toBe('unverified');
   expect(link(user).link!.problems[0].code).toBe('dependency.missing');
   expect(link(user, await source('left', {}, ['user'])).link!.problems[0].code).toBe('dependency.cycle');
-  expect(link(target, await source('left')).link!.problems[0].code).toBe('mod.conflict');
+  expect(link(target, await source('left',{},[],'left-other-record')).link!.problems[0].code).toBe('mod.conflict');
   const override = await source('top', { areas: [area(1)] }, ['left']);
   expect(link(override, target).link!.chain('areas', id)[1].packageRef).toBe(override.project.packageRef);
   const stories = await source('story', { stories: ['a','b'].map((id, i) => ({
-    id, nodes: [{ transfer: { storyId: i ? 'a' : 'b' } }],
+    id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},stages:{},
+    nodes:[{id:'transfer',type:'transfer',transfer:{mode:'goto',storyId:i ? 'a':'b'}}],
   })) });
   const index = link(stories);
   expect(index.link!.problems).toEqual([]);
   for (const { declaration } of index.candidates('stories')) {
     const edges = index.references(declaration);
-    expect(edges.outgoing[0].status).toBe('resolved');
-    expect(edges.incoming[0].sourceDeclaration).toBe(edges.outgoing[0].candidates[0].declaration);
+    const transfer=edges.outgoing.find(edge=>edge.source.source.documentPointer?.endsWith('/transfer/storyId'))!;
+    expect(transfer.status).toBe('resolved');
+    expect(edges.incoming[0].sourceDeclaration).toBe(transfer.candidates[0].declaration);
   }
 });
 
@@ -109,8 +112,8 @@ it('recomputes selected scope, reports an excluded target and rejects absent ima
   const manifest = { formatVersion: 2 as const, name: modName, modName, version: '1', dependencies: [],
     definitions: ['ref.json', 'items.json'], order: { items: ['test:item:x'] } };
   const record = { manifest, id: 'test', sourceKind: 'editing' as const, importedAt: 0, images: [], datapack: defaultDatapack };
-  const files = [manifest, { dropTables: [{ id: 'test:droptable:t', entries: [{ itemId: 'test:item:x' }] }] },
-    { items: [{ id: 'test:item:x' }] }].map((value, i) => ({
+  const files = [manifest, { dropTables: [{ id: 'test:droptable:t', maxRolls:1,entries: [{ itemId: 'test:item:x',min:1,max:1,weight:1 }] }] },
+    { items: [{ id: 'test:item:x',name:'Item',description:'',rarity:'common',type:'key',maxStack:1 }] }].map((value, i) => ({
       path: ['datapack.json', ...manifest.definitions][i], kind: 'json' as const, bytes: new Blob([JSON.stringify(value)]),
     }));
   const output = await buildReleasePack(record, { kept: files.slice(0, 2), excluded: files.slice(2), decisions: [] });

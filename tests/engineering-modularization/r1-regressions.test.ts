@@ -1709,7 +1709,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     expect(node()).toMatchObject({ performance: { layout: { x: '-' }, pacing: { typing: 0 } } });
     expect(property(['performance', 'layout', 'x'])?.value).toBe('-');
     expect(root.querySelector('[data-story-issue-path="nodes[0].performance.layout.x"]')).not.toBeNull();
-    expect(await game.createWorkingStoryAuthoringPreview(latest(), { storyId: story.id })).toMatchObject({ ok: false, message: expect.stringContaining('performance.layout.x') });
+    expect(await game.createWorkingStoryAuthoringPreview(latest(), { storyId: story.id })).toMatchObject({ ok:false,message:expect.stringContaining('#/stories/0/nodes/0/performance/layout/x [shape.type]') });
     set(property(['performance', 'layout', 'x']), '0.2');
     set(property(['performance', 'layout'], true), 'flow');
     expect(node()).toMatchObject({ performance: { pacing: { typing: 0 } } });

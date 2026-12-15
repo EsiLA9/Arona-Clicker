@@ -18,7 +18,8 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 const identity = { formatVersion: 2 as const, name: 'test', version: '1', modName: 'test', dependencies: [] };
 const metadata = { id: 'test', sourceKind: 'editing' as const, importedAt: 1 };
 const entry = (id: string) => ({ id, storyId: defaultDatapack.passiveStories[0].storyId, availableInits: [],
-  activation: { kind: 'random', weight: 1, repeatable: true } });
+  activation: { kind: 'random', weight: 1, repeatable: true },triggerCondition:{ type:'AND',conditions:[] } });
+const story=(id:string)=>({id,name:id,startContext:{type:'area',areaId:defaultDatapack.areas[0].id},stages:{},nodes:[]});
 const keys = ['z', 'm', 'a'].map(id => 'test:passivestory:' + id);
 const encode = (value: unknown) => typeof value === 'string' ? value : JSON.stringify(value);
 
@@ -54,19 +55,24 @@ it('preserves actual pool picks and ordinals through regrouping and reversed ZIP
 });
 
 it('preserves extras pointers, natural keys, raw fields and ignores unselected JSON', async () => {
-  const source = input({
-    'x.json': { extras: { 'a/~': 2 }, resourceDisplays: [{ resourceId: 'n' }], future: true, stories: [{ id: 'z' }] },
-    'y.json': { stories: [{ id: 'a' }] }, 'draft.json': '{', '.datapack-layout': '{',
-  }, { resourceDisplays: ['n'] }, ['x.json', 'y.json']);
-  const project = await readProject(source);
-  expect(project.files.find(f => f.path === 'x.json')?.raw?.future).toBe(true);
-  expect(project.definitions.find(d => d.table === 'extras')?.source.documentPointer).toBe('/extras/a~1~0');
-  expect(createDefinitionCatalog(project).candidates('resourceDisplays', 'n')).toHaveLength(1);
-  expect((await parsePack(source)).datapack.stories.map(s => s.id)).toEqual(['a', 'z']);
+  const chosen={extras:{'a/~':{t:'int',v:2}},resourceDisplays:[{resourceId:'n',label:'New'}],stories:[story('z')]};
+  const files={'x.json':chosen,'y.json':{stories:[story('a')]},'draft.json':'{','.datapack-layout':'{'};
+  const order={resourceDisplays:['n']};
+  const paths=['x.json','y.json'];
+  const source=input(files,order,paths);
+  const project=await readProject(source);
+  expect(project.definitions.find(d=>d.table==='extras')?.source.documentPointer).toBe('/extras/a~1~0');
+  expect(createDefinitionCatalog(project).candidates('resourceDisplays','n')).toHaveLength(1);
+  expect((await parsePack(source)).datapack.stories.map(s=>s.id)).toEqual(['a','z']);
+  const unknown=input({...files,'x.json':{...chosen,future:true}},order,paths);
+  const repair=await readProject(unknown);
+  expect(repair.files.find(f=>f.path==='x.json')?.raw?.future).toBe(true);
+  expect(repair.diagnostics).toMatchObject([{code:'shape.unknown-field',path:'x.json',documentPointer:'/future'}]);
+  await expect(parsePack(unknown)).rejects.toMatchObject({diagnostics:repair.diagnostics.map(({packageRef:_ref,...issue})=>issue)});
 });
 
 it('keeps every conflicting declaration and rejects invalid order and scope', async () => {
-  const repeated = { gearConfig: {}, extras: { a: 1 }, passiveStories: [entry('x')] };
+  const repeated={gearConfig:defaultDatapack.gearConfig,extras:{a:{t:'int',v:1}},passiveStories:[entry('x')]};
   const source = input({ 'a.json': repeated, 'b.json': repeated }, { passiveStories: ['y', 'y'], stories: [] });
   const result = await readProject(source);
   expect(result.definitions).toHaveLength(6);
@@ -81,7 +87,7 @@ it('keeps every conflicting declaration and rejects invalid order and scope', as
 });
 
 it('retains independent failures for inspection, import and publication', async () => {
-  const source = input({ 'a.json': '{', 'b.json': { resourceDisplays: [{ id: 'wrong' }],
+  const source = input({ 'a.json': '{', 'b.json': { resourceDisplays:[{label:'Missing key'}],
     passiveStories: [{ ...entry('m'), activation: { kind: 'random', weight: 1 } }, { ...entry('z'), storyId: '' }] } },
     { passiveStories: ['z', 'm'] });
   const project = await readProject(source);
@@ -171,7 +177,7 @@ it('joins concurrent reads independent of completion order and captures real ima
 });
 
 it('rejects malformed or repeated selection without promoting nearby drafts', async () => {
-  const files = { 'ok.json': { stories: [{ id: 'ok' }] }, 'unused.json': '{' };
+  const files = { 'ok.json': {stories:[story('ok')]}, 'unused.json': '{' };
   const repeated = await readProject(input(files, {}, ['ok.json', 'ok.json']));
   expect(repeated.diagnostics).toMatchObject([{ code: 'scope.invalid', documentPointer: '/definitions/1' }]);
   expect(repeated.definitions).toHaveLength(1);

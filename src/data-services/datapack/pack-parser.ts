@@ -1,5 +1,5 @@
 import { readDeclaredProject } from './declared-project';
-import type { ProjectDiagnostic } from './project-source';
+import { formatProjectDiagnostic, type ProjectDiagnostic } from './project-source';
 import type { Datapack } from '../contracts/datapack';
 import type { PackManifest } from './manifest';
 import { openZipPackSource, PROJECT_LAYOUT_PATH, type PackSource } from './source';
@@ -25,7 +25,9 @@ type PackProgressReporter = (completed: number, total: number) => void;
 export class PackParseError extends Error {
   readonly path?: string;
   constructor(message: string, path?: string, readonly diagnostics?: ProjectDiagnostic[]) {
-    super(path ? '[' + path + '] ' + message : message);
+    const first=diagnostics?.[0];
+    super(first && first.path===path && first.message===message
+      ? formatProjectDiagnostic(first) : path ? '[' + path + '] ' + message : message);
     this.name = 'PackParseError';
     this.path = path;
   }

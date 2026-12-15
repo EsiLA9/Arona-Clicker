@@ -198,7 +198,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await store.saveWorkingCopy({ originalId: 'unrelated-old', recordId: 'legacy-work', source: 'generated',
     baseline: [], changes: {}, revision: 0 }, null);
   const spotId = 'p02-sample:spot:one';
-  const fragment = JSON.stringify({ spots: [{ id: spotId, name: 'Before', areaId: 'p02-sample:area:one' }] }) + '\n';
+  const fragment = JSON.stringify({ spots: [{ id:spotId,name:'Before',areaId:'p02-sample:area:one',description:'',purchaseOptions:[],tags:[] }] }) + '\n';
   const media = new Uint8Array([0, 241, 13, 255]);
   const zip = new Zip();
   zip.file('datapack.json', JSON.stringify({ formatVersion: 2, definitions: ['identity.json','world/spot.json'], order: { spots: [spotId] }, modName: 'p02-sample', name: 'Sample', version: '1' }));
