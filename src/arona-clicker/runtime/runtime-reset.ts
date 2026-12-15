@@ -71,16 +71,6 @@ export interface ReloadContext {
   init: (datapacks: Datapack[]) => void;
 }
 
-/** 重载数据包：清空注册表与缓存后重新初始化 */
-export function reloadRuntime(ctx: ReloadContext, datapacks: Datapack[]): void {
-  ctx.stop();
-  ctx.registry.clear();
-  ctx.affectorEngine.clear();
-  ctx.triggerSystem.clear();
-  ctx.reset();
-  ctx.init(datapacks);
-}
-
 export interface BlockRecheckContext {
   state: Readonly<PlayerState>;
   registry: Registry;

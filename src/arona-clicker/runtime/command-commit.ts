@@ -1,0 +1,167 @@
+import type { EventBus, ObservationBatch } from '../../engine/core/event-bus';
+import type { GameEvent } from '../../engine/types/events';
+import {
+  rejected,
+  type CommandLookup, type CommandOutcome, type CommandRejection, type FactRef, type NotificationWarning,
+} from '../contracts/runtime/command-outcome';
+
+export interface CommitDraft {
+  /** No observers, arbitrary callbacks or IO once installation starts. */
+  install(): void;
+  /** Discard prepared values or restore derived work local to this draft. */
+  discard(): void;
+}
+
+export interface CommitContext {
+  readonly operationId: string;
+  facts(): readonly FactRef[];
+}
+
+type OperationRecord = Extract<CommandLookup, { state: 'committed' | 'indeterminate' }>;
+
+type Prepared<T> = Readonly<{ kind: 'ready'; result: T }>;
+export type CommandDecision<T, D> = Prepared<T> | CommandRejection<D>;
+
+export function ready<T>(result: T): Prepared<T> {
+  return { kind: 'ready', result };
+}
+
+function describe(error: unknown): string {
+  try { return (error instanceof Error ? error.message : String(error)).slice(0, 320); }
+  catch { return 'Command execution failed'; }
+}
+
+export function detachReceipt<T>(value: T): T {
+  const copy = structuredClone(value);
+  function freeze(object: unknown): void {
+    if (!object || typeof object !== 'object' || Object.isFrozen(object)) return;
+    if (Object.getPrototypeOf(object) !== Object.prototype && !Array.isArray(object)) throw new Error('ReceiptMustBePlainData');
+    Object.freeze(object);
+    for (const child of Object.values(object)) freeze(child);
+  }
+  freeze(copy);
+  return copy;
+}
+
+/**
+ * One synchronous installation boundary for the current game instance.
+ * Domains own the decision and replay windows. This index is diagnostic; an
+ * absent operation never authorizes a second gameplay write.
+ */
+export class CommandCommit {
+  private readonly idPrefix = 'operation:' + globalThis.crypto.randomUUID();
+  private sequence = 0;
+  private progressRevision = 0;
+  private active?: string;
+  private fault?: Extract<CommandLookup, { state: 'indeterminate' }>;
+  private readonly records = new Map<string, OperationRecord>();
+  private readonly participants: (() => CommitDraft)[] = [];
+  private rollbackProjection?: () => void;
+
+  constructor(private readonly bus: EventBus) {}
+
+  get isBusy(): boolean { return this.active !== undefined || this.bus.dispatching; }
+  get isQuarantined(): boolean { return this.fault !== undefined; }
+  readSaveRevision(): number | null | 'indeterminate' {
+    return this.isQuarantined ? 'indeterminate' : this.active !== undefined || this.bus.preparing || this.bus.dispatching ? null : this.progressRevision;
+  }
+
+  /** Legacy direct owners with a known real write update the same local meter. */
+  markProgressChanged(): void {
+    if (this.active) return; // the whole command advances once at installation
+    this.advanceRevision();
+  }
+
+  private advanceRevision(): void {
+    if (this.progressRevision >= Number.MAX_SAFE_INTEGER) throw new Error('ProgressRevisionExhausted');
+    this.progressRevision++;
+  }
+
+  /** Runtime wiring is the only owner that registers private write participants. */
+  addParticipant(begin: () => CommitDraft): void { this.participants.push(begin); }
+  onRejectedDraft(rebuildProjection: () => void): void { this.rollbackProjection = rebuildProjection; }
+
+  lookup(operationId: string): CommandLookup {
+    return this.records.get(operationId)
+      ?? (this.active === operationId ? { state: 'in-progress', operationId } : { state: 'unknown' });
+  }
+
+  execute<T, D = never>(kind: string, decide: (context: CommitContext) => CommandDecision<T, D>): CommandOutcome<T, D> {
+    if (this.isQuarantined) return rejected('unavailable', 'CommandStateQuarantined');
+    if (this.isBusy || this.bus.preparing) return rejected('unavailable', 'Busy');
+    if (this.sequence >= Number.MAX_SAFE_INTEGER) return rejected('unavailable', 'CommandSequenceExhausted');
+    const operationId = this.idPrefix + ':' + (++this.sequence);
+    this.active = operationId;
+
+    let stage: 'preparing' | 'installing' | 'committed' = 'preparing';
+    let capture: ObservationBatch<GameEvent> | undefined;
+    const drafts: CommitDraft[] = [];
+    let result: T;
+    try {
+      capture = this.bus.beginObservationBatch();
+      for (const begin of this.participants) drafts.push(begin());
+      const context: CommitContext = {
+        operationId,
+        facts: () => capture!.facts.map(({ index, cause, eventType }) => ({ operationId, sequence: index, cause, type: eventType })),
+      };
+      const decision = decide(context);
+      if ('status' in decision) {
+        capture.close();
+        const rollbackError = this.discard(drafts, Boolean(capture?.facts.length));
+        return rollbackError ? this.quarantine(operationId, kind, rollbackError) : decision;
+      }
+      result = detachReceipt(decision.result);
+      capture.close();
+
+      stage = 'installing';
+      for (const draft of drafts) draft.install();
+      this.advanceRevision();
+      this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
+      stage = 'committed';
+      let warnings: readonly NotificationWarning[];
+      try { warnings = Object.freeze([...capture.publish()]); }
+      catch (error) {
+        warnings = Object.freeze([Object.freeze({
+          eventIndex: -1, eventType: kind, observer: 'event-publication', code: 'DeliveryFailed', message: describe(error),
+        })]);
+      }
+      this.remember({ state: 'committed', operationId, kind, result, delivery: 'complete', warnings });
+      return Object.freeze({ status: 'committed', operationId, result, replayed: false, notificationWarnings: warnings });
+    } catch (error) {
+      capture?.close();
+      const rollbackError = this.discard(drafts, Boolean(capture?.facts.length));
+      if (stage !== 'preparing' || rollbackError) return this.quarantine(operationId, kind, rollbackError ?? describe(error));
+      return Object.freeze({
+        ...rejected('rule-fault', 'CommandPreparationFailed'),
+        diagnostic: Object.freeze({ operationId, message: describe(error) }),
+      });
+    } finally {
+      this.active = undefined;
+    }
+  }
+
+  private discard(drafts: readonly CommitDraft[], changedProjection: boolean): string | undefined {
+    let failure: string | undefined;
+    for (const draft of [...drafts].reverse()) {
+      try { draft.discard(); } catch (error) { failure ??= describe(error); }
+    }
+    if (changedProjection) {
+      try { this.rollbackProjection?.(); } catch (error) { failure ??= describe(error); }
+    }
+    return failure;
+  }
+
+  private quarantine(operationId: string, kind: string, reason: string) {
+    this.fault = Object.freeze({ state: 'indeterminate', operationId, kind, reason });
+    this.remember(this.fault);
+    return Object.freeze({ status: 'indeterminate', operationId, reason } as const);
+  }
+
+  private remember(record: OperationRecord): void {
+    this.records.set(record.operationId, Object.freeze(record));
+    if (this.records.size > 128) {
+      const oldest = this.records.keys().next().value;
+      if (oldest !== undefined && oldest !== this.fault?.operationId) this.records.delete(oldest);
+    }
+  }
+}

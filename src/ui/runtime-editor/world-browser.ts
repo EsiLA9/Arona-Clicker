@@ -202,8 +202,10 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   const working = worldWorkingFields(session, copies);
   if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
   const e = ctx.escapeHtml;
-  const saveStatus = (copies.savedRevision(packRecordId) === working.copy.revision)
-    ? copies.authorHead(packRecordId) === undefined ? '首次编辑时保存' : `已保存 r${copies.authorHead(packRecordId)}` : '正在保存';
+  const status = copies.authorSaveState(packRecordId);
+  const saveStatus = status === 'checking' ? '核查保存结果' : status === 'conflict' ? '保存冲突'
+    : status === 'failed' ? '保存失败，输入仍在' : copies.isDirty(packRecordId) ? '正在保存'
+    : copies.authorHead(packRecordId) === undefined ? '首次编辑时保存' : `已保存 r${copies.authorHead(packRecordId)}`;
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
   const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')

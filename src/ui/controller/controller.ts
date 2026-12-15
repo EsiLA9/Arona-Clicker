@@ -34,7 +34,7 @@ import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '.
 //   controller-save / controller-actions-*。
 // ============================================================
 
-import { GameInstance } from '../../arona-clicker/runtime/runtime-game-instance';
+import type { GameSurface } from '../../arona-clicker/runtime/runtime-game-surface';
 import type { WorkspaceApplyPhase, WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { SaveSystem } from '../../data-services/persistence/storage';
@@ -506,7 +506,7 @@ export class UIController {
 
   constructor(
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
-    readonly game: GameInstance,
+    readonly game: GameSurface,
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
@@ -514,7 +514,7 @@ export class UIController {
   ) {
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
     if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration,
-      game as GameInstance & Partial<PackCatalogReadModel>);
+      game as GameSurface & Partial<PackCatalogReadModel>);
     this.commands = createGameCommands(game);
     this.mapRelations = new MapRelationInteraction({
       root,
@@ -1458,7 +1458,7 @@ export class UIController {
     if (this.workbench.isOpen) this.panelState.storyEditor = this.storyEditor.state;
     this.collectColumns(context);
     const editorWorkbenchProjection = this.workbench.isOpen ? this.createEditorWorkbenchProjection(context) : undefined;
-    const explorerPackRevision = (this.game as GameInstance & Partial<PackCatalogReadModel>).getRunningPackRevision?.();
+    const explorerPackRevision = (this.game as GameSurface & Partial<PackCatalogReadModel>).getRunningPackRevision?.();
     const markup = renderAppShell(context, this.panelState, this.activeEditorTheme(), editorWorkbenchProjection);
     const template = document.createElement('template');
     template.innerHTML = markup;
@@ -1574,7 +1574,7 @@ export class UIController {
   private settingsPackSelection?: import('../workspace/datapack-workspace-state').DatapackWorkspaceSelection;
 
   ensureDatapackWorkspaceState(): void {
-    const host = this.game as GameInstance & Partial<PackCatalogReadModel>;
+    const host = this.game as GameSurface & Partial<PackCatalogReadModel>;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
     const fallback = () => {
@@ -1601,7 +1601,7 @@ export class UIController {
   }
 
   resetDatapackDraft(): void {
-    const host = this.game as GameInstance & Partial<PackCatalogReadModel>;
+    const host = this.game as GameSurface & Partial<PackCatalogReadModel>;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
     this.packConfiguration.reset(catalog.entries, host.getPackConfiguration?.());
@@ -1634,13 +1634,13 @@ export class UIController {
   }
 
   get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {
-    const runtime = this.game as GameInstance & Partial<WorkbenchContentRuntime>;
+    const runtime = this.game as GameSurface & Partial<WorkbenchContentRuntime>;
     return runtime.workingCopies?.available && runtime.applyWorkspaceConfiguration
-      ? runtime as GameInstance & WorkbenchContentRuntime : undefined;
+      ? runtime as GameSurface & WorkbenchContentRuntime : undefined;
   }
 
   get legacyAuthoringRetired(): boolean {
-    return Boolean((this.game as GameInstance & Partial<WorkbenchContentRuntime>).legacyAuthoringRetired);
+    return Boolean((this.game as GameSurface & Partial<WorkbenchContentRuntime>).legacyAuthoringRetired);
   }
 
   withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
@@ -2302,7 +2302,7 @@ export class UIController {
       const focus = captureFocusWithin(frame);
       if (id && focus) this.workbenchFocus.set(id, focus);
     }, { signal: abort.signal });
-    const packQuery = this.game as GameInstance & Partial<PackCatalogReadModel>;
+    const packQuery = this.game as GameSurface & Partial<PackCatalogReadModel>;
     const unbindPackStatus = packQuery.onPackOrganizationChange?.(status => {
       const element = shell.querySelector<HTMLElement>('[data-editor-pack-organization]');
       if (!element) return;
@@ -2332,7 +2332,7 @@ export class UIController {
       });
     };
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
-      abort.signal.addEventListener('abort', this.game.eventBus.on(event, refreshWorldResources), { once: true });
+      abort.signal.addEventListener('abort', this.game.eventBus.observe(event, refreshWorldResources), { once: true });
     }
     const logoDoubleClickWindowMs = 500;
     let pendingLogo: { instanceId: string; timer: number } | undefined;
@@ -2831,7 +2831,7 @@ export class UIController {
     const needsApply = startNewTest || Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
       const copy = runtime.workingCopies.get(id);
       if (runtime.hasStoredAuthorFilePack?.(id)) {
-        return copy && (Boolean(copy.fieldInputs?.length) || copy.revision !== runtime.workingCopies.savedRevision(id)
+        return copy && (Boolean(copy.fieldInputs?.length) || runtime.workingCopies.isDirty(id)
           || runtime.workingCopies.authorHead(id) !== runtime.getAppliedWorkingRevision(id));
       }
       return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
@@ -2851,7 +2851,6 @@ export class UIController {
       'resolve-inputs': '读取并固定应用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
       'validate-candidate': '校验候选内容', 'install-candidate': '安装候选运行内容',
       'resume-current-test': '续接当前测试', 'record-applied-version': '写入应用记录',
-      'restore-previous-version': '恢复上一运行版本',
     };
     const escape = createUIContext(this.game).escapeHtml;
     const reportFailure = async (message: string, recoverable = true, resumeIncompatible = false,
@@ -3561,7 +3560,7 @@ export class UIController {
     const catalog = source?.catalog ?? ctx.game.registry;
     const target = prepareWorldTarget(catalog, ref);
     if (!target) return false;
-    const query = this.game as GameInstance & Partial<PackCatalogReadModel>;
+    const query = this.game as GameSurface & Partial<PackCatalogReadModel>;
     const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
     const seed = prepareWorldBrowseSeed(catalog, target, packId, {
       digest, runtimeRevision: source ? undefined : query.getRunningPackRevision?.(),

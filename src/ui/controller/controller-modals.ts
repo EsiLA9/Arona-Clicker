@@ -6,7 +6,7 @@
 
 import { createUIContext } from '../runtime/context';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
-import { ShopSession } from '../../arona-clicker/services/economy/shop-service';
+import { ShopSession } from './shop-session';
 import type { ShopWorkspaceState } from '../components/shared/app-shell';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptions, renderUserThemeEditor, scopeNodesFor, scopeSource, setPresentationHostState, tokenSource } from '../components/settings/user-theme-editor';
@@ -99,29 +99,28 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
         if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
       }
       const poolId = button.dataset.gacha!;
-      const count = Number(button.dataset.gachaCount) || 1;
-      try {
-        const summary = ctrl.commands.roll(poolId, count);
-        for (const r of summary.results) {
-          const v = ctrl.game.rosterSystem.getVariant(r.variantId);
-          ctrl.pushChat({
-            kind: 'reward',
-            text: r.duplicate
-              ? `招募重复 · ${v?.displayName ?? r.variantId} → 碎片 +${r.shards}`
-              : `招募成功 · ${v?.displayName ?? r.variantId} 加入通讯录！`,
-          });
-        }
-        if (summary.results.length === 0) {
-          const pool = ctrl.game.gachaService.getPool(poolId);
-          ctrl.toast.show(
-            summary.stopped === 'insufficient-currency'
-              ? `${pool?.currency === 'base:resource:pyroxene' ? '青辉石' : '资源'}不足`
-              : '抽取失败',
-            'error',
-          );
-        }
-      } catch (e) {
-        ctrl.toast.show(e instanceof Error ? e.message : '抽取失败', 'error');
+      const count = Number(button.dataset.gachaCount);
+      const outcome = ctrl.commands.roll(poolId, count);
+      if (outcome.status === 'rejected') {
+        ctrl.toast.show(outcome.reason === 'InsufficientCurrency' ? '资源不足，未抽取' : `未抽取：${outcome.reason}`, 'error');
+        return;
+      }
+      const summary = outcome.status === 'committed' ? outcome.result : outcome.knownPrefix;
+      for (const r of summary?.results ?? []) {
+        const v = ctrl.game.rosterSystem.getVariant(r.variantId);
+        ctrl.pushChat({
+          kind: 'reward',
+          text: r.duplicate
+            ? `招募重复 · ${v?.displayName ?? r.variantId} → 碎片 +${r.shards}`
+            : `招募成功 · ${v?.displayName ?? r.variantId} 加入通讯录！`,
+        });
+      }
+      if (outcome.status === 'indeterminate') {
+        ctrl.toast.show(`抽取状态待确认，请勿重试（${outcome.operationId}）`, 'error');
+      } else if (summary?.stopped) {
+        ctrl.toast.show(`已完成 ${summary.results.length}/${summary.requested} 抽，后续未执行`, 'info');
+      } else if (outcome.notificationWarnings.length) {
+        ctrl.toast.show('招募已完成；部分显示正在刷新', 'info');
       }
       ctrl.modal.close();
       ctrl.render();

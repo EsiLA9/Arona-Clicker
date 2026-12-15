@@ -1,4 +1,5 @@
-import type { Condition, ConditionGroup, Effect } from '../../engine/types/expression';
+import type { Condition, ConditionGroup } from '../../engine/types/expression';
+import type { AffectorPackRef } from '../../engine/contracts/affector';
 import type { ThemeDef, ThemeToken } from '../../engine/types/theme';
 import type { ColorGroupId, EquipmentId } from '../../engine/types/character';
 
@@ -36,7 +37,8 @@ export interface ColorEquipmentDef {
   name: string;
   description?: string;
   colorGroupId: ColorGroupId;
-  effects: Effect[];
+  /** Reversible continuous grants, never an activation-time reward. */
+  whileEquipped?: Array<{ grantKey: string; rule: AffectorPackRef }>;
   theme?: ThemeDef;
   unlock?: Condition | ConditionGroup;
   category?: 'common' | 'rare' | 'epic';

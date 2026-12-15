@@ -1,3 +1,9 @@
+import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
+import { authorizePayment, paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
+import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts';
+import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
+import { rejected, type CommandCommitPort, type CommandOutcome } from '../../contracts/runtime/command-outcome';
+import { detachReceipt, ready } from '../../runtime/command-commit';
 import { isGlobalResource } from '../../types/ids';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
@@ -10,7 +16,7 @@ import { isGlobalResource } from '../../types/ids';
 import type {
   AreaId,
 } from '../../../engine/types/index';
-import type { EntryEffectDef, InitPurchaseResult } from '../../../data-services/contracts/world';
+import type { EntryEffectDef } from '../../../data-services/contracts/world';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PlayerState } from '../../types/state';
 import type { TravelResult } from '../../contracts/runtime/results';
@@ -35,11 +41,21 @@ import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
 import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
 
+export type InitPurchaseIntent = Readonly<{ initId: string }>;
+export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
+export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
+export type InitPurchaseDenial = Readonly<{ quote: InitQuote }>;
+export type InitSettlement = Readonly<{
+  initId: string; unlocked: true; payment: PaymentAuthorization; applied: readonly PaymentRow[];
+}>;
+
 export interface InitServiceOptions {
   registry: Registry;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
   mutations: InitMutationPort;
+  commandCommit: CommandCommitPort;
+  commerce: CommerceDecisionWindow;
   statsService: StatsService;
   eventBus: EventBus;
   devLog: DevLog;
@@ -397,37 +413,39 @@ export class InitService {
     return { success: true, areaId, fromAreaId, ...(method ? { method } : {}) };
   }
 
-  purchaseInit(initId: string): InitPurchaseResult {
+  quotePurchase(initId: string): InitQuote {
     const init = this.opts.registry.inits.get(initId);
-    if (!init) return { success: false, initId, error: 'NotFound' };
-
-    if (this.state.unlockedInits.includes(initId)) return { success: true, initId };
-
-    const cost = init.purchaseCost ?? [];
-    if (cost.length === 0) {
-      this.unlockInit(initId);
-      return { success: true, initId };
+    if (!init) return { status: 'blocked', reason: 'NotFound' };
+    if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
+    try {
+      const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
+        lineId: initId, account: resourceAccount(resourceId), origin: 'price', quantity: 1, flow: 'debit',
+      }, amount));
+      const payment = authorizePayment(price, account => readPaymentAccount(this.state, account));
+      return detachReceipt(payment.payable
+        ? { status: 'ready', terms: { stamp: this.opts.commerce.stamp(), intent: { initId }, price }, payment }
+        : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
+    } catch (error) {
+      if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
+      throw error;
     }
+  }
 
-    const totals = new Map<string, number>();
-    for (const { resourceId, amount } of cost) {
-      if (amount < 0 || !Number.isFinite(amount)) return { success: false, initId, error: 'InsufficientResource' };
-      totals.set(resourceId, (totals.get(resourceId) ?? 0) + amount);
-    }
-    for (const [resourceId, amount] of totals) {
-      if (!Number.isFinite(amount) || this.getResourceAmount(resourceId) < amount) {
-        return { success: false, initId, error: 'InsufficientResource' };
-      }
-    }
-
-    this.opts.mutations.commitInitPurchase(initId, totals);
-
-    this.opts.devLog.record(`已解锁世界线：${init.name}`, {
-      source: 'init',
-      level: 'success',
-      details: cost.map(c => `-${c.amount} ${c.resourceId}`).join('、'),
+  purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial> {
+    const kind = 'init.purchase';
+    const historical = this.opts.commerce.compare<InitSettlement>(kind, confirmation?.accepted);
+    if (historical) return historical;
+    return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>(kind, ctx => {
+      const accepted = confirmation.accepted;
+      const initId = accepted.intent.initId;
+      const quote = this.quotePurchase(initId);
+      if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
+      if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
+      this.opts.mutations.commitInitSettlement(initId, quote.payment);
+      const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price } as const;
+      this.opts.commerce.prepare(kind, accepted, ctx.operationId, receipt);
+      return ready(receipt);
     });
-    return { success: true, initId };
   }
 
   /** 开启新游戏并进入指定世界线，返回是否成功。 */

@@ -1,3 +1,4 @@
+import type { Amount } from '../../../arona-clicker/contracts/economy/payment';
 import type { UIContext } from '../../runtime/context';
 import type { ShopWorkspaceState } from '../shared/app-shell';
 import { renderResourceStrip } from '../shared/header';
@@ -13,11 +14,23 @@ interface ShopWorkspaceView {
   canCheckout: boolean;
 }
 
+function exactPrice(amount: Amount, quantity = 1): string {
+  const units = (BigInt(amount.units) * BigInt(quantity)).toString();
+  if (!amount.scale) return units;
+  const padded = units.padStart(amount.scale + 1, '0');
+  const whole = padded.slice(0, -amount.scale);
+  const small = padded.slice(-amount.scale).replace(/0+$/, '');
+  return small ? whole + '.' + small : whole;
+}
+
 function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspaceView | null {
   const shop = ctx.game.shopService.getShop(workspace.shopId);
   if (!shop) return null;
   const cart = workspace.session.lines();
-  const preview = ctx.game.shopService.preview(workspace.shopId, cart);
+  const preview = cart.length ? ctx.game.shopService.quote({ shopId: workspace.shopId, spotId: workspace.spotId, lines: cart }) : null;
+  workspace.displayedOffer = preview?.status === 'ready'
+    ? { revision: workspace.session.revision, confirmation: { accepted: preview.terms } }
+    : undefined;
   const entryCard = (entry: typeof shop.entries[number]) => {
     const availability = ctx.game.shopService.availability(workspace.shopId, workspace.spotId, entry.id);
     if (!availability || availability.status === 'hidden') return '';
@@ -25,10 +38,10 @@ function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspace
     const disabled = availability.status !== 'available';
     const status = availability.status === 'sold-out' ? '售罄' : availability.status === 'locked' ? '未满足条件' : '可购买';
     const remaining = availability.stockRemaining === null ? '库存不限' : `余量 ${availability.stockRemaining}`;
-    const unitPreview = ctx.game.shopService.preview(workspace.shopId, [{ entryId: entry.id, quantity: 1 }]);
-    const price = Object.entries(unitPreview?.resourceCosts ?? {}).map(([id, amount]) => `${ctx.formatNumber(amount)} ${ctx.escapeHtml(ctx.nameOf('resource', id))}`).join(' · ')
-      || Object.entries(unitPreview?.itemCosts ?? {}).map(([id, amount]) => `${ctx.formatNumber(amount)} ${ctx.escapeHtml(ctx.nameOf('item', id))}`).join(' · ')
-      || '无消耗';
+    const unitPreview = ctx.game.shopService.unitPrice(workspace.shopId, workspace.spotId, entry.id);
+    const price = unitPreview === null ? '报价不可用' : unitPreview
+      .map(row => `${exactPrice(row.unit, row.quantity)} ${ctx.escapeHtml(ctx.nameOf(row.account.kind === 'resource' ? 'resource' : 'item', row.account.id))}`)
+      .join(' · ') || '无消耗';
     return `<article class="mini-card shop-product-card ${disabled ? 'closed' : ''}"><div class="mini-card-title-row"><strong class="mini-card-title">${ctx.escapeHtml(entry.name)}</strong><small class="mini-status">${status}</small></div><div class="shop-product-card__price">${price}</div><div class="shop-product-card__meta"><span>${remaining}</span>${count ? `<span>已选 ${count}</span>` : ''}</div><button class="mini-action shop-product-card__action" data-shop-select="${ctx.escapeHtml(entry.id)}" ${disabled ? 'disabled' : ''}>选择</button></article>`;
   };
   const sections = (shop.sections ?? []).map(section => {
@@ -38,10 +51,19 @@ function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspace
   }).join('');
   const unsectioned = shop.entries.filter(entry => !entry.sectionId).map(entryCard).join('');
   const entries = sections || unsectioned ? `${sections}${unsectioned ? `<section class="shop-workspace__section">${unsectioned}</section>` : ''}` : '<p class="modal-empty">暂无可见商品。</p>';
-  const costs = Object.entries(preview?.resourceCosts ?? {}).map(([id, amount]) => `${ctx.escapeHtml(id)} × ${ctx.formatNumber(amount)}`).join('，') || Object.entries(preview?.itemCosts ?? {}).map(([id, amount]) => `${ctx.escapeHtml(id)} × ${ctx.formatNumber(amount)}`).join('，') || '无';
+  const costs = preview?.payment?.accounts
+    .map(row => {
+      const label = ctx.escapeHtml(ctx.nameOf(row.account.kind === 'resource' ? 'resource' : 'item', row.account.id));
+      return [
+        row.debit.units !== '0' ? `付 ${exactPrice(row.debit)} ${label}` : '',
+        row.credit.units !== '0' ? `得 ${exactPrice(row.credit)} ${label}` : '',
+        row.missing.units !== '0' ? `缺 ${exactPrice(row.missing)} ${label}` : '',
+        row.capacityExceeded ? `${label} 超过背包容量` : '',
+      ].filter(Boolean).join(' · ');
+    }).filter(Boolean).join('，') || (preview?.status === 'blocked' ? ctx.escapeHtml(preview.reason) : '无');
   const cartRows = cart.map(line => `<li><span>${ctx.escapeHtml(shop.entries.find(entry => entry.id === line.entryId)?.name ?? line.entryId)}</span><span>× ${line.quantity}</span></li>`).join('') || '<li>购物车为空</li>';
   const feed = workspace.feed.slice(-8).map(item => `<li class="shop-feed-${item.kind}">${ctx.escapeHtml(item.text)}</li>`).join('') || '<li>欢迎光临。</li>';
-  return { shop, entries, feed, cart: cartRows, costs, canCheckout: cart.length > 0 };
+  return { shop, entries, feed, cart: cartRows, costs, canCheckout: preview?.status === 'ready' };
 }
 
 export function createShopWorkspaceFrame(ctx: UIContext, workspace: ShopWorkspaceState): WorkspaceFrameSpec {
@@ -54,7 +76,7 @@ export function createShopWorkspaceFrame(ctx: UIContext, workspace: ShopWorkspac
   const center = view ? `<div class="shop-workspace__catalog"><header><p>${ctx.escapeHtml(view.shop.description ?? '')}</p></header>${view.entries}</div>` : '<p class="modal-empty">无法加载商店。</p>';
   const right = view ? `<section class="shop-workspace__settlement">${renderResourceStrip(ctx)}<div class="shop-workspace__holdings">${renderHoldings(ctx)}</div><h4>已购买小项</h4><ul>${view.cart}</ul><p>预计消耗：${view.costs}</p></section>` : '<p class="modal-empty">无法加载商店。</p>';
   const actions = view
-    ? `<div class="shop-workspace__actions"><button data-shop-cancel ${view.canCheckout ? '' : 'disabled'}>撤销</button><button class="primary-button" data-shop-checkout ${view.canCheckout ? '' : 'disabled'}>结算</button></div>`
+    ? `<div class="shop-workspace__actions"><button data-shop-cancel ${workspace.session.lines().length ? '' : 'disabled'}>撤销</button><button class="primary-button" data-shop-checkout ${view.canCheckout ? '' : 'disabled'}>结算</button></div>`
     : '<div class="shop-workspace__actions"><button data-shop-leave>返回 Spot</button></div>';
   return { updates: 'external', id: 'shop',
     layout: { responsive: 'single-column' },

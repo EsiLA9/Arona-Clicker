@@ -32,7 +32,7 @@ export function writeSetting(copies:PackWorkingCopies,id:string,key:Setting,path
   const doc = {...current.doc,[key]:value};
   if (copy.entityFileMod) validateEntityFile(path,doc,copy.entityFileMod);
   if (original === undefined && (!copy.entityFileMod || copy.baseline.some(f=>f.path===path))) throw new Error('无法安全创建，请从源文件添加配置。');
-  return copies.write(id,copy.revision,[{path,text:JSON.stringify(doc,null,2)+'\n',...(original===undefined?{create:true as const}:{})}]);
+  return copies.writeFrom(copy,[{path,text:JSON.stringify(doc,null,2)+'\n',...(original===undefined?{create:true as const}:{})}]);
 }
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}

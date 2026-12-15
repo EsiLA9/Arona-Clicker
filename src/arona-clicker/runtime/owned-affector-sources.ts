@@ -1,0 +1,219 @@
+import type {
+  AffectorBindRequest, AffectorHostRef, AffectorOwnerSelector, AffectorPackDef, AffectorPackRef,
+  AffectorScope, AffectorSourceKey,
+} from '../../engine/contracts/affector';
+import type { SpotFunctionalityView } from '../../engine/contracts/spot-functionality-query';
+import { selectAffectorOwner, validateAffectorPackDefinition, validateWearableAffectorRule, type AffectorOwnedSourceProvider } from '../../engine/effect/affector-engine';
+import { Expr, value } from '../../engine/types';
+import type { ColorEquipmentSystem } from '../services/progression/color-equipment-system';
+import type { SpotFunctionalitySystem } from '../services/world/spot-functionality';
+import type { Registry } from '../../data-services/registry/registry';
+import type { PlayerState } from '../types/state';
+
+const spotHost = (id: string): AffectorHostRef => ({ kind: 'spot', id });
+const worldFamilies = ['spotOwn', 'enhancementFn'] as const;
+
+/** Each caller names the facts it is authorized to reconcile, including an empty new slot. */
+export function createOwnedAffectorSources(
+  registry: Registry,
+  functionalities: SpotFunctionalitySystem,
+  equipment: ColorEquipmentSystem,
+  readState: () => PlayerState,
+  validateWearable: (rule: AffectorPackRef) => void,
+): AffectorOwnedSourceProvider {
+  return {
+    eventTypes: [
+      'itemCollected', 'spotLevelChanged', 'spotDefinitionChanged', 'spotTagChanged',
+      'enhancementAdded', 'enhancementRemoved', 'characterProgressChanged', 'equipmentCollected',
+    ],
+    select(event) {
+      switch (event.type) {
+        case 'itemCollected': return [{ family: 'inventory', ownerPrefix: [event.itemId] }];
+        case 'spotLevelChanged':
+        case 'spotDefinitionChanged':
+        case 'spotTagChanged': return worldFamilies.map(family => ({ family, host: spotHost(event.spotId) }));
+        case 'enhancementAdded':
+        case 'enhancementRemoved': return ['enhancementOwn', 'enhancementFn'].map(family =>
+          ({ family, ownerPrefix: [event.enhancementId] }));
+        case 'characterProgressChanged':
+          return event.domain === 'colorEquipment' ? [{ family: 'equipped', ownerPrefix: [event.variantId, 'color'] }] : [];
+        case 'equipmentCollected': return [{ family: 'equipped' }];
+        default: return [];
+      }
+    },
+    expected(scope, selectors) {
+      return expectedOwnedMounts(registry, functionalities, equipment, readState(), scope, selectors, validateWearable);
+    },
+    flowResources() {
+      const out = new Set<string>();
+      for (const spot of registry.spots.values()) for (const fn of spot.functionalities ?? []) {
+        if ((fn.kind === 'flow' || fn.kind === 'linearYield') && fn.resource) out.add(fn.resource);
+      }
+      for (const enh of registry.enhancements.values()) for (const fn of enh.addsFunctionalities ?? []) {
+        if ((fn.kind === 'flow' || fn.kind === 'linearYield') && fn.resource) out.add(fn.resource);
+      }
+      return [...out];
+    },
+    validate(pack) { validateRuleTargets(registry, pack); },
+  };
+}
+
+/** Candidate-only linker. It checks the winning definitions before any ownership is activated. */
+export function validateOwnedAffectorContent(registry: Registry, effectiveRules: readonly AffectorPackDef[]): void {
+  const rules = new Map(effectiveRules.map(rule => [rule.id, rule]));
+  function resolve(ref: AffectorPackRef): AffectorPackDef {
+    const rule = typeof ref === 'string' ? rules.get(ref) : ref;
+    if (!rule) throw new Error(`UnboundAffectorRule:${ref}`);
+    validateAffectorPackDefinition(rule);
+    validateRuleTargets(registry, rule);
+    return rule;
+  }
+  for (const rule of rules.values()) resolve(rule);
+  for (const item of registry.items.values()) for (const ref of item.affectorPackIds ?? []) resolve(ref);
+  for (const enhancement of registry.enhancements.values()) {
+    for (const ref of enhancement.affectorPackIds ?? []) resolve(ref);
+    validateFunctions(registry, enhancement.id, enhancement.addsFunctionalities ?? []);
+  }
+  for (const spot of registry.spots.values()) validateFunctions(registry, spot.id, spot.functionalities ?? []);
+  for (const equipment of registry.colorEquipments.values()) {
+    if ('effects' in equipment) throw new Error(`ObsoleteColorEquipmentEffects:${equipment.id}`);
+    const grants = new Set<string>();
+    for (const grant of equipment.whileEquipped ?? []) {
+      if (!grant.grantKey?.trim() || grants.has(grant.grantKey)) throw new Error(`DuplicateOrEmptyWearableGrant:${equipment.id}`);
+      grants.add(grant.grantKey);
+      validateWearableAffectorRule(resolve(grant.rule));
+    }
+  }
+}
+
+function validateFunctions(registry: Registry, id: string, definitions: readonly SpotFunctionalityView[]): void {
+  const keys = new Set<string>();
+  for (const def of definitions) {
+    if (!def.id?.trim() || keys.has(def.id)) throw new Error(`DuplicateOrEmptySpotFunctionality:${id}:${def.id}`);
+    keys.add(def.id);
+    if (def.kind === 'flow' || def.kind === 'linearYield') {
+      const rule = spotRule(id, id, def);
+      validateAffectorPackDefinition(rule);
+      for (const entry of rule.entries) for (const flow of entry.flows ?? []) requireResource(registry, flow.resource);
+    }
+  }
+}
+
+function requireResource(registry: Registry, id: string): void {
+  if (registry.resourceDisplays.size && !registry.resourceDisplays.has(id)) throw new Error(`UnknownAffectorResource:${id}`);
+}
+
+function validateRuleTargets(registry: Registry, pack: AffectorPackDef): void {
+  function requireTarget(kind: string, id: string): void {
+    const table = kind === 'spot' ? registry.spots : kind === 'area' ? registry.areas : kind === 'init' ? registry.inits : undefined;
+    if (id !== '*' && table && !table.has(id)) throw new Error(`UnknownAffectorTarget:${kind}:${id}`);
+  }
+  for (const entry of pack.entries) {
+    for (const flow of entry.flows ?? []) {
+      requireResource(registry, flow.resource);
+      if (flow.target && flow.target.kind !== 'root') requireTarget(flow.target.kind, flow.target.id);
+    }
+    for (const row of entry.zoneModifiers ?? []) {
+      if (row.target.kind === 'entity') requireTarget(row.target.ref.kind, row.target.ref.id);
+      if (row.resource) requireResource(registry, row.resource);
+    }
+  }
+}
+
+function expectedOwnedMounts(
+  registry: Registry, functionalities: SpotFunctionalitySystem, equipment: ColorEquipmentSystem,
+  state: PlayerState, scope: AffectorScope, selectors: readonly AffectorOwnerSelector[],
+  validateWearable: (rule: AffectorPackRef) => void,
+): AffectorBindRequest[] {
+  const wanted = (family: string) => selectors.some(selector => !selector.family || selector.family === family);
+  const out: AffectorBindRequest[] = [];
+  const append = (source: AffectorSourceKey, rule: AffectorPackRef, host: AffectorHostRef) => {
+    if (selectAffectorOwner(selectors, source, host)) out.push({ host, source, rule });
+  };
+  const appendRefs = (family: string, id: string, refs: readonly AffectorPackRef[] | undefined, ownerScope: AffectorSourceKey['ownerScope'],
+    hostKind: string) => {
+    for (const rule of refs ?? []) {
+      append({ ownerScope, family, owner: [id], grantKey: typeof rule === 'string' ? rule : rule.id }, rule, { kind: hostKind, id });
+    }
+  };
+  if (wanted('inventory')) {
+    for (const id of keysFor(selectors, 'inventory', Object.keys(state.inventory))) {
+      if ((state.inventory[id] ?? 0) > 0) appendRefs('inventory', id, registry.items.get(id)?.affectorPackIds, scope.world, 'item');
+    }
+  }
+  if (wanted('enhancementOwn')) {
+    const unlocked = new Set(state.unlockedEnhancements);
+    for (const id of keysFor(selectors, 'enhancementOwn', state.unlockedEnhancements)) {
+      if (!unlocked.has(id)) continue;
+      const def = registry.enhancements.get(id);
+      appendRefs('enhancementOwn', id, def?.affectorPackIds, def?.attachment?.kind === 'global' ? { kind: 'account' } : scope.world, 'enhancement');
+    }
+  }
+
+  if (scope.world.kind === 'init' && worldFamilies.some(wanted)) {
+    const ids = selectors.every(selector => selector.host)
+      ? new Set(selectors.flatMap(selector => selector.host?.kind === 'spot' ? [selector.host.id] : []))
+      : registry.spots.keys();
+    for (const id of ids) {
+      const spot = registry.spots.get(id);
+      // Holding a global spot is an account fact. Its local production still occurs in its own world.
+      if (!spot || registry.areas.get(spot.areaId)?.initId !== scope.world.initId) continue;
+      for (const row of functionalities.sourcedDefinitionsOf(spot, state)) {
+        const fn = row.definition;
+        if (fn.kind !== 'flow' && fn.kind !== 'linearYield') continue;
+        const family = row.source.kind === 'spot' ? 'spotOwn' : 'enhancementFn';
+        const owner = row.source.id;
+        const account = row.source.kind === 'spot' ? spot.global : registry.enhancements.get(owner)?.attachment?.kind === 'global';
+        const source: AffectorSourceKey = {
+          ownerScope: account ? { kind: 'account' } : scope.world,
+          family, owner: [owner], grantKey: fn.id,
+        };
+        if (selectAffectorOwner(selectors, source, spotHost(id))) append(source, spotRule(id, owner, fn), spotHost(id));
+      }
+    }
+  }
+
+  if (wanted('equipped')) {
+    const account = registry.characterScopeOf('roster') !== 'init';
+    for (const id of keysFor(selectors, 'equipped', Object.keys(state.roster ?? {}))) {
+      const passive = equipment.passivesOf(state, id);
+      if (!passive?.active || !registry.characterVariants.has(id)) continue;
+      const seen = new Set<string>();
+      for (const grant of passive.grants) {
+        if (!grant.grantKey?.trim() || seen.has(grant.grantKey)) throw new Error(`DuplicateOrEmptyWearableGrant:${passive.equipmentId}`);
+        seen.add(grant.grantKey);
+        validateWearable(grant.rule);
+        append({ ownerScope: account ? { kind: 'account' } : scope.world, family: 'equipped',
+          owner: [id, 'color', passive.equipmentId], grantKey: grant.grantKey }, grant.rule, { kind: 'character', id });
+      }
+    }
+  }
+  return out;
+}
+
+function keysFor(selectors: readonly AffectorOwnerSelector[], family: string, fallback: readonly string[]): Iterable<string> {
+  const matching = selectors.filter(selector => !selector.family || selector.family === family);
+  if (matching.every(selector => selector.ownerPrefix?.length)) return new Set(matching.map(selector => selector.ownerPrefix![0]));
+  return new Set(fallback);
+}
+
+function spotRule(spotId: string, ownerId: string, fn: SpotFunctionalityView): AffectorPackDef {
+  if (!fn.resource || !fn.id?.trim()) throw new Error(`InvalidSpotFunctionality:${ownerId}:${fn.id}`);
+  const start = fn.startLevel ?? 0;
+  if (!Number.isSafeInteger(start) || start < 0) throw new Error(`InvalidSpotFunctionalityStartLevel:${ownerId}:${fn.id}`);
+  if (fn.kind === 'linearYield' && (fn.amountPerLevel === undefined || !Number.isFinite(fn.amountPerLevel))) {
+    throw new Error(`InvalidSpotFunctionalityAmount:${ownerId}:${fn.id}`);
+  }
+  if (fn.kind === 'flow' && fn.amount === undefined) throw new Error(`InvalidSpotFunctionalityAmount:${ownerId}:${fn.id}`);
+  const amount = fn.kind === 'flow' ? fn.amount! : Expr.mul(
+    Expr.max(Expr.sub(Expr.val(value('spotLevel', { spot: spotId })), Expr.const(start)), Expr.const(0)),
+    Expr.const(fn.amountPerLevel!),
+  );
+  return {
+    id: JSON.stringify(['spotFunctionality', ownerId, fn.id]),
+    entries: [{
+      id: fn.id, condition: fn.condition, effects: [],
+      flows: [{ resource: fn.resource, value: amount, target: { kind: 'spot', id: spotId }, lane: fn.productionLane ?? 'extra' }],
+    }],
+  };
+}

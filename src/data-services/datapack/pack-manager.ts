@@ -22,6 +22,7 @@ export interface StoredPack {
   readonly contentDigest?: string;
   /** This catalog record owns an IndexedDB file root. */
   readonly authorFiles?: true;
+  readonly authorRecordEpoch?: string;
 }
 
 export type EditingMode = 'normal' | 'editing';
@@ -96,15 +97,6 @@ export interface AppliedPackSnapshot {
   readonly workingRevisions: Readonly<Record<string, number>>;
   /** Most recent successful author revision for records still in the library, including stopped packs. */
   readonly lastSuccessfulRevisions?: Readonly<Record<string, number>>;
-}
-
-export interface PackApplyTarget {
-  validate?(datapacks: readonly Datapack[]): void;
-  capture?(): unknown;
-  restore?(snapshot: unknown): void;
-  reload(datapacks: readonly Datapack[]): void;
-  clearImages(): void;
-  registerImages(modName: string, images: readonly { path: string; url: string }[]): void;
 }
 
 export interface PackConfigurationDraft {
@@ -413,19 +405,6 @@ export class PackManager {
     return { entries };
   }
 
-  /** 以全部 Pane 的选择构建并提交一次全局 Runtime Apply。 */
-  applySelection(target: PackApplyTarget): RuntimeApplyPlan {
-    const plan = this.buildRuntimeApplyPlan();
-    this.applyRuntimePlan(plan, target);
-    this.enabledIds = new Set(plan.entries.map(entry => entry.packRecordId));
-    const nextEnabledIds = plan.entries.map(entry => entry.packRecordId)[Symbol.iterator]();
-    this.order = this.order.map(id => this.enabledIds.has(id) ? nextEnabledIds.next().value! : id);
-    const selectedByPane = new Map(plan.entries.map(entry => [entry.paneKey, entry.selectedSlot] as const));
-    for (const pane of this.panes()) this.selectedSlots.set(pane.paneKey, selectedByPane.get(pane.paneKey) ?? 'none');
-    this.persist();
-    return plan;
-  }
-
   validateConfiguration(draft: PackConfigurationDraft): void {
     const known = new Set(this.packs.keys());
     if (draft.order.length !== known.size || new Set(draft.order).size !== draft.order.length || draft.order.some(id => !known.has(id))) {
@@ -455,21 +434,6 @@ export class PackManager {
         }
       }
     }
-  }
-
-  applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget, persist = true): void {
-    const records = this.recordsForConfiguration(draft);
-    const datapacks = records.map(record => record.datapack);
-    target.validate?.(datapacks);
-    const previousRuntimeState = this.runtimePackRecordIds;
-    try {
-      this.applyDatapacks(datapacks, records, target);
-    } catch (error) {
-      this.runtimePackRecordIds = previousRuntimeState;
-      throw error;
-    }
-    this.acceptConfiguration(draft, records);
-    if (persist) this.persist();
   }
 
   acceptConfiguration(draft: PackConfigurationDraft, records: readonly StoredPack[]): void {
@@ -689,6 +653,7 @@ export class PackManager {
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
       authorFiles: undefined,
+      authorRecordEpoch: undefined,
       importedAt: Date.now(),
       editingMode: 'normal',
     });
@@ -714,6 +679,7 @@ export class PackManager {
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
       authorFiles: undefined,
+      authorRecordEpoch: undefined,
       contentDigest: undefined,
     });
   }
@@ -798,9 +764,7 @@ export class PackManager {
       })));
   }
 
-  applyEnabled(target: PackApplyTarget): void {
-    this.applyConfiguration(this.configuration(), target);
-  }
+
 
   /**
    * 在完整启用集校验失败后，按单个可选包及其依赖闭包复核内容，找出可安全停用的失效包。
@@ -893,40 +857,10 @@ export class PackManager {
     return 'none';
   }
 
-  private applyRuntimePlan(plan: RuntimeApplyPlan, target: PackApplyTarget): void {
-    const packs = plan.entries.map(entry => this.packs.get(entry.packRecordId));
-    if (packs.some(pack => !pack)) throw new PackManagerError('Runtime Apply 计划引用了不存在的数据包记录。', 'runtime-plan-invalid');
-    const resolved = packs as StoredPack[];
-    const datapacks = resolved.map(pack => pack.datapack);
-    target.validate?.(datapacks);
-    const previousRuntimeState = this.runtimePackRecordIds;
-    try {
-      this.applyDatapacks(datapacks, resolved, target);
-    } catch (error) {
-      this.runtimePackRecordIds = previousRuntimeState;
-      throw error;
-    }
-    this.runtimePackRecordIds = new Map(plan.entries.map(entry => [entry.paneKey, entry.packRecordId] as const));
-  }
-
   private orderPacksByDependencies(packs: readonly StoredPack[]): StoredPack[] {
     const { ordered, issues } = dependencyOrder(packs, pack => pack.manifest);
     if (issues.length) throw new PackManagerError(issues[0].message, 'runtime-plan-invalid');
     return ordered;
-  }
-
-  private applyDatapacks(datapacks: readonly Datapack[], packs: readonly StoredPack[], target: PackApplyTarget): void {
-    const checkpoint = target.capture?.();
-    try {
-      target.reload(datapacks);
-      target.clearImages();
-      for (const pack of packs) target.registerImages(pack.manifest.modName, pack.images);
-    } catch (error) {
-      if (checkpoint !== undefined && target.restore) {
-        try { target.restore(checkpoint); } catch { /* 保留原始 Apply 错误，避免吞掉失败原因。 */ }
-      }
-      throw error;
-    }
   }
 
   private normalizeOrder(order: readonly string[]): string[] {

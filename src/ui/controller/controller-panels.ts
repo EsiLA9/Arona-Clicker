@@ -105,19 +105,32 @@ export function bindDetailActions(ctrl: UIController): void {
 
   // 详情 CTA：购买按钮：先扣费，再局部刷新该行与详情（不触发整页重渲染）
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-init-purchase]').forEach(button => {
+    const initId = button.dataset.initPurchase!;
+    // The button confirms the terms that were actually shown, not the price at click time.
+    const quote = ctrl.commands.quoteInit(initId);
     button.addEventListener('click', () => {
-      const initId = button.dataset.initPurchase!;
-      const result = ctrl.commands.purchaseInit(initId);
-      if (!result.success) {
-        const errMap: Record<string, string> = {
-          NotFound: '世界线不存在',
-          AlreadyUnlocked: '该世界线已解锁',
-          InsufficientResource: '资源不足，无法购买',
-        };
-        ctrl.toast.show(`购买失败：${errMap[result.error] ?? result.error}`, 'error');
+      if (quote.status === 'blocked') {
+        ctrl.toast.show(quote.reason === 'InsufficientFunds' ? '资源不足，未付款。刷新报价后可重试。' : `未解锁：${quote.reason}`, 'error');
+        ctrl.selectorPage.refreshInitNode(initId);
+        ctrl.selectorPage.refreshWorkbench();
         return;
       }
-      const init = ctrl.game.world.inits.get(initId);
+      const result = ctrl.commands.purchaseInit({ accepted: quote.terms });
+      if (result.status !== 'committed') {
+        if (result.status === 'indeterminate') {
+          ctrl.toast.show(`解锁状态待确认，请勿重试（${result.operationId}）`, 'error');
+        } else if (result.reason === 'AlreadyUnlocked') {
+          ctrl.toast.show('该世界线已解锁，可进入', 'info');
+          ctrl.selectorPage.refreshInitNode(initId);
+        } else {
+          const errMap: Record<string, string> = {
+            NotFound: '世界线不存在', InsufficientFunds: '资源不足，无法购买', TermsChanged: '价格已变化，请重新确认',
+          };
+          ctrl.toast.show(`未解锁：${errMap[result.reason] ?? result.reason}`, 'error');
+        }
+        return;
+      }
+      const init = ctrl.game.world.inits.get(result.result.initId);
       ctrl.toast.show(`已解锁世界线 <b>${init?.name ?? initId}</b>`, 'success');
       // 解锁后局部刷新：仅同步该节点；若它正被选中则同步刷新工作台 CTA
       ctrl.selectorPage.refreshInitNode(initId);
