@@ -1,3 +1,4 @@
+import { declarationOrder } from './declarations';
 import { jsonArchiveEntry, validateArchivePlan, type ArchivePlan, type ArchiveEntry } from '../archive/archive-writer';
 import { DATAPACK_SINGLETON_FIELDS, isListField } from './fragment-parser';
 import {
@@ -205,6 +206,14 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
       for (let i = 1; i < parts.length; i++) {
         if (taken.has(parts.slice(0, i).join('/'))) problem(taken.get(path)!, '目标的上级路径已经是文件。');
       }
+    }
+    if (read.manifest && (read.manifest.formatVersion === 2 || request.kind === 'merge' && request.compatible)) {
+      const index = entries.findIndex(entry => entry.path === 'datapack.json');
+      const definitions = [...unchanged.keys(), ...documents.keys()].sort();
+      entries[index] = jsonArchiveEntry('datapack.json', { ...read.manifest, formatVersion: 2, definitions, order: declarationOrder(read.datapack) });
+      plan.retained = plan.retained.filter(path => path !== 'datapack.json');
+      if (!plan.diagnostics.length) plan.archive = { entries: validateArchivePlan({ entries }) };
+      return plan;
     }
     const layout: ProjectLayout = {};
     if (!read.manifest) layout.standalone = true;

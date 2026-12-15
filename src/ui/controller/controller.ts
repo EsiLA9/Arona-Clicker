@@ -3424,7 +3424,12 @@ export class UIController {
         const old = cachedIndex.inputs[i];
         return old.project !== project || old.recordId !== recordId || old.revision !== revision || old.label !== label;
       })) {
-      const index = createAuthoringProjectIndex(inputs);
+      const running = query.getRunningPackSources?.();
+      const rank = new Map(running?.map((pack, i) => [pack.packRecordId, i]));
+      const selected = inputs.every(input => rank.has(input.recordId));
+      const index = selected
+        ? createAuthoringProjectIndex([...inputs].sort((a, b) => rank.get(a.recordId)! - rank.get(b.recordId)!), 'link')
+        : createAuthoringProjectIndex(inputs);
       this.authoringProjectIndexCache = index ? { generation, inputs, index } : undefined;
     }
     const authoringIndex = this.authoringProjectIndexCache?.index;

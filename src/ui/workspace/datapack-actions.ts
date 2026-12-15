@@ -39,8 +39,8 @@ function escapeHtml(value: string): string {
 }
 
 function renderReleaseReport(report: PackReleaseReport): string {
-  const actionLabels = { include: '保留', exclude: '排除', merge: '合并到 content.json' };
-  const reasons = { fixed: '作者控制文件，固定排除', marked: '作者标注', documentation: '创作资料默认排除', compatibility: '兼容聚合格式' };
+  const actionLabels = { include: '保留', exclude: '排除' };
+  const reasons = { fixed: '作者控制文件，固定排除', marked: '作者标注', documentation: '创作资料默认排除' };
   const rows = report.inputs.map(input => {
     const identity = input.savedRevision === undefined ? input.contentDigest ?? '' : `r${input.savedRevision}`;
     const role = input.recordId === report.targetRecordId ? '目标' : '依赖';

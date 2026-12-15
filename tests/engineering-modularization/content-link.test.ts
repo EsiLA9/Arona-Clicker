@@ -1,0 +1,124 @@
+import { buildContent } from '../../src/data-services/datapack/content-build';
+import { buildReleaseContent, buildReleasePack, releasePackReport } from '../../src/data-services/datapack/pack-release';
+import { expect, it } from 'vitest';
+import { createAuthoringProjectIndex, type AuthoringProjectSource } from '../../src/data-services/authoring/authoring-project-index';
+import { FolderPackSource } from '../../src/data-services/datapack/source';
+import { readProject } from '../../src/data-services/datapack/project-source';
+import { usesManifestOrder, declarationKey } from '../../src/data-services/datapack/declarations';
+import { Registry } from '../../src/data-services/registry/registry';
+import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+
+async function source(modName: string, data: Record<string, unknown[]> = {}, dependencies: string[] = []) {
+  const order = Object.fromEntries(Object.entries(data).filter(([key]) => usesManifestOrder(key))
+    .map(([key, values]) => [key, [...new Set(values.map(value => declarationKey(key, value)))]]));
+  const manifest = { formatVersion: 2, modName, name: modName, version: '1', dependencies, definitions: ['defs.json'], order };
+  const source = new FolderPackSource([manifest, data].map((value, i) => ({
+    path: i ? 'defs.json' : 'datapack.json', read: async () => new TextEncoder().encode(JSON.stringify(value)),
+  })), true);
+  return { recordId: modName, revision: 1, label: modName, project: await readProject(source) };
+}
+const link = (...sources: AuthoringProjectSource[]) => createAuthoringProjectIndex(sources, 'link')!;
+const id = 'left:area:place';
+const area = (n: number) => ({ id, initId: defaultDatapack.inits[n].id, name: 'Area', description: '', defaultSpots: [], adjacentAreaIds: [] });
+
+it('selects the last legal override, preserving catalog history and a single parent', async () => {
+  const left = await source('left', { areas: [area(0)] });
+  const right = await source('right', { areas: [area(1)] });
+  const consumer = await source('third', { spots: [{ id: 'third:spot:shop', areaId: id }] });
+  for (const list of [[left, right], [right, left], [left]]) {
+    const index = link(consumer, ...list);
+    const chain = index.link!.chain('areas', id);
+    expect(chain.map(row => index.address(row)?.recordId)).toEqual(list.map(row => row.recordId));
+    const winner = chain[chain.length - 1];
+    expect(index.link!.reason.get(winner)).toBe('effective');
+    const from = index.candidates('spots')[0].declaration;
+    const edge = index.references(from).outgoing.find(row => row.value === id)!;
+    expect(edge.status).toBe('resolved');
+    expect(edge.candidates[0].declaration).toBe(winner);
+    expect(index.references(winner).incoming[0].sourceDeclaration).toBe(from);
+    expect(index.references(winner).incoming[0].source.source.documentPointer).toBe('/spots/0/areaId');
+    for (const shadow of chain.slice(0, -1)) {
+      expect(index.link!.reason.get(shadow)).toBe('overridden');
+      expect(index.references(shadow)).toEqual({ incoming: [], outgoing: [] });
+    }
+    const registry = new Registry();
+    registry.load(defaultDatapack);
+    for (const { project } of list) {
+      if (project.status !== 'complete') throw Error('invalid fixture');
+      registry.load(project.datapack);
+    }
+    expect(registry.areas.get(id)).toEqual(winner.record.value);
+    expect(defaultDatapack.inits.flatMap(init => registry.areasOfInit(init.id)).filter(key => key === id)).toEqual([id]);
+  }
+  const duplicate = await source('right', { areas: [area(0), area(1)] });
+  const invalid = link(left, duplicate, consumer);
+  expect(invalid.link!.problems.map(p => p.code)).toContain('declaration.conflict');
+  expect(invalid.link!.chain('areas', id).some(row => invalid.link!.effective.has(row))).toBe(false);
+});
+
+it('distinguishes missing keys, unavailable dependencies, conflicts and cycles from content links', async () => {
+  const user = await source('user', { spots: [{ id: 'shop', areaId: id }] }, ['left']);
+  const target = await source('left', { areas: [area(0)] });
+  const status = (index: ReturnType<typeof link>) => index.references(index.candidates('spots')[0].declaration).outgoing[0].status;
+  expect(status(link(user, target))).toBe('resolved');
+  expect(status(link(user, await source('left')))).toBe('missing');
+  expect(status(link(user))).toBe('unverified');
+  expect(link(user).link!.problems[0].code).toBe('dependency.missing');
+  expect(link(user, await source('left', {}, ['user'])).link!.problems[0].code).toBe('dependency.cycle');
+  expect(link(target, await source('left')).link!.problems[0].code).toBe('mod.conflict');
+  const override = await source('top', { areas: [area(1)] }, ['left']);
+  expect(link(override, target).link!.chain('areas', id)[1].packageRef).toBe(override.project.packageRef);
+  const stories = await source('story', { stories: ['a','b'].map((id, i) => ({
+    id, nodes: [{ transfer: { storyId: i ? 'a' : 'b' } }],
+  })) });
+  const index = link(stories);
+  expect(index.link!.problems).toEqual([]);
+  for (const { declaration } of index.candidates('stories')) {
+    const edges = index.references(declaration);
+    expect(edges.outgoing[0].status).toBe('resolved');
+    expect(edges.incoming[0].sourceDeclaration).toBe(edges.outgoing[0].candidates[0].declaration);
+  }
+});
+
+it('checks and prepares the same pinned candidates without writing to the running world', async () => {
+  const base = { id: 'base', manifest: { modName: 'base', version: '1', name: 'base', dependencies: [] },
+    datapack: defaultDatapack, sourceKind: 'bundle' as const, importedAt: 0, images: [] };
+  const check = buildContent([{ record: base }], 'check');
+  expect(check.kind, check.report.problems.join('\n')).toBe('inspected');
+  expect(check).not.toHaveProperty('registry');
+  const prepared = buildContent([{ record: base }], 'prepare');
+  expect(prepared.kind).toBe('prepared');
+  expect(prepared.report.counts).toMatchObject({ links: 1, candidates: 1, writes: 0 });
+  if (prepared.kind !== 'prepared') throw Error('no candidate');
+  const registry = prepared.registry;
+  const invalid = { ...base, manifest: { ...base.manifest, dependencies: ['absent'] } };
+  const blocked = buildContent([{ record: invalid }], 'prepare');
+  expect(blocked.kind).toBe('blocked');
+  expect(blocked.report.counts.candidates).toBe(0);
+  expect(blocked).not.toHaveProperty('registry');
+  expect(registry.areas.size).toBe(defaultDatapack.areas.length);
+  const inspect = buildContent([{ record: invalid }], 'inspect');
+  expect(inspect.kind).toBe('inspected');
+  expect(inspect.report.counts.candidates).toBe(0);
+  expect(inspect.report.problems).toEqual(blocked.report.problems);
+});
+
+it('recomputes selected scope, reports an excluded target and rejects absent image bytes', async () => {
+  const modName = 'test';
+  const manifest = { formatVersion: 2 as const, name: modName, modName, version: '1', dependencies: [],
+    definitions: ['ref.json', 'items.json'], order: { items: ['test:item:x'] } };
+  const record = { manifest, id: 'test', sourceKind: 'editing' as const, importedAt: 0, images: [], datapack: defaultDatapack };
+  const files = [manifest, { dropTables: [{ id: 'test:droptable:t', entries: [{ itemId: 'test:item:x' }] }] },
+    { items: [{ id: 'test:item:x' }] }].map((value, i) => ({
+      path: ['datapack.json', ...manifest.definitions][i], kind: 'json' as const, bytes: new Blob([JSON.stringify(value)]),
+    }));
+  const output = await buildReleasePack(record, { kept: files.slice(0, 2), excluded: files.slice(2), decisions: [] });
+  expect(output.project.counts).toEqual({ enumerations: 1, byteReads: 2, decodes: 2, objectReads: 0 });
+  expect(output.record.manifest.definitions).toEqual(['ref.json']);
+  expect(output.record.manifest.order).toEqual({});
+  await expect(buildReleaseContent([{ ...output, info: releasePackReport(record) }], record.id))
+    .rejects.toThrow(/ref.json#.*items.json 已排除/);
+  const incomplete = buildContent([{ record: { ...record, manifest: { ...manifest, icon: 'assets/missing.svg' } } }], 'check');
+  expect(incomplete.report.problems[0]).toContain('assets/missing.svg');
+  expect(incomplete.kind).toBe('blocked');
+});

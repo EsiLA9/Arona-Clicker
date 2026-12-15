@@ -1,3 +1,4 @@
+import { packageScope } from './base-datapack-export.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -41,7 +42,10 @@ async function sync() {
     // The runtime bundle is also the published Base pack fragment; preserve its mod identity.
     const generated = `${JSON.stringify({ ...content, modName: 'base' }, null, 2)}\n`;
     const current = await readFile(outputFile, 'utf8').catch(() => '');
-    const same = current === generated;
+    const manifestFile = path.join(path.dirname(outputFile), 'datapack.json');
+    const manifest = JSON.stringify({ modName: 'base', name: content.name, version: content.version,
+      author: 'AronaClicker', dependencies: [], ...packageScope([['content.json', content]]) }, null, 2) + '\n';
+    const same = current === generated && await readFile(manifestFile, 'utf8') === manifest;
     if (wantsCheck) {
       if (!same) {
         process.stderr.write(`Base Runtime bundle is stale: ${path.relative(projectRoot, outputFile)}\n`);
@@ -51,6 +55,7 @@ async function sync() {
     }
     if (wantsWrite) {
       await writeFile(outputFile, generated, 'utf8');
+      await writeFile(manifestFile, manifest, 'utf8');
       process.stdout.write(`Wrote ${path.relative(projectRoot, outputFile)}: stories=${content.stories.length}, bytes=${Buffer.byteLength(generated)}\n`);
       return;
     }

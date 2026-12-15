@@ -1,3 +1,5 @@
+import { declarationOrder } from '../../data-services/datapack/declarations';
+import { parsePackManifest } from '../../data-services/datapack/manifest';
 import { PackageLibrary } from '../../data-services/datapack/package-library';
 import type { StoredPack } from '../../data-services/datapack/pack-manager';
 import type { PackSnapshotStore } from '../../data-services/datapack/pack-storage';
@@ -19,9 +21,7 @@ function createBundledBasePack(): StoredPack {
   const id = `${bundledBaseManifest.modName}@${bundledBaseManifest.version}`;
   return {
     id,
-    manifest: {
-      ...bundledBaseManifest,
-    },
+    manifest: parsePackManifest(bundledBaseManifest),
     datapack: defaultDatapack,
     images: [],
     sourceKind: 'bundle',
@@ -34,6 +34,7 @@ function createBundledGameplayBMapPack(): StoredPack {
     id: 'gameplay-b@1.0.0',
     packRecordId: 'gameplay-b@1.0.0',
     manifest: {
+      formatVersion: 2, definitions: ['content.json'], order: declarationOrder(gameplayBMapDatapack),
       modName: gameplayBMapDatapack.modName!,
       name: gameplayBMapDatapack.name,
       version: gameplayBMapDatapack.version,

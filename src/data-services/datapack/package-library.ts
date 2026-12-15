@@ -1,3 +1,4 @@
+import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
@@ -155,9 +156,9 @@ export class PackageLibrary {
     return this.enqueue(async () => {
       const stage = new PackManager(this.manager.snapshot());
       const { pack } = stage.createEmptyEditing(identity, `editing:${crypto.randomUUID()}`);
-      const record = { ...pack, manifest: { ...pack.manifest, formatVersion: 1 as const } };
+      const record = { ...pack, manifest: { ...pack.manifest, formatVersion: 2 as const, definitions: [], order: {} } };
       return this.publishFiles(record, { kind: 'create', recordId: pack.id, mode: 'editing',
-        source: { kind: 'generated-from-record' }, files: await generateAuthorFiles(record) });
+        source: { kind: 'generated-from-record' }, files: [{ path: 'datapack.json', kind: 'json', bytes: new Blob([JSON.stringify(record.manifest, null, 2)]) }] });
     });
   }
 
@@ -257,7 +258,7 @@ export class PackageLibrary {
       const pack = this.manager.getPack(preview.recordId);
       if (!pack || packEditingMode(pack) !== 'editing') throw new Error('编辑态记录已不存在。');
       const store = this.authorStore();
-      if (preview.root) return store.commitAuthorFiles(preview.recordId, commit);
+      if (preview.root) return store.commitAuthorFiles(preview.recordId, await scopeCommit(preview, commit));
       if (pack.authorFiles) throw new Error('作者文件已建立，请重新打开后再编辑。');
       if (preview.recordDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) {
         throw new Error('生成基线的包记录已变化，请重新打开后再编辑。');

@@ -1,5 +1,24 @@
+import { readFileSync } from 'node:fs';
 import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+
+const explicitOrder = JSON.parse(readFileSync(new URL('../src/data-services/datapack/explicit-order.json', import.meta.url), 'utf8'));
+
+export function packageScope(files) {
+  const order = {};
+  for (const [, doc] of files) {
+    for (const [table, rows] of Object.entries(doc)) {
+      if (explicitOrder[table] !== true || !rows.length) continue;
+      const keys = order[table] ??= [];
+      for (const row of rows) {
+        const key = row[table === 'resourceDisplays' ? 'resourceId' : 'id'];
+        if (!key || keys.includes(key)) throw new Error('Invalid declaration in ' + table + ': ' + key);
+        keys.push(key);
+      }
+    }
+  }
+  return { formatVersion: 2, definitions: files.map(([path]) => path), order };
+}
 
 export async function exportBaseDatapackFolder({ datapack, assets, outputDir, projectRoot }) {
   if (!datapack || typeof datapack.name !== 'string' || typeof datapack.version !== 'string') {
@@ -21,7 +40,9 @@ export async function exportBaseDatapackFolder({ datapack, assets, outputDir, pr
   }
 
   await mkdir(root, { recursive: true });
+  const fields = Object.keys(content).filter(key => key !== 'name' && key !== 'version').sort();
   const manifest = {
+    ...packageScope([['content/metadata.json', {}], ...fields.map(key => ['content/' + key + '.json', { [key]: content[key] }])]),
     modName: 'base',
     name: datapack.name,
     version: datapack.version,
@@ -32,7 +53,7 @@ export async function exportBaseDatapackFolder({ datapack, assets, outputDir, pr
   const contentDir = path.join(root, 'content');
   await mkdir(contentDir, { recursive: true });
   await writeFile(path.join(contentDir, 'metadata.json'), `${JSON.stringify({ name: content.name, version: content.version }, null, 2)}\n`, 'utf8');
-  for (const field of Object.keys(content).filter(key => key !== 'name' && key !== 'version').sort()) {
+  for (const field of fields) {
     const fragmentPath = safePackagePath(root, `content/${field}.json`);
     await writeFile(path.join(root, fragmentPath), `${JSON.stringify({ [field]: content[field] }, null, 2)}\n`, 'utf8');
   }

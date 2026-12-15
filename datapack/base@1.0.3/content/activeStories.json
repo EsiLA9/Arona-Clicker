@@ -485,7 +485,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:abydos"
+      ],
       "replayable": true,
       "openingTitle": "星野 · 傍晚的河堤",
       "activation": {

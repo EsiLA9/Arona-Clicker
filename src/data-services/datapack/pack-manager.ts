@@ -1,3 +1,4 @@
+import { dependencyOrder } from './dependency-order';
 import type { Datapack } from '../contracts/datapack';
 import type { } from '../../engine/types';
 import type { PackManifest } from './manifest';
@@ -600,7 +601,7 @@ export class PackManager {
     const pack = normalizeStoredPack({
       id: editingId,
       packRecordId: editingId,
-      manifest: { modName: identity.modId, name: identity.modId, version: identity.versionId, dependencies: [] },
+      manifest: { formatVersion: 2, definitions: ['content.json'], order: {}, modName: identity.modId, name: identity.modId, version: identity.versionId, dependencies: [] },
       datapack: empty,
       images: [],
       sourceKind: 'editing',
@@ -909,23 +910,8 @@ export class PackManager {
   }
 
   private orderPacksByDependencies(packs: readonly StoredPack[]): StoredPack[] {
-    const byModName = new Map(packs.map(pack => [pack.manifest.modName, pack] as const));
-    const ordered: StoredPack[] = [];
-    const visiting = new Set<string>();
-    const visited = new Set<string>();
-    const visit = (pack: StoredPack): void => {
-      if (visited.has(pack.id)) return;
-      if (visiting.has(pack.id)) throw new PackManagerError(`数据包依赖存在循环：${pack.manifest.modName}。`, 'runtime-plan-invalid');
-      visiting.add(pack.id);
-      for (const dependency of pack.manifest.dependencies) {
-        const dependencyPack = byModName.get(dependency);
-        if (dependencyPack) visit(dependencyPack);
-      }
-      visiting.delete(pack.id);
-      visited.add(pack.id);
-      ordered.push(pack);
-    };
-    for (const pack of packs) visit(pack);
+    const { ordered, issues } = dependencyOrder(packs, pack => pack.manifest);
+    if (issues.length) throw new PackManagerError(issues[0].message, 'runtime-plan-invalid');
     return ordered;
   }
 

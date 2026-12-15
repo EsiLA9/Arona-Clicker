@@ -3,7 +3,7 @@ export type PackManifestColor =
   | { h: number; s: number; l: number };
 
 export interface PackManifest {
-  formatVersion?: 1 | 2;
+  formatVersion?: 2;
   definitions?: string[];
   order?: Record<string, string[]>;
   modName: string;
@@ -58,7 +58,7 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
     throw new ManifestError('顶层必须是对象。', path);
   }
   const raw = input as Record<string, unknown>;
-  if (raw.formatVersion !== undefined && raw.formatVersion !== 1 && raw.formatVersion !== 2) {
+  if (raw.formatVersion !== undefined && raw.formatVersion !== 2) {
     throw new ManifestError('不支持此包文件格式版本。', path);
   }
   const scope: Partial<PackManifest> = {};
@@ -97,7 +97,6 @@ export function parsePackManifest(input: unknown, path = 'datapack.json'): PackM
   }
   return {
     ...scope,
-    ...(raw.formatVersion === 1 ? { formatVersion: 1 } : {}),
     modName,
     name,
     version,

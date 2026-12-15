@@ -31,7 +31,7 @@ export type ReferenceDirection = 'in' | 'out' | 'both';
 const indexedFields = new WeakMap<object, Map<string, RawField | undefined>>();
 const sourceRequests = new WeakMap<object, { kind: string; requests: readonly ReferenceRequest[] }>();
 
-export function createReferenceIndex(catalog: DefinitionCatalog) {
+export function createReferenceIndex(catalog: DefinitionCatalog, effective?: ReadonlySet<CatalogDeclaration>) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
   const incoming = new Map<CatalogDeclaration, AuthorReference[]>();
   const analyzed = catalog.coverage.projects.filter(project => project.formatVersion === 2);
@@ -40,7 +40,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
   const byRef = new Map<ReferenceSubject, CatalogDeclaration>();
   const byKey = new Map<string, CatalogDeclaration[]>();
   const inputsByKindAndId = new Map<string, ReferenceEntry[]>();
-  const inputs = catalog.declarations.map(entry => {
+  const inputs = catalog.declarations.filter(entry => !effective || effective.has(entry)).map(entry => {
     const { table, value, source } = entry.record;
     const ref: ReferenceSubject = { definitionKind: table, fullId: entry.key ?? null,
       declarationKey: JSON.stringify([entry.packageRef, entry.occurrenceId]) };
@@ -130,7 +130,9 @@ export function createReferenceIndex(catalog: DefinitionCatalog) {
       candidates: matches.map(match => locate(match.entry, match.path).point),
     };
     addTo(outgoing, entry, edge);
-    for (const target of new Set(matches.map(match => match.entry))) addTo(incoming, target, edge);
+    if (!effective || status === 'resolved') {
+      for (const target of new Set(matches.map(match => match.entry))) addTo(incoming, target, edge);
+    }
   }
   return {
     coverage,

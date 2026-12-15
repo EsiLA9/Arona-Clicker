@@ -10,16 +10,15 @@ import { GameInstance } from './runtime-game-instance';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingPack, isWorkingMarkdown, PackWorkingCopies, readWorkingMarkdown, readWorkingProject, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { buildWorkingInput, isWorkingMarkdown, PackWorkingCopies, readWorkingMarkdown, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
 import { preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
 import { writeZipArchive } from '../../data-services/archive/archive-writer';
-import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, validateReleaseReferences,
+import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, buildReleaseContent,
   type PackReleaseReport, type ReleasePackReport } from '../../data-services/datapack/pack-release';
 import type { ParsedPack } from '../../data-services/datapack/pack-parser';
-import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createProductPackageLibrary } from '../content/package-library';
 import type { MetadataWriteResult, PackageLibrary } from '../../data-services/datapack/package-library';
 import type { AsyncPackSnapshotStore, PackSnapshotStore } from '../../data-services/datapack/pack-storage';
@@ -38,7 +37,7 @@ import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/s
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
 import { retainStoryDirectoryProgress } from '../read-model/story-directory-view';
-import { isValidOrdinaryClickButtonText, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
+import { buildContent, validateDatapacks, validateStoryValue } from '../../data-services/datapack/content-build';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -252,20 +251,17 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         let info = reportInputs[index];
         try {
           const author = pinned.get(record.id);
-          const selection = author && await selectReleaseFiles(author, !record.manifest.formatVersion);
+          const selection = author && await selectReleaseFiles(author);
           if (selection) reportInputs[index] = info = { ...info, decisions: selection.decisions };
           if (packEditingMode(record) === 'editing' && !author) throw new Error('编辑态依赖缺少已保存作者文件。');
           const output = await buildReleasePack(record, selection);
-          if (author) this.validateProjectStories(output.project, '发行文件');
           projected.push({ ...output, info });
         } catch (error) {
           throw new Error(`${info.label}${info.savedRevision === undefined ? '' : ` r${info.savedRevision}`} · ${error instanceof Error ? error.message : String(error)}`);
         }
       }
-      await validateReleaseReferences(projected);
-      this.validatePackDatapacks(projected.map(pack => pack.record.datapack));
-      const target = projected.find(item => item.record.id === recordId)!;
-      const entries = await Promise.all(target.files.map(async file => ({
+      const release = await buildReleaseContent(projected, recordId);
+      const entries = await Promise.all(release.files.map(async file => ({
         path: file.path, content: new Uint8Array(await file.bytes.arrayBuffer()),
       })));
       return { bytes: await writeZipArchive({ entries }), filename: `${prefix}.runtime.zip`, savedRevision: snapshot.root.head,
@@ -310,20 +306,22 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     for (const [id, snapshot] of pinned) {
       copies.set(id, await workingViewFromAuthor(runtimeAuthorFiles(snapshot)));
     }
+    const selected = await Promise.all(inputs.map(async record => {
+      const copy = copies.get(record.id);
+      if (copy) return buildWorkingInput(copy, record);
+      return { record: record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) } };
+    }));
+    beforeValidate?.();
+    const build = buildContent(selected, 'prepare');
+    if (build.kind !== 'prepared') throw new Error(build.report.problems[0]);
     const applied: AppliedPackSnapshot = {
-      packs: await Promise.all(inputs.map(async record => {
-        const copy = copies.get(record.id);
-        if (copy) return buildWorkingPack(copy, record);
-        return record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) };
-      })),
+      packs: build.ordered,
       workingRevisions: Object.fromEntries(inputs.flatMap(record => {
         const copy = copies.get(record.id);
         return copy ? [[record.id, copy.revision]] : [];
       })),
     };
-    beforeValidate?.();
-    await this.validateWorkingStories(copies, inputs);
-    return { applied, candidate: this.validatePackDatapacks(applied.packs.map(pack => pack.datapack)) };
+    return { applied, candidate: build.registry };
   }
 
   async convertAuthorPackToNormal(recordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }> {
@@ -1010,9 +1008,8 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
 
   validatePackConfiguration(draft: PackConfigurationDraft): { ok: boolean; errors: readonly string[]; warnings: readonly string[] } {
     try {
-      const registry = new Registry();
-      for (const datapack of this.packageLibrary.datapacksForConfiguration(draft)) registry.load(datapack);
-      registry.validateAreaMapRefs();
+      const result = buildContent(this.packageLibrary.recordsForConfiguration(draft).map(record => ({ record })), 'check');
+      if (result.kind === 'blocked') return { ok: false, errors: result.report.problems, warnings: [] };
       return { ok: true, errors: [], warnings: [] };
     } catch (error) {
       return { ok: false, errors: [error instanceof Error ? error.message : String(error)], warnings: [] };
@@ -1386,8 +1383,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       checkSource();
       const content = this.resolveLoadedStoryDependencies(record.manifest.modName, record.manifest.dependencies);
       if (content.issues.length) throw new Error(content.issues.join(' '));
-      await this.validateWorkingStories(new Map([[record.id, copy]]), [record]);
-      const pack = await buildWorkingPack(copy, record);
+      const { record: pack, project } = await buildWorkingInput(copy, record);
+      for (const row of project.definitions) {
+        if (row.table === 'stories') validateStoryValue(row.value,
+          `工作文件 ${record.id} · ${row.source.path}#${row.source.documentPointer}`);
+      }
       checkSource();
       content.datapacks.push(pack.datapack);
       content.images.push(pack);
@@ -1803,59 +1803,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   }
 
   private validatePackDatapacks(datapacks: readonly Datapack[]): Registry {
-    const registry = new Registry();
-    for (const datapack of datapacks) {
-      for (const story of datapack.stories) for (const node of story.nodes) {
-        if (node.type === 'click' && node.interaction.kind === 'button'
-          && !isValidOrdinaryClickButtonText(node.interaction.text)) {
-          throw new Error(`${datapack.modName ?? 'base'} · ${story.id} · ${node.id} · interaction.text：按钮文案必须为非空文字。`);
-        }
-      }
-      for (const story of datapack.stories) {
-        const projected = projectStoryDefinition(story);
-        if (!projected.ok) {
-          const issue = projected.issues[0]!;
-          const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
-          const nodeId = Number.isInteger(index) ? story.nodes[index]?.id : undefined;
-          throw new Error(`${datapack.modName ?? 'base'} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
-        }
-      }
-      registry.load(datapack);
-    }
-    registry.validateAreaMapRefs();
-    return registry;
-  }
-
-  private async validateWorkingStories(copies: ReadonlyMap<string, PackWorkingCopy>, records: readonly StoredPack[]): Promise<void> {
-    for (const record of records) {
-      const copy = copies.get(record.id);
-      if (!copy) continue;
-      this.validateProjectStories(await readWorkingProject(copy), `工作文件 ${record.id}`);
-    }
-  }
-
-  private validateProjectStories(project: ProjectRead, label: string): void {
-    for (const definition of project.definitions) {
-      if (definition.table !== 'stories' || !definition.value || typeof definition.value !== 'object') continue;
-      const story = definition.value as { id?: unknown; nodes?: unknown };
-      if (!Array.isArray(story.nodes)) continue;
-      for (const node of story.nodes) {
-        if (!node || typeof node !== 'object') continue;
-        const click = node as { id?: unknown; type?: unknown; interaction?: unknown };
-        if (click.type !== 'click' || !click.interaction || typeof click.interaction !== 'object') continue;
-        const interaction = click.interaction as { kind?: unknown; text?: unknown };
-        if (interaction.kind !== 'button' || isValidOrdinaryClickButtonText(interaction.text)) continue;
-        throw new Error(`${label} · ${definition.source.path}#${definition.source.documentPointer} · ${String(story.id)} · ${String(click.id)} · interaction.text：按钮文案必须为非空文字。`);
-      }
-      const projected = projectStoryDefinition(definition.value);
-      if (!projected.ok) {
-        const issue = projected.issues[0]!;
-        const index = Number(issue.path.match(/^nodes\[(\d+)\]/)?.[1]);
-        const nodeId = Number.isInteger(index) && Array.isArray(story.nodes)
-          ? (story.nodes[index] as { id?: unknown } | undefined)?.id : undefined;
-        throw new Error(`${label} · ${definition.source.path}#${definition.source.documentPointer} · ${String(story.id)} · ${typeof nodeId === 'string' ? nodeId : issue.path} · ${issue.path}：${issue.message}`);
-      }
-    }
+    return validateDatapacks(datapacks);
   }
 
   private createPackApplyTarget(): {

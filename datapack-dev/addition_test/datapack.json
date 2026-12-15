@@ -3,6 +3,73 @@
   "name": "Addition Test Pack",
   "version": "0.1.0",
   "author": "AronaClicker Test Team",
-  "dependencies": ["base"],
-  "icon": "assets/addition-test.svg"
+  "dependencies": [
+    "base"
+  ],
+  "icon": "assets/addition-test.svg",
+  "formatVersion": 2,
+  "definitions": [
+    "00-world.json",
+    "01-content.json",
+    "02-story.json",
+    "03-systems.json",
+    "04-records.json"
+  ],
+  "order": {
+    "inits": [
+      "addition-test:init:observatory"
+    ],
+    "areas": [
+      "addition-test:area:observatory"
+    ],
+    "spots": [
+      "addition-test:spot:scanner"
+    ],
+    "items": [
+      "addition-test:item:signal-chip",
+      "addition-test:item:archive-fragment"
+    ],
+    "characters": [
+      "addition_test_mascot"
+    ],
+    "characterVariants": [
+      "addition-test:variant:observer"
+    ],
+    "resourceDisplays": [
+      "base:resource:credit",
+      "base:resource:pyroxene"
+    ],
+    "activeStories": [
+      "addition-test:activestory:welcome"
+    ],
+    "passiveStories": [
+      "addition-test:passivestory:signal"
+    ],
+    "passivePools": [
+      "addition-test:passivepool:root"
+    ],
+    "enhancements": [
+      "addition-test:enhancement:scanner-calibration"
+    ],
+    "triggerDefs": [
+      "addition-test:trigger:story-reward"
+    ],
+    "colorGroups": [
+      "addition-test:colorgroup:violet"
+    ],
+    "colorEquipments": [
+      "addition-test:colorequipment:scanner-lens"
+    ],
+    "themeDesigns": [
+      "addition-test:themedesign:observatory"
+    ],
+    "gachaPools": [
+      "addition-test:gachapool:observer"
+    ],
+    "tags": [
+      "experimental",
+      "experimental/scanner",
+      "experimental/archive"
+    ]
+  }
 }

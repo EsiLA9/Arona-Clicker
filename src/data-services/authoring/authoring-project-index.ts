@@ -1,3 +1,4 @@
+import { orderProjects, selectDefinitions } from './content-link';
 import { createDefinitionCatalog, type DeclarationIdentity, type CatalogDeclaration } from './definition-catalog';
 import { createReferenceIndex, type AuthorReference, type ReferenceDirection } from './reference-index';
 import type { ProjectRead } from '../datapack/project-source';
@@ -17,12 +18,14 @@ export interface AuthoringDeclaration {
 }
 
 /** Shared read-only search and reference view over the exact working revisions supplied by the editor. */
-export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSource[]) {
-  const [primary, ...dependencies] = sources;
+export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSource[], mode: 'search' | 'link' = 'search') {
+  const selection = mode === 'link' ? orderProjects(sources) : undefined;
+  const [primary, ...dependencies] = selection?.ordered ?? sources;
   if (!primary) return undefined;
   const byPackage = new Map(sources.map(source => [source.project.packageRef, source]));
   const catalog = createDefinitionCatalog(primary.project, dependencies.map(source => source.project));
-  const referenceIndex = createReferenceIndex(catalog);
+  const link = selection && selectDefinitions(catalog, selection.problems);
+  const referenceIndex = createReferenceIndex(catalog, link?.effective);
   const address = (declaration: CatalogDeclaration): AuthoringDeclaration | undefined => {
     const source = byPackage.get(declaration.packageRef);
     return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration } : undefined;
@@ -54,7 +57,7 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
     return missing.get(recordId)!;
   }
   return {
-    catalog,
+    catalog, link,
     resolve({ recordId, table, key }: DeclarationIdentity) {
       const rows = catalog.candidates(table, key).flatMap(item => {
         const row = address(item);

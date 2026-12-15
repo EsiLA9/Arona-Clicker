@@ -1,9 +1,7 @@
 import { readDeclaredProject } from './declared-project';
 import type { ProjectDiagnostic } from './project-source';
 import type { Datapack } from '../contracts/datapack';
-import { parsePackManifest, type PackManifest } from './manifest';
-import { mergeFragments, parseFragmentValue, type DatapackFragment } from './fragment-parser';
-import { validateEntityFile } from './entity-file-layout';
+import type { PackManifest } from './manifest';
 import { openZipPackSource, PROJECT_LAYOUT_PATH, type PackSource } from './source';
 
 import { SourceError, isPackImagePath, snapshotSource, type SourceSnapshot } from './source-snapshot';
@@ -61,65 +59,27 @@ export async function parsePackWithProject(source: PackSource | SourceSnapshot, 
   const manifestEntry = entries.find(entry => entry.path === 'datapack.json');
   if (!manifestEntry) throw new SourceError('manifest', 'datapack.json', '缺少根目录 datapack.json。');
   const rawManifest = await manifestEntry.decode();
-  if ((rawManifest as PackManifest | null)?.formatVersion === 2) {
-    const project = await readDeclaredProject(snapshot, rawManifest, 'images');
-    if (project.status !== 'complete' || !project.manifest) {
-      const first = project.diagnostics[0];
-      throw new PackParseError(first.message, first.path, project.diagnostics);
-    }
-    const images = await Promise.all(entries.filter(e => isPackImagePath(e.path)).map(readPackImage));
-    const jsonFileCount = project.manifest.definitions!.length;
-    const total = jsonFileCount + images.length + 2;
-    onProgress?.(total, total);
-    return { project, parsed: { manifest: project.manifest, datapack: project.datapack, images, jsonFileCount,
-      ignoredCount: entries.length - 1 - jsonFileCount - images.length } };
+  if ((rawManifest as PackManifest | null)?.formatVersion !== 2) {
+    if (entries.some(entry => entry.path === PROJECT_LAYOUT_PATH)) throw new PackParseError('作者布局副本不能直接安装。', PROJECT_LAYOUT_PATH);
+    throw new PackParseError('仅支持 formatVersion 2，请先转换包清单。', manifestEntry.path);
   }
-  if (entries.some(entry => entry.path === PROJECT_LAYOUT_PATH)) {
-    throw new PackParseError('这是作者布局副本，请先生成旧版兼容发行包。', PROJECT_LAYOUT_PATH);
-  }
-  const jsonEntries = entries.filter(entry => entry.role === 'definition');
   const imageEntries = entries.filter(entry => isPackImagePath(entry.path));
-  const total = jsonEntries.length + imageEntries.length + 2;
+  const paths = (rawManifest as PackManifest).definitions;
+  const total = (Array.isArray(paths) ? paths.length : 0) + imageEntries.length + 2;
   let completed = 0;
   const advance = () => onProgress?.(++completed, total);
   onProgress?.(completed, total);
-  const manifest = parsePackManifest(rawManifest, manifestEntry.path);
   advance();
-  const ignoredCount = entries.length - 1 - jsonEntries.length - imageEntries.length;
-  if (manifest.formatVersion) {
-    const asset = entries.find(entry => !/\.json$/i.test(entry.path) && !entry.path.startsWith('assets/'));
-    if (asset) throw new PackParseError('资产须位于 assets/。', asset.path);
+  const project = await readDeclaredProject(snapshot, rawManifest, 'images', advance);
+  if (project.status !== 'complete' || !project.manifest) {
+    const first = project.diagnostics[0];
+    throw new PackParseError(first.message, first.path, project.diagnostics);
   }
-  if (jsonEntries.length === 0 && !manifest.formatVersion) throw new PackParseError('除 manifest 外未找到任何 .json 分片。');
-  if (manifest.formatVersion) jsonEntries.sort((left, right) => left.path.localeCompare(right.path, 'en'));
-  const fragments = await Promise.all(jsonEntries.map(async entry => {
-    const raw = structuredClone(await entry.decode());
-    if (manifest.formatVersion) {
-      try { validateEntityFile(entry.path, raw, manifest.modName); }
-      catch (error) { throw new PackParseError((error as Error).message, entry.path); }
-    }
-    const fragment = parseFragmentValue(entry.path, raw);
-    advance();
-    return fragment;
-  }));
-  const images = await Promise.all(imageEntries.map(async entry => {
-    const image = await readPackImage(entry);
-    advance();
-    return image;
-  }));
-  await snapshot.verify();
-  const datapack = mergePackFragments(fragments, manifest);
+  const images = await Promise.all(imageEntries.map(readPackImage));
+  const jsonFileCount = project.manifest.definitions!.length;
   advance();
-  return { project: undefined, parsed: { manifest, datapack, images, jsonFileCount: jsonEntries.length, ignoredCount } };
-}
-
-export function mergePackFragments(fragments: readonly DatapackFragment[], manifest: PackManifest): Datapack {
-  const datapack = { ...mergeFragments(fragments), modName: manifest.modName };
-  if (manifest.formatVersion) return { ...datapack, name: manifest.name, version: manifest.version };
-  if (datapack.name !== manifest.name || datapack.version !== manifest.version) {
-    throw new PackParseError('manifest 与 Datapack 分片的 name/version 不一致。', 'datapack.json');
-  }
-  return datapack;
+  return { project, parsed: { manifest: project.manifest, datapack: project.datapack, images, jsonFileCount,
+    ignoredCount: entries.length - 1 - jsonFileCount - images.length } };
 }
 
 export async function parsePackFromZipBuffer(input: ArrayBuffer | Uint8Array | Blob, onProgress?: PackProgressReporter): Promise<ParsedPack> {

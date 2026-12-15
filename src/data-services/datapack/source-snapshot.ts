@@ -29,21 +29,31 @@ export function freezeDocument(value: unknown): unknown {
   return value;
 }
 
-function capture(entry: PackEntry, role: ReturnType<typeof roleOf>, fixed: boolean, sealed: () => boolean) {
+export interface SourceCounts {
+  enumerations: number;
+  byteReads: number;
+  decodes: number;
+  objectReads: number;
+}
+
+function capture(counts: SourceCounts, entry: PackEntry, role: ReturnType<typeof roleOf>, fixed: boolean, sealed: () => boolean) {
   const path = entry.path;
   let bytes: Promise<Uint8Array> | undefined;
   let decoded: Promise<unknown> | undefined;
   function read() {
     if (!bytes && sealed()) return Promise.reject(new SourceError('changed', path, '未固定的资产须在新请求中读取。'));
-    return bytes ??= Promise.resolve().then(() => entry.read()).then(value => new Uint8Array(value));
+    return bytes ??= Promise.resolve().then(() => { counts.byteReads++; return entry.read(); }).then(value => new Uint8Array(value));
   }
   async function decode() {
     try {
       if (fixed && entry.readJson) {
+        counts.objectReads++;
         const value = entry.readJson();
         return value && typeof value === 'object' && immutableDocuments.has(value) ? value : structuredClone(value);
       }
-      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(await read())) as unknown;
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(await read());
+      counts.decodes++;
+      return JSON.parse(text) as unknown;
     } catch (error) {
       if (error instanceof SyntaxError) throw new SourceError('json', path, 'JSON 解析失败：' + error.message);
       throw error;
@@ -54,6 +64,7 @@ function capture(entry: PackEntry, role: ReturnType<typeof roleOf>, fixed: boole
 }
 
 export interface SourceSnapshot {
+  readonly counts: Readonly<SourceCounts>;
   readonly kind: PackSource['kind'];
   readonly entries: readonly ReturnType<typeof capture>[];
   readonly revision?: string | number;
@@ -80,13 +91,15 @@ export async function snapshotSource(source: PackSource | SourceSnapshot): Promi
   const fixed = source.fixed === true;
   let sealed = false;
   let verification: Promise<void> | undefined;
+  const counts = { enumerations: 1, byteReads: 0, decodes: 0, objectReads: 0 };
   const entries = Object.freeze(paths(await source.list()).map(entry =>
-    capture(entry, roleOf(entry.path, source.kind), fixed, () => sealed)));
+    capture(counts, entry, roleOf(entry.path, source.kind), fixed, () => sealed)));
   const changed = (path: string) => new SourceError('changed', path, '读取期间来源版本已变化，请重新读取。');
   const checkVersion = () => { if (source.revision?.() !== revision) throw changed('.'); };
   checkVersion();
   const verifyBytes = async () => {
     sealed = true;
+    counts.enumerations++;
     const current = new Map(paths(await source.list()).map(entry => [entry.path, entry]));
     if (current.size !== entries.length) throw changed('.');
     for (const entry of entries) {
@@ -94,12 +107,13 @@ export async function snapshotSource(source: PackSource | SourceSnapshot): Promi
       if (!next) throw changed(entry.path);
       if (!entry.hasBytes()) continue;
       const original = await entry.read();
+      counts.byteReads++;
       const now = await next.read();
       if (original.length !== now.length || original.some((byte, i) => byte !== now[i])) throw changed(entry.path);
     }
   };
   return Object.freeze({
-    kind: source.kind, entries, revision,
+    kind: source.kind, entries, revision, get counts() { return { ...counts }; },
     async verify() {
       checkVersion();
       if (!fixed && revision === undefined) await (verification ??= verifyBytes());

@@ -1,5 +1,35 @@
 {
   "modName": "area-map-demo",
   "name": "区域地图演示",
-  "version": "1.0.0"
+  "version": "1.0.0",
+  "formatVersion": 2,
+  "definitions": [
+    "content.json"
+  ],
+  "order": {
+    "resourceDisplays": [
+      "area-map-demo:resource:permit"
+    ],
+    "inits": [
+      "area-map-demo:init:demo"
+    ],
+    "areas": [
+      "area-map-demo:area:a",
+      "area-map-demo:area:b",
+      "area-map-demo:area:c",
+      "area-map-demo:area:mall_entrance",
+      "area-map-demo:area:hall1",
+      "area-map-demo:area:hall2",
+      "area-map-demo:area:corridor",
+      "area-map-demo:area:shop",
+      "area-map-demo:area:quiet_lounge",
+      "area-map-demo:area:secret_garden"
+    ],
+    "activeStories": [
+      "area-map-demo:activestory:arrival"
+    ],
+    "enhancements": [
+      "area-map-demo:enhancement:mall_elevator"
+    ]
+  }
 }

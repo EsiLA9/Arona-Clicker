@@ -11,7 +11,7 @@ const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
 let request = 0;
 
-export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest: unknown, bytes: boolean | 'images'): Promise<ProjectRead> {
+export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest: unknown, bytes: boolean | 'images', advance?: () => void): Promise<ProjectRead> {
   const project = 'declared-' + ++request;
   const definitions: DefinitionRecord[] = [];
   const files: SourceFile[] = [];
@@ -26,7 +26,7 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
   try { manifest = parsePackManifest(rawManifest); }
   catch (error) {
     report({ path: root }, 'manifest.invalid', message(error), 'decode');
-    return { ...result, status: 'incomplete' };
+    return { ...result, counts: snapshot.counts, status: 'incomplete' };
   }
   const entries = new Map(snapshot.entries.map(entry => [entry.path, entry]));
   const selected = new Set<string>();
@@ -75,15 +75,17 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
     const role = selected.has(path) ? 'definition' : entry.role === 'manifest' || entry.role === 'asset' ? entry.role : 'other';
     const file: SourceFile = { path, role, writable: false };
     files.push(file);
-    if (role === 'other') return;
+    if (role === 'other' && bytes !== true) return;
     try {
       if (bytes === true) file.bytes = await entry.read();
-      else if (bytes === 'images' && isPackImagePath(path)) await entry.read();
+      else if (bytes === 'images' && isPackImagePath(path)) { await entry.read(); advance?.(); }
       if (role !== 'definition') return;
       const raw = await entry.decode();
       if (!object(raw)) throw new Error('声明文件必须是对象。');
       file.raw = raw;
+      advance?.();
     } catch (error) {
+      if (bytes === 'images' && error instanceof Error && 'code' in error && error.code === 'changed') throw error;
       file.bytes ??= await entry.read().catch(() => undefined);
       partial = true;
       report({ path }, 'document.invalid', message(error), 'decode');
@@ -91,8 +93,9 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
   }));
   try { await snapshot.verify(); }
   catch (error) {
+    if (bytes === 'images') throw error;
     report({ path: '.' }, 'source.changed', message(error), 'decode');
-    return { ...result, files: [], status: 'incomplete' };
+    return { ...result, counts: snapshot.counts, files: [], status: 'incomplete' };
   }
   for (const file of files) if (file.raw) collect(file.path, file.raw);
 
@@ -133,9 +136,9 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
   if (diagnostics.length) {
     diagnostics.sort((a, b) => compare(a.path, b.path) || compare(a.documentPointer, b.documentPointer)
       || compare(a.code, b.code) || compare(a.params?.key, b.params?.key));
-    return { ...result, manifest, status: 'incomplete' };
+    return { ...result, counts: snapshot.counts, manifest, status: 'incomplete' };
   }
   const { name, version, modName } = manifest;
   const datapack = { ...mergeFragments([structuredClone(fragment)]), name, version, modName };
-  return { ...result, manifest, status: 'complete', datapack };
+  return { ...result, counts: snapshot.counts, manifest, status: 'complete', datapack };
 }

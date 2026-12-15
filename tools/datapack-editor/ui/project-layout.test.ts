@@ -28,15 +28,16 @@ function archive(read: ProjectRead, request: LayoutRequest): ArchivePlan {
 describe('Datapack 作者文件来源与布局', () => {
   test('从合并结果区分来源和身份，坏文件只允许查看可读部分', async () => {
     const folder = new FolderPackSource([
-      json('datapack.json', manifest),
+      json('datapack.json', { ...manifest, formatVersion: 2, definitions: ['world/observatory/definitions.json'], order: { spots: ['test:spot:scanner'], areas: ['test:area:observatory'] } }),
       json('world/observatory/definitions.json', { name: manifest.name, version: manifest.version, spots: [{ id: 'test:spot:scanner' }], areas: [{ id: 'test:area:observatory' }] }),
     ]);
     const complete = await readProject(folder);
     expect(complete).toMatchObject({ status: 'complete', datapack: (await parsePack(folder)).datapack });
-    expect(complete.definitions[0]).toMatchObject({
+    expect(complete.definitions.find(row => row.table === 'spots')).toMatchObject({
       value: { id: 'test:spot:scanner' }, source: { path: 'world/observatory/definitions.json', documentPointer: '/spots/0' },
     });
-    const broken = new FolderPackSource([...await folder.list(), entry('bad.json', new Uint8Array([123]))]);
+    const broken = new FolderPackSource([json('datapack.json', { ...complete.manifest, definitions: ['world/observatory/definitions.json', 'bad.json'] }),
+      ...(await folder.list()).slice(1), entry('bad.json', new Uint8Array([123]))]);
     const partial = await readProject(broken);
     expect(partial).toMatchObject({ status: 'incomplete', diagnostics: [{ path: 'bad.json' }] });
     expect(partial.definitions.map(row => row.occurrenceId)).toEqual(complete.definitions.map(row => row.occurrenceId));
@@ -66,10 +67,11 @@ describe('Datapack 作者文件来源与布局', () => {
       expect(current.status).toBe('complete');
     }
     const selected = current.definitions.find(row => row.table === 'spots')!;
-    const untouched = current.files.find(file => file.path === 'datapack.json')!;
+    const originalOrder = current.manifest?.order;
     current = await readArchive(archive(current, { kind: 'merge', occurrences: [selected.occurrenceId], target: 'chosen.json' }));
     expect(current.definitions.some(row => row.source.path === 'chosen.json' && row.table === 'spots')).toBe(true);
-    expect(current.files.find(file => file.path === untouched.path)?.bytes).toEqual(untouched.bytes);
+    expect(current.manifest?.order).toEqual(originalOrder);
+    expect(current.manifest?.definitions).toContain('chosen.json');
     current = await readArchive(archive(current, { kind: 'merge', compatible: true }));
     expect(current).toMatchObject({ status: 'complete', datapack: original.status === 'complete' && original.datapack });
     expect(current.files.find(file => file.path === 'assets/addition-test.svg')?.bytes)
@@ -81,7 +83,7 @@ describe('Datapack 作者文件来源与布局', () => {
     const source = await readProject(new FolderPackSource([
       json('datapack.json', manifest),
       json('source.json', { name: manifest.name, version: manifest.version, passiveStories: ['a', 'b', 'c'].map(id => ({
-        id, activation: { kind: 'random', weight: 1, repeatable: true },
+        id, storyId: 'story', activation: { kind: 'random', weight: 1, repeatable: true },
       })) }),
     ]));
     const invalid = await readProject(new FolderPackSource([

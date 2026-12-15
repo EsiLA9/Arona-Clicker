@@ -1,5 +1,4 @@
-import { declarationKey, usesManifestOrder } from './declarations';
-import { DATAPACK_LIST_FIELDS } from './fragment-parser';
+import { declarationOrder } from './declarations';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
 import type { StoredPack } from './pack-manager';
@@ -80,23 +79,9 @@ export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[
     if (!response.ok) throw new Error(`无法读取包记录中的资产：${path}`);
     return { path, kind: 'asset', bytes: await response.blob() };
   }));
-  if (pack.manifest.formatVersion === 2) {
-    const order: Record<string, string[]> = {};
-    for (const table of DATAPACK_LIST_FIELDS) {
-      const rows = pack.datapack[table];
-      if (!rows?.length || !usesManifestOrder(table)) continue;
-      order[table] = rows.map(row => {
-        const key = declarationKey(table, row);
-        if (!key) throw new Error(table + ' 声明缺少稳定键。');
-        return key;
-      });
-    }
-    const path = 'content.json';
-    return [jsonFile('datapack.json', { ...pack.manifest, definitions: [path], order }),
-      jsonFile(path, pack.datapack), ...assets];
-  }
-  return [jsonFile('datapack.json', pack.manifest),
-    ...(!pack.manifest.formatVersion ? [jsonFile('content.json', pack.datapack)] : []), ...assets];
+  const path = 'content.json';
+  const manifest = { ...pack.manifest, formatVersion: 2, definitions: [path], order: declarationOrder(pack.datapack) };
+  return [jsonFile('datapack.json', manifest), jsonFile(path, pack.datapack), ...assets];
 }
 
 export async function forkAuthorFiles(files: readonly AuthorFile[], target: Pick<StoredPack, 'manifest'>): Promise<AuthorFile[]> {

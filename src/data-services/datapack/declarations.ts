@@ -1,25 +1,13 @@
-import { isListField, isSingletonField, type DatapackListField } from './fragment-parser';
+import explicitOrder from './explicit-order.json';
+import { DATAPACK_LIST_FIELDS, isListField, isSingletonField, type DatapackListField } from './fragment-parser';
 import { StoryEntryError, validateStoryEntryActivation } from '../validation/story-entry';
 import type { DefinitionRecord } from './project-source';
 
 // Candidate traversal, first match, display order and event dispatch are observable.
-const orderPolicy: Record<DatapackListField, 'explicit' | 'key'> = {
-  inits: 'explicit', areas: 'explicit', spots: 'explicit', maps: 'key', areaMaps: 'key',
-  operationEvents: 'explicit', operationLocations: 'explicit', operationActions: 'explicit',
-  studentOperationProfiles: 'key', operationStrategyProfiles: 'key', operationCardPools: 'key',
-  enhancements: 'explicit', activeStories: 'explicit', passiveStories: 'explicit',
-  stories: 'key', storyDirectories: 'explicit', items: 'explicit', dropTables: 'key',
-  affectorPacks: 'key', triggerDefs: 'explicit', milestones: 'explicit',
-  milestoneListeners: 'explicit', achievements: 'explicit', funcletDefs: 'key',
-  characters: 'explicit', resourceDisplays: 'explicit', pics: 'key', charaProfiles: 'key',
-  passivePools: 'explicit', characterVariants: 'explicit', cultivateCurves: 'key',
-  colorGroups: 'explicit', colorEquipments: 'explicit', themeDesigns: 'explicit',
-  favoriteItems: 'key', uniqueWeapons: 'key', traits: 'explicit', gears: 'explicit',
-  gachaPools: 'explicit', shops: 'explicit', tags: 'explicit',
-};
+const orderPolicy: Record<DatapackListField, boolean> = explicitOrder;
 
 export function usesManifestOrder(table: string): boolean {
-  return isListField(table) && orderPolicy[table] === 'explicit';
+  return isListField(table) && orderPolicy[table];
 }
 
 export function declarationKey(table: string, value: unknown): string | undefined {
@@ -49,4 +37,18 @@ export function localIssue({ table, value, key }: DefinitionRecord) {
   if (typeof id !== 'string' || !id.trim()) {
     return { code: 'entry.storyId', field: 'storyId', message: 'storyId 必须是非空字符串。' };
   }
+}
+
+export function declarationOrder(datapack: object) {
+  const order: Record<string, string[]> = {};
+  for (const table of DATAPACK_LIST_FIELDS) {
+    const rows: unknown = Reflect.get(datapack, table);
+    if (!Array.isArray(rows) || !rows.length || !usesManifestOrder(table)) continue;
+    order[table] = rows.map(row => {
+      const key = declarationKey(table, row);
+      if (!key) throw new Error(table + ' 声明缺少稳定键。');
+      return key;
+    });
+  }
+  return order;
 }

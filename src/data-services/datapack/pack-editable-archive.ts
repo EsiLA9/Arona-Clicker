@@ -29,7 +29,9 @@ function validRecovery(value: unknown): value is AuthorRecoveryInput {
 async function packManifest(files: readonly AuthorFile[]): Promise<PackManifest> {
   const manifest = files.find(file => file.path === 'datapack.json');
   if (!manifest) throw new Error('编辑归档缺少 datapack.json。');
-  return parsePackManifest(JSON.parse(await manifest.bytes.text()));
+  const parsed = parsePackManifest(JSON.parse(await manifest.bytes.text()));
+  if (parsed.formatVersion !== 2) throw new Error('编辑归档内的 datapack.json 必须使用 formatVersion 2。');
+  return parsed;
 }
 
 export async function prepareLibraryImport(archive: Blob, progress?: (completed: number, total: number) => void):

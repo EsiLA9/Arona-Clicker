@@ -1,6 +1,9 @@
-import { freezeDocument, snapshotSource, type SourceSnapshot } from './source-snapshot';
+import { declarationOrder } from './declarations';
+import { updateScope } from './manifest-scope';
+import type { PackManifest } from './manifest';
+import { freezeDocument, snapshotSource } from './source-snapshot';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
-import { PackParseError, parsePack, type ParsedPack } from './pack-parser';
+import { PackParseError, parsePackWithProject, type ParsedPack } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { normalizeProjectPath, readProject, type ProjectRead } from './project-source';
@@ -99,7 +102,7 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
   const manifest = baseline.find(file => file.path === 'datapack.json');
   if (!manifest) return copy;
   const identity = readWorkingJson(copy, manifest) as { formatVersion?: unknown; modName?: unknown } | null;
-  return identity?.formatVersion === 1 && typeof identity.modName === 'string'
+  return identity?.formatVersion === 2 && typeof identity.modName === 'string'
     ? { ...copy, entityFileMod: identity.modName } : copy;
 }
 
@@ -132,6 +135,29 @@ export function isWorkingMarkdown(path: string): boolean {
 export async function readWorkingMarkdown(path: string, bytes: Blob): Promise<string> {
   try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await bytes.arrayBuffer()); }
   catch { throw new Error(`[${path}] 无法读取有效的 UTF-8 文本。`); }
+}
+
+export function workingScope(copy: PackWorkingCopy) {
+  const root = copy.baseline.find(file => file.path === 'datapack.json');
+  if (!root) return;
+  try {
+    const manifest = readWorkingJson(copy, root) as PackManifest;
+    return manifest?.formatVersion === 2 ? manifest : undefined;
+  } catch { return; }
+}
+
+function syncScope(previous: PackWorkingCopy, next: PackWorkingCopy, paths: readonly string[]) {
+  const manifest = workingScope(previous);
+  if (!manifest) return next;
+  const prior = new Map(previous.baseline.map(file => [file.path, file]));
+  const current = new Map(next.baseline.map(file => [file.path, file]));
+  const updated = updateScope(manifest, paths.filter(path => editableWorkingFile(path)).map(path => {
+    const before = prior.get(path);
+    const after = current.get(path);
+    return { path, before: before && workingFileText(previous, before), after: after && workingFileText(next, after) };
+  }));
+  if (JSON.stringify(updated) === JSON.stringify(manifest)) return next;
+  return { ...next, changes: { ...next.changes, ['datapack.json']: serializeArchiveJson(updated) } };
 }
 
 function asSource(copy: PackWorkingCopy, includeMarkdown = true): PackSource {
@@ -167,19 +193,22 @@ export function cachedWorkingProject(copy: PackWorkingCopy): ProjectRead | undef
 }
 
 export async function buildWorkingPack(copy: PackWorkingCopy, record: StoredPack): Promise<StoredPack> {
+  return (await buildWorkingInput(copy, record)).record;
+}
+
+export async function buildWorkingInput(copy: PackWorkingCopy, record: StoredPack) {
   try {
     const input = copy.fieldInputs?.[0];
     if (input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
-    return await buildStoredPackFromSource(asSource(copy), record, copy.sourceVersion);
+    const snapshot = await snapshotSource(asSource(copy));
+    const { parsed, project } = await parsePackWithProject(snapshot);
+    return { record: storedPackFromParsed(parsed, record, copy.sourceVersion), revision: copy.revision,
+      project };
   } catch (error) {
     const message = `${record.manifest.modName}@${record.manifest.version}：${String(error instanceof Error ? error.message : error)}`;
     if (error instanceof PackParseError && error.diagnostics) throw new PackParseError(message, undefined, error.diagnostics);
     throw new Error(message);
   }
-}
-
-export async function buildStoredPackFromSource(source: PackSource | SourceSnapshot, record: StoredPack, sourceVersion?: string): Promise<StoredPack> {
-  return storedPackFromParsed(await parsePack(source), record, sourceVersion);
 }
 
 export function storedPackFromParsed(parsed: ParsedPack, record: StoredPack, sourceVersion?: string): StoredPack {
@@ -396,8 +425,8 @@ export class PackWorkingCopies {
     this.persisted.set(id, saved.revision);
     this.undoHistory.delete(id);
     this.redoHistory.delete(id);
-    const next = this.replace({ ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
-      revision: Math.max(saved.revision, local.revision) + 1 });
+    const next = this.replace(syncScope(saved, { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
+      revision: Math.max(saved.revision, local.revision) + 1 }, [...new Set([...savedFiles.keys(), ...baseline.keys()])]));
     await this.flush(next);
     return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [] };
   }
@@ -434,7 +463,8 @@ export class PackWorkingCopies {
         path: normalizeArchivePath(entry.originalPath ?? entry.path), content: await entry.read(),
       })))
       : [
-        { path: 'datapack.json', content: serializeArchiveJson(record.manifest) },
+        { path: 'datapack.json', content: serializeArchiveJson({ ...record.manifest, formatVersion: 2,
+          definitions: ['content.json'], order: declarationOrder(record.datapack) }) },
         { path: 'content.json', content: serializeArchiveJson(record.datapack) },
         ...record.images.map(image => ({
           path: image.path,
@@ -506,7 +536,7 @@ export class PackWorkingCopies {
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
     this.redoHistory.delete(id);
-    const next = { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 };
+    const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 }, files.map(file => file.path));
     const previous = fileRevisions.get(copy);
     const changed = new Map(previous?.changed);
     for (const file of files) changed.set(file.path, next.revision);
@@ -587,7 +617,7 @@ export class PackWorkingCopies {
     for (const file of copy.baseline) {
       removed.delete(file.path);
       const markdown = isWorkingMarkdown(file.path);
-      if (!markdown && !editableWorkingFile(file.path)) continue;
+      if (!markdown && !editableWorkingFile(file.path) && file.path !== 'datapack.json') continue;
       const previous = onDisk.get(file.path);
       if (previous === file && copy.changes[file.path] === disk.changes[file.path]) continue;
       const text = workingFileText(copy, file);

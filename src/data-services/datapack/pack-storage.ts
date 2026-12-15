@@ -60,7 +60,9 @@ function sameFileOwner(previous: StoredPack, next: StoredPack): boolean {
 }
 
 function manifestKey(manifest: unknown): string {
-  return JSON.stringify(parsePackManifest(manifest));
+  // The author revision owns file membership and order. The directory owns identity and metadata.
+  const { definitions, order, ...identity } = parsePackManifest(manifest);
+  return JSON.stringify(identity);
 }
 
 /** 将包库快照序列化到任意 StorageAdapter；介质可替换为 IndexedDB。 */
@@ -357,7 +359,15 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
   }
 
   async commitAuthorFiles(recordId: string, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
-    this.validateCommit(commit);
+    const edit = commit.files.find(change => change.path === 'datapack.json');
+    if (edit) {
+      const old = edit.expectedFileRevision === null ? undefined : await this.readAuthorFile(recordId, edit.path, edit.expectedFileRevision);
+      const next = edit.file?.kind === 'json' && JSON.parse(await edit.file.bytes.text());
+      if (!old || next?.formatVersion !== 2 || manifestKey(JSON.parse(await old.bytes.text())) !== manifestKey(next)) {
+        throw new Error('manifest 身份与元信息必须与包目录一起提交。');
+      }
+    }
+    this.validateCommit(commit, !!edit);
     return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery],
       'readwrite', tx => commitAuthorFiles(tx, recordId, commit));
   }

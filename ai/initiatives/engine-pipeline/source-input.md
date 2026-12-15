@@ -14,7 +14,7 @@
 
 ## 0555–0558 切换清册
 
-正式清单版本定为 **formatVersion 2**，与当前单实体布局的 1 区分。根文件 datapack.json 保留 modName、name、version、dependencies、author、icon、color。新增 definitions 为参与构建的相对路径数组，order 为有序表到完整自然键序列的映射。清单外的 JSON 不自动参与。资产从实际发行选择中取得。编辑归档自身的版本号独立。0555–0556 已在读取、工作副本检查及发行选择中接通显式版本 2。下表为 0558 统一切换清单，默认 Base 和新建工程尚未转换。
+正式清单版本定为 **formatVersion 2**，与当前单实体布局的 1 区分。根文件 datapack.json 保留 modName、name、version、dependencies、author、icon、color。新增 definitions 为参与构建的相对路径数组，order 为有序表到完整自然键序列的映射。清单外的 JSON 不自动参与。资产从实际发行选择中取得。编辑归档自身的版本号独立。0555–0556 已在读取、工作副本检查及发行选择中接通显式版本 2。下表由 0558 完成切换，见[[ai/initiatives/engine-pipeline/link-build-stage|构建实测]]。
 
 | 对象 | 同步切换位置 | 复核 |
 | --- | --- | --- |

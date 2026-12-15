@@ -1,3 +1,5 @@
+import { usesManifestOrder, declarationKey } from '../../data-services/datapack/declarations';
+import { DATAPACK_LIST_FIELDS } from '../../data-services/datapack/fragment-parser';
 import type { Datapack } from '../../data-services/contracts/datapack';
 import type { AreaMapDef } from '../../data-services/contracts/area-map';
 import { baseAreas } from './world/areas';
@@ -114,6 +116,17 @@ export const baseDatapackSource: Datapack = {
   resourceDisplays: baseResourceDisplays,
   extras: baseExtras,
 };
+
+// Match the declared reader's canonical order without mutating shared content arrays.
+for (const table of DATAPACK_LIST_FIELDS) {
+  const rows = baseDatapackSource[table];
+  if (!rows || usesManifestOrder(table)) continue;
+  Object.assign(baseDatapackSource, { [table]: [...rows].sort((a, b) => {
+    const left = declarationKey(table, a)!;
+    const right = declarationKey(table, b)!;
+    return left < right ? -1 : left > right ? 1 : 0;
+  }) });
+}
 
 export const baseDatapackExportAssets = [
   { sourceUrl: basePics[0].src, sourcePath: 'src/data/Hoshino.png', packagePath: 'images/Hoshino.png' },

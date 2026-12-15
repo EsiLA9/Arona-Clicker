@@ -5,7 +5,7 @@ AC 启动时只读取本目录顶层的 `.zip` 文件，并识别符合命名规
 ## ZIP
 
 - ZIP 直接放在本目录顶层。
-- ZIP 根目录必须有 `datapack.json`。
+- ZIP 根目录必须有 `datapack.json`。目录包和 ZIP 都使用 formatVersion 2。definitions 枚举实际参与构建的 JSON 相对路径。order 按表列出完整且不重复的业务键，顺序策略见 src/data-services/datapack/explicit-order.json。移动文件时更新 definitions，保留 order。清单外 JSON 不参与运行。未标版本及版本 1 的包须先由作者重新导出。
 - ZIP 自动按普通态处理。
 
 ## 展开目录

@@ -1,3 +1,14 @@
+import { updateScope } from '../../src/data-services/datapack/manifest-scope';
+
+function declareFixtureFiles(copy: PackWorkingCopy): void {
+  const root = copy.baseline.find(file => file.path === 'datapack.json')!;
+  const manifest = JSON.parse(workingCopyModule.workingFileText(copy, root));
+  const updated = updateScope({ ...manifest, definitions: [], order: {} }, copy.baseline.map(file => ({
+    path: file.path, after: workingCopyModule.workingFileText(copy, file),
+  })));
+  Object.assign(root, { content: JSON.stringify(updated) });
+}
+
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from 'vitest';
 import { readFile } from 'node:fs/promises';
@@ -386,6 +397,7 @@ it('opens working files only for the running pack record without changing the ru
     { path: 'story/entries.json', content: JSON.stringify(entryDocument) },
     { path: 'story/directories.json', content: JSON.stringify(directoryDocument) },
   ] };
+  declareFixtureFiles(splitCopy);
   await game.workingCopies.restore({ loadWorkingCopies: async () => [splitCopy], saveWorkingCopy: async () => {} });
   const authorCopy = game.workingCopies.get(edit.id)!;
   const storyFile = workingDefinitionFiles(authorCopy, ['stories']).find(file => Array.isArray(file.document.stories))!;
@@ -696,6 +708,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
     { path: 'content.json', content: JSON.stringify(main) },
     { path: 'story/passive.json', content: JSON.stringify({ passiveStories: [...passiveStories, guarded] }) },
   ] };
+  declareFixtureFiles(copy);
   await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: store.saveWorkingCopy });
   await workingCopyModule.readWorkingProject(copy);
   const root = document.body.appendChild(document.createElement('div'));
@@ -953,6 +966,8 @@ it('updates only the selected pool declaration and retains its attachment while 
   ];
   const a = { ...original, source: 'zip' as const, baseline: files(original, '作者池 A') };
   const b = { ...other, source: 'zip' as const, baseline: files(other, '作者池 B') };
+  declareFixtureFiles(a);
+  declareFixtureFiles(b);
   await game.workingCopies.restore({ loadWorkingCopies: async () => [a, b], saveWorkingCopy });
   await Promise.all([workingCopyModule.readWorkingProject(a), workingCopyModule.readWorkingProject(b)]);
   const root = document.body.appendChild(document.createElement('div'));
@@ -1141,6 +1156,7 @@ it('commits both Area edges across source files and keeps access and reveal fiel
     { path: 'world/office.json', content: JSON.stringify({ areas: [first] }) },
     { path: 'world/library.json', content: JSON.stringify({ areas: [second] }) },
   ] };
+  declareFixtureFiles(copy);
   await game.workingCopies.restore({ loadWorkingCopies: async () => [copy], saveWorkingCopy: store.saveWorkingCopy });
   await workingCopyModule.readWorkingProject(copy);
   const root = document.body.appendChild(document.createElement('div'));
@@ -2676,7 +2692,7 @@ it('saves the Directory sibling order across two source files as one revision an
   const second = { id: 'base:story-directory:split_b', initId, title: '目录 B', order: 100 };
   const copy: PackWorkingCopy = { originalId: base.id, recordId: edit.id, source: 'zip', changes: {}, revision: 0,
     baseline: [
-      { path: 'datapack.json', content: JSON.stringify(edit.manifest) },
+      { path: 'datapack.json', content: JSON.stringify({ ...edit.manifest, definitions: ['story/directories-a.json', 'story/directories-b.json'], order: { storyDirectories: [first.id, second.id] } }) },
       { path: 'story/directories-a.json', content: JSON.stringify({ storyDirectories: [first] }) },
       { path: 'story/directories-b.json', content: JSON.stringify({ storyDirectories: [second] }) },
     ] };

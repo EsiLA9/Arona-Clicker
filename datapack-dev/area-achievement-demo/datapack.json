@@ -3,5 +3,39 @@
   "name": "双区域档案演示",
   "version": "1.0.0",
   "author": "AronaClicker Demo Team",
-  "dependencies": ["base"]
+  "dependencies": [
+    "base"
+  ],
+  "formatVersion": 2,
+  "definitions": [
+    "00-world.json",
+    "01-achievements.json"
+  ],
+  "order": {
+    "inits": [
+      "area-achievement-demo:init:archive-route"
+    ],
+    "areas": [
+      "area-achievement-demo:area:supply-station",
+      "area-achievement-demo:area:archive-room"
+    ],
+    "spots": [
+      "area-achievement-demo:spot:credit-generator"
+    ],
+    "items": [
+      "area-achievement-demo:item:archive-fragment"
+    ],
+    "milestones": [
+      "area-achievement-demo:milestone:steady-credit",
+      "area-achievement-demo:milestone:archive-fragments"
+    ],
+    "milestoneListeners": [
+      "area-achievement-demo:milestone-listener:steady-credit",
+      "area-achievement-demo:milestone-listener:archive-fragments"
+    ],
+    "achievements": [
+      "area-achievement-demo:achievement:steady-credit",
+      "area-achievement-demo:achievement:archive-fragments"
+    ]
+  }
 }

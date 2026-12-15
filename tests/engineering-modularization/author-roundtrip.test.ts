@@ -58,7 +58,7 @@ it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary 
   expect(naviResults(rows,'group','','review').map(r=>r.value)).toEqual(['review']);
   expect(store.read().map(r=>r.record)).toEqual([recordId,recordId]);
   expect(store.read()[1].address.path).toBe(to);
-  const selection=await selectReleaseFiles(fixed,!parsed.manifest.formatVersion);
+  const selection=await selectReleaseFiles(fixed);
   await apply({kind:'mark',path:to,mark:'allow'});
   const release=await buildReleasePack({...parsed,id:recordId,sourceKind:'editing',importedAt:1},selection);
   const entries=await Promise.all(release.files.map(async f=>({path:f.path,content:new Uint8Array(await f.bytes.arrayBuffer())})));

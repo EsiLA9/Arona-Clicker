@@ -49,6 +49,14 @@
 /prototypes/
 /tests/*
 !/tests/setup.ts
+!/tests/data/
+/tests/data/*
+!/tests/data/area-map/
+/tests/data/area-map/*
+!/tests/data/area-map/area-map-pack.test.ts
+!/tests/data/datapack/
+/tests/data/datapack/*
+!/tests/data/datapack/pack-parser.test.ts
 !/tests/engineering-modularization/
 !/tests/tooling/
 /tests/tooling/*
@@ -58,6 +66,9 @@
 !/tests/tooling/engine-repairs.test.ts
 !/tests/ui/
 /tests/ui/*
+!/tests/ui/startup/
+/tests/ui/startup/*
+!/tests/ui/startup/development-datapack-loader.test.ts
 !/tests/ui/controller/
 /tests/ui/controller/*
 !/tests/ui/controller/controller-tab-linkage.test.ts

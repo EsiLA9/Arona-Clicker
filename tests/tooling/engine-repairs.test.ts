@@ -112,7 +112,7 @@ it('keeps failed sources, updates good ones and removes confirmed absences', asy
     const files: Record<string, string> = {};
     for (const modName of ['alpha', 'beta']) {
       const dir = '../../../datapack-dev/' + modName + '@1@finished/';
-      files[dir+'datapack.json'] = JSON.stringify({ modName, name: broken && modName === 'beta' ? 'Updated' : modName, version: '1', dependencies: [] });
+      files[dir+'datapack.json'] = JSON.stringify({ formatVersion: 2, definitions: ['data.json'], modName, name: broken && modName === 'beta' ? 'Updated' : modName, version: '1', dependencies: [] });
       files[dir+'data.json'] = broken && modName === 'alpha' ? '{' : JSON.stringify({ name: broken && modName === 'beta' ? 'Updated' : modName, version: '1', spots: [], items: [], stories: [] });
     }
     return discoverDevelopmentDatapacks(files, async value => new TextEncoder().encode(value));

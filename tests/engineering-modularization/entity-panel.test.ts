@@ -47,6 +47,9 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
   const realIndex = ctrl.authoringProjectIndex.bind(ctrl);
   vi.spyOn(ctrl, 'authoringProjectIndex').mockImplementation(() => Object.assign(Object.create(realIndex() ?? {}), {
     declarationsForRecord: (id: string) => id === record ? [{ recordId: record, declaration }] : [],
+    resolve: ({ recordId, table, key }: { recordId: string; table: string; key: string }) =>
+      recordId === record && table === 'items' && key === value.id
+        ? { kind: 'unique', row: { recordId: record, declaration } } : { kind: 'missing' },
     candidates: () => [{ recordId: record, declaration }],
     references: () => ({ incoming: [], outgoing: [] }),
     referenceDiagnostics: () => [],

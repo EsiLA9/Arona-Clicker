@@ -1,3 +1,4 @@
+import { declarationOrder } from '../../../src/data-services/datapack/declarations';
 /**
  * io.ts —— 数据导入/导出（浏览器环境）
  *
@@ -99,7 +100,7 @@ export async function createDatapackPackage(
     modName: manifest.modName,
   };
   return writeZipArchive({ entries: [
-    jsonArchiveEntry('datapack.json', manifest),
+    jsonArchiveEntry('datapack.json', { ...manifest, formatVersion: 2, definitions: ['content.json'], order: declarationOrder(fragment) }),
     jsonArchiveEntry('content.json', fragment),
   ] });
 }

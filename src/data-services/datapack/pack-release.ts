@@ -1,21 +1,21 @@
 import { snapshotSource } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
-import { createAuthoringProjectIndex } from '../authoring/authoring-project-index';
+import { buildContent, compiledProject } from './content-build';
+import { updateScope } from './manifest-scope';
 import { matchesDefinitionTable } from '../authoring/definition-catalog';
-import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
 import { isAuthorControl, readReleaseMarks, RELEASE_RULE_PATH } from './author-organization';
 import { generateAuthorFiles, type AuthorPackPreview } from './pack-authoring-source';
 import { validateAuthorPaths, type AuthorFile } from './pack-file-storage';
-import { parsePack, parsePackWithProject } from './pack-parser';
+import { parsePackWithProject } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
-import { normalizeProjectPath, projectEntityKey, projectRecord, readProject, type ProjectRead } from './project-source';
+import { normalizeProjectPath } from './project-source';
 import { FolderPackSource } from './source';
 import { storedPackFromParsed } from './working-copy';
 
 export interface ReleaseFileDecision {
   readonly path: string;
-  readonly action: 'include' | 'exclude' | 'merge';
-  readonly reason: 'fixed' | 'marked' | 'documentation' | 'compatibility';
+  readonly action: 'include' | 'exclude';
+  readonly reason: 'fixed' | 'marked' | 'documentation';
 }
 
 export interface ReleasePackReport {
@@ -67,7 +67,7 @@ export function releasePackReport(record: StoredPack, snapshot?: AuthorPackPrevi
   };
 }
 
-export async function selectReleaseFiles(snapshot: AuthorPackPreview, aggregate: boolean) {
+export async function selectReleaseFiles(snapshot: AuthorPackPreview) {
   const marks = await readReleaseMarks(snapshot.files);
   const paths = new Set(snapshot.files.map(file => file.path));
   for (const path of marks.keys()) {
@@ -88,90 +88,62 @@ export async function selectReleaseFiles(snapshot: AuthorPackPreview, aggregate:
       excluded.push(file);
       continue;
     }
-    if (aggregate && /\.json$/i.test(path) && path !== 'datapack.json') {
-      decisions.push({ path, action: 'merge', reason: mark ? 'marked' : 'compatibility' });
-    } else if (mark) decisions.push({ path, action: 'include', reason: 'marked' });
+    if (isDocumentation(path) && !path.startsWith('assets/')) {
+      throw new Error(path + ' 发行文档须位于 assets/。');
+    }
+    if (mark) decisions.push({ path, action: 'include', reason: 'marked' });
     kept.push(file);
   }
   return { kept, excluded, decisions };
 }
 
 export async function buildReleasePack(record: StoredPack, selection?: Awaited<ReturnType<typeof selectReleaseFiles>>) {
+  const removed: { path: string; table: string; key: string }[] = [];
   if (!selection && record.manifest.formatVersion === 2) {
     selection = { kept: await generateAuthorFiles(record), excluded: [], decisions: [] };
   }
   if (!selection) {
-    const { formatVersion: _, ...manifest } = record.manifest;
-    const images = record.images.map(({ path }): AuthorFile => ({ path, kind: 'asset', bytes: new Blob() }));
-    const project = await readProject(source([jsonFile('datapack.json', manifest), jsonFile('content.json', record.datapack), ...images]), false);
-    return { record, project, files: [], excluded: [] };
+    return { record, project: compiledProject(record), files: [], excluded: [], removed };
   }
-  const { kept, excluded } = selection;
+  const { excluded } = selection;
+  let { kept } = selection;
+  if (excluded.some(file => file.kind === 'json')) {
+    const root = kept.find(file => file.path === 'datapack.json');
+    if (!root) throw new Error('发行清单被排除。');
+    const manifest = JSON.parse(await root.bytes.text());
+    const declared = new Set<string>(manifest.definitions);
+    const edits = await Promise.all(excluded.filter(file => file.kind === 'json' && declared.has(file.path))
+      .map(async file => ({ path: file.path, before: await file.bytes.text() })));
+    const updated = updateScope(manifest, edits, (path, table, key) => removed.push({ path, table, key }));
+    kept = kept.map(file => file === root ? jsonFile(root.path, updated) : file);
+  }
   const input = await snapshotSource(source(kept));
   const build = await parsePackWithProject(input);
   const parsed = storedPackFromParsed(build.parsed, record);
-  if (build.project) {
-    const paths = new Set(['datapack.json', ...parsed.manifest.definitions!]);
-    const files = kept.filter(file => !/\.json$/i.test(file.path) || paths.has(file.path));
-    validateAuthorPaths(files.map(file => normalizeProjectPath(file.path)));
-    return { record: parsed, project: build.project, files, excluded };
-  }
-  const files = parsed.manifest.formatVersion ? kept : [
-    jsonFile('datapack.json', parsed.manifest), jsonFile('content.json', parsed.datapack),
-    ...kept.filter(file => !/\.json$/i.test(file.path)),
-  ];
+  const paths = new Set(['datapack.json', ...parsed.manifest.definitions!]);
+  const files = kept.filter(file => !/\.json$/i.test(file.path) || paths.has(file.path));
   validateAuthorPaths(files.map(file => normalizeProjectPath(file.path)));
-  const output = files === kept ? input : await snapshotSource(source(files));
-  const project = await readProject(output, false);
-  if (parsed.manifest.formatVersion) return { record: parsed, project, files, excluded };
-  const ordinary = await parsePack(output);
-  return { record: { ...parsed, manifest: ordinary.manifest, datapack: ordinary.datapack, images: ordinary.images },
-    project, files, excluded };
+  return { record: parsed, project: build.project, files, excluded, removed };
 }
 
-export async function validateReleaseReferences(packs: readonly (Awaited<ReturnType<typeof buildReleasePack>> & {
+export async function buildReleaseContent(packs: readonly (Awaited<ReturnType<typeof buildReleasePack>> & {
   readonly info: ReleasePackReport;
-})[]): Promise<void> {
-  const byMod = new Map(packs.map(pack => [pack.record.manifest.modName, pack]));
-  const byId = new Map(packs.map(pack => [pack.record.id, pack]));
-  const label = (info: ReleasePackReport) => info.label + (info.savedRevision === undefined ? '' : ` r${info.savedRevision}`);
-  for (const { record, project, info } of packs) {
-    if (info.savedRevision === undefined) continue;
-    const icon = record.manifest.icon;
-    if (icon && !record.images.some(image => image.path === icon)) {
-      throw new Error(`${label(info)} · datapack.json#/icon 引用的图片未进入发行投影：${icon}`);
-    }
-    for (const row of project.definitions) {
-      const pic = row.table === 'pics' ? projectRecord(row.value) : undefined;
-      if (typeof pic?.src !== 'string' || !isZipPicSrc(pic.src) || typeof pic.id !== 'string') continue;
-      const owner = byMod.get(parsePicId(pic.id)?.mod ?? record.manifest.modName);
-      const path = zipPathOf(pic.src);
-      if (!owner?.record.images.some(image => image.path === path)) {
-        throw new Error(`${label(info)} · ${row.source.path}#${row.source.documentPointer}/src 引用的图片未进入发行投影：${path}`);
-      }
-    }
-  }
+})[], targetId: string) {
+  const result = buildContent(packs.map(pack => ({ ...pack, revision: pack.info.savedRevision })), 'release', targetId);
+  if (result.kind === 'released') return result;
+  const failure = result.report.problems[0];
+  const missing = result.report.index?.referenceDiagnostics().filter(({ reference }) =>
+    reference.confidence === 'declared' && reference.scope === 'global' && reference.status === 'missing') ?? [];
+  if (!missing.length) throw new Error(failure);
 
-  const references = createAuthoringProjectIndex(packs.map(({ project, info }) => ({
-    project, recordId: info.recordId, label: label(info), revision: info.savedRevision ?? 0,
-  })));
-  const missing = references?.referenceDiagnostics().filter(({ reference }) =>
-    reference.scope === 'global' && reference.confidence === 'declared' && reference.targetKinds?.length
-      && (reference.status === 'missing' || reference.status === 'unverified')) ?? [];
-  if (!missing.length) return;
-
-  // Read excluded definition files only for diagnostics. They never enter the candidate.
-  const removed = (await Promise.all(packs.map(async pack => {
-    const files = pack.excluded.filter(file => /\.json$/i.test(file.path));
-    const project: ProjectRead | undefined = files.length ? await readProject(source(files), false) : undefined;
-    return (project?.definitions ?? []).map(row => ({ row, info: pack.info }));
-  }))).flat();
+  const removed = packs.flatMap(pack => pack.removed.map(row => ({ row, info: pack.info })));
   for (const issue of missing) {
     const ref = issue.reference;
-    const excluded = removed.find(({ row }) => projectEntityKey(row.value) === ref.value && ref.targetKinds?.some(kind => matchesDefinitionTable(kind, row.table)));
-    if (!excluded && (ref.status !== 'missing' || byId.get(issue.recordId)?.info.savedRevision === undefined)) continue;
+    const excluded = removed.find(({ row }) => row.key === ref.value && ref.targetKinds?.some(kind => matchesDefinitionTable(kind, row.table)));
+    if (!excluded) continue;
     throw new Error(`${issue.label} · ${ref.source.source.path}#${ref.source.source.documentPointer ?? ''}`
       + ` 的${ref.relation}缺少发行声明 ${ref.value}`
-      + (excluded ? `（${label(excluded.info)} · ${excluded.row.source.path} 已排除）` : ''));
+      + `（${excluded.info.label} · ${excluded.row.path} 已排除）`);
   }
+  throw new Error(failure);
 }

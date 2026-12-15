@@ -1,12 +1,10 @@
 import { readDeclaredProject } from './declared-project';
-import { snapshotSource, type SourceSnapshot } from './source-snapshot';
+import { snapshotSource, type SourceSnapshot, type SourceCounts } from './source-snapshot';
 export { normalizeProjectPath } from './source-snapshot';
 import type { Datapack } from '../contracts/datapack';
 import { ZIP_PREFIX } from '../contracts/pic';
 import { DATAPACK_SINGLETON_FIELDS, isListField, mergeFragments, parseFragmentValue, type DatapackFragment } from './fragment-parser';
 import { parsePackManifest, type PackManifest } from './manifest';
-import { validateEntityFile } from './entity-file-layout';
-import { mergePackFragments } from './pack-parser';
 import type { PackSource } from './source';
 
 import { PROJECT_LAYOUT_PATH } from './source';
@@ -69,6 +67,7 @@ export interface ProjectOrderPosition {
 }
 
 interface ProjectReadBase {
+  counts?: Readonly<SourceCounts>;
   project: string;
   packageRef: string;
   files: SourceFile[];
@@ -211,31 +210,23 @@ export async function readProject(source: PackSource | SourceSnapshot, includeAs
     report(MANIFEST_PATH, '缺少根目录包清单。');
   }
   const readablePaths = new Set(result.files.filter(file => file.bytes || !includeAssetBytes && file.role === 'asset').map(file => file.path));
-  if (result.manifest?.formatVersion) {
-    if (layout) report(PROJECT_LAYOUT_PATH, '默认实体文件包使用声明内的顺序。');
-    for (const file of result.files) {
-      if ((file.role === 'asset' || file.role === 'other') && !/\.json$/i.test(file.path) && !file.path.startsWith('assets/')) {
-        report(file.path, '资产须位于 assets/。');
-      }
-      if (file.raw && /\.json$/i.test(file.path)) {
-        try { validateEntityFile(file.path, file.raw, result.manifest.modName); }
-        catch (error) { report(file.path, error); }
-      }
-    }
-  }
   for (const row of result.definitions) {
     const src = row.table === 'pics' ? projectRecord(row.value)?.src : undefined;
     if (typeof src === 'string' && src.startsWith(ZIP_PREFIX) && !readablePaths.has(src.slice(ZIP_PREFIX.length))) {
       result.diagnostics.push({ ...row.source, message: `找不到包内资源 ${src}。` });
     }
   }
-  if (!fragments.size && !result.diagnostics.length && !result.manifest?.formatVersion) report('.', '未找到 Datapack 定义分片。');
+  if (!fragments.size && !result.diagnostics.length) report('.', '未找到 Datapack 定义分片。');
   if (result.diagnostics.length) return { ...result, status: 'incomplete' };
   try {
-    const projection = result.manifest?.formatVersion
-      ? [...fragments].sort(([left], [right]) => left.localeCompare(right, 'en')).map(([, fragment]) => fragment)
-      : [...fragments.values()];
-    const datapack = result.manifest ? mergePackFragments(projection, result.manifest) : mergeFragments(projection);
+    const projection = [...fragments.values()];
+    const datapack = mergeFragments(projection);
+    if (result.manifest) {
+      if (datapack.name !== result.manifest.name || datapack.version !== result.manifest.version) {
+        throw new Error('manifest 与 Datapack 分片的 name/version 不一致。');
+      }
+      datapack.modName = result.manifest.modName;
+    }
     if (!result.manifest && standaloneModName !== undefined) datapack.modName = standaloneModName;
     applyProjectOrder(result.definitions, fragments, datapack, layout);
     return { ...result, status: 'complete', datapack };

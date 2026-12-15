@@ -200,7 +200,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const fragment = JSON.stringify({ spots: [{ id: spotId, name: 'Before', areaId: 'p02-sample:area:one' }] }) + '\n';
   const media = new Uint8Array([0, 241, 13, 255]);
   const zip = new Zip();
-  zip.file('datapack.json', JSON.stringify({ modName: 'p02-sample', name: 'Sample', version: '1' }));
+  zip.file('datapack.json', JSON.stringify({ formatVersion: 2, definitions: ['identity.json','world/spot.json'], order: { spots: [spotId] }, modName: 'p02-sample', name: 'Sample', version: '1' }));
   zip.file('identity.json', '{"name":"Sample","version":"1"}');
   zip.file('world/spot.json', fragment);
   zip.file('media/sample.ogg', media);
@@ -426,7 +426,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     ? Promise.reject(new Error('disabled file must not be flushed')) : flush(copy);
   const enabledId = empty.packRecordId;
   const companion = new Zip();
-  companion.file('datapack.json', JSON.stringify({ modName: 'p11-companion', name: 'Companion', version: '1', dependencies: ['empty-p02'] }));
+  companion.file('datapack.json', JSON.stringify({ formatVersion: 2, definitions: ['identity.json'], modName: 'p11-companion', name: 'Companion', version: '1', dependencies: ['empty-p02'] }));
   companion.file('identity.json', JSON.stringify({ name: 'Companion', version: '1' }));
   const companionId = await restarted.runtime.registerZipSource(await prepare(await companion.generateAsync({ type: 'blob' })));
   const unrelated = await restarted.runtime.createEmptyAuthorEditingPack({ modId: 'unrelated', versionId: '1' });
@@ -588,7 +588,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   document.querySelector<HTMLInputElement>('[data-author-init-name]')!.value = 'Start';
   document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!.click();
   await runtime.workingCopies.flush(runtime.workingCopies.get(seed.packRecordId)!);
-  check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.join() === 'world/inits/start.json'
+  check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.slice().sort().join() === 'datapack.json,world/inits/start.json'
     && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/start.json',
   'new Init was not saved and selected by the normal file dialog');
   modal.close();
@@ -607,14 +607,14 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   ]);
   await runtime.workingCopies.flush(story);
   check([...(await store.readAuthorRevision(story.recordId, 1))?.changedPaths ?? []].sort().join()
-    === 'story/directories/harbor.json,story/entries/arrival.json,story/pools/daily.json,story/stories/arrival.json',
+    === 'datapack.json,story/directories/harbor.json,story/entries/arrival.json,story/pools/daily.json,story/stories/arrival.json',
   'story domain batch did not make independent files');
   const converted = change(runtime.workingCopies, story.recordId, story.revision, [
     { kind: 'remove', path: 'story/entries/arrival.json', table: 'activeStories', id: entryId },
     { kind: 'add', path: '', table: 'passiveStories', id: entryId, value: { ...entry, activation: { kind: 'random', weight: 1, repeatable: false } } },
   ]);
   await runtime.workingCopies.flush(converted);
-  check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.join() === 'story/entries/arrival.json',
+  check((await store.readAuthorRevision(story.recordId, 2))?.changedPaths.slice().sort().join() === 'datapack.json,story/entries/arrival.json',
     'entry activation change did not preserve its file identity');
   const renamedStoryId = 'new-files:story:arrival-updated';
   const renamed = change(runtime.workingCopies, story.recordId, converted.revision, [
@@ -731,8 +731,9 @@ async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library
     return { store, library, runtime };
   };
   const owner = await open('release-work');
-  const install = async (modName: string, files: Record<string, unknown>, dependencies: string[] = [], version = '1-edit', aggregate = false) => {
-    const manifest = { ...(!aggregate ? { formatVersion: 1 as const } : {}), modName, name: modName, version, dependencies };
+  const install = async (modName: string, files: Record<string, unknown>, dependencies: string[] = [], version = '1-edit') => {
+    const manifest = { formatVersion: 2 as const, definitions: Object.keys(files).filter(path => path.endsWith('.json') && !path.startsWith('.author/')),
+      order: Object.fromEntries(Object.values(files).flatMap(doc => (doc as { items?: { id: string }[] }).items?.map(item => ['items', [item.id]]) ?? [])), modName, name: modName, version, dependencies };
     const input = Object.entries({ 'datapack.json': manifest, ...files }).map(([path, value]) => ({
       path, kind: (path.endsWith('.json') ? 'json' : path.endsWith('.svg') ? 'asset' : 'other') as 'json' | 'asset' | 'other',
       bytes: new Blob([path.endsWith('.json') ? JSON.stringify(value) : String(value)]),
@@ -842,15 +843,15 @@ async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library
       const legacy = await install('release-legacy', {
         'identity.json': { name: 'release-legacy', version: '1-edit' },
         'inventory.json': { items: [{ ...item.items[0], id: 'release-legacy:item:token' }] },
-        [image]: svg, [notes]: '# Legacy note',
-      }, [], '1-edit', true);
-      await mark(legacy, { [notes]: 'allow' });
+        [image]: svg, [sharedNotes]: '# Release note',
+      }, [], '1-edit');
+      await mark(legacy, { [sharedNotes]: 'allow' });
       const exportedLegacy = await owner.runtime.exportAuthorArchive(legacy, 'runtime');
       const parsedLegacy = await readArchive(new Blob([new Uint8Array(exportedLegacy.bytes)]));
       check(parsedLegacy.kind === 'runtime' && parsedLegacy.prepared.parsed.datapack.items[0]?.id === 'release-legacy:item:token'
-        && parsedLegacy.prepared.files.map(file => file.path).sort().join() === [image, notes, 'content.json', 'datapack.json'].sort().join()
-        && exportedLegacy.report?.inputs[0]?.decisions.some(row => row.path === 'inventory.json' && row.action === 'merge'),
-      'legacy compatibility did not validate and ship the generated aggregate');
+        && parsedLegacy.prepared.files.map(file => file.path).sort().join() === [image, sharedNotes, 'inventory.json', 'identity.json', 'datapack.json'].sort().join()
+        && parsedLegacy.prepared.parsed.manifest.definitions?.includes('inventory.json'),
+      'release lost the declared file layout');
       const converted = await owner.runtime.convertAuthorPackToNormal(legacy);
       check(converted.ok && converted.report?.inputs[0]?.recordId === legacy
         && owner.runtime.getPackCatalog().entries.some(row => row.id === converted.packRecordId && row.editingMode === 'normal'),
@@ -1093,7 +1094,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     await owner.runtime.workingCopies.flush(owner.runtime.workingCopies.write(companionId, companionCopy.revision, [
       { path: unaffected, create: true, text: '另一包的同路径资料' },
     ]));
-    const manifest = { formatVersion: 1 as const, modName: 'story-materials', name: '航线',
+    const manifest = { formatVersion: 2 as const, definitions: ['pics/port.json'], modName: 'story-materials', name: '航线',
       version: '1', dependencies: ['materials-companion'] };
     const asset = 'assets/port.svg';
     const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>';

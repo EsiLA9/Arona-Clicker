@@ -1,6 +1,36 @@
 {
   "dropTables": [
     {
+      "id": "base:droptable:abydos_field",
+      "entries": [
+        {
+          "itemId": "base:item:tactical_kit",
+          "min": 1,
+          "max": 1,
+          "weight": 1
+        },
+        {
+          "itemId": "base:item:energy_drink",
+          "min": 1,
+          "max": 2,
+          "weight": 3
+        },
+        {
+          "itemId": "base:item:mystery_fragment",
+          "min": 1,
+          "max": 1,
+          "weight": 1
+        }
+      ],
+      "maxRolls": 2,
+      "guaranteed": [
+        {
+          "itemId": "base:item:field_note",
+          "count": 2
+        }
+      ]
+    },
+    {
       "id": "base:droptable:basic_field_reward",
       "entries": [
         {
@@ -11,36 +41,6 @@
         }
       ],
       "maxRolls": 1,
-      "guaranteed": [
-        {
-          "itemId": "base:item:field_note",
-          "count": 1
-        }
-      ]
-    },
-    {
-      "id": "base:droptable:trinity_daily",
-      "entries": [
-        {
-          "itemId": "base:item:mystery_fragment",
-          "min": 1,
-          "max": 2,
-          "weight": 2
-        },
-        {
-          "itemId": "base:item:momo_friends_cookie",
-          "min": 1,
-          "max": 2,
-          "weight": 3
-        },
-        {
-          "itemId": "base:item:peroro_doll",
-          "min": 1,
-          "max": 1,
-          "weight": 1
-        }
-      ],
-      "maxRolls": 2,
       "guaranteed": [
         {
           "itemId": "base:item:field_note",
@@ -109,22 +109,22 @@
       ]
     },
     {
-      "id": "base:droptable:abydos_field",
+      "id": "base:droptable:trinity_daily",
       "entries": [
         {
-          "itemId": "base:item:tactical_kit",
+          "itemId": "base:item:mystery_fragment",
           "min": 1,
-          "max": 1,
-          "weight": 1
+          "max": 2,
+          "weight": 2
         },
         {
-          "itemId": "base:item:energy_drink",
+          "itemId": "base:item:momo_friends_cookie",
           "min": 1,
           "max": 2,
           "weight": 3
         },
         {
-          "itemId": "base:item:mystery_fragment",
+          "itemId": "base:item:peroro_doll",
           "min": 1,
           "max": 1,
           "weight": 1
@@ -134,7 +134,7 @@
       "guaranteed": [
         {
           "itemId": "base:item:field_note",
-          "count": 2
+          "count": 1
         }
       ]
     }

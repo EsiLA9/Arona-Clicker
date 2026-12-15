@@ -6,7 +6,7 @@ import { FolderPackSource, parsePack } from '../../data-services';
 export async function loadAreaMapDemoPack() {
   const source = new FolderPackSource([
     { path: 'datapack.json', read: async () => new TextEncoder().encode(JSON.stringify(manifest)) },
-    { path: 'data/content.json', read: async () => new TextEncoder().encode(JSON.stringify(content)) },
+    { path: 'content.json', read: async () => new TextEncoder().encode(JSON.stringify(content)) },
   ], true);
   return parsePack(source);
 }

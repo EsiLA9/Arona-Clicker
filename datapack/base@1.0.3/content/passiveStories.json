@@ -599,7 +599,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:abydos"
+      ],
       "activation": {
         "kind": "random",
         "weight": 1,
@@ -641,7 +643,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:abydos"
+      ],
       "replayable": true,
       "activation": {
         "kind": "random",
@@ -717,7 +721,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:schale_office"
+      ],
       "activation": {
         "kind": "random",
         "weight": 1,
@@ -771,7 +777,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:abydos"
+      ],
       "owner": "Hoshino",
       "activation": {
         "kind": "affection",
@@ -789,7 +797,9 @@
         "type": "AND",
         "conditions": []
       },
-      "availableInits": [],
+      "availableInits": [
+        "base:init:abydos"
+      ],
       "owner": "Hoshino",
       "activation": {
         "kind": "affection",

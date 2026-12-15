@@ -1,3 +1,4 @@
+import { declarationOrder } from '../../data-services/datapack/declarations';
 import { ENTITY_TYPES, parseEntityId } from '../../engine/core/entity-id';
 import { parseTagRef } from '../../engine/core/tag';
 import {
@@ -167,7 +168,6 @@ export function compileRuntimeEditorPack(
     dependencies,
   };
   const planEntries = [
-    jsonArchiveEntry('datapack.json', manifest),
     jsonArchiveEntry('data/00-meta.json', { name: editor.displayName, version: editor.version }),
   ];
   for (const entry of DATAPACK_LIST_ARCHIVE_ENTRIES) {
@@ -182,6 +182,11 @@ export function compileRuntimeEditorPack(
     if (value !== undefined) singletonValues[field] = value;
   }
   if (Object.keys(singletonValues).length > 0) planEntries.push(jsonArchiveEntry('data/80-singletons.json', singletonValues));
+
+  manifest.formatVersion = 2;
+  manifest.definitions = planEntries.map(entry => entry.path);
+  manifest.order = declarationOrder(datapack);
+  planEntries.unshift(jsonArchiveEntry('datapack.json', manifest));
 
   const counts: Record<string, number> = {};
   for (const field of DATAPACK_LIST_FIELDS) {
