@@ -150,25 +150,52 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(a.game.registry.spots.get(ID.spot)?.name).toBe(EXPECTED.r1.name);
     expect(a.game.openAppliedContentQuery()).toBe(r1Query);
     expect(r1Query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{name:EXPECTED.r1.name}}});
-    const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
-    expect(changed.ok,changed.message).toBe(true);
-    const appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
-    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
-    expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
-    // Internal read-cost probe; public consumers use only the installed query.
-    expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
-    expect(r1Query.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
-    expect(a.game.openAppliedContentQuery()?.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
-    expect(oldBrowser.getDefinition(spotRef)).toBeNull();
-    expect(a.game.runtimeContentBrowser.getDefinition(spotRef)?.summary.sourceMod).toBe('vertical-cover');
-    expect(b.game.openAppliedContentQuery()).toBe(bQuery);
-    expect(bQuery.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{recordId:mainB}}});
-    expect(a.game.state.resources[ID.X]).toBe(10);
-    expect(produce(a)).toBe(13);
-
+    // Hold autosave at the debounce, not the IDB/ZIP boundary. The work r3,
+    // exported save r2 and live r1 must coexist, with no implicit save.
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
     const move = a.game.workingCopies.writeFrom(edited,[
       {path:COVER_SPOT,text:null},{path:MOVED_SPOT,text:storedText('r3',MOVED_SPOT),create:true},
     ]);
+    let appliedR2: ReturnType<typeof actualSpot>;
+    try {
+      expect(() => a.game.workingCopies.writeFrom(edited,[{path:COVER_SPOT,text:storedText('r2',COVER_SPOT)}]))
+        .toThrow('作者工作会话或文件已变化');
+      const scoped = (await a.game.readPackWorkStates([record]))[0];
+      expect(scoped.hasUnsavedInput).toBe(true);
+      expect(scoped.savedStamp).toEqual(r2);
+      expect(scoped.workingStamp?.revision).toBe(move.revision);
+      const pending = await a.game.openWorkingContentQuery([record],adoptedA);
+      if (pending.kind !== 'ready') throw new Error('No current working report: ' + JSON.stringify(pending));
+      expect(pending.query.scope).toMatchObject({kind:'working',workVector:expect.arrayContaining([scoped.workingStamp])});
+      expect(pending.query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{status:'one',row:{
+        name:EXPECTED.r3.name, recordId:record, source:{kind:'file',path:MOVED_SPOT,writable:true},
+      }}});
+      const releaseR2 = await a.game.exportAuthorArchive(record,'runtime',{savedRevision:r2.head,savedStamp:r2});
+      const parsedR2 = await parsePackFromZipBuffer(releaseR2.bytes);
+      expect(parsedR2.manifest.definitions).toContain(COVER_SPOT);
+      expect(parsedR2.manifest.definitions).not.toContain(MOVED_SPOT);
+      expect(parsedR2.datapack.spots[0]?.name).toBe(EXPECTED.r2.name);
+      expect(await savedStamp(a,record)).toEqual(r2);
+      expect(actualSpot(a,EXPECTED.r1.name,record,COVER_SPOT).adoptionId).toBe(originalA.adoptionId);
+      const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
+      expect(changed.ok,changed.message).toBe(true);
+      appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
+      expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
+      expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
+      // Internal read-cost probe; public consumers use only the installed query.
+      expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
+      expect(r1Query.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+      expect(a.game.openAppliedContentQuery()?.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+      expect(oldBrowser.getDefinition(spotRef)).toBeNull();
+      expect(a.game.runtimeContentBrowser.getDefinition(spotRef)?.summary.sourceMod).toBe('vertical-cover');
+      expect(b.game.openAppliedContentQuery()).toBe(bQuery);
+      expect(bQuery.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{recordId:mainB}}});
+      expect(a.game.state.resources[ID.X]).toBe(10);
+      expect(produce(a)).toBe(13);
+      expect(a.game.workingCopies.get(record)).toBe(move);
+      expect(await savedStamp(a,record)).toEqual(r2);
+    } finally {vi.useRealTimers();}
+
     await a.game.workingCopies.flush(move);
     const r3 = await savedStamp(a,record);
     expect(r3.head).toBe(r2.head + 1);
