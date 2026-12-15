@@ -241,5 +241,47 @@ describe('0567 v4 actual isolated GameInstance', () => {
     expect(resumed.inits.getResourceAmount(Resource.Credit)).toBe(55);
   });
 
+  it('parks real Map work with its original Init and reinstalls exactly when returning', () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const other = 'base:init:millennium';
+    const example = gameplayBShieldExampleMap;
+    const exact = (domain: string, key: string) => domain === 'map' && key === example.id
+      ? { key, logicalOrigin: 'map-owner', declaredVersion: example.resumeVersion, rulesDigest: 'map-rules', dependencies: {} } : null;
+    const live = fixture(true);
+    live.bindCurrentCheckpointRules(basis, exact);
+    live.inits.startNewGame(worldId);
+    live.inits.unlockInit(other);
+    for (const character of example.partyCharacterIds) {
+      const variant = [...live.registry.characterVariants.values()].find(row => row.proto === character);
+      if (!variant) throw Error(character);
+      live.mutations.acquireCharacter(variant.id, 'story');
+    }
+    const run = live.startMap(example.id);
+    const moved = live.moveMap(run.runId, 'practice');
+    const activeWorld = live.state.worldProgressId;
+    expect(live.inits.resumeInit(other)).toBe(true);
+    expect(live.mapRun.getSnapshot()).toBeNull();
+    expect(() => live.moveMap(run.runId, 'exit')).toThrow();
+
+    const save = live.captureCurrentCheckpoint(basis, clock, exact);
+    if (save.status !== 'captured') throw Error(JSON.stringify(save));
+    expect(save.checkpoint.worlds.find(w => w.worldProgressId === activeWorld)?.map).toMatchObject({ kind: 'active' });
+    expect(save.checkpoint.worlds.find(w => w.initId === other)?.map).toEqual({ kind: 'empty' });
+    const target = fixture(true);
+    target.bindCurrentCheckpointRules(basis, exact);
+    const result = target.prepareCurrentRestore(save.checkpoint, basis, { kind: 'startup', sampledNow: 1000 }, exact);
+    if (result.status !== 'ready') throw Error(JSON.stringify(result));
+    target.installCurrentRestore(result.plan);
+    expect(target.state.activeInit).toBe(other);
+    expect(target.mapRun.getSnapshot()).toBeNull();
+    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.state.worldProgressId).toBe(activeWorld);
+    expect(target.mapRun.getSnapshot()).toEqual(moved);
+    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.mapRun.getSnapshot()).toEqual(moved);
+    target.inits.hardRestartInit();
+    expect(target.mapRun.getSnapshot()).toBeNull();
+  });
+
 });
 

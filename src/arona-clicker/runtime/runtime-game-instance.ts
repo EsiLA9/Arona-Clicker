@@ -52,6 +52,7 @@ import type { MapRunQuery } from '../contracts/runtime/runtime';
 import { OperationRuntimeService, type PreparedOperationRestore } from '../services/operation/operation-runtime-service';
 import { createOperationEntry } from '../services/operation/operation-entry-service';
 import type { OperationEntryFacade, OperationRecovery } from '../services/operation/operation-entry-service';
+import type { OperationContentResolver } from '../contracts/operation/operation-content-resolver';
 import { createRegistryOperationContentResolver } from '../services/operation/registry-operation-content-resolver';
 import { MapRunError, MapRunService, type PreparedMapRunRestore } from '../services/map/map-run-service';
 import type { MapRunCardRef } from '../contracts/map/map-cards';
@@ -127,7 +128,7 @@ import type { TimedAffectorRestorePlan } from '../../engine/contracts/timed-affe
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
 import { rejectInput } from './checkpoint-json';
 import type { CaptureCheckpointResult } from './current-save-codec';
-import { planRestore, type RestoreIntent, type RestorePlan, type RestoreResult } from './restore-plan';
+import { equalSessionBinding, planRestore, type RestoreIntent, type RestorePlan, type RestoreResult } from './restore-plan';
 import { globalPlayerFacts, worldPlayerFacts } from './player-checkpoint-facts';
 import { captureRuntimeCheckpoint, isLiveCheckpointCapture, materializeRuntimeProgress, validateSavedDraws, type SavedStoryFacts } from './runtime-checkpoint-state';
 import { canIsolateSavedSession, captureStoryFacts, domainCheck, EMPTY_SESSION, EMPTY_TIMED_EFFECTS, readCheckpointStats, readCheckpointStory,
@@ -217,6 +218,8 @@ export class GameInstance {
   /** Gameplay B 的 ID-only 入场与 detached read-only Run 快照入口。 */
   private _operationEntry!: OperationEntryFacade;
   #operationRecovery!: OperationRecovery;
+  #operationResolver: OperationContentResolver;
+  #checkpointRules?: SessionBindingLookup;
   #issuedCurrentRestore?: RuntimeCurrentRestorePlan;
   #installedCurrentRestore = false;
   /** Only detached domain material may survive outside its live owner. */
@@ -234,7 +237,7 @@ export class GameInstance {
 
   // 运行时状态
   private _state!: PlayerState;
-  #operationRuntimeOwner = new OperationRuntimeService();
+  #operationRuntimeOwner!: OperationRuntimeService;
   #mapRunOwner!: MapRunService;
   #mapContentResolver!: MapContentResolver;
   #trainingScenario: ReturnType<typeof prepareVariantTrainingScenario> | null = null;
@@ -282,7 +285,6 @@ export class GameInstance {
     this.eventBus.on('initEntered', () => {
       variantTranslation.invalidatePreviews();
       variantTraining.reset();
-      this.replaceMapRunOwner();
     });
     this.replaceMapRunOwner();
     this._mapRunQuery = createMapWorkspaceQuery(() => ({
@@ -307,29 +309,26 @@ export class GameInstance {
     // Resolver data is trusted constructor input; AC ownership queries always come from this instance.
     const registryOperations = createRegistryOperationContentResolver(this.registry);
     const customOperations = options.operationContentResolver;
-    const operation = createOperationEntry({
-      characterSystem: this.characterSystem,
-      rosterSystem: this.rosterSystem,
-      getState: () => this._state,
-      resolveStudentPresentation: (characterId, variantId) => {
-        const profile = this.charaProfileService.characterProfile(characterId);
-        const variant = this.rosterSystem.getVariant(variantId);
-        return {
-          displayName: profile.name || variant?.displayName || characterId,
-          avatarRef: profile.avatar ?? this.picService.urlOf(variant?.avatar) ?? null,
-        };
+    this.#operationResolver = customOperations ? {
+      resolve: eventId => customOperations.resolve(eventId) ?? registryOperations.resolve(eventId),
+      listEventIds: () => [...new Set([
+        ...(customOperations.listEventIds?.() ?? []), ...(registryOperations.listEventIds?.() ?? []),
+      ])],
+    } : registryOperations;
+    this.installOperationOwner(this.newOperationOwner());
+    this.initService.bindWorldSessions({
+      preparePark: state => this.prepareParkedSessions(state),
+      prepareResume: (proposed, same) => this.prepareResumedSessions(proposed, same),
+      retireActive: () => {
+        this.replaceMapRunOwner();
+        this.#operationRuntimeOwner.reset();
+        this.operationObservationStore.clear();
       },
-      applyReward: reward => this.mutations.changeResource(reward.resourceId, reward.amount),
-      resolver: customOperations ? {
-        resolve: eventId => customOperations.resolve(eventId) ?? registryOperations.resolve(eventId),
-        listEventIds: () => [...new Set([
-          ...(customOperations.listEventIds?.() ?? []), ...(registryOperations.listEventIds?.() ?? []),
-        ])],
-      } : registryOperations,
-      owner: this.#operationRuntimeOwner,
+      discard: progressId => {
+        if (progressId) this.#currentSessionFacts.delete(progressId);
+        else this.#currentSessionFacts.clear();
+      },
     });
-    this._operationEntry = operation.facade;
-    this.#operationRecovery = operation.recovery;
     this.runtimeContentBrowser = createRuntimeContentBrowser(this.registry, {
       affectorPacks: {
         getEntries: () => this.affectorEngine.getPacks(),
@@ -352,6 +351,31 @@ export class GameInstance {
     const result = clearTagResidueByMod(this._tagResidue, modName);
     this._tagResidue = result.residue;
     return result.removed;
+  }
+
+  private newOperationOwner() {
+    const owner = new OperationRuntimeService();
+    return { owner, ...createOperationEntry({
+      characterSystem: this.characterSystem, rosterSystem: this.rosterSystem,
+      getState: () => this._state,
+      resolveStudentPresentation: (characterId, variantId) => {
+        const profile = this.charaProfileService.characterProfile(characterId);
+        const variant = this.rosterSystem.getVariant(variantId);
+        return {
+          displayName: profile.name || variant?.displayName || characterId,
+          avatarRef: profile.avatar ?? this.picService.urlOf(variant?.avatar) ?? null,
+        };
+      },
+      applyReward: reward => this.mutations.changeResource(reward.resourceId, reward.amount),
+      resolver: this.#operationResolver,
+      owner,
+    }) };
+  }
+
+  private installOperationOwner(slot: ReturnType<GameInstance['newOperationOwner']>): void {
+    this.#operationRuntimeOwner = slot.owner;
+    this._operationEntry = slot.facade;
+    this.#operationRecovery = slot.recovery;
   }
 
   private newMapRunOwner(readTraining: () => ReturnType<typeof restoreVariantTrainingScenario> | null):
@@ -1279,23 +1303,12 @@ export class GameInstance {
         };
       },
       readStats: () => this.statsService.getPersistable(),
-      active: state => {
-        const previous = this.#currentSessionFacts.get(state.worldProgressId ?? '');
-        const rawMap = this.#mapRunOwner.createSaveSnapshot();
-        const map = rawMap?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
-          ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, rawMap) : rawMap;
-        const operation = this._operationEntry.createSaveSnapshot();
-        const lookup = this.currentBindingLookup(basis, bindingOf);
-        return {
-          timing: readCurrentWorldTiming(state),
-          story: captureStoryFacts(state, this.storyService.saveCursors()),
-          map: map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
-          operation: operation ? sealSession('operation', operation, lookup)
-            : previous?.operation.kind === 'held' ? previous.operation : EMPTY_SESSION,
-          effects: this.affectorEngine.captureTimedEffects(state.totalFrames),
-          random: previous?.random ?? {},
-        };
-      },
+      active: state => ({
+        timing: readCurrentWorldTiming(state),
+        story: captureStoryFacts(state, this.storyService.saveCursors()),
+        ...this.readActiveSessions(state, this.currentBindingLookup(basis, bindingOf)),
+        effects: this.affectorEngine.captureTimedEffects(state.totalFrames),
+      }),
       parked: (_initId, snapshot) => {
         const previous = this.#currentSessionFacts.get(snapshot.worldProgressId ?? '');
         return {
@@ -1307,6 +1320,95 @@ export class GameInstance {
         };
       },
     }, basis, clock);
+  }
+
+  /** Installs the accepted prepared content reader, not a lookup on mutable author heads. */
+  bindCurrentCheckpointRules(basis: SaveBasis, bindingOf: SessionBindingLookup): void {
+    if (!this.boundContent || this.disposed || this.#checkpointRules) throw new Error('CheckpointRulesCannotBeRebound');
+    this.#checkpointRules = this.currentBindingLookup(basis, bindingOf);
+  }
+
+  private readActiveSessions(state: Readonly<PlayerState>, lookup: SessionBindingLookup):
+    Pick<WorldCheckpoint, 'map' | 'operation' | 'random'> {
+    const previous = this.#currentSessionFacts.get(state.worldProgressId ?? '');
+    const rawMap = this.#mapRunOwner.createSaveSnapshot();
+    const map = rawMap?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
+      ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, rawMap) : rawMap;
+    const operation = this._operationEntry.createSaveSnapshot();
+    return {
+      map: map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
+      operation: operation ? sealSession('operation', operation, lookup)
+        : previous?.operation.kind === 'held' ? previous.operation : EMPTY_SESSION,
+      random: previous?.random ?? {},
+    };
+  }
+
+  private prepareParkedSessions(state: Readonly<PlayerState>): () => void {
+    const id = state.worldProgressId;
+    if (!id || !this.#checkpointRules) return () => {};
+    const facts = this.readActiveSessions(state, this.#checkpointRules);
+    return () => this.#currentSessionFacts.set(id, facts);
+  }
+
+  private prepareResumedSessions(proposed: PlayerState, same: boolean): () => void {
+    const id = proposed.worldProgressId;
+    const lookup = this.#checkpointRules;
+    if (!id || !lookup) return () => {};
+    const facts = same ? this.readActiveSessions(proposed, lookup) : this.#currentSessionFacts.get(id);
+    if (!facts) return () => {};
+    let map: MapRestoreInstall | undefined;
+    let operation: { owner: ReturnType<GameInstance['newOperationOwner']>; proof: PreparedOperationRestore } | undefined;
+    if (facts.map.kind === 'active' || facts.map.kind === 'terminal') {
+      const binding = lookup('map', facts.map.binding.key);
+      if (!binding || !equalSessionBinding(facts.map.binding, binding)) throw new Error('ParkedMapBindingChanged');
+      map = this.prepareBoundMapSession(facts.map.data, facts.map.binding.key, proposed);
+    }
+    if (facts.operation.kind === 'active' || facts.operation.kind === 'terminal') {
+      const binding = lookup('operation', facts.operation.binding.key);
+      if (!binding || !equalSessionBinding(facts.operation.binding, binding)) throw new Error('ParkedOperationBindingChanged');
+      const owner = this.newOperationOwner();
+      const proof = this.prepareBoundOperationSession(facts.operation.data, proposed.activeInit, owner.recovery);
+      operation = { owner, proof };
+    }
+    return () => {
+      if (map) this.installBoundMapSession(map);
+      if (operation) {
+        if (operation.owner.recovery.install(operation.proof).status !== 'restored') throw new Error('ParkedOperationInstallRejected');
+        this.installOperationOwner(operation.owner);
+      }
+      // Once active, live owners are the only source of their progress. Only a held record remains detached.
+      this.#currentSessionFacts.set(id, {
+        map: facts.map.kind === 'held' ? facts.map : EMPTY_SESSION,
+        operation: facts.operation.kind === 'held' ? facts.operation : EMPTY_SESSION,
+        random: facts.random,
+      });
+    };
+  }
+
+  private prepareBoundMapSession(data: unknown, key: string, proposed: PlayerState): MapRestoreInstall {
+    const scenario = (data as { scenario?: unknown }).scenario;
+    const training = key === VARIANT_TRAINING_SCENARIO_MAP_ID
+      ? restoreVariantTrainingScenario(scenario, data, this.createTrainingTranslation(proposed), proposed.activeInit)
+      : null;
+    const owner = this.newMapRunOwner(() => this.#mapRunOwner === owner.owner ? this.#trainingScenario : training);
+    const result = owner.owner.prepareRestoreSnapshot(data);
+    if (result.status !== 'prepared') return rejectInput('map-restore', '$.worlds.map',
+      result.status === 'rejected' ? result.diagnostics.join('; ') : 'MapRun is absent.');
+    return { ...owner, training, plan: result.plan };
+  }
+
+  private installBoundMapSession(slot: MapRestoreInstall): void {
+    if (slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
+    this.#trainingScenario = slot.training;
+    this.#mapContentResolver = slot.resolver;
+    this.#mapRunOwner = slot.owner;
+  }
+
+  private prepareBoundOperationSession(data: unknown, init: string, owner: OperationRecovery): PreparedOperationRestore {
+    const result = owner.prepare(data, init);
+    if (result.status !== 'prepared') return rejectInput('operation-restore', '$.worlds.operation',
+      result.status === 'rejected' ? result.diagnostics.join('; ') : 'Operation session is absent.');
+    return result.plan;
   }
 
   private currentBindingLookup(basis: SaveBasis, read: SessionBindingLookup): SessionBindingLookup {
@@ -1350,17 +1452,7 @@ export class GameInstance {
             verifySessionEnvelope('map', material);
             if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.map',
               'The saved MapRun cannot be verified against the selected rules.');
-            const training = material.binding.key === VARIANT_TRAINING_SCENARIO_MAP_ID
-              ? restoreVariantTrainingScenario(material.data.scenario, material.data,
-                this.createTrainingTranslation(this.proposedWorld(world, global!)), world.initId)
-              : null;
-            const owner = this.newMapRunOwner(() => this.#mapRunOwner === owner.owner ? this.#trainingScenario : training);
-            const preparation = owner.owner.prepareRestoreSnapshot(material.data);
-            if (preparation.status !== 'prepared') {
-              return rejectInput('map-restore', '$.worlds.map',
-                preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'MapRun is absent.');
-            }
-            return { ...owner, training, plan: preparation.plan };
+            return this.prepareBoundMapSession(material.data, material.binding.key, this.proposedWorld(world, global!));
           });
         },
       },
@@ -1374,10 +1466,7 @@ export class GameInstance {
             verifySessionEnvelope('operation', material);
             if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.operation',
               'The saved Operation cannot be verified against the selected rules.');
-            const preparation = this.#operationRecovery.prepare(material.data, world.initId);
-            if (preparation.status !== 'prepared') return rejectInput('operation-restore', '$.worlds.operation',
-              preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'Operation session is absent.');
-            return preparation.plan;
+            return this.prepareBoundOperationSession(material.data, world.initId, this.#operationRecovery);
           });
         },
       },
@@ -1410,9 +1499,14 @@ export class GameInstance {
     state.spotTagOverrides = Object.keys(tagOverrides.active).length ? tagOverrides.active : undefined;
     this._tagResidue = tagOverrides.residue;
     this.#currentSessionFacts.clear();
-    for (const world of plan.checkpoint.worlds) this.#currentSessionFacts.set(world.worldProgressId, {
-      map: world.map, operation: world.operation, random: world.random,
-    });
+    for (const world of plan.checkpoint.worlds) {
+      const live = world === next.selectedWorld;
+      this.#currentSessionFacts.set(world.worldProgressId, {
+        map: !live || world.map.kind === 'held' ? world.map : EMPTY_SESSION,
+        operation: !live || world.operation.kind === 'held' ? world.operation : EMPTY_SESSION,
+        random: world.random,
+      });
+    }
     this.initService.invalidateRuntimeGeneration();
     this.initService.withdrawInformationRevealWatches();
     this.eventBus.clearQueue();
@@ -1432,13 +1526,7 @@ export class GameInstance {
     this.affectorEngine.reconcileMounts(true);
     if (next.selectedWorld) {
       const selected = plans.get(next.selectedWorld.worldProgressId)!;
-      if (selected.map.kind === 'prepared') {
-        const slot = selected.map.data;
-        this.#trainingScenario = slot.training;
-        this.#mapContentResolver = slot.resolver;
-        this.#mapRunOwner = slot.owner;
-        if (slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
-      }
+      if (selected.map.kind === 'prepared') this.installBoundMapSession(selected.map.data);
       if (selected.operation.kind === 'prepared'
           && this.#operationRecovery.install(selected.operation.data).status !== 'restored') throw new Error('OperationRestoreInstallationRejected');
       this.initService.mountInitTriggers(next.selectedWorld.initId);
@@ -1561,6 +1649,7 @@ export class GameInstance {
 
   /** 重置为默认状态 */
   reset(): void {
+    this.#currentSessionFacts.clear();
     this._variantTranslationService.invalidatePreviews();
     this.variantTrainingService.reset();
     this.operationObservationStore.clear();

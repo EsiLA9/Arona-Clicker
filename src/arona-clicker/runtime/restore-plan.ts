@@ -202,7 +202,7 @@ function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinition
   }
 }
 
-function bindingEqual(a: SessionBinding, b: SessionBinding): boolean {
+export function equalSessionBinding(a: SessionBinding, b: SessionBinding): boolean {
   return a.key === b.key && a.logicalOrigin === b.logicalOrigin && a.declaredVersion === b.declaredVersion
     && a.rulesDigest === b.rulesDigest && Object.keys(a.dependencies).length === Object.keys(b.dependencies).length
     && Object.entries(a.dependencies).every(([key, digest]) => b.dependencies[key] === digest);
@@ -224,7 +224,7 @@ function prepareSession<P>(
   const material = slot.kind === 'held' ? slot.material : slot;
   const resolved = owner.lookup(material.binding.key, world);
   const availability: ContentAvailability = resolved === null ? { kind: 'missing' }
-    : bindingEqual(material.binding, resolved) ? { kind: 'matching', binding: resolved } : { kind: 'changed' };
+    : equalSessionBinding(material.binding, resolved) ? { kind: 'matching', binding: resolved } : { kind: 'changed' };
   const verdict = owner.prepare(material, world, availability);
   if (verdict.status === 'rejected') throw new DomainReject(verdict.issue);
   if (availability.kind === 'matching' && verdict.status === 'prepared') {
