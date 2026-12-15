@@ -1,3 +1,4 @@
+import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
 import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -1023,6 +1024,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview, {
       save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
       readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
+      protectSwitchDraft: request => this.packageLibrary.protectAuthorSwitchDraft(request),
       readLeafReplay: (base, stamp, leaves) => this.packageLibrary.readAuthorLeafReplay(base, stamp, leaves),
       reload: () => this.previewAuthorFilePack(id),
     }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
@@ -1031,6 +1033,48 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
     if (!this.canOpenAuthorFilePack(preview.recordId)) throw new Error('该包仍有旧工作副本，或作者文件存储不可用。');
     return this.packageLibrary.saveAuthorFilePack(preview, commit);
+  }
+
+  async listAuthorSwitchRecovery(id?: string) {
+    const drafts = await this.packageLibrary.listAuthorSwitchDrafts(id);
+    return drafts.map(draft => {
+      const owner = this.packageLibrary.getPack(draft.stamp.recordId);
+      return { stamp: draft.stamp, createdAt: draft.createdAt, paths: draft.files.map(file => file.path),
+        unfinishedCount: draft.unfinished?.fields.length ?? 0,
+        orphaned: owner?.authorRecordEpoch !== draft.stamp.recordEpoch };
+    });
+  }
+
+  async restoreAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    const draft = (await this.packageLibrary.listAuthorSwitchDrafts(stamp.recordId))
+      .find(item => sameAuthorSwitchDraft(item.stamp, stamp));
+    if (!draft || (await sealAuthorSwitchDraftRequest(draft)).digest !== draft.stamp.digest) {
+      throw new Error('所选草稿已变化或损坏，不恢复任何内容。');
+    }
+    if (!this.workingCopies.isAuthorView(stamp.recordId)) await this.openAuthoringWorkingView(stamp.recordId);
+    const copy = await this.workingCopies.restoreSwitchDraft(draft);
+    return { copy, unfinished: draft.unfinished };
+  }
+
+  async exportAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    const draft = (await this.packageLibrary.listAuthorSwitchDrafts(stamp.recordId))
+      .find(item => sameAuthorSwitchDraft(item.stamp, stamp));
+    if (!draft) throw new Error('所选草稿已变化，无法导出。');
+    const stored = async (prefix: string, file: { path: string; bytes: Blob }) => ({
+      path: prefix + file.path, content: new Uint8Array(await file.bytes.arrayBuffer()),
+    });
+    return writeZipArchive({ entries: [
+      { path: 'switch-draft.json', content: JSON.stringify({ stamp: draft.stamp, base: draft.base,
+        source: draft.source, files: draft.files.map(({ path, file, expectedFileRevision }) => ({
+          path, expectedFileRevision, operation: file ? 'replace' : 'remove', kind: file?.kind,
+        })), recovery: draft.recovery, unfinished: draft.unfinished }, null, 2) },
+      ...await Promise.all(draft.baseFiles.map(file => stored('base/', file))),
+      ...await Promise.all(draft.files.flatMap(({ file }) => file ? [stored('changes/', file)] : [])),
+    ] });
+  }
+
+  async discardAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
+    return this.packageLibrary.discardAuthorSwitchDraft(stamp);
   }
 
   async restoreAuthorEditorFile(id: string, path: string, revision: number): Promise<PackWorkingCopy> {

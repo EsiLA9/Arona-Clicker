@@ -49,4 +49,5 @@ r2 失败后 r3 能写；r3 覆盖或包含 r2 时两个等待结果有别。源
 - `npm test -- tests/engineering-modularization/author-action-receipt.test.ts --maxWorkers=1 --reporter=verbose`：真实产品 Runtime 调用 IndexedDB 存储适配器，Node 中由锁定的 IndexedDB 实验实现运行，9 条通过。覆盖双连接、动作包含与替换、隔离失败、目标写失败回滚、只丢响应、代次 ABA、同包组合位置与撤销。不代表真实 Chromium 验收。
 - 第二段加强 e.g. 同一批次只有字节摘要与动作身份都匹配才允许返还既有回执；IDB 确认中止与回执传递丢失分开处理。在已知同一代次、已验证叶触碰证明、清单与辅助状态不变、最多 32 次修订的条件下，同文件非冲突字段可自动安全重放一次。历史逆操作只恢复当初改变的值和文件，保留其它窗口已存的兄弟字段。已关闭或重建的记录不接受旧会话写入；普通保存、历史和组织入口使用同一个作者提交。
 - 真 Chromium 131.0.6778.0：`ARONA_TEST_CHROME=.test-artifacts/chromium-native npm test -- tests/engineering-modularization/author-receipt-native.test.ts tests/engineering-modularization/author-pack-indexeddb.test.ts tests/engineering-modularization/author-action-receipt.test.ts --maxWorkers=1 --reporter=verbose` 共 3 文件、14/14。专测以同源两个独立浏览器环境验证两动作同一回执 r2、在回执写阶段触发真实 abort、重开仍为 r2，无该票回执；下一尝试独立将结果写到 r3，原票仍失败。完整既有浏览器流程也通过。旧 whole-file 自动合并用例改为先展示冲突再明确选择，另外以结构化叶测试证明安全自动重放。
-- 尚需收尾：采用前草稿独立封存及采用联合回执的接线；不再接收旧整份副本的产品切换；其余已确认计划守卫、保留期控制与跨页动作验收。完整切换前不勾完本项。
+- 第三段增加独立切换草稿：限定记录代次、会话、工作号和未结束输入代次，将准确底本的 Blob 与未存差异封存到 author-switch-draft 并等事务完成。文件头不动、不完成原票。可显式恢复到当前作者工作稿，输入原文另显；底本已变不覆盖，支持下载恢复材料和按确切保护号丢弃。另加入缺稿的只读处理：仅刷新到已保存内容时不再发一笔空保存，保留未受影响历史。上述三文件命令复跑 16/16（两组真 Chromium、14 个确定性 Node 用例），新增跨连接重开 r3、r2 文件头未动、迟到保护号无法清新袋、配额失败无法假确认。
+- 尚需收尾：采用方最终屏障核对切换草稿凭据，真实采用跨任务接线；不再接收旧整份副本的产品切换；确切变更计划守卫、回执保留策略与跨页动作验收。完整切换前不勾完本项。

@@ -8,12 +8,13 @@ import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { normalizeProjectPath, readProject, type ProjectRead } from './project-source';
 import type { AuthorPackPreview } from './pack-authoring-source';
-import { validateAuthorPaths, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
+import { nextRevision, validateAuthorPaths, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
 import { isOrganizationControl } from './author-organization';
 import { authorConflict, mergeAuthorFile, mergeAuthorText } from './author-file-merge';
 import { AuthorSaveQueue, type AuthorLeafScope } from './author-save-queue';
 import { decodeLeafAddress, replayAuthorLeaves, type LeafAddress } from './author-leaf-replay';
-import { AuthorActionNotSaved, AuthorWriteConflict, type ActionTicket, type AuthorBatch,
+import type { AuthorSwitchDraft, AuthorSwitchDraftRequest, AuthorSwitchDraftStamp, AuthorUnfinishedInputs } from './author-switch-draft';
+import { AuthorActionNotSaved, AuthorWriteConflict, sameSavedStamp, type ActionTicket, type AuthorBatch,
   type AuthorSaveOutcome, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
 export interface WorkingFile {
@@ -247,6 +248,7 @@ export function storedPackFromParsed(parsed: ParsedPack, record: StoredPack, sou
 export interface AuthorWorkingPort {
   save(preview: AuthorPackPreview, commit: AuthorFileCommit & { batch: AuthorBatch }): Promise<AuthorSaveReceipt>;
   readBatch(batch: AuthorBatch): Promise<AuthorSaveReceipt | undefined>;
+  protectSwitchDraft?(input: AuthorSwitchDraftRequest): Promise<AuthorSwitchDraftStamp>;
   readLeafReplay?(preview: AuthorPackPreview, before: SavedStamp, leaves: readonly string[]): Promise<AuthorPackPreview | undefined>;
   reload(): Promise<AuthorPackPreview>;
 }
@@ -398,6 +400,65 @@ export class PackWorkingCopies {
     const queue = this.authors.get(ticket.requested.recordId)?.queue;
     if (!queue?.owns(ticket)) throw new Error('作者保存票已不属于当前会话。');
     return queue.retry(ticket);
+  }
+
+  /** Seal a copy of the pending input without advancing its author file or auxiliary heads. */
+  async protectSwitchDraft(id: string, unfinished?: AuthorUnfinishedInputs): Promise<
+    { readonly kind: 'clean' } | { readonly kind: 'protected'; readonly stamp: AuthorSwitchDraftStamp }
+  > {
+    if (!this.isDirty(id) && !unfinished?.fields.length) return { kind: 'clean' };
+    const copy = this.get(id);
+    const author = this.authors.get(id);
+    const base = this.savedStamp(id);
+    const work = copy && this.workingStamp(copy);
+    if (!copy || !author?.port.protectSwitchDraft || !base || !work || !author.preview.root) {
+      throw new Error('当前输入无法单独封存，请先保留原稿，不执行此次切换。');
+    }
+    const preview = author.preview;
+    const { files } = this.authorFileDelta(copy, author.disk, preview);
+    const stamp = await author.port.protectSwitchDraft({ work, base, source: preview.source,
+      baseFiles: preview.files, files, recovery: copy.fieldInputs ?? [], unfinished });
+    if (!this.switchDraftStillCurrent(stamp, unfinished?.generation)) {
+      throw new Error('封存期间工作稿仍在变化，请为最新输入重新封存。');
+    }
+    return { kind: 'protected', stamp };
+  }
+
+  switchDraftStillCurrent(stamp: AuthorSwitchDraftStamp, inputGeneration = stamp.inputGeneration): boolean {
+    const copy = this.get(stamp.recordId);
+    const current = copy && this.workingStamp(copy);
+    return Boolean(current && current.recordEpoch === stamp.recordEpoch && current.sessionId === stamp.sessionId
+      && current.revision === stamp.revision && inputGeneration === stamp.inputGeneration);
+  }
+
+  async restoreSwitchDraft(capsule: AuthorSwitchDraft): Promise<PackWorkingCopy> {
+    const id = capsule.stamp.recordId;
+    const copy = this.get(id);
+    const author = this.authors.get(id);
+    if (!copy || !author || author.queue.dirty || this.authorTransactions.has(id)) {
+      throw new Error('请先处理当前作者输入，不能用恢复草稿覆盖。');
+    }
+    const preview = await author.port.reload();
+    const root = preview.root;
+    const stamp = root && { recordId: id, recordEpoch: root.recordEpoch, head: root.head, auxiliaryVersion: root.auxiliaryVersion,
+      files: preview.files.map(({ path, fileRevision }) => ({ path, fileRevision })) };
+    const observed = this.savedStamp(id);
+    if (!stamp || !observed || !sameSavedStamp(stamp, capsule.base) || !sameSavedStamp(stamp, observed)) {
+      throw new Error('切换草稿的底本已变化。原稿保留，可另存或人工核对。');
+    }
+    const versions = new Map(capsule.baseFiles.map(file => [file.path, file]));
+    for (const { path, file } of capsule.files) {
+      if (file) versions.set(path, { ...file, fileRevision: nextRevision(stamp.head) });
+      else versions.delete(path);
+    }
+    const candidate = await workingViewFromAuthor({ ...preview, baselineFiles: capsule.baseFiles, files: [...versions.values()] });
+    if (this.get(id) !== copy || this.authors.get(id) !== author || author.queue.dirty) {
+      throw new Error('恢复期间编辑已变化，当前原稿未替换。');
+    }
+    const next = { ...candidate, fieldInputs: capsule.recovery.map(field => ({ ...field })), revision: copy.revision + 1 };
+    if (!capsule.files.length && JSON.stringify(next.fieldInputs) === JSON.stringify(copy.fieldInputs ?? [])) return copy;
+    this.recordHistory(id, copy, next, capsule.files[0]?.path ?? next.fieldInputs[0]?.path ?? 'datapack.json');
+    return this.replace(next);
   }
 
   /** Fix the action prefix synchronously. Later input cannot extend this target. */
@@ -610,16 +671,27 @@ export class PackWorkingCopies {
     }
     if (conflicts.size && !selection) return { head, auxiliaryVersion, localRevision: local.revision, conflicts: [...conflicts.values()] };
 
-    author.queue.reconcile();
+    const next = syncScope(saved, { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
+      revision: Math.max(saved.revision, local.revision) + 1 }, [...new Set([...savedFiles.keys(), ...baseline.keys()])]);
+    const unsaved = new Set(author.queue.reconcile());
+    for (const history of [this.undoHistory, this.redoHistory]) {
+      history.set(id, (history.get(id) ?? []).filter(entry => !unsaved.has(entry.after)));
+    }
     this.pendingHistory.delete(id);
     author.disk = saved;
     author.preview = preview;
     this.persisted.set(id, saved.revision);
-    this.undoHistory.delete(id);
-    this.redoHistory.delete(id);
-    const next = this.replace(syncScope(saved, { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
-      revision: Math.max(saved.revision, local.revision) + 1 }, [...new Set([...savedFiles.keys(), ...baseline.keys()])]));
-    await this.flush(next);
+    if (!this.authorFileDelta(next, saved, preview).files.length
+      && JSON.stringify(next.fieldInputs ?? []) === JSON.stringify(saved.fieldInputs ?? [])) {
+      this.copies.set(id, next);
+      this.authorOwners.set(next, author);
+      this.persisted.set(id, next.revision);
+      this.notifyWorkChange(next);
+    } else {
+      this.recordHistory(id, saved, next, conflicts.keys().next().value ?? next.fieldInputs?.[0]?.path ?? 'datapack.json');
+      this.replace(next);
+      await this.flush(next);
+    }
     return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [] };
   }
   subscribe(id: string, listener: (copy: PackWorkingCopy) => void): () => void {
@@ -893,22 +965,7 @@ export class PackWorkingCopies {
 
   private prepareAuthorWrite(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch, leaves: readonly string[]) {
     const { preview, disk } = author;
-    const onDisk = new Map(disk.baseline.map(file => [file.path, file]));
-    const versions = new Map(preview.files.map(file => [file.path, file]));
-    const removed = new Set(onDisk.keys());
-    const files: AuthorFileChange[] = [];
-    for (const file of copy.baseline) {
-      removed.delete(file.path);
-      const markdown = isWorkingMarkdown(file.path);
-      if (!markdown && !editableWorkingFile(file.path) && file.path !== 'datapack.json') continue;
-      const previous = onDisk.get(file.path);
-      if (previous === file && copy.changes[file.path] === disk.changes[file.path]) continue;
-      const text = workingFileText(copy, file);
-      if (previous && (file.blob ? previous.blob === file.blob : !previous.blob && workingFileText(disk, previous) === text)) continue;
-      files.push({ path: file.path, expectedFileRevision: versions.get(file.path)?.fileRevision ?? null,
-        file: { path: file.path, kind: markdown ? 'other' : 'json', bytes: file.blob ?? new Blob([text]) } });
-    }
-    for (const path of removed) files.push({ path, expectedFileRevision: versions.get(path)!.fileRevision, file: null });
+    const { files, versions, removed } = this.authorFileDelta(copy, disk, preview);
     const expected = preview.root ?? { head: 0, auxiliaryVersion: 0 };
     const head = expected.head + Number(files.length > 0);
     const fileVersions = new Map(preview.files.map(file => [file.path, file.fileRevision]));
@@ -941,7 +998,6 @@ export class PackWorkingCopies {
     return {
       leaves: authoredLeaves,
       write: () => author.port.save(preview, commit),
-      inspect: () => author.port.readBatch(batch),
       accept: ({ saved }: AuthorSaveReceipt) => {
         for (const { path, file } of files) {
           if (file) versions.set(path, { ...file, fileRevision: saved.head });
@@ -968,6 +1024,26 @@ export class PackWorkingCopies {
         }
       },
     };
+  }
+
+  private authorFileDelta(copy: PackWorkingCopy, disk: PackWorkingCopy, preview: AuthorPackPreview) {
+    const onDisk = new Map(disk.baseline.map(file => [file.path, file]));
+    const versions = new Map(preview.files.map(file => [file.path, file]));
+    const removed = new Set(onDisk.keys());
+    const files: AuthorFileChange[] = [];
+    for (const file of copy.baseline) {
+      removed.delete(file.path);
+      const markdown = isWorkingMarkdown(file.path);
+      if (!markdown && !editableWorkingFile(file.path) && file.path !== 'datapack.json') continue;
+      const previous = onDisk.get(file.path);
+      if (previous === file && copy.changes[file.path] === disk.changes[file.path]) continue;
+      const text = workingFileText(copy, file);
+      if (previous && (file.blob ? previous.blob === file.blob : !previous.blob && workingFileText(disk, previous) === text)) continue;
+      files.push({ path: file.path, expectedFileRevision: versions.get(file.path)?.fileRevision ?? null,
+        file: { path: file.path, kind: markdown ? 'other' : 'json', bytes: file.blob ?? new Blob([text]) } });
+    }
+    for (const path of removed) files.push({ path, expectedFileRevision: versions.get(path)!.fileRevision, file: null });
+    return { files, versions, removed };
   }
 
   capture(): ReadonlyMap<string, PackWorkingCopy> { return new Map(this.copies); }
