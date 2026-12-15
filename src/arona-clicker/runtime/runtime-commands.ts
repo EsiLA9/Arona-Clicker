@@ -68,7 +68,7 @@ export interface GameCommandSource {
   setMapAbilityAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
   setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
   previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): MapRun;
+  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
   readonly themeContentEditor?: ThemeContentEditorService;
   travelToArea(areaId: AreaId, allowDuringStory?: boolean, checkAdjacency?: boolean): TravelResult;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;

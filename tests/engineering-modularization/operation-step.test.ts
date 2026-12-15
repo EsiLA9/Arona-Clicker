@@ -84,3 +84,69 @@ it('uses a distinct staged capability even when the same selections return',()=>
   expect(()=>game.operationEntry.commitSceneActionBatch({...base,...choices()})).toThrow('StepConflict');
   expect(game.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(2);
 });
+
+it('claims a terminal reward and records the source account in the same commit, even across save',()=>{
+  const rewardId = 'base:resource:credit';
+  const awarded = {...content,eventDefinition:{...content.eventDefinition,rewards:{success:{kind:'resource',resourceId:rewardId,amount:7}}}} satisfies OperationResolvedContent;
+  // The product runtime takes normal Registry resources; only Operation content is fixture-supplied.
+  const prepareGame = (newGame = true) => {
+    const game = new GameInstance({operationContentResolver:{resolve:key=>key === id ? awarded : null}});
+    game.init([structuredClone(defaultDatapack)],{enterDefaultInit:false});
+    if (newGame) expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
+    games.push(game);
+    return game;
+  };
+  const game = prepareGame();
+  const run = game.operationEntry.start(id,[]);
+  const base = {runId:run.runId,planVersion:run.planVersion};
+  expect(game.operationEntry.claimOutcomeReward(base)).toMatchObject({status:'rejected',reason:'NotTerminal'});
+  game.operationEntry.commitSceneActionBatch({...base,...choices()});
+  const terminal = game.operationEntry.getSnapshot()!;
+  const claim = {runId:run.runId,planVersion:terminal.planVersion};
+  const before = game.state.resources[rewardId] ?? 0;
+  const mandatory = game.eventBus.on('resourceChanged',event=>{
+    if (event.resource === rewardId) throw Error('required operation payment rejected');
+  });
+  expect(game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'rejected',category:'rule-fault'});
+  expect(game.state.resources[rewardId] ?? 0).toBe(before);
+  expect(game.operationEntry.getSnapshot()).toEqual(terminal);
+  mandatory();
+  const other = vi.fn();
+  game.eventBus.observe('resourceChanged',event=>{
+    if (event.resource !== rewardId) return;
+    expect(game.state.resources[rewardId]).toBe(before+7);
+    expect(game.operationEntry.getSnapshot()?.rewardClaim?.award.rawAfter).toBe(before+7);
+    throw Error('viewer failed but not the award');
+  });
+  game.eventBus.observe('resourceChanged',other);
+  const result = game.operationEntry.claimOutcomeReward(claim);
+  if (result.status !== 'committed') throw Error(JSON.stringify(result));
+  expect(result).toMatchObject({
+    status:'committed',replayed:false,result:{terminalKind:'success',award:{rawBefore:before,rawAfter:before+7}},
+    notificationWarnings:[{message:'viewer failed but not the award'}],
+  });
+  expect(other).toHaveBeenCalledTimes(1);
+  expect(game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',replayed:true,operationId:result.operationId});
+  expect(game.operationEntry.claimOutcomeReward({...claim,planVersion:claim.planVersion+1})).toMatchObject({
+    status:'rejected',reason:'AlreadyClaimed',detail:{operationId:result.operationId},
+  });
+  expect(other).toHaveBeenCalledTimes(1);
+  const reopened = prepareGame();
+  reopened.load(game.save(),{strictResume:true});
+  expect(reopened.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',replayed:true,operationId:result.operationId});
+  expect(reopened.state.resources[rewardId]).toBe(before+7);
+  const basis = {ruleVersion:'fixture',effectiveDigest:'operation-rule',assetDigest:'art',materialDigest:'source'};
+  const binding = (domain:string,key:string) => domain === 'operation' && key === id
+    ? {key,declaredVersion:1,logicalOrigin:'operation-fixture',rulesDigest:'same-rules',dependencies:{}} : null;
+  const current = game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:60},binding);
+  if (current.status !== 'captured') throw Error(JSON.stringify(current));
+  expect(current.checkpoint.worlds[0]?.operation).toMatchObject({kind:'terminal',data:{format:'operation-run-v2',run:{rewardClaim:{operationId:result.operationId}}}});
+  const fresh = prepareGame(false);
+  const restored = fresh.prepareCurrentRestore(JSON.stringify(current.checkpoint),basis,{kind:'startup',sampledNow:100},binding);
+  if (restored.status !== 'ready') throw Error(JSON.stringify(restored));
+  fresh.installCurrentRestore(restored.plan);
+  expect(fresh.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',replayed:true,operationId:result.operationId});
+  expect(fresh.state.resources[rewardId]).toBe(before+7);
+  expect(reopened.operationEntry.start(id,[]).runId).not.toBe(run.runId);
+  expect(reopened.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'rejected',reason:'WrongRun'});
+});

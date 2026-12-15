@@ -1,3 +1,6 @@
+import { rejected, type CommandCommitPort } from '../../contracts/runtime/command-outcome';
+import type { AccountSettlement } from '../../contracts/economy/payment';
+import type { OperationClaimReceipt } from '../../contracts/operation/operation';
 import type { OperationDraftCommand } from '../../contracts/operation/operation';
 import type { Character } from '../../types/ids';
 import type { PlayerState } from '../../types/state';
@@ -40,7 +43,7 @@ export interface OperationEntryFacade {
   getView(expectedRunId?: string): OperationView | null;
   getAdmissionSummary(eventId: string, characterIds: readonly Character[]): OperationAdmissionSummary;
   getLaunchEntries(): readonly OperationEventLaunchEntry[];
-  claimOutcomeReward(): OperationRewardClaimResult;
+  claimOutcomeReward(input:OperationRunVersionCommand): OperationRewardClaimResult;
   createSaveSnapshot(): OperationRunSaveSnapshot | null;
   restoreSaveSnapshot(snapshot: unknown): OperationRunRestoreResult;
   getLastRestoreResult(): OperationRunRestoreResult | null;
@@ -59,7 +62,8 @@ export interface OperationEntryFacade {
 export interface CreateOperationEntryOptions extends OperationEntryContext {
   readonly resolver: OperationContentResolver;
   readonly owner: OperationRuntimeService;
-  readonly applyReward?: (reward: OperationRewardDef) => void;
+  readonly commandCommit?: CommandCommitPort;
+  readonly applyReward?: (reward: OperationRewardDef) => AccountSettlement;
 }
 
 type OperationRestorePreparation =
@@ -112,7 +116,8 @@ class OperationEntryService {
   readonly #resolver: OperationContentResolver;
   readonly #characterSystem?: CharacterSystem;
   readonly #getState?: () => PlayerState;
-  readonly #applyReward?: (reward: OperationRewardDef) => void;
+  readonly #applyReward?: (reward: OperationRewardDef) => AccountSettlement;
+  readonly #commandCommit?: CommandCommitPort;
   #lastRestoreResult: OperationRunRestoreResult | null = null;
 
   constructor(options: CreateOperationEntryOptions) {
@@ -120,6 +125,7 @@ class OperationEntryService {
     this.#characterSystem = options.characterSystem;
     this.#getState = options.getState;
     this.#applyReward = options.applyReward;
+    this.#commandCommit = options.commandCommit;
     this.#admission = new OperationParticipantAdmission({
       resolver: options.resolver,
       characterSystem: options.characterSystem,
@@ -131,6 +137,7 @@ class OperationEntryService {
   }
 
   start(eventId: string, characterIds: readonly Character[]): EventRun {
+    this.assertWriteAvailable();
     const admission = this.#admission.admit(eventId, characterIds);
     return this.startAdmitted(admission);
   }
@@ -209,11 +216,28 @@ class OperationEntryService {
     }
   }
 
-  claimOutcomeReward(): OperationRewardClaimResult {
-    return this.#owner.claimOutcomeReward(reward => {
-      if (!this.#applyReward) throw new Error('Operation reward mutation is not wired');
-      this.#applyReward(reward);
+  claimOutcomeReward(input:OperationRunVersionCommand): OperationRewardClaimResult {
+    const commit = this.#commandCommit;
+    const award = this.#applyReward;
+    if (!commit || !award) return rejected('unavailable','OperationRewardNotWritable');
+    let replayed:OperationClaimReceipt|undefined;
+    const result = commit.execute<OperationClaimReceipt,OperationClaimReceipt>('operation.claim', context=>{
+      const plan = this.#owner.prepareOutcomeReward(input);
+      if (plan.kind === 'denied') return rejected(plan.reason === 'NoReward' || plan.reason === 'NotTerminal' ? 'denied' : 'conflict',plan.reason,plan.prior);
+      if (plan.kind === 'replay') {
+        replayed = plan.receipt;
+        return rejected('conflict','AlreadyCommitted');
+      }
+      const prepared = plan.stage(award(plan.reward),context.operationId);
+      context.stageOwner(prepared.write);
+      return {kind:'ready',result:prepared.receipt};
     });
+    if (result.status === 'rejected' && result.reason === 'AlreadyCommitted' && replayed) {
+      const found = commit.lookup(replayed.operationId);
+      return Object.freeze({status:'committed',operationId:replayed.operationId,result:replayed,replayed:true,
+        notificationWarnings:found.state === 'committed' ? found.warnings : []});
+    }
+    return result;
   }
 
   createSaveSnapshot(): OperationRunSaveSnapshot | null { return this.#owner.createSaveSnapshot(); }
@@ -296,14 +320,17 @@ class OperationEntryService {
   }
 
   reviseIntervention(input: OperationInterventionCommand): EventRun {
+    this.assertWriteAvailable();
     return this.#owner.reviseIntervention(input);
   }
 
   clearIntervention(input: OperationRunVersionCommand): EventRun {
+    this.assertWriteAvailable();
     return this.#owner.clearIntervention(input);
   }
 
   commitBeat(input: OperationRunVersionCommand): OperationResolution {
+    this.assertWriteAvailable();
     return this.#owner.commitBeat(input);
   }
 
@@ -312,23 +339,33 @@ class OperationEntryService {
   }
 
   stageSceneActionBatch(input: OperationSceneActionBatchCommand): EventRun {
+    this.assertWriteAvailable();
     return this.#owner.stageSceneActionBatch(input);
   }
 
   clearSceneActionBatchDraft(input: OperationDraftCommand): EventRun {
+    this.assertWriteAvailable();
     return this.#owner.clearSceneActionBatchDraft(input);
   }
 
   commitStagedSceneActionBatch(input: OperationDraftCommand): OperationResolution {
+    this.assertWriteAvailable();
     return this.#owner.commitStagedSceneActionBatch(input);
   }
 
   commitSceneActionBatch(input: OperationSceneActionBatchCommand): OperationResolution {
+    this.assertWriteAvailable();
     return this.#owner.commitSceneActionBatch(input);
   }
 
   transitionRoute(input: OperationRouteCommand): EventRun {
+    this.assertWriteAvailable();
     return this.#owner.transitionRoute(input);
+  }
+
+  private assertWriteAvailable():void {
+    const commit = this.#commandCommit;
+    if (commit?.isBusy || commit?.isQuarantined) throw new OperationRuntimeError(['Operation command state is not writable']);
   }
 }
 

@@ -1,3 +1,5 @@
+import { authorizePayment, paymentRow, resourceAccount } from '../services/economy/payment-authorization';
+import { readPaymentAccount } from '../services/economy/payment-accounts';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -379,7 +381,16 @@ export class GameInstance {
           avatarRef: profile.avatar ?? this.picService.urlOf(variant?.avatar) ?? null,
         };
       },
-      applyReward: reward => this.mutations.changeResource(reward.resourceId, reward.amount),
+      commandCommit:this.mutations.commandCommit,
+      applyReward: reward => {
+        if (!this.registry.resourceDisplays.has(reward.resourceId)) throw new Error('OperationRewardResourceMissing');
+        const account = resourceAccount(reward.resourceId);
+        const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
+        const authorization = authorizePayment([row], target=>readPaymentAccount(this.mutations.stateForRules(),target));
+        if (!authorization.payable) throw new Error('OperationRewardAccountNotWritable');
+        this.mutations.applyAuthorizedPayment(authorization);
+        return authorization.accounts[0]!;
+      },
       resolver: this.#operationResolver,
       owner,
     }) };
@@ -752,38 +763,42 @@ export class GameInstance {
   }
 
   /** Commits one complete Encounter round through the sole MapRun Owner. */
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): MapRun {
-    const preparedRun = this.#mapRunOwner.prepareEncounterRoundCommit(command);
-    if (!this.#mapRunOwner.canInstallPreparedEncounterCommit(preparedRun)) {
-      throw new MapRunError(['the prepared Encounter Commit is stale']);
-    }
-    if (preparedRun.replayed) {
-      this.#mapRunOwner.installPreparedEncounterCommit(preparedRun);
-      return preparedRun.snapshot;
-    }
-
-    const preparedItem = preparedRun.itemId === null ? null : (() => {
-      const item = this.registry.items.get(preparedRun.itemId);
-      if (!item || item.type !== 'consumable') {
-        throw new MapRunError([`Item "${preparedRun.itemId}" is missing or is not a Consumable`]);
+  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun> {
+    const commit = this.mutations.commandCommit;
+    const owner = this.#mapRunOwner;
+    let replayed:MapRun|undefined;
+    const outcome = commit.execute<MapRun>('map.encounter', context => {
+      let prepared:ReturnType<MapRunService['prepareEncounterRoundCommit']>;
+      try { prepared = owner.prepareEncounterRoundCommit(command,context.operationId); }
+      catch (error) {
+        if (error instanceof MapRunError) return rejected(error.reason ? 'conflict' : 'denied', error.reason ?? error.message);
+        throw error;
       }
-      if (item.useCondition && !this.conditionSystem.evaluateGroup(item.useCondition, this._state)) {
-        throw new MapRunError([`Item "${preparedRun.itemId}" no longer meets its useCondition`]);
+      if (prepared.replayed) {
+        replayed = prepared.snapshot;
+        return rejected('conflict','AlreadyCommitted');
       }
-      const debit = this.mutations.prepareMapRunItemConsumption(preparedRun.itemId);
-      if (!debit) throw new MapRunError([`Item "${preparedRun.itemId}" is not in the current PlayerState inventory`]);
-      return debit;
-    })();
-    if (!this.#mapRunOwner.canInstallPreparedEncounterCommit(preparedRun)
-      || (preparedItem !== null && !this.mutations.canInstallPreparedMapRunItemConsumption(preparedItem))) {
-      throw new MapRunError(['the prepared Encounter Commit or Item debit is stale']);
+      if (prepared.itemId !== null) {
+        const item = this.registry.items.get(prepared.itemId);
+        if (!item || item.type !== 'consumable') return rejected('denied','MapItemNotConsumable');
+        if (item.useCondition && !this.conditionSystem.evaluateGroup(item.useCondition,this.mutations.stateForRules())) {
+          return rejected('denied','MapItemConditionChanged');
+        }
+        if (!this.mutations.consumeMapRunItem(prepared.itemId)) return rejected('denied','MapItemUnavailable');
+      }
+      context.stageOwner({
+        preflight:()=>owner === this.#mapRunOwner && owner.canInstallPreparedEncounterCommit(prepared),
+        install:()=>owner.installPreparedEncounterCommit(prepared),
+      });
+      return ready(prepared.snapshot);
+    });
+    if (outcome.status === 'rejected' && outcome.reason === 'AlreadyCommitted' && replayed?.lastAccepted) {
+      const operationId = replayed.lastAccepted.operationId;
+      const record = commit.lookup(operationId);
+      return Object.freeze({status:'committed',operationId,result:replayed,replayed:true,
+        notificationWarnings:record.state === 'committed' ? record.warnings : []});
     }
-
-    // No callbacks, events, awaits, or planning occur between the two owner installs.
-    this.#mapRunOwner.installPreparedEncounterCommit(preparedRun);
-    if (preparedItem !== null) this.mutations.installPreparedMapRunItemConsumption(preparedItem);
-    if (preparedItem !== null) this.mutations.publishPreparedMapRunItemConsumption(preparedItem);
-    return preparedRun.snapshot;
+    return outcome;
   }
 
   /** 剧情门面：story flow 统一入口（startStory / advanceStory / clickSend 等）。 */
@@ -1627,8 +1642,7 @@ export class GameInstance {
       mapRun: () => {
         const snapshot = this.#mapRunOwner.createSaveSnapshot();
         return snapshot?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
-          ? snapshot.run.status === 'inProgress' ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : null
-          : snapshot;
+          ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : snapshot;
       },
     });
   }

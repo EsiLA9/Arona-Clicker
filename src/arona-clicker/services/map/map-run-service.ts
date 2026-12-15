@@ -433,7 +433,7 @@ function inspectMapStep(run: MutableMapRun, runId: string, baseStep:number, inpu
   return decision.kind === 'replay';
 }
 
-function recordMapStep(run:MutableMapRun, input:MapStepInput, receipt:MapLastAccepted['receipt'], operationId = globalThis.crypto.randomUUID()): Pick<MutableMapRun,'step'|'lastAccepted'> {
+function recordMapStep(run:MutableMapRun, input:MapStepInput, receipt:MapLastAccepted['receipt'], operationId: string = globalThis.crypto.randomUUID()): Pick<MutableMapRun,'step'|'lastAccepted'> {
   if (!Number.isSafeInteger(run.step) || run.step >= Number.MAX_SAFE_INTEGER) throw new MapRunError(['StepExhausted'],'StepExhausted');
   const step = run.step + 1;
   return {step,lastAccepted:freezeAccepted({runId:run.runId,baseStep:run.step,afterStep:step,operationId,input,receipt})};
@@ -4959,6 +4959,9 @@ function restoreRunState(
   if (terminal && (value.activeEncounter !== null || value.activeActivity !== null)) return null;
   if (value.status === 'success' && !definition.exitNodeIds.includes(currentNode.id)) return null;
   const currentNodeDefinition = getMapDefinitionAtNode(definition, currentNode.id);
+  // A setup is installed only on a node's first visit; the party carries it forward.
+  const setupNode = [...visitedNodeIds].reverse().find(id=>nodesById.get(id)?.partySetup !== undefined) ?? definition.startNodeId;
+  const partyDefinition = getMapDefinitionAtNode(definition,setupNode);
   const rawActiveEncounter = isRecord(value.activeEncounter) ? value.activeEncounter : null;
   const rawStageActivity = isRecord(value.activeActivity) ? value.activeActivity : null;
   const stageResetWithoutReceipt = (commitVersionSnapshot as number) > 0
@@ -4981,11 +4984,11 @@ function restoreRunState(
       || !nodeActivities(owner).some(activity => activity.id === activityId)) return null;
   }
 
-  const expectedResources = initialResourceBalances(currentNodeDefinition, value.party);
-  const partyHp = restorePartyHp(value.partyHp, currentNodeDefinition, value.party);
+  const expectedResources = initialResourceBalances(partyDefinition, value.party);
+  const partyHp = restorePartyHp(value.partyHp, partyDefinition, value.party);
   const partyAgility = restoreAgilitySnapshot(
     Object.prototype.hasOwnProperty.call(value, 'partyAgility') ? value.partyAgility : undefined,
-    initialPartyAgility(currentNodeDefinition, value.party),
+    initialPartyAgility(partyDefinition, value.party),
     'characterId',
   );
   const actorResources = restoreActorResourceBalances(value.actorResources, expectedResources.actorResources);
@@ -5522,7 +5525,7 @@ export class MapRunService {
   }
 
   /** Builds a detached full-round plan without changing any MapRun-owned state. */
-  prepareEncounterRoundCommit(command: MapRunEncounterCommitCommand): PreparedMapRunEncounterCommit {
+  prepareEncounterRoundCommit(command: MapRunEncounterCommitCommand, operationId: string = globalThis.crypto.randomUUID()): PreparedMapRunEncounterCommit {
     if (!isRecord(command)
       || Object.keys(command).length !== 6
       || Object.keys(command).some(key => !['runId','requestId','expectedStep','expectedCommitVersion','draft','choiceKey'].includes(key))
@@ -5579,7 +5582,6 @@ export class MapRunService {
     if (!commitEncounterDef) {
       throw new MapRunError([`Encounter "${currentEncounter.nodeId}" is not declared by the current Map`]);
     }
-    const operationId = globalThis.crypto.randomUUID();
     const receipt: MapRunEncounterCommitReceipt = {
       requestId:command.requestId,operationId,choiceKey:command.choiceKey,
       commandVersion: command.expectedCommitVersion,
@@ -6481,7 +6483,7 @@ export class MapRunService {
       throw new MapRunError(['the Shop draft version is exhausted']);
     }
 
-    const operationId = globalThis.crypto.randomUUID();
+    const operationId: string = globalThis.crypto.randomUUID();
     const receipt: MapRunShopPurchaseReceipt = {
       requestId,operationId,baseDraftVersion:expectedDraft.draftVersion,
       offerId,

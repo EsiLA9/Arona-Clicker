@@ -1716,7 +1716,10 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
         expectedCommitVersion,expectedStep,choiceKey,
         draft,
       };
-      ctrl.commands.commitMapEncounterRound(command);
+      const outcome = ctrl.commands.commitMapEncounterRound(command);
+      if (outcome.status === 'indeterminate') {
+        ctrl.toast.show('该步骤无法确认是否结算，请勿重试。编号：' + outcome.operationId, 'error');
+      } else if (outcome.status === 'rejected') ctrl.toast.show(mapCommandErrorText(new Error(outcome.reason)), 'error');
       refreshMapWorkspacePreservingActionFocus(ctrl, runId, target);
     } else if (target.hasAttribute('data-map-shop-offer')) {
       const draft = readMapShopDraftToken(target);
@@ -2026,8 +2029,11 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     }
 
     if (target.hasAttribute('data-operation-reward')) {
-      ctrl.game.operationEntry.claimOutcomeReward();
-      refreshAfterCommand(ctrl, runId, { type: 'commit' });
+      const outcome = ctrl.game.operationEntry.claimOutcomeReward(command);
+      const notice = outcome.status === 'indeterminate' ? '奖励是否入账尚未确认，不要重试。编号：' + outcome.operationId
+        : outcome.status === 'rejected' ? (outcome.reason === 'AlreadyClaimed' ? '这笔奖励已经领过。' : '当前行动奖励无法领取，请检查状态。')
+        : outcome.replayed ? '这笔奖励已经入账。' : null;
+      refreshAfterCommand(ctrl, runId, { type: 'commit' }, notice);
     }
   } catch (error) {
     const message = operationErrorText(error);

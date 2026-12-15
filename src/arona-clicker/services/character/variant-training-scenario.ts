@@ -116,11 +116,16 @@ function validateRunAgainstBinding(snapshot: WireMapRun, binding: VariantTrainin
   requireValue(snapshot.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID
     && snapshot.resumeVersion === VARIANT_TRAINING_SCENARIO_TEMPLATE_VERSION, 'Saved MapRun Map or resume version does not match the scenario');
   const run = snapshot.run as Record<string, any> | null;
-  requireValue(run && run.mapId === snapshot.mapId && run.status === 'inProgress', 'Scenario MapRun is not an active run of its bound Map');
+  requireValue(run && run.mapId === snapshot.mapId && ['inProgress','success','failure'].includes(run.status), 'Scenario MapRun does not match its bound Map');
   requireValue(typeof run.runId === 'string' && run.runId.length > 0 && run.runId === run.runId.trim(), 'Scenario MapRun runId is invalid');
   if (binding.run) requireValue(run.runId === binding.run.runId, 'Scenario binding is attached to another MapRun');
-  const index = stageIndex(run.currentNodeId);
-  requireValue(index >= 0, 'Saved MapRun is not at one of the three scenario battles');
+  const won = run.status === 'success';
+  const lost = run.status === 'failure';
+  const index = won ? 2 : stageIndex(run.currentNodeId);
+  requireValue(index >= 0 && (!won || run.currentNodeId === VARIANT_TRAINING_SCENARIO_NODE_IDS.exit),
+    'Saved MapRun is not at one of the three scenario battles or its final exit');
+  if (won || lost) requireValue(run.activeEncounter === null, 'Terminal scenario has a live battle');
+
   requireValue(canonical(run.party) === canonical([{ characterId: 'hoshino', variantId: 'Hoshino' }]),
     'Scenario MapRun party does not match the fixed Hoshino slot');
   requireValue(run.activeActivity === null, 'Scenario MapRun cannot contain an unrelated active activity');
@@ -134,7 +139,7 @@ function validateRunAgainstBinding(snapshot: WireMapRun, binding: VariantTrainin
   const expectedAgility = member.build.parameters.baseAgility;
   requireValue(Array.isArray(run.partyHp) && run.partyHp.length === 1
     && run.partyHp[0].characterId === 'hoshino'
-    && Number.isSafeInteger(run.partyHp[0].currentHp) && run.partyHp[0].currentHp >= 1
+    && Number.isSafeInteger(run.partyHp[0].currentHp) && (lost ? run.partyHp[0].currentHp === 0 : run.partyHp[0].currentHp >= 1)
     && run.partyHp[0].currentHp <= expectedHp, 'Scenario MapRun HP does not match its current source stage');
   requireValue(canonical(run.partyAgility) === canonical([{ characterId: 'hoshino', agility: expectedAgility }]),
     'Scenario MapRun agility does not match its current source stage');
@@ -145,12 +150,12 @@ function validateRunAgainstBinding(snapshot: WireMapRun, binding: VariantTrainin
 
   const stageIds = [VARIANT_TRAINING_SCENARIO_NODE_IDS.owned, VARIANT_TRAINING_SCENARIO_NODE_IDS.normal,
     VARIANT_TRAINING_SCENARIO_NODE_IDS.enhanced];
-  const expectedVisited = [VARIANT_TRAINING_SCENARIO_NODE_IDS.entry, ...stageIds.slice(0, index + 1)];
+  const expectedVisited = [VARIANT_TRAINING_SCENARIO_NODE_IDS.entry, ...stageIds.slice(0, index + 1), ...(won ? [VARIANT_TRAINING_SCENARIO_NODE_IDS.exit] : [])];
   requireValue(canonical(run.visitedNodeIds) === canonical(expectedVisited), 'Scenario MapRun route has skipped, reordered, or future battle nodes');
   const completed = run.completedEncounterNodeIds;
   const expectedCompleted = [...stageIds.slice(0, index)];
-  if (run.activeEncounter === null) {
-    expectedCompleted.push(run.currentNodeId);
+  if (!lost && run.activeEncounter === null) {
+    expectedCompleted.push(stageIds[index]!);
   }
   requireValue(canonical(completed) === canonical(expectedCompleted), 'Scenario MapRun completion order is invalid');
   requireValue(Array.isArray(run.completedActivityIds) && run.completedActivityIds.length === 0,

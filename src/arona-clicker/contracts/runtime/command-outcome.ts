@@ -39,12 +39,20 @@ export type CommandLookup =
   | Readonly<{ state: 'indeterminate'; operationId: string; kind: string; reason: string }>;
 
 /** Implemented by the per-instance write boundary. Domain services receive only this port. */
+export interface PreparedOwnerWrite {
+  /** Check the same private owner and original slot after all synchronous rules ran. */
+  preflight(): boolean;
+  /** Publish a prepared replacement through the owner's one synchronous pointer write. */
+  install(): void;
+}
+
 export interface CommandCommitPort {
   execute<T, D = never>(
     kind: string,
     prepare: (context: {
       readonly operationId: string;
       facts(): readonly FactRef[];
+      stageOwner(write: PreparedOwnerWrite): void;
     }) => {kind: 'ready'; result: T} | CommandRejection<D>,
   ): CommandOutcome<T, D>;
   lookup(operationId: string): CommandLookup;

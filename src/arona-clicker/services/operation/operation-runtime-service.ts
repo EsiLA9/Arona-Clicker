@@ -1,3 +1,6 @@
+import type { AccountSettlement } from '../../contracts/economy/payment';
+import type { PreparedOwnerWrite } from '../../contracts/runtime/command-outcome';
+import { authorizePayment, paymentRow, resourceAccount } from '../economy/payment-authorization';
 import { decideStep, equalStepInput } from '../runtime/step-retry';
 import type { StepDenial } from '../../contracts/runtime/step-retry';
 import type {
@@ -24,7 +27,7 @@ import type {
   OperationActorState,
   OperationStateDelta,
   OperationRewardDef,
-  OperationRewardClaimResult,
+  OperationClaimReceipt,
   OperationStudentProfileSnapshot,
   OperationCharacterHandSnapshot,
   OperationTacticalRandomState,
@@ -123,7 +126,7 @@ interface MutableRun {
   runId: string;
   eventId: string;
   status: OperationRunStatus;
-  rewardClaimed: boolean;
+  rewardClaim: OperationClaimReceipt | null;
   currentLocationId: string;
   eventState: {
     tracks: Record<string, number>;
@@ -380,7 +383,7 @@ function createRun(
     runId,
     eventId: definition.id,
     status: 'inProgress',
-    rewardClaimed: false,
+    rewardClaim: null,
     currentLocationId: definition.initialLocationId,
     eventState: {
       tracks: Object.fromEntries(definition.tracks.map(track => [track.id, track.initial])),
@@ -1212,7 +1215,7 @@ function validateRestoredRun(run: MutableRun, rules: RunRules): void {
   if (!nonEmptyId(run.runId) || !/^operation-run-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(run.runId)) fail('runId is malformed');
   if (run.eventId !== definition.id) fail('eventId does not match Event content');
   if (!['inProgress', 'success', 'partialSuccess', 'failure'].includes(run.status)) fail('status is invalid');
-  if (typeof run.rewardClaimed !== 'boolean' || run.status === 'inProgress' && run.rewardClaimed) fail('reward claim state is invalid');
+  if (run.rewardClaim === undefined || (run.rewardClaim !== null && !isRecord(run.rewardClaim))) fail('reward claim state is invalid');
   if (!Number.isSafeInteger(run.planVersion) || run.planVersion < 0) fail('planVersion is invalid');
   if (!Number.isSafeInteger(run.beatIndex) || run.beatIndex < 0) fail('beatIndex is invalid');
   if (!Number.isSafeInteger(run.resolutionSequence) || run.resolutionSequence < 0) fail('resolutionSequence is invalid');
@@ -1476,15 +1479,29 @@ function validateRestoredRun(run: MutableRun, rules: RunRules): void {
   }
 }
 
-function validateAcceptedStep(run:MutableRun):void {
+function validateAcceptedStep(run:MutableRun,rules:RunRules):void {
   const fail = () => {throw new OperationRuntimeError(['invalid Operation Run checkpoint: accepted-step evidence']);};
   const last = run.lastAccepted;
-  if (last === null) return;
+  if (last === null) {
+    if (run.rewardClaim !== null) return fail();
+    return;
+  }
   if (!isRecord(last) || Object.keys(last).length !== 6 || !isRecord(last.receipt)
     || last.runId !== run.runId || !nonEmptyId(last.operationId)
     || !Number.isSafeInteger(last.baseStep) || last.baseStep < 0 || last.afterStep !== last.baseStep + 1
     || last.afterStep !== run.planVersion || !denseList(last.input)) return fail();
   const input = last.input as OperationStepInput;
+  if (input[0] === 'claim') {
+    const claim = run.rewardClaim;
+    if (!claim || input.length !== 1 || last.receipt.kind !== 'claim' || Object.keys(claim).length !== 7
+      || claim.runId !== run.runId || claim.eventId !== run.eventId || claim.terminalKind !== run.status
+      || claim.operationId !== last.operationId || claim.basePlanVersion !== last.baseStep || claim.resultingPlanVersion !== run.planVersion
+      || (run.status !== 'success' && run.status !== 'partialSuccess')) return fail();
+    const reward = rules.definition.rewards?.[run.status];
+    if (!reward || !matchesRewardAward(reward,claim.award)) return fail();
+    return;
+  }
+  if (run.rewardClaim !== null) return fail();
   if (input[0] === 'route') {
     const latest = run.routeHistory.at(-1);
     if (input.length !== 2 || !latest || !nonEmptyId(input[1]) || latest.routeId !== input[1]
@@ -1539,6 +1556,34 @@ export class OperationRuntimeError extends Error {
     super(diagnostics.join('; '));
     this.name = 'OperationRuntimeError';
   }
+}
+
+type OperationRewardPreparation =
+  | Readonly<{kind:'denied'; reason:string; prior?:OperationClaimReceipt}>
+  | Readonly<{kind:'replay'; receipt:OperationClaimReceipt}>
+  | Readonly<{kind:'grant'; reward:OperationRewardDef; stage(award:AccountSettlement,operationId:string):
+      {receipt:OperationClaimReceipt; write:PreparedOwnerWrite}}>;
+
+function terminalReward(slot:RunSlot):OperationRewardDef|undefined {
+  const kind = slot.result?.kind;
+  return kind === 'success' || kind === 'partialSuccess' ? slot.rules.definition.rewards?.[kind] : undefined;
+}
+
+function sameAwardEvidence(expected:unknown,actual:unknown):boolean {
+  if (Object.is(expected,actual)) return true;
+  if (!isRecord(expected) || !isRecord(actual)) return false;
+  const keys = Object.keys(expected);
+  return Object.keys(actual).length === keys.length
+    && keys.every(key=>Object.prototype.hasOwnProperty.call(actual,key) && sameAwardEvidence(expected[key],actual[key]));
+}
+
+function matchesRewardAward(reward:OperationRewardDef,value:AccountSettlement):boolean {
+  try {
+    const account = resourceAccount(reward.resourceId);
+    const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
+    const expected = authorizePayment([row],()=>({rawBefore:value.rawBefore}));
+    return expected.payable && sameAwardEvidence(expected.accounts[0],value);
+  } catch { return false; }
 }
 
 /** Owns one isolated EventRun and emits only local Run / Location lifecycle events. */
@@ -1597,6 +1642,9 @@ export class OperationRuntimeService {
     if (this.slot?.run.status === 'inProgress') {
       throw new OperationRuntimeError(['an EventRun is already in progress']);
     }
+    if (this.slot?.result && terminalReward(this.slot) && !this.slot.run.rewardClaim) {
+      throw new OperationRuntimeError(['the current Operation reward is still pending']);
+    }
 
     let rules: RunRules;
     try {
@@ -1644,21 +1692,38 @@ export class OperationRuntimeService {
     return this.slot ? frozenCopy(this.slot.run) : null;
   }
 
-  claimOutcomeReward(applyReward: (reward: OperationRewardDef) => void): OperationRewardClaimResult {
+  prepareOutcomeReward(input: OperationRunVersionCommand): OperationRewardPreparation {
     this.assertCanMutate();
+    const command = parseVersionCommand(input);
     const slot = this.slot;
-    if (!slot?.result) return { status: 'notTerminal', reward: null };
-    const kind = slot.result.kind;
-    const reward = kind === 'success' || kind === 'partialSuccess'
-      ? slot.rules.definition.rewards?.[kind] ?? null
-      : null;
-    if (slot.run.rewardClaimed) return { status: 'alreadyClaimed', reward };
-    if (reward) applyReward(reward);
-    const next = deepCopy(slot.run);
-    next.rewardClaimed = true;
-    slot.run = next;
-    slot.result = freezeEventResult(next, kind);
-    return { status: 'claimed', reward };
+    if (!slot || slot.run.runId !== command.runId) return {kind:'denied',reason:'WrongRun'};
+    if (!slot.result || slot.run.status === 'inProgress') return {kind:'denied',reason:'NotTerminal'};
+    const run = slot.run;
+    const decision = decideStep({runId:run.runId,currentStep:run.planVersion,lastAccepted:run.lastAccepted,open:true},
+      {runId:command.runId,baseStep:command.planVersion,input:['claim'] as OperationStepInput},equalStepInput);
+    if (decision.kind === 'deny') return {kind:'denied',reason:decision.reason};
+    if (decision.kind === 'replay' && run.rewardClaim) return {kind:'replay',receipt:run.rewardClaim};
+    if (run.rewardClaim) return {kind:'denied',reason:'AlreadyClaimed',prior:run.rewardClaim};
+    const reward = terminalReward(slot);
+    const terminalKind = slot.result.kind;
+    if (!reward || terminalKind === 'failure') return {kind:'denied',reason:'NoReward'};
+    return {kind:'grant',reward,stage:(award,operationId)=>{
+      if (!matchesRewardAward(reward,award)) throw new OperationRuntimeError(['Operation award differs from accepted resource grant']);
+      const next = deepCopy(run);
+      next.planVersion = advancePlanVersion(run);
+      const receipt:OperationClaimReceipt = frozenCopy({
+        runId:run.runId,eventId:run.eventId,terminalKind,basePlanVersion:run.planVersion,resultingPlanVersion:next.planVersion,operationId,award,
+      });
+      next.rewardClaim = receipt;
+      next.lastAccepted = {
+        runId:run.runId,baseStep:run.planVersion,afterStep:next.planVersion,input:['claim'],operationId,receipt:{kind:'claim'},
+      };
+      const replacement = {rules:slot.rules,run:next,result:freezeEventResult(next,terminalKind)};
+      return {receipt,write:{
+        preflight:()=>this.slot === slot && slot.run === run && !this.notifying && !this.disposed,
+        install:()=>{this.slot = replacement;},
+      }};
+    }};
   }
 
   getView(expectedRunId?: string): OperationView | null {
@@ -1751,7 +1816,7 @@ export class OperationRuntimeService {
 
     const run = deepCopy(snapshot.run) as unknown as MutableRun;
     validateRestoredRun(run, rules);
-    validateAcceptedStep(run);
+    validateAcceptedStep(run,rules);
     const result = run.status === 'inProgress' ? null : freezeEventResult(run, run.status);
 
     return Object.freeze({

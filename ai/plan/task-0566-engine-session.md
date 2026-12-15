@@ -52,3 +52,5 @@ commitSceneActionBatch 在 runId 与 latest.basePlanVersion 命中时可直接�
 地图商店首件通过正式 GameCommands：队伍端成本 3，到账 2、余额 5→4，治疗声明 4 但实际 1；同输入换跟踪号返回原决定，原跟踪号改草稿版本或商品均明确冲突。存读后重复仍只付一次，离店后上一购买过期。MapRun 加入独立 step 窗口，移动与活动切换覆盖上一决定，商店绑定到控件显示的 baseStep。遭遇确认和终局存档继续并入同一个窗口。
 
 地图遭遇与终局存档接入：旧 requestId 旁路替换为 MapRun 主步+遭遇草稿+实际选择（角色覆盖、主要/附加目标、卡实例作用域、能力、道具）的有序键；AG-1 恢复时经重建的结算前证据重新校验该键。规则计算和随机仅在新确认发生，键冲突不进规划器。终局保留一个关闭的 owner 记录，不保留活动规划器；同一请求在严格读档后仍返回原回执，同图新局更换 UUID。正式 GameCommands 和当前存档验证包括终局成功、改动输入、换跟踪号及终局重启。尚需把背包跨 owner 贯穿 0563、测试战败与真实道具末件、校验历史 AG-1 全样本，并处理固定演练的终局绑定和结束状态。
+
+跨 owner 联合提交：主地图最后一件有效道具与终局步骤现在进入 CommandCommit。同一条必需库存规则失败时地图、库存与统计均留在原步；提交后观察者抛错仍留到账事实，后一观察者读到当前终局，只重发原回执。行动领奖用带 runId 和 PlanVersion 的明确请求，和正式资源账本接受的实付凭据同时安装；没有奖励不伪造已领。源码不再保存 rewardClaimed 布尔，UI 从 rewardClaim 决定可看/可领。实际 v4 终局 checkpoint 验证 Map/Operation 重开都沿原指纹和操作号查询；确认旧操作不对新局生效。固定演练终态延用实际绑定验证，暂未走完整浏览器演练。定向 tests/engineering-modularization/{map-step,operation-step,engine-0567-product-checkpoint,command-commit}.test.ts 共 15 个通过，tsc 通过。待做：普通 Route/移动按钮全角度重试回归、领域专用事件警告统一、显式 AG-1 与分组规则清理。

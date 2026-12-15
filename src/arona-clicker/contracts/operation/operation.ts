@@ -1,3 +1,5 @@
+import type { AccountSettlement } from '../economy/payment';
+import type { CommandOutcome } from '../runtime/command-outcome';
 import type { LastAccepted } from '../runtime/step-retry';
 import type { OperationActionDef } from './operation-action';
 import type { OperationStudentSkillRuleDef } from './operation-skill';
@@ -285,8 +287,8 @@ export interface EventRun {
   readonly runId: string;
   readonly eventId: string;
   readonly status: OperationRunStatus;
-  /** True once the terminal AC reward has been committed through StateMutationService. */
-  readonly rewardClaimed: boolean;
+  /** Exists only once a terminal reward and its AC resource account are committed together. */
+  readonly rewardClaim: OperationClaimReceipt | null;
   readonly currentLocationId: string;
   readonly eventState: OperationEventState;
   readonly actorStates: readonly OperationActorState[];
@@ -319,10 +321,17 @@ export interface EventResult {
   readonly finalRun: EventRun;
 }
 
-export interface OperationRewardClaimResult {
-  readonly status: 'claimed' | 'alreadyClaimed' | 'notTerminal';
-  readonly reward: OperationRewardDef | null;
+export interface OperationClaimReceipt {
+  readonly runId:string;
+  readonly eventId:string;
+  readonly terminalKind:'success'|'partialSuccess';
+  readonly basePlanVersion:number;
+  readonly resultingPlanVersion:number;
+  readonly operationId:string;
+  readonly award:AccountSettlement;
 }
+
+export type OperationRewardClaimResult = CommandOutcome<OperationClaimReceipt,OperationClaimReceipt>;
 
 export type OperationLifecycleEvent =
   | { readonly type: 'runStarted'; readonly runId: string; readonly eventId: string }

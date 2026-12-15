@@ -822,7 +822,7 @@ export interface GameCommands {
   setMapAbilityAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
   setMapItemAdditionalTarget(runId: string, target: MapRunEncounterSourceTarget | null, draft: MapRunEncounterDraftToken): MapRun;
   previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
-  commitMapEncounterRound(command: MapRunEncounterCommitCommand): MapRun;
+  commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
   advanceStory(choiceIndex?: number | string, owner?: string | null, token?: string): StoryAdvanceResult;
   clickSend(owner?: string | null, token?: string): SendResult;
   continueStory(owner: string | null, token: string): StoryAdvanceResult;

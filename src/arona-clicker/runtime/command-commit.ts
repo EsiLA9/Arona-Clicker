@@ -3,7 +3,7 @@ import type { EventBus, ObservationBatch } from '../../engine/core/event-bus';
 import type { GameEvent } from '../../engine/types/events';
 import {
   rejected,
-  type CommandLookup, type CommandOutcome, type CommandRejection, type FactRef, type NotificationWarning,
+  type CommandLookup, type CommandOutcome, type CommandRejection, type FactRef, type NotificationWarning, type PreparedOwnerWrite,
 } from '../contracts/runtime/command-outcome';
 
 export interface CommitDraft {
@@ -16,6 +16,7 @@ export interface CommitDraft {
 export interface CommitContext {
   readonly operationId: string;
   facts(): readonly FactRef[];
+  stageOwner(write: PreparedOwnerWrite): void;
 }
 
 type OperationRecord = Extract<CommandLookup, { state: 'committed' | 'indeterminate' }>;
@@ -109,6 +110,7 @@ export class CommandCommit {
     let stage: 'preparing' | 'installing' | 'committed' = 'preparing';
     let capture: ObservationBatch<GameEvent> | undefined;
     const drafts: CommitDraft[] = [];
+    const owners: PreparedOwnerWrite[] = [];
     let result: T;
     try {
       capture = this.bus.beginObservationBatch();
@@ -116,6 +118,12 @@ export class CommandCommit {
       const context: CommitContext = {
         operationId,
         facts: () => capture!.facts.map(({ index, cause, eventType }) => ({ operationId, sequence: index, cause, type: eventType })),
+        stageOwner: write => {
+          if (stage !== 'preparing' || this.active !== operationId || !this.bus.preparing || owners.includes(write)) {
+            throw new Error('InvalidPreparedOwnerWrite');
+          }
+          owners.push(write);
+        },
       };
       const decision = decide(context);
       if ('status' in decision) {
@@ -124,11 +132,13 @@ export class CommandCommit {
         this.witness?.finishOperation(rollbackError ? 'indeterminate' : 'rejected-attempt');
         return rollbackError ? this.quarantine(operationId, kind, rollbackError) : decision;
       }
+      if (!owners.every(write=>write.preflight())) throw new Error('PreparedOwnerChanged');
       result = detachReceipt(decision.result);
       capture.close();
 
       stage = 'installing';
       for (const draft of drafts) draft.install();
+      for (const owner of owners) owner.install();
       this.advanceRevision();
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
       stage = 'committed';

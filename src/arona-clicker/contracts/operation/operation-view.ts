@@ -247,6 +247,7 @@ export interface OperationView {
   readonly eventDescription: string | null;
   readonly status: EventRun['status'];
   readonly rewardClaimed: boolean;
+  readonly rewardAvailable: boolean;
   readonly currentLocationId: string;
   readonly currentStage: 'combat' | 'scene';
   readonly currentSceneId: string | null;

@@ -1018,8 +1018,8 @@ function renderMain(ctx: UIContext, view: OperationView, notice: string | null):
   let button = '';
   if (terminal) {
     title = view.status === 'success' ? '行动成功' : view.status === 'partialSuccess' ? '行动部分达成' : '行动未能完成';
-    description = view.rewardClaimed ? '结案奖励已领取。' : '结案奖励待领取。';
-    button = '<button type="button" class="operation-commit-button" data-operation-reward data-run-id="' + e(ctx, view.runId) + '" data-plan-version="' + e(ctx, view.planVersion) + '"' +
+    description = !view.rewardAvailable ? '本次结案没有可领取奖励。' : view.rewardClaimed ? '结案奖励已领取。' : '结案奖励待领取。';
+    button = !view.rewardAvailable ? '' : '<button type="button" class="operation-commit-button" data-operation-reward data-run-id="' + e(ctx, view.runId) + '" data-plan-version="' + e(ctx, view.planVersion) + '"' +
       (view.rewardClaimed ? ' disabled' : '') + '>' + (view.rewardClaimed ? '奖励已领取' : '领取结案奖励') + '</button>';
   } else if (view.pendingSceneActionBatch) {
     title = '行动方案已暂存';

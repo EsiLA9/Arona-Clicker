@@ -10,7 +10,7 @@ export type PaymentRow = Readonly<{
   account: Account;
   lineId: string;
   quantity: number;
-  origin: 'price' | 'offer' | 'onPurchase' | 'duplicate' | 'curve';
+  origin: 'price' | 'offer' | 'onPurchase' | 'duplicate' | 'curve' | 'reward';
   flow: 'debit' | 'grant';
   unit: Amount;
 }>;

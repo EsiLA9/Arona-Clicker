@@ -277,12 +277,13 @@ export function applyGameplayBQuickTestMapOperations(
           const reason = view.actionPreview.commitPreview.diagnostics.join('；');
           throw new Error(reason ? `本回合不可提交：${reason}` : '当前回合不可提交。');
         }
-        commands.commitMapEncounterRound({
+        const settled = commands.commitMapEncounterRound({
           runId,
           requestId: `${runId}:quick-test:${view.run.commitVersion}`,
           expectedCommitVersion: view.run.commitVersion, expectedStep:view.run.step, choiceKey:mapEncounterChoiceKey(view.run.activeEncounter!),
           draft: view.actionPreview.draft,
         });
+        if (settled.status !== 'committed') throw new Error(settled.reason);
       }
       applied.push(committed === operations.commitRounds
         ? `提交 ${committed} 回合`
