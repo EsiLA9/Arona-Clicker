@@ -49,6 +49,7 @@ export interface FunctionalityState extends ConditionState {
 export interface AffectorRuntimeState extends ConditionState, FunctionalityState {
   inventory: Record<string, number>;
   activeInit?: string;
+  totalFrames?: number;
 }
 
 /** StatsService 维护会话定位与资源镜像所需的最小状态面。 */
