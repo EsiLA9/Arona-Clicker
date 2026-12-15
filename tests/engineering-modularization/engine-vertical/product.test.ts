@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { readFile } from 'node:fs/promises';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import type { SaveData } from '../../../src/arona-clicker/contracts/runtime/save-data';
 import type { CommandOutcome } from '../../../src/arona-clicker/contracts/runtime/command-outcome';
@@ -186,3 +186,106 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(applied(b).adoptionId).toBe(originalB.adoptionId);
   } finally { for (const item of opened.reverse()) await close(item); }
 }, 35_000);
+
+function finishStoryEntry(product: Product, entryId: string) {
+  vi.useFakeTimers({ toFake:['setTimeout','clearTimeout','Date'] });
+  try {
+    expect(product.command.startActiveStory(entryId).success).toBe(true);
+    for (let i = 0; i < 32; i++) {
+      const view = product.game.story.getPlaybackView();
+      if (view.phase === 'idle') return;
+      expect(view.phase).not.toBe('failed');
+      if (['typing','thinking','operation','banner','finishing'].includes(view.phase)) {
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+        vi.advanceTimersToNextTimer();
+      } else {
+        expect(view.token).toBeDefined();
+        const reply = view.phase === 'continue' ? product.command.continueStory(null,view.token!)
+          : product.command.submitStoryInput(null,view.token!);
+        expect(reply.success).toBe(true);
+      }
+    }
+    throw new Error('Authored Story exceeded bounded fixture budget');
+  } finally { vi.useRealTimers(); }
+}
+
+it('0576 product: authored reward meets full quote; observer error cannot rerun debit; timed gain restores one remaining frame', async () => {
+  const factory = new IDBFactory();
+  const opened: Product[] = [];
+  try {
+    const a = await open(factory,'vertical-commerce');
+    opened.push(a);
+    const main = await importZip(a,mainFiles());
+    const adopted = await a.game.applySavedConfiguration(plan(a,main),[],true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    expect(a.command.startNewGame(ID.init)).toBe(true);
+    const before = a.command.quoteInit(ID.J);
+    expect(before).toMatchObject({status:'blocked',reason:'InsufficientFunds',payment:{
+      payable:false,accounts:[{rawBefore:15,missing:{units:'5000000',scale:6}}],
+    }});
+    expect(a.game.state.resources[ID.C]).toBe(15);
+    expect(a.game.state.unlockedInits).not.toContain(ID.J);
+    finishStoryEntry(a,ID.E1);
+    expect(a.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    finishStoryEntry(a,ID.E3);
+    expect(a.game.state.resources[ID.C]).toBe(20);
+    const after = a.command.quoteInit(ID.J);
+    if (after.status !== 'ready') throw new Error(after.reason);
+    expect(after.terms.price).toHaveLength(2);
+    let seenNotice = 0;
+    const stopObserve = a.game.eventBus.observe('resourceChanged',event => {
+      if (event.resource === ID.C && event.delta < 0) {
+        expect(a.game.state.resources[ID.C]).toBe(0);
+        seenNotice++;
+        throw new Error('fixture display refused debit notification');
+      }
+    },'vertical display');
+    const confirmation = {accepted:after.terms};
+    const paid = committed(a.command.purchaseInit(confirmation));
+    expect(paid.result.payment.accounts).toMatchObject([{rawBefore:20,rawAfter:0}]);
+    expect(paid.notificationWarnings).toEqual(expect.arrayContaining([
+      expect.objectContaining({observer:'host/vertical display',code:'ObserverThrown',message:'fixture display refused debit notification'}),
+    ]));
+    expect(a.command.lookupCommand(paid.operationId)).toMatchObject({state:'committed',operationId:paid.operationId});
+    expect(a.command.purchaseInit(confirmation)).toMatchObject({status:'committed',replayed:true,operationId:paid.operationId});
+    expect(a.game.state.resources[ID.C]).toBe(0);
+    expect(a.game.state.unlockedInits).toContain(ID.J);
+    expect(seenNotice).toBe(1);
+    stopObserve();
+
+    const target = {kind:'spot',id:ID.spot} as const;
+    // The host orchestration command is explicit; this probe exercises
+    // the adopted timed owner until the authored trigger takes over issuance.
+    const grant = committed(a.game.queueTimedAffector({
+      source:{ownerScope:{kind:'init',initId:ID.init},family:'spotOwn',owner:[ID.spot],grantKey:'night'},
+      host:target,rule:ID.voucher,target,terms:{grantKey:'night',stackGroup:'night',
+        policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'},
+    }));
+    const amount = (frame: ReturnType<Product['command']['tick']>) => committed(frame).result.productions
+      .find(row => row.resource === ID.X)?.amount;
+    const first = a.command.tick();
+    const second = a.command.tick();
+    expect([amount(first),amount(second)]).toEqual(EXPECTED.deadline.each.slice(0,2));
+    expect(committed(first).result.grants.requests).toMatchObject([{serial:grant.result.serial,status:'attached'}]);
+    expect(a.game.state.resources[ID.Q]).toBe(1);
+    await a.game.persistProgress();
+    const atTwo = (await a.db.read())!.progress;
+    expect(atTwo.checkpoint.timedEffects?.rows).toMatchObject([{serial:grant.result.serial,remainingFrames:1}]);
+    expect(atTwo.checkpoint.playerState.totalFrames).toBe(2);
+    await close(a);
+    const reopened = await open(factory,'vertical-commerce',false);
+    opened.push(reopened);
+    expect(reopened.started).toBe('restored');
+    expect(reopened.game.state.resources[ID.X]).toBe(30);
+    expect(reopened.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    expect(reopened.game.state.resources[ID.C]).toBe(0);
+    expect(reopened.game.state.unlockedInits).toContain(ID.J);
+    const last = [reopened.command.tick(),reopened.command.tick(),reopened.command.tick()];
+    expect(last.map(amount)).toEqual(EXPECTED.deadline.each.slice(2));
+    expect(last.flatMap(frame => committed(frame).result.grants.expired)).toEqual([grant.result.serial]);
+    expect(last.flatMap(frame => committed(frame).result.grants.requests)).toEqual([]);
+    expect(reopened.game.state.resources[ID.X]).toBe(EXPECTED.deadline.total);
+    expect(reopened.game.state.resources[ID.Q]).toBe(1);
+    expect(reopened.game.save().timedEffects?.rows).toEqual([]);
+  } finally { for (const item of opened.reverse()) await close(item); }
+},35_000);

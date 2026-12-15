@@ -151,11 +151,11 @@ export class StoryService {
         const result = this.withSource(source, () => executeStoryPresentationEffect(this.actionOptions, effect, source));
         if (result.status === 'rejected') throw new Error(result.error);
       },
-      failed: (source, error) => this.withSource(source, () => {
+      failed: (source, error, nextIndex) => this.withSource(source, () => {
         const session = this.sessionForSource(source);
         if (!session || session.source.runId !== source.runId) return;
         if (session.finishing?.phase === 'committed') {
-          this.markPresentationIssue(session, error);
+          this.markPresentationIssue(session, error, nextIndex);
           return;
         }
         const view = session.player.getView();
@@ -301,7 +301,7 @@ export class StoryService {
     Object.assign(child.source, { parentHistoryId: session.source.historyId, isReplay: session.replay });
     const error = this.travelToStartArea(child);
     if (error) return { success: false, error: 'PlaybackFailed', detail: error };
-    session.continuation = { state: 'running', childHistoryId: child.source.historyId! };
+    session.continuation = { state: 'running', childHistoryId: child.source.historyId!, returnFlags: [...new Set(binding.returnFlags ?? [])] };
     this.replaySessions.set(channel, child);
     this.initializeSession(child, prepared.initialFlags);
     if (child.finishing?.error) return { success: false, error: 'PlaybackFailed', detail: child.finishing.error };
@@ -599,7 +599,10 @@ export class StoryService {
         const node = run && this.documents.get(run.storyId)?.nodes.find(x => x.id === run.nodeId);
         if (node?.type !== 'click' || !(node.interaction.kind === 'kizunaCard' || node.interaction.kind === 'entryCard' && !!node.interaction.card.continuation) || cursor.continuation.state === 'returned' && cursor.called !== true) throw new Error('InvalidStoryContinuation');
       }
-      if (cursor.continuation && (!['running', 'returned'].includes(cursor.continuation.state) || typeof cursor.continuation.childHistoryId !== 'string' || !cursor.continuation.childHistoryId.trim() || cursor.playback.run?.pending.kind !== 'input')) throw new Error('InvalidStoryContinuation');
+      if (cursor.continuation && (!['running', 'returned'].includes(cursor.continuation.state) || typeof cursor.continuation.childHistoryId !== 'string' || !cursor.continuation.childHistoryId.trim() || cursor.playback.run?.pending.kind !== 'input'
+        || !Array.isArray(cursor.continuation.returnFlags)
+        || new Set(cursor.continuation.returnFlags).size !== cursor.continuation.returnFlags.length
+        || cursor.continuation.returnFlags.some(key => typeof key !== 'string' || !isStoryRunFlags({[key]:true})))) throw new Error('InvalidStoryContinuation');
       if (cursor.continuation || cursor.called || source?.replayId) this.validateCursorSnapshot(cursor, source!.owner, progress);
     }
     const sources = [collection.global, ...Object.values(collection.chats), ...(collection.child ? [collection.child] : [])].map(x => x.finishing?.source ?? x.playback.run?.source).filter(x => x);
@@ -1451,7 +1454,7 @@ export class StoryService {
     const recover = f.phase === 'terminal' || (f.phase === 'committed' && f.pendingPresentation?.issue !== undefined);
     const failed = f.phase === 'failed' || f.phase === 'indeterminate';
     return this.coordinator.view(owner, recover ? 'continue' : failed ? 'failed' : 'finishing',
-      recover ? historyId + ':recover:' + f.phase : undefined, runId, f.error ?? f.pendingPresentation?.issue, replayId);
+      recover ? historyId + ':recover:' + f.phase + ':' + (f.pendingPresentation?.retry ?? 0) : undefined, runId, f.error ?? f.pendingPresentation?.issue, replayId);
   }
 
   private resumeFinishing(session: StoryNodeSession): StoryAdvanceResult {
@@ -1465,11 +1468,11 @@ export class StoryService {
     return { success:false, error:'PlaybackFailed', detail:f.error };
   }
 
-  private markPresentationIssue(session: StoryNodeSession, error: unknown): void {
+  private markPresentationIssue(session: StoryNodeSession, error: unknown, nextIndex = 0): void {
     const finish = session.finishing!;
     const issue = error instanceof Error ? error.message : String(error);
     session.finishing = { ...finish, pendingPresentation: {
-      steps:finish.pendingPresentation?.steps ?? [], nextIndex:finish.pendingPresentation?.nextIndex ?? 0, issue,
+      steps:finish.pendingPresentation?.steps ?? [], nextIndex, issue, retry:(finish.pendingPresentation?.retry ?? 0) + 1,
     } };
   }
 
@@ -1479,13 +1482,16 @@ export class StoryService {
     const pending = finish.pendingPresentation;
     try {
       if (recovering && pending?.issue) {
-        session.finishing = { ...finish, pendingPresentation:{steps:pending.steps,nextIndex:pending.nextIndex} };
+        const { issue: _issue, ...resume } = pending;
+        session.finishing = { ...finish, pendingPresentation:resume };
         this.coordinator.end(session.source.owner, session.source.replayId);
-      }
-      this.coordinator.accept(session.source, key, key, pending?.steps ?? [], true);
+        this.coordinator.restoreQueue(session.source, key, {
+          key, steps:pending.steps, index:pending.nextIndex, ready:false, remainingMs:0, suppressed:false, delivered:false, automatic:true,
+        }, true);
+      } else this.coordinator.accept(session.source, key, key, pending?.steps ?? [], true);
       this.coordinator.pump(session.source.owner, session.source.replayId);
     } catch (error) {
-      this.markPresentationIssue(session, error);
+      this.markPresentationIssue(session, error, pending?.nextIndex ?? 0);
     }
   }
 
@@ -1579,25 +1585,24 @@ export class StoryService {
   }
 
   private finishPresentation(session: StoryNodeSession): void {
-    if (!this.isCurrent(session) || !markSessionClosed(session)) return;
-    this.coordinator.end(session.source.owner, session.source.replayId);
+    if (!this.isCurrent(session) || session.closed) return;
     if (session.source.parentHistoryId) {
       const parent = this.allSessions().find(x => x.source.historyId === session.source.parentHistoryId);
-      if (parent?.continuation?.state === 'running' && parent.continuation.childHistoryId === session.source.historyId) {
-        const view = parent.player.save();
-        if (view.run) {
-          const flags = { ...view.run.localFlags };
-          const parentView = parent.player.getView();
-          const returnFlags = parentView.status === 'input' ? this.continuationTarget(parent, parentView.node.interaction)?.returnFlags : undefined;
-          for (const key of returnFlags ?? parent.entry.kizuna?.returnFlags ?? []) {
-            delete flags[key];
-            if (Object.prototype.hasOwnProperty.call(session.finishing?.localFlags ?? {}, key)) Object.defineProperty(flags, key, { value: session.finishing!.localFlags![key], enumerable: true, configurable: true, writable: true });
-          }
-          parent.player.restore({ ...view, run: { ...view.run, localFlags: flags } });
-          parent.continuation.state = 'returned'; parent.called = true;
-        }
+      if (!parent?.continuation || parent.continuation.state !== 'running' || parent.continuation.childHistoryId !== session.source.historyId) {
+        throw new Error('OrphanStoryChildReturn');
       }
+      const checkpoint = parent.player.save();
+      if (!checkpoint.run || checkpoint.run.pending.kind !== 'input') throw new Error('MissingStoryParentAtReturn');
+      const flags = { ...checkpoint.run.localFlags };
+      for (const key of parent.continuation.returnFlags) {
+        delete flags[key];
+        if (Object.prototype.hasOwnProperty.call(session.finishing?.localFlags ?? {}, key)) Object.defineProperty(flags, key, { value: session.finishing!.localFlags![key], enumerable: true, configurable: true, writable: true });
+      }
+      parent.player.restore({ ...checkpoint, run: { ...checkpoint.run, localFlags: flags } });
+      parent.continuation.state = 'returned'; parent.called = true;
     }
+    if (!markSessionClosed(session)) return;
+    this.coordinator.end(session.source.owner, session.source.replayId);
     if (session.source.replayId) {
       this.replaySessions.delete(session.source.replayId);
       this.completedReplays.set(session.source.replayId, session.source.owner);
@@ -1727,12 +1732,18 @@ export class StoryService {
     session.lastChoiceStoryId = snapshot.lastChoiceStoryId;
     for (const flag of snapshot.flags) session.flags.add(flag);
     for (const visited of run?.visited ?? []) session.visitedStoryIds.add(visited);
-    if (snapshot.finishing) session.finishing = { ...snapshot.finishing };
+    if (snapshot.finishing) session.finishing = structuredClone(snapshot.finishing);
     if (snapshot.presentation !== undefined) this.opts.presentation?.restore?.(restoredSource, snapshot.presentation);
     if (snapshot.queue) {
       const view = session.player.getView();
       const automatic = snapshot.queue.automatic;
       this.coordinator.restoreQueue(restoredSource, 'token' in view ? view.token : `${restoredSource.historyId}:finishing`, snapshot.queue, automatic);
+    } else if (session.finishing?.phase === 'committed' && session.finishing.pendingPresentation && !session.finishing.pendingPresentation.issue) {
+      const pending = session.finishing.pendingPresentation;
+      const key = restoredSource.historyId + ':finishing';
+      this.coordinator.restoreQueue(restoredSource, key, {
+        key, steps:pending.steps, index:pending.nextIndex, ready:false, remainingMs:0, suppressed:false, delivered:false, automatic:true,
+      }, true);
     }
     return session;
   }
@@ -1759,7 +1770,9 @@ export class StoryService {
     if (snapshot.finishing?.phase === 'committed') {
       const id = snapshot.finishing.completionId;
       const saved = id && progress.storyLog.find(row => row.completionId[0] === id[0] && row.completionId[1] === id[1]);
-      if (!id || id[0] !== progress.worldProgressId || !saved || saved.entryId !== source.entryId || saved.operationId !== snapshot.finishing.operationId) {
+      if (!id || id[0] !== progress.worldProgressId || !saved || saved.entryId !== source.entryId
+        || saved.rootStoryId !== source.rootStoryId || saved.settlementStoryId !== snapshot.finishing.settlementStoryId
+        || saved.terminalStoryId !== snapshot.finishing.terminalStoryId || saved.operationId !== snapshot.finishing.operationId) {
         throw new Error('StoryCompletionReceiptMissing');
       }
     }

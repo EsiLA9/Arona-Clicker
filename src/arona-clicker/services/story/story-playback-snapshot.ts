@@ -155,7 +155,8 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
       const pending = finish.pendingPresentation;
       validateStoryPlaybackSteps(pending.steps);
       if (!integer(pending.nextIndex) || pending.nextIndex > pending.steps.length
-        || pending.issue !== undefined && typeof pending.issue !== 'string') return fail('PendingCompletionPresentation');
+        || pending.issue !== undefined && typeof pending.issue !== 'string'
+        || pending.retry !== undefined && !integer(pending.retry)) return fail('PendingCompletionPresentation');
     }
   }
   const queue = snapshot.queue;
@@ -163,6 +164,9 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
     if (run?.pending.kind !== 'input' && !finish) return fail('MissingQueue');
     return;
   }
+  if (finish?.pendingPresentation && (finish.pendingPresentation.issue !== undefined
+    || finish.pendingPresentation.nextIndex > queue.index
+    || canonical(finish.pendingPresentation.steps) !== canonical(queue.steps))) return fail('CompletionQueueMismatch');
   if (run?.pending.kind === 'input') return fail('InputWithQueue');
   if ((snapshot.finishing || run?.pending.kind === 'operation' || run?.pending.kind === 'result') && queue.automatic !== true) return fail('AutomaticBarrier');
   validateStoryPlaybackSteps(queue.steps);
