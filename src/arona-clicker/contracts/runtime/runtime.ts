@@ -52,6 +52,7 @@ import type { Datapack } from '../../../data-services/contracts/datapack';
 import type { ConfigurationPersistenceState, MetadataWriteResult } from '../../../data-services/datapack/package-library';
 import type { AchievementViewItem } from '../../read-model/achievement-view';
 import type { OperationObservation } from '../operation/operation-observation';
+import type { SpotActionOutcome } from './results';
 import type { OperationViewQuery } from '../operation/operation-view';
 import type { MapEntryView } from '../map/map-entry';
 import type {
@@ -835,8 +836,8 @@ export interface GameCommands {
   useItem(itemId: string): UseItemResult;
   purchaseEnhancement(enhancementId: string): EnhancementPurchaseResult;
   removeEnhancement(enhancementId: string): boolean;
-  unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotUnlockResult;
-  upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotUpgradeResult;
+  unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUnlockResult>;
+  upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUpgradeResult>;
   quoteInit(initId: string): InitQuote;
   purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial>;
   checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;

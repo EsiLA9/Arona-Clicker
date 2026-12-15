@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
 import { AronaClickerRuntime } from '../../../src/arona-clicker/runtime/runtime';
+import { JsonPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
+import { LocalStorageAdapter } from '../../../src/data-services/persistence/storage-adapter';
 import { baseDatapack } from '../../../src/data/test-datapack';
 import { UIController } from '../../../src/ui/controller/controller';
 import { createUIContext } from '../../../src/ui/runtime/context';
@@ -128,8 +130,8 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
     expect(saved.costs[0].amount).toBe(25);
   });
 
-  test('Spot 应用失败时保留 Spot 编辑态并显示错误', () => {
-    const runtime = new AronaClickerRuntime();
+  test('Spot 应用失败时保留 Spot 编辑态并显示错误', async () => {
+    const runtime = new AronaClickerRuntime({ packStore: new JsonPackSnapshotStore(new LocalStorageAdapter(), 'spot-editor-fixture') });
     runtime.init([baseDatapack]);
     const root = document.createElement('div');
     document.body.appendChild(root);
@@ -138,10 +140,16 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
     const editor = createRuntimeDatapackEditorState(runtimeArea);
     const source = runtime.getPackCatalog().entries.find(entry => entry.editingMode === 'normal');
     if (!source) throw new Error('测试需要一个普通态数据包作为编辑态副本来源。');
-    const target = runtime.createEditingPack(source.packRecordId ?? source.id);
+    const sourceId = source.packRecordId ?? source.id;
+    const target = runtime.createEditingPack(sourceId);
     if (!target.ok || !target.packRecordId) throw new Error(target.message);
-    const opened = runtime.openEditingPack(target.packRecordId);
-    if (!opened.ok) throw new Error(opened.message);
+    const targetId = target.packRecordId;
+    const config = runtime.getPackConfiguration();
+    const adopted = await runtime.applyWorkspaceConfiguration({
+      ...config, enabledIds: config.enabledIds.map(id => id === sourceId ? targetId : id),
+    }, true);
+    if (!adopted.ok) throw new Error(adopted.message);
+    expect(runtime.getRunningPackId(source.modName)).toBe(targetId);
     editor.packRecordId = target.packRecordId;
     const targetEntry = runtime.getPackCatalog().entries.find(entry => (entry.packRecordId ?? entry.id) === target.packRecordId);
     if (!targetEntry) throw new Error('未找到刚创建的编辑态数据包记录。');
@@ -171,10 +179,9 @@ describe('Runtime Editor 支付方案嵌套编辑', () => {
     expect(document.querySelector('.runtime-editor-panel .runtime-editor-shell')).not.toBeNull();
     expect(document.querySelector('.runtime-editor-panel [data-runtime-editor-mod-field]')).toBeNull();
     expect(document.querySelector('.runtime-editor-panel')?.textContent).toContain('无法无损回写');
-    expect(runtime.registry.spots.has('base:spot:printer')).toBe(false);
-
+    expect(runtime.registry.spots.has(`${editor.modName}:spot:printer`)).toBe(false);
     spotController.modal.close();
     spotController.destroy();
-    runtime.stop();
+    runtime.dispose();
   });
 });
