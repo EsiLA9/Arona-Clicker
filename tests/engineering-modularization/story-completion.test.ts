@@ -199,3 +199,63 @@ it('hands an accepted personal completion to its durable tail without starting i
   expect(game.state.storyEffectStarts).toEqual([]);
   expect(game.state.resources[GOLD]).toBe(7);
 });
+
+it('reopens a live child and settles each Entry once across a rejected parent ending', () => {
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const ROOT = 'test:story:nested-parent', CHILD = 'test:story:nested-child';
+  const P = 'test:activestory:nested-parent', C = 'test:activestory:nested-child';
+  const P_REWARD = 'test:resource:parent-pay', C_REWARD = 'test:resource:child-pay';
+  const world = 'base:init:schale_office';
+  const make = () => {
+    const game = new GameInstance();
+    games.push(game);
+    const data = structuredClone(defaultDatapack);
+    const room = {type:'area',areaId:'base:area:schale_main'} as const;
+    data.stories!.push({id:ROOT,name:'Parent',startContext:room,stages:{one:{advance:'input'}},nodes:[
+      {type:'click',id:'invite',stageId:'one',interaction:{kind:'entryCard',card:{
+        request:{entryId:C,entryType:'active',owner:null,intent:'card'},continuation:{returnFlags:['childDone']},
+      }}},
+      {type:'talklet',id:'from-child',stageId:'one',requiresFlag:'childDone',content:{kind:'narration',text:'The child returned.'}},
+    ]},{id:CHILD,name:'Child',startContext:room,stages:{one:{advance:'input'}},nodes:[
+      {type:'operation',id:'set-child',action:{kind:'localFlag',op:'set',name:'childDone',value:true}},
+      {type:'talklet',id:'child-ending',stageId:'one',content:{kind:'narration',text:'The child reached its ending.'}},
+    ]});
+    for (const [id,storyId,target,value] of [[P,ROOT,P_REWARD,7],[C,CHILD,C_REWARD,3]] as const) {
+      data.activeStories!.push({id,storyId,availableInits:[world],activation:{kind:'active'},triggerCondition:and(),
+        completionReward:{first:[{op:'addResource',target,value}]}});
+    }
+    game.init([data],{enterDefaultInit:false});
+    return {game,command:createGameCommands(game)};
+  };
+  const live = make();
+  expect(live.game.inits.startNewGame(world)).toBe(true);
+  expect(live.command.startCardStory(P,null).success).toBe(true);
+  expect(live.command.submitStoryInput(null,live.game.story.getPlaybackView(null).token!).success).toBe(true);
+  const cursors = live.game.story.saveCursors();
+  const channel = cursors.child?.playback.run?.source.replayId;
+  expect(channel).toBeTruthy();
+  expect(cursors.global.continuation).toMatchObject({state:'running',childHistoryId:cursors.child!.playback.run!.source.historyId});
+  const basis = {ruleVersion:'fixture',effectiveDigest:'nested',materialDigest:'source',assetDigest:'asset'};
+  const captured = live.game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:10},()=>null);
+  if (captured.status !== 'captured') throw Error(JSON.stringify(captured));
+  const cold = make();
+  const ready = cold.game.prepareCurrentRestore(JSON.stringify(captured.checkpoint),basis,{kind:'committed'},()=>null);
+  if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
+  cold.game.installCurrentRestore(ready.plan);
+  cold.game.resumeAfterAuthoring(false);
+  const childView = cold.game.story.getReplayPlaybackView(channel!)!;
+  expect(cold.command.continueReplayStory(channel!,childView.token!)).toMatchObject({settlement:{status:'committed'}});
+  expect(cold.game.state.storyLog).toMatchObject([{entryId:C,rootStoryId:CHILD,settlementStoryId:CHILD}]);
+  expect(cold.game.state.resources[C_REWARD]).toBe(3);
+  expect(cold.game.story.saveCursors().global.continuation).toMatchObject({state:'returned'});
+  expect(cold.command.submitStoryInput(null,cold.game.story.getPlaybackView(null).token!).success).toBe(true);
+  expect(cold.game.story.getPlaybackView(null).entries.some(row=>row.text==='The child returned.')).toBe(true);
+  const fault = cold.game.eventBus.on('resourceChanged', e => { if(e.resource===P_REWARD) throw Error('parent reward fault'); });
+  expect(cold.command.continueStory(null,cold.game.story.getPlaybackView(null).token!)).toMatchObject({settlement:{status:'rejected'}});
+  expect(cold.game.state.resources[P_REWARD]).toBeUndefined();
+  expect(cold.game.state.resources[C_REWARD]).toBe(3);
+  fault();
+  expect(cold.command.continueStory(null,cold.game.story.getPlaybackView(null).token!)).toMatchObject({settlement:{status:'committed'}});
+  expect(cold.game.state.resources).toMatchObject({[C_REWARD]:3,[P_REWARD]:7});
+  expect(cold.game.state.storyLog).toMatchObject([{entryId:C,settlementStoryId:CHILD},{entryId:P,rootStoryId:ROOT,settlementStoryId:ROOT}]);
+});
