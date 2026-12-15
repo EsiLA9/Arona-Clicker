@@ -379,7 +379,7 @@ export function wireGameInstance(
     refreshVisibility: hooks.refreshVisibility,
     stop: () => g.stop(),
     createDefaultState: () => createDefaultPlayerState(),
-    touchTickTimestamp: () => { g.sessionService.touchLastTick(); },
+    invalidateTimerLease: () => { g.sessionService.invalidateTimerLease(); },
     getAreaGraph: () => g.getAreaTravelGraph(),
   });
   g.setAreaMapCommandService(new AreaMapCommandService({

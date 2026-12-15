@@ -47,7 +47,7 @@ export function resetRuntime(ctx: ResetContext): void {
   ctx.storyService.resetPlayback();
   const state = ctx.createDefaultState();
   ctx.setState(state);
-  ctx.sessionService.touchLastTick();
+  ctx.sessionService.invalidateTimerLease();
   ctx.mutations.setState(state);
   ctx.statsService.setState(state);
   ctx.statsService.reset();
