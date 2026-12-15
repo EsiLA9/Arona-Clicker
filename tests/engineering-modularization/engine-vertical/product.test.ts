@@ -133,18 +133,39 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(r2.head).toBe(r1.head + 1);
     expect(applied(a).adoptionId).toBe(originalA.adoptionId);
     expect(a.game.registry.spots.get(ID.spot)?.name).toBe(EXPECTED.r1.name);
-    const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
-    expect(changed.ok,changed.message).toBe(true);
-    const appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
-    expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
-    expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
-    expect(appliedR2.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
-    expect(a.game.state.resources[ID.X]).toBe(10);
-    expect(produce(a)).toBe(13);
-
+    // Hold autosave at the debounce, not the IDB/ZIP boundary. The work r3,
+    // exported save r2 and live r1 must coexist, with no implicit save.
+    vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
     const move = a.game.workingCopies.writeFrom(edited,[
       {path:COVER_SPOT,text:null},{path:MOVED_SPOT,text:storedText('r3',MOVED_SPOT),create:true},
     ]);
+    let appliedR2: ReturnType<typeof actualSpot>;
+    try {
+      expect(() => a.game.workingCopies.writeFrom(edited,[{path:COVER_SPOT,text:storedText('r2',COVER_SPOT)}]))
+        .toThrow('作者工作会话或文件已变化');
+      const scoped = (await a.game.readPackWorkStates([record]))[0];
+      expect(scoped.hasUnsavedInput).toBe(true);
+      expect(scoped.savedStamp).toEqual(r2);
+      expect(scoped.workingStamp?.revision).toBe(move.revision);
+      const releaseR2 = await a.game.exportAuthorArchive(record,'runtime',{savedRevision:r2.head,savedStamp:r2});
+      const parsedR2 = await parsePackFromZipBuffer(releaseR2.bytes);
+      expect(parsedR2.manifest.definitions).toContain(COVER_SPOT);
+      expect(parsedR2.manifest.definitions).not.toContain(MOVED_SPOT);
+      expect(parsedR2.datapack.spots[0]?.name).toBe(EXPECTED.r2.name);
+      expect(await savedStamp(a,record)).toEqual(r2);
+      expect(actualSpot(a,EXPECTED.r1.name,record,COVER_SPOT).adoptionId).toBe(originalA.adoptionId);
+      const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
+      expect(changed.ok,changed.message).toBe(true);
+      appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
+      expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
+      expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
+      expect(appliedR2.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
+      expect(a.game.state.resources[ID.X]).toBe(10);
+      expect(produce(a)).toBe(13);
+      expect(a.game.workingCopies.get(record)).toBe(move);
+      expect(await savedStamp(a,record)).toEqual(r2);
+    } finally {vi.useRealTimers();}
+
     await a.game.workingCopies.flush(move);
     const r3 = await savedStamp(a,record);
     expect(r3.head).toBe(r2.head + 1);
@@ -280,7 +301,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     // E3's actual authored +5 raises C to 20. The matching Trigger,
     // not this script, schedules the independent timed gain at frame 1.
     expect(a.game.state.totalFrames).toBe(0);
-    expect(a.game.state.triggersCompleted.filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
+    expect((a.game.state.triggersCompleted ?? []).filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
     const serial = 1; // this fixture has exactly one admitted timed grant.
     const amount = (frame: ReturnType<Product['command']['tick']>) => committed(frame).result.productions
       .find(row => row.resource === ID.X)?.amount;
