@@ -224,3 +224,105 @@ it('consumes a cold v4 time window by CAS, including a later window below the of
   expect(consumed.progress.saveRevision).toBe(after.progress.saveRevision + 1);
   expect(below.game.state.totalFrames).toBe(fromF + 7);
 });
+
+it('confirms an exact unchanged adoption without binding, writing a receipt, or rotating the live scope', async () => {
+  const a = await startup();
+  const previous = (await a.adoption.read())!;
+  const configured = a.library.configuration();
+  const oldRegistry = a.game.registry;
+  const old = a.game.getAppliedContent()!;
+  const query = a.game.openAppliedContentQuery()!;
+  const binds = vi.spyOn(a.game as unknown as { stageGame: () => unknown }, 'stageGame');
+  const writes = vi.spyOn(IDBObjectStore.prototype, 'put');
+  try {
+    const unchanged = await a.game.applySavedConfiguration(configured, [], false);
+    expect(unchanged, unchanged.message).toMatchObject({ ok: true, unchanged: true });
+    expect(a.game.registry).toBe(oldRegistry);
+    expect(a.game.getAppliedContent()).toEqual(old);
+    expect(a.game.openAppliedContentQuery()).toBe(query);
+    expect(await a.adoption.read()).toEqual(previous);
+    expect(binds).not.toHaveBeenCalled();
+    expect(writes).not.toHaveBeenCalled();
+  } finally { binds.mockRestore(); writes.mockRestore(); }
+  expect(await a.game.applySavedConfiguration(configured, [], true)).toMatchObject({ ok: true });
+  expect(a.game.getAppliedContent()?.adoptionId).not.toBe(old.adoptionId);
+  expect(a.game.getAppliedContent()?.generation).not.toBe(old.generation);
+  expect(a.game.getAppliedContent()?.contentRevision).toBe(old.contentRevision);
+  expect(a.game.openAppliedContentQuery()).not.toBe(query);
+});
+
+it('does not take the same-selection no-op when the exact live checkpoint changed', async () => {
+  const a = await startup();
+  const configured = a.library.configuration();
+  const previous = (await a.adoption.read())!;
+  const scope = a.game.getAppliedContent()!;
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  const changed = await a.game.applySavedConfiguration(configured, []);
+  expect(changed.ok, changed.message).toBe(true);
+  expect(changed.unchanged).toBeUndefined();
+  const after = (await a.adoption.read())!;
+  expect(after.head.adoptionId).not.toBe(previous.head.adoptionId);
+  expect(checkpointFrame(after.progress.checkpoint)).toBe(1);
+  expect(a.game.getAppliedContent()?.contentRevision).toBe(scope.contentRevision);
+});
+
+it('cannot confirm an unchanged selection against the old progress token after a peer save', async () => {
+  const a = await startup();
+  const b = await startup();
+  const direct = await startup();
+  await a.game.persistProgress();
+  const current = (await a.adoption.read())!;
+  const old = b.game.registry;
+  const result = await b.game.applySavedConfiguration(b.library.configuration(), []);
+  expect(result).toMatchObject({ ok: false, phase: 'record-applied-version' });
+  expect(b.game.isPackInteractionBlocked()).toBe(true);
+  expect(b.game.registry).toBe(old);
+  await expect(direct.game.persistProgress()).rejects.toMatchObject({ code: 'stale' });
+  expect(direct.game.isPackInteractionBlocked()).toBe(true);
+  expect(await a.adoption.read()).toEqual(current);
+});
+
+it('updates provenance and invalidates queries when a saved author definition moves with identical value', async () => {
+  const a = await startup();
+  const created = await a.game.createEmptyAuthorEditingPack({ modId: 'same-value', versionId: '1' });
+  expect(created.ok, created.message).toBe(true);
+  const id = created.packRecordId!;
+  const item = 'same-value:item:sample';
+  const oldPath = 'defs/contents.json';
+  const nextPath = 'defs/renamed.json';
+  const definition = JSON.stringify({ items: [{ id: item, name: '原值',
+    description: '', maxStack: 99, rarity: 'common', type: 'material' }] });
+  const empty = await a.game.openAuthoringWorkingView(id);
+  const r2 = a.game.workingCopies.writeFrom(empty, [{ path: oldPath, text: definition, create: true }]);
+  await a.game.workingCopies.flush(r2);
+  const stamp = a.game.workingCopies.savedStamp(id)!;
+  const configured = a.library.configuration();
+  const draft = { ...configured, enabledIds: [...configured.enabledIds, id] };
+  const first = await a.game.applySavedConfiguration(draft, [stamp]);
+  expect(first.ok, first.message).toBe(true);
+  const original = a.game.getAppliedContent()!;
+  const originalQuery = a.game.openAppliedContentQuery()!;
+  const current = a.game.workingCopies.get(id)!;
+  const r3 = a.game.workingCopies.writeFrom(current, [
+    { path: oldPath, text: null }, { path: nextPath, text: definition, create: true },
+  ]);
+  await a.game.workingCopies.flush(r3);
+  const moved = a.game.workingCopies.savedStamp(id)!;
+  const result = await a.game.applySavedConfiguration(a.library.configuration(), [moved]);
+  expect(result.ok, result.message).toBe(true);
+  expect(result.unchanged).toBeUndefined();
+  const adopted = await a.adoption.read();
+  const source = adopted?.head.sources.find(row => row.recordId === id);
+  expect(source).toMatchObject({ kind: 'saved', head: moved.head });
+  if (source?.kind !== 'saved') throw new Error('not an author source');
+  expect(source.files.some(file => file.path === nextPath)).toBe(true);
+  expect(source.files.some(file => file.path === oldPath)).toBe(false);
+  const next = a.game.getAppliedContent()!;
+  expect(next.contentRevision).toBe(original.contentRevision);
+  expect(next.generation).not.toBe(original.generation);
+  expect(next.adoptionId).not.toBe(original.adoptionId);
+  expect(next.reportId).not.toBe(original.reportId);
+  expect(a.game.openAppliedContentQuery()).not.toBe(originalQuery);
+  expect(a.game.registry.items.get(item)?.name).toBe('原值');
+});

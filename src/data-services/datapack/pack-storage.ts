@@ -1,4 +1,4 @@
-import { AdoptionStore, adoptionStores } from './adoption-store';
+import { AdoptionConflict, AdoptionStore, adoptionStores } from './adoption-store';
 import { authorSwitchDraftKey, sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraft,
   type AuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from './author-switch-draft';
 import { decodeLeafAddress, verifyAuthorLeafDelta, type LeafAddress } from './author-leaf-replay';
@@ -581,7 +581,11 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     } catch (error) {
       try { tx.abort(); } catch { /* The storage engine already ended the transaction. */ }
       const aborted = await done.then(() => false, () => true);
-      if (aborted && !(error instanceof AuthorWriteConflict)) throw new AuthorStorageAbort(error);
+      // An intentional CAS rejection knows whether the game authority moved;
+      // keep that proof even though the IndexedDB transaction is then aborted.
+      if (aborted && !(error instanceof AuthorWriteConflict) && !(error instanceof AdoptionConflict)) {
+        throw new AuthorStorageAbort(error);
+      }
       throw error;
     }
   }

@@ -50,8 +50,8 @@ import { buildContent, prepareCompiledDatapacks, preparedMergedDefinition, valid
 import { ContentBuildLane } from '../../data-services/datapack/content-build-lane';
 import { savedAuthorProjectInput } from '../../data-services/datapack/content-project-input';
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
-  type AdoptionSource, type AdoptionStore, type DurableHead } from '../../data-services/datapack/adoption-store';
-import { adoptionDigest } from '../../data-services/datapack/adoption-digest';
+  type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead } from '../../data-services/datapack/adoption-store';
+import { adoptionDigest, canonicalAdoptionJson } from '../../data-services/datapack/adoption-digest';
 import { adoptionIdentity, bindSaveProof, captureAdoptedPictures, currentCheckpoint, detachedPresentation, freezeAdoptionInputs,
   progressIntegrity, rebuildAdoption, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
 
@@ -119,6 +119,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readAdoptedPicture?: ReadLocalPicture;
   private adoptedHead?: AdoptionHead;
   private adoptedInstanceId?: number;
+  private effectiveContentRevision = 0;
   private activeContent?: PreparedContent;
   private activeRecords: readonly StoredPack[] = [];
   private progressHead: DurableHead | null = null;
@@ -191,8 +192,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       || this.runtimeMod || this.runningStoryContents.size) return undefined;
     const adoptionId = this.adoptedInstanceId === this.active.id ? this.adoptedHead?.adoptionId ?? null : null;
     if (this.hasPersistentSession && !adoptionId) return undefined;
-    return { kind: 'applied', instanceId: this.active.id, generation: this.active.id, contentRevision: this.runningPackRevision,
-      adoptionId, reportId: JSON.stringify([this.activeContentReportId, this.active.id, this.runningPackRevision, adoptionId]) };
+    const contentRevision = adoptionId === null ? this.runningPackRevision : this.effectiveContentRevision;
+    return { kind: 'applied', instanceId: this.active.id, generation: this.active.id, contentRevision,
+      adoptionId, reportId: JSON.stringify([this.activeContentReportId, this.active.id, contentRevision, adoptionId]) };
   }
 
   openAppliedContentQuery(): ContentQuery | undefined {
@@ -244,6 +246,65 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.activeBuildReport = report;
     this.activeContentSources = sources;
     this.activeContentReportId = crypto.randomUUID();
+  }
+
+  private noteAdoptedHead(head: AdoptionHead): void {
+    const prior = this.adoptedHead?.identity;
+    const next = head.identity;
+    if (!prior || prior.ruleVersion !== next.ruleVersion || prior.effectiveDigest !== next.effectiveDigest
+      || prior.assetDigest !== next.assetDigest) {
+      this.effectiveContentRevision++;
+    }
+    this.adoptedHead = head;
+    this.adoptedInstanceId = this.active.id;
+  }
+
+  private async confirmUnchangedAdoption(owner: OwnedGame, target: Pick<AdoptionHead, 'selection' | 'ordered' | 'sources' | 'identity'>,
+    directoryRevision: number, requestIsCurrent: () => boolean): Promise<boolean> {
+    const store = this.adoption;
+    const adopted = this.adoptedHead;
+    const expected = this.progressHead;
+    const proof = this.activeSaveProof;
+    const clock = this.lastPersistedClock;
+    if (!store || !adopted || !expected || !proof || !clock || owner.id !== this.adoptedInstanceId
+      || !this.getAppliedContent() || this.authorityLost || this.writeBarrier || this.progressWrite || !requestIsCurrent()) return false;
+    const same = (left: unknown, right: unknown) => canonicalAdoptionJson(left) === canonicalAdoptionJson(right);
+    if (!same(target.identity, adopted.identity) || !same(target.selection, adopted.selection)
+      || !same(target.ordered, adopted.ordered) || !same(target.sources, adopted.sources)
+      || !same(target.selection, this.packageLibrary.configuration())
+      || this.clockFor(owner.game, owner.game.running || this.authoringCheckpoint?.priorRunning === true).mode !== clock.mode) {
+      return false;
+    }
+    const presentation = this.currentPresentation;
+    const capture = () => {
+      try { return currentCheckpoint(owner.game, proof, clock); }
+      catch { return undefined; } // The full path will acquire and check the write fence.
+    };
+    const first = capture();
+    if (!first) return false;
+    const stillCurrent = () => this.active === owner && !this.authorityLost && !this.writeBarrier && !this.progressWrite
+      && this.progressHead === expected && this.adoptedHead === adopted && this.lastPersistedClock === clock
+      && this.currentPresentation === presentation && !this.runtimeMod && !this.runningStoryContents.size && requestIsCurrent()
+      && this.clockFor(owner.game, owner.game.running || this.authoringCheckpoint?.priorRunning === true).mode === clock.mode;
+    const integrity = await progressIntegrity(first, presentation);
+    if (!stillCurrent()) return false;
+    try {
+      const stored = await store.confirmUnchanged(expected, directoryRevision, target, integrity);
+      if (!stored) return false;
+      const [material, progress] = await Promise.all([
+        adoptionDigest(stored.material.inputs), progressIntegrity(stored.progress.checkpoint, stored.progress.presentation),
+      ]);
+      if (material !== target.identity.materialDigest || progress !== integrity) {
+        throw new Error('无法确认原采用材料或进度完整，未改写原件。');
+      }
+    } catch (error) {
+      if (error instanceof AdoptionConflict && !sameDurableHead(error.actual, expected)) this.loseAuthority();
+      throw error;
+    }
+    // The gate is read-only. A tick, Story timer, later save, or author edit may
+    // happen during hashing; check the entire live checkpoint again, not its frame count.
+    const latest = stillCurrent() ? capture() : undefined;
+    return Boolean(latest && same(first, latest));
   }
 
   private loseAuthority(): void {
@@ -332,8 +393,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         }
       }
       this.activateGame(candidate);
-      this.adoptedHead = saved.head;
-      this.adoptedInstanceId = this.active.id;
+      this.noteAdoptedHead(saved.head);
       if (consumedOffline) this.progressCommitted(expected);
       else this.progressHead = expected;
       this.activeSaveProof = proof;
@@ -450,7 +510,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const next = await store.saveProgress(expected, { checkpoint, integrity, operationId: crypto.randomUUID() });
       committed = true;
       this.activateGame(candidate);
-      this.adoptedInstanceId = this.active.id;
+      this.noteAdoptedHead(this.adoptedHead!);
       this.lastPersistedClock = clock;
       this.currentPresentation = undefined;
       this.progressCommitted(next);
@@ -1346,6 +1406,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
     source: 'save' | 'saved' = 'save', selected: readonly SavedStamp[] = []): Promise<{
     ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
+    unchanged?: true;
     resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
     appliedRevisions?: AppliedPackSnapshot['workingRevisions'];
   }> {
@@ -1441,9 +1502,19 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }, source === 'saved', expectedSaved);
       const frozen = this.adoption ? await captureAdoptedPictures(material, report, this.readAdoptedPicture) : material;
       const applied = this.adoption ? { ...inspection, packs: frozen.map(input => input.record) } : inspection;
-      const identity = this.adoption ? await adoptionIdentity(content, frozen) : undefined;
-      phase = 'install-candidate';
+      const identity: AdoptionIdentity | undefined = this.adoption ? await adoptionIdentity(content, frozen) : undefined;
       const builtAt = performance.now();
+      if (identity && !startNewTest && (source === 'saved' || saving.length === 0) && protectedDrafts.length === 0) {
+        phase = 'record-applied-version';
+        const unchanged = await this.confirmUnchangedAdoption(old, { identity, selection: plan,
+          ordered: applied.packs.map(pack => pack.id), sources: sourceVector }, directoryRevision,
+        () => !this.destroyed && this.runningPackRevision === revision && draftsStillCurrent()
+          && this.packageLibrary.currentDirectoryRevision === directoryRevision
+          && inputs.every(record => this.packageLibrary.getPack(record.id) === record));
+        if (unchanged) return { ok: true, unchanged: true, appliedRevisions: applied.workingRevisions,
+          message: '内容与当前进度已采用，本次未改写记录或切换游戏。' };
+      }
+      phase = 'install-candidate';
       this.setPackOrganizationStage('loading');
       candidate = this.stageGame(content, applied.packs.map(pack => pack.datapack), applied.packs, { kind: 'lobby' });
       if (this.active !== old || this.runningPackRevision !== revision || this.destroyed) {
@@ -1509,8 +1580,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
                 head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation });
             }, receipt => {
               takeover();
-              this.adoptedHead = { ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision };
-              this.adoptedInstanceId = this.active.id;
+              this.noteAdoptedHead({ ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision });
               this.activeSaveProof = candidateProof;
               this.lastPersistedClock = clock;
               this.currentPresentation = presentation;
@@ -1562,7 +1632,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         && (!committed || handedOver && !startNewTest)) {
         if (this.active !== old || wasRunning || wasPresenting) this.currentGame.resumeAfterAuthoring(wasRunning);
       }
-      this.setPackOrganizationStage(committed && !handedOver ? 'failed' : undefined);
+      this.setPackOrganizationStage(this.authorityLost || pendingOperationId || committed && !handedOver ? 'failed' : undefined);
     }
   }
 

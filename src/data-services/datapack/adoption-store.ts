@@ -1,3 +1,4 @@
+import { canonicalAdoptionJson } from './adoption-digest';
 import type { ContentInput } from './content-build';
 import type { PackConfigurationDraft, PackManagerSnapshot, StoredPack } from './pack-manager';
 import { authorSwitchDraftKey, sameAuthorSwitchDraft, type AuthorSwitchDraft, type AuthorSwitchDraftStamp } from './author-switch-draft';
@@ -93,6 +94,12 @@ export const durableHead = <T>(value: AdoptionSnapshot<T> | null): DurableHead |
 
 export function sameDurableHead(left: DurableHead | null, right: DurableHead | null): boolean {
   return left === right || Boolean(left && right && left.adoptionId === right.adoptionId && left.saveRevision === right.saveRevision);
+}
+
+type AdoptionTarget = Pick<AdoptionHead, 'selection' | 'ordered' | 'sources' | 'identity'>;
+
+function targetOf(head: AdoptionTarget): AdoptionTarget {
+  return { selection: head.selection, ordered: head.ordered, sources: head.sources, identity: head.identity };
 }
 
 function isRevision(value: unknown): value is number {
@@ -207,6 +214,70 @@ export class AdoptionStore<Checkpoint> {
     });
   }
 
+  /** One linearization point for proving that no new write or instance is needed. */
+  confirmUnchanged(expected: DurableHead, directoryRevision: number, target: AdoptionTarget,
+    integrity: string): Promise<AdoptionSnapshot<Checkpoint> | null> {
+    const scope = [this.directoryStore, ...Object.values(adoptionStores), authorStores.pack, authorStores.revision];
+    return this.run(scope, 'readonly', async tx => {
+      const { snapshot, directory, actual } = await this.verifySelection(tx, expected, directoryRevision, target.sources);
+      if (!snapshot || !directory
+        || canonicalAdoptionJson(targetOf(snapshot.head)) !== canonicalAdoptionJson(targetOf(target))
+        || canonicalAdoptionJson({ enabledIds: directory.enabledIds, order: directory.order })
+          !== canonicalAdoptionJson(target.selection)) {
+        throw new AdoptionConflict('当前采用与配置已不再完全相同。', actual);
+      }
+      if (snapshot.progress.integrity !== integrity) return null;
+      const proof = await requestResult<AdoptReceipt | undefined>(
+        tx.objectStore(adoptionStores.receipt).get(snapshot.head.operationId));
+      if (!proof || proof.after.adoptionId !== expected.adoptionId
+        || proof.materialDigest !== snapshot.head.identity.materialDigest || proof.after.saveRevision > expected.saveRevision) {
+        throw new Error('现有采用缺少匹配的提交凭据，不能确认不变。');
+      }
+      return snapshot;
+    });
+  }
+
+  private async verifySelection(tx: IDBTransaction, expected: DurableHead | null, directoryRevision: number,
+    sources: readonly AdoptionSource[], protectedDrafts: readonly AuthorSwitchDraftStamp[] = [], fallbackDirectory?: PackManagerSnapshot) {
+    const [raw, head, material, progress] = await Promise.all([
+      requestResult<string | undefined>(tx.objectStore(this.directoryStore).get(this.directoryKey)),
+      requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+      requestResult<AdoptionMaterial | undefined>(tx.objectStore(adoptionStores.material).get('current')),
+      requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+    ]);
+    const snapshot = assertSnapshot(head, material, progress);
+    const actual = assertHead(head, progress, expected);
+    const directory = raw === undefined ? undefined
+      : JSON.parse(raw) as PackManagerSnapshot & { directoryRevision: number };
+    if ((directory?.directoryRevision ?? 0) !== directoryRevision) {
+      throw new AdoptionConflict('包库目录已经变化，请更新选择后重试。', actual);
+    }
+    const previousPacks = new Map((directory?.packs ?? fallbackDirectory?.packs ?? []).map(pack => [pack.id, pack]));
+    for (const stamp of sources) {
+      const previousPack = previousPacks.get(stamp.recordId);
+      if (!previousPack || directoryRecordEpoch(previousPack) !== stamp.recordEpoch) {
+        throw new AdoptionConflict(`所选包记录已变化：${stamp.recordId}`, actual);
+      }
+      if (stamp.kind === 'fixed') continue;
+      const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(stamp.recordId));
+      const manifest = await requestResult<AuthorPackRevision | undefined>(
+        tx.objectStore(authorStores.revision).get([stamp.recordId, stamp.head]));
+      if (!root || rootRecordEpoch(root) !== stamp.recordEpoch || root.head !== stamp.head
+        || root.auxiliaryVersion !== stamp.auxiliaryVersion || root.mode !== 'editing' || !manifest
+        || JSON.stringify(normalizeFiles(manifest.files)) !== JSON.stringify(normalizeFiles(stamp.files))) {
+        throw new AdoptionConflict(`所选作者保存版本已变化：${stamp.recordId}`, actual);
+      }
+    }
+    for (const stamp of protectedDrafts) {
+      const saved = await requestResult<AuthorSwitchDraft | undefined>(
+        tx.objectStore(authorStores.switchDraft).get(authorSwitchDraftKey(stamp)));
+      if (!saved || !sameAuthorSwitchDraft(stamp, saved.stamp)) {
+        throw new AdoptionConflict(`作者恢复袋已变化：${stamp.recordId}`, actual);
+      }
+    }
+    return { snapshot, directory, actual };
+  }
+
   async adopt(write: AdoptionWrite<Checkpoint>): Promise<{ receipt: AdoptReceipt; replay: boolean }> {
     const nextDirectoryRevision = nextRevision(write.directoryRevision);
     const nextSaveRevision = nextRevision(write.expected?.saveRevision ?? 0);
@@ -234,42 +305,8 @@ export class AdoptionStore<Checkpoint> {
         if (old.requestDigest !== write.requestDigest) throw new Error('同一采用操作号不能用于不同请求。');
         return { receipt: old, replay: true };
       }
-      const [raw, head, material, progress] = await Promise.all([
-        requestResult<string | undefined>(tx.objectStore(this.directoryStore).get(this.directoryKey)),
-        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
-        requestResult<AdoptionMaterial | undefined>(tx.objectStore(adoptionStores.material).get('current')),
-        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
-      ]);
-      assertSnapshot(head, material, progress);
-      const actual = assertHead(head, progress, write.expected);
-      const directory = raw === undefined ? undefined
-        : JSON.parse(raw) as PackManagerSnapshot & { directoryRevision: number };
-      if ((directory?.directoryRevision ?? 0) !== write.directoryRevision) {
-        throw new AdoptionConflict('包库目录已经变化，请更新选择后重试。', actual);
-      }
-      const previousPacks = new Map((directory?.packs ?? write.directory.packs).map(pack => [pack.id, pack]));
-      for (const stamp of nextHead.sources) {
-        const previousPack = previousPacks.get(stamp.recordId);
-        if (!previousPack || directoryRecordEpoch(previousPack) !== stamp.recordEpoch) {
-          throw new AdoptionConflict(`所选包记录已变化：${stamp.recordId}`, actual);
-        }
-        if (stamp.kind === 'fixed') continue;
-        const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(stamp.recordId));
-        const manifest = await requestResult<AuthorPackRevision | undefined>(
-          tx.objectStore(authorStores.revision).get([stamp.recordId, stamp.head]));
-        if (!root || rootRecordEpoch(root) !== stamp.recordEpoch || root.head !== stamp.head
-          || root.auxiliaryVersion !== stamp.auxiliaryVersion || root.mode !== 'editing' || !manifest
-          || JSON.stringify(normalizeFiles(manifest.files)) !== JSON.stringify(normalizeFiles(stamp.files))) {
-          throw new AdoptionConflict(`所选作者保存版本已变化：${stamp.recordId}`, actual);
-        }
-      }
-      for (const stamp of write.protectedDrafts ?? []) {
-        const saved = await requestResult<AuthorSwitchDraft | undefined>(
-          tx.objectStore(authorStores.switchDraft).get(authorSwitchDraftKey(stamp)));
-        if (!saved || !sameAuthorSwitchDraft(stamp, saved.stamp)) {
-          throw new AdoptionConflict(`作者恢复袋已变化：${stamp.recordId}`, actual);
-        }
-      }
+      await this.verifySelection(tx, write.expected, write.directoryRevision, nextHead.sources,
+        write.protectedDrafts ?? [], write.directory);
       tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);
       tx.objectStore(adoptionStores.material).put(write.material, 'current');
       tx.objectStore(adoptionStores.progress).put(nextProgress, 'current');
