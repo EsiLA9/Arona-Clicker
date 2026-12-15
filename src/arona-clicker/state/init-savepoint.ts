@@ -27,5 +27,12 @@ export class InitSavepoint {
     const state = this.state;
     for (const spec of PER_INIT_FIELD_SPECS) spec.restore(this.registry, state, snapshot, this.context);
   }
+  /** World change preflight obtains the same facts as restore without touching runtime cursors. */
+  preview(initId: string, snapshot: NonNullable<AronaClickerState['initSnapshots']>[string]): AronaClickerState {
+    const proposed = structuredClone(this.state);
+    for (const spec of PER_INIT_FIELD_SPECS) spec.restore(this.registry, proposed, snapshot);
+    proposed.activeInit = initId;
+    return proposed;
+  }
   seed(init: InitDef): void { this.state.initExtras = mergeExtra(extra.dict({}), init.extra ?? extra.dict({})); }
 }

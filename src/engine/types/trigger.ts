@@ -29,12 +29,8 @@ export type TriggerEventDef =
 export type TriggerEventKind = TriggerEventDef['kind'];
 
 export interface TriggerDef {
-  /**
-   * 唯一 ID。缺省时视为匿名 Trigger，挂载期按「分组 + 结构内容」派生确定性身份
-   * （派生 id 带 `anon:` 前缀；once 完成状态按派生 id 持久化，重放可复现）。
-   * @label ID
-   */
-  id?: string;
+  /** Stable declaration identity, scoped to the parent for a nested trigger. @label ID */
+  id: string;
   /** 侦测条件：事件模式决定"何时检查"（内容作者不直接接触 EventBus）。 */
   on: TriggerEventDef;
   /**

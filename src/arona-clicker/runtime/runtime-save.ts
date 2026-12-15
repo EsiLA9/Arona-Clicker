@@ -1,3 +1,4 @@
+import { timedAffectorOwnerPresent } from './owned-affector-sources';
 import type { PlayerState } from '../types/state';
 import { Registry } from '../../data-services/registry/registry';
 import { DevLog } from '../../engine/core/dev-log';
@@ -58,9 +59,14 @@ export function validateSaveLocation(state: PlayerState, registry: Registry): vo
 
 export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.version !== GAME_SAVE_VERSION || !saveData.storyPlayback) throw new Error('UnsupportedSaveFormat:story-nodes');
-  ctx.storyService.validateCursors(saveData.storyPlayback);
+  ctx.storyService.validateCursors(saveData.storyPlayback, saveData.playerState);
   const state = clonePlayerState(saveData.playerState);
   validateSaveLocation(state, ctx.registry);
+  if (saveData.timedEffects && !state.activeInit) throw new Error('UnexpectedLobbyTimedEffects');
+  const timedRestore = saveData.timedEffects
+    ? ctx.affectorEngine.prepareTimedRestore(saveData.timedEffects, state.activeInit, state.totalFrames,
+      source => timedAffectorOwnerPresent(state, source))
+    : undefined;
   const tagOverrides = splitTagOverrides(
     mergeTagOverrides(state.spotTagOverrides, saveData.retained),
     ctx.registry.loadedModNames,
@@ -92,10 +98,11 @@ export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.stats) ctx.statsService.restore(saveData.stats);
   else ctx.statsService.beginSession();
   ctx.storyService.restoreCursors(saveData.storyPlayback);
-  ctx.sessionService.touchLastTick();
+  ctx.sessionService.invalidateTimerLease();
   ctx.effectEngine.setState(state);
   ctx.tagStatService.setState(state);
   ctx.affectorEngine.reconcileMounts(true);
+  if (timedRestore) ctx.affectorEngine.restoreTimedEffects(timedRestore);
   ctx.initService.reconcileInformationRevealWatches();
   const init = ctx.registry.inits.get(state.activeInit);
   ctx.initService.logInitReachability('世界线可及性：读取存档');

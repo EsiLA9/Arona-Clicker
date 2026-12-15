@@ -1,6 +1,6 @@
 # Task 0565 · 剧情完成事实、首次奖励与表现重试
 
-状态：待处理
+状态：施工中（结算入口已替换，恢复联合验收未完）
 
 ## 1. 任务目标与范围
 
@@ -43,4 +43,6 @@ completeSession 同时维护 finishing、settled、completionRecorded 和奖励�
 
 ## 8. 施工记录
 
-待施工。
+首轮将 Story 点击的业务结算接入 0563。实际 Entry 决定规则和读状态，结算故事决定世界内首次，historyId 与 worldProgressId 构成完成身份；完成回执记录匹配条件、实际授予、事实及 operationId。事务内计算和写入，同一奖励失败全退；事务外才出表现。正式推进 token 区分同输入回放和替换输入冲突；没有 token 不冒领最新游标。源于同一完成事件的镜像展示不再生成第二份收益。
+
+已以真实 GameCommands 验证两个 Entry 共享结算故事、通知失败继续业务、同 token 回执、重播、第二奖强制规则失败和仅重试终局。测试见 tests/engineering-modularization/story-completion.test.ts。新存档表现恢复、父子续接、被动池、尾推及 0570 的稳定 reaction 票、0576 Chromium 合测仍在进行。

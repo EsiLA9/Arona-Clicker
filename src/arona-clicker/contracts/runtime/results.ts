@@ -1,10 +1,11 @@
+import type { CommandOutcome } from './command-outcome';
 // ============================================================
 /* AronaClicker 领域操作结果与剧情视图。 */
 // ============================================================
 
 import type { StoryId, ItemId, SpotId, AreaId, EnhancementId } from '../../../engine/types/ids';
 import type { Talklet } from '../../../data-services/contracts/story';
-import type { CompletedStory } from '../../types/story-state';
+import type { CompletedStory, StoryEnding } from '../../types/story-state';
 
 export type UseItemResult =
   | { success: true; itemId: ItemId }
@@ -105,6 +106,7 @@ export type StoryError =
   | 'ChoiceConditionNotMet'
   /** The UI submitted a delivery/input ticket that is no longer current. */
   | 'StaleToken'
+  | 'StepConflict'
   /** 当前页有点击需求（click / clickWork）且尚未完成确认，不能直接推进或跳转。 */
   | 'ClickRequired'
   /** 重阅读模式：分歧点准入守卫拒绝进入目标 Story（见 StoryEntryDef.branchGuards）。 */
@@ -118,12 +120,12 @@ export type StoryError =
 
 export type StoryStartResult =
   | { success: true; finished: false; story: StoryView; replayId?: string }
-  | { success: true; finished: true; storyId: StoryId; completed: CompletedStory; replayId?: string }
+  | { success: true; finished: true; storyId: StoryId; completed: StoryEnding; settlement?: CommandOutcome<CompletedStory>; replayId?: string }
   | { success: false; storyId?: StoryId; error: StoryError; detail?: string };
 
 export type StoryAdvanceResult =
   | { success: true; finished: false; story: StoryView }
-  | { success: true; finished: true; storyId: StoryId; completed: CompletedStory }
+  | { success: true; finished: true; storyId: StoryId; completed: StoryEnding; settlement?: CommandOutcome<CompletedStory> }
   | {
       success: false;
       storyId?: StoryId;

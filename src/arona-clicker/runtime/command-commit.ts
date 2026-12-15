@@ -66,10 +66,11 @@ export class CommandCommit {
     return this.isQuarantined ? 'indeterminate' : this.active !== undefined || this.bus.preparing || this.bus.dispatching ? null : this.progressRevision;
   }
 
-  /** Install the checked meter in a fresh candidate, not an already published command owner. */
+  /** One detached candidate restores the checkpoint meter without claiming a command. */
   restoreSaveRevision(revision: number): void {
-    if (this.sequence !== 0 || this.isBusy || this.isQuarantined
-        || !Number.isSafeInteger(revision) || revision < 0) throw new Error('InvalidSaveRevisionInstall');
+    if (this.isQuarantined || this.isBusy || this.sequence !== 0 || !Number.isSafeInteger(revision) || revision < 0) {
+      throw new Error('InvalidCandidateProgressRevision');
+    }
     this.progressRevision = revision;
   }
 

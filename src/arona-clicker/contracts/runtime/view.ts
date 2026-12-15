@@ -15,7 +15,7 @@ export interface GameView {
   unlockedEnhancements: EnhancementId[];
   inventory: Record<ItemId, number>;
   unlockedInits: InitId[];
-  storyLog: import('../../types/story-state').CompletedStory[];
+  storyLog: import('../../types/story-state').StoryEnding[];
   flags: Record<string, string>;
   visibility: VisibilitySnapshot;
   currentStory: StoryView | null;

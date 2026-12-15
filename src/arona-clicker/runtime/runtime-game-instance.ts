@@ -1042,7 +1042,7 @@ export class GameInstance {
     const plan = bindPreparedContent(content, this.registry);
     validateOwnedAffectorContent(this.registry, plan.affectors);
     this.boundContent = content;
-    this.sessionService.touchLastTick();
+    this.sessionService.invalidateTimerLease();
     this.affectorEngine.load(plan.affectors);
     this.triggerSystem.load(plan.triggers);
     this.valueSystem.setFuncletDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
@@ -1176,7 +1176,7 @@ export class GameInstance {
   }
 
   resumeAfterAuthoring(): void {
-    this.sessionService.touchLastTick();
+    this.sessionService.invalidateTimerLease();
     this.start();
   }
 
@@ -1495,6 +1495,7 @@ export class GameInstance {
       state: this._state,
       visibility: () => this.visibilityEngine.getVisibility(this._state),
       storyCursors: () => this.storyService.saveCursors(),
+      ...(this._state.activeInit ? { timedEffects: () => this.affectorEngine.captureTimedEffects(this._state.totalFrames) } : {}),
       persistedStats: () => this.statsService.getPersistable(),
       activeModNames: this.registry.loadedModNames,
       retainedTagResidue: this._tagResidue,

@@ -21,7 +21,7 @@ export function renderPoolDetail(ctx: UIContext, pool: PassivePoolDef): string {
 
   const childRows = [
     ...directEntries.map(entry => {
-      const count = (ctx.game.state.storyLog ?? []).filter(s => s.storyId === entry.storyId).length;
+      const count = (ctx.game.state.storyLog ?? []).filter(s => s.entryId === entry.id).length;
       const done = count > 0;
       return `<div class="info-row">${renderStoryIdentityInline(ctx, 'entry', ctx.nameOf('story', entry.storyId))}<span class="${done ? 'info-accent' : 'info-dim'}">${done ? `已收集 ×${count}` : '未收集'} · w${(entry.activation.kind === 'random' ? entry.activation.weight : 0)}</span></div>`;
     }),
@@ -41,7 +41,7 @@ export function renderPoolDetail(ctx: UIContext, pool: PassivePoolDef): string {
 
 /** 被动闲聊条目详情（收集图鉴悬停用）。 */
 export function renderPassiveEntryDetail(ctx: UIContext, entry: PassiveStoryEntry): string {
-  const logs = (ctx.game.state.storyLog ?? []).filter(s => s.storyId === entry.storyId);
+  const logs = (ctx.game.state.storyLog ?? []).filter(s => s.entryId === entry.id);
   const done = logs.length > 0;
   const inits = entry.availableInits.length === 0
     ? '全部世界线'

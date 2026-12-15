@@ -62,7 +62,6 @@ export function buildPlayerStoryDirectory(
   catalog: StoryDirectoryCatalog, state: Readonly<PlayerState>, replayStatus: (entryId: string) => StoryReplayStatus | undefined,
 ): StoryDirectoryNode[] {
   const { nodes, roots, entryFolders } = buildStoryDirectory(catalog, state.activeInit);
-  const completedStories = new Set(state.storyLog.map(record => record.storyId));
   const entries = catalog.storyEntries;
   const { reads: recorded, paths } = directoryProgress(state, state.retainedStoryDirectoryProgress?.[state.activeInit]);
   const displayed = new Set<string>();
@@ -72,8 +71,7 @@ export function buildPlayerStoryDirectory(
       const entry = entries.get(row.id);
       if (!entry || !catalog.stories.has(entry.storyId)) continue;
       const progress = recorded.get(row.id);
-      // The old navigation granted active Entry visibility from a Story-level receipt.
-      if (!progress && !(entry.activation.kind === 'active' && row.legacy && completedStories.has(entry.storyId))) continue;
+      if (!progress) continue;
       const explicit = entry.directoryPlacements?.find(placement => placement.initId === state.activeInit);
       const explicitId = explicit?.hierarchyString ? storyHierarchyNodeId(explicit.hierarchyString) : explicit?.directoryId;
       if (progress && explicitId !== node.id

@@ -30,6 +30,7 @@ export const storyErrorText: Record<string, string> = {
   NotReplayable: '该剧情不可重阅读',
   PlaybackFailed: '剧情启动失败',
   PresentationPending: '当前演出尚未结束',
+  StepConflict: '这个步骤已接受了其他选择，请查看当前进度。',
   StaleToken: '剧情状态已变化，请重新操作',
   WrongStoryType: '剧情类型不匹配',
 };

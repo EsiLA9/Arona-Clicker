@@ -237,7 +237,12 @@ export function wireGameInstance(
   // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
+  g.mutations.commandCommit.addParticipant(() => {
+    const draft = g.triggerSystem.beginRegistrationDraft();
+    return { install: draft.commit, discard: draft.rollback };
+  });
   g.triggerSystem.setStateReader(getRuleState);
+  g.triggerSystem.setScopeEpoch(() => g.affectorEngine.getScope().mountEpoch);
   g.effectEngine.setStateReader(getRuleState);
   g.lootSystem = new LootSystem(g.registry, g.conditionSystem);
   g.visibilityEngine = new VisibilityEngine(g.registry, g.conditionSystem, g.eventBus);
@@ -273,6 +278,7 @@ export function wireGameInstance(
   g.affectorEngine.devLog = g.devLog;
   g.passivePoolSystem = new PassivePoolSystem(g.registry, g.conditionSystem, g.eventBus);
   g.storyService = new StoryService({
+    commandCommit: g.mutations.commandCommit,
     registry: g.registry,
     conditionSystem: g.conditionSystem,
     effectEngine: g.effectEngine,
@@ -379,7 +385,7 @@ export function wireGameInstance(
     refreshVisibility: hooks.refreshVisibility,
     stop: () => g.stop(),
     createDefaultState: () => createDefaultPlayerState(),
-    touchTickTimestamp: () => { g.sessionService.touchLastTick(); },
+    invalidateTimerLease: () => { g.sessionService.invalidateTimerLease(); },
     getAreaGraph: () => g.getAreaTravelGraph(),
   });
   g.setAreaMapCommandService(new AreaMapCommandService({
@@ -440,6 +446,9 @@ export function wireGameInstance(
     const published = hooks.getState();
     g.tagStatService.setState(published);
     g.visibilityEngine.recomputeAll(published);
+    g.passivePoolSystem.rebuildIndex();
+    storyEntryReactions.reconcileGroupsAfterDiscard();
+    storyFollowUps.reconcileAfterDiscard();
     g.gameNumSystem.buildAll(published);
   });
 

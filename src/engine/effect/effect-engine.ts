@@ -69,6 +69,9 @@ export class EffectEngine {
     }
   }
 
+  /** Materialize numbers once against the current rule-read view. */
+  prepareNumericEffect(effect: Effect): Effect { return this.resolveValue(effect); }
+
   /** 把 value 为 ValueExpression 的效果解析为数值；无 valueSystem 或非表达式（含 ExtraValue 等结构化对象）时原样保留。 */
   private resolveValue(effect: Effect): Effect {
     if (typeof effect.value !== 'object' || effect.value === null) return effect;

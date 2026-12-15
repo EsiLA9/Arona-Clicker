@@ -51,7 +51,7 @@ export class StoryAvailabilityDeliveryMount {
       const story = this.registry.stories.get(entry.storyId);
       if (!story || story.nodes.length === 0) continue;
       if (entry.availableInits.length > 0 && !entry.availableInits.includes(initId)) continue;
-      if (state.storyLog.some(completed => completed.storyId === entry.storyId)) continue;
+      if (state.storyLog.some(completed => completed.entryId === entry.id || completed.settlementStoryId === entry.storyId)) continue;
       if (entry.triggerCondition && !this.conditionSystem.evaluateGroup(entry.triggerCondition, state)) continue;
       if (state.areaStoryDeliveries?.some(delivery => delivery.entryId === entry.id)) continue;
 

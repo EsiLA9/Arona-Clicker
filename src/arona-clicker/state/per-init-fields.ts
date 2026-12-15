@@ -1,3 +1,4 @@
+import type { SavedTimedAffectorEffects } from '../../engine/contracts/timed-affector';
 import type { AronaClickerState, AronaClickerInitSnapshot } from '../types/state';
 import type { Character } from '../types/ids';
 import type { Registry } from '../../data-services/registry/registry';
@@ -6,6 +7,7 @@ import { globalEnhancementEntries, localEnhancementEntries, globalSpotEntries, l
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
 
 export interface PerInitFieldContext {
+  captureTimedEffects?: (completedFrame: number) => SavedTimedAffectorEffects;
   readonly storyCursors?: {
     capture(): StoryCursorCollection;
     clear(): void;
@@ -111,17 +113,28 @@ const storyCursorsSpec: FieldSpec<'storyCursors'> = {
   },
 };
 
+const timedEffects: FieldSpec<'timedEffects'> = {
+  key: 'timedEffects',
+  clear: () => { /* the world lifecycle already detached the Affector runtime */ },
+  capture: (_registry, state, into, context) => {
+    const captured = context?.captureTimedEffects?.(state.totalFrames);
+    if (captured) into.timedEffects = captured;
+  },
+  restore: () => { /* the separately validated grant plan is rebound before the Init event */ },
+};
+
 export const PER_INIT_FIELD_SPECS = [
   field('worldProgressId', () => undefined), field('resources', () => ({})), spotField('spotLevels'), spotField('spotManagers'),
   field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('totalFrames', () => 0), field('inventory', () => ({})),
-  enhancementField, field('storyLog', () => []), field('areaStoryDeliveries', () => []), field('storyReadLogs', () => ({})),
+  enhancementField, field('storyLog', () => []), field('storyEffectStarts', () => []),
+  field('passiveCooldowns', () => ({})), field('studentBlocks', () => ({})), field('areaStoryDeliveries', () => []), field('storyReadLogs', () => ({})),
   field('storyEntryReads', () => ({})), field('storyDirectoryPaths', () => ({})),
   field('flags', () => ({})), field('triggersCompleted', () => []), field('currentAreaId', () => undefined), extrasSpec,
   characterContainer('roster', 'roster', () => ({})), characterContainer('fragments', 'roster', () => ({})),
   characterContainer('gachaState', 'gacha', () => ({})), characterContainer('chatRead', 'chatRead', () => ({})),
   characterContainer('equipmentsOwned', 'equips', () => []),
   field('shopPurchaseRecords', () => ({})),
-  storyCursorsSpec,
+  storyCursorsSpec, timedEffects,
 ];
 
 type SpecKeys = (typeof PER_INIT_FIELD_SPECS)[number]['key'];
