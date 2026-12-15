@@ -1,6 +1,7 @@
 import { UIContext } from '../../runtime/context';
 import { ChatEntry, ChatTextEntry } from '../story/story';
-import type { ShopSession } from '../../../arona-clicker/services/economy/shop-service';
+import type { ShopSession } from '../../controller/shop-session';
+import type { ShopConfirmation } from '../../../arona-clicker/contracts/economy/shop-query';
 import type { InventoryWorkspaceState } from '../../utilities/inventory-view';
 import type { DatapackWorkspaceState } from '../../workspace/datapack-workspace-state';
 import type { RuntimeDatapackEditorState } from '../../runtime-editor/state';
@@ -108,6 +109,7 @@ export interface ShopWorkspaceState {
   spotId: string;
   shopId: string;
   session: ShopSession;
+  displayedOffer?: { revision: number; confirmation: ShopConfirmation };
   feed: ShopFeedEntry[];
   returnContext: ShopReturnContext;
   themeId: string;

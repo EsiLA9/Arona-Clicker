@@ -1,3 +1,6 @@
+import type { AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
+import { numericAmount } from '../services/economy/payment-authorization';
+import { readPaymentAccount } from '../services/economy/payment-accounts';
 import { CommandCommit } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
 // ============================================================
@@ -21,7 +24,7 @@ import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contr
 import type { StatsContext } from '../../engine/contracts/stats';
 import { checkedFrameAdd } from '../../engine/effect/timed-affector';
 import type { CharaCustomOverride } from '../types/chara-profile';
-import type { DupRewards, GachaPoolDef } from '../../data-services/contracts/gacha-pool';
+import type { DupRewards } from '../../data-services/contracts/gacha-pool';
 import type { AreaStoryDelivery, CompletedStory } from '../types/story-state';
 import type {
   AronaClickerState,
@@ -43,14 +46,13 @@ import { deleteAtPath, extra, getAtPath, isFloat, setAtPath, toNumber } from '..
 import { addLifetime, memoryOf, recordGearProgress, recordVariantOwned, recordVariantProgress } from './character-memory';
 import type { GearActionReason } from '../contracts/progression/gear-query';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
-import type { GearCostDef, GearDef, VariantProgress } from '../types/character';
+import type { GachaPoolState, GearCostDef, GearDef, VariantProgress } from '../types/character';
 import { applyEffects as applyEffectsImpl, applyEffect as applyEffectImpl } from './effect-ops';
 
-export interface ShopTransactionCommit {
-  resourceDeltas: Record<string, number>;
-  itemDeltas: Record<string, number>;
-  purchaseRecords: Array<{ lifetime: 'global' | 'init'; key: string; quantity: number }>;
-  purchasedEvents: Extract<GameEvent, { type: 'shopPurchased' }>[];
+interface ShopSettlementCommit {
+  payment: PaymentAuthorization;
+  records: readonly { lifetime: 'global' | 'init'; key: string; quantity: number }[];
+  purchasedEvents: readonly Extract<GameEvent, { type: 'shopPurchased' }>[];
 }
 
 /** Opaque, detached debit for one MapRun Encounter Item commit. */
@@ -295,7 +297,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   // A direct settlement prepares all its values before invoking its necessary rules.
   private directFacts?: GameEvent[];
 
-  private writeThenReact<T>(write: () => T): T {
+  writeThenReact<T>(write: () => T): T {
     if (this.directFacts) throw new Error('Nested direct settlement');
     const events: GameEvent[] = [];
     this.directFacts = events;
@@ -310,6 +312,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   private emit(event: GameEvent): void {
+    this.commandCommit.markProgressChanged();
     const payload = { ...event } as GameEvent;
     // 惰性统计上下文：仅在消费方实际访问 event.stats 时才深拷贝三层统计，
     // 消除每事件（每 Tick 的 2R+1 个）急切构建完整 StatsContext 快照的开销。
@@ -338,6 +341,46 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const changed = bucket[resource] !== newValue;
     bucket[resource] = newValue;
     if (changed) this.resourceInvalidator?.(resource);
+  }
+
+  /** Installation into the current workspace, not an authorization endpoint. */
+  applyAuthorizedPayment(payment: PaymentAuthorization, separateResourceFlows = false): void {
+    if (!this.workState || !payment.payable) throw new Error('PaymentNotPrepared');
+    for (const row of payment.accounts) {
+      if (row.rawAfter === null || readPaymentAccount(this.current, row.account).rawBefore !== row.rawBefore) {
+        throw new Error('PaymentAccountChanged');
+      }
+    }
+    for (const row of payment.accounts) this.applyPaymentAccount(row, separateResourceFlows);
+  }
+
+  private applyPaymentAccount(row: AccountSettlement, separateResourceFlows: boolean): void {
+    const { account, rawAfter, debit, credit } = row;
+    const actual = rawAfter!;
+    const paid = numericAmount(debit);
+    const granted = numericAmount(credit);
+    const delta = numericAmount({ units: (BigInt(credit.units) - BigInt(debit.units)).toString(), scale: debit.scale });
+    if (account.kind === 'resource') {
+      if (delta) this.writeResource(account.id, actual);
+      if (paid) this.statsService?.recordResourceChange(account.id, -paid, actual);
+      if (granted) this.statsService?.recordResourceChange(account.id, granted, actual);
+      if (separateResourceFlows) {
+        if (paid) this.emit({ type: 'resourceChanged', resource: account.id, delta: -paid, newValue: row.rawAfterDebit! });
+        if (granted) this.emit({ type: 'resourceChanged', resource: account.id, delta: granted, newValue: actual });
+      } else if (delta) this.emit({ type: 'resourceChanged', resource: account.id, delta, newValue: actual });
+    } else if (account.kind === 'item') {
+      if (delta) {
+        if (actual === 0) delete this.current.inventory[account.id];
+        else this.current.inventory[account.id] = actual;
+      }
+      if (paid) this.statsService?.recordItemChange(account.id, -paid);
+      if (granted) this.statsService?.recordItemChange(account.id, granted);
+      if (delta) this.emit({ type: 'itemCollected', itemId: account.id, count: delta, newTotal: actual });
+    } else if (delta) {
+      const bucket = this.current.fragments ??= {};
+      if (actual === 0) delete bucket[account.id];
+      else bucket[account.id] = actual;
+    }
   }
 
   /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
@@ -435,6 +478,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     variantId: VariantId,
     via: CharacterAcquireVia,
     rewards?: DupRewards,
+    accountedRewards = false,
   ): { duplicate: boolean; shards: number; bonusResources: Record<string, number> } {
     const variant = this.characterCatalog?.getVariant(variantId);
     if (!variant) throw new Error(`[acquireCharacter] 未知差分: ${variantId}`);
@@ -462,10 +506,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       duplicate = true;
       shards = rewards?.shards ?? 1;
       bonusResources = rewards?.bonusResources ?? {};
-      state.fragments[variantId] = (state.fragments[variantId] ?? 0) + shards;
       existing.acquiredCount += 1;
-      for (const [resource, amount] of Object.entries(bonusResources)) {
-        if (amount !== 0) this.changeResource(resource, amount);
+      if (!accountedRewards) {
+        state.fragments[variantId] = (state.fragments[variantId] ?? 0) + shards;
+        for (const [resource, amount] of Object.entries(bonusResources)) {
+          if (amount !== 0) this.changeResource(resource, amount);
+        }
       }
     }
 
@@ -526,28 +572,24 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return { ok: true, newLevel: result.entry.affectionLevel ?? 1, newExp: result.entry.affectionExp ?? 0 };
   }
 
-  commitGachaPull(pool: GachaPoolDef, variantId: VariantId, counters: { pity: number; pulls: number }) {
-    if (!this.characterCatalog?.getVariant(variantId)) throw new Error('[gacha] 未知差分: ' + variantId);
+  commitGachaSettlement(
+    poolId: string, variantId: VariantId, counters: GachaPoolState,
+    rewards: DupRewards, payment: PaymentAuthorization,
+  ) {
+    if (!this.characterCatalog?.getVariant(variantId)) throw new Error('GachaVariantNotFound');
     return this.writeThenReact(() => {
-      this.changeResource(pool.currency, -pool.costPerPull);
-      const acquired = this.acquireCharacter(variantId, 'gacha', pool.dupRewards);
-      this.setGachaCounters(pool.id, counters);
+      this.applyAuthorizedPayment(payment, true);
+      const acquired = this.acquireCharacter(variantId, 'gacha', rewards, true);
+      (this.current.gachaState ??= {})[poolId] = counters;
       return acquired;
     });
   }
 
-  commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void {
+  commitInitSettlement(initId: string, payment: PaymentAuthorization): void {
     this.writeThenReact(() => {
-      for (const [resourceId, amount] of costs) this.changeResource(resourceId, -amount);
-      this.unlockInit(initId);
+      this.applyAuthorizedPayment(payment);
+      if (!this.unlockInit(initId)) throw new Error('InitAlreadyUnlockedDuringSettlement');
     });
-  }
-
-  /** 卡池计数写入（pity/pulls；由 GachaService 结算后调用）。 */
-  setGachaCounters(poolId: string, counters: { pity: number; pulls: number }): void {
-    const state = this.current;
-    state.gachaState ??= {};
-    state.gachaState[poolId] = counters;
   }
 
   /** 差分并入世界 Pool（幂等去重；由 AvailabilityService 在池关闭条件满足时调用）。 */
@@ -948,29 +990,25 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return { ok: true, newLevel: result.entry.level, newExp: result.entry.exp };
   }
 
-  /**
-   * 培养入口：星级突破。只消耗该变体自己的碎片（差分隔离，不可跨变体替代）。
-   * 未拥有 / 未配置曲线 / 已达星上限 / 碎片不足均拒绝。
-   */
-  breakthroughStar(variantId: VariantId): { ok: boolean; reason?: string; newStars?: number } {
+  commitStarSettlement(
+    variantId: VariantId, expectedStars: number, spent: number, payment: PaymentAuthorization,
+  ): number {
     const variant = this.characterCatalog?.getVariant(variantId);
-    if (!variant) throw new Error(`[breakthroughStar] 未知差分: ${variantId}`);
     const state = this.current;
     const entry = state.roster?.[variantId];
-    if (!entry) return { ok: false, reason: 'no-entry' };
-
-    const check = this.progression!.checkBreakthrough(this.curveOf(variant), state, variant, entry);
-    if (!check.ok || check.cost === undefined) return { ok: false, reason: check.reason };
-
-    state.fragments![variantId] -= check.cost;
-    entry.stars += 1;
+    if (!variant || !entry || entry.stars !== expectedStars || !this.workState) throw new Error('StarSettlementConflict');
+    this.applyAuthorizedPayment(payment);
+    entry.stars++;
     const mem = memoryOf(state, variant.proto);
     recordVariantProgress(mem, entry);
-    addLifetime(mem, { cultivateSpent: check.cost });
+    addLifetime(mem, { cultivateSpent: spent });
     (state.protoStats ??= {})[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 };
-    state.protoStats[variant.proto].cultTotal += check.cost;
-    this.emit({ type: 'characterProgressChanged', variantId, domain: 'star', after: entry.stars, source: 'breakthroughStar' });
-    return { ok: true, newStars: entry.stars };
+    state.protoStats[variant.proto].cultTotal += spent;
+    this.emit({
+      type: 'characterProgressChanged', variantId, domain: 'star', before: expectedStars,
+      after: entry.stars, source: 'breakthroughStar',
+    });
+    return entry.stars;
   }
 
   addEnhancement(enhancementId: string): boolean {
@@ -1027,46 +1065,18 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
-  /**
-   * 交易专用的一次提交点：调用方必须先解析与验证完整 plan。
-   * 所有状态和 Stats 先稳定落下，再统一派发事件，监听者不会观察到半完成交易。
-   */
-  commitShopTransaction(commit: ShopTransactionCommit): void {
-    const state = this.current;
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta === 0) continue;
-      const bucket = this.resourceBucket(resource);
-      this.writeResource(resource, (bucket[resource] ?? 0) + delta);
-    }
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta === 0) continue;
-      const next = (state.inventory[itemId] ?? 0) + delta;
-      if (next === 0) delete state.inventory[itemId];
-      else state.inventory[itemId] = next;
-    }
-    for (const record of commit.purchaseRecords) {
-      const bucket = record.lifetime === 'global'
-        ? (state.globalShopPurchaseRecords ??= {})
-        : (state.shopPurchaseRecords ??= {});
-      const current = bucket[record.key]?.purchasedQuantity ?? 0;
-      bucket[record.key] = { purchasedQuantity: current + record.quantity };
-    }
-    // Stats 先记录，后续事件携带的惰性 StatsContext 已是完整交易后的快照。
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta, this.resourceBucket(resource)[resource] ?? 0);
-    }
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta !== 0) this.statsService?.recordItemChange(itemId, delta);
-    }
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta === 0) continue;
-      this.emit({ type: 'resourceChanged', resource, delta, newValue: this.resourceBucket(resource)[resource] ?? 0 });
-    }
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta === 0) continue;
-      this.emit({ type: 'itemCollected', itemId, count: delta, newTotal: state.inventory[itemId] ?? 0 });
-    }
-    for (const event of commit.purchasedEvents) this.emit(event);
+  commitShopSettlement(commit: ShopSettlementCommit): void {
+    this.writeThenReact(() => {
+      this.applyAuthorizedPayment(commit.payment);
+      const state = this.current;
+      for (const record of commit.records) {
+        const bucket = record.lifetime === 'global'
+          ? (state.globalShopPurchaseRecords ??= {})
+          : (state.shopPurchaseRecords ??= {});
+        bucket[record.key] = { purchasedQuantity: record.quantity };
+      }
+      for (const event of commit.purchasedEvents) this.emit(event);
+    });
   }
 
   /** Prepares a one-item MapRun debit without changing PlayerState, Stats, or emitting events. */

@@ -1,3 +1,4 @@
+import { authorizePayment, itemAccount, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
 import type { PaymentOptionDef } from '../../../data-services/contracts/cost';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { ValueSystem } from '../../../engine/expression/value-system';
@@ -41,34 +42,32 @@ export class PaymentService {
   evaluate(options: readonly PaymentOptionDef[], state: AronaClickerState): readonly PaymentOptionView[] {
     return options.map((option, index) => {
       const conditionMet = !option.condition || this.opts.conditions.evaluateGroup(option.condition, state);
-      const rawCosts: Array<{ type: 'resource' | 'item'; id: string; required: number }> = [];
+      let costs: PaymentCostView[] = [];
       const resourceCosts: Record<string, number> = {};
       const itemCosts: Record<string, number> = {};
       let invalid = false;
-
-      for (const cost of option.costs) {
-        const required = this.opts.values.evaluate(cost.amount, state);
-        const valid = Number.isFinite(required) && required >= 0
-          && (cost.type !== 'item' || Number.isInteger(required));
-        if (!valid) {
-          invalid = true;
-          rawCosts.push({ type: cost.type, id: cost.type === 'resource' ? cost.resourceId : cost.itemId, required: 0 });
-          continue;
-        }
-        const id = cost.type === 'resource' ? cost.resourceId : cost.itemId;
-        rawCosts.push({ type: cost.type, id, required });
-        if (cost.type === 'resource') resourceCosts[id] = (resourceCosts[id] ?? 0) + required;
-        else itemCosts[id] = (itemCosts[id] ?? 0) + required;
+      let affordable = false;
+      try {
+        const lines = option.costs.map(cost => paymentRow({
+          account: cost.type === 'resource' ? resourceAccount(cost.resourceId) : itemAccount(cost.itemId),
+          lineId: option.id, quantity: 1, origin: 'price', flow: 'debit',
+        }, this.opts.values.evaluate(cost.amount, state)));
+        const authorization = authorizePayment(lines, account => ({
+          rawBefore: account.kind === 'resource' ? this.opts.getResourceAmount(account.id) : state.inventory[account.id] ?? 0,
+        }));
+        costs = authorization.accounts.map(row => {
+          const id = row.account.id;
+          const type = row.account.kind === 'resource' ? 'resource' : 'item';
+          const required = numericAmount(row.debit);
+          if (type === 'resource') resourceCosts[id] = required;
+          else itemCosts[id] = required;
+          return { type, id, required, owned: row.rawBefore, missing: numericAmount(row.missing) };
+        });
+        affordable = authorization.payable;
+      } catch (error) {
+        if (!(error instanceof PaymentFault)) throw error;
+        invalid = true;
       }
-
-      const costs: PaymentCostView[] = rawCosts.map(cost => {
-        const owned = cost.type === 'resource'
-          ? this.opts.getResourceAmount(cost.id)
-          : (state.inventory[cost.id] ?? 0);
-        const totalRequired = cost.type === 'resource' ? resourceCosts[cost.id] : itemCosts[cost.id];
-        return { ...cost, owned, missing: Math.max(0, totalRequired - owned) };
-      });
-      const affordable = !invalid && costs.every(cost => cost.missing <= 0);
       const status: PaymentOptionStatus = !conditionMet
         ? 'condition-failed'
         : invalid

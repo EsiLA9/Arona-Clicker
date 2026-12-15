@@ -1,5 +1,9 @@
+import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
+import { authorizePayment, paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
+import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts';
+import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
 import { rejected, type CommandCommitPort, type CommandOutcome } from '../../contracts/runtime/command-outcome';
-import { ready } from '../../runtime/command-commit';
+import { detachReceipt, ready } from '../../runtime/command-commit';
 import { isGlobalResource } from '../../types/ids';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
@@ -37,10 +41,12 @@ import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
 import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
 
-export type InitPurchaseDenial = Readonly<{ initId: string; resourceId?: string; missing?: number }>;
+export type InitPurchaseIntent = Readonly<{ initId: string }>;
+export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
+export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
+export type InitPurchaseDenial = Readonly<{ quote: InitQuote }>;
 export type InitSettlement = Readonly<{
-  initId: string; unlocked: true;
-  costs: readonly Readonly<{ resourceId: string; amount: number; before: number }>[];
+  initId: string; unlocked: true; payment: PaymentAuthorization; applied: readonly PaymentRow[];
 }>;
 
 export interface InitServiceOptions {
@@ -49,6 +55,7 @@ export interface InitServiceOptions {
   effectEngine: EffectEngine;
   mutations: InitMutationPort;
   commandCommit: CommandCommitPort;
+  commerce: CommerceDecisionWindow;
   statsService: StatsService;
   eventBus: EventBus;
   devLog: DevLog;
@@ -192,6 +199,7 @@ export class InitService {
     this.opts.storyService.clearAllCurrentStories();
     this.opts.clearLocalVisibility();
     state.activeInit = '';
+    state.worldProgressId = undefined;
     state.currentAreaId = undefined;
     this.opts.mutations.setState(state);
     this.opts.affectorEngine.setState(state);
@@ -240,6 +248,9 @@ export class InitService {
       delete state.spotManagers[spotId];
     }
 
+    if (!state.worldProgressId || (state.activeInit && state.activeInit !== initId)) {
+      state.worldProgressId = globalThis.crypto.randomUUID();
+    }
     state.activeInit = initId;
     const visitedInits = state.visitedInits ?? [];
     const isFirstEnter = !visitedInits.includes(initId);
@@ -406,26 +417,38 @@ export class InitService {
     return { success: true, areaId, fromAreaId, ...(method ? { method } : {}) };
   }
 
-  purchaseInit(initId: string): CommandOutcome<InitSettlement, InitPurchaseDenial> {
-    return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>('init.purchase', () => {
-      const init = this.opts.registry.inits.get(initId);
-      if (!init) return rejected('denied', 'NotFound', { initId });
-      if (this.state.unlockedInits.includes(initId)) return rejected('denied', 'AlreadyUnlocked', { initId });
+  quotePurchase(initId: string): InitQuote {
+    const init = this.opts.registry.inits.get(initId);
+    if (!init) return { status: 'blocked', reason: 'NotFound' };
+    if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
+    try {
+      const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
+        lineId: initId, account: resourceAccount(resourceId), origin: 'price', quantity: 1, flow: 'debit',
+      }, amount));
+      const payment = authorizePayment(price, account => readPaymentAccount(this.state, account));
+      return detachReceipt(payment.payable
+        ? { status: 'ready', terms: { stamp: this.opts.commerce.stamp(), intent: { initId }, price }, payment }
+        : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
+    } catch (error) {
+      if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
+      throw error;
+    }
+  }
 
-      const totals = new Map<string, number>();
-      for (const { resourceId, amount } of init.purchaseCost ?? []) {
-        if (!Number.isFinite(amount) || amount < 0) return rejected('rule-fault', 'InvalidPrice', { initId, resourceId });
-        totals.set(resourceId, (totals.get(resourceId) ?? 0) + amount);
-      }
-      const costs = [];
-      for (const [resourceId, amount] of totals) {
-        const before = this.getResourceAmount(resourceId);
-        if (!Number.isFinite(amount) || !Number.isFinite(before)) return rejected('rule-fault', 'InvalidPrice', { initId, resourceId });
-        if (before < amount) return rejected('denied', 'InsufficientResource', { initId, resourceId, missing: amount - before });
-        costs.push({ resourceId, amount, before });
-      }
-      this.opts.mutations.commitInitPurchase(initId, totals);
-      return ready({ initId, unlocked: true, costs });
+  purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial> {
+    const kind = 'init.purchase';
+    const historical = this.opts.commerce.compare<InitSettlement>(kind, confirmation?.accepted);
+    if (historical) return historical;
+    return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>(kind, ctx => {
+      const accepted = confirmation.accepted;
+      const initId = accepted.intent.initId;
+      const quote = this.quotePurchase(initId);
+      if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
+      if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
+      this.opts.mutations.commitInitSettlement(initId, quote.payment);
+      const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price } as const;
+      this.opts.commerce.prepare(kind, accepted, ctx.operationId, receipt);
+      return ready(receipt);
     });
   }
 
@@ -450,7 +473,9 @@ export class InitService {
     const next = this.opts.createDefaultState();
     // 选择大厅允许先购买 GlobalEnh；此时尚未进入任何 Init，进入首个 Init
     // 不应清除刚刚获得的全局资产。已有世界线重新开始仍保持完整清空语义。
-    if (!state.activeInit) {
+    if (!state.activeInit && !state.visitedInits?.length && !Object.keys(state.initSnapshots ?? {}).length) {
+      next.progressId = state.progressId;
+      next.gachaSeed = state.gachaSeed;
       next.globalResources = { ...(state.globalResources ?? {}) };
       next.unlockedInits = [...state.unlockedInits];
       next.unlockedEnhancements = state.unlockedEnhancements.filter(

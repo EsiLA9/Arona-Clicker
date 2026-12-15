@@ -1146,6 +1146,8 @@ export interface DatapackValidationContext extends OperationContentValidationCon
   readonly storyDocuments?: ReadonlyMap<string, StoryNodeDocument>;
   readonly itemTypes?: ReadonlyMap<string, ItemDef['type']>;
   readonly areaIds?: ReadonlySet<string>;
+  /** A strict prepared build validates membership and ownership after all selected definitions merge. */
+  readonly deferDefaultSpots?: boolean;
   readonly storyEntryIds?: ReadonlySet<string>;
   readonly milestoneIds?: ReadonlySet<string>;
   readonly milestoneListeners?: ReadonlyMap<string, MilestoneListenerDef>;
@@ -1408,7 +1410,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
       }
     }
   }
-  for (const area of dp.areas) {
+  if (!context.deferDefaultSpots) for (const area of dp.areas) {
     for (const sid of area.defaultSpots) {
       const spotExists = dp.spots.some(s => s.id === sid);
       if (!spotExists) {

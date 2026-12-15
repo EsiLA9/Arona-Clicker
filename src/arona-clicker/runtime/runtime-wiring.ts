@@ -11,7 +11,7 @@ import type { EntityPresentationKey } from '../../data-services/contracts/entity
 import type { TagStatKind } from '../../engine/stats/tag-stats';
 import { Registry } from '../../data-services/registry/registry';
 import { EventBus } from '../../engine/core/event-bus';
-import { DevLog, DevLogOptions } from '../../engine/core/dev-log';
+import { DevLog } from '../../engine/core/dev-log';
 import { ValueSystem } from '../../engine/expression/value-system';
 import { ConditionSystem } from '../../engine/expression/condition-system';
 import { FuncletExecutor } from '../../engine/expression/funclet-executor';
@@ -23,8 +23,11 @@ import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor
 import { TickSystem } from '../../engine/system/tick-system';
 import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
+import { readResourceAmount } from '../state/resource-balances';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
+import { StarSettlementService } from '../services/character/star-settlement';
+import type { GameInstanceOptions } from './runtime-options';
 import { RosterSystem } from '../services/character/roster-system';
 import { CharacterAvailabilityService } from '../services/character/character-availability';
 import { ColorSystem } from '../services/progression/color-system';
@@ -53,6 +56,7 @@ import { MilestoneAdapter } from '../services/world/milestone-adapter';
 import { ItemService } from '../services/economy/item-service';
 import { EnhancementService } from '../services/progression/enhancement-service';
 import { UserThemeService } from '../services/presentation/user-theme-service';
+import { CommerceDecisionWindow } from '../services/economy/commerce-decision-window';
 import { ShopService } from '../services/economy/shop-service';
 import { qualifyTagPath } from '../../engine/core/tag';
 import { SessionService } from '../../engine/runtime/session-service';
@@ -76,12 +80,12 @@ export interface WiringHooks {
 export function wireGameInstance(
   g: GameInstanceMutable,
   hooks: WiringHooks,
-  options: { devLog?: DevLogOptions } = {},
+  options: Pick<GameInstanceOptions,'devLog'|'gachaRandomUnit'> = {},
 ): void {
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem();
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount);
   g.conditionSystem = new ConditionSystem();
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
@@ -90,6 +94,12 @@ export function wireGameInstance(
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
   g.mutations = new StateMutationService(g.eventBus, g.statsService);
   const getRuleState = () => g.mutations.stateForRules();
+  const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
+    generation: g.initService.getRuntimeGeneration(),
+    initId: getRuleState().activeInit || null,
+    progressId: getRuleState().progressId,
+    worldProgressId: getRuleState().worldProgressId ?? null,
+  }));
 
   g.mutations.setProgression({
     resolveCurve,
@@ -146,11 +156,11 @@ export function wireGameInstance(
         return false;
     }
   });
-  g.characterSystem = new CharacterSystem();
+  g.characterSystem = new CharacterSystem(g.registry.characters);
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
   );
-  g.rosterSystem = new RosterSystem(g.registry);
+  g.rosterSystem = new RosterSystem(g.registry, new StarSettlementService(g.registry, g.mutations, getRuleState, commerce));
   // affectionLevel 条件：读取该角色的当前好感等级（未拥有 → 0）
   g.conditionSystem.setAffectionLevelReader(variantId =>
     g.rosterSystem.affectionLevelOf(getRuleState(), variantId));
@@ -179,10 +189,19 @@ export function wireGameInstance(
     g.registry,
     g.mutations,
     g.mutations.commandCommit,
+    commerce,
     g.eventBus,
     getRuleState,
-    resourceId => g.initService.getResourceAmount(resourceId),
     pool => g.availabilityService.drawableOf(pool, getRuleState()),
+    input => {
+      if (input.via.kind === 'general') return true;
+      const state = getRuleState();
+      const spot = g.registry.spots.get(input.via.spotId);
+      return !!spot && spot.areaId === state.currentAreaId
+        && g.spotFunctionalitySystem.hasFunctionality(spot, state, 'gacha')
+        && (input.via.tab === 'global' || !!spot.gachaPools?.includes(input.poolId));
+    },
+    options.gachaRandomUnit,
   );
   // 差分目录接线：acquireCharacter/培养/色彩装备解析经 registry 解析原型与曲线（与 extraReader 同模式）
   g.mutations.setCharacterCatalog({
@@ -212,7 +231,9 @@ export function wireGameInstance(
     registry: g.registry,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
+    readRuleState: getRuleState,
   });
+  g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
@@ -325,6 +346,7 @@ export function wireGameInstance(
     ? informationRevealAdapter.handleRuntimeAction(action)
     : milestoneAdapter.handleRuntimeAction(action));
   g.initService = new InitService({
+    commerce,
     commandCommit: g.mutations.commandCommit,
     registry: g.registry,
     conditionSystem: g.conditionSystem,
@@ -402,7 +424,7 @@ export function wireGameInstance(
   g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, getRuleState);
   g.picService = new PicService(g.registry.pics, g.imageStore);
   g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, getRuleState);
-  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState);
+  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState, commerce);
   // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
   new RuntimeEffectReactor(g.eventBus, g.registry, g.colorSystem, entityPresentation, g.storyService, g.chatFlowService);
 

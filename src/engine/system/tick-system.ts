@@ -21,8 +21,7 @@ export class TickSystem {
   /** Freeze order, not values. Reactions after resource X are visible when resource Y is evaluated. */
   settleSequential(state: TickState, frame: number): readonly ProductionResult[] {
     if (state.totalFrames !== frame) throw new Error('ProductionFrameOutOfScope');
-    const order = new Set(this.numbers.registry.resourceDisplays?.keys());
-    for (const extra of this.numbers.getResources().filter(resource => !order.has(resource)).sort()) order.add(extra);
+    const order = this.numbers.getResources();
     const rows: ProductionResult[] = [];
     for (const resource of order) {
       const computed = this.numbers.evaluateResourceGain(resource, state);

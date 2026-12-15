@@ -108,7 +108,7 @@ function aggregateZone(
   part: 'flat' | 'mul',
   vs: ValueSystem,
 ): number {
-  const matchResource = (r: TagEffectRecord) => !r.resource || r.resource === resource;
+  const matchResource = (r: TagEffectRecord) => r.resource === undefined || r.resource === resource;
   if (part === 'flat') {
     let sum = 0;
     for (const r of records) {
@@ -124,10 +124,10 @@ function aggregateZone(
   const customGroups = new Map<string, number>();
   for (const r of records) {
     if (!matchResource(r)) continue;
-    const v = resolveRecordValue(r.value, state, vs);
-    if (r.category === 'mul') addMulSum += v - 1;
+    if (r.category === 'mul') addMulSum += resolveRecordValue(r.value, state, vs) - 1;
     else if (r.category === 'custom' && r.multiplierId) {
-      customGroups.set(r.multiplierId, (customGroups.get(r.multiplierId) ?? 1) * v);
+      const value = resolveRecordValue(r.value, state, vs);
+      customGroups.set(r.multiplierId, (customGroups.get(r.multiplierId) ?? 1) * value);
     } else if (r.category === 'bound') {
       lo = Math.max(lo, r.min ?? -Infinity);
       hi = Math.min(hi, r.max ?? Infinity);

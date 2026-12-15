@@ -157,7 +157,7 @@ async function profileKernel(input: ProfileCase, mode: ProfileMode, iteration = 
     if (checked.kind !== 'inspected') throw new Error('Profile fixture invalid: ' + checked.report.problems.join('\n'));
     state = stateBeforeCheck;
     observed = {
-      reads, bytesRead, rootRebuilt, nodesAfterRemove: instance.gameNumSystem.allNodes.length,
+      reads, bytesRead, rootRebuilt, nodesAfterRemove: instance.gameNumSystem.allNodes.size,
       sourceCounts: parsed.map(source => source.project!.counts),
       strictCounts: checked.report.counts, routeHits, residualHits,
     };

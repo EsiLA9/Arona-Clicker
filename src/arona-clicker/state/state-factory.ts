@@ -3,6 +3,8 @@ import { extra } from '../../engine/extra/index';
 
 export function createDefaultState(): AronaClickerState {
   return {
+    progressId: globalThis.crypto.randomUUID(),
+    gachaSeed: globalThis.crypto.getRandomValues(new Uint32Array(1))[0]!,
     resources: {},
     globalResources: {},
     spotLevels: {},

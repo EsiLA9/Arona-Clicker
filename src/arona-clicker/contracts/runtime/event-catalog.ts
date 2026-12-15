@@ -7,7 +7,7 @@ export interface EventCatalogEntry {
 }
 
 export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
-  resourceChanged: { purpose: '资源增减（生产失效驱动核心）', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'game-num', 'trigger-system'] },
+  resourceChanged: { purpose: '资源增减事实；写入方在派发前完成必要的数值失效', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'trigger-system'] },
   spotLevelChanged: { purpose: '设施等级变化', emit: ['state-mutation-service'], subscribe: ['affector-engine', 'condition-deps', 'game-num', 'tag-stats', 'trigger-system'] },
   spotDefinitionChanged: { purpose: 'Spot 内容定义或解析状态变化（热 CRUD）', emit: ['runtime-content-coordinator'], subscribe: ['game-num', 'visibility', 'spot-service'] },
   initDefinitionChanged: { purpose: 'Init 内容定义局部热变更', emit: ['runtime-world-content-coordinator'], subscribe: ['init-service', 'visibility', 'trigger-system'] },

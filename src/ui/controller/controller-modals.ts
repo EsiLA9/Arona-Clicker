@@ -6,7 +6,7 @@
 
 import { createUIContext } from '../runtime/context';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
-import { ShopSession } from '../../arona-clicker/services/economy/shop-service';
+import { ShopSession } from './shop-session';
 import type { ShopWorkspaceState } from '../components/shared/app-shell';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptions, renderUserThemeEditor, scopeNodesFor, scopeSource, setPresentationHostState, tokenSource } from '../components/settings/user-theme-editor';
@@ -93,20 +93,29 @@ export function openSpotGachaModal(ctrl: UIController, spotId: string): void {
 /** 绑定抽取按钮（root 内与弹窗内共用）。 */
 export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLButtonElement>, spotId?: string): void {
   buttons.forEach(button => {
+    const poolId = button.dataset.gacha!;
+    const count = Number(button.dataset.gachaCount);
+    const own = !!button.closest('[data-scope-panel="own"]');
+    const offered = ctrl.game.gachaService.quotePull({ poolId, count, via: spotId
+      ? { kind:'spot', spotId, tab: own ? 'own' : 'global' }
+      : { kind:'general' },
+    });
     button.addEventListener('click', () => {
       if (spotId) {
         const spot = ctrl.game.world.spots.get(spotId);
         if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
       }
-      const poolId = button.dataset.gacha!;
-      const count = Number(button.dataset.gachaCount);
-      const outcome = ctrl.commands.roll(poolId, count);
+      if (offered.status !== 'ready') {
+        ctrl.toast.show(offered.reason === 'InsufficientFunds' ? '资源不足，未抽取' : `未抽取：${offered.reason}`, 'error');
+        return;
+      }
+      const outcome = ctrl.commands.pullGacha({ accepted: offered.terms });
       if (outcome.status === 'rejected') {
-        ctrl.toast.show(outcome.reason === 'InsufficientCurrency' ? '资源不足，未抽取' : `未抽取：${outcome.reason}`, 'error');
+        ctrl.toast.show(outcome.reason === 'InsufficientFunds' ? '资源不足，未抽取' : `未抽取：${outcome.reason}`, 'error');
         return;
       }
       const summary = outcome.status === 'committed' ? outcome.result : outcome.knownPrefix;
-      for (const r of summary?.results ?? []) {
+      for (const r of outcome.status === 'committed' && outcome.replayed ? [] : summary?.results ?? []) {
         const v = ctrl.game.rosterSystem.getVariant(r.variantId);
         ctrl.pushChat({
           kind: 'reward',
@@ -117,7 +126,7 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
       }
       if (outcome.status === 'indeterminate') {
         ctrl.toast.show(`抽取状态待确认，请勿重试（${outcome.operationId}）`, 'error');
-      } else if (summary?.stopped) {
+      } else if (summary?.stop) {
         ctrl.toast.show(`已完成 ${summary.results.length}/${summary.requested} 抽，后续未执行`, 'info');
       } else if (outcome.notificationWarnings.length) {
         ctrl.toast.show('招募已完成；部分显示正在刷新', 'info');

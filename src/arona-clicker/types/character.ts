@@ -108,8 +108,10 @@ export interface ProtoStat {
 }
 
 export interface GachaPoolState {
-  pity: number;
-  pulls: number;
+  readonly pity: number;
+  readonly pulls: number;
+  readonly ruleBinding: string;
+  readonly random: Readonly<{ algorithm: 'gacha-splitmix64-v1'; seed: number; cursor: number }>;
 }
 export type { ThemeDef } from '../../engine/types/theme';
 

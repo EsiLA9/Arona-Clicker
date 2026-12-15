@@ -1,7 +1,16 @@
 import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
-import type { ShopDef } from '../../../data-services/contracts/shop';
+import type { ShopDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
+import type { AccountSettlement, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
 
 export interface ShopCartLine { entryId: string; quantity: number; }
+export type ShopOrder = Readonly<{ shopId: string; spotId: string; lines: readonly ShopCartLine[] }>;
+export type ShopStockTerm = Readonly<{
+  entryId: string; quantity: number; scope: ShopPurchaseScope; limit: number | null;
+  min: number; maxPerCheckout: number|null; single: boolean;
+}>;
+export type ShopPriceAgreement = Readonly<{ rows: readonly PaymentRow[]; stock: readonly ShopStockTerm[] }>;
+export type ShopQuote = PaymentQuote<ShopOrder, ShopPriceAgreement>;
+export type ShopConfirmation = PaymentConfirmation<ShopOrder, ShopPriceAgreement>;
 
 export interface ShopEntryAvailability {
   entryId: string;
@@ -11,17 +20,25 @@ export interface ShopEntryAvailability {
   status: 'hidden' | 'locked' | 'available' | 'sold-out';
 }
 
-export interface ShopPreview {
-  resourceCosts: Record<string, number>;
-  itemCosts: Record<string, number>;
-  resourceGrants: Record<string, number>;
-  itemGrants: Record<string, number>;
+export interface ShopCommitReceipt {
+  readonly shopId: string;
+  readonly spotId: string;
+  readonly accounts: readonly AccountSettlement[];
+  readonly applied: readonly PaymentRow[];
+  readonly lines: readonly {
+    readonly entryId: string;
+    readonly quantity: number;
+    readonly purchasedBefore: number;
+    readonly purchasedAfter: number;
+    readonly remaining: number | null;
+  }[];
 }
 
-/** Shop Workspace 只读端口：目录、余额展示配置与动态可用性/价格查询。 */
+/** Price preview uses the same resolution as the commitment. It takes an actual Spot and cart. */
 export interface ShopQueryPort {
   getShop(shopId: string): Readonly<ShopDef> | null;
   listResourceDisplays(): readonly ResourceDisplayDef[];
   availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null;
-  preview(shopId: string, cart: readonly ShopCartLine[]): ShopPreview | null;
+  quote(order: ShopOrder): ShopQuote;
+  unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null;
 }
