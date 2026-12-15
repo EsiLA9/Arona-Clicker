@@ -155,8 +155,13 @@ it('binds an ordinary Route and tactical Beat to exact steps across current V4 r
   const entry = content.eventDefinition.locations[0];
   const resolved: OperationResolvedContent = {
     ...content,
-    participants: [{actorId:'world',kind:'environment',candidateActionIds:[action]}],
-    eventDefinition: {...content.eventDefinition, locations:[
+    participants: [{actorId:'world',kind:'environment',candidateActionIds:[action]},
+      {actorId:'student',kind:'student',profileId:'test:student-operation-profile:shiroko'}],
+    studentProfiles:[{id:'test:student-operation-profile:shiroko',characterId:'shiroko',candidateActionIds:[action],
+      actionPriorityIds:[action],capabilityIds:[],reasonIds:[],randomSkillRuleId:'bonus'}],
+    studentSkillRules:[{id:'bonus',triggerActionIds:[action],chanceBps:10000,effects:[]}],
+    actionDefinitions:content.actionDefinitions.map(def=>({...def,allowedParticipantKinds:['environment','student']})),
+    eventDefinition: {...content.eventDefinition, actors:[...content.eventDefinition.actors,{id:"student",type:"student",hp:{initial:1,min:0,max:1}}], locations:[
       {...entry,routeEdges:[
         {id:'left',targetLocationId:'combat',label:'Left',description:'Enter from the left.'},
         {id:'right',targetLocationId:'combat',label:'Right',description:'Enter from the right.'},
@@ -178,7 +183,8 @@ it('binds an ordinary Route and tactical Beat to exact steps across current V4 r
   };
   const game = make(resolved,false);
   expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
-  const run = game.operationEntry.start(id,[]);
+  game.mutations.acquireCharacter("Shiroko","story");
+  const run = game.operationEntry.start(id,["shiroko"]);
   const scene = {runId:run.runId,planVersion:run.planVersion,...choices()};
   const settled = game.operationEntry.commitSceneActionBatch(scene);
   const opening = game.operationEntry.getSnapshot()!;
@@ -200,8 +206,12 @@ it('binds an ordinary Route and tactical Beat to exact steps across current V4 r
   expect(beat).not.toHaveProperty('sceneBatch');
   expect(beat.operationId).not.toBe(settled.operationId);
   expect(beat.timelineSequence).toBeGreaterThan(settled.timelineSequence+1);
+  expect(beat.timelineSequence).toBeGreaterThan(crossed.routeHistory.at(-1)!.timelineSequence);
+  expect(after.eventState.tracks.progress).toBe(2);
   expect(beat.randomCursorBefore).toBe(crossed.random.tacticalCursor);
   expect(beat.randomCursorAfter).toBe(after.random.tacticalCursor);
+  expect(beat.studentSkillChecks).toMatchObject([{actorId:'student', actionId:action, succeeded:true, rawWordsConsumed:1}]);
+  expect(beat.randomCursorAfter - beat.randomCursorBefore).toBe(1);
   for (const current of [game,reopen(game)]) {
     expect(current.operationEntry.commitBeat(beatCommand)).toMatchObject({operationId:beat.operationId,replayed:true});
     expect(()=>current.operationEntry.transitionRoute({...route,planVersion:beatCommand.planVersion})).toThrow('StepConflict');
