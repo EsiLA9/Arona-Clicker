@@ -66,6 +66,13 @@ export class CommandCommit {
     return this.isQuarantined ? 'indeterminate' : this.active !== undefined || this.bus.preparing || this.bus.dispatching ? null : this.progressRevision;
   }
 
+  /** Install the checked meter in a fresh candidate, not an already published command owner. */
+  restoreSaveRevision(revision: number): void {
+    if (this.sequence !== 0 || this.isBusy || this.isQuarantined
+        || !Number.isSafeInteger(revision) || revision < 0) throw new Error('InvalidSaveRevisionInstall');
+    this.progressRevision = revision;
+  }
+
   /** Legacy direct owners with a known real write update the same local meter. */
   markProgressChanged(): void {
     if (this.active) return; // the whole command advances once at installation
