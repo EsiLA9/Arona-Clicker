@@ -1012,7 +1012,7 @@ export class GameInstance {
     const plan = bindPreparedContent(content, this.registry);
     validateOwnedAffectorContent(this.registry, plan.affectors);
     this.boundContent = content;
-    this.sessionService.touchLastTick();
+    this.sessionService.invalidateTimerLease();
     this.affectorEngine.load(plan.affectors);
     this.triggerSystem.load(plan.triggers);
     this.valueSystem.setFuncletDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
@@ -1074,7 +1074,7 @@ export class GameInstance {
   /** A large requested advance may yield only between fully committed frames. */
   async advance(count: number, options: {
     signal?: AbortSignal; yieldEvery?: number; yieldControl?: () => Promise<void>;
-  } = {}): Promise<AdvanceReport> {
+  } = {}, stillHostAuthorized: () => boolean = () => true): Promise<AdvanceReport> {
     checkedFrame(count, 'advance.count');
     const chunk = checkedFrame(options.yieldEvery ?? 64, 'advance.yieldEvery');
     if (chunk === 0) throw new RangeError('InvalidAdvanceChunk');
@@ -1089,7 +1089,7 @@ export class GameInstance {
     };
     for (let index = 0; index < count; index += 1) {
       if (options.signal?.aborted) { result.stop = 'cancelled'; break; }
-      if (scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
+      if (!stillHostAuthorized() || scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
         || this._state.totalFrames !== fromF + result.completed
         || this.mutations.commandCommit.readSaveRevision() !== progressRevision) {
         result.stop = 'interrupted'; break;
@@ -1146,7 +1146,7 @@ export class GameInstance {
   }
 
   resumeAfterAuthoring(): void {
-    this.sessionService.touchLastTick();
+    this.sessionService.invalidateTimerLease();
     this.start();
   }
 
@@ -1272,6 +1272,7 @@ export class GameInstance {
       state: this._state,
       visibility: () => this.visibilityEngine.getVisibility(this._state),
       storyCursors: () => this.storyService.saveCursors(),
+      ...(this._state.activeInit ? { timedEffects: () => this.affectorEngine.captureTimedEffects(this._state.totalFrames) } : {}),
       persistedStats: () => this.statsService.getPersistable(),
       activeModNames: this.registry.loadedModNames,
       retainedTagResidue: this._tagResidue,

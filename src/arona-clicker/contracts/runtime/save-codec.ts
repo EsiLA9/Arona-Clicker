@@ -1,3 +1,4 @@
+import type { SavedTimedAffectorEffects } from '../../../engine/contracts/timed-affector';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PersistedStats } from '../../../engine/contracts/stats';
 import type { StoryCursorCollection } from '../../../engine/contracts/story-cursor';
@@ -12,6 +13,7 @@ export interface SaveBuildContext {
   state: Readonly<PlayerState>;
   visibility: () => Readonly<VisibilitySnapshot>;
   storyCursors: () => StoryCursorCollection;
+  timedEffects?: () => SavedTimedAffectorEffects;
   persistedStats: () => PersistedStats;
   activeModNames?: ReadonlySet<string>;
   retainedTagResidue?: TagOverrideResidue;

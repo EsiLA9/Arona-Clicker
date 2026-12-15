@@ -19,7 +19,7 @@ export class SessionService {
   get running(): boolean { return this.tickInterval !== null; }
 
   /** Invalidate queued callbacks whenever the host re-binds or parks the world. */
-  touchLastTick(): void {
+  invalidateTimerLease(): void {
     if (this.running) this.stop();
     else this.epoch += 1;
   }
