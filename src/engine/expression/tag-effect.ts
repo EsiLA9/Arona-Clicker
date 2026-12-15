@@ -1,3 +1,4 @@
+import type { WitnessContribution } from '../contracts/witness';
 import type { GameNum } from './game-num-eval';
 import type { ValueExpression } from '../types/expression';
 import type { TagPath } from '../core/tag';
@@ -12,6 +13,8 @@ export type TagEffectCategory = 'flat' | 'mul' | 'custom' | 'bound';
  */
 export interface TagEffectRecord {
   id: string;
+  readonly route?: string;
+  readonly witness?: WitnessContribution;
   category: TagEffectCategory;
   /** 自定义乘区标识（category='custom' 时按此分组连乘）。 */
   multiplierId?: string;

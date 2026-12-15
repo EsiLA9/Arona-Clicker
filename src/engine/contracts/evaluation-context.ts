@@ -1,3 +1,4 @@
+import type { WitnessContribution } from './witness';
 import type { ResourceInput } from '../expression/resource-readers';
 import type { ExtraPath, ExtraValue } from './extra';
 import type { AffectorInstance, AffectorPackDef, AffectorFlow } from './affector';
@@ -77,6 +78,7 @@ export interface GameNumAffectorContext {
 
 /** GameNum 内部维护的活跃 flow 来源；按 resource / mount bucket 查询。 */
 export interface GameNumFlowSource {
+  readonly witness?: WitnessContribution;
   readonly id: string;
   readonly flow: AffectorFlow;
   readonly resourceDeps: ReadonlySet<ResourceInput>;

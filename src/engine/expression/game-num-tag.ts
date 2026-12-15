@@ -1,3 +1,4 @@
+import type { WitnessContribution } from '../contracts/witness';
 import type { AffectorInstance } from '../contracts/affector';
 import type { GameNumFlowSource } from '../contracts/evaluation-context';
 import type { GameNumSystem } from './game-num';
@@ -21,6 +22,11 @@ function contributionId(instanceId: string, entryId: string, kind: 'flow' | 'zon
   return JSON.stringify([instanceId, entryId, kind, slot]);
 }
 
+function witnessContribution(instance: AffectorInstance, row: string, entry: string, slot: number): WitnessContribution {
+  return Object.freeze({ row, rule: instance.packId, source: instance.source, host: instance.host, entry, slot,
+    ...(instance.serial === undefined ? {} : { serial: instance.serial }) });
+}
+
 function registerZoneModifier(
   system: GameNumSystem, instance: AffectorInstance, entryId: string, order: ProjectedZoneRow['order'],
   modifier: ZoneModifierDecl, defaultModName: string,
@@ -36,7 +42,7 @@ function registerZoneModifier(
     : entityZoneRoute(modifier.target.ref);
   const readerKey = zoneReaderKey(route, modifier.category === 'flat' ? 'flat' : 'mul', modifier.resource);
   const row: ProjectedZoneRow = {
-    id, route, readerKey, value, resourceDeps, order, source: instance.instanceId, category: modifier.category,
+    id, route, readerKey, value, resourceDeps, order, witness: witnessContribution(instance, id, entryId, order[2]), source: instance.instanceId, category: modifier.category,
     multiplierId: modifier.multiplierId, resource: modifier.resource, min: modifier.min, max: modifier.max,
   };
   const bucket = system.zoneRows.get(route) ?? [];
@@ -106,7 +112,8 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
         const resourceDeps = typeof flow.value === 'number' ? new Set<ResourceInput>() : exprResourceDepsOf(flow.value);
         const bucket = system.affectorFlowSources.get(key) ?? new Map<string, GameNumFlowSource[]>();
         const flows = bucket.get(instance.instanceId) ?? [];
-        flows.push({ id: contributionId(instance.instanceId, entry.id, 'flow', slot), flow, resourceDeps });
+        const id = contributionId(instance.instanceId, entry.id, 'flow', slot);
+        flows.push({ id, flow, resourceDeps, witness: witnessContribution(instance, id, entry.id, slot) });
         bucket.set(instance.instanceId, flows);
         system.affectorFlowSources.set(key, bucket);
         changedFlowBuckets.add(key);

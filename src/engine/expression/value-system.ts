@@ -7,6 +7,8 @@
 // 可能携带未知 source：查找失败回落 0（保持原 default 语义）。
 // ============================================================
 
+import type { WitnessWriter } from '../contracts/witness';
+import { witnessNumber } from '../core/engine-witness';
 import { ValueExpression, Value, ValueSource, FuncletDef, ExtraPath, ExtraValue } from '../types';
 import type { ValueState } from '../contracts/state-query';
 import { readLocalResourceAmount, type ReadResourceAmount } from '../contracts/resource';
@@ -31,7 +33,7 @@ const UNARY_OPS = {
 } as const;
 
 /** 单个 source 的求值器：从状态与注入依赖读取数值。 */
-type SourceEvaluator = (sys: ValueSystem, val: Value, state: ValueState) => number;
+type SourceEvaluator = (sys: ValueSystem, val: Value, state: ValueState, writer?: WitnessWriter) => number;
 
 const SOURCE_EVALUATORS: Record<ValueSource, SourceEvaluator> = {
   const: (_sys, val) => Number(val.params.value ?? 0),
@@ -67,7 +69,7 @@ const SOURCE_EVALUATORS: Record<ValueSource, SourceEvaluator> = {
     return toNumber(sys.extraReader(String(val.params.path ?? '')));
   },
 
-  funclet: (sys, val, state) => {
+  funclet: (sys, val, state, writer) => {
     const funcletId = String(val.params.funclet ?? '');
     const def = sys.funcletDefs.get(funcletId);
     if (!def) return 0;
@@ -84,7 +86,7 @@ const SOURCE_EVALUATORS: Record<ValueSource, SourceEvaluator> = {
       flags: { ...state.flags, ...Object.fromEntries(
         Object.entries(args).map(([k, v]) => [k, String(v)])
       )},
-    });
+    }, writer);
   },
 };
 
@@ -97,6 +99,7 @@ export class ValueSystem implements ValueEvaluationContext {
   constructor(
     funcletDefs: Map<string, FuncletDef> = new Map(),
     readonly readResourceAmount: ReadResourceAmount = readLocalResourceAmount,
+    private readonly resourceScope: (key: string) => 'account' | 'current-init' = () => 'current-init',
   ) {
     this.funcletDefs = funcletDefs;
   }
@@ -114,42 +117,60 @@ export class ValueSystem implements ValueEvaluationContext {
     this.extraReader = reader;
   }
 
-  /** 求值 ValueExpression 为数字 */
-  evaluate(expr: ValueExpression, state: ValueState): number {
+  /** The witness receives intermediate values from this path, never a second evaluation. */
+  evaluate(expr: ValueExpression, state: ValueState, writer?: WitnessWriter): number {
     switch (expr.type) {
       case 'const':
+        if (writer) writer.step({ kind: 'input', source: 'constant', value: witnessNumber(expr.value) });
         return expr.value;
       case 'value':
-        return this.evaluateValue(expr.value, state);
-      case 'add':
-      case 'sub':
-      case 'mul':
-      case 'min':
-      case 'max':
-      case 'pow': {
-        const op = BINARY_OPS[expr.type];
-        return op(this.evaluate(expr.left, state), this.evaluate(expr.right, state));
+        return this.evaluateValue(expr.value, state, writer);
+      case 'add': case 'sub': case 'mul': case 'min': case 'max': case 'pow': {
+        const left = this.evaluate(expr.left, state, writer);
+        const right = this.evaluate(expr.right, state, writer);
+        const result = BINARY_OPS[expr.type](left, right);
+        if (writer) writer.step({ kind: 'formula', op: expr.type, operands: [witnessNumber(left), witnessNumber(right)], value: witnessNumber(result) });
+        return result;
       }
       case 'div': {
-        const d = this.evaluate(expr.right, state);
-        return d === 0 ? 0 : this.evaluate(expr.left, state) / d;
+        const denominator = this.evaluate(expr.right, state, writer);
+        if (denominator === 0) {
+          if (writer) {
+            writer.step({ kind: 'not-run', reason: 'zero-denominator-left' });
+            writer.step({ kind: 'formula', op: 'div', operands: [witnessNumber(denominator)], value: 0 });
+          }
+          return 0;
+        }
+        const numerator = this.evaluate(expr.left, state, writer);
+        const result = numerator / denominator;
+        if (writer) writer.step({ kind: 'formula', op: 'div', operands: [witnessNumber(numerator), witnessNumber(denominator)], value: witnessNumber(result) });
+        return result;
       }
-      case 'floor':
-      case 'ceil':
-      case 'round':
-        return UNARY_OPS[expr.type](this.evaluate(expr.expr, state));
+      case 'floor': case 'ceil': case 'round': {
+        const value = this.evaluate(expr.expr, state, writer);
+        const result = UNARY_OPS[expr.type](value);
+        if (writer) writer.step({ kind: 'formula', op: expr.type, operands: [witnessNumber(value)], value: witnessNumber(result) });
+        return result;
+      }
       case 'clamp': {
-        const v = this.evaluate(expr.expr, state);
-        const lo = this.evaluate(expr.min, state);
-        const hi = this.evaluate(expr.max, state);
-        return Math.min(Math.max(v, lo), hi);
+        const value = this.evaluate(expr.expr, state, writer);
+        const lo = this.evaluate(expr.min, state, writer);
+        const hi = this.evaluate(expr.max, state, writer);
+        const result = Math.min(Math.max(value, lo), hi);
+        if (writer) writer.step({ kind: 'formula', op: 'clamp', operands: [witnessNumber(value), witnessNumber(lo), witnessNumber(hi)], value: witnessNumber(result) });
+        return result;
       }
     }
   }
 
-  /** 求值单个 Value */
-  evaluateValue(val: Value, state: ValueState): number {
-    const evaluator = SOURCE_EVALUATORS[val.source];
-    return evaluator ? evaluator(this, val, state) : 0;
+  evaluateValue(val: Value, state: ValueState, writer?: WitnessWriter): number {
+    const evaluator = Object.prototype.hasOwnProperty.call(SOURCE_EVALUATORS, val.source) ? SOURCE_EVALUATORS[val.source] : undefined;
+    const result = evaluator ? evaluator(this, val, state, writer) : 0;
+    if (writer) {
+      const key = val.params.resource ?? val.params.spot ?? val.params.area ?? val.params.init ?? val.params.path ?? val.params.funclet;
+      writer.step({ kind: 'input', source: val.source, ...(typeof key === 'string' ? { key } : {}),
+        ...(val.source === 'res' && typeof key === 'string' ? { scope: this.resourceScope(key) } : {}), value: witnessNumber(result) });
+    }
+    return result;
   }
 }
