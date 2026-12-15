@@ -1,4 +1,5 @@
 import type { AdoptReceipt } from './adoption-store';
+import { attestAuthorPin } from './author-source-proof';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
@@ -228,7 +229,7 @@ export class PackageLibrary {
       if (this.manager.getPack(recordId) !== pack || pinned.root?.recordEpoch !== pack.authorRecordEpoch) {
         throw new AuthorWriteConflict('record-replaced', '包目录引用的作者文件已变化，请重新打开包库。');
       }
-      return pinned;
+      return attestAuthorPin(pinned, pack);
     }
     if (await store.readAuthorPack(recordId)) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;
@@ -255,6 +256,7 @@ export class PackageLibrary {
       if (!owner?.authorFiles || owner !== this.manager.getPack(id) || owner.authorRecordEpoch !== pinned.get(id)?.root?.recordEpoch) {
         throw new AuthorWriteConflict('record-replaced', `包目录引用的作者文件已变化：${id}`);
       }
+      pinned.set(id, attestAuthorPin(pinned.get(id)!, owner));
     }
     return pinned;
   }

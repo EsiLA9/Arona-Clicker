@@ -4,7 +4,7 @@ import { createAuthoringProjectIndex, type AuthoringProjectSource } from '../../
 import type { CatalogDeclaration } from '../../src/data-services/authoring/definition-catalog';
 import type { StoryDef } from '../../src/data-services/contracts/story';
 import { buildContent } from '../../src/data-services/datapack/content-build';
-import { ContentBuildLane, type BuildLaneInput, type BuildLaneOutcome } from '../../src/data-services/datapack/content-build-lane';
+import { ContentBuildLane, versionedBuildInput, type BuildLaneInput, type BuildLaneOutcome } from '../../src/data-services/datapack/content-build-lane';
 import { declarationsForTesting, describeProject } from './incremental-assertions';
 import { readProject, type ProjectRead } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
@@ -33,8 +33,9 @@ function sourceOf(id: string, docs: readonly Doc[], options?: {
   const entries = all.map(({path,value}) => ({
     path, read: async () => { options?.read?.(path); return bytes(value); },
   }));
-  return { source: new FolderPackSource(entries, options?.fixed ?? true),
-    proof: { recordId: id, recordEpoch: options?.epoch ?? 'initial', files } };
+  const source = new FolderPackSource(entries, options?.fixed ?? true);
+  const proof = { recordId: id, recordEpoch: options?.epoch ?? 'initial', files };
+  return source.fixed ? versionedBuildInput(source, proof) : { source, proof };
 }
 
 function result<T>(outcome: BuildLaneOutcome<T>) {
@@ -163,6 +164,11 @@ describe('0574: author build snapshot reuse and publication', () => {
       expect(selected.reusedDocuments).toBe(0);
       expect(selected.value[0].definitions[0].value).toEqual(story(7, 'wrong-proof'));
       expect(lane.retainedDocuments).toBe(0);
+
+      await lane.run({ inputs: [good], build });
+      const swappedSource = result(await lane.run({ inputs: [{ source: wrong.source, proof: good.proof }], build }));
+      expect(swappedSource.reusedDocuments).toBe(0);
+      expect(swappedSource.value[0].definitions[0].value).toEqual(story(7, 'wrong-proof'));
 
       await lane.run({ inputs: [good], build });
       const mutable = sourceOf('bench', [doc('a.json', { stories: [story(7, 'mutable')] })], { fixed: false });
