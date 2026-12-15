@@ -519,7 +519,7 @@ function renderEncounterSources(ctx: UIContext, view: MapRunActiveWorkspaceView)
 function renderShopDock(ctx: UIContext, view: MapRunActiveWorkspaceView): string {
   const shop = view.shop;
   if (!shop) return '';
-  const draftAttributes = ` data-map-shop-node-id="${escape(ctx, shop.nodeId)}" data-map-shop-activity-id="${escape(ctx, shop.activityId)}" data-map-shop-draft-version="${shop.draftVersion}" data-map-run-id="${escape(ctx, view.run.runId)}"`;
+  const draftAttributes = ` data-map-shop-node-id="${escape(ctx, shop.nodeId)}" data-map-shop-activity-id="${escape(ctx, shop.activityId)}" data-map-shop-draft-version="${shop.draftVersion}" data-map-base-step="${view.run.step}" data-map-run-id="${escape(ctx, view.run.runId)}"`;
   const offers = shop.offers.map(offer => {
     const costs = offer.costs.length
       ? offer.costs.map(cost => `${resourceName(ctx, cost.resourceId)} −${ctx.formatNumber(cost.amount)}`).join(' · ')

@@ -1,3 +1,4 @@
+import type { LastAccepted } from '../runtime/step-retry';
 import type { MapRunCardRef } from './map-cards';
 import type { MapDeclaredEffectSummary } from './map-relations';
 import type {
@@ -165,6 +166,8 @@ export interface MapRunEncounterDraftToken {
 
 /** One atomic shop purchase already applied inside the active Shop activity. */
 export interface MapRunShopPurchaseReceipt {
+  readonly operationId: string;
+  readonly baseDraftVersion: number;
   readonly requestId: string;
   readonly offerId: string;
   readonly nodeId: string;
@@ -192,6 +195,7 @@ export interface MapRunActiveActivity {
 
 /** Identifies one Shop draft revision for purchase / leave commands. */
 export interface MapRunShopDraftToken {
+  readonly baseStep: number;
   readonly nodeId: string;
   readonly activityId: string;
   readonly draftVersion: number;
@@ -592,9 +596,26 @@ export interface MapRunCandidateSourceSnapshot {
 }
 
 /** Minimal MapRun state owned by MapRunService. */
+export type MapStepInput =
+  | readonly ['move', nodeId:string]
+  | readonly ['complete', nodeId:string, activityId:string|null, draftVersion:number]
+  | readonly ['shop.buy', nodeId:string, activityId:string, draftVersion:number, offerId:string]
+  | readonly ['shop.leave', nodeId:string, activityId:string, draftVersion:number]
+  | readonly ['encounter', nodeId:string, activityId:string|null, round:number, draftVersion:number, commitVersion:number, choiceKey:string];
+export type MapLastAccepted = LastAccepted<MapStepInput,
+  | {readonly kind:'shop'; readonly draftVersion:number}
+  | {readonly kind:'encounter'; readonly commitVersion:number}
+  | {readonly kind:'position'; readonly nodeId:string}
+  | {readonly kind:'activity'; readonly nodeId:string}
+>;
+
 export interface MapRun {
   /** Stable identity for commands targeting this run. */
   readonly runId: string;
+  /** Advances on accepted movement, activity/Shop and Encounter commits only. */
+  readonly step: number;
+  readonly lastAccepted: MapLastAccepted | null;
+  readonly replayed?: true;
   /** Static Map definition identity resolved at run start. */
   readonly mapId: string;
   /** Fixed party identities admitted when this MapRun started. */
