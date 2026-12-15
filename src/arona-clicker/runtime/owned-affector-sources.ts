@@ -2,6 +2,7 @@ import type {
   AffectorBindRequest, AffectorHostRef, AffectorOwnerSelector, AffectorPackDef, AffectorPackRef,
   AffectorScope, AffectorSourceKey,
 } from '../../engine/contracts/affector';
+import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
 import type { SpotFunctionalityView } from '../../engine/contracts/spot-functionality-query';
 import { selectAffectorOwner, validateAffectorPackDefinition, validateWearableAffectorRule, type AffectorOwnedSourceProvider } from '../../engine/effect/affector-engine';
 import { Expr, value } from '../../engine/types';
@@ -55,7 +56,66 @@ export function createOwnedAffectorSources(
       return [...out];
     },
     validate(pack) { validateRuleTargets(registry, pack); },
+    validateTimedBinding(request, initId) { validateTimedBinding(registry, request, initId); },
+    hasTimedOwner(source) { return timedAffectorOwnerPresent(readState(), source); },
   };
+}
+
+export type TimedAffectorHolderFacts = Pick<PlayerState,
+  'inventory' | 'unlockedEnhancements' | 'roster' | 'equipmentsOwned' | 'spotLevels'>;
+
+/** Accepts proposed/parked facts; it has no reference to the live state owner. */
+export function timedAffectorOwnerPresent(state: TimedAffectorHolderFacts, source: AffectorSourceKey): boolean {
+  const [owner, , item] = source.owner;
+  switch (source.family) {
+    case 'inventory': return (state.inventory[owner] ?? 0) > 0;
+    case 'enhancementOwn': case 'enhancementFn': return state.unlockedEnhancements.includes(owner);
+    case 'equipped': return state.roster?.[owner]?.colorEquipment === item && state.equipmentsOwned?.includes(item) === true;
+    case 'spotOwn': return (state.spotLevels[owner] ?? 0) > 0;
+    default: return false;
+  }
+}
+
+/** This gate is shared by live issuance and the isolated restore adapter. */
+export function validateTimedBinding(registry: Registry, request: TimedAffectorRequest, initId: string): void {
+  const worldOf = (kind: 'spot' | 'area' | 'init', id: string) => {
+    if (kind === 'init') return registry.inits.has(id) ? id : undefined;
+    if (kind === 'area') return registry.areas.get(id)?.initId;
+    const spot = registry.spots.get(id);
+    return spot ? registry.areas.get(spot.areaId)?.initId : undefined;
+  };
+  if (request.target.kind !== 'root' && worldOf(request.target.kind, request.target.id) !== initId) {
+    throw new Error('TimedAffectorTargetOutsideWorld');
+  }
+  const { kind, id } = request.host;
+  const validHost = kind === 'item' ? registry.items.has(id)
+    : kind === 'character' ? registry.characterVariants.has(id)
+    : kind === 'enhancement' ? registry.enhancements.has(id)
+    : kind === 'spot' || kind === 'area' || kind === 'init' ? worldOf(kind, id) === initId : false;
+  if (!validHost) throw new Error('TimedAffectorUnknownHost');
+  const [owner, slot, equipment] = request.source.owner;
+  switch (request.source.family) {
+    case 'inventory':
+      if (request.source.owner.length !== 1 || request.source.ownerScope.kind !== 'init' || !registry.items.has(owner)) throw new Error('TimedAffectorUnknownSource');
+      break;
+    case 'enhancementOwn': case 'enhancementFn': {
+      const definition = registry.enhancements.get(owner);
+      if (request.source.owner.length !== 1 || !definition
+        || (definition.attachment?.kind === 'global') !== (request.source.ownerScope.kind === 'account')) throw new Error('TimedAffectorUnknownSource');
+      break;
+    }
+    case 'equipped':
+      if (request.source.owner.length !== 3 || slot !== 'color' || !registry.characterVariants.has(owner) || !registry.colorEquipments.has(equipment)
+        || (registry.characterScopeOf('roster') !== 'init') !== (request.source.ownerScope.kind === 'account')) throw new Error('TimedAffectorUnknownSource');
+      break;
+    case 'spotOwn': {
+      const definition = registry.spots.get(owner);
+      if (request.source.owner.length !== 1 || !definition || worldOf('spot', owner) !== initId
+        || Boolean(definition.global) !== (request.source.ownerScope.kind === 'account')) throw new Error('TimedAffectorUnknownSource');
+      break;
+    }
+    default: throw new Error('TimedAffectorUnknownSource');
+  }
 }
 
 /** Candidate-only linker. It checks the winning definitions before any ownership is activated. */

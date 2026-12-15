@@ -89,9 +89,9 @@ export class DevLog {
         });
         break;
       case 'spotProduced':
-        // 生产结算由 recordTick 汇总记录；verbose 下额外逐条记录每处 Spot 的产出。
+        // 生产结算由 recordTick 汇总记录；verbose 下按资源记录实际入账。
         if (this.verbose) {
-          this.record(`${event.spotId} 产出 ${formatAmount(event.amount)} ${event.resource}`, {
+          this.record(`第 ${event.frame} 帧生产 ${formatAmount(event.amount)} ${event.resource}`, {
             source: 'tick',
             frame,
           });

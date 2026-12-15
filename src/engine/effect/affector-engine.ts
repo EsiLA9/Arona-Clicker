@@ -7,6 +7,14 @@ import {
   type MountRemoval, type ActiveAreaConnection, type AreaTransitNetworkDef,
 } from '../contracts/affector';
 import type { Effect, GameEvent, SpotId } from '../types';
+import type {
+  EffectiveTimedAffector, QueuedTimedAffector, SavedTimedAffectorEffects,
+  TimedAffectorRequest, TimedAffectorRestorePlan, TimedAffectorTransition,
+} from '../contracts/timed-affector';
+import {
+  assertMatchingTimedTerms, assertTimedRuleTargets, checkedFrame, checkedFrameAdd, decodeTimedAffectorEffects,
+  endOfGrant, isPreparedTimedAffectorRestore, timedAffectorStackKey, timedRuleSignature, validateTimedAffectorRequest,
+} from './timed-affector';
 import type { AffectorRuntimeState } from '../contracts/state-query';
 import type { StateMutationPort } from '../contracts/mutation';
 import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
@@ -29,10 +37,13 @@ export interface AffectorOwnedSourceProvider {
   flowResources?(): readonly string[];
   /** Check references against effective declarations before any working index changes. */
   validate?(pack: AffectorPackDef): void;
+  validateTimedBinding?(request: TimedAffectorRequest, initId: string): void;
+  hasTimedOwner?(source: AffectorSourceKey, host: AffectorHostRef): boolean;
 }
 
 interface Binding {
   readonly logicalKey: string;
+  readonly orderKey: string;
   readonly sourceKey: string;
   readonly hostKey: string;
   readonly namedRule: boolean;
@@ -47,6 +58,7 @@ interface Mounted {
   readonly active: ReadonlySet<string>;
   readonly owned: boolean;
   readonly ticks: readonly (readonly Effect[])[];
+  readonly timed?: EffectiveTimedAffector;
 }
 
 interface Change {
@@ -166,7 +178,13 @@ export class AffectorEngine extends EventDrivenReactor {
   private nextMount = 1;
   private projection?: (changed: readonly MountId[]) => void;
   private draft?: Map<MountId, Mounted | undefined>;
+  private frameOpened = false;
   private closed = false;
+  private nextTimedSerial = 1;
+  private pendingTimed: readonly QueuedTimedAffector[] = [];
+  private readonly timedMounts = new Set<MountId>();
+  private readonly timedByEnd = new Map<number, Set<MountId>>();
+  private readonly timedByStack = new Map<string, Set<MountId>>();
   private maxLevelOverridesCache: { lifted: Set<SpotId>; maxLevels: Map<SpotId, number> } | undefined;
   devLog?: DevLog;
 
@@ -202,7 +220,10 @@ export class AffectorEngine extends EventDrivenReactor {
   beginDraft(): AffectorMountDraft {
     if (this.draft || this.closed) throw new Error('AffectorDraftUnavailable');
     const touched = new Map<MountId, Mounted | undefined>();
+    const pending = this.pendingTimed;
+    const nextSerial = this.nextTimedSerial;
     this.draft = touched;
+    this.frameOpened = false;
     return {
       commit: () => {
         if (this.draft !== touched) throw new Error('AffectorDraftClosed');
@@ -211,6 +232,8 @@ export class AffectorEngine extends EventDrivenReactor {
       rollback: () => {
         if (this.draft !== touched) throw new Error('AffectorDraftClosed');
         this.draft = undefined;
+        this.pendingTimed = pending;
+        this.nextTimedSerial = nextSerial;
         for (const id of touched.keys()) {
           const current = this.instances.get(id);
           if (current) this.unindex(current);
@@ -272,6 +295,8 @@ export class AffectorEngine extends EventDrivenReactor {
   private advanceScope(world: AffectorWorldRef): void {
     if (!Number.isSafeInteger(this.scope.mountEpoch + 1)) throw new Error('AffectorEpochExhausted');
     this.scope = Object.freeze({ ...this.scope, mountEpoch: this.scope.mountEpoch + 1, world: freezeCopy(world) });
+    this.nextTimedSerial = 1;
+    this.pendingTimed = [];
   }
 
   private syncScope(): boolean {
@@ -315,7 +340,7 @@ export class AffectorEngine extends EventDrivenReactor {
       if (existing && existing.descriptor !== binding.descriptor) throw new Error('AffectorSourceRuleConflict');
       desired.set(binding.logicalKey, binding);
     }
-    const changes: Change[] = [];
+    const changes: Change[] = this.withdrawLostTimedOwners(selectors);
     const replacing = new Set<string>();
     const candidates = new Set<MountId>();
     for (const selector of selectors) {
@@ -334,7 +359,7 @@ export class AffectorEngine extends EventDrivenReactor {
         if (replacement) replacing.add(replacement.logicalKey);
       }
     }
-    for (const binding of [...desired.values()].sort((a, b) => compareKey(a.logicalKey, b.logicalKey))) {
+    for (const binding of [...desired.values()].sort((a, b) => compareKey(a.orderKey, b.orderKey))) {
       const existing = this.byLogical.get(binding.logicalKey);
       const before = existing ? this.instances.get(existing) : undefined;
       const change = before ? this.refresh(before, reason)
@@ -368,9 +393,11 @@ export class AffectorEngine extends EventDrivenReactor {
     const pack = entry?.pack ?? freezeCopy(raw);
     const sourceAddress = sourceKey(source);
     const hostAddress = hostKey(host);
-    const logicalKey = JSON.stringify([sourceAddress, namedRule ? 'named' : 'inline', pack.id, hostAddress, request.serial ?? null]);
+    const identity = [sourceAddress, namedRule ? 'named' : 'inline', pack.id, hostAddress];
+    const logicalKey = JSON.stringify([...identity, request.serial ?? null]);
+    const orderKey = JSON.stringify([...identity, String(request.serial ?? 0).padStart(16, '0')]);
     return {
-      logicalKey, hostKey: hostAddress, sourceKey: sourceAddress, namedRule,
+      logicalKey, orderKey, hostKey: hostAddress, sourceKey: sourceAddress, namedRule,
       pack, descriptor: entry?.descriptor ?? stableSerialize(pack),
       snapshot: {
         source: freezeCopy(source), host: freezeCopy(host), scope: this.scope,
@@ -420,6 +447,9 @@ export class AffectorEngine extends EventDrivenReactor {
   }
 
   revokeSource(source: AffectorSourceKey, reason = 'source revoked'): number {
+    const key = sourceKey(source);
+    const previousPending = this.pendingTimed;
+    this.pendingTimed = this.pendingTimed.filter(row => sourceKey(row.source) !== key);
     const removed: Change[] = [];
     for (const id of this.sorted(this.bySource.get(sourceKey(source)) ?? [])) {
       const before = this.instances.get(id)!;
@@ -428,7 +458,224 @@ export class AffectorEngine extends EventDrivenReactor {
       removed.push({ before, after: undefined, enters: [], reason });
     }
     this.publish(removed);
-    return removed.length;
+    return removed.length + previousPending.length - this.pendingTimed.length;
+  }
+
+  private indexTimed(mount: Mounted): void {
+    if (!mount.timed) return;
+    const id = mount.view.instanceId;
+    this.timedMounts.add(id);
+    addIndex(this.timedByStack, timedAffectorStackKey(mount.timed), id);
+    const end = mount.timed.endExclusive;
+    if (end !== null) {
+      const bucket = this.timedByEnd.get(end) ?? new Set<MountId>();
+      bucket.add(id);
+      this.timedByEnd.set(end, bucket);
+    }
+  }
+
+  private unindexTimed(mount: Mounted): void {
+    if (!mount.timed) return;
+    const id = mount.view.instanceId;
+    this.timedMounts.delete(id);
+    removeIndex(this.timedByStack, timedAffectorStackKey(mount.timed), id);
+    const end = mount.timed.endExclusive;
+    if (end !== null) {
+      const bucket = this.timedByEnd.get(end);
+      bucket?.delete(id);
+      if (bucket?.size === 0) this.timedByEnd.delete(end);
+    }
+  }
+
+  private refreshTimed(mount: Mounted, grant: EffectiveTimedAffector): void {
+    const id = mount.view.instanceId;
+    this.remember(id);
+    const after = { ...mount, timed: freezeCopy(grant) };
+    this.unindexTimed(mount);
+    this.instances.set(id, after);
+    this.indexTimed(after);
+  }
+
+  private grantOwnerPresent(request: TimedAffectorRequest): boolean {
+    return request.terms.binding !== 'requiresOwner' || this.owned?.hasTimedOwner?.(request.source, request.host) === true;
+  }
+
+  private withdrawLostTimedOwners(selectors: readonly AffectorOwnerSelector[]): Change[] {
+    const losesOwner = (request: TimedAffectorRequest) =>
+      request.terms.binding === 'requiresOwner' && selectAffectorOwner(selectors, request.source, request.host)
+      && !this.grantOwnerPresent(request);
+    this.pendingTimed = this.pendingTimed.filter(request => !losesOwner(request));
+    const changes: Change[] = [];
+    for (const id of [...this.timedMounts]) {
+      const record = this.instances.get(id)!;
+      if (!losesOwner(record.timed!)) continue;
+      this.remember(id);
+      this.unindex(record);
+      changes.push({ before: record, after: undefined, enters: [], reason: 'timed grant owner lost' });
+    }
+    return changes;
+  }
+
+  /** Only a domain command may accept a request; it doesn't mount or increment the frame. */
+  queueTimedGrant(input: TimedAffectorRequest): number {
+    if (!this.draft || this.scope.world.kind !== 'init') throw new Error('TimedGrantRequiresActiveFrameContext');
+    const initId = this.scope.world.initId;
+    const request = validateTimedAffectorRequest(input, initId);
+    const rule = this.packs.get(request.rule)?.pack;
+    if (!rule) throw new Error(`UnboundAffectorRule:${request.rule}`);
+    assertTimedRuleTargets(rule, request.target);
+    this.owned?.validateTimedBinding?.(request, initId);
+    if (!this.grantOwnerPresent(request)) throw new Error('TimedGrantOwnerUnavailable');
+    const frame = checkedFrameAdd(checkedFrame(this.state?.totalFrames, 'totalFrames'), 1);
+    endOfGrant(frame, request.terms.duration);
+    const nextSerial = checkedFrameAdd(this.nextTimedSerial, 1, 'nextTimedSerial');
+    const grant: QueuedTimedAffector = { ...request, serial: this.nextTimedSerial, ruleSignature: timedRuleSignature(rule) };
+    const key = timedAffectorStackKey(grant);
+    for (const id of this.timedByStack.get(key) ?? []) {
+      assertMatchingTimedTerms(this.instances.get(id)!.timed!, grant);
+    }
+    for (const pending of this.pendingTimed) {
+      if (timedAffectorStackKey(pending) === key) assertMatchingTimedTerms(pending, grant);
+    }
+    this.pendingTimed = [...this.pendingTimed, freezeCopy(grant)];
+    this.nextTimedSerial = nextSerial;
+    return grant.serial;
+  }
+
+  /** Frame phase 1: plan every transition, then update the only live mount set exactly once. */
+  openTimedFrame(frame: number): TimedAffectorTransition {
+    if (!this.draft || this.scope.world.kind !== 'init' || this.state?.totalFrames !== frame) {
+      throw new Error('TimedGrantFrameOutOfScope');
+    }
+    checkedFrame(frame);
+    if (this.frameOpened) throw new Error('TimedFrameAlreadyOpened');
+    this.frameOpened = true;
+    const initId = this.scope.world.initId;
+    const expired = new Set(this.timedByEnd.get(frame) ?? []);
+    const requests = this.pendingTimed;
+    this.pendingTimed = [];
+    type Planned = { mount?: Mounted; grant: EffectiveTimedAffector };
+    const groups = new Map<string, Planned[]>();
+    const results: Array<TimedAffectorTransition['requests'][number]> = [];
+    const resultIndex = new Map<number, number>();
+    const bought = new Map<number, Binding>();
+
+    for (const request of requests) {
+      const rule = this.packs.get(request.rule)?.pack;
+      if (!rule || timedRuleSignature(rule) !== request.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${request.rule}`);
+      this.owned?.validateTimedBinding?.(request, initId);
+      resultIndex.set(request.serial, results.length);
+      if (!this.grantOwnerPresent(request)) {
+        results.push({ serial: request.serial, status: 'owner-lost' });
+        continue;
+      }
+      const key = timedAffectorStackKey(request);
+      const prior = groups.get(key) ?? [...(this.timedByStack.get(key) ?? [])].flatMap((id): Planned[] => {
+        const mount = this.instances.get(id);
+        return !mount?.timed || expired.has(id) ? [] : [{ mount, grant: mount.timed }];
+      });
+      for (const entry of prior) assertMatchingTimedTerms(entry.grant, request);
+      const endExclusive = endOfGrant(frame, request.terms.duration);
+      const grant: EffectiveTimedAffector = { ...request, endExclusive };
+      if (request.terms.policy === 'refresh' && prior.length) {
+        const first = prior[0];
+        const updated = { ...first.grant, endExclusive, terms: request.terms };
+        groups.set(key, [{ mount: first.mount, grant: updated }]);
+        results.push({
+          serial: request.serial, status: first.grant.endExclusive === endExclusive ? 'unchanged' : 'refreshed',
+          effectiveSerial: first.grant.serial,
+        });
+        continue;
+      }
+      bought.set(request.serial, this.compile({
+        source: request.source, host: request.host, rule: request.rule, serial: request.serial,
+      }));
+      if (request.terms.policy === 'replace') {
+        for (const previous of prior) if (!previous.mount) {
+          const at = resultIndex.get(previous.grant.serial)!;
+          results[at] = { serial: previous.grant.serial, status: 'superseded-before-open', effectiveSerial: request.serial };
+        }
+        groups.set(key, [{ grant }]);
+      } else {
+        groups.set(key, [...prior, { grant }]);
+      }
+      results.push({ serial: request.serial, status: 'attached', effectiveSerial: request.serial });
+    }
+
+    const changes: Change[] = [];
+    const expiration = [...expired].map(id => this.instances.get(id)!).filter(record => record.timed?.endExclusive === frame)
+      .sort((a, b) => a.timed!.serial - b.timed!.serial);
+    const withdraw = (record: Mounted, reason: string) => {
+      this.remember(record.view.instanceId);
+      this.unindex(record);
+      changes.push({ before: record, after: undefined, enters: [], reason });
+    };
+    for (const record of expiration) withdraw(record, 'timed grant expired');
+    const additions: EffectiveTimedAffector[] = [];
+    for (const [key, planned] of groups) {
+      const keep = new Set(planned.flatMap(row => row.mount ? [row.mount.view.instanceId] : []));
+      for (const id of [...(this.timedByStack.get(key) ?? [])]) {
+        if (!keep.has(id)) withdraw(this.instances.get(id)!, 'timed grant replaced');
+      }
+      for (const row of planned) {
+        if (!row.mount) additions.push(row.grant);
+        else if (row.mount.timed !== row.grant) this.refreshTimed(row.mount, row.grant);
+      }
+    }
+    for (const grant of additions.sort((a, b) => a.serial - b.serial)) {
+      changes.push(this.addMount(bought.get(grant.serial)!, false, 'restore', freezeCopy(grant)));
+    }
+    // Redirect replacement chains to the actually attached request.
+    const resolved = results.map(result => {
+      if (result.status !== 'superseded-before-open') return result;
+      let successor = results[resultIndex.get(result.effectiveSerial!)!];
+      while (successor.status === 'superseded-before-open') successor = results[resultIndex.get(successor.effectiveSerial!)!];
+      return { ...result, effectiveSerial: successor.effectiveSerial };
+    });
+    this.publish(changes);
+    return { frame, expired: expiration.map(record => record.timed!.serial), requests: resolved };
+  }
+
+  captureTimedEffects(totalFrames: number): SavedTimedAffectorEffects {
+    if (this.draft) throw new Error('CannotCaptureUncommittedTimedGrants');
+    const first = checkedFrameAdd(totalFrames, 1, 'totalFrames');
+    const rows = [...this.timedMounts].map(id => {
+      const { endExclusive, ...grant } = this.instances.get(id)!.timed!;
+      const remainingFrames = endExclusive === null ? null : checkedFrame(endExclusive - first, 'remainingFrames');
+      return { ...grant, remainingFrames };
+    }).sort((a, b) => a.serial - b.serial);
+    return freezeCopy({ nextSerial: this.nextTimedSerial, rows, pending: this.pendingTimed });
+  }
+
+  restoreTimedEffects(input: TimedAffectorRestorePlan): void {
+    if (!isPreparedTimedAffectorRestore(input) || this.draft || this.timedMounts.size || this.pendingTimed.length
+      || this.scope.world.kind !== 'init' || input.initId !== this.scope.world.initId
+      || input.totalFrames !== this.state?.totalFrames) throw new Error('TimedRestoreOutsideCandidate');
+    const checked = input.rows.map(grant => {
+      const rule = this.packs.get(grant.rule)?.pack;
+      if (!rule || timedRuleSignature(rule) !== grant.ruleSignature) throw new Error(`MissingOrChangedTimedRule:${grant.rule}`);
+      assertTimedRuleTargets(rule, grant.target);
+      this.owned?.validateTimedBinding?.(grant, input.initId);
+      if (!this.grantOwnerPresent(grant)) throw new Error('TimedRestoreOwnerUnavailable');
+      return [grant, this.compile({ source: grant.source, host: grant.host, rule: grant.rule, serial: grant.serial })] as const;
+    });
+    this.nextTimedSerial = input.nextSerial;
+    this.pendingTimed = freezeCopy(input.pending);
+    this.publish(checked.map(([grant, binding]) => this.addMount(binding, false, 'restore', freezeCopy(grant))));
+  }
+
+  prepareTimedRestore(raw: unknown, initId: string, totalFrames: number,
+    hasProposedOwner?: (source: AffectorSourceKey, host: AffectorHostRef) => boolean): TimedAffectorRestorePlan {
+    return decodeTimedAffectorEffects(raw, {
+      initId, totalFrames, resolveRule: id => this.packs.get(id)?.pack,
+      validateBinding: request => {
+        this.owned?.validateTimedBinding?.(request, initId);
+        if (request.terms.binding === 'requiresOwner'
+          && !(hasProposedOwner ? hasProposedOwner(request.source, request.host) : this.grantOwnerPresent(request))) {
+          throw new Error('TimedRestoreOwnerUnavailable');
+        }
+      },
+    });
   }
 
   private remember(id: MountId): void {
@@ -442,11 +689,11 @@ export class AffectorEngine extends EventDrivenReactor {
       .map(entry => entry.id);
   }
 
-  private record(binding: Binding, id: MountId, activeEntryIds: readonly string[], owned: boolean): Mounted {
+  private record(binding: Binding, id: MountId, activeEntryIds: readonly string[], owned: boolean, timed?: EffectiveTimedAffector): Mounted {
     const active = new Set(activeEntryIds);
     const ticks = binding.pack.entries.flatMap(entry => active.has(entry.id) && entry.perTickEffects?.length ? [entry.perTickEffects] : []);
     return {
-      bind: binding, owned, active, ticks,
+      bind: binding, owned, active, ticks, timed,
       view: Object.freeze({
         ...binding.snapshot, instanceId: id, state: active.size ? 'Active' : 'Latent',
         activeEntryIds: Object.freeze(activeEntryIds),
@@ -454,10 +701,10 @@ export class AffectorEngine extends EventDrivenReactor {
     };
   }
 
-  private addMount(binding: Binding, owned: boolean, reason: AffectorProjectionReason): Change {
+  private addMount(binding: Binding, owned: boolean, reason: AffectorProjectionReason, timed?: EffectiveTimedAffector): Change {
     if (!Number.isSafeInteger(this.nextMount)) throw new Error('AffectorMountIdentityExhausted');
     const id = JSON.stringify([this.scope.instanceId, this.scope.mountEpoch, this.nextMount++]) as MountId;
-    const after = this.record(binding, id, this.evaluate(binding), owned);
+    const after = this.record(binding, id, this.evaluate(binding), owned, timed);
     this.remember(id);
     this.index(after);
     return { before: undefined, after, enters: this.enterEffects(after, reason), reason };
@@ -466,7 +713,7 @@ export class AffectorEngine extends EventDrivenReactor {
   private refresh(previous: Mounted, reason: AffectorProjectionReason): Change | undefined {
     const ids = this.evaluate(previous.bind);
     if (sameIds(previous.view.activeEntryIds, ids)) return;
-    const after = this.record(previous.bind, previous.view.instanceId, ids, previous.owned);
+    const after = this.record(previous.bind, previous.view.instanceId, ids, previous.owned, previous.timed);
     this.remember(previous.view.instanceId);
     this.instances.set(previous.view.instanceId, after);
     this.setActivity(after);
@@ -499,6 +746,7 @@ export class AffectorEngine extends EventDrivenReactor {
     for (const entry of record.bind.pack.entries) {
       if (this.condDeps.register(id, entry.condition)) this.polling.add(id);
     }
+    this.indexTimed(record);
     this.setActivity(record);
   }
 
@@ -513,11 +761,12 @@ export class AffectorEngine extends EventDrivenReactor {
     this.polling.delete(id);
     this.active.delete(id);
     this.perTick.delete(id);
+    this.unindexTimed(record);
     this.maxLevelOverridesCache = undefined;
   }
 
   private sorted(ids: Iterable<MountId>): MountId[] {
-    return [...ids].sort((a, b) => compareKey(this.instances.get(a)!.bind.logicalKey, this.instances.get(b)!.bind.logicalKey));
+    return [...ids].sort((a, b) => compareKey(this.instances.get(a)!.bind.orderKey, this.instances.get(b)!.bind.orderKey));
   }
 
   private publish(changes: readonly Change[]): void {
@@ -588,7 +837,7 @@ export class AffectorEngine extends EventDrivenReactor {
     return this.instances.get(instanceId as MountId)?.bind.pack;
   }
   getMountOrder(instanceId: string): string {
-    return this.instances.get(instanceId as MountId)?.bind.logicalKey ?? '';
+    return this.instances.get(instanceId as MountId)?.bind.orderKey ?? '';
   }
   getPacks(): readonly AffectorPackDef[] {
     return this.packsSnapshot ??= Object.freeze([...this.packs.values()].map(value => value.pack));

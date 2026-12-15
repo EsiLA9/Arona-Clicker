@@ -74,7 +74,6 @@ export interface WiringHooks {
   getState(): PlayerState;
   setState(next: PlayerState): void;
   refreshVisibility(): void;
-  settleOfflineTicks(frames: number): void;
 }
 
 /** 组装全部子系统并接线；调用方随后即可使用 GameInstance。 */
@@ -236,12 +235,7 @@ export function wireGameInstance(
   });
   g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
-  g.tickSystem = new TickSystem(
-    g.valueSystem,
-    g.eventBus,
-    g.gameNumSystem,
-    g.mutations,
-  );
+  g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
   g.triggerSystem.setStateReader(getRuleState);
   g.effectEngine.setStateReader(getRuleState);
@@ -402,11 +396,8 @@ export function wireGameInstance(
 
   g.sessionService = new SessionService({
     doTick: () => g.tick(),
-    doOfflineTicks: hooks.settleOfflineTicks,
+    canStart: () => Boolean(getRuleState().activeInit),
     devLog: g.devLog,
-    eventBus: g.eventBus,
-    effectEngine: g.effectEngine,
-    getState: getRuleState,
   });
   g.itemService = new ItemService({
     registry: g.registry,
@@ -452,6 +443,7 @@ export function wireGameInstance(
     g.gameNumSystem.buildAll(published);
   });
 
+  g.eventBus.observe('frameSettled', event => g.devLog.recordTick(event.result), 'frame-summary');
   g.eventBus.observeAny((event) => {
     console.debug(`[Event] ${event.type}`, event);
     g.devLog.recordEvent(event, hooks.getState().totalFrames);

@@ -22,7 +22,7 @@ import {
 } from '../../engine/types';
 import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contracts/state-query';
 import type { StatsContext } from '../../engine/contracts/stats';
-import type { ProductionResult } from '../../engine/contracts/tick';
+import { checkedFrameAdd } from '../../engine/effect/timed-affector';
 import type { CharaCustomOverride } from '../types/chara-profile';
 import type { DupRewards } from '../../data-services/contracts/gacha-pool';
 import type { AreaStoryDelivery, CompletedStory } from '../types/story-state';
@@ -406,26 +406,26 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return newValue;
   }
 
-  /** Commit the whole offline settlement before resource notifications can run effects. */
-  commitOfflineProduction(productions: readonly ProductionResult[], frames: number): void {
-    const state = this.current;
-    const frame = state.totalFrames + frames;
-    if (!Number.isSafeInteger(frames) || frames <= 0 || !Number.isSafeInteger(frame)) {
-      throw new RangeError('Invalid offline frame count');
-    }
-    const events = productions.map(({ resource, amount }) => {
-      const bucket = isGlobalResource(resource) ? state.globalResources : state.resources;
-      const newValue = (bucket?.[resource] ?? 0) + amount;
-      if (amount <= 0 || !Number.isFinite(amount) || !Number.isFinite(newValue)) {
-        throw new RangeError(`Invalid offline production for ${resource}`);
-      }
-      return { type: 'resourceChanged' as const, resource, delta: amount, newValue };
-    });
-    for (const { resource, newValue } of events) this.writeResource(resource, newValue);
-    state.totalFrames = frame;
-    this.statsService?.recordTick(frames);
-    for (const { resource, delta, newValue } of events) this.statsService?.recordResourceChange(resource, delta, newValue);
-    for (const event of events) this.emit(event);
+  /** Frame progress changes only in the same draft as its necessary domain facts. */
+  enterFrame(previous: number): number {
+    if (!this.workState || this.workState.totalFrames !== previous || !this.workState.activeInit) throw new Error('FrameWithoutCurrentWorld');
+    const frame = checkedFrameAdd(previous, 1, 'totalFrames');
+    this.workState.totalFrames = frame;
+    return frame;
+  }
+
+  /** A finite, positive production credit returns this write's actual delta, not a later event-adjusted balance. */
+  produceResource(resource: string, gain: number): number {
+    if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
+    const before = this.resourceBucket(resource)[resource] ?? 0;
+    const after = before + gain;
+    const actual = after - before;
+    if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
+    if (actual === 0) return 0;
+    this.writeResource(resource, after);
+    this.statsService?.recordResourceChange(resource, actual, after);
+    this.emit({ type: 'resourceChanged', resource, delta: actual, newValue: after });
+    return actual;
   }
 
   setResource(resource: string, value: number): number {
