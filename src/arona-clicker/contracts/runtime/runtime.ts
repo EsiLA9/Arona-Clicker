@@ -1,3 +1,4 @@
+import type { StarConfirmation, StarQuote, StarSettlement } from '../character/star-settlement';
 import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from './story-authoring';
@@ -11,7 +12,7 @@ import type { CommandLookup, CommandOutcome } from './command-outcome';
 import type { PlayerState } from '../../types/state';
 import type { TickResult } from '../../../engine/contracts/tick';
 import type { EnhancementPurchaseResult, GameView, SendResult, SpotUnlockResult, SpotUpgradeResult, StoryAdvanceResult, StoryStartResult, TravelResult, UseItemResult, StoryView } from '../index';
-import type { RollSummary } from '../../services/economy/gacha-service';
+import type { GachaConfirmation, GachaQuote, PullBatch } from '../economy/gacha-query';
 import type { SaveData } from './save-data';
 import type { DevLogEntry } from '../../../engine/core/dev-log';
 import type { ContentCatalogQueryPort } from './content-catalog';
@@ -841,7 +842,7 @@ export interface GameCommands {
   checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;
   lookupCommand(operationId: string): CommandLookup;
   hardRestartInit(): void;
-  roll(poolId: string, count: number): CommandOutcome<RollSummary>;
+  pullGacha(confirmation: GachaConfirmation): CommandOutcome<PullBatch, { quote: GachaQuote }>;
   markChatRead(messageId: string): void;
   equipEquipment(variantId: VariantId, equipmentId: string): { ok: boolean; reason?: string };
   unequipEquipment(variantId: VariantId): boolean;
@@ -850,7 +851,8 @@ export interface GameCommands {
   upgradeGearTier(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: string };
   addExp(variantId: VariantId, amount: number): { ok: boolean; newLevel: number; newExp: number };
   addAffectionExp(variantId: VariantId, amount: number): { ok: boolean; newLevel: number; newExp: number };
-  breakthroughStar(variantId: VariantId): { ok: boolean; reason?: string; newStars?: number };
+  quoteStar(variantId: VariantId): StarQuote;
+  breakthroughStar(confirmation: StarConfirmation): CommandOutcome<StarSettlement, { quote: StarQuote }>;
   activateTheme(groupId: string | null): boolean;
   activateCustomTheme(customThemeId: string): boolean;
   setThemeLayerOrder(order: ThemeOrderScope[]): boolean;
