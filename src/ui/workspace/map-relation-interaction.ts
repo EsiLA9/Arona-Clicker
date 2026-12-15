@@ -15,6 +15,7 @@ export interface MapLocationSelectionIntent {
   readonly ref: MapLocationRef;
   readonly objectKey: string;
   readonly fromNodeId: string;
+  readonly baseStep:number;
 }
 
 export type MapLocationCommitResult =
@@ -42,6 +43,7 @@ interface MountedLocationChoices {
   readonly runId: string;
   readonly mapId: string;
   readonly fromNodeId: string;
+  readonly baseStep:number;
   readonly choices: readonly MountedLocationChoice[];
 }
 
@@ -218,7 +220,8 @@ export class MapRelationInteraction {
     const runId = section?.dataset.mapRunId;
     const mapId = section?.dataset.mapMapId;
     const fromNodeId = section?.dataset.mapFromNode;
-    if (!workspace || !section || !runId || runId !== workspace.dataset.mapRunId || !mapId || !fromNodeId) return null;
+    const baseStep = Number(section?.dataset.mapBaseStep);
+    if (!workspace || !section || !runId || runId !== workspace.dataset.mapRunId || !mapId || !fromNodeId || !Number.isSafeInteger(baseStep) || baseStep < 0) return null;
     const choices = [...section.querySelectorAll<HTMLElement>('[data-map-location-node-id]')].flatMap(element => {
       const nodeId = element.dataset.mapLocationNodeId;
       const objectKey = element.dataset.mapObjectKey;
@@ -232,7 +235,7 @@ export class MapRelationInteraction {
         element,
       }];
     });
-    return choices.length ? { runId, mapId, fromNodeId, choices } : null;
+    return choices.length ? { runId, mapId, fromNodeId, baseStep, choices } : null;
   }
 
   private selectLocation(element: HTMLElement): void {
@@ -240,7 +243,7 @@ export class MapRelationInteraction {
     const current = this.mountedLocationChoices();
     const choice = current?.choices.find(candidate => candidate.element === element && candidate.selectable);
     if (!current || !choice || !this.root.contains(element)) return;
-    this.selectedLocation = { ref: choice.ref, objectKey: choice.objectKey, fromNodeId: current.fromNodeId };
+    this.selectedLocation = { ref: choice.ref, objectKey: choice.objectKey, fromNodeId:current.fromNodeId,baseStep:current.baseStep };
     this.locationNotice = null;
     this.reconcile();
   }
@@ -250,7 +253,7 @@ export class MapRelationInteraction {
     const current = this.mountedLocationChoices();
     const choice = current?.choices.find(candidate => candidate.objectKey === selected?.objectKey && candidate.selectable);
     if (!selected || !current || !choice || selected.ref.runId !== current.runId
-      || selected.ref.mapId !== current.mapId || selected.fromNodeId !== current.fromNodeId) {
+      || selected.ref.mapId !== current.mapId || selected.fromNodeId !== current.fromNodeId || selected.baseStep !== current.baseStep) {
       this.selectedLocation = null;
       this.locationNotice = '所选地点已失效，请根据当前候选重新选择。';
       this.reconcile();
@@ -272,7 +275,7 @@ export class MapRelationInteraction {
       const choice = current?.choices.find(candidate => candidate.element === card);
       const selected = !!choice && !!this.selectedLocation && choice.objectKey === this.selectedLocation.objectKey
         && current?.runId === this.selectedLocation.ref.runId && current.mapId === this.selectedLocation.ref.mapId
-        && current.fromNodeId === this.selectedLocation.fromNodeId;
+        && current.fromNodeId === this.selectedLocation.fromNodeId && current.baseStep === this.selectedLocation.baseStep;
       card.dataset.mapLocationSelected = String(selected);
       card.setAttribute('aria-pressed', String(selected));
       card.setAttribute('aria-disabled', String(!choice?.selectable));
@@ -390,7 +393,7 @@ export class MapRelationInteraction {
     if (this.selectedLocation) {
       const selectedChoice = locationChoices?.choices.find(choice => choice.objectKey === this.selectedLocation?.objectKey && choice.selectable);
       if (!locationChoices || !selectedChoice || locationChoices.runId !== this.selectedLocation.ref.runId
-        || locationChoices.mapId !== this.selectedLocation.ref.mapId || locationChoices.fromNodeId !== this.selectedLocation.fromNodeId) {
+        || locationChoices.mapId !== this.selectedLocation.ref.mapId || locationChoices.fromNodeId !== this.selectedLocation.fromNodeId || locationChoices.baseStep !== this.selectedLocation.baseStep) {
         this.selectedLocation = null;
         this.locationNotice = '所选地点已失效，请根据当前候选重新选择。';
       }

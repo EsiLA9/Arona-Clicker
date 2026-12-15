@@ -378,7 +378,7 @@ it('0576 product: same adopted Map and Operation continue from real saved progre
     const initialMap = fresh.command.startMap(ID.optionalMap);
     expect(initialMap.party).toEqual([{characterId:'shiroko',variantId:'Shiroko'}]);
     expect(initialMap.currentNodeId).toBe('entry');
-    const desk = fresh.command.moveMap(initialMap.runId,'desk');
+    const desk = fresh.command.moveMap(initialMap.runId,'desk',initialMap.step);
     const definitions = fresh.game.operationEntry.getLaunchEntries();
     expect(definitions).toEqual(expect.arrayContaining([expect.objectContaining({eventId:ID.operation})]));
     const initial = fresh.game.operationEntry.start(ID.operation,['shiroko']);
@@ -409,7 +409,7 @@ it('0576 product: same adopted Map and Operation continue from real saved progre
       operationId:accepted.operationId,replayed:true,
     });
     expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
-    const end = cold.command.moveMap(initialMap.runId,'exit');
+    const end = cold.command.moveMap(initialMap.runId,'exit',desk.step);
     expect(end.currentNodeId).toBe('exit');
     cold.game.operationEntry.commitSceneActionBatch({...commitOne,planVersion:progressed.planVersion});
     const continued = cold.game.operationEntry.getSnapshot()!;
@@ -434,7 +434,7 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     expect(adopted.ok,adopted.message).toBe(true);
     expect(fresh.command.startNewGame(ID.init)).toBe(true);
     const first = fresh.command.startMap(ID.optionalMap);
-    const before = fresh.command.moveMap(first.runId,'desk');
+    const before = fresh.command.moveMap(first.runId,'desk',first.step);
     await fresh.game.persistProgress();
     const prior = currentWorld((await fresh.db.read())!.progress.checkpoint);
     const active = prior.map;
@@ -469,7 +469,7 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     expect(cold.game.mapRun.getSnapshot()).toEqual(before);
     expect(currentWorld((await cold.db.read())!.progress.checkpoint).map).toEqual(active);
     expect(cold.game.state.resources[ID.C]).toBe(15);
-    expect(cold.command.moveMap(first.runId,'exit').currentNodeId).toBe('exit');
+    expect(cold.command.moveMap(first.runId,'exit',before.step).currentNodeId).toBe('exit');
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
 

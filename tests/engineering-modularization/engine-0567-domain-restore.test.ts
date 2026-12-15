@@ -48,7 +48,7 @@ describe('0567 domain preflight on real owners', () => {
     expect(candidate.getSnapshot()).toBeNull();
     expect(live.getSnapshot()).toEqual(first);
 
-    const whileInEncounter = live.move(first.runId, 'practice');
+    const whileInEncounter = live.move(first.runId,'practice',first.step);
     expect(whileInEncounter.activeEncounter).not.toBeNull();
     const nextSaved = live.createSaveSnapshot()!;
     const failed = candidate.prepareRestoreSnapshot({

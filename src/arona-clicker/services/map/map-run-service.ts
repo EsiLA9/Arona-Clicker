@@ -4902,8 +4902,9 @@ function restoreAcceptedMapStep(value:unknown, runId:string, step:number, curren
       case 'move':
         return input.length === 2 && input[1] === currentNodeId && receipt.kind === 'position' && receipt.nodeId === currentNodeId;
       case 'complete':
-        return input.length === 4 && input[1] === currentNodeId && (input[2] === null || isNonEmptyId(input[2]))
-          && Number.isSafeInteger(input[3]) && input[3] >= 0 && receipt.kind === 'activity' && receipt.nodeId === currentNodeId;
+        return input.length === 5 && input[1] === currentNodeId && (input[2] === null || isNonEmptyId(input[2]))
+          && Number.isSafeInteger(input[3]) && input[3] >= 1 && Number.isSafeInteger(input[4]) && input[4] >= 0
+          && receipt.kind === 'activity' && receipt.nodeId === currentNodeId;
       case 'encounter':
         return input.length === 7 && !!lastEncounter && input[1] === lastEncounter.nodeId
           && input[2] === (lastEncounter.activityId ?? null) && input[3] === lastEncounter.round && input[4] === lastEncounter.draftVersion
@@ -5213,6 +5214,7 @@ export class MapRunService {
   constructor(
     private readonly resolver: MapContentResolver,
     private readonly resolveCharacterIdForVariant?: ResolveCharacterIdForVariant,
+    private readonly onProgressWrite?: ()=>void,
   ) {}
 
   start(mapId: string, admittedParty: readonly MapRunPartyMember[]): MapRun {
@@ -5292,6 +5294,7 @@ export class MapRunService {
     this.failureResult = null;
     this.terminalSlot = null;
     this.slot = { definition, run };
+    this.onProgressWrite?.();
     return snapshotOf(run);
   }
 
@@ -5327,6 +5330,7 @@ export class MapRunService {
     this.result = null;
     this.failureResult = null;
     this.terminalSlot = null;
+    this.onProgressWrite?.();
   }
 
   getSnapshot(expectedRunId?: string): MapRun | null {
@@ -5750,6 +5754,7 @@ export class MapRunService {
     this.failureResult = state.failureResult;
     this.terminalSlot = state.terminalSlot;
     state.installed = true;
+    this.onProgressWrite?.();
   }
 
   private makePreparedEncounterCommit(input: Omit<PreparedMapRunEncounterCommitState, 'installed'|'baseTerminal'>): PreparedMapRunEncounterCommit {
@@ -5816,6 +5821,7 @@ export class MapRunService {
     });
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -5832,6 +5838,7 @@ export class MapRunService {
       abilityDraft: { ...current, additionalTarget: target === null ? null : { ...target } } });
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -5871,6 +5878,7 @@ export class MapRunService {
     });
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -5887,6 +5895,7 @@ export class MapRunService {
       itemDraft: { ...current, additionalTarget: target === null ? null : { ...target } } });
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -5937,6 +5946,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun: MutableMapRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -5983,6 +5993,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun: MutableMapRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -6027,6 +6038,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -6053,6 +6065,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -6084,6 +6097,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun: MutableMapRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -6133,6 +6147,7 @@ export class MapRunService {
     this.resolveActionPreview(slot, nextEncounter);
     const nextRun: MutableMapRun = { ...slot.run, activeEncounter: nextEncounter };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
@@ -6178,13 +6193,14 @@ export class MapRunService {
     return { ...encounter, draftVersion: encounter.draftVersion + 1 };
   }
 
-  private finishSuccess(definition: ResolvedMap, run: MutableMapRun): MapRun {
+  private finishSuccess(definition: ResolvedMap, run: MutableMapRun, writesProgress = true): MapRun {
     const completedRun: MutableMapRun = run.mapRunStatuses === undefined
       ? run
       : { ...run, mapRunStatuses: [] };
     this.result = this.successResultFor(definition, completedRun);
     this.terminalSlot = {definition,run:completedRun};
     this.slot = null;
+    if (writesProgress) this.onProgressWrite?.();
     return snapshotOf(completedRun);
   }
 
@@ -6281,7 +6297,7 @@ export class MapRunService {
     const { definition, run } = prepared.slot;
     const candidateMapId = plan.mapId;
     if (run.status === 'success') {
-      this.finishSuccess(definition,run);
+      this.finishSuccess(definition,run,false);
       return {status:'restored',mapId:candidateMapId,runId:run.runId};
     }
     if (run.status === 'failure') {
@@ -6313,9 +6329,12 @@ export class MapRunService {
     return preparation.status === 'prepared' ? this.installPreparedRestore(preparation.plan) : preparation;
   }
 
-  move(runId: string, targetNodeId: string): MapRun {
-    const slot = this.requireActiveRun(runId);
+  move(runId: string, targetNodeId: string, expectedStep:number): MapRun {
+    const slot = this.slot ?? this.terminalSlot;
+    if (!slot) throw new MapRunError(['WrongRun'],'WrongRun');
+    if (!isNonEmptyId(targetNodeId)) throw new MapRunError(['Invalid destination']);
     const { run } = slot;
+    if (inspectMapStep(run,runId,expectedStep,['move',targetNodeId])) return snapshotOf(run,true);
     if (run.activeEncounter !== null) {
       throw new MapRunError(['Map movement is unavailable while an Encounter is active']);
     }
@@ -6384,13 +6403,21 @@ export class MapRunService {
     };
     if (next.status === 'success') return this.finishSuccess(slot.definition, next);
     this.slot = { ...slot, run: next };
+    this.onProgressWrite?.();
     return snapshotOf(next);
   }
 
-  completeEncounter(runId: string): MapRun {
-    const slot = this.requireActiveRun(runId);
-    const { run } = slot;
-    const encounter = run.activeEncounter;
+  completeEncounter(runId:string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun {
+    const slot = this.slot ?? this.terminalSlot;
+    if (!slot) throw new MapRunError(['WrongRun'],'WrongRun');
+    if (!isRecord(draft) || !isNonEmptyId(draft.nodeId)
+      || !Number.isSafeInteger(draft.draftVersion) || draft.draftVersion < 0
+      || !Number.isSafeInteger(draft.round) || draft.round < 1
+      || (draft.activityId !== undefined && !isNonEmptyId(draft.activityId))) throw new MapRunError(['Invalid Encounter completion draft']);
+    const {run} = slot;
+    const input = ['complete',draft.nodeId,draft.activityId ?? null,draft.round,draft.draftVersion] as const;
+    if (inspectMapStep(run,runId,expectedStep,input)) return snapshotOf(run,true);
+    const encounter = this.requireEncounterDraft(runId,draft).run.activeEncounter;
     if (!encounter) throw new MapRunError(['there is no active Encounter to complete']);
     if (encounter.nodeId !== run.currentNodeId) {
       throw new MapRunError(['active Encounter does not match the current Node']);
@@ -6413,11 +6440,12 @@ export class MapRunService {
     const advanced = advanceCompletedActivity(slot.definition, run, encounter.nodeId, encounter.activityId);
     const next: MutableMapRun = {
       ...advanced.run,
-      ...recordMapStep(run,['complete',encounter.nodeId,encounter.activityId ?? null,encounter.draftVersion],{kind:'activity',nodeId:encounter.nodeId}),
+      ...recordMapStep(run,input,{kind:'activity',nodeId:encounter.nodeId}),
       status: advanced.success ? 'success' : 'inProgress',
     };
     if (next.status === 'success') return this.finishSuccess(slot.definition, next);
     this.slot = { ...slot, run: next };
+    this.onProgressWrite?.();
     return snapshotOf(next);
   }
 
@@ -6430,7 +6458,8 @@ export class MapRunService {
   ): MapRun {
     if (!isNonEmptyId(offerId) || !isNonEmptyId(requestId)) throw new MapRunError(['the Shop purchase request is malformed']);
     this.checkShopToken(expectedDraft);
-    const slot = this.requireActiveRun(runId);
+    const slot = this.slot ?? this.terminalSlot;
+    if (!slot) throw new MapRunError(['WrongRun'],'WrongRun');
     const input = ['shop.buy',expectedDraft.nodeId,expectedDraft.activityId,expectedDraft.draftVersion,offerId] as const;
     if (inspectMapStep(slot.run,runId,expectedDraft.baseStep,input)) return snapshotOf(slot.run,true);
     const previous = slot.run.activeActivity?.lastPurchase ?? null;
@@ -6509,12 +6538,14 @@ export class MapRunService {
       },
     };
     this.slot = { ...slot, run: nextRun };
+    this.onProgressWrite?.();
     return snapshotOf(nextRun);
   }
 
   /** Ends the active Shop activity and advances the Node's fixed activity order. */
   leaveShop(runId: string, expectedDraft: MapRunShopDraftToken): MapRun {
-    const slot = this.requireActiveRun(runId);
+    const slot = this.slot ?? this.terminalSlot;
+    if (!slot) throw new MapRunError(['WrongRun'],'WrongRun');
     this.checkShopToken(expectedDraft);
     const input = ['shop.leave',expectedDraft.nodeId,expectedDraft.activityId,expectedDraft.draftVersion] as const;
     if (inspectMapStep(slot.run,runId,expectedDraft.baseStep,input)) return snapshotOf(slot.run,true);
@@ -6527,6 +6558,7 @@ export class MapRunService {
     };
     if (next.status === 'success') return this.finishSuccess(slot.definition, next);
     this.slot = { ...slot, run: next };
+    this.onProgressWrite?.();
     return snapshotOf(next);
   }
 

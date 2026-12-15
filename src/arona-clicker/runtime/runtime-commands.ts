@@ -52,8 +52,8 @@ export interface GameCommandSource {
   startMap(mapId: string): MapRun;
   restartMap(runId: string): MapRun;
   abandonMap(runId: string): void;
-  moveMap(runId: string, targetNodeId: string): MapRun;
-  completeMapEncounter(runId: string): MapRun;
+  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun;
+  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun;
   purchaseMapShopOffer(runId: string, offerId: string, requestId: string, draft: MapRunShopDraftToken): MapRun;
   leaveMapShop(runId: string, draft: MapRunShopDraftToken): MapRun;
   swapMapPreparedAction(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;
@@ -149,8 +149,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     startMap: mapId => game.startMap(mapId),
     restartMap: runId => game.restartMap(runId),
     abandonMap: runId => game.abandonMap(runId),
-    moveMap: (runId, targetNodeId) => game.moveMap(runId, targetNodeId),
-    completeMapEncounter: runId => game.completeMapEncounter(runId),
+    moveMap: (runId,targetNodeId,expectedStep) => game.moveMap(runId,targetNodeId,expectedStep),
+    completeMapEncounter: (runId,expectedStep,draft) => game.completeMapEncounter(runId,expectedStep,draft),
     purchaseMapShopOffer: (runId, offerId, requestId, draft) =>
       game.purchaseMapShopOffer(runId, offerId, requestId, draft),
     leaveMapShop: (runId, draft) => game.leaveMapShop(runId, draft),

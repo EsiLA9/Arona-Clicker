@@ -111,7 +111,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
       live.mutations.acquireCharacter(variant.id, 'story');
     }
     const run = live.startMap(example.id);
-    live.moveMap(run.runId, 'practice');
+    live.moveMap(run.runId,'practice',run.step);
     const exact = (domain: string, key: string) => domain === 'map' && key === example.id
       ? { key, logicalOrigin: 'same-author-file', declaredVersion: example.resumeVersion,
         rulesDigest: 'identical-map-rules', dependencies: {} } : null;
@@ -273,11 +273,11 @@ describe('0567 v4 actual isolated GameInstance', () => {
       live.mutations.acquireCharacter(variant.id, 'story');
     }
     const run = live.startMap(example.id);
-    const moved = live.moveMap(run.runId, 'practice');
+    const moved = live.moveMap(run.runId,'practice',run.step);
     const activeWorld = live.state.worldProgressId;
     expect(live.inits.resumeInit(other)).toBe(true);
     expect(live.mapRun.getSnapshot()).toBeNull();
-    expect(() => live.moveMap(run.runId, 'exit')).toThrow();
+    expect(() => live.moveMap(run.runId,'exit',moved.step)).toThrow();
 
     const save = live.captureCurrentCheckpoint(basis, clock, exact);
     if (save.status !== 'captured') throw Error(JSON.stringify(save));

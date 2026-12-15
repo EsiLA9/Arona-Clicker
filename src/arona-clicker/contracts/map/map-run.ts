@@ -602,7 +602,7 @@ export interface MapRunCandidateSourceSnapshot {
 /** Minimal MapRun state owned by MapRunService. */
 export type MapStepInput =
   | readonly ['move', nodeId:string]
-  | readonly ['complete', nodeId:string, activityId:string|null, draftVersion:number]
+  | readonly ['complete', nodeId:string, activityId:string|null, round:number, draftVersion:number]
   | readonly ['shop.buy', nodeId:string, activityId:string, draftVersion:number, offerId:string]
   | readonly ['shop.leave', nodeId:string, activityId:string, draftVersion:number]
   | readonly ['encounter', nodeId:string, activityId:string|null, round:number, draftVersion:number, commitVersion:number, choiceKey:string];

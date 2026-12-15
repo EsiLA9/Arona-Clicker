@@ -369,7 +369,7 @@ export class GameInstance {
   }
 
   private newOperationOwner() {
-    const owner = new OperationRuntimeService();
+    const owner = new OperationRuntimeService(() => this.mutations.commandCommit.markProgressChanged());
     return { owner, ...createOperationEntry({
       characterSystem: this.characterSystem, rosterSystem: this.rosterSystem,
       getState: () => this._state,
@@ -409,7 +409,8 @@ export class GameInstance {
       resolve: id => id === VARIANT_TRAINING_SCENARIO_MAP_ID
         ? readTraining()?.definition ?? null : registered.resolve(id),
     };
-    const owner = new MapRunService(resolver, variantId => this.registry.characterVariants.get(variantId)?.proto);
+    const owner = new MapRunService(resolver, variantId => this.registry.characterVariants.get(variantId)?.proto,
+      ()=>this.mutations.commandCommit.markProgressChanged());
     return { owner, resolver };
   }
 
@@ -461,7 +462,7 @@ export class GameInstance {
     this.#trainingScenario = scenario;
     try {
       const started = this.#mapRunOwner.start(scenario.definition.id, [{ characterId: 'hoshino', variantId: 'Hoshino' }]);
-      return this.#mapRunOwner.move(started.runId, 'battle-owned');
+      return this.#mapRunOwner.move(started.runId, 'battle-owned',started.step);
     } catch (error) {
       this.replaceMapRunOwner();
       throw error;
@@ -599,7 +600,7 @@ export class GameInstance {
   /** Restarts the matching MapRun from its Map start using the same admitted party. */
   restartMap(runId: string): MapRun {
     const run = this.#mapRunOwner.restart(runId);
-    return run.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID ? this.#mapRunOwner.move(run.runId, 'battle-owned') : run;
+    return run.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID ? this.#mapRunOwner.move(run.runId, 'battle-owned',run.step) : run;
   }
 
   /** Discards the matching active MapRun without changing Persistent PlayerState. */
@@ -661,13 +662,13 @@ export class GameInstance {
   }
 
   /** Moves to a directed adjacent Node through the GameCommands adapter. */
-  moveMap(runId: string, targetNodeId: string): MapRun {
-    return this.#mapRunOwner.move(runId, targetNodeId);
+  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun {
+    return this.#mapRunOwner.move(runId,targetNodeId,expectedStep);
   }
 
   /** Completes only the active Encounter's declared manual action. */
-  completeMapEncounter(runId: string): MapRun {
-    return this.#mapRunOwner.completeEncounter(runId);
+  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun {
+    return this.#mapRunOwner.completeEncounter(runId,expectedStep,draft);
   }
 
   /** Buys one Shop offer through the sole MapRun Owner with request-level idempotency. */

@@ -95,6 +95,7 @@ export interface FlowMapLocation {
 
 /** Current outgoing location choices; separate from Encounter cards and relations. */
 export interface FlowMapLocations {
+  readonly baseStep:number;
   readonly runId: string;
   readonly mapId: string;
   readonly fromNodeId: string;

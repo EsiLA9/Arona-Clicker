@@ -1594,6 +1594,8 @@ export class OperationRuntimeService {
   private restoreRecipient: object = {};
   private readonly listeners = new Set<OperationLifecycleListener>();
 
+  constructor(private readonly onProgressWrite?:()=>void) {}
+
   subscribe(listener: OperationLifecycleListener): () => void {
     this.assertUsable();
     this.listeners.add(listener);
@@ -1679,6 +1681,7 @@ export class OperationRuntimeService {
     if (rules.tacticalContent) refreshPreparedBeat(run, rules);
     const result = finalizeRunAtBoundary(run,rules);
     this.slot = { rules, run, result };
+    this.onProgressWrite?.();
     this.publish({ type: 'runStarted', runId, eventId: run.eventId });
     this.publish({ type: 'locationEntered', runId, eventId: run.eventId, locationId: run.currentLocationId });
     if (initialLocationCompleted || initialHardFailure) {
@@ -1901,6 +1904,7 @@ export class OperationRuntimeService {
       reset.interventionDraft = null;
       refreshPreparedBeat(reset, slot.rules);
       slot.run = reset;
+      this.onProgressWrite?.();
       return this.getSnapshot()!;
     }
     const next = deepCopy(slot.run);
@@ -1910,6 +1914,7 @@ export class OperationRuntimeService {
     next.interventionDraft = deepCopy(preview.draft);
     refreshPreparedBeat(next, slot.rules);
     slot.run = next;
+    this.onProgressWrite?.();
     return this.getSnapshot()!;
   }
 
@@ -1926,6 +1931,7 @@ export class OperationRuntimeService {
     next.interventionDraft = null;
     refreshPreparedBeat(next, slot.rules);
     slot.run = next;
+    this.onProgressWrite?.();
     return this.getSnapshot()!;
   }
 
@@ -2020,6 +2026,7 @@ export class OperationRuntimeService {
 
     slot.run = next;
     if (eventResult) slot.result = eventResult;
+    this.onProgressWrite?.();
     this.publish({
       type: 'beatResolved',
       runId: run.runId,
@@ -2054,6 +2061,7 @@ export class OperationRuntimeService {
     const next = deepCopy(slot.run);
     next.pendingSceneActionBatch = { draftId:globalThis.crypto.randomUUID(), command, preview };
     slot.run = next;
+    this.onProgressWrite?.();
     return this.getSnapshot()!;
   }
 
@@ -2070,6 +2078,7 @@ export class OperationRuntimeService {
     const next = deepCopy(slot.run);
     next.pendingSceneActionBatch = null;
     slot.run = next;
+    this.onProgressWrite?.();
     return this.getSnapshot()!;
   }
 
@@ -2163,6 +2172,7 @@ export class OperationRuntimeService {
     const eventResult = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
     if (eventResult) slot.result = eventResult;
+    this.onProgressWrite?.();
     this.publish({
       type: 'sceneActionBatchResolved',
       runId: next.runId,
@@ -2241,6 +2251,7 @@ export class OperationRuntimeService {
     const eventResult = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
     if (eventResult) slot.result = eventResult;
+    this.onProgressWrite?.();
     if (locationCompleted || hardFailure) {
       this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });
     }
@@ -2285,6 +2296,7 @@ export class OperationRuntimeService {
     const terminal = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
     if (terminal) slot.result = terminal;
+    this.onProgressWrite?.();
     this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId });
     if (terminal) this.publish({ type:'runFinished',runId:next.runId,eventId:next.eventId,kind:terminal.kind });
     return this.getSnapshot()!;
@@ -2312,6 +2324,7 @@ export class OperationRuntimeService {
     const result = freezeEventResult(next, kind);
     active.run = next;
     active.result = result;
+    this.onProgressWrite?.();
     this.publish({ type: 'runFinished', runId: result.runId, eventId: result.eventId, kind });
     return result;
   }
@@ -2435,6 +2448,7 @@ export class OperationRuntimeService {
     slot.run = next;
     const eventResult = finalizeRunAtBoundary(next, slot.rules);
     if (eventResult) slot.result = eventResult;
+    this.onProgressWrite?.();
     this.publish({ type: 'locationEntered', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });
     if (locationCompleted || combatPartyDefeated) {
       this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });

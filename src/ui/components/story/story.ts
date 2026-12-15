@@ -423,7 +423,7 @@ function renderMapLocations(ctx: UIContext, entry: FlowContent, options: RenderC
     });
   }).join('');
   return `<div class="flow-map-locations__landing"${mapCardHostAttributes(value => ctx.escapeHtml(value), hostId, choices.hostLayout)}
-      data-map-location-choices data-map-run-id="${ctx.escapeHtml(choices.runId)}"
+      data-map-location-choices data-map-base-step="${choices.baseStep}" data-map-run-id="${ctx.escapeHtml(choices.runId)}"
       data-map-map-id="${ctx.escapeHtml(choices.mapId)}" data-map-from-node="${ctx.escapeHtml(choices.fromNodeId)}"
       role="group" aria-label="可达地点">${faces}</div>`;
 }

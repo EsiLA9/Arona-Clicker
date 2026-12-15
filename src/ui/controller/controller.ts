@@ -774,7 +774,7 @@ export class UIController {
 
   /** Map 工作区 Click 键的地点提交入口；身份、来源和边条件均按当前 Owner View 重验。 */
   commitMapLocationFromFlow(intent: MapLocationSelectionIntent): { readonly moved: true } | { readonly moved: false; readonly message: string } {
-    const { ref, objectKey, fromNodeId } = intent;
+    const { ref, objectKey, fromNodeId, baseStep } = intent;
     const reject = (message: string) => {
       this.requestMapWorkspaceRefresh(ref.runId);
       return { moved: false as const, message };
@@ -786,7 +786,7 @@ export class UIController {
     }
     const view = this.game.mapRun.getWorkspaceView(ref.runId);
     if (!view || view.kind !== 'active' || view.run.currentNodeId !== fromNodeId
-      || ref.runId !== view.run.runId || ref.mapId !== view.map.id
+      || baseStep !== view.run.step || ref.runId !== view.run.runId || ref.mapId !== view.map.id
       || ref.kind !== 'mapNode' || objectKey !== mapLocationObjectKey(ref)) {
       return reject('来源地点或地图状态已变化，请根据当前候选重新选择。');
     }
@@ -804,7 +804,7 @@ export class UIController {
     const flow = this.ensureMapFlow(ref.runId, context);
     flow.sync(view);
     try {
-      const moved = this.commands.moveMap(ref.runId, ref.nodeId);
+      const moved = this.commands.moveMap(ref.runId,ref.nodeId,baseStep);
       if (moved.currentNodeId !== ref.nodeId) return reject('地点移动未完成，请检查当前路线状态。');
     } catch {
       return reject('路线条件或地点状态已变化，移动未执行。请检查当前候选。');

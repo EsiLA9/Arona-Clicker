@@ -61,7 +61,7 @@ export class VariantTrainingService implements VariantTrainingPort {
     const started = candidate.start(buildVariantTrainingMap(confirmed.snapshot).id, [{
       characterId: 'hoshino', variantId: VARIANT_TRAINING_VARIANT_ID,
     }]);
-    const run = candidate.move(started.runId, 'battle');
+    const run = candidate.move(started.runId,'battle',started.step);
     this.owner = candidate;
     this.run = run;
     this.build = confirmed.snapshot;
@@ -91,7 +91,7 @@ export class VariantTrainingService implements VariantTrainingPort {
       draft: { nodeId: encounter.nodeId, round: encounter.round, draftVersion: encounter.draftVersion },
     });
     if (this.run.status === 'inProgress' && !this.run.activeEncounter) {
-      this.run = this.owner.move(this.run.runId, 'exit');
+      this.run = this.owner.move(this.run.runId,'exit',this.run.step);
     }
     return this.getView();
   }

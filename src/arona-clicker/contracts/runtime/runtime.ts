@@ -806,8 +806,8 @@ export interface GameCommands {
   startMap(mapId: string): MapRun;
   restartMap(runId: string): MapRun;
   abandonMap(runId: string): void;
-  moveMap(runId: string, targetNodeId: string): MapRun;
-  completeMapEncounter(runId: string): MapRun;
+  moveMap(runId: string, targetNodeId: string, expectedStep:number): MapRun;
+  completeMapEncounter(runId: string, expectedStep:number, draft:MapRunEncounterDraftToken): MapRun;
   purchaseMapShopOffer(runId: string, offerId: string, requestId: string, draft: MapRunShopDraftToken): MapRun;
   leaveMapShop(runId: string, draft: MapRunShopDraftToken): MapRun;
   swapMapPreparedAction(runId: string, characterId: string, actionId: string, draft: MapRunEncounterDraftToken): MapRun;

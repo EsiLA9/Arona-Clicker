@@ -256,7 +256,9 @@ export function applyGameplayBQuickTestMapOperations(
   let interruptedBy: string | null = null;
   try {
     if (operations.moveTo) {
-      commands.moveMap(runId, operations.moveTo);
+      const view = mapRun.getWorkspaceView(runId);
+      if (view?.kind !== 'active') throw new Error('当前地图无法移动。');
+      commands.moveMap(runId,operations.moveTo,view.run.step);
       applied.push(`移动到 ${operations.moveTo}`);
     }
     if (operations.abilityId) {

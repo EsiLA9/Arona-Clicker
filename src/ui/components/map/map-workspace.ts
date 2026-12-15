@@ -698,7 +698,7 @@ function renderCommitPreviewSummary(
 
 type MapCommitDockAction =
   | { readonly kind: 'commit'; readonly view: MapRunActiveWorkspaceView; readonly preview: NonNullable<MapRunActiveWorkspaceView['actionPreview']>; readonly label?: string }
-  | { readonly kind: 'complete'; readonly runId: string; readonly nodeId: string; readonly label: string }
+  | { readonly kind: 'complete'; readonly runId: string; readonly baseStep:number; readonly draft:import('../../../arona-clicker/contracts/map/map-run').MapRunEncounterDraftToken; readonly label: string }
   | { readonly kind: 'move'; readonly runId: string; readonly fromNodeId: string }
   | { readonly kind: 'back'; readonly runId: string }
   | { readonly kind: 'disabled' };
@@ -733,7 +733,7 @@ function renderCommitDock(
   const actionAttributes = action.kind === 'commit'
     ? ` data-map-commit${focusKey(ctx, 'commit')} data-map-expected-commit-version="${action.view.run.commitVersion}" data-map-base-step="${action.view.run.step}" data-map-choice-key="${escape(ctx, mapEncounterChoiceKey(action.view.run.activeEncounter!))}"${draftAttributes(ctx, action.view.run.runId, action.preview.draft)}`
     : action.kind === 'complete'
-      ? ` data-map-complete-encounter${focusKey(ctx, `complete:${action.nodeId}`)} data-map-run-id="${escape(ctx, action.runId)}"`
+      ? ` data-map-complete-encounter${focusKey(ctx, `complete:${action.draft.nodeId}`)} data-map-base-step="${action.baseStep}"${draftAttributes(ctx,action.runId,action.draft)}`
       : action.kind === 'move'
         ? ` data-map-location-submit${focusKey(ctx, `location-submit:${action.fromNodeId}`)} data-map-run-id="${escape(ctx, action.runId)}" data-map-from-node="${escape(ctx, action.fromNodeId)}"`
       : action.kind === 'back'
@@ -787,8 +787,11 @@ function renderActionDock(ctx: UIContext, view: MapRunActiveWorkspaceView, locat
       : preview
         ? renderCommitDiagnostic(ctx, preview.commitPreview.diagnostics)
         : encounter ? '行动预览暂不可用，请返回地图后重新进入遭遇。' : '当前没有可提交的遭遇行动。';
-  const action: MapCommitDockAction = canComplete && encounter
-    ? { kind: 'complete', runId: view.run.runId, nodeId: encounter.nodeId, label: manualCompletion?.label ?? '完成遭遇' }
+  const actualEncounter = view.run.activeEncounter;
+  const action: MapCommitDockAction = canComplete && actualEncounter
+    ? { kind:'complete',runId:view.run.runId,baseStep:view.run.step,
+      draft:{nodeId:actualEncounter.nodeId,...(actualEncounter.activityId ? {activityId:actualEncounter.activityId} : {}),round:actualEncounter.round,draftVersion:actualEncounter.draftVersion},
+      label:manualCompletion?.label ?? '完成遭遇' }
     : canCommit && preview
       ? { kind: 'commit', view, preview, ...(completesOnCommit ? { label: '提交并完成' } : {}) }
       : canMove && locationChoices

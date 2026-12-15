@@ -21,6 +21,10 @@ const roundMap:GameplayMapDef = {
   ...map,id:'test:map:round',name:'Round',startNodeId:'last',exitNodeIds:['last'],
   nodes:[{id:'last',title:'One more round',encounter:{title:'Wait together',rounds:1}}],edges:[],
 };
+const manualMap:GameplayMapDef = {
+  ...roundMap,id:'test:map:manual',
+  nodes:[{id:'last',title:'Manual',encounter:{title:'Check and sign',completion:{kind:'manual',label:'Complete'}}}],
+};
 const itemMap:GameplayMapDef = {
   ...roundMap,id:'test:map:with-item',
   actions:[
@@ -40,7 +44,7 @@ function make(newGame = true) {
   vi.spyOn(console,'debug').mockImplementation(()=>{});
   const game = new GameInstance();
   const pack = structuredClone(defaultDatapack);
-  game.init([{...pack,maps:[map,roundMap,itemMap],items:[...(pack.items ?? []),{id:potion,name:'Field kit',description:'Use once',maxStack:1,rarity:'common',type:'consumable'}]}],{enterDefaultInit:false});
+  game.init([{...pack,maps:[map,roundMap,manualMap,itemMap],items:[...(pack.items ?? []),{id:potion,name:'Field kit',description:'Use once',maxStack:1,rarity:'common',type:'consumable'}]}],{enterDefaultInit:false});
   if (newGame) expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
   for (const char of newGame ? map.partyCharacterIds : []) {
     const variant = [...game.registry.characterVariants.values()].find(row=>row.proto === char);
@@ -72,6 +76,15 @@ it('binds actual Team account and capped healing to the accepted Shop draft, not
   expect(resumed.commands.purchaseMapShopOffer(run.runId,'restore','caller-new',draft)).toMatchObject({replayed:true});
   const leaving = resumed.commands.leaveMapShop(run.runId,{...draft,baseStep:1,draftVersion:1});
   expect(leaving.step).toBe(2);
+  expect(resumed.commands.leaveMapShop(run.runId,{...draft,baseStep:1,draftVersion:1})).toMatchObject({replayed:true,step:2});
+  const revision = resumed.game.mutations.commandCommit.readSaveRevision();
+  const moved = resumed.commands.moveMap(run.runId,'exit',leaving.step);
+  expect(moved).toMatchObject({status:'success',currentNodeId:'exit',step:3});
+  expect(resumed.game.mutations.commandCommit.readSaveRevision()).toBe(Number(revision)+1);
+  expect(resumed.commands.moveMap(run.runId,'exit',leaving.step)).toMatchObject({replayed:true,status:'success'});
+  expect(resumed.game.mutations.commandCommit.readSaveRevision()).toBe(Number(revision)+1);
+  expect(()=>resumed.commands.moveMap(run.runId,'entry',leaving.step)).toThrow('StepConflict');
+
   expect(()=>resumed.commands.purchaseMapShopOffer(run.runId,'restore','caller-1',draft)).toThrow('StepExpired');
 });
 
@@ -147,4 +160,15 @@ it('stages the last mapped consumable and terminal Map together; a rule failure 
   expect(later).toHaveBeenCalledTimes(1);
   expect(commands.commitMapEncounterRound({...command,requestId:'new'})).toMatchObject({status:'committed',replayed:true});
   expect(later).toHaveBeenCalledTimes(1);
+});
+
+it('binds manual Encounter completion to the actually confirmed round and replays after close',()=>{
+  const {commands} = make();
+  const active = commands.startMap(manualMap.id);
+  const encounter = active.activeEncounter!;
+  const draft = {nodeId:encounter.nodeId,round:encounter.round,draftVersion:encounter.draftVersion};
+  const done = commands.completeMapEncounter(active.runId,active.step,draft);
+  expect(done).toMatchObject({status:'success',commitVersion:0,step:1});
+  expect(commands.completeMapEncounter(active.runId,active.step,draft)).toMatchObject({replayed:true,step:1});
+  expect(()=>commands.completeMapEncounter(active.runId,active.step,{...draft,round:draft.round+1})).toThrow('StepConflict');
 });

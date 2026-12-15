@@ -89,7 +89,7 @@ export function mapLocationChoices(
   return locations.length ? {
     runId: view.run.runId,
     mapId: view.map.id,
-    fromNodeId,
+    fromNodeId,baseStep:view.run.step,
     hostLayout: { alignment: 'left', gapPx: 12 },
     locations,
   } : null;

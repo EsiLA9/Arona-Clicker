@@ -1588,7 +1588,10 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
         target.setAttribute('aria-expanded', 'true');
       }
     } else if (target.hasAttribute('data-map-complete-encounter')) {
-      ctrl.commands.completeMapEncounter(runId);
+      const expectedStep = Number(target.dataset.mapBaseStep);
+      const draft = readMapDraftToken(target);
+      if (!draft || !Number.isSafeInteger(expectedStep) || expectedStep < 0) return true;
+      ctrl.commands.completeMapEncounter(runId,expectedStep,draft);
       ctrl.requestMapWorkspaceRefresh(runId);
     } else if (target.hasAttribute('data-map-action-swap') || target.hasAttribute('data-map-player-command')) {
       const draft = readMapDraftToken(target);
