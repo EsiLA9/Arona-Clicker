@@ -96,7 +96,10 @@ it('establishes Directory working files before exposing the package authoring co
   const controller = new UIController(game, root, undefined, configuration);
   const initId = 'base:init:schale_office';
   try {
-    game.openEditingPack(editing.id);
+    const plan = game.getPackConfiguration();
+    expect(await game.applyWorkspaceConfiguration({ ...plan, enabledIds: plan.enabledIds.map(id => id === base.id ? editing.id : id) }, true))
+      .toMatchObject({ ok: true });
+    expect(game.getRunningPackId('base')).toBe(editing.id);
     controller.openWorldBrowser(true);
     expect(controller.openStoryDirectoryResource({ sourceKey: `pack:${editing.id}`, initId,
       logicalDirectoryKey: '', ownerModName: 'base' })).toBe(true);
