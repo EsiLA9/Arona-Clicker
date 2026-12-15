@@ -24,6 +24,7 @@ export const ID = {
   H: M + ':story:first-letter', E1: M + ':activestory:first-letter',
   E2: M + ':activestory:alternate-letter', E3: M + ':activestory:credit-note',
   voucher: M + ':affector:night-voucher', voucherRule: M + ':trigger:night-voucher',
+  productionRule: M + ':trigger:production-mark',
 } as const;
 
 export const EXPECTED = {
@@ -118,7 +119,7 @@ export function mainFiles(options: { authorVoucher?: boolean } = {}): ArchiveEnt
     ] }],
     ['story/entries.json', { activeStories:[entry(ID.E1,ID.H,ID.P,7),entry(ID.E2,ID.H,ID.P,7),entry(ID.E3,credit,ID.C,5)] }],
     ['rules/production.json', { triggerDefs:[
-      trigger(M + ':trigger:production-mark')
+      trigger(ID.productionRule)
         .onResource(ID.X).when(cond('resource', ID.X, '>=', 30))
         .effects({op:'addResource',target:ID.Q,value:1}).once().build(),
       ...(options.authorVoucher ? [trigger(ID.voucherRule)

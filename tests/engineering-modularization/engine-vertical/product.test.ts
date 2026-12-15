@@ -279,14 +279,17 @@ function finishStoryEntry(product: Product, entryId: string, fromCard = false) {
   } finally { vi.useRealTimers(); }
 }
 
-it('0576 product: authored reward meets full quote; observer error cannot rerun debit; timed gain restores one remaining frame', async () => {
+it.each([false,true])('0576 product: full quote, first reward and timed restore retain the same golden outcomes (trace=%s)', async trace => {
   const factory = new IDBFactory();
   const opened: Product[] = [];
   try {
     const a = await open(factory,'vertical-commerce');
     opened.push(a);
-    const main = await importZip(a,mainFiles({authorVoucher:true}));
-    const adopted = await a.game.applySavedConfiguration(plan(a,main),[],true);
+    const imported = await importZip(a,mainFiles({authorVoucher:true}));
+    const authored = await a.game.createAuthorEditingPack(imported);
+    expect(authored.ok,authored.message).toBe(true);
+    const main = authored.packRecordId!;
+    const adopted = await a.game.applySavedConfiguration(plan(a,main),[await savedStamp(a,main)],true);
     expect(adopted.ok,adopted.message).toBe(true);
     expect(a.command.startNewGame(ID.init)).toBe(true);
     const before = a.command.quoteInit(ID.J);
@@ -333,13 +336,44 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(a.game.state.totalFrames).toBe(0);
     expect((a.game.state.triggersCompleted ?? []).filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
     const serial = 1; // this fixture has exactly one admitted timed grant.
+    const witness = trace ? a.game.startEngineWitness({targets:[
+      {kind:'resource',resource:ID.X},{kind:'rule',rule:ID.productionRule},
+    ]}) : undefined;
+    const tickFacts: [string, number, number][] = [];
+    const stopTickFacts = a.game.eventBus.observe('resourceChanged',e => {
+      if (e.resource === ID.X || e.resource === ID.Q) tickFacts.push([e.resource,e.oldValue,e.newValue]);
+    });
     const amount = (frame: ReturnType<Product['command']['tick']>) => committed(frame).result.productions
       .find(row => row.resource === ID.X)?.amount;
     const first = a.command.tick();
     const second = a.command.tick();
     expect([amount(first),amount(second)]).toEqual(EXPECTED.deadline.each.slice(0,2));
-    expect(committed(first).result.grants.requests).toMatchObject([{serial:serial,status:'attached'}]);
+    expect(committed(first).result.grants.requests).toMatchObject([{serial,status:'attached'}]);
+    stopTickFacts();
+    expect(tickFacts).toEqual([[ID.X,0,15],[ID.X,15,30],[ID.Q,0,1]]);
     expect(a.game.state.resources[ID.Q]).toBe(1);
+    if (witness) {
+      const read = a.game.listEngineWitness(witness);
+      if (read.status !== 'ok') throw new Error(read.why);
+      const productions = read.value.records.filter(row => row.purpose === 'production');
+      expect(productions.map(row => [row.frame,row.result,row.outcome])).toEqual([[1,15,'committed'],[2,15,'committed']]);
+      const production = productions[1];
+      const settled = production.steps.find(step => step.kind === 'settle');
+      if (settled?.kind !== 'settle' || !settled.fact) throw new Error('No committed production fact');
+      expect(settled).toMatchObject({resource:ID.X,before:15,after:30,actual:15});
+      expect(production.steps).toEqual(expect.arrayContaining([
+        expect.objectContaining({kind:'fold',operand:10,contributedBy:expect.objectContaining({
+          ownerDeclaration:expect.objectContaining({recordId:main,key:ID.spot,location:expect.objectContaining({kind:'file',path:'world/sorter.json',fileRevision:expect.any(Number)})}),
+        })}),
+        expect.objectContaining({kind:'fold',operand:5,contributedBy:expect.objectContaining({
+          serial,rule:ID.voucher,effectiveRule:expect.objectContaining({recordId:main,key:ID.voucher,location:expect.objectContaining({kind:'file',path:'rules/production.json',fileRevision:expect.any(Number)})}),
+        })}),
+      ]));
+      const awarded = read.value.records.find(row => row.purpose === 'rule'
+        && row.steps.some(step => step.kind === 'effect' && step.target === ID.Q));
+      expect(awarded).toMatchObject({frame:2,operation:production.operation,outcome:'committed',fact:settled.fact});
+      expect(awarded?.steps).toContainEqual(expect.objectContaining({kind:'effect',op:'addResource',target:ID.Q,delta:1,result:'changed'}));
+    }
     await a.game.persistProgress();
     const atTwo = (await a.db.read())!.progress;
     const savedWorld = currentWorld(atTwo.checkpoint);
@@ -349,6 +383,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     const reopened = await open(factory,'vertical-commerce',false);
     opened.push(reopened);
     expect(reopened.started).toBe('restored');
+    if (witness) expect(reopened.game.listEngineWitness(witness)).toEqual({status:'missing',why:'expired-scope'});
     expect(reopened.game.state.resources[ID.X]).toBe(30);
     expect(reopened.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
     expect(reopened.game.state.resources[ID.C]).toBe(0);
