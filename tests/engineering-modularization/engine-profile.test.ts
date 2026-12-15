@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { buildContent, type ContentInput } from '../../src/data-services/datapack/content-build';
 import { parsePackWithProject } from '../../src/data-services/datapack/pack-parser';
@@ -255,13 +256,13 @@ describe('0572: controlled engine profile after isolated install', () => {
       return { ...product, store };
     };
     const installedIds: number[] = [];
-    const assertInstalled = (product: Awaited<ReturnType<typeof open>>, phase: string) => {
+    const assertInstalled = (product: Awaited<ReturnType<typeof open>>, phase: 'adopt'|'same'|'reopen') => {
       const official = meter.identity(product.game.registry);
       installedIds.push(official);
       const loads = meter.phases.find(p => p.name === phase)!.observations.filter(o => o.name === 'registry.load');
       expect(loads.map(o => o.count), phase).toEqual([2]);
       expect(loads.map(o => o.receiver), phase).not.toContain(official);
-      expect(meter.calls(phase,'game.bindContent')).toBe(1);
+      expect(meter.calls(phase,'game.bindContent')).toBe(phase === 'same' ? 0 : 1);
     };
     try {
       installSyncHooks(meter, new Map());
@@ -270,9 +271,17 @@ describe('0572: controlled engine profile after isolated install', () => {
       expect(plan.order).toEqual(['base@1.0.3', 'gameplay-b@1.0.0']);
       expect(await meter.phase('adopt', () => fresh.game.bootAdoptedSession())).toBe('new');
       assertInstalled(fresh, 'adopt');
-      expect(await meter.phase('same', async () =>
-        (await fresh.game.applySavedConfiguration(plan, [], false)).ok)).toBe(true);
+      const official = fresh.game.registry;
+      const adopted = fresh.game.getAppliedContent();
+      const db = fresh.store.openAdoption<SaveCheckpoint>();
+      const durable = await db.read();
+      expect(durable?.progress.checkpoint.version).toBe(CHECKPOINT_VERSION);
+      expect(await meter.phase('same', () => fresh.game.applySavedConfiguration(plan, [], false)))
+        .toMatchObject({ok:true,unchanged:true});
       assertInstalled(fresh, 'same');
+      expect(fresh.game.registry).toBe(official);
+      expect(fresh.game.getAppliedContent()).toEqual(adopted);
+      expect(await db.read()).toEqual(durable);
       const stamp = fresh.game.getAppliedContent()?.adoptionId;
       expect(stamp).toEqual(expect.any(String));
       const readsWhileOpen = localAssetReads;
@@ -284,7 +293,8 @@ describe('0572: controlled engine profile after isolated install', () => {
       assertInstalled(next, 'reopen');
       expect(next.game.getAppliedContent()?.adoptionId).toBe(stamp);
       expect(localAssetReads).toBe(readsWhileOpen);
-      expect(new Set(installedIds).size).toBe(3);
+      expect(installedIds[0]).toBe(installedIds[1]);
+      expect(installedIds[2]).not.toBe(installedIds[0]);
     } finally {
       meter.restore();
       for (const { product, store } of sessions) {
@@ -296,9 +306,15 @@ describe('0572: controlled engine profile after isolated install', () => {
   });
 
   it('counts actual parser work rather than replaying snapshot DTO counters', async () => {
+    // The current structural reader validates real Story bodies before collecting them.
+    const body = (i: number, name: string) => JSON.stringify({ stories: [{
+      id:'profile:story:s'+i,name,startContext:{type:'area',areaId:'profile:area:workroom'},
+      stages:{read:{advance:'input'}},
+      nodes:[{id:'line',stageId:'read',type:'talklet',content:{kind:'narration',text:name}}],
+    }] });
     const rows = Array.from({length: 1000}, (_, i) => ({
       path: 'stories/f' + i + '.json',
-      content: JSON.stringify({ stories: [{ id: 'profile:story:s' + i, name: 'Sample ' + i }] }),
+      content: body(i,'Sample '+i),
     }));
     const manifest = { path: 'datapack.json', content: JSON.stringify({
       formatVersion: 2, name: 'profile', modName: 'profile', version: '1',
@@ -308,7 +324,7 @@ describe('0572: controlled engine profile after isolated install', () => {
       recordId: 'profile', originalId: 'profile', source: 'generated', revision: 0,
       changes: {}, baseline: [manifest, ...rows],
     };
-    const edit = JSON.stringify({ stories: [{id:'profile:story:s7', name:'Changed 7'}] });
+    const edit = body(7,'Changed 7');
     const next = { ...cold, revision: 1, changes: { [rows[7].path]: edit } };
     const cloned = { ...next, baseline: next.baseline.map(file => ({ ...file })) };
     const phrases = new Set([...rows.map(row => row.content), edit]);
@@ -371,7 +387,7 @@ if (process.env.ENGINE_PROFILE === '1') it('exports raw cold/frames/route wall s
   try {
     const commit = git('rev-parse', 'HEAD');
     serialize({
-      kind: 'environment', experiment: '0572-atomic-host-committed-frame-v4', engineBase: PROFILE_ENGINE_BASE,
+      kind: 'environment', experiment: '0572-committed-frame-final-host', engineBase: PROFILE_ENGINE_BASE,
       commit, treeStatus: git('status', '--porcelain'), engineDiff: profileDigest(git('diff', '--binary', 'HEAD', '--', 'src')),
       startedAt, lock: profileDigest(readFileSync(root + '/package-lock.json', 'utf8')), fileDigests,
       seed: PROFILE_SEED, cpu: cpus()[0]?.model, arch: arch(), platform: platform(), release: release(), node: process.version,
