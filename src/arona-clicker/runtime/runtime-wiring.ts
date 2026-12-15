@@ -373,15 +373,16 @@ export function wireGameInstance(
     valueSystem: g.valueSystem,
     conditionSystem: g.conditionSystem,
     mutations: g.mutations,
+    commandCommit: g.mutations.commandCommit,
     effectEngine: g.effectEngine,
     characterSystem: g.characterSystem,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
     devLog: g.devLog,
     getState: getRuleState,
-    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
+    isSpotVisible: spotId => g.visibilityEngine.isSpotVisible(spotId, getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
-    getResourceAmount: resourceId => g.initService.getResourceAmount(resourceId),
+    getResourceAmount: resourceId => readResourceAmount(resourceId, getRuleState()),
   });
   const informationRevealAdapter = new InformationRevealAdapter(
     g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, {}, 'information-reveal-runtime',

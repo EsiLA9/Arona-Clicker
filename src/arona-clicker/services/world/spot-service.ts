@@ -10,9 +10,9 @@ import type {
 } from '../../../engine/types/index';
 import type { SpotDef } from '../../../data-services/contracts/world';
 import type { PaymentOptionDef } from '../../../data-services/contracts/cost';
-import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PlayerState } from '../../types/state';
-import type { SpotUpgradeResult, SpotUnlockResult } from '../../contracts/runtime/results';
+import type { SpotActionOutcome, SpotUpgradeResult, SpotUnlockResult } from '../../contracts/runtime/results';
+import { rejected, type CommandCommitPort } from '../../contracts/runtime/command-outcome';
 import type { TagPath } from '../../../engine/core/tag';
 import { Registry } from '../../../data-services/registry/registry';
 import { ValueSystem } from '../../../engine/expression/value-system';
@@ -32,13 +32,14 @@ export interface SpotServiceOptions {
   valueSystem: ValueSystem;
   conditionSystem: ConditionSystem;
   mutations: SpotMutationPort;
+  commandCommit: CommandCommitPort;
   effectEngine: EffectEngine;
   characterSystem: CharacterSystem;
   affectorEngine: AffectorEngine;
   eventBus: EventBus;
   devLog: DevLog;
   getState: () => PlayerState;
-  getVisibility: () => VisibilitySnapshot;
+  isSpotVisible: (spotId: string) => boolean;
   /** 强制重算可见性快照（平时由 EventBus 事件驱动增量更新）。 */
   refreshVisibility: () => void;
   /** 读取资源持有量：全局资源 + 当前世界线局部资源（局部优先覆盖同名）。 */
@@ -80,12 +81,20 @@ export class SpotService {
   }
 
   /** 升级 Spot：通用公式 + levelUpgrades 效果叠加。 */
-  upgradeSpot(spotId: string, paymentOptionId?: string): SpotUpgradeResult {
+  upgradeSpot(spotId: string, paymentOptionId?: string): SpotActionOutcome<SpotUpgradeResult> {
+    const outcome = this.opts.commandCommit.execute<Extract<SpotUpgradeResult, {success: true}>, Extract<SpotUpgradeResult, {success: false}>>('spot.upgrade', () => {
+      const result = this.prepareUpgrade(spotId, paymentOptionId);
+      return result.success ? { kind: 'ready', result } : rejected('denied', result.error, result);
+    });
+    if (outcome.status === 'committed') this.devLog.record(`${this.registry.spots.get(spotId)?.name ?? spotId} 已升级至 Lv.${outcome.result.newLevel}`, {
+      source: 'spot', level: 'success', frame: this.state.totalFrames,
+    });
+    return outcome;
+  }
+
+  private prepareUpgrade(spotId: string, paymentOptionId?: string): SpotUpgradeResult {
     const spotDef = this.registry.spots.get(spotId);
-    if (!spotDef) {
-      this.devLog.record(`升级失败：${spotId}`, { source: 'spot', level: 'error', details: 'NotFound' });
-      return { success: false, spotId, error: 'NotFound' };
-    }
+    if (!spotDef || !this.mutations.canMutateSpot(spotId)) return { success: false, spotId, error: 'NotFound' };
 
     const currentLevel = this.state.spotLevels[spotId] ?? 0;
     if (currentLevel <= 0) {
@@ -107,9 +116,6 @@ export class SpotService {
     const upgrade = (spotDef.levelUpgrades ?? []).find(u => u.level === nextLevel);
     if (upgrade?.condition) {
       if (!this.conditionSystem.evaluateGroup(upgrade.condition, this.state)) {
-        this.devLog.record(`升级失败：${spotDef.name}`, {
-          source: 'spot', level: 'warning', details: 'ConditionNotMet',
-        });
         return { success: false, spotId, error: 'ConditionNotMet' };
       }
     }
@@ -136,15 +142,7 @@ export class SpotService {
       this.effectEngine.applyEffects(upgrade.effects);
     }
 
-    this.opts.refreshVisibility();
     this.affectorEngine.recheckAll();
-
-    this.devLog.record(`${spotDef.name} 已升级至 Lv.${nextLevel}`, {
-      source: 'spot',
-      level: 'success',
-      details: `消耗 ${this.paymentDescription(selection.option)}${maxLevel ? ` (上限 Lv.${maxLevel})` : ''}`,
-      frame: this.state.totalFrames,
-    });
     return { success: true, spotId, newLevel: nextLevel };
   }
 
@@ -175,15 +173,22 @@ export class SpotService {
   /**
    * 手动解锁 Spot（购买，可达性层）：可见 → 资源足够 → 拥有（level = 1）。
    */
-  unlockSpot(spotId: string, paymentOptionId?: string): SpotUnlockResult {
+  unlockSpot(spotId: string, paymentOptionId?: string): SpotActionOutcome<SpotUnlockResult> {
+    return this.opts.commandCommit.execute<Extract<SpotUnlockResult, {success: true}>, Extract<SpotUnlockResult, {success: false}>>('spot.unlock', () => {
+      const result = this.prepareUnlock(spotId, paymentOptionId);
+      return result.success ? { kind: 'ready', result } : rejected('denied', result.error, result);
+    });
+  }
+
+  private prepareUnlock(spotId: string, paymentOptionId?: string): SpotUnlockResult {
     const spotDef = this.registry.spots.get(spotId);
-    if (!spotDef) return { success: false, spotId, error: 'NotFound' };
+    if (!spotDef || !this.mutations.canMutateSpot(spotId)) return { success: false, spotId, error: 'NotFound' };
 
     if ((this.state.spotLevels[spotId] ?? 0) > 0)
       return { success: false, spotId, error: 'AlreadyOwned' };
 
     // 检查可见性
-    if (!this.opts.getVisibility().spots[spotId])
+    if (!this.opts.isSpotVisible(spotId))
       return { success: false, spotId, error: 'NotVisible' };
 
     // 检查等级上限（上限为 0 = 不可解锁）
@@ -202,7 +207,6 @@ export class SpotService {
       itemDeltas: this.negate(selection.option.itemCosts),
     });
 
-    this.opts.refreshVisibility();
     return { success: true, spotId };
   }
 
@@ -293,9 +297,4 @@ export class SpotService {
     return Object.fromEntries(Object.entries(costs).map(([id, amount]) => [id, -amount]));
   }
 
-  private paymentDescription(option: PaymentOptionView): string {
-    return option.costs.length > 0
-      ? option.costs.map(cost => `${cost.required} ${cost.id}`).join('、')
-      : '免费';
-  }
 }

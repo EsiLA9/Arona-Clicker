@@ -4,7 +4,6 @@ import type {
   OperationObservationLog,
   OperationObservationState,
 } from '../../contracts/operation/operation-observation';
-import type { SpotUpgradeResult } from '../../contracts/runtime/results';
 
 export const OPERATION_OBSERVATION_LIMIT = 20;
 export const OPERATION_OBSERVATION_MAX_BYTES = 8 * 1024;
@@ -112,10 +111,11 @@ function projectResult(value: unknown, spotId: string, omitted: { count: number 
   const allowedErrors = new Set([
     'NotFound', 'NotOwned', 'InsufficientResource', 'MaxLevel', 'ConditionNotMet',
     'PaymentNotDeclared', 'NoPurchaseRoute', 'PaymentOptionRequired', 'PaymentOptionNotFound',
-    'PaymentConditionNotMet', 'InvalidPayment',
+    'PaymentConditionNotMet', 'InvalidPayment', 'SettlementIndeterminate', 'CommandRejected',
   ]);
   const rawError = dataValue(value, 'error');
-  const error = (typeof rawError === 'string' && allowedErrors.has(rawError) ? rawError : 'NotFound') as Extract<SpotUpgradeResult, { success: false }>['error'];
+  const error = (typeof rawError === 'string' && allowedErrors.has(rawError) ? rawError : 'NotFound') as Extract<OperationObservation['result'], { success: false }>['error'];
+  if (error === 'SettlementIndeterminate' || error === 'CommandRejected') return { success: false, spotId: resultSpotId, error };
   const rawIds = dataValue(value, 'paymentOptionIds');
   const paymentOptionIds: string[] = [];
   if (Array.isArray(rawIds)) {

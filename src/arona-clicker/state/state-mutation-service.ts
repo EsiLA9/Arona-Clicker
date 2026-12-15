@@ -233,7 +233,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
-  private canMutateSpot(spotId: string): boolean {
+  canMutateSpot(spotId: string): boolean {
     return !this.initScopedTargetGuard || this.initScopedTargetGuard(spotId);
   }
 
@@ -1129,7 +1129,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** Spot 费用与等级的一次提交点；调用方必须先完成完整的只读校验。 */
   commitSpotTransaction(commit: SpotTransactionCommit): void {
-    if (!this.canMutateSpot(commit.spotId)) return;
+    if (!this.workState || !this.canMutateSpot(commit.spotId)) throw new Error('SpotSettlementOutOfScope');
     const state = this.current;
     const oldLevel = state.spotLevels[commit.spotId] ?? 0;
     for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
