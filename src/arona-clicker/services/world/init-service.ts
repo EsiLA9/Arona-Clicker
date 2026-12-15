@@ -134,9 +134,9 @@ export class InitService {
     this.opts.milestoneAdapter.withdrawAll();
   }
 
-  reconcileInformationRevealWatches(): void {
-    this.opts.informationRevealAdapter.reconcileCurrent();
-    this.opts.milestoneAdapter.reconcileCurrent();
+  reconcileInformationRevealWatches(settle = true): void {
+    this.opts.informationRevealAdapter.reconcileCurrent(settle);
+    this.opts.milestoneAdapter.reconcileCurrent(settle);
   }
 
   /**

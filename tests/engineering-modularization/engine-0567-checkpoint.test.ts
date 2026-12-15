@@ -34,7 +34,7 @@ function fixture() {
       facts: {
         ...holding(), resources: { 'base:resource:credit': 10 }, currentAreaId: init.defaultAreas[0],
         visitedAreas: [init.defaultAreas[0]], collectedAreaMapIds: [], inventory: {}, flags: {},
-        triggersCompleted: [], passiveCooldowns: { entries: {}, pools: {} }, studentBlocks: {},
+        triggersCompleted: [], passiveCooldowns: { entries: {}, pools: {}, edges: [] }, studentBlocks: {},
       },
       map: { kind: 'empty' }, operation: { kind: 'empty' },
       effects: { nextSerial: 1, rows: [], pending: [] }, random: {},
@@ -126,7 +126,7 @@ describe('0567 shared decode and restore boundary', () => {
     expect(assess({ ...save, worlds: [world, world] }))
       .toMatchObject({ status: 'rejected', issue: { code: 'duplicate-init' } });
     expect(assess({ ...save, worlds: [{ ...world, facts: {
-      ...world.facts, passiveCooldowns: { entries: { 'entry-on-a-future-frame': 10 }, pools: {} },
+      ...world.facts, passiveCooldowns: { entries: { 'entry-on-a-future-frame': 10 }, pools: {}, edges: [] },
     } }] })).toMatchObject({ status: 'rejected', issue: { code: 'future-frame' } });
     expect(assess({ ...save, worlds: [{
       ...world, effects: { nextSerial: 2, rows: [{ serial: 1 }], pending: [{ serial: 1 }] },
