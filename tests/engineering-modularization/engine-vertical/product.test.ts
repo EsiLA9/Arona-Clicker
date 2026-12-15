@@ -246,6 +246,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     let seenNotice = 0;
     const stopObserve = a.game.eventBus.observe('resourceChanged',event => {
       if (event.resource === ID.C && event.delta < 0) {
+        expect(event).toMatchObject({ oldValue:20, newValue:0 });
         expect(a.game.state.resources[ID.C]).toBe(0);
         seenNotice++;
         throw new Error('fixture display refused debit notification');
