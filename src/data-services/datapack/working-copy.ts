@@ -262,6 +262,19 @@ type AuthorSession = {
 
 export type AuthorSaveTarget = { readonly copy: PackWorkingCopy; readonly outcome?: AuthorSaveOutcome; readonly saved?: SavedStamp };
 
+function ownAuthorView(copy: PackWorkingCopy): void {
+  if (!Object.isFrozen(copy.baseline)) {
+    for (const file of copy.baseline) Object.freeze(file);
+    Object.freeze(copy.baseline);
+  }
+  if (copy.fieldInputs && !Object.isFrozen(copy.fieldInputs)) {
+    for (const input of copy.fieldInputs) Object.freeze(input);
+    Object.freeze(copy.fieldInputs);
+  }
+  Object.freeze(copy.changes);
+  Object.freeze(copy);
+}
+
 interface HistoryEntry {
   readonly before: PackWorkingCopy;
   readonly after: PackWorkingCopy;
@@ -562,6 +575,7 @@ export class PackWorkingCopies {
           if (this.authors.get(copy.recordId) !== author || outcome.status === 'superseded') return;
           this.notifyPersistence(saved, outcome.status === 'saved' ? undefined : new AuthorActionNotSaved(outcome));
         }, () => Boolean(author.preview.root)) };
+    ownAuthorView(copy);
     this.authors.set(copy.recordId, author);
     this.authorOwners.set(copy, author);
     this.copies.set(copy.recordId, copy);
@@ -683,6 +697,7 @@ export class PackWorkingCopies {
     this.persisted.set(id, saved.revision);
     if (!this.authorFileDelta(next, saved, preview).files.length
       && JSON.stringify(next.fieldInputs ?? []) === JSON.stringify(saved.fieldInputs ?? [])) {
+      ownAuthorView(next);
       this.copies.set(id, next);
       this.authorOwners.set(next, author);
       this.persisted.set(id, next.revision);
@@ -872,6 +887,7 @@ export class PackWorkingCopies {
     this.copies.set(next.recordId, next);
     const author = this.authors.get(next.recordId);
     if (author) {
+      ownAuthorView(next);
       this.authorOwners.set(next, author);
       author.queue.accept(next, scope);
     } else {
@@ -951,6 +967,7 @@ export class PackWorkingCopies {
           author.queue.rebaseInFlight(copy, merged);
           author.preview = fresh;
           author.disk = disk;
+          ownAuthorView(merged);
           this.copies.set(copy.recordId, merged);
           this.authorOwners.set(merged, author);
           frozen = this.prepareAuthorWrite(merged, author, batch, leaves);

@@ -1,3 +1,4 @@
+import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
 import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
@@ -406,6 +407,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
   readonly workingCopies = new PackWorkingCopies();
+  private readonly workingContentQueries = new WorkingContentQueries(this.workingCopies);
   private fileOnlyAuthoring = false;
   get legacyAuthoringRetired(): boolean { return this.fileOnlyAuthoring; }
   retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
@@ -1095,6 +1097,39 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
   }
 
+  /** Capture exact current authors and explicitly selected packages; a disabled focus is searchable, not effective. */
+  async openWorkingContentQuery(focus: readonly string[] = [], configuration?: PackConfigurationDraft): Promise<WorkingQueryOpen> {
+    const generation = this.workingContentQueries.begin();
+    const accepted = this.packageLibrary.configurationPersistence().acceptedRevision;
+    try {
+      const draft = configuration ?? this.getPackConfiguration();
+      const selected = this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
+      const active = new Set(selected.map(record => record.id));
+      const records = [...selected];
+      const identified = new Set(active);
+      for (const id of focus) {
+        if (identified.has(id)) continue;
+        const source = this.packageLibrary.getPack(id);
+        if (source) { records.push(source); identified.add(id); }
+      }
+      const captured = records.map(record => ({ record, selected: active.has(record.id), copy: this.workingCopies.get(record.id) }));
+      const current = () => this.packageLibrary.configurationPersistence().acceptedRevision === accepted
+        && captured.every(({ record, copy }) => this.packageLibrary.getPack(record.id) === record && this.workingCopies.get(record.id) === copy);
+      let pinned = new Map<string, AuthorPackPreview>();
+      try {
+        pinned = await this.packageLibrary.pinAuthorFiles(captured.filter(row => !row.copy && row.record.authorFiles).map(row => row.record.id));
+      } catch {
+        // Already-captured work and fixed content may still be read, with an explicit source gap.
+      }
+      const selectionId = JSON.stringify([accepted, selected.map(record => record.id)]);
+      return this.workingContentQueries.publish(generation, selectionId,
+        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current);
+    } catch (error) {
+      if (!this.workingContentQueries.current(generation)) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
+      return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   async openAuthoringWorkingView(id: string, canOpen: () => boolean = () => true) {
     const existing = this.workingCopies.get(id);
     if (existing && canOpen()) return existing;
@@ -1536,6 +1571,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   dispose(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.workingContentQueries.close();
     for (const disconnect of this.packSubscriptions) disconnect();
     this.packOrganizationListeners.clear();
     this.adoptedBuildLane.close();
