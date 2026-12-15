@@ -1,3 +1,5 @@
+import { rejected, type CommandOutcome, type CommandRejection } from '../../contracts/runtime/command-outcome';
+import { ready } from '../../runtime/command-commit';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
 import type { ShopDef, ShopEntryDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
@@ -12,7 +14,8 @@ import { existenceMet } from '../../../engine/visibility/reveal';
 import { isGlobalResource } from '../../types/ids';
 
 export type ShopCheckoutFailure = 'shop-not-found' | 'spot-not-found' | 'shop-unavailable' | 'entry-not-found' | 'hidden' | 'condition-failed' | 'quantity-invalid' | 'stock-insufficient' | 'insufficient-funds' | 'offer-not-executable';
-export type ShopCheckoutResult = { success: true; receipt: ShopCommitReceipt } | { success: false; reason: ShopCheckoutFailure; entryId?: string };
+export type ShopCheckoutResult = CommandOutcome<ShopCommitReceipt, ShopCheckoutDenial>;
+export type ShopCheckoutDenial = Readonly<{ entryId?: string }>;
 export interface ShopCommitReceipt {
   shopId: string;
   spotId: string;
@@ -90,14 +93,19 @@ export class ShopService implements ShopQueryPort {
   }
 
   checkout(shopId: string, spotId: string, cart: readonly ShopCartLine[]): ShopCheckoutResult {
+    return this.mutations.commandCommit.execute<ShopCommitReceipt, ShopCheckoutDenial>('shop.checkout', () => this.prepareCheckout(shopId, spotId, cart));
+  }
+
+  private prepareCheckout(shopId: string, spotId: string, cart: readonly ShopCartLine[]):
+      {kind:'ready'; result:ShopCommitReceipt} | CommandRejection<ShopCheckoutDenial> {
     const shop = this.registry.shops.get(shopId);
     const spot = this.registry.spots.get(spotId);
     const state = this.getState();
-    if (!shop) return { success: false, reason: 'shop-not-found' };
-    if (!spot) return { success: false, reason: 'spot-not-found' };
-    if (!this.functionalities.functionalitiesOf(spot, state).some(fn => fn.kind === 'shop' && fn.shopId === shopId)) return { success: false, reason: 'shop-unavailable' };
-    if (shop.condition && !this.conditions.evaluateGroup(shop.condition, state)) return { success: false, reason: 'shop-unavailable' };
-    if (cart.length === 0) return { success: false, reason: 'quantity-invalid' };
+    if (!shop) return rejected('denied', 'shop-not-found');
+    if (!spot) return rejected('denied', 'spot-not-found');
+    if (!this.functionalities.functionalitiesOf(spot, state).some(fn => fn.kind === 'shop' && fn.shopId === shopId)) return rejected('denied', 'shop-unavailable');
+    if (shop.condition && !this.conditions.evaluateGroup(shop.condition, state)) return rejected('denied', 'shop-unavailable');
+    if (cart.length === 0) return rejected('denied', 'quantity-invalid');
 
     const normalized = new Map<string, number>();
     for (const line of cart) normalized.set(line.entryId, (normalized.get(line.entryId) ?? 0) + line.quantity);
@@ -107,19 +115,19 @@ export class ShopService implements ShopQueryPort {
     const lines: Array<ShopCommitReceipt['lines'][number]> = [];
     for (const [entryId, quantity] of normalized) {
       const entry = shop.entries.find(candidate => candidate.id === entryId);
-      if (!entry) return { success: false, reason: 'entry-not-found', entryId };
+      if (!entry) return rejected('denied', 'entry-not-found', { entryId });
       const failure = this.validateLine(entry, shopId, spotId, quantity, state);
-      if (failure) return { success: false, reason: failure, entryId: entry.id };
+      if (failure) return rejected('denied', failure, { entryId: entry.id });
       const line = this.resolveLine(entry, quantity, state);
-      if (!line) return { success: false, reason: 'offer-not-executable', entryId: entry.id };
+      if (!line) return rejected('denied', 'offer-not-executable', { entryId: entry.id });
       this.merge(resourceDeltas, line.resourceCosts, -1); this.merge(itemDeltas, line.itemCosts, -1);
       this.merge(resourceDeltas, line.resourceGrants, 1); this.merge(itemDeltas, line.itemGrants, 1);
       const scope = entry.purchase?.scope ?? DEFAULT_SCOPE;
       purchaseRecords.push({ lifetime: scope.lifetime, key: this.recordKey(scope, shopId, spotId, entry.id), quantity });
       lines.push({ entryId: entry.id, quantity, ...line });
     }
-    if (!this.canAfford(resourceDeltas, itemDeltas, state)) return { success: false, reason: 'insufficient-funds' };
-    if (!this.canReceiveItems(itemDeltas, state)) return { success: false, reason: 'offer-not-executable' };
+    if (!this.canAfford(resourceDeltas, itemDeltas, state)) return rejected('denied', 'insufficient-funds');
+    if (!this.canReceiveItems(itemDeltas, state)) return rejected('denied', 'offer-not-executable');
     this.mutations.commitShopTransaction({
       resourceDeltas, itemDeltas, purchaseRecords,
       purchasedEvents: lines.map(line => ({
@@ -128,7 +136,7 @@ export class ShopService implements ShopQueryPort {
         resourceGrants: line.resourceGrants, itemGrants: line.itemGrants,
       })),
     });
-    return { success: true, receipt: { shopId, spotId, lines } };
+    return ready({ shopId, spotId, lines });
   }
 
   private validateLine(entry: ShopEntryDef, shopId: string, spotId: string, quantity: number, state: AronaClickerState): ShopCheckoutFailure | null {

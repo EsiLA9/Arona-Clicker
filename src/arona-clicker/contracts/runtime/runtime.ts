@@ -3,7 +3,10 @@ import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewRe
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 import type { MapActionRelation, MapDeclaredEffectSummary } from '../map/map-relations';
 import type { MapRunCardInstance, MapRunCardRef } from '../map/map-cards';
-import type { InitPurchaseResult } from '../../../data-services/contracts/world';
+import type { InitSettlement, InitPurchaseDenial } from '../../services/world/init-service';
+import type { ShopCheckoutResult } from '../../services/economy/shop-service';
+import type { ShopCartLine } from '../economy/shop-query';
+import type { CommandLookup, CommandOutcome } from './command-outcome';
 import type { PlayerState } from '../../types/state';
 import type { TickResult } from '../../../engine/contracts/tick';
 import type { EnhancementPurchaseResult, GameView, SendResult, SpotUnlockResult, SpotUpgradeResult, StoryAdvanceResult, StoryStartResult, TravelResult, UseItemResult, StoryView } from '../index';
@@ -828,9 +831,11 @@ export interface GameCommands {
   removeEnhancement(enhancementId: string): boolean;
   unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotUnlockResult;
   upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotUpgradeResult;
-  purchaseInit(initId: string): InitPurchaseResult;
+  purchaseInit(initId: string): CommandOutcome<InitSettlement, InitPurchaseDenial>;
+  checkoutShop(shopId: string, spotId: string, cart: readonly ShopCartLine[]): ShopCheckoutResult;
+  lookupCommand(operationId: string): CommandLookup;
   hardRestartInit(): void;
-  roll(poolId: string, count: number): RollSummary;
+  roll(poolId: string, count: number): CommandOutcome<RollSummary>;
   markChatRead(messageId: string): void;
   equipEquipment(variantId: VariantId, equipmentId: string): { ok: boolean; reason?: string };
   unequipEquipment(variantId: VariantId): boolean;

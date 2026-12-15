@@ -2332,7 +2332,7 @@ export class UIController {
       });
     };
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
-      abort.signal.addEventListener('abort', this.game.eventBus.on(event, refreshWorldResources), { once: true });
+      abort.signal.addEventListener('abort', this.game.eventBus.observe(event, refreshWorldResources), { once: true });
     }
     const logoDoubleClickWindowMs = 500;
     let pendingLogo: { instanceId: string; timer: number } | undefined;

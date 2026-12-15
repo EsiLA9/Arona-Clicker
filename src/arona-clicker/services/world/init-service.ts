@@ -1,3 +1,5 @@
+import { rejected, type CommandCommitPort, type CommandOutcome } from '../../contracts/runtime/command-outcome';
+import { ready } from '../../runtime/command-commit';
 import { isGlobalResource } from '../../types/ids';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
@@ -10,7 +12,7 @@ import { isGlobalResource } from '../../types/ids';
 import type {
   AreaId,
 } from '../../../engine/types/index';
-import type { EntryEffectDef, InitPurchaseResult } from '../../../data-services/contracts/world';
+import type { EntryEffectDef } from '../../../data-services/contracts/world';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PlayerState } from '../../types/state';
 import type { TravelResult } from '../../contracts/runtime/results';
@@ -35,11 +37,18 @@ import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
 import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
 
+export type InitPurchaseDenial = Readonly<{ initId: string; resourceId?: string; missing?: number }>;
+export type InitSettlement = Readonly<{
+  initId: string; unlocked: true;
+  costs: readonly Readonly<{ resourceId: string; amount: number; before: number }>[];
+}>;
+
 export interface InitServiceOptions {
   registry: Registry;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
   mutations: InitMutationPort;
+  commandCommit: CommandCommitPort;
   statsService: StatsService;
   eventBus: EventBus;
   devLog: DevLog;
@@ -397,37 +406,27 @@ export class InitService {
     return { success: true, areaId, fromAreaId, ...(method ? { method } : {}) };
   }
 
-  purchaseInit(initId: string): InitPurchaseResult {
-    const init = this.opts.registry.inits.get(initId);
-    if (!init) return { success: false, initId, error: 'NotFound' };
+  purchaseInit(initId: string): CommandOutcome<InitSettlement, InitPurchaseDenial> {
+    return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>('init.purchase', () => {
+      const init = this.opts.registry.inits.get(initId);
+      if (!init) return rejected('denied', 'NotFound', { initId });
+      if (this.state.unlockedInits.includes(initId)) return rejected('denied', 'AlreadyUnlocked', { initId });
 
-    if (this.state.unlockedInits.includes(initId)) return { success: true, initId };
-
-    const cost = init.purchaseCost ?? [];
-    if (cost.length === 0) {
-      this.unlockInit(initId);
-      return { success: true, initId };
-    }
-
-    const totals = new Map<string, number>();
-    for (const { resourceId, amount } of cost) {
-      if (amount < 0 || !Number.isFinite(amount)) return { success: false, initId, error: 'InsufficientResource' };
-      totals.set(resourceId, (totals.get(resourceId) ?? 0) + amount);
-    }
-    for (const [resourceId, amount] of totals) {
-      if (!Number.isFinite(amount) || this.getResourceAmount(resourceId) < amount) {
-        return { success: false, initId, error: 'InsufficientResource' };
+      const totals = new Map<string, number>();
+      for (const { resourceId, amount } of init.purchaseCost ?? []) {
+        if (!Number.isFinite(amount) || amount < 0) return rejected('rule-fault', 'InvalidPrice', { initId, resourceId });
+        totals.set(resourceId, (totals.get(resourceId) ?? 0) + amount);
       }
-    }
-
-    this.opts.mutations.commitInitPurchase(initId, totals);
-
-    this.opts.devLog.record(`已解锁世界线：${init.name}`, {
-      source: 'init',
-      level: 'success',
-      details: cost.map(c => `-${c.amount} ${c.resourceId}`).join('、'),
+      const costs = [];
+      for (const [resourceId, amount] of totals) {
+        const before = this.getResourceAmount(resourceId);
+        if (!Number.isFinite(amount) || !Number.isFinite(before)) return rejected('rule-fault', 'InvalidPrice', { initId, resourceId });
+        if (before < amount) return rejected('denied', 'InsufficientResource', { initId, resourceId, missing: amount - before });
+        costs.push({ resourceId, amount, before });
+      }
+      this.opts.mutations.commitInitPurchase(initId, totals);
+      return ready({ initId, unlocked: true, costs });
     });
-    return { success: true, initId };
   }
 
   /** 开启新游戏并进入指定世界线，返回是否成功。 */

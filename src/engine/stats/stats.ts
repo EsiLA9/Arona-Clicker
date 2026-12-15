@@ -37,6 +37,33 @@ export class StatsService implements StatsQueryContext {
     this.state = state;
   }
 
+  /** Copy the three affected scopes only, not every parked world's totals. */
+  beginCommandDraft(state: StatsState): { install(): void; discard(): void } {
+    const prior = this.stats;
+    const priorState = this.state;
+    const init = { ...prior.init };
+    if (state.activeInit && init[state.activeInit]) init[state.activeInit] = copyCounters(init[state.activeInit]!);
+    this.state = state;
+    this.stats = {
+      global: copyCounters(prior.global),
+      init,
+      session: {
+        ...prior.session,
+        counters: copyCounters(prior.session.counters),
+        resources: { ...prior.session.resources },
+        completedStoryIdsThisRun: [...prior.session.completedStoryIdsThisRun],
+      },
+    };
+    let installed = false;
+    return {
+      install: () => { installed = true; this.state = priorState; },
+      discard: () => {
+        this.state = priorState;
+        if (!installed) this.stats = prior;
+      },
+    };
+  }
+
   /** 清空全部统计并开启一次新游玩（新游戏 / 重置）。 */
   reset(): void {
     this.stats = freshSnapshot();
@@ -64,6 +91,7 @@ export class StatsService implements StatsQueryContext {
         ...this.stats.session,
         counters: copyCounters(this.stats.session.counters),
         resources: { ...this.stats.session.resources },
+        completedStoryIdsThisRun: [...this.stats.session.completedStoryIdsThisRun],
       },
     };
   }
@@ -78,6 +106,7 @@ export class StatsService implements StatsQueryContext {
         ...this.stats.session,
         counters: copyCounters(this.stats.session.counters),
         resources: { ...this.stats.session.resources },
+        completedStoryIdsThisRun: [...this.stats.session.completedStoryIdsThisRun],
       },
     };
   }
@@ -132,7 +161,7 @@ export class StatsService implements StatsQueryContext {
 
   // --- mutation 同步钩子（由 StateMutationService 在同点调用） ---
 
-  recordResourceChange(resource: string, delta: number): void {
+  recordResourceChange(resource: string, delta: number, currentAmount?: number): void {
     const { global, init, run } = this.counters();
     if (delta >= 0) {
       bump(global.produced, resource, delta);
@@ -143,7 +172,7 @@ export class StatsService implements StatsQueryContext {
       bump(init?.consumed, resource, -delta);
       bump(run.consumed, resource, -delta);
     }
-    this.stats.session.resources[resource] = this.state?.resources[resource] ?? 0;
+    this.stats.session.resources[resource] = currentAmount ?? this.state?.resources[resource] ?? 0;
   }
 
   recordItemChange(itemId: ItemId, count: number): void {

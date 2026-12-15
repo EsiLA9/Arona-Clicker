@@ -8,6 +8,7 @@ export type CommandRejection<D = unknown> = Readonly<{
   category: RejectionCategory;
   reason: string;
   detail?: D;
+  diagnostic?: Readonly<{ operationId: string; message: string }>;
 }>;
 
 export type CommandOutcome<T, D = unknown> =
@@ -36,3 +37,17 @@ export type CommandLookup =
       delivery: 'notifying' | 'complete'; warnings: readonly NotificationWarning[];
     }>
   | Readonly<{ state: 'indeterminate'; operationId: string; kind: string; reason: string }>;
+
+/** Implemented by the per-instance write boundary. Domain services receive only this port. */
+export interface CommandCommitPort {
+  execute<T, D = never>(
+    kind: string,
+    prepare: (context: {
+      readonly operationId: string;
+      facts(): readonly FactRef[];
+    }) => {kind: 'ready'; result: T} | CommandRejection<D>,
+  ): CommandOutcome<T, D>;
+  lookup(operationId: string): CommandLookup;
+  readonly isBusy: boolean;
+  readonly isQuarantined: boolean;
+}

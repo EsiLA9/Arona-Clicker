@@ -11,8 +11,12 @@ export type ObservationFailure = Readonly<{
   message: string;
 }>;
 
+export type ObservedFact<E> = Readonly<{
+  eventType: string; index: number; cause: number | null;
+} & ({ event: E; snapshotFault?: never } | { event?: never; snapshotFault: ObservationFailure })>;
+
 export interface ObservationBatch<TEvent extends EngineEventShape> {
-  readonly events: readonly TEvent[];
+  readonly facts: readonly ObservedFact<TEvent>[];
   /** Release the capture. Publish only after the owning write commits. */
   close(): void;
   publish(): readonly ObservationFailure[];
@@ -32,6 +36,7 @@ function freezeCopy<T>(value: T): T {
   const copy = structuredClone(value);
   function freeze(object: unknown): void {
     if (!object || typeof object !== 'object' || Object.isFrozen(object)) return;
+    if (Object.getPrototypeOf(object) !== Object.prototype && !Array.isArray(object)) throw new Error('NonPlainEventPayload');
     Object.freeze(object);
     for (const child of Object.values(object)) freeze(child);
   }
@@ -45,7 +50,8 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   private observers = new Map<string, Observer<TEvent>[]>();
   private wildcardObservers: Observer<TEvent>[] = [];
   private queue: TEvent[] = [];
-  private capture?: TEvent[];
+  private capture?: ObservedFact<TEvent>[];
+  private activeFact: number | null = null;
   private observeFailures: ObservationFailure[] = [];
   private flushing = false;
   private depth = 0;
@@ -113,21 +119,22 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
    */
   beginObservationBatch(): ObservationBatch<TEvent> {
     if (this.capture || this.dispatching) throw new Error('EventBusBusy');
-    const events: TEvent[] = [];
-    this.capture = events;
+    const facts: ObservedFact<TEvent>[] = [];
+    this.capture = facts;
     let closed = false;
     let published = false;
     return {
-      get events() { return events.slice(); },
+      get facts() { return facts.slice(); },
       close: () => {
         if (closed) return;
         closed = true;
-        if (this.capture === events) this.capture = undefined;
+        if (this.capture === facts) this.capture = undefined;
       },
       publish: () => {
         if (!closed || published) throw new Error('InvalidObservationPublication');
         published = true;
-        const warnings = events.flatMap((event, index) => this.dispatchObservers(event, index));
+        if (this.dispatching || this.capture) throw new Error('EventBusBusy');
+        const warnings = facts.flatMap(fact => fact.snapshotFault ? [fact.snapshotFault] : this.dispatchObservers(fact.event, fact.index));
         for (const warning of warnings) this.recordObserverFailure(warning);
         return warnings;
       },
@@ -138,11 +145,14 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   getObservationFailures(): readonly ObservationFailure[] { return this.observeFailures.slice(); }
 
   emit(event: TEvent): void {
+    if (this.observing) throw new Error('ObserversCannotEmit');
+    if (this.depth >= 128 || (this.capture?.length ?? 0) >= 4096) throw new Error('EventRuleBudgetExceeded');
     if (this.flushing) this.queue.push(event);
     else this.dispatch(event);
   }
 
   flush(): void {
+    if (this.observing) throw new Error('ObserversCannotFlush');
     if (this.flushing) return;
     this.flushing = true;
     try {
@@ -163,7 +173,12 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   private dispatch(event: TEvent): void {
     const capture = this.capture;
     // Take the event-time values, not references to a later frame or transaction.
-    if (capture) capture.push(freezeCopy(event));
+    const previousFact = this.activeFact;
+    if (capture) {
+      const index = capture.length;
+      capture.push(this.takeFact(event, index, previousFact));
+      this.activeFact = index;
+    }
     this.depth++;
     try {
       const list = this.handlers.get(event.type);
@@ -171,9 +186,26 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
       for (const handler of this.wildcardHandlers) handler(event);
     } finally {
       this.depth--;
+      this.activeFact = previousFact;
     }
-    if (!capture) {
-      for (const warning of this.dispatchObservers(event, 0)) this.recordObserverFailure(warning);
+    if (!capture && ((this.observers.get(event.type)?.length ?? 0) || this.wildcardObservers.length)) {
+      const fact = this.takeFact(event, 0, null);
+      const warnings = fact.snapshotFault ? [fact.snapshotFault] : this.dispatchObservers(fact.event, fact.index);
+      for (const warning of warnings) this.recordObserverFailure(warning);
+    }
+  }
+
+  private takeFact(event: TEvent, index: number, cause: number | null): ObservedFact<TEvent> {
+    const base = { eventType: event.type, index, cause };
+    try { return Object.freeze({ ...base, event: freezeCopy(event) }); }
+    catch (error) {
+      // An optional copy failure is not a gameplay rule failure.
+      return Object.freeze({
+        ...base,
+        snapshotFault: Object.freeze({
+          eventIndex: index, eventType: event.type, observer: 'event-snapshot', code: 'DeliveryFailed', message: describe(error),
+        }),
+      });
     }
   }
 

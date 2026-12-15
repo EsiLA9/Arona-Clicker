@@ -108,16 +108,21 @@ export function bindDetailActions(ctrl: UIController): void {
     button.addEventListener('click', () => {
       const initId = button.dataset.initPurchase!;
       const result = ctrl.commands.purchaseInit(initId);
-      if (!result.success) {
-        const errMap: Record<string, string> = {
-          NotFound: '世界线不存在',
-          AlreadyUnlocked: '该世界线已解锁',
-          InsufficientResource: '资源不足，无法购买',
-        };
-        ctrl.toast.show(`购买失败：${errMap[result.error] ?? result.error}`, 'error');
+      if (result.status !== 'committed') {
+        if (result.status === 'indeterminate') {
+          ctrl.toast.show(`解锁状态待确认，请勿重试（${result.operationId}）`, 'error');
+        } else if (result.reason === 'AlreadyUnlocked') {
+          ctrl.toast.show('该世界线已解锁，可进入', 'info');
+          ctrl.selectorPage.refreshInitNode(initId);
+        } else {
+          const errMap: Record<string, string> = {
+            NotFound: '世界线不存在', InsufficientResource: '资源不足，无法购买',
+          };
+          ctrl.toast.show(`未解锁：${errMap[result.reason] ?? result.reason}`, 'error');
+        }
         return;
       }
-      const init = ctrl.game.world.inits.get(initId);
+      const init = ctrl.game.world.inits.get(result.result.initId);
       ctrl.toast.show(`已解锁世界线 <b>${init?.name ?? initId}</b>`, 'success');
       // 解锁后局部刷新：仅同步该节点；若它正被选中则同步刷新工作台 CTA
       ctrl.selectorPage.refreshInitNode(initId);
