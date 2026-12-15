@@ -44,7 +44,7 @@ it('binds actual Team account and capped healing to the accepted Shop draft, not
   });
   expect(()=>commands.purchaseMapShopOffer(run.runId,'restore','caller-1',{...draft,draftVersion:1})).toThrow('StepConflict');
   expect(()=>commands.purchaseMapShopOffer(run.runId,'other','caller-1',draft)).toThrow('StepConflict');
-  expect(game.mapRun.getSnapshot(run.runId)).toEqual(paid);
+  expect(game.mapRun.getSnapshot()).toEqual(paid);
   const saved = game.save();
   const resumed = make();
   resumed.game.load(saved,{strictResume:true});

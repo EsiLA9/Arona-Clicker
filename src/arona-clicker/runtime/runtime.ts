@@ -1039,7 +1039,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const saved = await this.packageLibrary.readAuthorWorkStates(records.filter(pack =>
       pack.authorFiles && packEditingMode(pack) === 'editing').map(pack => pack.id));
     const running = new Map(this.publishedDatapacks.map(pack => [this.runningPackRecords.get(pack), pack]));
-    const applied = this.packageLibrary.getLastApplied();
+    const applied = this.adoption ? undefined : this.packageLibrary.getLastApplied();
     return records.map(pack => {
       const id = pack.id;
       const copy = this.workingCopies.get(id);
@@ -1066,7 +1066,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   getAppliedWorkingRevision(id: string): number | undefined {
     const chosen = this.adoptedHead?.sources.find(row => row.recordId === id);
-    return chosen?.kind === 'saved' ? chosen.head : this.packageLibrary.getLastApplied()?.workingRevisions[id];
+    if (this.adoption) return chosen?.kind === 'saved' ? chosen.head : undefined;
+    return this.packageLibrary.getLastApplied()?.workingRevisions[id];
   }
 
   async openPackWorkingCopy(id: string, zip?: Blob) {
@@ -1168,7 +1169,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return next;
   }
 
+  /** Temporary fixture bootstrap; a formal session is restored only by bootAdoptedSession. */
   restoreAppliedWorkspace(): boolean {
+    if (this.adoption) throw new Error('正式会话只能从当前采用记录恢复。');
     const applied = this.packageLibrary.getLastApplied();
     if (!applied) return false;
     try {
@@ -1388,7 +1391,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           throw error;
         } finally { this.durableOperation = false; }
       } else {
-        // Ordinary standalone tests can still use a local snapshot adapter; the /game host uses the atomic authority above.
+        if (this.adoption) throw new Error('缺少正式采用凭据，未写入当前版本。');
+        // Temporary test hosts may exercise the author directory adapter without writing any formal checkpoint.
         await this.packageLibrary.publishConfiguration(plan, inputs, applied, takeover);
       }
       const ms = (end: number, from: number) => Math.round(end - from);
