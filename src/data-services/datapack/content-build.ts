@@ -121,7 +121,7 @@ export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): Prepar
 
 export function validateDatapacks(datapacks: readonly Datapack[], projects?: readonly ProjectRead[], ids?: readonly string[]) {
   const registry = new Registry();
-  const buildLocations = {
+  const worldLocations = {
     initIds: new Set(datapacks.flatMap(pack => pack.inits.map(row => row.id))),
     areaIds: new Set(datapacks.flatMap(pack => pack.areas.map(row => row.id))),
   };
@@ -133,7 +133,7 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
       const label = source ? '工作文件 ' + (ids?.[i] ?? project!.packageRef) + ' · ' + source.path + '#' + source.documentPointer : datapack.modName ?? 'base';
       validateStoryValue(story, label);
     }
-    registry.load(datapack, buildLocations);
+    registry.load(datapack, worldLocations);
   }
   registry.validateWorldBindings();
   registry.validateCharacterRefs();

@@ -91,7 +91,7 @@ export class ImportExportService {
         const prepared = source?.prepared;
         const { manifest, datapack, jsonFileCount, ignoredCount, images } = prepared?.parsed
           ?? await parsePackFromZipFile(file, loading.update);
-        if ((prepared && game.registerZipSource) || (game.registerParsedPack)) {
+        if ((prepared && game.registerZipSource) || game.registerParsedPack) {
           const escape = (value: string): string => value.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
           let importing = false;
           const dialog = this.host.modal.open({

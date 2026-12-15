@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { Resource } from '../../src/arona-clicker/types/ids';
@@ -12,8 +13,8 @@ afterEach(() => {
   for (const game of games.splice(0)) game.dispose();
 });
 
-function start(currency?: string) {
-  const game = new GameInstance();
+function start(currency?: string, options?: ConstructorParameters<typeof GameInstance>[0]) {
+  const game = new GameInstance(options);
   games.push(game);
   if (!currency) {
     game.init([defaultDatapack]);
@@ -29,8 +30,18 @@ it.each([15, 19, 20])('authorizes the total once with balance %i', balance => {
   const id = 'test:init:paid', currency = 'test:credit';
   const game = start(currency);
   game.mutations.changeResource(currency, balance);
-  const write = vi.spyOn(game.mutations, 'changeResource');
-  for (let i = 0; i < 2; i++) expect(game.initService.purchaseInit(id).success).toBe(balance >= 20);
+  const write = vi.spyOn(game.mutations, 'applyAuthorizedPayment');
+  const command = createGameCommands(game);
+  const quote = command.quoteInit(id);
+  if (balance < 20) {
+    expect(quote).toMatchObject({ status: 'blocked', reason: 'InsufficientFunds' });
+  } else {
+    if (quote.status !== 'ready') throw Error(quote.reason);
+    const receipt = command.purchaseInit({ accepted: quote.terms });
+    expect(receipt).toMatchObject({ status: 'committed', replayed: false });
+    expect(command.purchaseInit({ accepted: quote.terms })).toMatchObject({ status: 'committed', replayed: true });
+    expect(command.quoteInit(id)).toMatchObject({ status: 'blocked', reason: 'AlreadyUnlocked' });
+  }
   expect(game.state.resources[currency]).toBe(balance < 20 ? balance : 0);
   expect(game.state.unlockedInits.includes(id)).toBe(balance >= 20);
   expect(write).toHaveBeenCalledTimes(balance >= 20 ? 1 : 0);
@@ -39,9 +50,12 @@ it.each([15, 19, 20])('authorizes the total once with balance %i', balance => {
 it('does not fund global costs from stale local balances', () => {
   const game = start(Resource.Pyroxene);
   game.state.resources[Resource.Pyroxene] = 100;
-  expect(game.initService.purchaseInit('test:init:paid').success).toBe(false);
+  const commands = createGameCommands(game);
+  expect(commands.quoteInit('test:init:paid')).toMatchObject({ status: 'blocked', reason: 'InsufficientFunds' });
   game.mutations.changeResource(Resource.Pyroxene, 20);
-  expect(game.initService.purchaseInit('test:init:paid').success).toBe(true);
+  const quote = commands.quoteInit('test:init:paid');
+  if (quote.status !== 'ready') throw Error(quote.reason);
+  expect(commands.purchaseInit({ accepted: quote.terms }).status).toBe('committed');
   expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(0);
 });
 
@@ -60,17 +74,23 @@ it('keeps one Area position across replacement and reparenting', () => {
 });
 
 it.each([0, 2])('keeps only %i complete draws when random fails', completed => {
-  const game = start(), pool = defaultDatapack.gachaPools![0];
+  let game: GameInstance;
+  const pool = defaultDatapack.gachaPools![0];
+  game = start(undefined, { gachaRandomUnit: () => {
+    if (game.gachaService.countersOf(pool.id).pulls === completed) throw Error('bad rng');
+    return 0.25;
+  } });
   game.mutations.changeResource(pool.currency, pool.costPerPull * 3);
   const balance = () => game.initService.getResourceAmount(pool.currency);
   const before = balance();
   const counters = () => game.gachaService.countersOf(pool.id);
   const grant = vi.spyOn(game.mutations, 'acquireCharacter');
-  game.gachaService.setRng(() => {
-    if (counters().pulls === completed) throw Error('bad rng');
-    return 0.25;
-  });
-  expect(() => game.gachaService.roll(pool.id, 3)).toThrow('bad rng');
+  const offer = game.gachaService.quotePull({poolId:pool.id,count:3,via:{kind:'general'}});
+  if (offer.status !== 'ready') throw Error(offer.reason);
+  const result = createGameCommands(game).pullGacha({accepted: offer.terms});
+  if (completed === 0) expect(result).toMatchObject({ status: 'rejected', category: 'rule-fault', diagnostic: { message: 'bad rng' } });
+  else expect(result).toMatchObject({ status: 'committed', result: { stop: { reason: 'CommandPreparationFailed', at: 3 } } });
+  if (result.status === 'committed') expect(result.result.results).toHaveLength(completed);
   expect(balance()).toBe(before - pool.costPerPull * completed);
   expect(counters().pulls).toBe(completed);
   if (!completed) expect(counters().pity).toBe(0);
@@ -167,23 +187,35 @@ it('publishes the unlocked state before a listener can repeat the purchase', () 
   const game = start('test:credit');
   game.mutations.changeResource('test:credit', 40);
   const id = 'test:init:paid';
-  const off = game.eventBus.on('resourceChanged', event => {
+  const command = createGameCommands(game);
+  const quote = command.quoteInit(id);
+  if (quote.status !== 'ready') throw Error(quote.reason);
+  const confirmation = { accepted: quote.terms };
+  const later = vi.fn();
+  const off = game.eventBus.observe('resourceChanged', event => {
     if (event.resource !== 'test:credit') return;
     off();
     expect(game.state.unlockedInits).toContain(id);
-    game.initService.purchaseInit(id);
+    expect(command.purchaseInit(confirmation)).toMatchObject({ status: 'rejected', reason: 'Busy' });
+    throw Error('nonbusiness');
   });
-  game.initService.purchaseInit(id);
+  game.eventBus.observe('initUnlocked', later);
+  const settled = command.purchaseInit(confirmation);
+  expect(settled).toMatchObject({ status: 'committed', result: { initId: id }, notificationWarnings: [{ message: 'nonbusiness' }] });
+  if (settled.status === 'committed') expect(command.lookupCommand(settled.operationId)).toMatchObject({ state: 'committed', result: settled.result });
+  expect(later).toHaveBeenCalledTimes(1);
   expect(game.state.resources['test:credit']).toBe(20);
 });
 
 it('does not leave a paid but ungranted pull on notification failure', () => {
-  const game = start(), pool = defaultDatapack.gachaPools![0];
+  const game = start(undefined, {gachaRandomUnit: () => 0.25}), pool = defaultDatapack.gachaPools![0];
   game.mutations.changeResource(pool.currency, pool.costPerPull);
-  game.gachaService.setRng(() => 0.25);
   const grant = vi.spyOn(game.mutations, 'acquireCharacter');
-  const off = game.eventBus.on('resourceChanged', () => { throw Error('observer'); });
-  expect(() => game.gachaService.roll(pool.id, 1)).toThrow('observer');
+  const off = game.eventBus.observe('resourceChanged', () => { throw Error('observer'); });
+  const offer = game.gachaService.quotePull({poolId:pool.id,count:1,via:{kind:'general'}});
+  if (offer.status !== 'ready') throw Error(offer.reason);
+  const result = createGameCommands(game).pullGacha({accepted: offer.terms});
+  expect(result).toMatchObject({ status: 'committed', notificationWarnings: [{ message: 'observer' }] });
   off();
   expect(game.gachaService.countersOf(pool.id).pulls).toBe(1);
   expect(grant).toHaveBeenCalledTimes(1);
@@ -200,4 +232,37 @@ it('disposes an interrupted configuration binding without losing borrowed listen
   owner.library.reconcileDevelopmentPacks([]);
   expect(notify).toHaveBeenCalledTimes(1);
   off();
+});
+
+it('publishes complete inventory, stock and spending through the real shop command despite an observer fault', () => {
+  const game = start();
+  const commands = createGameCommands(game);
+  const shopId = 'base:shop:abydos-cafe';
+  const spotId = 'base:spot:abydos_cafe';
+  const item = 'base:item:energy_drink';
+  commands.unlockInit('base:init:abydos');
+  expect(commands.startNewGame('base:init:abydos')).toBe(true);
+  game.mutations.setSpotLevel(spotId, 1);
+  game.mutations.setResource(Resource.Credit, 75);
+  const later = vi.fn();
+  game.eventBus.observe('resourceChanged', () => {
+    expect(game.state.resources[Resource.Credit]).toBe(25);
+    expect(game.state.inventory[item]).toBe(2);
+    expect(game.shopService.availability(shopId, spotId, 'energy-drink')).toMatchObject({ stockRemaining: 1 });
+    throw Error('stock UI');
+  });
+  game.eventBus.observe('shopPurchased', later);
+  const preview = game.shopService.quote({ shopId, spotId, lines: [{ entryId: 'energy-drink', quantity: 2 }] });
+  expect(preview.status).toBe('ready');
+  if (preview.status !== 'ready') throw Error(preview.reason);
+  const confirmation = { accepted: preview.terms };
+  const result = commands.checkoutShop(confirmation);
+  expect(result, JSON.stringify(result)).toMatchObject({
+    status: 'committed',
+    result: { lines: [{ entryId: 'energy-drink', quantity: 2 }] },
+    notificationWarnings: [{ message: 'stock UI' }],
+  });
+  expect(commands.checkoutShop(confirmation)).toMatchObject({ status: 'committed', replayed: true });
+  expect(game.state.resources[Resource.Credit]).toBe(25);
+  expect(later).toHaveBeenCalledTimes(1);
 });

@@ -1,3 +1,4 @@
+import type { ResourceInput } from '../expression/resource-readers';
 import type { ExtraPath, ExtraValue } from './extra';
 import type { AffectorInstance, AffectorPackDef, AffectorFlow } from './affector';
 import type { FuncletDef, ValueExpression } from '../types/expression';
@@ -67,13 +68,16 @@ export interface GameNumRegistryContext {
 /** GameNum 读取 Affector 生命周期数据所需的最小端口。 */
 export interface GameNumAffectorContext {
   getActiveInstances(): readonly AffectorInstance[];
-  getInstance?(instanceId: string): AffectorInstance | undefined;
-  getPack(id: string): AffectorPackDef | undefined;
+  getInstance(instanceId: string): AffectorInstance | undefined;
+  getMountPack(id: string): AffectorPackDef | undefined;
+  getMountOrder(id: string): string;
+  setProjectionSink(project: (ids: readonly string[]) => void): () => void;
   getFlowResources?(): readonly string[];
 }
 
 /** GameNum 内部维护的活跃 flow 来源；按 resource / mount bucket 查询。 */
 export interface GameNumFlowSource {
+  readonly id: string;
   readonly flow: AffectorFlow;
-  readonly resourceDeps: ReadonlySet<string>;
+  readonly resourceDeps: ReadonlySet<ResourceInput>;
 }

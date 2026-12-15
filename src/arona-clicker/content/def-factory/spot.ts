@@ -25,7 +25,7 @@ export class SpotBuilder {
   /** 旧内容的过渡拼写；结果仍然是显式 purchaseOptions。新内容应使用 purchaseCost。 */
   cost(value: number | ValueExpression, resourceId?: string): this { return this.purchaseCost(value, resourceId); }
   purchaseOptions(...options: PaymentOptionDef[]): this { this._purchaseOptions = options; return this; }
-  flow(id: string, resource: string, amount: number | ValueExpression): this { this._functionalities.push({ id, kind: 'flow', resource, amount }); return this; }
+  flow(id: string, resource: string, amount: number | ValueExpression): this { this._functionalities.push({ id, kind: 'flow', resource, amount, productionLane: 'product' }); return this; }
   conditionText(value: string): this { this._conditionText = value; return this; }
   genericUpgrade(resourceIdOrBase: string | number, priceBaseOrGrowth: number, priceGrowthOrLinear?: number, linearOrResource?: number | string): this {
     const resourceId = typeof resourceIdOrBase === 'string' ? resourceIdOrBase : 'base:resource:credit';
@@ -46,6 +46,7 @@ export class SpotBuilder {
         resource: 'base:resource:credit',
         amountPerLevel: linearAmountPerLevel,
         startLevel: 1,
+        productionLane: 'product',
       });
     }
     return this;
@@ -61,8 +62,8 @@ export class SpotBuilder {
   tags(...paths: TagPath[]): this { this._tags.push(...paths); return this; }
   global(): this { this._global = true; return this; }
   functionality(...defs: SpotFunctionalityDef[]): this { this._functionalities.push(...defs); return this; }
-  linearYield(id: string, resource: string, amountPerLevel: number, startLevel?: number): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
-  linearYieldWhen(id: string, resource: string, amountPerLevel: number, condition: ConditionGroup, startLevel?: number): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, condition, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
+  linearYield(id: string, resource: string, amountPerLevel: number, startLevel?: number, productionLane: 'product' | 'extra' = 'extra'): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, productionLane, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
+  linearYieldWhen(id: string, resource: string, amountPerLevel: number, condition: ConditionGroup, startLevel?: number, productionLane: 'product' | 'extra' = 'extra'): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, condition, productionLane, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
   restartInit(id: string): this { this._functionalities.push({ id, kind: 'restartInit' }); return this; }
   hardResetInit(id: string): this { this._functionalities.push({ id, kind: 'hardResetInit' }); return this; }
   gacha(id: string): this { this._functionalities.push({ id, kind: 'gacha' }); return this; }

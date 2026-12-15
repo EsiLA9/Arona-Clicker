@@ -15,7 +15,7 @@
 // 纯求值见 ./game-num-eval.ts。
 // ============================================================
 
-import type { GameEvent, ValueExpression } from '../types';
+import type { GameEvent } from '../types';
 import type { GameNumState } from '../contracts/state-query';
 import type { EventBus } from '../core/event-bus';
 import type { GameNumRegistryContext, GameNumFlowSource } from '../contracts/evaluation-context';
@@ -24,27 +24,23 @@ import { ResourceReaders } from './resource-readers';
 import { ValueSystem } from './value-system';
 import type { GameNum, GameNumEvalDeps, BreakdownResult } from './game-num-eval';
 import { evaluateGameNum, evaluateGameNumBreakdown } from './game-num-eval';
-import { TagEffectRecord, EntityRef, ZoneModifierDecl } from './tag-effect';
-import type { ZoneNode, ZoneIndexEntry } from './game-num-internal';
+import type { EntityRef } from './tag-effect';
+import type { ZoneNode } from './game-num-internal';
+import type { ProjectedZoneRow } from './game-num-tag';
 import {
   applySpotDefinitionChange as applySpotDefinitionChangeImpl,
   buildAll as buildAllImpl,
   buildZoneNode as buildZoneNodeImpl,
+  clearGraph,
   rebuildZoneIndex as rebuildZoneIndexImpl,
 } from './game-num-build';
 import {
-  registerTagEffect as registerTagEffectImpl,
-  registerEntityEffect as registerEntityEffectImpl,
-  removeTagEffect as removeTagEffectImpl,
-  removeTagEffectsBySource as removeTagEffectsBySourceImpl,
-  syncAffectorZoneEffects as syncAffectorZoneEffectsImpl,
-  indexExistingZoneEffects,
+  syncAffectorProjection,
   markAllDirty,
   markDirty,
   markZoneDirty,
 } from './game-num-tag';
 
-export { aggregateZone } from './game-num-eval';
 export type { GameNum } from './game-num-eval';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
@@ -55,6 +51,7 @@ export interface GameNumContext {
   registry: GameNumRegistryContext;
   affectorEngine: GameNumAffectorContext;
   eventBus?: EventBus;
+  readRuleState?: () => GameNumState;
 }
 
 export class GameNumSystem {
@@ -62,6 +59,9 @@ export class GameNumSystem {
   readonly registry: GameNumRegistryContext;
   readonly valueSystem: ValueSystem;
   readonly affectorEngine: GameNumAffectorContext;
+  private readonly unsubscribers: (() => void)[] = [];
+  private disposed = false;
+  private readonly readRuleState?: () => GameNumState;
 
   /** 资源 -> 该资源 primitiveGain 根节点（add 树）。 */
   gains = new Map<string, GameNum>();
@@ -70,12 +70,12 @@ export class GameNumSystem {
   /** `<spotId>@<resource>` -> Spot 在该资源树中的子树。 */
   spotResourceSubtrees = new Map<string, GameNum>();
 
-  /** zoneIndex：tagKey / entityKey -> 命中的 flat/mul 区节点集合（注册来源路由用）。 */
-  zoneIndex = new Map<string, ZoneIndexEntry>();
-  /** 子节点 -> 父节点列表（脏位向上回溯用）。 */
-  parents = new Map<string, GameNum[]>();
+  /** Typed target, output and part → actual zone nodes reading that row. */
+  zoneIndex = new Map<string, Set<ZoneNode>>();
+  /** Node identity, not its debug name, owns outgoing references to parents. */
+  parents = new Map<GameNum, Set<GameNum>>();
   /** 所有节点（整树失效用）。 */
-  allNodes: GameNum[] = [];
+  readonly allNodes = new Set<GameNum>();
   /** 所有 zone 节点（rebuildZoneIndex 重建反路由用）。 */
   zoneNodes: ZoneNode[] = [];
 
@@ -92,19 +92,19 @@ export class GameNumSystem {
   initExtraNodes = new Map<string, GameNum>();
   /** flows 节点 id -> 节点（ensureFlowsNodes 幂等创建用）。 */
   flowsNodeById = new Map<string, Extract<GameNum, { kind: 'affectorFlows' }>>();
-  /** source -> 其写入区表的位置，撤销时不扫描整张 state 表。 */
-  sourceEffectLocations = new Map<string, Set<{ table: 'tag' | 'entity'; key: string; recordId: string }>>();
+  /** 已挂接的连续贡献。存档与业务工作态不持有这些可重建的行。 */
+  readonly zoneRows = new Map<string, ProjectedZoneRow[]>();
+  readonly zoneRowsByMount = new Map<string, ProjectedZoneRow[]>();
 
   /** 区表按键路由到当前标签，表达式和 flow 直接指向叶子。 */
   readonly zoneReaders = new ResourceReaders<string>();
   readonly nodeReaders = new ResourceReaders<GameNum>();
   flowNodesByInstance = new Map<string, Set<Extract<GameNum, { kind: 'affectorFlows' }>>>();
-  flowIndexReady = false;
-  /** `(resource, mount, applySpotMultiplier)` -> 当前活跃 flow 来源；仅由 Affector 同步过程重建。 */
+  /** (resource, typed target, lane) → indexed, ordered contribution rows by mount. */
   affectorFlowSources = new Map<string, Map<string, GameNumFlowSource[]>>();
 
   /** 已登记资源集合（Datapack/Affector 产出 + state.resources）。 */
-  resourceSet = new Set<string>();
+  resourceOrder: readonly string[] = Object.freeze([]);
   state?: GameNumState;
 
   constructor(ctx: GameNumContext) {
@@ -112,26 +112,33 @@ export class GameNumSystem {
     this.registry = ctx.registry;
     this.valueSystem = ctx.valueSystem;
     this.affectorEngine = ctx.affectorEngine;
+    this.readRuleState = ctx.readRuleState;
 
-    const invalidate = () => this.invalidateProduction();
-    this.bus?.on('enhancementAdded', invalidate);
-    this.bus?.on('enhancementRemoved', invalidate);
-    this.bus?.on('spotTagChanged', () => {
-      // spot 有效标签变化（T6 状态层覆盖）：zoneIndex 按构建期标签建的，
-      // 必须先按当前有效 tags 重建反路由，否则后续 sync 仍命中旧 spot 集。
-      this.rebuildZoneIndex();
-      this.invalidateProduction();
-    });
-    this.bus?.on('spotLevelChanged', invalidate);
-    this.bus?.on('spotDefinitionChanged', event => this.onSpotDefinitionChanged(event));
-    this.bus?.on('managerChanged', invalidate);
-    this.bus?.on('extraChanged', invalidate);
-    this.bus?.on('resourceChanged', event => {
-      this.onResourceChanged(event.resource);
-    });
-    // Affector 生命周期 / 激活 entry 集变化 → 重同步区表与 flows
-    // （T7 事件化：替代 Affector 反向持 GameNum 的 notifyGameNum 通道）
-    this.bus?.on('affectorRuntimeChanged', event => this.onAffectorInstancesChanged(event.instanceIds));
+    if (this.bus) {
+      const invalidate = () => this.invalidateProduction();
+      this.unsubscribers.push(
+        this.bus.on('enhancementAdded', invalidate),
+        this.bus.on('enhancementRemoved', invalidate),
+        this.bus.on('spotTagChanged', () => {
+          this.rebuildZoneIndex(this.readRuleState?.() ?? this.state);
+          invalidate();
+        }),
+        this.bus.on('spotLevelChanged', invalidate),
+        this.bus.on('spotDefinitionChanged', event => this.onSpotDefinitionChanged(event)),
+        this.bus.on('managerChanged', invalidate),
+        this.bus.on('extraChanged', invalidate),
+        this.bus.on('initEntered', invalidate),
+      );
+    }
+    // The actual mutation writer owns resource invalidation; this bus does not repeat it.
+    this.unsubscribers.push(this.affectorEngine.setProjectionSink(ids => this.onAffectorInstancesChanged(ids)));
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const unsubscribe of this.unsubscribers.splice(0).reverse()) unsubscribe();
+    clearGraph(this);
   }
 
   onResourceChanged(resource: string): void {
@@ -144,35 +151,35 @@ export class GameNumSystem {
    */
   onAffectorInstancesChanged(instanceIds: readonly string[]): void {
     if (!this.state) return;
-    syncAffectorZoneEffectsImpl(this, this.affectorEngine, this.state, instanceIds);
+    syncAffectorProjection(this, instanceIds);
   }
 
   /** Registry 已提交单个 Spot 后，定向替换其 GameNum 子树。 */
   onSpotDefinitionChanged(event: SpotDefinitionChangedEvent): void {
-    applySpotDefinitionChangeImpl(this, event);
+    if (!this.disposed) applySpotDefinitionChangeImpl(this, event);
   }
 
   private evalDeps(): GameNumEvalDeps {
     return {
       valueSystem: this.valueSystem,
       registry: this.registry,
-      affectorEngine: this.affectorEngine,
-      affectorFlowSources: this.flowIndexReady ? this.affectorFlowSources : undefined,
+      affectorFlowSources: this.affectorFlowSources,
+      zoneRows: this.zoneRows,
     };
   }
 
   // ---------------- 构建（委托 ./game-num-build.ts） ----------------
 
   buildAll(state?: GameNumState): void {
-    buildAllImpl(this, state);
+    if (!this.disposed) buildAllImpl(this, state);
   }
 
   buildZoneNode(scope: EntityRef, part: 'flat' | 'mul', resource?: string): ZoneNode {
     return buildZoneNodeImpl(this, scope, part, resource);
   }
 
-  rebuildZoneIndex(): void {
-    rebuildZoneIndexImpl(this);
+  rebuildZoneIndex(state = this.state): void {
+    if (!this.disposed) rebuildZoneIndexImpl(this, state);
   }
 
   // ---------------- 脏位 ----------------
@@ -182,33 +189,13 @@ export class GameNumSystem {
     markAllDirty(this);
   }
 
-  // ---------------- 区表 + 命名乘区路由（委托 ./game-num-tag.ts） ----------------
-
-  registerTagEffect(state: GameNumState, tagKey: string, record: TagEffectRecord): void {
-    registerTagEffectImpl(this, state, tagKey, record);
-  }
-
-  registerEntityEffect(state: GameNumState, entityKeyStr: string, record: TagEffectRecord): void {
-    registerEntityEffectImpl(this, state, entityKeyStr, record);
-  }
-
-  removeTagEffect(state: GameNumState, tagKey: string, id: string): void {
-    removeTagEffectImpl(this, state, tagKey, id);
-  }
-
-  removeTagEffectsBySource(state: GameNumState, source: string): void {
-    removeTagEffectsBySourceImpl(this, state, source);
-  }
-
-  syncAffectorZoneEffects(affector: GameNumAffectorContext, state: GameNumState): void {
-    if (!this.flowIndexReady) indexExistingZoneEffects(this, state);
-    syncAffectorZoneEffectsImpl(this, affector, state);
-  }
-
   // ---------------- 求值入口 ----------------
 
   evaluate(node: GameNum, state: GameNumState): number {
-    return evaluateGameNum(node, state, this.evalDeps());
+    // A draft must not write a published cache, nor may a reentrant read of the
+    // published state clear dirty bits that protect the pending installation.
+    const useCache = !this.disposed && state === this.state && this.allNodes.has(node) && !this.bus?.preparing;
+    return evaluateGameNum(node, state, this.evalDeps(), useCache);
   }
 
   evaluateWithBreakdown(node: GameNum, state: GameNumState): BreakdownResult {
@@ -223,8 +210,8 @@ export class GameNumSystem {
   }
 
   /** 当前已构建产出的资源清单（tick-system 遍历用）。 */
-  getResources(): string[] {
-    return [...this.gains.keys()];
+  getResources(): readonly string[] {
+    return this.resourceOrder;
   }
 
   evaluateResourceGain(resource: string, state: GameNumState): number {

@@ -183,12 +183,18 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-breakthrough]').forEach(button => {
+    const variantId = button.dataset.breakthrough!;
+    const quote = ctrl.commands.quoteStar(variantId);
     button.addEventListener('click', () => {
-      const variantId = button.dataset.breakthrough!;
-      const r = ctrl.commands.breakthroughStar(variantId);
-      if (!r.ok) ctrl.toast.show('碎片不足或已达上限', 'error');
-      else ctrl.toast.show(`突破成功 ★${r.newStars}`, 'success');
-      refreshCultivation(ctrl, variantId, r.ok ? `突破成功，当前 ${r.newStars} 星。` : '碎片不足或已达星级上限。');
+      if (quote.status !== 'ready') {
+        ctrl.toast.show(quote.reason === 'InsufficientFragments' ? '本差分碎片不足' : `无法突破：${quote.reason}`, 'error');
+        return;
+      }
+      const r = ctrl.commands.breakthroughStar({ accepted: quote.terms });
+      if (r.status === 'rejected') ctrl.toast.show(`未突破：${r.reason}`, 'error');
+      else if (r.status === 'indeterminate') ctrl.toast.show(`待确认，请勿重试（${r.operationId}）`, 'error');
+      else if (!r.replayed) ctrl.toast.show(`突破成功 ★${r.result.starsAfter}，消耗 ${r.result.spentFragments} 碎片`, 'success');
+      refreshCultivation(ctrl, variantId);
     });
   });
   if (ctrl.panelState.workspace?.type === 'shop') {
@@ -204,9 +210,12 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="shop-add">加入清单</button>',
         onAction: action => {
           if (action !== 'shop-add') return;
-          const amount = Math.max(1, Math.floor(Number(document.querySelector<HTMLInputElement>('#shop-quantity')?.value) || 1));
+          const amount = Number(document.querySelector<HTMLInputElement>('#shop-quantity')?.value);
           const line = workspace.session.lines().find(item => item.entryId === id);
-          workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount);
+          if (!Number.isSafeInteger(amount) || amount < 1 || !workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount)) {
+            ctrl.toast.show('请输入 1 到 999 的整数件数', 'error');
+            return;
+          }
           workspace.feed.push({ kind: 'add', text: `已加入 ${entry.name} ×${amount}。` });
           ctrl.modal.close();
           ctrl.requestShopWorkspaceRefresh([
@@ -229,10 +238,14 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       ctrl.flushUIUpdates();
     });
     scope.querySelector('[data-shop-checkout]')?.addEventListener('click', () => {
-      const result = ctrl.game.shopService.checkout(workspace.shopId, workspace.spotId, workspace.session.lines());
-      if (!result.success) {
-        workspace.feed.push({ kind: 'error', text: `结算失败：${result.reason}` });
-        ctrl.toast.show(`结算失败：${result.reason}`, 'error');
+      const shown = workspace.displayedOffer;
+      if (!shown || shown.revision !== workspace.session.revision) return;
+      const result = ctrl.commands.checkoutShop(shown.confirmation);
+      if (result.status !== 'committed') {
+        const message = result.status === 'indeterminate'
+          ? `结算状态待确认，请勿重试（${result.operationId}）` : `未结算：${result.reason}`;
+        workspace.feed.push({ kind: 'error', text: message });
+        ctrl.toast.show(message, 'error');
         ctrl.requestShopWorkspaceRefresh([
           'leftPanel.shop.feed',
           'rightPanel.shop.settlement',
@@ -240,9 +253,10 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         ctrl.flushUIUpdates();
         return;
       }
-      workspace.session.clear();
-      workspace.feed.push({ kind: 'checkout', text: '结算完成。' });
-      ctrl.toast.show('购买完成', 'success');
+      if (workspace.session.revision === shown.revision) workspace.session.clear();
+      if (result.replayed) return;
+      workspace.feed.push({ kind: 'checkout', text: result.result.lines.map(line => `${line.entryId} ×${line.quantity}`).join('、') });
+      ctrl.toast.show(result.notificationWarnings.length ? '购买完成；正在刷新显示' : '购买完成', 'success');
       ctrl.requestShopWorkspaceRefresh([
         'leftPanel.shop.feed',
         'centerPanel.shop.catalog',

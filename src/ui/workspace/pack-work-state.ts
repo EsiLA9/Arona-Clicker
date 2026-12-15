@@ -13,8 +13,10 @@ export function describePackWorkState(state: PackWorkState, appliedRevision = st
   if (!state.editing) return running;
 
   const { workingRevision, hasUnsavedInput, savedRevision, baselineRevision, pendingInputCount, savedPendingInputCount } = state;
-  const current = workingRevision === undefined ? '当前编辑未打开'
-    : `当前编辑${hasUnsavedInput ? '有待保存输入' : '已保存到本机'}`;
+  const status = state.saveStatus === 'checking' ? '正在核查保存结果' : state.saveStatus === 'conflict' ? '保存冲突，请先核对'
+    : state.saveStatus === 'failed' ? '保存失败，输入仍在' : hasUnsavedInput ? '有待保存输入'
+    : savedRevision === undefined ? '尚未建立本机文件' : '已保存到本机';
+  const current = workingRevision === undefined ? '当前编辑未打开' : `当前编辑${status}`;
   const saved = savedRevision === undefined ? '尚未提交作者文件'
     : savedRevision === baselineRevision ? `已保存导入或创建基线 r${savedRevision}` : `已保存文件 r${savedRevision}`;
   const applied = appliedRevision === undefined ? loaded ? '尚无作者修订运行记录' : '尚未成功运行'

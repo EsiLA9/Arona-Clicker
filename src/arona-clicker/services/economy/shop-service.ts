@@ -4,34 +4,26 @@ import type { ShopDef, ShopEntryDef, ShopPurchaseScope } from '../../../data-ser
 import type { AronaClickerState } from '../../types/state';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { ValueSystem } from '../../../engine/expression/value-system';
+import type { GameEvent } from '../../../engine/types/events';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import type { SpotFunctionalitySystem } from '../world/spot-functionality';
-import type { ShopCartLine, ShopEntryAvailability, ShopPreview, ShopQueryPort } from '../../contracts/economy/shop-query';
-export type { ShopCartLine, ShopEntryAvailability, ShopPreview, ShopQueryPort } from '../../contracts/economy/shop-query';
+import type {
+  ShopCommitReceipt, ShopConfirmation, ShopEntryAvailability, ShopOrder, ShopPriceAgreement, ShopQueryPort, ShopQuote, ShopStockTerm,
+} from '../../contracts/economy/shop-query';
 import { existenceMet } from '../../../engine/visibility/reveal';
-import { isGlobalResource } from '../../types/ids';
+import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
+import type { PaymentRow } from '../../contracts/economy/payment';
+import { ready, detachReceipt } from '../../runtime/command-commit';
+import { authorizePayment, itemAccount, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
+import { paymentBlocker, readPaymentAccount } from './payment-accounts';
+import type { CommerceDecisionWindow } from './commerce-decision-window';
 
-export type ShopCheckoutFailure = 'shop-not-found' | 'spot-not-found' | 'shop-unavailable' | 'entry-not-found' | 'hidden' | 'condition-failed' | 'quantity-invalid' | 'stock-insufficient' | 'insufficient-funds' | 'offer-not-executable';
-export type ShopCheckoutResult = { success: true; receipt: ShopCommitReceipt } | { success: false; reason: ShopCheckoutFailure; entryId?: string };
-export interface ShopCommitReceipt {
-  shopId: string;
-  spotId: string;
-  lines: ReadonlyArray<{ entryId: string; quantity: number; resourceCosts: Record<string, number>; itemCosts: Record<string, number>; resourceGrants: Record<string, number>; itemGrants: Record<string, number> }>;
-}
-/** 不进入 Save 的 UI 意图容器；派生价格、库存与条件不在此缓存。 */
-export class ShopSession {
-  private readonly quantities = new Map<string, number>();
-  setQuantity(entryId: string, quantity: number): void {
-    if (!Number.isInteger(quantity) || quantity <= 0) this.quantities.delete(entryId);
-    else this.quantities.set(entryId, quantity);
-  }
-  lines(): ShopCartLine[] { return [...this.quantities].map(([entryId, quantity]) => ({ entryId, quantity })); }
-  clear(): void { this.quantities.clear(); }
-}
+export type ShopCheckoutDenial = Readonly<{ quote: ShopQuote }>;
+export type ShopCheckoutResult = CommandOutcome<ShopCommitReceipt, ShopCheckoutDenial>;
 
-const DEFAULT_SCOPE: ShopPurchaseScope = { lifetime: 'init', owner: 'shop' };
+const DEFAULT_SCOPE: ShopPurchaseScope = Object.freeze({ lifetime: 'init', owner: 'shop' });
+const KIND = 'shop.checkout';
 
-/** 从 Cart intent 生成冻结 Plan，并交给单一写入口一次性提交。 */
 export class ShopService implements ShopQueryPort {
   constructor(
     private readonly registry: Registry,
@@ -40,15 +32,12 @@ export class ShopService implements ShopQueryPort {
     private readonly mutations: StateMutationService,
     private readonly functionalities: SpotFunctionalitySystem,
     private readonly getState: () => AronaClickerState,
+    private readonly decisions: CommerceDecisionWindow,
   ) {}
 
-  getShop(shopId: string): Readonly<ShopDef> | null {
-    return this.registry.shops.get(shopId) ?? null;
-  }
+  getShop(shopId: string): Readonly<ShopDef> | null { return this.registry.shops.get(shopId) ?? null; }
 
-  listResourceDisplays(): readonly ResourceDisplayDef[] {
-    return [...this.registry.resourceDisplays.values()];
-  }
+  listResourceDisplays(): readonly ResourceDisplayDef[] { return [...this.registry.resourceDisplays.values()]; }
 
   availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null {
     const shop = this.registry.shops.get(shopId);
@@ -56,136 +45,189 @@ export class ShopService implements ShopQueryPort {
     if (!shop || !entry) return null;
     const state = this.getState();
     const revealed = existenceMet(entry.revealTriggers, condition => this.conditions.evaluateExpr(condition, state));
-    const conditionSatisfied = (!shop.condition || this.conditions.evaluateGroup(shop.condition, state))
-      && (!entry.condition || this.conditions.evaluateGroup(entry.condition, state));
-    const remaining = this.remaining(entry, shopId, spotId, state);
+    const conditionSatisfied = revealed && this.shopAccessible(shop, spotId, state)
+      && this.entryConditionMet(shop, entry, state);
+    const stockRemaining = this.remaining(entry, shopId, spotId, state);
     return {
-      entryId,
-      revealed,
-      conditionSatisfied,
-      stockRemaining: remaining,
-      status: !revealed && entry.visibility === 'hidden-until-available'
-        ? 'hidden'
-        : remaining === 0 ? 'sold-out'
-          : !conditionSatisfied ? 'locked' : 'available',
+      entryId, revealed, conditionSatisfied, stockRemaining,
+      status: !revealed && entry.visibility === 'hidden-until-available' ? 'hidden'
+        : stockRemaining === 0 ? 'sold-out' : !conditionSatisfied ? 'locked' : 'available',
     };
   }
 
-  /** 仅从当前状态计算预览；checkout 仍会重新解析，预览永不作为扣款依据。 */
-  preview(shopId: string, cart: readonly ShopCartLine[]): ShopPreview | null {
-    const shop = this.registry.shops.get(shopId);
-    if (!shop) return null;
-    const preview: ShopPreview = { resourceCosts: {}, itemCosts: {}, resourceGrants: {}, itemGrants: {} };
-    const normalized = new Map<string, number>();
-    for (const line of cart) normalized.set(line.entryId, (normalized.get(line.entryId) ?? 0) + line.quantity);
-    for (const [entryId, quantity] of normalized) {
-      const entry = shop.entries.find(candidate => candidate.id === entryId);
-      if (!entry || !Number.isInteger(quantity) || quantity <= 0) return null;
-      const line = this.resolveLine(entry, quantity, this.getState());
-      if (!line) return null;
-      this.merge(preview.resourceCosts, line.resourceCosts, 1); this.merge(preview.itemCosts, line.itemCosts, 1);
-      this.merge(preview.resourceGrants, line.resourceGrants, 1); this.merge(preview.itemGrants, line.itemGrants, 1);
-    }
-    return preview;
+  unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null {
+    const availability = this.availability(shopId, spotId, entryId);
+    if (!availability || availability.status === 'hidden') return null;
+    const entry = this.registry.shops.get(shopId)?.entries.find(candidate => candidate.id === entryId);
+    if (!entry) return null;
+    try { return this.lineRows(entry, 1, this.getState()).filter(row => row.flow === 'debit'); }
+    catch (error) { if (error instanceof PaymentFault) return null; throw error; }
   }
 
-  checkout(shopId: string, spotId: string, cart: readonly ShopCartLine[]): ShopCheckoutResult {
-    const shop = this.registry.shops.get(shopId);
-    const spot = this.registry.spots.get(spotId);
-    const state = this.getState();
-    if (!shop) return { success: false, reason: 'shop-not-found' };
-    if (!spot) return { success: false, reason: 'spot-not-found' };
-    if (!this.functionalities.functionalitiesOf(spot, state).some(fn => fn.kind === 'shop' && fn.shopId === shopId)) return { success: false, reason: 'shop-unavailable' };
-    if (shop.condition && !this.conditions.evaluateGroup(shop.condition, state)) return { success: false, reason: 'shop-unavailable' };
-    if (cart.length === 0) return { success: false, reason: 'quantity-invalid' };
-
-    const normalized = new Map<string, number>();
-    for (const line of cart) normalized.set(line.entryId, (normalized.get(line.entryId) ?? 0) + line.quantity);
-    const resourceDeltas: Record<string, number> = {};
-    const itemDeltas: Record<string, number> = {};
-    const purchaseRecords: Array<{ lifetime: 'global' | 'init'; key: string; quantity: number }> = [];
-    const lines: Array<ShopCommitReceipt['lines'][number]> = [];
-    for (const [entryId, quantity] of normalized) {
-      const entry = shop.entries.find(candidate => candidate.id === entryId);
-      if (!entry) return { success: false, reason: 'entry-not-found', entryId };
-      const failure = this.validateLine(entry, shopId, spotId, quantity, state);
-      if (failure) return { success: false, reason: failure, entryId: entry.id };
-      const line = this.resolveLine(entry, quantity, state);
-      if (!line) return { success: false, reason: 'offer-not-executable', entryId: entry.id };
-      this.merge(resourceDeltas, line.resourceCosts, -1); this.merge(itemDeltas, line.itemCosts, -1);
-      this.merge(resourceDeltas, line.resourceGrants, 1); this.merge(itemDeltas, line.itemGrants, 1);
-      const scope = entry.purchase?.scope ?? DEFAULT_SCOPE;
-      purchaseRecords.push({ lifetime: scope.lifetime, key: this.recordKey(scope, shopId, spotId, entry.id), quantity });
-      lines.push({ entryId: entry.id, quantity, ...line });
+  quote(order: ShopOrder): ShopQuote {
+    try {
+      const intent = normalizeOrder(order);
+      const { shopId, spotId } = intent;
+      const shop = this.registry.shops.get(shopId);
+      const state = this.getState();
+      if (!shop) return { status: 'blocked', reason: 'ShopNotFound' };
+      if (!this.shopAccessible(shop, spotId, state)) return { status: 'blocked', reason: 'ShopUnavailable' };
+      const price: { rows: PaymentRow[]; stock: ShopStockTerm[] } = { rows: [], stock: [] };
+      for (const line of intent.lines) {
+        const entry = shop.entries.find(candidate => candidate.id === line.entryId);
+        if (!entry) return { status: 'blocked', reason: 'UnknownShopEntry' };
+        const availability = this.availability(shopId, spotId, entry.id)!;
+        if (availability.status !== 'available') return {
+          status: 'blocked', reason: availability.status === 'hidden' ? 'UnknownShopEntry' : availability.status,
+        };
+        const { quantity } = line;
+        if (availability.stockRemaining !== null && quantity > availability.stockRemaining) return { status: 'blocked', reason: 'StockInsufficient' };
+        const term: ShopStockTerm = {
+          entryId: entry.id, quantity, scope: entry.purchase?.scope ?? DEFAULT_SCOPE,
+          limit: this.stockLimit(entry), min: entry.purchase?.min ?? 1,
+          maxPerCheckout: entry.purchase?.maxPerCheckout ?? null,
+          single: entry.purchase?.quantity === 'single',
+        };
+        if (quantity < term.min || (term.maxPerCheckout !== null && quantity > term.maxPerCheckout) || (term.single && quantity !== 1)) {
+          return { status:'blocked', reason: 'QuantityNotAllowed' };
+        }
+        price.stock.push(term);
+        price.rows.push(...this.lineRows(entry, quantity, state));
+      }
+      const payment = authorizePayment(price.rows, account => readPaymentAccount(state, account, itemId => this.registry.items.get(itemId)?.maxStack));
+      if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
+      return detachReceipt({ status: 'ready', terms: { stamp: this.decisions.stamp(), intent, price }, payment });
+    } catch (error) {
+      if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
+      throw error;
     }
-    if (!this.canAfford(resourceDeltas, itemDeltas, state)) return { success: false, reason: 'insufficient-funds' };
-    if (!this.canReceiveItems(itemDeltas, state)) return { success: false, reason: 'offer-not-executable' };
-    this.mutations.commitShopTransaction({
-      resourceDeltas, itemDeltas, purchaseRecords,
-      purchasedEvents: lines.map(line => ({
-        type: 'shopPurchased' as const, shopId, spotId, entryId: line.entryId, quantity: line.quantity,
-        resourceCosts: line.resourceCosts, itemCosts: line.itemCosts,
-        resourceGrants: line.resourceGrants, itemGrants: line.itemGrants,
-      })),
+  }
+
+  checkout(confirmation: ShopConfirmation): ShopCheckoutResult {
+    const old = this.decisions.compare<ShopCommitReceipt>(KIND, confirmation?.accepted);
+    if (old) return old;
+    return this.mutations.commandCommit.execute<ShopCommitReceipt, ShopCheckoutDenial>(KIND, ctx => {
+      const accepted = confirmation.accepted;
+      const quote = this.quote(accepted.intent);
+      if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
+      if (!this.decisions.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
+      const { shopId, spotId } = quote.terms.intent;
+      const { price } = quote.terms;
+      const state = this.getState();
+      const purchases = price.stock.map(term => {
+        const key = this.recordKey(term.scope, shopId, spotId, term.entryId);
+        const purchasedBefore = this.recorded(term.scope, key, state);
+        const purchasedAfter = purchasedBefore + term.quantity;
+        if (!Number.isSafeInteger(purchasedAfter)) throw new Error('PurchaseCountOverflow');
+        return { ...term, key, purchasedBefore, purchasedAfter };
+      });
+      this.mutations.commitShopSettlement({
+        payment: quote.payment,
+        records: purchases.map(p => ({ lifetime: p.scope.lifetime, key: p.key, quantity: p.purchasedAfter })),
+        purchasedEvents: price.stock.map(term => this.purchasedEvent(shopId, spotId, term, price)),
+      });
+      const receipt: ShopCommitReceipt = {
+        shopId, spotId, accounts: quote.payment.accounts, applied: price.rows,
+        lines: purchases.map(({ entryId, quantity, purchasedBefore, purchasedAfter, limit }) => ({
+          entryId, quantity, purchasedBefore, purchasedAfter, remaining: limit === null ? null : limit - purchasedAfter,
+        })),
+      };
+      this.decisions.prepare(KIND, accepted, ctx.operationId, receipt);
+      return ready(receipt);
     });
-    return { success: true, receipt: { shopId, spotId, lines } };
   }
 
-  private validateLine(entry: ShopEntryDef, shopId: string, spotId: string, quantity: number, state: AronaClickerState): ShopCheckoutFailure | null {
-    if (!Number.isInteger(quantity) || quantity <= 0) return 'quantity-invalid';
-    const policy = entry.purchase;
-    if (policy?.quantity === 'single' && quantity !== 1) return 'quantity-invalid';
-    if (policy?.min !== undefined && quantity < policy.min) return 'quantity-invalid';
-    if (policy?.maxPerCheckout !== undefined && quantity > policy.maxPerCheckout) return 'quantity-invalid';
-    if (!existenceMet(entry.revealTriggers, condition => this.conditions.evaluateExpr(condition, state)) && entry.visibility === 'hidden-until-available') return 'hidden';
-    if (entry.condition && !this.conditions.evaluateGroup(entry.condition, state)) return 'condition-failed';
-    const remaining = this.remaining(entry, shopId, spotId, state);
-    if (remaining !== null && quantity > remaining) return 'stock-insufficient';
-    return null;
+  private shopAccessible(shop: ShopDef, spotId: string, state: AronaClickerState): boolean {
+    const spot = this.registry.spots.get(spotId);
+    return !!spot && spot.areaId === state.currentAreaId
+      && this.functionalities.functionalitiesOf(spot, state).some(fn => fn.kind === 'shop' && fn.shopId === shop.id)
+      && (!shop.condition || this.conditions.evaluateGroup(shop.condition, state));
   }
 
-  private resolveLine(entry: ShopEntryDef, quantity: number, state: AronaClickerState): Omit<ShopCommitReceipt['lines'][number], 'entryId' | 'quantity'> | null {
-    const resourceCosts: Record<string, number> = {}; const itemCosts: Record<string, number> = {};
-    const resourceGrants: Record<string, number> = {}; const itemGrants: Record<string, number> = {};
-    for (const cost of entry.price.unitCosts) {
-      const amount = this.values.evaluate(cost.amount, state) * quantity;
-      if (!Number.isFinite(amount) || amount < 0 || (cost.type === 'item' && !Number.isInteger(amount))) return null;
-      this.add(cost.type === 'resource' ? resourceCosts : itemCosts, cost.type === 'resource' ? cost.resourceId : cost.itemId, amount);
-    }
-    const amount = entry.offer.type === 'resource'
-      ? this.values.evaluate(entry.offer.amount, state) * quantity
-      : entry.offer.amount * quantity;
-    if (!Number.isFinite(amount) || amount < 0 || (entry.offer.type === 'item' && !Number.isInteger(amount))) return null;
-    this.add(entry.offer.type === 'resource' ? resourceGrants : itemGrants, entry.offer.type === 'resource' ? entry.offer.resourceId : entry.offer.itemId, amount);
-    // P2 安全子集：只编译静态资源/物品增量，且每个 CartLine 仅执行一次，绝不调用 EffectEngine。
+  private entryConditionMet(shop: ShopDef, entry: ShopEntryDef, state: AronaClickerState): boolean {
+    const section = shop.sections?.find(candidate => candidate.id === entry.sectionId);
+    return (!entry.sectionId || !!section)
+      && (!section?.condition || this.conditions.evaluateGroup(section.condition, state))
+      && (!entry.condition || this.conditions.evaluateGroup(entry.condition, state));
+  }
+
+  private lineRows(entry: ShopEntryDef, quantity: number, state: AronaClickerState): PaymentRow[] {
+    const lineId = entry.id;
+    const rows = entry.price.unitCosts.map(cost => paymentRow({
+      account: cost.type === 'resource' ? resourceAccount(cost.resourceId) : itemAccount(cost.itemId),
+      lineId, quantity, origin: 'price', flow: 'debit',
+    }, this.values.evaluate(cost.amount, state)));
+    rows.push(paymentRow({
+      account: entry.offer.type === 'resource' ? resourceAccount(entry.offer.resourceId) : itemAccount(entry.offer.itemId),
+      lineId, quantity, origin: 'offer', flow: 'grant',
+    }, entry.offer.type === 'resource' ? this.values.evaluate(entry.offer.amount, state) : entry.offer.amount));
     for (const effect of entry.onPurchase ?? []) {
-      if (typeof effect.value !== 'number' || !Number.isFinite(effect.value) || effect.value < 0) return null;
-      if (effect.op === 'addResource') this.add(resourceGrants, effect.target, effect.value);
-      else if (effect.op === 'addItem' && Number.isInteger(effect.value)) this.add(itemGrants, effect.target, effect.value);
-      else return null;
+      if (typeof effect.value !== 'number' || effect.owner !== undefined || effect.notice !== undefined
+        || (effect.op !== 'addResource' && effect.op !== 'addItem')) throw new PaymentFault('InvalidShopGrant');
+      rows.push(paymentRow({
+        account: effect.op === 'addResource' ? resourceAccount(effect.target) : itemAccount(effect.target),
+        lineId, quantity: 1, origin: 'onPurchase', flow: 'grant',
+      }, effect.value));
     }
-    return { resourceCosts, itemCosts, resourceGrants, itemGrants };
+    return rows;
   }
 
-  private remaining(entry: ShopEntryDef, shopId: string, spotId: string, state: AronaClickerState): number | null {
+  private stockLimit(entry: ShopEntryDef): number|null {
     if (!entry.stock || entry.stock.type === 'unlimited') return null;
-    const scope = entry.purchase?.scope ?? DEFAULT_SCOPE;
+    return entry.stock.type === 'once' ? 1 : entry.stock.max;
+  }
+
+  private recorded(scope: ShopPurchaseScope, key: string, state: AronaClickerState): number {
     const records = scope.lifetime === 'global' ? state.globalShopPurchaseRecords : state.shopPurchaseRecords;
-    const purchased = records?.[this.recordKey(scope, shopId, spotId, entry.id)]?.purchasedQuantity ?? 0;
-    const max = entry.stock.type === 'once' ? 1 : entry.stock.max;
-    return Math.max(0, max - purchased);
+    const count = records?.[key]?.purchasedQuantity ?? 0;
+    if (!Number.isSafeInteger(count) || count < 0) throw new PaymentFault('InvalidStockRecord');
+    return count;
+  }
+
+  private remaining(entry: ShopEntryDef, shopId: string, spotId: string, state: AronaClickerState): number|null {
+    const limit = this.stockLimit(entry);
+    if (limit === null) return null;
+    if (!Number.isSafeInteger(limit) || limit < 0) throw new PaymentFault('InvalidStockLimit');
+    const scope = entry.purchase?.scope ?? DEFAULT_SCOPE;
+    return Math.max(0, limit - this.recorded(scope, this.recordKey(scope, shopId, spotId, entry.id), state));
   }
 
   private recordKey(scope: ShopPurchaseScope, shopId: string, spotId: string, entryId: string): string {
-    return `${scope.owner}|${scope.owner === 'shop' ? shopId : spotId}|${shopId}|${entryId}`;
+    return JSON.stringify([scope.owner, scope.owner === 'shop' ? shopId : spotId, shopId, entryId]);
   }
-  private canAfford(resources: Record<string, number>, items: Record<string, number>, state: AronaClickerState): boolean {
-    return Object.entries(resources).every(([id, delta]) => delta >= 0 || ((isGlobalResource(id) ? state.globalResources : state.resources)?.[id] ?? 0) >= -delta)
-      && Object.entries(items).every(([id, delta]) => delta >= 0 || (state.inventory[id] ?? 0) >= -delta);
+
+  private purchasedEvent(
+    shopId: string, spotId: string, term: ShopStockTerm, price: ShopPriceAgreement,
+  ): Extract<GameEvent, {type:'shopPurchased'}> {
+    const event: Extract<GameEvent, {type:'shopPurchased'}> = {
+      type: 'shopPurchased', shopId, spotId, entryId: term.entryId, quantity: term.quantity,
+      resourceCosts: {}, itemCosts: {}, resourceGrants: {}, itemGrants: {},
+    };
+    for (const row of price.rows) {
+      if (row.lineId !== term.entryId) continue;
+      const bucket = row.account.kind === 'resource'
+        ? (row.flow === 'debit' ? event.resourceCosts : event.resourceGrants)
+        : (row.flow === 'debit' ? event.itemCosts : event.itemGrants);
+      const id = row.account.id;
+      bucket[id] = (bucket[id] ?? 0) + numericAmount({
+        units: (BigInt(row.unit.units) * BigInt(row.quantity)).toString(), scale: row.unit.scale,
+      });
+    }
+    return event;
   }
-  private canReceiveItems(items: Record<string, number>, state: AronaClickerState): boolean {
-    return Object.entries(items).every(([id, delta]) => delta <= 0 || (state.inventory[id] ?? 0) + delta <= (this.registry.items.get(id)?.maxStack ?? 0));
+}
+
+function normalizeOrder(order: ShopOrder): ShopOrder {
+  if (!order || typeof order.shopId !== 'string' || typeof order.spotId !== 'string'
+    || !Array.isArray(order.lines) || !order.lines.length || order.lines.length > 256) {
+    throw new PaymentFault('InvalidShopOrder');
   }
-  private add(target: Record<string, number>, id: string, value: number): void { target[id] = (target[id] ?? 0) + value; }
-  private merge(target: Record<string, number>, source: Record<string, number>, sign: 1 | -1): void { for (const [id, value] of Object.entries(source)) this.add(target, id, value * sign); }
+  const combined = new Map<string, number>();
+  for (const { entryId, quantity } of order.lines) {
+    if (typeof entryId !== 'string' || !entryId || !Number.isSafeInteger(quantity) || quantity < 1) throw new PaymentFault('InvalidQuantity');
+    const sum = quantity + (combined.get(entryId) ?? 0);
+    if (!Number.isSafeInteger(sum)) throw new PaymentFault('InvalidQuantity');
+    combined.set(entryId, sum);
+  }
+  return { shopId: order.shopId, spotId: order.spotId, lines: [...combined].map(([entryId, quantity]) => ({ entryId, quantity })) };
 }

@@ -19,26 +19,29 @@
 import type { Value, ValueExpression } from '../types';
 import type { GameEvent } from '../types/index';
 import type { GameNumState } from '../contracts/state-query';
-import type { AffectorFlow } from '../contracts/affector';
+import type { AffectorFlow, AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumSystem } from './game-num';
-import type { GameNum, ZoneNode } from './game-num-internal';
+import { zoneReaderKey, type GameNum, type ZoneNode } from './game-num-internal';
 import { qualifyTagPath, TagPath } from '../core/tag';
-import { EntityRef, entityKey, tagPrefixesBottomUp } from './tag-effect';
+import { EntityRef, zoneRoutesFor } from './tag-effect';
+import { markDirty, syncAffectorProjection } from './game-num-tag';
+import { ANY_RESOURCE_INPUT, type ResourceInput } from './resource-readers';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
 
 // ---- 构建 ----
 
-export function buildAll(system: GameNumSystem, state?: GameNumState): void {
-  system.state = state;
+export function clearGraph(system: GameNumSystem): void {
+  system.state = undefined;
   system.gains.clear();
   system.spotSubtrees.clear();
   system.spotResourceSubtrees.clear();
   system.zoneIndex.clear();
   system.parents.clear();
-  system.allNodes = [];
+  system.allNodes.clear();
   system.zoneNodes = [];
-  system.sourceEffectLocations.clear();
+  system.zoneRows.clear();
+  system.zoneRowsByMount.clear();
   system.zoneReaders.clear();
   system.spotProductNodes.clear();
   system.spotFullNodes.clear();
@@ -49,12 +52,17 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.nodeReaders.clear();
   system.flowNodesByInstance.clear();
   system.affectorFlowSources.clear();
-  system.flowIndexReady = false;
-  zoneNodeMaps.set(system, new Map());
+  system.resourceOrder = Object.freeze([]);
+  zoneNodeMaps.delete(system);
+}
 
+export function buildAll(system: GameNumSystem, state?: GameNumState): void {
+  clearGraph(system);
+  system.state = state;
   const resourceSet = new Set<string>();
   if (system.registry.resourceDisplays) for (const r of system.registry.resourceDisplays.keys()) resourceSet.add(r);
   if (state?.resources) for (const r of Object.keys(state.resources)) resourceSet.add(r);
+  if (state?.globalResources) for (const r of Object.keys(state.globalResources)) resourceSet.add(r);
   for (const resource of system.affectorEngine.getFlowResources?.() ?? []) resourceSet.add(resource);
   for (const spot of system.registry.spots.values()) {
     for (const fn of spot.functionalities ?? []) {
@@ -66,12 +74,19 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
       if ((fn.kind === 'flow' || fn.kind === 'linearYield') && fn.resource) resourceSet.add(fn.resource);
     }
   }
-  system.resourceSet = resourceSet;
   for (const res of resourceSet) {
     system.gains.set(res, buildResourceGain(system, res));
   }
   rebuildSpotSubtreeIndex(system);
-  if (state) system.syncAffectorZoneEffects(system.affectorEngine, state);
+  if (state) syncAffectorProjection(system);
+  updateResourceOrder(system);
+}
+
+function updateResourceOrder(system: GameNumSystem): void {
+  const declared = [...(system.registry.resourceDisplays?.keys() ?? [])];
+  const known = new Set(declared);
+  const extras = [...system.gains.keys()].filter(id => !known.has(id)).sort();
+  system.resourceOrder = Object.freeze([...declared, ...extras]);
 }
 
 /**
@@ -82,15 +97,15 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
 export function buildResourceGain(system: GameNumSystem, resource: string): GameNum {
   const root: GameNum = { id: `primitiveGain:${resource}`, kind: 'add', children: [] };
 
-  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul');
+  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul', resource);
   const initSum: GameNum = { id: `initSum:${resource}`, kind: 'add', children: [] };
   const globalProduct: GameNum = {
     id: `globalProduct:${resource}`,
     kind: 'mul',
     children: [initSum, globalMulZone],
   };
-  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat');
-  const globalFlows = createFlowsNode(system, undefined, resource);
+  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat', resource);
+  const globalFlows = createFlowsNode(system, { kind: 'root' }, resource);
   root.children.push(globalProduct, globalFlatZone, globalFlows);
   setParent(system, initSum, globalProduct);
   setParent(system, globalMulZone, globalProduct);
@@ -115,13 +130,13 @@ export function buildResourceGain(system: GameNumSystem, resource: string): Game
 
 function buildInitNode(system: GameNumSystem, initId: string, resource: string, initSum: GameNum): GameNum {
   const initBase: GameNum = { id: `initBase:${initId}:${resource}`, kind: 'add', children: [] };
-  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul');
+  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul', resource);
   const initProduct: GameNum = {
     id: `initProduct:${initId}:${resource}`,
     kind: 'mul',
     children: [initBase, initMulZone],
   };
-  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat');
+  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat', resource);
   const initExtra: GameNum = { id: `initExtra:${initId}:${resource}`, kind: 'add', children: [initFlatZone] };
   system.initExtraNodes.set(`${initId}@${resource}`, initExtra);
   const initFull: GameNum = {
@@ -152,13 +167,13 @@ function buildAreaNode(
   initExtra: Extract<GameNum, { children: GameNum[] }>,
 ): GameNum {
   const areaBase: GameNum = { id: `areaBase:${areaId}:${resource}`, kind: 'add', children: [] };
-  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul');
+  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul', resource);
   const areaProduct: GameNum = {
     id: `areaProduct:${areaId}:${resource}`,
     kind: 'mul',
     children: [areaBase, areaMulZone],
   };
-  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat');
+  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat', resource);
   const areaExtra: GameNum = { id: `areaExtra:${areaId}:${resource}`, kind: 'add', children: [areaFlatZone] };
   system.areaExtraNodes.set(`${areaId}@${resource}`, areaExtra);
   initExtra.children.push(areaExtra);
@@ -256,40 +271,30 @@ function rebuildSpotSubtreeIndex(system: GameNumSystem): void {
 
 // ---- flows 节点动态创建（Affector 挂载 → 层级分发，Phase 6） ----
 
-/** mountEntityId 解析到层级实体则原样返回；否则归入 global 兜底节点。 */
-function resolveFlowsMount(system: GameNumSystem, mountEntityId: string): string | undefined {
-  if (system.registry.spots.has(mountEntityId)) return mountEntityId;
-  if (system.registry.areas?.has(mountEntityId)) return mountEntityId;
-  if (system.registry.inits?.has(mountEntityId)) return mountEntityId;
-  return undefined;
-}
-
 type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
 
-function createFlowsNode(system: GameNumSystem, mount: string | undefined, resource: string, applySpotMultiplier = false): FlowNode {
-  const id = `flows:${mount ?? 'global'}:${resource}${applySpotMultiplier ? ':product' : ''}`;
+function createFlowsNode(
+  system: GameNumSystem, target: AffectorFlowTarget, resource: string, lane: 'product' | 'extra' = 'extra',
+): FlowNode {
+  const targetId = target.kind === 'root' ? null : target.id;
+  const id = JSON.stringify(['flows', target.kind, targetId, resource, lane]);
   const existing = system.flowsNodeById.get(id);
   if (existing) return existing;
-  const node: FlowNode = {
-    id,
-    kind: 'affectorFlows',
-    resource,
-    ...(mount !== undefined ? { mount } : {}),
-    ...(applySpotMultiplier ? { applySpotMultiplier: true } : {}),
-  };
+  const node: FlowNode = { id, kind: 'affectorFlows', resource, target, lane };
   system.flowsNodeById.set(id, node);
   return node;
 }
 
-/** 把 flows 节点挂到对应层级：Spot 主产出进 spotProduct，其余 Spot flow 进 spotExtra；area/init → 各自 Extra；其他 → 资源树根（global）。 */
-export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string, flow: AffectorFlow): FlowNode {
-  const { resource, applySpotMultiplier = false } = flow;
+/** The declaration controls placement. An unavailable target must never contribute at the root. */
+export function attachAffectorFlow(system: GameNumSystem, flow: AffectorFlow): FlowNode | undefined {
+  const { resource, target = { kind: 'root' }, lane = 'extra' } = flow;
   if (!system.gains.has(resource)) {
     const gain = buildResourceGain(system, resource);
     system.gains.set(resource, gain);
-    system.resourceSet.add(resource);
+    updateResourceOrder(system);
     for (const spotId of system.registry.spots.keys()) {
-      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`)!;
+      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`);
+      if (!next) continue;
       const current = system.spotSubtrees.get(spotId);
       if (!current) system.spotSubtrees.set(spotId, next);
       else if (current.id === `spotTotal:${spotId}`) appendChild(system, current, next);
@@ -302,24 +307,26 @@ export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string,
       }
     }
   }
-  const mount = resolveFlowsMount(system, mountEntityId);
-  const node = createFlowsNode(system, mount, resource, applySpotMultiplier);
-  if (system.parents.get(node.id)?.length) return node;
+  const node = createFlowsNode(system, target, resource, lane);
+  if (system.parents.get(node)?.size) return node;
   let parent: GameNum | undefined;
-  if (mount !== undefined) {
-    if (applySpotMultiplier) {
-      const product = system.spotProductNodes.get(`${mount}@${resource}`);
-      parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+  if (target.kind === 'root') parent = system.gains.get(resource);
+  else {
+    const childKey = `${target.id}@${resource}`;
+    switch (target.kind) {
+      case 'spot':
+        if (lane === 'product') {
+          const product = system.spotProductNodes.get(childKey);
+          parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+        } else parent = system.spotExtraNodes.get(childKey);
+        break;
+      case 'area': parent = system.areaExtraNodes.get(childKey); break;
+      case 'init': parent = system.initExtraNodes.get(childKey); break;
     }
-    parent ??= system.spotExtraNodes.get(`${mount}@${resource}`)
-      ?? system.areaExtraNodes.get(`${mount}@${resource}`)
-      ?? system.initExtraNodes.get(`${mount}@${resource}`);
   }
-  if (!parent) parent = system.gains.get(resource);
-  if (parent) {
-    appendChild(system, parent, node);
-    collect(system, node);
-  }
+  if (!parent) return undefined;
+  appendChild(system, parent, node);
+  collect(system, node);
   return node;
 }
 
@@ -339,7 +346,7 @@ function zoneNodeMap(system: GameNumSystem): Map<string, ZoneNode> {
 }
 
 export function buildZoneNode(system: GameNumSystem, scope: EntityRef, part: 'flat' | 'mul', resource?: string): ZoneNode {
-  const id = `zone:${scope.kind}:${scope.id}:${part}${resource ? `:${resource}` : ''}`;
+  const id = JSON.stringify(['zone', scope.kind, scope.id, part, resource ?? null]);
   const byId = zoneNodeMap(system);
   const existing = byId.get(id);
   if (existing) return existing;
@@ -351,194 +358,45 @@ export function buildZoneNode(system: GameNumSystem, scope: EntityRef, part: 'fl
     ...(resource ? { resource } : {}),
   };
   registerZoneNode(system, node);
-  system.allNodes.push(node);
+  system.allNodes.add(node);
   system.zoneNodes.push(node);
   byId.set(id, node);
   return node;
 }
 
-export function rebuildZoneIndex(system: GameNumSystem): void {
+export function rebuildZoneIndex(system: GameNumSystem, state?: GameNumState): void {
   system.zoneIndex.clear();
-  for (const n of system.zoneNodes) registerZoneNode(system, n);
+  for (const n of system.zoneNodes) registerZoneNode(system, n, state);
 }
 
-/**
- * Registry 提交后的单 Spot GameNum 局部更新。
- *
- * 旧节点按对象身份摘除，避免相同 Spot 在多个资源树中的同名叶子互相误删；
- * 新资源只创建自己的 gain 根，其余已有资源沿现有 area/init 链挂接新 Spot 子树。
- */
-export function applySpotDefinitionChange(system: GameNumSystem, event: SpotDefinitionChangedEvent): void {
+/** A structural content change invalidates the graph; resource writes never enter this path. */
+export function applySpotDefinitionChange(system: GameNumSystem, _event: SpotDefinitionChangedEvent): void {
   buildAll(system, system.state);
 }
 
-function removeSpotNodes(system: GameNumSystem, spotId: string): void {
-  system.spotSubtrees.delete(spotId);
-  const keys = new Set<string>();
-  for (const key of system.spotFullNodes.keys()) {
-    if (key.startsWith(`${spotId}@`)) keys.add(key);
-  }
-  for (const key of system.spotProductNodes.keys()) {
-    if (key.startsWith(`${spotId}@`)) keys.add(key);
-  }
-  for (const key of system.spotExtraNodes.keys()) {
-    if (key.startsWith(`${spotId}@`)) keys.add(key);
-  }
-
-  for (const key of keys) {
-    const full = system.spotFullNodes.get(key);
-    if (full) {
-      detachGraph(system, full);
-    } else {
-      const product = system.spotProductNodes.get(key);
-      const extra = system.spotExtraNodes.get(key);
-      if (product) detachGraph(system, product);
-      if (extra) detachGraph(system, extra);
-    }
-    system.spotFullNodes.delete(key);
-    system.spotProductNodes.delete(key);
-    system.spotExtraNodes.delete(key);
-  }
-}
-
-function reattachSpotFlows(system: GameNumSystem, spotId: string): void {
-  for (const node of system.flowsNodeById.values()) {
-    if (node.kind !== 'affectorFlows' || node.mount !== spotId) continue;
-    const product = system.spotProductNodes.get(`${spotId}@${node.resource}`);
-    const productBase = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
-    const parent = node.applySpotMultiplier ? productBase : system.spotExtraNodes.get(`${spotId}@${node.resource}`);
-    if (!parent || parent.kind !== 'add') continue;
-    appendChild(system, parent, node);
-  }
-}
-
-function attachSpotToHierarchy(system: GameNumSystem, built: BuiltSpot, areaId: string, resource: string): void {
-  const areaExtra = system.areaExtraNodes.get(`${areaId}@${resource}`);
-  const areaBase = areaExtra ? findAreaBase(system, areaExtra) : undefined;
-  if (areaBase) {
-    appendChild(system, areaBase, built.spotProduct);
-    appendChild(system, areaExtra!, built.spotExtra);
-    return;
-  }
-
-  const gain = system.gains.get(resource);
-  if (gain?.kind !== 'add') return;
-  appendChild(system, gain, built.spotProduct);
-  appendChild(system, gain, built.spotExtra);
-}
-
-function findAreaBase(system: GameNumSystem, areaExtra: GameNum): GameNum | undefined {
-  const areaFull = (system.parents.get(areaExtra.id) ?? []).find(child => child.id.startsWith('area:'));
-  const areaProduct = areaFull?.kind === 'add'
-    ? areaFull.children.find(child => child.id.startsWith('areaProduct:'))
-    : undefined;
-  return areaProduct?.kind === 'mul'
-    ? areaProduct.children.find(child => child.id.startsWith('areaBase:'))
-    : undefined;
-}
-
 function appendChild(system: GameNumSystem, parent: GameNum, child: GameNum): void {
-  if (parent.kind !== 'add') return;
-  if (!parent.children.includes(child)) parent.children.push(child);
+  if (parent.kind !== 'add' || parent.children.includes(child)) return;
+  parent.children.push(child);
   setParent(system, child, parent);
-  markNodeAndParentsDirty(system, parent);
 }
 
-function detachGraph(system: GameNumSystem, root: GameNum): void {
-  const seen = new Set<GameNum>();
-  const visit = (node: GameNum): void => {
-    if (seen.has(node)) return;
-    seen.add(node);
-    if (node.kind === 'add' || node.kind === 'sub' || node.kind === 'mul') {
-      for (const child of [...node.children]) {
-        if (child.kind === 'affectorFlows') {
-          detachExternalChild(system, node, child);
-          continue;
-        }
-        visit(child);
-      }
-    }
-    detachNode(system, node);
-  };
-  visit(root);
-}
-
-function detachNode(system: GameNumSystem, node: GameNum): void {
-  markNodeAndParentsDirty(system, node);
-  const parents = [...(system.parents.get(node.id) ?? [])];
-  for (const parent of parents) detachChild(system, parent, node);
-  const remainingParents = (system.parents.get(node.id) ?? []).filter(parent => parent !== undefined && hasChildWithId(parent, node.id));
-  if (remainingParents.length === 0) system.parents.delete(node.id);
-  else system.parents.set(node.id, remainingParents);
-
-  const index = system.allNodes.indexOf(node);
-  if (index >= 0) {
-    system.allNodes.splice(index, 1);
-    if (node.kind === 'expr') system.nodeReaders.update(node, exprResourceDepsOf(node.expr), -1);
+function registerZoneNode(system: GameNumSystem, node: ZoneNode, state = system.state): void {
+  function add(key: string) {
+    let nodes = system.zoneIndex.get(key);
+    if (!nodes) system.zoneIndex.set(key, nodes = new Set());
+    nodes.add(node);
   }
-  if (node.kind !== 'zone') return;
-
-  const zoneIndex = system.zoneIndex;
-  for (const [key, entry] of zoneIndex) {
-    entry.flat.delete(node);
-    entry.mul.delete(node);
-    if (entry.flat.size === 0 && entry.mul.size === 0) zoneIndex.delete(key);
-  }
-  const zoneIndexPosition = system.zoneNodes.indexOf(node);
-  if (zoneIndexPosition >= 0) system.zoneNodes.splice(zoneIndexPosition, 1);
-  zoneNodeMap(system).delete(node.id);
-}
-
-function detachChild(system: GameNumSystem, parent: GameNum, child: GameNum): void {
-  if (parent.kind !== 'add' && parent.kind !== 'sub' && parent.kind !== 'mul') return;
-  const index = parent.children.indexOf(child);
-  if (index >= 0) parent.children.splice(index, 1);
-  markNodeAndParentsDirty(system, parent);
-}
-
-function detachExternalChild(system: GameNumSystem, parent: GameNum, child: GameNum): void {
-  detachChild(system, parent, child);
-  const remainingParents = (system.parents.get(child.id) ?? []).filter(candidate => candidate !== parent);
-  if (remainingParents.length === 0) system.parents.delete(child.id);
-  else system.parents.set(child.id, remainingParents);
-}
-
-function hasChildWithId(parent: GameNum, childId: string): boolean {
-  return (parent.kind === 'add' || parent.kind === 'sub' || parent.kind === 'mul')
-    && parent.children.some(child => child.id === childId);
-}
-
-function markNodeAndParentsDirty(system: GameNumSystem, node: GameNum): void {
-  const stack: GameNum[] = [node];
-  const seen = new Set<GameNum>();
-  while (stack.length > 0) {
-    const current = stack.pop()!;
-    if (seen.has(current)) continue;
-    seen.add(current);
-    current.dirty = true;
-    current.cached = undefined;
-    for (const parent of system.parents.get(current.id) ?? []) stack.push(parent);
+  for (const route of zoneRoutesFor(node.scope, scopeTags(system, node.scope, state))) {
+    add(zoneReaderKey(route, node.part));
+    if (node.resource !== undefined) add(zoneReaderKey(route, node.part, node.resource));
   }
 }
 
-function registerZoneNode(system: GameNumSystem, node: ZoneNode): void {
-  const keys = tagPrefixesBottomUp(scopeTags(system, node.scope)).map(k => k as string);
-  keys.push(entityKey(node.scope));
-  for (const k of keys) {
-    let entry = system.zoneIndex.get(k);
-    if (!entry) {
-      entry = { flat: new Set(), mul: new Set() };
-      system.zoneIndex.set(k, entry);
-    }
-    entry[node.part].add(node);
-  }
-}
-
-function scopeTags(system: GameNumSystem, scope: EntityRef): TagPath[] {
+function scopeTags(system: GameNumSystem, scope: EntityRef, state?: GameNumState): TagPath[] {
   interface TaggedDef { tags?: TagPath[] }
   // Spot 按「有效 tags」派生（声明 + 运行时增撤，docs-824/08 T6）；其余实体仍读声明
   if (scope.kind === 'spot') {
-    return system.registry.effectiveSpotTags(scope.id, system.state?.spotTagOverrides);
+    return system.registry.effectiveSpotTags(scope.id, state?.spotTagOverrides);
   }
   let def: TaggedDef | undefined;
   switch (scope.kind) {
@@ -551,14 +409,17 @@ function scopeTags(system: GameNumSystem, scope: EntityRef): TagPath[] {
 }
 
 export function setParent(system: GameNumSystem, child: GameNum, parent: GameNum): void {
-  const arr = system.parents.get(child.id) ?? [];
-  if (!arr.includes(parent)) arr.push(parent);
-  system.parents.set(child.id, arr);
+  const parents = system.parents.get(child) ?? new Set<GameNum>();
+  if (parents.has(parent)) return;
+  parents.add(parent);
+  system.parents.set(child, parents);
+  // This is a new edge, even if the child was already dirty.
+  if (system.allNodes.has(parent)) markDirty(system, parent);
 }
 
 export function collect(system: GameNumSystem, node: GameNum): void {
-  if (system.allNodes.includes(node)) return;
-  system.allNodes.push(node);
+  if (system.allNodes.has(node)) return;
+  system.allNodes.add(node);
   if (node.kind === 'expr') system.nodeReaders.update(node, exprResourceDepsOf(node.expr), 1);
   const kids: GameNum[] = node.kind === 'add' || node.kind === 'sub' || node.kind === 'mul' ? node.children : [];
   for (const c of kids) collect(system, c);
@@ -566,17 +427,17 @@ export function collect(system: GameNumSystem, node: GameNum): void {
 
 // ---- 内部：表达式输入资源提取 ----
 
-/** Value 叶子的资源依赖：仅 source='res' 直接读 state.resources。 */
-function valueResourceDeps(val: Value, out: Set<string>): void {
+/** Resource IDs are canonical account inputs. Unknown Funclet dependencies remain conservative. */
+function valueResourceDeps(val: Value, out: Set<ResourceInput>): void {
   // shortcut: funclets invalidate on any resource change until their dependencies are indexed.
-  if (val.source === 'funclet') out.add('*');
+  if (val.source === 'funclet') out.add(ANY_RESOURCE_INPUT);
   if (val.source !== 'res') return;
   const id = String(val.params.resource ?? '');
   if (id) out.add(id);
 }
 
 /** ValueExpression 的资源依赖（类型化遍历，funclet 参数为字面量不展开其 calc）。 */
-function exprResourceDeps(expr: ValueExpression, out: Set<string>): void {
+function exprResourceDeps(expr: ValueExpression, out: Set<ResourceInput>): void {
   switch (expr.type) {
     case 'const':
       return;
@@ -600,8 +461,8 @@ function exprResourceDeps(expr: ValueExpression, out: Set<string>): void {
 }
 
 /** ValueExpression 的资源依赖集合（区记录 / flows 动态值登记定向失效用）。 */
-export function exprResourceDepsOf(expr: ValueExpression): Set<string> {
-  const out = new Set<string>();
+export function exprResourceDepsOf(expr: ValueExpression): Set<ResourceInput> {
+  const out = new Set<ResourceInput>();
   exprResourceDeps(expr, out);
   return out;
 }

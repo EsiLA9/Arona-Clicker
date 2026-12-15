@@ -33,10 +33,27 @@ function storyContextLabel(ctrl: UIController, context: StoryStartContext): stri
 export function bindEvents(ctrl: UIController): () => void {
   let disposed = false;
   const subscriptions: (() => void)[] = [];
-  const on: typeof ctrl.game.eventBus.on = (type, handler) => {
-    const unsubscribe = ctrl.game.eventBus.on(type, handler);
+  const on: typeof ctrl.game.eventBus.observe = (type, handler) => {
+    const unsubscribe = ctrl.game.eventBus.observe(type, handler);
     subscriptions.push(unsubscribe);
     return unsubscribe;
+  };
+  // Presentation navigation that can call back into StoryService must not run
+  // while notifying a just-committed domain mutation.
+  const activateStorySpace = (owner: string | null, channel: string): void => {
+    const runId = ctrl.game.story.getReplayPlaybackView(channel)?.runId;
+    queueMicrotask(() => {
+      if (!disposed && runId && ctrl.game.story.getReplayPlaybackView(channel)?.runId === runId) {
+        ctrl.commands.activateStorySpace(owner, channel);
+      }
+    });
+  };
+  const closeStorySpace = (channel: string, runId?: string): void => {
+    queueMicrotask(() => {
+      if (disposed) return;
+      const current = ctrl.game.story.getReplayPlaybackView(channel);
+      if (current && (!current.runId || current.runId === runId)) ctrl.commands.cancelReplayStory(channel);
+    });
   };
   let achievementRefreshQueued = false;
   let storyMovementRefreshQueued = false;
@@ -91,7 +108,7 @@ export function bindEvents(ctrl: UIController): () => void {
   on('storyTriggered', event => {
     if (event.type !== 'storyTriggered') return;
     if (!event.replayId && ctrl.panelState.storyReplay?.completed) {
-      if (ctrl.panelState.storyReplay.replayId) ctrl.commands.cancelReplayStory(ctrl.panelState.storyReplay.replayId);
+      if (ctrl.panelState.storyReplay.replayId) closeStorySpace(ctrl.panelState.storyReplay.replayId, ctrl.panelState.storyReplay.runId);
       ctrl.panelState.storyReplay = undefined;
     }
     const entry = ctrl.game.registry.storyEntries.get(event.storyId);
@@ -110,7 +127,7 @@ export function bindEvents(ctrl: UIController): () => void {
         replay.owner = context.type === 'chara' ? context.characterId : null;
       }
       routeToStoryContext(ctrl, context, !!event.replayId);
-      if (event.replayId) ctrl.commands.activateStorySpace(event.owner ?? null, event.replayId);
+      if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId);
       if (event.replayId && replay?.replayId === event.replayId && replay.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出场景：${storyContextLabel(ctrl, context)}` });
       ctrl.scheduleRender();
     }
@@ -124,7 +141,7 @@ export function bindEvents(ctrl: UIController): () => void {
       replay.owner = event.owner;
     }
     routeToStoryContext(ctrl, event.context, !!event.replayId);
-    if (event.replayId) ctrl.commands.activateStorySpace(event.owner ?? null, event.replayId);
+    if (event.replayId) activateStorySpace(event.owner ?? null, event.replayId);
     if (event.replayId && ctrl.panelState.storyReplay?.isReplay !== false) ctrl.chat.push(ctrl.panelState, { kind: 'system', text: `演出移动：${storyContextLabel(ctrl, event.context)}` });
     ctrl.scheduleRender();
   });
@@ -135,7 +152,7 @@ export function bindEvents(ctrl: UIController): () => void {
       if (event.reason === 'replaced' && ctrl.game.story.getReplayPlaybackView(event.replayId)?.runId) return;
       if (event.isReplay === false) {
         ctrl.panelState.storyReplay = undefined;
-        ctrl.commands.cancelReplayStory(event.replayId);
+        closeStorySpace(event.replayId, event.runId);
         ctrl.scheduleRender();
         return;
       }
@@ -143,7 +160,7 @@ export function bindEvents(ctrl: UIController): () => void {
         replay.completed = true;
         if (event.isReplay === true) ctrl.openStoryWorkspace({ selectedEntryId: replay.entryId, conversationOwner: replay.owner, mode: 'overview' });
       } else {
-        ctrl.commands.cancelReplayStory(event.replayId);
+        closeStorySpace(event.replayId, event.runId);
         ctrl.panelState.storyReplay = undefined;
       }
       ctrl.scheduleRender();
@@ -178,7 +195,7 @@ export function bindEvents(ctrl: UIController): () => void {
   });
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
-  const unsubscribeAny = ctrl.game.eventBus.onAny(event => {
+  const unsubscribeAny = ctrl.game.eventBus.observeAny(event => {
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();

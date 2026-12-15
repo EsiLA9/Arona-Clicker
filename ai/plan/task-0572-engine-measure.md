@@ -34,7 +34,7 @@
 
 相同种子多次输出相同状态摘要；改变包数或命中率能解释计数变化。报告失败和异常值，禁止只选最快一次或放宽语义换速度。
 
-定向回归从 `npm test -- tests/engine/core/tick-system.test.ts tests/engine/core/game-num-invalidation.test.ts` 开始。
+固定旧实现的定向回归从 `npm test -- tests/engineering-modularization/engine-profile.test.ts --maxWorkers=1 --minWorkers=1` 开始。原 `tests/engine/core/` 测试路径并未随 before-0559 提交；不得把对该路径过滤的空结果当成复验。
 
 ## 7. 工作项
 
@@ -47,3 +47,10 @@
 2026-12-15。新增 tests/engine/core/engine-profile.test.ts，固定 Base、物品声明、热增 Spot、10 帧推进和两种资源分布。前后各 8 组 × 20 次，状态摘要一致。区分入口计数与内部调用，确认测试退出还原原型。
 
 详见[[ai/initiatives/engine-pipeline/engine-profile|装载基线与成本对照]]。npm test -- tests/engine/core 通过 34 文件 400 项，TypeScript 无错误。未测浏览器、物理文件 I/O 或全游戏帧率。
+
+
+### 固定提交的可追踪复验（2026-12-15）
+
+新增三份可跟踪的夹具、计数器和样本测试，复验源码固定在 `490d93f09c5f2e4a30ab5a5430d4acbf97d3da23`，测试提交为 `99c81e20083707d851639d2de1bd95d17a88745a`，生产源码与原始依赖锁未改。快捷轮 11 项通过，包含三条证据：真实套件冷装 / 热增 Spot / 十帧 / 撤回；产品宿主首用、同计划确认、同宿主恢复，按对象身份分别观察 6、2、6 次 raw load；固定工作稿千文件实际解析 1000、0、1、1000 次，报告自身的 objectReads 保持 1001，不能当本次解析数。另有抛错及解除测试钩子回归。
+
+开启 `ENGINE_PROFILE=1` 后 12 项通过，另得 160 个静默计时样本、8 个预热样本、8 个独立计数样本，没有无效行。八格的基准信用点都从 0 开始，第 1–10 帧每帧实际生产 12；第 9 帧另收到固定的里程碑奖励 25，末值 145，并非一开始有 25。数值节点在热增再撤 Spot 后为 666。采样窗口、文件 SHA-256、命令和时延见[[ai/initiatives/engine-pipeline/engine-profile|基线记录]]。旧历史样本不是本次重跑；本次也没有测真实浏览器、存储、GPU、ZIP 或递归求值负载。0559 修改装配入口时要更新现行回归断言，旧行为只能在旧提交的独立检出复查，不应让正式测试兼容任一结果。

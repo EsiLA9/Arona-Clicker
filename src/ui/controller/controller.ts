@@ -2316,7 +2316,7 @@ export class UIController {
       });
     };
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
-      abort.signal.addEventListener('abort', this.game.eventBus.on(event, refreshWorldResources), { once: true });
+      abort.signal.addEventListener('abort', this.game.eventBus.observe(event, refreshWorldResources), { once: true });
     }
     const logoDoubleClickWindowMs = 500;
     let pendingLogo: { instanceId: string; timer: number } | undefined;
@@ -2815,7 +2815,7 @@ export class UIController {
     const needsApply = startNewTest || Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
       const copy = runtime.workingCopies.get(id);
       if (runtime.hasStoredAuthorFilePack?.(id)) {
-        return copy && (Boolean(copy.fieldInputs?.length) || copy.revision !== runtime.workingCopies.savedRevision(id)
+        return copy && (Boolean(copy.fieldInputs?.length) || runtime.workingCopies.isDirty(id)
           || runtime.workingCopies.authorHead(id) !== runtime.getAppliedWorkingRevision(id));
       }
       return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);

@@ -678,7 +678,8 @@ export type MapRunRestoreFailureReason =
   | 'content-version-mismatch'
   | 'invalid-content'
   | 'invalid-run'
-  | 'owner-not-empty';
+  | 'owner-not-empty'
+  | 'stale-plan';
 
 /** Transient restore result; rejection is surfaced through the existing DevLog. */
 export type MapRunRestoreResult =

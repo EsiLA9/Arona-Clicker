@@ -108,6 +108,7 @@ import { UserThemeService } from '../services/presentation/user-theme-service';
 import { ShopService } from '../services/economy/shop-service';
 import type { StoryFollowUpMount } from '../services/story/story-follow-up-mount';
 import { AreaMapQuery } from '../services/world/area-map-query';
+import { validateOwnedAffectorContent } from './owned-affector-sources';
 import { AreaMapCommandService } from '../services/world/area-map-commands';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import { AreaTravelGraph } from '../services/world/area-travel-routes';
@@ -876,16 +877,16 @@ export class GameInstance {
       const fromContext = (context: import('../../data-services/contracts/story-node').StoryStartContext): typeof scene =>
         context.type === 'area' ? { type: 'area', id: context.areaId } : { type: 'chara', id: context.characterId };
       unsubscribe.push(
-        sandbox.eventBus.on('storyTriggered', event => {
+        sandbox.eventBus.observe('storyTriggered', event => {
           if (!event.replayId || !event.isReplay) return;
           const target = sandbox.registry.storyEntries.get(event.storyId);
           selectChannel(event.replayId, event.context ? fromContext(event.context)
             : scenes.get(event.replayId) ?? startScene(target?.storyId ?? entry.storyId));
         }),
-        sandbox.eventBus.on('storyRunEnded', event => {
+        sandbox.eventBus.observe('storyRunEnded', event => {
           if (event.replayId === channel && rootChannel && channel !== rootChannel) selectChannel(rootChannel, scenes.get(rootChannel) ?? startScene(entry.storyId));
         }),
-        sandbox.eventBus.on('storyContextMoved', event => {
+        sandbox.eventBus.observe('storyContextMoved', event => {
           if (channel && event.replayId === channel) selectChannel(channel, fromContext(event.context));
         }),
       );
@@ -1001,10 +1002,11 @@ export class GameInstance {
     this.bindContent(prepareCompiledDatapacks(datapacks), options);
   }
 
-  /** Bind already-resolved content; no pack merge, dependency resolution or content validation here. */
+  /** Bind already-resolved content; no pack merge or dependency resolution here. */
   bindContent(content: PreparedContent, options: RuntimeInitOptions = {}): void {
     if (this.boundContent) throw new Error('同一游戏实例不能重复绑定内容。');
     const plan = bindPreparedContent(content, this.registry);
+    validateOwnedAffectorContent(this.registry, plan.affectors);
     this.boundContent = content;
     this.sessionService.touchLastTick();
     this.affectorEngine.load(plan.affectors);
@@ -1043,6 +1045,9 @@ export class GameInstance {
 
   /** 手动推进一帧并返回本帧生产结果。 */
   tick(): TickResult {
+    if (this.mutations.commandCommit.isQuarantined || this.mutations.commandCommit.isBusy) {
+      return { frame: this._state.totalFrames, productions: [] };
+    }
     this.tickSystem.setState(this._state);
     // 产出求值走事件驱动精确失效（Phase 5）：mutation 写路径经事件定向 markDirty，
     // 未受影响的 gain 子树跨帧保持缓存。直接改 state 的调用方须走 StateMutationService。
@@ -1061,8 +1066,6 @@ export class GameInstance {
   private settleOfflineTicks(frames: number): void {
     if (!this._state.activeInit) return;
     const productions = this.tickSystem.planOfflineProduction(this._state, frames);
-    // Invalidate every changed input before the first synchronous resource listener can query gains.
-    for (const { resource } of productions) this.gameNumSystem.onResourceChanged(resource);
     this.mutations.commitOfflineProduction(productions, productions.length ? frames : 1);
     this.affectorEngine.recheckPollingConditions();
     this.recheckStudentBlocks();
@@ -1086,6 +1089,7 @@ export class GameInstance {
 
   /** 开始 Tick 循环 (1 tick/秒)。 */
   start(): void {
+    if (this.mutations.commandCommit.isQuarantined) throw new Error('CommandStateQuarantined');
     this.storyService.resumePlayback();
     this.sessionService.start();
   }
@@ -1118,7 +1122,8 @@ export class GameInstance {
       () => this.storyService.dispose(),
       () => this.#operationRuntimeOwner.dispose(),
       () => this.#mapRunOwner.restoreSaveSnapshot(undefined),
-      () => this.affectorEngine.disposeRuntime(),
+      () => this.gameNumSystem.dispose(),
+      () => this.affectorEngine.dispose(),
       () => this.triggerSystem.clear(),
       () => this.eventBus.clear(),
       () => this.imageStore.clear(),
@@ -1159,9 +1164,10 @@ export class GameInstance {
    * @param path Extra 路径，如 'story/choice/3'，'/' 分隔、禁空段。
    */
   getExtra(path: ExtraPath): ExtraValue | undefined {
-    const global = getAtPath(this._state?.extras, path);
+    const source = this.mutations.stateForRules();
+    const global = getAtPath(source.extras, path);
     if (global !== undefined) return global;
-    const perInit = getAtPath(this._state?.initExtras, path);
+    const perInit = getAtPath(source.initExtras, path);
     if (perInit !== undefined) return perInit;
     return getAtPath(this.registry.extras, path);
   }
@@ -1206,6 +1212,8 @@ export class GameInstance {
 
   /** 导出存档数据 */
   save(): SaveData {
+    if (this.mutations.commandCommit.isQuarantined) throw new Error('CommandStateQuarantined');
+    if (this.mutations.commandCommit.isBusy) throw new Error('CommandBusy');
     // visibility 是派生数据：生成存档时按当前 Registry/State 重算，避免旧快照
     // 缺少新增的 Init 或 GlobalEnh 条目而在下次读档时被误判为不可见。
     this.refreshVisibility();

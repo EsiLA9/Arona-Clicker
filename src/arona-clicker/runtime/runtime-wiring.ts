@@ -11,7 +11,7 @@ import type { EntityPresentationKey } from '../../data-services/contracts/entity
 import type { TagStatKind } from '../../engine/stats/tag-stats';
 import { Registry } from '../../data-services/registry/registry';
 import { EventBus } from '../../engine/core/event-bus';
-import { DevLog, DevLogOptions } from '../../engine/core/dev-log';
+import { DevLog } from '../../engine/core/dev-log';
 import { ValueSystem } from '../../engine/expression/value-system';
 import { ConditionSystem } from '../../engine/expression/condition-system';
 import { FuncletExecutor } from '../../engine/expression/funclet-executor';
@@ -23,8 +23,11 @@ import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor
 import { TickSystem } from '../../engine/system/tick-system';
 import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
+import { readResourceAmount } from '../state/resource-balances';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
+import { StarSettlementService } from '../services/character/star-settlement';
+import type { GameInstanceOptions } from './runtime-options';
 import { RosterSystem } from '../services/character/roster-system';
 import { CharacterAvailabilityService } from '../services/character/character-availability';
 import { ColorSystem } from '../services/progression/color-system';
@@ -53,9 +56,11 @@ import { MilestoneAdapter } from '../services/world/milestone-adapter';
 import { ItemService } from '../services/economy/item-service';
 import { EnhancementService } from '../services/progression/enhancement-service';
 import { UserThemeService } from '../services/presentation/user-theme-service';
+import { CommerceDecisionWindow } from '../services/economy/commerce-decision-window';
 import { ShopService } from '../services/economy/shop-service';
 import { qualifyTagPath } from '../../engine/core/tag';
 import { SessionService } from '../../engine/runtime/session-service';
+import { createOwnedAffectorSources } from './owned-affector-sources';
 import { ChatFlowService } from '../services/story/chat-flow-service';
 import { createDefaultState as createDefaultPlayerState } from '../state/state-factory';
 import { applyAffectionExp, affectionLevelCapOf, resolveAffectionConfig } from '../services/character/affection-system';
@@ -76,12 +81,12 @@ export interface WiringHooks {
 export function wireGameInstance(
   g: GameInstanceMutable,
   hooks: WiringHooks,
-  options: { devLog?: DevLogOptions } = {},
+  options: Pick<GameInstanceOptions,'devLog'|'gachaRandomUnit'> = {},
 ): void {
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem();
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount);
   g.conditionSystem = new ConditionSystem();
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
@@ -89,6 +94,14 @@ export function wireGameInstance(
   g.conditionSystem.setStatReader(dsl => g.statsService.evaluate(dsl));
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
   g.mutations = new StateMutationService(g.eventBus, g.statsService);
+  const getRuleState = () => g.mutations.stateForRules();
+  const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
+    generation: g.initService.getRuntimeGeneration(),
+    initId: getRuleState().activeInit || null,
+    progressId: getRuleState().progressId,
+    worldProgressId: getRuleState().worldProgressId ?? null,
+  }));
+
   g.mutations.setProgression({
     resolveCurve,
     resolveVariantLevelCap,
@@ -148,38 +161,48 @@ export function wireGameInstance(
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
   );
-  g.rosterSystem = new RosterSystem(g.registry);
+  g.rosterSystem = new RosterSystem(g.registry, new StarSettlementService(g.registry, g.mutations, getRuleState, commerce));
   // affectionLevel 条件：读取该角色的当前好感等级（未拥有 → 0）
   g.conditionSystem.setAffectionLevelReader(variantId =>
-    g.rosterSystem.affectionLevelOf(hooks.getState(), variantId));
+    g.rosterSystem.affectionLevelOf(getRuleState(), variantId));
   g.availabilityService = new CharacterAvailabilityService(
     g.registry,
     g.mutations,
-    hooks.getState,
+    getRuleState,
     (expr, state) => g.conditionSystem.evaluateExpr(expr, state),
   );
   g.colorSystem = new ColorSystem(
     g.registry,
     g.mutations,
-    hooks.getState,
+    getRuleState,
     (expr, state) => g.conditionSystem.evaluateExpr(expr, state),
   );
   g.colorEquipmentSystem = new ColorEquipmentSystem(
     g.registry,
     g.mutations,
-    hooks.getState,
+    getRuleState,
     (expr, state) => g.conditionSystem.evaluateExpr(expr, state),
   );
-  g.gearSystem = new GearSystem(g.registry, hooks.getState);
+  g.gearSystem = new GearSystem(g.registry, getRuleState);
   // 聊天流演出服务（clearAllChatFlow / showChatText / clearIdChatFlow 的运行时事件源）
   g.chatFlowService = new ChatFlowService(g.eventBus);
   g.gachaService = new GachaService(
     g.registry,
     g.mutations,
+    g.mutations.commandCommit,
+    commerce,
     g.eventBus,
-    hooks.getState,
-    resourceId => g.initService.getResourceAmount(resourceId),
-    pool => g.availabilityService.drawableOf(pool, hooks.getState()),
+    getRuleState,
+    pool => g.availabilityService.drawableOf(pool, getRuleState()),
+    input => {
+      if (input.via.kind === 'general') return true;
+      const state = getRuleState();
+      const spot = g.registry.spots.get(input.via.spotId);
+      return !!spot && spot.areaId === state.currentAreaId
+        && g.spotFunctionalitySystem.hasFunctionality(spot, state, 'gacha')
+        && (input.via.tab === 'global' || !!spot.gachaPools?.includes(input.poolId));
+    },
+    options.gachaRandomUnit,
   );
   // 差分目录接线：acquireCharacter/培养/色彩装备解析经 registry 解析原型与曲线（与 extraReader 同模式）
   g.mutations.setCharacterCatalog({
@@ -192,21 +215,27 @@ export function wireGameInstance(
     getGearConfig: () => g.registry.gearConfig,
   });
   g.affectorEngine = new AffectorEngine(
-    g.registry,
     g.conditionSystem,
     g.mutations,
     g.eventBus,
     g.effectEngine,
-    g.spotFunctionalitySystem,
+    createOwnedAffectorSources(g.registry, g.spotFunctionalitySystem, g.colorEquipmentSystem, getRuleState,
+      rule => g.affectorEngine.validateUnrewarded(rule)),
   );
+  g.affectorEngine.setStateReader(getRuleState);
+  g.mutations.commandCommit.addParticipant(() => {
+    const draft = g.affectorEngine.beginDraft();
+    return { install: () => draft.commit(), discard: () => draft.rollback() };
+  });
   g.gameNumSystem = new GameNumSystem({
     valueSystem: g.valueSystem,
     registry: g.registry,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
+    readRuleState: getRuleState,
   });
-  // Affector 的按 tag 加成经 GameNum 的 tag 效果表落地（GameNum → Affector 单向；
-  // Affector 侧经 affector 事件通知重同步，docs-824/08 T7）
+  g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
+  // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(
     g.valueSystem,
     g.eventBus,
@@ -214,6 +243,8 @@ export function wireGameInstance(
     g.mutations,
   );
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
+  g.triggerSystem.setStateReader(getRuleState);
+  g.effectEngine.setStateReader(getRuleState);
   g.lootSystem = new LootSystem(g.registry, g.conditionSystem);
   g.visibilityEngine = new VisibilityEngine(g.registry, g.conditionSystem, g.eventBus);
   const entityPresentation = new EntityPresentationService(g.registry, g.colorSystem, g.conditionSystem, g.visibilityEngine, g.eventBus);
@@ -230,7 +261,8 @@ export function wireGameInstance(
     g.eventBus,
     variantId => g.registry.characterVariants.get(variantId)?.proto,
   );
-  g.conditionSystem.setTagIndex(tag => g.registry.spotsWithTag(tag, hooks.getState().spotTagOverrides));
+  g.tagStatService.setStateReader(getRuleState);
+  g.conditionSystem.setTagIndex(tag => g.registry.spotsWithTag(tag, getRuleState().spotTagOverrides));
   // tagCount 条件：读取 TagStatService 的按类型收集数
   g.conditionSystem.setTagCountReader(key => {
     const idx = key.indexOf(':');
@@ -254,20 +286,20 @@ export function wireGameInstance(
     eventBus: g.eventBus,
     passivePools: g.passivePoolSystem,
     presentation: g.storyPresentation,
-    getState: hooks.getState,
+    getState: getRuleState,
     travelToArea: (areaId, allowDuringStory, checkAdjacency, onCommitted) => g.travelToArea(areaId, allowDuringStory, checkAdjacency, onCommitted),
   });
   const storyEntryReactions = new StoryEntryReactionMount(
     g.registry,
     g.triggerSystem,
     g.eventBus,
-    hooks.getState,
+    getRuleState,
   );
   const storyFollowUps = new StoryFollowUpMount(
     g.registry,
     g.triggerSystem,
     g.eventBus,
-    hooks.getState,
+    getRuleState,
     storyEntryId => {
       const entry = g.registry.storyEntries.get(storyEntryId);
       if (!entry) return false;
@@ -285,7 +317,7 @@ export function wireGameInstance(
     g.registry,
     g.conditionSystem,
     g.eventBus,
-    hooks.getState,
+    getRuleState,
     (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
       entryId: storyEntryId,
       areaId,
@@ -305,21 +337,23 @@ export function wireGameInstance(
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
     devLog: g.devLog,
-    getState: hooks.getState,
-    getVisibility: () => g.visibilityEngine.getVisibility(hooks.getState()),
+    getState: getRuleState,
+    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
     getResourceAmount: resourceId => g.initService.getResourceAmount(resourceId),
   });
   const informationRevealAdapter = new InformationRevealAdapter(
-    g.triggerSystem, g.conditionSystem, g.mutations, hooks.getState, g.registry, {}, 'information-reveal-runtime',
+    g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, {}, 'information-reveal-runtime',
   );
   const milestoneAdapter = new MilestoneAdapter(
-    g.triggerSystem, g.conditionSystem, g.mutations, hooks.getState, g.registry, 'milestone-runtime', g.effectEngine, g.devLog,
+    g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, 'milestone-runtime', g.effectEngine, g.devLog,
   );
   g.triggerSystem.setRuntimeActionHandler(action => action.kind === 'reveal'
     ? informationRevealAdapter.handleRuntimeAction(action)
     : milestoneAdapter.handleRuntimeAction(action));
   g.initService = new InitService({
+    commerce,
+    commandCommit: g.mutations.commandCommit,
     registry: g.registry,
     conditionSystem: g.conditionSystem,
     effectEngine: g.effectEngine,
@@ -336,8 +370,8 @@ export function wireGameInstance(
     milestoneAdapter,
     affectorEngine: g.affectorEngine,
     visibilityEngine: g.visibilityEngine,
-    getState: hooks.getState,
-    getVisibility: () => g.visibilityEngine.getVisibility(hooks.getState()),
+    getState: getRuleState,
+    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
     setState: next => {
       hooks.setState(next);
       // 状态整体更换（新游戏/进入世界线）时重建数值树并绑定新 state，
@@ -355,14 +389,14 @@ export function wireGameInstance(
     getAreaGraph: () => g.getAreaTravelGraph(),
   });
   g.setAreaMapCommandService(new AreaMapCommandService({
-    registry: g.registry, getState: hooks.getState, conditions: g.conditionSystem,
+    registry: g.registry, getState: getRuleState, conditions: g.conditionSystem,
     query: g.areaMap, mutations: g.mutations, informationReveal: informationRevealAdapter,
     setObservedMapIds: mapIds => g.initService.setObservedAreaMapIds(mapIds),
   }));
   g.mutations.setInitScopedTargetGuard(spotId => {
     const spot = g.registry.spots.get(spotId);
     if (spot?.global) return true;
-    const activeInit = hooks.getState().activeInit;
+    const activeInit = getRuleState().activeInit;
     return Boolean(activeInit && g.registry.spotsOfInit(activeInit).includes(spotId));
   });
 
@@ -372,7 +406,7 @@ export function wireGameInstance(
     devLog: g.devLog,
     eventBus: g.eventBus,
     effectEngine: g.effectEngine,
-    getState: hooks.getState,
+    getState: getRuleState,
   });
   g.itemService = new ItemService({
     registry: g.registry,
@@ -381,7 +415,7 @@ export function wireGameInstance(
     effectEngine: g.effectEngine,
     lootSystem: g.lootSystem,
     devLog: g.devLog,
-    getState: hooks.getState,
+    getState: getRuleState,
   });
   g.enhancementService = new EnhancementService({
     registry: g.registry,
@@ -390,16 +424,16 @@ export function wireGameInstance(
     effectEngine: g.effectEngine,
     affectorEngine: g.affectorEngine,
     devLog: g.devLog,
-    getState: hooks.getState,
-    getVisibility: () => g.visibilityEngine.getVisibility(hooks.getState()),
+    getState: getRuleState,
+    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
     recheckAllAffectors: () => g.affectorEngine.recheckAll(),
     getResourceAmount: resourceId => g.initService.getResourceAmount(resourceId),
   });
-  g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, hooks.getState);
+  g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, getRuleState);
   g.picService = new PicService(g.registry.pics, g.imageStore);
-  g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, hooks.getState);
-  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, hooks.getState);
+  g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, getRuleState);
+  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState, commerce);
   // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
   new RuntimeEffectReactor(g.eventBus, g.registry, g.colorSystem, entityPresentation, g.storyService, g.chatFlowService);
 
@@ -411,7 +445,14 @@ export function wireGameInstance(
   g.triggerSystem.setState(initialState);
 
   // 在注册表加载后同步子系统
-  g.eventBus.onAny((event) => {
+  g.mutations.commandCommit.onRejectedDraft(() => {
+    const published = hooks.getState();
+    g.tagStatService.setState(published);
+    g.visibilityEngine.recomputeAll(published);
+    g.gameNumSystem.buildAll(published);
+  });
+
+  g.eventBus.observeAny((event) => {
     console.debug(`[Event] ${event.type}`, event);
     g.devLog.recordEvent(event, hooks.getState().totalFrames);
   });

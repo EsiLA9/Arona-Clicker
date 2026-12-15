@@ -37,10 +37,10 @@ it('checks the six operation tables as one set and rejects broken links',()=>{
 it('creates a resource file without synthetic id and rejects duplicate keys',async()=>{
   const copies=new PackWorkingCopies();
   const source={kind:'generated-from-record' as const,archiveAvailable:false};
-  const root={recordId:'edit',source,mode:'editing' as const,head:1,baseline:1,auxiliaryVersion:0};
+  const root={recordId:'edit',recordEpoch:'entity-files-epoch',source,mode:'editing' as const,head:1,baseline:1,auxiliaryVersion:0};
   const preview={recordId:'edit',source,root,files:[{kind:'json' as const,path:'datapack.json',fileRevision:1,
     bytes:new Blob([JSON.stringify({formatVersion:2,definitions:[],order:{},modName:'base',name:'base',version:'1'})])}]};
-  await copies.attachAuthorPreview(preview,async()=>({...root,head:2}),async()=>preview);
+  await copies.attachAuthorPreview(preview,{save:async()=> { throw new Error('No storage in this fixture'); }, readBatch:async()=>undefined, reload:async()=>preview});
   const value={resourceId:'base:resource:test',label:'Test'};
   const next=writeResourceDisplay(copies,copies.get('edit')!,value);
   expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDisplays/test.json')!))).toEqual({resourceDisplays:[value]});

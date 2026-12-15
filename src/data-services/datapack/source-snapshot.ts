@@ -20,8 +20,11 @@ export class SourceError extends Error {
 }
 
 const immutableDocuments = new WeakSet<object>();
+export function isFrozenDocument(value: object): boolean {
+  return immutableDocuments.has(value);
+}
 export function freezeDocument(value: unknown): unknown {
-  if (value && typeof value === 'object' && !immutableDocuments.has(value)) {
+  if (value && typeof value === 'object' && !isFrozenDocument(value)) {
     immutableDocuments.add(value);
     Object.freeze(value);
     for (const nested of Object.values(value)) freezeDocument(nested);
@@ -36,7 +39,11 @@ export interface SourceCounts {
   objectReads: number;
 }
 
-function capture(counts: SourceCounts, entry: PackEntry, role: ReturnType<typeof roleOf>, fixed: boolean, sealed: () => boolean) {
+/** Internal fixed-source reuse. The producer is always this module's decoder. */
+export type DocumentMemo = (path: string, decode: () => Promise<unknown>) => Promise<unknown>;
+
+function capture(counts: SourceCounts, entry: PackEntry, role: ReturnType<typeof roleOf>, fixed: boolean,
+  sealed: () => boolean, memo?: DocumentMemo) {
   const path = entry.path;
   let bytes: Promise<Uint8Array> | undefined;
   let decoded: Promise<unknown> | undefined;
@@ -49,7 +56,7 @@ function capture(counts: SourceCounts, entry: PackEntry, role: ReturnType<typeof
       if (fixed && entry.readJson) {
         counts.objectReads++;
         const value = entry.readJson();
-        return value && typeof value === 'object' && immutableDocuments.has(value) ? value : structuredClone(value);
+        return value && typeof value === 'object' && isFrozenDocument(value) ? value : structuredClone(value);
       }
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await read());
       counts.decodes++;
@@ -59,8 +66,11 @@ function capture(counts: SourceCounts, entry: PackEntry, role: ReturnType<typeof
       throw error;
     }
   }
+  const produce = () => decode().then(freezeDocument);
   return Object.freeze({ path, originalPath: entry.originalPath ?? path, comparisonKey: path.toLowerCase(), role,
-    read: async () => (await read()).slice(), decode: () => decoded ??= decode().then(freezeDocument), hasBytes: () => !!bytes });
+    read: async () => (await read()).slice(),
+    decode: () => decoded ??= memo && !entry.readJson ? memo(path, produce) : produce(),
+    hasBytes: () => !!bytes });
 }
 
 export interface SourceSnapshot {
@@ -85,7 +95,7 @@ function paths(entries: PackEntry[]) {
 }
 
 /** Mutable sources without a revision are verified by a second observation at publication. */
-export async function snapshotSource(source: PackSource | SourceSnapshot): Promise<SourceSnapshot> {
+export async function snapshotSource(source: PackSource | SourceSnapshot, memo?: DocumentMemo): Promise<SourceSnapshot> {
   if ('entries' in source && 'verify' in source) return source;
   const revision = source.revision?.();
   const fixed = source.fixed === true;
@@ -93,7 +103,7 @@ export async function snapshotSource(source: PackSource | SourceSnapshot): Promi
   let verification: Promise<void> | undefined;
   const counts = { enumerations: 1, byteReads: 0, decodes: 0, objectReads: 0 };
   const entries = Object.freeze(paths(await source.list()).map(entry =>
-    capture(counts, entry, roleOf(entry.path, source.kind), fixed, () => sealed)));
+    capture(counts, entry, roleOf(entry.path, source.kind), fixed, () => sealed, fixed ? memo : undefined)));
   const changed = (path: string) => new SourceError('changed', path, '读取期间来源版本已变化，请重新读取。');
   const checkVersion = () => { if (source.revision?.() !== revision) throw changed('.'); };
   checkVersion();

@@ -1,10 +1,13 @@
-import { SpotFunctionalityDef } from '../../../data-services/contracts/world';
-import type { PlayerState } from '../../types/state';
 import type { FunctionalityState } from '../../../engine/contracts/state-query';
 import type { SpotFunctionalitySubject, SpotFunctionalityView } from '../../../engine/contracts/spot-functionality-query';
 import { TagPath, matchesTag } from '../../../engine/core/tag';
 import { Registry } from '../../../data-services/registry/registry';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
+
+export interface SourcedSpotFunctionality {
+  readonly source: { kind: 'spot' | 'enhancement'; id: string };
+  readonly definition: SpotFunctionalityView;
+}
 
 export class SpotFunctionalitySystem {
   constructor(
@@ -12,18 +15,23 @@ export class SpotFunctionalitySystem {
     private readonly conditionSystem?: ConditionSystem,
     private readonly enhTargetTags?: (enhId: string) => TagPath[],
   ) {}
-  definitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[] {
-    const out: SpotFunctionalityView[] = [...(spot.functionalities ?? [])];
-    for (const enhId of state.unlockedEnhancements) {
+  sourcedDefinitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SourcedSpotFunctionality[] {
+    const out: SourcedSpotFunctionality[] = (spot.functionalities ?? []).map(definition => ({
+      source: { kind: 'spot', id: spot.id }, definition,
+    }));
+    const effective = this.registry.effectiveSpotTags(spot.id, state.spotTagOverrides);
+    for (const enhId of new Set(state.unlockedEnhancements)) {
       const enh = this.registry.enhancements.get(enhId);
       if (!enh?.addsFunctionalities?.length) continue;
       const tags = this.enhTargetTags?.(enhId) ?? [];
-      const effective = this.registry.effectiveSpotTags(spot.id, state.spotTagOverrides);
       if (tags.length > 0 && !tags.some(query => effective.some(declared => matchesTag(declared, query)))) continue;
-      out.push(...enh.addsFunctionalities);
+      for (const definition of enh.addsFunctionalities) out.push({ source: { kind: 'enhancement', id: enhId }, definition });
     }
     const owned = (state.spotLevels[spot.id] ?? 0) > 0;
-    return out.filter(fn => fn.requiresOwned === false || owned);
+    return out.filter(fn => fn.definition.requiresOwned === false || owned);
+  }
+  definitionsOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[] {
+    return this.sourcedDefinitionsOf(spot, state).map(row => row.definition);
   }
   functionalitiesOf(spot: SpotFunctionalitySubject, state: FunctionalityState): SpotFunctionalityView[] {
     return this.definitionsOf(spot, state).filter(fn =>

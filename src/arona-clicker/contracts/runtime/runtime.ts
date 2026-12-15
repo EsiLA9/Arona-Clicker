@@ -1,13 +1,18 @@
+import type { StarConfirmation, StarQuote, StarSettlement } from '../character/star-settlement';
+import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from './story-authoring';
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 import type { MapActionRelation, MapDeclaredEffectSummary } from '../map/map-relations';
 import type { MapRunCardInstance, MapRunCardRef } from '../map/map-cards';
-import type { InitPurchaseResult } from '../../../data-services/contracts/world';
+import type { InitSettlement, InitPurchaseDenial, InitQuote, InitConfirmation } from '../../services/world/init-service';
+import type { ShopCheckoutResult } from '../../services/economy/shop-service';
+import type { ShopConfirmation } from '../economy/shop-query';
+import type { CommandLookup, CommandOutcome } from './command-outcome';
 import type { PlayerState } from '../../types/state';
 import type { TickResult } from '../../../engine/contracts/tick';
 import type { EnhancementPurchaseResult, GameView, SendResult, SpotUnlockResult, SpotUpgradeResult, StoryAdvanceResult, StoryStartResult, TravelResult, UseItemResult, StoryView } from '../index';
-import type { RollSummary } from '../../services/economy/gacha-service';
+import type { GachaConfirmation, GachaQuote, PullBatch } from '../economy/gacha-query';
 import type { SaveData } from './save-data';
 import type { DevLogEntry } from '../../../engine/core/dev-log';
 import type { ContentCatalogQueryPort } from './content-catalog';
@@ -175,8 +180,11 @@ export interface PackWorkState {
   readonly name: string;
   readonly editing: boolean;
   readonly workingRevision?: number;
+  readonly workingStamp?: WorkingStamp;
   readonly hasUnsavedInput: boolean;
+  readonly saveStatus?: 'saved' | 'pending' | 'failed' | 'conflict' | 'checking';
   readonly savedRevision?: number;
+  readonly savedStamp?: SavedStamp;
   readonly baselineRevision?: number;
   readonly pendingInputCount: number;
   readonly savedPendingInputCount: number;
@@ -186,6 +194,7 @@ export interface PackWorkState {
 
 export interface AuthorReleaseInput {
   readonly savedRevision: number;
+  readonly savedStamp: SavedStamp;
 }
 
 export interface PackCatalogReadModel {
@@ -340,7 +349,7 @@ export interface RuntimeModApplyResult {
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
-  savePackWorkForRelease?(recordId: string, workingRevision: number): Promise<AuthorReleaseInput>;
+  savePackWorkForRelease?(recordId: string, working: WorkingStamp): Promise<AuthorReleaseInput>;
   convertAuthorPackToNormal?(sourcePackRecordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }>;
   exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime', input?: AuthorReleaseInput): Promise<{ bytes: Uint8Array; filename: string; savedRevision?: number; report?: PackReleaseReport }>;
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;
@@ -828,9 +837,12 @@ export interface GameCommands {
   removeEnhancement(enhancementId: string): boolean;
   unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotUnlockResult;
   upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotUpgradeResult;
-  purchaseInit(initId: string): InitPurchaseResult;
+  quoteInit(initId: string): InitQuote;
+  purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial>;
+  checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;
+  lookupCommand(operationId: string): CommandLookup;
   hardRestartInit(): void;
-  roll(poolId: string, count: number): RollSummary;
+  pullGacha(confirmation: GachaConfirmation): CommandOutcome<PullBatch, { quote: GachaQuote }>;
   markChatRead(messageId: string): void;
   equipEquipment(variantId: VariantId, equipmentId: string): { ok: boolean; reason?: string };
   unequipEquipment(variantId: VariantId): boolean;
@@ -839,7 +851,8 @@ export interface GameCommands {
   upgradeGearTier(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: string };
   addExp(variantId: VariantId, amount: number): { ok: boolean; newLevel: number; newExp: number };
   addAffectionExp(variantId: VariantId, amount: number): { ok: boolean; newLevel: number; newExp: number };
-  breakthroughStar(variantId: VariantId): { ok: boolean; reason?: string; newStars?: number };
+  quoteStar(variantId: VariantId): StarQuote;
+  breakthroughStar(confirmation: StarConfirmation): CommandOutcome<StarSettlement, { quote: StarQuote }>;
   activateTheme(groupId: string | null): boolean;
   activateCustomTheme(customThemeId: string): boolean;
   setThemeLayerOrder(order: ThemeOrderScope[]): boolean;

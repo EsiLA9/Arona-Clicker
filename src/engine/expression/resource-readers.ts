@@ -1,14 +1,24 @@
+/** The wildcard is not a valid resource ID (even in standalone fixtures). */
+export const ANY_RESOURCE_INPUT = Symbol('any resource input');
+export type ResourceInput = string | typeof ANY_RESOURCE_INPUT;
+
 /** 按生效贡献计数。同一读取方可同时直接依赖资源并通过 funclet 订阅通配输入。 */
 export class ResourceReaders<T> {
-  private readonly byInput = new Map<string, Map<T, number>>();
+  private readonly byInput = new Map<ResourceInput, Map<T, number>>();
 
   clear(): void { this.byInput.clear(); }
 
-  update(reader: T, inputs: ReadonlySet<string>, delta: 1 | -1): void {
+  update(reader: T, inputs: ReadonlySet<ResourceInput>, delta: 1 | -1): void {
+    // Callers make duplicate detach idempotent at the owned contribution, not
+    // by hiding a refcount mismatch here. Validate the whole removal first.
+    if (delta === -1) {
+      for (const input of inputs) if (!this.byInput.get(input)?.has(reader)) {
+        throw new Error('Unbalanced resource reader removal');
+      }
+    }
     for (const input of inputs) {
       let readers = this.byInput.get(input);
       if (!readers) {
-        if (delta < 0) continue;
         readers = new Map();
         this.byInput.set(input, readers);
       }
@@ -21,9 +31,9 @@ export class ResourceReaders<T> {
 
   visit(input: string, notify: (reader: T) => void): void {
     const direct = this.byInput.get(input);
-    const wildcard = this.byInput.get('*');
+    const wildcard = this.byInput.get(ANY_RESOURCE_INPUT);
     if (direct) for (const reader of direct.keys()) notify(reader);
-    if (wildcard && wildcard !== direct) {
+    if (wildcard) {
       for (const reader of wildcard.keys()) if (!direct?.has(reader)) notify(reader);
     }
   }

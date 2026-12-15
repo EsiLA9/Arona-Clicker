@@ -49,6 +49,12 @@ export interface MilestoneProgress {
 }
 
 export interface PlayerState {
+  /** Identity of the current player progress, shared by its worlds. */
+  progressId: string;
+  /** Present only while a world is selected. Persisted with that world's checkpoint. */
+  worldProgressId?: string;
+  /** Persisted root for independent "one pool / one owning scope" draw streams. */
+  gachaSeed: number;
   resources: Record<string, number>;
   globalResources?: Record<string, number>;
   spotLevels: Record<SpotId, number>;
@@ -117,6 +123,7 @@ export interface PlayerState {
 }
 
 export interface InitSnapshot {
+  worldProgressId?: string;
   resources: Record<string, number>;
   spotLevels: Record<SpotId, number>;
   spotManagers: Record<SpotId, Character>;

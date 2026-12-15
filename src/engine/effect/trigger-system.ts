@@ -106,8 +106,10 @@ export class TriggerSystem extends EventDrivenReactor {
   private readonly byType = new Map<GameEvent['type'], Set<RegistrationKey>>();
   private readonly bucketType = new Map<RegistrationKey, GameEvent['type']>();
   private readonly byTag = new Map<TriggerRuntimeTag, Set<RegistrationKey>>();
-  private state: TriggerState | null = null;
-  private readonly completed = new Set<string>();
+  private boundState: TriggerState | null = null;
+  private readState?: () => TriggerState;
+
+  private get state(): TriggerState | null { return this.readState?.() ?? this.boundState; }
   private runtimeActionHandler: TriggerRuntimeActionHandler | null = null;
 
   constructor(
@@ -122,10 +124,10 @@ export class TriggerSystem extends EventDrivenReactor {
   }
 
   setState(state: TriggerState): void {
-    this.state = state;
-    this.completed.clear();
-    for (const id of state.triggersCompleted ?? []) this.completed.add(id);
+    this.boundState = state;
   }
+
+  setStateReader(read: () => TriggerState): void { this.readState = read; }
 
   /**
    * 挂载一个 Trigger（默认归入 global 组）。重复 id 以新定义覆盖。
@@ -232,11 +234,9 @@ export class TriggerSystem extends EventDrivenReactor {
 
   /** 提交一个由内部执行适配器确认成功的 once 结果。 */
   commitOnce(id: string): boolean {
-    if (this.completed.has(id)) return false;
-    this.completed.add(id);
-    if (this.state && !this.state.triggersCompleted?.includes(id)) {
-      this.state.triggersCompleted = [...(this.state.triggersCompleted ?? []), id];
-    }
+    const state = this.state;
+    if (!state || state.triggersCompleted?.includes(id)) return false;
+    state.triggersCompleted = [...(state.triggersCompleted ?? []), id];
     return true;
   }
 
@@ -270,7 +270,8 @@ export class TriggerSystem extends EventDrivenReactor {
   }
 
   private processType(type: GameEvent['type'], event: GameEvent): void {
-    if (!this.state) return;
+    const state = this.state;
+    if (!state) return;
     const bucket = this.byType.get(type);
     if (!bucket || bucket.size === 0) return;
     // 快照迭代：fire 执行 effects 可能动态挂载/移除，不允许在遍历中改 set
@@ -283,8 +284,8 @@ export class TriggerSystem extends EventDrivenReactor {
       if (!registration || registration.token !== candidate.token) continue;
       const trigger = registration.def;
       if (!this.matchesEvent(trigger.on, event)) continue;
-      if (trigger.once && this.completed.has(trigger.id)) continue;
-      if (trigger.condition && !this.conditionSystem.evaluateExpr(trigger.condition, this.state)) continue;
+      if (trigger.once && state.triggersCompleted?.includes(trigger.id)) continue;
+      if (trigger.condition && !this.conditionSystem.evaluateExpr(trigger.condition, state)) continue;
       if (registration.action) {
         this.runtimeActionHandler?.(registration.action);
         continue;

@@ -22,11 +22,11 @@ export function writeResourceDisplay(copies:PackWorkingCopies, copy:PackWorkingC
     }
     current.document.resourceDisplays[current.i] = value;
     if (copy.entityFileMod) validateEntityFile(current.path,current.document,copy.entityFileMod);
-    return copies.write(copy.recordId,copy.revision,[{path:current.path,text:serializeArchiveJson(current.document)}]);
+    return copies.writeFrom(copy,[{path:current.path,text:serializeArchiveJson(current.document)}]);
   }
   if (!copy.entityFileMod || matches.length) throw new Error('资源显示重复或无法确定所属包。');
   const path = entityFilePath('resourceDisplays',key,copy.entityFileMod);
   const document = {resourceDisplays:[value]};
   validateEntityFile(path,document,copy.entityFileMod);
-  return copies.write(copy.recordId,copy.revision,[{path,create:true,text:serializeArchiveJson(document)}]);
+  return copies.writeFrom(copy,[{path,create:true,text:serializeArchiveJson(document)}]);
 }

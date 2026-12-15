@@ -171,6 +171,13 @@ interface RunSlot {
   result: EventResult | null;
 }
 
+const preparedOperationRestore = Symbol('prepared Operation restore');
+export type PreparedOperationRestore = Readonly<{
+  runId: string;
+  eventId: string;
+  [preparedOperationRestore]: Readonly<{ recipient: object; slot: RunSlot }>;
+}>;
+
 function currentSceneDefinition(
   event: OperationEventDef,
   run: Pick<MutableRun, 'currentLocationId' | 'locationProgress'>,
@@ -1456,6 +1463,7 @@ export class OperationRuntimeService {
   private disposed = false;
   private notifying = false;
   private finishingCompletedLocation = false;
+  private restoreRecipient: object = {};
   private readonly listeners = new Set<OperationLifecycleListener>();
 
   subscribe(listener: OperationLifecycleListener): () => void {
@@ -1518,6 +1526,7 @@ export class OperationRuntimeService {
     } catch {
       throw new OperationRuntimeError(['event definition and trusted tactical rules must contain only cloneable data']);
     }
+    this.restoreRecipient = {};
     const runId = 'operation-run-' + (++runSequence);
     const actorInitializationsById = rules.tacticalContent
       ? new Map(rules.tacticalContent.actorInitializations.map(actor => [actor.actorId, actor]))
@@ -1599,10 +1608,9 @@ export class OperationRuntimeService {
     });
   }
 
-  /** Validates all trusted content and saved state before installing one restored Run slot. */
-  restoreSaveSnapshot(snapshot: unknown, input: OperationRunStartInput): EventRun {
-    this.assertCanMutate();
-    if (this.slot) throw new OperationRuntimeError(['clear the current Operation Run before restoring a checkpoint']);
+  /** Validates on detached content and state; no slot or runtime sequence changes. */
+  prepareRestoreSnapshot(snapshot: unknown, input: OperationRunStartInput): PreparedOperationRestore {
+    this.assertUsable();
     if (!isRecord(snapshot) || !nonEmptyId(snapshot.eventId)
       || !Number.isSafeInteger(snapshot.resumeVersion) || (snapshot.resumeVersion as number) < 1
       || !isRecord(snapshot.run) || snapshot.run.eventId !== snapshot.eventId
@@ -1672,10 +1680,30 @@ export class OperationRuntimeService {
       throw new OperationRuntimeError(['terminal Operation Run checkpoint is missing its EventResult']);
     }
 
-    this.slot = { rules, run, result };
-    const sequence = /^operation-run-(\d+)$/.exec(run.runId);
+    return Object.freeze({
+      runId: run.runId, eventId: run.eventId,
+      [preparedOperationRestore]: Object.freeze({ recipient: this.restoreRecipient, slot: { rules, run, result } }),
+    });
+  }
+
+  installPreparedRestore(plan: PreparedOperationRestore): EventRun {
+    this.assertCanMutate();
+    const prepared = plan?.[preparedOperationRestore];
+    if (this.slot || prepared?.recipient !== this.restoreRecipient) {
+      throw new OperationRuntimeError(['Operation restore plan no longer belongs to the empty owner']);
+    }
+    this.restoreRecipient = {};
+    this.slot = prepared.slot;
+    const sequence = /^operation-run-(\d+)$/.exec(prepared.slot.run.runId);
     if (sequence) runSequence = Math.max(runSequence, Number(sequence[1]));
     return this.getSnapshot()!;
+  }
+
+  /** Existing callers use exactly the same split validation and installation. */
+  restoreSaveSnapshot(snapshot: unknown, input: OperationRunStartInput): EventRun {
+    this.assertCanMutate();
+    if (this.slot) throw new OperationRuntimeError(['clear the current Operation Run before restoring a checkpoint']);
+    return this.installPreparedRestore(this.prepareRestoreSnapshot(snapshot, input));
   }
 
   previewIntervention(input: OperationInterventionCommand): OperationInterventionPreview {
@@ -2131,6 +2159,7 @@ export class OperationRuntimeService {
   /** Drops the current volatile Run while keeping this service usable after Runtime reset/load. */
   reset(): void {
     this.assertCanMutate();
+    this.restoreRecipient = {};
     this.slot = null;
   }
 

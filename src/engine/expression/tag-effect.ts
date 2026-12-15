@@ -38,9 +38,21 @@ export type ZoneTarget =
   | { kind: 'tag'; tag: TagPath }
   | { kind: 'entity'; ref: EntityRef };
 
-/** 把 EntityRef 稳定序列化为索引键。ref.id 为 '*' 表示该类全部实体。 */
-export function entityKey(ref: EntityRef): string {
-  return `${ref.kind}:${ref.id}`;
+/** Zone 路由为带种类元组；实体名与标签名不能撞键。 */
+export function entityZoneRoute(ref: EntityRef): string {
+  return JSON.stringify(['entity', ref.kind, ref.id]);
+}
+
+export function tagZoneRoute(key: string): string {
+  return JSON.stringify(['tag', key]);
+}
+
+/** 广播行只登记一次，正查、失效反查和解释使用完全相同的路径。 */
+export function zoneRoutesFor(scope: EntityRef, tags: TagPath[]): string[] {
+  const routes = tagPrefixesBottomUp(tags).map(tagZoneRoute);
+  routes.push(entityZoneRoute(scope));
+  if (scope.id !== '*') routes.push(entityZoneRoute({ kind: scope.kind, id: '*' }));
+  return routes;
 }
 
 /** Affector 声明的按作用目标（tag 或指定实体）加成（经桥接层转写为 TagEffectRecord）。 */

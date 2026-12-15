@@ -377,8 +377,9 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     try {
       const [state] = await host.readPackWorkStates?.([id]) ?? [];
       if (!ctrl.isCurrent()) return;
-      const savedRevision = state?.baselineRevision === undefined ? undefined : state.savedRevision;
-      const canSave = state?.hasUnsavedInput && state.workingRevision !== undefined
+      const savedStamp = state?.savedStamp;
+      const savedRevision = savedStamp?.head;
+      const canSave = state?.hasUnsavedInput && state.workingStamp !== undefined
         && host.canOpenAuthorFilePack?.(id) && host.savePackWorkForRelease;
       if (!state || (savedRevision === undefined && !canSave)) {
         await release();
@@ -407,7 +408,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           status.hidden = true;
           try {
             const input = action === 'release-save'
-              ? await host.savePackWorkForRelease!(id, state.workingRevision!) : { savedRevision: savedRevision! };
+              ? await host.savePackWorkForRelease!(id, state.workingStamp!) : { savedRevision: savedRevision!, savedStamp: savedStamp! };
             const report = await release(input);
             if (dialog.isConnected) {
               if (report) openModal({ title: '发行报告', body: renderReleaseReport(report) });

@@ -19,7 +19,7 @@
     "name": "扫描透镜",
     "description": "验证色彩装备收集与效果声明。",
     "colorGroupId": "addition-test:colorgroup:violet",
-    "effects": [{ "op": "addResource", "target": "base:resource:credit", "value": 1 }],
+    "whileEquipped": [{ "grantKey": "credit-income", "rule": { "id": "addition-test:affectorpack:scanner-lens-income", "entries": [{ "id": "credit-income", "effects": [], "flows": [{ "target": { "kind": "root" }, "lane": "extra", "resource": "base:resource:credit", "value": 1 }] }] } }],
     "category": "rare"
   }],
   "themeDesigns": [{

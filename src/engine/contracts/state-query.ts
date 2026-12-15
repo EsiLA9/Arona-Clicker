@@ -5,6 +5,7 @@
 import type { Character, EnhancementId, AreaId, SpotId } from '../types/ids';
 import type { TagEffectRecord } from '../expression/tag-effect';
 import type { TagPath } from '../core/tag';
+import type { ResourceBalanceView } from './resource';
 
 /** Condition 只观察故事完成记录的稳定 ID，不依赖产品的 passive/active 记录形状。 */
 export interface StoryCompletionState {
@@ -48,6 +49,7 @@ export interface FunctionalityState extends ConditionState {
 /** Affector 挂载对账所需的条件、库存与 Spot 功能状态。 */
 export interface AffectorRuntimeState extends ConditionState, FunctionalityState {
   inventory: Record<string, number>;
+  activeInit?: string;
 }
 
 /** StatsService 维护会话定位与资源镜像所需的最小状态面。 */
@@ -59,7 +61,7 @@ export interface StatsState {
 }
 
 /** ValueExpression 求值所需的状态读取面。 */
-export interface ValueState {
+export interface ValueState extends ResourceBalanceView {
   resources: Record<string, number>;
   spotLevels: Record<string, number>;
   spotManagers: Record<string, string>;
@@ -68,6 +70,7 @@ export interface ValueState {
 
 /** GameNum 求值与区表维护所需的数值修饰状态面。 */
 export interface GameNumState extends ValueState {
+  activeInit?: string;
   tagEffects?: Record<string, TagEffectRecord[]>;
   entityEffects?: Record<string, TagEffectRecord[]>;
   spotTagOverrides?: Record<string, SpotTagOverrideState>;

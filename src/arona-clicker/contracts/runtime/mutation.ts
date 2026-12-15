@@ -1,3 +1,4 @@
+import type { PaymentAuthorization } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
 import type { AreaStoryDelivery, CompletedStory } from '../../types/story-state';
 import type { CharaCustomOverride } from '../../types/chara-profile';
@@ -33,16 +34,16 @@ export interface SpotTransactionCommit {
 }
 
 export interface InitMutationPort extends StateMutationHostPort {
-  commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void;
+  commitInitSettlement(initId: string, payment: PaymentAuthorization): void;
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
 }
 
-export interface GachaMutationPort extends StateMutationHostPort {
-  commitGachaPull(pool: import('../../../data-services/contracts/gacha-pool').GachaPoolDef,
-    variantId: string, counters: { pity: number; pulls: number }): ReturnType<GachaMutationPort['acquireCharacter']>;
-  acquireCharacter(variantId: string, via: import('../../../engine/types/index').CharacterAcquireVia, dupRewards?: import('../../../data-services/contracts/gacha-pool').DupRewards): { duplicate: boolean; shards: number; bonusResources: Record<string, number> };
-  setGachaCounters(poolId: string, counters: { pity: number; pulls: number }): void;
+export interface GachaMutationPort {
+  commitGachaSettlement(
+    poolId: string, variantId: string, counters: import('../../types/character').GachaPoolState,
+    rewards: import('../../../data-services/contracts/gacha-pool').DupRewards, payment: PaymentAuthorization,
+  ): { duplicate: boolean; shards: number; bonusResources: Record<string, number> };
 }
 
 export interface AvailabilityMutationPort extends StateMutationHostPort {
@@ -83,7 +84,6 @@ export interface UiMutationPort extends StateMutationHostPort {
   upgradeGearTier(variantId: string, slotIndex: number): { ok: boolean; reason?: string };
   addExp(variantId: string, amount: number): { ok: boolean; newLevel: number; newExp: number };
   addAffectionExp(variantId: string, amount: number): { ok: boolean; newLevel: number; newExp: number };
-  breakthroughStar(variantId: string): { ok: boolean; reason?: string; newStars?: number };
   activateTheme(groupId: string | null): boolean;
   activateCustomTheme(customThemeId: string): boolean;
   setThemeLayerOrder(order: import('../../../engine/types/index').ThemeOrderScope[]): boolean;

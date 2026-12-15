@@ -10,6 +10,7 @@ export interface SpotFunctionalityView {
   readonly amount?: number | ValueExpression;
   readonly amountPerLevel?: number;
   readonly startLevel?: number;
+  readonly productionLane?: 'product' | 'extra';
   readonly shopId?: string;
   readonly operationEventId?: string;
   readonly mapId?: string;

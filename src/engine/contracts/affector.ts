@@ -3,7 +3,39 @@ import type { AreaId } from '../types/ids';
 import type { ZoneModifierDecl } from '../expression/tag-effect';
 import type { ExtraCompound } from './extra';
 
-export type AffectorState = 'Latent' | 'Active' | 'Removed';
+export type AffectorState = 'Latent' | 'Active';
+export type AffectorWorldRef = Readonly<{ kind: 'lobby' } | { kind: 'init'; initId: string }>;
+export type AffectorOwnerScope = AffectorWorldRef | Readonly<{ kind: 'account' }>;
+export type AffectorSourceKey = Readonly<{
+  ownerScope: AffectorOwnerScope;
+  family: string;
+  owner: readonly string[];
+  grantKey: string;
+}>;
+export type AffectorHostRef = Readonly<{ kind: string; id: string }>;
+export type AffectorFlowTarget = Readonly<{ kind: 'root' } | { kind: 'spot' | 'area' | 'init'; id: string }>;
+
+declare const mountIdentity: unique symbol;
+export type MountId = string & { readonly [mountIdentity]: true };
+export interface AffectorScope {
+  readonly instanceId: number;
+  /** A local projection lifetime, not the host adoption generation. */
+  readonly mountEpoch: number;
+  readonly world: AffectorWorldRef;
+}
+export interface AffectorBindRequest {
+  readonly source: AffectorSourceKey;
+  readonly rule: AffectorPackRef;
+  readonly host: AffectorHostRef;
+  readonly serial?: number;
+}
+export interface AffectorOwnerSelector {
+  readonly family?: string;
+  readonly ownerPrefix?: readonly string[];
+  readonly host?: AffectorHostRef;
+}
+export type AffectorProjectionReason = 'normal' | 'restore' | 'replace';
+export type MountRemoval = 'removed' | 'already-removed' | 'stale-scope';
 export type ServiceCapabilityId = 'user-theme.editor' | (string & {});
 export interface AffectorCapabilityGrant {
   kind: 'service';
@@ -26,8 +58,9 @@ export interface AffectorFlow {
   resource: string;
   /** 每 tick 数量（数值或表达式，如 spotLevel × amountPerLevel）。 */
   value: number | ValueExpression;
-  /** Spot 功能生成的主产出进入 Spot/Area/Init 乘区；普通 Affector flow 默认不进入。 */
-  applySpotMultiplier?: boolean;
+  /** 缺省明确定义为根的附加流；宿主不决定数值落点。 */
+  target?: AffectorFlowTarget;
+  lane?: 'product' | 'extra';
 }
 /** Affector 激活期间追加的 Area 连通边。默认单向；twoWay 同时提供反向边。 */
 export interface AreaConnectionDef {
@@ -62,11 +95,14 @@ export interface AffectorPackDef {
 }
 export type AffectorPackRef = string | AffectorPackDef;
 export interface AffectorInstance {
-  instanceId: string;
-  packId: string;
-  mountEntityId: string;
-  state: AffectorState;
-  activeEntryIds: string[];
-  /** 非持久化查询索引；数组仍是序列化与展示的稳定顺序来源。 */
-  readonly activeEntryIdSet?: ReadonlySet<string>;
+  readonly instanceId: MountId;
+  readonly packId: string;
+  readonly host: AffectorHostRef;
+  readonly source: AffectorSourceKey;
+  readonly scope: AffectorScope;
+  readonly serial?: number;
+  readonly state: AffectorState;
+  readonly activeEntryIds: readonly string[];
+  /** Display-only host id. Runtime identity uses the typed host and MountId. */
+  readonly mountEntityId: string;
 }
