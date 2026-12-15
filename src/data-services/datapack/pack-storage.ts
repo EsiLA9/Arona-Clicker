@@ -5,6 +5,8 @@ import type { PackWorkingCopy, WorkingCopyStore } from './working-copy';
 import type { AuthorPackPreview } from './pack-authoring-source';
 import { parsePackManifest } from './manifest';
 import { normalizeArchivePath } from '../archive/archive-writer';
+import { authorActionKey, authorBatchKey, AuthorWriteConflict, freezeReceipt, sameAction, type ActionRef,
+  type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 import { authorRecordRange, authorStores, commitAuthorFiles, nextRevision, requestResult, requireAuthorVersion, validateAuthorPaths,
   type AuthorDirectoryChange, type AuthorFile, type AuthorFileCommit, type AuthorPackRevision, type AuthorPackRoot,
   type AuthorRecoveryInput } from './pack-file-storage';
@@ -54,7 +56,7 @@ function packById(snapshot: PackManagerSnapshot | null): Map<string, StoredPack>
 function sameFileOwner(previous: StoredPack, next: StoredPack): boolean {
   return (previous.packRecordId ?? previous.id) === (next.packRecordId ?? next.id)
     && packEditingMode(previous) === packEditingMode(next)
-    && previous.authorFiles === next.authorFiles
+    && previous.authorFiles === next.authorFiles && previous.authorRecordEpoch === next.authorRecordEpoch
     && previous.sourceKind === next.sourceKind && previous.sourcePath === next.sourcePath
     && previous.sourcePackRecordId === next.sourcePackRecordId && previous.sourceDigest === next.sourceDigest;
 }
@@ -130,7 +132,7 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       this.dbPromise = Promise.reject(new Error('当前环境不支持 IndexedDB。'));
     } else {
       this.dbPromise = new Promise((resolve, reject) => {
-        const request = factory.open(dbName, retireLegacyAuthoring ? 3 : 2);
+        const request = factory.open(dbName, 4);
         let blocked = false;
         request.onupgradeneeded = () => {
           const db = request.result;
@@ -248,7 +250,11 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
           .get('work:' + (target!.sourcePackRecordId ?? target!.id)));
         if (prior?.recordId === change.recordId) throw new Error('该包仍有旧工作副本，不能同时建立作者文件。');
       }
-      const root: AuthorPackRoot = { recordId: change.recordId, mode: change.mode, head: 0, baseline: 0, auxiliaryVersion: 0,
+      const recordEpoch = change.recordEpoch ?? crypto.randomUUID();
+      if (target?.authorRecordEpoch !== undefined && target.authorRecordEpoch !== recordEpoch) {
+        throw new Error('作者文件记录身份必须与包目录一起建立。');
+      }
+      const root: AuthorPackRoot = { recordId: change.recordId, recordEpoch, mode: change.mode, head: 0, baseline: 0, auxiliaryVersion: 0,
         source: { ...change.source, archiveAvailable: change.archive !== undefined } };
       const entries = new Map(change.files.map(file => [file.path, file]));
       const revision: AuthorPackRevision = { recordId: root.recordId, revision: 0, parentRevision: null,
@@ -272,14 +278,18 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
   }
 
   readAuthorWorkStates(recordIds: readonly string[]) {
-    return this.transaction([authorStores.pack, authorStores.recovery], 'readonly', async tx =>
+    return this.transaction([authorStores.pack, authorStores.revision, authorStores.recovery], 'readonly', async tx =>
       new Map(await Promise.all(recordIds.map(async recordId => {
         const [root, pendingInputCount] = await Promise.all([
           requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId)),
           requestResult<number>(tx.objectStore(authorStores.recovery).count(authorRecordRange(recordId))),
         ]);
-        if (!root) throw new Error(`作者文件记录不存在：${recordId}`);
-        return [recordId, { root, pendingInputCount }] as const;
+        if (!root?.recordEpoch) throw new AuthorWriteConflict('record-replaced', `作者文件记录不存在或身份格式已退出：${recordId}`);
+        const revision = await requestResult<AuthorPackRevision | undefined>(tx.objectStore(authorStores.revision).get([recordId, root.head]));
+        if (!revision) throw new Error(`作者修订清单不存在：${recordId}`);
+        const savedStamp: SavedStamp = { recordId, recordEpoch: root.recordEpoch, head: root.head,
+          auxiliaryVersion: root.auxiliaryVersion, files: revision.files };
+        return [recordId, { root, pendingInputCount, savedStamp }] as const;
       }))));
   }
 
@@ -337,18 +347,20 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     }));
   }
 
-  pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
+  pinAuthorFiles(recordIds: readonly string[], includeBaseline = false): Promise<Map<string, AuthorPackPreview>> {
     return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery], 'readonly', async tx => {
       const packs = tx.objectStore(authorStores.pack);
       const recovery = tx.objectStore(authorStores.recovery);
       const snapshots = await Promise.all(recordIds.map(async (recordId): Promise<AuthorPackPreview> => {
         const root = await requestResult<AuthorPackRoot>(packs.get(recordId));
-        if (!root) throw new Error(`作者文件记录不存在：${recordId}`);
-        const [pinned, pending] = await Promise.all([
+        if (!root?.recordEpoch) throw new AuthorWriteConflict('record-replaced', `作者文件记录不存在或身份格式已退出：${recordId}`);
+        const [pinned, pending, baseline] = await Promise.all([
           this.filesAtRevision(tx, recordId, root.head),
           requestResult<AuthorRecoveryInput[]>(recovery.getAll(authorRecordRange(recordId))),
+          includeBaseline && root.baseline !== root.head ? this.filesAtRevision(tx, recordId, root.baseline) : undefined,
         ]);
-        return { recordId, root, files: pinned, recovery: pending, source: root.source };
+        return { recordId, root, files: pinned, recovery: pending, source: root.source,
+          ...(includeBaseline && { baselineFiles: baseline || pinned }) };
       }));
       return new Map(snapshots.map(snapshot => [snapshot.recordId, snapshot]));
     });
@@ -359,6 +371,33 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
   }
 
   async commitAuthorFiles(recordId: string, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
+    return this.writeAuthorFiles(recordId, commit, root => Promise.resolve(root));
+  }
+
+  async commitAuthorAction(recordId: string, commit: AuthorFileCommit & { batch: AuthorBatch }): Promise<AuthorSaveReceipt> {
+    return this.writeAuthorFiles(recordId, commit, async (_root, tx) => {
+      const receipt = await requestResult<AuthorSaveReceipt>(tx.objectStore(authorStores.receipt).get(authorBatchKey(commit.batch)));
+      return freezeReceipt(receipt);
+    });
+  }
+
+  async readAuthorBatch(batch: Pick<AuthorBatch, 'recordId' | 'recordEpoch' | 'batchId'>): Promise<AuthorSaveReceipt | undefined> {
+    const receipt = await this.transaction([authorStores.receipt], 'readonly', tx =>
+      requestResult<AuthorSaveReceipt | undefined>(tx.objectStore(authorStores.receipt).get(authorBatchKey(batch))));
+    return receipt && freezeReceipt(receipt);
+  }
+
+  async readAuthorAction(action: ActionRef): Promise<AuthorSaveReceipt | undefined> {
+    const receipt = await this.transaction([authorStores.receipt], 'readonly', async tx => {
+      const receipts = tx.objectStore(authorStores.receipt);
+      const key = await requestResult<IDBValidKey | undefined>(receipts.get(authorActionKey(action)));
+      return key && requestResult<AuthorSaveReceipt | undefined>(receipts.get(key));
+    });
+    return receipt && receipt.actions.some(row => sameAction(row, action)) ? freezeReceipt(receipt) : undefined;
+  }
+
+  private async writeAuthorFiles<T>(recordId: string, commit: AuthorFileCommit,
+    readResult: (root: AuthorPackRoot, tx: IDBTransaction) => Promise<T>): Promise<T> {
     const edit = commit.files.find(change => change.path === 'datapack.json');
     if (edit) {
       const old = edit.expectedFileRevision === null ? undefined : await this.readAuthorFile(recordId, edit.path, edit.expectedFileRevision);
@@ -368,8 +407,12 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       }
     }
     this.validateCommit(commit, !!edit);
-    return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery],
-      'readwrite', tx => commitAuthorFiles(tx, recordId, commit));
+    const stores: string[] = [authorStores.pack, authorStores.revision, authorStores.file, authorStores.recovery];
+    if (commit.batch) stores.push(authorStores.receipt);
+    return this.transaction(stores, 'readwrite', async tx => {
+      const root = await commitAuthorFiles(tx, recordId, commit);
+      return readResult(root, tx);
+    });
   }
 
   private validateCommit(commit: AuthorFileCommit, manifestUpdate = false): void {

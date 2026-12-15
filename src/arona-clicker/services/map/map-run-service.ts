@@ -175,6 +175,16 @@ interface MapRunSlot {
   readonly run: MutableMapRun;
 }
 
+const preparedMapRestore = Symbol('prepared MapRun restore');
+export type PreparedMapRunRestore = Readonly<{
+  mapId: string;
+  runId: string;
+  [preparedMapRestore]: Readonly<{ recipient: object; slot: MapRunSlot }>;
+}>;
+export type MapRunRestorePreparation =
+  | Extract<MapRunRestoreResult, { status: 'none' | 'rejected' }>
+  | Readonly<{ status: 'prepared'; plan: PreparedMapRunRestore }>;
+
 interface TerminalMapRunCommitReplay {
   readonly command: MapRunEncounterCommitCommand;
   readonly snapshot: MapRun;
@@ -893,7 +903,7 @@ function rejectRestore(
   mapId: string | null,
   reason: MapRunRestoreFailureReason,
   diagnostic: string,
-): MapRunRestoreResult {
+): Extract<MapRunRestoreResult, { status: 'rejected' }> {
   return { status: 'rejected', mapId, reason, diagnostics: Object.freeze([diagnostic]) };
 }
 
@@ -5135,6 +5145,7 @@ export class MapRunService {
   private failureResult: MapRunFailureResult | null = null;
   private terminalCommitReplay: TerminalMapRunCommitReplay | null = null;
   private readonly preparedEncounterCommits = new WeakMap<object, PreparedMapRunEncounterCommitState>();
+  private restoreRecipient: object = {};
 
   constructor(
     private readonly resolver: MapContentResolver,
@@ -5169,6 +5180,7 @@ export class MapRunService {
     const partyAgility = initialPartyAgility(startDefinition, party);
     const resources = initialResourceBalances(startDefinition, party);
     const mapRunFacts = initializeMapRunFacts(definition);
+    this.restoreRecipient = {};
     const runId = `map-run-${++nextMapRunSequence}`;
     const entered = openNodeContent(
       definition,
@@ -5246,6 +5258,7 @@ export class MapRunService {
     if (!slot || slot.run.runId !== expectedRunId || slot.run.status !== 'inProgress') {
       throw new MapRunError(['the MapRun to abandon is no longer active']);
     }
+    this.restoreRecipient = {};
     this.slot = null;
     this.result = null;
     this.failureResult = null;
@@ -6168,17 +6181,14 @@ export class MapRunService {
     });
   }
 
-  /** Validates current Map content, then installs the saved private slot without replaying commands. */
-  restoreSaveSnapshot(value: unknown): MapRunRestoreResult {
+  /** Validates on detached data. Nothing is installed and generation/sequence remain unchanged. */
+  prepareRestoreSnapshot(value: unknown): MapRunRestorePreparation {
     if (value === null || value === undefined) return { status: 'none' };
     const candidateMapId = isRecord(value) && isNonEmptyId(value.mapId) ? value.mapId : null;
     if (!isRecord(value) || candidateMapId === null
       || !Number.isSafeInteger(value.resumeVersion) || (value.resumeVersion as number) < 1
       || !isRecord(value.run)) {
       return rejectRestore(candidateMapId, 'invalid-snapshot', 'MapRun checkpoint has an invalid header or run state');
-    }
-    if (this.slot) {
-      return rejectRestore(candidateMapId, 'owner-not-empty', 'clear the current MapRun before restoring a checkpoint');
     }
     if (!this.resolveCharacterIdForVariant) {
       return rejectRestore(candidateMapId, 'invalid-run', 'MapRun checkpoint cannot be verified without a Registry Variant lookup');
@@ -6211,6 +6221,26 @@ export class MapRunService {
     if (!run) {
       return rejectRestore(candidateMapId, 'invalid-run', 'MapRun checkpoint state does not match the current Map');
     }
+    return Object.freeze({
+      status: 'prepared',
+      plan: Object.freeze({
+        mapId: candidateMapId, runId: run.runId,
+        [preparedMapRestore]: Object.freeze({ recipient: this.restoreRecipient, slot: { definition, run } }),
+      }),
+    });
+  }
+
+  /** Applies a plan prepared for this owner. No rules or previously decided actions run here. */
+  installPreparedRestore(plan: PreparedMapRunRestore): MapRunRestoreResult {
+    const prepared = plan?.[preparedMapRestore];
+    if (prepared?.recipient !== this.restoreRecipient) {
+      return rejectRestore(plan?.mapId ?? null, 'stale-plan', 'MapRun restore plan no longer belongs to this owner');
+    }
+    if (this.slot) return rejectRestore(plan.mapId, 'owner-not-empty', 'The MapRun owner is not empty');
+
+    this.restoreRecipient = {};
+    const { definition, run } = prepared.slot;
+    const candidateMapId = plan.mapId;
     advanceRunSequence(run.runId);
     if (run.partyHp.every(row => row.currentHp === 0)) {
       this.result = null;
@@ -6229,6 +6259,16 @@ export class MapRunService {
     this.failureResult = null;
     this.terminalCommitReplay = null;
     return { status: 'restored', mapId: candidateMapId, runId: run.runId };
+  }
+
+  /** Existing callers use exactly the same split validation and installation. */
+  restoreSaveSnapshot(value: unknown): MapRunRestoreResult {
+    if (value != null && this.slot) {
+      const id = isRecord(value) && isNonEmptyId(value.mapId) ? value.mapId : null;
+      return rejectRestore(id, 'owner-not-empty', 'clear the current MapRun before restoring a checkpoint');
+    }
+    const preparation = this.prepareRestoreSnapshot(value);
+    return preparation.status === 'prepared' ? this.installPreparedRestore(preparation.plan) : preparation;
   }
 
   move(runId: string, targetNodeId: string): MapRun {

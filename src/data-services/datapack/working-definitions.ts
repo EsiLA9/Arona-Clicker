@@ -13,14 +13,14 @@ export function createWorkingDefinitionFile(copies: PackWorkingCopies, copy: Pac
     throw new Error(`定义 ID 已存在：${value.id}`);
   }
   const path = entityFilePath(table, value.id, copy.entityFileMod);
-  return copies.write(copy.recordId, copy.revision, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
+  return copies.writeFrom(copy, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
 }
 
 export function removeWorkingDefinitionFile(copies: PackWorkingCopies, copy: PackWorkingCopy, path: string): PackWorkingCopy {
   const file = copy.baseline.find(entry => entry.path === path);
   if (!copy.entityFileMod || !file || !editableWorkingFile(path)) throw new Error('找不到可删除的实体文件。');
   validateEntityFile(path, parseWorkingJson(path, workingFileText(copy, file)), copy.entityFileMod);
-  return copies.write(copy.recordId, copy.revision, [{ path, text: null }]);
+  return copies.writeFrom(copy, [{ path, text: null }]);
 }
 
 function definition(value: unknown): value is WorkingDefinition {
@@ -92,37 +92,67 @@ export function resolveWorkingFieldConflict(copies: PackWorkingCopies, recordId:
 }
 
 export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
-  edits: readonly WorkingDefinitionChange[]): PackWorkingCopy {
+  edits: readonly WorkingDefinitionChange[], channel?: string, expectedCopy?: PackWorkingCopy): PackWorkingCopy {
   const copy = copies.get(recordId);
-  if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
+  if (!copy || copy.revision !== expectedRevision || (expectedCopy && copy !== expectedCopy)) throw new Error('工作文件已变化，请重新读取后重试。');
   const allFiles = workingDefinitionFiles(copy, [...new Set(edits.map(edit => edit.table))]);
   const scoped = workingScope(copy);
   const currentPaths = new Set(copy.baseline.map(file => file.path));
   const touched = new Map<string, Record<string, unknown>>();
+  const normalized = edits.map(operation => operation.kind === 'add' && copy.entityFileMod && (!scoped || !operation.path)
+    ? { ...operation, path: entityFilePath(operation.table, operation.id, copy.entityFileMod) } : operation);
+  const identity = (edit: Pick<WorkingDefinitionChange, 'id' | 'table'>) => JSON.stringify([edit.table, edit.id]);
+  const leaves = new Set<string>();
+  const actionsByEntity = new Map<string, typeof normalized>();
+  for (const edit of normalized) {
+    const actions = actionsByEntity.get(identity(edit)) ?? [];
+    actions.push(edit);
+    actionsByEntity.set(identity(edit), actions);
+    if (edit.kind === 'field') {
+      const key = JSON.stringify([edit.path, edit.table, edit.id, edit.field]);
+      if (leaves.has(key)) throw new Error('同一批次不能多次写入同一个字段。');
+      leaves.add(key);
+    }
+  }
+  const moves = new Set<string>();
+  for (const [key, actions] of actionsByEntity) {
+    if (actions.every(edit => edit.kind === 'field')) continue;
+    if (actions.length === 1) continue;
+    const from = actions.find(edit => edit.kind === 'remove');
+    const to = actions.find(edit => edit.kind === 'add');
+    if (actions.length !== 2 || !from || !to || from.path === to.path) {
+      throw new Error('同一批次的定义结构修改有歧义。');
+    }
+    moves.add(key);
+  }
+  // Resolve every pointer against the original document, not against the array after an earlier deletion.
+  const original = new Map(allFiles.map(file => [file, file.rows]));
+  const candidates = (edit: WorkingDefinitionChange) => [...original].flatMap(([candidate, rows]) => rows
+    .filter(row => row.table === edit.table && row.id === edit.id)
+    .map(row => ({ candidate, row: row.value, pointer: row.pointer })));
   let inputs = [...(copy.fieldInputs ?? [])];
-  for (const operation of edits) {
-    const edit = operation.kind === 'add' && copy.entityFileMod && (!scoped || !operation.path)
-      ? { ...operation, path: entityFilePath(operation.table, operation.id, copy.entityFileMod) } : operation;
+  for (const edit of normalized) {
     let file = allFiles.find(candidate => candidate.path === edit.path);
     if (!file && edit.kind === 'add' && copy.entityFileMod && !currentPaths.has(edit.path)) {
       file = { path: edit.path, document: {}, rows: [] };
       allFiles.push(file);
     }
     if (!file) throw new Error(`找不到工作文件：${edit.path}`);
-    const matches = allFiles.flatMap(candidate => (Array.isArray(candidate.document[edit.table]) ? candidate.document[edit.table] as unknown[] : [])
-      .flatMap((row, index) => definition(row) && row.id === edit.id ? [{ candidate, index, row }] : []));
+    const matches = candidates(edit);
     const located = edit.pointer ? matches.find(match => match.candidate.path === edit.path
-      && `/${edit.table}/${match.index}` === edit.pointer) : matches[0];
-    const { candidate, index, row } = located ?? {};
+      && match.pointer === edit.pointer) : matches[0];
+    const { candidate, row } = located ?? {};
     const existing = file.document[edit.table];
+    const index = Array.isArray(existing) && row ? existing.indexOf(row) : -1;
     const entityInput = (input: (typeof inputs)[number]) => input.path === edit.path && input.table === edit.table && input.id === edit.id;
     if (edit.kind === 'add') {
-      if (matches.length || !definition(edit.value) || edit.value.id !== edit.id) throw new Error(`定义 ID 无效或已存在：${edit.id}`);
+      if ((matches.length && !(moves.has(identity(edit)) && matches.length === 1))
+        || !definition(edit.value) || edit.value.id !== edit.id) throw new Error(`定义 ID 无效或已存在：${edit.id}`);
       if (!Array.isArray(existing) && existing !== undefined) throw new Error(`${edit.path} 中 ${edit.table} 不是数组。`);
       if (Array.isArray(existing)) existing.push(edit.value);
       else file.document[edit.table] = [edit.value];
     } else {
-      if (matches.length !== 1 || candidate !== file || !row || index === undefined || !Array.isArray(existing)) {
+      if (matches.length !== 1 || candidate !== file || !row || index < 0 || !Array.isArray(existing)) {
         throw new Error(`无法在 ${edit.path} 唯一定位 ${edit.id}。`);
       }
       if (edit.kind === 'remove' || edit.kind === 'replace') {
@@ -173,13 +203,14 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
     }
     touched.set(edit.path, file.document);
   }
-  return copies.write(recordId, expectedRevision, [...touched].map(([path, doc]) => {
+  const independent = normalized.length > 0 && normalized.every(edit => edit.kind === 'field' && edit.field !== 'id');
+  return copies.writeFrom(copy, [...touched].map(([path, doc]) => {
     if (!copy.entityFileMod) return { path, text: serializeArchiveJson(doc) };
     if (!Object.keys(doc).length) return { path, text: null };
     if (!scoped || !currentPaths.has(path)) validateEntityFile(path, doc, copy.entityFileMod);
     const text = serializeArchiveJson(doc);
     return currentPaths.has(path) ? { path, text } : { path, text, create: true as const };
-  }), inputs);
+  }), inputs, independent ? { leaves: [...leaves], channel } : undefined);
 }
 
 /** Existing content may only be recovered over the unmodified source definition. */

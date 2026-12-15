@@ -15,7 +15,7 @@ it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary 
   const source={kind:'imported-archive' as const,archiveAvailable:true};
   const recordId='local-a';
   const from='notes/draft.md',to='notes/review.md';
-  let snapshot:AuthorPackPreview={recordId,source,root:{recordId,source,head:12,mode:'editing',baseline:12,auxiliaryVersion:0},
+  let snapshot:AuthorPackPreview={recordId,source,root:{recordId,recordEpoch:'roundtrip-epoch',source,head:12,mode:'editing',baseline:12,auxiliaryVersion:0},
     files:[...files,{path:from,kind:'other' as const,bytes:new Blob(['review text'])}].map(f=>({...f,fileRevision:12}))};
   async function apply(action:AuthorOrganizationAction){
     const updates=await planAuthorOrganization(snapshot,action);

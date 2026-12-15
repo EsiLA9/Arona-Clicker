@@ -16,6 +16,8 @@ export interface PreparedPackImport {
 export interface AuthorPackPreview {
   readonly recordId: string;
   readonly root?: AuthorPackRoot;
+  /** Proposed only for a new lazy root. The first directory CAS must claim it. */
+  readonly proposedRecordEpoch?: string;
   readonly recordDigest?: string;
   readonly recovery?: readonly AuthorRecoveryInput[];
   readonly source: AuthorPackSource;
