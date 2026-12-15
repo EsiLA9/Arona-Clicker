@@ -709,3 +709,20 @@ it('0576 P5: runs one uninterrupted world through payment, timed gain, Operation
     expect(final.operation).toMatchObject({kind:'terminal',data:{run:{rewardClaim:{operationId:credit.operationId}}}});
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
+
+it('0561 an explicitly closed query can reopen the same installed report without reviving the old read handle',async()=>{
+  const product=await open(new IDBFactory(),'query-close-reopen');
+  try{
+    const old=product.game.openAppliedContentQuery();
+    if(!old) throw new Error('Expected an actual adopted Base report');
+    const page=old.list({view:'declared'},{limit:1});
+    if(page.status!=='ok'||!page.value.next) throw new Error('Expected a real author projection page');
+    old.close();
+    expect(old.list({view:'declared'},{limit:1,cursor:page.value.next})).toMatchObject({status:'stale'});
+    const opened=product.game.openAppliedContentQuery();
+    expect(opened).not.toBe(old);
+    expect(opened?.scope).toEqual(old.scope);
+    expect(opened?.list({view:'declared'},{limit:1})).toMatchObject({status:'ok',value:{rows:page.value.rows}});
+    expect(opened?.list({view:'declared'},{limit:1,cursor:page.value.next})).toMatchObject({status:'stale'});
+  }finally{await close(product);}
+});

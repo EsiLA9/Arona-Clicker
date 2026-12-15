@@ -107,5 +107,13 @@ it('0561 / 0575 CLI uses the same read-only occurrences: show missing coverage, 
     const refused=run('merge',canonical,'--out',output);
     expect(refused.status).toBe(1);
     expect(await readFile(output,'utf8')).toBe('previous');
+    const historical=join(directory,'loose.json');
+    await writeFile(historical,JSON.stringify({stories:[{id:'screen:story:loose'}]}));
+    const refusedLink=run('refs',historical,'--table','stories','--id','screen:story:loose','--effective');
+    expect(refusedLink.status,refusedLink.stderr).toBe(2);
+    expect(JSON.parse(refusedLink.stdout)).toMatchObject({
+      coverage:{complete:false,gaps:expect.arrayContaining([expect.objectContaining({code:'source-incomplete',path:'datapack.json'})])},
+      declarations:[{declaration:{status:'not-linked'}}],
+    });
   } finally { await rm(directory,{recursive:true,force:true}); }
 },35000);

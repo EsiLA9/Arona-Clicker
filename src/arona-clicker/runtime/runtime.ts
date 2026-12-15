@@ -127,7 +127,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private activeBuildReport?: BuildReport;
   private activeContentReportId?: string;
   private activeContentSources: AdoptionHead['sources'] = [];
-  private appliedQuery?: { readonly scope: Extract<ContentQueryScope, { kind: 'applied' }>; readonly query: ContentQuery };
+  private appliedQuery?: { readonly projection: ReturnType<typeof createContentQueryProjection>; readonly query: ContentQuery };
   private appliedBrowser?: { readonly game: GameInstance; readonly view: GameInstance['runtimeContentBrowser'] };
   private progressWrite?: Promise<void>;
   private restoredProgress?: DetachedPresentation;
@@ -220,7 +220,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   openAppliedContentQuery(): ContentQuery | undefined {
     const scope = this.getAppliedContent();
-    if (this.appliedQuery && this.appliedQuery.scope.reportId === scope?.reportId) return this.appliedQuery.query;
+    const cached=this.appliedQuery;
+    if (scope && cached?.query.scope.reportId === scope.reportId) {
+      if (!cached.query.closed) return cached.query;
+      const query=cached.projection.open(scope,()=>this.getAppliedContent()?.reportId===scope.reportId);
+      this.appliedQuery={projection:cached.projection,query};
+      return query;
+    }
     this.appliedQuery?.query.close();
     this.appliedQuery = undefined;
     const report = this.activeBuildReport;
@@ -244,7 +250,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       };
     }), [], merged);
     const query = projection.open(scope, () => this.getAppliedContent()?.reportId === scope.reportId);
-    this.appliedQuery = { scope, query };
+    this.appliedQuery = { projection, query };
     return query;
   }
 

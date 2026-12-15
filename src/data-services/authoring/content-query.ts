@@ -94,6 +94,7 @@ export type DeclarationResolution = { readonly status: 'unique' | 'ambiguous' | 
 
 export interface ContentQuery {
   readonly scope: ContentQueryScope;
+  readonly closed: boolean;
   effective(key: ResourceKey): ContentRead<ContentResolution>;
   declaration(recordId: string, key: ResourceKey): ContentRead<DeclarationResolution>;
   at(occurrence: Occurrence): ContentRead<{ readonly row: ContentRow; readonly value: unknown }>;
@@ -270,6 +271,7 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
     }
     return Object.freeze({
       scope,
+      get closed() { return closed; },
       effective: (key: ResourceKey) => read(() => resolve(key)),
       declaration: (recordId: string, key: ResourceKey) => read(() => {
         const matches = tablesOf(key.table).flatMap(table => byDeclaration.get(JSON.stringify([recordId, table, key.key])) ?? []);

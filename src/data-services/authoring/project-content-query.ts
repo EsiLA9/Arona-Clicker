@@ -1,5 +1,5 @@
 import { createAuthoringProjectIndex } from './authoring-project-index';
-import { createContentQueryProjection, type ContentQuery, type ContentQuerySource } from './content-query';
+import { createContentQueryProjection, type ContentGap, type ContentQuery, type ContentQuerySource } from './content-query';
 import type { ProjectRead } from '../datapack/project-source';
 
 export interface ProjectQueryInput {
@@ -15,7 +15,9 @@ async function browserDigest(bytes: Uint8Array): Promise<string> {
 
 /** File/CLI inspectors get a bounded read-only scope, never writer or saved-adoption authority. */
 export async function openProjectContentQuery(inputs: readonly ProjectQueryInput[], selection: 'declarations' | 'selected'): Promise<ContentQuery> {
-  const index = createAuthoringProjectIndex(inputs.map(input=>({...input,revision:0})), selection === 'selected' ? 'link' : 'search',
+  const gaps: ContentGap[] = selection === 'selected' ? inputs.filter(input=>input.project.manifest?.formatVersion!==2)
+    .map(input=>({code:'source-incomplete',source:input.recordId,path:'datapack.json',message:'没有现行 v2 清单；只可定位，不确认有效绑定。'})) : [];
+  const index = createAuthoringProjectIndex(inputs.map(input=>({...input,revision:0})), selection === 'selected' && !gaps.length ? 'link' : 'search',
     { includeShadowedMentions:true });
   const sources: ContentQuerySource[] = await Promise.all(inputs.map(async input => ({
     packageRef:input.project.packageRef, recordId:input.recordId,label:input.label,
@@ -24,5 +26,5 @@ export async function openProjectContentQuery(inputs: readonly ProjectQueryInput
     writable:false,
   })));
   const reportId = 'inspection:' + crypto.randomUUID();
-  return createContentQueryProjection(reportId,index,sources).open({kind:'working',reportId,selectionId:selection,workVector:[]},()=>true);
+  return createContentQueryProjection(reportId,index,sources,gaps).open({kind:'working',reportId,selectionId:selection,workVector:[]},()=>true);
 }
