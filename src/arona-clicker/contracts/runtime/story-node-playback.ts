@@ -36,9 +36,21 @@ export type StoryNodeActionOutcome = {
   | { readonly status: 'rejected'; readonly error: string }
 );
 
+/** Durable occurrence address. Transport/player tokens, timestamps and scene owner are excluded. */
+export type StoryPressAddress = Readonly<{
+  purpose: 'button-press-count';
+  historyId: string | undefined;
+  storyId: string;
+  nodeId: string;
+  waitSequence: number;
+  drawOrdinal: number;
+}>;
+
 export interface StoryNodePlaybackHost {
   evaluate(condition: ConditionGroup, visitedStoryIds: readonly string[]): boolean;
-  random(): number;
+  random(address: StoryPressAddress): number;
+  /** Optional pure verifier used by the formal product, not by random standalone previews. */
+  verifyRandom?(address: StoryPressAddress): number;
   /** 纯静态引用/能力预检；动态资格按每个Action执行前的最新状态检查。 */
   preflight(action: StoryAction, source: StoryNodeSource): string | undefined;
   execute(action: StoryAction, source: StoryNodeSource): StoryNodeActionOutcome;

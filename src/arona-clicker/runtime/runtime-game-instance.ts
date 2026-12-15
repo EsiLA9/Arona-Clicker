@@ -1493,7 +1493,7 @@ export class GameInstance {
         return null;
       }),
       story: world => domainCheck(() => readCheckpointStory(world, (cursor, facts) => {
-        this.storyService.validateCursors(cursor, { worldProgressId: world.worldProgressId, storyLog: facts.storyLog });
+        this.storyService.validateCursors(cursor, { worldProgressId: world.worldProgressId, storyLog: facts.storyLog, gachaSeed: global!.gachaSeed });
         validateStoryWorld(cursor, world.initId, this.registry);
       })),
       map: {

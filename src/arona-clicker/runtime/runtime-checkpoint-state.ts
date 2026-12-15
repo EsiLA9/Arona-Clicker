@@ -5,6 +5,7 @@ import type { SavedTimedAffectorEffects } from '../../engine/contracts/timed-aff
 import type {
   JsonObject, SaveBasis, SaveCheckpoint, SaveClock, SessionSlot, WorldCheckpoint,
 } from '../contracts/runtime/save-checkpoint';
+import { STORY_PRESS_RANDOM_ALGORITHM } from '../services/story/story-press-random';
 import { gachaPoolSeed, isGachaPoolProgress } from '../services/economy/gacha-random';
 import type { InitSnapshot, PlayerState } from '../types/state';
 import { isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
@@ -54,7 +55,7 @@ function worldCheckpoint(
   if (!worldProgressId) return rejectInput('missing-world-progress', '$.selection', 'The world has no committed progress identity.');
   const effects = projectedJson(domain.effects) as unknown as WorldCheckpoint['effects'];
   return {
-    initId, worldProgressId, totalFrames, facts, story: projectedJson(domain.story),
+    initId, worldProgressId, totalFrames, facts, story: projectedJson({ ...domain.story, pressAlgorithm: STORY_PRESS_RANDOM_ALGORITHM }),
     map: domain.map, operation: domain.operation, effects, random: domain.random,
   };
 }

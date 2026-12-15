@@ -10,10 +10,11 @@ import type { PlayerState } from '../../types/state';
 import type { StoryNodeSnapshot } from '../../../engine/contracts/story-node-snapshot';
 import type { StoryView } from '../../contracts/runtime/results';
 import type {
-  StoryNodeActionOutcome, StoryNodePlaybackHost, StoryNodePlaybackView, StoryNodeSource,
+  StoryNodeActionOutcome, StoryNodePlaybackHost, StoryNodePlaybackView, StoryNodeSource, StoryPressAddress,
 } from '../../contracts/runtime/story-node-playback';
 import type { Talklet } from '../../../data-services/contracts/story';
 import { StoryNodePlayer } from './story-node-player';
+import { storyPressUnit } from './story-press-random';
 import { inspectPreviewCondition } from './story-preview-conditions';
 
 export type StoryNodeRunEndReason = 'completed' | 'replaced' | 'cancelled' | 'failed';
@@ -50,6 +51,8 @@ export interface CreateStoryNodeSessionOptions {
   readonly getState: () => PlayerState;
   readonly actionHost: Pick<StoryNodePlaybackHost, 'preflight' | 'execute' | 'move'>;
   readonly random?: () => number;
+  /** Preflight reads the proposed checkpoint's entropy rather than the empty candidate. */
+  readonly checkpointEntropy?: Pick<PlayerState, 'gachaSeed' | 'worldProgressId'>;
   readonly preflightTransfer?: StoryNodePlaybackHost['preflightTransfer'];
   readonly authoring?: Omit<NonNullable<StoryNodePlaybackHost['authoring']>, 'inspect'>;
 }
@@ -69,9 +72,17 @@ export function createStoryNodeSession(options: CreateStoryNodeSessionOptions): 
   scoped.setTagCountReader(key => base.tagCountReader(key));
   scoped.setAffectionLevelReader((id, state) => base.affectionLevelReader(id, state));
 
+  const addressed = (address: StoryPressAddress) => {
+    const current = options.getState();
+    const entropy = options.checkpointEntropy ?? current;
+    const scope = entropy.worldProgressId ?? (options.replay ? current.progressId : undefined);
+    if (!scope) throw new Error('MissingStoryPressWorld');
+    return storyPressUnit(entropy.gachaSeed, scope, address);
+  };
   const player = new StoryNodePlayer(documents, {
     ...options.actionHost,
-    random: options.random ?? Math.random,
+    random: options.random ?? addressed,
+    ...(options.random ? {} : { verifyRandom: addressed }),
     evaluate: (condition, visited) => {
       scoped.setStoryChainChecker(id => visited.includes(id));
       return scoped.evaluateGroup(condition, options.getState());

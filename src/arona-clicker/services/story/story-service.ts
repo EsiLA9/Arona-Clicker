@@ -565,7 +565,7 @@ export class StoryService {
   }
 
   /** Purely validates every owner checkpoint before callers replace PlayerState or live cursors. */
-  validateCursors(collection: StoryCursorCollection | undefined, progress: Pick<PlayerState,'worldProgressId'|'storyLog'> = this.state): void {
+  validateCursors(collection: StoryCursorCollection | undefined, progress: Pick<PlayerState,'worldProgressId'|'storyLog'|'gachaSeed'> = this.state): void {
     if (collection === undefined) return;
     if (!collection || collection.format !== 'story-playback-v3' || !Array.isArray(collection.pendingStarts) || collection.pendingStarts.length > 64 || typeof collection !== 'object'
       || !collection.global || !collection.chats || typeof collection.chats !== 'object'
@@ -1750,7 +1750,7 @@ export class StoryService {
 
   private validateCursorSnapshot(
     snapshot: StoryCursorSnapshot, expectedOwner: string | null,
-    progress: Pick<PlayerState,'worldProgressId'|'storyLog'> = this.state,
+    progress: Pick<PlayerState,'worldProgressId'|'storyLog'|'gachaSeed'> = this.state,
   ): void {
     if (!isStoryCursorSnapshot(snapshot)) throw new Error('InvalidStoryCursorSnapshot');
     if (!Number.isSafeInteger(snapshot.lastChoiceIndex) || snapshot.lastChoiceIndex < -1 || new Set(snapshot.flags).size !== snapshot.flags.length) throw new Error('InvalidStoryCursorMetadata');
@@ -1782,7 +1782,7 @@ export class StoryService {
     const entry = this.opts.registry.storyEntries.get(source.entryId);
     if (!entry || entry.storyId !== source.rootStoryId) throw new Error('StoryCursorSourceNotFound');
     const session = createStoryNodeSession({ source, entry, replay: snapshot.isReplay, documents: this.documents,
-      conditionSystem: this.opts.conditionSystem, getState: this.opts.getState, actionHost: this.actionHost, random: this.opts.random });
+      conditionSystem: this.opts.conditionSystem, getState: this.opts.getState, actionHost: this.actionHost, random: this.opts.random, checkpointEntropy: progress });
     if (run) {
       session.player.restore(snapshot.playback);
       this.validateLastChoiceMetadata(snapshot, run.visited);

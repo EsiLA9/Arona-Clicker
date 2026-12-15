@@ -7,7 +7,7 @@ import type { StoryFlagValue, StoryRunFlags } from '../../../engine/contracts/st
 import type { StoryNodePresentationData, StoryNodeSnapshot } from '../../../engine/contracts/story-node-snapshot';
 import type {
   StoryNodeCommandResult, StoryNodeDocuments, StoryNodePlaybackEvent, StoryNodePlaybackHost,
-  StoryNodePlaybackView, StoryNodeSource,
+  StoryNodePlaybackView, StoryNodeSource, StoryPressAddress,
 } from '../../contracts/runtime/story-node-playback';
 import { hasPreviewCondition } from './story-preview-conditions';
 
@@ -40,6 +40,9 @@ function replayActionAllowed(action: StoryAction): boolean {
   if (command.command === 'setEntityPresentation') return command.lifetime === 'story';
   return true;
 }
+const pressAddress = (source: StoryNodeSource, storyId: string, nodeId: string, waitSequence: number): StoryPressAddress => ({
+  purpose: 'button-press-count', historyId: source.historyId, storyId, nodeId, waitSequence, drawOrdinal: 0,
+});
 const emptyData = (): StoryNodePresentationData => ({ receipts: [], presentation: [], order: [] });
 const hasData = (data: StoryNodePresentationData): boolean => data.receipts.length > 0 || data.presentation.length > 0;
 const record = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -189,6 +192,10 @@ export class StoryNodePlayer {
     if (press && definition && (!Number.isSafeInteger(press.total) || !Number.isSafeInteger(press.done)
       || press.total < definition.base || press.total > definition.base + Math.max(0, (definition.rand ?? 0) - 1)
       || press.done < 0 || press.done >= press.total)) bad();
+    if (press && definition?.rand && this.host.verifyRandom) {
+      const sample = this.host.verifyRandom(pressAddress(saved.source, saved.storyId, saved.nodeId, saved.waitSequence));
+      if (press.total !== definition.base + Math.floor(sample * definition.rand)) throw new Error('StoryPressCountMismatch');
+    }
     const stack = saved.stack.map(frame => {
       if (!frame || !visited.has(frame.storyId)) return bad();
       const parent = this.document(frame.storyId);
@@ -492,7 +499,7 @@ export class StoryNodePlayer {
           const press = node.interaction.kind === 'button' ? node.interaction.press : undefined;
           let total = press?.base ?? 1;
           if (press?.rand) {
-            const random = this.host.random();
+            const random = this.host.random(pressAddress(run.source, run.storyId, node.id, run.waitSequence));
             if (!Number.isFinite(random) || random < 0 || random >= 1) throw new Error('InvalidRandom');
             total += Math.floor(random * press.rand);
           }

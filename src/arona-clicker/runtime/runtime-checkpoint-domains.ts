@@ -4,6 +4,7 @@ import type { PersistedStats } from '../../engine/contracts/stats';
 import type { Json, JsonObject, SessionBinding, SessionDomain, SessionSlot, WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
 import type { MapRunSaveSnapshot } from '../contracts/map/map-run';
 import type { OperationRunSaveSnapshot } from '../contracts/operation/operation-save';
+import { STORY_PRESS_RANDOM_ALGORITHM } from '../services/story/story-press-random';
 import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../services/story/story-rewards';
 import type { PlayerState } from '../types/state';
 import { at, isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
@@ -116,7 +117,9 @@ export function readCheckpointStory(world: WorldCheckpoint,
   validateCursor: (cursor: StoryCursorCollection, flags: Pick<SavedStoryFacts, 'storyLog'>) => void): SavedStoryFacts {
   const root = world.story;
   const path = '$.worlds.' + world.initId + '.story';
-  requireKeys(root, ['storyCursors', 'storyLog'], ['areaStoryDeliveries', 'storyReadLogs', 'storyEntryReads', 'storyDirectoryPaths', 'storyEffectStarts'], path);
+  requireKeys(root, ['storyCursors', 'storyLog', 'pressAlgorithm'], ['areaStoryDeliveries', 'storyReadLogs', 'storyEntryReads', 'storyDirectoryPaths', 'storyEffectStarts'], path);
+  if (root.pressAlgorithm !== STORY_PRESS_RANDOM_ALGORITHM) rejectInput('story-press-algorithm', at(path, 'pressAlgorithm'),
+    'The saved Story press workload belongs to a different algorithm.');
   const saved = record(root.storyCursors, at(path, 'storyCursors')) as unknown as StoryCursorCollection;
   const storyCursors = mapCursorSources(saved, withValidationLease);
   const histories = new Set<string>();
@@ -228,8 +231,15 @@ export function readCheckpointStory(world: WorldCheckpoint,
   for (const [key, value] of Object.entries(root.storyEntryReads ?? {})) {
     if (value !== 'read' && value !== 'completed') rejectInput('story-read', at(path, key), 'Unknown reading progress.');
   }
-  const facts = { ...(root as unknown as SavedStoryFacts), storyCursors };
-  validateCursor(storyCursors, facts);
+  const { pressAlgorithm: _inVersionedWireOnly, ...story } = root;
+  const facts = { ...(story as unknown as SavedStoryFacts), storyCursors };
+  try { validateCursor(storyCursors, facts); }
+  catch (error) {
+    if (error instanceof Error && error.message === 'StoryPressCountMismatch') {
+      return rejectInput('story-press-total', at(path, 'storyCursors'), 'The saved count does not match its Story press occurrence.');
+    }
+    throw error;
+  }
   return facts;
 }
 
