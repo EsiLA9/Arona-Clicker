@@ -32,7 +32,7 @@ it('prepares through the real workbench application without exposing a candidate
   const oldId = game.instanceId;
   const oldMutationPort = game.mutations;
   const event = vi.fn();
-  const off = game.eventBus.on('resourceChanged', event);
+  const off = game.eventBus.observe('resourceChanged', event);
   holdApply(async () => { entered.resolve(); await complete.promise; });
   try {
     expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);

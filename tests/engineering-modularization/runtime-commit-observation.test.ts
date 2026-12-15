@@ -28,7 +28,10 @@ test('stable application observers only receive committed command facts, not the
     expect(execute(true)).toMatchObject({ status: 'rejected', category: 'rule-fault' });
     expect(game.state.resources[CREDIT] ?? 0).toBe(before);
     expect(visible).toEqual([]);
-    expect(execute()).toMatchObject({ status: 'committed', result: { gained: 12 } });
+    expect(execute()).toMatchObject({
+      status: 'committed', result: { gained: 12 },
+      notificationWarnings: [expect.objectContaining({ code: 'ObserverThrown', eventType: 'resourceChanged' })],
+    });
     expect(visible).toEqual([before + 12]);
     expect(game.eventBus.getObservationFailures()).toEqual(expect.arrayContaining([
       expect.objectContaining({ code: 'ObserverThrown', eventType: 'resourceChanged' }),

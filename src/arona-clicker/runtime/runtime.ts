@@ -200,13 +200,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       getEditingPackRecordId: () => { assertOwner(); return this.runtimeEditorPackRecordId; },
       applyMutation: mutation => { assertOwner(); return this.applyRuntimeSpotMutation(mutation); },
     });
-    const disconnect = game.eventBus.observeAny(event => {
-      if (this.destroyed || this.active.id !== id) return;
+    const disconnect = game.eventBus.relayObservations(event => {
+      if (this.destroyed || this.active.id !== id) return [];
       this.observing++;
-      try { this.eventBus.emit(event); }
-      catch (error) { console.warn('[AronaClicker] 观察者通知失败：', error); }
+      try { return this.eventBus.publishObservation(event); }
       finally { this.observing--; }
-    });
+    }, 'host');
     return { id, game, runtimeContent, runtimeWorldContent, runtimeDefinitionEditor, themeContentEditor, disconnect };
   }
 
