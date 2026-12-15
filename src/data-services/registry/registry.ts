@@ -1377,7 +1377,7 @@ export class Registry {
     const removed = new Set((override?.removed ?? []).map(path => tagKey(path)));
     const out: TagPath[] = [];
     for (const t of spot.tags ?? []) {
-      if (!removed.has(tagKey(t, defaultModName))) out.push(t);
+      if (!removed.has(tagKey(t, defaultModName))) out.push(qualifyTagPath(t, defaultModName));
     }
     for (const t of override?.added ?? []) {
       if (!removed.has(tagKey(t))) out.push(t);
