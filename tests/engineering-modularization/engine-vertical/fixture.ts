@@ -23,7 +23,7 @@ export const ID = {
   P: M + ':resource:first-letter', Q: M + ':resource:production-mark',
   H: M + ':story:first-letter', E1: M + ':activestory:first-letter',
   E2: M + ':activestory:alternate-letter', E3: M + ':activestory:credit-note',
-  voucher: M + ':affector:night-voucher',
+  voucher: M + ':affector:night-voucher', voucherRule: M + ':trigger:night-voucher',
 } as const;
 
 export const EXPECTED = {
@@ -93,7 +93,7 @@ function map(id: string, name: string, initialPlayerCost: number): GameplayMapDe
   };
 }
 
-export function mainFiles(): ArchiveEntry[] {
+export function mainFiles(options: { authorVoucher?: boolean } = {}): ArchiveEntry[] {
   const credit = M + ':story:credit-note';
   return packFiles(M, [
     ['world/init.json', { inits:[
@@ -121,6 +121,14 @@ export function mainFiles(): ArchiveEntry[] {
       trigger(M + ':trigger:production-mark')
         .onResource(ID.X).when(cond('resource', ID.X, '>=', 30))
         .effects({op:'addResource',target:ID.Q,value:1}).once().build(),
+      ...(options.authorVoucher ? [trigger(ID.voucherRule)
+        .onResource(ID.C).when(cond('resource',ID.C,'>=',20))
+        .effects({
+          op:'applyAffector',target:ID.voucher,value:{
+            host:{kind:'spot',id:ID.spot},target:{kind:'spot',id:ID.spot},grantKey:'night',stackGroup:'night',
+            policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner',
+          },
+        }).once().build()] : []),
     ],affectorPacks:[{id:ID.voucher,entries:[{
       id:'ink',effects:[],flows:[{resource:ID.X,value:5,target:{kind:'spot',id:ID.spot}}],
     }]}] }],
@@ -156,7 +164,9 @@ export function activityFiles(wrongOrigin = false): ArchiveEntry[] {
     ['activity/venue.json',{operationLocations:[{
       id:ID.room, stage:'scene',enabledActionIds:[],combinationRules:[], routeEdges:[],
       objectives:[{id:'work',description:'记录三份档案',kind:'primary',predicate:{kind:'track',trackId:'log',operator:'gte',value:3}}],
-      actionMode:'global',sceneActions:[{id:'record',actionId:ID.turn,scope:'global',playerCost:1,performerPolicy:'none'}],
+      actionMode:'global',sceneActions:['record','copy-alt'].map(id => ({
+        id,actionId:ID.turn,scope:'global' as const,playerCost:1,performerPolicy:'none' as const,
+      })),
     }]}],
     ['activity/student.json',{studentOperationProfiles:[{
       id:ID.profile,characterId:'shiroko',candidateActionIds:[],actionPriorityIds:[],capabilityIds:[],reasonIds:[],

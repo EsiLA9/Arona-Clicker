@@ -194,10 +194,10 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
   } finally { for (const item of opened.reverse()) await close(item); }
 }, 35_000);
 
-function finishStoryEntry(product: Product, entryId: string) {
+function finishStoryEntry(product: Product, entryId: string, fromCard = false) {
   vi.useFakeTimers({ toFake:['setTimeout','clearTimeout','Date'] });
   try {
-    expect(product.command.startActiveStory(entryId).success).toBe(true);
+    expect((fromCard ? product.command.startCardStory(entryId) : product.command.startActiveStory(entryId)).success).toBe(true);
     for (let i = 0; i < 32; i++) {
       const view = product.game.story.getPlaybackView();
       if (view.phase === 'idle') return;
@@ -222,7 +222,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
   try {
     const a = await open(factory,'vertical-commerce');
     opened.push(a);
-    const main = await importZip(a,mainFiles());
+    const main = await importZip(a,mainFiles({authorVoucher:true}));
     const adopted = await a.game.applySavedConfiguration(plan(a,main),[],true);
     expect(adopted.ok,adopted.message).toBe(true);
     expect(a.command.startNewGame(ID.init)).toBe(true);
@@ -234,6 +234,10 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(a.game.state.unlockedInits).not.toContain(ID.J);
     finishStoryEntry(a,ID.E1);
     expect(a.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    finishStoryEntry(a,ID.E2,true);
+    expect(a.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    expect(a.game.state.storyLog.filter(row => row.settlementStoryId === ID.H).map(row => [row.entryId,row.wasFirst]))
+      .toEqual([[ID.E1,true],[ID.E2,false]]);
     finishStoryEntry(a,ID.E3);
     expect(a.game.state.resources[ID.C]).toBe(20);
     const after = a.command.quoteInit(ID.J);
@@ -260,24 +264,21 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(seenNotice).toBe(1);
     stopObserve();
 
-    const target = {kind:'spot',id:ID.spot} as const;
-    // The host orchestration command is explicit; this probe exercises
-    // the adopted timed owner until the authored trigger takes over issuance.
-    const grant = committed(a.game.queueTimedAffector({
-      source:{ownerScope:{kind:'init',initId:ID.init},family:'spotOwn',owner:[ID.spot],grantKey:'night'},
-      host:target,rule:ID.voucher,target,terms:{grantKey:'night',stackGroup:'night',
-        policy:'independent',duration:{kind:'frames',count:3},binding:'independentOfOwner'},
-    }));
+    // E3's actual authored +5 raises C to 20. The matching Trigger,
+    // not this script, schedules the independent timed gain at frame 1.
+    expect(a.game.state.totalFrames).toBe(0);
+    expect(a.game.state.triggersCompleted.filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
+    const serial = 1; // this fixture has exactly one admitted timed grant.
     const amount = (frame: ReturnType<Product['command']['tick']>) => committed(frame).result.productions
       .find(row => row.resource === ID.X)?.amount;
     const first = a.command.tick();
     const second = a.command.tick();
     expect([amount(first),amount(second)]).toEqual(EXPECTED.deadline.each.slice(0,2));
-    expect(committed(first).result.grants.requests).toMatchObject([{serial:grant.result.serial,status:'attached'}]);
+    expect(committed(first).result.grants.requests).toMatchObject([{serial:serial,status:'attached'}]);
     expect(a.game.state.resources[ID.Q]).toBe(1);
     await a.game.persistProgress();
     const atTwo = (await a.db.read())!.progress;
-    expect(atTwo.checkpoint.timedEffects?.rows).toMatchObject([{serial:grant.result.serial,remainingFrames:1}]);
+    expect(atTwo.checkpoint.timedEffects?.rows).toMatchObject([{serial:serial,remainingFrames:1}]);
     expect(atTwo.checkpoint.playerState.totalFrames).toBe(2);
     await close(a);
     const reopened = await open(factory,'vertical-commerce',false);
@@ -289,7 +290,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(reopened.game.state.unlockedInits).toContain(ID.J);
     const last = [reopened.command.tick(),reopened.command.tick(),reopened.command.tick()];
     expect(last.map(amount)).toEqual(EXPECTED.deadline.each.slice(2));
-    expect(last.flatMap(frame => committed(frame).result.grants.expired)).toEqual([grant.result.serial]);
+    expect(last.flatMap(frame => committed(frame).result.grants.expired)).toEqual([serial]);
     expect(last.flatMap(frame => committed(frame).result.grants.requests)).toEqual([]);
     expect(reopened.game.state.resources[ID.X]).toBe(EXPECTED.deadline.total);
     expect(reopened.game.state.resources[ID.Q]).toBe(1);
@@ -318,7 +319,13 @@ it('0576 product: same adopted Map and Operation continue from real saved progre
     expect(initial.currentLocationId).toBe(ID.room);
     const commitOne = {runId:initial.runId,planVersion:initial.planVersion,
       selections:[{sceneActionId:'record',targetActorIds:[]}],cards:[]};
-    fresh.game.operationEntry.commitSceneActionBatch(commitOne);
+    const accepted = fresh.game.operationEntry.commitSceneActionBatch(commitOne);
+    expect(fresh.game.operationEntry.commitSceneActionBatch({...commitOne,purchases:[]})).toMatchObject({
+      operationId:accepted.operationId,replayed:true,
+    });
+    expect(() => fresh.game.operationEntry.commitSceneActionBatch({...commitOne,
+      selections:[{sceneActionId:'copy-alt',targetActorIds:[]}],
+    })).toThrow('StepConflict');
     const progressed = fresh.game.operationEntry.getSnapshot()!;
     expect(progressed.eventState.tracks).toEqual({log:1});
     expect(progressed.playerRouteState.playerCost).toBe(1);
@@ -331,6 +338,10 @@ it('0576 product: same adopted Map and Operation continue from real saved progre
     expect(cold.started).toBe('restored');
     expect(applied(cold).adoptionId).toBe(current);
     expect(cold.game.mapRun.getSnapshot()).toEqual(desk);
+    expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
+    expect(cold.game.operationEntry.commitSceneActionBatch(commitOne)).toMatchObject({
+      operationId:accepted.operationId,replayed:true,
+    });
     expect(cold.game.operationEntry.getSnapshot()).toEqual(progressed);
     const end = cold.command.moveMap(initialMap.runId,'exit');
     expect(end.currentNodeId).toBe('exit');
