@@ -38,6 +38,7 @@ export interface ConditionState {
 
 /** TriggerSystem 需要的状态面：条件读取加 once 触发记录。 */
 export interface TriggerState extends ConditionState {
+  activeInit?: string;
   triggersCompleted?: string[];
 }
 

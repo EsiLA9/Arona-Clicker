@@ -18,7 +18,9 @@ export function mountInitTriggers(opts: InitTriggerMountOpts, gs: InitTriggerGro
   if (gs.group === group) return;
   if (gs.group) opts.triggerSystem.unmountGroup(gs.group);
   const init = opts.registry.inits.get(initId);
-  for (const trigger of init?.triggers ?? []) opts.triggerSystem.mount(trigger, group);
+  for (const [order, trigger] of (init?.triggers ?? []).entries()) {
+    opts.triggerSystem.mountForOrigin(trigger, { kind: 'init', initId, id: trigger.id, order }, group);
+  }
   opts.storyEntryReactions?.mountForInit(initId);
   opts.storyFollowUps?.mountForInit(initId);
   opts.storyAvailabilityDeliveries?.mountForInit(initId);

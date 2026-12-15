@@ -237,7 +237,12 @@ export function wireGameInstance(
   // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
   g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
+  g.mutations.commandCommit.addParticipant(() => {
+    const draft = g.triggerSystem.beginRegistrationDraft();
+    return { install: draft.commit, discard: draft.rollback };
+  });
   g.triggerSystem.setStateReader(getRuleState);
+  g.triggerSystem.setScopeEpoch(() => g.affectorEngine.getScope().mountEpoch);
   g.effectEngine.setStateReader(getRuleState);
   g.lootSystem = new LootSystem(g.registry, g.conditionSystem);
   g.visibilityEngine = new VisibilityEngine(g.registry, g.conditionSystem, g.eventBus);

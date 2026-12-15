@@ -1,72 +1,17 @@
-// ============================================================
-// engine/trigger-system.ts — Trigger DSL 桥接系统
-//
-// 可知性/可达性层级的生效层：事件命中 + 条件满足才执行（AccessStage.active）。
-//
-// 对外（数据包内容作者）只暴露 TriggerDef 声明式 DSL：
-//   { id, on: 事件模式, condition?: 条件, effects: 效果, once? }
-// 内部由本系统桥接到 EventBus 侦测 → ConditionSystem 求值 → EffectEngine 执行。
-//
-// 生命周期：
-//   register(request)      准入一条有独立 runtime identity 的 Registration
-//   withdraw(key)           撤出一条 Registration
-//   mount(def, group?)      兼容入口：以 Trigger id 为槽位替换旧 Registration
-//   unmountGroup(group)     撤出来源组的所有 Registration
-//   clear()                 清空全部（token 序列不复位）
-//
-// once 语义与生命周期解耦：unmount 不清除完成记录，重新挂载同 id 且 once
-// 已完成后不再触发。迭代采用快照，允许 effects 执行期间动态挂载/移除。
-// ============================================================
-
-import { TriggerDef, GameEvent, TriggerEventDef, TriggerEventKind } from '../types';
+import type { TriggerDef, GameEvent, TriggerEventDef, TriggerEventKind } from '../types';
 import type { TriggerState } from '../contracts/state-query';
 import { EventBus } from '../core/event-bus';
 import { ConditionSystem } from '../expression/condition-system';
 import { EffectEngine } from './effect-engine';
-import { EventDrivenReactor } from './event-driven-reactor';
-import { deriveAnonymousId, stableSerialize } from '../core/anonymous-id';
+import { stableSerialize } from '../core/anonymous-id';
 
 export const GLOBAL_TRIGGER_GROUP = 'global';
 
-function cloneReadonly<T>(value: T, seen = new Map<object, unknown>()): T {
-  if (value === null || typeof value !== 'object') return value;
-  const objectValue = value as object;
-  const existing = seen.get(objectValue);
-  if (existing !== undefined) return existing as T;
-  if (Array.isArray(value)) {
-    const clone: unknown[] = [];
-    seen.set(objectValue, clone);
-    for (const entry of value) clone.push(cloneReadonly(entry, seen));
-    return Object.freeze(clone) as T;
-  }
-  const clone: Record<string, unknown> = {};
-  seen.set(objectValue, clone);
-  for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
-    clone[key] = cloneReadonly(entry, seen);
-  }
-  return Object.freeze(clone) as T;
-}
-
-/**
- * 触发器 `on.kind` 到派发事件类型的映射，避免对所有事件全量扫描。
- * Record 键为 TriggerEventKind 全集 —— 新增 kind 缺映射（或多出无效键）即编译错误，
- * 与 TriggerEventDef 联合双向锁合（docs-824/08 T4）。
- */
 export const ON_KIND_TO_EVENT: Record<TriggerEventKind, GameEvent['type']> = {
-  tick: 'tick',
-  resource: 'resourceChanged',
-  spotLevel: 'spotLevelChanged',
-  item: 'itemCollected',
-  story: 'storyCompleted',
-  init: 'initEntered',
-  area: 'areaEntered',
-  shop: 'shopPurchased',
-  character: 'characterAcquired',
-  cultivated: 'characterProgressChanged',
+  tick: 'tick', resource: 'resourceChanged', spotLevel: 'spotLevelChanged', item: 'itemCollected',
+  story: 'storyCompleted', init: 'initEntered', area: 'areaEntered', shop: 'shopPurchased',
+  character: 'characterAcquired', cultivated: 'characterProgressChanged',
 };
-
-/** 挂载后的 Trigger：id 必填（显式 id 或匿名派生 id 已归一化）。 */
-type MountedTrigger = TriggerDef & { id: string };
 
 export type RegistrationKey = string;
 export type RegistrationToken = number;
@@ -75,303 +20,348 @@ export type TriggerRuntimeTag = string;
 export type TriggerRuntimeAction = { kind: 'reveal' | 'milestone'; handle: string };
 export type TriggerRuntimeActionResult = { kind: 'success' } | { kind: 'not-committed' };
 export type TriggerRuntimeActionHandler = (action: TriggerRuntimeAction) => TriggerRuntimeActionResult;
+export type TriggerOrigin =
+  | Readonly<{ kind: 'global'; id: string; order: number }>
+  | Readonly<{ kind: 'init'; initId: string; id: string; order: number }>
+  | Readonly<{ kind: 'reaction'; entryId: string; id: string; order: number }>
+  | Readonly<{ kind: 'watch'; domain: 'reveal' | 'milestone'; subject: string; wake: number }>;
 
-export type TriggerRegistrationRequest = {
-  key: RegistrationKey;
-  triggerId: string;
-  def: TriggerDef;
-  tags: ReadonlySet<TriggerRuntimeTag>;
-  group?: RegistrationGroup;
-  /** Internal typed behavior; never part of TriggerDef / Datapack content. */
-  action?: TriggerRuntimeAction;
+export interface RegistrationTicket {
+  readonly instance: number;
+  readonly world: string | undefined;
+  readonly epoch: number;
+  readonly key: RegistrationKey;
+  readonly token: RegistrationToken;
+}
+
+export interface TriggerRegistrationRequest {
+  readonly key: RegistrationKey;
+  readonly triggerId: string;
+  readonly def: TriggerDef;
+  readonly tags: ReadonlySet<TriggerRuntimeTag>;
+  readonly group?: RegistrationGroup;
+  readonly origin?: TriggerOrigin;
+  /** Product-injected behavior, never part of TriggerDef author input. */
+  readonly action?: TriggerRuntimeAction;
+}
+
+type Registration = TriggerRegistrationRequest & {
+  readonly token: RegistrationToken;
+  readonly eventType: GameEvent['type'];
+  readonly definition: TriggerDef & { once: boolean };
+  readonly origin: TriggerOrigin;
+  readonly descriptor: string;
+  readonly onceKey?: string;
 };
 
-type TriggerRegistration = TriggerRegistrationRequest & {
-  def: MountedTrigger;
-  tags: ReadonlySet<TriggerRuntimeTag>;
-  token: RegistrationToken;
-  descriptor: string;
-};
+function detached<T>(value: T): T {
+  if (!value || typeof value !== 'object') return value;
+  return Object.freeze(Array.isArray(value) ? value.map(detached)
+    : Object.fromEntries(Object.entries(value).map(([key, item]) => [key, detached(item)]))) as T;
+}
 
-type DispatchCandidate = { key: RegistrationKey; token: RegistrationToken };
+function indexAdd<K>(map: Map<K, Set<string>>, key: K, value: string): void {
+  const subset = map.get(key) ?? new Set();
+  subset.add(value);
+  map.set(key, subset);
+}
+function indexRemove<K>(map: Map<K, Set<string>>, key: K, value: string): void {
+  const subset = map.get(key);
+  subset?.delete(value);
+  if (subset?.size === 0) map.delete(key);
+}
+function cmp(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0; }
+function rank(origin: TriggerOrigin): number {
+  return origin.kind === 'global' ? 0 : origin.kind === 'init' ? 1 : origin.kind === 'reaction' ? 2 : origin.domain === 'reveal' ? 3 : 4;
+}
+function compareOrigins(a: Registration, b: Registration): number {
+  const x = a.origin; const y = b.origin;
+  const byRank = rank(x) - rank(y);
+  if (byRank) return byRank;
+  if (x.kind === 'watch' && y.kind === 'watch') return cmp(x.subject, y.subject) || x.wake - y.wake;
+  if (x.kind !== 'watch' && y.kind !== 'watch') return x.order - y.order || cmp(a.key, b.key);
+  return cmp(a.key, b.key);
+}
+function originKey(origin: TriggerOrigin): readonly (string | number)[] {
+  switch (origin.kind) {
+    case 'global': return ['global', origin.id];
+    case 'init': return ['init', origin.initId, origin.id];
+    case 'reaction': return ['reaction', origin.entryId, origin.id];
+    case 'watch': return ['watch', origin.domain, origin.subject, origin.wake];
+  }
+}
 
-const legacyRegistrationKey = (triggerId: string): RegistrationKey => `legacy:${triggerId}`;
+export function validateTriggerDefinition(def: TriggerDef): void {
+  if (!def.id?.trim()) throw new Error('TriggerMissingId');
+  if (def.once !== undefined && typeof def.once !== 'boolean') throw new Error(`TriggerInvalidOnce:${def.id}`);
+  if (!def.on || !Object.prototype.hasOwnProperty.call(ON_KIND_TO_EVENT, def.on.kind)) throw new Error(`TriggerUnknownEvent:${def.id}`);
+  if (def.on.kind === 'tick' && def.on.every !== undefined && (!Number.isSafeInteger(def.on.every) || def.on.every < 1)) {
+    throw new Error(`TriggerInvalidEvery:${def.id}`);
+  }
+  if (def.on.kind === 'cultivated' && def.on.cultivation !== undefined
+   && def.on.cultivation !== 'exp' && def.on.cultivation !== 'star') throw new Error(`TriggerInvalidCultivation:${def.id}`);
+  for (const [key, value] of Object.entries(def.on)) {
+    if (key !== 'kind' && key !== 'every' && value !== undefined && (typeof value !== 'string' || !value.trim())) {
+      throw new Error(`TriggerInvalidSelector:${def.id}:${key}`);
+    }
+  }
+  if (!Array.isArray(def.effects)) throw new Error(`TriggerInvalidEffects:${def.id}`);
+}
 
-export class TriggerSystem extends EventDrivenReactor {
-  private readonly registrations = new Map<RegistrationKey, TriggerRegistration>();
-  private nextRegistrationToken = 1;
-  private definitionsSnapshot: readonly TriggerDef[] | null = null;
-  private definitionsRevision = 0;
+let instanceCounter = 0;
+
+export class TriggerSystem {
+  private readonly instance = ++instanceCounter;
+  private readonly registrations = new Map<RegistrationKey, Registration>();
   private readonly groups = new Map<RegistrationGroup, Set<RegistrationKey>>();
   private readonly byType = new Map<GameEvent['type'], Set<RegistrationKey>>();
-  private readonly bucketType = new Map<RegistrationKey, GameEvent['type']>();
   private readonly byTag = new Map<TriggerRuntimeTag, Set<RegistrationKey>>();
-  private boundState: TriggerState | null = null;
+  private readonly unsubscribe: Array<() => void>;
+  private readonly orderedByType = new Map<GameEvent['type'], readonly Registration[]>();
+  private nextRegistrationToken = 1;
+  private snapshot: readonly TriggerDef[] | undefined;
+  private revision = 0;
+  private boundState: TriggerState | undefined;
   private readState?: () => TriggerState;
-
-  private get state(): TriggerState | null { return this.readState?.() ?? this.boundState; }
+  private readEpoch?: () => number;
   private runtimeActionHandler: TriggerRuntimeActionHandler | null = null;
+  private readonly onceReservations = new Set<string>();
+  private draft?: Map<string, Registration | undefined>;
+  private closed = false;
 
   constructor(
-    eventBus: EventBus,
-    private readonly conditionSystem: ConditionSystem,
-    private readonly effectEngine: EffectEngine,
+    private readonly bus: EventBus,
+    private readonly conditions: ConditionSystem,
+    private readonly effects: EffectEngine,
   ) {
-    super(eventBus);
-    // 仅订阅触发器关心的 7 种事件类型；每类事件只派发给对应桶，
-    // `tick` 类不再被高频 resourceChanged/spotProduced 反复扫描。
-    this.subscribeTo(Object.values(ON_KIND_TO_EVENT));
+    this.unsubscribe = [...new Set(Object.values(ON_KIND_TO_EVENT))].map(type =>
+      bus.onRuleSnapshot(type, event => this.capture(event)));
   }
 
-  setState(state: TriggerState): void {
-    this.boundState = state;
-  }
-
+  setState(state: TriggerState): void { this.boundState = state; }
   setStateReader(read: () => TriggerState): void { this.readState = read; }
+  setScopeEpoch(read: () => number): void { this.readEpoch = read; }
+  private get state(): TriggerState | undefined { return this.readState?.() ?? this.boundState; }
 
-  /**
-   * 挂载一个 Trigger（默认归入 global 组）。重复 id 以新定义覆盖。
-   * 匿名 Trigger（缺省/空 id）按「分组 + 结构内容」派生确定性身份（带 `anon:` 前缀），
-   * 结构不变 → 身份不变 → once 完成记录可跨存档读写复现；后加载包改动结构则身份变化、旧记录失效。
-   */
-  mount(def: TriggerDef, group = GLOBAL_TRIGGER_GROUP): void {
-    const effectiveId = def.id?.trim() ? def.id : deriveAnonymousId(`anon:trigger:${group}`, def);
-    const key = legacyRegistrationKey(effectiveId);
-    // Compatibility adapter: legacy mount historically replaced the same Trigger id.
-    // Keep that behavior here while the Registration API itself rejects implicit replacement.
-    this.withdraw(key);
-    this.register({ key, triggerId: effectiveId, def, tags: new Set(), group });
+  setRuntimeActionHandler(handler: TriggerRuntimeActionHandler | null): void { this.runtimeActionHandler = handler; }
+
+  /** Before assignment, remember just the original ticket for every touched key. */
+  beginRegistrationDraft(): { commit(): void; rollback(): void } {
+    if (this.draft || this.closed) throw new Error('TriggerDraftUnavailable');
+    const changes = new Map<string, Registration | undefined>();
+    const revision = this.revision;
+    const snapshot = this.snapshot;
+    this.draft = changes;
+    const close = () => {
+      if (this.draft !== changes) throw new Error('TriggerDraftClosed');
+      this.draft = undefined;
+    };
+    return {
+      commit: close,
+      rollback: () => {
+        close();
+        for (const key of changes.keys()) {
+          const current = this.registrations.get(key);
+          if (current) this.unindex(current);
+        }
+        for (const before of changes.values()) if (before) this.index(before);
+        this.revision = revision;
+        this.snapshot = snapshot;
+      },
+    };
   }
 
-  /** 批量挂载（数据包级）。 */
-  load(defs: TriggerDef[]): void {
-    for (const def of defs) this.mount(def);
+  private remember(key: string): void {
+    if (this.draft && !this.draft.has(key)) this.draft.set(key, this.registrations.get(key));
   }
 
-  /** 移除单个 Trigger。 */
-  unmount(id: string): boolean {
-    return this.withdraw(legacyRegistrationKey(id));
-  }
-
-  setRuntimeActionHandler(handler: TriggerRuntimeActionHandler | null): void {
-    this.runtimeActionHandler = handler;
-  }
-
-  /** 移除整组 Trigger（如离开世界线时）。 */
-  unmountGroup(group: string): void {
-    for (const key of [...(this.groups.get(group) ?? [])]) this.withdraw(key);
-  }
-
-  has(id: string): boolean {
-    for (const registration of this.registrations.values()) {
-      if (registration.triggerId === id) return true;
+  /** Only the effective, already ordered top-level records reach this method. */
+  load(definitions: readonly TriggerDef[]): void {
+    const seen = new Set<string>();
+    for (const definition of definitions) {
+      validateTriggerDefinition(definition);
+      if (seen.has(definition.id)) throw new Error(`TriggerRepeatedEffectiveKey:${definition.id}`);
+      seen.add(definition.id);
     }
-    return false;
+    for (const [order, definition] of definitions.entries()) {
+      this.mountForOrigin(definition, { kind: 'global', id: definition.id, order }, GLOBAL_TRIGGER_GROUP);
+    }
+  }
+
+  mountForOrigin(def: TriggerDef, origin: Exclude<TriggerOrigin, { kind: 'watch' }>, group?: string): RegistrationTicket {
+    const key = JSON.stringify(originKey(origin));
+    const token = this.register({ key, triggerId: def.id, def, tags: new Set(), origin, group });
+    return this.ticket(key, token);
+  }
+
+  mount(def: TriggerDef, group: string): void {
+    // Product local owners are being migrated to mountForOrigin; preserve typed parent here during the cut.
+    this.mountForOrigin(def, { kind: 'reaction', entryId: group, id: def.id, order: 0 }, group);
   }
 
   register(request: TriggerRegistrationRequest): RegistrationToken {
-    if (!request.key) throw new Error('Trigger registration key must be non-empty');
-    if (!request.triggerId) throw new Error('Trigger registration triggerId must be non-empty');
+    if (this.closed) throw new Error('TriggerDisposed');
+    if (!request.key?.trim() || !request.triggerId?.trim() || request.def.id !== request.triggerId) throw new Error('TriggerInvalidRegistration');
+    validateTriggerDefinition(request.def);
+    const origin = detached(request.origin ?? (request.action
+      ? { kind: 'watch', domain: request.action.kind, subject: request.triggerId, wake: 0 } as const
+      : { kind: 'global', id: request.triggerId, order: this.nextRegistrationToken } as const));
+    if (request.action && (origin.kind !== 'watch' || origin.domain !== request.action.kind || request.def.once !== false || request.def.effects.length)) {
+      throw new Error('TriggerInternalActionMustRemainDomainOwned');
+    }
     const tags = new Set([...request.tags].sort());
-    const def = cloneReadonly({ ...request.def, id: request.triggerId }) as MountedTrigger;
-    const canonical = {
-      key: request.key,
-      triggerId: request.triggerId,
-      def,
-      tags: [...tags],
-      group: request.group,
-      action: request.action,
-    };
-    const descriptor = stableSerialize(canonical);
+    const definition = detached({ ...request.def, once: request.def.once ?? true });
+    const descriptor = stableSerialize({ key: request.key, triggerId: request.triggerId,
+      definition, tags: [...tags], origin, group: request.group, action: request.action });
     const existing = this.registrations.get(request.key);
     if (existing) {
-      if (existing.descriptor !== descriptor) {
-        throw new Error(`Trigger registration key conflict: ${request.key}`);
-      }
+      if (existing.descriptor !== descriptor) throw new Error(`TriggerRegistrationKeyConflict:${request.key}`);
       return existing.token;
     }
-
-    if (!Number.isSafeInteger(this.nextRegistrationToken)) {
-      throw new Error('Trigger registration token space exhausted');
-    }
-    const registration: TriggerRegistration = {
-      ...request,
-      def,
-      tags,
-      token: this.nextRegistrationToken++,
-      descriptor,
+    if (!Number.isSafeInteger(this.nextRegistrationToken)) throw new Error('TriggerRegistrationTokensExhausted');
+    const record: Registration = {
+      ...request, def: definition, definition, tags, origin, token: this.nextRegistrationToken++,
+      eventType: ON_KIND_TO_EVENT[definition.on.kind], action: request.action ? detached(request.action) : undefined,
+      descriptor, onceKey: definition.once ? JSON.stringify(['trigger', ...originKey(origin)]) : undefined,
     };
-    this.registrations.set(registration.key, registration);
-    const eventType = ON_KIND_TO_EVENT[def.on.kind];
-    this.addIndex(this.byType, eventType, registration.key);
-    this.bucketType.set(registration.key, eventType);
-    if (registration.group) this.addIndex(this.groups, registration.group, registration.key);
-    for (const tag of registration.tags) this.addIndex(this.byTag, tag, registration.key);
-    this.invalidateDefinitionsSnapshot();
-    return registration.token;
+    this.remember(request.key);
+    this.index(record);
+    this.invalidate();
+    return record.token;
   }
 
+  private index(record: Registration): void {
+    this.orderedByType.delete(record.eventType);
+    this.registrations.set(record.key, record);
+    indexAdd(this.byType, record.eventType, record.key);
+    if (record.group) indexAdd(this.groups, record.group, record.key);
+    for (const tag of record.tags) indexAdd(this.byTag, tag, record.key);
+  }
+
+  private unindex(record: Registration): void {
+    this.orderedByType.delete(record.eventType);
+    this.registrations.delete(record.key);
+    indexRemove(this.byType, record.eventType, record.key);
+    if (record.group) indexRemove(this.groups, record.group, record.key);
+    for (const tag of record.tags) indexRemove(this.byTag, tag, record.key);
+  }
+
+  private invalidate(): void { this.revision += 1; this.snapshot = undefined; }
+
+  private ticket(key: string, token: number): RegistrationTicket {
+    return Object.freeze({ key, token, instance: this.instance, world: this.state?.activeInit, epoch: this.readEpoch?.() ?? 0 });
+  }
+
+  ticketOf(key: RegistrationKey): RegistrationTicket | undefined {
+    const record = this.registrations.get(key);
+    return record ? this.ticket(key, record.token) : undefined;
+  }
+
+  withdrawTicket(ticket: RegistrationTicket): boolean {
+    return this.isCurrent(ticket) ? this.withdraw(ticket.key) : false;
+  }
+
+  private isCurrent(ticket: RegistrationTicket): boolean {
+    return ticket.instance === this.instance && ticket.world === this.state?.activeInit
+      && ticket.epoch === (this.readEpoch?.() ?? 0) && this.registrations.get(ticket.key)?.token === ticket.token;
+  }
+
+  /** Source-owned reconciliation, not for late callbacks; callback callers use an exact ticket. */
   withdraw(key: RegistrationKey): boolean {
-    const registration = this.registrations.get(key);
-    if (!registration) return false;
-    this.registrations.delete(key);
-    this.removeBucket(key);
-    if (registration.group) this.removeIndex(this.groups, registration.group, key);
-    for (const tag of registration.tags) this.removeIndex(this.byTag, tag, key);
-    this.invalidateDefinitionsSnapshot();
+    const record = this.registrations.get(key);
+    if (!record) return false;
+    this.remember(key);
+    this.unindex(record);
+    this.invalidate();
     return true;
   }
 
-  withdrawByTag(tag: TriggerRuntimeTag): number {
-    return this.withdrawKeys(this.byTag.get(tag));
-  }
-
-  withdrawByTags(tags: Iterable<TriggerRuntimeTag>): number {
-    const keys = new Set<RegistrationKey>();
-    for (const tag of tags) for (const key of this.byTag.get(tag) ?? []) keys.add(key);
-    return this.withdrawKeys(keys);
-  }
-
-  /** 提交一个由内部执行适配器确认成功的 once 结果。 */
-  commitOnce(id: string): boolean {
-    const state = this.state;
-    if (!state || state.triggersCompleted?.includes(id)) return false;
-    state.triggersCompleted = [...(state.triggersCompleted ?? []), id];
-    return true;
-  }
-
-  clear(): void {
-    this.registrations.clear();
-    this.groups.clear();
-    this.byType.clear();
-    this.bucketType.clear();
-    this.byTag.clear();
-    this.invalidateDefinitionsSnapshot();
-  }
-
-  /** 返回当前有效 Trigger 定义的冻结快照，不暴露内部 Map 与定义引用。 */
-  getDefinitions(): readonly TriggerDef[] {
-    if (!this.definitionsSnapshot) {
-      this.definitionsSnapshot = Object.freeze(
-        [...this.registrations.values()].map(registration => cloneReadonly(registration.def)),
-      );
-    }
-    return this.definitionsSnapshot;
-  }
-
-  /** 查询层用于在不重建快照的情况下判断规则源是否发生变化。 */
-  getDefinitionsRevision(): number {
-    return this.definitionsRevision;
-  }
-
-  /** EventDrivenReactor 命中入口：派发给本类型桶。 */
-  protected onEvent(type: GameEvent['type'], event: GameEvent): void {
-    this.processType(type, event);
-  }
-
-  private processType(type: GameEvent['type'], event: GameEvent): void {
-    const state = this.state;
-    if (!state) return;
-    const bucket = this.byType.get(type);
-    if (!bucket || bucket.size === 0) return;
-    // 快照迭代：fire 执行 effects 可能动态挂载/移除，不允许在遍历中改 set
-    const candidates: DispatchCandidate[] = [...bucket].flatMap(key => {
-      const registration = this.registrations.get(key);
-      return registration ? [{ key, token: registration.token }] : [];
-    });
-    for (const candidate of candidates) {
-      const registration = this.registrations.get(candidate.key);
-      if (!registration || registration.token !== candidate.token) continue;
-      const trigger = registration.def;
-      if (!this.matchesEvent(trigger.on, event)) continue;
-      if (trigger.once && state.triggersCompleted?.includes(trigger.id)) continue;
-      if (trigger.condition && !this.conditionSystem.evaluateExpr(trigger.condition, state)) continue;
-      if (registration.action) {
-        this.runtimeActionHandler?.(registration.action);
-        continue;
-      }
-      this.fire(trigger);
-    }
-  }
-
-  private removeBucket(id: RegistrationKey): void {
-    const type = this.bucketType.get(id);
-    if (type) {
-      const bucket = this.byType.get(type);
-      bucket?.delete(id);
-      if (bucket?.size === 0) this.byType.delete(type);
-    }
-    this.bucketType.delete(id);
-  }
-
-  private addIndex<TKey>(index: Map<TKey, Set<RegistrationKey>>, key: TKey, registrationKey: RegistrationKey): void {
-    let set = index.get(key);
-    if (!set) { set = new Set(); index.set(key, set); }
-    set.add(registrationKey);
-  }
-
-  private removeIndex<TKey>(index: Map<TKey, Set<RegistrationKey>>, key: TKey, registrationKey: RegistrationKey): void {
-    const set = index.get(key);
-    if (!set) return;
-    set.delete(registrationKey);
-    if (set.size === 0) index.delete(key);
-  }
-
-  private withdrawKeys(keys: Iterable<RegistrationKey> | undefined): number {
-    if (!keys) return 0;
+  private withdrawKeys(keys: Iterable<RegistrationKey>): number {
     let count = 0;
-    for (const key of [...keys]) if (this.withdraw(key)) count += 1;
+    for (const key of [...keys]) if (this.withdraw(key)) count++;
     return count;
   }
+  unmountGroup(group: string): void { this.withdrawKeys(this.groups.get(group) ?? []); }
+  withdrawByTag(tag: TriggerRuntimeTag): number { return this.withdrawKeys(this.byTag.get(tag) ?? []); }
+  withdrawByTags(tags: Iterable<TriggerRuntimeTag>): number {
+    return this.withdrawKeys(new Set([...tags].flatMap(tag => [...(this.byTag.get(tag) ?? [])])));
+  }
+  has(id: string): boolean { return [...this.registrations.values()].some(record => record.triggerId === id); }
 
-  private invalidateDefinitionsSnapshot(): void {
-    this.definitionsSnapshot = null;
-    this.definitionsRevision += 1;
+  commitOnce(key: string): boolean {
+    const state = this.state;
+    if (!state || state.triggersCompleted?.includes(key)) return false;
+    state.triggersCompleted = [...(state.triggersCompleted ?? []), key];
+    return true;
+  }
+
+  clear(): void { this.withdrawKeys(this.registrations.keys()); }
+  dispose(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.clear();
+    for (const off of this.unsubscribe) off();
+    this.runtimeActionHandler = null;
+    this.readState = undefined;
+    this.boundState = undefined;
+  }
+
+  getDefinitions(): readonly TriggerDef[] {
+    return this.snapshot ??= Object.freeze([...this.registrations.values()].sort(compareOrigins).map(record => record.definition));
+  }
+  getDefinitionsRevision(): number { return this.revision; }
+
+  /** Event selection is performed on the original domain payload before maintenance changes anything. */
+  private capture(event: GameEvent): (() => void) | undefined {
+    const state = this.state;
+    const keys = this.byType.get(event.type);
+    if (!state || this.closed || !keys?.size) return;
+    this.bus.chargeRuleBudget('candidates', keys.size, event.type);
+    let ordered = this.orderedByType.get(event.type);
+    if (!ordered) this.orderedByType.set(event.type, ordered = [...keys].map(key => this.registrations.get(key)!).sort(compareOrigins));
+    const tickets = ordered.filter(record => (state.activeInit !== '' || record.action) && this.matchesEvent(record.definition.on, event))
+      .map(record => this.ticket(record.key, record.token));
+    if (!tickets.length) return;
+    return () => {
+      for (const ticket of tickets) {
+        if (!this.isCurrent(ticket)) continue;
+        const record = this.registrations.get(ticket.key)!;
+        const live = this.state!;
+        const key = record.onceKey;
+        if (key && (this.onceReservations.has(key) || live.triggersCompleted?.includes(key))) continue;
+        if (record.definition.condition && !this.conditions.evaluateExpr(record.definition.condition, live)) continue;
+        this.bus.chargeRuleBudget('actions', record.action ? 1 : record.definition.effects.length, record.key);
+        if (key) this.onceReservations.add(key);
+        try {
+          if (record.action) {
+            if (!this.runtimeActionHandler) throw new Error(`TriggerActionUnavailable:${record.action.kind}`);
+            this.runtimeActionHandler(record.action);
+          } else {
+            this.effects.applyEffects(record.definition.effects);
+            if (key && !this.commitOnce(key)) throw new Error(`TriggerOnceAlreadyCommittedInReservation:${record.triggerId}`);
+          }
+        } finally {
+          if (key) this.onceReservations.delete(key);
+        }
+      }
+    };
   }
 
   private matchesEvent(on: TriggerEventDef, event: GameEvent): boolean {
     switch (on.kind) {
-      case 'tick':
-        if (event.type !== 'tick') return false;
-        return on.every ? event.frame % on.every === 0 : true;
-      case 'resource':
-        return event.type === 'resourceChanged'
-          && (!on.resource || event.resource === on.resource);
-      case 'spotLevel':
-        return event.type === 'spotLevelChanged'
-          && (!on.spotId || event.spotId === on.spotId);
-      case 'item':
-        return event.type === 'itemCollected'
-          && (!on.itemId || event.itemId === on.itemId);
-      case 'story':
-        return event.type === 'storyCompleted'
-          && (!on.storyId || event.storyId === on.storyId);
-      case 'init':
-        return event.type === 'initEntered'
-          && (!on.initId || event.initId === on.initId);
-      case 'area':
-        return event.type === 'areaEntered'
-          && (!on.areaId || event.areaId === on.areaId);
-      case 'shop':
-        return event.type === 'shopPurchased'
-          && (!on.shopId || event.shopId === on.shopId)
-          && (!on.entryId || event.entryId === on.entryId);
-      case 'character':
-        return event.type === 'characterAcquired'
-          && (!on.variantId || event.variantId === on.variantId);
+      case 'tick': return event.type === 'tick' && event.frame % (on.every ?? 1) === 0;
+      case 'resource': return event.type === 'resourceChanged' && (!on.resource || event.resource === on.resource);
+      case 'spotLevel': return event.type === 'spotLevelChanged' && (!on.spotId || event.spotId === on.spotId);
+      case 'item': return event.type === 'itemCollected' && (!on.itemId || event.itemId === on.itemId);
+      case 'story': return event.type === 'storyCompleted' && (!on.storyId || event.storyId === on.storyId);
+      case 'init': return event.type === 'initEntered' && (!on.initId || event.initId === on.initId);
+      case 'area': return event.type === 'areaEntered' && (!on.areaId || event.areaId === on.areaId);
+      case 'shop': return event.type === 'shopPurchased' && (!on.shopId || event.shopId === on.shopId) && (!on.entryId || event.entryId === on.entryId);
+      case 'character': return event.type === 'characterAcquired' && (!on.variantId || event.variantId === on.variantId);
       case 'cultivated':
-        return event.type === 'characterProgressChanged'
-          && (event.domain === 'level' || event.domain === 'star')
+        return event.type === 'characterProgressChanged' && (event.domain === 'level' || event.domain === 'star')
           && (!on.variantId || event.variantId === on.variantId)
           && (!on.cultivation || event.domain === (on.cultivation === 'star' ? 'star' : 'level'));
-      default:
-        return false;
     }
-  }
-
-  private fire(trigger: MountedTrigger): void {
-    // once 先落账再执行，避免执行产生的级联事件重复触发
-    if (trigger.once) this.commitOnce(trigger.id);
-    this.effectEngine.applyEffects(trigger.effects);
   }
 }
