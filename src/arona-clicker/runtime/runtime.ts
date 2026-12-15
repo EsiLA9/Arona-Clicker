@@ -245,6 +245,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
     let expected = durableHead(saved)!;
+    let consumedOffline = false;
     try {
       const game = candidate.owner.game;
       const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
@@ -264,6 +265,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         expected = await this.adoption!.saveProgress(expected, {
           checkpoint, presentation, integrity, operationId: crypto.randomUUID(),
         });
+        consumedOffline = true;
       } else {
         const current = await this.adoption!.readHead();
         if (!sameDurableHead(current, expected)) {
@@ -273,7 +275,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.activateGame(candidate);
       this.adoptedHead = saved.head;
       this.adoptedInstanceId = this.active.id;
-      this.progressHead = expected;
+      if (consumedOffline) this.progressCommitted(expected);
+      else this.progressHead = expected;
       this.activeSaveProof = proof;
       this.lastPersistedClock = clock;
       this.activeBuildReport = build.report;
@@ -334,6 +337,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!this.adoption || !this.progressHead) throw new Error('没有当前正式进度。');
     const old = this.active;
     this.writeBarrier = true;
+    const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     try {
       await this.progressWrite;
@@ -349,7 +353,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     } finally {
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old && wasRunning) old.game.resumeAfterAuthoring();
+        if (!this.destroyed && this.active === old) {
+          if (wasRunning) old.game.resumeAfterAuthoring();
+          else if (wasPresenting) old.game.storyService.resumePlayback();
+        }
       }
     }
   }
@@ -363,6 +370,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const old = this.active;
     this.writeBarrier = true;
+    const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     let candidate: CandidateGame | undefined;
     let committed = false;
@@ -392,7 +400,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old && wasRunning) old.game.resumeAfterAuthoring();
+        if (!this.destroyed && this.active === old) {
+          if (wasRunning) old.game.resumeAfterAuthoring();
+          else if (wasPresenting) old.game.storyService.resumePlayback();
+        }
       }
     }
   }
@@ -1212,6 +1223,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const revision = this.runningPackRevision;
     let candidate: CandidateGame | undefined;
     let wasRunning = false;
+    let wasPresenting = false;
     let barrierEntered = false;
     let committed = false;
     let handedOver = false;
@@ -1308,6 +1320,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const boundAt = performance.now();
       this.writeBarrier = true;
       barrierEntered = true;
+      wasPresenting = old.game.storyService.suspendPlayback();
       wasRunning = old.game.pauseForAuthoring();
       if (this.progressWrite) await this.progressWrite;
       if (this.destroyed || this.authorityLost || this.active !== old) throw new Error('当前游戏授权已经变化。');
@@ -1410,7 +1423,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       this.applyingWorkspace = false;
       if (barrierEntered && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.writeBarrier = false;
-      if (!this.destroyed && !this.authorityLost && !pendingOperationId && wasRunning && (!committed || handedOver && !startNewTest)) this.currentGame.resumeAfterAuthoring();
+      if (!this.destroyed && !this.authorityLost && !pendingOperationId && (!committed || handedOver && !startNewTest)) {
+        if (wasRunning) this.currentGame.resumeAfterAuthoring();
+        else if (this.active === old && wasPresenting) old.game.storyService.resumePlayback();
+      }
       this.setPackOrganizationStage(committed && !handedOver ? 'failed' : undefined);
     }
   }
