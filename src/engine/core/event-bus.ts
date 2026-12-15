@@ -22,7 +22,12 @@ export interface ObservationBatch<TEvent extends EngineEventShape> {
   publish(): readonly ObservationFailure[];
 }
 
-type Observer<E> = { handler: (event: E) => void; name: string; active: boolean };
+type Observer<E> = {
+  handler: (event: E) => void | readonly ObservationFailure[];
+  name: string;
+  active: boolean;
+  relay: boolean;
+};
 
 function describe(error: unknown): string {
   try {
@@ -91,8 +96,25 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
     return this.registerObserver(this.wildcardObservers, handler, name);
   }
 
-  private registerObserver(list: Observer<TEvent>[], handler: EventBusHandler<TEvent>, name?: string): () => void {
-    const slot = { handler, name: name || handler.name || 'observer', active: true };
+  /** Host transport: relay a committed fact and retain the recipient's delivery warnings. */
+  relayObservations(deliver: (event: TEvent) => readonly ObservationFailure[], name?: string): () => void {
+    return this.registerObserver(this.wildcardObservers, deliver, name, true);
+  }
+
+  /** Delivery-only entry; never evaluates the source bus's mandatory rules again. */
+  publishObservation(event: TEvent): readonly ObservationFailure[] {
+    if (this.dispatching || this.capture) throw new Error('EventBusBusy');
+    if (!(this.observers.get(event.type)?.length || this.wildcardObservers.length)) return [];
+    const copy = this.takeFact(event, 0, null);
+    const warnings = copy.snapshotFault ? [copy.snapshotFault] : this.dispatchObservers(copy.event, 0);
+    for (const warning of warnings) this.recordObserverFailure(warning);
+    return warnings;
+  }
+
+  private registerObserver(
+    list: Observer<TEvent>[], handler: Observer<TEvent>['handler'], name?: string, relay = false,
+  ): () => void {
+    const slot = { handler, name: name || handler.name || 'observer', active: true, relay };
     list.push(slot);
     return () => {
       if (!slot.active) return;
@@ -220,6 +242,11 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
           Object.freeze({ eventIndex, eventType: event.type, observer: slot.name, code, message: describe(error) });
         try {
           const result: unknown = slot.handler(event);
+          if (slot.relay && Array.isArray(result)) {
+            for (const child of result as readonly ObservationFailure[]) warnings.push(Object.freeze({
+              ...child, eventIndex, eventType: event.type, observer: slot.name + '/' + child.observer,
+            }));
+          }
           if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
             warnings.push(failure('UnsupportedAsyncObserver', 'Observers must register asynchronous presentation work synchronously'));
             void Promise.resolve(result).catch(error => this.recordObserverFailure(failure('ObserverThrown', error)));
