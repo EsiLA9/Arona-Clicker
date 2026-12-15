@@ -1,3 +1,5 @@
+import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
+import type { ContentQuery } from '../../data-services/authoring/content-query';
 import { openAuthorNavi, openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
@@ -4831,12 +4833,13 @@ export class StoryEditorController {
 
   private reviewWorkingEntryChange(trigger: HTMLElement, title: string, body: string,
     opened: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
-    commit: (panel: HTMLElement, current: typeof opened) => Promise<void>, actionName = 'confirm-working-entry-identity'): void {
+    commit: (panel: HTMLElement, current: typeof opened) => Promise<void>, actionName = 'confirm-working-entry-identity',
+    onClosed?: () => void): void {
     let busy = false;
     this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
       title, body: body + '<p class="story-editor-error" data-working-entry-error role="alert" hidden></p>',
       footer: `<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="${actionName}">确认</button>`,
-      onClose: () => { this.editorDialog = undefined; },
+      onClose: () => { this.editorDialog = undefined; onClosed?.(); },
       onAction: action => {
         const panel = this.editorDialog;
         if (action !== actionName || !panel || busy) return;
@@ -5366,27 +5369,82 @@ export class StoryEditorController {
     if (opened?.kind !== 'story' || !opened.copy.entityFileMod || this.state.storageBlocked) return false;
     const identity = parseEntityId(opened.id);
     if (!identity) return false;
+    const actor = trigger ?? this.ctrl.root;
     const e = createUIContext(this.editorGame).escapeHtml;
-    this.reviewWorkingEntryChange(trigger ?? this.ctrl.root, rename ? '更改 Story ID' : '删除 Story',
-      (rename ? `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label>` : `<p>删除 ${e(opened.id)}？</p>`)
-        + '<p>其他对象的引用会保留，可从引用诊断定位。</p>', opened, async (panel, current) => {
-        const name = panel.querySelector<HTMLInputElement>('[data-working-story-id]')?.value.trim() ?? '';
-        const id = `${identity.mod}:story:${name}`;
-        if (rename && id === current.id) { this.ctrl.modal.close(); return; }
-        if (rename && !parseEntityId(id)) throw new Error('请填写有效的 Story ID。');
-        const address = { path: current.path, table: 'stories' as const, id: current.id, pointer: current.row.pointer };
-        const edits: WorkingDefinitionChange[] = [{ kind: 'remove', ...address }];
-        if (rename) edits.push({ kind: 'add', path: '', table: 'stories', id, value: { ...current.row.value, id } });
-        const next = changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision, edits);
+    if (!rename) {
+      this.reviewWorkingEntryChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>其他对象的引用会保留，可从引用诊断定位。</p>`,
+        opened, async (panel, current) => {
+          const next = changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision,
+            [{ kind: 'remove', path: current.path, table: 'stories', id: current.id, pointer: current.row.pointer }],
+            undefined, current.copy);
+          await current.copies.flush(next);
+          await readWorkingProject(next);
+          if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
+          this.state.target = null;
+          this.syncSource(true);
+          this.ctrl.modal.close();
+          this.requestRefresh();
+        }, 'confirm-working-story-file');
+      return true;
+    }
+    const runtime = this.ctrl.workbenchContentRuntime;
+    if (!runtime?.openWorkingContentQuery) {
+      this.ctrl.toast.show('当前工作台无法产生经过核对的改名计划。', 'error');
+      return true;
+    }
+    let query: ContentQuery | undefined;
+    let plan: ContentChangePlan | undefined;
+    this.reviewWorkingEntryChange(actor, '更改 Story ID',
+      `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label><pre data-working-story-plan role="status">正在读取这一份工作内容…</pre>`,
+      opened, async (panel, current) => {
+        if (plan?.status !== 'ready' || plan.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
+        const next = applyContentChange(current.copies, plan);
+        const destination = plan.intent.newKey;
         await current.copies.flush(next);
         await readWorkingProject(next);
         if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
         this.state.target = null;
         this.syncSource(true);
-        if (rename) this.openBrowseTarget({ kind: 'story', id }, false, `pack:${next.recordId}`);
+        this.openBrowseTarget({ kind: 'story', id: destination }, false, `pack:${next.recordId}`);
         this.ctrl.modal.close();
         this.requestRefresh();
-      }, 'confirm-working-story-file');
+      }, 'confirm-working-story-file', () => { query?.close(); });
+    const panel = this.editorDialog;
+    if (!panel) return true;
+    const input = panel.querySelector<HTMLInputElement>('[data-working-story-id]')!;
+    const confirmation = panel.querySelector<HTMLButtonElement>('[data-modal-action="confirm-working-story-file"]')!;
+    const feedback = panel.querySelector<HTMLElement>('[data-working-story-plan]')!;
+    const renderPlan = () => {
+      confirmation.disabled = true;
+      if (!query) return;
+      const declaration = query.declaration(opened.copy.recordId, { table: 'stories', key: opened.id });
+      if (declaration.status !== 'ok' || declaration.value.status !== 'unique') {
+        feedback.textContent = declaration.status !== 'ok' ? declaration.reason : '此 Story 尚没有唯一可写地址。';
+        return;
+      }
+      plan = planContentChange(query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
+        newKey: `${identity.mod}:story:${input.value.trim()}` });
+      if (plan.status === 'blocked') { feedback.textContent = plan.reasons.join('\n'); return; }
+      if (plan.status === 'noop') { feedback.textContent = '输入一个不同的名称。'; return; }
+      feedback.textContent = `${opened.id} → ${plan.intent.kind === 'rename-story' ? plan.intent.newKey : ''}\n`
+        + plan.rewrites.map(rewrite => rewrite.path + '#' + rewrite.pointer).join('\n') + '\n'
+        + plan.advisories.join('\n');
+      confirmation.disabled = false;
+    };
+    confirmation.disabled = true;
+    input.addEventListener('input', renderPlan);
+    const focus = runtime.getPackCatalog().entries.map(row => row.packRecordId ?? row.id);
+    void runtime.openWorkingContentQuery(focus).then(result => {
+      if (!panel.isConnected || this.editorDialog !== panel) {
+        if (result.kind === 'ready') result.query.close();
+        return;
+      }
+      if (result.kind !== 'ready') { feedback.textContent = result.reason; return; }
+      query = result.query;
+      renderPlan();
+    }, error => {
+      if (panel.isConnected) feedback.textContent = String(error);
+    });
     return true;
   }
 

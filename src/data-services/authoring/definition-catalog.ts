@@ -42,7 +42,8 @@ type IndexedDeclaration = Omit<CatalogDeclaration, 'state'> & { state: CatalogDe
 const storyEntryTables: readonly string[] = ['activeStories', 'passiveStories'];
 
 export function createDefinitionCatalog(project: ProjectRead, dependencies: readonly ProjectRead[] = []) {
-  const projects = [...new Map([project, ...dependencies].map(input => [input.packageRef, input])).values()];
+  const projects = [project, ...dependencies];
+  if (new Set(projects.map(input => input.packageRef)).size !== projects.length) throw new Error('内容报告来源身份重复。');
   const definitionKeys = new Map<string, IndexedDeclaration[]>();
   const occurrences = new Map<string, Map<string, CatalogDeclaration>>();
   const declarations: IndexedDeclaration[] = [];
@@ -54,6 +55,7 @@ export function createDefinitionCatalog(project: ProjectRead, dependencies: read
       const name = definitionName(record.value) ?? key ?? record.table;
       const entry: IndexedDeclaration = { packageRef: input.packageRef, occurrenceId: record.occurrenceId,
         record, key, name, state: key === undefined ? 'unkeyed' : 'unique' };
+      if (byOccurrence.has(entry.occurrenceId)) throw new Error(`内容出现位置重复：${input.packageRef} / ${entry.occurrenceId}`);
       byOccurrence.set(entry.occurrenceId, entry);
       declarations.push(entry);
       if (key === undefined) continue;

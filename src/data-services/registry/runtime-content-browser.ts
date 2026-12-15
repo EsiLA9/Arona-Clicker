@@ -1,3 +1,4 @@
+import type { ContentQuery, ContentReference, ContentRow, Occurrence } from '../authoring/content-query';
 import type {
   RuntimeContentBrowserQueryPort,
   RuntimeContentBrowserSources,
@@ -33,6 +34,7 @@ interface SupplementalSnapshot {
 }
 
 interface CachedSnapshot {
+  readonly query?: ContentQuery;
   readonly fingerprint: string;
   readonly snapshot: InternalSnapshot;
   readonly supplemental: readonly SupplementalSnapshot[];
@@ -410,10 +412,48 @@ function snapshotFingerprint(
   return parts.join('|');
 }
 
+function reportRows(query: ContentQuery, ref: RuntimeDefinitionRef): readonly ContentRow[] {
+  const read = query.effective({ table: ref.definitionKind, key: ref.fullId ?? ref.definitionKind });
+  if (read.status !== 'ok') return [];
+  if (read.value.status === 'one') return [read.value.row];
+  return read.value.status === 'combined' ? read.value.rows : [];
+}
+
+function reportReferences(query: ContentQuery, ref: RuntimeDefinitionRef, rows: readonly ContentRow[], category: RuntimeContentReferenceDiagnostic['sourceCategory']) {
+  const edges = new Map<string, ContentReference>();
+  for (const row of rows) {
+    let cursor: string | undefined;
+    do {
+      const page = query.outgoing(row.at, { cursor });
+      if (page.status !== 'ok') break;
+      for (const edge of page.value.rows) edges.set(edge.id, edge);
+      cursor = page.value.next;
+    } while (cursor);
+  }
+  const toRef = (at: Occurrence): RuntimeDefinitionRef | undefined => {
+    const found = query.at(at);
+    return found.status === 'ok' ? { definitionKind: found.value.row.table, fullId: found.value.row.key ?? null } : undefined;
+  };
+  return [...edges.values()].map((edge): RuntimeContentReferenceDiagnostic => {
+    const candidates = edge.candidates.flatMap(at => { const found = toRef(at); return found ? [found] : []; });
+    return deepFreeze({
+      source: ref, path: edge.path, value: edge.value, relation: edge.kind, targetKind: candidates[0]?.definitionKind,
+      confidence: edge.confidence, scope: edge.scope, sourceCategory: category, status: edge.status,
+      target: edge.status === 'resolved' && candidates.length === 1 ? candidates[0] : null,
+      candidates, context: edge.context ? toRef(edge.context) : undefined,
+      targetLocations: edge.targetLocations.flatMap(location => {
+        const target = toRef(location.at);
+        return target && location.path ? [{ ref: target, path: location.path }] : [];
+      }),
+    });
+  });
+}
+
 function buildSnapshot(
   registry: object,
   getterSnapshots: readonly GetterSnapshot[],
   supplemental: readonly (SupplementalSnapshot & { readonly value: ReadonlyMap<string, unknown> })[],
+  query?: ContentQuery,
 ): InternalSnapshot {
   const allGetterSnapshots: readonly GetterSnapshot[] = [
     ...getterSnapshots,
@@ -477,13 +517,23 @@ function buildSnapshot(
 
   const referenceEntries = internalEntries.map(entry => ({ ref: entry.summary.ref, value: entry.rawValue, derived: entry.descriptor.derived }));
   const outgoingByEntry = new Map<string, readonly RuntimeContentReferenceDiagnostic[]>();
+  const reportByEntry = new Map<string, readonly ContentRow[]>();
   for (const entry of internalEntries) {
-    const requests = [
-      ...collectDefinitionReferences(entry.summary.ref, entry.rawValue, referenceEntries),
-      ...collectOperationReferences(entry.summary.ref, entry.rawValue, referenceEntries),
-    ];
+    const ref = entry.summary.ref;
     const category = entry.descriptor.derived ? 'derived'
-      : ['affectorPacks', 'triggerDefs'].includes(entry.summary.ref.definitionKind) ? 'runtime-rule' : 'definition';
+      : ['affectorPacks', 'triggerDefs'].includes(ref.definitionKind) ? 'runtime-rule' : 'definition';
+    if (query) {
+      const declarations = reportRows(query, ref);
+      reportByEntry.set(refKey(ref), declarations);
+      if (declarations.length > 0 || category !== 'runtime-rule') {
+        outgoingByEntry.set(refKey(ref), Object.freeze(reportReferences(query, ref, declarations, category)));
+        continue;
+      }
+    }
+    const requests = [
+      ...collectDefinitionReferences(ref, entry.rawValue, referenceEntries),
+      ...collectOperationReferences(ref, entry.rawValue, referenceEntries),
+    ];
     const unique = new Map(requests.map(request => [
       `${request.path}\u0000${request.value}\u0000${request.scope}\u0000${request.context ? refKey(request.context) : ''}`, request,
     ]));
@@ -494,7 +544,7 @@ function buildSnapshot(
   const incomingByEntry = new Map<string, RuntimeContentReferenceDiagnostic[]>();
   for (const entry of internalEntries) {
     for (const diagnostic of outgoingByEntry.get(refKey(entry.summary.ref)) ?? []) {
-      for (const candidate of diagnostic.candidates) {
+      for (const candidate of query ? (diagnostic.target ? [diagnostic.target] : []) : diagnostic.candidates) {
         const incoming = incomingByEntry.get(refKey(candidate)) ?? [];
         incoming.push(diagnostic);
         incomingByEntry.set(refKey(candidate), incoming);
@@ -506,7 +556,8 @@ function buildSnapshot(
     const outgoing = outgoingByEntry.get(refKey(entry.summary.ref)) ?? [];
     const summary = Object.freeze({
       ...entry.summary,
-      diagnosticCount: outgoing.filter(diagnostic => diagnostic.scope !== 'candidate' && diagnostic.confidence === 'declared' && diagnostic.status !== 'resolved').length,
+      sourceMod: reportByEntry.get(refKey(entry.summary.ref))?.[0]?.sourceMod ?? entry.summary.sourceMod,
+      diagnosticCount: outgoing.filter(diagnostic => diagnostic.scope !== 'candidate' && diagnostic.confidence === 'declared' && (diagnostic.status === 'missing' || diagnostic.status === 'ambiguous')).length,
       referenceCoverage: { status: 'partial' as const, declaredCount: outgoing.filter(edge => edge.scope !== 'candidate' && edge.confidence === 'declared').length, candidateCount: outgoing.filter(edge => edge.scope === 'candidate' || edge.confidence !== 'declared').length },
     });
     return {
@@ -564,17 +615,23 @@ function detailOf(entry: InternalEntry): RuntimeContentDefinitionDetail {
 export function createRuntimeContentBrowser(
   registry: object,
   sources?: RuntimeContentBrowserSources,
+  authority?: () => ContentQuery | undefined,
 ): RuntimeContentBrowserQueryPort {
   let cached: CachedSnapshot | null = null;
   const identities = new WeakMap<object, number>();
   const nextIdentity = { value: 1 };
+  const empty = deepFreeze({ entries: [], view: { loadedMods: [], kinds: [], entries: [] } });
   const current = (): InternalSnapshot => {
+    const query = authority?.();
+    if (authority && !query) { cached = null; return empty; }
+    if (query && cached?.query === query && cached.supplemental.every(source =>
+      source.revision !== undefined && sources?.[source.kind]?.getRevision?.() === source.revision)) return cached.snapshot;
     const getters = discoverRegistryGetters(registry);
     const supplemental = discoverSupplementalSources(sources, cached?.supplemental);
     const fingerprint = snapshotFingerprint(registry, getters, supplemental, identities, nextIdentity);
-    if (cached?.fingerprint === fingerprint) return cached.snapshot;
-    const snapshot = buildSnapshot(registry, getters, supplemental);
-    cached = { fingerprint, snapshot, supplemental };
+    if (!authority && cached?.fingerprint === fingerprint) return cached.snapshot;
+    const snapshot = buildSnapshot(registry, getters, supplemental, query);
+    cached = { fingerprint, snapshot, supplemental, query };
     return snapshot;
   };
   const emptyReferences = Object.freeze({

@@ -1,6 +1,6 @@
 export type InspectorTab = 'overview' | 'relations' | 'raw';
 
-export type InspectorReferenceStatus = 'resolved' | 'missing' | 'ambiguous';
+export type InspectorReferenceStatus = import('../../../data-services/contracts/runtime-content-browser').RuntimeContentReferenceStatus;
 
 export interface InspectorDefinitionTarget {
   readonly definitionKind: string;

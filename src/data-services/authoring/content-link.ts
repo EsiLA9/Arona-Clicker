@@ -26,12 +26,13 @@ export function orderProjects(sources: readonly AuthoringProjectSource[]) {
 const address = (table: string, key: string) => JSON.stringify([table, key]);
 
 /** Keep the source catalog intact. Only selected declarations participate in binding. */
-export function selectDefinitions(catalog: DefinitionCatalog, problems: LinkIssue[]) {
+export function selectDefinitions(catalog: DefinitionCatalog, problems: LinkIssue[], selectedRefs?: ReadonlySet<string>) {
   const mods = new Map(catalog.coverage.projects.map(p => [p.packageRef, p.modName]));
   const groups = new Map<string, CatalogDeclaration[]>();
   const effective = new Set<CatalogDeclaration>();
   const reason = new Map<CatalogDeclaration, 'effective' | 'contributor' | 'overridden' | 'conflict'>();
   for (const row of catalog.declarations) {
+    if (selectedRefs && !selectedRefs.has(row.packageRef)) continue;
     const table = row.record.table;
     if (row.key === undefined) {
       // Unindexed legacy values still go through Registry domain validation.
