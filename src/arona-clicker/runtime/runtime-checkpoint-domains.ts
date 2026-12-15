@@ -286,9 +286,9 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
 }
 
 /**
- * A held run is data only. Until bounded terminal receipt proof is supplied
- * by its actual owner, a not-yet-claimed/potentially external outcome cannot
- * be parked as a session with silently reduced authority.
+ * Called only for a trusted committed capture (or a previously checked,
+ * integrity-protected slot). Never park a terminal outcome that may still
+ * owe a player-owned award; a hold cannot silently take away that authority.
  */
 export function canIsolateSavedSession(domain: SessionDomain,
   material: Exclude<SessionSlot, { kind: 'empty' | 'held' }>): boolean {
@@ -296,11 +296,27 @@ export function canIsolateSavedSession(domain: SessionDomain,
     verifySessionEnvelope(domain, material);
     const row = record(material.data.run, '$.worlds.' + domain);
     if (material.kind === 'active') return domain !== 'operation' || row.rewardClaim === null;
-    // Closed Map is inert replay evidence. Operation may still owe a terminal reward.
-    if (domain !== 'map') return false;
-    const accepted = record(row.lastAccepted, '$.worlds.map.run.lastAccepted');
-    return accepted.runId === row.runId && accepted.afterStep === row.step
-      && typeof accepted.operationId === 'string' && accepted.operationId.length > 0;
+    const path = '$.worlds.' + domain + '.run';
+    const accepted = record(row.lastAccepted, at(path, 'lastAccepted'));
+    if (accepted.runId !== row.runId || typeof accepted.operationId !== 'string' || !accepted.operationId) return false;
+    // Maps do not have an independently claimable reward in this runtime.
+    if (domain === 'map') return accepted.afterStep === row.step;
+    if (accepted.afterStep !== row.planVersion) return false;
+    // An Operation can stay inert if it lost, or if its outcome and actual
+    // player account grant were already committed. Never hide a pending award.
+    if (row.status === 'failure') return row.rewardClaim === null;
+    const claim = record(row.rewardClaim, at(path, 'rewardClaim'));
+    const receipt = record(accepted.receipt, at(path, 'lastAccepted'));
+    const input = list(accepted.input, at(path, 'lastAccepted'));
+    if (receipt.kind !== 'claim' || input.length !== 1 || input[0] !== 'claim'
+        || claim.runId !== row.runId || claim.eventId !== row.eventId || claim.terminalKind !== row.status
+        || claim.basePlanVersion !== accepted.baseStep || claim.resultingPlanVersion !== accepted.afterStep
+        || claim.operationId !== accepted.operationId) return false;
+    const award = record(claim.award, at(path, 'rewardClaim'));
+    const account = record(award.account, at(path, 'rewardClaim'));
+    return account.kind === 'resource' && (account.scope === 'init' || account.scope === 'global')
+      && typeof account.id === 'string' && account.id.length > 0 && typeof award.rawBefore === 'number'
+      && typeof award.rawAfter === 'number' && award.capacityExceeded === false;
   });
   return verdict.status === 'prepared' && verdict.data;
 }

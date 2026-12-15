@@ -312,7 +312,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
         randomSeed: 123, playerRouteState: { playerCost: 5 },
         tracks: [{ id: 'progress', initial: 0, min: 0, max: 2 }], factIds: [], knownFactIds: [], itemIds: [], heldItemIds: [],
         actors: [{ id: 'world', type: 'environment', hp: { initial: 1, min: 0, max: 1 } }],
-        objectives: [objective],
+        objectives: [objective], rewards: { success: { kind: 'resource', resourceId: Resource.Credit, amount: 7 } },
         locations: [{ id: 'scene', stage: 'scene', enabledActionIds: [], combinationRules: [], routeEdges: [], actionMode: 'global',
           sceneActions: ['advance', 'other'].map(id => ({ id, actionId: action, scope: 'global' as const, playerCost: 2, performerPolicy: 'none' as const })),
           sceneActionBatches: 2, objectives: [objective],
@@ -366,6 +366,36 @@ describe('0567 v4 actual isolated GameInstance', () => {
     again.installCurrentRestore(finalReady.plan);
     expect(again.operationEntry.commitSceneActionBatch(next)).toMatchObject({ operationId: final.operationId, replayed: true });
     expect(again.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(1);
+
+    const outside = { ...basis, effectiveDigest: 'without-paid-operation' };
+    const parked = fixture();
+    // Owing a real award is not the same as a safe detached terminal result.
+    expect(parked.prepareCurrentRestore(terminal.checkpoint, outside,
+      { kind: 'adopt-continue', source: basis }, binding)).toMatchObject({
+      status: 'rejected', issue: { code: 'session-unproven' },
+    });
+    const beforeClaim = target.state.resources[Resource.Credit] ?? 0;
+    const claimCommand = { runId: run.runId, planVersion: target.operationEntry.getSnapshot()!.planVersion };
+    const claimed = target.operationEntry.claimOutcomeReward(claimCommand);
+    if (claimed.status !== 'committed') throw Error(JSON.stringify(claimed));
+    expect(target.state.resources[Resource.Credit]).toBe(beforeClaim + 7);
+    const paid = target.captureCurrentCheckpoint(basis, clock, exact);
+    if (paid.status !== 'captured') throw Error(JSON.stringify(paid));
+    const holdPaid = parked.prepareCurrentRestore(paid.checkpoint, outside, { kind: 'adopt-continue', source: basis }, binding);
+    if (holdPaid.status !== 'ready') throw Error(JSON.stringify(holdPaid));
+    expect(holdPaid.plan.holds).toMatchObject([{ key: id, domain: 'operation', reason: 'missing-content' }]);
+    parked.installCurrentRestore(holdPaid.plan);
+    expect(parked.state.resources[Resource.Credit]).toBe(beforeClaim + 7);
+    const heldWire = parked.captureCurrentCheckpoint(outside, clock, binding);
+    if (heldWire.status !== 'captured') throw Error(JSON.stringify(heldWire));
+    const paidAgain = fixture(false, undefined, options);
+    const againReady = paidAgain.prepareCurrentRestore(heldWire.checkpoint, basis, { kind: 'adopt-continue', source: outside }, exact);
+    if (againReady.status !== 'ready') throw Error(JSON.stringify(againReady));
+    paidAgain.installCurrentRestore(againReady.plan);
+    expect(paidAgain.operationEntry.claimOutcomeReward(claimCommand)).toMatchObject({
+      status: 'committed', replayed: true, operationId: claimed.operationId,
+    });
+    expect(paidAgain.state.resources[Resource.Credit]).toBe(beforeClaim + 7);
     const corrupted = JSON.parse(JSON.stringify(saved.checkpoint));
     const damaged = corrupted.worlds.find((w: { initId: string }) => w.initId === worldId);
     damaged.operation.data.run.lastAccepted.afterStep += 1;
