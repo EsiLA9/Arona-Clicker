@@ -266,6 +266,14 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
     rejectInput('session-binding', path, 'Saved session identity disagrees with its bound rule.');
   }
   nonempty(run.runId, at(path, 'runId'));
+  const status = run.status;
+  if (material.kind === 'active' ? status !== 'inProgress' :
+      status !== 'success' && status !== 'failure' && (domain !== 'operation' || status !== 'partialSuccess')) {
+    rejectInput('session-status', path, 'Saved slot status disagrees with its domain state.');
+  }
+  if (domain === 'operation' && material.data.format !== 'operation-run-v2') {
+    rejectInput('session-format', path, 'Expected a current Operation checkpoint.');
+  }
 }
 
 /**
@@ -276,7 +284,6 @@ export function verifySessionEnvelope(domain: SessionDomain, material: Exclude<S
 export function canIsolateSavedSession(domain: SessionDomain,
   material: Exclude<SessionSlot, { kind: 'empty' | 'held' }>): boolean {
   if (material.kind !== 'active') return false;
-  if (domain === 'operation' && material.data.result !== null) return false;
   const verdict = domainCheck(() => {
     verifySessionEnvelope(domain, material);
     const row = record(material.data.run, '$.worlds.' + domain);
