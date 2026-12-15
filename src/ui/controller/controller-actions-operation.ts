@@ -1706,11 +1706,14 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
     } else if (target.hasAttribute('data-map-commit')) {
       const draft = readMapDraftToken(target);
       const expectedCommitVersion = Number(target.dataset.mapExpectedCommitVersion);
-      if (!draft || !Number.isSafeInteger(expectedCommitVersion) || expectedCommitVersion < 0) return true;
+      const expectedStep = Number(target.dataset.mapBaseStep);
+      const choiceKey = target.dataset.mapChoiceKey;
+      if (!draft || !choiceKey || !Number.isSafeInteger(expectedCommitVersion) || expectedCommitVersion < 0
+        || !Number.isSafeInteger(expectedStep) || expectedStep < 0) return true;
       const command: MapRunEncounterCommitCommand = {
         runId,
-        requestId: `${runId}:${draft.nodeId}:${draft.activityId ?? '-'}:${draft.round}:${draft.draftVersion}`,
-        expectedCommitVersion,
+        requestId:globalThis.crypto.randomUUID(),
+        expectedCommitVersion,expectedStep,choiceKey,
         draft,
       };
       ctrl.commands.commitMapEncounterRound(command);
