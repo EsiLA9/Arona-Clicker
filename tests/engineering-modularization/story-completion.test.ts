@@ -111,3 +111,55 @@ it('rolls back a failing multiaward preparation and resumes only the terminal re
   expect(game.state.resources[GOLD]).toBe(7);
   expect(game.state.resources[EXTRA]).toBe(2);
 });
+
+it('resumes only the failed presentation step after save and reopening', () => {
+  vi.useFakeTimers();
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const first: Effect[] = [
+    {op:'addResource',target:GOLD,value:7},
+    {op:'showChatText',target:'opened',value:{text:'visible already'}},
+    {op:'showChatText',target:'damaged',value:{text:'resume this step'}},
+    {op:'addResource',target:EXTRA,value:2},
+  ];
+  const play = start(first);
+  const {game,commands} = play;
+  const original = game.storyPresentation.execute.bind(game.storyPresentation);
+  const presentation = vi.spyOn(game.storyPresentation,'execute').mockImplementation((action,source) => {
+    if (action.kind === 'overlay' && action.command.command === 'show' && action.command.id === 'damaged') {
+      return {status:'rejected',error:'display fault'};
+    }
+    return original(action,source);
+  });
+  const {ended} = reachEnd(play);
+  if (!ended.success || !ended.finished || ended.settlement?.status !== 'committed') throw Error('Expected award to commit');
+  expect(presentation).toHaveBeenCalledTimes(2);
+  expect(game.state.resources).toMatchObject({[GOLD]:7,[EXTRA]:2});
+  const recovery = game.story.getPlaybackView(null);
+  expect(recovery).toMatchObject({phase:'continue',error:'display fault'});
+  expect(commands.continueStory(null,recovery.token!)).toMatchObject({settlement:{status:'committed',replayed:true}});
+  expect(game.story.getPlaybackView(null).token).not.toBe(recovery.token);
+  expect(presentation).toHaveBeenCalledTimes(3); // the successful overlay is not re-executed
+  const saved = game.save();
+  expect(saved.storyPlayback?.global.finishing).toMatchObject({
+    phase:'committed',operationId:ended.settlement.operationId,
+    pendingPresentation:{nextIndex:2,issue:'display fault',retry:2},
+  });
+
+  const reopened = start(first);
+  const resumedEffect = vi.spyOn(reopened.game.storyPresentation,'execute');
+  const repeatedCommit = vi.fn();
+  reopened.game.eventBus.observe('storyCompleted', repeatedCommit);
+  reopened.game.load(saved, {strictResume:true});
+  const waiting = reopened.game.story.getPlaybackView(null);
+  expect(waiting).toMatchObject({phase:'continue',error:'display fault'});
+  expect(reopened.commands.continueStory(null,waiting.token!)).toMatchObject({
+    settlement:{status:'committed',replayed:true,operationId:ended.settlement.operationId},
+  });
+  vi.advanceTimersByTime(361);
+  expect(resumedEffect).toHaveBeenCalledTimes(1);
+  expect(resumedEffect.mock.calls[0]?.[0]).toMatchObject({kind:'overlay',command:{id:'damaged'}});
+  expect(reopened.game.state.resources).toMatchObject({[GOLD]:7,[EXTRA]:2});
+  expect(reopened.game.state.storyLog.filter(row=>row.entryId===A)).toHaveLength(1);
+  expect(reopened.game.story.getPlaybackView(null).entries.filter(row => row.kind === 'reward')).toHaveLength(2);
+  expect(repeatedCommit).not.toHaveBeenCalled();
+});

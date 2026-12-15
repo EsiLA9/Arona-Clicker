@@ -24,6 +24,7 @@ interface Barrier {
   readonly steps: readonly StoryPlaybackStep[];
   readonly automatic: boolean;
   index: number;
+  applyingIndex?: number;
   ready: boolean;
   suppressed: boolean;
   delivered: boolean;
@@ -40,7 +41,7 @@ interface CoordinatorOptions {
   readonly delivered: (source: StoryNodeSource) => void;
   readonly release: (source: StoryNodeSource, token: string) => void;
   readonly effect: (effect: Effect, source: StoryNodeSource) => void;
-  readonly failed: (source: StoryNodeSource, error: unknown) => void;
+  readonly failed: (source: StoryNodeSource, error: unknown, nextIndex: number) => void;
 }
 
 const ownerKey = (owner: string | null) => owner === null ? '\u0000global' : `variant:${owner}`;
@@ -86,8 +87,11 @@ export class StoryPlaybackCoordinator {
         try { this.pumpCurrent(key); }
         catch (error) {
           if (!barrier) throw error;
+          // A ready barrier failed while releasing, not while applying its last step.
+          // A throwing effect is retried at precisely that step. Output steps are idempotent by key.
+          const nextIndex = barrier.applyingIndex ?? barrier.index;
           this.end(target.owner, target.replayId);
-          this.options.failed(barrier.source, error);
+          this.options.failed(barrier.source, error, nextIndex);
         }
       }
       for (const [key] of this.requestedChannels) {
@@ -120,6 +124,7 @@ export class StoryPlaybackCoordinator {
         continue;
       }
       // Install the completed position before synchronous read/visual notifications can reenter.
+      barrier.applyingIndex = barrier.index;
       barrier.index += 1;
       if (step.kind === 'output') {
         if (!barrier.suppressed) {
@@ -133,6 +138,7 @@ export class StoryPlaybackCoordinator {
         if (step.effect.op === 'clearAllChatFlow') this.clear(this.options.outputOwner ? this.options.outputOwner(barrier.source) : barrier.source.owner, barrier.source.isReplay === false ? undefined : barrier.source.replayId);
         this.options.effect(step.effect, barrier.source);
       }
+      barrier.applyingIndex = undefined;
     }
     if (this.barriers.get(key) === barrier) this.schedule(barrier, 0);
   }
