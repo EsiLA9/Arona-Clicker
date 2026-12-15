@@ -150,6 +150,9 @@ export type OperationResolution = Omit<OperationResolutionBatch, 'nextRandomStat
   /** Run-wide order shared with Route transitions and Location entry records. */
   readonly timelineSequence: number;
   readonly resolutionSequence: number;
+  readonly operationId: string;
+  /** Set only on the returned copy when this semantic request already committed. */
+  readonly replayed?: true;
 };
 
 /** Exact value edits U8 applies with one atomic EventRun replacement. */

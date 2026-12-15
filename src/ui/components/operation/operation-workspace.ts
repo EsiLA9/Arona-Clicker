@@ -1024,8 +1024,9 @@ function renderMain(ctx: UIContext, view: OperationView, notice: string | null):
   } else if (view.pendingSceneActionBatch) {
     title = '行动方案已暂存';
     description = '确认后一次扣除 PlayerCost 并结算全部效果。';
-    button = '<button type="button" class="operation-clear-scene" data-operation-clear-scene data-run-id="' + e(ctx, view.runId) + '" data-plan-version="' + e(ctx, view.planVersion) +
-      '">返回修改</button><button type="button" class="operation-commit-button" data-operation-scene-commit data-run-id="' + e(ctx, view.runId) + '" data-plan-version="' + e(ctx, view.planVersion) + '">确认行动</button>';
+    const draftBinding = ' data-operation-draft="' + e(ctx, view.pendingSceneActionBatch.draftId) + '" data-run-id="' + e(ctx, view.runId) + '" data-plan-version="' + e(ctx, view.planVersion) + '"';
+    button = '<button type="button" class="operation-clear-scene" data-operation-clear-scene' + draftBinding +
+      '>返回修改</button><button type="button" class="operation-commit-button" data-operation-scene-commit' + draftBinding + '>确认行动</button>';
   } else if (hasSceneBatch) {
     title = view.currentActionMode ? '处理地点行动' : '角色自动行动 · 本批可直接提交';
     description = view.currentScene?.autoCharacterActions

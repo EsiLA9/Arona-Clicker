@@ -9,6 +9,11 @@ export interface TimedAffectorTerms {
   readonly duration: AffectorDuration;
   readonly binding: 'independentOfOwner' | 'requiresOwner';
 }
+/** Authored effect template; the trigger and the current Init provide its source. */
+export interface TimedAffectorEffectValue extends TimedAffectorTerms {
+  readonly host: AffectorHostRef;
+  readonly target: AffectorFlowTarget;
+}
 export interface TimedAffectorRequest {
   readonly source: AffectorSourceKey;
   readonly rule: string;

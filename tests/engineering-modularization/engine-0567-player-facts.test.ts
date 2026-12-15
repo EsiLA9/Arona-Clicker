@@ -24,7 +24,7 @@ describe('0567 product fact ownership', () => {
       const state = game.state;
       const global = captureGlobalFacts(state, game.registry, 37);
       const world = captureCurrentWorldFacts(state, game.registry, {
-        passiveCooldowns: { entries: {}, pools: {} }, studentBlocks: {},
+        passiveCooldowns: { entries: {}, pools: {}, edges: [] }, studentBlocks: {},
       });
       expect(global.resources).toEqual({ [PYROXENE]: 50 });
       expect(global.gachaSeed).toBe(37);
@@ -61,7 +61,7 @@ describe('0567 product fact ownership', () => {
       if (!parked) return;
       game.mutations.changeResource(CREDIT, 23);
       const world = captureParkedWorldFacts(parked, game.registry, {
-        passiveCooldowns: { entries: {}, pools: {} }, studentBlocks: {},
+        passiveCooldowns: { entries: {}, pools: {}, edges: [] }, studentBlocks: {},
       });
       expect(world.resources).toEqual({ [CREDIT]: 8 });
       expect(world.currentAreaId).toBe(officeArea);

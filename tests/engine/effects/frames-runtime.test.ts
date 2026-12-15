@@ -170,3 +170,87 @@ describe('one authoritative frame in the production runtime', () => {
     expect(seen).toEqual([1, 1]);
   });
 });
+
+describe('authored rule replies run on the authoritative frame', () => {
+  const SPOT = 'base:spot:credit_printer';
+  const RULE_ID = 'bl:trigger:ink-voucher';
+  const AFF = 'bl:affectorpack:authored-ink';
+
+  function makeGame(effects?: import('../../../src/engine/types').Effect[]): GameInstance {
+    const pack = structuredClone(defaultDatapack);
+    pack.affectorPacks!.push({ id: AFF, entries: [{
+      id: 'yield', effects: [], flows: [{ target: { kind: 'root' }, resource: CREDIT, value: 5 }],
+    }] });
+    pack.triggerDefs!.push({ id: RULE_ID, on: { kind: 'tick' }, once: true, effects: effects ?? [{
+      op: 'applyAffector', target: AFF, value: {
+        host: { kind: 'spot', id: SPOT }, target: { kind: 'root' }, grantKey: 'paper-night-shift',
+        stackGroup: 'paper-night-shift', policy: 'refresh', duration: { kind: 'frames', count: 3 },
+        binding: 'independentOfOwner',
+      },
+    }] });
+    const game = new GameInstance();
+    game.init([pack], { enterDefaultInit: false });
+    expect(game.inits.startNewGame(OFFICE)).toBe(true);
+    game.mutations.setSpotLevel('base:spot:data_wiper', 0);
+    return game;
+  }
+
+  test('an authored grant is rejected with a late frame fault, then weighs exactly the next three frames', async () => {
+    const game = makeGame();
+    try {
+      let seen = 0;
+      game.eventBus.observe('frameSettled', () => { seen++; });
+      const off = game.eventBus.on('frameSettled', () => { throw new Error('late production rule rejected'); });
+      expect(game.tick()).toMatchObject({ status: 'rejected', category: 'rule-fault' });
+      expect(seen).toBe(0);
+      expect(game.state.totalFrames).toBe(0);
+      expect(game.inits.getResourceAmount(CREDIT)).toBe(0);
+      expect(game.state.triggersCompleted.some(key => key.includes(RULE_ID))).toBe(false);
+      expect(game.affectorEngine.captureTimedEffects(0)).toEqual({ nextSerial: 1, rows: [], pending: [] });
+      off();
+
+      expect(game.tick()).toMatchObject({ status: 'committed', result: { frame: 1, productions: [{resource: CREDIT, amount: 10}] } });
+      expect(game.affectorEngine.captureTimedEffects(1)).toMatchObject({ nextSerial: 2, rows: [],
+        pending: [{ serial: 1, source: { family: 'trigger', owner: ['global', RULE_ID] } }],
+      });
+      expect(game.state.triggersCompleted.filter(key => key.includes(RULE_ID))).toHaveLength(1);
+      expect((await game.advance(4)).totals).toEqual([{ resource: CREDIT, actual: 55 }]);
+      expect(game.inits.getResourceAmount(CREDIT)).toBe(65);
+      expect(game.affectorEngine.captureTimedEffects(5)).toEqual({ nextSerial: 2, rows: [], pending: [] });
+      expect(seen).toBe(5);
+    } finally { game.dispose(); }
+  });
+
+  test('one numeric read snapshot and interleaved writes, with no event on an identical flag', () => {
+    const flag = 'bl:flag:batch';
+    const game = makeGame([
+      { op: 'addResource', target: CREDIT, value: 2 },
+      { op: 'setFlag', target: flag, value: 'done' },
+      { op: 'addResource', target: CREDIT, value: Expr.val(value('res', { resource: CREDIT })) },
+      { op: 'setFlag', target: flag, value: 'done' },
+    ]);
+    const seen: Array<number | string> = [];
+    try {
+      game.eventBus.observe('resourceChanged', event => { if (event.resource === CREDIT) seen.push(event.newValue); });
+      game.eventBus.observe('flagChanged', event => { if (event.flag === flag) seen.push(event.value); });
+      expect(game.tick().status).toBe('committed');
+      expect(seen).toEqual([10, 12, 'done', 22]);
+      expect(game.inits.getResourceAmount(CREDIT)).toBe(22);
+    } finally { game.dispose(); }
+  });
+
+  test('an invalid later numeric input prevents every effect write even inside the draft', () => {
+    const game = makeGame([
+      { op: 'addResource', target: CREDIT, value: 2 },
+      { op: 'addResource', target: CREDIT, value: '3' },
+    ]);
+    const decided: number[] = [];
+    try {
+      game.eventBus.on('resourceChanged', event => { if (event.resource === CREDIT) decided.push(event.newValue); });
+      expect(game.tick()).toMatchObject({ status: 'rejected', category: 'rule-fault', diagnostic: { message: 'EffectNumberRequired' } });
+      expect(decided).toEqual([10]); // production preparation, not the effect prefix
+      expect(game.inits.getResourceAmount(CREDIT)).toBe(0);
+      expect(game.state.triggersCompleted.some(key => key.includes(RULE_ID))).toBe(false);
+    } finally { game.dispose(); }
+  });
+});

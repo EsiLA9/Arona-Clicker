@@ -1,0 +1,86 @@
+import {afterEach,expect,it,vi} from 'vitest';
+import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instance';
+import {defaultDatapack} from '../../src/arona-clicker/content/default-datapack';
+import type {OperationResolvedContent} from '../../src/arona-clicker/contracts/operation/operation-content-resolver';
+
+const id = 'test:operation-event:scene';
+const action = 'test:operation-action:progress';
+const met = {kind:'track',trackId:'progress',operator:'gte',value:1} as const;
+const objective = {id:'work',description:'Make progress',kind:'primary',predicate:met} as const;
+const offers = ['choose-a','choose-b'].map(id=>({id,actionId:action,scope:'global',playerCost:3,performerPolicy:'none'} as const));
+const content:OperationResolvedContent = {
+  eventDefinition:{
+    id, initId:'base:init:schale_office', resumeVersion:1,
+    initialLocationId:'scene', maxLocationVisits:2, randomSeed:123, playerRouteState:{playerCost:5},
+    tracks:[{id:'progress',initial:0,min:0,max:2}], factIds:[], knownFactIds:[], itemIds:[], heldItemIds:[],
+    actors:[{id:'world',type:'environment',hp:{initial:1,min:0,max:1}}],
+    objectives:[objective],
+    locations:[{id:'scene',stage:'scene',enabledActionIds:[],combinationRules:[],routeEdges:[],
+      actionMode:'global',sceneActions:offers,sceneActionBatches:2,objectives:[objective],
+      sceneActionChoice:{candidateSceneActionIds:offers.map(row=>row.id),chooseExactly:1}}],
+  },
+  participants:[{actorId:'world',kind:'environment',candidateActionIds:[]}], studentProfiles:[], studentSkillRules:[],
+  actionDefinitions:[{id:action,title:'Advance',allowedParticipantKinds:['environment'],
+    requiredCapabilityIds:[],reasonIds:[],tagIds:[],target:{kind:'none'},effects:[{kind:'eventTrackDelta',trackId:'progress',amount:1}]}],
+};
+const games:GameInstance[] = [];
+afterEach(()=>{for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks();});
+function make() {
+  vi.spyOn(console,'debug').mockImplementation(()=>{});
+  const game = new GameInstance({operationContentResolver:{resolve:key=>key === id ? content : null}});
+  game.init([structuredClone(defaultDatapack)]);
+  games.push(game);
+  return game;
+}
+function choices(choice = 'choose-a') {
+  return {selections:[{sceneActionId:choice,targetActorIds:[]}]};
+}
+
+it('settles once through the product operation entry and reopens the same terminal decision',()=>{
+  const game = make();
+  const run = game.operationEntry.start(id,[]);
+  const base = {runId:run.runId,planVersion:run.planVersion};
+  const request = {...base,...choices()};
+  const committed = game.operationEntry.commitSceneActionBatch(request);
+  const ended = game.operationEntry.getSnapshot()!;
+  expect(ended.status).toBe('success');
+  expect(ended.planVersion).toBe(base.planVersion + 1);
+  expect(ended.playerRouteState.playerCost).toBe(2);
+  expect(ended.eventState.tracks.progress).toBe(1);
+  expect(ended.random).toEqual(run.random);
+  expect(game.operationEntry.commitSceneActionBatch({...request,cards:[],purchases:[]})).toMatchObject({
+    operationId:committed.operationId,replayed:true,
+  });
+  expect(()=>game.operationEntry.commitSceneActionBatch({...base,...choices('choose-b')})).toThrow('StepConflict');
+  expect(()=>game.operationEntry.commitBeat(base)).toThrow('StepConflict');
+  expect(game.operationEntry.getSnapshot()).toEqual(ended);
+
+  const saved = game.save();
+  expect(saved.operationRun).toMatchObject({format:'operation-run-v2'});
+  expect(saved.operationRun).not.toHaveProperty('result');
+  const reopened = make();
+  reopened.load(saved,{strictResume:true});
+  expect(reopened.operationEntry.commitSceneActionBatch(request)).toMatchObject({operationId:committed.operationId,replayed:true});
+  expect(reopened.operationEntry.getSnapshot()).toEqual(ended);
+  const malformed = structuredClone(saved.operationRun!) as any;
+  malformed.run.lastAccepted.afterStep += 1;
+  expect(make().operationEntry.restoreSaveSnapshot(malformed)).toMatchObject({status:'rejected',reason:'invalid-run'});
+});
+
+it('uses a distinct staged capability even when the same selections return',()=>{
+  const game = make();
+  const run = game.operationEntry.start(id,[]);
+  const base = {runId:run.runId,planVersion:run.planVersion};
+  const stage = (choice:string) => game.operationEntry.stageSceneActionBatch({...base,...choices(choice)}).pendingSceneActionBatch!;
+  const first = stage('choose-a');
+  const second = stage('choose-b');
+  const third = stage('choose-a');
+  expect(new Set([first.draftId,second.draftId,third.draftId]).size).toBe(3);
+  expect(()=>game.operationEntry.commitStagedSceneActionBatch({...base,draftId:first.draftId})).toThrow('DraftChanged');
+  expect(()=>game.operationEntry.clearSceneActionBatchDraft({...base,draftId:second.draftId})).toThrow('DraftChanged');
+  expect(game.operationEntry.getSnapshot()?.pendingSceneActionBatch?.draftId).toBe(third.draftId);
+  const committed = game.operationEntry.commitStagedSceneActionBatch({...base,draftId:third.draftId});
+  expect(game.operationEntry.commitStagedSceneActionBatch({...base,draftId:third.draftId})).toMatchObject({operationId:committed.operationId,replayed:true});
+  expect(()=>game.operationEntry.commitSceneActionBatch({...base,...choices()})).toThrow('StepConflict');
+  expect(game.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(2);
+});

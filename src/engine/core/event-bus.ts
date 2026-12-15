@@ -62,6 +62,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   private flushing = false;
   private depth = 0;
   private observing = 0;
+  private nestedObservation?: { index: number; warnings: ObservationFailure[] };
   private ruleBudget?: { candidates: number; actions: number };
   private readonly budgetLimits = { candidates: 32768, actions: 8192 } as const;
 
@@ -132,6 +133,15 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   /** Host transport: relay a committed fact and retain the recipient's delivery warnings. */
   relayObservations(deliver: (event: TEvent) => readonly ObservationFailure[], name?: string): () => void {
     return this.registerObserver(this.wildcardObservers, deliver, name, true);
+  }
+
+  /** A presentation renderer may publish a derived visual notification, never rerun game rules. */
+  emitPresentation(event: TEvent): void {
+    const parent = this.nestedObservation;
+    if (!parent) { this.emit(event); return; }
+    if (this.observing > 16) throw new Error('PresentationObservationDepthExceeded');
+    const fact = this.takeFact(event, parent.index, null);
+    parent.warnings.push(...(fact.snapshotFault ? [fact.snapshotFault] : this.dispatchObservers(fact.event, parent.index)));
   }
 
   /** Delivery-only entry; never evaluates the source bus's mandatory rules again. */
@@ -277,6 +287,8 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
     const warnings: ObservationFailure[] = [];
     const slots = [...(this.observers.get(event.type) ?? []), ...this.wildcardObservers];
     this.observing++;
+    const earlier = this.nestedObservation;
+    this.nestedObservation = { index: eventIndex, warnings };
     try {
       for (const slot of slots) {
         if (!slot.active) continue;
@@ -298,6 +310,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
         }
       }
     } finally {
+      this.nestedObservation = earlier;
       this.observing--;
     }
     return warnings;

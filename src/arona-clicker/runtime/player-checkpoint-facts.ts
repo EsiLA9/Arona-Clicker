@@ -125,6 +125,7 @@ function worldRecordFacts(
     passiveCooldowns: Object.freeze({
       entries: Object.freeze({ ...timing.passiveCooldowns.entries }),
       pools: Object.freeze({ ...timing.passiveCooldowns.pools }),
+      edges: Object.freeze(timing.passiveCooldowns.edges.map(edge => Object.freeze({ ...edge }))),
     }),
     studentBlocks: Object.freeze(Object.fromEntries(Object.entries(timing.studentBlocks)
       .map(([key, value]) => [key, Object.freeze({ ...value })]))),

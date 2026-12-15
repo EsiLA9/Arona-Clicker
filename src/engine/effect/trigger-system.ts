@@ -139,7 +139,10 @@ export class TriggerSystem {
   }
 
   setState(state: TriggerState): void { this.boundState = state; }
+  private writeOnce?: (key: string) => boolean;
+
   setStateReader(read: () => TriggerState): void { this.readState = read; }
+  setOnceWriter(write: (key: string) => boolean): void { this.writeOnce = write; }
   setScopeEpoch(read: () => number): void { this.readEpoch = read; }
   private get state(): TriggerState | undefined { return this.readState?.() ?? this.boundState; }
 
@@ -289,6 +292,7 @@ export class TriggerSystem {
   has(id: string): boolean { return [...this.registrations.values()].some(record => record.triggerId === id); }
 
   commitOnce(key: string): boolean {
+    if (this.writeOnce) return this.writeOnce(key);
     const state = this.state;
     if (!state || state.triggersCompleted?.includes(key)) return false;
     state.triggersCompleted = [...(state.triggersCompleted ?? []), key];
@@ -303,6 +307,7 @@ export class TriggerSystem {
     for (const off of this.unsubscribe) off();
     this.runtimeActionHandler = null;
     this.readState = undefined;
+    this.writeOnce = undefined;
     this.boundState = undefined;
   }
 
@@ -337,7 +342,7 @@ export class TriggerSystem {
             if (!this.runtimeActionHandler) throw new Error(`TriggerActionUnavailable:${record.action.kind}`);
             this.runtimeActionHandler(record.action);
           } else {
-            this.effects.applyEffects(record.definition.effects);
+            this.effects.applyEffects(record.definition.effects, { origin: originKey(record.origin) });
             if (key && !this.commitOnce(key)) throw new Error(`TriggerOnceAlreadyCommittedInReservation:${record.triggerId}`);
           }
         } finally {

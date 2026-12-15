@@ -69,6 +69,7 @@ export type WorldFacts = HoldingFacts & Readonly<{
   passiveCooldowns: Readonly<{
     entries: Readonly<Record<string, number>>;
     pools: Readonly<Record<string, number>>;
+    edges: readonly Readonly<{ poolId: string; childKind: 'entry' | 'pool'; childId: string; frame: number }>[];
   }>;
   studentBlocks: Readonly<Record<string, Readonly<{ entryId: string; setAtFrame: number }>>>;
 }>;

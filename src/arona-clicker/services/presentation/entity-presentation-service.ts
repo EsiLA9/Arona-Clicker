@@ -196,7 +196,7 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
   }
 
   private emitRuntimeChange(key: EntityPresentationKey): void {
-    this.eventBus.emit({ type: 'entityPresentationChanged', entityKey: key, optionId: this.runtimeOverrideOf(key)?.optionId ?? null });
+    this.eventBus.emitPresentation({ type: 'entityPresentationChanged', entityKey: key, optionId: this.runtimeOverrideOf(key)?.optionId ?? null });
   }
 
   private entityVisible(key: EntityPresentationKey, state: Readonly<PlayerState>): boolean {

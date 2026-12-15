@@ -32,7 +32,7 @@ export interface StoryNodeSession {
   lastChoiceStoryId: string | null;
   denialMessage?: string;
   closed: boolean;
-  continuation?: { state: 'running' | 'returned'; childHistoryId: string };
+  continuation?: { state: 'running' | 'returned'; childHistoryId: string; returnFlags: readonly string[] };
   called?: boolean;
   continued?: boolean;
   scene?: import('../../../data-services/contracts/story-node').StoryStartContext;

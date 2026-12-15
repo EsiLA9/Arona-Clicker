@@ -18,26 +18,26 @@ export class ChatFlowService implements ChatFlowPort {
 
   /** 清理聊天流：清空当前流的全部聊天内容（含演出专用文本）。 */
   clearAll(): void {
-    this.eventBus.emit({ type: 'chatFlowCleared' });
+    this.eventBus.emitPresentation({ type: 'chatFlowCleared' });
   }
 
   /** 删除全部可变位置的演出文本：清空覆盖层，保留聊天历史。 */
   clearAllTexts(): void {
-    this.eventBus.emit({ type: 'chatTextClearedAll' });
+    this.eventBus.emitPresentation({ type: 'chatTextClearedAll' });
   }
 
   /** 显示演出专用文本：target = 临时 id（供 clearId 后续擦除）。 */
   showText(id: string, options: ChatTextShowOptions): void {
-    this.eventBus.emit({ type: 'chatTextShown', id, ...options });
+    this.eventBus.emitPresentation({ type: 'chatTextShown', id, ...options });
   }
 
   /** 按临时 id 擦除演出专用文本。 */
   clearId(id: string): void {
-    this.eventBus.emit({ type: 'chatTextCleared', id });
+    this.eventBus.emitPresentation({ type: 'chatTextCleared', id });
   }
 
   /** 呼出开幕标题横幅：title = showOpeningTitle 效果的 value 文本（缺省时 UI 回退 entry.openingTitle ?? StoryDef.name）。 */
   showOpeningTitle(title?: string): void {
-    this.eventBus.emit(title ? { type: 'openingTitleShown', title } : { type: 'openingTitleShown' });
+    this.eventBus.emitPresentation(title ? { type: 'openingTitleShown', title } : { type: 'openingTitleShown' });
   }
 }

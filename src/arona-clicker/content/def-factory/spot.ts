@@ -52,7 +52,7 @@ export class SpotBuilder {
     return this;
   }
   maxLevel(value: number): this { this._maxLevel = value; return this; }
-  levelUpTo(maxLevel: number): this { for (let lv = 2; lv <= maxLevel; lv++) this._levelUpgrades.push({ level: lv, paymentOptions: [{ id: 'free', label: '免费', costs: [] }], effects: [{ op: 'setSpotLevel', target: this._id, value: String(lv) }] }); return this; }
+  levelUpTo(maxLevel: number): this { for (let lv = 2; lv <= maxLevel; lv++) this._levelUpgrades.push({ level: lv, paymentOptions: [{ id: 'free', label: '免费', costs: [] }], effects: [{ op: 'setSpotLevel', target: this._id, value: lv }] }); return this; }
   paymentOptions(level: number, ...options: PaymentOptionDef[]): this {
     const upgrade = this._levelUpgrades.find(item => item.level === level);
     if (upgrade) upgrade.paymentOptions = options;

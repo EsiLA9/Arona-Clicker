@@ -1,3 +1,4 @@
+import type { OperationDraftCommand } from '../../contracts/operation/operation';
 import type { Character } from '../../types/ids';
 import type { PlayerState } from '../../types/state';
 import type { OperationRunSaveSnapshot, OperationRunRestoreFailureReason, OperationRunRestoreResult } from '../../contracts/operation/operation-save';
@@ -49,8 +50,8 @@ export interface OperationEntryFacade {
   commitBeat(input: OperationRunVersionCommand): OperationResolution;
   previewSceneActionBatch(input: OperationSceneActionBatchCommand): OperationSceneActionBatchPreview;
   stageSceneActionBatch(input: OperationSceneActionBatchCommand): EventRun;
-  clearSceneActionBatchDraft(input: OperationRunVersionCommand): EventRun;
-  commitStagedSceneActionBatch(input: OperationRunVersionCommand): OperationResolution;
+  clearSceneActionBatchDraft(input: OperationDraftCommand): EventRun;
+  commitStagedSceneActionBatch(input: OperationDraftCommand): OperationResolution;
   commitSceneActionBatch(input: OperationSceneActionBatchCommand): OperationResolution;
   transitionRoute(input: OperationRouteCommand): EventRun;
 }
@@ -221,7 +222,7 @@ class OperationEntryService {
 
   prepareRestoreSnapshot(value: unknown, activeInit: string | undefined): OperationRestorePreparation {
     if (value === null || value === undefined) return { status: 'none' };
-    if (!isRecord(value) || typeof value.eventId !== 'string' || value.eventId.trim() === ''
+    if (!isRecord(value) || value.format !== 'operation-run-v2' || typeof value.eventId !== 'string' || value.eventId.trim() === ''
       || !Number.isSafeInteger(value.resumeVersion) || (value.resumeVersion as number) < 1
       || !isRecord(value.run) || value.run.eventId !== value.eventId
       || !Array.isArray(value.run.actorStates)) {
@@ -314,11 +315,11 @@ class OperationEntryService {
     return this.#owner.stageSceneActionBatch(input);
   }
 
-  clearSceneActionBatchDraft(input: OperationRunVersionCommand): EventRun {
+  clearSceneActionBatchDraft(input: OperationDraftCommand): EventRun {
     return this.#owner.clearSceneActionBatchDraft(input);
   }
 
-  commitStagedSceneActionBatch(input: OperationRunVersionCommand): OperationResolution {
+  commitStagedSceneActionBatch(input: OperationDraftCommand): OperationResolution {
     return this.#owner.commitStagedSceneActionBatch(input);
   }
 
