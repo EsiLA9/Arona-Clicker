@@ -3,7 +3,7 @@ import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../author
 import type { Datapack } from '../contracts/datapack';
 import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
 import { Registry } from '../registry/registry';
-import { deriveAnonymousId } from '../../engine/core/anonymous-id';
+import { deriveAnonymousId, stableSerialize } from '../../engine/core/anonymous-id';
 import { declarationKey, pointerToken } from './declarations';
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS } from './fragment-parser';
 import type { StoredPack } from './pack-manager';
@@ -143,6 +143,53 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
   return registry;
 }
 
+/**
+ * The report may use richer source positions than the compiled pack, but it must not
+ * observe different rows or order. A generated editor version is metadata only.
+ */
+function inputDrift(record: StoredPack, project: ProjectRead): string | undefined {
+  if (project.status !== 'complete' || !project.manifest) return undefined; // Existing link diagnostics describe incomplete projects.
+  const mismatched = (left: unknown, right: unknown) => left !== right && stableSerialize(left) !== stableSerialize(right);
+  if (project.manifest.modName !== record.manifest.modName || project.manifest.formatVersion !== record.manifest.formatVersion
+    || mismatched(project.manifest.dependencies, record.manifest.dependencies)
+    || record.datapack.modName !== project.datapack.modName) return '清单身份或依赖不对应当前作者材料。';
+  const rowsByTable = new Map<string, DefinitionRecord[]>();
+  for (const row of project.definitions) {
+    if (!rowsByTable.has(row.table)) rowsByTable.set(row.table, []);
+    rowsByTable.get(row.table)!.push(row);
+  }
+  for (const table of DATAPACK_LIST_FIELDS) {
+    const rows = rowsByTable.get(table) ?? [];
+    const values = record.datapack[table] ?? [];
+    if (rows.length !== values.length) return table + ' 的声明数量与实际装载行不符。';
+    for (const [ordinal, row] of rows.entries()) {
+      const installed = values[ordinal];
+      if (row.ordinal !== ordinal || row.key !== declarationKey(table, installed) || mismatched(row.value, installed)) {
+        return `${row.source.path}#${row.source.documentPointer} 的声明与实际装载行不符：${table}[${ordinal}]`;
+      }
+    }
+    rowsByTable.delete(table);
+  }
+  for (const table of DATAPACK_SINGLETON_FIELDS) {
+    const rows = rowsByTable.get(table) ?? [];
+    const value = record.datapack[table];
+    if (rows.length !== (value === undefined ? 0 : 1) || rows[0] && mismatched(rows[0].value, value)) {
+      return table + ' 的合并输入与作者声明不符。';
+    }
+    rowsByTable.delete(table);
+  }
+  const rows = rowsByTable.get('extras') ?? [];
+  const extras = record.datapack.extras ?? {};
+  if (rows.length !== Object.keys(extras).length || rows.some(row => row.key === undefined
+    || !Object.prototype.hasOwnProperty.call(extras, row.key) || mismatched(row.value, extras[row.key]))) {
+    return 'extras 的合并输入与作者声明不符。';
+  }
+  rowsByTable.delete('extras');
+  const unexpected = rowsByTable.keys().next().value;
+  if (unexpected !== undefined) return '声明表没有对应编译材料：' + unexpected;
+  return undefined;
+}
+
 /** Inputs are already pinned by their owners. No live game, workspace or storage writes. */
 export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, targetId?: string) {
   const sources = inputs.map(({ record, project, revision }) => ({
@@ -166,6 +213,10 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
     const { icon, modName } = record.manifest;
     if (icon && !filesByMod.get(modName)?.has(icon)) problems.push(label + ' · datapack.json#/icon 引用的图片未进入发行投影：' + icon);
     for (const issue of project?.diagnostics ?? []) problems.push(label + ' · ' + formatProjectDiagnostic(issue));
+    if (project && purpose !== 'inspect') {
+      const drift = inputDrift(record, project);
+      if (drift) problems.push(label + ' · ' + drift);
+    }
   }
   for (const row of index?.link?.effective ?? []) {
     if (row.record.table !== 'pics') continue;
