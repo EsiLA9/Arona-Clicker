@@ -145,7 +145,8 @@ async function boot(): Promise<void> {
     runtime = game;
     game.retireLegacyAuthoring();
     const legacyNames = typeof globalThis.indexedDB?.databases === 'function' ? await globalThis.indexedDB.databases() : [];
-    const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker') || localStorage.getItem('acprogram_save') !== null;
+    const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
+      || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
     const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
     if (legacyPresent && !await packStore.openAdoption().readHead() &&
       !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {

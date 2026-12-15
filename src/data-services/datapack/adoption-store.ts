@@ -130,11 +130,11 @@ function assertHead(current: AdoptionHead | undefined, progress: ProgressSlot<un
 }
 
 function directoryRecordEpoch(record?: StoredPack): string | undefined {
-  return (record as (StoredPack & { readonly authorRecordEpoch?: string }) | undefined)?.authorRecordEpoch;
+  return record?.authorRecordEpoch;
 }
 
 function rootRecordEpoch(root: AuthorPackRoot): string | undefined {
-  return (root as AuthorPackRoot & { readonly recordEpoch?: string }).recordEpoch;
+  return root.recordEpoch;
 }
 
 const normalizeFiles = (files: readonly { path: string; fileRevision: number }[]) =>
@@ -148,13 +148,22 @@ export class AdoptionStore<Checkpoint> {
   constructor(private readonly run: Tx, private readonly directoryStore: string, private readonly directoryKey: string) {}
 
   read(): Promise<AdoptionSnapshot<Checkpoint> | null> {
-    return this.run([adoptionStores.head, adoptionStores.material, adoptionStores.progress], 'readonly', async tx => {
+    return this.run(Object.values(adoptionStores), 'readonly', async tx => {
       const [current, material, progress] = await Promise.all([
         requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
         requestResult<AdoptionMaterial | undefined>(tx.objectStore(adoptionStores.material).get('current')),
         requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
       ]);
-      return assertSnapshot(current, material, progress);
+      const snapshot = assertSnapshot(current, material, progress);
+      if (!snapshot) return null;
+      const committed = await requestResult<AdoptReceipt | undefined>(
+        tx.objectStore(adoptionStores.receipt).get(snapshot.head.operationId));
+      if (!committed || committed.after.adoptionId !== snapshot.head.adoptionId
+        || committed.materialDigest !== snapshot.head.identity.materialDigest
+        || committed.after.saveRevision > snapshot.progress.saveRevision) {
+        throw new Error('采用指针缺少匹配的提交凭据。');
+      }
+      return snapshot;
     });
   }
 
@@ -174,6 +183,24 @@ export class AdoptionStore<Checkpoint> {
   receipt(operationId: string): Promise<AdoptReceipt | undefined> {
     return this.run([adoptionStores.receipt], 'readonly',
       tx => requestResult(tx.objectStore(adoptionStores.receipt).get(operationId)));
+  }
+
+  /** Read after the attempted transaction settles; never rewrite a historical success as current. */
+  async settle(operationId: string, requestDigest: string) {
+    return this.run([adoptionStores.head, adoptionStores.progress, adoptionStores.receipt], 'readonly', async tx => {
+      const [head, progress, receipt] = await Promise.all([
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+        requestResult<AdoptReceipt | undefined>(tx.objectStore(adoptionStores.receipt).get(operationId)),
+      ]);
+      if (receipt && receipt.requestDigest !== requestDigest) throw new Error('采用操作号与请求摘要不匹配。');
+      if (head === undefined && progress === undefined && !receipt) return { head: null, receipt };
+      if (!head || !progress || head.format !== CURRENT_ADOPTION_FORMAT || head.adoptionId !== progress.adoptionId
+        || !isRevision(progress.saveRevision) || (head.operationId === operationId && !receipt)) {
+        throw new Error('无法核定采用记录，请保留本机数据。');
+      }
+      return { head: { adoptionId: head.adoptionId, saveRevision: progress.saveRevision }, receipt };
+    });
   }
 
   async adopt(write: AdoptionWrite<Checkpoint>): Promise<{ receipt: AdoptReceipt; replay: boolean }> {

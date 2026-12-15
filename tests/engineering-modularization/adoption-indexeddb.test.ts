@@ -19,6 +19,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
         const store = IndexedDbPackSnapshotStore.openGameLibrary('browser-adoption-test');
         await product.library.restore(store);
         product.game.attachAdoptionStorage(store, async path => {
+          if (sessionStorage.getItem('adoption-reopen')) throw Error('Cold restore requested a different live asset');
           const response = await fetch(path);
           if (!response.ok) throw Error('missing fixture picture ' + path);
           return 'data:image/' + (path.endsWith('.png') ? 'png' : 'svg+xml') + ';base64,' + await response.text();
@@ -35,6 +36,9 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
           check(current.head.adoptionId === expected.id, 'wrong durable adopted ID after reload');
           check(current.progress.saveRevision === expected.revision, 'wrong checkpoint ID after reload');
           check(cold.start === 'restored' && cold.game.state.totalFrames === expected.frames, 'wrong frame after reload');
+          check(current.head.identity.assetDigest === expected.assetDigest, 'image content evidence was replaced on reopen');
+          check(cold.game.pics.urlOf('base:avatar(pic):hoshino')?.startsWith('data:image/png;base64,'),
+            'reopened image points to live files rather than the adopted bytes');
           check(!cold.game.getRunningPackId('gameplay-b'), 'boot regenerated recent configured sources instead of actual adoption');
           check((await cold.authority.receipt(current.head.operationId))?.after.adoptionId === expected.id, 'missing commit proof');
           await post('passed:' + JSON.stringify(expected));
@@ -76,7 +80,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
           const stale = await peer.game.persistProgress().then(() => false, () => true);
           check(stale, 'old window saved over new head before re-reading it');
           sessionStorage.setItem('adoption-reopen', JSON.stringify({ id: saved.head.adoptionId,
-            revision: saved.progress.saveRevision, frames: 1 }));
+            revision: saved.progress.saveRevision, frames: 1, assetDigest: saved.head.identity.assetDigest }));
           a.game.dispose(); peer.game.dispose();
           await a.store.close(); await peer.store.close();
           location.reload();
