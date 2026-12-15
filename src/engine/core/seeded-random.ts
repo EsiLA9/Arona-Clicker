@@ -20,3 +20,16 @@ export function splitMix64Word(seed: number, index: number): bigint {
 export function splitMix64Unit(seed: number, index: number): number {
   return Number(splitMix64Word(seed, index) >> 11n) / 2 ** 53;
 }
+
+/** Accepted per-world passive Story prompts share a lane only with each other. */
+export const PASSIVE_POOL_RANDOM_ALGORITHM = 'ac-passive-pool-v1' as const;
+
+export function passivePoolSeed(root: number, worldProgressId: string): number {
+  if (!isUint32(root) || !worldProgressId) throw new Error('InvalidPassivePoolSeed');
+  return hashUtf8Uint32(JSON.stringify([PASSIVE_POOL_RANDOM_ALGORITHM, root, worldProgressId]));
+}
+
+export function passivePoolUnit(root: number, worldProgressId: string, cursor: number): number {
+  if (!Number.isSafeInteger(cursor) || cursor < 0) throw new Error('InvalidPassivePoolCursor');
+  return splitMix64Unit(passivePoolSeed(root, worldProgressId), cursor);
+}

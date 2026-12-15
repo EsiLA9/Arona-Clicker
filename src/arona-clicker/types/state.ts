@@ -98,6 +98,8 @@ export interface PlayerState {
   entityThemeSlots?: Record<string, EntityThemeSlot>;
   entityThemeDesignsOwned?: Record<string, string[]>;
   chatRead?: Record<ChatMessageId, true>;
+  /** Cursor of the active world, advanced only after an accepted passive random prompt. */
+  passiveDrawCursor?: number;
   passiveCooldowns?: Record<string, number>;
   studentBlocks?: Record<VariantId, { entryId: string; setAtFrame: number }>;
   charaCustom?: Partial<Record<Character, CharaCustomOverride>>;
@@ -135,6 +137,7 @@ export interface InitSnapshot {
   unlockedEnhancements: EnhancementId[];
   storyLog: CompletedStory[];
   storyEffectStarts?: StoryEffectStart[];
+  passiveDrawCursor?: PlayerState['passiveDrawCursor'];
   passiveCooldowns?: PlayerState['passiveCooldowns'];
   studentBlocks?: PlayerState['studentBlocks'];
   areaStoryDeliveries?: AreaStoryDelivery[];
