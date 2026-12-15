@@ -24,7 +24,7 @@ export function logStoryFailure(ctrl: UIController, result: StoryStartResult | S
   }
   if (result.success) {
     if (result.finished && result.settlement && result.settlement.status !== 'committed') {
-      const diagnostic = result.settlement.diagnostic.message;
+      const diagnostic = result.settlement.status === 'rejected' ? result.settlement.diagnostic?.message ?? result.settlement.reason : result.settlement.reason;
       const message = result.settlement.status === 'indeterminate' ? '剧情结算尚不能确认，不要重复领取' : '剧情结算未提交，停在结局确认';
       ctrl.game.devLog.record(message + '：' + diagnostic, { source: 'story', level: 'warning', details: diagnostic });
     }
