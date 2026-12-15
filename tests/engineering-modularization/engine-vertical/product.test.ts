@@ -500,3 +500,69 @@ it('publishes restored Story presentation without starting the paused world cloc
     else await close(initial);
   }
 },35_000);
+
+it('0576 product: an authored terminal Operation with unpaid obligations blocks source withdrawal and cold claim is exact-once', async () => {
+  const factory = new IDBFactory();
+  const opened: Product[] = [];
+  try {
+    const a = await open(factory,'vertical-terminal-operation');
+    opened.push(a);
+    const main = await importZip(a,mainFiles());
+    const activity = await importZip(a,activityFiles(false,true));
+    expect(await a.game.applySavedConfiguration(plan(a,main,activity),[],true)).toMatchObject({ok:true});
+    expect(a.command.startNewGame(ID.init)).toBe(true);
+    const initial = a.game.operationEntry.start(ID.operation,['shiroko']);
+    const step = (version: number, sceneActionId = 'record') => ({
+      runId:initial.runId,planVersion:version,selections:[{sceneActionId,targetActorIds:[]}],
+    });
+    const first = step(initial.planVersion);
+    expect(a.game.operationEntry.claimOutcomeReward({runId:initial.runId,planVersion:initial.planVersion})).toMatchObject({status:'rejected',reason:'NotTerminal'});
+    a.game.operationEntry.commitSceneActionBatch(first);
+    a.game.operationEntry.commitSceneActionBatch(step(initial.planVersion+1));
+    const last = step(initial.planVersion+2);
+    const result = a.game.operationEntry.commitSceneActionBatch(last);
+    const terminal = a.game.operationEntry.getSnapshot()!;
+    expect(terminal).toMatchObject({status:'success',eventState:{tracks:{log:3}},playerRouteState:{playerCost:0},rewardClaim:null});
+    expect(() => a.game.operationEntry.commitSceneActionBatch(first)).toThrow('StepExpired');
+    expect(() => a.game.operationEntry.commitSceneActionBatch(step(last.planVersion,'copy-alt'))).toThrow('StepConflict');
+    await a.game.persistProgress();
+    const prior = (await a.db.read())!;
+    expect(currentWorld(prior.progress.checkpoint).operation).toMatchObject({kind:'terminal',data:{run:{rewardClaim:null,lastAccepted:{operationId:result.operationId}}}});
+    const beforeCredit = a.game.state.resources[ID.operationReward] ?? 0;
+    const refusal = await a.game.applySavedConfiguration(plan(a,main),[],false);
+    expect(refusal.ok).toBe(false);
+    expect(await a.db.read()).toEqual(prior);
+    expect(a.game.operationEntry.getSnapshot()).toEqual(terminal);
+    expect(a.game.state.resources[ID.operationReward] ?? 0).toBe(beforeCredit);
+    await close(a);
+    const cold = await open(factory,'vertical-terminal-operation',false);
+    opened.push(cold);
+    expect(cold.started).toBe('restored');
+    expect(cold.game.operationEntry.commitSceneActionBatch(last)).toMatchObject({operationId:result.operationId,replayed:true});
+    expect(cold.game.operationEntry.getSnapshot()).toEqual(terminal);
+    const claim = {runId:terminal.runId,planVersion:terminal.planVersion};
+    const credits: [number,number][] = [];
+    const stop = cold.game.eventBus.observe('resourceChanged',e => {
+      if (e.resource === ID.operationReward) credits.push([e.oldValue,e.newValue]);
+    });
+    const won = committed(cold.game.operationEntry.claimOutcomeReward(claim));
+    expect(won.result).toMatchObject({terminalKind:'success',award:{rawBefore:beforeCredit,rawAfter:beforeCredit+7}});
+    expect(cold.game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',operationId:won.operationId,replayed:true});
+    expect(cold.game.operationEntry.claimOutcomeReward({...claim,planVersion:claim.planVersion+1})).toMatchObject({
+      status:'rejected',reason:'AlreadyClaimed',detail:{operationId:won.operationId},
+    });
+    stop();
+    expect(credits).toEqual([[beforeCredit,beforeCredit+7]]);
+    await cold.game.persistProgress();
+    expect(currentWorld((await cold.db.read())!.progress.checkpoint).operation).toMatchObject({
+      kind:'terminal',data:{run:{rewardClaim:{operationId:won.operationId}}},
+    });
+    await close(cold);
+    const paid = await open(factory,'vertical-terminal-operation',false);
+    opened.push(paid);
+    expect(paid.started).toBe('restored');
+    expect(paid.game.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'committed',operationId:won.operationId,replayed:true});
+    expect(paid.game.state.resources[ID.operationReward]).toBe(beforeCredit+7);
+    expect(paid.game.state.resources[ID.C]).toBe(15);
+  } finally { for (const item of opened.reverse()) await close(item); }
+},35_000);

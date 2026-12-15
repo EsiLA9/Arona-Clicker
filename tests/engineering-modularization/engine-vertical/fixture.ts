@@ -16,7 +16,7 @@ const V = 'vertical-activity';
 export const ID = {
   M: M + '@1', O: O + '@1', V: V + '@1',
   map: M + ':map:walk', optionalMap: V + ':map:side-desk',
-  operation: V + ':operation-event:relay', room: V + ':operation-location:relay',
+  operation: V + ':operation-event:relay', operationReward:'base:resource:credit', room: V + ':operation-location:relay',
   turn: V + ':operation-action:record', profile: V + ':student-operation-profile:shiroko',
   init: M + ':init:archive', area: M + ':area:reading-room', J: M + ':init:reserve',
   spot: M + ':spot:sorter', X: M + ':resource:paper', C: M + ':resource:stamp',
@@ -148,7 +148,7 @@ export function coverFiles(edition: 'r1'|'r2'|'r3'|'invalid' = 'r1'): ArchiveEnt
   ], {dependencies:[M],fill:'#7bc7ff',includeDraft:true});
 }
 
-export function activityFiles(wrongOrigin = false): ArchiveEntry[] {
+export function activityFiles(wrongOrigin = false, withTerminalReward = false): ArchiveEntry[] {
   return packFiles(V, [
     ['world/optional-walk.json', {maps:[map(ID.optionalMap,'交接路线',wrongOrigin ? 4 : 3)]}],
     ['activity/relay.json', {operationEvents:[{
@@ -159,7 +159,12 @@ export function activityFiles(wrongOrigin = false): ArchiveEntry[] {
         {id:'assistant',type:'student',hp:{initial:5,min:0,max:5}}],
       participants:[{actorId:'desk',kind:'environment',candidateActionIds:[]},
         {actorId:'assistant',kind:'student',profileId:ID.profile}],
-      playerRouteState:{playerCost:2}, randomSeed:572,
+      playerRouteState:{playerCost:withTerminalReward ? 3 : 2}, randomSeed:572,
+      ...(withTerminalReward && {
+        objectives:[{id:'finish',description:'整个交接任务需要三次登记',kind:'primary' as const,
+          predicate:{kind:'track' as const,trackId:'log',operator:'gte' as const,value:3}}],
+        rewards:{success:{kind:'resource' as const,resourceId:ID.operationReward,amount:7}},
+      }),
     }]}],
     ['activity/venue.json',{operationLocations:[{
       id:ID.room, stage:'scene',enabledActionIds:[],combinationRules:[], routeEdges:[],
