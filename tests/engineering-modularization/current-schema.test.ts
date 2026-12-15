@@ -8,7 +8,7 @@ import { checkCurrentDefinitionField, checkCurrentFragment, checkCurrentManifest
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS } from '../../src/data-services/datapack/fragment-parser';
 
 const json = (path: string): unknown => JSON.parse(readFileSync(path,'utf8'));
-const locations = ['src/arona-clicker/content/base-pack', 'datapack-dev/addition_test', 'datapack-dev/area-achievement-demo'];
+const locations = ['src/arona-clicker/content/base-pack', 'datapack-dev/sources/addition_test', 'datapack-dev/sources/area-achievement-demo'];
 
 describe('0575 current serialized author structure', () => {
   it('is deterministic and covers every current consumer root without an editor import', () => {

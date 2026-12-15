@@ -27,4 +27,4 @@ datapack-dev/
 
 ## 仓库内置测试样例
 
-`addition_test/` 和 `area-achievement-demo/` 是两份可阅读的展开源，目录名称故意不参与自动发现。每份只保留一个确定性 ZIP 作为默认开发发现入口。修改展开源后运行 `npm run gen:development-packs`，其余位置用 `npm run check:development-packs` 验证；不要手工修补归档内容。
+`sources/` 是保留给受管展开源的目录，Vite 自动发现不包含它；里面的 `addition_test/` 与 `area-achievement-demo/` 仍可单独导入、查看或生成。每份只保留一个确定性 ZIP 作为默认开发发现入口。修改展开源后运行 `npm run gen:development-packs`，其余位置用 `npm run check:development-packs` 验证；不要手工修补归档内容。

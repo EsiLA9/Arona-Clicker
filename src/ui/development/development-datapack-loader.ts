@@ -1,7 +1,7 @@
 import { FolderPackSource, parsePack, parsePackFromZipBuffer, type PackEntry, type StoredPack } from '../../data-services/index';
 
 const DEVELOPMENT_ROOT = '../../../datapack-dev/';
-const DEVELOPMENT_ASSETS = import.meta.glob<string>('../../../datapack-dev/**/*', {
+const DEVELOPMENT_ASSETS = import.meta.glob<string>(['../../../datapack-dev/**/*', '!../../../datapack-dev/sources/**'], {
   eager: true,
   query: '?url',
   import: 'default',

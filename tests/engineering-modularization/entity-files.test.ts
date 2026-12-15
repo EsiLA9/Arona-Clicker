@@ -53,8 +53,8 @@ const legacy:Partial<Record<DatapackListField,string>> = {
 const tables = DATAPACK_LIST_FIELDS;
 it.each(tables)('round trips %s using the source fragment without changing siblings',async table => {
   const path = table+'.json';
-  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
-    ? 'datapack-dev/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
+  const file = {path,content:samples[table] ? JSON.stringify({[table]:[samples[table]]}) : readFileSync(['tags','themeDesigns'].includes(table) ? 'datapack-dev/sources/addition_test/04-records.json' : ['milestones','milestoneListeners','achievements'].includes(table)
+    ? 'datapack-dev/sources/area-achievement-demo/01-achievements.json' : 'datapack/base@1.0.3/content/'+path,'utf8')};
   const expected = JSON.parse(file.content);
   const value = structuredClone(expected[table][0]);
   const special: Partial<Record<DatapackListField,string>> = {

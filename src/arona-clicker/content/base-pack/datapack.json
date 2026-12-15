@@ -91,6 +91,52 @@
       "base:enhancement:theme_showcase_a",
       "base:enhancement:theme_showcase_b"
     ],
+    "activeStories": [
+      "base:activestory:shiroko_drink",
+      "base:activestory:shiroko_rooftop",
+      "base:activestory:schale_welcome",
+      "base:activestory:schale_flow_show",
+      "base:activestory:schale_theme_lite_test",
+      "base:activestory:abydos_welcome",
+      "base:activestory:millennium_welcome",
+      "base:activestory:millennium_game_crisis",
+      "base:activestory:serika_side_1",
+      "base:activestory:serika_side_2",
+      "base:activestory:run_chain_1",
+      "base:activestory:run_chain_2",
+      "base:activestory:run_chain_3",
+      "base:activestory:bond_hoshino_1",
+      "base:activestory:bond_hoshino_evening"
+    ],
+    "passiveStories": [
+      "base:passivestory:schale_briefing",
+      "base:passivestory:schale_tea",
+      "base:passivestory:schale_printer",
+      "base:passivestory:schale_archive",
+      "base:passivestory:schale_sunset",
+      "base:passivestory:schale_planner",
+      "base:passivestory:schale_vending",
+      "base:passivestory:schale_night",
+      "base:passivestory:abydos_daily_committee",
+      "base:passivestory:abydos_siesta",
+      "base:passivestory:abydos_serika_shift",
+      "base:passivestory:abydos_money",
+      "base:passivestory:millennium_calculation",
+      "base:passivestory:millennium_game_dev",
+      "base:passivestory:millennium_hack",
+      "base:passivestory:millennium_server",
+      "base:passivestory:hoshino_conv_1",
+      "base:passivestory:hoshino_conv_2",
+      "base:passivestory:hoshino_bond_invite",
+      "base:passivestory:shiroko_drink_invite",
+      "base:passivestory:shiroko_rooftop_invite",
+      "base:passivestory:cooldown_demo_1",
+      "base:passivestory:hoshino_selfie",
+      "base:passivestory:affinity_hoshino_1",
+      "base:passivestory:affinity_hoshino_2",
+      "base:passivestory:affinity_hoshino_bond_tail",
+      "base:passivestory:theme_showcase"
+    ],
     "items": [
       "base:item:energy_drink",
       "base:item:premium_drink",
@@ -167,6 +213,18 @@
       "base:item:gear-exp-basic",
       "base:item:gear-exp-advanced"
     ],
+    "triggerDefs": [
+      "base:trigger:first_credit_milestone",
+      "base:trigger:office_mastered",
+      "base:trigger:welcome_reward",
+      "base:trigger:abydos_student_recruitment",
+      "base:trigger:abydos_first_milestone",
+      "base:trigger:millennium_first_milestone",
+      "base:trigger:trinity_first_milestone",
+      "base:trigger:gehenna_first_milestone",
+      "base:trigger:milestone_500",
+      "base:trigger:milestone_1000"
+    ],
     "characters": [
       "arona",
       "shiroko",
@@ -177,6 +235,18 @@
       "iori",
       "miyako",
       "saori"
+    ],
+    "resourceDisplays": [
+      "base:resource:credit",
+      "base:resource:pyroxene"
+    ],
+    "passivePools": [
+      "base:passivepool:schale_root",
+      "base:passivepool:schale_daily",
+      "base:passivepool:schale_office_topic",
+      "base:passivepool:schale_night_owl",
+      "base:passivepool:hoshino_conv",
+      "base:passivepool:cooldown_demo"
     ],
     "characterVariants": [
       "Arona",
@@ -239,76 +309,6 @@
     ],
     "shops": [
       "base:shop:abydos-cafe"
-    ],
-    "triggerDefs": [
-      "base:trigger:first_credit_milestone",
-      "base:trigger:office_mastered",
-      "base:trigger:welcome_reward",
-      "base:trigger:abydos_student_recruitment",
-      "base:trigger:abydos_first_milestone",
-      "base:trigger:millennium_first_milestone",
-      "base:trigger:trinity_first_milestone",
-      "base:trigger:gehenna_first_milestone",
-      "base:trigger:milestone_500",
-      "base:trigger:milestone_1000"
-    ],
-    "passivePools": [
-      "base:passivepool:schale_root",
-      "base:passivepool:schale_daily",
-      "base:passivepool:schale_office_topic",
-      "base:passivepool:schale_night_owl",
-      "base:passivepool:hoshino_conv",
-      "base:passivepool:cooldown_demo"
-    ],
-    "passiveStories": [
-      "base:passivestory:schale_briefing",
-      "base:passivestory:schale_tea",
-      "base:passivestory:schale_printer",
-      "base:passivestory:schale_archive",
-      "base:passivestory:schale_sunset",
-      "base:passivestory:schale_planner",
-      "base:passivestory:schale_vending",
-      "base:passivestory:schale_night",
-      "base:passivestory:abydos_daily_committee",
-      "base:passivestory:abydos_siesta",
-      "base:passivestory:abydos_serika_shift",
-      "base:passivestory:abydos_money",
-      "base:passivestory:millennium_calculation",
-      "base:passivestory:millennium_game_dev",
-      "base:passivestory:millennium_hack",
-      "base:passivestory:millennium_server",
-      "base:passivestory:hoshino_conv_1",
-      "base:passivestory:hoshino_conv_2",
-      "base:passivestory:hoshino_bond_invite",
-      "base:passivestory:shiroko_drink_invite",
-      "base:passivestory:shiroko_rooftop_invite",
-      "base:passivestory:cooldown_demo_1",
-      "base:passivestory:hoshino_selfie",
-      "base:passivestory:affinity_hoshino_1",
-      "base:passivestory:affinity_hoshino_2",
-      "base:passivestory:affinity_hoshino_bond_tail",
-      "base:passivestory:theme_showcase"
-    ],
-    "activeStories": [
-      "base:activestory:shiroko_drink",
-      "base:activestory:shiroko_rooftop",
-      "base:activestory:schale_welcome",
-      "base:activestory:schale_flow_show",
-      "base:activestory:schale_theme_lite_test",
-      "base:activestory:abydos_welcome",
-      "base:activestory:millennium_welcome",
-      "base:activestory:millennium_game_crisis",
-      "base:activestory:serika_side_1",
-      "base:activestory:serika_side_2",
-      "base:activestory:run_chain_1",
-      "base:activestory:run_chain_2",
-      "base:activestory:run_chain_3",
-      "base:activestory:bond_hoshino_1",
-      "base:activestory:bond_hoshino_evening"
-    ],
-    "resourceDisplays": [
-      "base:resource:credit",
-      "base:resource:pyroxene"
     ]
   }
 }

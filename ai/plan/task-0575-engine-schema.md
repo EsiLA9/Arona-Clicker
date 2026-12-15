@@ -48,3 +48,16 @@
 
 - 0575 初次联合验证，实际 7 个文件 28/28，含真实开发源与确定性 ZIP、CLI 退出码 2/0/1、拆合往返、无覆盖、0561 文件计划和 0574 差量输入。
 - 待独立验收：Base 两份产物与同一排序所有者，量化入口和浏览器，关联后续 0576。
+
+### 退役保护对照
+
+| 旧工具保护 | 现行验证和保留语义 |
+| --- | --- |
+| 旧生成断言、TABLES 增补、复合 Extra 和判别枚举 | `current-schema.test.ts` 比较两次确定性生成和受管产物，核对完整根字段、严格数字/枚举/Extra，并走真实 v2 ZIP 的精确物理诊断；Extra 的深度、整数和字典键仍由 `src/engine/extra/extra-validate.ts` 处理。旧时间戳、手写投影表与表单分割条均不是作者协议。 |
+| 独立模型 / IO 的多表 CRUD、原始副本、撤销与 ZIP | 游戏内分别使用 `PackWorkingCopies` 和 `PackageLibrary`；`author-action-receipt.test.ts`、`author-pack-indexeddb.test.ts`、`author-roundtrip.test.ts` 保留原子写入、同包行/文件修订、撤销、重开和导出证据，`working-content-query.test.ts` 验证实际运行宿主的改名与移动。旧独立模型增行即更改私有内存和任意字段的能力不再是契约。 |
+| 定位、反查、重复键与读不到的部分 | `content-link.test.ts`、`content-query.test.ts`、`authoring-project-index.test.ts`、`current-project-layout.test.ts` 检查实际物理位置、唯一入边、覆盖与歧义、缺失依赖、保留坏文件旁的可读声明，以及真实 CLI 和现有产品路径。列表索引不再伪装成全局稳定的导航身份。 |
+| 按表/实体/范围移动、显式顺序、目标和资产 | `current-project-layout.test.ts` 从真正的 Addition ZIP 和目录做连续拆分、分组、选合、全合和重开，比较清单顺序、有效实体、未列入清单附属文件、原资产字节；坏输入只读、旧输出参数或冲突目标拒绝。旧的无根布局、隐式吞掉未知属性及输出 v1 不再支持。 |
+| 嵌套 Operation Action / SceneAction / Route / Fact、M/N、完成条件 | `current-operation-authoring.test.ts` 将旧 PB24 的六张真实表送入现行 ZIP 与当前 Registry 校验，验证嵌套物理指针、四类丢失声明、越界 M/N、跨 Event 的全局 Location、无进展或退出错误，以及自动角色行动正例。当前的事件运行另由 `engine-vertical/product.test.ts` 验证。无参与者类别的动作不再被视为有效样本；目标为空的购买动作仍保留。 |
+| Base 包打包与默认开发发现 | `current-base-export.test.ts` 重新读取两个受管载体并比较两次新目录生成、不覆盖非受管内容；真实扫描仪的 Init 强化只改变自身标签产出，移除恢复。`sync-development-datapacks.mjs` 确保默认扫描唯一发现，不依靠同身份重复 ZIP。 |
+
+关键路径均相对 `tests/engineering-modularization/`，除表中已明确写出的源码路径。历史审计报告仍记录其当时见到的旧工具；不凭历史引用恢复新的第二条运行入口。

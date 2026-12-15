@@ -11,7 +11,7 @@ import { FolderPackSource, openZipPackSource, SingleFilePackSource } from '../..
 
 const image = 'assets/addition-test.svg';
 const canonical = 'datapack-dev/addition-test-0.1.0.zip';
-const sourceDir = 'datapack-dev/addition_test';
+const sourceDir = 'datapack-dev/sources/addition_test';
 const story = 'addition-test:story:welcome';
 const spot = 'addition-test:spot:scanner';
 const json = (path:string,value:unknown) => raw(path,new TextEncoder().encode(JSON.stringify(value)));

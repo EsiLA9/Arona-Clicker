@@ -27,7 +27,7 @@
 
 ## 取样与缺口
 
-以 src/data-services/datapack/fragment-parser.ts 的 DATAPACK_LIST_FIELDS（41）及 DATAPACK_SINGLETON_FIELDS（3）为全集，再按 entity-file-layout.ts 加 extras。扫描 datapack/base@1.0.3、datapack-dev/addition_test 和 area-achievement-demo 解包目录的 JSON 顶层非空声明数组，不重复统计 ZIP。基础包覆盖 24 表，另有 gearConfig 和 extras。开发包补 themeDesigns、tags 和三张目标表。其余 12 表为 maps、六张行动表、storyDirectories、funcletDefs、favoriteItems、uniqueWeapons、traits，另补 characterPersistConfig、affectionConfig。用测试夹具覆盖，不能据空包删入口，也不能把测试内容写进基础包。
+以 src/data-services/datapack/fragment-parser.ts 的 DATAPACK_LIST_FIELDS（41）及 DATAPACK_SINGLETON_FIELDS（3）为全集，再按 entity-file-layout.ts 加 extras。扫描 datapack/base@1.0.3、datapack-dev/sources/addition_test 和 area-achievement-demo 解包目录的 JSON 顶层非空声明数组，不重复统计 ZIP。基础包覆盖 24 表，另有 gearConfig 和 extras。开发包补 themeDesigns、tags 和三张目标表。其余 12 表为 maps、六张行动表、storyDirectories、funcletDefs、favoriteItems、uniqueWeapons、traits，另补 characterPersistConfig、affectionConfig。用测试夹具覆盖，不能据空包删入口，也不能把测试内容写进基础包。
 
 基础包 74 个物品适合先验证搜索与滚动。15 个区域、26 个地点和 6 张区域图适合检验层级与交叉引用。资源显示的取键例外在 definition-catalog.ts 已处理，working-definitions.ts 仍检查 value.id。单例与 extras 使用固定配置路径。三类写入各走自己的适配，不能给配置或资源显示补假 ID。
 

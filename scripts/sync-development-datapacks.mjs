@@ -5,8 +5,8 @@ import { createServer } from 'vite';
 
 const root = fileURLToPath(new URL('../',import.meta.url));
 const targets = [
-  ['addition_test','addition-test-0.1.0.zip'],
-  ['area-achievement-demo','area-achievement-demo.zip'],
+  ['sources/addition_test','addition-test-0.1.0.zip'],
+  ['sources/area-achievement-demo','area-achievement-demo.zip'],
 ];
 const args = process.argv.slice(2);
 if (args.length !== 1 || !['--write','--check'].includes(args[0])) throw new Error('Choose --write or --check.');
