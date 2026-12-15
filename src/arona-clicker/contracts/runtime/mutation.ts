@@ -1,3 +1,4 @@
+import type { PaymentAuthorization } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
 import type { AreaStoryDelivery, CompletedStory } from '../../types/story-state';
 import type { CharaCustomOverride } from '../../types/chara-profile';
@@ -33,7 +34,7 @@ export interface SpotTransactionCommit {
 }
 
 export interface InitMutationPort extends StateMutationHostPort {
-  commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void;
+  commitInitSettlement(initId: string, payment: PaymentAuthorization): void;
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
 }

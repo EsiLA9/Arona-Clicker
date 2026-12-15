@@ -83,3 +83,24 @@ it('takes a new subscription snapshot for each fact and isolates delayed rejecti
   expect(warnings).toHaveLength(2);
   expect(bus.getObservationFailures().filter(w => w.message === 'delayed')).toHaveLength(2);
 });
+
+it('attributes host delivery failures to the original committed fact without rerunning a rule', () => {
+  const source = new EventBus<E>(), host = new EventBus<E>();
+  const originalRule = vi.fn(), forbiddenHostRule = vi.fn(), later = vi.fn();
+  source.on('child', originalRule);
+  host.on('child', forbiddenHostRule);
+  host.observe('child', () => { throw Error('host failed'); }, 'first panel');
+  host.observe('child', later);
+  source.relayObservations(event => host.publishObservation(event), 'host');
+  const batch = source.beginObservationBatch();
+  source.emit({ type: 'root', payload: { getStat: 0 } });
+  source.emit({ type: 'child', values: [8] });
+  expect(later).not.toHaveBeenCalled();
+  batch.close();
+  expect(batch.publish()).toEqual([expect.objectContaining({
+    eventIndex: 1, eventType: 'child', observer: 'host/first panel', code: 'ObserverThrown',
+  })]);
+  expect(originalRule).toHaveBeenCalledTimes(1);
+  expect(later).toHaveBeenCalledTimes(1);
+  expect(forbiddenHostRule).not.toHaveBeenCalled();
+});

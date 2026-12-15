@@ -6,7 +6,7 @@
 
 import { createUIContext } from '../runtime/context';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
-import { ShopSession } from '../../arona-clicker/services/economy/shop-service';
+import { ShopSession } from './shop-session';
 import type { ShopWorkspaceState } from '../components/shared/app-shell';
 import { renderEnhancementManager } from '../components/inventory/enhancements';
 import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptions, renderUserThemeEditor, scopeNodesFor, scopeSource, setPresentationHostState, tokenSource } from '../components/settings/user-theme-editor';
