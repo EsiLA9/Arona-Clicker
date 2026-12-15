@@ -19,11 +19,12 @@
 import type { Value, ValueExpression } from '../types';
 import type { GameEvent } from '../types/index';
 import type { GameNumState } from '../contracts/state-query';
-import type { AffectorFlow } from '../contracts/affector';
+import type { AffectorFlow, AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumSystem } from './game-num';
 import type { GameNum, ZoneNode } from './game-num-internal';
 import { qualifyTagPath, TagPath } from '../core/tag';
-import { EntityRef, entityKey, tagPrefixesBottomUp } from './tag-effect';
+import { EntityRef, zoneRoutesFor } from './tag-effect';
+import { syncAffectorProjection } from './game-num-tag';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
 
@@ -38,7 +39,8 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.parents.clear();
   system.allNodes = [];
   system.zoneNodes = [];
-  system.sourceEffectLocations.clear();
+  system.zoneRows.clear();
+  system.zoneRowsByMount.clear();
   system.zoneReaders.clear();
   system.spotProductNodes.clear();
   system.spotFullNodes.clear();
@@ -49,7 +51,6 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.nodeReaders.clear();
   system.flowNodesByInstance.clear();
   system.affectorFlowSources.clear();
-  system.flowIndexReady = false;
   zoneNodeMaps.set(system, new Map());
 
   const resourceSet = new Set<string>();
@@ -71,7 +72,7 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
     system.gains.set(res, buildResourceGain(system, res));
   }
   rebuildSpotSubtreeIndex(system);
-  if (state) system.syncAffectorZoneEffects(system.affectorEngine, state);
+  if (state) syncAffectorProjection(system);
 }
 
 /**
@@ -82,15 +83,15 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
 export function buildResourceGain(system: GameNumSystem, resource: string): GameNum {
   const root: GameNum = { id: `primitiveGain:${resource}`, kind: 'add', children: [] };
 
-  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul');
+  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul', resource);
   const initSum: GameNum = { id: `initSum:${resource}`, kind: 'add', children: [] };
   const globalProduct: GameNum = {
     id: `globalProduct:${resource}`,
     kind: 'mul',
     children: [initSum, globalMulZone],
   };
-  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat');
-  const globalFlows = createFlowsNode(system, undefined, resource);
+  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat', resource);
+  const globalFlows = createFlowsNode(system, { kind: 'root' }, resource);
   root.children.push(globalProduct, globalFlatZone, globalFlows);
   setParent(system, initSum, globalProduct);
   setParent(system, globalMulZone, globalProduct);
@@ -115,13 +116,13 @@ export function buildResourceGain(system: GameNumSystem, resource: string): Game
 
 function buildInitNode(system: GameNumSystem, initId: string, resource: string, initSum: GameNum): GameNum {
   const initBase: GameNum = { id: `initBase:${initId}:${resource}`, kind: 'add', children: [] };
-  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul');
+  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul', resource);
   const initProduct: GameNum = {
     id: `initProduct:${initId}:${resource}`,
     kind: 'mul',
     children: [initBase, initMulZone],
   };
-  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat');
+  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat', resource);
   const initExtra: GameNum = { id: `initExtra:${initId}:${resource}`, kind: 'add', children: [initFlatZone] };
   system.initExtraNodes.set(`${initId}@${resource}`, initExtra);
   const initFull: GameNum = {
@@ -152,13 +153,13 @@ function buildAreaNode(
   initExtra: Extract<GameNum, { children: GameNum[] }>,
 ): GameNum {
   const areaBase: GameNum = { id: `areaBase:${areaId}:${resource}`, kind: 'add', children: [] };
-  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul');
+  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul', resource);
   const areaProduct: GameNum = {
     id: `areaProduct:${areaId}:${resource}`,
     kind: 'mul',
     children: [areaBase, areaMulZone],
   };
-  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat');
+  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat', resource);
   const areaExtra: GameNum = { id: `areaExtra:${areaId}:${resource}`, kind: 'add', children: [areaFlatZone] };
   system.areaExtraNodes.set(`${areaId}@${resource}`, areaExtra);
   initExtra.children.push(areaExtra);
@@ -256,40 +257,30 @@ function rebuildSpotSubtreeIndex(system: GameNumSystem): void {
 
 // ---- flows 节点动态创建（Affector 挂载 → 层级分发，Phase 6） ----
 
-/** mountEntityId 解析到层级实体则原样返回；否则归入 global 兜底节点。 */
-function resolveFlowsMount(system: GameNumSystem, mountEntityId: string): string | undefined {
-  if (system.registry.spots.has(mountEntityId)) return mountEntityId;
-  if (system.registry.areas?.has(mountEntityId)) return mountEntityId;
-  if (system.registry.inits?.has(mountEntityId)) return mountEntityId;
-  return undefined;
-}
-
 type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
 
-function createFlowsNode(system: GameNumSystem, mount: string | undefined, resource: string, applySpotMultiplier = false): FlowNode {
-  const id = `flows:${mount ?? 'global'}:${resource}${applySpotMultiplier ? ':product' : ''}`;
+function createFlowsNode(
+  system: GameNumSystem, target: AffectorFlowTarget, resource: string, lane: 'product' | 'extra' = 'extra',
+): FlowNode {
+  const targetId = target.kind === 'root' ? null : target.id;
+  const id = JSON.stringify(['flows', target.kind, targetId, resource, lane]);
   const existing = system.flowsNodeById.get(id);
   if (existing) return existing;
-  const node: FlowNode = {
-    id,
-    kind: 'affectorFlows',
-    resource,
-    ...(mount !== undefined ? { mount } : {}),
-    ...(applySpotMultiplier ? { applySpotMultiplier: true } : {}),
-  };
+  const node: FlowNode = { id, kind: 'affectorFlows', resource, target, lane };
   system.flowsNodeById.set(id, node);
   return node;
 }
 
-/** 把 flows 节点挂到对应层级：Spot 主产出进 spotProduct，其余 Spot flow 进 spotExtra；area/init → 各自 Extra；其他 → 资源树根（global）。 */
-export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string, flow: AffectorFlow): FlowNode {
-  const { resource, applySpotMultiplier = false } = flow;
+/** The declaration controls placement. An unavailable target must never contribute at the root. */
+export function attachAffectorFlow(system: GameNumSystem, flow: AffectorFlow): FlowNode | undefined {
+  const { resource, target = { kind: 'root' }, lane = 'extra' } = flow;
   if (!system.gains.has(resource)) {
     const gain = buildResourceGain(system, resource);
     system.gains.set(resource, gain);
     system.resourceSet.add(resource);
     for (const spotId of system.registry.spots.keys()) {
-      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`)!;
+      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`);
+      if (!next) continue;
       const current = system.spotSubtrees.get(spotId);
       if (!current) system.spotSubtrees.set(spotId, next);
       else if (current.id === `spotTotal:${spotId}`) appendChild(system, current, next);
@@ -302,24 +293,26 @@ export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string,
       }
     }
   }
-  const mount = resolveFlowsMount(system, mountEntityId);
-  const node = createFlowsNode(system, mount, resource, applySpotMultiplier);
+  const node = createFlowsNode(system, target, resource, lane);
   if (system.parents.get(node.id)?.length) return node;
   let parent: GameNum | undefined;
-  if (mount !== undefined) {
-    if (applySpotMultiplier) {
-      const product = system.spotProductNodes.get(`${mount}@${resource}`);
-      parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+  if (target.kind === 'root') parent = system.gains.get(resource);
+  else {
+    const childKey = `${target.id}@${resource}`;
+    switch (target.kind) {
+      case 'spot':
+        if (lane === 'product') {
+          const product = system.spotProductNodes.get(childKey);
+          parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+        } else parent = system.spotExtraNodes.get(childKey);
+        break;
+      case 'area': parent = system.areaExtraNodes.get(childKey); break;
+      case 'init': parent = system.initExtraNodes.get(childKey); break;
     }
-    parent ??= system.spotExtraNodes.get(`${mount}@${resource}`)
-      ?? system.areaExtraNodes.get(`${mount}@${resource}`)
-      ?? system.initExtraNodes.get(`${mount}@${resource}`);
   }
-  if (!parent) parent = system.gains.get(resource);
-  if (parent) {
-    appendChild(system, parent, node);
-    collect(system, node);
-  }
+  if (!parent) return undefined;
+  appendChild(system, parent, node);
+  collect(system, node);
   return node;
 }
 
@@ -339,7 +332,7 @@ function zoneNodeMap(system: GameNumSystem): Map<string, ZoneNode> {
 }
 
 export function buildZoneNode(system: GameNumSystem, scope: EntityRef, part: 'flat' | 'mul', resource?: string): ZoneNode {
-  const id = `zone:${scope.kind}:${scope.id}:${part}${resource ? `:${resource}` : ''}`;
+  const id = JSON.stringify(['zone', scope.kind, scope.id, part, resource ?? null]);
   const byId = zoneNodeMap(system);
   const existing = byId.get(id);
   if (existing) return existing;
@@ -398,17 +391,6 @@ function removeSpotNodes(system: GameNumSystem, spotId: string): void {
     system.spotFullNodes.delete(key);
     system.spotProductNodes.delete(key);
     system.spotExtraNodes.delete(key);
-  }
-}
-
-function reattachSpotFlows(system: GameNumSystem, spotId: string): void {
-  for (const node of system.flowsNodeById.values()) {
-    if (node.kind !== 'affectorFlows' || node.mount !== spotId) continue;
-    const product = system.spotProductNodes.get(`${spotId}@${node.resource}`);
-    const productBase = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
-    const parent = node.applySpotMultiplier ? productBase : system.spotExtraNodes.get(`${spotId}@${node.resource}`);
-    if (!parent || parent.kind !== 'add') continue;
-    appendChild(system, parent, node);
   }
 }
 
@@ -522,9 +504,7 @@ function markNodeAndParentsDirty(system: GameNumSystem, node: GameNum): void {
 }
 
 function registerZoneNode(system: GameNumSystem, node: ZoneNode): void {
-  const keys = tagPrefixesBottomUp(scopeTags(system, node.scope)).map(k => k as string);
-  keys.push(entityKey(node.scope));
-  for (const k of keys) {
+  for (const k of zoneRoutesFor(node.scope, scopeTags(system, node.scope))) {
     let entry = system.zoneIndex.get(k);
     if (!entry) {
       entry = { flat: new Set(), mul: new Set() };

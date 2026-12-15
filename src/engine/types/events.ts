@@ -51,7 +51,7 @@ export type GameEvent =
   | { type: 'spotTagChanged'; spotId: string; tag: string; added: boolean }
   | { type: 'tagCollectedChanged'; kind: string }
   | { type: 'affectorMounted'; instanceId: string; packId: string; mountEntityId: string }
-  | { type: 'affectorStateChanged'; instanceId: string; oldState: AffectorState; newState: AffectorState }
+  | { type: 'affectorStateChanged'; instanceId: string; oldState: AffectorState; newState: AffectorState | 'Removed' }
   | { type: 'affectorUnmounted'; instanceId: string; reason: string }
   | { type: 'affectorEntriesChanged'; instanceId: string }
   | { type: 'affectorRuntimeChanged'; instanceIds: string[] }

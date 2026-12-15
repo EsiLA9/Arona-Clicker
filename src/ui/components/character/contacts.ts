@@ -15,7 +15,7 @@ import { renderPresentationRegion } from '../../presentation/presentation-servic
 import { renderOpeningBanner, renderStoryGate } from '../story/story-gate';
 import type { CharacterVariantDef } from '../../../arona-clicker/types/character';
 import type { GearSlotView } from '../../../arona-clicker/contracts/progression/gear-query';
-import type { Effect } from '../../../engine/types/index';
+import { describeWearableBenefits } from '../inventory/wearable-benefits';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
 import { entityKeyOf, renderEntityThemeOptions } from '../presentation/entity-theme-options';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
@@ -410,7 +410,7 @@ function renderEquipmentCard(
       <span class="equipment-avatar">${avatar}</span>
       <div class="equipment-info">
         <b>${ctx.escapeHtml(def.name)}</b>
-        <small>${ctx.escapeHtml(describeEffects(def.effects))}</small>
+        <small>${ctx.escapeHtml(describeWearableBenefits(ctx, def))}</small>
       </div>
       <button class="chip-x" data-unequip-equipment title="卸下">×</button>
     </div>`;
@@ -470,21 +470,6 @@ function renderGearSlotCard(ctx: UIContext, variantId: string, slot: GearSlotVie
         ? `<small class="gear-reason">${slot.reason === 'max-tier' ? '已达最高阶' : `升级消耗：${upgradeCost || '—'}`}</small>`
         : ''}
     </div>`;
-}
-
-/** 效果的简短中文描述（仅覆盖常见 op，其余回退 op 名）。 */
-function describeEffects(effects: Effect[]): string {
-  if (!effects.length) return '无效用';
-  return effects.map(e => {
-    switch (e.op) {
-      case 'addResource':
-        return `+${e.value} ${String(e.target).split(':').pop() ?? ''}`;
-      case 'setFlag':
-        return `标记 ${String(e.target)}`;
-      default:
-        return e.op;
-    }
-  }).join(' / ');
 }
 
 /** 弹窗体：通用招募补给（全部开放卡池 + 可及成员 + 抽取按钮）。 */

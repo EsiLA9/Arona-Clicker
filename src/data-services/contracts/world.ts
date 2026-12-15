@@ -147,6 +147,8 @@ export interface SpotFunctionalityDef {
   amountPerLevel?: number;
   /** 可选起算等级；0 表示 Lv.1 即按等级计入，1 表示从 Lv.2 开始增加。 */
   startLevel?: number;
+  /** Main production and additive flow are independent of startLevel. */
+  productionLane?: 'product' | 'extra';
   extra?: ExtraCompound;
 }
 
