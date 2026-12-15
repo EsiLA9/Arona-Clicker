@@ -3,7 +3,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
-import type { SaveData } from '../../../src/arona-clicker/contracts/runtime/save-data';
+import { CHECKPOINT_VERSION, type SaveCheckpoint } from '../../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import type { CommandOutcome } from '../../../src/arona-clicker/contracts/runtime/command-outcome';
 import { createGameCommands } from '../../../src/arona-clicker/runtime/runtime-commands';
 import { writeZipArchive, type ArchiveEntry } from '../../../src/data-services/archive/archive-writer';
@@ -28,9 +28,20 @@ async function open(factory: IDBFactory, namespace: string, allowLiveAssets = tr
   });
   const started = await product.game.bootAdoptedSession();
   mayReadLiveAssets = true; // A future explicit adoption may pin a new set.
-  return { ...product, store, started, command: createGameCommands(product.game), db:store.openAdoption<SaveData>() };
+  return { ...product, store, started, command: createGameCommands(product.game), db:store.openAdoption<SaveCheckpoint>() };
 }
 type Product = Awaited<ReturnType<typeof open>>;
+
+function currentWorld(checkpoint: SaveCheckpoint) {
+  expect(checkpoint.version).toBe(CHECKPOINT_VERSION);
+  expect(checkpoint).not.toHaveProperty('playerState');
+  const { selection } = checkpoint;
+  if (selection.kind !== 'world') throw new Error('Expected a real saved world');
+  const world = checkpoint.worlds.find(row => row.worldProgressId === selection.worldProgressId);
+  if (!world || world.initId !== selection.initId) throw new Error('Saved world does not match active selection');
+  expect(checkpoint.clock).toMatchObject({mode:'paused',offlineEligible:false});
+  return world;
+}
 
 function committed<T,D>(outcome:CommandOutcome<T,D>) {
   if (outcome.status !== 'committed') throw new Error('Command did not commit: ' + JSON.stringify(outcome));
@@ -164,7 +175,8 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(applied(b).adoptionId).toBe(originalB.adoptionId);
 
     await a.game.persistProgress();
-    const lastGood = await a.db.read();
+    const lastGood = (await a.db.read())!;
+    expect(currentWorld(lastGood.progress.checkpoint).facts.resources[ID.X]).toBe(40);
     const invalid = a.game.workingCopies.writeFrom(move,[{path:MOVED_SPOT,text:storedText('invalid',MOVED_SPOT)}]);
     await a.game.workingCopies.flush(invalid);
     const badStamp = await savedStamp(a,record);
@@ -279,8 +291,9 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(a.game.state.resources[ID.Q]).toBe(1);
     await a.game.persistProgress();
     const atTwo = (await a.db.read())!.progress;
-    expect(atTwo.checkpoint.timedEffects?.rows).toMatchObject([{serial:serial,remainingFrames:1}]);
-    expect(atTwo.checkpoint.playerState.totalFrames).toBe(2);
+    const savedWorld = currentWorld(atTwo.checkpoint);
+    expect(savedWorld.effects.rows).toMatchObject([{serial,remainingFrames:1}]);
+    expect(savedWorld.totalFrames).toBe(2);
     await close(a);
     const reopened = await open(factory,'vertical-commerce',false);
     opened.push(reopened);
@@ -295,7 +308,8 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     expect(last.flatMap(frame => committed(frame).result.grants.requests)).toEqual([]);
     expect(reopened.game.state.resources[ID.X]).toBe(EXPECTED.deadline.total);
     expect(reopened.game.state.resources[ID.Q]).toBe(1);
-    expect(reopened.game.save().timedEffects?.rows).toEqual([]);
+    await reopened.game.persistProgress();
+    expect(currentWorld((await reopened.db.read())!.progress.checkpoint).effects.rows).toEqual([]);
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
 
@@ -353,5 +367,50 @@ it('0576 product: same adopted Map and Operation continue from real saved progre
     expect(continued.resolutions).toHaveLength(2);
     expect(continued.random).toEqual(progressed.random);
     expect(cold.game.state.resources[ID.C]).toBe(15);
+  } finally { for (const item of opened.reverse()) await close(item); }
+},35_000);
+
+it('0576 product: optional authored map parks on withdrawal, refuses a lookalike, and resumes exact origin after a cold reopen', async () => {
+  const factory = new IDBFactory();
+  const opened: Product[] = [];
+  try {
+    const fresh = await open(factory,'vertical-parked-map');
+    opened.push(fresh);
+    const main = await importZip(fresh,mainFiles());
+    const original = await importZip(fresh,activityFiles());
+    const wrongOrigin = await importZip(fresh,activityFiles(true));
+    const adopted = await fresh.game.applySavedConfiguration(plan(fresh,main,original),[],true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    expect(fresh.command.startNewGame(ID.init)).toBe(true);
+    const first = fresh.command.startMap(ID.optionalMap);
+    const before = fresh.command.moveMap(first.runId,'desk');
+    await fresh.game.persistProgress();
+    const prior = currentWorld((await fresh.db.read())!.progress.checkpoint);
+    const active = prior.map;
+    expect(active.kind).toBe('active');
+    const removed = await fresh.game.applySavedConfiguration(plan(fresh,main),[],false);
+    expect(removed.ok,removed.message).toBe(true);
+    expect(fresh.game.mapRun.getSnapshot()).toBeNull();
+    const absent = (await fresh.db.read())!;
+    const held = currentWorld(absent.progress.checkpoint);
+    expect(held.worldProgressId).toBe(prior.worldProgressId);
+    expect(held.map).toEqual({kind:'held',reason:'missing-content',material:active});
+    await close(fresh);
+    const cold = await open(factory,'vertical-parked-map',false);
+    opened.push(cold);
+    expect(cold.started).toBe('restored');
+    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(await cold.db.read()).toEqual(absent);
+    const lookalike = await cold.game.applySavedConfiguration(plan(cold,main,wrongOrigin),[],false);
+    expect(lookalike.ok,lookalike.message).toBe(true);
+    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(currentWorld((await cold.db.read())!.progress.checkpoint).map)
+      .toEqual({kind:'held',reason:'changed-content',material:active});
+    const recovered = await cold.game.applySavedConfiguration(plan(cold,main,original),[],false);
+    expect(recovered.ok,recovered.message).toBe(true);
+    expect(cold.game.mapRun.getSnapshot()).toEqual(before);
+    expect(currentWorld((await cold.db.read())!.progress.checkpoint).map).toEqual(active);
+    expect(cold.game.state.resources[ID.C]).toBe(15);
+    expect(cold.command.moveMap(first.runId,'exit').currentNodeId).toBe('exit');
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
