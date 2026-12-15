@@ -91,8 +91,9 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
   check(await second.save(initial, 1, create(b)) === 2, 'B root was not created');
   const results = await Promise.allSettled([first.save(initial, 2), second.save(initial, 2)]);
   check(results.filter(result => result.status === 'fulfilled').length === 1, 'directory CAS allowed two owners');
+  const recordEpoch = (await first.readAuthorPack('A'))!.recordEpoch;
   const write = (text: string) => ({
-    expected: { head: 0, auxiliaryVersion: 0 }, files: [{ path: file(text).path, expectedFileRevision: 0, file: file(text) }],
+    expected: { head: 0, auxiliaryVersion: 0, recordEpoch }, files: [{ path: file(text).path, expectedFileRevision: 0, file: file(text) }],
   });
   check(await fileCount('A') === 3 && await fileCount('B') === 3, 'unexpected baseline Blob count');
   check((await first.commitAuthorFiles('A', write('{broken'))).head === 1, 'file head did not advance');
@@ -101,7 +102,7 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
   check((await second.load())?.directoryRevision === 3, 'file write touched directory');
   const field = { path: 'world/spot.json', table: 'spots', declarationId: 's', fieldPath: '/cost',
     rawInput: '-', baseRevision: 1, baseFileRevision: 1, updatedAt: 1 };
-  const recovery = await first.commitAuthorFiles('A', { expected: { head: 1, auxiliaryVersion: 0 }, files: [],
+  const recovery = await first.commitAuthorFiles('A', { expected: { head: 1, auxiliaryVersion: 0, recordEpoch }, files: [],
     recovery: [{ kind: 'set', input: field }] });
   check(recovery.head === 1 && recovery.auxiliaryVersion === 1, 'input changed the wrong counter');
   const originalPut = IDBObjectStore.prototype.put;
@@ -151,7 +152,7 @@ async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library
     'metadata publication disagrees with author head');
   const remaining = { packs: [b], enabledIds: ['B'], order: ['B'] };
   await rejected(reopened.save(remaining, 4), /一起更新/);
-  await reopened.save(remaining, 4, { kind: 'delete', recordId: 'A', expected: { head: 2, auxiliaryVersion: 1 } });
+  await reopened.save(remaining, 4, { kind: 'delete', recordId: 'A', expected: { head: 2, auxiliaryVersion: 1, recordEpoch } });
   check(!await reopened.readAuthorPack('A') && !await reopened.readAuthorRevision('A', 0)
     && !await reopened.readAuthorFile('A', field.path, 1) && !await reopened.readAuthorArchive('A')
     && !(await reopened.readAuthorRecovery('A')).length && (await reopened.readAuthorPack('B'))?.head === 0,
@@ -656,7 +657,9 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     await runtime.workingCopies.flush(remote);
     const stale = await Promise.allSettled([peer.workingCopies.flush(local)]);
     check(stale[0].status === 'rejected', 'same-record revision check let a stale writer through');
-    const merged = await peer.workingCopies.reconcileAuthorView(second.recordId);
+    const rawConflict = await peer.workingCopies.reconcileAuthorView(second.recordId);
+    check(rawConflict.conflicts[0]?.path === path, 'whole-file writing did not require explicit review');
+    const merged = await peer.workingCopies.reconcileAuthorView(second.recordId, { ...rawConflict, keepLocal: true });
     const mergedFile = await store.readAuthorFile(second.recordId, path, 7);
     check(!merged.conflicts.length && mergedFile && (await mergedFile.bytes.text()).includes('Published description')
       && (await mergedFile.bytes.text()).includes('Local name'), 'independent fields did not rebase');
@@ -1223,14 +1226,18 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       'A stale group form overwrote the committed group');
     get<HTMLInputElement>('[data-org-move]').value = to;
     action('move');
-    await wait(() => feedback().includes('另一窗口'), 'Stale move did not report a transaction conflict');
+    await wait(() => feedback().includes('待保存编辑'), 'Earlier unresolved group conflict did not block a dependent move');
     const still = await peer.runtime.previewAuthorFilePack(id);
     check(still.root?.head === peerRoot.head && still.files.some(file => file.path === from)
       && !still.files.some(file => file.path === to) && (await json(still, assoc)).entries[0].target.path === from
       && (await json(still, releaseRule)).files[from] === 'exclude', 'Failed move published a partial revision');
     get('[data-author-reload]').click();
+    const preferSaved = '[data-author-conflict-choice="saved"]';
+    await wait(() => !get<HTMLButtonElement>(preferSaved)?.hidden, 'Reload did not expose the unresolved local group draft');
+    get<HTMLButtonElement>(preferSaved).click();
     await wait(() => owner.runtime.workingCopies.authorHead(id) === peerRoot.head
-      && Boolean(get('[data-org-move]')), 'Reload did not restore current metadata');
+      && !owner.runtime.workingCopies.isDirty(id) && Boolean(get('[data-org-move]')),
+      'Explicitly accepting the saved group did not unblock the move');
     get<HTMLInputElement>('[data-org-move]').value = to;
     action('move');
     await wait(() => get<HTMLSelectElement>('[data-working-file]')?.value === to && feedback().includes('已提交'),
@@ -1820,14 +1827,15 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
             await peerStore.close();
           }
 
-          const unsaved = scopeRuntime.workingCopies.write(id, pending.revision, files('0494 unsaved'), []);
           const flush = scopeRuntime.workingCopies.flush.bind(scopeRuntime.workingCopies);
+          const commit = scopeStore.commitAuthorAction.bind(scopeStore);
           let releaseAutosave;
           const autosaveGate = new Promise(resolve => { releaseAutosave = resolve; });
-          scopeRuntime.workingCopies.flush = async active => {
-            if (active === unsaved) await autosaveGate;
-            return flush(active);
+          scopeStore.commitAuthorAction = async (recordId, change) => {
+            if (recordId === id) await autosaveGate;
+            return commit(recordId, change);
           };
+          const unsaved = scopeRuntime.workingCopies.write(id, pending.revision, files('0494 unsaved'), []);
           controller.render();
           const find = async selector => {
             for (let i = 0; i < 60; i++) {
@@ -1861,11 +1869,11 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
             if (!bytes?.includes('0494 saved but untested') || bytes.includes('0494 unsaved')) throw new Error('ZIP used the wrong author input');
           } finally {
             scopeRuntime.exportAuthorArchive = exportArchive;
-            scopeRuntime.workingCopies.flush = flush;
+            scopeStore.commitAuthorAction = commit;
             releaseAutosave();
           }
           await flush(unsaved);
-          const staleRelease = await exportArchive(id, 'runtime', { savedRevision: 2 }).then(() => false,
+          const staleRelease = await exportArchive(id, 'runtime', { savedRevision: 2, savedStamp: saved.savedStamp }).then(() => false,
             error => /修订已变化/.test(String(error)));
           if (!staleRelease) throw new Error('A stale release confirmation silently selected a newer revision');
           if (!exported.bytes.length || scopeRuntime.getRunningPackId('gameplay-b')) {

@@ -664,6 +664,7 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview, {
       save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
       readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
+      readLeafReplay: (base, stamp, leaves) => this.packageLibrary.readAuthorLeafReplay(base, stamp, leaves),
       reload: () => this.previewAuthorFilePack(id),
     }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
   }
