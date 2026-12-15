@@ -13,7 +13,9 @@ export function prepareCommandState(live: PlayerState) {
     get(target, key) {
       const original: unknown = Reflect.get(target, key);
       if (original && typeof original === 'object' && !isolated.has(key) && Object.prototype.hasOwnProperty.call(target, key)) {
-        const copy = structuredClone(original);
+        const copy = key === 'storyLog' && Array.isArray(original)
+          ? original.slice() // completed rows are immutable; only append or replace pending evidence
+          : structuredClone(original);
         Reflect.set(target, key, copy);
         isolated.add(key);
         return copy;

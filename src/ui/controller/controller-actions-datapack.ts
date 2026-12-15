@@ -1,4 +1,3 @@
-import { SaveSystem } from '../../data-services/persistence/storage';
 import { runtimeEditorHasUnsavedChanges } from '../runtime-editor/state';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clicker/contracts';
 import { bindDatapackPart } from '../workspace/datapack-actions';
@@ -74,7 +73,6 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       toast: ctrl.toast,
       io: ctrl.io,
       isCurrent,
-      saveProgress: () => SaveSystem.save(ctrl.withHistories(ctrl.commands.save())),
       hasUnsavedPack: id => {
         const editor = ctrl.panelState.runtimeDatapackEditor;
         return editor?.packRecordId === id && runtimeEditorHasUnsavedChanges(editor);

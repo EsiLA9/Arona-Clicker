@@ -9,20 +9,20 @@ import type { Condition, ConditionGroup, Effect } from '../types/expression';
 import type { TriggerDef, TriggerEventDef } from '../types/trigger';
 
 export class TriggerBuilder {
-  private readonly _id?: string;
+  private readonly _id: string;
   private _on?: TriggerEventDef;
   private _condition?: Condition | ConditionGroup;
   private _effects: Effect[] = [];
   private _once = true;
   private _extra?: ExtraCompound;
 
-  constructor(id?: string) {
+  constructor(id: string) {
     this._id = id;
   }
 
   /** 每 tick 侦测（every 缺省 1）。 */
   onTick(every?: number): this {
-    this._on = every ? { kind: 'tick', every } : { kind: 'tick' };
+    this._on = every !== undefined ? { kind: 'tick', every } : { kind: 'tick' };
     return this;
   }
 
@@ -72,18 +72,18 @@ export class TriggerBuilder {
   extra(value: ExtraCompound): this { this._extra = value; return this; }
 
   build(): TriggerDef {
-    if (!this._on) throw new Error(`TriggerBuilder(${this._id ?? 'anon'}): on 未设置`);
+    if (!this._id.trim() || !this._on) throw new Error(`TriggerBuilder(${this._id}): ID 和事件必须明确`);
     const def: TriggerDef = {
-      ...(this._id ? { id: this._id } : {}),
+      id: this._id,
       on: this._on,
       effects: this._effects,
     };
     if (this._condition) def.condition = this._condition;
-    // 引擎按 trigger.once 真值判断（缺省不归一为 true），once 必须显式输出，否则一次性触发器会变成可重复触发
+    // Keep the authored intent in the bundle. The linker also normalizes an omitted value to true.
     def.once = this._once;
     if (this._extra) def.extra = this._extra;
     return def;
   }
 }
 
-export const trigger = (id?: string): TriggerBuilder => new TriggerBuilder(id);
+export const trigger = (id: string): TriggerBuilder => new TriggerBuilder(id);

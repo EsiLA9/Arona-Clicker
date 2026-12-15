@@ -146,7 +146,7 @@ export function getAreaReveal(ctx: UIContext, area: AreaDef): RevealResult {
 export function getStoryReveal(ctx: UIContext, entry: StoryEntryDef): RevealResult {
   const { view } = ctx;
   // 完成判定统一按 Story.id 记（storyLog / completedStoryIdsThisRun）
-  const completed = view.storyLog.some(s => s.storyId === entry.storyId);
+  const completed = view.storyLog.some(s => s.entryId === entry.id);
   return resolveReveal(ctx, {
     owned: completed,
     triggers: entry.revealTriggers,

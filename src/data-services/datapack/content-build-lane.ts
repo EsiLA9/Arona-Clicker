@@ -34,9 +34,20 @@ export type BuildLaneOutcome<T> =
 
 const obsolete = { kind: 'obsolete' } as const;
 
-function validProof(input: BuildLaneInput): DocumentVersionProof | undefined {
-  const proof = input.proof;
-  if (!input.source.fixed || !proof?.recordId || !validVersion(proof.recordEpoch)) return;
+const sourceProofs = new WeakMap<PackSource, DocumentVersionProof>();
+
+/** Called by a fixed owner after observing the actual file-version vector. */
+export function versionedBuildInput(source: PackSource, proof?: DocumentVersionProof): BuildLaneInput {
+  if (!proof) return Object.freeze({ source });
+  if (sourceProofs.has(source)) throw new Error('不能替换同一个固定来源的版本证据。');
+  const captured = captureProof(source, proof);
+  if (!captured) return Object.freeze({ source });
+  sourceProofs.set(source, captured);
+  return Object.freeze({ source, proof: captured });
+}
+
+function captureProof(source: PackSource, proof: DocumentVersionProof): DocumentVersionProof | undefined {
+  if (!source.fixed || !proof.recordId || !validVersion(proof.recordEpoch)) return;
   const seen = new Set<string>();
   const files = [];
   for (const file of proof.files) {
@@ -44,9 +55,9 @@ function validProof(input: BuildLaneInput): DocumentVersionProof | undefined {
       if (seen.has(file.path) || normalizeProjectPath(file.path) !== file.path || !validVersion(file.fileRevision)) return;
     } catch { return; }
     seen.add(file.path);
-    files.push({ path: file.path, fileRevision: file.fileRevision });
+    files.push(Object.freeze({ path: file.path, fileRevision: file.fileRevision }));
   }
-  return { recordId: proof.recordId, recordEpoch: proof.recordEpoch, files };
+  return Object.freeze({ recordId: proof.recordId, recordEpoch: proof.recordEpoch, files: Object.freeze(files) });
 }
 
 function validVersion(version: string | number): boolean {
@@ -80,7 +91,9 @@ export class ContentBuildLane<T> {
     if (this.closed) return Promise.resolve(obsolete);
     const generation = ++this.sequence;
     this.published = undefined;
-    const inputs = work.inputs.map(input => ({ source: input.source, proof: validProof(input) }));
+    const inputs = work.inputs.map(({ source, proof }) => ({
+      source, proof: proof === sourceProofs.get(source) ? proof : undefined,
+    }));
     const ids = new Set<string>();
     const duplicates = new Set<string>();
     for (const input of inputs) {

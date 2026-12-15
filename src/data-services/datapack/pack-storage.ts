@@ -1,3 +1,6 @@
+import { AdoptionStore, adoptionStores } from './adoption-store';
+import { authorSwitchDraftKey, sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraft,
+  type AuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from './author-switch-draft';
 import { decodeLeafAddress, verifyAuthorLeafDelta, type LeafAddress } from './author-leaf-replay';
 import type { StorageAdapter } from '../persistence/storage-adapter';
 import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
@@ -113,12 +116,22 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 }
 
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
+export const PRODUCT_LIBRARY_DB = 'arona-clicker-engine';
+
 export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
 
-  static openGameLibrary(): IndexedDbPackSnapshotStore {
-    return new IndexedDbPackSnapshotStore(undefined, undefined, undefined, undefined, true);
+  /** A clean break for browser data; the historical database is never opened or upgraded by product startup. */
+  static openGameLibrary(dbName = PRODUCT_LIBRARY_DB, factory = globalThis.indexedDB): IndexedDbPackSnapshotStore {
+    return new IndexedDbPackSnapshotStore(dbName, undefined, undefined, factory, true, true);
   }
+
+  openAdoption<Checkpoint>(): AdoptionStore<Checkpoint> {
+    if (!this.adoptionEnabled) throw new Error('当前数据库没有正式采用空间。');
+    return new AdoptionStore((stores, mode, work) => this.transaction(stores, mode, work), this.storeName, this.key);
+  }
+
+  get namespace(): string { return this.dbName; }
 
   get legacyAuthoringRetired(): boolean { return this.retireLegacyAuthoring; }
 
@@ -128,12 +141,13 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     private readonly key = 'current',
     factory: IDBFactory | undefined = globalThis.indexedDB,
     private readonly retireLegacyAuthoring = false,
+    private readonly adoptionEnabled = false,
   ) {
     if (!factory) {
       this.dbPromise = Promise.reject(new Error('当前环境不支持 IndexedDB。'));
     } else {
       this.dbPromise = new Promise((resolve, reject) => {
-        const request = factory.open(dbName, retireLegacyAuthoring ? 5 : 4);
+        const request = factory.open(dbName, adoptionEnabled ? 1 : retireLegacyAuthoring ? 7 : 6);
         let blocked = false;
         request.onupgradeneeded = () => {
           const db = request.result;
@@ -145,7 +159,12 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
           for (const name of Object.values(authorStores)) {
             if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
           }
-          if (retireLegacyAuthoring) request.transaction!.objectStore(storeName).delete(IDBKeyRange.bound('work:', 'work;', false, true));
+          if (adoptionEnabled) for (const name of Object.values(adoptionStores)) {
+            if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+          }
+          if (retireLegacyAuthoring && !adoptionEnabled) {
+            request.transaction!.objectStore(storeName).delete(IDBKeyRange.bound('work:', 'work;', false, true));
+          }
         };
         request.onblocked = () => {
           blocked = true;
@@ -398,6 +417,67 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
         ]);
         return { recordId, root, source: root.source, files, baselineFiles, recovery };
       });
+  }
+
+  async protectAuthorSwitchDraft(input: AuthorSwitchDraftRequest): Promise<AuthorSwitchDraftStamp> {
+    const { request, digest } = await sealAuthorSwitchDraftRequest(input);
+    const { recordId, recordEpoch, sessionId, revision } = request.work;
+    const saved = new Map(request.base.files.map(file => [file.path, file.fileRevision]));
+    if (saved.size !== request.baseFiles.length || request.baseFiles.some(file => saved.get(file.path) !== file.fileRevision)) {
+      throw new Error('切换草稿没有完整的不可变底本。');
+    }
+    validateAuthorPaths(request.baseFiles.map(file => file.path));
+    if (new Set(request.files.map(file => file.path)).size !== request.files.length) throw new Error('切换草稿包含重复路径。');
+    const resulting = new Set(saved.keys());
+    for (const change of request.files) {
+      if (change.expectedFileRevision !== (saved.get(change.path) ?? null)
+        || (change.file ? change.file.path !== change.path : !saved.has(change.path))) {
+        throw new Error(`切换草稿的底本路径已变化：${change.path}`);
+      }
+      if (change.file) resulting.add(change.path);
+      else resulting.delete(change.path);
+    }
+    validateAuthorPaths(resulting);
+    return this.transaction([authorStores.pack, authorStores.revision, authorStores.switchDraft], 'readwrite', async tx => {
+      const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId));
+      if (!root || root.mode !== 'editing' || root.recordEpoch !== recordEpoch) {
+        throw new AuthorWriteConflict('record-replaced', '切换草稿所属的作者记录已重建。');
+      }
+      const manifest = await requestResult<AuthorPackRevision | undefined>(
+        tx.objectStore(authorStores.revision).get([recordId, request.base.head]));
+      if (!manifest || manifest.files.length !== saved.size || manifest.files.some(file => saved.get(file.path) !== file.fileRevision)) {
+        throw new Error('不能核对用于封存切换草稿的历史清单。');
+      }
+      const drafts = tx.objectStore(authorStores.switchDraft);
+      const key = authorSwitchDraftKey({ recordId, recordEpoch, sessionId });
+      const current = await requestResult<AuthorSwitchDraft | undefined>(drafts.get(key));
+      if (current && (current.stamp.revision > revision
+        || (current.stamp.inputGeneration ?? -1) > (request.unfinished?.generation ?? -1))) {
+        throw new Error('已经存在更新的切换草稿，旧请求不能覆盖。');
+      }
+      if (current?.stamp.digest === digest) return Object.freeze(current.stamp);
+      const stamp = Object.freeze({ ...request.work, draftRevision: nextRevision(current?.stamp.draftRevision ?? 0),
+        inputGeneration: request.unfinished?.generation, digest });
+      const capsule: AuthorSwitchDraft = { ...request, stamp, createdAt: Date.now() };
+      drafts.put(capsule, key);
+      return stamp;
+    });
+  }
+
+  listAuthorSwitchDrafts(recordId?: string): Promise<readonly AuthorSwitchDraft[]> {
+    return this.transaction([authorStores.switchDraft], 'readonly', tx =>
+      requestResult(tx.objectStore(authorStores.switchDraft).getAll(recordId ? authorRecordRange(recordId) : undefined)));
+  }
+
+  discardAuthorSwitchDraft(stamp: AuthorSwitchDraftStamp): Promise<boolean> {
+    return this.transaction([authorStores.switchDraft], 'readwrite', async tx => {
+      const drafts = tx.objectStore(authorStores.switchDraft);
+      const key = authorSwitchDraftKey(stamp);
+      const found = await requestResult<AuthorSwitchDraft | undefined>(drafts.get(key));
+      if (!found || !sameAuthorSwitchDraft(stamp, found.stamp)) return false;
+      drafts.delete(key);
+      return true;
+    });
   }
 
   readAuthorArchive(recordId: string): Promise<Blob | undefined> {

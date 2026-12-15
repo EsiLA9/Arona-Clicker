@@ -29,7 +29,6 @@ export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
   storyContextMoved: { purpose: 'Story节点切换当前Area/Chara聊天空间', emit: ['story-service'], subscribe: ['ui-controller-events'] },
   storyRunEnded: { purpose: 'StoryNode来源链终止并释放该run表现资源', emit: ['story-node-presentation-host'], subscribe: ['ui-controller-events'] },
   storyCompleted: { purpose: '剧情完成', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'tag-stats', 'trigger-system', 'story-entry-reaction-mount', 'ui-controller-events'] },
-  storyRewarded: { purpose: '完结奖励已结算；StoryNode路由可带owner/runId', emit: ['story-service'], subscribe: ['ui-controller-events'] },
   poolGateChanged: { purpose: '闲聊池 gate 翻转', emit: ['passive-pool-system'], subscribe: ['ui-controller-events'] },
   tick: { purpose: '每帧', emit: ['tick-system'], subscribe: ['trigger-system'] },
   flagChanged: { purpose: 'flag 写入', emit: ['state-mutation-service'], subscribe: ['color-unlock-reactor', 'condition-deps'] },

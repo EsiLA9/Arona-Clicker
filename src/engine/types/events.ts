@@ -42,8 +42,7 @@ export type GameEvent =
   | { type: 'storyRunEnded'; owner: string | null; runId: string; reason: StoryRunEndReason; replayId?: string;
       /** Only private rereading returns to the Story page; a channel ID alone does not imply replay. */
       isReplay?: boolean }
-  | { type: 'storyCompleted'; storyId: string }
-  | { type: 'storyRewarded'; storyId: string; source: 'first' | 'repeat' | 'conditional'; effects: Effect[]; flags: string[]; owner?: string | null; runId?: string }
+  | { type: 'storyCompleted'; storyId: string; entryId: string; completionId: readonly [string, string]; wasFirst: boolean }
   | { type: 'poolGateChanged'; poolId: string; available: boolean }
   | { type: 'tick'; frame: number }
   | { type: 'frameSettled'; result: TickResult }

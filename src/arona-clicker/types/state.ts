@@ -16,7 +16,7 @@ import type { SpotTagOverrideState } from '../../engine/contracts/state-query';
 import type { Character } from './ids';
 import type { StoredCustomTheme, ThemeAttachment, UserThemeState } from './user-theme';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
-import type { AreaStoryDelivery, CompletedStory, StoryEntryReadProgress, StoryReadLog } from './story-state';
+import type { AreaStoryDelivery, CompletedStory, StoryEffectStart, StoryEntryReadProgress, StoryReadLog } from './story-state';
 import type { CharacterMemory, GachaPoolState, ProtoStat, VariantProgress } from './character';
 import type { ShopPurchaseRecord } from '../../data-services/contracts/shop';
 import type { SavedTimedAffectorEffects } from '../../engine/contracts/timed-affector';
@@ -70,6 +70,7 @@ export interface PlayerState {
   tagEffects?: Record<string, TagEffectRecord[]>;
   entityEffects?: Record<string, TagEffectRecord[]>;
   storyLog: CompletedStory[];
+  storyEffectStarts?: StoryEffectStart[];
   /** AreaHero ActiveStory deliveries and completion receipts, scoped to the current Init. */
   areaStoryDeliveries?: AreaStoryDelivery[];
   storyReadLogs?: Record<StoryId, StoryReadLog>;
@@ -133,6 +134,9 @@ export interface InitSnapshot {
   inventory: Record<ItemId, number>;
   unlockedEnhancements: EnhancementId[];
   storyLog: CompletedStory[];
+  storyEffectStarts?: StoryEffectStart[];
+  passiveCooldowns?: PlayerState['passiveCooldowns'];
+  studentBlocks?: PlayerState['studentBlocks'];
   areaStoryDeliveries?: AreaStoryDelivery[];
   storyReadLogs?: Record<StoryId, StoryReadLog>;
   storyEntryReads?: PlayerState['storyEntryReads'];

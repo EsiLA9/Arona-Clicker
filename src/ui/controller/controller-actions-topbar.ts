@@ -4,7 +4,7 @@
 //   帮助 / 彻底重置 / 日志 / Tab 切换（存读档见 controller-save）
 // ============================================================
 
-import { SaveSystem } from '../../data-services/persistence/storage';
+import { resetSavedGame } from './controller-save';
 import { openCollectionModal } from '../components/inventory/collection-modal';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { bindDatapackActions } from './controller-actions-datapack';
@@ -145,12 +145,9 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
       footer: `<button class="primary-button modal-close">知道了</button>`,
     });
   });
-  scope.querySelector('#new-game')?.addEventListener('click', () => {
-    // 彻底重启：清空全部运行时状态（含 Global 资源 / 已解锁世界线 / 统计），
-    // 并删除本地存档，回到首次启动的全新世界线选择。
+  scope.querySelector('#new-game')?.addEventListener('click', async () => {
+    if (!await resetSavedGame(ctrl)) return;
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
-    ctrl.commands.reset();
-    SaveSystem.delete();
     ctrl.started = false;
     ctrl.navigateToService('game');
     ctrl.pendingRestart = false;

@@ -1,3 +1,5 @@
+import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
+import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../story/story-rewards';
 import type { GameEvent } from '../../../engine/types/index';
 import type { PassiveStoryEntry } from '../../../data-services/contracts/story-entry';
 import type { PlayerState } from '../../types/state';
@@ -46,60 +48,63 @@ export class PassivePoolSystem extends EventDrivenReactor {
     return this.gateCache.get(poolId) ?? true;
   }
 
-  pick(
+  pick(state:PlayerState, eligible:(entry:PassiveStoryEntry)=>boolean,
+    opts: { owner?:string|null; cooldowns?:Record<string,number>; blocks?:Record<string,unknown> } = {}): string|null {
+    return this.pickPath(state,eligible,opts)?.entryId ?? null;
+  }
+
+  pickPath(
     state: PlayerState,
     eligible: (entry: PassiveStoryEntry) => boolean,
-    opts: { owner?: string | null; cooldowns?: Record<string, number>; blocks?: Record<string, unknown> } = {},
-  ): string | null {
+    opts: { owner?: string | null; cooldowns?: Record<string, number>; blocks?: Record<string, unknown>; random?:()=>number } = {},
+  ): PassiveOrigin | null {
     const { owner = null, cooldowns = {}, blocks = {} } = opts;
     const frame = state.totalFrames;
-    const inCooldown = (id: string, cd?: number): boolean => {
-      if (!cd) return false;
-      const last = cooldowns[id];
-      return last !== undefined && frame - last < cd;
+    const cooling = (key: string, duration?: number): boolean => {
+      const last = cooldowns[key];
+      return !!duration && last !== undefined && frame - last < duration;
     };
-    const ownerOk = (effectiveOwner?: string): boolean => owner === null ? !effectiveOwner : effectiveOwner === owner;
-    interface Leaf { id: string; weight: number }
-    const leaves: Leaf[] = [];
-    const visitedPools = new Set<string>();
-    const walk = (nodeId: string, pathWeight: number, poolCooldown: number | undefined, inheritedOwner: string | undefined): void => {
+    const ownerOk = (effectiveOwner?: string): boolean => (effectiveOwner ?? null) === owner;
+    const leaves: { origin: PassiveOrigin; weight: number }[] = [];
+    const active = new Set<string>();
+    const walk = (nodeId:string, weight:number, inheritedOwner:string|undefined, path:PassiveOrigin['path']):void => {
       const pool = this.registry.passivePools.get(nodeId);
       if (pool) {
-        if (visitedPools.has(nodeId)) return;
-        visitedPools.add(nodeId);
+        if (active.has(nodeId) || active.size >= 32) return;
         const effectiveOwner = pool.owner ?? inheritedOwner;
-        if (pool.owner && !ownerOk(pool.owner)) return;
-        if (effectiveOwner && blocks[effectiveOwner]) return;
-        if (inCooldown(pool.id, pool.cooldownFrames ?? poolCooldown)) return;
-        if (!this.isAvailable(nodeId, state)) return;
-        for (const child of pool.children) walk(child.id, pathWeight * (child.weight ?? 1), pool.cooldownFrames, effectiveOwner);
+        if (pool.owner && !ownerOk(pool.owner) || effectiveOwner && blocks[effectiveOwner]
+          || cooling(poolCooldownKey(pool.id),pool.cooldownFrames) || !this.isAvailable(nodeId,state)) return;
+        active.add(nodeId);
+        for (const child of pool.children) {
+          const childKind = this.registry.passivePools.has(child.id) ? 'pool' : 'entry';
+          if (cooling(edgeCooldownKey(pool.id,childKind,child.id),child.cooldownFrames)) continue;
+          walk(child.id, weight * (child.weight ?? 1), effectiveOwner, [...path, {poolId:pool.id,childId:child.id,childKind}]);
+        }
+        active.delete(nodeId);
         return;
       }
       const entry = this.registry.passiveStories.get(nodeId);
       if (!entry || entry.activation.kind !== 'random' || !eligible(entry)) return;
       const effectiveOwner = entry.owner ?? inheritedOwner;
-      if (!ownerOk(effectiveOwner)) return;
-      if (effectiveOwner && blocks[effectiveOwner]) return;
-      if (inCooldown(entry.id, entry.activation.cooldownFrames)) return;
-      leaves.push({ id: entry.id, weight: Math.max(0, entry.activation.weight) * pathWeight });
+      if (!ownerOk(effectiveOwner) || effectiveOwner && blocks[effectiveOwner] || cooling(entryCooldownKey(entry.id),entry.activation.cooldownFrames)) return;
+      const effectiveWeight = weight * entry.activation.weight;
+      if (Number.isFinite(effectiveWeight) && effectiveWeight > 0) leaves.push({
+        weight:effectiveWeight, origin:{entryId:entry.id,owner:effectiveOwner ?? null,path},
+      });
     };
     const referenced = this.referencedEntryIds();
-    for (const rootId of this.rootPoolIds()) walk(rootId, 1, undefined, undefined);
-    for (const entry of this.registry.passiveStories.values()) {
-      if (entry.activation.kind !== 'random' || referenced.has(entry.id) || !eligible(entry) || !ownerOk(entry.owner)) continue;
-      if (entry.owner && blocks[entry.owner]) continue;
-      if (inCooldown(entry.id, entry.activation.cooldownFrames)) continue;
-      leaves.push({ id: entry.id, weight: Math.max(0, entry.activation.weight) });
-    }
-    const total = leaves.reduce((sum, leaf) => sum + leaf.weight, 0);
-    if (!(total > 0)) return null;
-    let roll = Math.random() * total;
-    let selected = leaves[leaves.length - 1]!;
+    for (const rootId of this.rootPoolIds()) walk(rootId,1,undefined,[]);
+    for (const entry of this.registry.passiveStories.values()) if (!referenced.has(entry.id)) walk(entry.id,1,undefined,[]);
+    const total = leaves.reduce((sum,leaf) => sum + leaf.weight,0);
+    if (!Number.isFinite(total) || total <= 0) return null;
+    const unit = (opts.random ?? Math.random)();
+    if (!(unit >= 0 && unit < 1)) throw new Error('InvalidPassivePoolRandomValue');
+    let roll = unit * total;
     for (const leaf of leaves) {
       roll -= leaf.weight;
-      if (roll < 0) { selected = leaf; break; }
+      if (roll < 0) return leaf.origin;
     }
-    return selected.id;
+    return leaves[leaves.length - 1]!.origin;
   }
 
   private rootPoolIds(): string[] {

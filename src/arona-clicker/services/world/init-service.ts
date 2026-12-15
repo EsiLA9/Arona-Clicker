@@ -261,11 +261,9 @@ export class InitService {
       state.visitedInits = [...visitedInits, initId];
     }
     this.opts.statsService.beginSession();
+    this.opts.affectorEngine.reconcileMounts(true);
+    if (timedRestore) this.opts.affectorEngine.restoreTimedEffects(timedRestore);
     this.mountInitTriggers(initId);
-    if (timedRestore) {
-      this.opts.affectorEngine.reconcileMounts(true);
-      this.opts.affectorEngine.restoreTimedEffects(timedRestore);
-    }
     this.opts.eventBus.emit({ type: 'initEntered', initId });
 
     if (init.defaultAreas.length > 0) {

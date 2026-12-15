@@ -1,3 +1,6 @@
+import type { AdoptReceipt } from './adoption-store';
+import { attestAuthorPin } from './author-source-proof';
+import type { AuthorSwitchDraftRequest, AuthorSwitchDraftStamp } from './author-switch-draft';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
@@ -227,7 +230,7 @@ export class PackageLibrary {
       if (this.manager.getPack(recordId) !== pack || pinned.root?.recordEpoch !== pack.authorRecordEpoch) {
         throw new AuthorWriteConflict('record-replaced', '包目录引用的作者文件已变化，请重新打开包库。');
       }
-      return pinned;
+      return attestAuthorPin(pinned, pack);
     }
     if (await store.readAuthorPack(recordId)) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;
@@ -254,6 +257,7 @@ export class PackageLibrary {
       if (!owner?.authorFiles || owner !== this.manager.getPack(id) || owner.authorRecordEpoch !== pinned.get(id)?.root?.recordEpoch) {
         throw new AuthorWriteConflict('record-replaced', `包目录引用的作者文件已变化：${id}`);
       }
+      pinned.set(id, attestAuthorPin(pinned.get(id)!, owner));
     }
     return pinned;
   }
@@ -300,6 +304,22 @@ export class PackageLibrary {
     const receipt = await this.readAuthorBatch(commit.batch);
     if (!receipt) throw new Error('作者保存未能取得事务回执。');
     return receipt;
+  }
+
+  protectAuthorSwitchDraft(request: AuthorSwitchDraftRequest) {
+    const owner = this.manager.getPack(request.work.recordId);
+    if (!owner?.authorFiles || owner.authorRecordEpoch !== request.work.recordEpoch || packEditingMode(owner) !== 'editing') {
+      throw new AuthorWriteConflict('record-replaced', '切换草稿不属于当前作者记录。');
+    }
+    return this.authorStore().protectAuthorSwitchDraft(request);
+  }
+
+  listAuthorSwitchDrafts(recordId?: string) {
+    return this.authorStore().listAuthorSwitchDrafts(recordId);
+  }
+
+  discardAuthorSwitchDraft(stamp: AuthorSwitchDraftStamp) {
+    return this.authorStore().discardAuthorSwitchDraft(stamp);
   }
 
   async readAuthorLeafReplay(preview: AuthorPackPreview, expected: SavedStamp, leaves: readonly string[]) {
@@ -496,6 +516,49 @@ export class PackageLibrary {
     this.manager.adoptRuntimeDatapacks(...args);
     this.runtimeHasUsedLibrary = true;
     this.changed();
+  }
+
+  get currentDirectoryRevision(): number { return this.directoryRevision; }
+
+  /**
+   * The caller has fixed author inputs and prepared the game outside this directory queue.
+   * A completed transaction may not be reported as failed because an in-memory observer threw.
+   */
+  publishAdoption(
+    draft: PackConfigurationDraft,
+    selected: readonly StoredPack[],
+    actualOrder: readonly StoredPack[],
+    directoryRevision: number,
+    write: (directory: PackManagerSnapshot) => Promise<{ receipt: AdoptReceipt; replay: boolean }>,
+    takeover: (receipt: AdoptReceipt) => void,
+  ): Promise<{ receipt: AdoptReceipt; replay: boolean; activationError?: unknown }> {
+    return this.enqueue(async () => {
+      const current = this.manager.recordsForConfiguration(draft);
+      if (this.directoryRevision !== directoryRevision || current.length !== selected.length
+        || current.some((record, i) => record !== selected[i])) {
+        throw new Error('启用方案已发生变化，请重试。');
+      }
+      const snapshot = this.manager.snapshot();
+      const enabled = new Set(draft.enabledIds);
+      const ordered = actualOrder.map(pack => pack.id)[Symbol.iterator]();
+      const order = draft.order.map(id => enabled.has(id) ? ordered.next().value! : id);
+      const { lastApplied: _old, ...directory } = snapshot;
+      const proof = await write({ ...directory, enabledIds: [...draft.enabledIds], order });
+      if (proof.replay) return proof;
+      this.directoryRevision = proof.receipt.directoryRevision;
+      try {
+        this.manager.acceptConfiguration(draft, actualOrder);
+        this.runtimeHasUsedLibrary = true;
+        takeover(proof.receipt);
+      } catch (activationError) {
+        return { ...proof, activationError };
+      }
+      this.changed(true);
+      this.persistence = { acceptedRevision: this.persistence.acceptedRevision,
+        persistedRevision: this.persistence.acceptedRevision, status: 'persisted' };
+      this.changed();
+      return proof;
+    });
   }
 
   /** Reflect an already-bound fixed selection, never call back into the active game. */
