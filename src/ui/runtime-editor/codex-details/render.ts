@@ -23,6 +23,7 @@ const TAB_LABELS: Readonly<Record<InspectorTab, string>> = {
 };
 
 const STATUS_LABELS: Readonly<Record<InspectorReferenceStatus, string>> = {
+  unverified: '未核实',
   resolved: '已解析',
   missing: '缺失',
   ambiguous: '歧义',
@@ -330,7 +331,7 @@ function isSelfReference(reference: InspectorReference, view: DefinitionInspecto
 }
 
 function incomingCategory(reference: InspectorReference, view: DefinitionInspectorViewModel): IncomingReferenceCategory {
-  if (reference.scope === 'candidate' || reference.status === 'ambiguous' || reference.confidence === 'inferred') return 'candidate';
+  if (reference.scope === 'candidate' || reference.status === 'ambiguous' || reference.status === 'unverified' || reference.confidence === 'inferred') return 'candidate';
   if (reference.status === 'missing') return 'unresolved';
   if (isSelfReference(reference, view)) return 'self';
   if (reference.sourceCategory === 'derived') return 'derived';

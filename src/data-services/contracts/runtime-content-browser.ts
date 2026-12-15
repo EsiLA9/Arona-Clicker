@@ -91,7 +91,7 @@ export interface RuntimeContentFieldNode {
   readonly children: readonly RuntimeContentFieldNode[];
 }
 
-export type RuntimeContentReferenceStatus = 'resolved' | 'missing' | 'ambiguous';
+export type RuntimeContentReferenceStatus = 'resolved' | 'missing' | 'ambiguous' | 'unverified';
 
 export interface RuntimeContentReferenceLocation {
   readonly ref: RuntimeDefinitionRef;

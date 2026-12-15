@@ -39,6 +39,7 @@ export interface ContentRow {
   readonly recordId: string;
   readonly recordEpoch?: string;
   readonly sourceLabel: string;
+  readonly sourceMod?: string;
   readonly source: Origin;
   readonly status: 'effective' | 'contributor' | 'overridden' | 'conflict' | 'unkeyed' | 'not-selected' | 'not-linked';
 }
@@ -69,6 +70,7 @@ export interface ContentReference {
   readonly status: AuthorReference['status'];
   readonly context?: Occurrence;
   readonly candidates: readonly Occurrence[];
+  readonly targetLocations: readonly { readonly at: Occurrence; readonly pointer?: string; readonly path?: string }[];
 }
 export interface ContentMention {
   readonly source: Occurrence;
@@ -163,7 +165,7 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
     const status = source.selected === false ? 'not-selected' : decl.state === 'unkeyed' ? 'unkeyed'
       : index?.link?.reason.get(decl) ?? (decl.state === 'duplicate' ? 'conflict' : 'not-linked');
     const row: ContentRow = Object.freeze({ at, table, key, ownKey: decl.key, sourceLabel: source.label,
-      source: Object.freeze(origin), name: decl.name, recordId: source.recordId, recordEpoch: source.recordEpoch, status });
+      sourceMod: proofs.get(decl.packageRef)?.modName, source: Object.freeze(origin), name: decl.name, recordId: source.recordId, recordEpoch: source.recordEpoch, status });
     const scoped = occurrenceAddress(at);
     if (rows.has(scoped)) throw new Error('同一来源的内容位置重复。');
     rows.set(scoped, Object.freeze({ row, value: immutable(value) }));
@@ -188,7 +190,11 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
         sourcePointer: relation.source.source.documentPointer, path: relation.source.path ?? '$',
         value: relation.value, rawValue: relation.rawValue, kind: relation.relation,
         scope: relation.scope, confidence: relation.confidence, status: relation.status,
-        context: findAt(relation.context), candidates: targets });
+        context: findAt(relation.context), candidates: targets,
+        targetLocations: relation.candidates.flatMap(candidate => {
+          const at = findAt(candidate.point);
+          return at ? [{ at, pointer: candidate.point.source.documentPointer, path: candidate.point.path }] : [];
+        }) });
       add(outgoing, occurrenceAddress(from), edge);
       if (index?.link && edge.status === 'resolved' && targets.length === 1) add(incoming, occurrenceAddress(targets[0]), edge);
     }

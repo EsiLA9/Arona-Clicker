@@ -63,9 +63,13 @@ function applied(product: Product) {
 function actualSpot(product: Product, name: string, winningRecord: string, physicalPath?: string) {
   const adopted = applied(product);
   expect(product.game.registry.spots.get(ID.spot)?.name).toBe(name);
-  const current = adopted.report.index!.link!.chain('spots',ID.spot).slice(-1)[0]!;
-  expect(adopted.report.index!.address(current)?.recordId).toBe(winningRecord);
-  if (physicalPath !== undefined) expect(current.record.source.path).toBe(physicalPath);
+  const query = product.game.openAppliedContentQuery();
+  expect(query?.scope).toEqual(adopted);
+  const effective = query?.effective({ table:'spots', key:ID.spot });
+  if (effective?.status !== 'ok' || effective.value.status !== 'one') throw new Error('No exact effective Spot: ' + JSON.stringify(effective));
+  expect(effective.value.row.recordId).toBe(winningRecord);
+  expect(effective.value.row.status).toBe('effective');
+  if (physicalPath !== undefined) expect(effective.value.row.source).toMatchObject({ kind:'file',path:physicalPath,writable:false });
   return adopted;
 }
 
@@ -108,6 +112,17 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(a.game.state.resources[ID.C]).toBe(15);
     const originalA = actualSpot(a,EXPECTED.r1.name,record,COVER_SPOT);
     const originalB = actualSpot(b,EXPECTED.M.name,mainB);
+    const r1Query = a.game.openAppliedContentQuery()!;
+    const bQuery = b.game.openAppliedContentQuery()!;
+    const oldBrowser = a.game.runtimeContentBrowser;
+    const spotRef = { definitionKind:'spots', fullId:ID.spot };
+    const browserSpot = oldBrowser.getDefinition(spotRef);
+    expect(browserSpot?.summary.sourceMod).toBe('vertical-cover');
+    expect(oldBrowser.getReferences(spotRef).outgoing).toEqual(expect.arrayContaining([
+      expect.objectContaining({value:ID.area,status:'resolved',target:{definitionKind:'areas',fullId:ID.area}}),
+    ]));
+    const r1Page = r1Query.list({view:'declared'},{limit:1});
+    if (r1Page.status !== 'ok' || !r1Page.value.next) throw new Error('No adopted query continuation');
     const produce = (product:Product) => committed(product.command.tick()).result.productions
       .find(row => row.resource === ID.X)?.amount;
     expect(produce(a)).toBe(10);
@@ -120,10 +135,18 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(r2.head).toBe(r1.head + 1);
     expect(applied(a).adoptionId).toBe(originalA.adoptionId);
     expect(a.game.registry.spots.get(ID.spot)?.name).toBe(EXPECTED.r1.name);
+    expect(a.game.openAppliedContentQuery()).toBe(r1Query);
+    expect(r1Query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{name:EXPECTED.r1.name}}});
     const changed = await a.game.applySavedConfiguration(adoptedA,[r2],false);
     expect(changed.ok,changed.message).toBe(true);
     const appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
     expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
+    expect(r1Query.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+    expect(a.game.openAppliedContentQuery()?.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+    expect(oldBrowser.getDefinition(spotRef)).toBeNull();
+    expect(a.game.runtimeContentBrowser.getDefinition(spotRef)?.summary.sourceMod).toBe('vertical-cover');
+    expect(b.game.openAppliedContentQuery()).toBe(bQuery);
+    expect(bQuery.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{recordId:mainB}}});
     expect(a.game.state.resources[ID.X]).toBe(10);
     expect(produce(a)).toBe(13);
 

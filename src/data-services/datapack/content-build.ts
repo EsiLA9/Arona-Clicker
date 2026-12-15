@@ -67,6 +67,7 @@ type PreparedImage = {
   affectors: readonly AffectorRow[];
   triggers: readonly TriggerRow[];
   facts: () => unknown;
+  mergedDefinition: (table: string, key: string) => unknown;
 };
 
 const images = new WeakMap<PreparedContent, PreparedImage>();
@@ -95,6 +96,7 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
     affectors: structuredClone([...affectors.values()]),
     triggers: structuredClone([...triggers.values()]),
     facts: installation.facts,
+    mergedDefinition: installation.mergedDefinition,
   });
   return content;
 }
@@ -112,6 +114,11 @@ export function preparedFacts(content: PreparedContent): unknown {
   const image = images.get(content);
   if (!image) throw new Error('未收到可校验的严格构建结果。');
   return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+}
+
+/** Compiler-owned merged value, never recomputed by ContentQuery. */
+export function preparedMergedDefinition(content: PreparedContent, table: string, key: string): unknown {
+  return images.get(content)?.mergedDefinition(table, key);
 }
 
 /** Direct compiled fixtures/tools still use the same validator and materialization, without a package directory. */
