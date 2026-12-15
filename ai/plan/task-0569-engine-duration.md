@@ -1,8 +1,6 @@
 # Task 0569 · 游戏时钟上的效果叠加与到期
 
-状态：进行中
-
-已施工；与正式恢复联合验收中。
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -36,7 +34,7 @@
 
 有效三帧的增益逐帧推进与一次推进五帧总量一致。到期同帧刷新、暂停、读档与卸载重挂后检查贡献及依赖数量。
 
-定向回归从 `npm test -- tests/engine/core/affector-reconcile.test.ts tests/engine/core/game-num-hot-spot.test.ts` 开始。
+定向复演：`npm test -- tests/engine/effects/frames-runtime.test.ts tests/engine/effects/hosted-frame.test.ts tests/engine/effects/timed-affectors.test.ts --maxWorkers=1 --minWorkers=1`。
 
 ## 7. 工作项
 
@@ -51,3 +49,5 @@
 手动、定时、分批和候选离线使用同一个 tick 入口。在资源 X 影响 Y 或触发发奖时，不能用末帧乘帧数。验证 +15,+15,+15,+10,+10 得 65，6 帧得 75；同帧 X 影响 Y 的三帧结果 (3,6)，第 4 帧失败保留前 3 帧；保存待发券、停放与恢复、无产出、取消和宿主换局阻断均有测试。
 
 正式 V4 的当前和停放世界保留来源规则证明、期限和 serial，不保存 MountId。仅真实离线重启可按时间锚推进，由 0567/0560 正式提交后发布。此处没有旧手动加载计时和离线乘法回退；不承诺旧存档迁移。
+
+集成工作树复跑：0577 之后的前端改造不属本切片。实际装备、定时帧、触发与宿主跟踪，以及正式产品纵向样本合计 11 套件、44 用例通过；完整交付包另复核同一源码提交。

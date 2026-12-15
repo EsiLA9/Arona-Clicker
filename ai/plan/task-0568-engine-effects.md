@@ -1,8 +1,6 @@
 # Task 0568 · 效果来源、实例身份与定向撤销
 
-状态：进行中
-
-已施工；联合验收中。
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -36,7 +34,7 @@ AffectorEngine 已有 mount、unmount、recheck、disposeRuntime，重复建管�
 
 双来源同一目标分别贡献，移除其一后只剩另一项。重复撤销、重挂、切世界与坏包替换分别核对实例、数值、监听和索引。
 
-定向回归从 `npm test -- tests/engine/core/affector-engine.test.ts tests/engine/core/affector-reconcile.test.ts` 开始。
+定向复演：`npm test -- tests/engine/effects/owned-affectors-runtime.test.ts tests/engineering-modularization/command-affector-integration.test.ts --maxWorkers=1 --minWorkers=1`。
 
 ## 7. 工作项
 
@@ -51,3 +49,5 @@ AffectorEngine 已有 mount、unmount、recheck、disposeRuntime，重复建管�
 正式 Base 装备路由证明 12→14→17→15→12，取下两件装备分别只撤本件，真实帧按 +17 入账；卸载后历史余额保持不变。独立仓物和设施来源、多入口同规则、重复通知、整源撤回、错误安装和旧局回调均有定向样本。失败命令中的所有者和贡献一起撤回。
 
 退出按规则名批量卸载、启动时扫包猜所有者和读时重复扫描投影；合法旧挂载只在同一实例、同一局内寿命有效。其他产品授权入口仍需各自形成证据。
+
+集成工作树复跑：0577 之后的前端改造不属本切片。实际装备、定时帧、触发与宿主跟踪，以及正式产品纵向样本合计 11 套件、44 用例通过；完整交付包另复核同一源码提交。

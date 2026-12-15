@@ -1,8 +1,6 @@
 # Task 0570 · 触发判定、重入与实际效果执行
 
-状态：进行中
-
-正规触发和实际设施命令已接通。
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -36,7 +34,7 @@ TriggerSystem.processType 的 key 与 token 快照保护注销重挂，RuntimeEf
 
 同键注销重挂不进入旧遍历，once 重入不双发，条件未过无写入。提交后监听抛错不会恢复一次性资格，整源撤销后下帧无残留。
 
-定向回归从 `npm test -- tests/engine/core/trigger-system.test.ts tests/engine/core/event-driven-reactor.test.ts` 开始。
+定向复演：`npm test -- tests/engine/effects/trigger-snapshots.test.ts tests/engine/effects/watch-rollback.test.ts tests/engine/effects/timed-grant-binding.test.ts --maxWorkers=1 --minWorkers=1`。
 
 ## 7. 工作项
 
@@ -51,3 +49,5 @@ TriggerSystem.processType 的 key 与 token 快照保护注销重挂，RuntimeEf
 EffectEngine 先冻结批次表达式、检查操作，再按声明顺序执行。applyAffector 的宿主与目标由内容指定，授权来源、Init、帧和 serial 由运行时派生；实际回执是 scheduled，不表示当帧增产。triggerStory 写正式请求队列而非同步启动；表现回路为提交后观察。
 
 真实付费 Spot 升级把扣款、等级、once、待发授权合为一次提交；迟到的必要规则使 20→15 的工作态支付和等待券一起回滚，观察抛错时仍只成功一次。已覆盖触发快照、真实帧、设施命令、Story 完成和编辑草稿留存。领域 Watch 使用逻辑 subject/wake 与精确票券；里程碑 then 的后续失败会同时撤回先前发奖、里程碑事实和帧，原票券及领域 handle 保留原代供重试。真实候选会以共享模板解码器校验全局、Init、Entry reaction 的定时授权；旧实例在坏目标、坏期限或无可信持有人时不被替换。条件、实际世界、叠加和时序仍由执行决定。
+
+集成工作树复跑：0577 之后的前端改造不属本切片。实际装备、定时帧、触发与宿主跟踪，以及正式产品纵向样本合计 11 套件、44 用例通过；完整交付包另复核同一源码提交。
