@@ -250,7 +250,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const game = candidate.owner.game;
       const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
       const plan = restoreCheckpoint(game, proof, saved.progress.checkpoint,
-        startup ? { kind: 'startup', sampledNow: Date.now() } : { kind: 'manual-import' });
+        startup ? { kind: 'startup', sampledNow: Date.now() } : { kind: 'committed' });
       let clock = plan.checkpoint.clock;
       const offline = plan.offline;
       if (offline.kind === 'advance') {
@@ -350,6 +350,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.restoredProgress = undefined;
       if (this.state.activeInit && saved.progress.checkpoint.clock.mode === 'running') this.currentGame.resumeAfterAuthoring();
       return detachedPresentation(saved.progress.presentation);
+    } catch (error) {
+      if (error instanceof AdoptionConflict) this.loseAuthority();
+      throw error;
     } finally {
       if (!this.authorityLost) {
         this.writeBarrier = false;
@@ -381,6 +384,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       candidate = this.stageGame(this.activeContent, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
       const proof = this.activeSaveProof;
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
+      candidate.owner.game.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
       const clock = this.clockFor(candidate.owner.game, false);
       const checkpoint = currentCheckpoint(candidate.owner.game, proof, clock);
       const integrity = await progressIntegrity(checkpoint);
