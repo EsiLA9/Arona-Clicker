@@ -15,6 +15,7 @@ import { ValueSystem } from '../expression/value-system';
 
 export class EffectEngine {
   private _state!: EffectRuntimeState;
+  private readState?: () => EffectRuntimeState;
 
   constructor(
     private readonly mutations: StateMutationPort,
@@ -25,9 +26,10 @@ export class EffectEngine {
 
   setState(state: EffectRuntimeState): void {
     this._state = state;
-    // 迁移兼容：旧宿主允许通过 setState 同步写入口；基础契约不再要求该能力。
-    (this.mutations as StateMutationPort & { setState?: (state: object) => void }).setState?.(state);
   }
+
+  /** 同步领域反应与表达式只读取本次提交的工作态。 */
+  setStateReader(read: () => EffectRuntimeState): void { this.readState = read; }
 
   /** 批量执行效果列表（value 为 ValueExpression 时先按当前状态求值）。 */
   applyEffects(effects: Effect[]): void {
@@ -72,6 +74,6 @@ export class EffectEngine {
     if (typeof effect.value !== 'object' || effect.value === null) return effect;
     if (!this.valueSystem) return effect;
     if (!('type' in effect.value)) return effect;
-    return { ...effect, value: this.valueSystem.evaluate(effect.value as ValueExpression, this._state) };
+    return { ...effect, value: this.valueSystem.evaluate(effect.value as ValueExpression, (this.readState?.() ?? this._state)) };
   }
 }

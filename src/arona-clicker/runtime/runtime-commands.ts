@@ -10,6 +10,8 @@ import type { InitService } from '../services/world/init-service';
 import type { ItemService } from '../services/economy/item-service';
 import type { EnhancementService } from '../services/progression/enhancement-service';
 import type { UiMutationPort } from '../contracts/runtime/mutation';
+import type { ShopService } from '../services/economy/shop-service';
+import { rejected, type CommandCommitPort } from '../contracts/runtime/command-outcome';
 import type { GachaService } from '../services/economy/gacha-service';
 import type { AreaId } from '../../engine/types/index';
 import type { TickResult } from '../../engine/contracts/tick';
@@ -33,6 +35,7 @@ import type {
 } from '../contracts/map/map-run';
 
 export interface GameCommandSource {
+  assertCommandAvailable?(): void;
   validateStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   createStoryAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackSource): StoryAuthoringPreviewResult;
@@ -85,7 +88,8 @@ export interface GameCommandSource {
   spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
   inits: Pick<InitService, 'purchaseInit' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
   gachaService: Pick<GachaService, 'roll'>;
-  mutations: UiMutationPort;
+  shopService: Pick<ShopService, 'checkout'>;
+  mutations: UiMutationPort & { readonly commandCommit: Pick<CommandCommitPort, 'lookup' | 'isBusy' | 'isQuarantined'> };
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'>): RuntimeModApplyResult;
   runtimeDefinitionEditor?: RuntimeDefinitionEditorCommands;
@@ -104,7 +108,12 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
 
   const highestLogId = (entries: readonly DevLogEntry[]) => entries.reduce((maxId, entry) => Math.max(maxId, entry.id), 0);
 
-  return {
+  function hostAvailable(): boolean {
+    try { game.assertCommandAvailable?.(); return true; }
+    catch { return false; }
+  }
+
+  const commands: GameCommands = {
     validateStoryAuthoring: (patch, packRecordId) => game.validateStoryAuthoring(patch, packRecordId),
     applyStoryAuthoring: (patch, packId) => game.applyStoryAuthoring(patch, packId),
     createStoryAuthoringPreview: (patch, target, source) => game.createStoryAuthoringPreview(patch, target, source),
@@ -112,7 +121,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     ...(game.renameStoryInPack ? { renameStoryInPack: (id: string, change: StoryIdentityChange) => game.renameStoryInPack!(id, change) } : {}),
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
-    variantTraining: game.variantTraining,
+    get variantTraining() { game.assertCommandAvailable?.(); return game.variantTraining; },
     enterVariantTraining: (spotId, functionalityId) => game.enterVariantTraining(spotId, functionalityId),
     travelToArea: (areaId, allowDuringStory, checkAdjacency) => game.travelToArea(areaId, allowDuringStory, checkAdjacency),
     openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
@@ -207,9 +216,11 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
       });
       return result;
     },
-    purchaseInit: initId => game.inits.purchaseInit(initId),
+    purchaseInit: initId => hostAvailable() ? game.inits.purchaseInit(initId) : rejected('unavailable', 'HostUnavailable'),
+    checkoutShop: (shopId, spotId, cart) => hostAvailable() ? game.shopService.checkout(shopId, spotId, cart) : rejected('unavailable', 'HostUnavailable'),
+    lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
     hardRestartInit: () => game.inits.hardRestartInit(),
-    roll: (poolId, count) => game.gachaService.roll(poolId, count),
+    roll: (poolId, count) => hostAvailable() ? game.gachaService.roll(poolId, count) : rejected('unavailable', 'HostUnavailable'),
     markChatRead: messageId => game.mutations.markChatRead(messageId),
     equipEquipment: (variantId, equipmentId) => game.mutations.equipEquipment(variantId, equipmentId),
     unequipEquipment: variantId => game.mutations.unequipEquipment(variantId),
@@ -231,7 +242,27 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     resumeInit: initId => game.inits.resumeInit(initId),
     ...(game.applyRuntimeWorldDraft ? { applyRuntimeWorldDraft: draft => game.applyRuntimeWorldDraft!(draft) } : {}),
     ...(game.setRuntimeModMetadata ? { setRuntimeModMetadata: metadata => game.setRuntimeModMetadata!(metadata) } : {}),
-    ...(game.runtimeDefinitionEditor ? { runtimeDefinitionEditor: game.runtimeDefinitionEditor } : {}),
-    ...(game.themeContentEditor ? { themeContentEditor: game.themeContentEditor } : {}),
+    get runtimeDefinitionEditor() { game.assertCommandAvailable?.(); return game.runtimeDefinitionEditor; },
+    get themeContentEditor() { game.assertCommandAvailable?.(); return game.themeContentEditor; },
   };
+  const alreadyBound: ReadonlySet<keyof GameCommands> = new Set([
+    'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources',
+    'purchaseInit', 'checkoutShop', 'roll',
+  ]);
+  for (const name of Object.keys(commands) as (keyof GameCommands)[]) {
+    const property = Object.getOwnPropertyDescriptor(commands, name);
+    if (alreadyBound.has(name) || typeof property?.value !== 'function') continue;
+    const call = property.value as (...args: unknown[]) => unknown;
+    Object.defineProperty(commands, name, {
+      ...property,
+      value: (...args: unknown[]) => {
+        game.assertCommandAvailable?.();
+        const guard = game.mutations.commandCommit;
+        if (guard.isBusy) throw new Error('CommandBusy');
+        if (guard.isQuarantined && name !== 'stop' && name !== 'load' && name !== 'reset') throw new Error('CommandStateQuarantined');
+        return call(...args);
+      },
+    });
+  }
+  return commands;
 }

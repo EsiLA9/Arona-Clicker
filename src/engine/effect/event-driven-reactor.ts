@@ -13,20 +13,29 @@ import { GameEvent } from '../types';
 import { EventBus } from '../core/event-bus';
 
 export abstract class EventDrivenReactor {
-  private readonly subscribed = new Set<GameEvent['type']>();
+  private readonly subscribed = new Map<GameEvent['type'], () => void>();
+  private disposed = false;
 
   constructor(protected readonly eventBus: EventBus) {}
 
   /** 分桶订阅本 reactor 依赖的事件类型；幂等，可在索引重建后补充调用。 */
   protected subscribeTo(types: Iterable<GameEvent['type']>): void {
+    if (this.disposed) throw new Error('ReactorDisposed');
     for (const type of types) {
       if (this.subscribed.has(type)) continue;
-      this.subscribed.add(type);
-      this.eventBus.on(type, event => {
-        if (event.type !== type) return;
+      this.subscribed.set(type, this.eventBus.on(type, event => {
+        if (this.disposed || event.type !== type) return;
         this.onEvent(type, event);
-      });
+      }));
     }
+  }
+
+  /** 只在整套运行实例销毁时调用；换世界仍保留实例级订阅。 */
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    for (const unsubscribe of this.subscribed.values()) unsubscribe();
+    this.subscribed.clear();
   }
 
   /** 事件到达（仅已订阅类型）：由子类实现依赖匹配与命中动作。 */

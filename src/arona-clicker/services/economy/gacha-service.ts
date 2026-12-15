@@ -1,3 +1,5 @@
+import { rejected, type CommandCommitPort, type CommandOutcome, type NotificationWarning } from '../../contracts/runtime/command-outcome';
+import { ready } from '../../runtime/command-commit';
 import type { GachaPoolDef, GachaMode } from '../../../data-services/contracts/gacha-pool';
 import type { VariantId } from '../../types/character';
 import type { PlayerState } from '../../types/state';
@@ -18,8 +20,9 @@ export interface PullResult {
 }
 
 export interface RollSummary {
-  results: PullResult[];
-  stopped?: 'insufficient-currency';
+  readonly results: readonly PullResult[];
+  readonly requested: number;
+  readonly stopped?: string;
 }
 
 type ModeImpl = (ctx: {
@@ -66,6 +69,7 @@ export class GachaService implements GachaQueryPort {
   constructor(
     private readonly registry: Registry,
     private readonly mutations: GachaMutationPort,
+    private readonly commandCommit: CommandCommitPort,
     private readonly eventBus: EventBus,
     private readonly getState: () => PlayerState,
     private readonly getBalance: (resource: string) => number,
@@ -78,31 +82,51 @@ export class GachaService implements GachaQueryPort {
     return this.getState().gachaState?.[poolId] ?? { pity: 0, pulls: 0 };
   }
 
-  roll(poolId: string, count: number): RollSummary {
-    const pool = this.getPool(poolId);
-    if (!pool) throw new Error(`[gacha] 未知卡池: ${poolId}`);
-    const impl = this.modes.get(pool.mode);
-    if (!impl) throw new Error(`[gacha] 未注册的抽取模式: ${pool.mode}`);
-    if (!pool.rates.length || !pool.members.length) throw new Error(`[gacha] 卡池 ${poolId} 配置不完整`);
-    const drawable = this.getDrawable(pool);
-    if (drawable.length === 0) throw new Error(`[gacha] 卡池 ${poolId} 已关闭或无可抽成员`);
-    const summary: RollSummary = { results: [] };
-    let counters = this.countersOf(poolId);
-    const highestRarity = this.highestRarity(pool);
+  roll(poolId: string, count: number): CommandOutcome<RollSummary> {
+    if (!Number.isSafeInteger(count) || count < 1 || count > 10) return rejected('denied', 'InvalidPullCount');
+    const results: PullResult[] = [];
+    const warnings: NotificationWarning[] = [];
+    let operationId: string | undefined;
+    let stopped: string | undefined;
+    const summary = (): RollSummary => Object.freeze({
+      results: Object.freeze([...results]), requested: count, ...(stopped ? { stopped } : {}),
+    });
+
     for (let i = 0; i < count; i++) {
-      if (this.getBalance(pool.currency) < pool.costPerPull) { summary.stopped = 'insufficient-currency'; break; }
-      const variantId = impl({ pool, drawable, variants: id => this.registry.characterVariants.get(id), pity: counters.pity, rng: this.rng });
-      const pulled = this.registry.characterVariants.get(variantId);
-      if (!pulled) throw new Error(`[gacha] 卡池 ${poolId} 引用未知差分: ${variantId}`);
-      if (pool.pity && counters.pity + 1 >= pool.pity.guaranteedAt) counters = { ...counters, pity: 0 };
-      else if (pulled.rarity === highestRarity && !pool.pity?.keepOnHit) counters = { ...counters, pity: 0 };
-      else counters = { ...counters, pity: counters.pity + 1 };
-      counters = { ...counters, pulls: counters.pulls + 1 };
-      const acquired = this.mutations.commitGachaPull(pool, variantId, counters);
-      summary.results.push({ variantId, duplicate: acquired.duplicate, shards: acquired.shards, bonusResources: acquired.bonusResources });
+      const unit = this.commandCommit.execute<PullResult>('gacha.pull', () => {
+        const pool = this.getPool(poolId);
+        if (!pool) return rejected('denied', 'PoolNotFound');
+        const impl = this.modes.get(pool.mode);
+        if (!impl || !pool.rates.length || !pool.members.length || !Number.isFinite(pool.costPerPull) || pool.costPerPull < 0) {
+          return rejected('rule-fault', 'InvalidGachaPool');
+        }
+        const drawable = this.getDrawable(pool);
+        if (drawable.length === 0) return rejected('denied', 'PoolUnavailable');
+        if (this.getBalance(pool.currency) < pool.costPerPull) return rejected('denied', 'InsufficientCurrency');
+        const previous = this.countersOf(poolId);
+        const variantId = impl({ pool, drawable, variants: id => this.registry.characterVariants.get(id), pity: previous.pity, rng: this.rng });
+        const pulled = this.registry.characterVariants.get(variantId);
+        if (!pulled || !drawable.includes(variantId)) return rejected('rule-fault', 'InvalidGachaVariant');
+        const pity = (pool.pity && previous.pity + 1 >= pool.pity.guaranteedAt)
+          || (pulled.rarity === this.highestRarity(pool) && !pool.pity?.keepOnHit) ? 0 : previous.pity + 1;
+        const acquired = this.mutations.commitGachaPull(pool, variantId, { pity, pulls: previous.pulls + 1 });
+        return ready({ variantId, ...acquired });
+      });
+      if (unit.status === 'indeterminate') return Object.freeze({ ...unit, knownPrefix: summary() });
+      if (unit.status === 'rejected') {
+        if (!operationId) return unit;
+        stopped = unit.reason;
+        break;
+      }
+      operationId ??= unit.operationId;
+      results.push(unit.result);
+      warnings.push(...unit.notificationWarnings);
     }
-    if (summary.results.length > 0 || summary.stopped) this.eventBus.emit({ type: 'gachaResolved', poolId, count: summary.results.length });
-    return summary;
+    if (!operationId) return rejected('rule-fault', 'EmptyPullBatch');
+    this.eventBus.emit({ type: 'gachaResolved', poolId, count: results.length });
+    return Object.freeze({
+      status: 'committed', operationId, result: summary(), replayed: false, notificationWarnings: Object.freeze(warnings),
+    });
   }
 
   private highestRarity(pool: GachaPoolDef): CharacterRarity | undefined {

@@ -1,3 +1,5 @@
+import { CommandCommit } from '../runtime/command-commit';
+import { prepareCommandState } from './command-state-draft';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
 // ============================================================
@@ -95,6 +97,9 @@ function clearLegacyGlobalThemeAttachment(state: AronaClickerState): void {
 export class StateMutationService implements StateMutationPort, EffectMutationPort {
   private effectReceipt?: { effect: Effect; index: number; before: EffectReceiptValue | undefined; committed: boolean; accept: (receipt: EffectReceipt) => void };
   private state: AronaClickerState | null = null;
+  private workState?: AronaClickerState;
+  private resourceInvalidator?: (resource: string) => void;
+  readonly commandCommit: CommandCommit;
   private initScopedTargetGuard: ((spotId: string) => boolean) | null = null;
   private entityPresentationSelectionValidator: ((state: AronaClickerState, entityKey: string, optionId: string) => boolean) | null = null;
   private informationRevealTargetValidator: ((state: AronaClickerState, key: RevealedInformationTarget) => boolean) | null = null;
@@ -108,13 +113,31 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     private readonly eventBus: EventBus,
     private readonly statsService?: StatsService,
     private progression: CharacterProgressionPort | null = null,
-  ) {}
+  ) {
+    this.commandCommit = new CommandCommit(eventBus);
+    this.commandCommit.addParticipant(() => {
+      const draft = prepareCommandState(this.current);
+      this.workState = draft.state;
+      return {
+        install: () => {
+          draft.install();
+          this.workState = undefined;
+        },
+        discard: () => { this.workState = undefined; },
+      };
+    });
+    if (statsService) this.commandCommit.addParticipant(() => statsService.beginCommandDraft(this.current));
+  }
+
+  /** Internal synchronous rule read; product read models keep using the published game state. */
+  stateForRules(): AronaClickerState { return this.current; }
 
   setProgression(port: CharacterProgressionPort): void {
     this.progression = port;
   }
 
   setState(state: AronaClickerState): void {
+    if (this.workState) throw new Error('CannotReplaceStateDuringCommand');
     this.state = state;
   }
 
@@ -266,22 +289,21 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   private get current(): AronaClickerState {
     if (!this.state) throw new Error('StateMutationService is not initialized');
-    return this.state;
+    return this.workState ?? this.state;
   }
 
-  // Observers may issue another command synchronously. Publish only after all
-  // validated writes for this purchase are visible, in their original event order.
-  private purchaseEvents?: GameEvent[];
+  // A direct settlement prepares all its values before invoking its necessary rules.
+  private directFacts?: GameEvent[];
 
-  private publishAfterPurchase<T>(write: () => T): T {
-    if (this.purchaseEvents) throw new Error('Nested purchase during state update');
+  private writeThenReact<T>(write: () => T): T {
+    if (this.directFacts) throw new Error('Nested direct settlement');
     const events: GameEvent[] = [];
-    this.purchaseEvents = events;
+    this.directFacts = events;
     let result: T;
     try {
       result = write();
     } finally {
-      this.purchaseEvents = undefined;
+      this.directFacts = undefined;
     }
     for (const event of events) this.eventBus.emit(event);
     return result;
@@ -295,13 +317,27 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (statsService) {
       let cached: StatsContext | undefined;
       Object.defineProperty(payload, 'stats', {
-        enumerable: true,
+        // The committed observation captures the event-time projection; ordinary
+        // high-frequency observers do not cause a full Stats copy every frame.
+        enumerable: this.eventBus.preparing,
         configurable: true,
         get: () => (cached ??= statsService.getContext()),
       });
     }
-    if (this.purchaseEvents) this.purchaseEvents.push(payload);
+    if (this.directFacts) this.directFacts.push(payload);
     else this.eventBus.emit(payload);
+  }
+
+  /** Required cache maintenance before any subsequent rule sees the value. */
+  setResourceInvalidator(invalidate: (resource: string) => void): void {
+    this.resourceInvalidator = invalidate;
+  }
+
+  private writeResource(resource: string, newValue: number): void {
+    const bucket = this.resourceBucket(resource);
+    const changed = bucket[resource] !== newValue;
+    bucket[resource] = newValue;
+    if (changed) this.resourceInvalidator?.(resource);
   }
 
   /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
@@ -315,8 +351,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const bucket = this.resourceBucket(resource);
     const oldValue = bucket[resource] ?? 0;
     const newValue = oldValue + delta;
-    bucket[resource] = newValue;
-    this.statsService?.recordResourceChange(resource, delta);
+    this.writeResource(resource, newValue);
+    this.statsService?.recordResourceChange(resource, delta, newValue);
     this.commitEffectReceipt('setResource', 'addResource');
     this.emit({
       type: 'resourceChanged',
@@ -342,10 +378,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       }
       return { type: 'resourceChanged' as const, resource, delta: amount, newValue };
     });
-    for (const { resource, newValue } of events) this.resourceBucket(resource)[resource] = newValue;
+    for (const { resource, newValue } of events) this.writeResource(resource, newValue);
     state.totalFrames = frame;
     this.statsService?.recordTick(frames);
-    for (const { resource, delta } of events) this.statsService?.recordResourceChange(resource, delta);
+    for (const { resource, delta, newValue } of events) this.statsService?.recordResourceChange(resource, delta, newValue);
     for (const event of events) this.emit(event);
   }
 
@@ -492,7 +528,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   commitGachaPull(pool: GachaPoolDef, variantId: VariantId, counters: { pity: number; pulls: number }) {
     if (!this.characterCatalog?.getVariant(variantId)) throw new Error('[gacha] 未知差分: ' + variantId);
-    return this.publishAfterPurchase(() => {
+    return this.writeThenReact(() => {
       this.changeResource(pool.currency, -pool.costPerPull);
       const acquired = this.acquireCharacter(variantId, 'gacha', pool.dupRewards);
       this.setGachaCounters(pool.id, counters);
@@ -501,7 +537,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   commitInitPurchase(initId: string, costs: ReadonlyMap<string, number>): void {
-    this.publishAfterPurchase(() => {
+    this.writeThenReact(() => {
       for (const [resourceId, amount] of costs) this.changeResource(resourceId, -amount);
       this.unlockInit(initId);
     });
@@ -557,10 +593,11 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const entry = this.current.roster?.[variantId];
     if (!entry) return { ok: false, reason: 'no-entry' };
     if (!this.current.equipmentsOwned?.includes(equipmentId)) return { ok: false, reason: 'not-owned' };
+    if (!this.characterCatalog?.getColorEquipment(equipmentId)) return { ok: false, reason: 'unknown-equipment' };
     if (entry.colorEquipment === equipmentId) return { ok: false, reason: 'already-equipped' };
     entry.colorEquipment = equipmentId;
-    this.emit({ type: 'equipmentEquipped', variantId, equipmentId });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'colorEquipment', source: 'equipEquipment' });
+    this.emit({ type: 'equipmentEquipped', variantId, equipmentId });
     return { ok: true };
   }
 
@@ -569,6 +606,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const entry = this.current.roster?.[variantId];
     if (!entry || entry.colorEquipment === null) return false;
     entry.colorEquipment = null;
+    this.emit({ type: 'characterProgressChanged', variantId, domain: 'colorEquipment', source: 'unequipEquipment' });
     return true;
   }
 
@@ -998,7 +1036,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
       if (delta === 0) continue;
       const bucket = this.resourceBucket(resource);
-      bucket[resource] = (bucket[resource] ?? 0) + delta;
+      this.writeResource(resource, (bucket[resource] ?? 0) + delta);
     }
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta === 0) continue;
@@ -1015,7 +1053,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     }
     // Stats 先记录，后续事件携带的惰性 StatsContext 已是完整交易后的快照。
     for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta);
+      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta, this.resourceBucket(resource)[resource] ?? 0);
     }
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta !== 0) this.statsService?.recordItemChange(itemId, delta);
@@ -1083,7 +1121,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
       if (delta === 0) continue;
       const bucket = this.resourceBucket(resource);
-      bucket[resource] = (bucket[resource] ?? 0) + delta;
+      this.writeResource(resource, (bucket[resource] ?? 0) + delta);
     }
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta === 0) continue;
@@ -1093,7 +1131,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     }
     state.spotLevels[commit.spotId] = commit.newLevel;
     for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta);
+      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta, this.resourceBucket(resource)[resource] ?? 0);
     }
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta !== 0) this.statsService?.recordItemChange(itemId, delta);
