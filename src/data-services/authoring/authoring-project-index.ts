@@ -18,14 +18,22 @@ export interface AuthoringDeclaration {
 }
 
 /** Shared read-only search and reference view over the exact working revisions supplied by the editor. */
-export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSource[], mode: 'search' | 'link' = 'search') {
-  const selection = mode === 'link' ? orderProjects(sources) : undefined;
-  const [primary, ...dependencies] = selection?.ordered ?? sources;
+export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSource[], mode: 'search' | 'link' = 'search',
+  options: { readonly includeShadowedMentions?: boolean; readonly selectedIds?: ReadonlySet<string> } = {}) {
+  if (new Set(sources.map(source => source.project.packageRef)).size !== sources.length
+    || new Set(sources.map(source => source.recordId)).size !== sources.length) {
+    throw new Error('同一份内容报告不能重复使用来源身份。');
+  }
+  const chosen = options.selectedIds ? sources.filter(source => options.selectedIds!.has(source.recordId)) : sources;
+  const excluded = options.selectedIds ? sources.filter(source => !options.selectedIds!.has(source.recordId)) : [];
+  const selection = mode === 'link' ? orderProjects(chosen) : undefined;
+  const [primary, ...dependencies] = selection ? [...selection.ordered, ...excluded] : sources;
   if (!primary) return undefined;
   const byPackage = new Map(sources.map(source => [source.project.packageRef, source]));
   const catalog = createDefinitionCatalog(primary.project, dependencies.map(source => source.project));
-  const link = selection && selectDefinitions(catalog, selection.problems);
-  const referenceIndex = createReferenceIndex(catalog, link?.effective);
+  const link = selection && selectDefinitions(catalog, selection.problems,
+    options.selectedIds && new Set(selection.ordered.map(source => source.project.packageRef)));
+  const referenceIndex = createReferenceIndex(catalog, link?.effective, options.includeShadowedMentions);
   const address = (declaration: CatalogDeclaration): AuthoringDeclaration | undefined => {
     const source = byPackage.get(declaration.packageRef);
     return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration } : undefined;
@@ -69,6 +77,8 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
     },
     coverage: catalog.coverage,
     diagnostics: referenceIndex.diagnostics,
+    mentions: referenceIndex.mentions,
+    shadowedMentionsIncluded: !link || Boolean(options.includeShadowedMentions),
     referenceDiagnostics: (recordId?: string) => (recordId === undefined ? [...byRecord.keys()] : [recordId])
       .flatMap(id => referenceDiagnostics(id).map(({ source, reference }) => ({ ...source, reference }))),
     declarationsForRecord: (recordId: string): readonly AuthoringDeclaration[] => byRecord.get(recordId) ?? [],

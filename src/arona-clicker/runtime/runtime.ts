@@ -1,3 +1,6 @@
+import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
+import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
+import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
 import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
@@ -42,7 +45,7 @@ import { ThemeContentEditorService } from '../services/presentation/theme-conten
 import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/spot-content-service';
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
-import { buildContent, prepareCompiledDatapacks, validateDatapacks, validateStoryValue, type ContentInput, type PreparedContent } from '../../data-services/datapack/content-build';
+import { buildContent, prepareCompiledDatapacks, preparedMergedDefinition, validateDatapacks, validateStoryValue, type ContentInput, type PreparedContent } from '../../data-services/datapack/content-build';
 
 import { ContentBuildLane } from '../../data-services/datapack/content-build-lane';
 import { savedAuthorProjectInput } from '../../data-services/datapack/content-project-input';
@@ -120,6 +123,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private activeRecords: readonly StoredPack[] = [];
   private progressHead: DurableHead | null = null;
   private activeBuildReport?: BuildReport;
+  private activeContentReportId?: string;
+  private activeContentSources: AdoptionHead['sources'] = [];
+  private appliedQuery?: { readonly scope: Extract<ContentQueryScope, { kind: 'applied' }>; readonly query: ContentQuery };
+  private appliedBrowser?: { readonly game: GameInstance; readonly view: GameInstance['runtimeContentBrowser'] };
   private progressWrite?: Promise<void>;
   private restoredProgress?: DetachedPresentation;
   private currentPresentation?: DetachedPresentation;
@@ -179,12 +186,64 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       : { mode: game.state.activeInit ? 'paused' : 'lobby', savedAt, offlineEligible: false };
   }
 
-  getAppliedContent(): Readonly<{
-    instanceId: number; generation: number; contentRevision: number; adoptionId: string; reportId: string; report: BuildReport;
-  }> | undefined {
-    if (!this.adoptedHead || this.adoptedInstanceId !== this.active.id || !this.activeBuildReport || this.authorityLost) return undefined;
-    return { instanceId: this.active.id, generation: this.active.id, contentRevision: this.runningPackRevision,
-      adoptionId: this.adoptedHead.adoptionId, reportId: this.adoptedHead.identity.materialDigest, report: this.activeBuildReport };
+  getAppliedContent(): Extract<ContentQueryScope, { kind: 'applied' }> | undefined {
+    if (!this.activeBuildReport || !this.activeContentReportId || this.destroyed || this.authorityLost
+      || this.runtimeMod || this.runningStoryContents.size) return undefined;
+    const adoptionId = this.adoptedInstanceId === this.active.id ? this.adoptedHead?.adoptionId ?? null : null;
+    if (this.hasPersistentSession && !adoptionId) return undefined;
+    return { kind: 'applied', instanceId: this.active.id, generation: this.active.id, contentRevision: this.runningPackRevision,
+      adoptionId, reportId: JSON.stringify([this.activeContentReportId, this.active.id, this.runningPackRevision, adoptionId]) };
+  }
+
+  openAppliedContentQuery(): ContentQuery | undefined {
+    const scope = this.getAppliedContent();
+    if (this.appliedQuery && this.appliedQuery.scope.reportId === scope?.reportId) return this.appliedQuery.query;
+    this.appliedQuery?.query.close();
+    this.appliedQuery = undefined;
+    const report = this.activeBuildReport;
+    if (!scope || !report) return undefined;
+    const byId = new Map(this.activeRecords.map(record => [record.id, record]));
+    const adopted = new Map(this.activeContentSources.map(source => [source.recordId, source]));
+    const merged = new Map<string, unknown>();
+    if (this.activeContent) {
+      for (const row of report.index?.link?.effective ?? []) {
+        if (!row.key || report.index?.link?.reason.get(row) !== 'contributor') continue;
+        const key = JSON.stringify([row.record.table, row.key]);
+        if (!merged.has(key)) merged.set(key, preparedMergedDefinition(this.activeContent, row.record.table, row.key));
+      }
+    }
+    const projection = createContentQueryProjection(scope.reportId, report.index, report.sources.map(input => {
+      const source = adopted.get(input.recordId);
+      const record = byId.get(input.recordId);
+      return { packageRef: input.project.packageRef, recordId: input.recordId, label: input.label, revision: input.revision,
+        recordEpoch: source?.recordEpoch ?? record?.authorRecordEpoch, writable: false,
+        ...(source?.kind === 'saved' ? { files: source.files } : { digest: record?.contentDigest }),
+      };
+    }), [], merged);
+    const query = projection.open(scope, () => this.getAppliedContent()?.reportId === scope.reportId);
+    this.appliedQuery = { scope, query };
+    return query;
+  }
+
+  override get runtimeContentBrowser(): GameInstance['runtimeContentBrowser'] {
+    const game = this.currentGame;
+    if (!this.hasPersistentSession && !this.getAppliedContent()) return game.runtimeContentBrowser;
+    if (!this.appliedBrowser || this.appliedBrowser.game !== game) {
+      const view = createRuntimeContentBrowser(game.registry, {
+        affectorPacks: { getEntries: () => game.affectorEngine.getPacks(), getRevision: () => game.affectorEngine.getPacksRevision() },
+        triggerDefs: { getEntries: () => game.triggerSystem.getDefinitions(), getRevision: () => game.triggerSystem.getDefinitionsRevision() },
+      }, () => this.currentGame === game ? this.openAppliedContentQuery() : undefined);
+      this.appliedBrowser = { game, view };
+    }
+    return this.appliedBrowser.view;
+  }
+
+  private publishContentReport(report: BuildReport, sources: AdoptionHead['sources']): void {
+    this.appliedQuery?.query.close();
+    this.appliedQuery = undefined;
+    this.activeBuildReport = report;
+    this.activeContentSources = sources;
+    this.activeContentReportId = crypto.randomUUID();
   }
 
   private loseAuthority(): void {
@@ -245,11 +304,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
     let expected = durableHead(saved)!;
+    let consumedOffline = false;
     try {
       const game = candidate.owner.game;
       const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
       const plan = restoreCheckpoint(game, proof, saved.progress.checkpoint,
-        startup ? { kind: 'startup', sampledNow: Date.now() } : { kind: 'manual-import' });
+        startup ? { kind: 'startup', sampledNow: Date.now() } : { kind: 'committed' });
       let clock = plan.checkpoint.clock;
       const offline = plan.offline;
       if (offline.kind === 'advance') {
@@ -264,6 +324,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         expected = await this.adoption!.saveProgress(expected, {
           checkpoint, presentation, integrity, operationId: crypto.randomUUID(),
         });
+        consumedOffline = true;
       } else {
         const current = await this.adoption!.readHead();
         if (!sameDurableHead(current, expected)) {
@@ -273,10 +334,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.activateGame(candidate);
       this.adoptedHead = saved.head;
       this.adoptedInstanceId = this.active.id;
-      this.progressHead = expected;
+      if (consumedOffline) this.progressCommitted(expected);
+      else this.progressHead = expected;
       this.activeSaveProof = proof;
       this.lastPersistedClock = clock;
-      this.activeBuildReport = build.report;
+      this.publishContentReport(build.report, saved.head.sources);
       this.restoredProgress = presentation;
       this.currentPresentation = presentation;
       this.coldShouldRun = startup && clock.mode === 'running';
@@ -334,6 +396,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!this.adoption || !this.progressHead) throw new Error('没有当前正式进度。');
     const old = this.active;
     this.writeBarrier = true;
+    const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     try {
       await this.progressWrite;
@@ -346,10 +409,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.restoredProgress = undefined;
       if (this.state.activeInit && saved.progress.checkpoint.clock.mode === 'running') this.currentGame.resumeAfterAuthoring();
       return detachedPresentation(saved.progress.presentation);
+    } catch (error) {
+      if (error instanceof AdoptionConflict) this.loseAuthority();
+      throw error;
     } finally {
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old && wasRunning) old.game.resumeAfterAuthoring();
+        if (!this.destroyed && this.active === old) {
+          if (wasRunning) old.game.resumeAfterAuthoring();
+          else if (wasPresenting) old.game.storyService.resumePlayback();
+        }
       }
     }
   }
@@ -363,6 +432,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const old = this.active;
     this.writeBarrier = true;
+    const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     let candidate: CandidateGame | undefined;
     let committed = false;
@@ -373,6 +443,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       candidate = this.stageGame(this.activeContent, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
       const proof = this.activeSaveProof;
       if (!proof) throw new Error('当前实例缺少可恢复的内容依据。');
+      candidate.owner.game.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
       const clock = this.clockFor(candidate.owner.game, false);
       const checkpoint = currentCheckpoint(candidate.owner.game, proof, clock);
       const integrity = await progressIntegrity(checkpoint);
@@ -392,7 +463,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old && wasRunning) old.game.resumeAfterAuthoring();
+        if (!this.destroyed && this.active === old) {
+          if (wasRunning) old.game.resumeAfterAuthoring();
+          else if (wasPresenting) old.game.storyService.resumePlayback();
+        }
       }
     }
   }
@@ -406,6 +480,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
   readonly workingCopies = new PackWorkingCopies();
+  private readonly workingContentQueries = new WorkingContentQueries(this.workingCopies);
   private fileOnlyAuthoring = false;
   get legacyAuthoringRetired(): boolean { return this.fileOnlyAuthoring; }
   retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
@@ -439,6 +514,32 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private ownGame(game: GameInstance): OwnedGame {
     const id = this.nextInstanceId++;
+    game.attachWitnessAuthority(() => {
+      const active = this.active?.id === id && !this.authorityLost && !this.destroyed;
+      const binding = active ? this.getAppliedContent() : undefined;
+      return { generation: active ? (binding?.generation ?? id) : null, contentRevision: active ? this.runningPackRevision : null,
+        adoptionId: binding?.adoptionId ?? null, reportId: binding?.reportId ?? null };
+    }, (table, key) => {
+      if (this.active?.id !== id || this.authorityLost || this.destroyed) return undefined;
+      const index = this.activeBuildReport?.index;
+      const declaration = index?.link?.chain(table, key).at(-1);
+      if (!declaration || !index?.link?.effective.has(declaration)) return undefined;
+      const selected = index.address(declaration);
+      if (!selected) return undefined;
+      const { recordId } = selected;
+      const proof = this.adoptedHead?.sources.find(row => row.recordId === recordId);
+      const materialDigest = this.adoptedHead?.identity.materialDigest;
+      const { source, ordinal } = declaration.record;
+      const file = proof?.kind === 'saved' ? proof.files.find(file => file.path === source.path) : undefined;
+      const compiled = declaration.packageRef.startsWith('compiled:');
+      const location = file && source.documentPointer !== undefined
+        ? { kind: 'file' as const, path: file.path, pointer: source.documentPointer, fileRevision: file.fileRevision }
+        : compiled && materialDigest ? { kind: 'compiled' as const, materialDigest, ordinal }
+          : materialDigest && source.documentPointer !== undefined
+            ? { kind: 'fixed-file' as const, materialDigest, path: source.path, pointer: source.documentPointer }
+            : { kind: 'location-unavailable' as const };
+      return { recordId, table, key, occurrence: declaration.occurrenceId, recordEpoch: proof?.recordEpoch, location };
+    });
     const assertOwner = () => {
       this.assertCommandAvailable();
       if (this.active.id !== id) throw new Error('编辑入口属于已退出的游戏实例。');
@@ -527,6 +628,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const old = this.active;
     candidate.consumed = true;
     this.active = candidate.owner;
+    if (this.activeContent !== candidate.content) {
+      this.activeBuildReport = undefined;
+      this.activeContentReportId = undefined;
+      this.activeContentSources = [];
+    }
+    this.appliedQuery?.query.close();
+    this.appliedQuery = undefined;
     this.activeContent = candidate.content;
     this.activeRecords = candidate.sources;
     this.runningStoryContents.clear();
@@ -1095,6 +1203,39 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
   }
 
+  /** Capture exact current authors and explicitly selected packages; a disabled focus is searchable, not effective. */
+  async openWorkingContentQuery(focus: readonly string[] = [], configuration?: PackConfigurationDraft): Promise<WorkingQueryOpen> {
+    const generation = this.workingContentQueries.begin();
+    const accepted = this.packageLibrary.configurationPersistence().acceptedRevision;
+    try {
+      const draft = configuration ?? this.getPackConfiguration();
+      const selected = this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
+      const active = new Set(selected.map(record => record.id));
+      const records = [...selected];
+      const identified = new Set(active);
+      for (const id of focus) {
+        if (identified.has(id)) continue;
+        const source = this.packageLibrary.getPack(id);
+        if (source) { records.push(source); identified.add(id); }
+      }
+      const captured = records.map(record => ({ record, selected: active.has(record.id), copy: this.workingCopies.get(record.id) }));
+      const current = () => this.packageLibrary.configurationPersistence().acceptedRevision === accepted
+        && captured.every(({ record, copy }) => this.packageLibrary.getPack(record.id) === record && this.workingCopies.get(record.id) === copy);
+      let pinned = new Map<string, AuthorPackPreview>();
+      try {
+        pinned = await this.packageLibrary.pinAuthorFiles(captured.filter(row => !row.copy && row.record.authorFiles).map(row => row.record.id));
+      } catch {
+        // Already-captured work and fixed content may still be read, with an explicit source gap.
+      }
+      const selectionId = JSON.stringify([accepted, selected.map(record => record.id)]);
+      return this.workingContentQueries.publish(generation, selectionId,
+        captured.map(row => ({ ...row, pinned: pinned.get(row.record.id) })), current);
+    } catch (error) {
+      if (!this.workingContentQueries.current(generation)) return { kind: 'stale', reason: '较新的编辑替换了此报告。' };
+      return { kind: 'unavailable', reason: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
   async openAuthoringWorkingView(id: string, canOpen: () => boolean = () => true) {
     const existing = this.workingCopies.get(id);
     if (existing && canOpen()) return existing;
@@ -1215,6 +1356,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const revision = this.runningPackRevision;
     let candidate: CandidateGame | undefined;
     let wasRunning = false;
+    let wasPresenting = false;
     let barrierEntered = false;
     let committed = false;
     let handedOver = false;
@@ -1311,6 +1453,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const boundAt = performance.now();
       this.writeBarrier = true;
       barrierEntered = true;
+      wasPresenting = old.game.storyService.suspendPlayback();
       wasRunning = old.game.pauseForAuthoring();
       if (this.progressWrite) await this.progressWrite;
       if (this.destroyed || this.authorityLost || this.active !== old) throw new Error('当前游戏授权已经变化。');
@@ -1338,7 +1481,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         this.activateGame(candidate!);
         this.runtimeMod = null;
         this.runtimeEditorPackRecordId = null;
-        this.activeBuildReport = report;
+        this.publishContentReport(report, sourceVector);
         handedOver = true;
       };
       if (this.adoption && identity && candidateProof) {
@@ -1414,7 +1557,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       this.applyingWorkspace = false;
       if (barrierEntered && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.writeBarrier = false;
-      if (!this.destroyed && !this.authorityLost && !pendingOperationId && wasRunning && (!committed || handedOver && !startNewTest)) this.currentGame.resumeAfterAuthoring();
+      if (!this.destroyed && !this.authorityLost && !pendingOperationId && (!committed || handedOver && !startNewTest)) {
+        if (wasRunning) this.currentGame.resumeAfterAuthoring();
+        else if (this.active === old && wasPresenting) old.game.storyService.resumePlayback();
+      }
       this.setPackOrganizationStage(committed && !handedOver ? 'failed' : undefined);
     }
   }
@@ -1536,6 +1682,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   dispose(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.workingContentQueries.close();
+    this.appliedQuery?.query.close();
+    this.appliedQuery = undefined;
     for (const disconnect of this.packSubscriptions) disconnect();
     this.packOrganizationListeners.clear();
     this.adoptedBuildLane.close();

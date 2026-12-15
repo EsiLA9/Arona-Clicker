@@ -74,9 +74,13 @@ function applied(product: Product) {
 function actualSpot(product: Product, name: string, winningRecord: string, physicalPath?: string) {
   const adopted = applied(product);
   expect(product.game.registry.spots.get(ID.spot)?.name).toBe(name);
-  const current = adopted.report.index!.link!.chain('spots',ID.spot).slice(-1)[0]!;
-  expect(adopted.report.index!.address(current)?.recordId).toBe(winningRecord);
-  if (physicalPath !== undefined) expect(current.record.source.path).toBe(physicalPath);
+  const query = product.game.openAppliedContentQuery();
+  expect(query?.scope).toEqual(adopted);
+  const effective = query?.effective({ table:'spots', key:ID.spot });
+  if (effective?.status !== 'ok' || effective.value.status !== 'one') throw new Error('No exact effective Spot: ' + JSON.stringify(effective));
+  expect(effective.value.row.recordId).toBe(winningRecord);
+  expect(effective.value.row.status).toBe('effective');
+  if (physicalPath !== undefined) expect(effective.value.row.source).toMatchObject({ kind:'file',path:physicalPath,writable:false });
   return adopted;
 }
 
@@ -121,6 +125,17 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     // Warm the user-facing Map resolver before changing any package.
     expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r1.name+'路线');
     const originalB = actualSpot(b,EXPECTED.M.name,mainB);
+    const r1Query = a.game.openAppliedContentQuery()!;
+    const bQuery = b.game.openAppliedContentQuery()!;
+    const oldBrowser = a.game.runtimeContentBrowser;
+    const spotRef = { definitionKind:'spots', fullId:ID.spot };
+    const browserSpot = oldBrowser.getDefinition(spotRef);
+    expect(browserSpot?.summary.sourceMod).toBe('vertical-cover');
+    expect(oldBrowser.getReferences(spotRef).outgoing).toEqual(expect.arrayContaining([
+      expect.objectContaining({value:ID.area,status:'resolved',target:{definitionKind:'areas',fullId:ID.area}}),
+    ]));
+    const r1Page = r1Query.list({view:'declared'},{limit:1});
+    if (r1Page.status !== 'ok' || !r1Page.value.next) throw new Error('No adopted query continuation');
     const produce = (product:Product) => committed(product.command.tick()).result.productions
       .find(row => row.resource === ID.X)?.amount;
     expect(produce(a)).toBe(10);
@@ -133,6 +148,8 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     expect(r2.head).toBe(r1.head + 1);
     expect(applied(a).adoptionId).toBe(originalA.adoptionId);
     expect(a.game.registry.spots.get(ID.spot)?.name).toBe(EXPECTED.r1.name);
+    expect(a.game.openAppliedContentQuery()).toBe(r1Query);
+    expect(r1Query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{name:EXPECTED.r1.name}}});
     // Hold autosave at the debounce, not the IDB/ZIP boundary. The work r3,
     // exported save r2 and live r1 must coexist, with no implicit save.
     vi.useFakeTimers({toFake:['setTimeout','clearTimeout']});
@@ -147,6 +164,12 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
       expect(scoped.hasUnsavedInput).toBe(true);
       expect(scoped.savedStamp).toEqual(r2);
       expect(scoped.workingStamp?.revision).toBe(move.revision);
+      const pending = await a.game.openWorkingContentQuery([record],adoptedA);
+      if (pending.kind !== 'ready') throw new Error('No current working report: ' + JSON.stringify(pending));
+      expect(pending.query.scope).toMatchObject({kind:'working',workVector:expect.arrayContaining([scoped.workingStamp])});
+      expect(pending.query.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{status:'one',row:{
+        name:EXPECTED.r3.name, recordId:record, source:{kind:'file',path:MOVED_SPOT,writable:true},
+      }}});
       const releaseR2 = await a.game.exportAuthorArchive(record,'runtime',{savedRevision:r2.head,savedStamp:r2});
       const parsedR2 = await parsePackFromZipBuffer(releaseR2.bytes);
       expect(parsedR2.manifest.definitions).toContain(COVER_SPOT);
@@ -159,7 +182,14 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
       appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
       expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
       expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
-      expect(appliedR2.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
+      // Internal read-cost probe; public consumers use only the installed query.
+      expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
+      expect(r1Query.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+      expect(a.game.openAppliedContentQuery()?.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
+      expect(oldBrowser.getDefinition(spotRef)).toBeNull();
+      expect(a.game.runtimeContentBrowser.getDefinition(spotRef)?.summary.sourceMod).toBe('vertical-cover');
+      expect(b.game.openAppliedContentQuery()).toBe(bQuery);
+      expect(bQuery.effective({table:'spots',key:ID.spot})).toMatchObject({status:'ok',value:{row:{recordId:mainB}}});
       expect(a.game.state.resources[ID.X]).toBe(10);
       expect(produce(a)).toBe(13);
       expect(a.game.workingCopies.get(record)).toBe(move);
@@ -186,7 +216,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const moved = await a.game.applySavedConfiguration(adoptedA,[r3],false);
     expect(moved.ok,moved.message).toBe(true);
     const appliedR3 = actualSpot(a,EXPECTED.r3.name,record,MOVED_SPOT);
-    expect(appliedR3.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
+    expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
     expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r3.name+'路线');
     expect(produce(a)).toBe(17);
     expect(a.game.state.resources[ID.X]).toBe(40);
@@ -420,6 +450,11 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     const cold = await open(factory,'vertical-parked-map',false);
     opened.push(cold);
     expect(cold.started).toBe('restored');
+    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(await cold.db.read()).toEqual(absent);
+    const reopenedInstance = cold.game.instanceId;
+    await cold.game.restoreProgress();
+    expect(cold.game.instanceId).not.toBe(reopenedInstance);
     expect(cold.game.mapRun.getSnapshot()).toBeNull();
     expect(await cold.db.read()).toEqual(absent);
     const lookalike = await cold.game.applySavedConfiguration(plan(cold,main,wrongOrigin),[],false);

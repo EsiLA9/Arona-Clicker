@@ -7,6 +7,9 @@
 // 数据包 JSON 可能携带未知 target：查找失败回落 0（保持原 default 语义）。
 // ============================================================
 
+import type { WitnessWriter } from '../contracts/witness';
+import { witnessNumber } from '../core/engine-witness';
+import { readLocalResourceAmount, type ReadResourceAmount } from '../contracts/resource';
 import { Condition, ConditionGroup, ConditionTarget, Comparator, ExtraPath, ExtraValue } from '../types';
 import type { ConditionState } from '../contracts/state-query';
 import type { ConditionEvaluationContext } from '../contracts/evaluation-context';
@@ -18,13 +21,13 @@ type TargetEvaluator = (sys: ConditionSystem, cond: Condition, state: ConditionS
 
 const TARGET_EVALUATORS: Record<ConditionTarget, TargetEvaluator> = {
   alwaysTrue: () => 1,
-  resource: (_sys, cond, state) => state.resources[cond.key] ?? 0,
+  resource: (sys, cond, state) => sys.readResourceAmount(cond.key, state),
   spotLevel: (_sys, cond, state) => state.spotLevels[cond.key] ?? 0,
   manager: (_sys, cond, state) => {
     const manager = state.spotManagers[cond.key];
     return manager && manager !== 'none' ? 1 : 0;
   },
-  flag: (_sys, cond, state) => state.flags[cond.key] ? 1 : 0,
+  flag: (_sys, cond, state) => Object.prototype.hasOwnProperty.call(state.flags, cond.key) ? 1 : 0,
   hasEnh: (_sys, cond, state) => state.unlockedEnhancements.includes(cond.key) ? 1 : 0,
   hasTag: (sys, cond, state) => (sys.countOwnedTagSpots(parseTagId(cond.key), state) > 0 ? 1 : 0),
   countTags: (sys, cond, state) => sys.countOwnedTagSpots(parseTagId(cond.key), state),
@@ -72,6 +75,8 @@ export class ConditionSystem implements ConditionEvaluationContext<ConditionStat
   /** @internal 好感等级读取器（由 RosterSystem 提供，注入星级锁与缺省等级兜底）。 */
   affectionLevelReader: (variantId: string, state: ConditionState) => number = () => 0;
 
+  constructor(readonly readResourceAmount: ReadResourceAmount = readLocalResourceAmount) {}
+
   setTagIndex(index: (tag: TagPath) => string[]): void {
     this.tagIndex = index;
   }
@@ -100,34 +105,35 @@ export class ConditionSystem implements ConditionEvaluationContext<ConditionStat
     this.affectionLevelReader = reader;
   }
 
-  evaluate(cond: Condition, state: ConditionState): boolean {
+  evaluate(cond: Condition, state: ConditionState, writer?: WitnessWriter, path?: readonly number[]): boolean {
     const actual = this.getActualValue(cond, state);
-    return this.compare(actual, cond.comparator, cond.value);
+    const passed = this.compare(actual, cond.comparator, cond.value);
+    if (writer) writer.step({ kind: 'tested', path: path ?? [], target: cond.target, key: cond.key,
+      comparator: cond.comparator, actual: witnessNumber(actual), expected: witnessNumber(cond.value), passed });
+    return passed;
   }
 
-  /** 求值一条条件表达式：单条原子条件直接求值，条件组递归求值（Trigger 的 condition 可为两者）。 */
-  evaluateExpr(expr: Condition | ConditionGroup, state: ConditionState): boolean {
-    if ('conditions' in expr && 'type' in expr) {
-      return this.evaluateGroup(expr as ConditionGroup, state);
-    }
-    return this.evaluate(expr as Condition, state);
+  evaluateExpr(expr: Condition | ConditionGroup, state: ConditionState, writer?: WitnessWriter, path?: readonly number[]): boolean {
+    if ('conditions' in expr && 'type' in expr) return this.evaluateGroup(expr, state, writer, path);
+    return this.evaluate(expr, state, writer, path);
   }
 
-  evaluateGroup(group: ConditionGroup, state: ConditionState): boolean {
-    for (const condition of group.conditions) {
-      const result = 'conditions' in condition && 'type' in condition
-        ? this.evaluateGroup(condition as ConditionGroup, state)
-        : this.evaluate(condition as Condition, state);
-      if (group.type === 'AND' && !result) return false;
-      if (group.type === 'OR' && result) return true;
+  evaluateGroup(group: ConditionGroup, state: ConditionState, writer?: WitnessWriter, path?: readonly number[]): boolean {
+    const conditions = group.conditions;
+    for (let index = 0; index < conditions.length; index++) {
+      const result = this.evaluateExpr(conditions[index], state, writer, writer ? [...(path ?? []), index] : undefined);
+      if (group.type === 'AND' && !result || group.type === 'OR' && result) {
+        if (writer && index < conditions.length - 1) writer.step({ kind: 'not-run', path: path ?? [],
+          from: index + 1, count: conditions.length - index - 1,
+          reason: group.type === 'AND' ? 'and-short-circuit' : 'or-short-circuit' });
+        return result;
+      }
     }
-    if (group.type === 'AND') return true;
-    if (group.type === 'OR') return false;
-    return false;
+    return group.type === 'AND';
   }
 
   private getActualValue(cond: Condition, state: ConditionState): number {
-    const evaluator = TARGET_EVALUATORS[cond.target];
+    const evaluator = Object.prototype.hasOwnProperty.call(TARGET_EVALUATORS, cond.target) ? TARGET_EVALUATORS[cond.target] : undefined;
     return evaluator ? evaluator(this, cond, state) : 0;
   }
 
@@ -137,7 +143,7 @@ export class ConditionSystem implements ConditionEvaluationContext<ConditionStat
   }
 
   private compare(actual: number, comparator: string, expected: number): boolean {
-    const op = COMPARATORS[comparator as Comparator];
+    const op = Object.prototype.hasOwnProperty.call(COMPARATORS, comparator) ? COMPARATORS[comparator as Comparator] : undefined;
     return op ? op(actual, expected) : false;
   }
 }

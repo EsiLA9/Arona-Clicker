@@ -32,7 +32,7 @@ export type ReferenceDirection = 'in' | 'out' | 'both';
 const indexedFields = new WeakMap<object, Map<string, RawField | undefined>>();
 const sourceRequests = new WeakMap<object, { kind: string; id: string | null; requests: readonly ReferenceRequest[] }>();
 
-export function createReferenceIndex(catalog: DefinitionCatalog, effective?: ReadonlySet<CatalogDeclaration>) {
+export function createReferenceIndex(catalog: DefinitionCatalog, effective?: ReadonlySet<CatalogDeclaration>, includeShadowedMentions = false) {
   const outgoing = new Map<CatalogDeclaration, AuthorReference[]>();
   // Fixed decoded documents can share location-free facts. Compiled objects
   // can be supplied by callers and may be edited in place between builds.
@@ -89,13 +89,13 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
   }
 
   // Collect located requests before binding. A missing target cannot erase the source field.
-  const demands = inputs.flatMap(({ entry, ref, value }) => {
+  const collect = ({ entry, ref, value }: typeof inputs[number], context: readonly ReferenceEntry[]) => {
     const additional = authorRequests(ref, value);
     const declared = new Set(additional.map(request => request.path));
     const requests = [
       ...definitionRequests(ref, value, (kind, id) => inputsByKindAndId.get(JSON.stringify([kind, id])) ?? [])
         .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request)),
-      ...collectOperationReferences(ref, value, inputs),
+      ...collectOperationReferences(ref, value, context),
       ...additional,
     ];
     return requests.map(request => {
@@ -105,7 +105,17 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
       const { point, rawValue } = locate(entry, sourcePath);
       return { entry, request, point, rawValue };
     });
-  });
+  };
+  const demands = inputs.flatMap(input => collect(input, inputs));
+  // A shadowed declaration can mention a key, but it cannot acquire an effective target in this selection.
+  const mentions = includeShadowedMentions && effective ? [...demands, ...catalog.declarations
+    .filter(entry => !effective.has(entry))
+    .flatMap(entry => {
+      const ref: ReferenceSubject = { definitionKind: entry.record.table, fullId: entry.key ?? null,
+        declarationKey: JSON.stringify([entry.packageRef, entry.occurrenceId]) };
+      const input = { entry, ref, value: entry.record.value };
+      return collect(input, [...inputs, input]);
+    })] : demands;
 
   for (const { entry, request, point, rawValue } of demands) {
     const { path, relation, confidence, scope, targetKinds } = request;
@@ -143,6 +153,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
     coverage,
     diagnostics,
     demands,
+    mentions,
     relations(ref: DeclarationRef, direction: ReferenceDirection = 'both'): {
       incoming?: readonly AuthorReference[];
       outgoing?: readonly AuthorReference[];

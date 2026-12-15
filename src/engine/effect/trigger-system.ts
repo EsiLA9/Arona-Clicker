@@ -1,3 +1,4 @@
+import { type EngineWitness, witnessNumber } from '../core/engine-witness';
 import type { TriggerDef, GameEvent, TriggerEventDef, TriggerEventKind } from '../types';
 import type { TriggerState } from '../contracts/state-query';
 import { EventBus } from '../core/event-bus';
@@ -133,6 +134,7 @@ export class TriggerSystem {
     private readonly bus: EventBus,
     private readonly conditions: ConditionSystem,
     private readonly effects: EffectEngine,
+    private readonly witness?: EngineWitness,
   ) {
     this.unsubscribe = [...new Set(Object.values(ON_KIND_TO_EVENT))].map(type =>
       bus.onRuleSnapshot(type, event => this.capture(event)));
@@ -324,27 +326,66 @@ export class TriggerSystem {
     this.bus.chargeRuleBudget('candidates', keys.size, event.type);
     let ordered = this.orderedByType.get(event.type);
     if (!ordered) this.orderedByType.set(event.type, ordered = [...keys].map(key => this.registrations.get(key)!).sort(compareOrigins));
-    const tickets = ordered.filter(record => (state.activeInit !== '' || record.action) && this.matchesEvent(record.definition.on, event))
-      .map(record => this.ticket(record.key, record.token));
+    const tickets: RegistrationTicket[] = [];
+    const names = this.witness?.enabled ? new Map<RegistrationKey, Registration>() : undefined;
+    for (const record of ordered) {
+      if ((state.activeInit !== '' || record.action) && this.matchesEvent(record.definition.on, event)) {
+        tickets.push(this.ticket(record.key, record.token));
+        names?.set(record.key, record);
+      } else if (this.witness?.enabled) {
+        const writer = this.witness.rule(record.triggerId, event.type, this.bus.readWitnessFact());
+        if (writer) {
+          writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: 'selector-missed' });
+          writer.step({ kind: 'not-run', reason: 'selector-missed' });
+          writer.finish(false);
+        }
+      }
+    }
     if (!tickets.length) return;
     return () => {
       for (const ticket of tickets) {
-        if (!this.isCurrent(ticket)) continue;
-        const record = this.registrations.get(ticket.key)!;
-        const live = this.state!;
+        const current = this.isCurrent(ticket);
+        const record = current ? this.registrations.get(ticket.key) : names?.get(ticket.key);
+        if (!record) continue;
+        const writer = this.witness?.enabled ? this.witness.rule(record.triggerId, event.type, this.bus.readWitnessFact()) : undefined;
+        if (writer && event.type === 'resourceChanged') writer.step({ kind: 'event-value', event: event.type, key: event.resource,
+          before: witnessNumber(event.oldValue), after: witnessNumber(event.newValue) });
         const key = record.onceKey;
-        if (key && (this.onceReservations.has(key) || live.triggersCompleted?.includes(key))) continue;
-        if (record.definition.condition && !this.conditions.evaluateExpr(record.definition.condition, live)) continue;
+        const live = this.state!;
+        if (!current || key && (this.onceReservations.has(key) || live.triggersCompleted?.includes(key))) {
+          if (writer) {
+            const reason = !current ? 'stale-ticket' : this.onceReservations.has(key!) ? 'once-reserved' : 'once-completed';
+            writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: reason });
+            writer.step({ kind: 'not-run', reason });
+            writer.finish(false);
+          }
+          continue;
+        }
+        if (record.definition.condition && !this.conditions.evaluateExpr(record.definition.condition, live, writer)) {
+          if (writer) {
+            writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: 'condition-failed' });
+            writer.finish(false);
+          }
+          continue;
+        }
         this.bus.chargeRuleBudget('actions', record.action ? 1 : record.definition.effects.length, record.key);
         if (key) this.onceReservations.add(key);
         try {
+          if (writer) writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: key ? 'matched-once-reserved' : 'matched' });
           if (record.action) {
             if (!this.runtimeActionHandler) throw new Error(`TriggerActionUnavailable:${record.action.kind}`);
             this.runtimeActionHandler(record.action);
           } else {
-            this.effects.applyEffects(record.definition.effects, { origin: originKey(record.origin) });
+            this.effects.applyEffects(record.definition.effects, { origin: originKey(record.origin) }, writer);
             if (key && !this.commitOnce(key)) throw new Error(`TriggerOnceAlreadyCommittedInReservation:${record.triggerId}`);
           }
+          if (writer) {
+            if (key) writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: 'once-in-working-state' });
+            writer.finish(true);
+          }
+        } catch (error) {
+          if (writer) { writer.step({ kind: 'fault', code: 'rule-effect-failed' }); writer.finish(false); }
+          throw error;
         } finally {
           if (key) this.onceReservations.delete(key);
         }

@@ -1,3 +1,4 @@
+import { isGlobalResource } from '../types/ids';
 import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
 import type { TimedAffectorEffectValue } from '../../engine/contracts/timed-affector';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
@@ -87,14 +88,15 @@ export function wireGameInstance(
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem(undefined, readResourceAmount);
-  g.conditionSystem = new ConditionSystem();
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount, key => isGlobalResource(key) ? 'account' : 'current-init');
+  g.conditionSystem = new ConditionSystem(readResourceAmount);
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
   g.statsService = new StatsService();
   g.conditionSystem.setStatReader(dsl => g.statsService.evaluate(dsl));
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
   g.mutations = new StateMutationService(g.eventBus, g.statsService);
+  g.mutations.commandCommit.setWitness(g.engineWitness);
   const getRuleState = () => g.mutations.stateForRules();
   const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
     generation: g.initService.getRuntimeGeneration(),
@@ -272,11 +274,12 @@ export function wireGameInstance(
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
     readRuleState: getRuleState,
+    witness: g.engineWitness,
   });
   g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
-  g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations);
-  g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine);
+  g.tickSystem = new TickSystem(g.eventBus, g.gameNumSystem, g.mutations, g.engineWitness);
+  g.triggerSystem = new TriggerSystem(g.eventBus, g.conditionSystem, g.effectEngine, g.engineWitness);
   g.mutations.commandCommit.addParticipant(() => {
     const draft = g.triggerSystem.beginRegistrationDraft();
     return { install: draft.commit, discard: draft.rollback };
@@ -373,15 +376,16 @@ export function wireGameInstance(
     valueSystem: g.valueSystem,
     conditionSystem: g.conditionSystem,
     mutations: g.mutations,
+    commandCommit: g.mutations.commandCommit,
     effectEngine: g.effectEngine,
     characterSystem: g.characterSystem,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
     devLog: g.devLog,
     getState: getRuleState,
-    getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
+    isSpotVisible: spotId => g.visibilityEngine.isSpotVisible(spotId, getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
-    getResourceAmount: resourceId => g.initService.getResourceAmount(resourceId),
+    getResourceAmount: resourceId => readResourceAmount(resourceId, getRuleState()),
   });
   const informationRevealAdapter = new InformationRevealAdapter(
     g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, {}, 'information-reveal-runtime',

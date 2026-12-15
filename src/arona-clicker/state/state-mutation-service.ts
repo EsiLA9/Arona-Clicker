@@ -1,3 +1,5 @@
+import type { WitnessWriter } from '../../engine/contracts/witness';
+import { witnessNumber } from '../../engine/core/engine-witness';
 import type { AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
 import { numericAmount } from '../services/economy/payment-authorization';
 import { readPaymentAccount } from '../services/economy/payment-accounts';
@@ -242,7 +244,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
-  private canMutateSpot(spotId: string): boolean {
+  canMutateSpot(spotId: string): boolean {
     return !this.initScopedTargetGuard || this.initScopedTargetGuard(spotId);
   }
 
@@ -434,15 +436,20 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   /** A finite, positive production credit returns this write's actual delta, not a later event-adjusted balance. */
-  produceResource(resource: string, gain: number): number {
+  produceResource(resource: string, gain: number, witness?: WitnessWriter): number {
     if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
     const before = readResourceAmount(resource, this.current);
     const after = before + gain;
     const actual = after - before;
     if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
-    if (actual === 0) return 0;
+    if (actual === 0) {
+      if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: 0, before: witnessNumber(before), after: witnessNumber(before) });
+      return 0;
+    }
     this.writeResource(resource, after);
     this.statsService?.recordResourceChange(resource, actual, after);
+    if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: witnessNumber(actual),
+      before: witnessNumber(before), after: witnessNumber(after), fact: this.eventBus.nextWitnessFact('resourceChanged') });
     this.emit({ type: 'resourceChanged', resource, delta: actual, oldValue: before, newValue: after });
     return actual;
   }
@@ -1145,7 +1152,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** Spot 费用与等级的一次提交点；调用方必须先完成完整的只读校验。 */
   commitSpotTransaction(commit: SpotTransactionCommit): void {
-    if (!this.canMutateSpot(commit.spotId)) return;
+    if (!this.workState || !this.canMutateSpot(commit.spotId)) throw new Error('SpotSettlementOutOfScope');
     const state = this.current;
     const oldLevel = state.spotLevels[commit.spotId] ?? 0;
     const resourceFacts = Object.entries(commit.resourceDeltas).flatMap(([resource, delta]) => {

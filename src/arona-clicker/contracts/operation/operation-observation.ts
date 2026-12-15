@@ -29,7 +29,7 @@ export interface OperationObservation {
     readonly spotId: string;
     readonly paymentOptionId?: string;
   };
-  readonly result: SpotUpgradeResult;
+  readonly result: SpotUpgradeResult | { success: false; spotId: string; error: 'SettlementIndeterminate' | 'CommandRejected'; paymentOptionIds?: never };
   readonly identity: {
     readonly activeInit: string;
     readonly contentRevision: string;

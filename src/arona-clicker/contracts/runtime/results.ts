@@ -43,6 +43,9 @@ export type SpotUpgradeResult =
   | { success: true; spotId: SpotId; newLevel: number }
   | { success: false; spotId: SpotId; error: 'NotFound' | 'NotOwned' | 'InsufficientResource' | 'MaxLevel' | 'ConditionNotMet' | 'PaymentNotDeclared' | 'NoPurchaseRoute' | 'PaymentOptionRequired' | 'PaymentOptionNotFound' | 'PaymentConditionNotMet' | 'InvalidPayment'; paymentOptionIds?: string[] };
 
+export type SpotActionOutcome<R extends SpotUnlockResult | SpotUpgradeResult> =
+  import('./command-outcome').CommandOutcome<Extract<R, { success: true }>, Extract<R, { success: false }>>;
+
 // --- 剧情视图与结果 ---
 
 export interface StoryView {

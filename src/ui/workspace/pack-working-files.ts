@@ -11,7 +11,8 @@ import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 
 export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'
-  | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery' | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
+  | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery' | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery'
+  | 'openWorkingContentQuery'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
   'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
   'readPackWorkStates' | 'authorPathContinues' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
   'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;

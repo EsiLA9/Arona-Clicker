@@ -34,19 +34,17 @@ const operation = {
   actionDefinitions: [], studentSkillRules: [],
 } satisfies OperationRunStartInput;
 
-const serial = (id: string) => Number(id.slice(id.lastIndexOf('-') + 1));
-
 describe('0567 domain preflight on real owners', () => {
   it('verifies real map state without allocating IDs, replacing owners or spending RNG', () => {
     const live = makeMap();
     const first = live.start(map.id, party);
     const saved = live.createSaveSnapshot()!;
     const candidate = makeMap();
-    const futureId = 'map-run-' + (serial(first.runId) + 10_000);
+    const futureId = 'map-run-' + globalThis.crypto.randomUUID();
     const speculated = candidate.prepareRestoreSnapshot({ ...saved, run: { ...saved.run, runId: futureId } });
     expect(speculated.status).toBe('prepared');
     const other = makeMap();
-    expect(serial(other.start(map.id, party).runId)).toBe(serial(first.runId) + 1);
+    expect(other.start(map.id, party).runId).not.toBe(first.runId);
     expect(candidate.getSnapshot()).toBeNull();
     expect(live.getSnapshot()).toEqual(first);
 

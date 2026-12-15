@@ -186,8 +186,9 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     useItem: itemId => game.items.useItem(itemId),
     purchaseEnhancement: enhancementId => game.enhancements.purchaseEnhancement(enhancementId),
     removeEnhancement: enhancementId => game.enhancements.removeEnhancement(enhancementId),
-    unlockSpot: (spotId, paymentOptionId) => game.spot.unlockSpot(spotId, paymentOptionId),
+    unlockSpot: (spotId, paymentOptionId) => hostAvailable() ? game.spot.unlockSpot(spotId, paymentOptionId) : rejected('unavailable', 'HostUnavailable'),
     upgradeSpot: (spotId, paymentOptionId) => {
+      if (!hostAvailable()) return rejected('unavailable', 'HostUnavailable');
       const stateBefore = game.state;
       const before = snapshotSpotUpgradeState(spotId);
       const beforeLogId = highestLogId(game.getDevLogs());
@@ -201,7 +202,9 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
 
       game.recordOperationObservation({
         operation: { kind: 'spot-upgrade', spotId, ...(paymentOptionId === undefined ? {} : { paymentOptionId }) },
-        result,
+        result: result.status === 'committed' ? result.result
+          : result.status === 'rejected' && result.detail ? result.detail
+            : { success: false, spotId, error: result.status === 'indeterminate' ? 'SettlementIndeterminate' : 'CommandRejected' },
         identity: {
           activeInit: stateBefore.activeInit ?? 'none',
           contentRevision: 'unknown',

@@ -1,3 +1,4 @@
+import type { EngineWitness } from '../../engine/core/engine-witness';
 import type { EventBus, ObservationBatch } from '../../engine/core/event-bus';
 import type { GameEvent } from '../../engine/types/events';
 import {
@@ -57,6 +58,7 @@ export class CommandCommit {
   private readonly records = new Map<string, OperationRecord>();
   private readonly participants: (() => CommitDraft)[] = [];
   private rollbackProjection?: () => void;
+  private witness?: EngineWitness;
 
   constructor(private readonly bus: EventBus) {}
 
@@ -85,6 +87,8 @@ export class CommandCommit {
     this.progressRevision++;
   }
 
+  setWitness(witness: EngineWitness): void { this.witness = witness; }
+
   /** Runtime wiring is the only owner that registers private write participants. */
   addParticipant(begin: () => CommitDraft): void { this.participants.push(begin); }
   onRejectedDraft(rebuildProjection: () => void): void { this.rollbackProjection = rebuildProjection; }
@@ -100,6 +104,7 @@ export class CommandCommit {
     if (this.sequence >= Number.MAX_SAFE_INTEGER) return rejected('unavailable', 'CommandSequenceExhausted');
     const operationId = this.idPrefix + ':' + (++this.sequence);
     this.active = operationId;
+    this.witness?.beginOperation(operationId, kind, this.progressRevision);
 
     let stage: 'preparing' | 'installing' | 'committed' = 'preparing';
     let capture: ObservationBatch<GameEvent> | undefined;
@@ -116,6 +121,7 @@ export class CommandCommit {
       if ('status' in decision) {
         capture.close();
         const rollbackError = this.discard(drafts, Boolean(capture?.facts.length));
+        this.witness?.finishOperation(rollbackError ? 'indeterminate' : 'rejected-attempt');
         return rollbackError ? this.quarantine(operationId, kind, rollbackError) : decision;
       }
       result = detachReceipt(decision.result);
@@ -126,6 +132,7 @@ export class CommandCommit {
       this.advanceRevision();
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
       stage = 'committed';
+      this.witness?.finishOperation('committed', this.progressRevision);
       let warnings: readonly NotificationWarning[];
       try { warnings = Object.freeze([...capture.publish()]); }
       catch (error) {
@@ -138,6 +145,7 @@ export class CommandCommit {
     } catch (error) {
       capture?.close();
       const rollbackError = this.discard(drafts, Boolean(capture?.facts.length));
+      this.witness?.finishOperation(stage !== 'preparing' || rollbackError ? 'indeterminate' : 'rejected-attempt');
       if (stage !== 'preparing' || rollbackError) return this.quarantine(operationId, kind, rollbackError ?? describe(error));
       return Object.freeze({
         ...rejected('rule-fault', 'CommandPreparationFailed'),

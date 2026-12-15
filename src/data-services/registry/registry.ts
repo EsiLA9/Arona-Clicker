@@ -1607,6 +1607,15 @@ export class Registry {
     return {
       bind: (target: Registry) => target.bindInstallation(structuredClone(material)),
       facts: () => Registry.installationFacts(material),
+      mergedDefinition: (table: string, key: string): unknown => {
+        switch (table) {
+          case 'gearConfig': return structuredClone(material._gearConfig);
+          case 'characterPersistConfig': return structuredClone(material._characterPersistConfig);
+          case 'affectionConfig': return structuredClone(material._affectionConfig);
+          case 'extras': return structuredClone(getAtPath(material._extras, key));
+          default: return undefined;
+        }
+      },
     };
   }
 

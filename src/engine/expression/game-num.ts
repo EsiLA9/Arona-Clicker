@@ -6,7 +6,7 @@
 //   manager/extra/resource 变更 → 失效重建）。
 // - 状态字段：价值树（gains）、spot 子树、zone 节点、
 //   parents / allNodes / zoneNodes 等索引（供 build/tag 模块读写）。
-// - 求值入口：evaluate / evaluateWithBreakdown / getGainNode / getResources /
+// - 求值入口：evaluate / getGainNode / getResources /
 //   evaluateResourceGain /
 //   evaluateSpotYield（层级视图含自身 flat/flows；getSpotMultiplier 已删，UI 经
 //   buildZoneNode 精确读区节点）。
@@ -22,8 +22,11 @@ import type { GameNumRegistryContext, GameNumFlowSource } from '../contracts/eva
 import type { GameNumAffectorContext } from '../contracts/evaluation-context';
 import { ResourceReaders } from './resource-readers';
 import { ValueSystem } from './value-system';
-import type { GameNum, GameNumEvalDeps, BreakdownResult } from './game-num-eval';
-import { evaluateGameNum, evaluateGameNumBreakdown } from './game-num-eval';
+import type { EngineWitness } from '../core/engine-witness';
+import { witnessNumber } from '../core/engine-witness';
+import type { WitnessWriter } from '../contracts/witness';
+import type { GameNum, GameNumEvalDeps } from './game-num-eval';
+import { evaluateGameNum } from './game-num-eval';
 import type { EntityRef } from './tag-effect';
 import type { ZoneNode } from './game-num-internal';
 import type { ProjectedZoneRow } from './game-num-tag';
@@ -52,6 +55,7 @@ export interface GameNumContext {
   affectorEngine: GameNumAffectorContext;
   eventBus?: EventBus;
   readRuleState?: () => GameNumState;
+  witness?: EngineWitness;
 }
 
 export class GameNumSystem {
@@ -62,6 +66,7 @@ export class GameNumSystem {
   private readonly unsubscribers: (() => void)[] = [];
   private disposed = false;
   private readonly readRuleState?: () => GameNumState;
+  private readonly witness?: EngineWitness;
 
   /** 资源 -> 该资源 primitiveGain 根节点（add 树）。 */
   gains = new Map<string, GameNum>();
@@ -113,6 +118,7 @@ export class GameNumSystem {
     this.valueSystem = ctx.valueSystem;
     this.affectorEngine = ctx.affectorEngine;
     this.readRuleState = ctx.readRuleState;
+    this.witness = ctx.witness;
 
     if (this.bus) {
       const invalidate = () => this.invalidateProduction();
@@ -191,18 +197,11 @@ export class GameNumSystem {
 
   // ---------------- 求值入口 ----------------
 
-  evaluate(node: GameNum, state: GameNumState): number {
+  evaluate(node: GameNum, state: GameNumState, writer?: WitnessWriter): number {
     // A draft must not write a published cache, nor may a reentrant read of the
     // published state clear dirty bits that protect the pending installation.
     const useCache = !this.disposed && state === this.state && this.allNodes.has(node) && !this.bus?.preparing;
-    return evaluateGameNum(node, state, this.evalDeps(), useCache);
-  }
-
-  evaluateWithBreakdown(node: GameNum, state: GameNumState): BreakdownResult {
-    return {
-      value: this.evaluate(node, state),
-      contributions: [evaluateGameNumBreakdown(node, state, this.evalDeps())],
-    };
+    return evaluateGameNum(node, state, this.evalDeps(), useCache, writer, this.witness?.cache);
   }
 
   getGainNode(resource: string): GameNum | undefined {
@@ -214,10 +213,13 @@ export class GameNumSystem {
     return this.resourceOrder;
   }
 
-  evaluateResourceGain(resource: string, state: GameNumState): number {
+  evaluateResourceGain(resource: string, state: GameNumState, purpose: 'production' | 'query' = 'query', productionWriter?: WitnessWriter): number {
+    const writer = purpose === 'production' ? productionWriter : this.witness?.numeric(resource, 'query');
     const node = this.gains.get(resource);
-    if (!node) return 0;
-    return this.evaluate(node, state);
+    if (!node && writer) writer.step({ kind: 'not-run', reason: 'no-resource-node' });
+    const value = node ? this.evaluate(node, state, writer) : 0;
+    if (purpose === 'query' && writer) writer.finish(witnessNumber(value));
+    return value;
   }
 
   evaluateSpotYield(spotId: string, state: GameNumState): number {
@@ -231,7 +233,9 @@ export class GameNumSystem {
     for (const [key, node] of this.spotResourceSubtrees) {
       if (!key.startsWith(`${spotId}@`)) continue;
       const resource = key.slice(spotId.length + 1);
-      const value = this.evaluate(node, state);
+      const writer = this.witness?.numeric(resource, 'query', spotId);
+      const value = this.evaluate(node, state, writer);
+      if (writer) writer.finish(witnessNumber(value));
       if (value !== 0) result[resource] = value;
     }
     return result;
