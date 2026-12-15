@@ -12,6 +12,7 @@ import { validateAuthorPaths, type AuthorFileChange, type AuthorFileCommit, type
 import { isOrganizationControl } from './author-organization';
 import { authorConflict, mergeAuthorFile, mergeAuthorText } from './author-file-merge';
 import { AuthorSaveQueue, type AuthorLeafScope } from './author-save-queue';
+import { decodeLeafAddress, replayAuthorLeaves, type LeafAddress } from './author-leaf-replay';
 import { AuthorActionNotSaved, AuthorWriteConflict, type ActionTicket, type AuthorBatch,
   type AuthorSaveOutcome, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
@@ -246,6 +247,7 @@ export function storedPackFromParsed(parsed: ParsedPack, record: StoredPack, sou
 export interface AuthorWorkingPort {
   save(preview: AuthorPackPreview, commit: AuthorFileCommit & { batch: AuthorBatch }): Promise<AuthorSaveReceipt>;
   readBatch(batch: AuthorBatch): Promise<AuthorSaveReceipt | undefined>;
+  readLeafReplay?(preview: AuthorPackPreview, before: SavedStamp, leaves: readonly string[]): Promise<AuthorPackPreview | undefined>;
   reload(): Promise<AuthorPackPreview>;
 }
 
@@ -258,18 +260,80 @@ type AuthorSession = {
 
 export type AuthorSaveTarget = { readonly copy: PackWorkingCopy; readonly outcome?: AuthorSaveOutcome; readonly saved?: SavedStamp };
 
+interface HistoryEntry {
+  readonly before: PackWorkingCopy;
+  readonly after: PackWorkingCopy;
+  readonly path: string;
+  readonly scope?: AuthorLeafScope;
+}
+
+function leafPaths(tokens: readonly string[]) {
+  const result = new Map<string, LeafAddress[]>();
+  for (const token of tokens) {
+    const address = decodeLeafAddress(token);
+    result.set(address[0], [...(result.get(address[0]) ?? []), address]);
+  }
+  return result;
+}
+
+function contentsAt(copy: PackWorkingCopy, file: WorkingFile | undefined) {
+  return file && (file.blob ?? workingFileText(copy, file));
+}
+
+/** Keep all remote or later values that this particular forward/inverse never touched. */
+function projectAttachment(from: PackWorkingCopy, to: PackWorkingCopy, current: PackWorkingCopy, scope?: AuthorLeafScope) {
+  const old = new Map(from.baseline.map(file => [file.path, file]));
+  const next = new Map(to.baseline.map(file => [file.path, file]));
+  const baseline = new Map(current.baseline.map(file => [file.path, file]));
+  const changes = { ...current.changes };
+  const leafWrites = leafPaths(scope?.leaves ?? []);
+  for (const path of new Set([...old.keys(), ...next.keys()])) {
+    const before = contentsAt(from, old.get(path));
+    const after = contentsAt(to, next.get(path));
+    if (before === after) continue;
+    const live = contentsAt(current, baseline.get(path));
+    const leaves = leafWrites.get(path);
+    if (leaves && typeof before === 'string' && typeof after === 'string' && typeof live === 'string') {
+      Object.defineProperty(changes, path, { value: replayAuthorLeaves(before, after, live, leaves), enumerable: true, configurable: true });
+      continue;
+    }
+    if (live !== before) throw new AuthorWriteConflict('file-moved', `文件已有其他修改，不能直接恢复：${path}`, path);
+    delete changes[path];
+    const file = next.get(path);
+    if (file) {
+      baseline.set(path, file);
+      if (!file.blob && Object.prototype.hasOwnProperty.call(to.changes, path)) {
+        Object.defineProperty(changes, path, { value: to.changes[path], enumerable: true, configurable: true });
+      }
+    } else baseline.delete(path);
+  }
+  const oldInputs = new Map(from.fieldInputs?.map(input => [fieldKey(input), input]));
+  const nextInputs = new Map(to.fieldInputs?.map(input => [fieldKey(input), input]));
+  const inputs = new Map(current.fieldInputs?.map(input => [fieldKey(input), input]));
+  for (const key of new Set([...oldInputs.keys(), ...nextInputs.keys()])) {
+    const before = JSON.stringify(oldInputs.get(key));
+    const after = nextInputs.get(key);
+    if (before === JSON.stringify(after)) continue;
+    if (JSON.stringify(inputs.get(key)) !== before) throw new Error('待修正输入已有其他修改，不能直接恢复。');
+    if (after) inputs.set(key, after);
+    else inputs.delete(key);
+  }
+  return { ...current, baseline: [...baseline.values()], changes, fieldInputs: [...inputs.values()], revision: current.revision + 1 };
+}
+
 export class PackWorkingCopies {
   private readonly copies = new Map<string, PackWorkingCopy>();
   private readonly persisted = new Map<string, number>();
   private readonly writes = new Map<string, Promise<void>>();
   private readonly authorTransactions = new Set<string>();
-  private readonly undoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
-  private readonly redoHistory = new Map<string, Array<{ copy: PackWorkingCopy; path: string }>>();
+  private readonly undoHistory = new Map<string, HistoryEntry[]>();
+  private readonly redoHistory = new Map<string, HistoryEntry[]>();
   private readonly listeners = new Map<string, Set<(copy: PackWorkingCopy) => void>>();
   private readonly persistenceListeners = new Map<string, Set<(copy: PackWorkingCopy, error?: unknown) => void>>();
   private readonly flushTimers = new Map<string, { copy: PackWorkingCopy; timer: ReturnType<typeof setTimeout> }>();
   private readonly authors = new Map<string, AuthorSession>();
   private readonly authorOwners = new WeakMap<PackWorkingCopy, AuthorSession>();
+  private readonly pendingHistory = new Map<string, { copy: PackWorkingCopy; accept: () => void }>();
   private store?: WorkingCopyStore;
   get available(): boolean { return Boolean(this.store); }
 
@@ -339,7 +403,7 @@ export class PackWorkingCopies {
   /** Fix the action prefix synchronously. Later input cannot extend this target. */
   async saveAuthorTarget(copy: PackWorkingCopy): Promise<AuthorSaveTarget> {
     const author = this.authorOwners.get(copy);
-    if (!author || this.authors.get(copy.recordId) !== author) throw new Error('作者工作会话已变化，请重新打开。');
+    if (!author || this.authors.get(copy.recordId) !== author) throw new Error('该文件会话已关闭或所属包已移除。');
     const outcome = await author.queue.saveCopy(copy);
     if (outcome) return { copy, outcome, ...(outcome.status === 'saved' && { saved: outcome.receipt.saved }) };
     if (this.copies.get(copy.recordId) !== copy) throw new Error('浏览中的作者版本已变化，请重新读取。');
@@ -377,7 +441,7 @@ export class PackWorkingCopies {
       if (!isCurrent() || this.authors.get(id) !== author || this.copies.get(id) !== copy || author.preview !== expected) {
         throw new Error('数据包来源已变化，请重新打开。');
       }
-      this.recordHistory(id, copy, edits[0].path);
+      this.recordHistory(id, copy, next, edits[0].path);
       this.replace(next);
       await this.flush(next);
       return author.preview.root!;
@@ -412,6 +476,7 @@ export class PackWorkingCopies {
     const author = this.authors.get(id);
     if (!author) return;
     this.authors.delete(id);
+    this.pendingHistory.delete(id);
     author.queue.close();
     clearTimeout(this.flushTimers.get(id)?.timer);
     this.flushTimers.delete(id);
@@ -431,7 +496,7 @@ export class PackWorkingCopies {
     if (!recordEpoch || preview.root?.mode === 'source') throw new Error('当前作者文件没有可写身份。');
     const record = Object.freeze({ recordId: preview.recordId, recordEpoch });
     const author: AuthorSession = { preview, disk: copy, port,
-      queue: new AuthorSaveQueue(record, crypto.randomUUID(), (saved, batch) => this.freezeAuthor(saved, author, batch),
+      queue: new AuthorSaveQueue(record, crypto.randomUUID(), (saved, batch, leaves) => this.freezeAuthor(saved, author, batch, leaves),
         (saved, outcome) => {
           if (this.authors.get(copy.recordId) !== author || outcome.status === 'superseded') return;
           this.notifyPersistence(saved, outcome.status === 'saved' ? undefined : new AuthorActionNotSaved(outcome));
@@ -492,13 +557,18 @@ export class PackWorkingCopies {
       const savedBytes = markdown ? savedFiles.get(path)?.blob : undefined;
       if ((oldBytes ?? old) === (pendingBytes ?? pending)) continue;
       const latest = savedBytes && originalVersions.get(path) === savedVersions.get(path) ? oldBytes ?? savedBytes : savedBytes ?? current;
-      const choose = (keepLocal?: boolean) => markdown
-        ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
-        : mergeAuthorFile(old, pending, current, keepLocal);
+      const stableVersion = originalVersions.get(path) === savedVersions.get(path);
+      const choose = (keepLocal?: boolean) => {
+        // An unseen rewrite may have changed this value and changed it back.
+        // Without a leaf proof, require explicit review even if the current texts happen to agree.
+        if (!stableVersion && keepLocal === undefined) return authorConflict;
+        return markdown ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
+          : mergeAuthorFile(old, pending, current, keepLocal);
+      };
       let merged = choose();
       if (merged === authorConflict) {
         conflicts.set(path, { path, local: display(pendingBytes ?? pending), saved: display(latest) });
-        merged = selection ? choose(selection.keepLocal) : latest;
+        merged = !selection || !selection.keepLocal ? latest : choose(true);
         if (merged === authorConflict) throw new Error(`无法解决作者文件冲突：${path}。`);
       }
       if (merged === latest) continue;
@@ -541,6 +611,7 @@ export class PackWorkingCopies {
     if (conflicts.size && !selection) return { head, auxiliaryVersion, localRevision: local.revision, conflicts: [...conflicts.values()] };
 
     author.queue.reconcile();
+    this.pendingHistory.delete(id);
     author.disk = saved;
     author.preview = preview;
     this.persisted.set(id, saved.revision);
@@ -622,6 +693,7 @@ export class PackWorkingCopies {
 
   write(id: string, expectedRevision: number, files: readonly WorkingTextChange[],
     fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope): PackWorkingCopy {
+    if (this.pendingHistory.has(id)) throw new Error('请先保存或核对待处理的撤销／重做。');
     if (this.authorTransactions.has(id)) throw new Error('正在提交作者文件事务。');
     const copy = this.get(id);
     if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
@@ -665,40 +737,63 @@ export class PackWorkingCopies {
     if (this.authors.has(id)) validateAuthorPaths(baseline.map(file => file.path.toLowerCase()));
     const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 }, files.map(file => file.path));
     const scopeChanged = next.changes['datapack.json'] !== copy.changes['datapack.json'];
-    this.recordHistory(id, copy, changedPath ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path);
+    const leaves = !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined;
+    this.recordHistory(id, copy, next, changedPath ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves);
     const previous = fileRevisions.get(copy);
     const changed = new Map(previous?.changed);
     for (const file of files) changed.set(file.path, next.revision);
     if (scopeChanged) changed.set('datapack.json', next.revision);
     fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
-    return this.replace(next, !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined);
+    return this.replace(next, leaves);
   }
 
-  private recordHistory(id: string, copy: PackWorkingCopy, path: string): void {
+  private recordHistory(id: string, before: PackWorkingCopy, after: PackWorkingCopy, path: string, scope?: AuthorLeafScope): void {
     const history = this.undoHistory.get(id) ?? [];
-    history.push({ path, copy });
+    history.push({ path, before, after, scope });
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
     this.redoHistory.delete(id);
   }
 
   undo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
-    return this.moveHistory(id, this.undoHistory, this.redoHistory);
+    return this.moveHistory(id, this.undoHistory, this.redoHistory, false);
   }
 
   redo(id: string): { copy: PackWorkingCopy; path: string } | undefined {
-    return this.moveHistory(id, this.redoHistory, this.undoHistory);
+    return this.moveHistory(id, this.redoHistory, this.undoHistory, true);
   }
 
-  private moveHistory(id: string, source: typeof this.undoHistory, target: typeof this.undoHistory) {
-    if (this.authorTransactions.has(id)) return undefined;
+  private moveHistory(id: string, source: typeof this.undoHistory, target: typeof this.undoHistory, forward: boolean) {
+    if (this.authorTransactions.has(id) || this.pendingHistory.has(id) || this.authorSaveState(id) === 'conflict') return undefined;
     const copy = this.copies.get(id);
-    const last = source.get(id)?.pop();
-    if (!copy || !last) return undefined;
-    const history = target.get(id) ?? [];
-    history.push({ copy, path: last.path });
-    target.set(id, history);
-    return { copy: this.replace({ ...last.copy, revision: copy.revision + 1 }), path: last.path };
+    const stack = source.get(id);
+    const last = stack?.[stack.length - 1];
+    if (!copy || !stack || !last) return undefined;
+    const [from, to] = forward ? [last.before, last.after] : [last.after, last.before];
+    const next = projectAttachment(from, to, copy, last.scope);
+    validateAuthorPaths(next.baseline.map(file => file.path.toLowerCase()));
+    const accept = () => {
+      stack.pop();
+      const history = target.get(id) ?? [];
+      history.push(last);
+      target.set(id, history);
+    };
+    if (!this.authors.has(id)) {
+      accept();
+      return { copy: this.replace(next), path: last.path };
+    }
+    this.pendingHistory.set(id, { copy: next, accept });
+    this.replace(next);
+    const ticket = this.actionTicket(next)!;
+    void this.saveAction(ticket);
+    return { copy: next, path: last.path };
+  }
+
+  private notifyWorkChange(next: PackWorkingCopy): void {
+    for (const listener of this.listeners.get(next.recordId) ?? []) {
+      try { listener(next); }
+      catch (error) { console.error('Author working-change observer failed', error); }
+    }
   }
 
   private replace(next: PackWorkingCopy, scope?: AuthorLeafScope): PackWorkingCopy {
@@ -716,10 +811,7 @@ export class PackWorkingCopies {
       }, 150);
       this.flushTimers.set(next.recordId, { copy: next, timer });
     }
-    for (const listener of this.listeners.get(next.recordId) ?? []) {
-      try { listener(next); }
-      catch (error) { console.error('Author working-change observer failed', error); }
-    }
+    this.notifyWorkChange(next);
     return next;
   }
 
@@ -761,7 +853,45 @@ export class PackWorkingCopies {
     return task;
   }
 
-  private freezeAuthor(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch) {
+  private freezeAuthor(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch, leaves: readonly string[]) {
+    let frozen = this.prepareAuthorWrite(copy, author, batch, leaves);
+    const original = author.preview;
+    return {
+      write: async () => {
+        try { return await frozen.write(); }
+        catch (cause) {
+          const stamp = this.savedStamp(copy.recordId);
+          if (!(cause instanceof AuthorWriteConflict) || cause.reason !== 'head-moved' || !frozen.leaves.length
+            || !stamp || !author.port.readLeafReplay || original !== author.preview || this.get(copy.recordId) !== copy) throw cause;
+          const fresh = await author.port.readLeafReplay(original, stamp, frozen.leaves);
+          if (!fresh) throw cause;
+          const disk = await workingViewFromAuthor(fresh);
+          if (original !== author.preview || this.get(copy.recordId) !== copy || this.authors.get(copy.recordId) !== author) throw cause;
+          let merged: PackWorkingCopy;
+          try { merged = { ...projectAttachment(author.disk, copy, disk, { leaves: frozen.leaves }), revision: copy.revision + 1 }; }
+          catch { throw cause; }
+          const previous = fileRevisions.get(copy);
+          const touches = new Map(previous?.changed);
+          const beforePaths = new Map(original.files.map(row => [row.path, row.fileRevision]));
+          for (const row of fresh.files) if (beforePaths.get(row.path) !== row.fileRevision) touches.set(row.path, merged.revision);
+          for (const path of [...beforePaths.keys()].filter(path => !fresh.files.some(row => row.path === path))) touches.set(path, merged.revision);
+          fileRevisions.set(merged, { base: previous?.base ?? copy.revision, changed: touches });
+          author.queue.rebaseInFlight(copy, merged);
+          author.preview = fresh;
+          author.disk = disk;
+          this.copies.set(copy.recordId, merged);
+          this.authorOwners.set(merged, author);
+          frozen = this.prepareAuthorWrite(merged, author, batch, leaves);
+          this.notifyWorkChange(merged);
+          return frozen.write();
+        }
+      },
+      inspect: () => author.port.readBatch(batch),
+      accept: (receipt: AuthorSaveReceipt) => frozen.accept(receipt),
+    };
+  }
+
+  private prepareAuthorWrite(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch, leaves: readonly string[]) {
     const { preview, disk } = author;
     const onDisk = new Map(disk.baseline.map(file => [file.path, file]));
     const versions = new Map(preview.files.map(file => [file.path, file]));
@@ -793,14 +923,23 @@ export class PackWorkingCopies {
       if (!after.has(key)) recovery.push({ kind: 'clear', address: fieldAddress(input) });
     }
     for (const [key, input] of after) {
-      if (JSON.stringify(before.get(key)) === JSON.stringify(input)) continue;
+      if (JSON.stringify(before.get(key)) === JSON.stringify(input)) {
+        const changed = files.find(file => file.path === input.path)?.file;
+        const underlying = changed && copy.baseline.find(file => file.path === input.path);
+        if (!underlying || underlying.blob || fieldValueAt(workingFileText(copy, underlying), input) !== input.original) continue;
+      }
       const baseFileRevision = fileVersions.get(input.path);
       if (baseFileRevision === undefined) throw new Error(`待修正输入的文件不存在：${input.path}`);
       recovery.push({ kind: 'set', input: { ...fieldAddress(input), rawInput: input.raw, original: input.original,
         baseRevision: head, baseFileRevision, updatedAt: Date.now() } });
     }
-    const commit = { expected, files, recovery, batch };
+    const paths = new Set(files.map(file => file.path));
+    const scoped = leaves.filter(leaf => paths.has(decodeLeafAddress(leaf)[0]));
+    const authoredLeaves = !recovery.length && scoped.length && files.every(file =>
+      file.file !== null && file.expectedFileRevision !== null && scoped.some(leaf => decodeLeafAddress(leaf)[0] === file.path)) ? scoped : [];
+    const commit = { expected, files, recovery, batch, authoredLeaves };
     return {
+      leaves: authoredLeaves,
       write: () => author.port.save(preview, commit),
       inspect: () => author.port.readBatch(batch),
       accept: ({ saved }: AuthorSaveReceipt) => {
@@ -819,7 +958,14 @@ export class PackWorkingCopies {
         head: saved.head, auxiliaryVersion: saved.auxiliaryVersion };
         author.preview = { ...preview, root, files: [...versions.values()], recovery: [...savedRecovery.values()] };
         author.disk = copy;
-        if (this.authors.get(copy.recordId) === author) this.persisted.set(copy.recordId, copy.revision);
+        if (this.authors.get(copy.recordId) === author) {
+          this.persisted.set(copy.recordId, copy.revision);
+          const history = this.pendingHistory.get(copy.recordId);
+          if (history?.copy === copy) {
+            this.pendingHistory.delete(copy.recordId);
+            history.accept();
+          }
+        }
       },
     };
   }

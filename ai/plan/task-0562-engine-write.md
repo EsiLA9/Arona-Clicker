@@ -47,4 +47,6 @@ r2 失败后 r3 能写；r3 覆盖或包含 r2 时两个等待结果有别。源
 第一段已将有作者文件的工作会话改为按记录代次排队。当前文件、恢复项和动作回执同事务提交；已存、被后续连续输入取代、冲突、确定失败和待核查分开。普通写离开包库的目录写队尾。已打开的编辑器和组织操作沿工作会话进入同一写入端口；组动作的所有文件定位取自原图。发行按钮捕获工作会话身份或精确的已存向量，不再用单一修订号确认该次动作。
 
 - `npm test -- tests/engineering-modularization/author-action-receipt.test.ts --maxWorkers=1 --reporter=verbose`：真实产品 Runtime 调用 IndexedDB 存储适配器，Node 中由锁定的 IndexedDB 实验实现运行，9 条通过。覆盖双连接、动作包含与替换、隔离失败、目标写失败回滚、只丢响应、代次 ABA、同包组合位置与撤销。不代表真实 Chromium 验收。
-- 尚需收尾：真实 Chromium 同源复验；基于逐次持久证据的安全重放与细粒度逆操作；采用前草稿独立封存及正式采用的联合回执；不再接收旧整份副本的产品切换；追查旧句柄与跨页动作。完整切换前不勾完本项。
+- 第二段加强 e.g. 同一批次只有字节摘要与动作身份都匹配才允许返还既有回执；IDB 确认中止与回执传递丢失分开处理。在已知同一代次、已验证叶触碰证明、清单与辅助状态不变、最多 32 次修订的条件下，同文件非冲突字段可自动安全重放一次。历史逆操作只恢复当初改变的值和文件，保留其它窗口已存的兄弟字段。已关闭或重建的记录不接受旧会话写入；普通保存、历史和组织入口使用同一个作者提交。
+- 真 Chromium 131.0.6778.0：`ARONA_TEST_CHROME=.test-artifacts/chromium-native npm test -- tests/engineering-modularization/author-receipt-native.test.ts tests/engineering-modularization/author-pack-indexeddb.test.ts tests/engineering-modularization/author-action-receipt.test.ts --maxWorkers=1 --reporter=verbose` 共 3 文件、14/14。专测以同源两个独立浏览器环境验证两动作同一回执 r2、在回执写阶段触发真实 abort、重开仍为 r2，无该票回执；下一尝试独立将结果写到 r3，原票仍失败。完整既有浏览器流程也通过。旧 whole-file 自动合并用例改为先展示冲突再明确选择，另外以结构化叶测试证明安全自动重放。
+- 尚需收尾：采用前草稿独立封存及采用联合回执的接线；不再接收旧整份副本的产品切换；其余已确认计划守卫、保留期控制与跨页动作验收。完整切换前不勾完本项。
