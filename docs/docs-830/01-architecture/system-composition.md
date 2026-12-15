@@ -11,7 +11,7 @@
 | Engine | 通用表达式、事件、效果、统计、可见性与 Tick | `src/engine/` |
 | AronaClicker 领域 | 产品状态、内容、业务服务与只读读模型 | `src/arona-clicker/` |
 | 游戏 UI | Controller 命令、界面组件、导航、Flow 与表现 | `src/ui/` |
-| 创作与工程支持 | 独立内容编辑器、示例资源、测试和工程脚本 | `tools/datapack-editor/`、`src/data/`、`tests/`、`scripts/` |
+| 创作与工程支持 | 游戏内作者工作台、示例资源、测试和工程脚本 | `src/data-services/authoring/`、`src/data/`、`tests/`、`scripts/` |
 
 ```mermaid
 flowchart LR

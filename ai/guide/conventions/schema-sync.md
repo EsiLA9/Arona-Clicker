@@ -1,20 +1,9 @@
-# 05-conventions/schema-sync — Datapack Schema 同步
+# 现行作者结构同步
 
-> 本文回答：修改数据契约后，如何维护现有 Schema 生成产物和同步检查。独立 `/editor` 已弃用，包管理与内容编辑入口是 `/game`。
+包管理与内容编辑只有游戏内高级编辑器入口。旧独立页面和 Schema 增补表已退出。
 
-## 权威输入与生成结果
-
-- 类型和定义契约位于 `src/engine/types/`、`src/engine/contracts/`、`src/data-services/contracts/`。
-- 生成器位于 `scripts/gen-engine-schema.mjs`。
-- 生成协议为 `tools/datapack-editor/schema/engine-defs.gen.json`；禁止直接编辑生成文件。
-- 编辑器补充语义位于 `tools/datapack-editor/schema/editor-extras.ts`，合并逻辑位于 `schema/merge.ts`。
-
-## 变更流程
-
-1. 修改源类型，并为面向作者的字段和枚举添加清晰 TSDoc。
-2. 运行 `npm run gen:schema` 更新生成协议。
-3. 对复杂字段维护 `editor-extras.ts` 的表元数据。
-4. 运行 `tools/datapack-editor/schema/engine-schema.sync.test.ts` 对应测试。
-5. 运行 `npx tsc --noEmit` 检查契约使用者。
-
-该协议仅负责编辑器字段同步，不替代 Registry 引用校验或编辑器交互测试。
+1. 修改真实输入合同：`src/data-services/contracts/datapack.ts` 及它引用的领域类型，或 `src/data-services/datapack/manifest.ts` 的 `CurrentPackManifestSource`。引擎 Effect、Extra、Affector、Trigger 等结构跟随其权威引擎合同。
+2. 执行 `npm run gen:schema` 将当前 TypeScript 类型投影到 `src/data-services/authoring/schema/current.gen.json`。禁止手改。生成结果区分必填字段、枚举值、判别联合、字典及递归节点，不含机器路径和时间。
+3. 执行 `npm run check:schema` 和 `npm test -- tests/engineering-modularization/current-schema.test.ts tests/engineering-modularization/authoring-current-format.test.ts`。对新分支验证至少一个正例、一个缺字段或错枚举反例，并通过真正的 ZIP 或工作稿入口核对物理指针。
+4. 静态检查只描述可读 JSON；业务键、排序、跨文件引用、Effect 在特定上下文的语义仍分别由现行声明、链接及运行领域验证负责。作者编辑能力和写权限归内容策略及工作修订，不由生成物推导。
+5. 内置 Base 源变化后运行 `node scripts/sync-base-datapack-bundle.mjs --write`，默认发布分片参照 `npm run datapack:export-base`；开发样例只修改展开目录并运行 `npm run gen:development-packs`，可用 `npm run check:development-packs` 检查。

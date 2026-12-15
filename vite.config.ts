@@ -6,14 +6,13 @@ import { startupDiagnostics } from './scripts/vite-startup-diagnostics';
 const resolveEntry = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 
 /**
- * MPA 入口路由：把 /game、/editor 映射到对应 HTML。
+ * MPA 入口路由：把 /game 映射到对应 HTML。
  * Vite 构建产物按「相对 root 的路径」保留目录结构（web-dist/src/ui/index.html 等），
  * 因此 dev（源码）与 preview（产物）使用同一套映射。
  */
 function mpaRoutes(): Plugin {
   const targets: Record<string, string> = {
     '/game': '/src/ui/index.html',
-    '/editor': '/tools/datapack-editor/ui/index.html',
   };
   const redirect = (req: IncomingMessage, res: ServerResponse, next: () => void): void => {
     const url = req.url ?? '';
@@ -75,7 +74,6 @@ export default defineConfig({
       input: {
         portal: resolveEntry('index.html'),
         game: resolveEntry('src/ui/index.html'),
-        editor: resolveEntry('tools/datapack-editor/ui/index.html'),
       },
     },
   },

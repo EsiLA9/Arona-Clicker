@@ -250,7 +250,8 @@ describe('0574: author build snapshot reuse and publication', () => {
   });
 
   it('keeps local templates path-relative without binding old occurrence IDs', async () => {
-    const shared = freezeDocument({ stories: [{ name: 'No key' }], extras: { 'a/~': 2 } });
+    const { id:_invalid, ...withoutId } = story(0);
+    const shared = freezeDocument({ stories: [{ ...withoutId, name: 'No key' }], extras: { 'a/~': { t:'int', v:2 } } });
     function read(path: string) {
       const source = sourceOf('bench', [doc(path, shared)]);
       return readProject(new FolderPackSource([
@@ -282,7 +283,7 @@ it('matches the full linker on deletion, negative dependencies, path changes, br
     manifestRevision, order: { inits: ['left:init:office'], ...(file ? { areas:[areaId] } : {}) },
   });
   const right = sourceOf('right', [doc('cover.json', validArea('night'))], { order: { areas:[areaId] } });
-  const watch = sourceOf('watcher', [doc('spot.json', { spots:[{ id:spotId, areaId }] })], { order: { spots:[spotId] } });
+  const watch = sourceOf('watcher', [doc('spot.json', { spots:[{ id:spotId, areaId, name:'Letter', description:'',purchaseOptions:[],tags:[] }] })], { order: { spots:[spotId] } });
 
   const base = left(doc('area.json', validArea('day')));
   const moved = left(doc('area/after.json', validArea('reopened'), 3), 3);

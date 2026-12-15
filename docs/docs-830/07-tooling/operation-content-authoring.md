@@ -13,7 +13,7 @@
 | `operationStrategyProfiles` | 参与者行动的策略偏向 | 由学生 profile 引用 |
 | `operationCardPools` | 可进入卡池的行动与权重 | 被 Event 或学生 profile 引用 |
 
-这些表在 `tools/datapack-editor/validate/operation-authoring.test.ts` 的 `makePack()` 中同时出现。表单提供引用选择和跳转，但定义之间能否组成可加载内容仍需验证；游戏入场时还要检查实际角色与当前内容。
+这些表的输入类型统一定义于 `src/data-services/contracts/operation.ts`，当前结构投影可枚举各表的确切字段。表单提供引用选择和跳转，但定义之间能否组成可加载内容仍需验证；游戏入场时还要检查实际角色与当前内容。
 
 ## 例子：选择行动并走向出口
 
@@ -38,4 +38,4 @@ Event 选定起点与参与者
 3. 保存并校验包后，检查 Registry 最终内容与入场角色/Profile；编辑器校验通过不保证该玩家满足准入条件。
 4. Run 已开始后排查行动或路线，转到 [[operation-action-planning]]，不要把编辑器草稿当作本局快照。
 
-源码：`src/data-services/contracts/operation.ts`、`src/data-services/registry/operation-content-validation.ts`、`src/arona-clicker/services/operation/operation-participant-admission.ts`。测试：`tools/datapack-editor/validate/operation-authoring.test.ts`、`tests/engine/operation/operation-participant-admission.test.ts`。
+源码：`src/data-services/contracts/operation.ts`、`src/data-services/registry/operation-content-validation.ts`、`src/arona-clicker/services/operation/operation-participant-admission.ts`。测试：`tests/engineering-modularization/current-schema.test.ts`、`engine-vertical/product.test.ts`。

@@ -1,3 +1,4 @@
+import { checkCurrentManifest } from '../authoring/schema/read';
 import { pointerToken, usesManifestOrder } from './declarations';
 import { declaredDocumentFacts } from './declared-document';
 import { isListField, isSingletonField, mergeFragments, type DatapackFragment } from './fragment-parser';
@@ -29,6 +30,10 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
     report({ path: root }, 'manifest.invalid', message(error), 'decode');
     return { ...result, counts: snapshot.counts, status: 'incomplete' };
   }
+  for (const issue of checkCurrentManifest(rawManifest)) {
+    report({ path:root,documentPointer:issue.pointer },issue.code,issue.message,'decode');
+  }
+  if (diagnostics.length) return { ...result, counts:snapshot.counts, status:'incomplete' };
   const entries = new Map(snapshot.entries.map(entry => [entry.path, entry]));
   const selected = new Set<string>();
   const groups = new Map<string, DefinitionRecord[]>();

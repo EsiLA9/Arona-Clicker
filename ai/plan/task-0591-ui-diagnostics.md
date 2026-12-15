@@ -34,7 +34,7 @@
 
 坏稿可打开，覆盖来源可切换，取消零写入。修复后新报告清除旧错误，旧回调不会回填，批量修改能一次撤销。
 
-定向回归从 `npm test -- tests/ui/runtime-editor/runtime-editor-definition-diagnostics.test.ts tools/datapack-editor/ui/author-definition-query.test.ts` 开始。
+定向回归从 `npm test -- tests/ui/runtime-editor/runtime-editor-definition-diagnostics.test.ts tests/engineering-modularization/current-project-layout.test.ts` 开始。
 
 ## 7. 工作项
 

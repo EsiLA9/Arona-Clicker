@@ -24,3 +24,7 @@ datapack-dev/
 ```
 
 `modName` 和 `version` 必须与 manifest 完全一致。`editing` 来源不会直接进入 Runtime；`finished` 来源首次发现且无 ModName 冲突时会加入启用序列。后续启动尊重已保存的启用选择。重复 ModName 的来源保留在包库中但不会自动启用。
+
+## 仓库内置测试样例
+
+`addition_test/` 和 `area-achievement-demo/` 是两份可阅读的展开源，目录名称故意不参与自动发现。每份只保留一个确定性 ZIP 作为默认开发发现入口。修改展开源后运行 `npm run gen:development-packs`，其余位置用 `npm run check:development-packs` 验证；不要手工修补归档内容。

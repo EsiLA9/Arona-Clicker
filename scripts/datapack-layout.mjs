@@ -17,7 +17,7 @@ try {
       help: { type: 'boolean' }, by: { type: 'string' }, out: { type: 'string' },
       file: { type: 'string', multiple: true }, target: { type: 'string' },
       occurrence: { type: 'string', multiple: true }, rules: { type: 'string' },
-      overrides: { type: 'string' }, compatible: { type: 'boolean' },
+      overrides: { type: 'string' }, effective: { type: 'boolean' },
       table: { type: 'string' }, id: { type: 'string' }, query: { type: 'string' },
       dependency: { type: 'string', multiple: true }, direction: { type: 'string' },
       package: { type: 'string' },
@@ -26,10 +26,10 @@ try {
   if (values.help || !command) {
     process.stdout.write([
       'npm run datapack:layout -- inspect <目录|ZIP|JSON>',
-      'npm run datapack:layout -- find <输入> [--table <表>] [--id <键>] [--query <名称或ID>] [--file <包内路径>] [--dependency <依赖输入>]…',
-      'npm run datapack:layout -- refs <输入> --table <表> --id <键> [--occurrence <声明标识>] [--package <查询范围标识>] [--direction in|out|both] [--dependency <依赖输入>]…',
+      'npm run datapack:layout -- find <输入> [--table <表>] [--id <键>] [--query <名称或ID>] [--file <包内路径>] [--dependency <依赖输入>]… [--effective]',
+      'npm run datapack:layout -- refs <输入> --table <表> --id <键> [--occurrence <声明标识>] [--package <查询范围标识>] [--direction in|out|both] [--dependency <依赖输入>]… [--effective]',
       'npm run datapack:layout -- split <输入> --by table|entity [--out <新目录或ZIP>]',
-      'npm run datapack:layout -- merge <输入> [--file <路径>] [--occurrence <inspect 中的声明标识>] [--target <包内路径>] [--compatible] [--out <新目录或ZIP>]',
+      'npm run datapack:layout -- merge <输入> [--file <路径>] [--occurrence <inspect 中的声明标识>] [--target <包内路径>] [--out <新目录或ZIP>]',
       'npm run datapack:layout -- group <输入> --by type|init|character|series|custom [--rules <规则JSON>] [--overrides <路径映射JSON>] [--out <新目录或ZIP>]',
       '规则 JSON 为数组，每项使用 path 目标路径，按 table、source 或 key 匹配。--out 省略时只预览。',
     ].join('\n') + '\n');
@@ -46,38 +46,49 @@ try {
       const source = await openSource(sourcePath, sourceModule);
       const project = await readProject(source);
       if (querying) {
-        const { createDefinitionCatalog } = await server.ssrLoadModule('/src/data-services/authoring/definition-catalog.ts');
-        const seen = new Set([await realpath(sourcePath)]);
-        const inputs = [{ packageRef: project.packageRef, path: sourcePath }];
-        const dependencies = [];
+        const { openProjectContentQuery } = await server.ssrLoadModule('/src/data-services/authoring/project-content-query.ts');
+        const primary = await realpath(sourcePath);
+        const seen = new Set([primary]);
+        const inputs = [{ recordId:primary,label:project.manifest?.modName ?? path.basename(primary),project }];
         for (const input of values.dependency ?? []) {
-          const absolute = path.resolve(input);
-          const canonical = await realpath(absolute);
-          if (seen.has(canonical)) continue;
-          const dependency = await readProject(await openSource(absolute, sourceModule));
-          seen.add(canonical);
-          dependencies.push(dependency);
-          inputs.push({ packageRef: dependency.packageRef, path: absolute });
+          const absolute = await realpath(path.resolve(input));
+          if (seen.has(absolute)) continue;
+          const project = await readProject(await openSource(absolute, sourceModule));
+          seen.add(absolute);
+          inputs.push({recordId:absolute,label:project.manifest?.modName ?? path.basename(absolute),project});
         }
-        const catalog = createDefinitionCatalog(project, dependencies);
-        const coverage = { ...catalog.coverage, inputs };
-        if (coverage.missingDependencies.length || coverage.projects.some(input => input.status === 'incomplete')) process.exitCode = 2;
-        if (command === 'find') {
-          if ((values.file?.length ?? 0) > 1) throw new Error('find 只接受一个 --file。');
-          report({ coverage, declarations: catalog.find({ table: values.table, id: values.id, query: values.query, file: values.file?.[0] }) });
-        } else {
-          const direction = values.direction ?? 'both';
-          if (!values.table || !values.id || !['in', 'out', 'both'].includes(direction)
-            || (values.occurrence?.length ?? 0) > 1) throw new Error('refs 需要 --table 和 --id，方向为 in、out 或 both。');
-          const { createReferenceIndex } = await server.ssrLoadModule('/src/data-services/authoring/reference-index.ts');
-          const index = createReferenceIndex(catalog);
-          const matches = catalog.candidates(values.table, values.id)
-            .filter(entry => (!values.occurrence || entry.occurrenceId === values.occurrence[0])
-              && (!values.package || entry.packageRef === values.package));
-          report({ coverage, diagnostics: index.diagnostics, declarations: matches.map(entry => ({
-            declaration: entry, ...index.relations(entry, direction),
-          })) });
-        }
+        const query = await openProjectContentQuery(inputs,values.effective ? 'selected' : 'declarations');
+        try {
+          const list = { view:values.effective && command==='find' ? 'effective' : 'declared',table:values.table,recordId:values.package };
+          const base = query.list(list,{limit:1});
+          if (base.status !== 'ok') throw new Error(base.reason);
+          const { scope,coverage } = base;
+          if (coverage.gaps.some(gap=>gap.code !== 'selection-unbound') || values.effective && !coverage.complete) process.exitCode = 2;
+          const diagnostics = pages(page=>query.diagnostics(page));
+          const sourcePathOf = row => row.source.path;
+          const file = values.file?.[0];
+          const needle = values.query?.trim().toLocaleLowerCase();
+          let matching;
+          if (command === 'find') {
+            if ((values.file?.length ?? 0) > 1) throw new Error('find 只接受一个 --file。');
+            matching = pages(page=>query.list(list,page)).filter(row =>
+              (!values.id || row.key === values.id || row.ownKey === values.id)
+              && (!file || sourcePathOf(row) === file)
+              && (!needle || [row.name,row.key,row.table,sourcePathOf(row)].some(value=>value?.toLocaleLowerCase().includes(needle))));
+            report({ scope,coverage,diagnostics,declarations:matching });
+          } else {
+            const direction = values.direction ?? 'both';
+            if (!values.table || !values.id || !['in', 'out', 'both'].includes(direction)
+              || (values.occurrence?.length ?? 0) > 1) throw new Error('refs 需要 --table 和 --id，方向为 in、out 或 both。');
+            matching = pages(page=>query.candidates({table:values.table,key:values.id},page)).filter(row =>
+              (!values.occurrence || row.at.occurrenceId === values.occurrence[0])
+              && (!values.package || row.recordId === values.package));
+            report({ scope,coverage,diagnostics,declarations:matching.map(row=>({ declaration:row,
+              ...(direction !== 'in' && { outgoing:pages(page=>query.outgoing(row.at,page)) }),
+              ...(direction !== 'out' && { incoming:pages(page=>query.incoming(row.at,page)) }),
+            })),...(!values.effective && { mentions:pages(page=>query.mentions({table:values.table,key:values.id},page)) }) });
+          }
+        } finally { query.close(); }
       } else if (!request) {
         report({
           project: project.project, status: project.status, manifest: project.manifest, diagnostics: project.diagnostics,
@@ -119,6 +130,18 @@ try {
   process.exitCode = 1;
 }
 
+function pages(read) {
+  const all = [];
+  let cursor;
+  do {
+    const page = read({ limit:200,cursor });
+    if (page.status !== 'ok') throw new Error(page.reason);
+    all.push(...page.value.rows);
+    cursor = page.value.next;
+  } while (cursor);
+  return all;
+}
+
 function report(value) { process.stdout.write(JSON.stringify(value, null, 2) + '\n'); }
 
 async function layoutRequest(command, values) {
@@ -126,7 +149,7 @@ async function layoutRequest(command, values) {
   const overrides = values.overrides ? JSON.parse(await readFile(values.overrides, 'utf8')) : undefined;
   if (command === 'split' && ['table', 'entity'].includes(values.by)) return { kind: 'split', by: values.by, overrides };
   if (command === 'merge') return {
-    kind: 'merge', files: values.file, occurrences: values.occurrence, target: values.target, compatible: values.compatible,
+    kind: 'merge', files: values.file, occurrences: values.occurrence, target: values.target,
   };
   if (command === 'group' && ['type', 'init', 'character', 'series', 'custom'].includes(values.by)) {
     const rules = values.rules ? JSON.parse(await readFile(values.rules, 'utf8')) : undefined;
