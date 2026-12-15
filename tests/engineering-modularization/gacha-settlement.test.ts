@@ -10,7 +10,7 @@ const games: GameInstance[] = [];
 afterEach(() => { for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks(); });
 const pool = defaultDatapack.gachaPools![0];
 
-function start(random?: ConstructorParameters<typeof GameInstance>[0]['gachaRandomUnit']) {
+function start(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0]>['gachaRandomUnit']) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance({ gachaRandomUnit: random });
   game.init([defaultDatapack]);
