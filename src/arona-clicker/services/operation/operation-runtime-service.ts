@@ -1,3 +1,5 @@
+import { decideStep, equalStepInput } from '../runtime/step-retry';
+import type { StepDenial } from '../../contracts/runtime/step-retry';
 import type {
   EventResult,
   EventRun,
@@ -15,6 +17,7 @@ import type {
   OperationSceneDef,
   OperationResultKind,
   OperationRunVersionCommand,
+  OperationDraftCommand, OperationLastAccepted, OperationStepInput,
   OperationRouteCommand,
   OperationRunStartInput,
   OperationRunStatus,
@@ -139,6 +142,7 @@ interface MutableRun {
   locationEntryCostHistory?: OperationLocationEntryCostRecord[];
   pendingSceneActionBatch: OperationSceneActionBatchDraft | null;
   planVersion: number;
+  lastAccepted: OperationLastAccepted | null;
   beatIndex: number;
   preparedBeat: PreparedBeat | null;
   interventionDraft: OperationInterventionDraft | null;
@@ -259,7 +263,7 @@ function completeCurrentSceneAfterCommit(
 
 type OperationLifecycleListener = (event: OperationLifecycleEvent) => void;
 
-let runSequence = 0;
+
 
 function deepCopy<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -421,6 +425,7 @@ function createRun(
     ...(hasLocationEntryCostRules(definition) ? { locationEntryCostHistory: [] } : {}),
     pendingSceneActionBatch: null,
     planVersion: 0,
+    lastAccepted: null,
     beatIndex: 0,
     preparedBeat: null,
     interventionDraft: null,
@@ -743,6 +748,39 @@ function freezeEventResult(run: MutableRun, kind: OperationResultKind): EventRes
   return frozenCopy({ eventId: run.eventId, runId: run.runId, kind, finalRun: run }) as EventResult;
 }
 
+function finalizeRunAtBoundary(run: MutableRun, rules: RunRules): EventResult | null {
+  if (run.status === 'inProgress') {
+    if (!run.locationProgress[run.currentLocationId]?.completed
+      || evaluateOperationRoutes(rules.definition,run).options.some(option=>option.available)) return null;
+    run.status = evaluateOperationEventOutcome(rules.definition,run.eventState);
+  }
+  run.pendingSceneActionBatch = null;
+  run.preparedBeat = null;
+  run.interventionDraft = null;
+  return freezeEventResult(run,run.status);
+}
+
+function inspectStep(run: MutableRun, command: OperationRunVersionCommand, input: OperationStepInput): OperationLastAccepted | undefined {
+  const result = decideStep({runId:run.runId,currentStep:run.planVersion,open:run.status === 'inProgress',lastAccepted:run.lastAccepted},
+    {runId:command.runId,baseStep:command.planVersion,input},equalStepInput);
+  if (result.kind === 'deny') throw new OperationRuntimeError([result.reason + ': current PlanVersion ' + result.currentStep],result.reason);
+  return result.kind === 'replay' ? result.accepted : undefined;
+}
+
+function replayResolution(run: MutableRun, accepted: OperationLastAccepted): OperationResolution {
+  const receipt = accepted.receipt;
+  const resolution = receipt.kind === 'resolution' ? run.resolutions.find(row=>row.resolutionSequence === receipt.sequence) : undefined;
+  if (!resolution || resolution.operationId !== accepted.operationId) throw new OperationRuntimeError(['Committed step receipt is unavailable']);
+  return frozenCopy({...resolution,replayed:true as const});
+}
+
+function sceneInput(command: OperationSceneActionBatchCommand, draftId:string|null = null): OperationStepInput {
+  return ['scene',draftId,
+    command.selections.map(row=>[row.sceneActionId,row.actorId ?? null,row.targetActorIds]),
+    (command.cards ?? []).map(row=>[row.cardInstanceId,row.actorId ?? null,row.targetActorIds]),
+    (command.purchases ?? []).map(row=>row.offerId), command.skip === true];
+}
+
 function resolutionPlannerSnapshot(run: MutableRun, definition: OperationEventDef): OperationResolutionPlannerSnapshot {
   const locationProgress = run.locationProgress[run.currentLocationId];
   const activeScene = currentSceneDefinition(definition, run);
@@ -819,12 +857,18 @@ function parseRouteCommand(value: unknown): OperationRouteCommand {
   return { ...parseVersionCommand({ runId: value.runId, planVersion: value.planVersion }), routeId: value.routeId };
 }
 
+function denseList(value:unknown): value is unknown[] {
+  if (!Array.isArray(value) || value.length > 128 || Object.keys(value).length !== value.length) return false;
+  for (let i=0; i<value.length; i++) if (!Object.prototype.hasOwnProperty.call(value,i)) return false;
+  return true;
+}
+
 function parseSceneActionBatchCommand(value: unknown): OperationSceneActionBatchCommand {
   if (!isRecord(value)
     || Object.keys(value).some(key => key !== 'runId' && key !== 'planVersion' && key !== 'selections' && key !== 'cards' && key !== 'purchases' && key !== 'skip')
-    || !Array.isArray(value.selections)
-    || (value.cards !== undefined && !Array.isArray(value.cards))
-    || (value.purchases !== undefined && !Array.isArray(value.purchases))
+    || !denseList(value.selections)
+    || (value.cards !== undefined && !denseList(value.cards))
+    || (value.purchases !== undefined && !denseList(value.purchases))
     || (value.skip !== undefined && value.skip !== true)) {
     throw new OperationRuntimeError(['SceneAction command must contain only runId, planVersion, selections, cards, purchases, and skip']);
   }
@@ -833,7 +877,7 @@ function parseSceneActionBatchCommand(value: unknown): OperationSceneActionBatch
     if (!isRecord(row)
       || Object.keys(row).some(key => key !== 'sceneActionId' && key !== 'actorId' && key !== 'targetActorIds')
       || !nonEmptyId(row.sceneActionId) || (row.actorId !== undefined && !nonEmptyId(row.actorId))
-      || !Array.isArray(row.targetActorIds) || !row.targetActorIds.every(nonEmptyId)
+      || !denseList(row.targetActorIds) || !row.targetActorIds.every(nonEmptyId) || new Set(row.targetActorIds).size !== row.targetActorIds.length
       || row.cardInstanceIds !== undefined) {
       throw new OperationRuntimeError(['SceneAction selection ' + index + ' is malformed']);
     }
@@ -847,7 +891,7 @@ function parseSceneActionBatchCommand(value: unknown): OperationSceneActionBatch
     if (!isRecord(row)
       || Object.keys(row).some(key => key !== 'cardInstanceId' && key !== 'actorId' && key !== 'targetActorIds')
       || !nonEmptyId(row.cardInstanceId) || (row.actorId !== undefined && !nonEmptyId(row.actorId))
-      || !Array.isArray(row.targetActorIds) || !row.targetActorIds.every(nonEmptyId)) {
+      || !denseList(row.targetActorIds) || !row.targetActorIds.every(nonEmptyId) || new Set(row.targetActorIds).size !== row.targetActorIds.length) {
       throw new OperationRuntimeError(['SceneCard selection ' + index + ' is malformed']);
     }
     return {
@@ -971,7 +1015,7 @@ function sceneActionBatchPreview(slot: RunSlot, batch: OperationResolutionBatch)
   });
 }
 
-function toResolution(batch: OperationResolutionBatch, sequence: number): Omit<OperationResolution, 'timelineSequence'> {
+function toResolution(batch: OperationResolutionBatch, sequence: number): Omit<OperationResolution, 'timelineSequence'|'operationId'> {
   const { nextRandomState: _nextRandomState, ...persisted } = batch;
   return frozenCopy({ ...persisted, resolutionSequence: sequence });
 }
@@ -1165,10 +1209,7 @@ function validIds(values: unknown, allowed: ReadonlySet<string>): values is stri
 function validateRestoredRun(run: MutableRun, rules: RunRules): void {
   const definition = rules.definition;
   const fail = (message: string): never => { throw new OperationRuntimeError(['invalid Operation Run checkpoint: ' + message]); };
-  const runSequenceMatch = typeof run.runId === 'string' ? /^operation-run-(\d+)$/.exec(run.runId) : null;
-  const restoredRunSequence = runSequenceMatch ? Number(runSequenceMatch[1]) : NaN;
-  if (!nonEmptyId(run.runId) || !runSequenceMatch || !Number.isSafeInteger(restoredRunSequence)
-    || restoredRunSequence < 1 || String(restoredRunSequence) !== runSequenceMatch[1]) fail('runId is malformed');
+  if (!nonEmptyId(run.runId) || !/^operation-run-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(run.runId)) fail('runId is malformed');
   if (run.eventId !== definition.id) fail('eventId does not match Event content');
   if (!['inProgress', 'success', 'partialSuccess', 'failure'].includes(run.status)) fail('status is invalid');
   if (typeof run.rewardClaimed !== 'boolean' || run.status === 'inProgress' && run.rewardClaimed) fail('reward claim state is invalid');
@@ -1418,6 +1459,7 @@ function validateRestoredRun(run: MutableRun, rules: RunRules): void {
     if (run.pendingSceneActionBatch !== null && run.pendingSceneActionBatch !== undefined) {
       try {
         const draft = run.pendingSceneActionBatch;
+        if (!isRecord(draft) || !nonEmptyId(draft.draftId)) fail('staged SceneAction/Card draft identity is missing');
         const command = parseSceneActionBatchCommand(draft.command);
         const slot: RunSlot = { rules, run, result: null };
         const preview = sceneActionBatchPreview(slot, planSceneActionBatchForSlot(slot, command));
@@ -1432,6 +1474,48 @@ function validateRestoredRun(run: MutableRun, rules: RunRules): void {
   } else if (run.pendingSceneActionBatch) {
     fail('terminal Run still contains a staged SceneAction/Card batch');
   }
+}
+
+function validateAcceptedStep(run:MutableRun):void {
+  const fail = () => {throw new OperationRuntimeError(['invalid Operation Run checkpoint: accepted-step evidence']);};
+  const last = run.lastAccepted;
+  if (last === null) return;
+  if (!isRecord(last) || Object.keys(last).length !== 6 || !isRecord(last.receipt)
+    || last.runId !== run.runId || !nonEmptyId(last.operationId)
+    || !Number.isSafeInteger(last.baseStep) || last.baseStep < 0 || last.afterStep !== last.baseStep + 1
+    || last.afterStep !== run.planVersion || !denseList(last.input)) return fail();
+  const input = last.input as OperationStepInput;
+  if (input[0] === 'route') {
+    const latest = run.routeHistory.at(-1);
+    if (input.length !== 2 || !latest || !nonEmptyId(input[1]) || latest.routeId !== input[1]
+      || last.receipt.kind !== 'route' || last.receipt.sequence !== latest.timelineSequence) return fail();
+    return;
+  }
+  if (input[0] !== 'beat' && input[0] !== 'scene') return fail();
+  const resolution = run.resolutions.at(-1);
+  if (!resolution || resolution.operationId !== last.operationId || resolution.basePlanVersion !== last.baseStep
+    || last.receipt.kind !== 'resolution' || last.receipt.sequence !== resolution.resolutionSequence
+    || (input[0] === 'scene') !== (resolution.sceneBatch !== undefined)) return fail();
+  if (input[0] === 'beat') {
+    if (input.length !== 1) return fail();
+    return;
+  }
+  if (input.length !== 6 || (input[1] !== null && !nonEmptyId(input[1]))
+    || !denseList(input[2]) || !denseList(input[3]) || !denseList(input[4]) || typeof input[5] !== 'boolean') return fail();
+  const choices = (list: readonly unknown[], key:string) => list.map(raw => {
+    if (!denseList(raw) || raw.length !== 3 || !nonEmptyId(raw[0]) || (raw[1] !== null && !nonEmptyId(raw[1]))) return fail();
+    return {[key]:raw[0],...(raw[1] === null ? {} : {actorId:raw[1]}),targetActorIds:raw[2]};
+  });
+  const command = parseSceneActionBatchCommand({
+    runId:last.runId,planVersion:last.baseStep,selections:choices(input[2],'sceneActionId'),
+    cards:choices(input[3],'cardInstanceId'),purchases:input[4].map(offerId=>({offerId})),...(input[5] ? {skip:true} : {}),
+  });
+  if (!equalStepInput(sceneInput(command,input[1]),input)) return fail();
+  const scene = resolution.sceneBatch!;
+  if (scene.selections.length !== input[2].length || scene.cards.length !== input[3].length
+    || (scene.purchases ?? []).length !== input[4].length
+    || input[2].some(([id],i)=>scene.selections[i]?.sceneActionId !== id)
+    || input[3].some(([id],i)=>scene.cards[i]?.cardInstanceId !== id)) return fail();
 }
 
 function restoredPreparedBeat(run: MutableRun, rules: RunRules): PreparedBeat | null {
@@ -1451,7 +1535,7 @@ function restoredPreparedBeat(run: MutableRun, rules: RunRules): PreparedBeat | 
 }
 
 export class OperationRuntimeError extends Error {
-  constructor(readonly diagnostics: readonly string[]) {
+  constructor(readonly diagnostics: readonly string[], readonly reason?: StepDenial|'DraftChanged') {
     super(diagnostics.join('; '));
     this.name = 'OperationRuntimeError';
   }
@@ -1462,7 +1546,6 @@ export class OperationRuntimeService {
   private slot: RunSlot | null = null;
   private disposed = false;
   private notifying = false;
-  private finishingCompletedLocation = false;
   private restoreRecipient: object = {};
   private readonly listeners = new Set<OperationLifecycleListener>();
 
@@ -1527,7 +1610,7 @@ export class OperationRuntimeService {
       throw new OperationRuntimeError(['event definition and trusted tactical rules must contain only cloneable data']);
     }
     this.restoreRecipient = {};
-    const runId = 'operation-run-' + (++runSequence);
+    const runId = 'operation-run-' + globalThis.crypto.randomUUID();
     const actorInitializationsById = rules.tacticalContent
       ? new Map(rules.tacticalContent.actorInitializations.map(actor => [actor.actorId, actor]))
       : undefined;
@@ -1546,7 +1629,7 @@ export class OperationRuntimeService {
       initialLocationCompleted = evaluateLocationProgress(run, rules);
     }
     if (rules.tacticalContent) refreshPreparedBeat(run, rules);
-    const result = initialHardFailure ? freezeEventResult(run, 'failure') : null;
+    const result = finalizeRunAtBoundary(run,rules);
     this.slot = { rules, run, result };
     this.publish({ type: 'runStarted', runId, eventId: run.eventId });
     this.publish({ type: 'locationEntered', runId, eventId: run.eventId, locationId: run.currentLocationId });
@@ -1554,7 +1637,6 @@ export class OperationRuntimeService {
       this.publish({ type: 'locationCompleted', runId, eventId: run.eventId, locationId: run.currentLocationId });
     }
     if (result) this.publish({ type: 'runFinished', runId, eventId: run.eventId, kind: result.kind });
-    if (initialLocationCompleted && !result) this.finishCompletedLocationIfTerminal();
     return this.getSnapshot()!;
   }
 
@@ -1601,17 +1683,18 @@ export class OperationRuntimeService {
     const resumeVersion = slot?.rules.definition.resumeVersion;
     if (!slot?.rules.tacticalContent || !Number.isSafeInteger(resumeVersion) || resumeVersion! < 1) return null;
     return frozenCopy({
+      format:'operation-run-v2' as const,
       eventId: slot.run.eventId,
       resumeVersion: resumeVersion!,
       run: slot.run,
-      result: slot.result,
     });
   }
 
   /** Validates on detached content and state; no slot or runtime sequence changes. */
   prepareRestoreSnapshot(snapshot: unknown, input: OperationRunStartInput): PreparedOperationRestore {
     this.assertUsable();
-    if (!isRecord(snapshot) || !nonEmptyId(snapshot.eventId)
+    if (!isRecord(snapshot) || snapshot.format !== 'operation-run-v2' || !nonEmptyId(snapshot.eventId)
+      || Object.keys(snapshot).some(key => !['format','eventId','resumeVersion','run'].includes(key))
       || !Number.isSafeInteger(snapshot.resumeVersion) || (snapshot.resumeVersion as number) < 1
       || !isRecord(snapshot.run) || snapshot.run.eventId !== snapshot.eventId
       || snapshot.run.runId === undefined) {
@@ -1668,17 +1751,8 @@ export class OperationRuntimeService {
 
     const run = deepCopy(snapshot.run) as unknown as MutableRun;
     validateRestoredRun(run, rules);
-    let result: EventResult | null = null;
-    if (snapshot.result !== null && snapshot.result !== undefined) {
-      if (!isRecord(snapshot.result) || snapshot.result.eventId !== run.eventId || snapshot.result.runId !== run.runId
-        || snapshot.result.kind !== run.status || run.status === 'inProgress'
-        || JSON.stringify(snapshot.result.finalRun) !== JSON.stringify(run)) {
-        throw new OperationRuntimeError(['Operation EventResult does not match its final Run snapshot']);
-      }
-      result = freezeEventResult(run, run.status as OperationResultKind);
-    } else if (run.status !== 'inProgress') {
-      throw new OperationRuntimeError(['terminal Operation Run checkpoint is missing its EventResult']);
-    }
+    validateAcceptedStep(run);
+    const result = run.status === 'inProgress' ? null : freezeEventResult(run, run.status);
 
     return Object.freeze({
       runId: run.runId, eventId: run.eventId,
@@ -1694,8 +1768,7 @@ export class OperationRuntimeService {
     }
     this.restoreRecipient = {};
     this.slot = prepared.slot;
-    const sequence = /^operation-run-(\d+)$/.exec(prepared.slot.run.runId);
-    if (sequence) runSequence = Math.max(runSequence, Number(sequence[1]));
+
     return this.getSnapshot()!;
   }
 
@@ -1759,6 +1832,7 @@ export class OperationRuntimeService {
       const reset = deepCopy(slot.run);
       reset.pendingSceneActionBatch = null;
       reset.planVersion = advancePlanVersion(slot.run);
+      reset.lastAccepted = null;
       reset.interventionDraft = null;
       refreshPreparedBeat(reset, slot.rules);
       slot.run = reset;
@@ -1767,6 +1841,7 @@ export class OperationRuntimeService {
     const next = deepCopy(slot.run);
     next.pendingSceneActionBatch = null;
     next.planVersion = advancePlanVersion(slot.run);
+    next.lastAccepted = null;
     next.interventionDraft = deepCopy(preview.draft);
     refreshPreparedBeat(next, slot.rules);
     slot.run = next;
@@ -1782,6 +1857,7 @@ export class OperationRuntimeService {
     const next = deepCopy(slot.run);
     next.pendingSceneActionBatch = null;
     next.planVersion = advancePlanVersion(slot.run);
+    next.lastAccepted = null;
     next.interventionDraft = null;
     refreshPreparedBeat(next, slot.rules);
     slot.run = next;
@@ -1794,13 +1870,9 @@ export class OperationRuntimeService {
     const slot = this.slot;
     if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
     const run = slot.run;
-    const latestResolution = run.resolutions[run.resolutions.length - 1];
-    if (command.runId === run.runId && latestResolution?.sceneBatch === undefined
-      && latestResolution?.basePlanVersion === command.planVersion) {
-      return latestResolution;
-    }
-    if (run.status !== 'inProgress') throw new OperationRuntimeError(['the EventRun is already terminal']);
-    assertCommandMatchesRun(command, run);
+    const decision = ['beat'] as const;
+    const replay = inspectStep(run, command, decision);
+    if (replay) return replayResolution(run,replay);
     const currentLocation = slot.rules.definition.locations.find(location => location.id === run.currentLocationId);
     if (currentLocation?.stage !== 'combat') {
       throw new OperationRuntimeError(['a tactical Beat can only be committed in a combat Location']);
@@ -1855,11 +1927,16 @@ export class OperationRuntimeService {
       throw new OperationRuntimeError(['resolutionSequence cannot advance safely']);
     }
     next.resolutionSequence += 1;
-    const resolution = frozenCopy({ ...toResolution(batch, next.resolutionSequence), timelineSequence: advanceTimelineSequence(next) });
+    const operationId = globalThis.crypto.randomUUID();
+    const resolution = frozenCopy({ ...toResolution(batch, next.resolutionSequence), timelineSequence: advanceTimelineSequence(next), operationId });
     next.resolutions = [...next.resolutions, resolution].slice(-32);
     next.pendingSceneActionBatch = null;
     next.planVersion = advancePlanVersion(run);
     next.interventionDraft = null;
+    next.lastAccepted = {
+      runId:next.runId, baseStep:command.planVersion, afterStep:next.planVersion, input:decision, operationId,
+      receipt:{kind:'resolution',sequence:resolution.resolutionSequence},
+    };
     const hardFailure = hasOperationHardFailure(slot.rules.definition, next.eventState)
       || isCombatPartyDefeated(next, slot.rules.definition);
     let locationCompleted = false;
@@ -1874,7 +1951,7 @@ export class OperationRuntimeService {
       next.characterHands = resolveCharacterHands(next, slot.rules);
       refreshPreparedBeat(next, slot.rules);
     }
-    const eventResult = hardFailure ? freezeEventResult(next, 'failure') : null;
+    const eventResult = finalizeRunAtBoundary(next,slot.rules);
 
     slot.run = next;
     if (eventResult) slot.result = eventResult;
@@ -1892,7 +1969,6 @@ export class OperationRuntimeService {
     if (eventResult) {
       this.publish({ type: 'runFinished', runId: eventResult.runId, eventId: eventResult.eventId, kind: eventResult.kind });
     }
-    if (locationCompleted && !eventResult) this.finishCompletedLocationIfTerminal();
     return resolution;
   }
 
@@ -1911,41 +1987,51 @@ export class OperationRuntimeService {
     if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
     const preview = sceneActionBatchPreview(slot, planSceneActionBatchForSlot(slot, command));
     const next = deepCopy(slot.run);
-    next.pendingSceneActionBatch = { command, preview };
+    next.pendingSceneActionBatch = { draftId:globalThis.crypto.randomUUID(), command, preview };
     slot.run = next;
     return this.getSnapshot()!;
   }
 
-  clearSceneActionBatchDraft(input: OperationRunVersionCommand): EventRun {
+  clearSceneActionBatchDraft(input: OperationDraftCommand): EventRun {
     this.assertCanMutate();
-    const command = parseVersionCommand(input);
+    const {draftId,...request} = input;
+    const command = parseVersionCommand(request);
     const slot = this.slot;
     if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
     assertCommandMatchesRun(command, slot.run);
-    if (!slot.run.pendingSceneActionBatch) return this.getSnapshot()!;
+    if (!nonEmptyId(draftId) || slot.run.pendingSceneActionBatch?.draftId !== draftId) {
+      throw new OperationRuntimeError(['DraftChanged'], 'DraftChanged');
+    }
     const next = deepCopy(slot.run);
     next.pendingSceneActionBatch = null;
     slot.run = next;
     return this.getSnapshot()!;
   }
 
-  commitStagedSceneActionBatch(input: OperationRunVersionCommand): OperationResolution {
+  commitStagedSceneActionBatch(input: OperationDraftCommand): OperationResolution {
     this.assertCanMutate();
-    const command = parseVersionCommand(input);
+    if (!isRecord(input) || Object.keys(input).some(key => !['runId','planVersion','draftId'].includes(key)) || !nonEmptyId(input.draftId)) {
+      throw new OperationRuntimeError(['DraftChanged'], 'DraftChanged');
+    }
+    const { draftId, ...base } = input;
+    const command = parseVersionCommand(base);
     const slot = this.slot;
     if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
-    assertCommandMatchesRun(command, slot.run);
     const draft = slot.run.pendingSceneActionBatch;
-    if (!draft) throw new OperationRuntimeError(['there is no staged SceneAction/Card batch']);
+    const previous = slot.run.lastAccepted?.input;
+    if (previous?.[0] === 'scene' && previous[1] === draftId && slot.run.lastAccepted?.baseStep === command.planVersion) {
+      const replay = inspectStep(slot.run,command,previous);
+      if (replay) return replayResolution(slot.run,replay);
+    }
+    if (command.runId !== slot.run.runId || command.planVersion !== slot.run.planVersion) {
+      inspectStep(slot.run,command,['scene',draftId,[],[],[],false]);
+    }
+    if (!draft || draft.draftId !== draftId) throw new OperationRuntimeError(['DraftChanged'], 'DraftChanged');
     const stagedCommand = parseSceneActionBatchCommand(draft.command);
     if (stagedCommand.runId !== command.runId || stagedCommand.planVersion !== command.planVersion) {
-      throw new OperationRuntimeError(['staged SceneAction/Card batch is stale']);
+      throw new OperationRuntimeError(['DraftChanged'], 'DraftChanged');
     }
-    const currentPreview = sceneActionBatchPreview(slot, planSceneActionBatchForSlot(slot, stagedCommand));
-    if (JSON.stringify(currentPreview) !== JSON.stringify(draft.preview)) {
-      throw new OperationRuntimeError(['staged SceneAction/Card fee preview no longer matches the current Run']);
-    }
-    return this.commitSceneActionBatch(stagedCommand);
+    return this.commitPreparedScene(slot,stagedCommand,sceneInput(stagedCommand,draftId));
   }
 
   commitSceneActionBatch(input: OperationSceneActionBatchCommand): OperationResolution {
@@ -1953,10 +2039,14 @@ export class OperationRuntimeService {
     const command = parseSceneActionBatchCommand(input);
     const slot = this.slot;
     if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
-    const latest = slot.run.resolutions[slot.run.resolutions.length - 1];
-    if (command.runId === slot.run.runId && latest?.sceneBatch !== undefined
-      && latest.basePlanVersion === command.planVersion) return latest;
-    const batch = this.planSceneActionBatch(command);
+    const decision = sceneInput(command);
+    const replay = inspectStep(slot.run,command,decision);
+    if (replay) return replayResolution(slot.run,replay);
+    return this.commitPreparedScene(slot, command, decision);
+  }
+
+  private commitPreparedScene(slot:RunSlot, command:OperationSceneActionBatchCommand, decision:OperationStepInput): OperationResolution {
+    const batch = planSceneActionBatchForSlot(slot,command);
     const activeScene = currentSceneDefinition(slot.rules.definition, slot.run);
     if (!activeScene || activeScene.scene.id !== batch.sceneId) {
       throw new OperationRuntimeError(['SceneAction Resolution does not match the active Scene']);
@@ -1980,10 +2070,15 @@ export class OperationRuntimeService {
       throw new OperationRuntimeError(['resolutionSequence cannot advance safely']);
     }
     next.resolutionSequence += 1;
-    const resolution = frozenCopy({ ...toResolution(batch, next.resolutionSequence), timelineSequence: advanceTimelineSequence(next) });
+    const operationId = globalThis.crypto.randomUUID();
+    const resolution = frozenCopy({ ...toResolution(batch, next.resolutionSequence), timelineSequence: advanceTimelineSequence(next), operationId });
     next.resolutions = [...next.resolutions, resolution].slice(-32);
     next.planVersion = advancePlanVersion(slot.run);
     next.interventionDraft = null;
+    next.lastAccepted = {
+      runId:next.runId, baseStep:command.planVersion, afterStep:next.planVersion, input:decision, operationId,
+      receipt:{kind:'resolution',sequence:resolution.resolutionSequence},
+    };
     const hardFailure = hasOperationHardFailure(slot.rules.definition, next.eventState);
     let locationCompleted = false;
     if (hardFailure) {
@@ -2000,7 +2095,7 @@ export class OperationRuntimeService {
       next.characterHands = resolveCharacterHands(next, slot.rules);
       refreshPreparedBeat(next, slot.rules);
     }
-    const eventResult = hardFailure ? freezeEventResult(next, 'failure') : null;
+    const eventResult = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
     if (eventResult) slot.result = eventResult;
     this.publish({
@@ -2015,15 +2110,10 @@ export class OperationRuntimeService {
       this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });
     }
     if (eventResult) this.publish({ type: 'runFinished', runId: eventResult.runId, eventId: eventResult.eventId, kind: eventResult.kind });
-    if (locationCompleted && !eventResult) this.finishCompletedLocationIfTerminal();
     return resolution;
   }
 
-  private planSceneActionBatch(command: OperationSceneActionBatchCommand): OperationResolutionBatch {
-    const slot = this.slot;
-    if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
-    return planSceneActionBatchForSlot(slot, command);
-  }
+
 
   /** Atomically applies checked local state changes; it emits no per-field events. */
   applyStateDelta(delta: OperationStateDelta): EventRun {
@@ -2069,6 +2159,7 @@ export class OperationRuntimeService {
     if (issues.length > 0) throw new OperationRuntimeError(issues);
     next.pendingSceneActionBatch = null;
     next.planVersion = advancePlanVersion(slot.run);
+    next.lastAccepted = null;
     next.interventionDraft = null;
     const hardFailure = hasOperationHardFailure(slot.rules.definition, next.eventState);
     let locationCompleted = false;
@@ -2082,7 +2173,7 @@ export class OperationRuntimeService {
       locationCompleted = evaluateLocationProgress(next, slot.rules);
       refreshPreparedBeat(next, slot.rules);
     }
-    const eventResult = hardFailure ? freezeEventResult(next, 'failure') : null;
+    const eventResult = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
     if (eventResult) slot.result = eventResult;
     if (locationCompleted || hardFailure) {
@@ -2091,7 +2182,6 @@ export class OperationRuntimeService {
     if (eventResult) {
       this.publish({ type: 'runFinished', runId: eventResult.runId, eventId: eventResult.eventId, kind: eventResult.kind });
     }
-    if (locationCompleted && !eventResult) this.finishCompletedLocationIfTerminal();
     return this.getSnapshot()!;
   }
 
@@ -2099,8 +2189,9 @@ export class OperationRuntimeService {
   transitionRoute(input: OperationRouteCommand): EventRun {
     this.assertCanMutate();
     const command = parseRouteCommand(input);
-    this.commitRouteTransition(command);
-    if (!this.finishingCompletedLocation) this.finishCompletedLocationIfTerminal();
+    const slot = this.slot;
+    if (!slot) throw new OperationRuntimeError(['there is no EventRun']);
+    if (!inspectStep(slot.run,command,['route',command.routeId])) this.commitRouteTransition(command);
     return this.getSnapshot()!;
   }
 
@@ -2123,11 +2214,14 @@ export class OperationRuntimeService {
     progress.result = result ?? 'success';
     next.pendingSceneActionBatch = null;
     next.planVersion = advancePlanVersion(slot.run);
+    next.lastAccepted = null;
     next.interventionDraft = null;
     refreshPreparedBeat(next, slot.rules);
+    const terminal = finalizeRunAtBoundary(next,slot.rules);
     slot.run = next;
+    if (terminal) slot.result = terminal;
     this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId });
-    this.finishCompletedLocationIfTerminal();
+    if (terminal) this.publish({ type:'runFinished',runId:next.runId,eventId:next.eventId,kind:terminal.kind });
     return this.getSnapshot()!;
   }
 
@@ -2147,6 +2241,7 @@ export class OperationRuntimeService {
     const kind = evaluateOperationEventOutcome(active.rules.definition, next.eventState);
     next.status = kind as OperationRunStatus;
     next.planVersion = advancePlanVersion(active.run);
+    next.lastAccepted = null;
     next.preparedBeat = null;
     next.interventionDraft = null;
     const result = freezeEventResult(next, kind);
@@ -2257,6 +2352,11 @@ export class OperationRuntimeService {
     next.planVersion = advancePlanVersion(slot.run);
     next.interventionDraft = null;
 
+    next.lastAccepted = {
+      runId:next.runId, baseStep:command.planVersion, afterStep:next.planVersion, input:['route',command.routeId], operationId:globalThis.crypto.randomUUID(),
+      receipt:{kind:'route',sequence:next.routeHistory.at(-1)!.timelineSequence},
+    };
+
     const locationCompleted = evaluateLocationProgress(next, slot.rules);
     const combatPartyDefeated = isCombatPartyDefeated(next, slot.rules.definition);
     if (combatPartyDefeated) {
@@ -2268,30 +2368,13 @@ export class OperationRuntimeService {
     }
     refreshPreparedBeat(next, slot.rules);
     slot.run = next;
-    if (combatPartyDefeated) slot.result = freezeEventResult(next, 'failure');
+    const eventResult = finalizeRunAtBoundary(next, slot.rules);
+    if (eventResult) slot.result = eventResult;
     this.publish({ type: 'locationEntered', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });
     if (locationCompleted || combatPartyDefeated) {
       this.publish({ type: 'locationCompleted', runId: next.runId, eventId: next.eventId, locationId: next.currentLocationId });
     }
-    if (combatPartyDefeated) {
-      this.publish({ type: 'runFinished', runId: next.runId, eventId: next.eventId, kind: 'failure' });
-    }
-  }
-
-  /** Finishes completed Locations with no available exits; every available exit remains a player choice. */
-  private finishCompletedLocationIfTerminal(): void {
-    if (this.finishingCompletedLocation) return;
-    this.finishingCompletedLocation = true;
-    try {
-      const slot = this.slot;
-      if (slot?.run.status !== 'inProgress') return;
-      if (!slot.run.locationProgress[slot.run.currentLocationId]?.completed) return;
-      const hasAvailableRoute = evaluateOperationRoutes(slot.rules.definition, slot.run).options
-        .some(option => option.available);
-      if (!hasAvailableRoute) this.finish();
-    } finally {
-      this.finishingCompletedLocation = false;
-    }
+    if (eventResult) this.publish({ type: 'runFinished', runId: next.runId, eventId: next.eventId, kind:eventResult.kind });
   }
 
   private applyActorChanges(

@@ -713,6 +713,7 @@ export function projectOperationView(
     currentScenePurchaseOffers,
     actionOffers,
     pendingSceneActionBatch: run.pendingSceneActionBatch ? {
+      draftId: run.pendingSceneActionBatch.draftId,
       command: {
         ...run.pendingSceneActionBatch.command,
         selections: run.pendingSceneActionBatch.command.selections.map(selection => ({
