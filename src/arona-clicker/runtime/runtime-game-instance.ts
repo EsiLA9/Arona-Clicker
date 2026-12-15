@@ -1169,7 +1169,7 @@ export class GameInstance {
       () => this.#mapRunOwner.restoreSaveSnapshot(undefined),
       () => this.gameNumSystem.dispose(),
       () => this.affectorEngine.dispose(),
-      () => this.triggerSystem.clear(),
+      () => this.triggerSystem.dispose(),
       () => this.eventBus.clear(),
       () => this.imageStore.clear(),
     ];

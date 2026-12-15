@@ -1,7 +1,4 @@
-import type { Effect, ExtraValue, ValueExpression } from '../../engine/types';
-import type { ChatTextEffectValue } from '../../engine/contracts/chat-presentation';
-import type { EntityPresentationEffectValue, ThemeEffectValue } from '../../engine/types/expression';
-import type { WorldInformationTargetRef } from '../../engine/contracts/world-information';
+import type { Effect, ExtraValue } from '../../engine/types';
 import { assertValidExtra, extraFromJson } from '../../engine/extra/index';
 import type { EffectMutationPort } from '../contracts/runtime/effect-mutation';
 
@@ -22,7 +19,7 @@ export function applyEffect(this: EffectMutationPort, effect: Effect): void {
     case 'acquireAreaMap': this.acquireAreaMap(effect.target); break;
     case 'revealInformation': this.grantInformationTarget(effect.value as import('../../engine/contracts/world-information').WorldInformationTargetRef); break;
     case 'setFlag': this.setFlag(effect.target, String(effect.value)); break;
-    case 'setExtra': this.setExtra(effect.target, toExtraValue(effect.value as Exclude<Effect['value'], WorldInformationTargetRef>)); break;
+    case 'setExtra': this.setExtra(effect.target, toExtraValue(effect.value)); break;
     case 'addExtra': this.addExtra(effect.target, Number(effect.value)); break;
     case 'removeExtra': this.removeExtra(effect.target); break;
     case 'loot':
@@ -42,7 +39,7 @@ export function applyEffect(this: EffectMutationPort, effect: Effect): void {
   }
 }
 
-function toExtraValue(raw: number | string | boolean | ValueExpression | ExtraValue | ThemeEffectValue | EntityPresentationEffectValue | ChatTextEffectValue): ExtraValue {
+function toExtraValue(raw: unknown): ExtraValue {
   if (typeof raw === 'object' && raw !== null && 't' in raw) {
     const node = raw as ExtraValue;
     assertValidExtra(node);

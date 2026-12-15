@@ -394,6 +394,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const bucket = this.resourceBucket(resource);
     const oldValue = bucket[resource] ?? 0;
     const newValue = oldValue + delta;
+    if (!Number.isFinite(newValue)) throw new Error(`ResourceAccountOverflow:${resource}`);
+    if (newValue === oldValue) return oldValue;
     this.writeResource(resource, newValue);
     this.statsService?.recordResourceChange(resource, delta, newValue);
     this.commitEffectReceipt('setResource', 'addResource');
@@ -436,6 +438,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   setSpotLevel(spotId: string, level: number): void {
     if (!this.canMutateSpot(spotId)) return;
     const oldLevel = this.current.spotLevels[spotId] ?? 0;
+    if (!Number.isSafeInteger(level) || level < 0) throw new Error(`InvalidSpotLevel:${spotId}`);
+    if (oldLevel === level) return;
     this.current.spotLevels[spotId] = level;
     this.statsService?.recordSpotLevel(oldLevel, level);
     this.commitEffectReceipt('setSpotLevel', 'addSpotLevel');
@@ -1168,7 +1172,16 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
+  commitRuleOnce(key: string): boolean {
+    const state = this.current;
+    if (state.triggersCompleted?.includes(key)) return false;
+    state.triggersCompleted = [...(state.triggersCompleted ?? []), key];
+    this.commandCommit.markProgressChanged();
+    return true;
+  }
+
   setFlag(flag: string, value: string): void {
+    if (this.current.flags[flag] === value) return;
     this.current.flags[flag] = value;
     this.commitEffectReceipt('setFlag');
     this.emit({ type: 'flagChanged', flag, value });

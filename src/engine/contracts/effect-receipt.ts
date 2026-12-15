@@ -6,7 +6,7 @@ export interface EffectReceipt {
   readonly effectIndex: number;
   readonly op: string;
   readonly target: string;
-  readonly status: 'changed' | 'noop';
+  readonly status: 'changed' | 'noop' | 'scheduled' | 'requested';
   readonly before?: EffectReceiptValue;
   readonly after?: EffectReceiptValue;
   readonly delta?: number;

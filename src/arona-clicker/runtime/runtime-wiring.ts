@@ -1,3 +1,5 @@
+import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
+import type { TimedAffectorEffectValue } from '../../engine/contracts/timed-affector';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 // ============================================================
 // arona-clicker/runtime-wiring.ts — AronaClicker 领域组合根装配
@@ -133,27 +135,65 @@ export function wireGameInstance(
       return tags;
     },
   );
-  g.effectEngine = new EffectEngine(g.mutations, g.valueSystem, effect => {
+  g.effectEngine = new EffectEngine(g.mutations, g.valueSystem, (effect, context) => {
+    const present = (type: 'themeEffectRequested' | 'entityPresentationEffectRequested' | 'chatFlowEffectRequested') => () => {
+      g.eventBus.emit({ type, effect });
+      return { status: 'requested' as const, details: { channel: 'presentation' } };
+    };
     switch (effect.op) {
-      case 'setTheme':
-        g.eventBus.emit({ type: 'themeEffectRequested', effect });
-        return true;
+      case 'applyAffector': {
+        const value = effect.value as TimedAffectorEffectValue;
+        const { host, target, ...terms } = value;
+        const origin = context.origin;
+        const state = getRuleState();
+        if (!origin?.length || !host || !target || !state.activeInit) throw new Error('TimedGrantOriginOrRuleUnavailable');
+        const { request, startsAt } = g.affectorEngine.prepareTimedGrant({
+          source: { ownerScope: { kind: 'init', initId: state.activeInit }, family: 'trigger', owner: origin.map(String), grantKey: terms.grantKey },
+          rule: effect.target, host, target, terms,
+        });
+        return () => {
+          const serial = g.affectorEngine.queueTimedGrant(request);
+          return { status: 'scheduled', details: { serial, startsAt } };
+        };
+      }
+      case 'setTheme': {
+        const value = effect.value as import('../../engine/types/expression').ThemeEffectValue;
+        if (!value || typeof value !== 'object' || !['ephemeral', 'area', 'student'].includes(value.scope ?? 'ephemeral')) throw new Error('ThemeEffectShape');
+        if (value.scope === 'area' || value.scope === 'student') {
+          const prefix = value.scope === 'area' ? 'area:' : 'variant:';
+          const table = value.scope === 'area' ? g.registry.areas : g.registry.characterVariants;
+          if (!value.entityKey?.startsWith(prefix) || !table.has(value.entityKey.slice(prefix.length))) throw new Error('ThemeEffectTargetMissing');
+          return () => {
+            if (!g.colorSystem.handleThemeEffect(effect)) throw new Error('ThemeEffectRejected');
+            return { status: 'changed' };
+          };
+        }
+        return present('themeEffectRequested');
+      }
       case 'setEntityPresentation':
-      case 'clearEntityPresentation':
-        g.eventBus.emit({ type: 'entityPresentationEffectRequested', effect });
-        return true;
+      case 'clearEntityPresentation': {
+        const value = effect.value as import('../../engine/types/expression').EntityPresentationEffectValue;
+        if (!value || typeof value !== 'object' || !(value.owner ?? effect.owner) || !effect.target
+          || effect.op === 'setEntityPresentation' && !value.optionId) throw new Error('PresentationEffectTargetMissing');
+        return present('entityPresentationEffectRequested');
+      }
       case 'triggerStory':
-        g.eventBus.emit({ type: 'storyEffectRequested', effect });
-        return true;
+        if (!g.registry.storyEntries.has(effect.target)) throw new Error('StoryEffectTargetUnavailable');
+        return (): RuntimeEffectResult => {
+          const prepared = g.storyService.prepareEffectStart(effect);
+          if ('error' in prepared) {
+            if (prepared.error === 'StoryEffectAlreadyCompleted') return { status: 'noop', details: { reason: prepared.error } };
+            throw new Error(prepared.error);
+          }
+          return { status: 'requested', details: { channel: 'story', deliveryKey: prepared.requestId } };
+        };
       case 'clearAllChatFlow':
       case 'showChatText':
       case 'clearIdChatFlow':
       case 'clearAllChatText':
-      case 'showOpeningTitle':
-        g.eventBus.emit({ type: 'chatFlowEffectRequested', effect });
-        return true;
+      case 'showOpeningTitle': return present('chatFlowEffectRequested');
       default:
-        return false;
+        return undefined;
     }
   });
   g.characterSystem = new CharacterSystem(g.registry.characters);
@@ -242,6 +282,7 @@ export function wireGameInstance(
     return { install: draft.commit, discard: draft.rollback };
   });
   g.triggerSystem.setStateReader(getRuleState);
+  g.triggerSystem.setOnceWriter(key => g.mutations.commitRuleOnce(key));
   g.triggerSystem.setScopeEpoch(() => g.affectorEngine.getScope().mountEpoch);
   g.effectEngine.setStateReader(getRuleState);
   g.lootSystem = new LootSystem(g.registry, g.conditionSystem);
@@ -432,7 +473,7 @@ export function wireGameInstance(
   g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, getRuleState);
   g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState, commerce);
   // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
-  new RuntimeEffectReactor(g.eventBus, g.registry, g.colorSystem, entityPresentation, g.storyService, g.chatFlowService);
+  new RuntimeEffectReactor(g.eventBus, g.colorSystem, entityPresentation, g.chatFlowService);
 
   const initialState = createDefaultPlayerState();
   hooks.setState(initialState);
