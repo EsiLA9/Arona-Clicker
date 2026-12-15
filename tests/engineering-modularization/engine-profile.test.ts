@@ -58,7 +58,8 @@ function installSyncHooks(meter: ProfileMeter, jsonLabels: ReadonlyMap<string, s
   meter.wrap(GameNumSystem.prototype, 'evaluate', 'gameNum.evaluate.entry');
   meter.wrap(GameNumSystem.prototype, 'onResourceChanged', 'gameNum.invalidate.entry');
   meter.wrap(GameNumSystem.prototype, 'invalidateProduction', 'gameNum.markAllDirty.entry');
-  meter.wrap(TickSystem.prototype, 'tick', 'tick');
+  meter.wrap(GameInstance.prototype, 'tick', 'game.frame.command');
+  meter.wrap(TickSystem.prototype, 'settleSequential', 'tick.settleSequential');
   meter.wrap(EventBus.prototype, 'emit', 'event.emit');
   meter.wrap(EventBus.prototype, 'dispatch', 'event.dispatch');
 }
@@ -221,7 +222,8 @@ describe('0572: controlled engine profile after isolated install', () => {
     expect(countsOf(snapshot, 'kernel.install', 'game.bindContent')).toBe(1);
     expect(countsOf(snapshot, 'spot.add', 'gameNum.buildAll.facade')).toBe(0);
     expect(countsOf(snapshot, 'spot.add', 'resourceReaders.clear')).toBe(2);
-    expect(countsOf(snapshot, 'frames.manually', 'tick')).toBe(PLAY_FRAMES);
+    expect(countsOf(snapshot, 'frames.manually', 'game.frame.command')).toBe(PLAY_FRAMES);
+    expect(countsOf(snapshot, 'frames.manually', 'tick.settleSequential')).toBe(PLAY_FRAMES);
     const again = await profileKernel(input, 'wall');
     expect(again.outcome, again.failure).toBe('ok');
     expect(again.stateHash).toBe(snapshot.stateHash);
@@ -341,7 +343,7 @@ if (process.env.ENGINE_PROFILE === '1') it('exports raw cold/frames/route wall s
   try {
     const commit = git('rev-parse', 'HEAD');
     serialize({
-      kind: 'environment', experiment: '0572-isolated-install-v2', engineBase: PROFILE_ENGINE_BASE,
+      kind: 'environment', experiment: '0572-isolated-install-committed-frame-v3', engineBase: PROFILE_ENGINE_BASE,
       commit, treeStatus: git('status', '--porcelain'), engineDiff: profileDigest(git('diff', '--binary', 'HEAD', '--', 'src')),
       startedAt, lock: profileDigest(readFileSync(root + '/package-lock.json', 'utf8')), fileDigests,
       seed: PROFILE_SEED, cpu: cpus()[0]?.model, arch: arch(), platform: platform(), release: release(), node: process.version,
