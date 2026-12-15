@@ -1239,7 +1239,7 @@ export class GameInstance {
   }
 
   /** Called only after the host publishes this owner and the UI can observe it. */
-  resumePublishedPresentation(): void {
+  private resumePublishedPresentation(): void {
     if (this.disposed || this.mutations.commandCommit.isQuarantined) throw new Error('PresentationOwnerUnavailable');
     this.storyService.resumePlayback();
   }
