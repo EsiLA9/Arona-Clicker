@@ -144,7 +144,7 @@ export function wireGameInstance(
         return false;
     }
   });
-  g.characterSystem = new CharacterSystem();
+  g.characterSystem = new CharacterSystem(g.registry.characters);
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
   );
@@ -285,7 +285,8 @@ export function wireGameInstance(
     g.registry,
     g.conditionSystem,
     g.eventBus,
-    hooks.getState,    (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
+    hooks.getState,
+    (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
       entryId: storyEntryId,
       areaId,
       sourceId,

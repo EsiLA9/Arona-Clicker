@@ -37,7 +37,7 @@ import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/s
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
 import { retainStoryDirectoryProgress } from '../read-model/story-directory-view';
-import { buildContent, validateDatapacks, validateStoryValue } from '../../data-services/datapack/content-build';
+import { bindPreparedContent, buildContent, validateDatapacks, validateStoryValue } from '../../data-services/datapack/content-build';
 
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
@@ -321,7 +321,9 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
         return copy ? [[record.id, copy.revision]] : [];
       })),
     };
-    return { applied, candidate: build.registry };
+    const candidate = new Registry();
+    bindPreparedContent(build.content, candidate);
+    return { applied, candidate, content: build.content };
   }
 
   async convertAuthorPackToNormal(recordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }> {

@@ -3,6 +3,7 @@ import { storyEntryType, type StoryEntryDef } from '../../data-services/contract
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import type { Datapack } from '../../data-services/contracts/datapack';
+import { bindPreparedContent, prepareCompiledDatapacks, type PreparedContent } from '../../data-services/datapack/content-build';
 // ============================================================
 // arona-clicker/runtime-game-instance.ts — AronaClicker Runtime（组合根 + 门面）
 //
@@ -131,7 +132,7 @@ export class GameInstance {
   readonly eventBus!: EventBus;
   readonly registry!: Registry;
   /** Exact effective Story definitions loaded from datapacks before current-session editor writes. */
-  private storyAuthoringSources: readonly Datapack[] = [];
+  private boundContent?: PreparedContent;
   private readonly sourceStoryDefinitions = new Map<string, StoryDef>();
   readonly areaMap = new AreaMapQuery({
     registry: () => this.registry, state: () => this._state,
@@ -212,6 +213,7 @@ export class GameInstance {
   private runtimeAreaTopology: readonly RuntimeAreaTopologyConnection[] = [];
   private readonly operationObservationStore = new OperationObservationStore();
 
+  private disposed = false;
   private readonly saveCodec: (ctx: SaveBuildContext) => SaveData;
 
   constructor(options: GameInstanceOptions = {}) {
@@ -773,7 +775,7 @@ export class GameInstance {
     return this.previewStoryWithContent(patch, target);
   }
 
-  protected previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent): StoryAuthoringPreviewResult {
+  previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent): StoryAuthoringPreviewResult {
     // The sandbox uses the runtime's enabled packs, while a draft may target an unapplied directory.
     patch = { ...patch,
       stories: patch.stories.map(({ directoryId, hierarchyString, ...story }) => story),
@@ -788,11 +790,12 @@ export class GameInstance {
     const unsubscribe: (() => void)[] = [];
     const dispose = (): void => {
       unsubscribe.forEach(remove => remove());
-      sandbox.storyService?.dispose();
-      sandbox.stop();
+      sandbox.dispose();
     };
     try {
-      sandbox.init(structuredClone([...(source?.datapacks ?? this.storyAuthoringSources)]), { enterDefaultInit: false });
+      const content = source ? prepareCompiledDatapacks(source.datapacks) : this.boundContent;
+      if (!content) throw new Error('当前没有可试播的内容。');
+      sandbox.bindContent(content, { enterDefaultInit: false });
       for (const pack of source?.images ?? []) sandbox.pics.register(pack.manifest.modName, pack.images);
       if (!source) {
         const snapshot = emptyStoryAuthoring();
@@ -802,7 +805,7 @@ export class GameInstance {
         snapshot.passivePools = [...this.registry.passivePools.values()];
         const copied = sandbox.applyStoryAuthoring(snapshot); if (!copied.ok) throw new Error(copied.message);
       }
-      const saved = this.save();
+      const saved = this.captureSaveData();
       // Live cursors may refer to another copy of the same Story.
       saved.storyPlayback = sandbox.save().storyPlayback;
       if (source && saved.playerState.activeInit && !sandbox.registry.inits.has(saved.playerState.activeInit)) {
@@ -988,35 +991,20 @@ export class GameInstance {
 
   /** 加载数据包并初始化游戏 */
   init(datapacks: Datapack[], options: RuntimeInitOptions = {}): void {
-    // Prove the complete navigation reference set before disposing any live owners/state.
-    const candidate = new Registry();
-    for (const datapack of datapacks) candidate.load(datapack);
-    candidate.validateAreaMapRefs();
-    this._variantTranslationService.invalidatePreviews();
-    this.variantTrainingService.reset();
-    this.storyAuthoringSources = [...datapacks];
-    const sourceStoryDefinitions = new Map([...candidate.stories].map(([id, story]) => [id, structuredClone(story)]));
-    this.operationObservationStore.clear();
-    this.#operationRuntimeOwner.reset();
-    this.replaceMapRunOwner();
-    this.sessionService.touchLastTick();
-    // 加载所有数据包
-    for (const dp of datapacks) {
-      this.registry.load(dp);
-      if (dp.affectorPacks) this.affectorEngine.load(dp.affectorPacks);
-      if (dp.triggerDefs) this.triggerSystem.load(dp.triggerDefs);
-    }
+    this.bindContent(prepareCompiledDatapacks(datapacks), options);
+  }
 
-    // 同步子系统
+  /** Bind already-resolved content; no pack merge, dependency resolution or content validation here. */
+  bindContent(content: PreparedContent, options: RuntimeInitOptions = {}): void {
+    if (this.boundContent) throw new Error('同一游戏实例不能重复绑定内容。');
+    const plan = bindPreparedContent(content, this.registry);
+    this.boundContent = content;
+    this.sessionService.touchLastTick();
+    this.affectorEngine.load(plan.affectors);
+    this.triggerSystem.load(plan.triggers);
     this.valueSystem.setFuncletDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
     this.funcletExecutor.setDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
-    // Character 引用完整性：全部数据包加载完成后统一校验（跨包引用允许）
-    this.registry.validateCharacterRefs();
-    this.registry.validateAreaMapRefs();
-    this.registry.validateShopRefs();
-    this.registry.validateTagRefs();
-    this.sourceStoryDefinitions.clear();
-    for (const [id, story] of sourceStoryDefinitions) this.sourceStoryDefinitions.set(id, story);
+    for (const [id, story] of this.registry.stories) this.sourceStoryDefinitions.set(id, structuredClone(story));
     this.effectEngine.setState(this._state);
     this.tickSystem.setState(this._state);
 
@@ -1027,16 +1015,9 @@ export class GameInstance {
     // 被动闲聊池：数据包加载后重建 gate 依赖索引
     this.passivePoolSystem.rebuildIndex();
 
-    // 加载角色系统
-    this.characterSystem.clear();
-    for (const dp of datapacks) {
-      if (dp.characters) this.characterSystem.load(dp.characters);
-    }
-
     // 计算可见性（事件驱动：建立反向索引并全量重算）
     this.visibilityEngine.rebuild(this._state);
 
-    this.storyService.resumePlayback();
     if (options.enterDefaultInit !== false) {
       // 兼容非 UI 调用方：传统初始化默认进入第一个可见 Init。
       const defaultInit = [...this.registry.inits.values()].find(
@@ -1046,7 +1027,7 @@ export class GameInstance {
         this.initService.enterInit(defaultInit.id);
       }
     }
-    this.devLog.record(`已加载数据包 ${datapacks.length} 个`, {
+    this.devLog.record(`已加载数据包 ${content.packOrder.length} 个`, {
       source: 'registry',
       level: 'success',
       details: `${this.registry.inits.size} init / ${this.registry.spots.size} spot / ${this.registry.items.size} item`,
@@ -1066,7 +1047,7 @@ export class GameInstance {
       registry: this.registry,
       affectorEngine: this.affectorEngine,
       triggerSystem: this.triggerSystem,
-      reset: () => this.reset(),
+      reset: () => { this.boundContent = undefined; this.sourceStoryDefinitions.clear(); this.reset(); },
       init: d => this.init(d, { enterDefaultInit }),
     }, datapacks);
   }
@@ -1144,14 +1125,26 @@ export class GameInstance {
     this.sessionService.stop();
   }
 
-  /** 结束该 Runtime 持有的局内服务，并停止 Tick 循环。 */
+  /** Release the resources belonging to this instance; never reinitialize on exit. */
   dispose(): void {
-    this._variantTranslationService.invalidatePreviews();
-    this.variantTrainingService.reset();
-    this.stop();
-    this.storyService.dispose();
-    this.#operationRuntimeOwner.dispose();
-    this.replaceMapRunOwner();
+    if (this.disposed) return;
+    this.disposed = true;
+    const resources = [
+      () => this.stop(),
+      () => this._variantTranslationService.invalidatePreviews(),
+      () => this.variantTrainingService.reset(),
+      () => this.storyService.dispose(),
+      () => this.#operationRuntimeOwner.dispose(),
+      () => this.#mapRunOwner.restoreSaveSnapshot(undefined),
+      () => this.affectorEngine.disposeRuntime(),
+      () => this.triggerSystem.clear(),
+      () => this.eventBus.clear(),
+      () => this.imageStore.clear(),
+    ];
+    for (const release of resources) {
+      try { release(); }
+      catch (error) { console.warn('[GameInstance] 释放资源失败：', error); }
+    }
   }
 
   /**
@@ -1234,7 +1227,13 @@ export class GameInstance {
     // visibility 是派生数据：生成存档时按当前 Registry/State 重算，避免旧快照
     // 缺少新增的 Init 或 GlobalEnh 条目而在下次读档时被误判为不可见。
     this.refreshVisibility();
-    const saveData = this.saveCodec({
+    const saveData = this.captureSaveData();
+    this._tagResidue = saveData.retained ?? { spotTagOverrides: {} };
+    return saveData;
+  }
+
+  captureSaveData(): SaveData {
+    return this.saveCodec({
       state: this._state,
       visibility: () => this.visibilityEngine.getVisibility(this._state),
       storyCursors: () => this.storyService.saveCursors(),
@@ -1248,8 +1247,6 @@ export class GameInstance {
           ? createVariantTrainingScenarioSaveSnapshot(this.#trainingScenario.binding, snapshot) : snapshot;
       },
     });
-    this._tagResidue = saveData.retained ?? { spotTagOverrides: {} };
-    return saveData;
   }
 
   /** 从存档数据恢复 */

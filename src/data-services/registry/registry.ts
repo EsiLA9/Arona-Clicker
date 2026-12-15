@@ -95,90 +95,92 @@ export class Registry {
    * merge/clear 自动同步，不再各自手写清单。
    */
   private readonly tableSteps: readonly TableStep[];
-  // 主存储
-  private _inits: Map<string, InitDef> = new Map();
-  private _areas: Map<string, AreaDef> = new Map();
-  private _spots: Map<string, SpotDef> = new Map();
-  private _maps: Map<string, GameplayMapDef> = new Map();
-  private _areaMaps = new Map<string, AreaMapDef>();
-  private _areaMapSourceModNames = new Map<string, string>();
-  private _suspendedSpots = new Map<string, { spot: SpotDef; ownerModName: string }>();
-  private _initSourceModNames = new Map<string, string>();
-  private _areaSourceModNames = new Map<string, string>();
-  private _spotSourceModNames = new Map<string, string>();
-  private _spotTagModNames = new Map<string, string>();
-  private _tagOwnerModNames = new Map<string, string>();
-  private _enhancements: Map<string, EnhancementDef> = new Map();
-  private _stories: Map<string, StoryDef> = new Map();
-  private _storyDirectories = new Map<string, RegisteredStoryDirectory>();
-  private _storyDirectoryContentMods = new Map<string, string>();
-  private _storyDirectoryEntryMods = new Map<string, string>();
-  private _storyDirectoryCharacterMods = new Map<string, string>();
-  /**
-   * 剧情入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。
-   * 含主线 / 支线 / 羁绊剧情入口（原 KizunaStoryEntry 已并入）。
-   */
-  private _activeStories: Map<string, ActiveStoryEntry> = new Map();
-  /** 随机闲聊入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。 */
-  private _passiveStories: Map<string, PassiveStoryEntry> = new Map();
-  private _passivePools: Map<string, PassivePoolDef> = new Map();
-  private _items: Map<string, ItemDef> = new Map();
-  private _dropTables: Map<string, DropTableDef> = new Map();
-  private _milestones: Map<string, MilestoneDef> = new Map();
-  private _milestoneListeners: Map<string, MilestoneListenerDef> = new Map();
-  private _achievements: Map<string, AchievementDef> = new Map();
-  private _funcletDefs: Map<string, FuncletDef> = new Map();
-  private _characters: Map<Character, CharacterData> = new Map();
-  /** Character 重构表（docs-818/12-character-rework.md §2）。 */
-  private _characterVariants: Map<string, CharacterVariantDef> = new Map();
-  private _characterVariantSourceModNames = new Map<string, string>();
-  private _cultivateCurves: Map<string, CultivateCurveDef> = new Map();
-  /** 角色养成声明表（A 段只声明，无消费）。 */
-  private _favoriteItems: Map<string, FavoriteItemDef> = new Map();
-  private _uniqueWeapons: Map<string, UniqueWeaponDef> = new Map();
-  private _traits: Map<string, TraitDef> = new Map();
-  /** 装备类型线表（GearId → Def）。 */
-  private _gears: Map<string, GearDef> = new Map();
-  /** 装备成长全局配置（多包覆盖合并）。 */
-  private _gearConfig: GearConfigDef | undefined;
-  private _gachaPools: Map<string, GachaPoolDef> = new Map();
-  private _shops: Map<string, ShopDef> = new Map();
-  private _colorGroups: Map<string, ColorGroupDef> = new Map();
-  private _colorEquipments: Map<string, ColorEquipmentDef> = new Map();
-  private _themeDesigns: Map<string, ThemeDesignDef> = new Map();
-  private _operationEvents = new Map<string, OperationEventContentDef>();
-  private _operationLocations = new Map<string, OperationLocationDef>();
-  private _operationActions = new Map<string, OperationActionDef>();
-  private _studentOperationProfiles = new Map<string, StudentOperationProfileDef>();
-  private _operationStrategyProfiles = new Map<string, OperationStrategyProfileDef>();
-  private _operationCardPools = new Map<string, OperationCardPoolDef>();
-  /** 三层归属声明；缺省值见 characterScopeOf。 */
-  private _characterPersistConfig: CharacterPersistConfig | undefined;
-  /** 好感数值配置（部分覆盖合并；缺省字段用引擎内置阶梯，见 system/affection-system.ts）。 */
-  private _affectionConfig: AffectionConfigDef | undefined;
-  /** 资源条显示条目：resourceId → 显示配置（标签、可选策略、排序）。 */
-  private _resourceDisplays: Map<string, ResourceDisplayDef> = new Map();
-  private _resourceDisplaySourceModNames = new Map<string, string>();
-  /** 标签表现定义：路径串（如 'office' / 'office/defense'）→ 名称、简介。 */
-  private _tagDefs: Map<string, ResolvedTagDef> = new Map();
-  private _tagDefSources = new Map<string, string>();
-  private _loadedModNames = new Set<string>(['base']);
-  /** 图片资产表：完整索引（`mod:type(pic):id`）→ Def。 */
-  private _pics: Map<string, PicDef> = new Map();
-  /** 图片类别索引：typeName → 完整索引集合（由 id 中段推导）。 */
-  private _picsByKind: Map<string, Set<string>> = new Map();
-  /** Chara 资料表：原型 id → 声明。 */
-  private _charaProfiles: Map<Character, CharaProfileDef> = new Map();
-  /** Extra 全局常量树：多个数据包 extras 常量表深合并结果（见 docs/13 §5.3）。 */
-  private _extras: ExtraCompound = extra.dict({});
+  private readonly data = {
+    // 主存储
+    _inits: new Map<string, InitDef>(),
+    _areas: new Map<string, AreaDef>(),
+    _spots: new Map<string, SpotDef>(),
+    _maps: new Map<string, GameplayMapDef>(),
+    _areaMaps: new Map<string, AreaMapDef>(),
+    _areaMapSourceModNames: new Map<string, string>(),
+    _suspendedSpots: new Map<string, { spot: SpotDef; ownerModName: string }>(),
+    _initSourceModNames: new Map<string, string>(),
+    _areaSourceModNames: new Map<string, string>(),
+    _spotSourceModNames: new Map<string, string>(),
+    _spotTagModNames: new Map<string, string>(),
+    _tagOwnerModNames: new Map<string, string>(),
+    _enhancements: new Map<string, EnhancementDef>(),
+    _stories: new Map<string, StoryDef>(),
+    _storyDirectories: new Map<string, RegisteredStoryDirectory>(),
+    _storyDirectoryContentMods: new Map<string, string>(),
+    _storyDirectoryEntryMods: new Map<string, string>(),
+    _storyDirectoryCharacterMods: new Map<string, string>(),
+    /**
+     * 剧情入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。
+     * 含主线 / 支线 / 羁绊剧情入口（原 KizunaStoryEntry 已并入）。
+     */
+    _activeStories: new Map<string, ActiveStoryEntry>(),
+    /** 随机闲聊入口注册表：id 为对外故事 id；演出经 entry.storyId 重定向到 _stories。 */
+    _passiveStories: new Map<string, PassiveStoryEntry>(),
+    _passivePools: new Map<string, PassivePoolDef>(),
+    _items: new Map<string, ItemDef>(),
+    _dropTables: new Map<string, DropTableDef>(),
+    _milestones: new Map<string, MilestoneDef>(),
+    _milestoneListeners: new Map<string, MilestoneListenerDef>(),
+    _achievements: new Map<string, AchievementDef>(),
+    _funcletDefs: new Map<string, FuncletDef>(),
+    _characters: new Map<Character, CharacterData>(),
+    /** Character 重构表（docs-818/12-character-rework.md §2）。 */
+    _characterVariants: new Map<string, CharacterVariantDef>(),
+    _characterVariantSourceModNames: new Map<string, string>(),
+    _cultivateCurves: new Map<string, CultivateCurveDef>(),
+    /** 角色养成声明表（A 段只声明，无消费）。 */
+    _favoriteItems: new Map<string, FavoriteItemDef>(),
+    _uniqueWeapons: new Map<string, UniqueWeaponDef>(),
+    _traits: new Map<string, TraitDef>(),
+    /** 装备类型线表（GearId → Def）。 */
+    _gears: new Map<string, GearDef>(),
+    /** 装备成长全局配置（多包覆盖合并）。 */
+    _gearConfig: undefined as GearConfigDef | undefined,
+    _gachaPools: new Map<string, GachaPoolDef>(),
+    _shops: new Map<string, ShopDef>(),
+    _colorGroups: new Map<string, ColorGroupDef>(),
+    _colorEquipments: new Map<string, ColorEquipmentDef>(),
+    _themeDesigns: new Map<string, ThemeDesignDef>(),
+    _operationEvents: new Map<string, OperationEventContentDef>(),
+    _operationLocations: new Map<string, OperationLocationDef>(),
+    _operationActions: new Map<string, OperationActionDef>(),
+    _studentOperationProfiles: new Map<string, StudentOperationProfileDef>(),
+    _operationStrategyProfiles: new Map<string, OperationStrategyProfileDef>(),
+    _operationCardPools: new Map<string, OperationCardPoolDef>(),
+    /** 三层归属声明；缺省值见 characterScopeOf。 */
+    _characterPersistConfig: undefined as CharacterPersistConfig | undefined,
+    /** 好感数值配置（部分覆盖合并；缺省字段用引擎内置阶梯，见 system/affection-system.ts）。 */
+    _affectionConfig: undefined as AffectionConfigDef | undefined,
+    /** 资源条显示条目：resourceId → 显示配置（标签、可选策略、排序）。 */
+    _resourceDisplays: new Map<string, ResourceDisplayDef>(),
+    _resourceDisplaySourceModNames: new Map<string, string>(),
+    /** 标签表现定义：路径串（如 'office' / 'office/defense'）→ 名称、简介。 */
+    _tagDefs: new Map<string, ResolvedTagDef>(),
+    _tagDefSources: new Map<string, string>(),
+    _loadedModNames: new Set<string>(['base']),
+    /** 图片资产表：完整索引（`mod:type(pic):id`）→ Def。 */
+    _pics: new Map<string, PicDef>(),
+    /** 图片类别索引：typeName → 完整索引集合（由 id 中段推导）。 */
+    _picsByKind: new Map<string, Set<string>>(),
+    /** Chara 资料表：原型 id → 声明。 */
+    _charaProfiles: new Map<Character, CharaProfileDef>(),
+    /** Extra 全局常量树：多个数据包 extras 常量表深合并结果（见 docs/13 §5.3）。 */
+    _extras: extra.dict({}),
 
-  // 关系索引
-  private _areasByInit: Map<string, string[]> = new Map();
-  private _spotsByArea: Map<string, string[]> = new Map();
-  /** 层级标签 → 拥有该标签（或其前缀匹配）的 Spot。key 为路径串（含所有前缀展开）。 */
-  private _spotsByTag: Map<string, Set<string>> = new Map();
-  private currentPackModName = 'base';
-  private _spotMutationRevision = 0;
+    // 关系索引
+    _areasByInit: new Map<string, string[]>(),
+    _spotsByArea: new Map<string, string[]>(),
+    /** 层级标签 → 拥有该标签（或其前缀匹配）的 Spot。key 为路径串（含所有前缀展开）。 */
+    _spotsByTag: new Map<string, Set<string>>(),
+    currentPackModName: 'base',
+    _spotMutationRevision: 0,
+  };
 
   constructor() {
     this.tableSteps = [
@@ -186,186 +188,186 @@ export class Registry {
         table: 'inits',
         merge: dp => {
           for (const init of dp.inits) {
-            this._inits.set(init.id, init);
-            this._initSourceModNames.set(init.id, this.currentPackModName);
+            this.data._inits.set(init.id, init);
+            this.data._initSourceModNames.set(init.id, this.data.currentPackModName);
           }
         },
-        clear: () => { this._inits.clear(); this._initSourceModNames.clear(); },
+        clear: () => { this.data._inits.clear(); this.data._initSourceModNames.clear(); },
       },
       {
         table: 'areas',
         merge: dp => {
           for (const area of dp.areas) {
-            const previous = this._areas.get(area.id);
+            const previous = this.data._areas.get(area.id);
             if (previous?.initId !== area.initId) {
               if (previous) this.removeAreaFromIndex(previous);
               this.addAreaToIndex(area);
             }
-            this._areas.set(area.id, area);
-            this._areaSourceModNames.set(area.id, this.currentPackModName);
+            this.data._areas.set(area.id, area);
+            this.data._areaSourceModNames.set(area.id, this.data.currentPackModName);
           }
         },
-        clear: () => { this._areas.clear(); this._areaSourceModNames.clear(); this._areasByInit.clear(); },
+        clear: () => { this.data._areas.clear(); this.data._areaSourceModNames.clear(); this.data._areasByInit.clear(); },
       },
       {
         table: 'spots',
         merge: dp => {
           for (const spot of dp.spots) {
-            const previous = this._spots.get(spot.id);
+            const previous = this.data._spots.get(spot.id);
             if (previous) {
-              this.removeSpotFromIndexes(previous, this._spotSourceModNames.get(spot.id) ?? this.currentPackModName);
+              this.removeSpotFromIndexes(previous, this.data._spotSourceModNames.get(spot.id) ?? this.data.currentPackModName);
             }
-            this._suspendedSpots.delete(spot.id);
-            this._spots.set(spot.id, spot);
-            this._spotSourceModNames.set(spot.id, this.currentPackModName);
-            this._spotTagModNames.set(spot.id, this.currentPackModName);
+            this.data._suspendedSpots.delete(spot.id);
+            this.data._spots.set(spot.id, spot);
+            this.data._spotSourceModNames.set(spot.id, this.data.currentPackModName);
+            this.data._spotTagModNames.set(spot.id, this.data.currentPackModName);
             // 层级标签索引：把每个声明标签的所有前缀都登记（父含子）
-            this.addSpotToIndexes(spot, this.currentPackModName);
+            this.addSpotToIndexes(spot, this.data.currentPackModName);
           }
         },
         clear: () => {
-          this._spots.clear();
-          this._suspendedSpots.clear();
-          this._spotSourceModNames.clear();
-          this._spotsByArea.clear();
-          this._spotsByTag.clear();
-          this._spotTagModNames.clear();
-          this._spotMutationRevision = 0;
+          this.data._spots.clear();
+          this.data._suspendedSpots.clear();
+          this.data._spotSourceModNames.clear();
+          this.data._spotsByArea.clear();
+          this.data._spotsByTag.clear();
+          this.data._spotTagModNames.clear();
+          this.data._spotMutationRevision = 0;
         },
       },
       {
         table: 'enhancements',
-        merge: dp => { for (const enh of dp.enhancements) this._enhancements.set(enh.id, enh); },
-        clear: () => this._enhancements.clear(),
+        merge: dp => { for (const enh of dp.enhancements) this.data._enhancements.set(enh.id, enh); },
+        clear: () => this.data._enhancements.clear(),
       },
       {
         table: 'stories',
-        merge: dp => { for (const story of dp.stories) { const candidate = structuredClone(story); this._stories.set(story.id, stripLegacyStoryReplies(candidate) ? candidate : story); } },
-        clear: () => this._stories.clear(),
+        merge: dp => { for (const story of dp.stories) { const candidate = structuredClone(story); this.data._stories.set(story.id, stripLegacyStoryReplies(candidate) ? candidate : story); } },
+        clear: () => this.data._stories.clear(),
       },
       {
         table: 'storyDirectories',
         merge: dp => {
-          for (const definition of dp.storyDirectories ?? []) this._storyDirectories.set(definition.id, { definition, modName: this.currentPackModName });
-          for (const row of dp.stories) this._storyDirectoryContentMods.set(row.id, this.currentPackModName);
-          for (const row of [...dp.activeStories, ...dp.passiveStories]) this._storyDirectoryEntryMods.set(row.id, this.currentPackModName);
-          for (const character of dp.characters ?? []) if (!this._storyDirectoryCharacterMods.has(character.id)) this._storyDirectoryCharacterMods.set(character.id, this.currentPackModName);
+          for (const definition of dp.storyDirectories ?? []) this.data._storyDirectories.set(definition.id, { definition, modName: this.data.currentPackModName });
+          for (const row of dp.stories) this.data._storyDirectoryContentMods.set(row.id, this.data.currentPackModName);
+          for (const row of [...dp.activeStories, ...dp.passiveStories]) this.data._storyDirectoryEntryMods.set(row.id, this.data.currentPackModName);
+          for (const character of dp.characters ?? []) if (!this.data._storyDirectoryCharacterMods.has(character.id)) this.data._storyDirectoryCharacterMods.set(character.id, this.data.currentPackModName);
         },
         clear: () => {
-          this._storyDirectories.clear();
-          this._storyDirectoryContentMods.clear();
-          this._storyDirectoryEntryMods.clear();
-          this._storyDirectoryCharacterMods.clear();
+          this.data._storyDirectories.clear();
+          this.data._storyDirectoryContentMods.clear();
+          this.data._storyDirectoryEntryMods.clear();
+          this.data._storyDirectoryCharacterMods.clear();
         },
       },
       {
         table: 'activeStories',
-        merge: dp => { for (const entry of dp.activeStories) this._activeStories.set(entry.id, entry); },
-        clear: () => this._activeStories.clear(),
+        merge: dp => { for (const entry of dp.activeStories) this.data._activeStories.set(entry.id, entry); },
+        clear: () => this.data._activeStories.clear(),
       },
       {
         table: 'passiveStories',
-        merge: dp => { for (const entry of dp.passiveStories) this._passiveStories.set(entry.id, entry); },
-        clear: () => this._passiveStories.clear(),
+        merge: dp => { for (const entry of dp.passiveStories) this.data._passiveStories.set(entry.id, entry); },
+        clear: () => this.data._passiveStories.clear(),
       },
       {
         table: 'passivePools',
-        merge: dp => { for (const pool of dp.passivePools ?? []) this._passivePools.set(pool.id, pool); },
-        clear: () => this._passivePools.clear(),
+        merge: dp => { for (const pool of dp.passivePools ?? []) this.data._passivePools.set(pool.id, pool); },
+        clear: () => this.data._passivePools.clear(),
       },
       {
         table: 'items',
-        merge: dp => { for (const item of dp.items) this._items.set(item.id, item); },
-        clear: () => this._items.clear(),
+        merge: dp => { for (const item of dp.items) this.data._items.set(item.id, item); },
+        clear: () => this.data._items.clear(),
       },
       {
         table: 'dropTables',
         merge: dp => {
-          if (dp.dropTables) for (const table of dp.dropTables) this._dropTables.set(table.id, table);
+          if (dp.dropTables) for (const table of dp.dropTables) this.data._dropTables.set(table.id, table);
         },
-        clear: () => this._dropTables.clear(),
+        clear: () => this.data._dropTables.clear(),
       },
       {
         table: 'milestones',
-        merge: dp => { for (const milestone of dp.milestones ?? []) this._milestones.set(milestone.id, milestone); },
-        clear: () => this._milestones.clear(),
+        merge: dp => { for (const milestone of dp.milestones ?? []) this.data._milestones.set(milestone.id, milestone); },
+        clear: () => this.data._milestones.clear(),
       },
       {
         table: 'milestoneListeners',
-        merge: dp => { for (const listener of dp.milestoneListeners ?? []) this._milestoneListeners.set(listener.id, listener); },
-        clear: () => this._milestoneListeners.clear(),
+        merge: dp => { for (const listener of dp.milestoneListeners ?? []) this.data._milestoneListeners.set(listener.id, listener); },
+        clear: () => this.data._milestoneListeners.clear(),
       },
       {
         table: 'achievements',
-        merge: dp => { for (const achievement of dp.achievements ?? []) this._achievements.set(achievement.id, achievement); },
-        clear: () => this._achievements.clear(),
+        merge: dp => { for (const achievement of dp.achievements ?? []) this.data._achievements.set(achievement.id, achievement); },
+        clear: () => this.data._achievements.clear(),
       },
       {
         table: 'funcletDefs',
         merge: dp => {
-          if (dp.funcletDefs) for (const fd of dp.funcletDefs) this._funcletDefs.set(fd.id, fd);
+          if (dp.funcletDefs) for (const fd of dp.funcletDefs) this.data._funcletDefs.set(fd.id, fd);
         },
-        clear: () => this._funcletDefs.clear(),
+        clear: () => this.data._funcletDefs.clear(),
       },
       {
         table: 'characters',
         merge: dp => {
-          if (dp.characters) for (const ch of dp.characters) this._characters.set(ch.id, ch);
+          if (dp.characters) for (const ch of dp.characters) this.data._characters.set(ch.id, ch);
         },
-        clear: () => this._characters.clear(),
+        clear: () => this.data._characters.clear(),
       },
       {
         table: 'characterVariants',
         merge: dp => {
           if (dp.characterVariants) for (const v of dp.characterVariants) {
-            this._characterVariants.set(v.id, v);
-            this._characterVariantSourceModNames.set(v.id, this.currentPackModName);
+            this.data._characterVariants.set(v.id, v);
+            this.data._characterVariantSourceModNames.set(v.id, this.data.currentPackModName);
           }
         },
-        clear: () => { this._characterVariants.clear(); this._characterVariantSourceModNames.clear(); },
+        clear: () => { this.data._characterVariants.clear(); this.data._characterVariantSourceModNames.clear(); },
       },
       {
         table: 'cultivateCurves',
         merge: dp => {
-          if (dp.cultivateCurves) for (const c of dp.cultivateCurves) this._cultivateCurves.set(c.id, c);
+          if (dp.cultivateCurves) for (const c of dp.cultivateCurves) this.data._cultivateCurves.set(c.id, c);
         },
-        clear: () => this._cultivateCurves.clear(),
+        clear: () => this.data._cultivateCurves.clear(),
       },
       {
         table: 'favoriteItems',
         merge: dp => {
-          if (dp.favoriteItems) for (const f of dp.favoriteItems) this._favoriteItems.set(f.id, f);
+          if (dp.favoriteItems) for (const f of dp.favoriteItems) this.data._favoriteItems.set(f.id, f);
         },
-        clear: () => this._favoriteItems.clear(),
+        clear: () => this.data._favoriteItems.clear(),
       },
       {
         table: 'uniqueWeapons',
         merge: dp => {
-          if (dp.uniqueWeapons) for (const w of dp.uniqueWeapons) this._uniqueWeapons.set(w.id, w);
+          if (dp.uniqueWeapons) for (const w of dp.uniqueWeapons) this.data._uniqueWeapons.set(w.id, w);
         },
-        clear: () => this._uniqueWeapons.clear(),
+        clear: () => this.data._uniqueWeapons.clear(),
       },
       {
         table: 'traits',
         merge: dp => {
-          if (dp.traits) for (const t of dp.traits) this._traits.set(t.id, t);
+          if (dp.traits) for (const t of dp.traits) this.data._traits.set(t.id, t);
         },
-        clear: () => this._traits.clear(),
+        clear: () => this.data._traits.clear(),
       },
       {
         table: 'gears',
         merge: dp => {
-          if (dp.gears) for (const g of dp.gears) this._gears.set(g.id, g);
+          if (dp.gears) for (const g of dp.gears) this.data._gears.set(g.id, g);
         },
-        clear: () => this._gears.clear(),
+        clear: () => this.data._gears.clear(),
       },
       {
         table: 'gearConfig',
         merge: dp => {
           if (!dp.gearConfig) return;
-          this._gearConfig = { ...this._gearConfig, ...dp.gearConfig };
+          this.data._gearConfig = { ...this.data._gearConfig, ...dp.gearConfig };
         },
-        clear: () => { this._gearConfig = undefined; },
+        clear: () => { this.data._gearConfig = undefined; },
       },
       {
         table: 'gachaPools',
@@ -378,85 +380,85 @@ export class Registry {
                 `卡池 ${pool.id} 的抽取模式 "${pool.mode}" 未在引擎注册（GachaMode 为代码定义，不可由数据包扩展）`,
               );
             }
-            this._gachaPools.set(pool.id, pool);
+            this.data._gachaPools.set(pool.id, pool);
           }
         },
-        clear: () => this._gachaPools.clear(),
+        clear: () => this.data._gachaPools.clear(),
       },
       {
         table: 'shops',
-        merge: dp => { for (const shop of dp.shops ?? []) this._shops.set(shop.id, shop); },
-        clear: () => this._shops.clear(),
+        merge: dp => { for (const shop of dp.shops ?? []) this.data._shops.set(shop.id, shop); },
+        clear: () => this.data._shops.clear(),
       },
       {
         table: 'colorGroups',
         merge: dp => {
-          if (dp.colorGroups) for (const g of dp.colorGroups) this._colorGroups.set(g.id, g);
+          if (dp.colorGroups) for (const g of dp.colorGroups) this.data._colorGroups.set(g.id, g);
         },
-        clear: () => this._colorGroups.clear(),
+        clear: () => this.data._colorGroups.clear(),
       },
       {
         table: 'colorEquipments',
         merge: dp => {
-          if (dp.colorEquipments) for (const e of dp.colorEquipments) this._colorEquipments.set(e.id, e);
+          if (dp.colorEquipments) for (const e of dp.colorEquipments) this.data._colorEquipments.set(e.id, e);
         },
-        clear: () => this._colorEquipments.clear(),
+        clear: () => this.data._colorEquipments.clear(),
       },
       {
         table: 'themeDesigns',
         merge: dp => {
-          if (dp.themeDesigns) for (const d of dp.themeDesigns) this._themeDesigns.set(d.id, d);
+          if (dp.themeDesigns) for (const d of dp.themeDesigns) this.data._themeDesigns.set(d.id, d);
         },
-        clear: () => this._themeDesigns.clear(),
+        clear: () => this.data._themeDesigns.clear(),
       },
       {
         table: 'maps',
-        merge: dp => { if (dp.maps) for (const map of dp.maps) this._maps.set(map.id, map); },
-        clear: () => this._maps.clear(),
+        merge: dp => { if (dp.maps) for (const map of dp.maps) this.data._maps.set(map.id, map); },
+        clear: () => this.data._maps.clear(),
       },
       {
         table: 'areaMaps',
         merge: dp => {
           for (const map of dp.areaMaps ?? []) {
-            this._areaMaps.set(map.id, map);
-            this._areaMapSourceModNames.set(map.id, this.currentPackModName);
+            this.data._areaMaps.set(map.id, map);
+            this.data._areaMapSourceModNames.set(map.id, this.data.currentPackModName);
           }
         },
-        clear: () => { this._areaMaps.clear(); this._areaMapSourceModNames.clear(); },
+        clear: () => { this.data._areaMaps.clear(); this.data._areaMapSourceModNames.clear(); },
       },
       {
         table: 'operationEvents',
-        merge: dp => { if (dp.operationEvents) for (const event of dp.operationEvents) this._operationEvents.set(event.id, event); },
-        clear: () => this._operationEvents.clear(),
+        merge: dp => { if (dp.operationEvents) for (const event of dp.operationEvents) this.data._operationEvents.set(event.id, event); },
+        clear: () => this.data._operationEvents.clear(),
       },
       {
         table: 'operationLocations',
-        merge: dp => { if (dp.operationLocations) for (const location of dp.operationLocations) this._operationLocations.set(location.id, location); },
-        clear: () => this._operationLocations.clear(),
+        merge: dp => { if (dp.operationLocations) for (const location of dp.operationLocations) this.data._operationLocations.set(location.id, location); },
+        clear: () => this.data._operationLocations.clear(),
       },
       {
         table: 'operationActions',
-        merge: dp => { if (dp.operationActions) for (const action of dp.operationActions) this._operationActions.set(action.id, action); },
-        clear: () => this._operationActions.clear(),
+        merge: dp => { if (dp.operationActions) for (const action of dp.operationActions) this.data._operationActions.set(action.id, action); },
+        clear: () => this.data._operationActions.clear(),
       },
       {
         table: 'studentOperationProfiles',
         merge: dp => {
           if (dp.studentOperationProfiles) {
-            for (const profile of dp.studentOperationProfiles) this._studentOperationProfiles.set(profile.id, profile);
+            for (const profile of dp.studentOperationProfiles) this.data._studentOperationProfiles.set(profile.id, profile);
           }
         },
-        clear: () => this._studentOperationProfiles.clear(),
+        clear: () => this.data._studentOperationProfiles.clear(),
       },
       {
         table: 'operationStrategyProfiles',
-        merge: dp => { if (dp.operationStrategyProfiles) for (const profile of dp.operationStrategyProfiles) this._operationStrategyProfiles.set(profile.id, profile); },
-        clear: () => this._operationStrategyProfiles.clear(),
+        merge: dp => { if (dp.operationStrategyProfiles) for (const profile of dp.operationStrategyProfiles) this.data._operationStrategyProfiles.set(profile.id, profile); },
+        clear: () => this.data._operationStrategyProfiles.clear(),
       },
       {
         table: 'operationCardPools',
-        merge: dp => { if (dp.operationCardPools) for (const pool of dp.operationCardPools) this._operationCardPools.set(pool.id, pool); },
-        clear: () => this._operationCardPools.clear(),
+        merge: dp => { if (dp.operationCardPools) for (const pool of dp.operationCardPools) this.data._operationCardPools.set(pool.id, pool); },
+        clear: () => this.data._operationCardPools.clear(),
       },
       {
         table: 'characterPersistConfig',
@@ -467,9 +469,9 @@ export class Registry {
               throw new RegistryError(`characterPersistConfig.${key} 非法值 "${scope}"（应为 global | init）`);
             }
           }
-          this._characterPersistConfig = { ...this._characterPersistConfig, ...dp.characterPersistConfig };
+          this.data._characterPersistConfig = { ...this.data._characterPersistConfig, ...dp.characterPersistConfig };
         },
-        clear: () => { this._characterPersistConfig = undefined; },
+        clear: () => { this.data._characterPersistConfig = undefined; },
       },
       {
         table: 'affectionConfig',
@@ -488,83 +490,83 @@ export class Registry {
           if (cfg.defaultLevelCapByStar?.some(v => !Number.isFinite(v) || v <= 0)) {
             throw new RegistryError('affectionConfig.defaultLevelCapByStar 含非法值（应为正数上限）');
           }
-          this._affectionConfig = { ...this._affectionConfig, ...cfg };
+          this.data._affectionConfig = { ...this.data._affectionConfig, ...cfg };
         },
-        clear: () => { this._affectionConfig = undefined; },
+        clear: () => { this.data._affectionConfig = undefined; },
       },
       {
         table: 'resourceDisplays',
         merge: dp => {
           if (dp.resourceDisplays) for (const rd of dp.resourceDisplays) {
-            this._resourceDisplays.set(rd.resourceId, rd);
-            this._resourceDisplaySourceModNames.set(rd.resourceId, this.currentPackModName);
+            this.data._resourceDisplays.set(rd.resourceId, rd);
+            this.data._resourceDisplaySourceModNames.set(rd.resourceId, this.data.currentPackModName);
           }
         },
-        clear: () => { this._resourceDisplays.clear(); this._resourceDisplaySourceModNames.clear(); },
+        clear: () => { this.data._resourceDisplays.clear(); this.data._resourceDisplaySourceModNames.clear(); },
       },
       {
         table: 'tags',
         merge: dp => {
           if (dp.tags) for (const t of dp.tags) {
             const parsedId = parseTagRef(t.id);
-            const resolvedId = tagRef(parsedId?.modName ?? this.currentPackModName, parsedId?.path ?? [t.id]);
+            const resolvedId = tagRef(parsedId?.modName ?? this.data.currentPackModName, parsedId?.path ?? [t.id]);
             const parsedParent = t.parent ? parseTagRef(t.parent) : undefined;
             const resolvedParent = parsedParent ? tagRef(parsedParent.modName, parsedParent.path) : undefined;
             const { parent: _parent, ...tagWithoutParent } = t;
             void _parent;
-            this._tagDefs.set(resolvedId, { ...tagWithoutParent, id: resolvedId, ...(resolvedParent ? { parent: resolvedParent } : {}) });
+            this.data._tagDefs.set(resolvedId, { ...tagWithoutParent, id: resolvedId, ...(resolvedParent ? { parent: resolvedParent } : {}) });
           }
           this.rebuildSpotTagIndex();
         },
-          clear: () => { this._tagDefs.clear(); this._tagDefSources.clear(); },
+          clear: () => { this.data._tagDefs.clear(); this.data._tagDefSources.clear(); },
       },
       {
         table: 'pics',
         merge: dp => {
           if (!dp.pics) return;
           for (const p of dp.pics) {
-            this._pics.set(p.id, p);
+            this.data._pics.set(p.id, p);
             const parsed = parsePicId(p.id);
             if (!parsed) continue; // 非法 id 由 registry-validate 加载期拦截；此处防御
-            if (!this._picsByKind.has(parsed.type)) this._picsByKind.set(parsed.type, new Set());
-            this._picsByKind.get(parsed.type)!.add(p.id);
+            if (!this.data._picsByKind.has(parsed.type)) this.data._picsByKind.set(parsed.type, new Set());
+            this.data._picsByKind.get(parsed.type)!.add(p.id);
           }
         },
-        clear: () => { this._pics.clear(); this._picsByKind.clear(); },
+        clear: () => { this.data._pics.clear(); this.data._picsByKind.clear(); },
       },
       {
         table: 'charaProfiles',
         merge: dp => {
-          if (dp.charaProfiles) for (const cp of dp.charaProfiles) this._charaProfiles.set(cp.id, cp);
+          if (dp.charaProfiles) for (const cp of dp.charaProfiles) this.data._charaProfiles.set(cp.id, cp);
         },
-        clear: () => this._charaProfiles.clear(),
+        clear: () => this.data._charaProfiles.clear(),
       },
       {
         // Extra 常量表：扁平键展开为树后深合并进全局树（后加载覆盖同路径叶子）
         table: 'extras',
         merge: dp => {
-          if (dp.extras) this._extras = mergeExtra(this._extras, expandFlatKeys(dp.extras));
+          if (dp.extras) this.data._extras = mergeExtra(this.data._extras, expandFlatKeys(dp.extras));
         },
-        clear: () => { this._extras = extra.dict({}); },
+        clear: () => { this.data._extras = extra.dict({}); },
       },
     ];
   }
 
   // 只读访问器
-  get inits(): ReadonlyMap<string, InitDef> { return this._inits; }
-  get areas(): ReadonlyMap<string, AreaDef> { return this._areas; }
-  get spots(): ReadonlyMap<string, SpotDef> { return this._spots; }
+  get inits(): ReadonlyMap<string, InitDef> { return this.data._inits; }
+  get areas(): ReadonlyMap<string, AreaDef> { return this.data._areas; }
+  get spots(): ReadonlyMap<string, SpotDef> { return this.data._spots; }
   /** 当前 Init / Area 定义的来源 Mod；不存在时返回 undefined。 */
-  initOwnerOf(initId: string): string | undefined { return this._initSourceModNames.get(initId); }
-  areaOwnerOf(areaId: string): string | undefined { return this._areaSourceModNames.get(areaId); }
+  initOwnerOf(initId: string): string | undefined { return this.data._initSourceModNames.get(initId); }
+  areaOwnerOf(areaId: string): string | undefined { return this.data._areaSourceModNames.get(areaId); }
   /** 当前 Spot 的来源 Mod；不存在时返回 undefined。 */
-  spotOwnerOf(spotId: string): string | undefined { return this._spotSourceModNames.get(spotId); }
+  spotOwnerOf(spotId: string): string | undefined { return this.data._spotSourceModNames.get(spotId); }
   /** 当前解析结果之外仍保留的 Spot source record（仅供编辑/撤回协调层读取）。 */
   spotIncludingSuspended(spotId: string): SpotDef | undefined {
-    return this._spots.get(spotId) ?? this._suspendedSpots.get(spotId)?.spot;
+    return this.data._spots.get(spotId) ?? this.data._suspendedSpots.get(spotId)?.spot;
   }
   /** 当前 Spot 是否被 Registry 的 blocking record 挂起。 */
-  isSpotSuspended(spotId: string): boolean { return this._suspendedSpots.has(spotId); }
+  isSpotSuspended(spotId: string): boolean { return this.data._suspendedSpots.has(spotId); }
 
   /**
    * 对单个 Spot 执行受控局部变更，并返回可回滚 receipt。
@@ -578,10 +580,10 @@ export class Registry {
       ? mutation.spotId
       : mutation.spot.id;
     this.validateSpotId(spotId, ownerModName);
-    const previousSpot = this._spots.get(spotId);
-    const previousSuspended = this._suspendedSpots.get(spotId);
+    const previousSpot = this.data._spots.get(spotId);
+    const previousSuspended = this.data._suspendedSpots.get(spotId);
     const previousSourceSpot = previousSpot ?? previousSuspended?.spot;
-    const previousOwner = this._spotSourceModNames.get(spotId) ?? previousSuspended?.ownerModName;
+    const previousOwner = this.data._spotSourceModNames.get(spotId) ?? previousSuspended?.ownerModName;
 
     if (mutation.operation === 'create') {
       if (previousSpot || previousSuspended) {
@@ -606,29 +608,29 @@ export class Registry {
 
     const previousAreaIndex = previousSpot ? this.removeSpotFromIndexes(previousSpot, previousOwner ?? ownerModName) : -1;
     if (mutation.operation === 'delete') {
-      this._spots.delete(spotId);
-      this._suspendedSpots.delete(spotId);
-      this._spotSourceModNames.delete(spotId);
-      this._spotTagModNames.delete(spotId);
-      this._tagOwnerModNames.delete(spotId);
+      this.data._spots.delete(spotId);
+      this.data._suspendedSpots.delete(spotId);
+      this.data._spotSourceModNames.delete(spotId);
+      this.data._spotTagModNames.delete(spotId);
+      this.data._tagOwnerModNames.delete(spotId);
     } else if (mutation.operation === 'suspend') {
       if (previousSuspended) throw new RegistryError(`Spot "${spotId}" 已经处于挂起状态`);
-      this._spots.delete(spotId);
-      this._suspendedSpots.set(spotId, { spot: previousSourceSpot!, ownerModName });
+      this.data._spots.delete(spotId);
+      this.data._suspendedSpots.set(spotId, { spot: previousSourceSpot!, ownerModName });
     } else if (mutation.operation === 'resume') {
       if (!previousSuspended) throw new RegistryError(`Spot "${spotId}" 当前未挂起`);
-      this._suspendedSpots.delete(spotId);
-      this._spots.set(spotId, previousSuspended.spot);
+      this.data._suspendedSpots.delete(spotId);
+      this.data._spots.set(spotId, previousSuspended.spot);
       this.addSpotToIndexes(previousSuspended.spot, ownerModName);
     } else {
-      this._spots.set(spotId, mutation.spot);
-      this._spotSourceModNames.set(spotId, ownerModName);
-      this._spotTagModNames.set(spotId, ownerModName);
-      this._tagOwnerModNames.set(spotId, ownerModName);
+      this.data._spots.set(spotId, mutation.spot);
+      this.data._spotSourceModNames.set(spotId, ownerModName);
+      this.data._spotTagModNames.set(spotId, ownerModName);
+      this.data._tagOwnerModNames.set(spotId, ownerModName);
       this.addSpotToIndexes(mutation.spot, ownerModName, mutation.operation === 'replace' && mutation.spot.areaId === previousSpot?.areaId ? previousAreaIndex : undefined);
     }
 
-    const mutationRevision = ++this._spotMutationRevision;
+    const mutationRevision = ++this.data._spotMutationRevision;
     let rolledBack = false;
     return {
       operation: mutation.operation,
@@ -640,12 +642,12 @@ export class Registry {
         : mutation.operation === 'resume' ? previousSuspended?.spot : mutation.spot,
       rollback: () => {
         if (rolledBack) return;
-        if (this._spotMutationRevision !== mutationRevision) {
+        if (this.data._spotMutationRevision !== mutationRevision) {
           throw new RegistryError(`Spot "${spotId}" 在 receipt 创建后已再次变更，不能安全回滚`);
         }
-        const currentSpot = this._spots.get(spotId);
-        const currentSuspended = this._suspendedSpots.get(spotId);
-        const currentOwner = this._spotSourceModNames.get(spotId);
+        const currentSpot = this.data._spots.get(spotId);
+        const currentSuspended = this.data._suspendedSpots.get(spotId);
+        const currentOwner = this.data._spotSourceModNames.get(spotId);
         const expectedCurrent = mutation.operation === 'delete'
           ? undefined
           : mutation.operation === 'suspend' ? undefined
@@ -657,26 +659,26 @@ export class Registry {
 
         if (currentSpot) {
           this.removeSpotFromIndexes(currentSpot, currentOwner ?? ownerModName);
-          this._spots.delete(spotId);
+          this.data._spots.delete(spotId);
         }
-        this._suspendedSpots.delete(spotId);
+        this.data._suspendedSpots.delete(spotId);
         if (previousSourceSpot) {
           if (previousSuspended) {
-            this._suspendedSpots.set(spotId, { spot: previousSourceSpot, ownerModName: previousOwner ?? 'base' });
+            this.data._suspendedSpots.set(spotId, { spot: previousSourceSpot, ownerModName: previousOwner ?? 'base' });
           } else {
-            this._spots.set(spotId, previousSourceSpot);
+            this.data._spots.set(spotId, previousSourceSpot);
             this.addSpotToIndexes(previousSourceSpot, previousOwner ?? 'base', previousAreaIndex >= 0 ? previousAreaIndex : undefined);
           }
-          this._spotSourceModNames.set(spotId, previousOwner ?? 'base');
-          this._spotTagModNames.set(spotId, previousOwner ?? 'base');
-          this._tagOwnerModNames.set(spotId, previousOwner ?? 'base');
+          this.data._spotSourceModNames.set(spotId, previousOwner ?? 'base');
+          this.data._spotTagModNames.set(spotId, previousOwner ?? 'base');
+          this.data._tagOwnerModNames.set(spotId, previousOwner ?? 'base');
         } else {
-          this._spots.delete(spotId);
-          this._spotSourceModNames.delete(spotId);
-          this._spotTagModNames.delete(spotId);
-          this._tagOwnerModNames.delete(spotId);
+          this.data._spots.delete(spotId);
+          this.data._spotSourceModNames.delete(spotId);
+          this.data._spotTagModNames.delete(spotId);
+          this.data._tagOwnerModNames.delete(spotId);
         }
-        this._spotMutationRevision++;
+        this.data._spotMutationRevision++;
         rolledBack = true;
       },
     };
@@ -689,8 +691,8 @@ export class Registry {
   applyInitMutation(mutation: RegistryInitMutation): RegistryInitMutationReceipt {
     const initId = mutation.operation === 'delete' ? mutation.initId : mutation.init.id;
     this.validateWorldId(initId, 'init', mutation.ownerModName, 'Init');
-    const previousInit = this._inits.get(initId);
-    const previousOwner = this._initSourceModNames.get(initId);
+    const previousInit = this.data._inits.get(initId);
+    const previousOwner = this.data._initSourceModNames.get(initId);
 
     if (previousInit && previousOwner !== undefined && previousOwner !== mutation.ownerModName) {
       throw new RegistryError(`Init "${initId}" 属于 Mod "${previousOwner}"，不能由 Mod "${mutation.ownerModName}" 修改`);
@@ -699,30 +701,30 @@ export class Registry {
     if (mutation.operation === 'create') {
       if (previousInit) throw new RegistryError(`Init "${initId}" 已存在；局部变更应使用 replace`);
       this.validateInitCandidate(mutation.init, mutation.ownerModName);
-      this._inits.set(initId, mutation.init);
-      this._initSourceModNames.set(initId, mutation.ownerModName);
+      this.data._inits.set(initId, mutation.init);
+      this.data._initSourceModNames.set(initId, mutation.ownerModName);
     } else if (mutation.operation === 'replace') {
       if (!previousInit) throw new RegistryError(`Init "${initId}" 不存在`);
       this.validateInitCandidate(mutation.init, mutation.ownerModName);
-      this._inits.set(initId, mutation.init);
-      this._initSourceModNames.set(initId, mutation.ownerModName);
+      this.data._inits.set(initId, mutation.init);
+      this.data._initSourceModNames.set(initId, mutation.ownerModName);
     } else {
       if (!previousInit) throw new RegistryError(`Init "${initId}" 不存在`);
-      const areas = [...this._areas.values()].filter(area => area.initId === initId);
+      const areas = [...this.data._areas.values()].filter(area => area.initId === initId);
       if (areas.length > 0) {
         throw new RegistryError(`Init "${initId}" 仍被 Area 引用：${areas.map(area => area.id).join('、')}`);
       }
-      const stories = [...this._stories.values()].filter(story => story.initId === initId);
+      const stories = [...this.data._stories.values()].filter(story => story.initId === initId);
       if (stories.length > 0) {
         throw new RegistryError(`Init "${initId}" 仍被 Story 归属引用：${stories.map(story => story.id).join('、')}`);
       }
-      const directories = [...this._storyDirectories.values()].filter(row => row.definition.initId === initId);
+      const directories = [...this.data._storyDirectories.values()].filter(row => row.definition.initId === initId);
       const placements = [...this.storyEntries.values()].filter(entry => entry.directoryPlacements?.some(row => row.initId === initId));
       if (directories.length || placements.length) {
         throw new RegistryError(`Init "${initId}" 仍被故事目录引用：${[...directories.map(row => row.definition.id), ...placements.map(row => row.id)].join('、')}`);
       }
-      this._inits.delete(initId);
-      this._initSourceModNames.delete(initId);
+      this.data._inits.delete(initId);
+      this.data._initSourceModNames.delete(initId);
     }
 
     let rolledBack = false;
@@ -735,15 +737,15 @@ export class Registry {
       currentInit,
       rollback: () => {
         if (rolledBack) return;
-        const current = this._inits.get(initId);
+        const current = this.data._inits.get(initId);
         const expected = currentInit;
         if (current !== expected) {
           throw new RegistryError(`Init "${initId}" 当前状态与 receipt 不一致，不能安全回滚`);
         }
-        if (previousInit) this._inits.set(initId, previousInit);
-        else this._inits.delete(initId);
-        if (previousInit && previousOwner !== undefined) this._initSourceModNames.set(initId, previousOwner);
-        else this._initSourceModNames.delete(initId);
+        if (previousInit) this.data._inits.set(initId, previousInit);
+        else this.data._inits.delete(initId);
+        if (previousInit && previousOwner !== undefined) this.data._initSourceModNames.set(initId, previousOwner);
+        else this.data._initSourceModNames.delete(initId);
         rolledBack = true;
       },
     };
@@ -756,8 +758,8 @@ export class Registry {
   applyAreaMutation(mutation: RegistryAreaMutation): RegistryAreaMutationReceipt {
     const areaId = mutation.operation === 'delete' ? mutation.areaId : mutation.area.id;
     this.validateWorldId(areaId, 'area', mutation.ownerModName, 'Area');
-    const previousArea = this._areas.get(areaId);
-    const previousOwner = this._areaSourceModNames.get(areaId);
+    const previousArea = this.data._areas.get(areaId);
+    const previousOwner = this.data._areaSourceModNames.get(areaId);
     let previousAreaIndex = -1;
 
     if (previousArea && previousOwner !== undefined && previousOwner !== mutation.ownerModName) {
@@ -767,9 +769,9 @@ export class Registry {
     if (mutation.operation === 'create') {
       if (previousArea) throw new RegistryError(`Area "${areaId}" 已存在；局部变更应使用 replace`);
       this.validateAreaCandidate(mutation.area, mutation.ownerModName);
-      this._areas.set(areaId, mutation.area);
+      this.data._areas.set(areaId, mutation.area);
       this.addAreaToIndex(mutation.area);
-      this._areaSourceModNames.set(areaId, mutation.ownerModName);
+      this.data._areaSourceModNames.set(areaId, mutation.ownerModName);
     } else if (mutation.operation === 'replace') {
       if (!previousArea) throw new RegistryError(`Area "${areaId}" 不存在`);
       if (previousArea.initId !== mutation.area.initId) {
@@ -778,24 +780,24 @@ export class Registry {
       this.validateAreaCandidate(mutation.area, mutation.ownerModName);
       const index = this.removeAreaFromIndex(previousArea);
       previousAreaIndex = index;
-      this._areas.set(areaId, mutation.area);
+      this.data._areas.set(areaId, mutation.area);
       this.addAreaToIndex(mutation.area, index);
-      this._areaSourceModNames.set(areaId, mutation.ownerModName);
+      this.data._areaSourceModNames.set(areaId, mutation.ownerModName);
     } else {
       if (!previousArea) throw new RegistryError(`Area "${areaId}" 不存在`);
       const spots = this.spotsOfArea(areaId);
       if (spots.length > 0) throw new RegistryError(`Area "${areaId}" 仍被 Spot 引用：${spots.join('、')}`);
-      const defaultAreas = [...this._inits.values()].filter(init => init.defaultAreas.includes(areaId));
+      const defaultAreas = [...this.data._inits.values()].filter(init => init.defaultAreas.includes(areaId));
       if (defaultAreas.length > 0) {
         throw new RegistryError(`Area "${areaId}" 仍是 Init 默认区域：${defaultAreas.map(init => init.id).join('、')}`);
       }
-      const adjacentAreas = [...this._areas.values()].filter(area => area.id !== areaId && area.adjacentAreaIds?.includes(areaId));
+      const adjacentAreas = [...this.data._areas.values()].filter(area => area.id !== areaId && area.adjacentAreaIds?.includes(areaId));
       if (adjacentAreas.length > 0) {
         throw new RegistryError(`Area "${areaId}" 仍被邻接关系引用：${adjacentAreas.map(area => area.id).join('、')}`);
       }
       previousAreaIndex = this.removeAreaFromIndex(previousArea);
-      this._areas.delete(areaId);
-      this._areaSourceModNames.delete(areaId);
+      this.data._areas.delete(areaId);
+      this.data._areaSourceModNames.delete(areaId);
     }
 
     let rolledBack = false;
@@ -808,18 +810,18 @@ export class Registry {
       currentArea,
       rollback: () => {
         if (rolledBack) return;
-        const current = this._areas.get(areaId);
+        const current = this.data._areas.get(areaId);
         if (current !== currentArea) {
           throw new RegistryError(`Area "${areaId}" 当前状态与 receipt 不一致，不能安全回滚`);
         }
         if (current) this.removeAreaFromIndex(current);
-        this._areas.delete(areaId);
+        this.data._areas.delete(areaId);
         if (previousArea) {
-          this._areas.set(areaId, previousArea);
+          this.data._areas.set(areaId, previousArea);
           this.addAreaToIndex(previousArea, previousAreaIndex >= 0 ? previousAreaIndex : undefined);
-          if (previousOwner !== undefined) this._areaSourceModNames.set(areaId, previousOwner);
+          if (previousOwner !== undefined) this.data._areaSourceModNames.set(areaId, previousOwner);
         } else {
-          this._areaSourceModNames.delete(areaId);
+          this.data._areaSourceModNames.delete(areaId);
         }
         rolledBack = true;
       },
@@ -846,8 +848,8 @@ export class Registry {
       this.validateWorldId(areaMapId, 'area-map', mutation.ownerModName, 'AreaMap');
       if (ids.has(areaMapId)) throw new RegistryError(`AreaMap batch 中 ID 重复：${areaMapId}`);
       ids.add(areaMapId);
-      const previousAreaMap = this._areaMaps.get(areaMapId);
-      const previousOwner = this._areaMapSourceModNames.get(areaMapId);
+      const previousAreaMap = this.data._areaMaps.get(areaMapId);
+      const previousOwner = this.data._areaMapSourceModNames.get(areaMapId);
       if (previousAreaMap && previousOwner !== undefined && previousOwner !== mutation.ownerModName) {
         throw new RegistryError(`AreaMap "${areaMapId}" 属于 Mod "${previousOwner}"，不能由 Mod "${mutation.ownerModName}" 修改`);
       }
@@ -864,19 +866,19 @@ export class Registry {
       for (const change of changes) {
         const value = usePrevious ? change.previousAreaMap : change.currentAreaMap;
         const owner = usePrevious ? change.previousOwner : change.currentAreaMap ? change.ownerModName : undefined;
-        if (value) this._areaMaps.set(change.areaMapId, value);
-        else this._areaMaps.delete(change.areaMapId);
-        if (owner !== undefined) this._areaMapSourceModNames.set(change.areaMapId, owner);
-        else this._areaMapSourceModNames.delete(change.areaMapId);
+        if (value) this.data._areaMaps.set(change.areaMapId, value);
+        else this.data._areaMaps.delete(change.areaMapId);
+        if (owner !== undefined) this.data._areaMapSourceModNames.set(change.areaMapId, owner);
+        else this.data._areaMapSourceModNames.delete(change.areaMapId);
       }
     };
     for (const change of changes) {
       if (change.currentAreaMap) {
-        this._areaMaps.set(change.areaMapId, change.currentAreaMap);
-        this._areaMapSourceModNames.set(change.areaMapId, change.ownerModName);
+        this.data._areaMaps.set(change.areaMapId, change.currentAreaMap);
+        this.data._areaMapSourceModNames.set(change.areaMapId, change.ownerModName);
       } else {
-        this._areaMaps.delete(change.areaMapId);
-        this._areaMapSourceModNames.delete(change.areaMapId);
+        this.data._areaMaps.delete(change.areaMapId);
+        this.data._areaMapSourceModNames.delete(change.areaMapId);
       }
     }
     try { this.validateAreaMapRefs(); }
@@ -887,7 +889,7 @@ export class Registry {
       changes: changes.map(({ operation, ownerModName, areaMapId, previousAreaMap, currentAreaMap }) => ({ operation, ownerModName, areaMapId, previousAreaMap, currentAreaMap })),
       rollback: () => {
         if (rolledBack) return;
-        for (const change of changes) if (this._areaMaps.get(change.areaMapId) !== change.currentAreaMap) {
+        for (const change of changes) if (this.data._areaMaps.get(change.areaMapId) !== change.currentAreaMap) {
           throw new RegistryError(`AreaMap "${change.areaMapId}" 当前状态与 receipt 不一致，不能安全回滚`);
         }
         restore(true);
@@ -897,8 +899,8 @@ export class Registry {
       },
     };
   }
-  get enhancements(): ReadonlyMap<string, EnhancementDef> { return this._enhancements; }
-  get stories(): ReadonlyMap<string, StoryDef> { return this._stories; }
+  get enhancements(): ReadonlyMap<string, EnhancementDef> { return this.data._enhancements; }
+  get stories(): ReadonlyMap<string, StoryDef> { return this.data._stories; }
   private storyDefinitionReferences(stories: ReadonlyMap<string, StoryDef> = this.stories, storyEntries = this.storyEntries) {
     const entityPresentationOptions = new Map<string, ReadonlySet<string>>();
     const collectPresentationOptions = (type: string, entries: ReadonlyMap<string, unknown>) => {
@@ -923,16 +925,16 @@ export class Registry {
   /** Current-session authoring upsert; validation and cloning finish before mutation. */
   saveStoryDefinition(story: StoryDef): void {
     const candidate = prepareStoryDefinition(story, this.storyDefinitionReferences());
-    validateStoryDirectoryPlacements([candidate], [], this._storyDirectories, this._storyDirectoryCharacterMods,
+    validateStoryDirectoryPlacements([candidate], [], this.data._storyDirectories, this.data._storyDirectoryCharacterMods,
       new Set(this.inits.keys()), (id, kind) => this.storyDirectoryContentOwner(id, kind));
-    validateStoryContinuations([...this.storyEntries.values()], [...this._stories.values()].filter(value => value.id !== candidate.id).concat(candidate), new Set(this.areas.keys()));
-    this._stories.set(candidate.id, candidate);
+    validateStoryContinuations([...this.storyEntries.values()], [...this.data._stories.values()].filter(value => value.id !== candidate.id).concat(candidate), new Set(this.areas.keys()));
+    this.data._stories.set(candidate.id, candidate);
   }
   /** Validate the whole Story author transaction before touching any live table. */
   saveStoryAuthoring(patch: StoryAuthoringPatch, validateOnly = false, checkDirectoryPlacements = true): void {
     validateStoryAuthoringShape(patch);
-    if (checkDirectoryPlacements) validateStoryDirectoryPlacements(patch.stories, [...patch.activeStories, ...patch.passiveStories], this._storyDirectories,
-      this._storyDirectoryCharacterMods, new Set(this.inits.keys()), (id, kind) => this.storyDirectoryContentOwner(id, kind));
+    if (checkDirectoryPlacements) validateStoryDirectoryPlacements(patch.stories, [...patch.activeStories, ...patch.passiveStories], this.data._storyDirectories,
+      this.data._storyDirectoryCharacterMods, new Set(this.inits.keys()), (id, kind) => this.storyDirectoryContentOwner(id, kind));
     const stories = new Map(mergeStoryRows([...this.stories.values()].filter(x => !patch.removed?.stories?.includes(x.id)), patch.stories).map(x => [x.id, x]));
     const active = mergeStoryRows([...this.activeStories.values()].filter(x => !patch.removed?.activeStories?.includes(x.id)), patch.activeStories);
     const passive = mergeStoryRows([...this.passiveStories.values()].filter(x => !patch.removed?.passiveStories?.includes(x.id)), patch.passiveStories);
@@ -964,85 +966,85 @@ export class Registry {
     for (const pool of pools) walk(pool.id, new Set());
     if (validateOnly) return;
     for (const [table, ids] of Object.entries(patch.removed ?? {})) {
-      const map = table === 'stories' ? this._stories : table === 'activeStories' ? this._activeStories : table === 'passiveStories' ? this._passiveStories : this._passivePools;
-      for (const id of ids) { map.delete(id); this._tagOwnerModNames.delete(id); }
+      const map = table === 'stories' ? this.data._stories : table === 'activeStories' ? this.data._activeStories : table === 'passiveStories' ? this.data._passiveStories : this.data._passivePools;
+      for (const id of ids) { map.delete(id); this.data._tagOwnerModNames.delete(id); }
     }
-    for (const row of patch.stories) this._stories.set(row.id, stories.get(row.id)!);
-    for (const row of patch.activeStories) this._activeStories.set(row.id, structuredClone(row));
-    for (const row of patch.passiveStories) this._passiveStories.set(row.id, structuredClone(row));
-    for (const row of patch.passivePools) this._passivePools.set(row.id, structuredClone(row));
-    for (const row of [...patch.activeStories,...patch.passiveStories]) if (row.tags && !this._tagOwnerModNames.has(row.id)) this._tagOwnerModNames.set(row.id,row.id.split(':')[0]);
+    for (const row of patch.stories) this.data._stories.set(row.id, stories.get(row.id)!);
+    for (const row of patch.activeStories) this.data._activeStories.set(row.id, structuredClone(row));
+    for (const row of patch.passiveStories) this.data._passiveStories.set(row.id, structuredClone(row));
+    for (const row of patch.passivePools) this.data._passivePools.set(row.id, structuredClone(row));
+    for (const row of [...patch.activeStories,...patch.passiveStories]) if (row.tags && !this.data._tagOwnerModNames.has(row.id)) this.data._tagOwnerModNames.set(row.id,row.id.split(':')[0]);
   }
   /** Restore one Story from the data currently loaded into this Runtime, or remove a runtime-only addition. */
   restoreStoryDefinition(storyId: string, source?: StoryDef): void {
-    if (!source) { this._stories.delete(storyId); return; }
+    if (!source) { this.data._stories.delete(storyId); return; }
     if (source.id !== storyId) throw new RegistryError(`Story source id "${source.id}" does not match "${storyId}"`);
-    this._stories.set(storyId, structuredClone(source));
+    this.data._stories.set(storyId, structuredClone(source));
   }
   /** 剧情入口（对外故事 id → Entry）。 */
-  get activeStories(): ReadonlyMap<string, ActiveStoryEntry> { return this._activeStories; }
+  get activeStories(): ReadonlyMap<string, ActiveStoryEntry> { return this.data._activeStories; }
   /** 随机闲聊入口（对外故事 id → Entry）。 */
-  get passiveStories(): ReadonlyMap<string, PassiveStoryEntry> { return this._passiveStories; }
-  get passivePools(): ReadonlyMap<string, PassivePoolDef> { return this._passivePools; }
-  get storyDirectories(): ReadonlyMap<string, RegisteredStoryDirectory> { return this._storyDirectories; }
+  get passiveStories(): ReadonlyMap<string, PassiveStoryEntry> { return this.data._passiveStories; }
+  get passivePools(): ReadonlyMap<string, PassivePoolDef> { return this.data._passivePools; }
+  get storyDirectories(): ReadonlyMap<string, RegisteredStoryDirectory> { return this.data._storyDirectories; }
   storyDirectoryContentOwner(id: string, kind: 'story' | 'entry' = 'entry'): string | undefined {
-    return (kind === 'story' ? this._storyDirectoryContentMods : this._storyDirectoryEntryMods).get(id);
+    return (kind === 'story' ? this.data._storyDirectoryContentMods : this.data._storyDirectoryEntryMods).get(id);
   }
-  storyDirectoryCharacterOwner(id: string): string | undefined { return this._storyDirectoryCharacterMods.get(id); }
+  storyDirectoryCharacterOwner(id: string): string | undefined { return this.data._storyDirectoryCharacterMods.get(id); }
   /**
    * 剧情入口合并只读视图（active + passive）。供需要统一遍历/按 id 查询的消费方（指纹、可见性、剧情服务）。
    */
   get storyEntries(): ReadonlyMap<string, StoryEntryDef> {
-    return new Map<string, StoryEntryDef>([...this._activeStories, ...this._passiveStories]);
+    return new Map<string, StoryEntryDef>([...this.data._activeStories, ...this.data._passiveStories]);
   }
-  get items(): ReadonlyMap<string, ItemDef> { return this._items; }
-  get dropTables(): ReadonlyMap<string, DropTableDef> { return this._dropTables; }
-  get milestones(): ReadonlyMap<string, MilestoneDef> { return this._milestones; }
-  get milestoneListeners(): ReadonlyMap<string, MilestoneListenerDef> { return this._milestoneListeners; }
-  get achievements(): ReadonlyMap<string, AchievementDef> { return this._achievements; }
-  get funcletDefs(): ReadonlyMap<string, FuncletDef> { return this._funcletDefs; }
-  get characters(): ReadonlyMap<Character, CharacterData> { return this._characters; }
+  get items(): ReadonlyMap<string, ItemDef> { return this.data._items; }
+  get dropTables(): ReadonlyMap<string, DropTableDef> { return this.data._dropTables; }
+  get milestones(): ReadonlyMap<string, MilestoneDef> { return this.data._milestones; }
+  get milestoneListeners(): ReadonlyMap<string, MilestoneListenerDef> { return this.data._milestoneListeners; }
+  get achievements(): ReadonlyMap<string, AchievementDef> { return this.data._achievements; }
+  get funcletDefs(): ReadonlyMap<string, FuncletDef> { return this.data._funcletDefs; }
+  get characters(): ReadonlyMap<Character, CharacterData> { return this.data._characters; }
   /** 角色差分表（VariantId → Def）。 */
-  get characterVariants(): ReadonlyMap<string, CharacterVariantDef> { return this._characterVariants; }
+  get characterVariants(): ReadonlyMap<string, CharacterVariantDef> { return this.data._characterVariants; }
   /** 当前角色差分定义的来源 Datapack modName。 */
-  characterVariantOwnerOf(variantId: string): string | undefined { return this._characterVariantSourceModNames.get(variantId); }
+  characterVariantOwnerOf(variantId: string): string | undefined { return this.data._characterVariantSourceModNames.get(variantId); }
   /** 培养曲线表。 */
-  get cultivateCurves(): ReadonlyMap<string, CultivateCurveDef> { return this._cultivateCurves; }
+  get cultivateCurves(): ReadonlyMap<string, CultivateCurveDef> { return this.data._cultivateCurves; }
   /** 爱用品表。 */
-  get favoriteItems(): ReadonlyMap<string, FavoriteItemDef> { return this._favoriteItems; }
+  get favoriteItems(): ReadonlyMap<string, FavoriteItemDef> { return this.data._favoriteItems; }
   /** 专武表。 */
-  get uniqueWeapons(): ReadonlyMap<string, UniqueWeaponDef> { return this._uniqueWeapons; }
+  get uniqueWeapons(): ReadonlyMap<string, UniqueWeaponDef> { return this.data._uniqueWeapons; }
   /** 特性表。 */
-  get traits(): ReadonlyMap<string, TraitDef> { return this._traits; }
+  get traits(): ReadonlyMap<string, TraitDef> { return this.data._traits; }
   /** 装备类型线表（GearId → Def）。 */
-  get gears(): ReadonlyMap<string, GearDef> { return this._gears; }
+  get gears(): ReadonlyMap<string, GearDef> { return this.data._gears; }
   /** 装备成长全局配置（数据包声明；未声明返回 undefined）。 */
-  get gearConfig(): GearConfigDef | undefined { return this._gearConfig; }
+  get gearConfig(): GearConfigDef | undefined { return this.data._gearConfig; }
   /** 卡池表（PoolId → Def）。 */
-  get gachaPools(): ReadonlyMap<string, GachaPoolDef> { return this._gachaPools; }
-  get shops(): ReadonlyMap<string, ShopDef> { return this._shops; }
+  get gachaPools(): ReadonlyMap<string, GachaPoolDef> { return this.data._gachaPools; }
+  get shops(): ReadonlyMap<string, ShopDef> { return this.data._shops; }
   /** Gameplay B Map definitions (MapId → Def). */
-  get maps(): ReadonlyMap<string, GameplayMapDef> { return this._maps; }
-  get areaMaps(): ReadonlyMap<string, AreaMapDef> { return this._areaMaps; }
+  get maps(): ReadonlyMap<string, GameplayMapDef> { return this.data._maps; }
+  get areaMaps(): ReadonlyMap<string, AreaMapDef> { return this.data._areaMaps; }
 
   /** Finalize after all enabled packs are loaded; load/validate alone only prove local shape. */
   validateAreaMapRefs(): void {
-    validateAreaMapReferences(this._areaMaps, this._areas, this._pics, message => { throw new RegistryError(message); });
+    validateAreaMapReferences(this.data._areaMaps, this.data._areas, this.data._pics, message => { throw new RegistryError(message); });
   }
   /** 色彩组表（ColorGroupId → Def；唯一色彩实体）。 */
-  get colorGroups(): ReadonlyMap<string, ColorGroupDef> { return this._colorGroups; }
+  get colorGroups(): ReadonlyMap<string, ColorGroupDef> { return this.data._colorGroups; }
   /** 色彩装备表（EquipmentId → Def）。 */
-  get colorEquipments(): ReadonlyMap<string, ColorEquipmentDef> { return this._colorEquipments; }
+  get colorEquipments(): ReadonlyMap<string, ColorEquipmentDef> { return this.data._colorEquipments; }
   /** 实体配色设计表（DesignId → Def）。 */
-  get themeDesigns(): ReadonlyMap<string, ThemeDesignDef> { return this._themeDesigns; }
-  get operationEvents(): ReadonlyMap<string, OperationEventContentDef> { return this._operationEvents; }
-  get operationLocations(): ReadonlyMap<string, OperationLocationDef> { return this._operationLocations; }
-  get operationActions(): ReadonlyMap<string, OperationActionDef> { return this._operationActions; }
-  get studentOperationProfiles(): ReadonlyMap<string, StudentOperationProfileDef> { return this._studentOperationProfiles; }
-  get operationStrategyProfiles(): ReadonlyMap<string, OperationStrategyProfileDef> { return this._operationStrategyProfiles; }
-  get operationCardPools(): ReadonlyMap<string, OperationCardPoolDef> { return this._operationCardPools; }
+  get themeDesigns(): ReadonlyMap<string, ThemeDesignDef> { return this.data._themeDesigns; }
+  get operationEvents(): ReadonlyMap<string, OperationEventContentDef> { return this.data._operationEvents; }
+  get operationLocations(): ReadonlyMap<string, OperationLocationDef> { return this.data._operationLocations; }
+  get operationActions(): ReadonlyMap<string, OperationActionDef> { return this.data._operationActions; }
+  get studentOperationProfiles(): ReadonlyMap<string, StudentOperationProfileDef> { return this.data._studentOperationProfiles; }
+  get operationStrategyProfiles(): ReadonlyMap<string, OperationStrategyProfileDef> { return this.data._operationStrategyProfiles; }
+  get operationCardPools(): ReadonlyMap<string, OperationCardPoolDef> { return this.data._operationCardPools; }
   /** 好感数值配置（数据包声明；未声明返回 undefined = 引擎内置阶梯）。 */
-  get affectionConfig(): AffectionConfigDef | undefined { return this._affectionConfig; }
+  get affectionConfig(): AffectionConfigDef | undefined { return this.data._affectionConfig; }
 
   /** CharacterPersistScope 合法值（加载期 fail-fast 校验用）。 */
   private static readonly PERSIST_SCOPES: ReadonlySet<string> = new Set(['global', 'init']);
@@ -1059,7 +1061,7 @@ export class Registry {
    * 快照逻辑（init-savepoint.ts）据此决定进快照还是跨世界线保留。
    */
   characterScopeOf(key: 'roster' | 'gacha' | 'equips' | 'chatRead'): CharacterPersistScope {
-    return this._characterPersistConfig?.[key] ?? Registry.PERSIST_DEFAULTS[key];
+    return this.data._characterPersistConfig?.[key] ?? Registry.PERSIST_DEFAULTS[key];
   }
 
   /**
@@ -1074,99 +1076,99 @@ export class Registry {
         ...(presentation.additions ?? []).map(option => ({ source: `option:${option.id}`, theme: option.override.theme })),
       ];
       for (const { source, theme } of themes) {
-        if (theme?.colorGroupId && !this._colorGroups.has(theme.colorGroupId)) {
+        if (theme?.colorGroupId && !this.data._colorGroups.has(theme.colorGroupId)) {
           throw new RegistryError(`${label} ${id} 的 presentation ${source} 引用了未定义的颜色组 "${theme.colorGroupId}"`);
         }
       }
     };
-    for (const init of this._inits.values()) checkPresentationThemes(init.id, init.presentation, 'Init');
-    for (const area of this._areas.values()) checkPresentationThemes(area.id, area.presentation, 'Area');
-    for (const spot of this._spots.values()) checkPresentationThemes(spot.id, spot.presentation, 'Spot');
-    for (const enhancement of this._enhancements.values()) checkPresentationThemes(enhancement.id, enhancement.presentation, 'Enhancement');
-    for (const variant of this._characterVariants.values()) checkPresentationThemes(variant.id, variant.presentation, 'CharacterVariant');
-    for (const pool of this._gachaPools.values()) {
+    for (const init of this.data._inits.values()) checkPresentationThemes(init.id, init.presentation, 'Init');
+    for (const area of this.data._areas.values()) checkPresentationThemes(area.id, area.presentation, 'Area');
+    for (const spot of this.data._spots.values()) checkPresentationThemes(spot.id, spot.presentation, 'Spot');
+    for (const enhancement of this.data._enhancements.values()) checkPresentationThemes(enhancement.id, enhancement.presentation, 'Enhancement');
+    for (const variant of this.data._characterVariants.values()) checkPresentationThemes(variant.id, variant.presentation, 'CharacterVariant');
+    for (const pool of this.data._gachaPools.values()) {
       for (const id of [...pool.members, ...(pool.featured ?? [])]) {
-        if (!this._characterVariants.has(id)) {
+        if (!this.data._characterVariants.has(id)) {
           throw new RegistryError(`卡池 ${pool.id} 引用了未定义的差分 "${id}"`);
         }
       }
-      for (const v of this._characterVariants.values()) {
-        if (v.curve && !this._cultivateCurves.has(v.curve)) {
+      for (const v of this.data._characterVariants.values()) {
+        if (v.curve && !this.data._cultivateCurves.has(v.curve)) {
           throw new RegistryError(`差分 ${v.id} 引用了未定义的培养曲线 "${v.curve}"`);
         }
       }
     }
-    for (const e of this._colorEquipments.values()) {
-      if (!this._colorGroups.has(e.colorGroupId)) {
+    for (const e of this.data._colorEquipments.values()) {
+      if (!this.data._colorGroups.has(e.colorGroupId)) {
         throw new RegistryError(`色彩装备 ${e.id} 引用了未定义的颜色组 "${e.colorGroupId}"`);
       }
-      if (e.theme?.colorGroupId && !this._colorGroups.has(e.theme.colorGroupId)) {
+      if (e.theme?.colorGroupId && !this.data._colorGroups.has(e.theme.colorGroupId)) {
         throw new RegistryError(`色彩装备 ${e.id} 的主题引用了未定义的颜色组 "${e.theme.colorGroupId}"`);
       }
     }
-    for (const d of this._themeDesigns.values()) {
-      if (d.theme.colorGroupId && !this._colorGroups.has(d.theme.colorGroupId)) {
+    for (const d of this.data._themeDesigns.values()) {
+      if (d.theme.colorGroupId && !this.data._colorGroups.has(d.theme.colorGroupId)) {
         throw new RegistryError(`配色设计 ${d.id} 引用了未定义的颜色组 "${d.theme.colorGroupId}"`);
       }
     }
-    for (const v of this._characterVariants.values()) {
+    for (const v of this.data._characterVariants.values()) {
       const p = v.progression;
-      if (p?.favoriteItem && !this._favoriteItems.has(p.favoriteItem)) {
+      if (p?.favoriteItem && !this.data._favoriteItems.has(p.favoriteItem)) {
         throw new RegistryError(`差分 ${v.id} 引用了未定义的爱用品 "${p.favoriteItem}"`);
       }
-      if (p?.uniqueWeapon && !this._uniqueWeapons.has(p.uniqueWeapon)) {
+      if (p?.uniqueWeapon && !this.data._uniqueWeapons.has(p.uniqueWeapon)) {
         throw new RegistryError(`差分 ${v.id} 引用了未定义的专武 "${p.uniqueWeapon}"`);
       }
       for (const t of p?.initialTraits ?? []) {
-        if (!this._traits.has(t)) throw new RegistryError(`差分 ${v.id} 引用了未定义的特性 "${t}"`);
+        if (!this.data._traits.has(t)) throw new RegistryError(`差分 ${v.id} 引用了未定义的特性 "${t}"`);
       }
       for (const slot of p?.gearSlots ?? []) {
-        if (!this._gears.has(slot.gear)) {
+        if (!this.data._gears.has(slot.gear)) {
           throw new RegistryError(`差分 ${v.id} 的装备槽引用了未定义的装备 "${slot.gear}"`);
         }
       }
     }
-    for (const gear of this._gears.values()) {
+    for (const gear of this.data._gears.values()) {
       const tiers = new Set<number>();
       for (const tier of gear.tiers) {
         if (tiers.has(tier.tier)) throw new RegistryError(`装备 ${gear.id} 含重复层级 "${tier.tier}"`);
         tiers.add(tier.tier);
         for (const cost of tier.upgradeCost ?? []) {
-          if (!this._items.has(cost.itemId)) {
+          if (!this.data._items.has(cost.itemId)) {
             throw new RegistryError(`装备 ${gear.id} 的层级 ${tier.tier} 引用了未定义的物品 "${cost.itemId}"`);
           }
         }
       }
     }
-    for (const material of this._gearConfig?.expItems ?? []) {
-      if (!this._items.has(material.itemId)) {
+    for (const material of this.data._gearConfig?.expItems ?? []) {
+      if (!this.data._items.has(material.itemId)) {
         throw new RegistryError(`gearConfig 引用了未定义的经验材料 "${material.itemId}"`);
       }
     }
   }
   /** 资源条显示条目（数据包声明，驱动 UI 资源条渲染）。 */
-  get resourceDisplays(): ReadonlyMap<string, ResourceDisplayDef> { return this._resourceDisplays; }
+  get resourceDisplays(): ReadonlyMap<string, ResourceDisplayDef> { return this.data._resourceDisplays; }
   /** 当前资源展示定义的来源 Datapack modName。 */
-  resourceDisplayOwnerOf(resourceId: string): string | undefined { return this._resourceDisplaySourceModNames.get(resourceId); }
+  resourceDisplayOwnerOf(resourceId: string): string | undefined { return this.data._resourceDisplaySourceModNames.get(resourceId); }
 
   /** Spot 审计时间查询；缺失时间只在查询结果中按极早值表达，不改写 Def。 */
   getEffectiveSpotMetadata(spotId: string): EffectiveDefMetadata {
-    return effectiveDefMetadata(this._spots.get(spotId)?.metadata);
+    return effectiveDefMetadata(this.data._spots.get(spotId)?.metadata);
   }
 
   /** 标签表现定义（完整 TagRef → 名称、简介，驱动 UI 中 Tag 的展示）。 */
-  get tagDefs(): ReadonlyMap<string, ResolvedTagDef> { return this._tagDefs; }
+  get tagDefs(): ReadonlyMap<string, ResolvedTagDef> { return this.data._tagDefs; }
 
   /** 图片资产表（完整索引 `mod:type(pic):id` → Def）。 */
-  get pics(): ReadonlyMap<string, PicDef> { return this._pics; }
+  get pics(): ReadonlyMap<string, PicDef> { return this.data._pics; }
 
   /** 按用途类别（typeName 段）查询图片完整索引。 */
   picsOfKind(kind: PicKind): string[] {
-    return [...(this._picsByKind.get(kind) ?? [])];
+    return [...(this.data._picsByKind.get(kind) ?? [])];
   }
 
   /** Chara 资料表（原型 id → CharaProfileDef）。 */
-  get charaProfiles(): ReadonlyMap<Character, CharaProfileDef> { return this._charaProfiles; }
+  get charaProfiles(): ReadonlyMap<Character, CharaProfileDef> { return this.data._charaProfiles; }
 
   /**
    * 解析 Tag 的展示名：优先精确匹配 TagDef；否则沿路径逐级向上找最长前缀定义；
@@ -1186,7 +1188,7 @@ export class Registry {
 
   /** Shop / Spot 支付项 / Item / Spot Function 的跨包引用完整性。 */
   validateShopRefs(): void {
-    for (const spot of this._spots.values()) {
+    for (const spot of this.data._spots.values()) {
       const checkPaymentOptions = (options: readonly PaymentOptionDef[], label: string): void => {
         const paymentOptionIds = new Set<string>();
         for (const option of options) {
@@ -1195,7 +1197,7 @@ export class Registry {
           }
           paymentOptionIds.add(option.id);
           for (const cost of option.costs) {
-            if (cost.type === 'item' && !this._items.has(cost.itemId)) {
+            if (cost.type === 'item' && !this.data._items.has(cost.itemId)) {
               throw new RegistryError(`Spot ${spot.id} 的支付方案 ${option.id} 引用了未定义的 Item "${cost.itemId}"`);
             }
           }
@@ -1204,14 +1206,14 @@ export class Registry {
       checkPaymentOptions(spot.purchaseOptions, '购买');
       for (const upgrade of spot.levelUpgrades ?? []) checkPaymentOptions(upgrade.paymentOptions, `Lv.${upgrade.level} `);
       for (const functionality of spot.functionalities ?? []) {
-        if (functionality.kind === 'shop' && (!functionality.shopId || !this._shops.has(functionality.shopId))) {
+        if (functionality.kind === 'shop' && (!functionality.shopId || !this.data._shops.has(functionality.shopId))) {
           throw new RegistryError(`Spot ${spot.id} 的 shop Function ${functionality.id} 引用了未定义的 Shop "${functionality.shopId ?? ''}"`);
         }
       }
       this.validateSpotOperationEntryRefs(spot);
       this.validateSpotMapEntryRefs(spot);
     }
-    for (const shop of this._shops.values()) {
+    for (const shop of this.data._shops.values()) {
       const sections = new Set<string>();
       for (const section of shop.sections ?? []) {
         if (sections.has(section.id)) throw new RegistryError(`Shop ${shop.id} 含重复 Section id "${section.id}"`);
@@ -1226,23 +1228,23 @@ export class Registry {
           ...(entry.offer.type === 'item' ? [entry.offer.itemId] : []),
           ...entry.price.unitCosts.filter(cost => cost.type === 'item').map(cost => cost.itemId),
         ];
-        for (const itemId of itemRefs) if (!this._items.has(itemId)) throw new RegistryError(`Shop ${shop.id} 的 Entry ${entry.id} 引用了未定义的 Item "${itemId}"`);
+        for (const itemId of itemRefs) if (!this.data._items.has(itemId)) throw new RegistryError(`Shop ${shop.id} 的 Entry ${entry.id} 引用了未定义的 Item "${itemId}"`);
       }
     }
   }
 
   tagNameForSpotTag(spotId: string, path: TagPath): string {
-    return this.tagName(qualifyTagPath(path, this._spotTagModNames.get(spotId) ?? 'base'));
+    return this.tagName(qualifyTagPath(path, this.data._spotTagModNames.get(spotId) ?? 'base'));
   }
 
   tagDescriptionForSpotTag(spotId: string, path: TagPath): string | undefined {
-    return this.tagDescription(qualifyTagPath(path, this._spotTagModNames.get(spotId) ?? 'base'));
+    return this.tagDescription(qualifyTagPath(path, this.data._spotTagModNames.get(spotId) ?? 'base'));
   }
 
   /** 精确命中再沿路径向上找 TagDef，返回最长匹配（含精确命中本身）。 */
   private resolveTagDef(path: TagPath): ResolvedTagDef | undefined {
     for (const key of this.tagAncestorKeys(path)) {
-      const def = this._tagDefs.get(key);
+      const def = this.data._tagDefs.get(key);
       if (def) return def;
     }
     return undefined;
@@ -1251,10 +1253,10 @@ export class Registry {
   /** 校验已合并 Registry 中所有显式 Tag parent；应在完整启用集 merge 后调用。 */
   validateTagRefs(): void {
     const parents = new Map<string, string>();
-    for (const [key, def] of this._tagDefs) {
+    for (const [key, def] of this.data._tagDefs) {
       if (def.parent === undefined) continue;
       const parentKey = tagKey([def.parent]);
-      if (!this._tagDefs.has(parentKey)) {
+      if (!this.data._tagDefs.has(parentKey)) {
         throw new RegistryError(`Tag "${key}" references unknown parent: "${def.parent}"`);
       }
       if (parentKey === key) {
@@ -1276,14 +1278,14 @@ export class Registry {
     for (const key of parents.keys()) visit(key);
   }
 
-  private tagAncestorKeys(path: TagPath, defaultModName = this.currentPackModName): string[] {
+  private tagAncestorKeys(path: TagPath, defaultModName = this.data.currentPackModName): string[] {
     const keys: string[] = [];
     const visited = new Set<string>();
     let currentKey = tagKey(path, defaultModName);
     while (currentKey && !visited.has(currentKey)) {
       visited.add(currentKey);
       keys.push(currentKey);
-      const def = this._tagDefs.get(currentKey);
+      const def = this.data._tagDefs.get(currentKey);
       if (def?.parent !== undefined) {
         currentKey = tagKey([def.parent], defaultModName);
         continue;
@@ -1303,15 +1305,15 @@ export class Registry {
    * Extra 全局常量树（数据包 extras 常量表深合并结果）。
    * 返回内部引用，调用方不得直接修改；查询请用 getExtra()。
    */
-  get extras(): ExtraCompound { return this._extras; }
+  get extras(): ExtraCompound { return this.data._extras; }
 
   /** 沿路径读取 Extra 全局常量；不存在返回 undefined。 */
-  getExtra(path: ExtraPath): ExtraValue | undefined { return getAtPath(this._extras, path); }
+  getExtra(path: ExtraPath): ExtraValue | undefined { return getAtPath(this.data._extras, path); }
 
   /** 查询 Init 下的所有 Area ID */
-  areasOfInit(initId: string): string[] { return [...(this._areasByInit.get(initId) ?? [])]; }
+  areasOfInit(initId: string): string[] { return [...(this.data._areasByInit.get(initId) ?? [])]; }
   /** 查询 Area 下的所有 Spot ID */
-  spotsOfArea(areaId: string): string[] { return [...(this._spotsByArea.get(areaId) ?? [])]; }
+  spotsOfArea(areaId: string): string[] { return [...(this.data._spotsByArea.get(areaId) ?? [])]; }
   /** 查询 Init 下所有 Area 覆盖的 Spot ID（隔离于其他 Init） */
   spotsOfInit(initId: string): string[] {
     return this.areasOfInit(initId).flatMap(areaId => this.spotsOfArea(areaId));
@@ -1324,7 +1326,7 @@ export class Registry {
    */
   spotsWithTag(tag: TagPath, overrides?: Record<string, SpotTagOverride>): string[] {
     const key = tagKey(tag);
-    const result = new Set(this._spotsByTag.get(key) ?? []);
+    const result = new Set(this.data._spotsByTag.get(key) ?? []);
     // 运行时新增的 tag 不在声明索引里：按覆盖表补齐（含其前缀命中）
     for (const [spotId, override] of Object.entries(overrides ?? {})) {
       for (const added of override.added) {
@@ -1333,7 +1335,7 @@ export class Registry {
     }
     // 声明索引命中可能已被运行时撤出；按有效 tags 前缀匹配复核
     return [...result].filter(spotId => this.effectiveSpotTags(spotId, overrides)
-      .some(t => this.tagAncestorKeys(t, this._spotTagModNames.get(spotId) ?? this.currentPackModName).includes(key)));
+      .some(t => this.tagAncestorKeys(t, this.data._spotTagModNames.get(spotId) ?? this.data.currentPackModName).includes(key)));
   }
 
   /**
@@ -1341,10 +1343,10 @@ export class Registry {
    * 纯查询：Registry 恒只读，运行时增撤经 mutations 落 PlayerState.spotTagOverrides（docs-824/08 T6）。
    */
   effectiveSpotTags(spotId: string, overrides?: Record<string, SpotTagOverride>): TagPath[] {
-    const spot = this._spots.get(spotId);
+    const spot = this.data._spots.get(spotId);
     if (!spot) return [];
     const override = overrides?.[spotId];
-    const defaultModName = this._spotTagModNames.get(spotId) ?? this.currentPackModName;
+    const defaultModName = this.data._spotTagModNames.get(spotId) ?? this.data.currentPackModName;
     const removed = new Set((override?.removed ?? []).map(path => tagKey(path)));
     const out: TagPath[] = [];
     for (const t of spot.tags ?? []) {
@@ -1371,8 +1373,8 @@ export class Registry {
 
   private validateInitCandidate(init: InitDef, ownerModName: string): void {
     this.validateWorldId(init.id, 'init', ownerModName, 'Init');
-    const startStoryEntry = init.startStoryId ? this._activeStories.get(init.startStoryId) : undefined;
-    if (init.startStoryId && !this._stories.has(init.startStoryId) && !startStoryEntry?.storyId) {
+    const startStoryEntry = init.startStoryId ? this.data._activeStories.get(init.startStoryId) : undefined;
+    if (init.startStoryId && !this.data._stories.has(init.startStoryId) && !startStoryEntry?.storyId) {
       throw new RegistryError(`Init "${init.id}" references unknown start story: "${init.startStoryId}"`);
     }
     validateDatapack({
@@ -1391,7 +1393,7 @@ export class Registry {
       characters: [],
     });
     for (const areaId of init.defaultAreas) {
-      const area = this._areas.get(areaId);
+      const area = this.data._areas.get(areaId);
       if (!area) throw new RegistryError(`Init "${init.id}" references unknown default area: "${areaId}"`);
       if (area.initId !== init.id) {
         throw new RegistryError(`Init "${init.id}" 的默认区域 "${areaId}" 不属于该 Init`);
@@ -1401,7 +1403,7 @@ export class Registry {
 
   private validateAreaCandidate(area: AreaDef, ownerModName: string): void {
     this.validateWorldId(area.id, 'area', ownerModName, 'Area');
-    if (area.navigationMapId !== undefined && !this._areaMaps.has(area.navigationMapId)) {
+    if (area.navigationMapId !== undefined && !this.data._areaMaps.has(area.navigationMapId)) {
       throw new RegistryError(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
     }
     validateDatapack({
@@ -1418,17 +1420,17 @@ export class Registry {
       items: [],
       funcletDefs: [],
       characters: [],
-    }, { initIds: new Set(this._inits.keys()) });
-    const init = this._inits.get(area.initId);
+    }, { initIds: new Set(this.data._inits.keys()) });
+    const init = this.data._inits.get(area.initId);
     if (!init) throw new RegistryError(`Area "${area.id}" references unknown init: "${area.initId}"`);
     for (const spotId of area.defaultSpots) {
-      const spot = this._spots.get(spotId);
+      const spot = this.data._spots.get(spotId);
       if (!spot) throw new RegistryError(`Area "${area.id}" references unknown default spot: "${spotId}"`);
       if (spot.areaId !== area.id) throw new RegistryError(`Area "${area.id}" 的默认 Spot "${spotId}" 不属于该 Area`);
     }
     for (const adjacentId of area.adjacentAreaIds ?? []) {
       if (adjacentId === area.id) throw new RegistryError(`Area "${area.id}" 不能与自身相邻`);
-      const adjacent = this._areas.get(adjacentId);
+      const adjacent = this.data._areas.get(adjacentId);
       if (!adjacent) throw new RegistryError(`Area "${area.id}" references unknown adjacent area: "${adjacentId}"`);
       if (adjacent.initId !== area.initId) throw new RegistryError(`Area "${area.id}" 的邻接区域必须属于同一 Init`);
     }
@@ -1436,9 +1438,9 @@ export class Registry {
   }
 
   private addAreaToIndex(area: AreaDef, index?: number): void {
-    const areaIds = this._areasByInit.get(area.initId);
+    const areaIds = this.data._areasByInit.get(area.initId);
     if (!areaIds) {
-      this._areasByInit.set(area.initId, [area.id]);
+      this.data._areasByInit.set(area.initId, [area.id]);
       return;
     }
     if (index === undefined || index < 0 || index >= areaIds.length) areaIds.push(area.id);
@@ -1446,12 +1448,12 @@ export class Registry {
   }
 
   private removeAreaFromIndex(area: AreaDef): number {
-    const areaIds = this._areasByInit.get(area.initId);
+    const areaIds = this.data._areasByInit.get(area.initId);
     if (!areaIds) return -1;
     const index = areaIds.indexOf(area.id);
     const remaining = areaIds.filter(id => id !== area.id);
-    if (remaining.length === 0) this._areasByInit.delete(area.initId);
-    else this._areasByInit.set(area.initId, remaining);
+    if (remaining.length === 0) this.data._areasByInit.delete(area.initId);
+    else this.data._areasByInit.set(area.initId, remaining);
     return index;
   }
 
@@ -1473,7 +1475,7 @@ export class Registry {
 
   private validateSpotCandidate(spot: SpotDef, ownerModName: string): void {
     this.validateSpotId(spot.id, ownerModName);
-    if (!this._areas.has(spot.areaId)) {
+    if (!this.data._areas.has(spot.areaId)) {
       throw new RegistryError(`Spot "${spot.id}" references unknown area: "${spot.areaId}"`);
     }
     validateDatapack({
@@ -1491,8 +1493,8 @@ export class Registry {
       funcletDefs: [],
       characters: [],
     }, {
-      initIds: new Set(this._inits.keys()),
-      areaIds: new Set(this._areas.keys()),
+      initIds: new Set(this.data._inits.keys()),
+      areaIds: new Set(this.data._areas.keys()),
     });
     this.validateSpotOperationEntryRefs(spot);
     this.validateSpotMapEntryRefs(spot);
@@ -1500,7 +1502,7 @@ export class Registry {
 
   private validateSpotOperationEntryRefs(spot: SpotDef): void {
     for (const fn of spot.functionalities ?? []) {
-      if (fn.kind === 'operationEntry' && (!fn.operationEventId || !this._operationEvents.has(fn.operationEventId))) {
+      if (fn.kind === 'operationEntry' && (!fn.operationEventId || !this.data._operationEvents.has(fn.operationEventId))) {
         throw new RegistryError(`Spot ${spot.id} 的 operationEntry Function ${fn.id} 引用了未定义的 OperationEvent "${fn.operationEventId ?? ''}"`);
       }
     }
@@ -1513,24 +1515,24 @@ export class Registry {
         && (typeof fn.mapEntryLabel !== 'string' || fn.mapEntryLabel.trim().length === 0)) {
         throw new RegistryError(`Spot ${spot.id} 的 mapEntry Function ${fn.id} 的 mapEntryLabel 必须是非空字符串`);
       }
-      if (!fn.mapId || !this._maps.has(fn.mapId)) {
+      if (!fn.mapId || !this.data._maps.has(fn.mapId)) {
         throw new RegistryError(`Spot ${spot.id} 的 mapEntry Function ${fn.id} 引用了未定义的 Map "${fn.mapId ?? ''}"`);
       }
     }
   }
 
   /** 登记某 Spot 的某 Tag 的所有前缀（父含子）——数据包加载时建立声明索引用。 */
-  private indexSpotTag(spotId: string, tag: TagPath, defaultModName = this._spotTagModNames.get(spotId) ?? this.currentPackModName): void {
+  private indexSpotTag(spotId: string, tag: TagPath, defaultModName = this.data._spotTagModNames.get(spotId) ?? this.data.currentPackModName): void {
     for (const key of this.tagAncestorKeys(tag, defaultModName)) {
-      if (!this._spotsByTag.has(key)) this._spotsByTag.set(key, new Set());
-      this._spotsByTag.get(key)!.add(spotId);
+      if (!this.data._spotsByTag.has(key)) this.data._spotsByTag.set(key, new Set());
+      this.data._spotsByTag.get(key)!.add(spotId);
     }
   }
 
   private addSpotToIndexes(spot: SpotDef, ownerModName: string, areaIndex?: number): void {
-    const spotIds = this._spotsByArea.get(spot.areaId);
+    const spotIds = this.data._spotsByArea.get(spot.areaId);
     if (!spotIds) {
-      this._spotsByArea.set(spot.areaId, [spot.id]);
+      this.data._spotsByArea.set(spot.areaId, [spot.id]);
     } else if (areaIndex === undefined || areaIndex < 0 || areaIndex >= spotIds.length) {
       spotIds.push(spot.id);
     } else {
@@ -1540,87 +1542,117 @@ export class Registry {
   }
 
   private removeSpotFromIndexes(spot: SpotDef, ownerModName: string): number {
-    const spotIds = this._spotsByArea.get(spot.areaId);
+    const spotIds = this.data._spotsByArea.get(spot.areaId);
     let areaIndex = -1;
     if (spotIds) {
       areaIndex = spotIds.indexOf(spot.id);
       const remaining = spotIds.filter(id => id !== spot.id);
-      if (remaining.length === 0) this._spotsByArea.delete(spot.areaId);
-      else this._spotsByArea.set(spot.areaId, remaining);
+      if (remaining.length === 0) this.data._spotsByArea.delete(spot.areaId);
+      else this.data._spotsByArea.set(spot.areaId, remaining);
     }
 
     for (const tag of spot.tags ?? []) {
       for (const key of this.tagAncestorKeys(tag, ownerModName)) {
-        const spotSet = this._spotsByTag.get(key);
+        const spotSet = this.data._spotsByTag.get(key);
         if (!spotSet) continue;
         spotSet.delete(spot.id);
-        if (spotSet.size === 0) this._spotsByTag.delete(key);
+        if (spotSet.size === 0) this.data._spotsByTag.delete(key);
       }
     }
     return areaIndex;
   }
 
   private rebuildSpotTagIndex(): void {
-    this._spotsByTag.clear();
-    for (const spot of this._spots.values()) {
+    this.data._spotsByTag.clear();
+    for (const spot of this.data._spots.values()) {
       for (const tag of spot.tags ?? []) this.indexSpotTag(spot.id, tag);
     }
   }
 
 
+  /**
+   * Seal effective definitions, ownership and order after successful validation.
+   * Table steps and their closures are never copied. Every installation gets its own
+   * nested values and index containers; retained Registry views keep Map identity.
+   */
+  captureInstallation(): (target: Registry) => void {
+    const material = structuredClone(this.data);
+    return target => target.bindInstallation(structuredClone(material));
+  }
+
+  private bindInstallation(next: Registry['data']): void {
+    for (const key of Object.keys(next) as Array<keyof Registry['data']>) {
+      const current = this.data[key];
+      const value = next[key];
+      if (current instanceof Map && value instanceof Map) {
+        current.clear();
+        for (const [id, row] of value) (current as Map<unknown, unknown>).set(id, row);
+      } else if (current instanceof Set && value instanceof Set) {
+        current.clear();
+        for (const row of value) (current as Set<unknown>).add(row);
+      } else {
+        this.setInstallationField(key, next[key]);
+      }
+    }
+  }
+
+  private setInstallationField<K extends keyof Registry['data']>(key: K, value: Registry['data'][K]): void {
+    this.data[key] = value;
+  }
+
   /** 加载并验证数据包 */
   load(datapack: Datapack): void {
     this.validate(datapack);
-    this.currentPackModName = datapack.modName ?? 'base';
+    this.data.currentPackModName = datapack.modName ?? 'base';
     const incomingTagKeys = new Set<string>();
     for (const tag of datapack.tags ?? []) {
-      const key = tagKey([tag.id], this.currentPackModName);
-      if (incomingTagKeys.has(key) || (this._tagDefs.has(key) && this._tagDefSources.get(key) !== this.currentPackModName)) {
+      const key = tagKey([tag.id], this.data.currentPackModName);
+      if (incomingTagKeys.has(key) || (this.data._tagDefs.has(key) && this.data._tagDefSources.get(key) !== this.data.currentPackModName)) {
         throw new RegistryError(`Duplicate canonical tag id: "${key}"`);
       }
       incomingTagKeys.add(key);
     }
-    this._loadedModNames.add(this.currentPackModName);
+    this.data._loadedModNames.add(this.data.currentPackModName);
     this.merge(datapack);
-    for (const tag of datapack.tags ?? []) this._tagDefSources.set(tagKey([tag.id], this.currentPackModName), this.currentPackModName);
+    for (const tag of datapack.tags ?? []) this.data._tagDefSources.set(tagKey([tag.id], this.data.currentPackModName), this.data.currentPackModName);
   }
 
   /** 使用当前注册表的已知 Init / Area 校验一个待合并数据包，不改变注册表。 */
   validate(datapack: Datapack): void {
     this.validateDefinitions(datapack);
-    validateStoryDirectories(datapack, this._storyDirectories, new Set(this.inits.keys()), this._storyDirectoryCharacterMods,
+    validateStoryDirectories(datapack, this.data._storyDirectories, new Set(this.inits.keys()), this.data._storyDirectoryCharacterMods,
       new Set(this.pics.keys()), new Set(this.themeDesigns.keys()));
   }
 
   private validateDefinitions(datapack: Datapack, completeStoryTables = false): void {
     validateDatapack(datapack, {
-      initIds: new Set(this._inits.keys()),
-      areaIds: new Set(this._areas.keys()),
+      initIds: new Set(this.data._inits.keys()),
+      areaIds: new Set(this.data._areas.keys()),
       ...(completeStoryTables ? {} : {
         storyEntryIds: new Set(this.storyEntries.keys()), storyEntries: this.storyEntries,
         passivePools: this.passivePools, storyIds: new Set(this.stories.keys()), storyDocuments: this.stories,
       }),
       characterVariantIds: new Set(this.characterVariants.keys()),
-      milestoneIds: new Set(this._milestones.keys()),
-      milestoneListeners: this._milestoneListeners,
-      achievements: this._achievements,
-      characterIds: new Set<string>(this._characters.keys()),
-      itemTypes: new Map(Array.from(this._items, ([id, item]) => [id, item.type] as const)),
-      locations: this._operationLocations,
-      actions: this._operationActions,
-      profiles: this._studentOperationProfiles,
-      strategyProfiles: this._operationStrategyProfiles,
-      cardPools: this._operationCardPools,
+      milestoneIds: new Set(this.data._milestones.keys()),
+      milestoneListeners: this.data._milestoneListeners,
+      achievements: this.data._achievements,
+      characterIds: new Set<string>(this.data._characters.keys()),
+      itemTypes: new Map(Array.from(this.data._items, ([id, item]) => [id, item.type] as const)),
+      locations: this.data._operationLocations,
+      actions: this.data._operationActions,
+      profiles: this.data._studentOperationProfiles,
+      strategyProfiles: this.data._operationStrategyProfiles,
+      cardPools: this.data._operationCardPools,
     });
   }
 
-  get loadedModNames(): ReadonlySet<string> { return this._loadedModNames; }
+  get loadedModNames(): ReadonlySet<string> { return this.data._loadedModNames; }
 
   /** 清空所有注册数据（遍历表步骤清单，与 merge 共用同一清单） */
   clear(): void {
     for (const step of this.tableSteps) step.clear();
-    this._tagOwnerModNames.clear();
-    this._loadedModNames = new Set(['base']);
+    this.data._tagOwnerModNames.clear();
+    this.data._loadedModNames = new Set(['base']);
   }
 
 
@@ -1632,14 +1664,14 @@ export class Registry {
       dp.activeStories, dp.characters, dp.characterVariants,
     ]) {
       for (const entity of table ?? []) {
-        if ('tags' in entity && entity.tags) this._tagOwnerModNames.set(entity.id, this.currentPackModName);
+        if ('tags' in entity && entity.tags) this.data._tagOwnerModNames.set(entity.id, this.data.currentPackModName);
       }
     }
   }
 
-  tagOwnerOf(entityId: string): string { return this._tagOwnerModNames.get(entityId) ?? 'base'; }
+  tagOwnerOf(entityId: string): string { return this.data._tagOwnerModNames.get(entityId) ?? 'base'; }
 
   tagKeyForSpotTag(spotId: string, path: TagPath): string {
-    return tagKey(path, this._spotTagModNames.get(spotId) ?? this.currentPackModName);
+    return tagKey(path, this.data._spotTagModNames.get(spotId) ?? this.data.currentPackModName);
   }
 }
