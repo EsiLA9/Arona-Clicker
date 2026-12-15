@@ -28,6 +28,19 @@ export interface WitnessKey { readonly captureId: number; readonly recordSeq: nu
 export interface WitnessStepKey extends WitnessKey { readonly step: number }
 export type WitnessNumber = number | '-0' | 'NaN' | '+Infinity' | '-Infinity';
 export interface WitnessFact { readonly sequence: number; readonly cause: number | null; readonly type: string }
+export interface WitnessDeclaration {
+  readonly recordId: string;
+  readonly table: string;
+  readonly key: string;
+  readonly occurrence: string;
+  readonly recordEpoch?: string;
+  readonly location: Readonly<
+    | { kind: 'file'; path: string; pointer: string; fileRevision: number }
+    | { kind: 'compiled'; materialDigest: string; ordinal: number }
+    | { kind: 'fixed-file'; materialDigest: string; path: string; pointer: string }
+    | { kind: 'location-unavailable' }
+  >;
+}
 export interface WitnessContribution {
   readonly row: string;
   readonly rule: string;
@@ -36,6 +49,8 @@ export interface WitnessContribution {
   readonly entry: string;
   readonly slot: number;
   readonly serial?: number;
+  readonly effectiveRule?: WitnessDeclaration;
+  readonly ownerDeclaration?: WitnessDeclaration;
 }
 export type WitnessOutcome = 'committed' | 'read-only' | 'rejected-attempt' | 'indeterminate';
 export type WitnessCoverage = 'complete' | 'truncated' | 'capture-fault';
@@ -52,7 +67,8 @@ export type WitnessStep =
   | Readonly<{ kind: 'tested'; path: readonly number[]; target: string; key: string; comparator: string;
       actual: WitnessNumber; expected: WitnessNumber; passed: boolean }>
   | Readonly<{ kind: 'not-run'; path?: readonly number[]; from?: number; count?: number; reason: string }>
-  | Readonly<{ kind: 'decision'; rule: string; origin: readonly (string | number)[]; result: string }>
+  | Readonly<{ kind: 'decision'; rule: string; origin: readonly (string | number)[]; result: string; declaration?: WitnessDeclaration }>
+  | Readonly<{ kind: 'event-value'; event: 'resourceChanged'; key: string; before: WitnessNumber; after: WitnessNumber }>
   | Readonly<{ kind: 'effect'; index: number; op: string; target: string; result: string; delta?: WitnessNumber; serial?: number; startsAt?: number }>
   | Readonly<{ kind: 'settle'; resource: string; computed: WitnessNumber; actual: WitnessNumber; before: WitnessNumber; after: WitnessNumber;
       fact?: WitnessFact }>

@@ -1,3 +1,4 @@
+import type { WitnessFact } from '../contracts/witness';
 import type { GameEvent } from '../types';
 import type { EngineEventShape, EventOf } from '../contracts/event';
 
@@ -173,6 +174,17 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
       const idx = list.indexOf(handler);
       if (idx >= 0) list.splice(idx, 1);
     }
+  }
+
+  /** Current/next sequence only. Diagnostics never read or retain the original event payload. */
+  readWitnessFact(): WitnessFact | undefined {
+    if (this.activeFact === null) return;
+    const row = this.capture?.[this.activeFact];
+    return row ? { sequence: row.index, cause: row.cause, type: row.eventType } : undefined;
+  }
+
+  nextWitnessFact(type: string): WitnessFact | undefined {
+    return this.capture ? { sequence: this.capture.length, cause: this.activeFact, type } : undefined;
   }
 
   get dispatching(): boolean { return this.depth > 0 || this.flushing || this.observing > 0; }

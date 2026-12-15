@@ -14,8 +14,8 @@
 //   其余上下文由宿主注入（valueSystem / registry / zoneRows / affectorFlowSources）。
 // ============================================================
 
-import type { WitnessStepKey, WitnessWriter } from '../contracts/witness';
-import { witnessNumber } from '../core/engine-witness';
+import type { WitnessWriter } from '../contracts/witness';
+import { type WitnessCache, witnessNumber } from '../core/engine-witness';
 import { ValueExpression, AffectorFlow } from '../types';
 import type { GameNumState } from '../contracts/state-query';
 import { ValueSystem } from './value-system';
@@ -183,7 +183,7 @@ function zoneValue(node: GameNum & { kind: 'zone' }, state: GameNumState, deps: 
 
 /** One actual evaluator. The optional recorder can never force a cache miss or an extra node read. */
 export function evaluateGameNum(node: GameNum, state: GameNumState, deps: GameNumEvalDeps, useCache = true,
-  writer?: WitnessWriter, cacheEvidence?: WeakMap<object, WitnessStepKey>): number {
+  writer?: WitnessWriter, cacheEvidence?: WitnessCache): number {
   if (useCache && node.dirty === false && node.cached !== undefined) {
     if (writer) writer.step({ kind: 'cache', node: node.id, value: witnessNumber(node.cached), origin: cacheEvidence?.get(node) ?? 'not-recorded' });
     return node.cached;
@@ -201,7 +201,7 @@ export function evaluateGameNum(node: GameNum, state: GameNumState, deps: GameNu
 }
 
 function switchEval(node: GameNum, state: GameNumState, deps: GameNumEvalDeps, useCache: boolean,
-  writer?: WitnessWriter, cacheEvidence?: WeakMap<object, WitnessStepKey>): number {
+  writer?: WitnessWriter, cacheEvidence?: WitnessCache): number {
   switch (node.kind) {
     case 'const': return node.value;
     case 'expr': return deps.valueSystem.evaluate(node.expr, state, writer);

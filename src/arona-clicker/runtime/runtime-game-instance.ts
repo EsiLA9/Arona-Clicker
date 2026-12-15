@@ -27,6 +27,8 @@ import type { AdvanceReport, TickResult } from '../../engine/contracts/tick';
 import type { CommandOutcome } from '../contracts/runtime/command-outcome';
 import { rejected } from '../contracts/runtime/command-outcome';
 import { ready } from './command-commit';
+import { EngineWitness } from '../../engine/core/engine-witness';
+import type { WitnessDeclaration, WitnessHandle, WitnessKey, WitnessRequest, WitnessScope, WitnessStepKey } from '../../engine/contracts/witness';
 import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
 import { checkedFrame } from '../../engine/effect/timed-affector';
 import type { TravelResult } from '../contracts/runtime/results';
@@ -244,6 +246,16 @@ export class GameInstance {
   private _tagResidue: TagOverrideResidue = { spotTagOverrides: {} };
   private runtimeAreaTopology: readonly RuntimeAreaTopologyConnection[] = [];
   private readonly operationObservationStore = new OperationObservationStore();
+  private readWitnessHost?: () => Pick<WitnessScope, 'generation' | 'contentRevision' | 'adoptionId' | 'reportId'>;
+  private resolveWitnessSource?: (table: string, key: string) => WitnessDeclaration | undefined;
+  readonly engineWitness = new EngineWitness(() => {
+    const local = this.affectorEngine.getScope();
+    const host = this.readWitnessHost?.();
+    return { instanceId: local.instanceId, mountEpoch: local.mountEpoch,
+      worldProgressId: this._state.worldProgressId ?? null, generation: host?.generation ?? null,
+      contentRevision: host?.contentRevision ?? null, adoptionId: host?.adoptionId ?? null, reportId: host?.reportId ?? null };
+  }, () => this.mutations.stateForRules().totalFrames, (table, key) => this.resolveWitnessSource?.(table, key));
+
 
   private disposed = false;
   private readonly saveCodec: (ctx: SaveBuildContext) => SaveData;
@@ -283,6 +295,7 @@ export class GameInstance {
       load: (checkpoint: unknown) => variantTraining.load(checkpoint),
     });
     this.eventBus.on('initEntered', () => {
+      this.engineWitness.stop();
       variantTranslation.invalidatePreviews();
       variantTraining.reset();
     });
@@ -788,6 +801,24 @@ export class GameInstance {
   /** 图片资产门面。 */
   get pics(): PicService { return this.picService; }
 
+  /** Only the composition root sets this live read lens; record and cache data never leave this instance. */
+  attachWitnessAuthority(read: NonNullable<GameInstance['readWitnessHost']>, source?: GameInstance['resolveWitnessSource']): void {
+    this.readWitnessHost = read;
+    this.resolveWitnessSource = source;
+  }
+  startEngineWitness(request: WitnessRequest): WitnessHandle {
+    if (this.disposed || this.mutations.commandCommit.isBusy) throw new Error('WitnessCaptureBusy');
+    return this.engineWitness.start(request);
+  }
+  stopEngineWitness(): void {
+    if (this.mutations.commandCommit.isBusy) throw new Error('WitnessCaptureBusy');
+    this.engineWitness.stop();
+  }
+  listEngineWitness(handle: WitnessHandle, after?: number, take?: number) { return this.engineWitness.list(handle, after, take); }
+  getEngineWitness(handle: WitnessHandle, key: WitnessKey) { return this.engineWitness.get(handle, key); }
+  expandEngineWitness(handle: WitnessHandle, key: WitnessStepKey) { return this.engineWitness.expand(handle, key); }
+  pinEngineWitness(handle: WitnessHandle, key: WitnessKey) { return this.engineWitness.pin(handle, key); }
+
   getDevLogs(): readonly DevLogEntry[] { return this.devLog.getEntries(); }
   clearDevLogs(): void { this.devLog.clear(); }
   getOperationObservations(options?: { readonly limit?: number }): readonly OperationObservation[] {
@@ -1214,6 +1245,9 @@ export class GameInstance {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.engineWitness.stop();
+    this.readWitnessHost = undefined;
+    this.resolveWitnessSource = undefined;
     const resources = [
       () => this.stop(),
       () => this._variantTranslationService.invalidatePreviews(),

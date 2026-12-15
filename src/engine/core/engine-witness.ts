@@ -1,11 +1,12 @@
 import type {
-  WitnessCoverage, WitnessFact, WitnessFocus, WitnessHandle, WitnessKey, WitnessNumber, WitnessOutcome,
+  WitnessDeclaration, WitnessCoverage, WitnessFact, WitnessFocus, WitnessHandle, WitnessKey, WitnessNumber, WitnessOutcome,
   WitnessRead, WitnessRecord, WitnessRequest, WitnessScope, WitnessStep, WitnessStepKey, WitnessWriter,
 } from '../contracts/witness';
 
 const MAX_STEPS = 512;
 const MAX_FIELD = 1024;
 const END_RESERVE = 384;
+const ESSENTIAL_RESERVE = 384;
 const encoder = new TextEncoder();
 const bytes = (o: unknown) => encoder.encode(JSON.stringify(o)).byteLength;
 const miss = <T>(why: Extract<WitnessRead<T>, {status: 'missing'}>['why']): WitnessRead<T> => ({ status: 'missing', why });
@@ -40,13 +41,28 @@ type Header = Omit<WitnessRecord, 'outcome' | 'coverage' | 'result' | 'steps' | 
 type Operation = { id: string; kind: string; progressBefore: number };
 type Pending = {
   header: Header; operation?: Operation; steps: WitnessStep[]; coverage: WitnessCoverage; result?: WitnessRecord['result'];
-  size: number; done: boolean; stored?: WitnessRecord;
+  size: number; essentialReserve: number; done: boolean; stored?: WitnessRecord;
 };
 type Capture = {
   handle: WitnessHandle; stamp: string; targets: WitnessFocus[]; reads: NonNullable<WitnessRequest['reads']>;
   maxRecords: number; maxBytes: number; maxOne: number; next: number; size: number;
-  rows: Map<number, Pending>; evictionFloor: number; dropped: number; cache: WeakMap<object, WitnessStepKey>;
+  rows: Map<number, Pending>; evictionFloor: number; dropped: number; recentEvictions: Set<number>; cache: WitnessCache;
 };
+
+/** Only a bounded number of weak address slots are assigned in a capture. */
+export class WitnessCache {
+  private readonly values = new WeakMap<object, WitnessStepKey>();
+  private issued = 0;
+  constructor(private readonly capacity: number) {}
+  get(node: object): WitnessStepKey | undefined { return this.values.get(node); }
+  set(node: object, key: WitnessStepKey): void {
+    if (this.values.has(node)) { this.values.set(node, key); return; }
+    if (this.issued >= this.capacity) return;
+    this.issued++;
+    this.values.set(node, key);
+  }
+  delete(node: object): void { if (this.values.delete(node)) this.issued--; }
+}
 
 /** Per-instance diagnostics. Capacity never controls gameplay, emits events, or owns an RNG. */
 export class EngineWitness {
@@ -54,7 +70,9 @@ export class EngineWitness {
   private active?: Capture;
   private operation?: Operation;
 
-  constructor(private readonly readScope: () => WitnessScope, private readonly readFrame: () => number) {}
+  constructor(private readonly readScope: () => WitnessScope, private readonly readFrame: () => number,
+    private readonly resolveDeclaration?: (table: string, key: string) => WitnessDeclaration | undefined,
+  ) {}
 
   private current(): Capture | undefined {
     if (!this.active) return;
@@ -86,7 +104,7 @@ export class EngineWitness {
     const scope = this.readScope();
     const handle = cloneFrozen({ captureId: ++this.cursor, scope });
     this.active = { handle, stamp: stamp(scope), targets, reads, maxRecords, maxBytes, maxOne: Math.min(65536, Math.floor(maxBytes / 4)),
-      next: 0, size: 0, rows: new Map(), dropped: 0, evictionFloor: 0, cache: new WeakMap() };
+      next: 0, size: 0, rows: new Map(), dropped: 0, evictionFloor: 0, recentEvictions: new Set(), cache: new WitnessCache(Math.min(65536, maxRecords * MAX_STEPS)) };
     return handle;
   }
 
@@ -100,16 +118,20 @@ export class EngineWitness {
     this.operation = undefined;
     const session = this.active;
     if (!op || !session) return;
-    for (const row of session.rows.values()) {
-      if (row.operation === op) { this.publish(row, outcome, progressAfter); }
-    }
+    try {
+      for (const row of session.rows.values()) {
+        if (row.operation === op) this.publish(row, outcome, progressAfter);
+      }
+    } catch { this.stop(); }
   }
   private hasCapture(): boolean {
     try { return Boolean(this.current()); } catch { this.stop(); return false; }
   }
 
   /** Untraced queries can still replace the normal numeric cache. Never reference their stale predecessors. */
-  get cache(): WeakMap<object, WitnessStepKey> | undefined {
+  get enabled(): boolean { return this.active !== undefined; }
+
+  get cache(): WitnessCache | undefined {
     // Scope validation already occurs at the invocation boundary.
     return this.active?.cache;
   }
@@ -118,7 +140,8 @@ export class EngineWitness {
     try {
       const session = this.current();
       if (!session || (purpose === 'query' && session.reads !== 'settlement-and-queries') || (purpose === 'production' && !this.operation)) return;
-      if (!session.targets.some(target => spot === undefined ? target.kind === 'resource' && target.resource === resource
+      if (!session.targets.some(target => spot === undefined
+        ? (target.kind === 'resource' || purpose === 'production' && target.kind === 'spot') && target.resource === resource
         : target.kind === 'spot' && target.spot === spot && target.resource === resource)) return;
       return this.begin(session, spot === undefined ? { kind: 'resource', resource } : { kind: 'spot', spot, resource }, purpose);
     } catch { this.stop(); }
@@ -133,11 +156,34 @@ export class EngineWitness {
     } catch { this.stop(); }
   }
 
+  private locate(step: WitnessStep): WitnessStep {
+    const read = this.resolveDeclaration;
+    if (!read) return step;
+    if (step.kind === 'decision') {
+      const origin = step.origin[0];
+      const key = step.origin[1];
+      const declaration = origin === 'global' ? read('triggerDefs', step.rule)
+        : origin === 'init' && typeof key === 'string' ? read('inits', key)
+          : origin === 'reaction' && typeof key === 'string' ? read('activeStories', key) ?? read('passiveStories', key) : undefined;
+      return declaration ? { ...step, declaration } : step;
+    }
+    if ((step.kind !== 'fold' && step.kind !== 'bound') || !step.contributedBy) return step;
+    const contribution = step.contributedBy;
+    const { family, owner } = contribution.source;
+    const effectiveRule = read('affectorPacks', contribution.rule);
+    const ownerDeclaration = family === 'spotOwn' ? read('spots', owner[0])
+      : family === 'enhancementOwn' || family === 'enhancementFn' ? read('enhancements', owner[0])
+        : family === 'equipped' ? read('colorEquipments', owner[2])
+          : family === 'inventory' ? read('items', owner[0])
+            : family === 'trigger' && owner[0] === 'global' ? read('triggerDefs', owner[1]) : undefined;
+    return effectiveRule || ownerDeclaration ? { ...step, contributedBy: { ...contribution, effectiveRule, ownerDeclaration } } : step;
+  }
+
   private begin(session: Capture, subject: WitnessFocus, purpose: Header['purpose'], fact?: WitnessFact): WitnessWriter | undefined {
     const seq = ++session.next;
     const header: Header = { key: { captureId: session.handle.captureId, recordSeq: seq }, scope: session.handle.scope, subject,
       frame: this.readFrame(), purpose, ...(fact ? { fact } : {}) };
-    const size = bytes(header) + END_RESERVE;
+    const size = bytes(header) + END_RESERVE + ESSENTIAL_RESERVE;
     if (size > session.maxOne) { session.dropped++; return; }
     while (session.rows.size >= session.maxRecords || session.size + size > session.maxBytes) {
       const first = session.rows.entries().next().value;
@@ -145,23 +191,33 @@ export class EngineWitness {
       session.size -= first[1].size;
       session.rows.delete(first[0]);
       session.evictionFloor = first[0];
+      session.recentEvictions.add(first[0]);
+      if (session.recentEvictions.size > 1024) session.recentEvictions.delete(session.recentEvictions.values().next().value!);
     }
-    const row: Pending = { header, operation: this.operation, steps: [], coverage: 'complete', size, done: false };
+    const row: Pending = { header, operation: this.operation, steps: [], coverage: 'complete', size, essentialReserve: ESSENTIAL_RESERVE, done: false };
     session.rows.set(seq, row);
     session.size += size;
     return Object.freeze({
       fact,
-      step: (step: WitnessStep) => {
-        if (session !== this.active || row.done || row.coverage !== 'complete') return;
+      step: (input: WitnessStep) => {
+        if (session !== this.active || row.done || row.coverage === 'capture-fault') return;
+        const essential = input.kind === 'settle' || input.kind === 'fault';
+        if (row.coverage !== 'complete' && !essential) return;
         try {
-          if (row.steps.length >= MAX_STEPS || !smallValue(step)) { row.coverage = 'truncated'; return; }
-          const sizeOfStep = bytes(step) + 1;
-          if (row.size + sizeOfStep > session.maxOne || session.size + sizeOfStep > session.maxBytes) {
+          const step = this.locate(input);
+          if ((!essential && row.steps.length >= MAX_STEPS - 2) || row.steps.length >= MAX_STEPS || !smallValue(step)) {
             row.coverage = 'truncated'; return;
           }
+          const sizeOfStep = bytes(step) + 1;
+          if (essential && sizeOfStep <= row.essentialReserve) row.essentialReserve -= sizeOfStep;
+          else {
+            if (row.size + sizeOfStep > session.maxOne || session.size + sizeOfStep > session.maxBytes) {
+              row.coverage = 'truncated'; return;
+            }
+            row.size += sizeOfStep;
+            session.size += sizeOfStep;
+          }
           row.steps.push(cloneFrozen(step));
-          row.size += sizeOfStep;
-          session.size += sizeOfStep;
           return { ...header.key, step: row.steps.length - 1 };
         } catch { row.coverage = 'capture-fault'; }
       },
@@ -169,7 +225,7 @@ export class EngineWitness {
         if (session !== this.active || row.done) return;
         row.done = true;
         row.result = result;
-        if (!row.operation) this.publish(row, 'read-only');
+        if (!row.operation) try { this.publish(row, 'read-only'); } catch { this.stop(); }
       },
     });
   }
@@ -204,7 +260,7 @@ export class EngineWitness {
       if (key.captureId !== session.handle.captureId) return miss('unknown-key');
       const row = session.rows.get(key.recordSeq);
       return row?.stored ? { status: 'ok', value: row.stored }
-        : miss(row ? 'in-progress' : key.recordSeq > 0 && key.recordSeq <= session.evictionFloor ? 'evicted' : 'unknown-key');
+        : miss(row ? 'in-progress' : session.recentEvictions.has(key.recordSeq) || !session.dropped && key.recordSeq > 0 && key.recordSeq <= session.evictionFloor ? 'evicted' : 'unknown-key');
     });
   }
   expand(handle: WitnessHandle, key: WitnessStepKey): WitnessRead<WitnessStep> {

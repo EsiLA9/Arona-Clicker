@@ -1,7 +1,7 @@
 import type { GameInstance } from './runtime-game-instance';
 
 /** Structural read/command contract accepted by both a standalone game and the app host. */
-export type GameSurface = Omit<GameInstance, 'bindContent' | 'previewStoryWithContent' | 'captureSaveData' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
+export type GameSurface = Omit<GameInstance, 'bindContent' | 'previewStoryWithContent' | 'captureSaveData' | 'engineWitness' | 'attachWitnessAuthority' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
 
 /**
  * Runtime remains a stable UI port, but it owns rather than extends its current game.
@@ -144,6 +144,15 @@ export abstract class RuntimeGameSurface {
   clearDevLogs(...args: Parameters<GameInstance['clearDevLogs']>): ReturnType<GameInstance['clearDevLogs']> {
     return this.writableGame.clearDevLogs(...args);
   }
+  startEngineWitness(...args: Parameters<GameInstance['startEngineWitness']>) {
+    return this.writableGame.startEngineWitness(...args);
+  }
+  stopEngineWitness(): void { this.writableGame.stopEngineWitness(); }
+  listEngineWitness(...args: Parameters<GameInstance['listEngineWitness']>) { return this.currentGame.listEngineWitness(...args); }
+  getEngineWitness(...args: Parameters<GameInstance['getEngineWitness']>) { return this.currentGame.getEngineWitness(...args); }
+  expandEngineWitness(...args: Parameters<GameInstance['expandEngineWitness']>) { return this.currentGame.expandEngineWitness(...args); }
+  pinEngineWitness(...args: Parameters<GameInstance['pinEngineWitness']>) { return this.currentGame.pinEngineWitness(...args); }
+
   getOperationObservations(...args: Parameters<GameInstance['getOperationObservations']>): ReturnType<GameInstance['getOperationObservations']> {
     return this.currentGame.getOperationObservations(...args);
   }

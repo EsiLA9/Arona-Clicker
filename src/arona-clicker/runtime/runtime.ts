@@ -514,6 +514,32 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private ownGame(game: GameInstance): OwnedGame {
     const id = this.nextInstanceId++;
+    game.attachWitnessAuthority(() => {
+      const active = this.active?.id === id && !this.authorityLost && !this.destroyed;
+      const binding = active ? this.getAppliedContent() : undefined;
+      return { generation: active ? (binding?.generation ?? id) : null, contentRevision: active ? this.runningPackRevision : null,
+        adoptionId: binding?.adoptionId ?? null, reportId: binding?.reportId ?? null };
+    }, (table, key) => {
+      if (this.active?.id !== id || this.authorityLost || this.destroyed) return undefined;
+      const index = this.activeBuildReport?.index;
+      const declaration = index?.link?.chain(table, key).at(-1);
+      if (!declaration || !index?.link?.effective.has(declaration)) return undefined;
+      const selected = index.address(declaration);
+      if (!selected) return undefined;
+      const { recordId } = selected;
+      const proof = this.adoptedHead?.sources.find(row => row.recordId === recordId);
+      const materialDigest = this.adoptedHead?.identity.materialDigest;
+      const { source, ordinal } = declaration.record;
+      const file = proof?.kind === 'saved' ? proof.files.find(file => file.path === source.path) : undefined;
+      const compiled = declaration.packageRef.startsWith('compiled:');
+      const location = file && source.documentPointer !== undefined
+        ? { kind: 'file' as const, path: file.path, pointer: source.documentPointer, fileRevision: file.fileRevision }
+        : compiled && materialDigest ? { kind: 'compiled' as const, materialDigest, ordinal }
+          : materialDigest && source.documentPointer !== undefined
+            ? { kind: 'fixed-file' as const, materialDigest, path: source.path, pointer: source.documentPointer }
+            : { kind: 'location-unavailable' as const };
+      return { recordId, table, key, occurrence: declaration.occurrenceId, recordEpoch: proof?.recordEpoch, location };
+    });
     const assertOwner = () => {
       this.assertCommandAvailable();
       if (this.active.id !== id) throw new Error('编辑入口属于已退出的游戏实例。');
