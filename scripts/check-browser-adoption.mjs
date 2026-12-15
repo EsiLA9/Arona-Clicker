@@ -1,0 +1,172 @@
+/**
+ * Verify the built game, not a separately bundled fixture.
+ * Prepare with `npm ci` and `npm run build`, then set ARONA_TEST_CHROME to a native
+ * Chrome/Chromium executable and run from the repository root. Use --legacy
+ * to exercise refusal, explicit cutover, and preservation of synthetic old data.
+ * This script launches its own localhost preview and a fresh browser profile.
+ */
+import { spawn } from 'node:child_process';
+import { access, mkdir, mkdtemp, readFile } from 'node:fs/promises';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { resolve } from 'node:path';
+import { strict as assert } from 'node:assert';
+
+const port = Number(process.env.ARONA_TEST_PORT ?? '34619');
+const browser = process.env.ARONA_TEST_CHROME;
+if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
+if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
+await access('web-dist/src/ui/index.html');
+await mkdir('.test-artifacts', { recursive: true });
+const origin = 'http://127.0.0.1:' + port;
+const profile = await mkdtemp(resolve('.test-artifacts/product-v4-browser-'));
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'],
+  { stdio: ['ignore','pipe','inherit'] });
+let previewLog = '';
+let launchError;
+preview.stdout.on('data', raw => {
+  const fragment = raw.toString();
+  previewLog = (previewLog + fragment).slice(-4000);
+  process.stderr.write(fragment);
+});
+preview.once('error', error => { launchError = error; });
+preview.once('exit', exit => { launchError = new Error('The isolated preview exited with code ' + exit); });
+const chrome = spawn(browser, ['--headless','--disable-gpu','--no-first-run',
+  '--remote-debugging-port=0','--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'],
+  { stdio: ['ignore','ignore','ignore'] });
+chrome.once('error', error => { launchError = error; });
+let ws;
+const wait = async (fn, error, timeout=40000) => {
+  const started = performance.now();
+  let failed;
+  while (performance.now()-started < timeout) {
+    if (launchError) throw launchError;
+    try { const value = await fn(); if (value) return value; } catch (err) { failed = err; }
+    await sleep(60);
+  }
+  throw new Error(error, {cause:failed});
+};
+const watched = [];
+const legacy = process.argv.includes('--legacy');
+let dialogs = 0;
+try {
+  const debugging = (await wait(() => readFile(resolve(profile,'DevToolsActivePort'),'utf8'), 'chrome debugging not reached')).split('\n')[0];
+  // Certain that this process actually started the preview before opening its tab.
+  await wait(() => previewLog.includes(origin), 'the isolated preview did not start');
+  await wait(async()=> (await fetch(origin + '/game')).ok, 'production preview miss');
+  const tab = (await (await fetch('http://127.0.0.1:' + debugging + '/json/list')).json()).find(row => row.type === 'page');
+  assert.ok(tab);
+  ws = new WebSocket(tab.webSocketDebuggerUrl);
+  await new Promise((done,fail) => { ws.addEventListener('open',done,{once:true});ws.addEventListener('error',fail,{once:true}); });
+  const pending = new Map();
+  let call = 0;
+  ws.addEventListener('message', ({data}) => {
+    const message = JSON.parse(data);
+    if (message.id) {
+      const entry = pending.get(message.id); if (!entry) return;
+      pending.delete(message.id);
+      if (message.error) entry.reject(Error(JSON.stringify(message.error))); else entry.ok(message.result);
+    } else {
+      if (message.method === 'Runtime.exceptionThrown' || message.method === 'Log.entryAdded') watched.push(message.params);
+      if (message.method === 'Page.javascriptDialogOpening') {
+        dialogs++;
+        assert.match(message.params.message,/旧版数据/);
+        void send('Page.handleJavaScriptDialog',{accept: dialogs > 1});
+      }
+    }
+  });
+  const send = (method, params={}) => new Promise((ok,reject) => {
+    const id=++call;
+    pending.set(id,{ok,reject});ws.send(JSON.stringify({id,method,params}));
+  });
+  const evaluate = async expression => {
+    const value = await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
+    if (value.exceptionDetails) throw Error(value.exceptionDetails.exception?.description ?? JSON.stringify(value.exceptionDetails));
+    return value.result.value;
+  };
+  const ready = async () => {
+    try {
+      await wait(() => evaluate("!!globalThis.__game && !!globalThis.__ui && !document.querySelector('#startup-shell')"), 'production game startup did not finish');
+    } catch(error) {
+      console.error('PAGE', await evaluate('document.body.innerText.slice(0,3500)'));
+      console.error('WATCHED', JSON.stringify(watched).slice(0,8000));
+      throw error;
+    }
+  };
+  const snapshot = `async () => {
+    const db = await new Promise((yes,no) => {
+      const r = indexedDB.open('arona-clicker-engine'); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error);
+    });
+    try {
+      const row = await new Promise((yes,no) => { const r = db.transaction('progress','readonly').objectStore('progress').get('current');
+        r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
+      const checkpoint = row.checkpoint; const world = checkpoint.worlds.find(x=> x.worldProgressId === checkpoint.selection.worldProgressId);
+      return { adoptionId: row.adoptionId, save: row.saveRevision, version: checkpoint.version, mode: checkpoint.clock.mode,
+        selection: checkpoint.selection, persistedFrames:world?.totalFrames ?? 0, liveFrames:__game.state.totalFrames,
+        active: __game.state.activeInit, running: __game.running,
+        hasSave: __game.hasSavedCheckpoint, roots: (await indexedDB.databases()).map(x=>x.name),
+        foundLegacy: localStorage.getItem('acprogram_save') != null, asset: __game.pics.urlOf('base:avatar(pic):hoshino')?.slice(0,22) };
+    } finally { db.close(); }
+  }`;
+  const read = () => evaluate('(' + snapshot + ')()');
+  await send('Runtime.enable');
+  await send('Log.enable');
+  await send('Page.enable');
+  if (legacy) {
+    await send('Page.navigate',{url:origin + '/'});
+    await wait(() => evaluate('location.origin === ' + JSON.stringify(origin) + ' && document.readyState !== "loading"'), 'portal navigation missing');
+    await evaluate(`(async () => {
+      localStorage.setItem('acprogram_save','legacy-raw-marker');
+      await new Promise((yes,no)=> {
+        const r=indexedDB.open('arona-clicker',2);
+        r.onupgradeneeded=() => r.result.createObjectStore('pack-snapshots').put('legacy-blob-marker','current');
+        r.onsuccess=()=>{r.result.close();yes()};r.onerror=()=>no(r.error);
+      });
+    })()`);
+  }
+  await send('Page.navigate',{url:origin + '/game'});
+  if (legacy) {
+    await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
+    assert.equal(await evaluate("Boolean(globalThis.__game)"),false);
+    await send('Page.reload',{ignoreCache:true});
+  }
+  await ready();
+  const first = await read();
+  assert.equal(first.version, '4.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
+  assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
+  assert.equal(first.foundLegacy,legacy);
+  assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
+  await evaluate(`(() => {
+    __ui.resumeInit('base:init:schale_office');
+    __game.stop(); __game.tick(); __game.tick();
+    document.querySelector('[data-service="settings"]').click();
+  })()`);
+  await wait(() => evaluate(`!!document.querySelector('[data-service="saves"]')`), 'actual settings saves link not rendered');
+  await evaluate(`document.querySelector('[data-service="saves"]').click()`);
+  await wait(() => evaluate("!!document.querySelector('#save-game')"), 'actual save button not rendered');
+  await evaluate("document.querySelector('#save-game').click()");
+  const saved = await wait(async()=> { const row = await read(); return row.save > first.save && row; }, 'manual save did not commit');
+  assert.equal(saved.mode,'paused'); assert.equal(saved.persistedFrames,2); assert.equal(saved.active,'base:init:schale_office');
+  await evaluate("document.querySelector('#load-game').click()");
+  await wait(() => evaluate("document.body.innerText.includes('存档已加载')"), 'actual load action did not report success');
+  assert.equal((await read()).liveFrames,2);
+  await send('Page.reload',{ignoreCache:true});
+  await ready();
+  const cold = await read();
+  assert.equal(cold.adoptionId, first.adoptionId); assert.equal(cold.save,saved.save);
+  assert.equal(cold.active,saved.active); assert.equal(cold.liveFrames,saved.liveFrames); assert.equal(cold.running,false);
+  assert.equal(cold.asset,first.asset);
+  if (legacy) {
+    assert.equal(dialogs,2);
+    const markers = await evaluate(`(async()=>{
+      const old = await new Promise((yes,no)=> { const r = indexedDB.open('arona-clicker',2);r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result); });
+      try { const row = await new Promise((yes,no)=>{const r=old.transaction('pack-snapshots').objectStore('pack-snapshots').get('current');r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result);});
+        return [localStorage.getItem('acprogram_save'),row,old.version]; } finally { old.close(); }
+    })()`);
+    assert.deepEqual(markers,['legacy-raw-marker','legacy-blob-marker',2]);
+  }
+  console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
+    first,saved,cold, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
+} finally {
+  ws?.close(); chrome.kill(); preview.kill();
+}
+

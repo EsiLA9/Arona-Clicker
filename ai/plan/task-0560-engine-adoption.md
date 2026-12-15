@@ -77,3 +77,14 @@ r1 在用、r2 已存、r3 编辑中，分别在写前、写失败、写后未�
 
 - 原生 Chromium 切换验证另外使用了合成旧值：浏览器旧 IDB 版本 2 和旧 localStorage 各放一个标记，拒绝新版本时引导界面停在明确报错且无活动机；同意后只建立独立的新权威。实际保存、加载及冷启动后，旧库版本和两个原值逐一比较仍相同。
 - 主事务成功且已交出活动局后再注入帧/Story 驱动异常时，API 保留已提交状态、明确提示重开并封锁写入，不退回旧局。可完整保留但无法在新内容执行的地图或行动记录写入已发布局的警告日志，标明原内容缺失或规则来源变化；不执行旧内容，也不回滚本次采用。
+
+复演实际产品入口（Node.js 24、可运行的 Chrome/Chromium，使用新临时浏览器目录）：
+
+```sh
+npm ci
+npm run build
+ARONA_TEST_CHROME=/path/to/chromium node scripts/check-browser-adoption.mjs
+ARONA_TEST_CHROME=/path/to/chromium node scripts/check-browser-adoption.mjs --legacy
+```
+
+脚本在本机回环地址启动单独 Vite 预览，浏览器不使用现有用户配置。默认端口占用时指定 `ARONA_TEST_PORT`；Windows PowerShell 使用 `$env:ARONA_TEST_CHROME = 'C:\path\to\chrome.exe'` 后运行两条 node 命令。JSON 记录中的采用 ID 与世界进度 ID 来自本次合成夹具，比较重开前后位置而不需要固定字符串。企业配置或系统沙箱若需要特别的 Chrome 启动器，请通过这个环境变量传入自己的启动器，仓库没有绑死浏览器路径及沙箱政策。
