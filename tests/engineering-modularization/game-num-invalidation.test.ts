@@ -282,3 +282,49 @@ describe('0573 exact numeric invalidation', () => {
     expect(gain(oracle)).toBe(BASE);
   });
 });
+
+it('0573 sets the exact new balance and exposes the true old and new account facts', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const game = start();
+  game.mutations.setResource(INPUT, 10 ** 16);
+  const facts: { oldValue: number; newValue: number }[] = [];
+  const off = game.eventBus.observe('resourceChanged',event => {
+    if (event.resource === INPUT) facts.push({oldValue:event.oldValue,newValue:event.newValue});
+  });
+  try {
+    const result = game.mutations.commandCommit.execute('test-exact-resource-set', () =>
+      ready(game.mutations.setResource(INPUT,1)));
+    expect(result).toMatchObject({status:'committed',result:1});
+    expect(game.state.resources[INPUT]).toBe(1);
+    expect(facts).toEqual([{oldValue:10 ** 16,newValue:1}]);
+    expect(() => game.mutations.setResource(INPUT,Infinity)).toThrow('InvalidResourceValue');
+    expect(game.state.resources[INPUT]).toBe(1);
+    expect(facts).toHaveLength(1);
+  } finally { off(); }
+});
+
+it('0573 neither invalidates nor publishes for equal assignments or increments too small to change the stored value', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const game = start();
+  const existing = 10 ** 16;
+  game.mutations.setResource(INPUT,existing);
+  const invalidator = vi.spyOn(game.gameNumSystem,'onResourceChanged');
+  const stats = vi.spyOn(game.statsService,'recordResourceChange');
+  const observe = vi.fn(), rule = vi.fn();
+  const off = game.eventBus.observe('resourceChanged',observe);
+  const unrule = game.eventBus.on('resourceChanged',rule);
+  try {
+    const result = game.mutations.commandCommit.execute('test-resource-noop', context => {
+      expect(game.mutations.setResource(INPUT,existing)).toBe(existing);
+      expect(game.mutations.changeResource(INPUT,0.25)).toBe(existing);
+      expect(game.mutations.changeResource(INPUT,0)).toBe(existing);
+      return ready(context.facts());
+    });
+    expect(result).toMatchObject({status:'committed',result:[]});
+    expect(game.state.resources[INPUT]).toBe(existing);
+    expect(invalidator).not.toHaveBeenCalled();
+    expect(stats).not.toHaveBeenCalled();
+    expect(rule).not.toHaveBeenCalled();
+    expect(observe).not.toHaveBeenCalled();
+  } finally { off(); unrule(); }
+});

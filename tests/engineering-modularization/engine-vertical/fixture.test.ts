@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
+import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { buildContent, type ContentInput } from '../../../src/data-services/datapack/content-build';
 import type { ParsedPack } from '../../../src/data-services/datapack/pack-parser';
-import { COVER_SPOT, coverFiles, EXPECTED, ID, mainFiles, MOVED_SPOT, parseFixture } from './fixture';
+import { activityFiles, COVER_SPOT, coverFiles, EXPECTED, ID, mainFiles, MOVED_SPOT, parseFixture } from './fixture';
 
 function compiled(pack: ParsedPack): ContentInput {
   return { record: {
@@ -13,6 +14,13 @@ function compiled(pack: ParsedPack): ContentInput {
 
 it('0576 fixture: reads real version-2 archives, selects the right sources and rejects a bad winning Area reference', async () => {
   const main = await parseFixture(mainFiles());
+  const base = { record: { id:'base@'+defaultDatapack.version,
+    manifest:{modName:'base',version:defaultDatapack.version,name:defaultDatapack.name,dependencies:[]},
+    datapack:structuredClone(defaultDatapack),images:[],importedAt:0,sourceKind:'bundle' as const,
+  } };
+  const extension = await parseFixture(activityFiles());
+  const checked = buildContent([base,compiled(main),compiled(extension)],'check');
+  expect(checked.kind, checked.report.problems.join('\n')).toBe('inspected');
   expect(main.datapack.spots[0]).toMatchObject({ id:ID.spot, name:EXPECTED.M.name });
   expect(main.datapack.inits.find(init => init.id === ID.J)?.purchaseCost).toEqual([
     {resourceId:ID.C,amount:10},{resourceId:ID.C,amount:10},
@@ -21,7 +29,7 @@ it('0576 fixture: reads real version-2 archives, selects the right sources and r
     const cover = await parseFixture(coverFiles(version));
     expect(cover.manifest.definitions).toContain(version === 'r3' || version === 'invalid' ? MOVED_SPOT : COVER_SPOT);
     expect(cover.manifest.definitions).not.toContain('scratch/broken.json');
-    const check = buildContent([compiled(main),compiled(cover)],'check');
+    const check = buildContent([base,compiled(main),compiled(cover)],'check');
     if (version === 'invalid') {
       expect(check.kind).toBe('blocked');
       expect(check.report.problems.some(message=>message.includes('area:missing'))).toBe(true);

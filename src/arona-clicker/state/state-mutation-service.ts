@@ -3,6 +3,7 @@ import { numericAmount } from '../services/economy/payment-authorization';
 import { readPaymentAccount } from '../services/economy/payment-accounts';
 import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
+import { readResourceAmount } from './resource-balances';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
 // ============================================================
@@ -48,6 +49,14 @@ import type { GearActionReason } from '../contracts/progression/gear-query';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
 import type { GachaPoolState, GearCostDef, GearDef, VariantProgress } from '../types/character';
 import { applyEffects as applyEffectsImpl, applyEffect as applyEffectImpl } from './effect-ops';
+
+type ResourceChange = Extract<GameEvent, { type: 'resourceChanged' }>;
+
+function resourceChange(resource: string, oldValue: number, newValue: number): ResourceChange | undefined {
+  const delta = newValue - oldValue;
+  if (!Number.isFinite(newValue) || !Number.isFinite(delta)) throw new Error(`InvalidResourceValue:${resource}`);
+  return delta === 0 ? undefined : { type:'resourceChanged', resource, delta, oldValue, newValue };
+}
 
 interface ShopSettlementCommit {
   payment: PaymentAuthorization;
@@ -361,13 +370,23 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const granted = numericAmount(credit);
     const delta = numericAmount({ units: (BigInt(credit.units) - BigInt(debit.units)).toString(), scale: debit.scale });
     if (account.kind === 'resource') {
-      if (delta) this.writeResource(account.id, actual);
+      const oldValue = row.rawBefore;
+      if (oldValue !== actual) this.writeResource(account.id, actual);
       if (paid) this.statsService?.recordResourceChange(account.id, -paid, actual);
       if (granted) this.statsService?.recordResourceChange(account.id, granted, actual);
+      // Split a commerce fact only when its corresponding authorized account
+      // phase changes. The fixed-scale charged amount remains in the receipt.
       if (separateResourceFlows) {
-        if (paid) this.emit({ type: 'resourceChanged', resource: account.id, delta: -paid, newValue: row.rawAfterDebit! });
-        if (granted) this.emit({ type: 'resourceChanged', resource: account.id, delta: granted, newValue: actual });
-      } else if (delta) this.emit({ type: 'resourceChanged', resource: account.id, delta, newValue: actual });
+        const afterDebit = row.rawAfterDebit!;
+        if (paid && oldValue !== afterDebit) {
+          this.emit({ type:'resourceChanged', resource:account.id, delta:-paid, oldValue, newValue:afterDebit });
+        }
+        if (granted && afterDebit !== actual) {
+          this.emit({ type:'resourceChanged', resource:account.id, delta:granted, oldValue:afterDebit, newValue:actual });
+        }
+      } else if (oldValue !== actual) {
+        this.emit({ type:'resourceChanged', resource:account.id, delta, oldValue, newValue:actual });
+      }
     } else if (account.kind === 'item') {
       if (delta) {
         if (actual === 0) delete this.current.inventory[account.id];
@@ -391,21 +410,19 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   changeResource(resource: string, delta: number): number {
-    const bucket = this.resourceBucket(resource);
-    const oldValue = bucket[resource] ?? 0;
-    const newValue = oldValue + delta;
-    if (!Number.isFinite(newValue)) throw new Error(`ResourceAccountOverflow:${resource}`);
-    if (newValue === oldValue) return oldValue;
-    this.writeResource(resource, newValue);
-    this.statsService?.recordResourceChange(resource, delta, newValue);
+    const before = readResourceAmount(resource, this.current);
+    return this.commitResourceValue(resource, before, before + delta);
+  }
+
+  private commitResourceValue(resource: string, before: number, after: number): number {
+    const fact = resourceChange(resource, before, after);
+    if (fact) {
+      this.writeResource(resource, after);
+      this.statsService?.recordResourceChange(resource, fact.delta, after);
+    }
     this.commitEffectReceipt('setResource', 'addResource');
-    this.emit({
-      type: 'resourceChanged',
-      resource,
-      delta,
-      newValue,
-    });
-    return newValue;
+    if (fact) this.emit(fact);
+    return after;
   }
 
   /** Frame progress changes only in the same draft as its necessary domain facts. */
@@ -419,20 +436,19 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** A finite, positive production credit returns this write's actual delta, not a later event-adjusted balance. */
   produceResource(resource: string, gain: number): number {
     if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
-    const before = this.resourceBucket(resource)[resource] ?? 0;
+    const before = readResourceAmount(resource, this.current);
     const after = before + gain;
     const actual = after - before;
     if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
     if (actual === 0) return 0;
     this.writeResource(resource, after);
     this.statsService?.recordResourceChange(resource, actual, after);
-    this.emit({ type: 'resourceChanged', resource, delta: actual, newValue: after });
+    this.emit({ type: 'resourceChanged', resource, delta: actual, oldValue: before, newValue: after });
     return actual;
   }
 
   setResource(resource: string, value: number): number {
-    const bucket = this.resourceBucket(resource);
-    return this.changeResource(resource, value - (bucket[resource] ?? 0));
+    return this.commitResourceValue(resource, readResourceAmount(resource, this.current), value);
   }
 
   setSpotLevel(spotId: string, level: number): void {
@@ -1132,11 +1148,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (!this.workState || !this.canMutateSpot(commit.spotId)) throw new Error('SpotSettlementOutOfScope');
     const state = this.current;
     const oldLevel = state.spotLevels[commit.spotId] ?? 0;
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta === 0) continue;
-      const bucket = this.resourceBucket(resource);
-      this.writeResource(resource, (bucket[resource] ?? 0) + delta);
-    }
+    const resourceFacts = Object.entries(commit.resourceDeltas).flatMap(([resource, delta]) => {
+      const before = readResourceAmount(resource, state);
+      const fact = resourceChange(resource, before, before + delta);
+      return fact ? [fact] : [];
+    });
+    for (const fact of resourceFacts) this.writeResource(fact.resource, fact.newValue);
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta === 0) continue;
       const next = (state.inventory[itemId] ?? 0) + delta;
@@ -1144,17 +1161,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       else state.inventory[itemId] = next;
     }
     state.spotLevels[commit.spotId] = commit.newLevel;
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta !== 0) this.statsService?.recordResourceChange(resource, delta, this.resourceBucket(resource)[resource] ?? 0);
-    }
+    for (const fact of resourceFacts) this.statsService?.recordResourceChange(fact.resource, fact.delta, fact.newValue);
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta !== 0) this.statsService?.recordItemChange(itemId, delta);
     }
     this.statsService?.recordSpotLevel(oldLevel, commit.newLevel);
-    for (const [resource, delta] of Object.entries(commit.resourceDeltas)) {
-      if (delta === 0) continue;
-      this.emit({ type: 'resourceChanged', resource, delta, newValue: this.resourceBucket(resource)[resource] ?? 0 });
-    }
+    for (const fact of resourceFacts) this.emit(fact);
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta === 0) continue;
       this.emit({ type: 'itemCollected', itemId, count: delta, newTotal: state.inventory[itemId] ?? 0 });
