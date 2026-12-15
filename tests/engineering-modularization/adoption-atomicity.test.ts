@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID } from '../../src/app/runtime-bootstrap';
 import type { SaveData } from '../../src/arona-clicker/contracts/runtime/save-data';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
 
 let factory: IDBFactory;
@@ -20,6 +21,7 @@ afterEach(() => {
   for (const row of product) row.game.dispose();
   product = [];
   vi.restoreAllMocks();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -140,4 +142,53 @@ it('writes a new Lobby checkpoint on clear instead of deleting authority', async
   expect(after.progress.checkpoint.playerState.activeInit).toBe('');
   expect(after.progress.checkpoint.playerState.totalFrames).toBe(0);
   expect((await startup()).game.state.activeInit).toBe('');
+});
+
+it('keeps an uncommitted author r3 separately while adopting exact r2 and survives a failed adoption', async () => {
+  const a = await startup();
+  const created = await a.game.createEmptyAuthorEditingPack({ modId: 'switch-copy', versionId: '1' });
+  expect(created.ok, created.message).toBe(true);
+  const id = created.packRecordId!;
+  const rowId = 'switch-copy:item:sample';
+  const path = 'defs/contents.json';
+  const copy = await a.game.openAuthoringWorkingView(id);
+  const text = (name: string) => JSON.stringify({ items: [{ id: rowId, name,
+    description: '', maxStack: 99, rarity: 'common', type: 'material' }] });
+  const r2 = a.game.workingCopies.writeFrom(copy, [{ path, text: text('r2'), create: true }]);
+  await a.game.workingCopies.flush(r2);
+  const saved = a.game.workingCopies.savedStamp(id)!;
+  // Hold only the optional debounce: all native-like IDB asynchronous callbacks still run freely.
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  a.game.workingCopies.writeFrom(a.game.workingCopies.get(id)!, [{ path, text: text('r3') }]);
+  const config = a.library.configuration();
+  const requested = { ...config, enabledIds: [...config.enabledIds, id] };
+  const abort = IDBObjectStore.prototype.put;
+  const block = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+    const request = abort.apply(this, args);
+    if (this.name === adoptionStores.head) request.addEventListener('success', () => this.transaction.abort());
+    return request;
+  });
+  try {
+    const failure = await a.game.applySavedConfiguration(requested, [saved]);
+    expect(failure, failure.message).toMatchObject({ ok: false, phase: 'record-applied-version' });
+  } finally { block.mockRestore(); }
+  expect(a.game.registry.items.get(rowId)).toBeUndefined();
+  const proofAfterAbort = await a.game.listAuthorSwitchRecovery(id);
+  expect(proofAfterAbort).toHaveLength(1);
+  expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
+  const reloadedBeforeCommit = await startup();
+  expect(reloadedBeforeCommit.game.registry.items.get(rowId)).toBeUndefined();
+  expect(await reloadedBeforeCommit.game.listAuthorSwitchRecovery(id)).toEqual(proofAfterAbort);
+  const adopted = await a.game.applySavedConfiguration(requested, [saved]);
+  expect(adopted, adopted.message).toMatchObject({ ok: true });
+  expect(a.game.registry.items.get(rowId)?.name).toBe('r2');
+  expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
+  const finished = await startup();
+  expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
+  const [restorable] = await finished.game.listAuthorSwitchRecovery(id);
+  const restored = await finished.game.restoreAuthorSwitchRecovery(restorable.stamp);
+  const content = workingFileText(restored.copy, restored.copy.baseline.find(file => file.path === path)!);
+  expect(JSON.parse(content).items[0].name).toBe('r3');
+  expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
+  expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
 });

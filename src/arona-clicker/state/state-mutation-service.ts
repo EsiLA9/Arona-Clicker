@@ -1,7 +1,7 @@
 import type { AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
 import { numericAmount } from '../services/economy/payment-authorization';
 import { readPaymentAccount } from '../services/economy/payment-accounts';
-import { CommandCommit } from '../runtime/command-commit';
+import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
@@ -25,7 +25,7 @@ import type { StatsContext } from '../../engine/contracts/stats';
 import { checkedFrameAdd } from '../../engine/effect/timed-affector';
 import type { CharaCustomOverride } from '../types/chara-profile';
 import type { DupRewards } from '../../data-services/contracts/gacha-pool';
-import type { AreaStoryDelivery, CompletedStory } from '../types/story-state';
+import type { AreaStoryDelivery, StoryEffectStart, CompletedStory } from '../types/story-state';
 import type {
   AronaClickerState,
   InformationRevealEntityKind,
@@ -1185,17 +1185,53 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     this.current.retainedStoryDirectoryProgress = progress;
   }
 
-  completeStory(story: CompletedStory, sourceEntryId?: string, onCommitted?: () => void, directoryPath?: import('../types/story-state').StoryDirectoryPath): void {
-    this.current.storyLog.push(story);
-    if (sourceEntryId) {
-      (this.current.storyEntryReads ??= {})[sourceEntryId] = 'completed';
-      if (directoryPath) (this.current.storyDirectoryPaths ??= {})[sourceEntryId] = directoryPath;
-      const delivery = this.current.areaStoryDeliveries?.find(candidate => candidate.entryId === sourceEntryId);
-      if (delivery?.status === 'pending') delivery.status = 'completed';
+  commitStoryCompletion(
+    story: CompletedStory, directoryPath?: import('../types/story-state').StoryDirectoryPath,
+    sourceDelivery?: Pick<AreaStoryDelivery,'entryId'|'areaId'|'sourceId'>,
+  ): void {
+    const state = this.current;
+    if (!this.workState || story.completionId[0] !== state.worldProgressId) throw new Error('StoryCompletionNotPrepared');
+    if (state.storyLog.some(row => row.completionId[0] === story.completionId[0] && row.completionId[1] === story.completionId[1])) {
+      throw new Error('StoryCompletionAlreadyRecorded');
     }
-    onCommitted?.();
-    this.statsService?.recordStoryCompleted(story.storyId);
-    this.emit({ type: 'storyCompleted', storyId: story.storyId });
+    state.storyLog.push(detachReceipt(story));
+    (state.storyEntryReads ??= {})[story.entryId] = 'completed';
+    if (directoryPath) (state.storyDirectoryPaths ??= {})[story.entryId] = directoryPath;
+    if (sourceDelivery) {
+      const delivery = state.areaStoryDeliveries?.find(candidate => candidate.entryId === sourceDelivery.entryId
+        && candidate.areaId === sourceDelivery.areaId && candidate.sourceId === sourceDelivery.sourceId);
+      if (!delivery || delivery.status !== 'pending' || delivery.entryId !== story.entryId) throw new Error('StoryDeliveryConflict');
+      delivery.status = 'completed';
+    }
+    this.statsService?.recordStoryCompleted(story.settlementStoryId);
+    this.emit({ type: 'storyCompleted', storyId: story.settlementStoryId, entryId: story.entryId, completionId: story.completionId, wasFirst: story.wasFirst });
+  }
+
+  writeCompletionFacts(id: CompletedStory['completionId'], facts: CompletedStory['facts']): CompletedStory {
+    if (!this.workState) throw new Error('StoryCompletionNotPrepared');
+    const rows = this.current.storyLog;
+    const index = rows.findIndex(row => row.completionId[0] === id[0] && row.completionId[1] === id[1]);
+    if (index < 0) throw new Error('StoryCompletionMissing');
+    return rows[index] = detachReceipt({ ...rows[index]!, facts });
+  }
+
+  enqueueStoryEffectStart(start: StoryEffectStart): boolean {
+    const state = this.current;
+    if (!this.workState || start.worldProgressId !== state.worldProgressId) throw new Error('StoryStartNotPrepared');
+    const queue = state.storyEffectStarts ??= [];
+    if (queue.some(row => row.requestId === start.requestId)) return false;
+    if (queue.length >= 64) throw new Error('StoryRequestLimitExceeded');
+    queue.push(start);
+    return true;
+  }
+
+  removeStoryEffectStart(requestId: string): void {
+    const state = this.current;
+    const next = state.storyEffectStarts?.filter(row => row.requestId !== requestId);
+    if (next && next.length !== state.storyEffectStarts!.length) {
+      state.storyEffectStarts = next;
+      this.commandCommit.markProgressChanged();
+    }
   }
 
   /**

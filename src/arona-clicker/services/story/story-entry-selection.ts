@@ -1,3 +1,5 @@
+import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
+import { entryCooldownKey } from './story-rewards';
 import type { PassiveStoryEntry, StoryEntryDef, BranchGuard } from '../../../data-services/contracts/story-entry';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PlayerState } from '../../types/state';
@@ -13,7 +15,7 @@ export interface StoryEntrySelectionContext {
   readonly getState: () => PlayerState;
   readonly hasCompletedStory: (storyId: string) => boolean;
   readonly getCurrentStoryId: (owner?: string | null) => string | null;
-  readonly startStory: (storyId: string, expectedType: 'active' | 'passive', owner?: string | null, opts?: { force?: boolean; skipConditions?: boolean }) => StoryStartResult;
+  readonly startStory: (storyId: string, expectedType: 'active' | 'passive', owner?: string | null, opts?: { force?: boolean; skipConditions?: boolean; passiveOrigin?: PassiveOrigin }) => StoryStartResult;
 }
 
 /** Ready affection steps and tails, in their established priority order. */
@@ -48,7 +50,7 @@ export function triggerAffectionPush(ctx: StoryEntrySelectionContext, owner: str
 export function triggerPassiveStory(ctx: StoryEntrySelectionContext, initId = ctx.getState().activeInit, owner?: string | null): StoryStartResult {
   if (ctx.getCurrentStoryId(owner) !== null) return { success: false, error: 'AlreadyActive' };
   const state = ctx.getState();
-  const selectedId = ctx.passivePools.pick(state, entry => {
+  const selected = ctx.passivePools.pickPath(state, entry => {
     if (entry.activation.kind !== 'random' || entry.activation.weight <= 0) return false;
     if (entry.availableInits.length > 0 && !entry.availableInits.includes(initId)) return false;
     if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
@@ -59,8 +61,8 @@ export function triggerPassiveStory(ctx: StoryEntrySelectionContext, initId = ct
     cooldowns: state.passiveCooldowns ?? {},
     blocks: state.studentBlocks ?? {},
   });
-  if (!selectedId) return { success: false, error: 'NoAvailableStory' };
-  return ctx.startStory(selectedId, 'passive', owner);
+  if (!selected) return { success:false,error:'NoAvailableStory' };
+  return ctx.startStory(selected.entryId,'passive',owner,{passiveOrigin:selected});
 }
 
 export function triggerTailPush(ctx: StoryEntrySelectionContext, owner: string, storyId: string): StoryStartResult {
@@ -89,7 +91,7 @@ function isReadyStep(
   const state = ctx.getState();
   if (entry.availableInits.length > 0 && !entry.availableInits.includes(state.activeInit)) return false;
   if (entry.triggerCondition && !ctx.conditionSystem.evaluateGroup(entry.triggerCondition, state)) return false;
-  const last = state.passiveCooldowns?.[entry.id];
+  const last = state.passiveCooldowns?.[entryCooldownKey(entry.id)];
   if (last !== undefined && entry.activation.cooldownFrames && state.totalFrames - last < entry.activation.cooldownFrames) return false;
   return true;
 }

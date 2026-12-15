@@ -52,6 +52,7 @@ function freezeCopy<T>(value: T): T {
 export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   private handlers = new Map<string, EventBusHandler<TEvent>[]>();
   private wildcardHandlers: EventBusHandler<TEvent>[] = [];
+  private ruleSnapshots = new Map<string, Array<(event: TEvent) => (() => void) | undefined>>();
   private observers = new Map<string, Observer<TEvent>[]>();
   private wildcardObservers: Observer<TEvent>[] = [];
   private queue: TEvent[] = [];
@@ -61,6 +62,18 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   private flushing = false;
   private depth = 0;
   private observing = 0;
+  private ruleBudget?: { candidates: number; actions: number };
+  private readonly budgetLimits = { candidates: 32768, actions: 8192 } as const;
+
+  chargeRuleBudget(kind: 'candidates' | 'actions', amount: number, source: string): void {
+    const budget = this.ruleBudget;
+    if (!budget || amount === 0) return;
+    const total = budget[kind] + amount;
+    if (total > this.budgetLimits[kind]) {
+      throw new Error(`RuleBudgetExceeded:${kind}:${total}:${this.budgetLimits[kind]}:${source}`);
+    }
+    budget[kind] = total;
+  }
 
   /** Synchronous rule or required state maintenance; faults still propagate. */
   on<T extends TEvent['type']>(
@@ -71,6 +84,26 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
     if (!list) this.handlers.set(eventType, list = []);
     list.push(handler as EventBusHandler<TEvent>);
     return () => this.off(eventType, handler as EventBusHandler<TEvent>);
+  }
+
+  /**
+   * Capture declarative rule tickets at fact entry. Required typed maintenance may
+   * later replace or withdraw a ticket, but cannot add candidates to this occurrence.
+   */
+  onRuleSnapshot<T extends TEvent['type']>(
+    type: T, prepare: (event: EventOf<TEvent, T>) => (() => void) | undefined,
+  ): () => void {
+    const slot = prepare as (event: TEvent) => (() => void) | undefined;
+    const list = this.ruleSnapshots.get(type) ?? [];
+    list.push(slot);
+    this.ruleSnapshots.set(type, list);
+    return () => {
+      const current = this.ruleSnapshots.get(type);
+      const at = current?.indexOf(slot) ?? -1;
+      if (at < 0 || !current) return;
+      current.splice(at, 1);
+      if (current.length === 0) this.ruleSnapshots.delete(type);
+    };
   }
 
   /** Synchronous wildcard rule, not a UI observation. */
@@ -143,6 +176,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
     if (this.capture || this.dispatching) throw new Error('EventBusBusy');
     const facts: ObservedFact<TEvent>[] = [];
     this.capture = facts;
+    this.ruleBudget = { candidates: 0, actions: 0 };
     let closed = false;
     let published = false;
     return {
@@ -150,7 +184,10 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
       close: () => {
         if (closed) return;
         closed = true;
-        if (this.capture === facts) this.capture = undefined;
+        if (this.capture === facts) {
+          this.capture = undefined;
+          this.ruleBudget = undefined;
+        }
       },
       publish: () => {
         if (!closed || published) throw new Error('InvalidObservationPublication');
@@ -168,7 +205,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
 
   emit(event: TEvent): void {
     if (this.observing) throw new Error('ObserversCannotEmit');
-    if (this.depth >= 128 || (this.capture?.length ?? 0) >= 4096) throw new Error('EventRuleBudgetExceeded');
+    if (this.depth >= 32 || (this.capture?.length ?? 0) >= 4096) throw new Error('EventRuleBudgetExceeded');
     if (this.flushing) this.queue.push(event);
     else this.dispatch(event);
   }
@@ -194,6 +231,8 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
 
   private dispatch(event: TEvent): void {
     const capture = this.capture;
+    const startsDirectBudget = this.depth === 0 && !capture && !this.ruleBudget;
+    if (startsDirectBudget) this.ruleBudget = { candidates: 0, actions: 0 };
     // Take the event-time values, not references to a later frame or transaction.
     const previousFact = this.activeFact;
     if (capture) {
@@ -203,12 +242,15 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
     }
     this.depth++;
     try {
+      const preparedRules = this.ruleSnapshots.get(event.type)?.map(prepare => prepare(event));
       const list = this.handlers.get(event.type);
-      if (list) for (const handler of list) handler(event);
-      for (const handler of this.wildcardHandlers) handler(event);
+      if (list) for (const handler of [...list]) handler(event);
+      for (const run of preparedRules ?? []) run?.();
+      for (const handler of [...this.wildcardHandlers]) handler(event);
     } finally {
       this.depth--;
       this.activeFact = previousFact;
+      if (startsDirectBudget) this.ruleBudget = undefined;
     }
     if (!capture && ((this.observers.get(event.type)?.length ?? 0) || this.wildcardObservers.length)) {
       const fact = this.takeFact(event, 0, null);
@@ -269,6 +311,7 @@ export class EventBus<TEvent extends EngineEventShape = GameEvent> {
   clear(): void {
     this.handlers.clear();
     this.wildcardHandlers = [];
+    this.ruleSnapshots.clear();
     for (const slots of this.observers.values()) for (const slot of slots) slot.active = false;
     for (const slot of this.wildcardObservers) slot.active = false;
     this.observers.clear();

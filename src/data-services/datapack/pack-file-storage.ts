@@ -9,6 +9,7 @@ export const authorStores = {
   recovery: 'author-recovery',
   archive: 'author-archive',
   receipt: 'author-receipts',
+  switchDraft: 'author-switch-draft',
 } as const;
 
 export interface AuthorPackSource {

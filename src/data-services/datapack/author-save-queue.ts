@@ -140,13 +140,15 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   }
 
   /** Replace the persisted base after explicit conflict reconciliation, never while a result is unknown. */
-  reconcile(): void {
+  reconcile(): readonly Copy[] {
     if (this.flight || this.closed) throw new Error('请先确认正在提交的作者动作。');
     this.clearTimer();
     this.blocked = undefined;
-    for (const entry of this.pending.splice(0)) this.finish(entry, {
+    const discarded = this.pending.splice(0);
+    for (const entry of discarded) this.finish(entry, {
       status: 'failed', reason: 'session-closed', message: '此尝试已由明确核对后的新操作接管。', retryable: false,
     });
+    return discarded.map(entry => entry.copy);
   }
 
   /** No discarded prefix can subsequently write to a new session with the same directory id. */

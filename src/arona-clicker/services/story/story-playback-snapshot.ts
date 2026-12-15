@@ -142,13 +142,25 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
   if (expectedRoot !== source.rootStoryId || !nonEmpty(source.historyId)) return fail('Source');
   const expectedDocuments = documentFingerprints(documents, expectedRoot);
   if (!record(snapshot.documents) || canonical(snapshot.documents) !== canonical(expectedDocuments)) return fail('DocumentMismatch');
-  if (snapshot.finishing && (!nonEmpty(snapshot.finishing.terminalStoryId) || !Object.prototype.hasOwnProperty.call(expectedDocuments, snapshot.finishing.terminalStoryId)
-    || typeof snapshot.finishing.settled !== 'boolean' || !snapshot.finishing.settled && !snapshot.finishing.error
-    || snapshot.finishing.error !== undefined && typeof snapshot.finishing.error !== 'string')) return fail('Finishing');
-
+  const finish = snapshot.finishing;
+  if (finish) {
+    if (!nonEmpty(finish.terminalStoryId) || !nonEmpty(finish.settlementStoryId)
+      || !Object.prototype.hasOwnProperty.call(expectedDocuments, finish.terminalStoryId)
+      || !['terminal','committed','failed','replay'].includes(finish.phase)
+      || finish.error !== undefined && typeof finish.error !== 'string') return fail('Finishing');
+    if (finish.phase === 'committed' && (!finish.completionId || finish.completionId.length !== 2
+      || !nonEmpty(finish.completionId[0]) || finish.completionId[1] !== source.historyId
+      || !nonEmpty(finish.operationId) || !finish.pendingPresentation)) return fail('CompletionReceipt');
+    if (finish.pendingPresentation) {
+      const pending = finish.pendingPresentation;
+      validateStoryPlaybackSteps(pending.steps);
+      if (!integer(pending.nextIndex) || pending.nextIndex > pending.steps.length
+        || pending.issue !== undefined && typeof pending.issue !== 'string') return fail('PendingCompletionPresentation');
+    }
+  }
   const queue = snapshot.queue;
   if (!queue) {
-    if (run?.pending.kind !== 'input' && !snapshot.finishing?.error) return fail('MissingQueue');
+    if (run?.pending.kind !== 'input' && !finish) return fail('MissingQueue');
     return;
   }
   if (run?.pending.kind === 'input') return fail('InputWithQueue');
@@ -201,7 +213,7 @@ export function validateStoryDeferredStarts(collection: StoryCursorCollection, r
     documentFingerprints(registry.stories, entry.storyId);
     const target = request.owner === null ? collection.global : collection.chats[`variant:${request.owner}`];
     const finishing = target?.finishing;
-    if (!record(finishing) || !record(finishing.source) || finishing.error || !finishing.settled || finishing.source.owner !== request.owner) return fail('DeferredStartTarget');
+    if (!record(finishing) || !record(finishing.source) || finishing.error || finishing.phase !== 'committed' || finishing.source.owner !== request.owner) return fail('DeferredStartTarget');
     const source = finishing.source;
     const sourceEntry = registry.storyEntries.get(source.entryId);
     if (!sourceEntry || sourceEntry.storyId !== source.rootStoryId || !registry.stories.has(source.rootStoryId)

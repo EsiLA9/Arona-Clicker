@@ -1,8 +1,48 @@
 import type { AreaId, StoryId } from '../../engine/types/ids';
 
-export type CompletedStory =
-  | { type: 'passive'; storyId: StoryId }
-  | { type: 'active'; storyId: StoryId; choiceIndex: number };
+export type CompletionId = readonly [worldProgressId: string, historyId: string];
+
+export type StoryEnding = Readonly<{
+  entryId: string;
+  rootStoryId: StoryId;
+  terminalStoryId: StoryId;
+  settlementStoryId: StoryId;
+} & ({ type: 'passive' } | { type: 'active'; choiceIndex: number })>;
+
+export type RewardOrigin =
+  | Readonly<{ kind: 'first' | 'repeat'; index: number }>
+  | Readonly<{ kind: 'conditional'; groupIndex: number; index: number }>;
+
+export type StoryAward = Readonly<{
+  ordinal: number;
+  origin: RewardOrigin;
+  op: string;
+  target: string;
+  result:
+    | { kind: 'effect'; receipt: import('../../engine/contracts/effect-receipt').EffectReceipt }
+    | { kind: 'presentation'; displayId: string }
+    | { kind: 'requested'; requestId: string };
+}>;
+
+export type CompletedStory = StoryEnding & Readonly<{
+  completionId: CompletionId;
+  operationId: string;
+  wasFirst: boolean;
+  committedAtFrame: number;
+  ruleBinding: string;
+  matchedConditions: readonly number[];
+  awards: readonly StoryAward[];
+  facts: readonly import('../contracts/runtime/command-outcome').FactRef[];
+}>;
+
+export type StoryEffectStart = Readonly<{
+  requestId: string;
+  entryId: string;
+  owner: string | null;
+  worldProgressId: string;
+  causalChainId: string;
+  handoffCount: number;
+}>;
 
 /** Current-Init receipt for an ActiveStoryEntry delivered to an Area. */
 export interface AreaStoryDelivery {
