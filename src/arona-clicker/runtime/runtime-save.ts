@@ -49,8 +49,12 @@ export function validateSaveLocation(state: PlayerState, registry: Registry): vo
   if (state.activeInit && !registry.inits.has(state.activeInit)) {
     throw new Error('MissingSaveInit:' + state.activeInit);
   }
-  if (state.currentAreaId && !registry.areas.has(state.currentAreaId)) {
-    throw new Error('MissingSaveArea:' + state.currentAreaId);
+  if (state.currentAreaId) {
+    const area = registry.areas.get(state.currentAreaId);
+    if (!area) throw new Error('MissingSaveArea:' + state.currentAreaId);
+    if (!state.activeInit || area.initId !== state.activeInit) {
+      throw new Error('SaveAreaOutsideInit:' + state.currentAreaId);
+    }
   }
 }
 
