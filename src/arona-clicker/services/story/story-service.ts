@@ -51,6 +51,13 @@ import { buildPlayerStoryDirectory, storyDirectoryPath } from '../../read-model/
 export type StoryCursor = StoryCursorSnapshot;
 
 let nextRunSequence = 0;
+const childWaitKey = (run: NonNullable<import('../../../engine/contracts/story-node-snapshot').StoryNodeSnapshot['run']>,
+  entryId: string, areaId: string | undefined, flags: readonly string[]) =>
+  JSON.stringify([run.source.historyId, run.source.entryId, run.storyId, run.nodeId, run.waitSequence, entryId, areaId ?? null, flags]);
+
+const childReturnId = (waitKey: string, childHistoryId: string, operationId: string) =>
+  JSON.stringify([waitKey, childHistoryId, operationId]);
+
 function newRunId(): string {
   const uuid = globalThis.crypto?.randomUUID?.();
   return uuid ? `story:${uuid}` : `story:${Date.now().toString(36)}:${++nextRunSequence}`;
@@ -240,6 +247,12 @@ export class StoryService {
   private resumeContinuation(session: StoryNodeSession): StoryAdvanceResult {
     const view = session.player.getView();
     if (view.status !== 'input') return { success: false, error: 'NoActiveStory' };
+    if (session.continuation?.state === 'returned') {
+      const binding = this.continuationTarget(session, view.node.interaction);
+      const run = session.player.save().run;
+      if (!run || !binding || session.continuation.waitKey !== childWaitKey(run, binding.entryId, binding.areaId,
+        [...new Set(binding.returnFlags ?? [])])) return { success: false, error: 'StaleToken' };
+    }
     session.continuation = undefined;
     const command = session.player.resumeInput(view.token);
     this.syncPresentation(session, command.view);
@@ -302,7 +315,10 @@ export class StoryService {
     Object.assign(child.source, { parentHistoryId: session.source.historyId, isReplay: session.replay });
     const error = this.travelToStartArea(child);
     if (error) return { success: false, error: 'PlaybackFailed', detail: error };
-    session.continuation = { state: 'running', childHistoryId: child.source.historyId!, returnFlags: [...new Set(binding.returnFlags ?? [])] };
+    const returnFlags = [...new Set(binding.returnFlags ?? [])];
+    const parentWait = session.player.save().run!;
+    session.continuation = { state: 'running', childHistoryId: child.source.historyId!, returnFlags,
+      waitKey: childWaitKey(parentWait, binding.entryId, binding.areaId, returnFlags) };
     this.replaySessions.set(channel, child);
     this.initializeSession(child, prepared.initialFlags);
     if (child.finishing?.error) return { success: false, error: 'PlaybackFailed', detail: child.finishing.error };
@@ -599,6 +615,22 @@ export class StoryService {
         const run = cursor.playback.run;
         const node = run && this.documents.get(run.storyId)?.nodes.find(x => x.id === run.nodeId);
         if (node?.type !== 'click' || !(node.interaction.kind === 'kizunaCard' || node.interaction.kind === 'entryCard' && !!node.interaction.card.continuation) || cursor.continuation.state === 'returned' && cursor.called !== true) throw new Error('InvalidStoryContinuation');
+        if (!run || node?.type !== 'click') throw new Error('InvalidStoryContinuation');
+        const entry = this.opts.registry.storyEntries.get(run.source.entryId);
+        const binding = node.interaction.kind === 'entryCard' ? {
+          entryId: node.interaction.card.request.entryId, ...node.interaction.card.continuation,
+        } : entry?.kizuna;
+        const expectedFlags = [...new Set(binding?.returnFlags ?? [])];
+        if (!binding || JSON.stringify(cursor.continuation.returnFlags) !== JSON.stringify(expectedFlags)
+            || cursor.continuation.waitKey !== childWaitKey(run, binding.entryId, binding.areaId, expectedFlags)) {
+          throw new Error('StoryChildWaitChanged');
+        }
+        if (cursor.continuation.state === 'returned') {
+          const history = progress.storyLog.find(row => row.completionId[0] === progress.worldProgressId
+            && row.completionId[1] === cursor.continuation!.childHistoryId && row.entryId === binding.entryId);
+          if (!history || cursor.continuation.returnId !== childReturnId(cursor.continuation.waitKey,
+            cursor.continuation.childHistoryId, history.operationId)) throw new Error('StoryChildReturnReceiptMissing');
+        }
       }
       if (cursor.continuation && (!['running', 'returned'].includes(cursor.continuation.state) || typeof cursor.continuation.childHistoryId !== 'string' || !cursor.continuation.childHistoryId.trim() || cursor.playback.run?.pending.kind !== 'input'
         || !Array.isArray(cursor.continuation.returnFlags)
@@ -1608,13 +1640,21 @@ export class StoryService {
       }
       const checkpoint = parent.player.save();
       if (!checkpoint.run || checkpoint.run.pending.kind !== 'input') throw new Error('MissingStoryParentAtReturn');
+      const view = parent.player.getView();
+      const binding = view.status === 'input' && this.continuationTarget(parent, view.node.interaction);
+      if (!binding || binding.entryId !== session.source.entryId
+        || parent.continuation.waitKey !== childWaitKey(checkpoint.run, binding.entryId, binding.areaId,
+          [...new Set(binding.returnFlags ?? [])])) throw new Error('StoryChildWaitChanged');
+      const operationId = session.replay ? 'presentation-replay' : session.finishing?.operationId;
+      if (!operationId) throw new Error('StoryChildReturnReceiptMissing');
+      const returnId = childReturnId(parent.continuation.waitKey, parent.continuation.childHistoryId, operationId);
       const flags = { ...checkpoint.run.localFlags };
       for (const key of parent.continuation.returnFlags) {
         delete flags[key];
         if (Object.prototype.hasOwnProperty.call(session.finishing?.localFlags ?? {}, key)) Object.defineProperty(flags, key, { value: session.finishing!.localFlags![key], enumerable: true, configurable: true, writable: true });
       }
       parent.player.restore({ ...checkpoint, run: { ...checkpoint.run, localFlags: flags } });
-      parent.continuation.state = 'returned'; parent.called = true;
+      parent.continuation = { ...parent.continuation, state: 'returned', returnId }; parent.called = true;
     }
     if (!markSessionClosed(session)) return;
     this.coordinator.end(session.source.owner, session.source.replayId);

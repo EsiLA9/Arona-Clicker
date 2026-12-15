@@ -1,4 +1,4 @@
-import type { StoryFinishing } from '../../../engine/contracts/story-cursor';
+import type { StoryFinishing, StoryContinuation } from '../../../engine/contracts/story-cursor';
 import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import { projectStoryContent, storyNodeDisplay } from '../../../data-services/authoring/story-content-display';
@@ -33,7 +33,7 @@ export interface StoryNodeSession {
   lastChoiceStoryId: string | null;
   denialMessage?: string;
   closed: boolean;
-  continuation?: { state: 'running' | 'returned'; childHistoryId: string; returnFlags: readonly string[] };
+  continuation?: StoryContinuation;
   called?: boolean;
   continued?: boolean;
   scene?: import('../../../data-services/contracts/story-node').StoryStartContext;
