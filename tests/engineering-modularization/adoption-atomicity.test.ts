@@ -8,7 +8,7 @@ import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-insta
 import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../src/data-services/datapack/working-copy';
-import { adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
+import { AdoptionStore, adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
 
 function checkpointFrame(checkpoint: SaveCheckpoint): number {
   const { selection } = checkpoint;
@@ -400,4 +400,51 @@ it('keeps legacy readout, load, reset and synchronous reload off the attached fo
   a.game.tick();
   await a.game.persistProgress();
   expect(checkpointFrame((await a.adoption.read())!.progress.checkpoint)).toBe(2);
+});
+
+it.each([false, true])('blocks an unproven adoption until a cold authoritative reopen (committed = %s)', async written => {
+  const a = await startup();
+  const before = (await a.adoption.read())!;
+  const registry = a.game.registry;
+  const adopt = AdoptionStore.prototype.adopt;
+  const write = vi.spyOn(AdoptionStore.prototype, 'adopt').mockImplementationOnce(async function (this: AdoptionStore<unknown>, request) {
+    if (written) {
+      await adopt.call(this, request); // Native-style completion, but the owner never receives its result.
+    } else {
+      const put = IDBObjectStore.prototype.put;
+      const abort = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+        const operation = put.apply(this, args);
+        if (this.name === adoptionStores.head) operation.addEventListener('success', () => this.transaction.abort());
+        return operation;
+      });
+      try { await adopt.call(this, request); }
+      finally { abort.mockRestore(); }
+    }
+    throw new Error('adoption result was lost');
+  });
+  const readback = vi.spyOn(AdoptionStore.prototype, 'settle').mockRejectedValueOnce(new Error('authoritative read unavailable'));
+  const plan = a.library.configuration();
+  const next = { ...plan, enabledIds: plan.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+  const result = await a.game.applySavedConfiguration(next, [], true);
+  expect(result).toMatchObject({ ok: false, phase: 'record-applied-version', recoverable: false, pendingOperationId: expect.any(String) });
+  expect(result.committed).toBeUndefined();
+  expect(a.game.registry).toBe(registry);
+  expect(a.game.running).toBe(false);
+  expect(a.game.isPackInteractionBlocked()).toBe(true);
+  expect(() => a.game.tick()).toThrow();
+  await expect(a.game.persistProgress()).rejects.toThrow();
+  expect(await a.game.applySavedConfiguration(next, [], true)).toMatchObject({ ok: false });
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(readback).toHaveBeenCalledTimes(1);
+  const [operationId] = readback.mock.calls[0];
+  expect(result.pendingOperationId).toBe(operationId);
+  const current = (await a.adoption.read())!;
+  expect(current.progress.saveRevision).toBe(before.progress.saveRevision + Number(written));
+  expect(Boolean(await a.adoption.receipt(operationId))).toBe(written);
+  expect(current.head.adoptionId === before.head.adoptionId).toBe(!written);
+  const cold = await startup();
+  expect(cold.game.getAppliedContent()?.adoptionId).toBe(current.head.adoptionId);
+  expect(Boolean(cold.game.getRunningPackId('gameplay-b'))).toBe(!written);
+  expect(await a.adoption.read()).toEqual(current);
+  expect(write).toHaveBeenCalledTimes(1);
 });
