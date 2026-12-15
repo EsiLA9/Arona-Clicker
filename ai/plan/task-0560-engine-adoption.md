@@ -88,3 +88,5 @@ ARONA_TEST_CHROME=/path/to/chromium node scripts/check-browser-adoption.mjs --le
 ```
 
 脚本在本机回环地址启动单独 Vite 预览，浏览器不使用现有用户配置。默认端口占用时指定 `ARONA_TEST_PORT`；Windows PowerShell 使用 `$env:ARONA_TEST_CHROME = 'C:\path\to\chrome.exe'` 后运行两条 node 命令。JSON 记录中的采用 ID 与世界进度 ID 来自本次合成夹具，比较重开前后位置而不需要固定字符串。企业配置或系统沙箱若需要特别的 Chrome 启动器，请通过这个环境变量传入自己的启动器，仓库没有绑死浏览器路径及沙箱政策。
+
+- 正式宿主现在也拒绝从公开 Runtime 或通用命令调用旧格式的保存、加载和重装。实测拒绝后仍保留相同的运行对象、目录、已采用凭据与帧，随后同一局的正式推进与保存仍成功。最终集成总验收及源包版本以 [[ai/plan/task-0576-engine-accept|0576]] 为准。

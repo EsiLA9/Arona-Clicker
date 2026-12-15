@@ -83,9 +83,11 @@ try {
     if (value.exceptionDetails) throw Error(value.exceptionDetails.exception?.description ?? JSON.stringify(value.exceptionDetails));
     return value.result.value;
   };
-  const ready = async () => {
+  const ready = async (priorNavigation) => {
+    const newRealm = priorNavigation === undefined ? '' : 'performance.timeOrigin !== ' + JSON.stringify(priorNavigation) + ' && ';
     try {
-      await wait(() => evaluate("!!globalThis.__game && !!globalThis.__ui && !document.querySelector('#startup-shell')"), 'production game startup did not finish');
+      await wait(() => evaluate(newRealm + "!!globalThis.__game && !!globalThis.__ui && !document.querySelector('#startup-shell')"),
+        'production game startup did not finish');
     } catch(error) {
       console.error('PAGE', await evaluate('document.body.innerText.slice(0,3500)'));
       console.error('WATCHED', JSON.stringify(watched).slice(0,8000));
@@ -127,9 +129,10 @@ try {
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
     assert.equal(await evaluate("Boolean(globalThis.__game)"),false);
+    const previous = await evaluate('performance.timeOrigin');
     await send('Page.reload',{ignoreCache:true});
-  }
-  await ready();
+    await ready(previous);
+  } else await ready();
   const first = await read();
   assert.equal(first.version, '4.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
   assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
@@ -149,8 +152,9 @@ try {
   await evaluate("document.querySelector('#load-game').click()");
   await wait(() => evaluate("document.body.innerText.includes('存档已加载')"), 'actual load action did not report success');
   assert.equal((await read()).liveFrames,2);
+  const previous = await evaluate('performance.timeOrigin');
   await send('Page.reload',{ignoreCache:true});
-  await ready();
+  await ready(previous);
   const cold = await read();
   assert.equal(cold.adoptionId, first.adoptionId); assert.equal(cold.save,saved.save);
   assert.equal(cold.active,saved.active); assert.equal(cold.liveFrames,saved.liveFrames); assert.equal(cold.running,false);

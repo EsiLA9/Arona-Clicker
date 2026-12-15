@@ -1,6 +1,6 @@
 # Task 0559 · 有效内容的单次安装与实例隔离
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -134,7 +134,7 @@ npm test -- tests/engine/runtime-content/runtime-hot-content.test.ts tests/engin
 - [x] B 封装可复用定义和实例独占索引，检验覆盖顺序和单次有效绑定。
 - [x] C 交付隔离工厂、严格恢复、一次性消费与清理。
 - [x] D 完成宿主组合、稳定订阅和跨代读写验证。
-- [ ] E 迁移启动、热替换、采用与测试入口，删除重复装载和破坏式回滚。
+- [x] E 迁移正式启动、采用与测试入口，删除运行层重复裁定与破坏式回滚。
 - [x] 记录实际改动、剩余调用、回归证据和未验范围。
 
 ## 8. 施工记录
@@ -144,7 +144,7 @@ npm test -- tests/engine/runtime-content/runtime-hot-content.test.ts tests/engin
 - `src/data-services/datapack/content-build.ts` 的严格 `buildContent(inputs, 'prepare')` 只能由符合用途和规则的结果签发 `PreparedContent`。声明项目行与实际编译行逐项核对；公布值来自内层有效表，报告中的来源和定义不能指向不同内容。覆盖值取最后合格定义、有序表保留原槽位；`triggerDefs` 单独按有效登记次序重排，角色从本局有效 Registry 查询，不再由实例逐包另选。
 - `src/data-services/registry/registry.ts` 提取定义、来源及查表索引；`runtime-installation.ts/createPreparedGame` 为每局分配独占 Registry 及领域服务，通过有效镜像绑定并只做局内索引/注册。即使定义相同，甲乙活动状态、局部覆盖、Tag/地图/故事/行动 owner、事件与释放权互不借用；安装阶段不调用 `Registry.load`。正式候选使用自身的行动/地图 resolver，不能捕获旧宿主的 Registry。
 - `runtime.ts` 不再继承整个 GameInstance。宿主持有唯一活动记录和一个未接管候选，向 Controller 暴露稳定门面；`ownGame` 仅从活动代转接已提交的观察事件。候选绑定/恢复错误只销毁候选，底层 `dispose()` 逐一释放计时、Story、Operation、地图、GameNum、Affector、Trigger、事件和图片。成功交换后不会回放旧包。恢复候选在浏览器收到正式回执前也暂停 Story 播放，不让旧局在提交保护区继续走播放队列。
-- 当前 `/game` 的正式入口只由 0560 采用权威选择局。候选准备期间读者仍看完整旧局，开始排空才阻断局写，保存源进度为排空后实际旧局而不是较早一次存档。直接嵌入式/沙盒入口是临时运行，没有正式读写权限。旧版快照/harness 的最终退役由集成清点；该清点不能替代实际浏览器接管验收。
+- 当前 `/game` 的正式入口只由 0560 采用权威选择局。候选准备期间读者仍看完整旧局，开始排空才阻断局写，保存源进度为排空后实际旧局而不是较早一次存档。直接嵌入式/沙盒入口是临时运行，没有正式读写权限。旧版快照帮助函数仅供未挂载正式权威的临时测试局复演，正式宿主拒绝它们，即使由浏览器开发者工具发起也不例外。该隔离不能代替浏览器行为验收。
 
 ### 验证与限制
 
@@ -153,3 +153,5 @@ npm test -- tests/engine/runtime-content/runtime-hot-content.test.ts tests/engin
 - 尚需产品验收者复测其实际多包工程和偏好浏览器（特别是 Windows Edge 与触屏），空白新局首屏和原始 Chromium 证据不能代替长期开着工作台的体验。
 
 - 正式宿主固定装配后明确拒绝旧 `save/load/reset`、面向临时夹具的 `init/reload/reloadPreservingState` 与同步启用。这些方法在临时测试局仍可用，但正式浏览器只能走异步采用、保存、读取和清空；刚挂接正式存储但尚未建活动局时也适用。定向测试从宿主和通用命令两面调用旧入口，核对同一旧对象、选择、正式指针和局内帧均未变化，然后用当前管线提交正常推进。
+
+- 在完成正式入口阻断后，实例交接、真实浏览器 IndexedDB、采用故障、双实例实作场景共四个定向测试套件 24 项全过，同一工作树 TypeScript 检查通过。源代码已施工，状态「待验收」指负责人实际项目与设备复验，不代表仍从旧入口启动。
