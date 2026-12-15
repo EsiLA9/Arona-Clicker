@@ -7,10 +7,13 @@ import type { GameNum } from './game-num-eval';
 
 export type { GameNum } from './game-num-eval';
 
-/** zone 节点（求值统一走 state 表 aggregateZone）。 */
+/** A single numerical zone at a particular part and optional output. */
 export type ZoneNode = GameNum & { kind: 'zone' };
 
-export interface ZoneIndexEntry {
-  flat: Set<GameNum>;
-  mul: Set<GameNum>;
+
+export type ZonePart = ZoneNode['part'];
+
+/** Route identity is not based on delimiters, display names or an ordinary string wildcard. */
+export function zoneReaderKey(route: string, part: ZonePart, resource?: string): string {
+  return JSON.stringify([route, part, resource ?? null]);
 }

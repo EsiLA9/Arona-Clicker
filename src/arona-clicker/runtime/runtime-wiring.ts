@@ -23,6 +23,7 @@ import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor
 import { TickSystem } from '../../engine/system/tick-system';
 import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
+import { readResourceAmount } from '../state/resource-balances';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
 import { RosterSystem } from '../services/character/roster-system';
@@ -83,7 +84,7 @@ export function wireGameInstance(
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem();
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount);
   g.conditionSystem = new ConditionSystem();
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
@@ -218,7 +219,9 @@ export function wireGameInstance(
     registry: g.registry,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
+    readRuleState: getRuleState,
   });
+  g.mutations.setResourceInvalidator(resource => g.gameNumSystem.onResourceChanged(resource));
   // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(
     g.valueSystem,
