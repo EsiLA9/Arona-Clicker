@@ -1,3 +1,4 @@
+import type { SavedTimedAffectorEffects } from '../../../engine/contracts/timed-affector';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PersistedStats } from '../../../engine/contracts/stats';
 import type { StoryCursorCollection } from '../../../engine/contracts/story-cursor';
@@ -11,6 +12,7 @@ export interface SaveData {
   version: string;
   timestamp: number;
   playerState: PlayerState;
+  timedEffects?: SavedTimedAffectorEffects;
   visibility: VisibilitySnapshot;
   timers?: Record<string, unknown>;
   /** 每owner的新节点执行快照；开发期全量替换，不解释旧pendingStory字段。 */

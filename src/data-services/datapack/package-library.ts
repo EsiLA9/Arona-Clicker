@@ -1,5 +1,5 @@
-import { attestAuthorPin } from './author-source-proof';
 import type { AdoptReceipt } from './adoption-store';
+import { attestAuthorPin } from './author-source-proof';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';

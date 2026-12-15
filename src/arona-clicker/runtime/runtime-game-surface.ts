@@ -177,6 +177,17 @@ export abstract class RuntimeGameSurface {
   getAreaTravelGraph(...args: Parameters<GameInstance['getAreaTravelGraph']>): ReturnType<GameInstance['getAreaTravelGraph']> {
     return this.currentGame.getAreaTravelGraph(...args);
   }
+  /** Only the currently writable host game may accept more frames after yielding. */
+  advance(count: number, options?: Parameters<GameInstance['advance']>[1]): ReturnType<GameInstance['advance']> {
+    const game = this.writableGame;
+    return game.advance(count, options, () => {
+      try { return this.writableGame === game; }
+      catch { return false; }
+    });
+  }
+  queueTimedAffector(...args: Parameters<GameInstance['queueTimedAffector']>): ReturnType<GameInstance['queueTimedAffector']> {
+    return this.writableGame.queueTimedAffector(...args);
+  }
   tick(...args: Parameters<GameInstance['tick']>): ReturnType<GameInstance['tick']> {
     return this.writableGame.tick(...args);
   }

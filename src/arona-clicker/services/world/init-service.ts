@@ -1,3 +1,5 @@
+import type { TimedAffectorRestorePlan } from '../../../engine/contracts/timed-affector';
+import { timedAffectorOwnerPresent } from '../../runtime/owned-affector-sources';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
 import { authorizePayment, paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
 import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts';
@@ -83,8 +85,8 @@ export interface InitServiceOptions {
   stop: () => void;
   /** 生成一份新的默认 PlayerState。 */
   createDefaultState: () => PlayerState;
-  /** 刷新 lastTickTimestamp（离线上限计时基准）。 */
-  touchTickTimestamp: () => void;
+  /** 使旧局中已排队的计时回调失效。 */
+  invalidateTimerLease: () => void;
   /** 查询静态、Runtime Overlay 与 Affector 合并后的真实连接快照。 */
   getAreaGraph: () => AreaTravelGraph;
 }
@@ -98,6 +100,7 @@ export class InitService {
 
   constructor(private readonly opts: InitServiceOptions) {
     this.savepoint = new InitSavepoint(opts.registry, opts.getState, {
+      captureTimedEffects: frame => opts.affectorEngine.captureTimedEffects(frame),
       storyCursors: {
         capture: () => opts.storyService.saveCursors(),
         clear: () => opts.storyService.resetPlayback(),
@@ -228,7 +231,7 @@ export class InitService {
    * 进入一个 Init：清理非本世界线 Spot，定位默认 Area，解锁默认 Spot，
    * 自动展开起始剧情，执行进入条目，挂载世界线专属 Trigger。
    */
-  enterInit(initId: string): void {
+  enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan): void {
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
@@ -259,6 +262,10 @@ export class InitService {
     }
     this.opts.statsService.beginSession();
     this.mountInitTriggers(initId);
+    if (timedRestore) {
+      this.opts.affectorEngine.reconcileMounts(true);
+      this.opts.affectorEngine.restoreTimedEffects(timedRestore);
+    }
     this.opts.eventBus.emit({ type: 'initEntered', initId });
 
     if (init.defaultAreas.length > 0) {
@@ -277,7 +284,8 @@ export class InitService {
       const area = this.opts.registry.areas.get(areaId);
       if (!area) continue;
       for (const spotId of area.defaultSpots) {
-        if ((state.spotLevels[spotId] ?? 0) > 0) continue;
+        // A parked explicit zero is player progress, not a missing starter fixture.
+        if (state.spotLevels[spotId] !== undefined) continue;
         this.opts.mutations.setSpotLevel(spotId, 1);
         const spot = this.opts.registry.spots.get(spotId);
         newlyUnlockedSpots.push(spot?.name ?? spotId);
@@ -486,7 +494,7 @@ export class InitService {
     next.initExtras = mergeExtra(extra.dict({}), init.extra ?? extra.dict({}));
     this.opts.setState(next);
 
-    this.opts.touchTickTimestamp();
+    this.opts.invalidateTimerLease();
     this.opts.mutations.setState(next);
     this.opts.statsService.setState(next);
     this.opts.statsService.reset();
@@ -523,6 +531,24 @@ export class InitService {
       return false;
     }
 
+    // Validate proposed holder/clock/rules before discarding the current world's projection.
+    const isCurrent = this.state.activeInit === initId;
+    const parked = this.state.initSnapshots?.[initId];
+    let timedRestore: TimedAffectorRestorePlan | undefined;
+    try {
+      const savedTiming = isCurrent ? this.opts.affectorEngine.captureTimedEffects(this.state.totalFrames) : parked?.timedEffects;
+      if (savedTiming) {
+        const proposed = isCurrent ? this.state : this.savepoint.preview(initId, parked!);
+        timedRestore = this.opts.affectorEngine.prepareTimedRestore(savedTiming, initId, proposed.totalFrames,
+          source => timedAffectorOwnerPresent(proposed, source));
+      }
+    } catch (error) {
+      this.opts.devLog.record('世界线的限时效果无法恢复，当前进度保留', {
+        source: 'init', level: 'error', details: error instanceof Error ? error.message : String(error),
+      });
+      return false;
+    }
+
     // 核心 API 不能依赖 UI 先调用 restartInit；直接从活动 Init 恢复时先保存并退出当前 Init。
     if (this.state.activeInit) this.restartInit();
     else this.invalidateRuntimeGeneration();
@@ -539,7 +565,7 @@ export class InitService {
       this.opts.devLog.record(`进入世界线：${init.name}`, { source: 'init', level: 'success' });
     }
 
-    this.opts.touchTickTimestamp();
+    this.opts.invalidateTimerLease();
     this.opts.mutations.setState(this.state);
     this.opts.statsService.setState(this.state);
     this.opts.statsService.beginSession();
@@ -547,7 +573,7 @@ export class InitService {
     this.opts.triggerSystem.setState(this.state);
 
     this.unlockInit(initId);
-    this.enterInit(initId);
+    this.enterInit(initId, timedRestore);
     this.logInitReachability('世界线可及性：切换世界');
     return true;
   }
