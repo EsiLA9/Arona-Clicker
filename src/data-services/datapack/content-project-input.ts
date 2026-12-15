@@ -1,11 +1,13 @@
-import type { BuildLaneInput } from './content-build-lane';
+import { versionedBuildInput, type BuildLaneInput } from './content-build-lane';
+import { isAuthorPinFor } from './author-source-proof';
 import type { ContentInput } from './content-build';
 import type { AuthorPackPreview } from './pack-authoring-source';
 import type { StoredPack } from './pack-manager';
 import { PackParseError, parsePackWithProject } from './pack-parser';
+import { runtimeAuthorFiles } from './pack-release';
 import { type ProjectRead, readProject } from './project-source';
 import { FolderPackSource } from './source';
-import type { SourceSnapshot } from './source-snapshot';
+import { isSnapshotOf, type SourceSnapshot } from './source-snapshot';
 import { isOrganizationControl } from './author-organization';
 import {
   isWorkingMarkdown, storedPackFromParsed, type PackWorkingCopies, type PackWorkingCopy, workingPackSource,
@@ -15,10 +17,8 @@ import {
 export function workingProjectInput(copies: PackWorkingCopies, copy: PackWorkingCopy): BuildLaneInput {
   const visible = (path: string) => !isWorkingMarkdown(path) && !isOrganizationControl(path);
   const vector = copies.workingFileVector(copy);
-  return {
-    source: workingPackSource(copy, false, false),
-    proof: vector && { ...vector, files: vector.files.filter(file => visible(file.path)) },
-  };
+  return versionedBuildInput(workingPackSource(copy, false, false),
+    vector && { ...vector, files: vector.files.filter(file => visible(file.path)) });
 }
 
 /** Working diagnostics use the canonical reader, but need not materialize image bytes. */
@@ -32,8 +32,8 @@ type SavedAuthorProjectInput = BuildLaneInput & {
 
 /**
  * Assemble the parser feed from files pinned together by the author store.
- * The caller chooses the exact projection (e.g. runtimeAuthorFiles) before
- * freezing this input; this function never substitutes a newer head.
+ * Apply runtime projection after proving the source pin belongs to this
+ * catalog record. This function never substitutes a newer head.
  */
 export function savedAuthorProjectInput(
   record: StoredPack,
@@ -41,22 +41,23 @@ export function savedAuthorProjectInput(
   options: { readonly savedOnly?: boolean } = {},
 ): SavedAuthorProjectInput {
   const { root } = preview;
-  if (!root || preview.recordId !== record.id || root.recordId !== record.id) {
+  if (!root || !isAuthorPinFor(preview, record)) {
     throw new Error('未取得与包记录对应的已保存作者文件。');
   }
-  const files = preview.files.map(({ path, fileRevision, bytes }) => ({ path, fileRevision, bytes }));
+  const files = runtimeAuthorFiles(preview).files.map(({ path, fileRevision, bytes }) => ({ path, fileRevision, bytes }));
   const firstPending = !options.savedOnly ? preview.recovery?.[0] : undefined;
-  const source = new FolderPackSource(files.map(({ path, bytes }) => ({
+  const source = Object.freeze(Object.assign(new FolderPackSource(files.map(({ path, bytes }) => ({
     path, read: async () => new Uint8Array(await bytes.arrayBuffer()),
-  })), true);
-  return {
-    source: Object.assign(source, { revision: () => root.head }),
-    proof: {
-      recordId: record.id, recordEpoch: root.recordEpoch,
-      files: files.map(({ path, fileRevision }) => ({ path, fileRevision })),
-    },
-    async compile(snapshot) {
+  })), true), { revision: () => root.head }));
+  const input = versionedBuildInput(source, {
+    recordId: record.id, recordEpoch: root.recordEpoch,
+    files: files.map(({ path, fileRevision }) => ({ path, fileRevision })),
+  });
+  return Object.freeze({
+    ...input,
+    async compile(snapshot: SourceSnapshot) {
       try {
+        if (!isSnapshotOf(snapshot, source)) throw new Error('构建读取的快照不属于当前的固定作者来源。');
         if (firstPending) {
           throw new Error(`[${firstPending.path}] ${firstPending.declarationId}.${firstPending.fieldPath} 有尚未修正的字段输入。`);
         }
@@ -69,5 +70,5 @@ export function savedAuthorProjectInput(
         throw new Error(message);
       }
     },
-  };
+  });
 }

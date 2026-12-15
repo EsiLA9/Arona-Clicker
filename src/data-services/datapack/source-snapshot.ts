@@ -81,6 +81,12 @@ export interface SourceSnapshot {
   verify(): Promise<void>;
 }
 
+const sourceBySnapshot = new WeakMap<SourceSnapshot, PackSource>();
+
+export function isSnapshotOf(snapshot: SourceSnapshot, source: PackSource): boolean {
+  return sourceBySnapshot.get(snapshot) === source;
+}
+
 function paths(entries: PackEntry[]) {
   const seen = new Set<string>();
   for (const {path, originalPath = path} of entries) {
@@ -122,13 +128,15 @@ export async function snapshotSource(source: PackSource | SourceSnapshot, memo?:
       if (original.length !== now.length || original.some((byte, i) => byte !== now[i])) throw changed(entry.path);
     }
   };
-  return Object.freeze({
+  const snapshot: SourceSnapshot = Object.freeze({
     kind: source.kind, entries, revision, get counts() { return { ...counts }; },
     async verify() {
       checkVersion();
       if (!fixed && revision === undefined) await (verification ??= verifyBytes());
     },
   });
+  sourceBySnapshot.set(snapshot, source);
+  return snapshot;
 }
 
 export function normalizeProjectPath(path: string): string {
