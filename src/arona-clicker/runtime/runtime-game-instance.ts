@@ -55,7 +55,7 @@ import type { MapContentResolver } from '../contracts/map/map-content-resolver';
 import { createDefaultState as createDefaultPlayerState } from '../state/state-factory';
 import { buildSaveData } from './runtime-save-codec';
 import { restoreFromSave } from './runtime-save';
-import { recheckStudentBlocks as recheckBlocks, reloadRuntime, resetRuntime } from './runtime-reset';
+import { recheckStudentBlocks as recheckBlocks, resetRuntime } from './runtime-reset';
 import { wireGameInstance } from './runtime-wiring';
 
 import { extra, getAtPath, mergeExtra, setAtPath } from '../../engine/extra/index';
@@ -277,6 +277,8 @@ export class GameInstance {
       },
     }), id => this.getMapEntryView(id));
     // Resolver data is trusted constructor input; AC ownership queries always come from this instance.
+    const registryOperations = createRegistryOperationContentResolver(this.registry);
+    const customOperations = options.operationContentResolver;
     this._operationEntry = createOperationEntry({
       characterSystem: this.characterSystem,
       rosterSystem: this.rosterSystem,
@@ -290,7 +292,12 @@ export class GameInstance {
         };
       },
       applyReward: reward => this.mutations.changeResource(reward.resourceId, reward.amount),
-      resolver: options.operationContentResolver ?? createRegistryOperationContentResolver(this.registry),
+      resolver: customOperations ? {
+        resolve: eventId => customOperations.resolve(eventId) ?? registryOperations.resolve(eventId),
+        listEventIds: () => [...new Set([
+          ...(customOperations.listEventIds?.() ?? []), ...(registryOperations.listEventIds?.() ?? []),
+        ])],
+      } : registryOperations,
       owner: this.#operationRuntimeOwner,
     }).facade;
     this.runtimeContentBrowser = createRuntimeContentBrowser(this.registry, {
@@ -1032,31 +1039,6 @@ export class GameInstance {
       level: 'success',
       details: `${this.registry.inits.size} init / ${this.registry.spots.size} spot / ${this.registry.items.size} item`,
     });
-  }
-
-  /**
-   * 运行时整体替换数据包（多文件 Mod 载入后使用）：
-   * 清空注册表与各子系统，重置运行时状态后重新 init。
-   * 注意：数据包更换后旧存档语义失效，调用方应自行清除存档。
-   */
-  reload(datapacks: Datapack[], options: RuntimeInitOptions = {}): void {
-    // 重载保持调用前的运行阶段：Lobby 重载后仍停留 Lobby，Active Init 才恢复默认 Init 接线。
-    const enterDefaultInit = options.enterDefaultInit ?? Boolean(this._state.activeInit);
-    reloadRuntime({
-      stop: () => this.stop(),
-      registry: this.registry,
-      affectorEngine: this.affectorEngine,
-      triggerSystem: this.triggerSystem,
-      reset: () => { this.boundContent = undefined; this.sourceStoryDefinitions.clear(); this.reset(); },
-      init: d => this.init(d, { enterDefaultInit }),
-    }, datapacks);
-  }
-
-  /** 重载数据包并恢复当前存档状态，供运行时编辑等短生命周期 Overlay 使用。 */
-  reloadPreservingState(datapacks: Datapack[]): void {
-    const saved = this.save();
-    this.reload(datapacks, { enterDefaultInit: false });
-    this.load(saved);
   }
 
   /** 手动推进一帧并返回本帧生产结果。 */

@@ -89,6 +89,11 @@ interface TableStep {
   clear(): void;
 }
 
+export interface RegistryBuildLocations {
+  readonly initIds: ReadonlySet<string>;
+  readonly areaIds: ReadonlySet<string>;
+}
+
 export class Registry {
   /**
    * 表步骤清单（构造期建一次）：新增一张表 = 私有字段 + getter + 本清单 1 条 step，
@@ -1028,6 +1033,28 @@ export class Registry {
   get areaMaps(): ReadonlyMap<string, AreaMapDef> { return this.data._areaMaps; }
 
   /** Finalize after all enabled packs are loaded; load/validate alone only prove local shape. */
+  /** World membership is a property of the complete effective graph, not the source pack that names the child. */
+  validateWorldBindings(): void {
+    for (const area of this.areas.values()) {
+      if (!this.inits.has(area.initId)) throw new RegistryError(`Area "${area.id}" references unknown Init: "${area.initId}"`);
+      for (const id of area.defaultSpots) {
+        const spot = this.spots.get(id);
+        if (!spot) throw new RegistryError(`Area "${area.id}" references unknown default spot: "${id}"`);
+        if (spot.areaId !== area.id) throw new RegistryError(`Area "${area.id}" references default spot "${id}" owned by "${spot.areaId}"`);
+      }
+    }
+    for (const spot of this.spots.values()) {
+      if (!this.areas.has(spot.areaId)) throw new RegistryError(`Spot "${spot.id}" references unknown Area: "${spot.areaId}"`);
+    }
+    for (const init of this.inits.values()) {
+      for (const id of init.defaultAreas) {
+        const area = this.areas.get(id);
+        if (!area) throw new RegistryError(`Init "${init.id}" references unknown default area: "${id}"`);
+        if (area.initId !== init.id) throw new RegistryError(`Init "${init.id}" references default area "${id}" owned by "${area.initId}"`);
+      }
+    }
+  }
+
   validateAreaMapRefs(): void {
     validateAreaMapReferences(this.data._areaMaps, this.data._areas, this.data._pics, message => { throw new RegistryError(message); });
   }
@@ -1575,9 +1602,22 @@ export class Registry {
    * Table steps and their closures are never copied. Every installation gets its own
    * nested values and index containers; retained Registry views keep Map identity.
    */
-  captureInstallation(): (target: Registry) => void {
+  captureInstallation() {
     const material = structuredClone(this.data);
-    return target => target.bindInstallation(structuredClone(material));
+    return {
+      bind: (target: Registry) => target.bindInstallation(structuredClone(material)),
+      facts: () => Registry.installationFacts(material),
+    };
+  }
+
+  /** A detached JSON digest input preserves every effective table and index order. */
+  private static installationFacts(data: Registry['data']): unknown {
+    const encode = (value: unknown): unknown => {
+      if (value instanceof Map) return [...value].map(([id, row]) => [id, encode(row)]);
+      if (value instanceof Set) return [...value].map(encode);
+      return structuredClone(value);
+    };
+    return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, encode(value)]));
   }
 
   private bindInstallation(next: Registry['data']): void {
@@ -1601,8 +1641,8 @@ export class Registry {
   }
 
   /** 加载并验证数据包 */
-  load(datapack: Datapack): void {
-    this.validate(datapack);
+  load(datapack: Datapack, buildLocations?: RegistryBuildLocations): void {
+    this.validate(datapack, buildLocations);
     this.data.currentPackModName = datapack.modName ?? 'base';
     const incomingTagKeys = new Set<string>();
     for (const tag of datapack.tags ?? []) {
@@ -1618,16 +1658,18 @@ export class Registry {
   }
 
   /** 使用当前注册表的已知 Init / Area 校验一个待合并数据包，不改变注册表。 */
-  validate(datapack: Datapack): void {
-    this.validateDefinitions(datapack);
-    validateStoryDirectories(datapack, this.data._storyDirectories, new Set(this.inits.keys()), this.data._storyDirectoryCharacterMods,
+  validate(datapack: Datapack, buildLocations?: RegistryBuildLocations): void {
+    this.validateDefinitions(datapack, false, buildLocations);
+    validateStoryDirectories(datapack, this.data._storyDirectories,
+      buildLocations?.initIds ?? new Set(this.inits.keys()), this.data._storyDirectoryCharacterMods,
       new Set(this.pics.keys()), new Set(this.themeDesigns.keys()));
   }
 
-  private validateDefinitions(datapack: Datapack, completeStoryTables = false): void {
+  private validateDefinitions(datapack: Datapack, completeStoryTables = false, buildLocations?: RegistryBuildLocations): void {
     validateDatapack(datapack, {
-      initIds: new Set(this.data._inits.keys()),
-      areaIds: new Set(this.data._areas.keys()),
+      initIds: buildLocations?.initIds ?? new Set(this.data._inits.keys()),
+      areaIds: buildLocations?.areaIds ?? new Set(this.data._areas.keys()),
+      deferDefaultSpots: Boolean(buildLocations),
       ...(completeStoryTables ? {} : {
         storyEntryIds: new Set(this.storyEntries.keys()), storyEntries: this.storyEntries,
         passivePools: this.passivePools, storyIds: new Set(this.stories.keys()), storyDocuments: this.stories,

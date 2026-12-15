@@ -66,6 +66,7 @@ type PreparedImage = {
   bind: (registry: Registry) => void;
   affectors: readonly AffectorRow[];
   triggers: readonly TriggerRow[];
+  facts: () => unknown;
 };
 
 const images = new WeakMap<PreparedContent, PreparedImage>();
@@ -88,10 +89,12 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
     ruleVersion: CONTENT_RULE_VERSION,
     packOrder: Object.freeze([...order]),
   });
+  const installation = registry.captureInstallation();
   images.set(content, {
-    bind: registry.captureInstallation(),
+    bind: installation.bind,
     affectors: structuredClone([...affectors.values()]),
     triggers: structuredClone([...triggers.values()]),
+    facts: installation.facts,
   });
   return content;
 }
@@ -104,6 +107,13 @@ export function bindPreparedContent(content: PreparedContent, registry: Registry
   return { affectors: structuredClone([...image.affectors]), triggers: structuredClone([...image.triggers]) };
 }
 
+/** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */
+export function preparedFacts(content: PreparedContent): unknown {
+  const image = images.get(content);
+  if (!image) throw new Error('未收到可校验的严格构建结果。');
+  return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+}
+
 /** Direct compiled fixtures/tools still use the same validator and materialization, without a package directory. */
 export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): PreparedContent {
   return sealPrepared(validateDatapacks(datapacks), datapacks, datapacks.map(pack => pack.modName ?? 'base'));
@@ -111,6 +121,10 @@ export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): Prepar
 
 export function validateDatapacks(datapacks: readonly Datapack[], projects?: readonly ProjectRead[], ids?: readonly string[]) {
   const registry = new Registry();
+  const locations = {
+    initIds: new Set(datapacks.flatMap(pack => pack.inits.map(row => row.id))),
+    areaIds: new Set(datapacks.flatMap(pack => pack.areas.map(row => row.id))),
+  };
   for (const [i, datapack] of datapacks.entries()) {
     const project = projects?.[i];
     const locations = new Map(project?.definitions.filter(row => row.table === 'stories').map(row => [row.ordinal, row.source]));
@@ -119,8 +133,9 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
       const label = source ? '工作文件 ' + (ids?.[i] ?? project!.packageRef) + ' · ' + source.path + '#' + source.documentPointer : datapack.modName ?? 'base';
       validateStoryValue(story, label);
     }
-    registry.load(datapack);
+    registry.load(datapack, locations);
   }
+  registry.validateWorldBindings();
   registry.validateCharacterRefs();
   registry.validateAreaMapRefs();
   registry.validateShopRefs();

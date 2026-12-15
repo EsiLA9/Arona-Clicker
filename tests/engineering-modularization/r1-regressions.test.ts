@@ -1,3 +1,4 @@
+import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { updateScope } from '../../src/data-services/datapack/manifest-scope';
 
 function declareFixtureFiles(copy: PackWorkingCopy): void {
@@ -2015,7 +2016,7 @@ it('edits Story Operation actions and ordered state effects directly in the sele
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);
 
-it('reports a distinct rollback stage when candidate resume and old runtime recovery both fail', async () => {
+it('reports candidate resume failure without reloading the old runtime', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const store = { load: async () => null, save: async () => {}, clear: async () => {},
     loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
@@ -2033,15 +2034,21 @@ it('reports a distinct rollback stage when candidate resume and old runtime reco
   const spot = workingDefinitionFiles(copy, ['spots'])[0].rows[0];
   changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'content.json', table: 'spots',
     id: spot.id, field: 'name', raw: 'candidate', asText: true }]);
-  vi.spyOn(game, 'load').mockImplementation(() => { throw new Error('load failure injected'); });
+  const oldRegistry = game.registry;
+  const oldState = game.state;
+  const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementation(function(this: GameInstance) {
+    expect(this.registry).not.toBe(oldRegistry);
+    throw new Error('load failure injected');
+  });
   try {
     const result = await game.applyWorkspaceConfiguration(configuration);
-    expect(result).toMatchObject({ ok: false, phase: 'restore-previous-version', recoverable: false });
-    expect(result.message).toContain('应用阶段 resume-current-test 失败');
-    expect(result.message).toContain('旧会话恢复也失败');
+    expect(result).toMatchObject({ ok: false, phase: 'resume-current-test', resumeIncompatible: true });
     expect(result.message).toContain('load failure injected');
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(game.registry).toBe(oldRegistry);
+    expect(game.state).toBe(oldState);
     expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();
-  } finally { game.dispose(); }
+  } finally { load.mockRestore(); game.dispose(); }
 }, 20_000);
 
 it('pins both enabled packs before saving and boots the last whole combination after a failed application', async () => {
@@ -2342,7 +2349,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
 
     const newTestCopy = game.workingCopies.edit(edit.id, 'content.json', second.changes['content.json']);
     await game.workingCopies.flush(newTestCopy);
-    const load = vi.spyOn(game, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
+    const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.openWorldBrowser(true);
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="start-new-test"]'), document.body.textContent?.slice(-2500)).not.toBeNull());
@@ -2352,6 +2359,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     click('[data-modal-action="start-new-test"]', document);
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(load).toHaveBeenCalledTimes(priorLoads);
+    load.mockRestore();
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(newTestCopy.revision);
     expect(game.registry.spots.get(spot.id)?.name).toBe('应用落盘失败时不生效');
     expect(game.state.activeInit).toBeFalsy();

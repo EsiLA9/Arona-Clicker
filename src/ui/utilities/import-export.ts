@@ -12,7 +12,7 @@ import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import type { } from '../../engine/types/index';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import type { DevLog } from '../../engine/core/dev-log';
-import type { ImageStore, ResolvedImageEntry } from '../../data-services/assets/image-store';
+import type { ResolvedImageEntry } from '../../data-services/assets/image-store';
 import type { ToastService } from '../components/shared/toast';
 import type { ModalManager } from '../interaction/modal';
 
@@ -34,11 +34,7 @@ export interface ImportExportHost {
 }
 
 interface ImportExportGame extends GameReadModel {
-  readonly imageStore: Pick<ImageStore, 'clear'>;
-  readonly pics: GameReadModel['pics'] & { register(mod: string, entries: readonly ResolvedImageEntry[]): void };
   readonly devLog: Pick<DevLog, 'record' | 'export'>;
-  reload(datapacks: Datapack[]): void;
-  start(): void;
   registerParsedPack?(parsed: {
     manifest: PackManifest;
     datapack: Datapack;
@@ -48,7 +44,6 @@ interface ImportExportGame extends GameReadModel {
   }): void;
   registerZipSource?(source: PreparedPackImport): Promise<string>;
   registerEditableArchive?(source: PreparedEditableArchive, version: string): Promise<string>;
-  applyEnabledPacks?(): void;
 }
 
 /** 数据包导入 / 日志导出服务。 */
@@ -56,8 +51,7 @@ export class ImportExportService {
   constructor(private readonly host: ImportExportHost) {}
 
   /**
-   * 导入 Mod 压缩包：用户选择 .zip 后按 manifest + 分片解析为 Pack，
-   * 运行时整体替换数据包（reload）并进入新会话。
+   * 登记 ZIP 来源；是否应用由数据包工作区显式决定。
    */
   importDatapack(options: { appearance?: 'editor'; onImported?: (packId: string) => void } = {}): void {
     const input = document.createElement('input');
@@ -137,23 +131,8 @@ export class ImportExportService {
           });
           loading.finish('数据包读取完成，等待确认导入。', 'success');
           return;
-        } else {
-          // 导入后由运行时门面重新应用启用集。
-          game.imageStore.clear();
-          game.pics.register(manifest.modName, images);
-          game.reload([datapack]);
         }
-        // 兼容旧宿主：只有直接替换运行时的旧路径才会进入新会话。
-        this.host.setStarted();
-        this.host.clearPendingRestart();
-        game.start();
-        this.host.resetSessionPanel();
-        game.devLog.record(
-          `导入数据包：${manifest.name} v${manifest.version}（${jsonFileCount} 个 json 文件，提取 ${images.length} 张图片${ignoredCount > 0 ? `，忽略 ${ignoredCount} 个其他文件` : ''}）`,
-          { source: 'datapack', level: 'success' },
-        );
-        this.host.render();
-        loading.finish(`已加载 ${manifest.name} v${manifest.version} · ${jsonFileCount} 个 JSON 文件 · ${images.length} 张图片${ignoredCount ? ` · 忽略 ${ignoredCount} 个其他文件` : ''}`, 'success');
+        throw new Error('当前会话没有可写入的数据包目录。');
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         game.devLog.record(`导入数据包失败：${message}`, { source: 'datapack', level: 'error' });

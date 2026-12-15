@@ -1,7 +1,5 @@
 import { defaultDatapack } from '../arona-clicker/content';
 import { AronaClickerRuntime, type AronaClickerRuntimeOptions } from '../arona-clicker/runtime/runtime';
-import type { OperationContentResolver } from '../arona-clicker/contracts/operation/operation-content-resolver';
-import { createRegistryOperationContentResolver } from '../arona-clicker/services/operation/registry-operation-content-resolver';
 import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
 import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';
 import { connectPackConfiguration } from './pack-configuration';
@@ -25,30 +23,7 @@ export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions 
 }
 
 export function createAppRuntime(options: AronaClickerRuntimeOptions = {}): AronaClickerRuntime {
-  let runtime: AronaClickerRuntime | null = null;
-  let registryResolver: OperationContentResolver | null = null;
-  const operationContentResolver: OperationContentResolver = {
-    listEventIds() {
-      if (runtime) registryResolver ??= createRegistryOperationContentResolver(runtime.registry);
-      const ids = [
-        ...(options.operationContentResolver?.listEventIds?.() ?? []),
-        ...(registryResolver?.listEventIds?.() ?? []),
-      ];
-      return [...new Set(ids)];
-    },
-    resolve(eventId) {
-      const customContent = options.operationContentResolver?.resolve(eventId);
-      if (customContent) return customContent;
-      if (runtime) {
-        registryResolver ??= createRegistryOperationContentResolver(runtime.registry);
-        const registryContent = registryResolver.resolve(eventId);
-        if (registryContent) return registryContent;
-      }
-      return null;
-    },
-  };
-  runtime = new AronaClickerRuntime({ ...options, operationContentResolver });
-  return runtime;
+  return new AronaClickerRuntime(options);
 }
 
 export function loadDefaultDatapack(runtime: AronaClickerRuntime): void {

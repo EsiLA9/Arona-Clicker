@@ -51,7 +51,7 @@ it('materializes fixed effective content in independent games without replaying 
 it('blocks forged installation material', () => {
   const game = new GameInstance();
   try {
-    const forged = { ruleVersion: 'ac-effective-1', packOrder: ['base'] } as PreparedContent;
+    const forged = { ruleVersion: 'ac-effective-1', packOrder: ['base'] } as unknown as PreparedContent;
     expect(() => game.bindContent(forged)).toThrow('未收到可安装');
     expect(game.registry.areas.size).toBe(0);
   } finally { game.dispose(); }
