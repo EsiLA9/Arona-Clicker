@@ -401,6 +401,11 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     expect(cold.started).toBe('restored');
     expect(cold.game.mapRun.getSnapshot()).toBeNull();
     expect(await cold.db.read()).toEqual(absent);
+    const reopenedInstance = cold.game.instanceId;
+    await cold.game.restoreProgress();
+    expect(cold.game.instanceId).not.toBe(reopenedInstance);
+    expect(cold.game.mapRun.getSnapshot()).toBeNull();
+    expect(await cold.db.read()).toEqual(absent);
     const lookalike = await cold.game.applySavedConfiguration(plan(cold,main,wrongOrigin),[],false);
     expect(lookalike.ok,lookalike.message).toBe(true);
     expect(cold.game.mapRun.getSnapshot()).toBeNull();

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { gameplayBMapDatapack, gameplayBShieldExampleMap } from '../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
 import { Resource } from '../../src/arona-clicker/types/ids';
+import type { GameInstanceOptions } from '../../src/arona-clicker/runtime/runtime-options';
+import type { OperationResolvedContent } from '../../src/arona-clicker/contracts/operation/operation-content-resolver';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import type { Datapack } from '../../src/data-services/contracts/datapack';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
@@ -15,8 +17,8 @@ const binding = () => null;
 const clock = { mode: 'paused', offlineEligible: false, savedAt: 100 } as const;
 const worldId = 'base:init:schale_office';
 const games: GameInstance[] = [];
-function fixture(withMap = false, mutate?: (pack: Datapack) => void) {
-  const game = new GameInstance();
+function fixture(withMap = false, mutate?: (pack: Datapack) => void, options?: GameInstanceOptions) {
+  const game = new GameInstance(options);
   games.push(game);
   const base = structuredClone(defaultDatapack);
   mutate?.(base);
@@ -132,6 +134,18 @@ describe('0567 v4 actual isolated GameInstance', () => {
     if (frozen.status !== 'captured') throw Error(JSON.stringify(frozen));
     expect(frozen.checkpoint.worlds[0].map).toMatchObject({ kind: 'held', material: save.checkpoint.worlds[0].map });
 
+
+    const storedLoad = fixture();
+    const detached = JSON.stringify(frozen.checkpoint);
+    expect(storedLoad.prepareCurrentRestore(detached, without, { kind: 'manual-import' }, binding)).toMatchObject({
+      status: 'rejected', issue: { code: 'session-unproven' },
+    });
+    const fromSlot = storedLoad.prepareCurrentRestore(detached, without, { kind: 'committed' }, binding);
+    if (fromSlot.status !== 'ready') throw Error(JSON.stringify(fromSlot));
+    expect(fromSlot.plan.offline).toEqual({ kind: 'none', reason: 'intent' });
+    storedLoad.installCurrentRestore(fromSlot.plan);
+    expect(storedLoad.mapRun.getSnapshot()).toBeNull();
+    expect(storedLoad.captureCurrentCheckpoint(without, clock, binding)).toEqual(frozen);
     const renamed = fixture(true);
     const differentOrigin = (domain: string, key: string) => {
       const original = exact(domain, key);
@@ -281,6 +295,83 @@ describe('0567 v4 actual isolated GameInstance', () => {
     expect(target.mapRun.getSnapshot()).toEqual(moved);
     target.inits.hardRestartInit();
     expect(target.mapRun.getSnapshot()).toBeNull();
+  });
+
+  it('carries an accepted Operation step only in its parked world, then reloads without charging it again', () => {
+    vi.spyOn(console, 'debug').mockImplementation(() => {});
+    const other = 'base:init:millennium';
+    const id = 'test:operation-event:parked-retry';
+    const action = 'test:operation-action:progress';
+    const objective = { id: 'work', description: 'Reach two', kind: 'primary',
+      predicate: { kind: 'track', trackId: 'progress', operator: 'gte', value: 2 } } as const;
+    const content = {
+      eventDefinition: {
+        id, initId: worldId, resumeVersion: 1, initialLocationId: 'scene', maxLocationVisits: 2,
+        randomSeed: 123, playerRouteState: { playerCost: 5 },
+        tracks: [{ id: 'progress', initial: 0, min: 0, max: 2 }], factIds: [], knownFactIds: [], itemIds: [], heldItemIds: [],
+        actors: [{ id: 'world', type: 'environment', hp: { initial: 1, min: 0, max: 1 } }],
+        objectives: [objective],
+        locations: [{ id: 'scene', stage: 'scene', enabledActionIds: [], combinationRules: [], routeEdges: [], actionMode: 'global',
+          sceneActions: ['advance', 'other'].map(id => ({ id, actionId: action, scope: 'global' as const, playerCost: 2, performerPolicy: 'none' as const })),
+          sceneActionBatches: 2, objectives: [objective],
+          sceneActionChoice: { candidateSceneActionIds: ['advance', 'other'], chooseExactly: 1 } }],
+      },
+      participants: [{ actorId: 'world', kind: 'environment', candidateActionIds: [] }], studentProfiles: [], studentSkillRules: [],
+      actionDefinitions: [{ id: action, title: 'Advance', allowedParticipantKinds: ['environment'], requiredCapabilityIds: [],
+        reasonIds: [], tagIds: [], target: { kind: 'none' }, effects: [{ kind: 'eventTrackDelta', trackId: 'progress', amount: 1 }] }],
+    } satisfies OperationResolvedContent;
+    const options = { operationContentResolver: { resolve: (key: string) => key === id ? content : null } };
+    const exact = (domain: string, key: string) => domain === 'operation' && key === id
+      ? { key, logicalOrigin: 'specific-operation-owner', declaredVersion: 1, rulesDigest: 'same', dependencies: {} } : null;
+    const source = fixture(false, undefined, options);
+    source.bindCurrentCheckpointRules(basis, exact);
+    source.inits.startNewGame(worldId);
+    source.inits.unlockInit(other);
+    const run = source.operationEntry.start(id, []);
+    const requested = { runId: run.runId, planVersion: run.planVersion,
+      selections: [{ sceneActionId: 'advance', targetActorIds: [] }] };
+    const settled = source.operationEntry.commitSceneActionBatch(requested);
+    const continued = source.operationEntry.getSnapshot()!;
+    expect(continued).toMatchObject({ status: 'inProgress', playerRouteState: { playerCost: 3 }, lastAccepted: { operationId: settled.operationId } });
+    const oldFacade = source.operationEntry;
+    expect(source.inits.resumeInit(other)).toBe(true);
+    expect(source.operationEntry.getSnapshot()).toBeNull();
+    expect(() => oldFacade.commitSceneActionBatch(requested)).toThrow();
+    const saved = source.captureCurrentCheckpoint(basis, clock, exact);
+    if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
+    expect(saved.checkpoint.worlds.find(w => w.initId === worldId)?.operation).toMatchObject({
+      kind: 'active', data: { format: 'operation-run-v2', run: { lastAccepted: { operationId: settled.operationId } } },
+    });
+    const target = fixture(false, undefined, options);
+    target.bindCurrentCheckpointRules(basis, exact);
+    const ready = target.prepareCurrentRestore(saved.checkpoint, basis, { kind: 'startup', sampledNow: 200 }, exact);
+    if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
+    target.installCurrentRestore(ready.plan);
+    expect(target.operationEntry.getSnapshot()).toBeNull();
+    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.operationEntry.getSnapshot()).toEqual(continued);
+    expect(target.operationEntry.commitSceneActionBatch(requested)).toMatchObject({ operationId: settled.operationId, replayed: true });
+    expect(target.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(3);
+
+    const next = { ...requested, planVersion: continued.planVersion };
+    const final = target.operationEntry.commitSceneActionBatch(next);
+    expect(target.operationEntry.getSnapshot()).toMatchObject({ status: 'success', playerRouteState: { playerCost: 1 } });
+    const terminal = target.captureCurrentCheckpoint(basis, clock, exact);
+    if (terminal.status !== 'captured') throw Error(JSON.stringify(terminal));
+    const again = fixture(false, undefined, options);
+    const finalReady = again.prepareCurrentRestore(terminal.checkpoint, basis, { kind: 'committed' }, exact);
+    if (finalReady.status !== 'ready') throw Error(JSON.stringify(finalReady));
+    again.installCurrentRestore(finalReady.plan);
+    expect(again.operationEntry.commitSceneActionBatch(next)).toMatchObject({ operationId: final.operationId, replayed: true });
+    expect(again.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(1);
+    const corrupted = JSON.parse(JSON.stringify(saved.checkpoint));
+    const damaged = corrupted.worlds.find((w: { initId: string }) => w.initId === worldId);
+    damaged.operation.data.run.lastAccepted.afterStep += 1;
+    const rejected = fixture(false, undefined, options);
+    expect(rejected.prepareCurrentRestore(corrupted, basis, { kind: 'manual-import' }, exact)).toMatchObject({
+      status: 'rejected', issue: { code: 'operation-restore' },
+    });
+    expect(rejected.state.activeInit).toBe('');
   });
 
 });

@@ -411,7 +411,7 @@ export class StoryService {
     const completion = this.completions.get(ownerKey(target));
     return completion && completion !== before ? completion : result;
   }
-  suspendPlayback(): void { this.coordinator.suspend(); }
+  suspendPlayback(): boolean { return this.coordinator.suspend(); }
   resumePlayback(): void { this.transact(() => this.coordinator.resume()); this.scheduleCommittedStarts(); }
   dispose(): void { this.disposed = true; this.clearAllCurrentStories(); this.completedReplays.clear(); this.coordinator.reset(); this.pendingStarts.length = 0; }
   clearOutput(owner: string | null): void { this.transact(() => this.coordinator.clear(owner)); }

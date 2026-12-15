@@ -30,6 +30,7 @@ export async function bindSaveProof(game: GameInstance, basis: SaveBasis, report
   const bindingOf = await buildSessionRestoreBindings({ ruleVersion: basis.ruleVersion, digest: adoptionDigest,
     originOf: readSelectedOrigins(report.index, epochs), map, mapIds: game.registry.maps.keys(),
     operation, operationIds: operation.listEventIds?.() ?? game.registry.operationEvents.keys() });
+  game.bindCurrentCheckpointRules(basis, bindingOf);
   return { basis, bindingOf };
 }
 

@@ -1429,7 +1429,7 @@ export class GameInstance {
     const lookup = this.currentBindingLookup(basis, bindingOf);
     const trustedLive = intent.kind === 'adopt-continue' && isLiveCheckpointCapture(input);
     const mayHold = (world: WorldCheckpoint, domain: 'map' | 'operation') =>
-      trustedLive || intent.kind === 'startup' && world[domain].kind === 'held';
+      trustedLive || (intent.kind === 'startup' || intent.kind === 'committed') && world[domain].kind === 'held';
     let global: ReturnType<typeof globalPlayerFacts> | undefined;
     const result = planRestore(input, { basis, definitions: this.registry }, intent, {
       global: checkpoint => domainCheck(() => {

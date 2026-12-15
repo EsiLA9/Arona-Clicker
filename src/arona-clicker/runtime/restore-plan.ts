@@ -18,6 +18,7 @@ import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './c
 
 export type RestoreIntent =
   | Readonly<{ kind: 'startup'; sampledNow: number }>
+  | Readonly<{ kind: 'committed' }>
   | Readonly<{ kind: 'adopt-continue'; source: SaveBasis }>
   | Readonly<{ kind: 'manual-import' | 'temporary' }>;
 
@@ -252,7 +253,7 @@ export function planRestore<PStory, PMap, POperation, PEffects>(
   if (decoded.status === 'rejected') return decoded;
   const source = decoded.checkpoint;
   try {
-    const certified = intent.kind === 'startup' ? sameBasis(source.basis, candidate.basis)
+    const certified = intent.kind === 'startup' || intent.kind === 'committed' ? sameBasis(source.basis, candidate.basis)
       : intent.kind === 'adopt-continue' ? sameBasis(source.basis, intent.source)
         : sameEffective(source.basis, candidate.basis);
     if (!certified) return rejectInput('save-basis', '$.basis', 'The saved content identity does not match the requested restore.');

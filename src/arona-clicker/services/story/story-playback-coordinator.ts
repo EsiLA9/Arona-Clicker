@@ -206,8 +206,8 @@ export class StoryPlaybackCoordinator {
     this.barriers.clear(); this.outputs.clear(); this.revisions.clear(); this.requestedChannels.clear();
   }
 
-  suspend(): void {
-    if (this.paused) return;
+  suspend(): boolean {
+    if (this.paused) return false;
     this.paused = true;
     for (const barrier of this.barriers.values()) {
       if (barrier.timer !== undefined) this.clock.cancel(barrier.timer);
@@ -215,6 +215,7 @@ export class StoryPlaybackCoordinator {
       if (barrier.deadline !== undefined) barrier.deadline = Math.max(0, barrier.deadline - this.clock.now());
       barrier.generation += 1;
     }
+    return true;
   }
 
   resume(): void {
