@@ -6,6 +6,7 @@ import { mergeTagEffects, mergeTagOverrides, splitTagEffects, splitTagOverrides 
 /** 组装 AronaClicker Runtime 快照；不负责恢复引擎子系统。 */
 export function buildSaveData(ctx: SaveBuildContext): SaveData {
   const storyPlayback = ctx.storyCursors();
+  const timedEffects = ctx.timedEffects?.();
   const allTagOverrides = mergeTagOverrides(ctx.state.spotTagOverrides, ctx.retainedTagResidue);
   const tagOverrides = splitTagOverrides(allTagOverrides, ctx.activeModNames ?? new Set(['base']));
   const allTagEffects = mergeTagEffects(ctx.state.tagEffects, ctx.retainedTagResidue);
@@ -18,6 +19,7 @@ export function buildSaveData(ctx: SaveBuildContext): SaveData {
     playerState: JSON.parse(JSON.stringify({ ...ctx.state, spotTagOverrides: tagOverrides.active, tagEffects: tagEffects.active })),
     visibility: JSON.parse(JSON.stringify(ctx.visibility())),
     storyPlayback: structuredClone(storyPlayback),
+    ...(timedEffects ? { timedEffects } : {}),
     ...(operationRun ? { operationRun } : {}),
     ...(mapRun ? { mapRun: JSON.parse(JSON.stringify(mapRun)) as typeof mapRun } : {}),
     stats: ctx.persistedStats(),

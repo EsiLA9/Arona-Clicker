@@ -19,6 +19,7 @@ import type { EntityPresentationKey } from '../../data-services/contracts/entity
 import type { AreaStoryDelivery, CompletedStory, StoryEntryReadProgress, StoryReadLog } from './story-state';
 import type { CharacterMemory, GachaPoolState, ProtoStat, VariantProgress } from './character';
 import type { ShopPurchaseRecord } from '../../data-services/contracts/shop';
+import type { SavedTimedAffectorEffects } from '../../engine/contracts/timed-affector';
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
 
 export type SpotTagOverride = SpotTagOverrideState;
@@ -148,6 +149,8 @@ export interface InitSnapshot {
   equipmentsOwned?: EquipmentId[];
   shopPurchaseRecords?: Record<string, ShopPurchaseRecord>;
   storyCursors?: StoryCursorCollection;
+  /** Parked logical grant facts; never runtime MountId. */
+  timedEffects?: SavedTimedAffectorEffects;
 }
 
 export type AronaClickerState = PlayerState;
