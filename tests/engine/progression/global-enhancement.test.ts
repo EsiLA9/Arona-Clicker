@@ -33,9 +33,9 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
     expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
 
     // credit_printer：5 × 2.0（foundation）+ 功能 2
-    for (const key of Object.keys(game.state.spotLevels)) delete game.state.spotLevels[key];
-    game.state.spotLevels[PRINTER] = 1;
-    game.state.resources[CREDIT] = 0;
+    for (const key of Object.keys(game.state.spotLevels)) game.mutations.setSpotLevel(key, 0);
+    game.mutations.setSpotLevel(PRINTER, 1);
+    game.mutations.setResource(CREDIT, 0);
     game.tick();
     expect(game.state.resources[CREDIT]).toBe(5 * 2.0 + 2);
   });

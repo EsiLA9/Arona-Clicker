@@ -1,6 +1,5 @@
 import type { ColorEquipmentDef, ColorGroupDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId, EquipmentId, VariantId } from '../../types/character';
-import type { Effect } from '../../../engine/types/expression';
 import type { PlayerState } from '../../types/state';
 
 export interface ColorEquipmentQueryPort {
@@ -11,5 +10,8 @@ export interface ColorEquipmentQueryPort {
   groupOf(equipmentId: EquipmentId): ColorGroupDef | undefined;
   avatarColorsForGroup(groupId: ColorGroupId): string[];
   avatarColors(equipmentId: EquipmentId): string[];
-  effectsOf(state: PlayerState, variantId: VariantId): Effect[];
+  passivesOf(state: PlayerState, variantId: VariantId): {
+    equipmentId: EquipmentId; active: boolean; reason: 'equipped' | 'not-owned-in-world' | 'definition-missing';
+    grants: Readonly<NonNullable<ColorEquipmentDef['whileEquipped']>>;
+  } | undefined;
 }

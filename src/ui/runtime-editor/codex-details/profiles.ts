@@ -128,7 +128,7 @@ const KIND_COUNTS: Readonly<Record<string, readonly [string, string][]>> = {
   favoriteItems: [['stages', '成长阶段数量']],
   uniqueWeapons: [['stars', '星级数量']],
   colorGroups: [['slots', '色彩槽数量']],
-  colorEquipments: [['effects', '效果数量']],
+  colorEquipments: [['whileEquipped', '穿戴授权数量']],
   tagDefs: [['children', '子标签数量']],
   dropTables: [['entries', '掉落条目数量'], ['guaranteed', '保底掉落数量']],
   shops: [['entries', '商品数量'], ['sections', '分区数量']],

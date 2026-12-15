@@ -56,6 +56,7 @@ import { UserThemeService } from '../services/presentation/user-theme-service';
 import { ShopService } from '../services/economy/shop-service';
 import { qualifyTagPath } from '../../engine/core/tag';
 import { SessionService } from '../../engine/runtime/session-service';
+import { createOwnedAffectorSources } from './owned-affector-sources';
 import { ChatFlowService } from '../services/story/chat-flow-service';
 import { createDefaultState as createDefaultPlayerState } from '../state/state-factory';
 import { applyAffectionExp, affectionLevelCapOf, resolveAffectionConfig } from '../services/character/affection-system';
@@ -195,21 +196,25 @@ export function wireGameInstance(
     getGearConfig: () => g.registry.gearConfig,
   });
   g.affectorEngine = new AffectorEngine(
-    g.registry,
     g.conditionSystem,
     g.mutations,
     g.eventBus,
     g.effectEngine,
-    g.spotFunctionalitySystem,
+    createOwnedAffectorSources(g.registry, g.spotFunctionalitySystem, g.colorEquipmentSystem, getRuleState,
+      rule => g.affectorEngine.validateUnrewarded(rule)),
   );
+  g.affectorEngine.setStateReader(getRuleState);
+  g.mutations.commandCommit.addParticipant(() => {
+    const draft = g.affectorEngine.beginDraft();
+    return { install: () => draft.commit(), discard: () => draft.rollback() };
+  });
   g.gameNumSystem = new GameNumSystem({
     valueSystem: g.valueSystem,
     registry: g.registry,
     affectorEngine: g.affectorEngine,
     eventBus: g.eventBus,
   });
-  // Affector 的按 tag 加成经 GameNum 的 tag 效果表落地（GameNum → Affector 单向；
-  // Affector 侧经 affector 事件通知重同步，docs-824/08 T7）
+  // The numeric system installs the synchronous Affector projection sink.
   g.tickSystem = new TickSystem(
     g.valueSystem,
     g.eventBus,
@@ -291,7 +296,8 @@ export function wireGameInstance(
     g.registry,
     g.conditionSystem,
     g.eventBus,
-    getRuleState,    (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
+    getRuleState,
+    (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
       entryId: storyEntryId,
       areaId,
       sourceId,

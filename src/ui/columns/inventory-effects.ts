@@ -15,8 +15,8 @@ export function renderInventoryEffectsContent(ctx: UIContext): string {
       }).join('')
     : '<li class="empty">背包目前为空</li>';
 
-  const affectorText = (packId: string): string => {
-    const pack = game.affectorEngine.getPack(packId);
+  const affectorText = (instanceId: string): string => {
+    const pack = game.affectorEngine.getMountPack(instanceId);
     if (!pack) return '';
     return describeAffectorPack(pack, ctx.nameOf, {
       describeCondition: cond => describeCondition(cond, ctx.nameOf),
@@ -25,7 +25,7 @@ export function renderInventoryEffectsContent(ctx: UIContext): string {
   const affectors = view.activeAffectors.length
     ? view.activeAffectors.map(instance => {
         const shortName = instance.packId.split(':').pop() ?? instance.packId;
-        const detail = affectorText(instance.packId) || `${instance.mountEntityId} / ${instance.activeEntryIds.length} active`;
+        const detail = affectorText(instance.instanceId) || `${instance.mountEntityId} / ${instance.activeEntryIds.length} active`;
         return `
         <div class="trace"><span class="trace-line cyan"></span><p><b>${ctx.escapeHtml(shortName)}</b><small>${ctx.escapeHtml(detail)}</small></p><span class="trace-value">ACTIVE</span></div>`;
       }).join('')

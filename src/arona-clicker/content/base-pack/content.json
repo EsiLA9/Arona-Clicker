@@ -4886,13 +4886,15 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 5
+          "amount": 5,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:credit_printer_linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
-          "amountPerLevel": 2
+          "amountPerLevel": 2,
+          "productionLane": "extra"
         },
         {
           "id": "base:funclet:credit_printer_gacha",
@@ -4903,7 +4905,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 2,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5030,7 +5033,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 3
+          "amount": 3,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:comms_restart",
@@ -5041,7 +5045,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5182,7 +5187,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 2
+          "amount": 2,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:data_wiper_hard_reset",
@@ -5193,7 +5199,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5321,7 +5328,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 8
+          "amount": 8,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:field_work_conditioned",
@@ -5338,14 +5346,16 @@
                 "value": 100
               }
             ]
-          }
+          },
+          "productionLane": "extra"
         },
         {
           "id": "base:spot:field_work:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5476,14 +5486,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 10
+          "amount": 10,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:tactical_desk:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5581,7 +5593,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 4
+          "amount": 4,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:abydos_restart",
@@ -5592,7 +5605,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5720,7 +5734,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 6
+          "amount": 6,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:abydos_cafe_shop",
@@ -5732,7 +5747,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5830,7 +5846,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 7
+          "amount": 7,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:millennium_restart",
@@ -5841,7 +5858,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -5969,14 +5987,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 9
+          "amount": 9,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:millennium_game:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6074,14 +6094,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 6
+          "amount": 6,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:archive:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6209,14 +6231,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 9
+          "amount": 9,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:hangar_supply:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6401,14 +6425,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 14
+          "amount": 14,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:hangar_dispatch_deck:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 2,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6604,14 +6630,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 12
+          "amount": 12,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:hangar_maintenance_bay:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 2,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6813,14 +6841,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 18
+          "amount": 18,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:hangar_command_link:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 3,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -6918,14 +6948,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 5
+          "amount": 5,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:pool_train:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7053,7 +7085,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 8
+          "amount": 8,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:canteen_gacha",
@@ -7064,7 +7097,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7165,7 +7199,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 12
+          "amount": 12,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:ai_restart",
@@ -7176,7 +7211,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7277,7 +7313,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 6
+          "amount": 6,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:trinity_restart",
@@ -7288,7 +7325,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7416,14 +7454,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 9
+          "amount": 9,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:trinity_repair:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7554,14 +7594,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 10
+          "amount": 10,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:trinity_tea_prep:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7662,7 +7704,8 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 7
+          "amount": 7,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:gehenna_restart",
@@ -7673,7 +7716,8 @@
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7804,14 +7848,16 @@
           "id": "base:flow:base",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 11
+          "amount": 11,
+          "productionLane": "product"
         },
         {
           "id": "base:spot:gehenna_bureau:generic-level-linear",
           "kind": "linearYield",
           "resource": "base:resource:credit",
           "amountPerLevel": 1,
-          "startLevel": 1
+          "startLevel": 1,
+          "productionLane": "product"
         }
       ],
       "presentation": {
@@ -7856,7 +7902,8 @@
           "id": "base:flow:showcase",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 1
+          "amount": 1,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:theme_showcase_restart",
@@ -7905,7 +7952,8 @@
           "id": "base:flow:showcase",
           "kind": "flow",
           "resource": "base:resource:credit",
-          "amount": 1
+          "amount": 1,
+          "productionLane": "product"
         },
         {
           "id": "base:funclet:theme_showcase_shop",
@@ -10667,101 +10715,186 @@
       "id": "base:colorequipment:schale-badge",
       "name": "夏莱徽章",
       "colorGroupId": "base:colorgroup:schale-solid",
-      "effects": [
-        {
-          "op": "addResource",
-          "target": "base:resource:credit",
-          "value": 1
-        }
-      ],
-      "description": "什亭之匣的标准徽章，信用点获取 +1。",
+      "description": "什亭之匣的标准徽章，穿戴期间每帧信用点 +1。",
       "unlock": {
         "target": "flag",
         "key": "momotalk_pink_unlocked",
         "comparator": ">=",
         "value": 1
       },
-      "category": "common"
+      "category": "common",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-schale-badge",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "base:colorequipment:hoshino-swim-gear",
       "name": "星野泳装装备",
       "colorGroupId": "base:colorgroup:hoshino-gradient",
-      "effects": [
-        {
-          "op": "addResource",
-          "target": "base:resource:credit",
-          "value": 2
-        }
-      ],
-      "description": "夏日泳池的清凉套装，信用点获取 +2。",
+      "description": "夏日泳池的清凉套装，穿戴期间每帧信用点 +2。",
       "unlock": {
         "target": "protoStat",
         "key": "hoshino",
         "comparator": ">=",
         "value": 1
       },
-      "category": "rare"
+      "category": "rare",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-hoshino-swim-gear",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "base:colorequipment:abydos-legacy",
       "name": "阿比多斯传承",
       "colorGroupId": "base:colorgroup:abydos-duotone",
-      "effects": [
-        {
-          "op": "addResource",
-          "target": "base:resource:credit",
-          "value": 3
-        }
-      ],
-      "description": "阿比多斯学园的古老传承，信用点获取 +3。",
+      "description": "阿比多斯学园的古老传承，穿戴期间每帧信用点 +3。",
       "unlock": {
         "target": "protoStat",
         "key": "hoshino",
         "comparator": ">=",
         "value": 2
       },
-      "category": "epic"
+      "category": "epic",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-abydos-legacy",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 3
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "base:colorequipment:prism-set",
       "name": "棱镜套装",
       "colorGroupId": "base:colorgroup:prism-pie",
-      "effects": [
-        {
-          "op": "addResource",
-          "target": "base:resource:credit",
-          "value": 1
-        }
-      ],
-      "description": "多彩棱镜的抽象集合，信用点获取 +1。",
+      "description": "多彩棱镜的抽象集合，穿戴期间每帧信用点 +1。",
       "unlock": {
         "target": "protoStat",
         "key": "mika",
         "comparator": ">=",
         "value": 1
       },
-      "category": "rare"
+      "category": "rare",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-prism-set",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     },
     {
       "id": "base:colorequipment:dawn-aura",
       "name": "黎明之气",
       "colorGroupId": "base:colorgroup:radial-dawn",
-      "effects": [
-        {
-          "op": "addResource",
-          "target": "base:resource:credit",
-          "value": 2
-        }
-      ],
-      "description": "破晓时分的暖色光晕，信用点获取 +2。",
+      "description": "破晓时分的暖色光晕，穿戴期间每帧信用点 +2。",
       "unlock": {
         "target": "protoStat",
         "key": "shiroko",
         "comparator": ">=",
         "value": 1
       },
-      "category": "common"
+      "category": "common",
+      "whileEquipped": [
+        {
+          "grantKey": "credit-income",
+          "rule": {
+            "id": "base:affectorpack:wearable-dawn-aura",
+            "entries": [
+              {
+                "id": "credit-income",
+                "effects": [],
+                "flows": [
+                  {
+                    "target": {
+                      "kind": "root"
+                    },
+                    "lane": "extra",
+                    "resource": "base:resource:credit",
+                    "value": 2
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
     }
   ],
   "gears": [

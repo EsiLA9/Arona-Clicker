@@ -1,6 +1,6 @@
 import type { ColorEquipmentDef, ColorGroupDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId, EquipmentId, VariantId } from '../../types/character';
-import type { Condition, ConditionGroup, Effect } from '../../../engine/types/expression';
+import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { PlayerState } from '../../types/state';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { ColorEquipmentMutationPort } from '../../contracts/runtime/mutation';
@@ -42,9 +42,18 @@ export class ColorEquipmentSystem {
     return group ? this.avatarColorsForGroup(group.id) : [];
   }
 
-  effectsOf(state: PlayerState, variantId: VariantId): Effect[] {
-    const entry = state.roster?.[variantId];
-    return entry?.colorEquipment ? this.getDef(entry.colorEquipment)?.effects ?? [] : [];
+  passivesOf(state: PlayerState, variantId: VariantId): {
+    equipmentId: EquipmentId; active: boolean; reason: 'equipped' | 'not-owned-in-world' | 'definition-missing';
+    grants: Readonly<NonNullable<ColorEquipmentDef['whileEquipped']>>;
+  } | undefined {
+    const equipmentId = state.roster?.[variantId]?.colorEquipment;
+    if (!equipmentId) return;
+    const definition = this.getDef(equipmentId);
+    const active = !!definition && this.isOwned(state, equipmentId);
+    return {
+      equipmentId, active, reason: !definition ? 'definition-missing' : active ? 'equipped' : 'not-owned-in-world',
+      grants: definition?.whileEquipped ?? [],
+    };
   }
 
   tryUnlock(equipmentId: EquipmentId): 'unlocked' | 'already' | false {

@@ -41,7 +41,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   resourceDisplays: 'label order detailLabel showWhen',
   tags: 'name parent description',
   colorGroups: 'name compositionType slots theme unlock',
-  colorEquipments: 'name colorGroupId category effects unlock theme',
+  colorEquipments: 'name colorGroupId category whileEquipped unlock theme',
   themeDesigns: 'name entityKey theme unlock',
   items: 'name description type rarity maxStack useEffects',
 };

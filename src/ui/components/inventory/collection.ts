@@ -11,6 +11,7 @@ import type { PassiveStoryEntry } from '../../../data-services/contracts/story-e
 import type { PassivePoolDef } from '../../../data-services/contracts/passive-pool';
 import type { UIContext } from '../../runtime/context';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
+import { describeWearableBenefits } from './wearable-benefits';
 import { renderStoryIdentityInline } from '../story/story-identity';
 
 // --- 色彩收集图鉴 ---
@@ -91,12 +92,7 @@ export function renderEquipmentCodex(ctx: UIContext): string {
     const group = game.colorEquipmentSystem.groupOf(def.id);
     const colors = game.colorEquipmentSystem.avatarColors(def.id);
     const avatar = group ? renderAvatarSvg(group.compositionType, colors, 56) : '';
-    const effects = def.effects.map(e => {
-      switch (e.op) {
-        case 'addResource': return `+${e.value} ${String(e.target).split(':').pop() ?? ''}`;
-        default: return e.op;
-      }
-    }).join(' / ') || '无效用';
+    const effects = describeWearableBenefits(ctx, def);
     const badge = owned
       ? '<span class="coll-gate is-open">已收集</span>'
       : '<span class="coll-gate is-locked">未收集</span>';

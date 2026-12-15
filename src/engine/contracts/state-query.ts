@@ -49,6 +49,7 @@ export interface FunctionalityState extends ConditionState {
 /** Affector 挂载对账所需的条件、库存与 Spot 功能状态。 */
 export interface AffectorRuntimeState extends ConditionState, FunctionalityState {
   inventory: Record<string, number>;
+  activeInit?: string;
 }
 
 /** StatsService 维护会话定位与资源镜像所需的最小状态面。 */
@@ -69,6 +70,7 @@ export interface ValueState extends ResourceBalanceView {
 
 /** GameNum 求值与区表维护所需的数值修饰状态面。 */
 export interface GameNumState extends ValueState {
+  activeInit?: string;
   tagEffects?: Record<string, TagEffectRecord[]>;
   entityEffects?: Record<string, TagEffectRecord[]>;
   spotTagOverrides?: Record<string, SpotTagOverrideState>;
