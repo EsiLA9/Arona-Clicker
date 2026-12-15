@@ -13,7 +13,7 @@ import { snapshotSource } from '../../src/data-services/datapack/source-snapshot
 import { describeProject } from './incremental-assertions';
 
 const item = (id: string, name: string) => JSON.stringify({
-  items: [{ id: 'pin-test:item:' + id, name, description: '' }],
+  items: [{ id: 'pin-test:item:' + id, name, description: '', type: 'material', rarity: 'common', maxStack: 99 }],
 });
 const alpha = 'items/alpha.json';
 const beta = 'items/beta.json';
