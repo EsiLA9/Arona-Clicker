@@ -1,8 +1,8 @@
 # Task 0567 · 现行存档协议与会话恢复预检
 
-状态：进行中
+状态：已完成
 
-正式存档已切至 4.0.0，跨任务验收中。
+正式存档已切至 4.0.0；本 Task 已通过真实运行时恢复和 Chromium IndexedDB 重开验收。
 
 ## 1. 任务目标与范围
 
@@ -38,11 +38,11 @@
 
 坏游标、缺世界、替换活动和失效协议均不污染原局；新存档往返继续下一步与未中断序列相同。撤掉再恢复活动不重复奖励，拒绝旧档不能覆盖原文件。
 
-定向回归从 `npm test -- tests/engine/gameplay-b/gameplay-b-map-save-resume.test.ts tests/engine/world/init-global-lifecycle.test.ts tests/tooling/engine-repairs.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/engine-0567-product-checkpoint.test.ts tests/engineering-modularization/story-press-resume.test.ts tests/engineering-modularization/passive-story-rng.test.ts` 开始。设置 `ARONA_TEST_CHROME` 为实际可运行的 Chromium/Chrome，并运行 `tests/engineering-modularization/adoption-indexeddb.test.ts`，覆盖浏览器中的正式持久槽及重开。
 
 ## 7. 工作项
 
-- [ ] 固定当前各会话的最小持久化事实。
+- [x] 固定当前各会话的最小持久化事实。
 - [x] 用真实 GameInstance 和当前存档验证无写入预检与中断续行；原生入口与 0576 组合验收另记。
 - [x] 记录实际改动、退出入口、回归证据与未验范围。
 
@@ -54,4 +54,5 @@
 - 隔离只有受信的正式记录可申请缺源挂起；任意外部 JSON 不伪造「已经验过」的证明。已持久化挂起材料在冷启动和手动读取正式槽时保持原样；恢复原源才重启正当 owner。预检失败不切换实例、不取代持久进度。计时器和剧情演出在候选中停着；恢复只注册新挂载/观察，不因加载重派奖励或模拟进入区域。
 - Map / Operation 均只认自己的 v2 领域记录。真实终局 Map 缺源时保留一份不可执行的已确认凭证；撤去待领奖的 Operation 必须拒绝，已到账的同一 Operation 可以挂起。恢复原来源后，重试只返回原凭证，不再消费地图物品或加发行动奖励。包括实际已付/未付边界的定向联合测试 19/19 通过。
 - Story 的随机按钮工作量根据已存的世界/剧情历史/文档节点/等待步/draw ordinal 确定，读档不会再次抽号。相同节点被同一链插入两次，两个出现位置独立；修改成作者允许区间内的其他总量也会被识别。在线、冷读和半途续行与 Gacha 对照 14/14。
-- 被动 Story 用独立逐世界游标，不与 Gacha 或按钮共享序号；存档明确包含算法、世界派生种子与当前位置，缺失或换世界拒绝而不是重置。该 Schema 已验证；实际成功扣号与无候选/拒绝不扣号由 0565 的调用方证据验收。正式入口 IndexedDB 并发、重开、失败后留原件及 0576 的完整头尾复跑按各自测试证据另记。
+- 被动 Story 用独立逐世界游标，不与 Gacha 或按钮共享序号；存档明确包含算法、世界派生种子与当前位置，缺失或换世界拒绝而不是重置。实际被动抽取在禁止使用环境随机的条件下成功，已打开导致阻塞、错误世界请求均不耗号。读档后下一次抽取与未中断的一侧相同，两个游标同到 2。
+- 合入正式 0560、地图/行动凭证和 0565 被动调用后，Chromium 131 的原生 IndexedDB 重新打开得到明确采用记录、进度槽修订 2、帧 1，以及与采用时相同的资产摘要。在同批 4 个文件中 12/12 通过；TypeScript 和架构检查同时通过。跨窗口竞争、回滚及整个 0576 联合复跑的范围由各自的施工记录限定。
