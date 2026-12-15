@@ -43,6 +43,7 @@ function baseInput(): ContentInput {
 function installSyncHooks(meter: ProfileMeter, jsonLabels: ReadonlyMap<string, string>) {
   meter.wrap(JSON, 'parse', ([source]) => typeof source === 'string' ? jsonLabels.get(source) : undefined);
   meter.wrap(Registry.prototype, 'load', 'registry.load');
+  meter.wrap(GameInstance.prototype, 'bindContent', 'game.bindContent');
   meter.wrap(Registry.prototype, 'merge', 'registry.merge');
   meter.wrap(Registry.prototype, 'validate', 'registry.validate');
   meter.wrap(Registry.prototype, 'validateAreaMapRefs', 'registry.validateAreaMapRefs');
@@ -138,6 +139,7 @@ async function profileKernel(input: ProfileCase, mode: ProfileMode, iteration = 
       for (const resource of writes) routing.visit(resource, () => { hits++; });
       return hits;
     });
+    const installedRegistry = meter.identity(instance.registry);
     const stateBeforeCheck = {
       init: instance.state.activeInit,
       creditBefore, creditAfter: instance.state.resources[CREDIT], creditChanges,
@@ -151,6 +153,11 @@ async function profileKernel(input: ProfileCase, mode: ProfileMode, iteration = 
     // the raw kernel.install path above or call it a second product install.
     const checked = await meter.phase('strict.linkAndValidate', () => buildContent(kernel, 'check'));
     if (checked.kind !== 'inspected') throw new Error('Profile fixture invalid: ' + checked.report.problems.join('\n'));
+    if (mode === 'counts') {
+      const loads = meter.phases.find(phase => phase.name === 'kernel.install')!.observations
+        .filter(row => row.name === 'registry.load');
+      if (loads.some(row => row.receiver === installedRegistry)) throw new Error('Raw pack reached the instance registry');
+    }
     state = stateBeforeCheck;
     observed = {
       reads, bytesRead, rootRebuilt, nodesAfterRemove: instance.gameNumSystem.allNodes.size,
@@ -183,7 +190,7 @@ function countsOf(row: Awaited<ReturnType<typeof profileKernel>>, phase: string,
   return phaseRow.observations.filter(call => call.name === key).reduce((n, call) => n + call.count, 0);
 }
 
-describe('0572: pinned before-0559 engine profile', () => {
+describe('0572: controlled engine profile after isolated install', () => {
   for (const input of PROFILE_CASES) it('replays ' + profileKey(input) + ' with independently checked outputs', async () => {
     const snapshot = await profileKernel(input, 'counts');
     expect(snapshot.outcome, snapshot.failure).toBe('ok');
@@ -204,9 +211,10 @@ describe('0572: pinned before-0559 engine profile', () => {
     expect(countsOf(snapshot, 'read/decode/collect', 'parse.manifest')).toBe(input.packs);
     expect(countsOf(snapshot, 'read/decode/collect', 'parse.body')).toBe(input.packs);
     for (const key of ['registry.load', 'registry.merge', 'registry.validate']) {
-      expect(countsOf(snapshot, 'kernel.install', key)).toBe((1 + input.packs) * 2);
+      expect(countsOf(snapshot, 'kernel.install', key)).toBe(1 + input.packs);
       expect(countsOf(snapshot, 'strict.linkAndValidate', key)).toBe(1 + input.packs);
     }
+    expect(countsOf(snapshot, 'kernel.install', 'game.bindContent')).toBe(1);
     expect(countsOf(snapshot, 'spot.add', 'gameNum.buildAll.facade')).toBe(0);
     expect(countsOf(snapshot, 'spot.add', 'resourceReaders.clear')).toBe(2);
     expect(countsOf(snapshot, 'frames.manually', 'tick')).toBe(PLAY_FRAMES);
@@ -232,17 +240,23 @@ describe('0572: pinned before-0559 engine profile', () => {
       });
       const plan = library.configuration();
       expect(plan.order).toEqual(['base@1.0.3', 'gameplay-b@1.0.0']);
-      expect((await meter.phase('adopt', () => game.applyWorkspaceConfiguration(plan, true))).ok).toBe(true);
-      expect((await meter.phase('same', () => game.applyWorkspaceConfiguration(plan, false))).ok).toBe(true);
-      expect(await meter.phase('restore same host', () => game.restoreAppliedWorkspace())).toBe(true);
-      const official = meter.identity(game.registry);
-      const loads = (phase: string) => meter.phases.find(p => p.name === phase)!.observations.filter(o => o.name === 'registry.load');
-      expect(loads('adopt').map(o => o.count)).toEqual([2, 2, 2]);
-      expect(loads('adopt').map(o => o.receiver)).toContain(official);
-      expect(loads('same').map(o => o.count)).toEqual([2]);
-      expect(loads('same')[0].receiver).not.toBe(official);
-      expect(loads('restore same host').map(o => o.count)).toEqual([2, 2, 2]);
-      expect(loads('restore same host').map(o => o.receiver)).toContain(official);
+      const phases = [
+        { label:'adopt', action: async () => (await game.applyWorkspaceConfiguration(plan,true)).ok },
+        { label:'same', action:async () => (await game.applyWorkspaceConfiguration(plan,false)).ok },
+        { label:'restore same host', action: () => game.restoreAppliedWorkspace() },
+      ] as const;
+      const adopted: number[] = [];
+      for (const { label,action } of phases) {
+        expect(await meter.phase(label,action)).toBe(true);
+        const official = meter.identity(game.registry);
+        adopted.push(official);
+        const loads = meter.phases.find(p => p.name === label)!.observations.filter(o => o.name === 'registry.load');
+        expect(loads.map(o => o.count), label).toEqual([2]);
+        expect(loads.map(o => o.receiver), label).not.toContain(official);
+        expect(meter.calls(label,'game.bindContent')).toBe(1);
+      }
+      // Same-looking plans still compose/bind conservatively; no alias to the prior live registry.
+      expect(new Set(adopted).size).toBe(3);
     } finally { meter.restore(); game.dispose(); }
     expect(Registry.prototype.load).toBe(originalLoad);
   });
@@ -323,7 +337,7 @@ if (process.env.ENGINE_PROFILE === '1') it('exports raw cold/frames/route wall s
   try {
     const commit = git('rev-parse', 'HEAD');
     serialize({
-      kind: 'environment', experiment: '0572-in-memory-baseline-v1', engineBase: PROFILE_ENGINE_BASE,
+      kind: 'environment', experiment: '0572-isolated-install-v2', engineBase: PROFILE_ENGINE_BASE,
       commit, treeStatus: git('status', '--porcelain'), engineDiff: profileDigest(git('diff', '--binary', 'HEAD', '--', 'src')),
       startedAt, lock: profileDigest(readFileSync(root + '/package-lock.json', 'utf8')), fileDigests,
       seed: PROFILE_SEED, cpu: cpus()[0]?.model, arch: arch(), platform: platform(), release: release(), node: process.version,
