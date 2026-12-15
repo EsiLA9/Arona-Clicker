@@ -19,7 +19,7 @@ export class StoryEntryReactionMount {
     eventBus: EventBus,
     private readonly getState: () => PlayerState,
   ) {
-    eventBus.on('storyCompleted', event => this.mountForStoryCompletion(event.storyId));
+    eventBus.on('storyCompleted', event => this.mountForEntryCompletion(event.entryId));
   }
 
   mountForInit(initId: string): void {
@@ -27,7 +27,7 @@ export class StoryEntryReactionMount {
     this.currentInitId = initId;
     for (const entry of this.entries()) {
       if (!this.isAvailableInInit(entry, initId)) continue;
-      if (!this.hasCompleted(entry.storyId)) continue;
+      if (!this.hasCompletedEntry(entry.id)) continue;
       this.mountEntry(entry);
     }
   }
@@ -38,17 +38,28 @@ export class StoryEntryReactionMount {
     this.currentInitId = null;
   }
 
-  private mountForStoryCompletion(storyId: string): void {
+  /** Required rule registration tickets roll back with TriggerSystem. */
+  reconcileGroupsAfterDiscard(): void {
+    this.groups.clear();
+    const initId = this.currentInitId;
+    if (!initId) return;
+    for (const entry of this.entries()) if (this.isAvailableInInit(entry,initId) && this.hasCompletedEntry(entry.id)) {
+      this.groups.add(`story-entry:${entry.id}`);
+    }
+  }
+
+  private mountForEntryCompletion(entryId: string): void {
     const initId = this.currentInitId;
     if (!initId) return;
     for (const entry of this.entries()) {
-      if (entry.storyId !== storyId || !this.isAvailableInInit(entry, initId)) continue;
+      if (entry.id !== entryId || !this.isAvailableInInit(entry, initId)) continue;
       this.mountEntry(entry);
     }
   }
 
   private mountEntry(entry: StoryEntryDef): void {
     const group = `story-entry:${entry.id}`;
+    if (this.groups.has(group)) return;
     this.groups.add(group);
     for (const reaction of entry.reactions ?? []) {
       if (reaction.activation && reaction.activation !== 'after-completion') continue;
@@ -66,8 +77,8 @@ export class StoryEntryReactionMount {
     };
   }
 
-  private hasCompleted(storyId: string): boolean {
-    return this.getState().storyLog.some(story => story.storyId === storyId);
+  private hasCompletedEntry(entryId: string): boolean {
+    return this.getState().storyLog.some(story => story.entryId === entryId);
   }
 
   private isAvailableInInit(entry: StoryEntryDef, initId: string): boolean {

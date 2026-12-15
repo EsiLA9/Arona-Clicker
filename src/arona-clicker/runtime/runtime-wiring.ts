@@ -273,6 +273,7 @@ export function wireGameInstance(
   g.affectorEngine.devLog = g.devLog;
   g.passivePoolSystem = new PassivePoolSystem(g.registry, g.conditionSystem, g.eventBus);
   g.storyService = new StoryService({
+    commandCommit: g.mutations.commandCommit,
     registry: g.registry,
     conditionSystem: g.conditionSystem,
     effectEngine: g.effectEngine,
@@ -440,6 +441,9 @@ export function wireGameInstance(
     const published = hooks.getState();
     g.tagStatService.setState(published);
     g.visibilityEngine.recomputeAll(published);
+    g.passivePoolSystem.rebuildIndex();
+    storyEntryReactions.reconcileGroupsAfterDiscard();
+    storyFollowUps.reconcileAfterDiscard();
     g.gameNumSystem.buildAll(published);
   });
 

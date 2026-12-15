@@ -1,3 +1,5 @@
+import type { StoryFinishing } from '../../../engine/contracts/story-cursor';
+import type { PassiveOrigin } from '../../../engine/contracts/story-playback-state';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import { projectStoryContent, storyNodeDisplay } from '../../../data-services/authoring/story-content-display';
 import type { StoryEntryDef } from '../../../data-services/contracts/story-entry';
@@ -34,7 +36,9 @@ export interface StoryNodeSession {
   called?: boolean;
   continued?: boolean;
   scene?: import('../../../data-services/contracts/story-node').StoryStartContext;
-  finishing?: { localFlags?: import('../../../engine/contracts/story-run-flags').StoryRunFlags; terminalStoryId: string; settled: boolean; error?: string; receipts?: readonly import('../../../engine/contracts/effect-receipt').EffectReceipt[]; completionRecorded?: boolean };
+  passiveOrigin?: PassiveOrigin;
+  areaDelivery?: Readonly<{ entryId:string; areaId:string; sourceId:string }>;
+  finishing?: StoryFinishing;
 }
 
 export interface CreateStoryNodeSessionOptions {

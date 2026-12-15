@@ -9,7 +9,7 @@ import type { ResourceBalanceView } from './resource';
 
 /** Condition 只观察故事完成记录的稳定 ID，不依赖产品的 passive/active 记录形状。 */
 export interface StoryCompletionState {
-  readonly storyId: string;
+  readonly settlementStoryId: string;
 }
 
 /** Condition 只读取原型统计中的累计获得数。 */

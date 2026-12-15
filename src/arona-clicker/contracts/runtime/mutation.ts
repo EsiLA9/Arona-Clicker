@@ -1,6 +1,6 @@
 import type { PaymentAuthorization } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
-import type { AreaStoryDelivery, CompletedStory } from '../../types/story-state';
+import type { AreaStoryDelivery, CompletedStory, StoryEffectStart } from '../../types/story-state';
 import type { CharaCustomOverride } from '../../types/chara-profile';
 import type { PlayerState } from '../../types/state';
 import type { StoryDirectoryPath } from '../../types/story-state';
@@ -67,7 +67,12 @@ export interface CharacterProfileMutationPort extends StateMutationHostPort {
 }
 
 export interface StoryMutationPort extends StateMutationHostPort {
-  completeStory(story: CompletedStory, sourceEntryId?: string, onCommitted?: () => void, directoryPath?: StoryDirectoryPath): void;
+  commitStoryCompletion(
+    story: CompletedStory, directoryPath?: StoryDirectoryPath, sourceDelivery?: Pick<AreaStoryDelivery,'entryId'|'areaId'|'sourceId'>,
+  ): void;
+  writeCompletionFacts(completionId: CompletedStory['completionId'], facts: CompletedStory['facts']): CompletedStory;
+  enqueueStoryEffectStart(start: StoryEffectStart): boolean;
+  removeStoryEffectStart(requestId: string): void;
   createAreaStoryDelivery(delivery: Omit<AreaStoryDelivery, 'status'>): boolean;
   recordStoryRead(storyId: string, talkletIndex: number, choiceIndex?: number, sourceEntryId?: string, directoryPath?: StoryDirectoryPath): void;
   setPassiveCooldowns(cooldowns: Record<string, number>): void;

@@ -21,7 +21,7 @@ export function renderChatContent(
   readOnly ||= !!replayId && game.story.getReplayPlaybackView(replayId)?.phase === 'idle';
   const story = replayId ? game.story.getReplayStoryView(replayId) : view.currentStory;
   const activeStory = [...game.registry.activeStories.values()][0];
-  const activeCompleted = activeStory ? view.storyLog.some(item => item.storyId === activeStory.storyId) : false;
+  const activeCompleted = activeStory ? view.storyLog.some(item => item.entryId === activeStory.id) : false;
 
   const history = renderChatHistory(chatEntries, ctx);
   // choice 页：仅已确认文本（confirmed）后才渲染选项卡片；未确认时 text 已在聊天流中，
