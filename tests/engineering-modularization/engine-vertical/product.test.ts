@@ -470,3 +470,33 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     expect(cold.command.moveMap(first.runId,'exit').currentNodeId).toBe('exit');
   } finally { for (const item of opened.reverse()) await close(item); }
 },35_000);
+
+it('publishes restored Story presentation without starting the paused world clock', async () => {
+  const factory = new IDBFactory();
+  const initial = await open(factory,'vertical-paused-presentation');
+  let reopened:Product|undefined;
+  try {
+    const main = await importZip(initial,mainFiles());
+    expect(await initial.game.applySavedConfiguration(plan(initial,main),[],true)).toMatchObject({ok:true});
+    expect(initial.command.startNewGame(ID.init)).toBe(true);
+    const frame = initial.game.state.totalFrames;
+    await initial.game.persistProgress();
+    await close(initial);
+    reopened = await open(factory,'vertical-paused-presentation',false);
+    expect(reopened.started).toBe('restored');
+    expect(reopened.game.running).toBe(false);
+    // Same startup boundary used by main.ts after the application's UI has mounted.
+    reopened.game.startColdDriver();
+    expect(reopened.game.running).toBe(false);
+    finishStoryEntry(reopened,ID.E1);
+    expect(reopened.game.story.getPlaybackView().phase).toBe('idle');
+    finishStoryEntry(reopened,ID.E3);
+    expect(reopened.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
+    expect(reopened.game.state.resources[ID.C]).toBe(20);
+    expect(reopened.game.state.totalFrames).toBe(frame);
+    expect(reopened.game.running).toBe(false);
+  } finally {
+    if (reopened) await close(reopened);
+    else await close(initial);
+  }
+},35_000);

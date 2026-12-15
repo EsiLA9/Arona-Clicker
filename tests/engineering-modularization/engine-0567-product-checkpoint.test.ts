@@ -400,7 +400,9 @@ describe('0567 v4 actual isolated GameInstance', () => {
     const command = { runId: live.runId, requestId: 'confirmed', expectedStep: live.step,
       expectedCommitVersion: live.commitVersion, choiceKey: mapEncounterChoiceKey(encounter),
       draft: { nodeId: encounter.nodeId, round: encounter.round, draftVersion: encounter.draftVersion } };
-    const ended = source.commitMapEncounterRound(command);
+    const ending = source.commitMapEncounterRound(command);
+    if (ending.status !== 'committed') throw Error(JSON.stringify(ending));
+    const ended = ending.result;
     expect(ended).toMatchObject({ status: 'success', step: 1 });
     const saved = source.captureCurrentCheckpoint(basis, clock, exact);
     if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
@@ -421,9 +423,9 @@ describe('0567 v4 actual isolated GameInstance', () => {
     if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
     target.installCurrentRestore(ready.plan);
     expect(target.commitMapEncounterRound({ ...command, requestId: 'retry' })).toMatchObject({
-      replayed: true, runId: live.runId, lastAccepted: { operationId: ended.lastAccepted?.operationId },
+      status: 'committed', result: { replayed: true, runId: live.runId, lastAccepted: { operationId: ended.lastAccepted?.operationId } },
     });
-    expect(() => target.commitMapEncounterRound({ ...command, choiceKey: '[[["shiroko","swap","other"]],[],null,null]' })).toThrow('StepConflict');
+    expect(target.commitMapEncounterRound({ ...command, choiceKey: '[[["shiroko","swap","other"]],[],null,null]' })).toMatchObject({ status: 'rejected', reason: 'StepConflict' });
   });
 
 });

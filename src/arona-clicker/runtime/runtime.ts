@@ -177,7 +177,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   startColdDriver(): void {
     const start = this.coldShouldRun;
     this.coldShouldRun = false;
-    if (start && this.currentGame.state.activeInit) this.currentGame.resumeAfterAuthoring();
+    if (!this.destroyed && !this.authorityLost && !this.writeBarrier && this.currentGame.state.activeInit) this.currentGame.resumeAfterAuthoring(start);
   }
 
   private clockFor(game: GameInstance, running: boolean, sampledNow = Date.now()): SaveClock {
@@ -249,7 +249,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private loseAuthority(): void {
     this.authorityLost = true;
     this.writeBarrier = true;
-    this.active.game.stop();
+    this.active.game.pauseForAuthoring();
     this.setPackOrganizationStage('failed');
   }
 
@@ -407,7 +407,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       await this.restoreCommittedGame(saved);
       this.restoredProgress = undefined;
-      if (this.state.activeInit && saved.progress.checkpoint.clock.mode === 'running') this.currentGame.resumeAfterAuthoring();
+      if (this.state.activeInit) this.currentGame.resumeAfterAuthoring(saved.progress.checkpoint.clock.mode === 'running');
       return detachedPresentation(saved.progress.presentation);
     } catch (error) {
       if (error instanceof AdoptionConflict) this.loseAuthority();
@@ -415,9 +415,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     } finally {
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old) {
-          if (wasRunning) old.game.resumeAfterAuthoring();
-          else if (wasPresenting) old.game.storyService.resumePlayback();
+        if (!this.destroyed && this.active === old && (wasRunning || wasPresenting)) {
+          old.game.resumeAfterAuthoring(wasRunning);
         }
       }
     }
@@ -463,9 +462,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       if (!this.authorityLost) {
         this.writeBarrier = false;
-        if (!this.destroyed && this.active === old) {
-          if (wasRunning) old.game.resumeAfterAuthoring();
-          else if (wasPresenting) old.game.storyService.resumePlayback();
+        if (!this.destroyed && this.active === old && (wasRunning || wasPresenting)) {
+          old.game.resumeAfterAuthoring(wasRunning);
         }
       }
     }
@@ -687,7 +685,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.packageLibrary.adoptRuntimeDatapacks(datapacks, new Map(datapacks.map(pack => [
         pack, this.storyOverlaySources.has(pack) ? this.storyOverlaySources.get(pack) : this.runningPackRecords.get(pack),
       ])));
-      if (wasRunning && this.state.activeInit) this.currentGame.resumeAfterAuthoring();
+      if (this.state.activeInit) this.currentGame.resumeAfterAuthoring(wasRunning);
     } finally { this.discardGame(candidate); }
   }
 
@@ -939,7 +937,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.activateGame(candidate);
       this.runtimeMod = null;
       this.runtimeEditorPackRecordId = null;
-      if (resume && this.state.activeInit) this.currentGame.resumeAfterAuthoring();
+      if (this.state.activeInit) this.currentGame.resumeAfterAuthoring(resume);
       return accept ? this.packageLibrary.acceptPreparedConfiguration(draft, records) : undefined;
     } finally { this.discardGame(candidate); }
   }
@@ -1557,9 +1555,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (candidate) this.discardGame(candidate);
       this.applyingWorkspace = false;
       if (barrierEntered && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.writeBarrier = false;
-      if (!this.destroyed && !this.authorityLost && !pendingOperationId && (!committed || handedOver && !startNewTest)) {
-        if (wasRunning) this.currentGame.resumeAfterAuthoring();
-        else if (this.active === old && wasPresenting) old.game.storyService.resumePlayback();
+      if (barrierEntered && !this.authoringCheckpoint && !this.destroyed && !this.authorityLost && !pendingOperationId
+        && (!committed || handedOver && !startNewTest)) {
+        if (this.active !== old || wasRunning || wasPresenting) this.currentGame.resumeAfterAuthoring(wasRunning);
       }
       this.setPackOrganizationStage(committed && !handedOver ? 'failed' : undefined);
     }

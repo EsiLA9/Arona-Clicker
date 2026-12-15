@@ -1232,29 +1232,34 @@ export class GameInstance {
 
   // --- 生命周期 ---
 
-  /** 开始 Tick 循环 (1 tick/秒)。 */
+  /** Start the world frame driver. Presentation has its own active-instance boundary. */
   start(): void {
-    if (this.mutations.commandCommit.isQuarantined) throw new Error('CommandStateQuarantined');
-    this.storyService.resumePlayback();
+    this.resumePublishedPresentation();
     this.sessionService.start();
+  }
+
+  /** Called only after the host publishes this owner and the UI can observe it. */
+  resumePublishedPresentation(): void {
+    if (this.disposed || this.mutations.commandCommit.isQuarantined) throw new Error('PresentationOwnerUnavailable');
+    this.storyService.resumePlayback();
   }
 
   pauseForAuthoring(): boolean {
     const running = this.sessionService.running;
-    if (running) this.stop();
+    this.storyService.suspendPlayback();
+    this.sessionService.stop();
     return running;
   }
 
-  resumeAfterAuthoring(): void {
+  /** An adopted paused world may still read Story; no tick starts in that case. */
+  resumeAfterAuthoring(running = true): void {
     this.sessionService.invalidateTimerLease();
-    this.start();
+    this.resumePublishedPresentation();
+    if (running) this.sessionService.start();
   }
 
-  /** 停止 Tick 循环 */
-  stop(): void {
-    this.storyService.suspendPlayback();
-    this.sessionService.stop();
-  }
+  /** Pause world ticks, not the conversational presentation. */
+  stop(): void { this.sessionService.stop(); }
 
   /** Release the resources belonging to this instance; never reinitialize on exit. */
   dispose(): void {

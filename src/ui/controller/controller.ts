@@ -2719,7 +2719,7 @@ export class UIController {
     editorLayout.clearFoldedEdges();
     this.workbench.explorer.clearTransientState();
     this.workbenchContentRuntime?.endWorkspaceAuthoring();
-    if (this.resumeWorkbenchGame) this.game.resumeAfterAuthoring();
+    this.game.resumeAfterAuthoring(this.resumeWorkbenchGame);
     this.resumeWorkbenchGame = false;
   }
 

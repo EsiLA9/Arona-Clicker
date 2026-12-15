@@ -50,3 +50,5 @@ completeSession 同时维护 finishing、settled、completionRecorded 和奖励�
 已以真实 GameCommands 验证两个 Entry 共享结算故事、通知失败继续业务、同 token 回执、重播、第二奖强制规则失败和仅重试终局。测试见 tests/engineering-modularization/story-completion.test.ts。父子续接专项、被动池原始字游标、尾推及 0570 的稳定 reaction 票、0576 Chromium 合测仍在进行。
 
 补测：模拟第二个表现动作连续失败两次，第一动作不重复；保存结算回执及表现下标，重新打开后只再执行故障表现，两个资源、回执和完成事件不重播。父子接续固定接受时允许透传的旗标，父游标更新前不关闭子表现。当前 v4 持久化、真实嵌套夹具仍待联合验证。
+
+正式采用恢复回归：暂停的世界时钟与已发布实例的剧情播放器分别恢复。验收使用实际采用存储和 GameCommands，重开后正常完成两个新 Entry，奖励各一次且两次之间回到空闲；世界帧数仍原值、未启动 Tick。未采用候选继续保持演出暂停；进入作者工作台或丢失实例权限时关闭自动剧情推进。
