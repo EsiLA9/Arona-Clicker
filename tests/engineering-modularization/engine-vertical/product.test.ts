@@ -155,7 +155,8 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const appliedR2 = actualSpot(a,EXPECTED.r2.name,record,COVER_SPOT);
     expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r2.name+'路线');
     expect(appliedR2.adoptionId).not.toBe(originalA.adoptionId);
-    expect(appliedR2.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
+    // Internal read-cost probe; public consumers use only the installed query.
+    expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:1});
     expect(r1Query.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
     expect(a.game.openAppliedContentQuery()?.list({view:'declared'},{limit:1,cursor:r1Page.value.next})).toMatchObject({status:'stale'});
     expect(oldBrowser.getDefinition(spotRef)).toBeNull();
@@ -188,7 +189,7 @@ it('0576 product: r1/r2/r3 produce 10/13/17; edits, export, refusal and reopen n
     const moved = await a.game.applySavedConfiguration(adoptedA,[r3],false);
     expect(moved.ok,moved.message).toBe(true);
     const appliedR3 = actualSpot(a,EXPECTED.r3.name,record,MOVED_SPOT);
-    expect(appliedR3.report.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
+    expect(a.game['activeBuildReport']?.reads.find(row => row.recordId === record)?.source).toMatchObject({decodes:2});
     expect(a.game.mapRun.getEntryView(ID.map).name).toBe(EXPECTED.r3.name+'路线');
     expect(produce(a)).toBe(17);
     expect(a.game.state.resources[ID.X]).toBe(40);
