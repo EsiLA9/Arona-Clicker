@@ -2,7 +2,7 @@
 // ui/components/collection.ts — 被动闲聊收集图鉴（弹窗内容体）
 //
 // 按 Pool 划分 PassiveStoryEntry，树状呈现（子池缩进）；
-// 已收集/未收集状态来自 storyLog（跨世界线全局层）；
+// 已收集/未收集状态来自 storyLog（当前世界实际 Entry 事实）；
 // 池 gate 以「已解锁 / 未解锁」徽标实时求值展示。
 // 条目行复用 hover-wrap + data-tooltip 机制悬停查看详情。
 // ============================================================
@@ -125,9 +125,9 @@ interface CollectedInfo {
 function collectStats(ctx: UIContext): Map<string, CollectedInfo> {
   const stats = new Map<string, CollectedInfo>();
   for (const record of ctx.game.state.storyLog ?? []) {
-    const info = stats.get(record.storyId) ?? { count: 0 };
+    const info = stats.get(record.entryId) ?? { count: 0 };
     info.count += 1;
-    stats.set(record.storyId, info);
+    stats.set(record.entryId, info);
   }
   return stats;
 }
@@ -142,7 +142,7 @@ function gateBadge(ctx: UIContext, pool: PassivePoolDef): string {
 }
 
 function entryRow(ctx: UIContext, entry: PassiveStoryEntry, collected: Map<string, CollectedInfo>): string {
-  const info = collected.get(entry.storyId);
+  const info = collected.get(entry.id);
   const done = (info?.count ?? 0) > 0;
   const name = ctx.nameOf('story', entry.storyId);
   const esc = ctx.escapeHtml;

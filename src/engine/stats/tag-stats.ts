@@ -76,8 +76,8 @@ export class TagStatService {
     bus.on('enhancementRemoved', e => this.uncollect('enhancements', e.enhancementId));
     // StoryEntry 与 Story 当前 1:1 同 id：完成即收集两类 entry（按 byEntity 去重）
     bus.on('storyCompleted', e => {
-      this.collect('passiveStories', e.storyId);
-      this.collect('activeStories', e.storyId);
+      this.collect('passiveStories', e.entryId);
+      this.collect('activeStories', e.entryId);
     });
   }
 
@@ -234,8 +234,8 @@ export class TagStatService {
     }
     for (const enhId of state.unlockedEnhancements ?? []) this.collect('enhancements', enhId);
     for (const story of state.storyLog ?? []) {
-      this.collect('passiveStories', story.storyId);
-      this.collect('activeStories', story.storyId);
+      this.collect('passiveStories', story.entryId);
+      this.collect('activeStories', story.entryId);
     }
     this.recollectCharacters();
   }
@@ -279,5 +279,5 @@ export interface PlayerStateLike {
   readonly unlockedInits?: readonly string[];
   readonly visitedAreas?: readonly string[];
   readonly unlockedEnhancements?: readonly string[];
-  readonly storyLog?: readonly { storyId: string }[];
+  readonly storyLog?: readonly { entryId: string }[];
 }

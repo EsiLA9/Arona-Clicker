@@ -60,7 +60,7 @@ export function validateSaveLocation(state: PlayerState, registry: Registry): vo
 
 export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.version !== GAME_SAVE_VERSION || !saveData.storyPlayback) throw new Error('UnsupportedSaveFormat:story-nodes');
-  ctx.storyService.validateCursors(saveData.storyPlayback);
+  ctx.storyService.validateCursors(saveData.storyPlayback, saveData.playerState);
   const state = clonePlayerState(saveData.playerState);
   validateSaveLocation(state, ctx.registry);
   const tagOverrides = splitTagOverrides(

@@ -67,3 +67,9 @@ export interface StoryDeferredStart {
   readonly causalChainId: string;
   readonly handoffCount: number;
 }
+
+export type PassiveOrigin = Readonly<{
+  entryId: string;
+  owner: string | null;
+  path: readonly Readonly<{ poolId: string; childId: string; childKind: 'pool' | 'entry' }>[];
+}>;

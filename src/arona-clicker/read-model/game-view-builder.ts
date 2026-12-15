@@ -30,7 +30,12 @@ export function buildGameView(ctx: ViewBuildContext): GameView {
     unlockedEnhancements: [...state.unlockedEnhancements],
     inventory: { ...state.inventory },
     unlockedInits: [...state.unlockedInits],
-    storyLog: state.storyLog.map(story => ({ ...story })),
+    storyLog: state.storyLog.map(story => {
+      const { entryId, rootStoryId, terminalStoryId, settlementStoryId } = story;
+      return story.type === 'active'
+        ? { type: 'active', entryId, rootStoryId, terminalStoryId, settlementStoryId, choiceIndex: story.choiceIndex }
+        : { type: 'passive', entryId, rootStoryId, terminalStoryId, settlementStoryId };
+    }),
     flags: { ...state.flags },
     visibility: {
       inits: { ...visibility.inits },

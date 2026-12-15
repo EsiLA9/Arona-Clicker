@@ -1,6 +1,22 @@
 import type { StoryNodeSnapshot } from './story-node-snapshot';
 import type { StoryPresentationSnapshot } from './story-presentation-snapshot';
-import type { StoryOutputSnapshot, StoryPlaybackQueueSnapshot, StoryDeferredStart } from './story-playback-state';
+import type { StoryOutputSnapshot, StoryPlaybackQueueSnapshot, StoryDeferredStart, StoryPlaybackStep, PassiveOrigin } from './story-playback-state';
+
+export type StoryFinishing = Readonly<{
+  phase: 'terminal' | 'committed' | 'replay' | 'failed' | 'indeterminate';
+  terminalStoryId: string;
+  settlementStoryId: string;
+  localFlags?: import('./story-run-flags').StoryRunFlags;
+  completionId?: readonly [string, string];
+  operationId?: string;
+  ruleBinding?: string;
+  error?: string;
+  pendingPresentation?: Readonly<{
+    steps: readonly StoryPlaybackStep[];
+    nextIndex: number;
+    issue?: string;
+  }>;
+}>;
 
 /** One owner-scoped new-node playback checkpoint and its completion metadata. */
 export interface StoryCursorSnapshot {
@@ -20,20 +36,14 @@ export interface StoryCursorSnapshot {
   readonly channelOutput?: StoryOutputSnapshot;
   readonly queue?: StoryPlaybackQueueSnapshot;
   readonly documents?: Readonly<Record<string, string>>;
-  readonly finishing?: {
-    readonly localFlags?: import('./story-run-flags').StoryRunFlags;
-    readonly source: NonNullable<StoryNodeSnapshot['run']>['source'];
-    readonly terminalStoryId: string;
-    readonly settled: boolean;
-    readonly error?: string;
-    readonly receipts?: readonly import('./effect-receipt').EffectReceipt[];
-    readonly completionRecorded?: boolean;
-  };
+  readonly passiveOrigin?: PassiveOrigin;
+  readonly areaDelivery?: Readonly<{ entryId:string; areaId:string; sourceId:string }>;
+  readonly finishing?: StoryFinishing & { readonly source: NonNullable<StoryNodeSnapshot['run']>['source'] };
 }
 
 /** A global session plus independent chat-owner sessions for one Init. */
 export interface StoryCursorCollection {
-  readonly format: 'story-playback-v2';
+  readonly format: 'story-playback-v3';
   readonly global: StoryCursorSnapshot;
   readonly chats: Readonly<Record<string, StoryCursorSnapshot>>;
   readonly pendingStarts: readonly StoryDeferredStart[];

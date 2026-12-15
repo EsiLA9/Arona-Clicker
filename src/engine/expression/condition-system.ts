@@ -34,7 +34,7 @@ const TARGET_EVALUATORS: Record<ConditionTarget, TargetEvaluator> = {
   hasTag: (sys, cond, state) => (sys.countOwnedTagSpots(parseTagId(cond.key), state) > 0 ? 1 : 0),
   countTags: (sys, cond, state) => sys.countOwnedTagSpots(parseTagId(cond.key), state),
   stat: (sys, cond) => sys.statReader(cond.key) ?? 0,
-  hasReadStory: (_sys, cond, state) => state.storyLog.some(s => s.storyId === cond.key) ? 1 : 0,
+  hasReadStory: (_sys, cond, state) => state.storyLog.some(s => s.settlementStoryId === cond.key) ? 1 : 0,
   hasReadStoryInRun: (sys, cond) => (sys.storyRunChecker(cond.key) ? 1 : 0),
   visitedStoryInChain: (sys, cond) => (sys.storyChainChecker(cond.key) ? 1 : 0),
   // Extra 三层合并视图数值比较（缺失 → 0，语义见 docs/13 §6.2）

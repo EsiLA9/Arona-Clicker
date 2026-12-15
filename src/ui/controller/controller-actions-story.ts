@@ -12,13 +12,7 @@ import type { UIController } from './controller';
 /** 剧情操作失败 → devLog 记录（结果带 error 时；SendResult 见 completed.advance / idle.error）。 */
 export function logStoryFailure(ctrl: UIController, result: StoryStartResult | StoryAdvanceResult | SendResult): void {
   if ('type' in result) {
-    if (result.type === 'completed' && !result.advance.success) {
-      ctrl.game.devLog.record(`剧情操作失败：${storyErrorText[result.advance.error] ?? result.advance.error}`, {
-        source: 'story',
-        level: 'warning',
-        details: result.advance.error,
-      });
-    }
+    if (result.type === 'completed') logStoryFailure(ctrl, result.advance);
     if (result.type === 'idle' && result.error) {
       ctrl.game.devLog.record(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
         source: 'story',
@@ -28,7 +22,14 @@ export function logStoryFailure(ctrl: UIController, result: StoryStartResult | S
     }
     return;
   }
-  if (result.success) return;
+  if (result.success) {
+    if (result.finished && result.settlement && result.settlement.status !== 'committed') {
+      const diagnostic = result.settlement.diagnostic.message;
+      const message = result.settlement.status === 'indeterminate' ? '剧情结算尚不能确认，不要重复领取' : '剧情结算未提交，停在结局确认';
+      ctrl.game.devLog.record(message + '：' + diagnostic, { source: 'story', level: 'warning', details: diagnostic });
+    }
+    return;
+  }
   ctrl.game.devLog.record(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
     source: 'story',
     level: 'warning',

@@ -51,7 +51,7 @@ export class StoryFollowUpMount {
     const currentInitId = this.currentInitId;
     const diagnostics: StoryFollowUpDiagnostic[] = [];
     for (const entry of this.entries()) {
-      const sourceCompleted = this.hasCompleted(entry.storyId);
+      const sourceCompleted = this.hasCompletedEntry(entry.id);
       const initValid = currentInitId !== null && this.isAvailableInInit(entry, currentInitId);
       for (const followUp of entry.followUps ?? []) {
         const derivedId = this.derivedId(entry, followUp);
@@ -78,7 +78,7 @@ export class StoryFollowUpMount {
     const initId = this.currentInitId;
     if (!initId) return;
     for (const entry of this.entries()) {
-      if (!this.isAvailableInInit(entry, initId) || !this.hasCompleted(entry.storyId)) continue;
+      if (!this.isAvailableInInit(entry, initId) || !this.hasCompletedEntry(entry.id)) continue;
       for (const followUp of entry.followUps ?? []) {
         const id = this.derivedId(entry, followUp);
         if (this.isFulfilled(id)) continue;
@@ -101,7 +101,7 @@ export class StoryFollowUpMount {
       if (!area || area.initId !== initId || !this.isAvailableInInit(target, initId)) continue;
       const targetStory = this.registry.stories.get(target.storyId);
       if (!targetStory || targetStory.nodes.length === 0) continue;
-      if (this.hasCompleted(target.storyId)) {
+      if (this.hasCompletedEntry(target.id)) {
         this.triggerSystem.commitOnce(id);
         this.mounted.delete(id);
         continue;
@@ -126,8 +126,10 @@ export class StoryFollowUpMount {
     return this.getState().triggersCompleted?.includes(id) ?? false;
   }
 
-  private hasCompleted(storyId: string): boolean {
-    return this.getState().storyLog.some(story => story.storyId === storyId);
+  reconcileAfterDiscard(): void { this.reconcile(); }
+
+  private hasCompletedEntry(entryId: string): boolean {
+    return this.getState().storyLog.some(story => story.entryId === entryId);
   }
 
   private isAvailableInInit(entry: StoryEntryDef, initId: string): boolean {

@@ -246,25 +246,6 @@ export function bindEvents(ctrl: UIController): () => void {
     if (!event.areaIds.includes(ctrl.game.getView().currentAreaId ?? '')) return;
     ctrl.refreshPanels(['left']);
   });
-  // 剧情完结奖励结算 → 排队（不立即渲染）：等点击处理器处理完推进、
-  // render 内同步完最后一页台词后，再统一落账，保证聊天流顺序正确
-  on('storyRewarded', event => {
-    if (event.type !== 'storyRewarded' || event.runId) return;
-    const ctx = createUIContext(ctrl.game);
-    const summary = event.effects.map(effect => {
-      if (effect.op === 'addResource' && effect.target) {
-        return `${ctx.nameOf('resource', effect.target)} +${effect.value}`;
-      }
-      return effect.op;
-    }).join('、');
-    const parts = [
-      event.source === 'conditional' ? '条件达成' : event.source === 'first' ? '首次完成' : '再次完成',
-      summary || '无奖励',
-      ...(event.flags.length > 0 ? [`解锁标记 ${event.flags.join('、')}`] : []),
-    ];
-    const text = parts.join(' · ');
-    ctrl.pendingRewardChats.push(event.owner === undefined ? text : { text, owner: event.owner });
-  });
   // 池 gate 解锁 → 奖励样式通知（如「日程表攻防」开启深夜闲聊）
   on('poolGateChanged', event => {
     if (event.type !== 'poolGateChanged' || !event.available) return;
