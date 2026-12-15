@@ -1074,7 +1074,7 @@ export class GameInstance {
   /** A large requested advance may yield only between fully committed frames. */
   async advance(count: number, options: {
     signal?: AbortSignal; yieldEvery?: number; yieldControl?: () => Promise<void>;
-  } = {}): Promise<AdvanceReport> {
+  } = {}, stillHostAuthorized: () => boolean = () => true): Promise<AdvanceReport> {
     checkedFrame(count, 'advance.count');
     const chunk = checkedFrame(options.yieldEvery ?? 64, 'advance.yieldEvery');
     if (chunk === 0) throw new RangeError('InvalidAdvanceChunk');
@@ -1089,7 +1089,7 @@ export class GameInstance {
     };
     for (let index = 0; index < count; index += 1) {
       if (options.signal?.aborted) { result.stop = 'cancelled'; break; }
-      if (scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
+      if (!stillHostAuthorized() || scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
         || this._state.totalFrames !== fromF + result.completed
         || this.mutations.commandCommit.readSaveRevision() !== progressRevision) {
         result.stop = 'interrupted'; break;
