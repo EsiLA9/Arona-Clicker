@@ -54,3 +54,5 @@ completeSession 同时维护 finishing、settled、completionRecorded 和奖励�
 正式采用恢复回归：暂停的世界时钟与已发布实例的剧情播放器分别恢复。验收使用实际采用存储和 GameCommands，重开后正常完成两个新 Entry，奖励各一次且两次之间回到空闲；世界帧数仍原值、未启动 Tick。未采用候选继续保持演出暂停；进入作者工作台或丢失实例权限时关闭自动剧情推进。
 
 Entry 反应使用真实 Entry 与声明 reaction ID 的注册票，当前完成事件先取旧票，不能触发由自己刚建立的反应；下一次真实完成会消费符合条件的票。角色尾推在父剧情事实提交内登记，等原演出释放才开下一 Entry，不通过重复奖励重聚合。组合测试九项通过，涵盖同一 Story 两个 Entry 的反应边界与真实尾推异步接棒。
+
+被动池的实际选择移除环境随机默认。世界内独立游标仅在成功打开所选 Entry 时前进；无候选、已有播放、旧世界参数均不前进。当前 v4 锁定种子、算法和游标，重开后下一真实选择与不中断的对照一致。新验收 tests/engineering-modularization/passive-story-rng.test.ts 已通过。

@@ -1226,6 +1226,16 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
    * 被动闲聊冷却表整体替换（key = entryId / poolId，value = 上次抽取帧）。
    * 由 StoryService 在被动闲聊完结时根据 entry/pool 的 cooldownFrames 写入。
    */
+  commitPassiveDrawCursor(worldProgressId:string, expected:number):void {
+    const state = this.current;
+    if (state.worldProgressId !== worldProgressId || (state.passiveDrawCursor ?? 0) !== expected
+      || !Number.isSafeInteger(expected) || expected < 0 || expected >= Number.MAX_SAFE_INTEGER) {
+      throw new Error('PassiveDrawPositionChanged');
+    }
+    state.passiveDrawCursor = expected + 1;
+    this.commandCommit.markProgressChanged();
+  }
+
   setPassiveCooldowns(cooldowns: Record<string, number>): void {
     this.current.passiveCooldowns = cooldowns;
     this.emit({ type: 'passiveCooldownsChanged', cooldowns });

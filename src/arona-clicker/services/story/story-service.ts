@@ -188,6 +188,7 @@ export class StoryService {
       getState: opts.getState,
       hasCompletedStory: storyId => this.hasCompletedStory(storyId),
       getCurrentStoryId: owner => this.getCurrentStoryId(owner),
+      commitPassiveDrawCursor: (id,cursor)=>opts.mutations.commitPassiveDrawCursor(id,cursor),
       startStory: (storyId, expectedType, owner, startOpts) => this.startStory(storyId, expectedType, owner, startOpts),
     };
     opts.eventBus.on('areaEntered', event => {
@@ -854,6 +855,7 @@ export class StoryService {
   }
 
   triggerPassiveStory(initId = this.state.activeInit, owner?: string | null): StoryStartResult {
+    if (this.transactionDepth || this.opts.commandCommit.isBusy || this.opts.commandCommit.isQuarantined) return {success:false,error:'Busy'};
     return triggerPassiveStory(this.selection, initId, normalizeOwner(owner));
   }
 

@@ -48,15 +48,10 @@ export class PassivePoolSystem extends EventDrivenReactor {
     return this.gateCache.get(poolId) ?? true;
   }
 
-  pick(state:PlayerState, eligible:(entry:PassiveStoryEntry)=>boolean,
-    opts: { owner?:string|null; cooldowns?:Record<string,number>; blocks?:Record<string,unknown> } = {}): string|null {
-    return this.pickPath(state,eligible,opts)?.entryId ?? null;
-  }
-
   pickPath(
     state: PlayerState,
     eligible: (entry: PassiveStoryEntry) => boolean,
-    opts: { owner?: string | null; cooldowns?: Record<string, number>; blocks?: Record<string, unknown>; random?:()=>number } = {},
+    opts: { owner?: string | null; cooldowns?: Record<string, number>; blocks?: Record<string, unknown>; random:()=>number },
   ): PassiveOrigin | null {
     const { owner = null, cooldowns = {}, blocks = {} } = opts;
     const frame = state.totalFrames;
@@ -73,7 +68,8 @@ export class PassivePoolSystem extends EventDrivenReactor {
         if (active.has(nodeId) || active.size >= 32) return;
         const effectiveOwner = pool.owner ?? inheritedOwner;
         if (pool.owner && !ownerOk(pool.owner) || effectiveOwner && blocks[effectiveOwner]
-          || cooling(poolCooldownKey(pool.id),pool.cooldownFrames) || !this.isAvailable(nodeId,state)) return;
+          || cooling(poolCooldownKey(pool.id),pool.cooldownFrames)
+          || pool.condition && !this.conditionSystem.evaluateGroup(pool.condition,state)) return;
         active.add(nodeId);
         for (const child of pool.children) {
           const childKind = this.registry.passivePools.has(child.id) ? 'pool' : 'entry';
@@ -97,7 +93,7 @@ export class PassivePoolSystem extends EventDrivenReactor {
     for (const entry of this.registry.passiveStories.values()) if (!referenced.has(entry.id)) walk(entry.id,1,undefined,[]);
     const total = leaves.reduce((sum,leaf) => sum + leaf.weight,0);
     if (!Number.isFinite(total) || total <= 0) return null;
-    const unit = (opts.random ?? Math.random)();
+    const unit = opts.random();
     if (!(unit >= 0 && unit < 1)) throw new Error('InvalidPassivePoolRandomValue');
     let roll = unit * total;
     for (const leaf of leaves) {

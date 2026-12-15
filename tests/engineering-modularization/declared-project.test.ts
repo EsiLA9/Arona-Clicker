@@ -48,9 +48,7 @@ it('preserves actual pool picks and ordinals through regrouping and reversed ZIP
     registry.load(defaultDatapack);
     registry.load(pack.datapack);
     const pools = new PassivePoolSystem(registry, new ConditionSystem());
-    const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-    try { expect(pools.pick(createDefaultState(), row => keys.includes(row.id))).toBe(keys[1]); }
-    finally { random.mockRestore(); }
+    expect(pools.pickPath(createDefaultState(),row=>keys.includes(row.id),{random:()=>0.5})?.entryId).toBe(keys[1]);
   }
   expect(new Set(positions).size).toBe(3);
 });
