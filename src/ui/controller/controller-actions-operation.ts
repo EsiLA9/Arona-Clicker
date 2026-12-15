@@ -1334,13 +1334,15 @@ function readMapShopDraftToken(target: HTMLElement): MapRunShopDraftToken | null
   const nodeId = target.dataset.mapShopNodeId;
   const activityId = target.dataset.mapShopActivityId;
   const draftVersion = Number(target.dataset.mapShopDraftVersion);
-  if (!nodeId || !activityId || !Number.isSafeInteger(draftVersion) || draftVersion < 0) return null;
-  return { nodeId, activityId, draftVersion };
+  const baseStep = Number(target.dataset.mapBaseStep);
+  if (!nodeId || !activityId || !Number.isSafeInteger(draftVersion) || draftVersion < 0 || !Number.isSafeInteger(baseStep) || baseStep < 0) return null;
+  return { nodeId, activityId, draftVersion, baseStep };
 }
 
 function mapCommandErrorText(error: unknown): string {
   const detail = error instanceof Error ? error.message : '';
-  if (/stale|version is stale/i.test(detail)) return '行动状态已更新，请检查当前准备和目标后重试。';
+  if (/StepConflict/.test(detail)) return '该步已按另一选择结算，已显示当前地图。';
+  if (/StepExpired|FutureStep|WrongRun|stale|version is stale/i.test(detail)) return '行动状态已更新，请检查当前准备和目标后重试。';
   if (/target|目标/i.test(detail)) return '目标已失效，请重新选择当前合法目标。';
   if (/useCondition|inventory|Consumable|Item.*(?:missing|not|no longer)/i.test(detail)) return '道具条件或库存已变化，请重新检查。';
   if (/PlayerCost|resource cost|afford|resource balance/i.test(detail)) return '本轮费用或资源余额不足，请调整行动后重试。';
@@ -1704,11 +1706,14 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
     } else if (target.hasAttribute('data-map-commit')) {
       const draft = readMapDraftToken(target);
       const expectedCommitVersion = Number(target.dataset.mapExpectedCommitVersion);
-      if (!draft || !Number.isSafeInteger(expectedCommitVersion) || expectedCommitVersion < 0) return true;
+      const expectedStep = Number(target.dataset.mapBaseStep);
+      const choiceKey = target.dataset.mapChoiceKey;
+      if (!draft || !choiceKey || !Number.isSafeInteger(expectedCommitVersion) || expectedCommitVersion < 0
+        || !Number.isSafeInteger(expectedStep) || expectedStep < 0) return true;
       const command: MapRunEncounterCommitCommand = {
         runId,
-        requestId: `${runId}:${draft.nodeId}:${draft.activityId ?? '-'}:${draft.round}:${draft.draftVersion}`,
-        expectedCommitVersion,
+        requestId:globalThis.crypto.randomUUID(),
+        expectedCommitVersion,expectedStep,choiceKey,
         draft,
       };
       ctrl.commands.commitMapEncounterRound(command);
@@ -1717,7 +1722,7 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
       const draft = readMapShopDraftToken(target);
       const offerId = target.dataset.offerId;
       if (!draft || !offerId) return true;
-      ctrl.commands.purchaseMapShopOffer(runId, offerId, `${runId}:shop:${draft.activityId}:${draft.draftVersion + 1}`, draft);
+      ctrl.commands.purchaseMapShopOffer(runId, offerId, globalThis.crypto.randomUUID(), draft);
       refreshMapWorkspacePreservingActionFocus(ctrl, runId, target);
     } else if (target.hasAttribute('data-map-shop-leave')) {
       const draft = readMapShopDraftToken(target);

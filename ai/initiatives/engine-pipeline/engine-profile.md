@@ -109,9 +109,9 @@ NODE_OPTIONS=--max-old-space-size=5120 ENGINE_PROFILE=1 npm test -- tests/engine
 
 相同种子的计数、无钩子轮和后续重放保持业务摘要：余额从缺省 0 起，十帧实际基础生产每帧 12，第 9 帧由 `base:trigger:first_credit_milestone` 另发 25，末值 145，热撤回后数值节点 666。原历史 629 个节点未重演。另两个窄探针的固定断言是产品宿主三操作 6/2/6 次 raw load（非真实进程重开），以及千文件解析 1000/0/1/1000 次（声明收集，不是严格构建）。0559 后比较应复用输入与状态口径，并以同机多批结果评价效果。
 
-## 当前生产入口复验：0559 装配、0560 采用、0569 帧提交
+## 当前宿主与帧探针复验：0559、0560、0569
 
-本轮检出 `1ad535dcb405bee66f521d58e2eca0eef3bee9a5`，采样起点工作树干净，仍为 Linux/x64、AMD EPYC 7763、Node 24.24.0。独立制品 `engine-profile-2026-12-15T17-23-12.909Z-72.jsonl`，SHA-256 `3051aaa0a53896dfc07380bd9f77f099d4b6b520a77e9e590dc0589778528bc8`。沿用上节的命令、八格夹具和样本协议：快捷 11 项，包含计时的完整 12 项，160 个有效计时样本、8 个预热与 8 个计数，末行失败空。没有将旧计数当成可接受的另一结果。
+原始记录中的 `v4` 是探针协议标签，不表示本批已测 0567 的 4.0.0 存档接线。本轮检出 `1ad535dcb405bee66f521d58e2eca0eef3bee9a5`，采样起点工作树干净，仍为 Linux/x64、AMD EPYC 7763、Node 24.24.0。独立制品 `engine-profile-2026-12-15T17-23-12.909Z-72.jsonl`，SHA-256 `3051aaa0a53896dfc07380bd9f77f099d4b6b520a77e9e590dc0589778528bc8`。沿用上节的命令、八格夹具和样本协议：快捷 11 项，包含计时的完整 12 项，160 个有效计时样本、8 个预热与 8 个计数，末行失败空。没有将旧计数当成可接受的另一结果。
 
 产品宽口径只计调用而不纳入墙钟下表。启动 `bootAdoptedSession`、同计划再次严格采用 `applySavedConfiguration`、销毁后用同一数据库的独立连接及新宿主冷恢复，各有一个构建 Registry 接收两次原始 load（Base 和 gameplay-b），一次 `GameInstance.bindContent`，正式实例 Registry 自始无 raw load。恢复保留原 adoptionId，不读取实时图片。该计数测试用 Node 的 fake-indexeddb 运行真实事务代码，非浏览器时延样本。
 

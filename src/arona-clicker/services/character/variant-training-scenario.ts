@@ -92,8 +92,10 @@ function wireSnapshot(value: unknown, allowScenario: boolean, fromOwner: boolean
     wire = JSON.parse(json);
   }
   canonical(wire);
-  exact(wire, ['mapId', 'resumeVersion', 'run'], allowScenario ? ['scenario'] : []);
+  exact(wire, ['format', 'mapId', 'resumeVersion', 'run'], allowScenario ? ['scenario'] : []);
+  requireValue(wire.format === 'map-run-v2', 'Unknown Map run format');
   const snapshot = {
+    format:wire.format,
     mapId: wire.mapId,
     resumeVersion: wire.resumeVersion,
     run: wire.run,

@@ -13,7 +13,8 @@ import type { WorldInformationTargetRef } from '../contracts/world-information';
 export type StoryRunEndReason = 'completed' | 'replaced' | 'cancelled' | 'failed';
 
 export type GameEvent =
-  | { type: 'resourceChanged'; resource: string; delta: number; newValue: number }
+  // Before/after are account facts; don't reconstruct either from an IEEE-754 delta.
+  | { type: 'resourceChanged'; resource: string; delta: number; oldValue: number; newValue: number }
   | { type: 'spotLevelChanged'; spotId: string; newLevel: number; oldLevel?: number }
   | {
       type: 'spotDefinitionChanged';

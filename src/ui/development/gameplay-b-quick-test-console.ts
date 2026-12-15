@@ -1,3 +1,4 @@
+import { mapEncounterChoiceKey } from '../../arona-clicker/services/map/map-encounter-confirmation';
 import type { GameInstance } from '../../arona-clicker/runtime/runtime-game-instance';
 import type { MapRunEncounterSourceTarget } from '../../arona-clicker/contracts/map/map-run';
 import type { GameCommands, MapRunQuery } from '../../arona-clicker/contracts/runtime/runtime';
@@ -279,7 +280,7 @@ export function applyGameplayBQuickTestMapOperations(
         commands.commitMapEncounterRound({
           runId,
           requestId: `${runId}:quick-test:${view.run.commitVersion}`,
-          expectedCommitVersion: view.run.commitVersion,
+          expectedCommitVersion: view.run.commitVersion, expectedStep:view.run.step, choiceKey:mapEncounterChoiceKey(view.run.activeEncounter!),
           draft: view.actionPreview.draft,
         });
       }

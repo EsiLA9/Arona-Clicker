@@ -91,12 +91,26 @@ export interface InitServiceOptions {
   getAreaGraph: () => AreaTravelGraph;
 }
 
+interface WorldSessionRecovery {
+  /** Two-stage handoff: snapshot preparation must not retire the source owner. */
+  preparePark(state: Readonly<PlayerState>): () => void;
+  prepareResume(proposed: PlayerState, same: boolean): () => void;
+  retireActive(): void;
+  discard(worldProgressId?: string): void;
+}
+
 export class InitService {
   /** 当前已挂载的世界线 Trigger 分组状态（init:<initId>；null = 未挂载）。 */
   private readonly initTriggerGroup: InitTriggerGroupState = { group: null };
   /** per-Init 快照操作（保存/恢复/清除/播种）。 */
   private readonly savepoint: InitSavepoint;
   private runtimeGeneration = 0;
+  private worldSessions?: WorldSessionRecovery;
+
+  bindWorldSessions(recovery: WorldSessionRecovery): void {
+    if (this.worldSessions) throw new Error('WorldSessionOwnerAlreadyBound');
+    this.worldSessions = recovery;
+  }
 
   constructor(private readonly opts: InitServiceOptions) {
     this.savepoint = new InitSavepoint(opts.registry, opts.getState, {
@@ -231,7 +245,7 @@ export class InitService {
    * 进入一个 Init：清理非本世界线 Spot，定位默认 Area，解锁默认 Spot，
    * 自动展开起始剧情，执行进入条目，挂载世界线专属 Trigger。
    */
-  enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan): void {
+  enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
@@ -260,6 +274,7 @@ export class InitService {
     if (isFirstEnter) {
       state.visitedInits = [...visitedInits, initId];
     }
+    installSessions?.();
     this.opts.statsService.beginSession();
     this.opts.affectorEngine.reconcileMounts(true);
     if (timedRestore) this.opts.affectorEngine.restoreTimedEffects(timedRestore);
@@ -476,6 +491,7 @@ export class InitService {
     }
 
     this.disposeRuntimeForTransition();
+    this.worldSessions?.discard();
     const next = this.opts.createDefaultState();
     // 选择大厅允许先购买 GlobalEnh；此时尚未进入任何 Init，进入首个 Init
     // 不应清除刚刚获得的全局资产。已有世界线重新开始仍保持完整清空语义。
@@ -513,7 +529,11 @@ export class InitService {
   /** 软重启：保存全量快照并清除当前 Run 的 per-Init 状态。 */
   restartInit(): void {
     const initId = this.state.activeInit;
-    if (initId) this.savepoint.save(initId);
+    if (initId) {
+      const parkSessions = this.worldSessions?.preparePark(this.state);
+      this.savepoint.save(initId);
+      parkSessions?.();
+    }
 
     this.disposeRuntimeForTransition();
     this.savepoint.clear();
@@ -533,15 +553,17 @@ export class InitService {
     const isCurrent = this.state.activeInit === initId;
     const parked = this.state.initSnapshots?.[initId];
     let timedRestore: TimedAffectorRestorePlan | undefined;
+    let installSessions: (() => void) | undefined;
     try {
+      const proposed = isCurrent ? this.state : parked && this.savepoint.preview(initId, parked);
+      if (proposed) installSessions = this.worldSessions?.prepareResume(proposed, isCurrent);
       const savedTiming = isCurrent ? this.opts.affectorEngine.captureTimedEffects(this.state.totalFrames) : parked?.timedEffects;
       if (savedTiming) {
-        const proposed = isCurrent ? this.state : this.savepoint.preview(initId, parked!);
-        timedRestore = this.opts.affectorEngine.prepareTimedRestore(savedTiming, initId, proposed.totalFrames,
-          source => timedAffectorOwnerPresent(proposed, source));
+        timedRestore = this.opts.affectorEngine.prepareTimedRestore(savedTiming, initId, proposed!.totalFrames,
+          source => timedAffectorOwnerPresent(proposed!, source));
       }
     } catch (error) {
-      this.opts.devLog.record('世界线的限时效果无法恢复，当前进度保留', {
+      this.opts.devLog.record('世界线的活动或限时效果无法恢复，当前进度保留', {
         source: 'init', level: 'error', details: error instanceof Error ? error.message : String(error),
       });
       return false;
@@ -571,13 +593,14 @@ export class InitService {
     this.opts.triggerSystem.setState(this.state);
 
     this.unlockInit(initId);
-    this.enterInit(initId, timedRestore);
+    this.enterInit(initId, timedRestore, installSessions);
     this.logInitReachability('世界线可及性：切换世界');
     return true;
   }
 
   hardRestartInit(): void {
     const initId = this.state.activeInit;
+    if (initId && this.state.worldProgressId) this.worldSessions?.discard(this.state.worldProgressId);
     if (initId && this.state.initSnapshots) {
       delete this.state.initSnapshots[initId];
     }
@@ -597,6 +620,8 @@ export class InitService {
   }
 
   hardResetInit(initId: string): void {
+    const old = this.state.initSnapshots?.[initId];
+    if (old?.worldProgressId && old.worldProgressId !== this.state.worldProgressId) this.worldSessions?.discard(old.worldProgressId);
     if (this.state.initSnapshots) delete this.state.initSnapshots[initId];
     this.opts.devLog.record(`已彻底重置世界线快照：${initId}`, { source: 'init', level: 'warning' });
   }
@@ -626,6 +651,7 @@ export class InitService {
   }
 
   private disposeRuntimeForTransition(): void {
+    this.worldSessions?.retireActive();
     this.withdrawInformationRevealWatches();
     this.invalidateRuntimeGeneration();
     this.opts.stop();

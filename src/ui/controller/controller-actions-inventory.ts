@@ -89,20 +89,22 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
 
 function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaymentAction, paymentOptionId?: string): void {
   const spotName = ctrl.game.world.spots.get(spotId)?.name ?? spotId;
-  if (action === 'unlock') {
-    const result = ctrl.commands.unlockSpot(spotId, paymentOptionId);
-    if (result.success) ctrl.toast.show(`已解锁 <b>${spotName}</b>`, 'success');
-    else if (result.error === 'PaymentOptionRequired' && result.paymentOptionIds?.length) {
-      openSpotPaymentModal(ctrl, spotId, action, result.paymentOptionIds);
-      return;
-    } else ctrl.toast.show(`解锁失败：${spotPaymentErrorText(result.error)}`, 'error');
+  const outcome = action === 'unlock'
+    ? ctrl.commands.unlockSpot(spotId, paymentOptionId)
+    : ctrl.commands.upgradeSpot(spotId, paymentOptionId);
+  const name = action === 'unlock' ? '解锁' : '升级';
+  if (outcome.status === 'committed') {
+    const result = outcome.result;
+    ctrl.toast.show('newLevel' in result ? `<b>${spotName}</b> 已升级至 Lv.${result.newLevel}` : `已解锁 <b>${spotName}</b>`, 'success');
+  } else if (outcome.status === 'indeterminate') {
+    ctrl.toast.show(`${name}状态不明，先别重试。重新载入并核对设施与余额。`, 'error');
   } else {
-    const result = ctrl.commands.upgradeSpot(spotId, paymentOptionId);
-    if (result.success) ctrl.toast.show(`<b>${spotName}</b> 已升级至 Lv.${result.newLevel}`, 'success');
-    else if (result.error === 'PaymentOptionRequired' && result.paymentOptionIds?.length) {
-      openSpotPaymentModal(ctrl, spotId, action, result.paymentOptionIds);
+    const denied = outcome.detail;
+    if (denied?.error === 'PaymentOptionRequired' && denied.paymentOptionIds?.length) {
+      openSpotPaymentModal(ctrl, spotId, action, denied.paymentOptionIds);
       return;
-    } else ctrl.toast.show(`升级失败：${spotPaymentErrorText(result.error)}`, 'error');
+    }
+    ctrl.toast.show(`${name}失败：${denied ? spotPaymentErrorText(denied.error) : (outcome.category === 'rule-fault' ? '规则执行失败，未提交' : '暂时无法操作')}`, 'error');
   }
   if (!ctrl.refreshCurrentSpotCards('spot-payment')) ctrl.refreshPanels(['right']);
 }

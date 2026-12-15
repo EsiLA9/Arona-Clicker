@@ -295,7 +295,7 @@ function projectAttachment(from: PackWorkingCopy, to: PackWorkingCopy, current: 
     if (before === after) continue;
     const live = contentsAt(current, baseline.get(path));
     const leaves = leafWrites.get(path);
-    if (leaves && typeof before === 'string' && typeof after === 'string' && typeof live === 'string') {
+    if (live !== before && leaves && typeof before === 'string' && typeof after === 'string' && typeof live === 'string') {
       Object.defineProperty(changes, path, { value: replayAuthorLeaves(before, after, live, leaves), enumerable: true, configurable: true });
       continue;
     }
