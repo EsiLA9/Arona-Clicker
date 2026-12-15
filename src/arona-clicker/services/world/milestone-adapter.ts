@@ -1,11 +1,15 @@
+import type { WitnessWriter } from '../../../engine/contracts/witness';
+import { WatchRegistrations } from './watch-registrations';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { DevLog } from '../../../engine/core/dev-log';
 import type { ConditionState } from '../../../engine/contracts/state-query';
 import type { EffectEngine } from '../../../engine/effect/effect-engine';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
-import type { RegistrationKey, TriggerRegistrationRequest, TriggerRuntimeAction, TriggerRuntimeActionResult, TriggerSystem } from '../../../engine/effect/trigger-system';
+import type { RegistrationTicket, TriggerRegistrationRequest, TriggerRuntimeAction, TriggerRuntimeActionResult, TriggerSystem } from '../../../engine/effect/trigger-system';
 import type { TriggerEventDef } from '../../../engine/types/trigger';
 import type { PlayerState } from '../../types/state';
+import { ready } from '../../runtime/command-commit';
+import { rejected } from '../../contracts/runtime/command-outcome';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import {
   deriveDesiredMilestoneWatches,
@@ -14,7 +18,7 @@ import {
   type MilestoneWakeSource,
 } from './milestone-domain';
 
-type WatchRecord = { watch: DesiredMilestoneWatch; handle: string; registrationKeys: RegistrationKey[]; descriptor: string };
+type WatchRecord = { watch: DesiredMilestoneWatch; handle: string; tickets: RegistrationTicket[]; descriptor: string };
 
 function eventOf(source: MilestoneWakeSource): TriggerEventDef {
   switch (source.kind) {
@@ -26,10 +30,13 @@ function eventOf(source: MilestoneWakeSource): TriggerEventDef {
 }
 
 export class MilestoneAdapter {
-  private readonly records = new Map<string, WatchRecord>();
-  private readonly handles = new Map<string, WatchRecord>();
+  private readonly registrations = new WatchRegistrations<WatchRecord>();
+  private readonly records = this.registrations.records;
+  private readonly handles = this.registrations.handles;
+
+  beginWatchDraft() { return this.registrations.begin(); }
   private readonly inFlight = new Set<string>();
-  private readonly allowedCommits = new Set<string>();
+  private readonly allowedCommits = new Map<string, { state: PlayerState; record: WatchRecord }>();
   private readonly reportedUnsupported = new Map<string, string>();
   private reconciling = false;
   private refreshPending = false;
@@ -64,11 +71,11 @@ export class MilestoneAdapter {
     for (const [id, record] of [...this.records]) this.withdrawRecord(id, record);
   }
 
-  handleRuntimeAction(action: TriggerRuntimeAction): TriggerRuntimeActionResult {
+  handleRuntimeAction(action: TriggerRuntimeAction, witness?: WitnessWriter): TriggerRuntimeActionResult {
     if (action.kind !== 'milestone') return { kind: 'not-committed' };
     const record = this.handles.get(action.handle);
     if (!record) return { kind: 'not-committed' };
-    return this.attemptCompletion(record) ? { kind: 'success' } : { kind: 'not-committed' };
+    return this.attemptCompletion(record, witness) ? { kind: 'success' } : { kind: 'not-committed' };
   }
 
   private applyDesired(settle: boolean): void {
@@ -82,9 +89,8 @@ export class MilestoneAdapter {
     for (const [id, watch] of desired) {
       if (this.records.has(id)) continue;
       const handle = `${this.registrationNamespace}:action:${id}`;
-      const record: WatchRecord = { watch, handle, registrationKeys: [], descriptor: JSON.stringify(watch) };
-      this.records.set(id, record);
-      this.handles.set(handle, record);
+      const record: WatchRecord = { watch, handle, tickets: [], descriptor: JSON.stringify(watch) };
+      this.registrations.set(id, record);
       try {
         this.registerSources(record);
       } catch (error) {
@@ -136,31 +142,50 @@ export class MilestoneAdapter {
         tags: new Set(),
         group: `${this.registrationNamespace}:runtime`,
         def: { id: key, on: eventOf(source), effects: [], once: false },
+        origin: { kind: 'watch', domain: 'milestone', subject: record.watch.milestoneId, wake: index },
         action: { kind: 'milestone', handle: record.handle },
       };
       this.triggers.register(request);
+      const ticket = this.triggers.ticketOf(key)!;
       if (this.records.get(record.watch.milestoneId) !== record) {
-        this.triggers.withdraw(key);
+        this.triggers.withdrawOwnedWatch(ticket);
         continue;
       }
-      record.registrationKeys.push(key);
+      record.tickets.push(ticket);
     }
   }
 
-  private attemptCompletion(record: WatchRecord): boolean {
+  private attemptCompletion(record: WatchRecord, witness?: WitnessWriter): boolean {
+    if (this.mutations.hasRuleDraft) return this.completeInDraft(record, witness);
+    // A direct event isn't a domain commit. Preserve its watch and allow the
+    // next real domain boundary to settle it; never claim a reward prefix.
+    if (this.mutations.commandCommit.isBusy) return false;
+    const current = this.currentWatch(record.watch.milestoneId);
+    if (!current || JSON.stringify(current) !== record.descriptor) return false;
+    const outcome = this.mutations.commandCommit.execute('milestone.complete', () =>
+      this.completeInDraft(record, witness) ? ready(true) : rejected('denied', 'MilestoneNotEligible'));
+    if (outcome.status === 'committed') return true;
+    if (outcome.status === 'indeterminate' || outcome.category !== 'denied') {
+      throw new Error(outcome.status === 'rejected' ? outcome.diagnostic?.message ?? outcome.reason : outcome.reason);
+    }
+    return false;
+  }
+
+  private completeInDraft(record: WatchRecord, witness?: WitnessWriter): boolean {
     const id = record.watch.milestoneId;
     if (this.inFlight.has(id)) return false;
     this.inFlight.add(id);
     try {
       const current = this.currentWatch(id);
+      const state = this.getState();
       if (!current || JSON.stringify(current) !== record.descriptor
-        || !this.conditions.evaluateExpr(current.condition, this.getState() as ConditionState)) return false;
-      this.allowedCommits.add(id);
+        || !this.conditions.evaluateExpr(current.condition, state as ConditionState, witness)) return false;
+      this.allowedCommits.set(id, { state, record });
       let committed = false;
       try { committed = this.mutations.completeMilestone(id); }
       finally { this.allowedCommits.delete(id); }
       if (committed || this.getState().milestoneProgress?.completed.includes(id)) this.withdrawRecord(id, record);
-      if (committed) this.executeListenerThen(id);
+      if (committed) this.executeListenerThen(id, witness);
       return committed;
     } finally {
       this.inFlight.delete(id);
@@ -168,36 +193,24 @@ export class MilestoneAdapter {
   }
 
   private validateCommit(state: PlayerState, id: string): boolean {
-    if (!this.allowedCommits.has(id)) return false;
-    const record = this.records.get(id);
-    if (!record) return false;
-    const current = this.currentWatch(id);
-    return !!current && JSON.stringify(current) === record.descriptor
-      && this.conditions.evaluateExpr(current.condition, state as ConditionState);
+    const grant = this.allowedCommits.get(id);
+    return !!grant && grant.state === state && this.records.get(id) === grant.record;
   }
 
   private currentWatch(id: string): DesiredMilestoneWatch | undefined {
     return deriveDesiredMilestoneWatches(this.registry, this.getState()).find(watch => watch.milestoneId === id);
   }
 
-  private executeListenerThen(milestoneId: string): void {
+  private executeListenerThen(milestoneId: string, witness?: WitnessWriter): void {
     const listener = [...this.registry.milestoneListeners.values()].find(item => item.milestoneId === milestoneId);
-    if (!listener?.then.length || !this.effectEngine) return;
-    try {
-      this.effectEngine.applyEffects(listener.then);
-    } catch (error) {
-      this.devLog?.record(`Milestone ${milestoneId} Listener ${listener.id} then failed`, {
-        source: 'milestone',
-        level: 'error',
-        details: error instanceof Error ? error.message : String(error),
-      });
-    }
+    if (!listener?.then.length) return;
+    if (!this.effectEngine) throw new Error('MilestoneEffectEngineUnavailable');
+    this.effectEngine.applyEffects(listener.then, { origin: ['watch', 'milestone', milestoneId, listener.id] }, witness);
   }
 
   private withdrawRecord(id: string, record: WatchRecord): void {
-    for (const key of record.registrationKeys) this.triggers.withdraw(key);
-    this.records.delete(id);
-    this.handles.delete(record.handle);
+    for (const ticket of record.tickets) this.triggers.withdrawOwnedWatch(ticket);
+    this.registrations.delete(id, record);
     this.refreshPending = this.reconciling;
   }
 }

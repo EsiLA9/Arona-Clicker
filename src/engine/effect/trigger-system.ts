@@ -1,3 +1,4 @@
+import type { WitnessWriter } from '../contracts/witness';
 import { type EngineWitness, witnessNumber } from '../core/engine-witness';
 import type { TriggerDef, GameEvent, TriggerEventDef, TriggerEventKind } from '../types';
 import type { TriggerState } from '../contracts/state-query';
@@ -20,7 +21,7 @@ export type RegistrationGroup = string;
 export type TriggerRuntimeTag = string;
 export type TriggerRuntimeAction = { kind: 'reveal' | 'milestone'; handle: string };
 export type TriggerRuntimeActionResult = { kind: 'success' } | { kind: 'not-committed' };
-export type TriggerRuntimeActionHandler = (action: TriggerRuntimeAction) => TriggerRuntimeActionResult;
+export type TriggerRuntimeActionHandler = (action: TriggerRuntimeAction, witness?: WitnessWriter) => TriggerRuntimeActionResult;
 export type TriggerOrigin =
   | Readonly<{ kind: 'global'; id: string; order: number }>
   | Readonly<{ kind: 'init'; initId: string; id: string; order: number }>
@@ -266,6 +267,13 @@ export class TriggerSystem {
     return this.isCurrent(ticket) ? this.withdraw(ticket.key) : false;
   }
 
+  /** Synchronous owner teardown (including world switch); always require the exact installed token. */
+  withdrawOwnedWatch(ticket: RegistrationTicket): boolean {
+    const current = this.registrations.get(ticket.key);
+    return ticket.instance === this.instance && current?.token === ticket.token && current.origin.kind === 'watch'
+      ? this.withdraw(ticket.key) : false;
+  }
+
   private isCurrent(ticket: RegistrationTicket): boolean {
     return ticket.instance === this.instance && ticket.world === this.state?.activeInit
       && ticket.epoch === (this.readEpoch?.() ?? 0) && this.registrations.get(ticket.key)?.token === ticket.token;
@@ -374,7 +382,12 @@ export class TriggerSystem {
           if (writer) writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: key ? 'matched-once-reserved' : 'matched' });
           if (record.action) {
             if (!this.runtimeActionHandler) throw new Error(`TriggerActionUnavailable:${record.action.kind}`);
-            this.runtimeActionHandler(record.action);
+            const response = this.runtimeActionHandler(record.action, writer);
+            if (writer) {
+              writer.step({ kind: 'decision', rule: record.triggerId, origin: originKey(record.origin), result: response.kind === 'success' ? 'watch-committed' : 'watch-not-committed' });
+              writer.finish(response.kind === 'success');
+            }
+            continue;
           } else {
             this.effects.applyEffects(record.definition.effects, { origin: originKey(record.origin) }, writer);
             if (key && !this.commitOnce(key)) throw new Error(`TriggerOnceAlreadyCommittedInReservation:${record.triggerId}`);

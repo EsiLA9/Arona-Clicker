@@ -393,9 +393,11 @@ export function wireGameInstance(
   const milestoneAdapter = new MilestoneAdapter(
     g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, 'milestone-runtime', g.effectEngine, g.devLog,
   );
-  g.triggerSystem.setRuntimeActionHandler(action => action.kind === 'reveal'
-    ? informationRevealAdapter.handleRuntimeAction(action)
-    : milestoneAdapter.handleRuntimeAction(action));
+  g.mutations.commandCommit.addParticipant(() => informationRevealAdapter.beginWatchDraft());
+  g.mutations.commandCommit.addParticipant(() => milestoneAdapter.beginWatchDraft());
+  g.triggerSystem.setRuntimeActionHandler((action, witness) => action.kind === 'reveal'
+    ? informationRevealAdapter.handleRuntimeAction(action, witness)
+    : milestoneAdapter.handleRuntimeAction(action, witness));
   g.initService = new InitService({
     commerce,
     commandCommit: g.mutations.commandCommit,

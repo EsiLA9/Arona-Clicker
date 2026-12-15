@@ -129,6 +129,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** Internal synchronous rule read; product read models keep using the published game state. */
   stateForRules(): AronaClickerState { return this.current; }
+  get hasRuleDraft(): boolean { return this.workState !== undefined; }
 
   setProgression(port: CharacterProgressionPort): void {
     this.progression = port;

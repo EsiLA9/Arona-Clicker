@@ -1,3 +1,5 @@
+import type { WitnessWriter } from '../../../engine/contracts/witness';
+import { WatchRegistrations } from './watch-registrations';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import type { PlayerState, RevealedInformationTarget } from '../../types/state';
 import type { Registry } from '../../../data-services/registry/registry';
@@ -5,10 +7,10 @@ import type { WorldInformationTarget } from '../../../data-services/contracts/wo
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { ConditionState } from '../../../engine/contracts/state-query';
 import type { TriggerEventDef } from '../../../engine/types/trigger';
-import type { RegistrationKey, TriggerRegistrationRequest, TriggerRuntimeAction, TriggerRuntimeActionResult, TriggerSystem } from '../../../engine/effect/trigger-system';
+import type { RegistrationTicket, TriggerRegistrationRequest, TriggerRuntimeAction, TriggerRuntimeActionResult, TriggerSystem } from '../../../engine/effect/trigger-system';
 import { deriveDesiredInformationWatches, queryInformationReveal, revealKeyId, worldInformationRule, type PrerequisiteMap, type RevealWatch, type WakeSource } from './information-reveal-domain';
 
-type WatchRecord = { watch: RevealWatch; handle: string; registrationKeys: RegistrationKey[]; descriptor: string };
+type WatchRecord = { watch: RevealWatch; handle: string; tickets: RegistrationTicket[]; descriptor: string };
 export type ImmediateRevealTarget = RevealedInformationTarget;
 
 const keyId = revealKeyId;
@@ -25,10 +27,13 @@ function eventOf(source: WakeSource): TriggerEventDef | undefined {
 
 /** Materializes domain Watches as private, rebuildable Trigger registrations. */
 export class InformationRevealAdapter {
-  private readonly records = new Map<string, WatchRecord>();
-  private readonly handles = new Map<string, WatchRecord>();
+  private readonly registrations = new WatchRegistrations<WatchRecord>();
+  private readonly records = this.registrations.records;
+  private readonly handles = this.registrations.handles;
+
+  beginWatchDraft() { return this.registrations.begin(); }
   private readonly inFlight = new Set<string>();
-  private readonly allowedCommits = new Set<string>();
+  private readonly allowedCommits = new Map<string, { state: PlayerState; record: WatchRecord }>();
   private readonly immediateCommits = new Set<string>();
   private readonly explicitCommits = new Set<string>();
   private readonly visitCommits = new Set<string>();
@@ -47,13 +52,13 @@ export class InformationRevealAdapter {
     private readonly prerequisites: PrerequisiteMap = {},
     private readonly registrationNamespace = 'information-reveal',
   ) {
-    this.triggers.setRuntimeActionHandler(action => this.handleAction(action));
+    if (registrationNamespace === 'information-reveal') this.triggers.setRuntimeActionHandler((action, witness) => this.handleAction(action, witness));
     this.mutations.setInformationRevealTargetValidator((state, key) => this.validateCommit(state, key));
     this.mutations.setInformationGrantHandler(key => this.grantExplicit(key));
   }
 
-  handleRuntimeAction(action: TriggerRuntimeAction): TriggerRuntimeActionResult {
-    return this.handleAction(action);
+  handleRuntimeAction(action: TriggerRuntimeAction, witness?: WitnessWriter): TriggerRuntimeActionResult {
+    return this.handleAction(action, witness);
   }
 
   setObservedAreaMapIds(mapIds: readonly string[]): void {
@@ -139,10 +144,9 @@ export class InformationRevealAdapter {
       const record: WatchRecord = {
         watch,
         handle: this.registrationNamespace === 'information-reveal' ? baseHandle : `${this.registrationNamespace}:${baseHandle}`,
-        registrationKeys: [], descriptor: JSON.stringify(watch),
+        tickets: [], descriptor: JSON.stringify(watch),
       };
-      this.records.set(id, record);
-      this.handles.set(record.handle, record);
+      this.registrations.set(id, record);
       try {
         if (watch.wakePlan.kind === 'reactive') this.registerSources(record, watch.wakePlan.sources);
       } catch (error) {
@@ -154,10 +158,7 @@ export class InformationRevealAdapter {
     if (!settle) return;
     for (const key of immediateTargets) this.commitImmediate(key);
     for (const [id, record] of [...this.records]) {
-      if (record.watch.wakePlan.kind === 'reactive' || record.watch.wakePlan.kind === 'admission-only') {
-        const current = this.currentWatch(record.watch.key);
-        if (current && this.conditions.evaluateExpr(current.fullCondition, this.getState() as ConditionState)) this.commitRecord(id, record);
-      }
+      if (record.watch.wakePlan.kind === 'reactive' || record.watch.wakePlan.kind === 'admission-only') this.commitRecord(id, record);
     }
   }
 
@@ -170,18 +171,20 @@ export class InformationRevealAdapter {
     for (const source of sources) {
       const on = eventOf(source);
       if (!on) continue;
-      const key = `${this.registrationNamespace}:${record.handle}:${index++}`;
+      const wake = index++;
+      const key = JSON.stringify([this.registrationNamespace, record.watch.watchScope.initId, watchId(record.watch), wake]);
       const request: TriggerRegistrationRequest = {
         key, triggerId: key, tags: new Set(), group: `${this.registrationNamespace}:${record.watch.watchScope.initId}`,
         def: { id: key, on, effects: [], once: false },
+        origin: { kind: 'watch', domain: 'reveal', subject: watchId(record.watch), wake },
         action: { kind: 'reveal', handle: record.handle },
       };
       this.triggers.register(request);
-      record.registrationKeys.push(key);
+      record.tickets.push(this.triggers.ticketOf(key)!);
     }
   }
 
-  private handleAction(action: TriggerRuntimeAction): TriggerRuntimeActionResult {
+  private handleAction(action: TriggerRuntimeAction, witness?: WitnessWriter): TriggerRuntimeActionResult {
     if (action.kind !== 'reveal') return { kind: 'not-committed' };
     const record = this.handles.get(action.handle);
     if (!record) return { kind: 'not-committed' };
@@ -189,10 +192,7 @@ export class InformationRevealAdapter {
     if (this.inFlight.has(id) || this.getState().activeInit !== record.watch.watchScope.initId) return { kind: 'not-committed' };
     this.inFlight.add(id);
     try {
-      const current = this.currentWatch(record.watch.key);
-      if (!current || JSON.stringify(current) !== record.descriptor
-        || !this.conditions.evaluateExpr(current.fullCondition, this.getState() as ConditionState)) return { kind: 'not-committed' };
-      return this.commitRecord(id, record) ? { kind: 'success' } : { kind: 'not-committed' };
+      return this.commitRecord(id, record, witness) ? { kind: 'success' } : { kind: 'not-committed' };
     } finally {
       this.inFlight.delete(id);
     }
@@ -203,20 +203,19 @@ export class InformationRevealAdapter {
     const current = this.query(key);
     if (current.status !== 'pending-gate' || !this.hasUnconditionalGate(key)) return;
     this.immediateCommits.add(id);
-    this.allowedCommits.add(id);
     try {
       if (this.mutations.revealInformationTarget(key)) this.refreshPending = true;
     } finally {
-      this.allowedCommits.delete(id);
       this.immediateCommits.delete(id);
     }
   }
 
-  private commitRecord(id: string, record: WatchRecord): boolean {
-    const current = this.currentWatch(record.watch.key);
-    if (!current || JSON.stringify(current) !== record.descriptor
-      || !this.conditions.evaluateExpr(current.fullCondition, this.getState() as ConditionState)) return false;
-    this.allowedCommits.add(id);
+  private commitRecord(id: string, record: WatchRecord, witness?: WitnessWriter): boolean {
+    const state = this.getState();
+    const current = this.query(record.watch.key, state);
+    if (current.status !== 'pending-gate' || !current.watch || JSON.stringify(current.watch) !== record.descriptor
+      || !this.conditions.evaluateExpr(current.watch.fullCondition, state as ConditionState, witness)) return false;
+    this.allowedCommits.set(id, { state, record });
     let committed = false;
     try { committed = this.mutations.revealInformationTarget(record.watch.key); }
     finally { this.allowedCommits.delete(id); }
@@ -248,13 +247,9 @@ export class InformationRevealAdapter {
         && this.conditions.evaluateExpr(rule.condition, state as ConditionState)
         && this.query(key, state).status === 'pending-gate';
     }
-    if (!this.allowedCommits.has(id)) return false;
-    const current = this.query(key, state);
-    if (current.status !== 'pending-gate') return false;
-    if (this.immediateCommits.has(id)) return this.hasUnconditionalGate(key);
-    const record = this.records.get(id);
-    return !!record && !!current.watch && JSON.stringify(current.watch) === record.descriptor
-      && this.conditions.evaluateExpr(current.watch.fullCondition, state as ConditionState);
+    if (this.immediateCommits.has(id)) return this.query(key, state).status === 'pending-gate' && this.hasUnconditionalGate(key);
+    const grant = this.allowedCommits.get(id);
+    return !!grant && grant.state === state && this.records.get(id) === grant.record;
   }
 
   private query(key: RevealedInformationTarget, state = this.getState()) {
@@ -319,8 +314,7 @@ export class InformationRevealAdapter {
   }
 
   private withdrawRecord(id: string, record: WatchRecord): void {
-    for (const key of record.registrationKeys) this.triggers.withdraw(key);
-    this.records.delete(id);
-    this.handles.delete(record.handle);
+    for (const ticket of record.tickets) this.triggers.withdrawOwnedWatch(ticket);
+    this.registrations.delete(id, record);
   }
 }
