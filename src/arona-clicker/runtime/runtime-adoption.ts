@@ -5,6 +5,63 @@ import {
 import { isZipPicSrc, parsePicId } from '../../data-services/contracts/pic';
 import type { AdoptionIdentity } from '../../data-services/datapack/adoption-store';
 
+import type { SaveBasis, SaveCheckpoint, SaveClock, SessionBinding, SessionDomain } from '../contracts/runtime/save-checkpoint';
+import type { GameInstance, SaveData } from './runtime-game-instance';
+import type { RestoreIntent } from './restore-plan';
+import type { AdoptionSource } from '../../data-services/datapack/adoption-store';
+import { createRegistryMapContentResolver } from '../services/map/registry-map-content-resolver';
+import { createRegistryOperationContentResolver } from '../services/operation/registry-operation-content-resolver';
+import { buildSessionRestoreBindings, readSelectedOrigins } from './session-restore-bindings';
+
+export type DetachedPresentation = Pick<SaveData, 'chatHistories'>;
+export type SessionBindingReader = (domain: SessionDomain, key: string) => SessionBinding | null;
+
+export interface BoundSaveProof {
+  readonly basis: SaveBasis;
+  readonly bindingOf: SessionBindingReader;
+}
+
+export async function bindSaveProof(game: GameInstance, basis: SaveBasis, report: BuildReport,
+  selected: readonly AdoptionSource[]): Promise<BoundSaveProof> {
+  if (!report.index) throw new Error('当前采用缺少有效来源报告。');
+  const epochs = new Map(selected.flatMap(row => row.recordEpoch ? [[row.recordId, row.recordEpoch] as const] : []));
+  const map = createRegistryMapContentResolver(game.registry);
+  const operation = createRegistryOperationContentResolver(game.registry);
+  const bindingOf = await buildSessionRestoreBindings({ ruleVersion: basis.ruleVersion, digest: adoptionDigest,
+    originOf: readSelectedOrigins(report.index, epochs), map, mapIds: game.registry.maps.keys(),
+    operation, operationIds: operation.listEventIds?.() ?? game.registry.operationEvents.keys() });
+  return { basis, bindingOf };
+}
+
+export function currentCheckpoint(game: GameInstance, proof: BoundSaveProof, clock: SaveClock): SaveCheckpoint {
+  const result = game.captureCurrentCheckpoint(proof.basis, clock, proof.bindingOf);
+  if (result.status === 'captured') return result.checkpoint;
+  if ('issue' in result) throw new Error(`${result.issue.path}：${result.issue.message}`);
+  throw new Error('本局尚未到可保存的完整提交边界。');
+}
+
+export function restoreCheckpoint(game: GameInstance, proof: BoundSaveProof, checkpoint: SaveCheckpoint, intent: RestoreIntent) {
+  const result = game.prepareCurrentRestore(checkpoint, proof.basis, intent, proof.bindingOf);
+  if (result.status !== 'ready') throw new Error(`${result.issue.path}：${result.issue.message}`);
+  game.installCurrentRestore(result.plan);
+  return result.plan;
+}
+
+export function progressIntegrity(checkpoint: SaveCheckpoint, presentation?: unknown): Promise<string> {
+  return adoptionDigest({ checkpoint, ...(presentation === undefined ? {} : { presentation }) });
+}
+
+export function detachedPresentation(value: unknown): DetachedPresentation | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { chatHistories } = value as DetachedPresentation;
+  if (chatHistories === undefined) return undefined;
+  if (!chatHistories || typeof chatHistories !== 'object' || Array.isArray(chatHistories)
+    || Object.values(chatHistories).some(events => !Array.isArray(events))) {
+    throw new Error('会话附属记录格式无效。');
+  }
+  return { chatHistories: structuredClone(chatHistories) };
+}
+
 export type BuildReport = ReturnType<typeof buildContent>['report'];
 export type ReadLocalPicture = (path: string) => Promise<string>;
 

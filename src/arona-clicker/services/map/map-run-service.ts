@@ -1,3 +1,6 @@
+import { decideStep, equalStepInput } from '../runtime/step-retry';
+import type { StepDenial } from '../../contracts/runtime/step-retry';
+import type { MapLastAccepted, MapStepInput } from '../../contracts/map/map-run';
 import type {
   MapRun,
   MapRunFactState,
@@ -150,6 +153,8 @@ function candidateActionIdsFor(
 
 interface MutableMapRun {
   runId: string;
+  step: number;
+  lastAccepted: MapLastAccepted | null;
   mapId: string;
   party: MapRunPartyMember[];
   partyAgility?: MapRun['partyAgility'];
@@ -254,7 +259,7 @@ interface PreparedMapRunEncounterCommitState {
 
 let nextMapRunSequence = 0;
 
-function snapshotOf(run: MutableMapRun): MapRun {
+function snapshotOf(run: MutableMapRun, replayed = false): MapRun {
   const freezeStatus = (status: MapEncounterStatusInstance): MapEncounterStatusInstance => Object.freeze({
     ...status,
     holder: Object.freeze({ ...status.holder }),
@@ -402,6 +407,8 @@ function snapshotOf(run: MutableMapRun): MapRun {
     }),
     ...(run.mapRunStatuses === undefined ? {} : { mapRunStatuses: copyMapRunStatusInstances(run.mapRunStatuses) }),
     lastEncounterCommit: cloneReceipt(run.lastEncounterCommit),
+    lastAccepted:run.lastAccepted === null ? null : freezeAccepted(run.lastAccepted),
+    ...(replayed ? {replayed:true as const} : {}),
     actorResources: Object.freeze(run.actorResources.map(balance => Object.freeze({ ...balance }))),
     teamResources: Object.freeze(run.teamResources.map(balance => Object.freeze({ ...balance }))),
     visitedNodeIds: Object.freeze([...run.visitedNodeIds]),
@@ -416,6 +423,23 @@ function snapshotOf(run: MutableMapRun): MapRun {
     get: () => snapshot.activeEncounter?.nodeId ?? null,
   });
   return Object.freeze(snapshot) as MapRun;
+}
+
+function freezeAccepted(accepted: MapLastAccepted): MapLastAccepted {
+  return Object.freeze({...accepted,input:Object.freeze([...accepted.input]) as MapStepInput,receipt:Object.freeze({...accepted.receipt})});
+}
+
+function inspectMapStep(run: MutableMapRun, runId: string, baseStep:number, input: MapStepInput): boolean {
+  const decision = decideStep({runId:run.runId,currentStep:run.step,open:run.status === 'inProgress',lastAccepted:run.lastAccepted},
+    {runId,baseStep,input},equalStepInput);
+  if (decision.kind === 'deny') throw new MapRunError([decision.reason + ': current MapRun step ' + decision.currentStep],decision.reason);
+  return decision.kind === 'replay';
+}
+
+function recordMapStep(run:MutableMapRun, input:MapStepInput, receipt:MapLastAccepted['receipt'], operationId = globalThis.crypto.randomUUID()): Pick<MutableMapRun,'step'|'lastAccepted'> {
+  if (!Number.isSafeInteger(run.step) || run.step >= Number.MAX_SAFE_INTEGER) throw new MapRunError(['StepExhausted'],'StepExhausted');
+  const step = run.step + 1;
+  return {step,lastAccepted:freezeAccepted({runId:run.runId,baseStep:run.step,afterStep:step,operationId,input,receipt})};
 }
 
 function cloneSourceTarget(target: MapRunEncounterSourceTarget | null): MapRunEncounterSourceTarget | null {
@@ -3655,7 +3679,7 @@ function restoreAg1EncounterCommitReceipt(
 
   const historicalRun: MutableMapRun = {
     runId, mapId: definition.id, party: party.map(member => ({ ...member }),), partyAgility: [...partyAgility],
-    partyHp, lastEncounterCommit: null, playerCost: start.playerCost as number,
+    partyHp, lastEncounterCommit: null, step:0, lastAccepted:null, playerCost: start.playerCost as number,
     commitVersion: value.commandVersion as number, actorResources, teamResources,
     ...(mapRunFacts === undefined ? {} : { mapRunFacts }),
     ...(mapRunStatuses === undefined ? {} : { mapRunStatuses: [...mapRunStatuses] }),
@@ -4823,10 +4847,11 @@ function restoreShopPurchaseReceipt(
   const shop = activity.shop;
   if (!shop || !isRecord(value)) return null;
   const keys = Object.keys(value);
-  if (keys.length !== 8 || keys.some(key => ![
-    'requestId', 'offerId', 'nodeId', 'activityId', 'resultingDraftVersion', 'costs', 'effects', 'heal',
+  if (keys.length !== 10 || keys.some(key => ![
+    'requestId', 'operationId', 'baseDraftVersion', 'offerId', 'nodeId', 'activityId', 'resultingDraftVersion', 'costs', 'effects', 'heal',
   ].includes(key))
-    || !isNonEmptyId(value.requestId) || !isNonEmptyId(value.offerId)
+    || !isNonEmptyId(value.requestId) || !isNonEmptyId(value.operationId) || !isNonEmptyId(value.offerId)
+    || draftVersion < 1 || value.baseDraftVersion !== draftVersion - 1
     || value.nodeId !== nodeId || value.activityId !== activityId
     || !Number.isSafeInteger(value.resultingDraftVersion) || (value.resultingDraftVersion as number) !== draftVersion
     || !Array.isArray(value.costs) || !Array.isArray(value.effects)) return null;
@@ -4855,6 +4880,8 @@ function restoreShopPurchaseReceipt(
   }
   return {
     requestId: value.requestId,
+    operationId:value.operationId,
+    baseDraftVersion:draftVersion - 1,
     offerId: value.offerId,
     nodeId,
     activityId,
@@ -4863,6 +4890,42 @@ function restoreShopPurchaseReceipt(
     effects: expectedEffects,
     heal,
   };
+}
+
+function restoreAcceptedMapStep(value:unknown, runId:string, step:number, currentNodeId:string,
+  activity:MapRunActiveActivity|null, lastEncounter:MapRunEncounterCommitReceipt|null,
+): MapLastAccepted|null|undefined {
+  if (value === null) return null;
+  if (!isRecord(value) || Object.keys(value).length !== 6 || value.runId !== runId || value.afterStep !== step
+    || !Number.isSafeInteger(value.baseStep) || (value.baseStep as number) < 0 || value.baseStep !== step-1
+    || !isNonEmptyId(value.operationId) || !Array.isArray(value.input) || !isRecord(value.receipt)) return undefined;
+  const input = value.input;
+  const receipt = value.receipt;
+  const valid = (() => {
+    switch (input[0]) {
+      case 'shop.buy': {
+        const purchase = activity?.lastPurchase;
+        return input.length === 5 && !!purchase && purchase.operationId === value.operationId
+          && input[1] === purchase.nodeId && input[2] === purchase.activityId && input[3] === purchase.baseDraftVersion
+          && input[4] === purchase.offerId && receipt.kind === 'shop' && receipt.draftVersion === purchase.resultingDraftVersion;
+      }
+      case 'shop.leave':
+        return input.length === 4 && input[1] === currentNodeId && isNonEmptyId(input[2])
+          && Number.isSafeInteger(input[3]) && input[3] >= 0 && receipt.kind === 'activity' && receipt.nodeId === currentNodeId;
+      case 'move':
+        return input.length === 2 && input[1] === currentNodeId && receipt.kind === 'position' && receipt.nodeId === currentNodeId;
+      case 'complete':
+        return input.length === 4 && input[1] === currentNodeId && (input[2] === null || isNonEmptyId(input[2]))
+          && Number.isSafeInteger(input[3]) && input[3] >= 0 && receipt.kind === 'activity' && receipt.nodeId === currentNodeId;
+      case 'encounter':
+        return input.length === 7 && !!lastEncounter && input[1] === lastEncounter.nodeId
+          && input[2] === (lastEncounter.activityId ?? null) && input[3] === lastEncounter.round && input[4] === lastEncounter.draftVersion
+          && input[5] === lastEncounter.commandVersion && typeof input[6] === 'string'
+          && receipt.kind === 'encounter' && receipt.commitVersion === lastEncounter.resultingCommitVersion;
+      default: return false;
+    }
+  })();
+  return valid ? freezeAccepted(value as unknown as MapLastAccepted) : undefined;
 }
 
 function restoreRunState(
@@ -4877,6 +4940,7 @@ function restoreRunState(
   if (!isRecord(value)
     || !isNonEmptyId(value.runId)
     || value.mapId !== mapId
+    || !Number.isSafeInteger(value.step) || (value.step as number) < 0
     || value.status !== 'inProgress'
     || !isPartySnapshot(value.party, definition.partyCharacterIds, resolveCharacterIdForVariant)
     || !Object.prototype.hasOwnProperty.call(value, 'partyHp')
@@ -5108,8 +5172,12 @@ function restoreRunState(
   if (hasInvalidActiveEncounterNodeAlias(value, activeEncounter?.nodeId ?? null)) return null;
   if (definition.exitNodeIds.includes(currentNode.id) && activeEncounter === null && activeActivity === null) return null;
 
+  const lastAccepted = restoreAcceptedMapStep(value.lastAccepted,value.runId,value.step as number,currentNodeId,activeActivity,lastEncounterCommit);
+  if (lastAccepted === undefined) return null;
   return {
     runId: value.runId,
+    step:value.step as number,
+    lastAccepted,
     mapId,
     party: projectPartySnapshot(value.party),
     ...(partyAgility === undefined ? {} : { partyAgility }),
@@ -5132,7 +5200,7 @@ function restoreRunState(
 }
 
 export class MapRunError extends Error {
-  constructor(readonly diagnostics: readonly string[]) {
+  constructor(readonly diagnostics: readonly string[], readonly reason?: StepDenial) {
     super(diagnostics.join('; '));
     this.name = 'MapRunError';
   }
@@ -5203,6 +5271,7 @@ export class MapRunService {
       ...(mapRunFacts === undefined ? {} : { mapRunFacts }),
       ...(gameplayMapUsesMapRunStatus(definition) ? { mapRunStatuses: [] } : {}),
       lastEncounterCommit: null,
+      step:0, lastAccepted:null,
       playerCost: startDefinition.initialPlayerCost,
       commitVersion: 0,
       actorResources: resources.actorResources,
@@ -6323,6 +6392,7 @@ export class MapRunService {
     const blocked = entered.activeActivity !== null || entered.activeEncounter !== null;
     const next: MutableMapRun = {
       ...run,
+      ...recordMapStep(run,['move',targetNodeId],{kind:'position',nodeId:targetNodeId}),
       currentNodeId: targetNodeId,
       visitedNodeIds: alreadyVisited ? [...run.visitedNodeIds] : [...run.visitedNodeIds, targetNodeId],
       completedEncounterNodeIds: [...run.completedEncounterNodeIds],
@@ -6370,6 +6440,7 @@ export class MapRunService {
     const advanced = advanceCompletedActivity(slot.definition, run, encounter.nodeId, encounter.activityId);
     const next: MutableMapRun = {
       ...advanced.run,
+      ...recordMapStep(run,['complete',encounter.nodeId,encounter.activityId ?? null,encounter.draftVersion],{kind:'activity',nodeId:encounter.nodeId}),
       status: advanced.success ? 'success' : 'inProgress',
     };
     if (next.status === 'success') return this.finishSuccess(slot.definition, next);
@@ -6384,25 +6455,12 @@ export class MapRunService {
     requestId: string,
     expectedDraft: MapRunShopDraftToken,
   ): MapRun {
-    if (!isNonEmptyId(offerId) || !isNonEmptyId(requestId)) {
-      throw new MapRunError(['the Shop purchase request is malformed']);
-    }
+    if (!isNonEmptyId(offerId) || !isNonEmptyId(requestId)) throw new MapRunError(['the Shop purchase request is malformed']);
+    this.checkShopToken(expectedDraft);
     const slot = this.requireActiveRun(runId);
-    const currentActivity = slot.run.activeActivity;
-    if (!currentActivity || currentActivity.kind !== 'shop') {
-      throw new MapRunError(['there is no active Shop activity to interact with']);
-    }
-    // A retry of the same request stays idempotent even though the draft advanced.
-    const previous = currentActivity.lastPurchase;
-    if (previous?.requestId === requestId) {
-      if (previous.offerId !== offerId
-        || !isRecord(expectedDraft)
-        || expectedDraft.nodeId !== currentActivity.nodeId
-        || expectedDraft.activityId !== currentActivity.activityId) {
-        throw new MapRunError(['the Shop purchase request ID was already used with different input']);
-      }
-      return snapshotOf(slot.run);
-    }
+    const input = ['shop.buy',expectedDraft.nodeId,expectedDraft.activityId,expectedDraft.draftVersion,offerId] as const;
+    if (inspectMapStep(slot.run,runId,expectedDraft.baseStep,input)) return snapshotOf(slot.run,true);
+    const previous = slot.run.activeActivity?.lastPurchase ?? null;
     const activity = this.requireShopDraft(slot, expectedDraft);
     const shop = resolveNodeShop(
       slot.definition.nodes.find(candidate => candidate.id === activity.nodeId),
@@ -6452,8 +6510,9 @@ export class MapRunService {
       throw new MapRunError(['the Shop draft version is exhausted']);
     }
 
+    const operationId = globalThis.crypto.randomUUID();
     const receipt: MapRunShopPurchaseReceipt = {
-      requestId,
+      requestId,operationId,baseDraftVersion:expectedDraft.draftVersion,
       offerId,
       nodeId: activity.nodeId,
       activityId: activity.activityId,
@@ -6464,6 +6523,7 @@ export class MapRunService {
     };
     const nextRun: MutableMapRun = {
       ...slot.run,
+      ...recordMapStep(slot.run,input,{kind:'shop',draftVersion:receipt.resultingDraftVersion},operationId),
       partyHp,
       teamResources: slot.run.teamResources.map(row => ({
         ...row,
@@ -6482,10 +6542,14 @@ export class MapRunService {
   /** Ends the active Shop activity and advances the Node's fixed activity order. */
   leaveShop(runId: string, expectedDraft: MapRunShopDraftToken): MapRun {
     const slot = this.requireActiveRun(runId);
+    this.checkShopToken(expectedDraft);
+    const input = ['shop.leave',expectedDraft.nodeId,expectedDraft.activityId,expectedDraft.draftVersion] as const;
+    if (inspectMapStep(slot.run,runId,expectedDraft.baseStep,input)) return snapshotOf(slot.run,true);
     const activity = this.requireShopDraft(slot, expectedDraft);
     const advanced = advanceCompletedActivity(slot.definition, slot.run, activity.nodeId, activity.activityId);
     const next: MutableMapRun = {
       ...advanced.run,
+      ...recordMapStep(slot.run,input,{kind:'activity',nodeId:activity.nodeId}),
       status: advanced.success ? 'success' : 'inProgress',
     };
     if (next.status === 'success') return this.finishSuccess(slot.definition, next);
@@ -6493,20 +6557,19 @@ export class MapRunService {
     return snapshotOf(next);
   }
 
+  private checkShopToken(draft:MapRunShopDraftToken): void {
+    if (!isRecord(draft) || Object.keys(draft).length !== 4
+      || Object.keys(draft).some(key=>!['baseStep','nodeId','activityId','draftVersion'].includes(key))
+      || !isNonEmptyId(draft.nodeId) || !isNonEmptyId(draft.activityId)
+      || !Number.isSafeInteger(draft.baseStep) || draft.baseStep < 0
+      || !Number.isSafeInteger(draft.draftVersion) || draft.draftVersion < 0) throw new MapRunError(['the Shop draft is malformed']);
+  }
+
   private requireShopDraft(slot: MapRunSlot, expectedDraft: MapRunShopDraftToken): MapRunActiveActivity {
     const activity = slot.run.activeActivity;
-    if (!activity || activity.kind !== 'shop') {
-      throw new MapRunError(['there is no active Shop activity to interact with']);
-    }
-    if (!isRecord(expectedDraft)
-      || Object.keys(expectedDraft).length !== 3
-      || Object.keys(expectedDraft).some(key => !['nodeId', 'activityId', 'draftVersion'].includes(key))
-      || expectedDraft.nodeId !== activity.nodeId
-      || expectedDraft.activityId !== activity.activityId
-      || !Number.isSafeInteger(expectedDraft.draftVersion)
-      || (expectedDraft.draftVersion as number) !== activity.shopDraftVersion) {
-      throw new MapRunError(['the Shop draft is stale']);
-    }
+    if (!activity || activity.kind !== 'shop') throw new MapRunError(['there is no active Shop activity to interact with']);
+    if (expectedDraft.nodeId !== activity.nodeId || expectedDraft.activityId !== activity.activityId
+      || expectedDraft.draftVersion !== activity.shopDraftVersion) throw new MapRunError(['the Shop draft is stale']);
     return activity;
   }
 

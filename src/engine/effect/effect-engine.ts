@@ -21,9 +21,9 @@ const VALUE_EXPRESSION_TYPES = new Set<string>([
 export class EffectBatchFault extends Error {
   constructor(
     readonly effectIndex: number, readonly op: string, readonly target: string,
-    cause: unknown, readonly receipts: readonly EffectReceipt[],
+    readonly cause: unknown, readonly receipts: readonly EffectReceipt[],
   ) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    super(cause instanceof Error ? cause.message : String(cause));
     this.name = 'EffectBatchFault';
   }
 }

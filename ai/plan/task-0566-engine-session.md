@@ -46,3 +46,5 @@ commitSceneActionBatch 在 runId 与 latest.basePlanVersion 命中时可直接�
 待施工。
 
 阶段证据：行动正式入口对同一 run + basePlanVersion 的实际选择逐项比较。终局自动判定与已接受批次按同一个版本发布；新的 operation-run-v2 存档只保存一份 run，恢复以受验证的最近决定与原 operationId 回执为准。暂存操作有独立 draftId，A→B→A 各不同；过期控件不再合成空批次。真实 GameInstance 场景测试确认首批 Cost 5→2、完成同一步，等价重发不再扣费、不前进随机游标；改选、换为 Beat、替换暂存、跨保存重发以及损坏步骤拒绝各有断言。地图接线、行动奖励跨 owner 联合提交和真实浏览器验收继续施工。
+
+地图商店首件通过正式 GameCommands：队伍端成本 3，到账 2、余额 5→4，治疗声明 4 但实际 1；同输入换跟踪号返回原决定，原跟踪号改草稿版本或商品均明确冲突。存读后重复仍只付一次，离店后上一购买过期。MapRun 加入独立 step 窗口，移动与活动切换覆盖上一决定，商店绑定到控件显示的 baseStep。遭遇确认和终局存档继续并入同一个窗口。

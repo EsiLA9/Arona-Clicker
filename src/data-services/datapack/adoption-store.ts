@@ -49,6 +49,7 @@ export interface ProgressSlot<Checkpoint> {
   readonly operationId: string;
   readonly checkpoint: Checkpoint;
   readonly integrity: string;
+  readonly presentation?: unknown;
 }
 
 export interface AdoptReceipt {
@@ -75,6 +76,7 @@ export interface AdoptionWrite<Checkpoint> {
   readonly material: AdoptionMaterial;
   readonly checkpoint: Checkpoint;
   readonly progressDigest: string;
+  readonly presentation?: unknown;
   readonly protectedDrafts?: readonly AuthorSwitchDraftStamp[];
 }
 
@@ -214,7 +216,8 @@ export class AdoptionStore<Checkpoint> {
       throw new Error('采用操作凭据无效。');
     }
     const nextProgress: ProgressSlot<Checkpoint> = { adoptionId: nextHead.adoptionId, operationId: write.operationId,
-      saveRevision: nextSaveRevision, checkpoint: write.checkpoint, integrity: write.progressDigest };
+      saveRevision: nextSaveRevision, checkpoint: write.checkpoint, integrity: write.progressDigest,
+      ...(write.presentation === undefined ? {} : { presentation: write.presentation }) };
     assertSnapshot(nextHead, write.material, nextProgress);
     // All JSON encoding, cryptographic hashing and game preparation are outside the IDB short write region.
     const nextDirectory = JSON.stringify({ ...write.directory, directoryRevision: nextDirectoryRevision });

@@ -2201,13 +2201,13 @@ export class UIController {
   }
 
   /** 保存前：把各聊天沙盒 + 一般聊天历史（限 N 条）写入 SaveData。 */
-  withHistories(data: SaveData): SaveData {
+  withHistories<T extends Pick<SaveData, 'chatHistories'>>(data: T): T {
     this.flushRewardChatsNow(); // 存档前先落账，延迟中的奖励通知不丢
     return withHistoriesImpl(this, data);
   }
 
   /** 读档后：把持久化的聊天历史恢复到各沙盒（需在 resetSessionPanel 清空之后调用）。 */
-  restoreHistories(data: SaveData): void {
+  restoreHistories(data: Pick<SaveData, 'chatHistories'>): void {
     restoreHistoriesImpl(this, data);
   }
 
@@ -2732,7 +2732,7 @@ export class UIController {
 
   private pauseWorkbenchGame(): void {
     this.resumeWorkbenchGame = this.game.pauseForAuthoring();
-    this.workbenchContentRuntime?.beginWorkspaceAuthoring();
+    this.workbenchContentRuntime?.beginWorkspaceAuthoring(this.resumeWorkbenchGame);
     this.prepareAuthoringSources();
   }
 
