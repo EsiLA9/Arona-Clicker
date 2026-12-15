@@ -81,6 +81,11 @@ export class TagStatService {
     });
   }
 
+  private stateReader?: () => PlayerStateLike;
+  setStateReader(read: () => PlayerStateLike): void { this.stateReader = read; }
+
+  private readState(): PlayerStateLike | null { return this.stateReader?.() ?? this.state; }
+
   setState(state: PlayerStateLike): void {
     this.state = state;
     // 整体换状态（新游戏/读档/切世界线）：从快照全量重建 collected。
@@ -139,7 +144,7 @@ export class TagStatService {
     }
     this.buildDeclared();
     // collected 依赖 byEntity，重建后按当前状态重新登记
-    if (this.state) {
+    if (this.readState()) {
       const keepSilent = this.silent;
       this.silent = true;
       try {
@@ -219,7 +224,7 @@ export class TagStatService {
   /** 从状态快照全量重建 collected（新游戏/读档/世界线切换）。 */
   private rebuildCollected(): void {
     for (const idx of this.kinds.values()) idx.collected.clear();
-    const state = this.state;
+    const state = this.readState();
     if (!state) return;
 
     for (const initId of state.unlockedInits ?? []) this.collect('inits', initId);
@@ -237,7 +242,7 @@ export class TagStatService {
 
   /** 角色收集全量重算：roster 持有差分 → 原型（单一真相来源，F-04）。 */
   private recollectCharacters(): void {
-    const state = this.state;
+    const state = this.readState();
     if (!state) return;
     const ownedProtos = new Set<string>();
     for (const variantId of Object.keys(state.roster ?? {})) {

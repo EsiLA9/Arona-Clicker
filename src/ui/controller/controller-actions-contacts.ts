@@ -229,10 +229,12 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       ctrl.flushUIUpdates();
     });
     scope.querySelector('[data-shop-checkout]')?.addEventListener('click', () => {
-      const result = ctrl.game.shopService.checkout(workspace.shopId, workspace.spotId, workspace.session.lines());
-      if (!result.success) {
-        workspace.feed.push({ kind: 'error', text: `结算失败：${result.reason}` });
-        ctrl.toast.show(`结算失败：${result.reason}`, 'error');
+      const result = ctrl.commands.checkoutShop(workspace.shopId, workspace.spotId, workspace.session.lines());
+      if (result.status !== 'committed') {
+        const message = result.status === 'indeterminate'
+          ? `结算状态待确认，请勿重试（${result.operationId}）` : `未结算：${result.reason}`;
+        workspace.feed.push({ kind: 'error', text: message });
+        ctrl.toast.show(message, 'error');
         ctrl.requestShopWorkspaceRefresh([
           'leftPanel.shop.feed',
           'rightPanel.shop.settlement',
@@ -241,8 +243,8 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         return;
       }
       workspace.session.clear();
-      workspace.feed.push({ kind: 'checkout', text: '结算完成。' });
-      ctrl.toast.show('购买完成', 'success');
+      workspace.feed.push({ kind: 'checkout', text: result.result.lines.map(line => `${line.entryId} ×${line.quantity}`).join('、') });
+      ctrl.toast.show(result.notificationWarnings.length ? '购买完成；正在刷新显示' : '购买完成', 'success');
       ctrl.requestShopWorkspaceRefresh([
         'leftPanel.shop.feed',
         'centerPanel.shop.catalog',
