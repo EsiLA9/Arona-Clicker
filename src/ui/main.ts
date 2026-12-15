@@ -2,7 +2,6 @@ import type { AronaClickerRuntime } from '../arona-clicker/runtime/runtime';
 import { runStartupPhase } from './startup/startup-phase';
 import type { StartupLog, StartupServerTiming } from './startup/startup-phase';
 import { describeStartupContent } from './startup/startup-content';
-import { discardLegacyAuthoringDrafts } from './utilities/legacy-authoring';
 
 interface StartupShell {
   begin(id: string, label: string, detail?: string): void;
@@ -22,6 +21,26 @@ declare global {
     __ui?: import('./controller/controller').UIController;
     __devUI?: import('./development/dev-navigation').DevNavigationApi;
   }
+}
+
+const localPictureUrls: Readonly<Record<string, string>> = {
+  '/src/data/Hoshino.png': new URL('../data/Hoshino.png', import.meta.url).href,
+  '/src/data/ba_triangles.svg': new URL('../data/ba_triangles.svg', import.meta.url).href,
+  '/src/data/background-triangles.svg': new URL('../data/background-triangles.svg', import.meta.url).href,
+};
+
+async function readLocalPicture(path: string): Promise<string> {
+  const url = localPictureUrls[path];
+  if (!url) throw new Error('未找到可固定的内置图片：' + path);
+  const response = await fetch(url);
+  if (!response.ok) throw new Error('内置图片读取失败：' + path);
+  const bytes = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('内置图片编码失败：' + path));
+    reader.readAsDataURL(bytes);
+  });
 }
 
 let activePhase = '加载游戏模块';
@@ -125,25 +144,26 @@ async function boot(): Promise<void> {
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
     runtime = game;
     game.retireLegacyAuthoring();
+    const legacyNames = typeof globalThis.indexedDB?.databases === 'function' ? await globalThis.indexedDB.databases() : [];
+    const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
+      || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
     const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
+    if (legacyPresent && !await packStore.openAdoption().readHead() &&
+      !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {
+      throw new Error('未建立新游戏。旧数据库保留原样。');
+    }
+    game.attachAdoptionStorage(packStore, readLocalPicture);
     const contentDetails = (): string => {
       const enabled = new Set(library.configuration().enabledIds);
-      const records = library.getLastApplied()?.packs ?? library.listPacks().filter(pack => enabled.has(pack.id));
+      const records = library.listPacks().filter(pack => enabled.has(pack.id));
       return describeStartupContent(records.map(pack => pack.datapack));
     };
 
-    try {
-      await runPhase('pack-library', '正在恢复本机数据包…', async () => {
-        await library.restore(packStore);
-        await game.workingCopies.restore(packStore);
-        discardLegacyAuthoringDrafts(localStorage, error => console.warn('旧作者草稿未能从本机清理，将继续忽略。', error));
-        window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。\n${contentDetails()}`);
-      }, '读取浏览器中的本机数据包、包顺序与启用选择。');
-    } catch (error) {
-      const detail = error instanceof Error ? error.stack || error.message : String(error);
-      console.warn('[PackManager] 包库恢复失败，将继续使用当前会话：', error);
-      window.__startupShell?.warn('本机数据包恢复失败，继续使用当前会话。', detail);
-    }
+    await runPhase('pack-library', '正在恢复本机数据包…', async () => {
+      await library.restore(packStore);
+      window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。
+${contentDetails()}`);
+    }, '读取浏览器中的本机数据包、包顺序与启用选择；不写入旧库。');
 
     const developmentPacks = await runPhase('development-packs', '正在检查开发数据包…', () =>
       developmentLoader.discoverBundledDevelopmentDatapacks(progress => {
@@ -178,8 +198,10 @@ async function boot(): Promise<void> {
     const root = document.querySelector<HTMLDivElement>('#app');
     if (!root) throw new Error('UI root is missing');
 
-    await runPhase('content-apply', '正在校验并装载游戏内容…', () => runtimeBootstrap.loadDefaultDatapack(game),
-      `${contentDetails()}\n正在校验定义与跨包引用，并构建游戏系统。`);
+    await runPhase('content-apply', '正在校验并装载游戏内容…', async () => {
+      await library.persist();
+      await game.bootAdoptedSession();
+    }, `${contentDetails()}\n正在恢复唯一已采用组合和同版进度。`);
 
     const [{ UIController }, { loadSurfaceStyles }] = await runPhase('ui-module', '正在装载界面模块…', () =>
       Promise.all([import('./controller/controller'), import('./utilities/surface-styles')]),
@@ -187,7 +209,10 @@ async function boot(): Promise<void> {
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
       const instance = new UIController(game, root, loadSurfaceStyles, configuration);
       mounted = instance;
+      const restored = game.consumeBootPresentation();
+      if (restored) instance.restoreHistories(restored);
       instance.mount();
+      if (game.state.activeInit) game.start();
       await nextPaint();
       return instance;
     }, `已完成游戏内容校验，正在挂载大厅与交互组件。\n${contentDetails()}\n等待首个画面显示后进入游戏。`);
@@ -212,6 +237,20 @@ async function boot(): Promise<void> {
 
     window.__game = game;
     window.__ui = controller;
+    const persist = () => {
+      if (!game.running || game.isPackInteractionBlocked()) return;
+      void game.persistProgress({ chatHistories: controller.withHistories(game.save()).chatHistories }).catch(error =>
+        game.devLog.record(`自动保存未完成：${error instanceof Error ? error.message : String(error)}`,
+          { source: 'save', level: 'warning' }));
+    };
+    const autosave = window.setInterval(persist, 30_000);
+    const onHidden = () => { if (document.hidden) persist(); };
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pagehide', event => {
+      if (event.persisted) return;
+      window.clearInterval(autosave);
+      document.removeEventListener('visibilitychange', onHidden);
+    });
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const devUI = window.__devUI = createDevNavigation(controller);

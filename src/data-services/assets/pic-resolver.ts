@@ -21,5 +21,5 @@ export function resolveDefSrc(
   mod: string,
   src: string,
 ): string | undefined {
-  return isZipPicSrc(src) ? store?.get(mod, zipPathOf(src)) : src;
+  return isZipPicSrc(src) ? store?.get(mod, zipPathOf(src)) : store?.get(mod, src) ?? src;
 }

@@ -37,7 +37,6 @@ import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '.
 import type { GameSurface } from '../../arona-clicker/runtime/runtime-game-surface';
 import type { WorkspaceApplyPhase, WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
-import { SaveSystem } from '../../data-services/persistence/storage';
 import { createUIContext, type UIContext } from '../runtime/context';
 import { createGameCommands } from '../../arona-clicker/runtime/runtime-commands';
 import {
@@ -606,25 +605,10 @@ export class UIController {
       document.addEventListener('visibilitychange', this.runtimeEditorVisibilityHandler);
       this.runtimeEditorPersistenceBound = true;
     }
-    // 无存档或存档尚未选择 Init 时展示世界线选择；只有已进入 Init 的存档才恢复游戏。
-    if (!SaveSystem.exists()) {
-      // GameInstance.init 会先进入默认 Init；选择大厅不应把它误认为已进入世界线。
-      this.commands.reset();
-      renderInitSelectImpl(this);
-    } else {
-      const data = SaveSystem.load<SaveData>();
-      if (data) {
-        this.commands.load(data);
-        restoreHistoriesImpl(this, data);
-      }
-      if (data?.playerState.activeInit) {
-        this.started = true;
-        this.commands.start();
-        this.render();
-      } else {
-        renderInitSelectImpl(this);
-      }
-    }
+    // The app bootstrap already chose and restored the authoritative slot once.
+    this.started = Boolean(this.game.state.activeInit);
+    if (this.started) this.render();
+    else renderInitSelectImpl(this);
     this.refreshTimer = setInterval(() => {
       if (this.started && !this.packInteractionBlocked()) refreshLightImpl(this);
     }, 1000);

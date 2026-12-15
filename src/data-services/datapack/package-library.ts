@@ -1,3 +1,4 @@
+import type { AdoptReceipt } from './adoption-store';
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
@@ -496,6 +497,49 @@ export class PackageLibrary {
     this.manager.adoptRuntimeDatapacks(...args);
     this.runtimeHasUsedLibrary = true;
     this.changed();
+  }
+
+  get currentDirectoryRevision(): number { return this.directoryRevision; }
+
+  /**
+   * The caller has fixed author inputs and prepared the game outside this directory queue.
+   * A completed transaction may not be reported as failed because an in-memory observer threw.
+   */
+  publishAdoption(
+    draft: PackConfigurationDraft,
+    selected: readonly StoredPack[],
+    actualOrder: readonly StoredPack[],
+    directoryRevision: number,
+    write: (directory: PackManagerSnapshot) => Promise<{ receipt: AdoptReceipt; replay: boolean }>,
+    takeover: (receipt: AdoptReceipt) => void,
+  ): Promise<{ receipt: AdoptReceipt; replay: boolean; activationError?: unknown }> {
+    return this.enqueue(async () => {
+      const current = this.manager.recordsForConfiguration(draft);
+      if (this.directoryRevision !== directoryRevision || current.length !== selected.length
+        || current.some((record, i) => record !== selected[i])) {
+        throw new Error('启用方案已发生变化，请重试。');
+      }
+      const snapshot = this.manager.snapshot();
+      const enabled = new Set(draft.enabledIds);
+      const ordered = actualOrder.map(pack => pack.id)[Symbol.iterator]();
+      const order = draft.order.map(id => enabled.has(id) ? ordered.next().value! : id);
+      const { lastApplied: _old, ...directory } = snapshot;
+      const proof = await write({ ...directory, enabledIds: [...draft.enabledIds], order });
+      if (proof.replay) return proof;
+      this.directoryRevision = proof.receipt.directoryRevision;
+      try {
+        this.manager.acceptConfiguration(draft, actualOrder);
+        this.runtimeHasUsedLibrary = true;
+        takeover(proof.receipt);
+      } catch (activationError) {
+        return { ...proof, activationError };
+      }
+      this.changed(true);
+      this.persistence = { acceptedRevision: this.persistence.acceptedRevision,
+        persistedRevision: this.persistence.acceptedRevision, status: 'persisted' };
+      this.changed();
+      return proof;
+    });
   }
 
   /** Reflect an already-bound fixed selection, never call back into the active game. */
