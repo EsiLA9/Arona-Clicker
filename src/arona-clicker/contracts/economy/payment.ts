@@ -27,6 +27,7 @@ export type AccountSettlement = Readonly<{
   debit: Amount;
   credit: Amount;
   missing: Amount;
+  rawAfterDebit: number | null;
   rawAfter: number | null;
   after: Amount | null;
   capacity?: Amount;
@@ -42,6 +43,8 @@ export type QuoteStamp = Readonly<{
   instance: string;
   generation: number;
   initId: string | null;
+  progressId: string;
+  worldProgressId: string | null;
   baseDecision: number;
 }>;
 

@@ -199,6 +199,7 @@ export class InitService {
     this.opts.storyService.clearAllCurrentStories();
     this.opts.clearLocalVisibility();
     state.activeInit = '';
+    state.worldProgressId = undefined;
     state.currentAreaId = undefined;
     this.opts.mutations.setState(state);
     this.opts.affectorEngine.setState(state);
@@ -247,6 +248,9 @@ export class InitService {
       delete state.spotManagers[spotId];
     }
 
+    if (!state.worldProgressId || (state.activeInit && state.activeInit !== initId)) {
+      state.worldProgressId = globalThis.crypto.randomUUID();
+    }
     state.activeInit = initId;
     const visitedInits = state.visitedInits ?? [];
     const isFirstEnter = !visitedInits.includes(initId);
@@ -469,7 +473,9 @@ export class InitService {
     const next = this.opts.createDefaultState();
     // 选择大厅允许先购买 GlobalEnh；此时尚未进入任何 Init，进入首个 Init
     // 不应清除刚刚获得的全局资产。已有世界线重新开始仍保持完整清空语义。
-    if (!state.activeInit) {
+    if (!state.activeInit && !state.visitedInits?.length && !Object.keys(state.initSnapshots ?? {}).length) {
+      next.progressId = state.progressId;
+      next.gachaSeed = state.gachaSeed;
       next.globalResources = { ...(state.globalResources ?? {}) };
       next.unlockedInits = [...state.unlockedInits];
       next.unlockedEnhancements = state.unlockedEnhancements.filter(

@@ -112,7 +112,7 @@ const storyCursorsSpec: FieldSpec<'storyCursors'> = {
 };
 
 export const PER_INIT_FIELD_SPECS = [
-  field('resources', () => ({})), spotField('spotLevels'), spotField('spotManagers'),
+  field('worldProgressId', () => undefined), field('resources', () => ({})), spotField('spotLevels'), spotField('spotManagers'),
   field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('totalFrames', () => 0), field('inventory', () => ({})),
   enhancementField, field('storyLog', () => []), field('areaStoryDeliveries', () => []), field('storyReadLogs', () => ({})),
   field('storyEntryReads', () => ({})), field('storyDirectoryPaths', () => ({})),
