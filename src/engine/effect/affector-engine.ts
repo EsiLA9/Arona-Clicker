@@ -663,12 +663,16 @@ export class AffectorEngine extends EventDrivenReactor {
     this.publish(checked.map(([grant, binding]) => this.addMount(binding, false, 'restore', freezeCopy(grant))));
   }
 
-  prepareTimedRestore(raw: unknown, initId: string, totalFrames: number): TimedAffectorRestorePlan {
+  prepareTimedRestore(raw: unknown, initId: string, totalFrames: number,
+    hasProposedOwner?: (source: AffectorSourceKey, host: AffectorHostRef) => boolean): TimedAffectorRestorePlan {
     return decodeTimedAffectorEffects(raw, {
       initId, totalFrames, resolveRule: id => this.packs.get(id)?.pack,
       validateBinding: request => {
         this.owned?.validateTimedBinding?.(request, initId);
-        if (!this.grantOwnerPresent(request)) throw new Error('TimedRestoreOwnerUnavailable');
+        if (request.terms.binding === 'requiresOwner'
+          && !(hasProposedOwner ? hasProposedOwner(request.source, request.host) : this.grantOwnerPresent(request))) {
+          throw new Error('TimedRestoreOwnerUnavailable');
+        }
       },
     });
   }

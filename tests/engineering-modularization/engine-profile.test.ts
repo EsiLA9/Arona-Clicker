@@ -121,7 +121,11 @@ async function profileKernel(input: ProfileCase, mode: ProfileMode, iteration = 
     const hadSpot = instance.registry.spots.has(ADDED_SPOT);
     const rootRebuilt = instance.gameNumSystem.getGainNode(CREDIT) !== originalRoot;
     const productions = await meter.phase('frames.manually', () =>
-      Array.from({length: PLAY_FRAMES}, () => instance.tick()));
+      Array.from({length: PLAY_FRAMES}, () => {
+        const frame = instance.tick();
+        if (frame.status !== 'committed') throw new Error(`Profile frame rejected: ${frame.reason}`);
+        return frame.result;
+      }));
     await meter.phase('spot.remove', () => mutate('delete'));
     offCredit();
     offCredit = undefined;

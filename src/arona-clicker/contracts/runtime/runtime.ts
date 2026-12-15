@@ -786,7 +786,7 @@ export interface GameCommands {
   openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
   closeAreaMapSession(): void;
-  tick(): TickResult;
+  tick(): CommandOutcome<TickResult>;
   start(): void;
   stop(): void;
   reset(): void;

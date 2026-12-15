@@ -114,7 +114,9 @@ describe('0567 domain preflight on real owners', () => {
       expect(game.state).toBe(state);
       expect(game.story.getCurrentStoryId()).toBe(before);
       expect(game.state.resources['base:resource:credit']).toBe(15);
-      expect(game.tick().frame).toBeGreaterThan(saved.playerState.totalFrames);
+      const frame = game.tick();
+      expect(frame.status).toBe('committed');
+      if (frame.status === 'committed') expect(frame.result.frame).toBeGreaterThan(saved.playerState.totalFrames);
     } finally {
       game.dispose();
     }

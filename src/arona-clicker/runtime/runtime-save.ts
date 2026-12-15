@@ -7,7 +7,6 @@ import type { PersistedStats } from '../../engine/contracts/stats';
 import { AffectorEngine } from '../../engine/effect/affector-engine';
 import { TriggerSystem } from '../../engine/effect/trigger-system';
 import { EffectEngine } from '../../engine/effect/effect-engine';
-import { TickSystem } from '../../engine/system/tick-system';
 import { TagStatService } from '../../engine/stats/tag-stats';
 import { VisibilityEngine } from '../../engine/visibility/visibility-engine';
 import { StoryService } from '../services/story/story-service';
@@ -34,7 +33,6 @@ export interface RestoreContext {
   affectorEngine: AffectorEngine;
   triggerSystem: TriggerSystem;
   effectEngine: EffectEngine;
-  tickSystem: TickSystem;
   tagStatService: TagStatService;
   visibilityEngine: VisibilityEngine;
   storyService: StoryService;
@@ -94,9 +92,8 @@ export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.stats) ctx.statsService.restore(saveData.stats);
   else ctx.statsService.beginSession();
   ctx.storyService.restoreCursors(saveData.storyPlayback);
-  ctx.sessionService.setLastTick(saveData.timestamp);
+  ctx.sessionService.touchLastTick();
   ctx.effectEngine.setState(state);
-  ctx.tickSystem.setState(state);
   ctx.tagStatService.setState(state);
   ctx.affectorEngine.reconcileMounts(true);
   ctx.initService.reconcileInformationRevealWatches();

@@ -1,67 +1,40 @@
-// ============================================================
-// engine/tick-system.ts - Unified production tick
-// ============================================================
-
-import type { ProductionResult, TickResult } from '../contracts/tick';
-import { ValueSystem } from '../expression/value-system';
-import { EventBus } from '../core/event-bus';
-import type { StateMutationPort } from '../contracts/mutation';
+import type { ProductionResult } from '../contracts/tick';
+import type { EventBus } from '../core/event-bus';
 import type { TickState } from '../contracts/state-query';
-import { GameNumSystem } from '../expression/game-num';
+import type { GameNumSystem } from '../expression/game-num';
 
-/** One engine tick is one second for both manual and automatic progression. */
 export const TICK_INTERVAL_MS = 1000;
 
+export interface ProductionMutationPort {
+  /** Credit exactly once through the active account and return the actual delta of this write. */
+  produceResource(resource: string, gain: number): number;
+}
+
+/** This service settles production only; the host CommitContext owns frame count, phases and publication. */
 export class TickSystem {
-  private readonly valueSystem: ValueSystem;
-  private readonly eventBus: EventBus;
-  private _state!: TickState;
-  private readonly mutations: StateMutationPort;
-
   constructor(
-    valueSystem: ValueSystem,
-    eventBus: EventBus,
-    private readonly gameNumSystem: GameNumSystem,
-    mutations: StateMutationPort,
-  ) {
-    this.valueSystem = valueSystem;
-    this.eventBus = eventBus;
-    this.mutations = mutations;
-  }
+    private readonly eventBus: EventBus,
+    private readonly numbers: GameNumSystem,
+    private readonly mutations: ProductionMutationPort,
+  ) {}
 
-  setState(state: TickState): void {
-    this._state = state;
-    // 迁移兼容：旧宿主允许通过 setState 同步写入口；基础契约不再要求该能力。
-    (this.mutations as StateMutationPort & { setState?: (state: object) => void }).setState?.(state);
-  }
-
-  /** Evaluate every resource before the host commits any offline gains. */
-  planOfflineProduction(state: TickState, frames: number): ProductionResult[] {
-    const productions: ProductionResult[] = [];
-    for (const resource of this.gameNumSystem.getResources()) {
-      const gain = this.gameNumSystem.evaluateResourceGain(resource, state);
-      if (gain <= 0) continue;
-      productions.push({ spotId: '', resource, amount: gain * frames });
+  /** Freeze order, not values. Reactions after resource X are visible when resource Y is evaluated. */
+  settleSequential(state: TickState, frame: number): readonly ProductionResult[] {
+    if (state.totalFrames !== frame) throw new Error('ProductionFrameOutOfScope');
+    const order = new Set(this.numbers.registry.resourceDisplays?.keys());
+    for (const extra of this.numbers.getResources().filter(resource => !order.has(resource)).sort()) order.add(extra);
+    const rows: ProductionResult[] = [];
+    for (const resource of order) {
+      const computed = this.numbers.evaluateResourceGain(resource, state);
+      if (!Number.isFinite(computed)) throw new Error(`InvalidProductionGain:${frame}:${resource}`);
+      if (computed <= 0) continue;
+      const amount = this.mutations.produceResource(resource, computed);
+      if (!Number.isFinite(amount) || amount < 0) throw new Error(`InvalidProductionCredit:${frame}:${resource}`);
+      if (amount === 0) continue;
+      const row = { scope: 'resource', frame, resource, amount } as const;
+      rows.push(row);
+      this.eventBus.emit({ type: 'spotProduced', ...row });
     }
-    return productions;
-  }
-
-  /** Execute one unified tick and settle every owned Spot once. */
-  tick(): TickResult {
-    const state = this._state;
-    state.totalFrames += 1;
-
-    // 统一数值路径：每 Tick 对每个 Resource 求一次 primitiveGain（GameNum 懒求值）。
-    // 产出为 resource 级聚合（跨所有 spot），不再逐 spot 结算，故无 spot 级 capacity 截断。
-    const productions: ProductionResult[] = [];
-    for (const resource of this.gameNumSystem.getResources()) {
-      const gain = this.gameNumSystem.evaluateResourceGain(resource, state);
-      if (gain <= 0) continue;
-      this.mutations.changeResource(resource, gain);
-      productions.push({ spotId: '', resource, amount: gain });
-      this.eventBus.emit({ type: 'spotProduced', spotId: '', resource, amount: gain });
-    }
-    this.eventBus.emit({ type: 'tick', frame: state.totalFrames });
-    return { frame: state.totalFrames, productions };
+    return rows;
   }
 }

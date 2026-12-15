@@ -22,7 +22,12 @@ import type { VisibilitySnapshot } from '../../engine/contracts/reveal';
 import type { PlayerState } from '../types/state';
 import type { GameView, StoryView } from '../contracts/index';
 import type { RuntimeAreaTopologyConnection } from '../contracts/runtime/runtime-content';
-import type { TickResult } from '../../engine/contracts/tick';
+import type { AdvanceReport, TickResult } from '../../engine/contracts/tick';
+import type { CommandOutcome } from '../contracts/runtime/command-outcome';
+import { rejected } from '../contracts/runtime/command-outcome';
+import { ready } from './command-commit';
+import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
+import { checkedFrame } from '../../engine/effect/timed-affector';
 import type { TravelResult } from '../contracts/runtime/results';
 import { StoryService } from '../services/story/story-service';
 import { previewEntryCheck, StoryPreviewConditions } from '../services/story/story-preview-conditions';
@@ -221,7 +226,6 @@ export class GameInstance {
       getState: () => this._state,
       setState: next => { this._state = next; },
       refreshVisibility: () => this.refreshVisibility(),
-      settleOfflineTicks: frames => this.settleOfflineTicks(frames),
     }, options);
     const variantTranslation = new VariantTranslationService({
       content: options.variantTranslationContentResolver,
@@ -1022,7 +1026,6 @@ export class GameInstance {
     this.sourceStoryDefinitions.clear();
     for (const [id, story] of sourceStoryDefinitions) this.sourceStoryDefinitions.set(id, story);
     this.effectEngine.setState(this._state);
-    this.tickSystem.setState(this._state);
 
     // 统一数值注册：构建每个 Resource 的 primitiveGain 树（懒求值）
     this.gameNumSystem.buildAll(this._state);
@@ -1082,34 +1085,71 @@ export class GameInstance {
     this.load(saved);
   }
 
-  /** 手动推进一帧并返回本帧生产结果。 */
-  tick(): TickResult {
-    if (this.mutations.commandCommit.isQuarantined || this.mutations.commandCommit.isBusy) {
-      return { frame: this._state.totalFrames, productions: [] };
-    }
-    this.tickSystem.setState(this._state);
-    // 产出求值走事件驱动精确失效（Phase 5）：mutation 写路径经事件定向 markDirty，
-    // 未受影响的 gain 子树跨帧保持缓存。直接改 state 的调用方须走 StateMutationService。
-    const result = this.tickSystem.tick();
-    // Affector 贯穿 Area / 整个 Init 持续生效：每帧应用挂载中的效果
-    this.affectorEngine.applyActiveEffects();
-    this.effectEngine.setState(this._state);
-    // 阻断态的对话空间：每帧检查 block 条件是否已满足（如到达指定区域/持有物品）
-    this.recheckStudentBlocks();
-    // 可见性由事件驱动增量更新，不在每帧全量重算
-    this.statsService.recordTick();
-    this.devLog.recordTick(result);
-    return result;
+  /** Manual, scheduled, batched and restored progress all call this committed frame. */
+  tick(): CommandOutcome<TickResult> {
+    if (!this._state.activeInit) return rejected('denied', 'NoActiveWorld');
+    return this.mutations.commandCommit.execute<TickResult>('frame.tick', () => {
+      const state = this.mutations.stateForRules();
+      const frame = this.mutations.enterFrame(state.totalFrames);
+      const grants = this.affectorEngine.openTimedFrame(frame);
+      const productions = this.tickSystem.settleSequential(state, frame);
+      this.eventBus.emit({ type: 'tick', frame });
+      this.affectorEngine.applyActiveEffects();
+      this.recheckStudentBlocks();
+      this.statsService.recordTick();
+      const result = { frame, productions, grants };
+      this.eventBus.emit({ type: 'frameSettled', result });
+      return ready(result);
+    });
   }
 
-  private settleOfflineTicks(frames: number): void {
-    if (!this._state.activeInit) return;
-    const productions = this.tickSystem.planOfflineProduction(this._state, frames);
-    // Invalidate every changed input before the first synchronous resource listener can query gains.
-    for (const { resource } of productions) this.gameNumSystem.onResourceChanged(resource);
-    this.mutations.commitOfflineProduction(productions, productions.length ? frames : 1);
-    this.affectorEngine.recheckPollingConditions();
-    this.recheckStudentBlocks();
+  queueTimedAffector(request: TimedAffectorRequest): CommandOutcome<{ serial: number }> {
+    if (!this._state.activeInit) return rejected('denied', 'NoActiveWorld');
+    return this.mutations.commandCommit.execute('affector.queueTimedGrant', () => ready({
+      serial: this.affectorEngine.queueTimedGrant(request),
+    }));
+  }
+
+  /** A large requested advance may yield only between fully committed frames. */
+  async advance(count: number, options: {
+    signal?: AbortSignal; yieldEvery?: number; yieldControl?: () => Promise<void>;
+  } = {}): Promise<AdvanceReport> {
+    checkedFrame(count, 'advance.count');
+    const chunk = checkedFrame(options.yieldEvery ?? 64, 'advance.yieldEvery');
+    if (chunk === 0) throw new RangeError('InvalidAdvanceChunk');
+    const fromF = this._state.totalFrames;
+    checkedFrame(fromF + count, 'advance.target');
+    const scope = this.affectorEngine.getScope();
+    const generation = this.initService.getRuntimeGeneration();
+    const totals = new Map<string, number>();
+    const result: { completed: number; stop: AdvanceReport['stop']; failedFrame?: number; reason?: string; lastOperationId?: string } = {
+      completed: 0, stop: 'complete',
+    };
+    for (let index = 0; index < count; index += 1) {
+      if (options.signal?.aborted) { result.stop = 'cancelled'; break; }
+      if (scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
+        || this._state.totalFrames !== fromF + result.completed) {
+        result.stop = 'interrupted'; break;
+      }
+      const next = this.tick();
+      if (next.status !== 'committed') {
+        result.stop = next.status === 'indeterminate' ? 'indeterminate' : 'frame-rejected';
+        result.reason = next.reason;
+        result.failedFrame = fromF + result.completed + 1;
+        if (next.status === 'indeterminate') result.lastOperationId = next.operationId;
+        break;
+      }
+      result.completed += 1;
+      result.lastOperationId = next.operationId;
+      for (const row of next.result.productions) totals.set(row.resource, (totals.get(row.resource) ?? 0) + row.amount);
+      if (result.completed < count && result.completed % chunk === 0) {
+        await (options.yieldControl?.() ?? new Promise<void>(resolve => setTimeout(resolve, 0)));
+      }
+    }
+    return {
+      requested: count, fromF, throughF: fromF + result.completed, ...result,
+      totals: [...totals].map(([resource, actual]) => ({ resource, actual })),
+    };
   }
 
   /**
@@ -1119,7 +1159,7 @@ export class GameInstance {
    */
   private recheckStudentBlocks(): void {
     recheckBlocks({
-      state: this._state,
+      state: this.mutations.stateForRules(),
       registry: this.registry,
       mutations: this.mutations,
       conditionSystem: this.conditionSystem,
@@ -1281,7 +1321,6 @@ export class GameInstance {
       affectorEngine: this.affectorEngine,
       triggerSystem: this.triggerSystem,
       effectEngine: this.effectEngine,
-      tickSystem: this.tickSystem,
       tagStatService: this.tagStatService,
       visibilityEngine: this.visibilityEngine,
       storyService: this.storyService,

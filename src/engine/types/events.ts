@@ -1,3 +1,4 @@
+import type { TickResult } from '../contracts/tick';
 import type { StatsContext } from '../contracts/stats';
 import type { AffectorState } from '../contracts/affector';
 import type { Effect } from './expression';
@@ -45,9 +46,10 @@ export type GameEvent =
   | { type: 'storyRewarded'; storyId: string; source: 'first' | 'repeat' | 'conditional'; effects: Effect[]; flags: string[]; owner?: string | null; runId?: string }
   | { type: 'poolGateChanged'; poolId: string; available: boolean }
   | { type: 'tick'; frame: number }
+  | { type: 'frameSettled'; result: TickResult }
   | { type: 'flagChanged'; flag: string; value: string }
   | { type: 'extraChanged'; path: ExtraPath; value?: ExtraValue }
-  | { type: 'spotProduced'; spotId: string; resource: string; amount: number }
+  | { type: 'spotProduced'; scope: 'resource'; frame: number; resource: string; amount: number }
   | { type: 'spotTagChanged'; spotId: string; tag: string; added: boolean }
   | { type: 'tagCollectedChanged'; kind: string }
   | { type: 'affectorMounted'; instanceId: string; packId: string; mountEntityId: string }

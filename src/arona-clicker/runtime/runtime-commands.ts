@@ -11,7 +11,7 @@ import type { ItemService } from '../services/economy/item-service';
 import type { EnhancementService } from '../services/progression/enhancement-service';
 import type { UiMutationPort } from '../contracts/runtime/mutation';
 import type { ShopService } from '../services/economy/shop-service';
-import { rejected, type CommandCommitPort } from '../contracts/runtime/command-outcome';
+import { rejected, type CommandCommitPort, type CommandOutcome } from '../contracts/runtime/command-outcome';
 import type { GachaService } from '../services/economy/gacha-service';
 import type { AreaId } from '../../engine/types/index';
 import type { TickResult } from '../../engine/contracts/tick';
@@ -75,7 +75,7 @@ export interface GameCommandSource {
   openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
   closeAreaMapSession(): void;
-  tick(): TickResult;
+  tick(): CommandOutcome<TickResult>;
   start(): void;
   stop(): void;
   reset(): void;
