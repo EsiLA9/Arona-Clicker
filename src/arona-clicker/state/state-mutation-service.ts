@@ -286,6 +286,13 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (sum > mem.affectionTotalEver) mem.affectionTotalEver = sum;
   }
 
+  /** Written by the payment owner inside the same synchronous business draft. */
+  stageCommerceDisplay(entry: import('../contracts/economy/commerce-history').CommerceHistoryEntry): void {
+    if (!this.workState) throw new Error('CommerceHistoryOutsideCommit');
+    const current = this.current;
+    current.recentCommerce = [...(current.recentCommerce ?? []).filter(row => row.display.kind !== entry.display.kind), entry];
+  }
+
   private get current(): AronaClickerState {
     if (!this.state) throw new Error('StateMutationService is not initialized');
     return this.workState ?? this.state;

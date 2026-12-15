@@ -6,6 +6,7 @@ import {
   type SaveCheckpoint,
   type SaveClock,
 } from '../contracts/runtime/save-checkpoint';
+import { isGlobalResource } from '../types/ids';
 import { at, CheckpointInputError, isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
 
 export type CheckpointIssue = Readonly<{ code: string; path: string; message: string }>;
@@ -115,9 +116,115 @@ const holdingFields = {
   unlockedEnhancements: ids, characters: characterFacts, shopPurchaseRecords: dictionary(purchaseRecord),
   extras: object,
 };
+const commerceLedger: ReadField = (value, path) => {
+  const seen = new Set<string>();
+  const rows = list(value, path);
+  if (rows.length > 4096) rejectInput('commerce-ledger', path, 'Ledger exceeds its display bound.');
+  rows.forEach((entry, i) => {
+    const p = at(path, i);
+    const row = fields(entry, p, { account: object, before: object, charged: object, delivered: object, afterDirect: object });
+    const account = fields(row.account, at(p, 'account'), { kind: id, scope: id, id });
+    const scope = account.scope;
+    const valid = account.kind === 'resource' ? scope === (isGlobalResource(account.id as string) ? 'global' : 'init')
+      : account.kind === 'fragment' ? scope === 'global' || scope === 'init'
+      : account.kind === 'item' && scope === 'init';
+    if (!valid) rejectInput('commerce-ledger', p, 'Unknown payment account.');
+    const key = JSON.stringify([account.kind, scope, account.id]);
+    if (seen.has(key)) rejectInput('commerce-ledger', p, 'Duplicate payment account.');
+    seen.add(key);
+    const scale = account.kind === 'resource' ? 6 : 0;
+    const units = (field: string) => {
+      const amount = fields(row[field], at(p, field), { units: string, scale: count });
+      if (amount.scale !== scale || !/^(0|[1-9][0-9]{0,319})$/.test(amount.units as string)) {
+        rejectInput('commerce-ledger', at(p, field), 'Invalid canonical payment amount.');
+      }
+      const result = BigInt(amount.units as string);
+      if (scale === 0 && result > BigInt(Number.MAX_SAFE_INTEGER)) {
+        rejectInput('commerce-ledger', at(p, field), 'Count is not safely representable.');
+      }
+      return result;
+    };
+    const before = units('before'), charged = units('charged'), delivered = units('delivered'), after = units('afterDirect');
+    if (charged > before || before - charged + delivered !== after) {
+      rejectInput('commerce-ledger', p, 'Archived direct payment does not conserve the balance.');
+    }
+  });
+};
+const recentCommerce: ReadField = (value, path) => {
+  const records = list(value, path);
+  if (records.length > 4) rejectInput('commerce-history', path, 'Too many recent commerce kinds.');
+  const kinds = new Set<Json>();
+  const operations = new Set<Json>();
+  const nullableCount: ReadField = (v, p) => { if (v !== null) count(v,p); };
+  records.forEach((entry, i) => {
+    const p = at(path,i);
+    const row = fields(entry,p,{ operationId:id, worldProgressId:nullableId, display:object });
+    const dp = at(p,'display');
+    const display = object(row.display,dp);
+    if (kinds.has(display.kind) || operations.has(row.operationId)) {
+      rejectInput('commerce-history',p,'Duplicate commerce kind or operation.');
+    }
+    kinds.add(display.kind); operations.add(row.operationId);
+    switch (display.kind) {
+      case 'init.purchase':
+        fields(display, dp, { kind:id, initId:id, ledger:commerceLedger });
+        break;
+      case 'character.breakthrough':
+        fields(display, dp, { kind:id, variantId:id, starsBefore:count, starsAfter:positive, spentFragments:count, ledger:commerceLedger });
+        if (Number(display.starsAfter) !== Number(display.starsBefore) + 1) {
+          rejectInput('commerce-history',dp,'A breakthrough must advance one star.');
+        }
+        break;
+      case 'shop.checkout': {
+        fields(display, dp, { kind:id, shopId:id, spotId:id, lines:(v,p)=>void list(v,p), ledger:commerceLedger });
+        const lines = list(display.lines, at(dp,'lines'));
+        if (!lines.length || lines.length > 256) rejectInput('commerce-history',dp,'Invalid archived cart size.');
+        const entries = new Set<Json>();
+        lines.forEach((line, j) => {
+          const lp = at(at(dp,'lines'),j);
+          const item = fields(line,lp,{entryId:id,quantity:positive,purchasedBefore:count,purchasedAfter:positive,remaining:nullableCount});
+          if (entries.has(item.entryId) || Number(item.purchasedAfter) - Number(item.purchasedBefore) !== item.quantity) {
+            rejectInput('commerce-history',lp,'Invalid archived stock movement.');
+          }
+          entries.add(item.entryId);
+        });
+        break;
+      }
+      case 'gacha.pull': {
+        fields(display, dp, { kind:id, poolId:id, requested:positive, pulls:(v,p)=>void list(v,p) });
+        const pulls = list(display.pulls,at(dp,'pulls'));
+        if (Number(display.requested) > 10 || !pulls.length || pulls.length > Number(display.requested)) {
+          rejectInput('commerce-history',dp,'Invalid archived draw prefix.');
+        }
+        let previous: JsonObject | undefined;
+        const units = new Set<Json>();
+        pulls.forEach((pull,j) => {
+          const pp = at(at(dp,'pulls'),j);
+          const item = fields(pull,pp,{
+            operationId:id, variantId:id, duplicate:bool, shards:count,
+            pityBefore:count,pityAfter:count,pullsBefore:count,pullsAfter:positive,
+            cursorBefore:count,cursorAfter:positive,ledger:commerceLedger,
+          });
+          if (units.has(item.operationId) || (j === 0 && item.operationId !== row.operationId)
+              || Number(item.pullsAfter) - Number(item.pullsBefore) !== 1
+              || Number(item.cursorAfter) <= Number(item.cursorBefore)
+              || (item.duplicate === false && item.shards !== 0)
+              || (previous && (item.pullsBefore !== previous.pullsAfter || item.pityBefore !== previous.pityAfter
+                 || item.cursorBefore !== previous.cursorAfter))) {
+            rejectInput('commerce-history',pp,'Archived draw prefix is not contiguous.');
+          }
+          units.add(item.operationId);
+          previous = item;
+        });
+        break;
+      }
+      default: rejectInput('commerce-history',dp,'Unknown commerce display kind.');
+    }
+  });
+};
 const globalFacts: ReadField = (value, path) => {
   fields(value, path, {
-    ...holdingFields, unlockedInits: ids, visitedInits: ids, gachaSeed: uint32,
+    ...holdingFields, unlockedInits: ids, visitedInits: ids, gachaSeed: uint32, recentCommerce,
     informationRevealProgress: object, milestoneProgress: object, customizations: object, accountFacts: object,
   });
 };

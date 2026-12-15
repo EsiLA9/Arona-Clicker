@@ -10,6 +10,7 @@ import { rejected, type CommandOutcome, type NotificationWarning } from '../../c
 import { detachReceipt, type CommandCommit, ready } from '../../runtime/command-commit';
 import { authorizePayment, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
 import { readPaymentAccount, paymentBlocker } from './payment-accounts';
+import { commerceLedger } from '../../contracts/economy/commerce-history';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 import { gachaPoolSeed, isGachaPoolProgress, readGachaUnit, type GachaRandomUnit } from './gacha-random';
 
@@ -147,6 +148,18 @@ export class GachaService implements GachaQueryPort {
           ...acquired, before, after, payment,
         };
         if (i === 0) this.decisions.prepare(KIND, terms, ctx.operationId, currentBatch([result]));
+        // Preserve each committed prefix, even if the next pull is denied or its
+        // commit cannot be proven. The cold view has no request authorization.
+        this.decisions.remember(operationId ?? ctx.operationId, {
+          kind: KIND, poolId, requested: count,
+          pulls: [...results, result].map(pull => ({
+            operationId: pull.operationId, variantId: pull.variantId, duplicate: pull.duplicate, shards: pull.shards,
+            pityBefore: pull.before.pity, pityAfter: pull.after.pity,
+            pullsBefore: pull.before.pulls, pullsAfter: pull.after.pulls,
+            cursorBefore: pull.before.random.cursor, cursorAfter: pull.after.random.cursor,
+            ledger: commerceLedger(pull.payment.accounts),
+          })),
+        });
         return ready(result);
       });
       if (unit.status === 'indeterminate') return Object.freeze({ ...unit, knownPrefix: currentBatch() });

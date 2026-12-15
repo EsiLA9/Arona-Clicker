@@ -26,7 +26,7 @@ function fixture() {
     selection: { kind: 'world', initId: init.id, worldProgressId: 'the-world' },
     clock: { mode: 'running', savedAt: 1000, offlineEligible: true },
     global: {
-      ...holding(), resources: { 'base:resource:pyroxene': 25 }, gachaSeed: 43,
+      ...holding(), resources: { 'base:resource:pyroxene': 25 }, gachaSeed: 43, recentCommerce: [],
       unlockedInits: [init.id], visitedInits: [init.id],
       informationRevealProgress: {}, milestoneProgress: {}, customizations: {}, accountFacts: {},
     },

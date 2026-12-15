@@ -28,7 +28,8 @@ import type { RuntimeAreaTopologyConnection } from '../contracts/runtime/runtime
 import type { AdvanceReport, TickResult } from '../../engine/contracts/tick';
 import type { CommandOutcome } from '../contracts/runtime/command-outcome';
 import { rejected } from '../contracts/runtime/command-outcome';
-import { ready } from './command-commit';
+import { detachReceipt, ready } from './command-commit';
+import type { CommerceHistory } from '../contracts/economy/commerce-history';
 import { EngineWitness } from '../../engine/core/engine-witness';
 import type { WitnessDeclaration, WitnessHandle, WitnessKey, WitnessRequest, WitnessScope, WitnessStepKey } from '../../engine/contracts/witness';
 import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
@@ -359,6 +360,7 @@ export class GameInstance {
   // --- 访问器 ---
 
   get state(): Readonly<PlayerState> { return this._state; }
+  getRecentCommerce(): CommerceHistory { return detachReceipt(this._state.recentCommerce ?? []); }
   get visibility(): Readonly<VisibilitySnapshot> { return this.visibilityEngine.getVisibility(this._state); }
   get running(): boolean { return this.sessionService.running; }
   getTagResidueSummary(): Readonly<Record<string, number>> { return summarizeTagResidue(this._tagResidue); }

@@ -1,3 +1,5 @@
+import type { CommerceHistory } from '../economy/commerce-history';
+
 /** JSON wire parts retained by bounded domain checkpoints, never a live object. */
 export type Json = null | boolean | number | string | readonly Json[] | JsonObject;
 export interface JsonObject { readonly [key: string]: Json }
@@ -47,6 +49,7 @@ export type HoldingFacts = Readonly<{
 
 export type GlobalFacts = HoldingFacts & Readonly<{
   gachaSeed: number;
+  recentCommerce: CommerceHistory;
   unlockedInits: readonly string[];
   visitedInits: readonly string[];
   informationRevealProgress: JsonObject;

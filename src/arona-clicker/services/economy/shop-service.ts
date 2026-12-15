@@ -16,6 +16,7 @@ import type { PaymentRow } from '../../contracts/economy/payment';
 import { ready, detachReceipt } from '../../runtime/command-commit';
 import { authorizePayment, itemAccount, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
 import { paymentBlocker, readPaymentAccount } from './payment-accounts';
+import { commerceLedger } from '../../contracts/economy/commerce-history';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 
 export type ShopCheckoutDenial = Readonly<{ quote: ShopQuote }>;
@@ -133,6 +134,9 @@ export class ShopService implements ShopQueryPort {
         })),
       };
       this.decisions.prepare(KIND, accepted, ctx.operationId, receipt);
+      this.decisions.remember(ctx.operationId, {
+        kind: KIND, shopId, spotId, lines: receipt.lines, ledger: commerceLedger(receipt.accounts),
+      });
       return ready(receipt);
     });
   }

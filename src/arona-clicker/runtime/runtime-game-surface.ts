@@ -59,6 +59,7 @@ export abstract class RuntimeGameSurface {
   get variantTranslation(): GameInstance['variantTranslation'] { return this.currentGame.variantTranslation; }
   get variantTraining(): GameInstance['variantTraining'] { return this.currentGame.variantTraining; }
   get state(): GameInstance['state'] { return this.currentGame.state; }
+  getRecentCommerce(): ReturnType<GameInstance['getRecentCommerce']> { return this.currentGame.getRecentCommerce(); }
   get visibility(): GameInstance['visibility'] { return this.currentGame.visibility; }
   get running(): GameInstance['running'] { return this.currentGame.running; }
   get story(): GameInstance['story'] { return this.currentGame.story; }

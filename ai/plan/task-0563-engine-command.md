@@ -4,44 +4,47 @@
 
 ## 1. 任务目标与范围
 
-让调用者明确知道一次命令是否已经改变游戏。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0537|审查 0537]]。
+让调用者明确知道一次命令是否已经改变游戏，避免付款、发奖、道具消费或其他已经生效的业务在展示失败后被自动重做。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0537|审查 0537]]。
 
 ## 2. 当前实现
 
-0546 和 0549 已用 publishAfterPurchase 延迟通知，但观察者抛错仍可令调用者误判支付失败。
+- `src/arona-clicker/runtime/command-commit.ts` 提供实例内同步提交边界。每个正式命令获得只作证据使用的 `operationId`。玩家业务重试语义仍由 Commerce、Story、Map 或 Operation 按接受时的真实输入决定，不由诊断编号授予。
+- `src/arona-clicker/state/command-state-draft.ts` 懒复制命令触及的状态桶；统计、规则注册、Affector 和需要同步写入的其他领域 owner 分别准备参与项。必要规则在私有工作态运行，可见当前草稿；产品读模型在安装前仍读取已发布实例。
+- `src/engine/core/event-bus.ts` 内同步规则按发生顺序执行必要反应，嵌套规则深度优先；独立观察者只收到已安装事实的冻结副本。从 GameInstance 转到宿主时仅重发观察，不再次执行规则。归因包括原事件序号与宿主观察者标签。
+- `src/arona-clicker/runtime/runtime-commands.ts` 是 UI 接口；已接入购物车、世界购买、招募单次、角色突破、Story 正式完成、付费设施操作、帧生产、Map 遭遇道具与 Operation 领奖的实际路径。普通 Map/Operation 步转移另由其专有 owner 安装、推进同一个采集修订，详见 0566。
 
-- `src/arona-clicker/runtime/runtime-commands.ts`，直接引用见 `src/ui/controller/controller.ts`
-- `src/arona-clicker/state/state-mutation-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
-- `src/engine/core/event-bus.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
+## 3. 结果裁定
 
-## 3. 目标设计
+| 结果 | 能证明什么 | 调用者该做什么 |
+| --- | --- | --- |
+| `rejected` | 准入没通过，或必要规则失败后可证明全量丢弃 | 根据原因展示冲突、补足余额或重新报价；不报成功、不发布草稿事件 |
+| `committed` | 权威业务与回执已安装；任一正式事件已可查询 | 渲染结果；通知失败只随 `notificationWarnings` 返回，不再付款或发奖 |
+| `indeterminate` | 进入安装阶段，或丢弃后无法证明原状 | 隔离当前实例写通道、停止自动重试和检查点采集；按 `operationId` 查证，不伪造“未付款” |
 
-按后果分类：决定余额、奖励和进度的同步规则属于业务步骤；提示、动效及被动观察只消费已提交事实。命令返回拒绝原因或提交回执及观察警告。若发生部分写入且不能证明结果，阻止自动重试并交付可查询的故障记录。
-
-领域服务在最终写入处生成一次结果，事件沿原有必要顺序发布。观察者逐个隔离并记录异常；规则异常仍须显式暴露。禁止在全局 EventBus 上笼统捕获所有错误。
+必要规则故障不是观察警告。观察端不得直接重入命令或伪造新业务事件；异步观察回调不进入关键提交，异常归于相应观察者，而不是整笔业务。命令索引只保留当前进程内有界诊断；正常冷恢复以 0567 的已认证事实和领域回执为准，不把派生事件/外观当成结算。
 
 ## 4. 施工方案
 
-先迁购买、单抽与剧情完成的命令出口，同改类型和直接调用者。删除靠捕获异常统一返回失败的旧适配。0549 的监听抛错样本改验命令回执，同时保留底层故障证据。
+对需要原子性的真实入口先准备领域写，再安装状态和回执，最后独立发布。付费 Map 等跨 owner 操作通过 `CommitContext.stageOwner` 同时验证并安装消费方。将域内接受回执和观察警告携带到实际 UI 消费入口，删除只凭 bool 或捕获所有异常推断失败的商业分支。尚未迁移的直接命令不应借该任务声称具备同等级回滚。
 
 ## 5. 依赖与施工边界
 
-可独立启动。可先复演现状和编写失败样本。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+本任务给 [[ai/plan/task-0564-engine-settle|0564]]、[[ai/plan/task-0565-engine-story|0565]]、[[ai/plan/task-0566-engine-session|0566]]、[[ai/plan/task-0570-engine-trigger|0570]] 提供业务/观察边界。存储提交不由本服务代替，开发期切换见 [[ai/initiatives/engine-pipeline/transition|联合验收]]。不引入独立物理事务服务器，也不把 EventBus 变成吞下所有异常的兼容层。
 
-直接后续为 [[ai/plan/task-0564-engine-settle|0564]]、[[ai/plan/task-0565-engine-story|0565]]、[[ai/plan/task-0570-engine-trigger|0570]]。
+## 6. 验收标准和实际证据
 
-## 6. 验收标准
-
-分别注入准入拒绝、业务执行错误和展示监听抛错。后者仍能查到实际变化，后续独立观察者收到一次，重试不重复授予。嵌套事件顺序可复现。
-
-定向回归从 `npm test -- tests/engine/core/event-bus.test.ts tests/engine/story/story-reward-receipts.test.ts tests/tooling/engine-repairs.test.ts` 开始。
+- `command-commit.test.ts`：实际资源、库存与统计在同步嵌套规则失败后归原；第一个观察者报错，第二个仍读取同一份已安装事实；观察重入拒绝；注入安装不确定故障，写入与采集继续受隔离。
+- `command-notifications.test.ts`：事件发生顺序与父事实；getter 快照不会因后续规则变化；污染数据的观察者不能破坏之后的观察副本；非数据观察负载不阻断必要规则；宿主 relay 警告归于原事实。
+- `command-affector-integration.test.ts`：已执行内部持续效果挂载后必要规则再报错，来源与数值贡献一并回退。
+- `shop-init-settlement.test.ts` 与 `engine-vertical/product.test.ts`：拒绝与支付规则故障无业务事件；实际应用宿主第一个显示观察报错而第二个收到一次；同确认原回执、冷读旧请求拒绝不补扣。实际浏览器全部消费界面并未在本任务内穷举。
 
 ## 7. 工作项
 
-- [ ] 划分领域反应与观察通知。
-- [ ] 让三个真实命令返回可判定提交事实。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 划分正式域的必要规则与提交后观察，验证嵌套和隔离。
+- [x] 让购买、招募与剧情完成等真实命令返回结果与故障证据。
+- [x] 记录主要调用链和已执行联合验收。
+- [ ] 清点直接开发/作者、临时 UI 适配和剩余非结算流程；它们未声明采用新命令合同，不等于兼容双写。独立领域的非命令通知警告归一及全浏览器验证仍按后续入口处理。
 
 ## 8. 施工记录
 
-2026-12-15　首件接入：世界购买、场景商店及单抽从真实 GameCommands 返回 committed/rejected/indeterminate；状态与统计先在私有工作区处理，最后发布只读回执，必要规则抛错与观察故障分离。定向样本验证规则抛错不写、通知异常不打断其余观察、准备/安装/通知故障位置及外部重入，实际商店核对余额、库存、限购一起可见。0564 的完整报价与重放、0565 的首次剧情结算和挂载内部回滚仍待接入，未标完成。没有运行浏览器端到端验收。
+2026-12-15　已用真实产品 GameCommands 验收上述业务出口及观察故障。在目前实现中，业务证据与通知警告可分别读取；等待表现、内容切换和持久化故障不会被折叠成业务成功。保留“进行中”，不把已验证的结算主链扩写为全部旧调用都已迁移。

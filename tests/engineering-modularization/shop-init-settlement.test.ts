@@ -23,6 +23,13 @@ beforeEach(() => {
     ] },
     offer: { type: 'resource', resourceId: Resource.Credit, amount: Expr.const(7) },
   });
+  pack.shops![0].entries.push({
+    id:'test-mixed-resources',name:'mixed',price:{unitCosts:[
+      {type:'resource',resourceId:Resource.Credit,amount:Expr.const(10)},
+      {type:'resource',resourceId:Resource.Pyroxene,amount:Expr.const(2)},
+    ]},
+    offer:{type:'resource',resourceId:Resource.Credit,amount:Expr.const(7)},
+  });
   game = new GameInstance();
   game.init([pack]);
   const commands = createGameCommands(game);
@@ -93,4 +100,55 @@ it('rejects negative raw lines and a second different order at the same commerce
   expect(commands.checkoutShop(b)).toMatchObject({ status: 'rejected', reason: 'CommerceDecisionConflict' });
   expect(game.state.inventory['base:item:field_note']).toBeUndefined();
   expect(game.state.inventory[drink]).toBe(2);
+});
+
+it('preflights both accounts, installs both direct flows before rules, and rolls back a late required fault', () => {
+  const commands = createGameCommands(game);
+  game.mutations.setResource(Resource.Pyroxene,10);
+  const confirmation = confirm(['test-mixed-resources',1]);
+  const events = vi.fn();
+  game.eventBus.observeAny(events);
+  const beforeStats = game.statsService.getSnapshot();
+  const beforeStock = structuredClone(game.state.shopPurchaseRecords);
+  const seenWorking: number[][] = [];
+  game.eventBus.on('resourceChanged',e=>{
+    if (e.resource !== Resource.Credit || e.delta !== -3) return;
+    const work = game.mutations.stateForRules();
+    seenWorking.push([work.resources[Resource.Credit],work.globalResources?.[Resource.Pyroxene] ?? 0]);
+    game.mutations.changeResource(Resource.Pyroxene,3);
+  });
+  const removeFault = game.eventBus.on('shopPurchased',()=>{ throw Error('late required contract failure'); });
+  expect(commands.checkoutShop(confirmation)).toMatchObject({
+    status:'rejected',category:'rule-fault',reason:'CommandPreparationFailed',
+    diagnostic:{message:'late required contract failure'},
+  });
+  expect(seenWorking).toEqual([[22,8]]);
+  expect(game.state.resources[Resource.Credit]).toBe(25);
+  expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(10);
+  expect(game.state.shopPurchaseRecords).toEqual(beforeStock);
+  expect(game.statsService.getSnapshot()).toEqual(beforeStats);
+  expect(game.getRecentCommerce()).toEqual([]);
+  expect(events).not.toHaveBeenCalled();
+
+  removeFault();
+  const settled = commands.checkoutShop(confirmation);
+  expect(settled).toMatchObject({
+    status:'committed',replayed:false,result:{
+      accounts:[
+        {rawBefore:25,rawAfter:22,debit:{units:'10000000',scale:6},credit:{units:'7000000',scale:6}},
+        {rawBefore:10,rawAfter:8,debit:{units:'2000000',scale:6},credit:{units:'0',scale:6}},
+      ],
+    },
+  });
+  expect(seenWorking).toEqual([[22,8],[22,8]]);
+  expect(game.state.resources[Resource.Credit]).toBe(22);
+  expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(11);
+  expect(game.getRecentCommerce()).toMatchObject([{display:{kind:'shop.checkout',ledger:[
+    {afterDirect:{units:'22000000',scale:6}},{afterDirect:{units:'8000000',scale:6}},
+  ]}}]);
+  const publishedCount = events.mock.calls.length;
+  expect(publishedCount).toBeGreaterThan(0);
+  expect(commands.checkoutShop(confirmation)).toMatchObject({status:'committed',replayed:true});
+  expect(events).toHaveBeenCalledTimes(publishedCount);
+  expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(11);
 });

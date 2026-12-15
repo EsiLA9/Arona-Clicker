@@ -1,5 +1,6 @@
 import type { Registry } from '../../../data-services/registry/registry';
 import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
+import { commerceLedger } from '../../contracts/economy/commerce-history';
 import type { StarConfirmation, StarQuote, StarSettlement } from '../../contracts/character/star-settlement';
 import type { PlayerState } from '../../types/state';
 import type { StateMutationService } from '../../state/state-mutation-service';
@@ -57,6 +58,9 @@ export class StarSettlementService {
       const starsAfter = this.mutations.commitStarSettlement(variantId, fromStars, spent, quote.payment);
       const receipt = { variantId, starsBefore: fromStars, starsAfter, spentFragments: spent, payment: quote.payment };
       this.decisions.prepare(kind, accepted, ctx.operationId, receipt);
+      this.decisions.remember(ctx.operationId, {
+        kind, variantId, starsBefore: fromStars, starsAfter, spentFragments: spent, ledger: commerceLedger(quote.payment.accounts),
+      });
       return ready(receipt);
     });
   }

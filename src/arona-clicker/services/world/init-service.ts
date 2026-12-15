@@ -37,6 +37,7 @@ import { InitSavepoint } from '../../state/init-savepoint';
 import { extra, mergeExtra } from '../../../engine/extra/index';
 import { mountInitTriggers, unmountInitTriggers, type InitTriggerGroupState } from './init-mount';
 import type { StoryEntryReactionMount } from '../story/story-entry-reaction-mount';
+import { commerceLedger } from '../../contracts/economy/commerce-history';
 import type { StoryFollowUpMount } from '../story/story-follow-up-mount';
 import type { StoryAvailabilityDeliveryMount } from '../story/story-availability-delivery-mount';
 import type { InformationRevealAdapter } from './information-reveal-adapter';
@@ -469,6 +470,7 @@ export class InitService {
       this.opts.mutations.commitInitSettlement(initId, quote.payment);
       const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price } as const;
       this.opts.commerce.prepare(kind, accepted, ctx.operationId, receipt);
+      this.opts.commerce.remember(ctx.operationId, { kind, initId, ledger: commerceLedger(quote.payment.accounts) });
       return ready(receipt);
     });
   }
@@ -498,6 +500,7 @@ export class InitService {
     if (!state.activeInit && !state.visitedInits?.length && !Object.keys(state.initSnapshots ?? {}).length) {
       next.progressId = state.progressId;
       next.gachaSeed = state.gachaSeed;
+      next.recentCommerce = state.recentCommerce;
       next.globalResources = { ...(state.globalResources ?? {}) };
       next.unlockedInits = [...state.unlockedInits];
       next.unlockedEnhancements = state.unlockedEnhancements.filter(

@@ -4,44 +4,44 @@
 
 ## 1. 任务目标与范围
 
-让报价和实际扣款共用账户、数量、精度和余额规则。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0536|审查 0536]]。
+让报价和实际扣款共用账户、数量、精度与余额规则；让收费、实物到账与规则附带变化可区分。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0536|审查 0536]]。
 
 ## 2. 当前实现
 
-purchaseInit 已按账户合计，商店有商品行及净变化，单抽经 commitGachaPull 提交，三者不应继续各算一遍余额语义。
+- `services/economy/payment-authorization.ts` 以 `{scope, kind, id}` 作账户键，资源采用固定六位、物品和碎片采用整数。在扣款前按账户求毛支出，不能用同次返还、换出物或招募奖励垫付；精度余量不会被静默抹去。
+- `ShopService`、`InitService.purchaseInit`、`GachaService.pull`、`StarSettlementService` 从实际入口重算已确认价格、域规则和当前库存或碎片。商店保留相同行折叠的首出现顺序；库存、资格、自身的交易回执不交给通用报价器判定。付费设施另接支付聚合，不把其阶段视作商城事务。
+- `CommerceDecisionWindow` 仅存当前宿主绑定、决策基点与最近成功决定。确认报价时同时校验实例、内容代、玩家进度、世界进度和规范输入；同一绑定、同一输入重发返回原回执。同基础异输入明确冲突，旧界面不重签最新版。拒付不消耗决策基点。
+- `StateMutationService.writeThenReact` 先写已验证的多账户直接交易及正式业务，再按发生顺序执行必要规则。规则导致附加到账不会回填为“打折”；必要规则失败丢弃直接付款、库存、反应、统计及展示历史。领域展示发生于已提交之后。
+- 招募按已接纳的抽次保存独立的保底、抽数、原始随机字游标，预览不消耗随机字。批次部分成功后不续抽、不重跑前缀；于是旧批次 `lookupCommand` 与同绑定重发可还原当时精确的已完成数和终止信息。新的一笔必须明确报价并确认。
 
-- `src/arona-clicker/services/economy/shop-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
-- `src/arona-clicker/services/economy/gacha-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
-- `src/arona-clicker/services/world/init-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
+## 3. 现行口径
 
-## 3. 目标设计
+正式 v4 `global.recentCommerce` 是玩家进度全局的有界展示记录，最多保留商店、世界购买、招募和升星每类最后一次。每条带已完成命令编号、交易发生时的世界进度（或大厅）、实际业务与直接账户台账；招募逐抽记录已有前缀、抽取角色、是否重复、碎片、保底和游标变化，不保存临时确认、随机种子副本或失败诊断。直接交易满足 `before - charged + delivered = afterDirect`。台账与权威状态同一命令写入；读取 `GameReadModel.getRecentCommerce()` 返回不可变副本，不获重试权限。
 
-纯计算接收解析后的账户、单价、数量与当前事实。先合计本次支出再校验，授予单列，不能借同次返还支付。报价明确有效上下文与不足项，仅当规则允许才提供最大数量。
-
-提交阶段重新核价并核对库存、资格与当前账户；变化后不能无提示按更高价格成交。实际明细保留费用、到账、部分完成数和终止原因。抽取随机数只在真实提交准备阶段消耗。
+冷恢复或换实例只恢复上述展示与权威余额、库存、解锁、招募计数。原确认在新实例必须 `StaleCommerceBinding`，不发事件、不改余额、不改历史；实时命令查询也不会假装跨实例恢复。当前实现用资源变更事实区分规则附加变化，尚不在商务回执内聚合反应级 `fact → 有符号金额` 链。现场拒绝诊断、观察警告和报价不是存档数据。尚无跨会话自动补看 UI；呈现入口留给 0592。
 
 ## 4. 施工方案
 
-替换商店与解锁的重复授权，再接抽取和一条培养路径。库存、保底、奖励转换由各领域掌握，不建设通用事务脚本。
+纯授权接受已解析账户，不解释包数据或发行版本。正式领域各自拿真实购物现场、射程、库存或培养上限，准备直接结算明细，交 0563 同时安装已确认事实。恢复使用 0567 明确的当前结构，禁止借展示记录模拟原确认，禁止用重新执行规则生成“历史”。
 
 ## 5. 依赖与施工边界
 
-正式接线依赖 [[ai/plan/task-0546-engine-price|0546]]、[[ai/plan/task-0549-engine-draw|0549]]、[[ai/plan/task-0563-engine-command|0563]]。可先复演现状和编写失败样本。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+依赖 [[ai/plan/task-0546-engine-price|0546]]、[[ai/plan/task-0549-engine-draw|0549]]、[[ai/plan/task-0563-engine-command|0563]] 与 [[ai/plan/task-0567-engine-resume|0567]]。后续 [[ai/plan/task-0576-engine-accept|0576]]、[[ai/plan/task-0592-ui-shop|0592]]。不提供长期跨实例订单 API；一份报价与一笔决策绑定。开发期无旧检查点兼容读。
 
-直接后续为 [[ai/plan/task-0576-engine-accept|0576]]、[[ai/plan/task-0592-ui-shop|0592]]。
+## 6. 验收标准和实际证据
 
-## 6. 验收标准
-
-同币种分行、同名不同账户、多币种和返还同币种各跑一例。预览前后随机位置不变，失效报价拒绝。对账逐项等于账户变化，重复命令只提交一次。
-
-定向回归从 `npm test -- tests/engine/runtime-content/shop-service.test.ts tests/engine/character/gacha-service.test.ts tests/tooling/engine-repairs.test.ts` 开始。
+- `payment-authorization.test.ts`：全额返还仍有真实扣付；同字符串不同账户不合并；余额容量、六位单位与不可用逾量拒绝。
+- `shop-init-settlement.test.ts`：动态价变化拒绝，余额只变但仍可付才成交；返还与支出分别记统计。实际混合资源购物中，同步规则看见 22 Credit 和 8 Pyroxene，反应另给 3 Pyroxene，最终为 11；晚发生的必要规则失败时两笔直接账、反应、库存、统计和历史全不安装。
+- `gacha-settlement.test.ts`：第三抽故障后前两抽仍有效，360→120，原始字位置 4；实际 v4 严格重开显示原前缀，不恢复确认按钮；明确新抽使用字 4 而不是重新开始。存档伪造历史授权字段拒绝。
+- `engine-vertical/product.test.ts`：采用真实配置与 IndexedDB，余额 15 不足以付两行各 10，补足为 20 后只扣一次，首观察者报错不阻断第二个。关闭重开保留购买展示和解锁，旧确认拒绝且不发任何事件。
 
 ## 7. 工作项
 
-- [ ] 统一报价与支付前置判断。
-- [ ] 逐账户核对实际结算和部分完成结果。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 统一报价和授权规则，并接入商店、世界、正式招募、角色升星。
+- [x] 按真实直接账户核对返还、费用、部分抽取和冷恢复拒绝。
+- [x] 保存并提供近期只读回执，不恢复凭据或调用者命令。
+- [ ] 逐规则归因台账及相关 UI 专项复核，不把直接账本称为整场业务的净变化账本。
 
 ## 8. 施工记录
 
-2026-12-15　统一支付纯计算已接入商店、世界、招募和升星，设施支付方案共用费用聚合；玩家确认绑定实际账户、用量和报价。商店先校验真实支出，返还不垫资；世界重试回原记录；招募按已成立的原始字游标逐抽记账，观察异常和第三抽失败均不抹前缀；角色突破仅支付该差分的碎片。新增全局进度和世界身份以及招募种子，等待 0567 正式检查点采用；旧 GameInstance 存档往返样本只证明当前编解码行为。定向测试六文件、26 项通过。未完成正式存档联合验收、规则附带变化与浏览器表现复核。
+2026-12-15　完成上述支付/确认、世界身份与确定性抽取接线。v4 实际冷读联合用例现已覆盖，旧 `SaveData` 样本不再作为当前点证据。剩余范围按 7 节保留，不宣称所有商业面板已完成真实浏览器验收。

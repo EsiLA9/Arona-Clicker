@@ -103,7 +103,7 @@ export function wireGameInstance(
     initId: getRuleState().activeInit || null,
     progressId: getRuleState().progressId,
     worldProgressId: getRuleState().worldProgressId ?? null,
-  }));
+  }), entry => g.mutations.stageCommerceDisplay(entry));
 
   g.mutations.setProgression({
     resolveCurve,

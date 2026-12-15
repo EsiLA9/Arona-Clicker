@@ -2,57 +2,45 @@
 
 状态：进行中
 
-当前进度：结算入口已替换，恢复联合验收未完。
-
 ## 1. 任务目标与范围
 
-让剧情完成后即使展示失败也不会再次发奖。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0537|审查 0537]]。
+让完成剧情、发奖、读取 Entry 与后续表现各有清楚的证据和边界。故障可以使玩家重新看一段表现，但不能让玩家重新领取已经发放的首次奖励。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/task-0537|审查 0537]]。
 
 ## 2. 当前实现
 
-completeSession 同时维护 finishing、settled、completionRecorded 和奖励回执，特殊分支按根故事结算。
+- `StoryService` 是实际剧情入口，`StoryRewardService` 经规则读写口完成结算；`GameCommands` 的推进回合携带从实际播放视图读取的 token。代码位于 `src/arona-clicker/services/story/`。
+- 实际来源 Entry 决定发奖规则、读进度、反应和尾推；目标结算 Story 决定首次资格；`worldProgressId` 加 `historyId` 决定本次完成去重。两个 Entry 指向同一 Story 时，先发生的一次成为该世界唯一首次，而两份与真实来源相关的阅读记录不相互冒领。
+- 完成回执记录原 Event/Entry、匹配规则、实发奖励及事实号。必要业务在 0563 工作态中安装；一次多奖后的失败全部丢弃。同 token 同规范操作返回原结果，异输入明确冲突；没有 token 的调用不得取得最新游标。
+- Entry 注册用真实 Entry 与声明的 reaction ID；进入完成事实先取旧票，新创建的反应不吃自己的完成事件。归属于本次完成的尾推随事实登记，在当前演出正常释放之后才接手。父子续接只传已确认允许的旗标；先接受父推进再释放子表现。
+- 被动池读本世界独立原始字游标，在 Entry 实际打开的提交中才推进。不存在候选、已有会话、旧世界上下文均不消耗；同一受控权重和游标在连续与 v4 重开时等价。剧情 Press 的单次抽样按独立恢复凭据继续，不把展示 `Math.random` 当正式历史。
 
-- `src/arona-clicker/services/story/story-service.ts`，直接引用见 `src/arona-clicker/runtime/runtime-wiring.ts`
-- `src/arona-clicker/services/story/story-rewards.ts`，直接引用见 `src/arona-clicker/services/story/story-service.ts`
+## 3. 目标设计及恢复裁定
 
-## 3. 目标设计
+`pendingPresentation.nextIndex` 指向尚未完成的表现，而非重新发奖的入口。若第二段表现故障，第一段与结算业务不能重跑。v4 明确保存已收取的完成事实、表现继续位置、世界范围的被动池/Entry 冷却与学生阻塞。规则或脚本缺证时保持挂起或拒绝当前恢复，不隐式改成新读一次剧情。正式读档不执行 `force:start` 来“恢复”会话。
 
-明确 Entry 决定奖励来源，结算故事决定首次，播放会话决定本次推进。将已检查、业务已提交、表现待恢复分开。完成事实与奖励回执共同确定已生效范围。
-
-正常播放、续接、子剧情、重播共用结算判定。恢复先查已提交事实，缺少可靠结果时禁止盲目再跑效果。重播只恢复允许的表现，不能重取首次奖励。
+时钟在暂停时仍可在已采用实例推进剧情。私人候选、作者工作台暂停与权限被撤销不等于“玩家暂停游戏”；不允许这些状态补跑当前正式演出。
 
 ## 4. 施工方案
 
-将通知与后续跳转移出业务提交，删除把全部 finishing.error 映射为可重试 PlaybackFailed 的分支。对中途多个奖励的部分提交明确补偿或逐项回执。
+正式业务写前核对完成身份和接受 token；写后表现只根据已提交事实推进。以严格 v4 继续准备替代失败后公开入口强制重开的方式。播放宿主、Story Entry 反应票、尾推以及延迟表现仅读取负责域的凭据。Press 和被动池使用各自计数或派生键，不复用招募流。
 
 ## 5. 依赖与施工边界
 
-正式接线依赖 [[ai/plan/task-0563-engine-command|0563]]。可先复演现状和编写失败样本。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+依赖 [[ai/plan/task-0563-engine-command|0563]]、[[ai/plan/task-0567-engine-resume|0567]] 与 [[ai/plan/task-0570-engine-trigger|0570]]；后续 [[ai/plan/task-0594-ui-sessions|0594]]。不将作者试播或开发直启标作玩家可领的新剧情，也不将首次标记在所有共享 Entry 上。实际嵌套及完整所有脚本表现仍需专项浏览器验收。
 
-直接后续为 [[ai/plan/task-0567-engine-resume|0567]]、[[ai/plan/task-0594-ui-sessions|0594]]。
+## 6. 验收标准和实际证据
 
-## 6. 验收标准
-
-通知抛错后立即存读档、重复推进和重播，完成日志与首次奖励各一次。第二项奖励异常时第一项不得重复。未完成退出不产生完成记录。
-
-定向回归从 `npm test -- tests/engine/story/story-reward-receipts.test.ts tests/engine/story/story-rewards.test.ts` 开始。
+- `story-completion.test.ts` 验证同 Story 两个真实 Entry 的首次不重复、同 token 等价重发、第二奖故障不留第一奖、重复表现故障只恢复出错动作；已登记尾推只在正常释放后打开下一真实 Entry。
+- `engine-vertical/product.test.ts` 用实际发布状态和已采用检查点，暂停恢复后能正常完成新剧情，不必先启动世界时钟，完成之间回归空闲。
+- `passive-story-rng.test.ts` 验证真实接受才用下一个世界随机字，拒绝不消耗，同一检查点重开与连续对照一致。Press 回归见 `story-press-resume.test.ts`。
+- 观察者失败后没有第二次完成事实，失败与冷读均不会通过播放重新产生奖励。未完成退出、复杂父子正式 UI、全部高阶表现动作不是上述定向证据覆盖的全部。
 
 ## 7. 工作项
 
-- [ ] 收拢完成状态及奖励凭据。
-- [ ] 贯穿嵌套、失败、重播和恢复。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 将完成条件、回执与首次奖励接入正式命令及 v4。
+- [x] 区分业务、尾推、表现续接，验证不重发事实及随机游标。
+- [ ] 在浏览器以嵌套父子推进、手动停止和作者暂停/退出复核所有复杂交互；现有专项用例不能替代。
 
 ## 8. 施工记录
 
-首轮将 Story 点击的业务结算接入 0563。实际 Entry 决定规则和读状态，结算故事决定世界内首次，historyId 与 worldProgressId 构成完成身份；完成回执记录匹配条件、实际授予、事实及 operationId。事务内计算和写入，同一奖励失败全退；事务外才出表现。正式推进 token 区分同输入回放和替换输入冲突；没有 token 不冒领最新游标。源于同一完成事件的镜像展示不再生成第二份收益。
-
-已以真实 GameCommands 验证两个 Entry 共享结算故事、通知失败继续业务、同 token 回执、重播、第二奖强制规则失败和仅重试终局。测试见 tests/engineering-modularization/story-completion.test.ts。父子续接专项、被动池原始字游标、尾推及 0570 的稳定 reaction 票、0576 Chromium 合测仍在进行。
-
-补测：模拟第二个表现动作连续失败两次，第一动作不重复；保存结算回执及表现下标，重新打开后只再执行故障表现，两个资源、回执和完成事件不重播。父子接续固定接受时允许透传的旗标，父游标更新前不关闭子表现。当前 v4 持久化、真实嵌套夹具仍待联合验证。
-
-正式采用恢复回归：暂停的世界时钟与已发布实例的剧情播放器分别恢复。验收使用实际采用存储和 GameCommands，重开后正常完成两个新 Entry，奖励各一次且两次之间回到空闲；世界帧数仍原值、未启动 Tick。未采用候选继续保持演出暂停；进入作者工作台或丢失实例权限时关闭自动剧情推进。
-
-Entry 反应使用真实 Entry 与声明 reaction ID 的注册票，当前完成事件先取旧票，不能触发由自己刚建立的反应；下一次真实完成会消费符合条件的票。角色尾推在父剧情事实提交内登记，等原演出释放才开下一 Entry，不通过重复奖励重聚合。组合测试九项通过，涵盖同一 Story 两个 Entry 的反应边界与真实尾推异步接棒。
-
-被动池的实际选择移除环境随机默认。世界内独立游标仅在成功打开所选 Entry 时前进；无候选、已有播放、旧世界参数均不前进。当前 v4 锁定种子、算法和游标，重开后下一真实选择与不中断的对照一致。新验收 tests/engineering-modularization/passive-story-rng.test.ts 已通过。
+2026-12-15　正式完成、回执、首次、两种剧情随机方式和暂停恢复均已有实际入口证据。复杂父子路径已明确保留子播放直到父游标接受，尚未用覆盖完整可交互嵌套的端到端样本验收，因此维持“进行中”。

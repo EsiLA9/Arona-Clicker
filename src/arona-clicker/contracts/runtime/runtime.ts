@@ -1,3 +1,4 @@
+import type { CommerceHistory } from '../economy/commerce-history';
 import type { StarConfirmation, StarQuote, StarSettlement } from '../character/star-settlement';
 import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
@@ -405,6 +406,8 @@ export interface GameReadModel {
   readonly operationEntry: OperationViewQuery;
   /** Detached read-only MapRun and current Encounter projection. */
   readonly mapRun: MapRunQuery;
+  /** Latest settled display per commerce kind; never grants permission to replay a confirmation. */
+  getRecentCommerce(): CommerceHistory;
   getView(): GameView;
   getAchievementView(): readonly AchievementViewItem[];
   availableAreaIds(areaId: string): string[];

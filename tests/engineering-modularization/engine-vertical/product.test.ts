@@ -310,6 +310,7 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     if (after.status !== 'ready') throw new Error(after.reason);
     expect(after.terms.price).toHaveLength(2);
     let seenNotice = 0;
+    const secondNotice = vi.fn();
     const stopObserve = a.game.eventBus.observe('resourceChanged',event => {
       if (event.resource === ID.C && event.delta < 0) {
         expect(event).toMatchObject({ oldValue:20, newValue:0 });
@@ -318,6 +319,9 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
         throw new Error('fixture display refused debit notification');
       }
     },'vertical display');
+    const stopSecond = a.game.eventBus.observe('resourceChanged',event => {
+      if (event.resource === ID.C && event.delta < 0) secondNotice(event);
+    },'vertical second display');
     const confirmation = {accepted:after.terms};
     const paid = committed(a.command.purchaseInit(confirmation));
     expect(paid.result.payment.accounts).toMatchObject([{rawBefore:20,rawAfter:0}]);
@@ -329,7 +333,16 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     expect(a.game.state.resources[ID.C]).toBe(0);
     expect(a.game.state.unlockedInits).toContain(ID.J);
     expect(seenNotice).toBe(1);
+    expect(secondNotice).toHaveBeenCalledTimes(1);
+    const history = a.game.getRecentCommerce();
+    expect(history).toMatchObject([{
+      operationId: paid.operationId, worldProgressId:a.game.state.worldProgressId,
+      display:{kind:'init.purchase',initId:ID.J,ledger:[{
+        before:{units:'20000000',scale:6}, charged:{units:'20000000',scale:6}, afterDirect:{units:'0',scale:6},
+      }]},
+    }]);
     stopObserve();
+    stopSecond();
 
     // E3's actual authored +5 raises C to 20. The matching Trigger,
     // not this script, schedules the independent timed gain at frame 1.
@@ -377,6 +390,7 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     await a.game.persistProgress();
     const atTwo = (await a.db.read())!.progress;
     const savedWorld = currentWorld(atTwo.checkpoint);
+    expect(atTwo.checkpoint.global.recentCommerce).toEqual(history);
     expect(savedWorld.effects.rows).toMatchObject([{serial,remainingFrames:1}]);
     expect(savedWorld.totalFrames).toBe(2);
     await close(a);
@@ -388,6 +402,16 @@ it.each([false,true])('0576 product: full quote, first reward and timed restore 
     expect(reopened.game.state.resources[ID.P]).toBe(EXPECTED.firstAward);
     expect(reopened.game.state.resources[ID.C]).toBe(0);
     expect(reopened.game.state.unlockedInits).toContain(ID.J);
+    expect(reopened.game.getRecentCommerce()).toEqual(history);
+    expect(reopened.command.lookupCommand(paid.operationId)).toEqual({state:'unknown'});
+    const coldEvent = vi.fn();
+    const stopCold = reopened.game.eventBus.observeAny(coldEvent);
+    expect(reopened.command.purchaseInit(confirmation)).toMatchObject({status:'rejected',reason:'StaleCommerceBinding'});
+    expect(reopened.command.quoteInit(ID.J)).toMatchObject({status:'blocked',reason:'AlreadyUnlocked'});
+    expect(coldEvent).not.toHaveBeenCalled();
+    expect(reopened.game.state.resources[ID.C]).toBe(0);
+    expect(reopened.game.getRecentCommerce()).toEqual(history);
+    stopCold();
     const last = [reopened.command.tick(),reopened.command.tick(),reopened.command.tick()];
     expect(last.map(amount)).toEqual(EXPECTED.deadline.each.slice(2));
     expect(last.flatMap(frame => committed(frame).result.grants.expired)).toEqual([serial]);

@@ -85,7 +85,7 @@ export function captureGlobalFacts(state: Readonly<PlayerState>, definitions: Sc
       shopPurchaseRecords: state.globalShopPurchaseRecords ?? {},
       extras: capturedObject(state.extras ?? extra.dict({}), 'global extras'),
     }),
-    gachaSeed,
+    gachaSeed, recentCommerce: Object.freeze(structuredClone(state.recentCommerce ?? [])),
     unlockedInits: Object.freeze([...state.unlockedInits]), visitedInits: Object.freeze([...(state.visitedInits ?? [])]),
     informationRevealProgress: capturedObject(state.informationRevealProgress ?? { revealed: [] }, 'informationRevealProgress'),
     milestoneProgress: capturedObject(state.milestoneProgress ?? { completed: [] }, 'milestoneProgress'),
@@ -192,14 +192,14 @@ export function worldPlayerFacts(facts: WorldFacts): WorldPlayerFacts {
 export type GlobalPlayerFacts = Pick<PlayerState, 'globalResources' | 'spotLevels' | 'spotManagers' | 'unlockedEnhancements'
   | 'globalShopPurchaseRecords' | 'extras' | 'unlockedInits' | 'visitedInits' | 'informationRevealProgress' | 'milestoneProgress'>
   & Partial<Pick<PlayerState, (typeof customizationKeys)[number] | (typeof accountKeys)[number]>>
-  & CharacterProjection & { gachaSeed: number };
+  & CharacterProjection & Pick<PlayerState, 'gachaSeed' | 'recentCommerce'>;
 
 export function globalPlayerFacts(facts: GlobalFacts): GlobalPlayerFacts {
   return {
     ...cloneFields(facts.customizations, customizationKeys),
     ...cloneFields(facts.accountFacts, accountKeys),
     ...materializeCharacters(facts.characters),
-    gachaSeed: facts.gachaSeed, globalResources: { ...facts.resources }, spotLevels: { ...facts.spotLevels },
+    gachaSeed: facts.gachaSeed, recentCommerce: structuredClone(facts.recentCommerce), globalResources: { ...facts.resources }, spotLevels: { ...facts.spotLevels },
     spotManagers: { ...facts.spotManagers }, unlockedEnhancements: [...facts.unlockedEnhancements],
     globalShopPurchaseRecords: structuredClone(facts.shopPurchaseRecords) as PlayerState['globalShopPurchaseRecords'],
     extras: structuredClone(facts.extras) as unknown as PlayerState['extras'],

@@ -56,6 +56,7 @@ export interface PlayerState {
   worldProgressId?: string;
   /** Persisted root for independent "one pool / one owning scope" draw streams. */
   gachaSeed: number;
+  recentCommerce?: import('../contracts/economy/commerce-history').CommerceHistory;
   resources: Record<string, number>;
   globalResources?: Record<string, number>;
   spotLevels: Record<SpotId, number>;

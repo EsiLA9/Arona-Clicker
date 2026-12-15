@@ -1,3 +1,4 @@
+import type { CommerceDisplay, CommerceHistoryEntry } from '../../contracts/economy/commerce-history';
 import type { QuoteStamp, QuoteTerms } from '../../contracts/economy/payment';
 import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, type CommandCommit } from '../../runtime/command-commit';
@@ -28,7 +29,10 @@ export class CommerceDecisionWindow {
   private last?: Record;
   private prepared?: Record;
 
-  constructor(private readonly commits: CommandCommit, private readonly scope: () => Scope) {
+  constructor(
+    private readonly commits: CommandCommit, private readonly scope: () => Scope,
+    private readonly stageDisplay?: (entry: CommerceHistoryEntry) => void,
+  ) {
     commits.addParticipant(() => {
       if (this.prepared) throw new Error('CommerceDecisionAlreadyPrepared');
       return {
@@ -82,6 +86,11 @@ export class CommerceDecisionWindow {
       kind, base: terms.stamp.baseDecision, signature: this.signature(terms), operationId,
       result: detachReceipt(result),
     });
+  }
+
+  /** Presentation-only record travels with PlayerState; it is never read by compare(). */
+  remember(operationId: string, display: CommerceDisplay): void {
+    this.stageDisplay?.(detachReceipt({ operationId, worldProgressId: this.scope().worldProgressId, display }));
   }
 
   /** The batch owner may extend its already committed prefix, never spend again. */

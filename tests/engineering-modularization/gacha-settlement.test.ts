@@ -4,17 +4,24 @@ import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-comm
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { Resource } from '../../src/arona-clicker/types/ids';
 import { gachaRandomWord, readGachaUnit } from '../../src/arona-clicker/services/economy/gacha-random';
+import type { SaveBasis } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import type { GachaConfirmation } from '../../src/arona-clicker/contracts/economy/gacha-query';
 
 const games: GameInstance[] = [];
 afterEach(() => { for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks(); });
 const pool = defaultDatapack.gachaPools![0];
+const basis = {
+  ruleVersion:'gacha-rules',effectiveDigest:'gacha-content',assetDigest:'gacha-assets',materialDigest:'gacha-material',
+} satisfies SaveBasis;
+const clock = {mode:'paused',savedAt:100,offlineEligible:false} as const;
+const binding = () => null;
 
-function start(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0]>['gachaRandomUnit']) {
+function start(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0]>['gachaRandomUnit'], enterDefaultInit = true) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance({ gachaRandomUnit: random });
-  game.init([defaultDatapack]);
+  game.init([defaultDatapack], { enterDefaultInit: false });
   games.push(game);
+  if (enterDefaultInit) expect(createGameCommands(game).startNewGame('base:init:schale_office')).toBe(true);
   return game;
 }
 function offer(game: GameInstance, count: number, poolId = pool.id): GachaConfirmation {
@@ -54,6 +61,41 @@ it('quotes without consuming entropy and saves only the completed prefix on a th
   expect(commands.lookupCommand(result.operationId)).toMatchObject({ state:'committed', result:result.result });
   expect(commands.pullGacha(confirmation)).toMatchObject({ status:'committed', replayed:true, result:result.result });
   expect(unit.mock.calls.map(([, cursor]) => cursor)).toEqual([0,1,2,3,4]);
+
+  const saved = game.captureCurrentCheckpoint(basis,clock,binding);
+  if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
+  const history = game.getRecentCommerce();
+  expect(history).toMatchObject([{operationId:result.operationId,display:{
+    kind:'gacha.pull',poolId:pool.id,requested:3,
+    pulls:[{operationId:one.operationId,pullsBefore:0,pullsAfter:1,cursorBefore:0,cursorAfter:2},
+      {operationId:two.operationId,pullsBefore:1,pullsAfter:2,cursorBefore:2,cursorAfter:4,duplicate:true,shards:5}],
+  }}]);
+  expect(saved.checkpoint.global.recentCommerce).toEqual(history);
+  const resumed = start(() => 0, false);
+  const event = vi.fn();
+  resumed.eventBus.observeAny(event);
+  const broken = structuredClone(saved.checkpoint);
+  const entry = { ...history[0], quote: confirmation };
+  expect(resumed.prepareCurrentRestore({
+    ...broken, global:{...broken.global,recentCommerce:[entry]},
+  },basis,{kind:'manual-import'},binding)).toMatchObject({
+    status:'rejected',issue:{code:'unknown-field',path:'$["global"]["recentCommerce"][0]["quote"]'},
+  });
+  const checked = resumed.prepareCurrentRestore(JSON.stringify(saved.checkpoint),basis,{kind:'startup',sampledNow:100},binding);
+  if (checked.status !== 'ready') throw Error(JSON.stringify(checked));
+  expect(event).not.toHaveBeenCalled(); // read-only candidate preparation
+  resumed.installCurrentRestore(checked.plan);
+  event.mockClear(); // private installation may notify maintenance, not stale confirmation
+  const cold = createGameCommands(resumed);
+  expect(resumed.getRecentCommerce()).toEqual(history);
+  expect(resumed.state.gachaState?.[pool.id]?.random.cursor).toBe(4);
+  expect(cold.pullGacha(confirmation)).toMatchObject({status:'rejected',reason:'StaleCommerceBinding'});
+  expect(event).not.toHaveBeenCalled();
+  expect(resumed.state.globalResources?.[Resource.Pyroxene]).toBe(120);
+  expect(cold.pullGacha(offer(resumed,1))).toMatchObject({status:'committed',result:{
+    completed:1,results:[{before:{random:{cursor:4}},after:{random:{cursor:6}}}],
+  }});
+  expect(resumed.getRecentCommerce()).toMatchObject([{display:{kind:'gacha.pull',requested:1,pulls:[{cursorBefore:4,cursorAfter:6}]}}]);
 });
 
 it('reads the prepared persisted cursor after load and rejects the old UI offer', () => {
