@@ -1,0 +1,280 @@
+import type { Registry } from '../../data-services/registry/registry';
+import type {
+  CharacterFacts,
+  CharacterSaveScope,
+  HoldingFacts,
+  SaveBasis,
+  SaveCheckpoint,
+  SaveScope,
+  SealedSession,
+  SessionBinding,
+  SessionDomain,
+  SessionSlot,
+  WorldCheckpoint,
+} from '../contracts/runtime/save-checkpoint';
+import { isGlobalResource } from '../types/ids';
+import { at, rejectInput } from './checkpoint-json';
+import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './current-save-codec';
+
+export type RestoreIntent =
+  | Readonly<{ kind: 'startup'; sampledNow: number }>
+  | Readonly<{ kind: 'adopt-continue'; source: SaveBasis }>
+  | Readonly<{ kind: 'manual-import' | 'temporary' }>;
+
+export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf'>;
+export type OfflinePlan =
+  | Readonly<{ kind: 'none'; reason: 'intent' | 'paused' | 'not-eligible' | 'clock-backwards' | 'same-anchor' }>
+  | Readonly<{ kind: 'advance'; frames: number; consumedThrough: number; truncated: boolean }>;
+
+type DomainDecision<P> =
+  | Readonly<{ status: 'prepared'; data: P }>
+  | Readonly<{ status: 'rejected'; issue: CheckpointIssue }>;
+
+type SessionDecision<P> = DomainDecision<P> | Readonly<{ status: 'isolated' }>;
+type ContentAvailability =
+  | Readonly<{ kind: 'matching'; binding: SessionBinding }>
+  | Readonly<{ kind: 'missing' | 'changed' }>;
+
+export interface SessionRestoreOwner<P> {
+  lookup(key: string, world: WorldCheckpoint): SessionBinding | null;
+  /**
+   * Validate structure, world/RNG, outcomes and cross-owner obligations before
+   * returning a plan. Only a valid, completely isolated non-matching record
+   * can return isolated. Do not allocate a slot or call a command.
+   */
+  prepare(material: SealedSession, world: WorldCheckpoint, availability: ContentAvailability): SessionDecision<P>;
+}
+
+export interface RestoreOwners<PStory, PMap, POperation, PEffects> {
+  /** Check concrete facts not owned by the generic world/slot validator. */
+  global(checkpoint: SaveCheckpoint): DomainDecision<null>;
+  story(world: WorldCheckpoint): DomainDecision<PStory>;
+  map: SessionRestoreOwner<PMap>;
+  operation: SessionRestoreOwner<POperation>;
+  effects(world: WorldCheckpoint): DomainDecision<PEffects>;
+}
+
+export type RestoreHold = Readonly<{
+  domain: SessionDomain; initId: string; worldProgressId: string; reason: 'missing-content' | 'changed-content'; key: string;
+}>;
+type SessionPlan<P> =
+  | Readonly<{ kind: 'none' }>
+  | Readonly<{ kind: 'prepared'; data: P }>
+  | Readonly<{ kind: 'held' }>;
+
+export type RestoreWorldPlan<PStory, PMap, POperation, PEffects> = Readonly<{
+  worldProgressId: string;
+  story: PStory;
+  map: SessionPlan<PMap>;
+  operation: SessionPlan<POperation>;
+  effects: PEffects;
+}>;
+export type RestorePlan<PStory, PMap, POperation, PEffects> = Readonly<{
+  /** Original checkpoint, suitable for fork/debug output but not the new adopted slot. */
+  input: SaveCheckpoint;
+  /** Complete projected checkpoint; held materials keep their original bindings. */
+  checkpoint: SaveCheckpoint;
+  worlds: readonly RestoreWorldPlan<PStory, PMap, POperation, PEffects>[];
+  holds: readonly RestoreHold[];
+  offline: OfflinePlan;
+}>;
+export type RestoreResult<PStory, PMap, POperation, PEffects> =
+  | Readonly<{ status: 'ready'; plan: RestorePlan<PStory, PMap, POperation, PEffects> }>
+  | Readonly<{ status: 'rejected'; issue: CheckpointIssue }>;
+
+const sameEffective = (left: SaveBasis, right: SaveBasis) =>
+  left.ruleVersion === right.ruleVersion && left.effectiveDigest === right.effectiveDigest
+  && left.assetDigest === right.assetDigest;
+const sameBasis = (left: SaveBasis, right: SaveBasis) =>
+  sameEffective(left, right) && left.materialDigest === right.materialDigest;
+
+function planOffline(clock: SaveCheckpoint['clock'], intent: RestoreIntent): OfflinePlan {
+  if (intent.kind !== 'startup') return Object.freeze({ kind: 'none', reason: 'intent' });
+  if (clock.mode !== 'running') return Object.freeze({ kind: 'none', reason: 'paused' });
+  if (!clock.offlineEligible) return Object.freeze({ kind: 'none', reason: 'not-eligible' });
+  if (!Number.isSafeInteger(intent.sampledNow) || intent.sampledNow < 0) {
+    return rejectInput('invalid-now', '$.clock.savedAt', 'The current time could not be verified.');
+  }
+  if (intent.sampledNow < clock.savedAt) return Object.freeze({ kind: 'none', reason: 'clock-backwards' });
+  if (intent.sampledNow === clock.savedAt) return Object.freeze({ kind: 'none', reason: 'same-anchor' });
+  const raw = Math.floor((intent.sampledNow - clock.savedAt) / 1000);
+  const max = 8 * 60 * 60;
+  return Object.freeze({
+    kind: 'advance', frames: raw > 5 ? Math.min(raw, max) : 0,
+    truncated: raw > max, consumedThrough: intent.sampledNow,
+  });
+}
+
+const characterLanes = {
+  roster: 'roster', fragments: 'roster', gachaState: 'gacha', chatRead: 'chatRead', equipmentsOwned: 'equips',
+} as const satisfies Record<keyof CharacterFacts, CharacterSaveScope>;
+
+function ownsDefinitions(
+  holdings: HoldingFacts, definitions: RestoreDefinitions, world: WorldCheckpoint | null, path: string,
+): void {
+  const scope: SaveScope = world === null ? 'global' : 'init';
+  for (const resource of Object.keys(holdings.resources)) {
+    if (isGlobalResource(resource) !== (scope === 'global')) {
+      rejectInput('resource-scope', at(at(path, 'resources'), resource), 'The resource belongs to a different account.');
+    }
+  }
+  for (const spotId of new Set([...Object.keys(holdings.spotLevels), ...Object.keys(holdings.spotManagers)])) {
+    const spot = definitions.spots.get(spotId);
+    const area = spot ? definitions.areas.get(spot.areaId) : undefined;
+    if (!spot || Boolean(spot.global) !== (scope === 'global') || world !== null && area?.initId !== world.initId) {
+      rejectInput('spot-scope', at(path, spotId), 'The saved facility does not belong to this account/world.');
+    }
+  }
+  for (const enhId of holdings.unlockedEnhancements) {
+    const enhancement = definitions.enhancements.get(enhId);
+    const attachment = enhancement?.attachment;
+    const belongs = attachment?.kind === 'area' ? definitions.areas.get(attachment.areaId)?.initId
+      : attachment?.kind === 'init' ? attachment.initId : undefined;
+    if (!enhancement || (attachment?.kind === 'global') !== (scope === 'global')
+        || attachment !== undefined && attachment.kind !== 'global' && belongs !== world?.initId) {
+      rejectInput('enhancement-scope', at(path, 'unlockedEnhancements'), 'The saved enhancement no longer belongs to this account/world.');
+    }
+  }
+  for (const field of Object.keys(characterLanes) as (keyof CharacterFacts)[]) {
+    const value = holdings.characters[field];
+    if (value === undefined || Object.keys(value).length === 0) continue;
+    if (definitions.characterScopeOf(characterLanes[field]) !== scope) {
+      rejectInput('character-scope', at(at(path, 'characters'), field), 'The character facts belong to a different account/world.');
+    }
+  }
+}
+
+function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinitions): void {
+  const inits = new Set<string>();
+  const progress = new Set<string>();
+  const selected = snapshot.selection;
+  if ((selected.kind === 'lobby') !== (snapshot.clock.mode === 'lobby')) {
+    rejectInput('clock-selection', '$.clock', 'Clock mode and selected world disagree.');
+  }
+  ownsDefinitions(snapshot.global, definitions, null, '$.global');
+  for (const initId of snapshot.global.unlockedInits) {
+    if (!definitions.inits.has(initId)) rejectInput('missing-unlocked-init', '$.global.unlockedInits', 'An unlocked world no longer exists: ' + initId);
+  }
+  snapshot.worlds.forEach((world, index) => {
+    const path = at('$.worlds', index);
+    if (inits.has(world.initId)) rejectInput('duplicate-init', at(path, 'initId'), 'Duplicate saved world.');
+    if (progress.has(world.worldProgressId)) rejectInput('duplicate-world-progress', at(path, 'worldProgressId'), 'Duplicate saved world progress.');
+    inits.add(world.initId);
+    progress.add(world.worldProgressId);
+    const root = definitions.inits.get(world.initId);
+    if (!root) return rejectInput('missing-init', at(path, 'initId'), 'Saved world is not available: ' + world.initId);
+    const fields = at(path, 'facts');
+    const areaId = world.facts.currentAreaId;
+    if (areaId === null ? root.defaultAreas.length !== 0 : definitions.areas.get(areaId)?.initId !== world.initId) {
+      rejectInput('area-scope', at(fields, 'currentAreaId'), 'Saved current area does not belong to this world.');
+    }
+    for (const visited of world.facts.visitedAreas) {
+      const area = definitions.areas.get(visited);
+      if (area && area.initId !== world.initId) {
+        rejectInput('area-scope', at(fields, 'visitedAreas'), 'A visited area now belongs to a different world.');
+      }
+    }
+    for (const item of Object.keys(world.facts.inventory)) {
+      if (world.facts.inventory[item] > 0 && !definitions.items.has(item)) {
+        rejectInput('missing-held-item', at(at(fields, 'inventory'), item), 'The saved inventory contains an unavailable item.');
+      }
+    }
+    ownsDefinitions(world.facts, definitions, world, fields);
+    const cooldowns = world.facts.passiveCooldowns;
+    if ([...Object.values(cooldowns.entries), ...Object.values(cooldowns.pools), ...Object.values(world.facts.studentBlocks).map(v => v.setAtFrame)]
+      .some(frame => frame > world.totalFrames)) {
+      rejectInput('future-frame', fields, 'Cooldown or student block was recorded after the current completed frame.');
+    }
+    const seen = new Set<number>();
+    for (const row of [...world.effects.rows, ...world.effects.pending]) {
+      const serial = row.serial as number;
+      if (serial >= world.effects.nextSerial || seen.has(serial)) {
+        rejectInput('effect-serial', at(path, 'effects'), 'Effect rows and pending effects must have distinct serials below nextSerial.');
+      }
+      seen.add(serial);
+    }
+  });
+  if (selected.kind === 'world') {
+    const current = snapshot.worlds.find(world => world.initId === selected.initId);
+    if (current?.worldProgressId !== selected.worldProgressId || !snapshot.global.unlockedInits.includes(selected.initId)) {
+      rejectInput('world-selection', '$.selection', 'Selected world is not the saved, unlocked world progress.');
+    }
+  }
+}
+
+function bindingEqual(a: SessionBinding, b: SessionBinding): boolean {
+  return a.key === b.key && a.logicalOrigin === b.logicalOrigin && a.declaredVersion === b.declaredVersion
+    && a.rulesDigest === b.rulesDigest && Object.keys(a.dependencies).length === Object.keys(b.dependencies).length
+    && Object.entries(a.dependencies).every(([key, digest]) => b.dependencies[key] === digest);
+}
+
+class DomainReject {
+  constructor(readonly issue: CheckpointIssue) {}
+}
+function checked<P>(result: DomainDecision<P>): P {
+  if (result.status === 'rejected') throw new DomainReject(result.issue);
+  return result.data;
+}
+
+function prepareSession<P>(
+  domain: SessionDomain, slot: SessionSlot, world: WorldCheckpoint, owner: SessionRestoreOwner<P>,
+  holds: RestoreHold[],
+): { slot: SessionSlot; plan: SessionPlan<P> } {
+  if (slot.kind === 'empty') return { slot, plan: Object.freeze({ kind: 'none' }) };
+  const material = slot.kind === 'held' ? slot.material : slot;
+  const resolved = owner.lookup(material.binding.key, world);
+  const availability: ContentAvailability = resolved === null ? { kind: 'missing' }
+    : bindingEqual(material.binding, resolved) ? { kind: 'matching', binding: resolved } : { kind: 'changed' };
+  const verdict = owner.prepare(material, world, availability);
+  if (verdict.status === 'rejected') throw new DomainReject(verdict.issue);
+  if (availability.kind === 'matching' && verdict.status === 'prepared') {
+    return { slot: material, plan: Object.freeze({ kind: 'prepared', data: verdict.data }) };
+  }
+  if (availability.kind !== 'matching' && verdict.status === 'isolated') {
+    const reason = availability.kind === 'missing' ? 'missing-content' : 'changed-content';
+    holds.push(Object.freeze({ domain, initId: world.initId, worldProgressId: world.worldProgressId, key: material.binding.key, reason }));
+    return { slot: Object.freeze({ kind: 'held', reason, material }), plan: Object.freeze({ kind: 'held' }) };
+  }
+  return rejectInput('owner-verdict', '$.worlds', 'A session verdict contradicts the content binding.');
+}
+
+/**
+ * A validated plan describes candidates, not the result of a write. Its owners
+ * are chosen by the current domain composition, never supplied by the saved input.
+ */
+export function planRestore<PStory, PMap, POperation, PEffects>(
+  input: unknown,
+  candidate: Readonly<{ basis: SaveBasis; definitions: RestoreDefinitions }>,
+  intent: RestoreIntent,
+  owners: RestoreOwners<PStory, PMap, POperation, PEffects>,
+): RestoreResult<PStory, PMap, POperation, PEffects> {
+  const decoded = decodeSaveCheckpoint(input);
+  if (decoded.status === 'rejected') return decoded;
+  const source = decoded.checkpoint;
+  try {
+    const certified = intent.kind === 'startup' ? sameBasis(source.basis, candidate.basis)
+      : intent.kind === 'adopt-continue' ? sameBasis(source.basis, intent.source)
+        : sameEffective(source.basis, candidate.basis);
+    if (!certified) return rejectInput('save-basis', '$.basis', 'The saved content identity does not match the requested restore.');
+    validateWorlds(source, candidate.definitions);
+    checked(owners.global(source));
+    const holds: RestoreHold[] = [];
+    const planned: RestoreWorldPlan<PStory, PMap, POperation, PEffects>[] = [];
+    const worlds = source.worlds.map(world => {
+      const story = checked(owners.story(world));
+      const map = prepareSession('map', world.map, world, owners.map, holds);
+      const operation = prepareSession('operation', world.operation, world, owners.operation, holds);
+      const effects = checked(owners.effects(world));
+      planned.push(Object.freeze({ worldProgressId: world.worldProgressId, story, map: map.plan, operation: operation.plan, effects }));
+      return Object.freeze({ ...world, map: map.slot, operation: operation.slot });
+    });
+    const plan = Object.freeze({
+      input: source,
+      checkpoint: Object.freeze({ ...source, basis: Object.freeze({ ...candidate.basis }), worlds: Object.freeze(worlds) }),
+      worlds: Object.freeze(planned), holds: Object.freeze(holds), offline: planOffline(source.clock, intent),
+    });
+    return Object.freeze({ status: 'ready', plan });
+  } catch (error) {
+    return Object.freeze({ status: 'rejected', issue: error instanceof DomainReject ? error.issue : checkpointIssue(error) });
+  }
+}
