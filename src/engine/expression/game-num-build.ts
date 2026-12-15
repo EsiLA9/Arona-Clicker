@@ -23,7 +23,8 @@ import type { AffectorFlow } from '../contracts/affector';
 import type { GameNumSystem } from './game-num';
 import type { GameNum, ZoneNode } from './game-num-internal';
 import { qualifyTagPath, TagPath } from '../core/tag';
-import { EntityRef, entityKey, tagPrefixesBottomUp } from './tag-effect';
+import { EntityRef, zoneRoutesFor } from './tag-effect';
+import { syncAffectorProjection } from './game-num-tag';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
 
@@ -38,7 +39,8 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.parents.clear();
   system.allNodes = [];
   system.zoneNodes = [];
-  system.sourceEffectLocations.clear();
+  system.zoneRows.clear();
+  system.zoneRowsByMount.clear();
   system.zoneReaders.clear();
   system.spotProductNodes.clear();
   system.spotFullNodes.clear();
@@ -49,7 +51,6 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   system.nodeReaders.clear();
   system.flowNodesByInstance.clear();
   system.affectorFlowSources.clear();
-  system.flowIndexReady = false;
   zoneNodeMaps.set(system, new Map());
 
   const resourceSet = new Set<string>();
@@ -71,7 +72,7 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
     system.gains.set(res, buildResourceGain(system, res));
   }
   rebuildSpotSubtreeIndex(system);
-  if (state) system.syncAffectorZoneEffects(system.affectorEngine, state);
+  if (state) syncAffectorProjection(system);
 }
 
 /**
@@ -82,14 +83,14 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
 export function buildResourceGain(system: GameNumSystem, resource: string): GameNum {
   const root: GameNum = { id: `primitiveGain:${resource}`, kind: 'add', children: [] };
 
-  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul');
+  const globalMulZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'mul', resource);
   const initSum: GameNum = { id: `initSum:${resource}`, kind: 'add', children: [] };
   const globalProduct: GameNum = {
     id: `globalProduct:${resource}`,
     kind: 'mul',
     children: [initSum, globalMulZone],
   };
-  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat');
+  const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat', resource);
   const globalFlows = createFlowsNode(system, undefined, resource);
   root.children.push(globalProduct, globalFlatZone, globalFlows);
   setParent(system, initSum, globalProduct);
@@ -115,13 +116,13 @@ export function buildResourceGain(system: GameNumSystem, resource: string): Game
 
 function buildInitNode(system: GameNumSystem, initId: string, resource: string, initSum: GameNum): GameNum {
   const initBase: GameNum = { id: `initBase:${initId}:${resource}`, kind: 'add', children: [] };
-  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul');
+  const initMulZone = buildZoneNode(system, { kind: 'init', id: initId }, 'mul', resource);
   const initProduct: GameNum = {
     id: `initProduct:${initId}:${resource}`,
     kind: 'mul',
     children: [initBase, initMulZone],
   };
-  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat');
+  const initFlatZone = buildZoneNode(system, { kind: 'init', id: initId }, 'flat', resource);
   const initExtra: GameNum = { id: `initExtra:${initId}:${resource}`, kind: 'add', children: [initFlatZone] };
   system.initExtraNodes.set(`${initId}@${resource}`, initExtra);
   const initFull: GameNum = {
@@ -152,13 +153,13 @@ function buildAreaNode(
   initExtra: Extract<GameNum, { children: GameNum[] }>,
 ): GameNum {
   const areaBase: GameNum = { id: `areaBase:${areaId}:${resource}`, kind: 'add', children: [] };
-  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul');
+  const areaMulZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'mul', resource);
   const areaProduct: GameNum = {
     id: `areaProduct:${areaId}:${resource}`,
     kind: 'mul',
     children: [areaBase, areaMulZone],
   };
-  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat');
+  const areaFlatZone = buildZoneNode(system, { kind: 'area', id: areaId }, 'flat', resource);
   const areaExtra: GameNum = { id: `areaExtra:${areaId}:${resource}`, kind: 'add', children: [areaFlatZone] };
   system.areaExtraNodes.set(`${areaId}@${resource}`, areaExtra);
   initExtra.children.push(areaExtra);
@@ -339,7 +340,7 @@ function zoneNodeMap(system: GameNumSystem): Map<string, ZoneNode> {
 }
 
 export function buildZoneNode(system: GameNumSystem, scope: EntityRef, part: 'flat' | 'mul', resource?: string): ZoneNode {
-  const id = `zone:${scope.kind}:${scope.id}:${part}${resource ? `:${resource}` : ''}`;
+  const id = JSON.stringify(['zone', scope.kind, scope.id, part, resource ?? null]);
   const byId = zoneNodeMap(system);
   const existing = byId.get(id);
   if (existing) return existing;
@@ -522,9 +523,7 @@ function markNodeAndParentsDirty(system: GameNumSystem, node: GameNum): void {
 }
 
 function registerZoneNode(system: GameNumSystem, node: ZoneNode): void {
-  const keys = tagPrefixesBottomUp(scopeTags(system, node.scope)).map(k => k as string);
-  keys.push(entityKey(node.scope));
-  for (const k of keys) {
+  for (const k of zoneRoutesFor(node.scope, scopeTags(system, node.scope))) {
     let entry = system.zoneIndex.get(k);
     if (!entry) {
       entry = { flat: new Set(), mul: new Set() };

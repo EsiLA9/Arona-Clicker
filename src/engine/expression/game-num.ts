@@ -24,8 +24,9 @@ import { ResourceReaders } from './resource-readers';
 import { ValueSystem } from './value-system';
 import type { GameNum, GameNumEvalDeps, BreakdownResult } from './game-num-eval';
 import { evaluateGameNum, evaluateGameNumBreakdown } from './game-num-eval';
-import { TagEffectRecord, EntityRef, ZoneModifierDecl } from './tag-effect';
+import type { EntityRef } from './tag-effect';
 import type { ZoneNode, ZoneIndexEntry } from './game-num-internal';
+import type { ProjectedZoneRow } from './game-num-tag';
 import {
   applySpotDefinitionChange as applySpotDefinitionChangeImpl,
   buildAll as buildAllImpl,
@@ -33,18 +34,12 @@ import {
   rebuildZoneIndex as rebuildZoneIndexImpl,
 } from './game-num-build';
 import {
-  registerTagEffect as registerTagEffectImpl,
-  registerEntityEffect as registerEntityEffectImpl,
-  removeTagEffect as removeTagEffectImpl,
-  removeTagEffectsBySource as removeTagEffectsBySourceImpl,
-  syncAffectorZoneEffects as syncAffectorZoneEffectsImpl,
-  indexExistingZoneEffects,
+  syncAffectorProjection,
   markAllDirty,
   markDirty,
   markZoneDirty,
 } from './game-num-tag';
 
-export { aggregateZone } from './game-num-eval';
 export type { GameNum } from './game-num-eval';
 
 type SpotDefinitionChangedEvent = Extract<GameEvent, { type: 'spotDefinitionChanged' }>;
@@ -92,14 +87,14 @@ export class GameNumSystem {
   initExtraNodes = new Map<string, GameNum>();
   /** flows 节点 id -> 节点（ensureFlowsNodes 幂等创建用）。 */
   flowsNodeById = new Map<string, Extract<GameNum, { kind: 'affectorFlows' }>>();
-  /** source -> 其写入区表的位置，撤销时不扫描整张 state 表。 */
-  sourceEffectLocations = new Map<string, Set<{ table: 'tag' | 'entity'; key: string; recordId: string }>>();
+  /** 已挂接的连续贡献。存档与业务工作态不持有这些可重建的行。 */
+  readonly zoneRows = new Map<string, ProjectedZoneRow[]>();
+  readonly zoneRowsByMount = new Map<string, ProjectedZoneRow[]>();
 
   /** 区表按键路由到当前标签，表达式和 flow 直接指向叶子。 */
   readonly zoneReaders = new ResourceReaders<string>();
   readonly nodeReaders = new ResourceReaders<GameNum>();
   flowNodesByInstance = new Map<string, Set<Extract<GameNum, { kind: 'affectorFlows' }>>>();
-  flowIndexReady = false;
   /** `(resource, mount, applySpotMultiplier)` -> 当前活跃 flow 来源；仅由 Affector 同步过程重建。 */
   affectorFlowSources = new Map<string, Map<string, GameNumFlowSource[]>>();
 
@@ -144,7 +139,7 @@ export class GameNumSystem {
    */
   onAffectorInstancesChanged(instanceIds: readonly string[]): void {
     if (!this.state) return;
-    syncAffectorZoneEffectsImpl(this, this.affectorEngine, this.state, instanceIds);
+    syncAffectorProjection(this, instanceIds);
   }
 
   /** Registry 已提交单个 Spot 后，定向替换其 GameNum 子树。 */
@@ -156,8 +151,8 @@ export class GameNumSystem {
     return {
       valueSystem: this.valueSystem,
       registry: this.registry,
-      affectorEngine: this.affectorEngine,
-      affectorFlowSources: this.flowIndexReady ? this.affectorFlowSources : undefined,
+      affectorFlowSources: this.affectorFlowSources,
+      zoneRows: this.zoneRows,
     };
   }
 
@@ -180,29 +175,6 @@ export class GameNumSystem {
   /** 整表失效（结构变化调用）。 */
   invalidateProduction(): void {
     markAllDirty(this);
-  }
-
-  // ---------------- 区表 + 命名乘区路由（委托 ./game-num-tag.ts） ----------------
-
-  registerTagEffect(state: GameNumState, tagKey: string, record: TagEffectRecord): void {
-    registerTagEffectImpl(this, state, tagKey, record);
-  }
-
-  registerEntityEffect(state: GameNumState, entityKeyStr: string, record: TagEffectRecord): void {
-    registerEntityEffectImpl(this, state, entityKeyStr, record);
-  }
-
-  removeTagEffect(state: GameNumState, tagKey: string, id: string): void {
-    removeTagEffectImpl(this, state, tagKey, id);
-  }
-
-  removeTagEffectsBySource(state: GameNumState, source: string): void {
-    removeTagEffectsBySourceImpl(this, state, source);
-  }
-
-  syncAffectorZoneEffects(affector: GameNumAffectorContext, state: GameNumState): void {
-    if (!this.flowIndexReady) indexExistingZoneEffects(this, state);
-    syncAffectorZoneEffectsImpl(this, affector, state);
   }
 
   // ---------------- 求值入口 ----------------
