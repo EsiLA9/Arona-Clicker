@@ -43,8 +43,11 @@ function operationErrorText(error: unknown, selectedCharacterIds?: readonly stri
     if (error.code === 'operation:intervention:stale-plan') return '行动计划刚刚更新了，已刷新状态，请再试一次。';
     return '这个行动现在无法修改，已刷新当前计划。';
   }
-  if (error instanceof OperationRuntimeError && error.diagnostics.some(message => message.includes('stale'))) {
-    return '行动计划刚刚更新了，已刷新状态，请再试一次。';
+  if (error instanceof OperationRuntimeError) {
+    if (error.reason === 'StepConflict') return '这一步已经按另一项选择结算，已显示当前进度。';
+    if (error.reason === 'DraftChanged') return '暂存方案已换过，原按钮不能确认新方案。';
+    if (error.reason === 'WrongRun' || error.reason === 'StepExpired' || error.reason === 'FutureStep'
+      || error.diagnostics.some(message => message.includes('stale'))) return '行动计划刚刚更新了，请重新确认当前选择。';
   }
   return '操作暂时无法完成，已刷新当前行动状态。';
 }
@@ -1960,9 +1963,8 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       const view = ctrl.game.operationEntry.getView(runId);
       if (!view) return;
       if (command.planVersion !== view.planVersion) {
-        // Preserve the current in-memory SceneDraft: a stale DOM control must not evict it while reporting the stale command.
-        ctrl.game.operationEntry.commitSceneActionBatch({ ...command, selections: [], cards: [] });
-        refreshAfterCommand(ctrl, runId, { type: 'commit' });
+        // No original immutable input exists on this control; do not construct an empty command.
+        refreshAfterCommand(ctrl, runId, { type: 'commit' }, '行动计划已经更新，请重新确认当前选择。');
         return;
       }
       let draft = readOperationSceneDraft(runId, command.planVersion, view.currentLocationId);
@@ -1972,7 +1974,6 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       }
       const batch = readOperationSceneBatchCommand(view, command, draft);
       saveOperationSceneDraft(runId, command.planVersion, view.currentLocationId, batch as OperationSceneDraft);
-      ctrl.game.operationEntry.previewSceneActionBatch(batch);
       ctrl.game.operationEntry.commitSceneActionBatch(batch);
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
@@ -1980,7 +1981,9 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     }
 
     if (target.hasAttribute('data-operation-scene-commit')) {
-      ctrl.game.operationEntry.commitStagedSceneActionBatch(command);
+      const draftId = target.dataset.operationDraft;
+      if (!draftId) return;
+      ctrl.game.operationEntry.commitStagedSceneActionBatch({...command,draftId});
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
@@ -1990,7 +1993,9 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       const view = ctrl.game.operationEntry.getView(runId);
       const locationId = view?.currentLocationId;
       const pending = view?.pendingSceneActionBatch?.preview;
-      ctrl.game.operationEntry.clearSceneActionBatchDraft(command);
+      const draftId = target.dataset.operationDraft;
+      if (!draftId) return;
+      ctrl.game.operationEntry.clearSceneActionBatchDraft({...command,draftId});
       const updated = locationId ? ctrl.game.operationEntry.getView(runId) : null;
       if (pending && updated) {
         const draft: OperationSceneDraft = {

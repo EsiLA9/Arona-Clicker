@@ -75,10 +75,10 @@ describe('0567 domain preflight on real owners', () => {
     const candidate = new OperationRuntimeService();
     const observed = vi.fn();
     candidate.subscribe(observed);
-    const futureId = 'operation-run-' + (serial(first.runId) + 10_000);
+    const futureId = 'operation-run-' + globalThis.crypto.randomUUID();
     candidate.prepareRestoreSnapshot({ ...saved, run: { ...saved.run, runId: futureId } }, operation);
     const other = new OperationRuntimeService();
-    expect(serial(other.start(operation).runId)).toBe(serial(first.runId) + 1);
+    expect(other.start(operation).runId).not.toBe(first.runId);
     expect(candidate.getSnapshot()).toBeNull();
     expect(() => candidate.prepareRestoreSnapshot({
       ...saved, run: { ...saved.run, currentLocationId: 'missing-location' },

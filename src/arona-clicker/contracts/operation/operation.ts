@@ -1,3 +1,4 @@
+import type { LastAccepted } from '../runtime/step-retry';
 import type { OperationActionDef } from './operation-action';
 import type { OperationStudentSkillRuleDef } from './operation-skill';
 import type { OperationInterventionDraft, PreparedBeat } from './operation-beat';
@@ -267,6 +268,18 @@ export interface OperationRouteTransitionRecord {
   readonly playerCostAfterCarryLimit?: number;
 }
 
+export type OperationSelectionKey = readonly [id:string, actorId:string|null, targets:readonly string[]];
+export type OperationStepInput =
+  | readonly ['beat']
+  | readonly ['scene', draftId:string|null, selections:readonly OperationSelectionKey[], cards:readonly OperationSelectionKey[], offers:readonly string[], skip:boolean]
+  | readonly ['route', routeId:string]
+  | readonly ['claim'];
+export type OperationLastAccepted = LastAccepted<OperationStepInput,
+  {readonly kind:'resolution'; readonly sequence:number}
+  | {readonly kind:'route'; readonly sequence:number}
+  | {readonly kind:'claim'}>;
+export type OperationDraftCommand = OperationRunVersionCommand & Readonly<{draftId:string}>;
+
 /** Read-only detached view; the service retains the only mutable Run. */
 export interface EventRun {
   readonly runId: string;
@@ -287,6 +300,7 @@ export interface EventRun {
   /** Optional explicitly staged SceneAction/Card batch; pure previews are never retained. */
   readonly pendingSceneActionBatch?: OperationSceneActionBatchDraft | null;
   readonly planVersion: number;
+  readonly lastAccepted: OperationLastAccepted | null;
   readonly beatIndex: number;
   readonly preparedBeat: PreparedBeat | null;
   readonly interventionDraft: OperationInterventionDraft | null;
