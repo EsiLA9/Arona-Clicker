@@ -112,22 +112,22 @@ export class InformationRevealAdapter {
   }
 
   /** Registers every reactive source before any current-state admission check. */
-  reconcile(watches: readonly RevealWatch[], immediateTargets: readonly ImmediateRevealTarget[] = []): void {
+  reconcile(watches: readonly RevealWatch[], immediateTargets: readonly ImmediateRevealTarget[] = [], settle = true): void {
     if (this.reconciling) { this.refreshPending = true; return; }
     this.reconciling = true;
     try {
-      this.applyDesired(watches, immediateTargets);
+      this.applyDesired(watches, immediateTargets, settle);
       while (this.refreshPending) {
         this.refreshPending = false;
         const fresh = this.currentDesired();
-        this.applyDesired(fresh.watches, fresh.immediateTargets);
+        this.applyDesired(fresh.watches, fresh.immediateTargets, settle);
       }
     } finally {
       this.reconciling = false;
     }
   }
 
-  private applyDesired(watches: readonly RevealWatch[], immediateTargets: readonly ImmediateRevealTarget[]): void {
+  private applyDesired(watches: readonly RevealWatch[], immediateTargets: readonly ImmediateRevealTarget[], settle: boolean): void {
     const desired = new Map(watches.filter(watch => this.isCurrentWatch(watch)).map(watch => [watchId(watch), watch]));
     for (const [id, record] of [...this.records]) {
       const next = desired.get(id);
@@ -151,6 +151,7 @@ export class InformationRevealAdapter {
       }
     }
 
+    if (!settle) return;
     for (const key of immediateTargets) this.commitImmediate(key);
     for (const [id, record] of [...this.records]) {
       if (record.watch.wakePlan.kind === 'reactive' || record.watch.wakePlan.kind === 'admission-only') {
@@ -311,10 +312,10 @@ export class InformationRevealAdapter {
     return { watches, immediateTargets };
   }
 
-  reconcileCurrent(): void {
+  reconcileCurrent(settle = true): void {
     if (this.reconciling) { this.refreshPending = true; return; }
     const current = this.currentDesired();
-    this.reconcile(current.watches, current.immediateTargets);
+    this.reconcile(current.watches, current.immediateTargets, settle);
   }
 
   private withdrawRecord(id: string, record: WatchRecord): void {

@@ -4,6 +4,7 @@ import type { PersistedStats } from '../../engine/contracts/stats';
 import type { Json, JsonObject, SessionBinding, SessionDomain, SessionSlot, WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
 import type { MapRunSaveSnapshot } from '../contracts/map/map-run';
 import type { OperationRunSaveSnapshot } from '../contracts/operation/operation-save';
+import { edgeCooldownKey, entryCooldownKey, poolCooldownKey } from '../services/story/story-rewards';
 import type { PlayerState } from '../types/state';
 import { at, isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
 import { checkpointIssue } from './current-save-codec';
@@ -50,12 +51,13 @@ function withValidationLease(source: CursorSource): CursorSource {
 }
 
 export function captureStoryFacts(
-  state: Pick<PlayerState, 'storyLog' | 'areaStoryDeliveries' | 'storyReadLogs' | 'storyEntryReads' | 'storyDirectoryPaths'>,
+  state: Pick<PlayerState, 'storyLog' | 'areaStoryDeliveries' | 'storyReadLogs' | 'storyEntryReads' | 'storyDirectoryPaths' | 'storyEffectStarts'>,
   storyCursors: StoryCursorCollection,
 ): SavedStoryFacts {
   return {
     storyLog: state.storyLog, storyCursors: mapCursorSources(storyCursors, withoutRuntimeLease), areaStoryDeliveries: state.areaStoryDeliveries,
     storyReadLogs: state.storyReadLogs, storyEntryReads: state.storyEntryReads, storyDirectoryPaths: state.storyDirectoryPaths,
+    storyEffectStarts: state.storyEffectStarts,
   };
 }
 
@@ -111,22 +113,107 @@ export function readCheckpointStats(stats: JsonObject): PersistedStats {
 }
 
 export function readCheckpointStory(world: WorldCheckpoint,
-  validateCursor: (cursor: StoryCursorCollection, initId: string) => void): SavedStoryFacts {
+  validateCursor: (cursor: StoryCursorCollection, flags: Pick<SavedStoryFacts, 'storyLog'>) => void): SavedStoryFacts {
   const root = world.story;
   const path = '$.worlds.' + world.initId + '.story';
-  requireKeys(root, ['storyCursors', 'storyLog'], ['areaStoryDeliveries', 'storyReadLogs', 'storyEntryReads', 'storyDirectoryPaths'], path);
+  requireKeys(root, ['storyCursors', 'storyLog'], ['areaStoryDeliveries', 'storyReadLogs', 'storyEntryReads', 'storyDirectoryPaths', 'storyEffectStarts'], path);
   const saved = record(root.storyCursors, at(path, 'storyCursors')) as unknown as StoryCursorCollection;
   const storyCursors = mapCursorSources(saved, withValidationLease);
-  validateCursor(storyCursors, world.initId);
+  const histories = new Set<string>();
+  const settled = new Set<string>();
+  let previousFrame = 0;
   list(root.storyLog, at(path, 'storyLog')).forEach((entry, ordinal) => {
     const key = at(at(path, 'storyLog'), ordinal);
     const row = record(entry, key);
-    nonempty(row.storyId, at(key, 'storyId'));
-    if (row.type !== 'passive' && row.type !== 'active') rejectInput('story-history', key, 'Unknown story history category.');
-    if (row.type === 'active' && (typeof row.choiceIndex !== 'number' || !Number.isSafeInteger(row.choiceIndex) || row.choiceIndex < -1)) {
-      rejectInput('story-history', at(key, 'choiceIndex'), 'Invalid saved story choice.');
+    requireKeys(row, ['type', 'entryId', 'rootStoryId', 'terminalStoryId', 'settlementStoryId', 'completionId',
+      'operationId', 'wasFirst', 'committedAtFrame', 'ruleBinding', 'matchedConditions', 'awards', 'facts'], ['choiceIndex'], key);
+    for (const name of ['entryId', 'rootStoryId', 'terminalStoryId', 'settlementStoryId', 'operationId', 'ruleBinding']) {
+      nonempty(row[name], at(key, name));
     }
+    const completionId = list(row.completionId, at(key, 'completionId'));
+    const history = nonempty(completionId[1], at(key, 'completionId'));
+    if (completionId.length !== 2 || completionId[0] !== world.worldProgressId || histories.has(history)) {
+      rejectInput('story-history', key, 'The completion is duplicated or belongs to a different world progress.');
+    }
+    histories.add(history);
+    const settlement = row.settlementStoryId as string;
+    if (row.wasFirst !== !settled.has(settlement)) rejectInput('story-first', key, 'The completion disagrees with prior settlement history.');
+    settled.add(settlement);
+    const frame = count(row.committedAtFrame, at(key, 'committedAtFrame'));
+    if (frame > world.totalFrames || frame < previousFrame) rejectInput('story-history-frame', key, 'The completion frame is not in this world history.');
+    previousFrame = frame;
+    if (row.type !== 'passive' && row.type !== 'active') rejectInput('story-history', key, 'Unknown story history category.');
+    if (row.type === 'active' ? typeof row.choiceIndex !== 'number' || !Number.isSafeInteger(row.choiceIndex) || row.choiceIndex < -1
+        : 'choiceIndex' in row) rejectInput('story-history', at(key, 'choiceIndex'), 'Invalid saved story choice.');
+    let lastCondition = -1;
+    for (const condition of list(row.matchedConditions, at(key, 'matchedConditions'))) {
+      const index = count(condition, at(key, 'matchedConditions'));
+      if (index <= lastCondition) rejectInput('story-award', key, 'Conditional reward order is not canonical.');
+      lastCondition = index;
+    }
+    list(row.awards, at(key, 'awards')).forEach((award, ordinal) => {
+      const a = at(at(key, 'awards'), ordinal);
+      const item = record(award, a);
+      requireKeys(item, ['ordinal', 'origin', 'op', 'target', 'result'], [], a);
+      if (item.ordinal !== ordinal || typeof item.target !== 'string') rejectInput('story-award', a, 'Reward identity is not canonical.');
+      nonempty(item.op, at(a, 'op'));
+      const origin = record(item.origin, at(a, 'origin'));
+      count(origin.index, at(a, 'index'));
+      if (origin.kind === 'conditional') {
+        requireKeys(origin, ['kind', 'groupIndex', 'index'], [], a);
+        if (!list(row.matchedConditions, at(key, 'matchedConditions')).includes(origin.groupIndex)) {
+          rejectInput('story-award', a, 'Reward names a condition that was not selected.');
+        }
+      } else {
+        requireKeys(origin, ['kind', 'index'], [], a);
+        if (origin.kind !== (row.wasFirst ? 'first' : 'repeat')) rejectInput('story-award', a, 'Reward disagrees with its completion tier.');
+      }
+      const result = record(item.result, at(a, 'result'));
+      if (result.kind === 'presentation') {
+        requireKeys(result, ['kind', 'displayId'], [], a);
+        if (result.displayId !== history + ':reward:' + ordinal) rejectInput('story-award', a, 'Reward presentation is bound to another completion.');
+      } else if (result.kind === 'requested') {
+        requireKeys(result, ['kind', 'requestId'], [], a);
+        nonempty(result.requestId, at(a, 'requestId'));
+      } else if (result.kind === 'effect') {
+        requireKeys(result, ['kind', 'receipt'], [], a);
+        const receipt = record(result.receipt, at(a, 'receipt'));
+        requireKeys(receipt, ['effectIndex', 'op', 'target', 'status'], ['before', 'after', 'delta', 'details'], a);
+        if (receipt.effectIndex !== ordinal || receipt.op !== item.op || receipt.target !== item.target
+            || receipt.status !== 'changed' && receipt.status !== 'noop') rejectInput('story-award', a, 'Effect receipt does not prove this reward.');
+      } else rejectInput('story-award', a, 'Unknown reward result.');
+    });
+    let lastFact = -1;
+    list(row.facts, at(key, 'facts')).forEach((fact, ordinal) => {
+      const q = at(at(key, 'facts'), ordinal);
+      const ref = record(fact, q);
+      requireKeys(ref, ['operationId', 'sequence', 'cause', 'type'], [], q);
+      const seq = count(ref.sequence, at(q, 'sequence'));
+      if (ref.operationId !== row.operationId || seq <= lastFact
+          || ref.cause !== null && (count(ref.cause, at(q, 'cause')) >= seq)) {
+        rejectInput('story-fact', q, 'The committed fact is out of causal order or belongs to another command.');
+      }
+      lastFact = seq;
+      nonempty(ref.type, at(q, 'type'));
+    });
   });
+  if ('storyEffectStarts' in root) {
+    const ids = new Set<string>();
+    list(root.storyEffectStarts, at(path, 'storyEffectStarts')).forEach((request, ordinal) => {
+      const q = at(at(path, 'storyEffectStarts'), ordinal);
+      const row = record(request, q);
+      requireKeys(row, ['requestId', 'entryId', 'owner', 'worldProgressId', 'causalChainId', 'handoffCount'], [], q);
+      const identity = nonempty(row.requestId, at(q, 'requestId'));
+      nonempty(row.entryId, at(q, 'entryId'));
+      nonempty(row.causalChainId, at(q, 'causalChainId'));
+      if (row.owner !== null) nonempty(row.owner, at(q, 'owner'));
+      if (row.worldProgressId !== world.worldProgressId || ids.has(identity)
+          || count(row.handoffCount, at(q, 'handoffCount')) > 64) {
+        rejectInput('story-request', q, 'Queued Story request is repeated or outside this world progress.');
+      }
+      ids.add(identity);
+    });
+  }
   if ('areaStoryDeliveries' in root) {
     list(root.areaStoryDeliveries, at(path, 'areaStoryDeliveries')).forEach((entry, ordinal) => {
       const key = at(at(path, 'areaStoryDeliveries'), ordinal);
@@ -141,7 +228,9 @@ export function readCheckpointStory(world: WorldCheckpoint,
   for (const [key, value] of Object.entries(root.storyEntryReads ?? {})) {
     if (value !== 'read' && value !== 'completed') rejectInput('story-read', at(path, key), 'Unknown reading progress.');
   }
-  return { ...(root as unknown as SavedStoryFacts), storyCursors };
+  const facts = { ...(root as unknown as SavedStoryFacts), storyCursors };
+  validateCursor(storyCursors, facts);
+  return facts;
 }
 
 export function sealSession(
@@ -198,10 +287,29 @@ export function canIsolateSavedSession(domain: SessionDomain,
 
 export function readCurrentWorldTiming(state: Partial<Pick<PlayerState, 'passiveCooldowns' | 'studentBlocks'>>):
   Pick<WorldCheckpoint['facts'], 'passiveCooldowns' | 'studentBlocks'> {
-  if (Object.keys(state.passiveCooldowns ?? {}).length > 0) {
-    return rejectInput('cooldown-owner', '$.worlds.facts.passiveCooldowns', 'The Story owner has not partitioned these cooldown facts.');
+  const entries: Record<string, number> = Object.create(null);
+  const pools: Record<string, number> = Object.create(null);
+  const edges: WorldCheckpoint['facts']['passiveCooldowns']['edges'][number][] = [];
+  for (const [key, frame] of Object.entries(state.passiveCooldowns ?? {}).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const id: unknown = JSON.parse(key);
+    if (Array.isArray(id) && typeof id[1] === 'string') {
+      if (id[0] === 'entry' && key === entryCooldownKey(id[1])) { entries[id[1]] = frame; continue; }
+      if (id[0] === 'pool' && key === poolCooldownKey(id[1])) { pools[id[1]] = frame; continue; }
+      if (id[0] === 'edge' && (id[2] === 'entry' || id[2] === 'pool') && typeof id[3] === 'string'
+          && key === edgeCooldownKey(id[1], id[2], id[3])) { edges.push({ poolId: id[1], childKind: id[2], childId: id[3], frame }); continue; }
+    }
+    rejectInput('cooldown-owner', '$.worlds.facts.passiveCooldowns', 'Unrecognized passive Story cooldown identity.');
   }
-  return { passiveCooldowns: { entries: {}, pools: {} }, studentBlocks: state.studentBlocks ?? {} };
+  return { passiveCooldowns: { entries, pools, edges }, studentBlocks: state.studentBlocks ?? {} };
+}
+
+export function restoreWorldTiming(facts: WorldCheckpoint['facts']): Pick<PlayerState, 'passiveCooldowns' | 'studentBlocks'> {
+  const keys = [
+    ...Object.entries(facts.passiveCooldowns.entries).map(([id, frame]) => [entryCooldownKey(id), frame]),
+    ...Object.entries(facts.passiveCooldowns.pools).map(([id, frame]) => [poolCooldownKey(id), frame]),
+    ...facts.passiveCooldowns.edges.map(edge => [edgeCooldownKey(edge.poolId, edge.childKind, edge.childId), edge.frame]),
+  ];
+  return { passiveCooldowns: Object.fromEntries(keys), studentBlocks: structuredClone(facts.studentBlocks) };
 }
 
 export function validateStoryWorld(collection: StoryCursorCollection, initId: string,

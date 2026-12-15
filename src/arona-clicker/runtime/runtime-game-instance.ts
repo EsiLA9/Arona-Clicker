@@ -1299,7 +1299,7 @@ export class GameInstance {
       parked: (_initId, snapshot) => {
         const previous = this.#currentSessionFacts.get(snapshot.worldProgressId ?? '');
         return {
-          timing: readCurrentWorldTiming(snapshot as Partial<Pick<PlayerState, 'passiveCooldowns' | 'studentBlocks'>>),
+          timing: readCurrentWorldTiming(snapshot),
           story: captureStoryFacts(snapshot, snapshot.storyCursors ?? rejectInput('story-owner', '$.worlds.story', 'A parked world has no Story checkpoint.')),
           map: previous?.map ?? EMPTY_SESSION, operation: previous?.operation ?? EMPTY_SESSION,
           effects: snapshot.timedEffects ?? EMPTY_TIMED_EFFECTS,
@@ -1336,9 +1336,9 @@ export class GameInstance {
         global = globalPlayerFacts(checkpoint.global);
         return null;
       }),
-      story: world => domainCheck(() => readCheckpointStory(world, (cursor, initId) => {
-        this.storyService.validateCursors(cursor);
-        validateStoryWorld(cursor, initId, this.registry);
+      story: world => domainCheck(() => readCheckpointStory(world, (cursor, facts) => {
+        this.storyService.validateCursors(cursor, { worldProgressId: world.worldProgressId, storyLog: facts.storyLog });
+        validateStoryWorld(cursor, world.initId, this.registry);
       })),
       map: {
         lookup: key => lookup('map', key),
@@ -1347,20 +1347,20 @@ export class GameInstance {
             return { status: 'isolated' as const };
           }
           return domainCheck(() => {
-          verifySessionEnvelope('map', material);
-          if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.map',
-            'The saved MapRun cannot be verified against the selected rules.');
-          const training = material.binding.key === VARIANT_TRAINING_SCENARIO_MAP_ID
-            ? restoreVariantTrainingScenario(material.data.scenario, material.data,
-              this.createTrainingTranslation(this.proposedWorld(world, global!)), world.initId)
-            : null;
-          const owner = this.newMapRunOwner(() => this.#mapRunOwner === owner.owner ? this.#trainingScenario : training);
-          const preparation = owner.owner.prepareRestoreSnapshot(material.data);
-          if (preparation.status !== 'prepared') {
-            return rejectInput('map-restore', '$.worlds.map',
-              preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'MapRun is absent.');
-          }
-          return { ...owner, training, plan: preparation.plan };
+            verifySessionEnvelope('map', material);
+            if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.map',
+              'The saved MapRun cannot be verified against the selected rules.');
+            const training = material.binding.key === VARIANT_TRAINING_SCENARIO_MAP_ID
+              ? restoreVariantTrainingScenario(material.data.scenario, material.data,
+                this.createTrainingTranslation(this.proposedWorld(world, global!)), world.initId)
+              : null;
+            const owner = this.newMapRunOwner(() => this.#mapRunOwner === owner.owner ? this.#trainingScenario : training);
+            const preparation = owner.owner.prepareRestoreSnapshot(material.data);
+            if (preparation.status !== 'prepared') {
+              return rejectInput('map-restore', '$.worlds.map',
+                preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'MapRun is absent.');
+            }
+            return { ...owner, training, plan: preparation.plan };
           });
         },
       },
@@ -1371,13 +1371,13 @@ export class GameInstance {
             return { status: 'isolated' as const };
           }
           return domainCheck(() => {
-          verifySessionEnvelope('operation', material);
-          if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.operation',
-            'The saved Operation cannot be verified against the selected rules.');
-          const preparation = this.#operationRecovery.prepare(material.data, world.initId);
-          if (preparation.status !== 'prepared') return rejectInput('operation-restore', '$.worlds.operation',
-            preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'Operation session is absent.');
-          return preparation.plan;
+            verifySessionEnvelope('operation', material);
+            if (availability.kind !== 'matching') rejectInput('session-unproven', '$.worlds.operation',
+              'The saved Operation cannot be verified against the selected rules.');
+            const preparation = this.#operationRecovery.prepare(material.data, world.initId);
+            if (preparation.status !== 'prepared') return rejectInput('operation-restore', '$.worlds.operation',
+              preparation.status === 'rejected' ? preparation.diagnostics.join('; ') : 'Operation session is absent.');
+            return preparation.plan;
           });
         },
       },
@@ -1401,6 +1401,8 @@ export class GameInstance {
     }
     this.#issuedCurrentRestore = undefined;
     this.#installedCurrentRestore = true;
+    // Restoring a queue must not arm a timer before the host commits adoption.
+    this.storyService.suspendPlayback();
     const plans = new Map(plan.worlds.map(world => [world.worldProgressId, world]));
     const next = materializeRuntimeProgress(plan.checkpoint, world => plans.get(world.worldProgressId)!.story);
     const state = next.state;
@@ -1445,7 +1447,7 @@ export class GameInstance {
     }
     this.sessionService.invalidateTimerLease();
     this.visibilityEngine.rebuild(state);
-    this.initService.reconcileInformationRevealWatches();
+    this.initService.reconcileInformationRevealWatches(false);
   }
 
   private proposedWorld(world: WorldCheckpoint, global: ReturnType<typeof globalPlayerFacts>): PlayerState {

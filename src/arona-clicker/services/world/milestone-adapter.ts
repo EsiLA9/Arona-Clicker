@@ -47,13 +47,13 @@ export class MilestoneAdapter {
     this.mutations.setMilestoneCompletionValidator((state, id) => this.validateCommit(state, id));
   }
 
-  reconcileCurrent(): void {
+  reconcileCurrent(settle = true): void {
     if (this.reconciling) { this.refreshPending = true; return; }
     this.reconciling = true;
     try {
       do {
         this.refreshPending = false;
-        this.applyDesired();
+        this.applyDesired(settle);
       } while (this.refreshPending);
     } finally {
       this.reconciling = false;
@@ -71,7 +71,7 @@ export class MilestoneAdapter {
     return this.attemptCompletion(record) ? { kind: 'success' } : { kind: 'not-committed' };
   }
 
-  private applyDesired(): void {
+  private applyDesired(settle: boolean): void {
     const state = this.getState();
     const desired = new Map(deriveDesiredMilestoneWatches(this.registry, state).map(watch => [watch.milestoneId, watch]));
     this.reportUnsupportedWatches(state, new Set(desired.keys()));
@@ -92,7 +92,7 @@ export class MilestoneAdapter {
         throw error;
       }
     }
-    for (const [id, record] of [...this.records]) this.attemptCompletion(record);
+    if (settle) for (const record of [...this.records.values()]) this.attemptCompletion(record);
   }
 
   private reportUnsupportedWatches(state: PlayerState, desiredIds: ReadonlySet<string>): void {
