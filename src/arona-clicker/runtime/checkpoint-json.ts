@@ -23,13 +23,13 @@ export const at = (path: string, key: string | number): string =>
  * An external file is passed as JSON text. The object path is for the detached
  * capture/storage adapter; it is not a sandbox for hostile live JS Proxies.
  */
-export function readCheckpointJson(raw: unknown): Json {
+export function readCheckpointJson(raw: unknown, inputKind: 'wire' | 'capture' = 'wire'): Json {
   const MAX_TEXT = 64 * 1024 * 1024;
   const MAX_DEPTH = 64;
   const MAX_ENTRIES = 1_000_000;
   const path = '$';
   let input = raw;
-  if (typeof raw === 'string') {
+  if (inputKind === 'wire' && typeof raw === 'string') {
     if (raw.length > MAX_TEXT) return rejectInput('size', path, 'Save text exceeds the allowed size.');
     try { input = JSON.parse(raw) as unknown; }
     catch { return rejectInput('json', path, 'Save is not valid JSON.'); }
@@ -75,6 +75,8 @@ export function readCheckpointJson(raw: unknown): Json {
         const here = at(p, key);
         const field = Object.getOwnPropertyDescriptor(value, key);
         if (!field?.enumerable || !('value' in field)) return rejectInput('json', here, 'Save fields must be own JSON values.');
+        // Product fields use optional properties; only internal capture may omit them.
+        if (inputKind === 'capture' && field.value === undefined) continue;
         output[key] = visit(field.value, here, depth + 1);
       }
       return Object.freeze(output);

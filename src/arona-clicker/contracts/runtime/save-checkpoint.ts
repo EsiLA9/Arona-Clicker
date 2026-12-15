@@ -41,11 +41,12 @@ export type HoldingFacts = Readonly<{
   spotManagers: Readonly<Record<string, string>>;
   unlockedEnhancements: readonly string[];
   characters: CharacterFacts;
-  shopPurchaseRecords: JsonObject;
+  shopPurchaseRecords: Readonly<Record<string, Readonly<{ purchasedQuantity: number }>>>;
   extras: JsonObject;
 }>;
 
 export type GlobalFacts = HoldingFacts & Readonly<{
+  gachaSeed: number;
   unlockedInits: readonly string[];
   visitedInits: readonly string[];
   informationRevealProgress: JsonObject;
