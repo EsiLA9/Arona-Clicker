@@ -3,6 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID } from '../../src/app/runtime-bootstrap';
+import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -325,4 +326,31 @@ it('updates provenance and invalidates queries when a saved author definition mo
   expect(next.reportId).not.toBe(original.reportId);
   expect(a.game.openAppliedContentQuery()).not.toBe(originalQuery);
   expect(a.game.registry.items.get(item)?.name).toBe('原值');
+});
+
+it('reports a committed adoption when the new driver cannot activate, without reviving the old game', async () => {
+  const a = await startup();
+  const previous = (await a.adoption.read())!;
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  a.game.start();
+  const oldRegistry = a.game.registry;
+  const once = vi.spyOn(GameInstance.prototype, 'resumeAfterAuthoring').mockImplementationOnce(() => { throw new Error('driver fault'); });
+  try {
+    const plan = a.library.configuration();
+    const changed = { ...plan, enabledIds: plan.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+    const result = await a.game.applySavedConfiguration(changed, []);
+    expect(result).toMatchObject({ ok: false, committed: true, recoverable: false, phase: 'record-applied-version' });
+    expect(result.message).toContain('已写入');
+    expect(a.game.registry).not.toBe(oldRegistry);
+    expect(a.game.running).toBe(false);
+    expect(a.game.isPackInteractionBlocked()).toBe(true);
+    expect(() => a.game.tick()).toThrow();
+    expect(a.game.devLog.getEntries().some(row => row.level === 'error' && row.message.includes('driver fault'))).toBe(true);
+    const durable = (await a.adoption.read())!;
+    expect(durable.head.adoptionId).not.toBe(previous.head.adoptionId);
+    const reopened = await startup();
+    expect(reopened.game.getAppliedContent()?.adoptionId).toBe(durable.head.adoptionId);
+    expect(reopened.game.getRunningPackId('gameplay-b')).toBeUndefined();
+  } finally { once.mockRestore(); }
 });

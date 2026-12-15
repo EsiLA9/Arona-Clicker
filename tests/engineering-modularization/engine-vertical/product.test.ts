@@ -443,6 +443,7 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     expect(removed.ok,removed.message).toBe(true);
     expect(fresh.game.mapRun.getSnapshot()).toBeNull();
     const absent = (await fresh.db.read())!;
+    expect(fresh.game.getDevLogs().some(row => row.level === 'warning' && row.message.includes('已保留暂停的地图活动'))).toBe(true);
     const held = currentWorld(absent.progress.checkpoint);
     expect(held.worldProgressId).toBe(prior.worldProgressId);
     expect(held.map).toEqual({kind:'held',reason:'missing-content',material:active});
@@ -455,6 +456,7 @@ it('0576 product: optional authored map parks on withdrawal, refuses a lookalike
     const reopenedInstance = cold.game.instanceId;
     await cold.game.restoreProgress();
     expect(cold.game.instanceId).not.toBe(reopenedInstance);
+    expect(cold.game.getDevLogs().some(row => row.level === 'warning' && row.details?.includes(ID.optionalMap))).toBe(true);
     expect(cold.game.mapRun.getSnapshot()).toBeNull();
     expect(await cold.db.read()).toEqual(absent);
     const lookalike = await cold.game.applySavedConfiguration(plan(cold,main,wrongOrigin),[],false);

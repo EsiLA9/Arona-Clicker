@@ -1,3 +1,4 @@
+import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
 import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
@@ -307,6 +308,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(latest && same(first, latest));
   }
 
+  private reportRestoreHolds(holds: readonly RestoreHold[]): void {
+    for (const { domain, initId, key, reason } of holds) {
+      const label = domain === 'map' ? '地图活动' : '行动会话';
+      this.devLog.record(`已保留暂停的${label}；${reason === 'missing-content' ? '本版没有原内容' : '本版规则或来源已变化'}，不会在本版重新执行。`,
+        { source: 'save', level: 'warning', details: `${initId} · ${key}` });
+    }
+  }
+
   private loseAuthority(): void {
     this.authorityLost = true;
     this.writeBarrier = true;
@@ -399,6 +408,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.activeSaveProof = proof;
       this.lastPersistedClock = clock;
       this.publishContentReport(build.report, saved.head.sources);
+      this.reportRestoreHolds(plan.holds);
       this.restoredProgress = presentation;
       this.currentPresentation = presentation;
       this.coldShouldRun = startup && clock.mode === 'running';
@@ -1423,6 +1433,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     let committed = false;
     let handedOver = false;
     let pendingOperationId: string | undefined;
+    let restoreHolds: readonly RestoreHold[] = [];
     let phase: WorkspaceApplyPhase = 'resolve-inputs';
     const startedAt = performance.now();
     const pendingSave = this.pendingWorkspaceSave;
@@ -1540,7 +1551,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           const oldProof = this.activeSaveProof;
           if (!oldProof || this.adoptedInstanceId !== old.id) throw new Error('原局没有可恢复的正式依据。');
           const checkpoint = currentCheckpoint(old.game, oldProof, this.clockFor(old.game, intendedRunning));
-          restoreCheckpoint(candidate.owner.game, candidateProof, checkpoint, { kind: 'adopt-continue', source: oldProof.basis });
+          restoreHolds = restoreCheckpoint(candidate.owner.game, candidateProof, checkpoint,
+            { kind: 'adopt-continue', source: oldProof.basis }).holds;
         } else {
           candidate.owner.game.load(old.game.captureSaveData(), { strictResume: true });
         }
@@ -1609,6 +1621,21 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         // Temporary test hosts may exercise the author directory adapter without writing any formal checkpoint.
         await this.packageLibrary.publishConfiguration(plan, inputs, applied, takeover);
       }
+      if (handedOver) this.reportRestoreHolds(restoreHolds);
+      if (handedOver && !startNewTest && !this.authoringCheckpoint && !this.destroyed && !this.authorityLost) {
+        // The owner is already durable and published. Resume only that owner;
+        // a driver fault is not an uncommitted attempt, nor a reason to revive the old one.
+        this.writeBarrier = false;
+        try {
+          this.currentGame.resumeAfterAuthoring(wasRunning);
+        } catch (error) {
+          this.loseAuthority();
+          this.devLog.record(`采用已提交，但运行恢复未完成：${error instanceof Error ? error.message : String(error)}`,
+            { source: 'save', level: 'error' });
+          return { ok: false, phase, committed: true, recoverable: false,
+            message: '工作版本已写入，但帧或故事播放未能恢复。请重新打开游戏继续。' };
+        }
+      }
       const ms = (end: number, from: number) => Math.round(end - from);
       this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · 准备及校验 ${ms(builtAt, startedAt)} ms · 绑定 ${ms(boundAt, builtAt)} ms · 恢复 ${ms(restoredAt, boundAt)} ms · 提交 ${ms(performance.now(), restoredAt)} ms`,
         { source: 'datapack', level: 'info' });
@@ -1629,8 +1656,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.applyingWorkspace = false;
       if (barrierEntered && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.writeBarrier = false;
       if (barrierEntered && !this.authoringCheckpoint && !this.destroyed && !this.authorityLost && !pendingOperationId
-        && (!committed || handedOver && !startNewTest)) {
-        if (this.active !== old || wasRunning || wasPresenting) this.currentGame.resumeAfterAuthoring(wasRunning);
+        && !committed && this.active === old && (wasRunning || wasPresenting)) {
+        try { old.game.resumeAfterAuthoring(wasRunning); }
+        catch (error) {
+          this.loseAuthority();
+          this.devLog.record(`原局运行恢复未完成：${error instanceof Error ? error.message : String(error)}`,
+            { source: 'save', level: 'error' });
+        }
       }
       this.setPackOrganizationStage(this.authorityLost || pendingOperationId || committed && !handedOver ? 'failed' : undefined);
     }
