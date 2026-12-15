@@ -28,18 +28,22 @@ it.each([1,10])('shares the bytes and JSON across inspection and import for %i i
 
 it('keeps failed bytes and valid siblings, only retries on a new snapshot', async () => {
   const bad = entry('bad.json','{"items":');
+  const item = { id: 'demo:item:x', name: 'X', description: '', type: 'material', rarity: 'common', maxStack: 99 };
   const input = new FolderPackSource([entry('datapack.json', JSON.stringify({ formatVersion: 2, name: 'demo', version: '1', modName: 'demo',
-    definitions: ['bad.json','ok.json'], order: { items: ['x'] } })),bad,entry('ok.json','{"items":[{"id":"x"}]}')],true);
+    definitions: ['bad.json','ok.json'], order: { items: [item.id] } })), bad, entry('ok.json', JSON.stringify({ items: [item] }))], true);
   const snapshot = await snapshotSource(input);
   const [a,b] = await Promise.all([0,1].map(()=>snapshot.entries[1].decode().catch(e=>e)));
   expect(a).toBe(b);
   const result = await readProject(snapshot,false);
   expect(result.status).toBe('incomplete');
-  expect(result.definitions).toHaveLength(1);
+  expect(result.definitions.map(row => row.value)).toEqual([item]);
   expect(result.files.find(f=>f.path==='bad.json')!.bytes).toEqual(bytes('{"items":'));
   expect(bad.read).toHaveBeenCalledTimes(1);
   bad.read.mockResolvedValue(bytes(content));
+  expect((await readProject(snapshot, false)).status).toBe('incomplete');
+  expect(bad.read).toHaveBeenCalledTimes(1);
   expect((await readProject(input)).status).toBe('complete');
+  expect(bad.read).toHaveBeenCalledTimes(2);
 });
 
 it('uses the pinned object without serializing it for indexing', async () => {
