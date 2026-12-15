@@ -4,6 +4,8 @@ import type {
 } from '../contracts/witness';
 
 const MAX_STEPS = 512;
+const TRACE_DETAIL_STEPS = 448;
+const MAX_SOURCE_RESERVE = 16 * 1024;
 const MAX_FIELD = 1024;
 const END_RESERVE = 384;
 const ESSENTIAL_RESERVE = 384;
@@ -41,7 +43,7 @@ type Header = Omit<WitnessRecord, 'outcome' | 'coverage' | 'result' | 'steps' | 
 type Operation = { id: string; kind: string; progressBefore: number };
 type Pending = {
   header: Header; operation?: Operation; steps: WitnessStep[]; coverage: WitnessCoverage; result?: WitnessRecord['result'];
-  size: number; essentialReserve: number; done: boolean; stored?: WitnessRecord;
+  size: number; essentialReserve: number; sourceReserve: number; done: boolean; stored?: WitnessRecord;
 };
 type Capture = {
   handle: WitnessHandle; stamp: string; targets: WitnessFocus[]; reads: NonNullable<WitnessRequest['reads']>;
@@ -183,7 +185,8 @@ export class EngineWitness {
     const seq = ++session.next;
     const header: Header = { key: { captureId: session.handle.captureId, recordSeq: seq }, scope: session.handle.scope, subject,
       frame: this.readFrame(), purpose, ...(fact ? { fact } : {}) };
-    const size = bytes(header) + END_RESERVE + ESSENTIAL_RESERVE;
+    const sourceReserve = Math.min(MAX_SOURCE_RESERVE, Math.floor(session.maxOne / 3));
+    const size = bytes(header) + END_RESERVE + ESSENTIAL_RESERVE + sourceReserve;
     if (size > session.maxOne) { session.dropped++; return; }
     while (session.rows.size >= session.maxRecords || session.size + size > session.maxBytes) {
       const first = session.rows.entries().next().value;
@@ -194,7 +197,7 @@ export class EngineWitness {
       session.recentEvictions.add(first[0]);
       if (session.recentEvictions.size > 1024) session.recentEvictions.delete(session.recentEvictions.values().next().value!);
     }
-    const row: Pending = { header, operation: this.operation, steps: [], coverage: 'complete', size, essentialReserve: ESSENTIAL_RESERVE, done: false };
+    const row: Pending = { header, operation: this.operation, steps: [], coverage: 'complete', size, essentialReserve: ESSENTIAL_RESERVE, sourceReserve, done: false };
     session.rows.set(seq, row);
     session.size += size;
     return Object.freeze({
@@ -202,14 +205,17 @@ export class EngineWitness {
       step: (input: WitnessStep) => {
         if (session !== this.active || row.done || row.coverage === 'capture-fault') return;
         const essential = input.kind === 'settle' || input.kind === 'fault';
-        if (row.coverage !== 'complete' && !essential) return;
+        const source = (input.kind === 'fold' || input.kind === 'bound') && !!input.contributedBy;
+        if (row.coverage !== 'complete' && !essential && !source) return;
         try {
           const step = this.locate(input);
-          if ((!essential && row.steps.length >= MAX_STEPS - 2) || row.steps.length >= MAX_STEPS || !smallValue(step)) {
+          const limit = essential ? MAX_STEPS : source ? MAX_STEPS - 2 : TRACE_DETAIL_STEPS;
+          if (row.steps.length >= limit || !smallValue(step)) {
             row.coverage = 'truncated'; return;
           }
           const sizeOfStep = bytes(step) + 1;
           if (essential && sizeOfStep <= row.essentialReserve) row.essentialReserve -= sizeOfStep;
+          else if (source && sizeOfStep <= row.sourceReserve) row.sourceReserve -= sizeOfStep;
           else {
             if (row.size + sizeOfStep > session.maxOne || session.size + sizeOfStep > session.maxBytes) {
               row.coverage = 'truncated'; return;

@@ -518,15 +518,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       return { generation: active ? (binding?.generation ?? id) : null, contentRevision: active ? this.runningPackRevision : null,
         adoptionId: binding?.adoptionId ?? null, reportId: binding?.reportId ?? null };
     }, (table, key) => {
-      if (this.active?.id !== id || this.authorityLost || this.destroyed) return undefined;
+      if (this.active?.id !== id) return undefined;
+      const applied = this.getAppliedContent();
+      if (!applied) return undefined;
       const index = this.activeBuildReport?.index;
       const declaration = index?.link?.chain(table, key).at(-1);
       if (!declaration || !index?.link?.effective.has(declaration)) return undefined;
       const selected = index.address(declaration);
       if (!selected) return undefined;
       const { recordId } = selected;
-      const proof = this.adoptedHead?.sources.find(row => row.recordId === recordId);
-      const materialDigest = this.adoptedHead?.identity.materialDigest;
+      const actual = this.adoptedHead?.adoptionId === applied.adoptionId ? this.adoptedHead : undefined;
+      const proof = actual?.sources.find(row => row.recordId === recordId);
+      const materialDigest = actual?.identity.materialDigest;
       const { source, ordinal } = declaration.record;
       const file = proof?.kind === 'saved' ? proof.files.find(file => file.path === source.path) : undefined;
       const compiled = declaration.packageRef.startsWith('compiled:');
