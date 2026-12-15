@@ -27,7 +27,7 @@ function harness(write?: (effect: Effect, bus: EventBus) => void) {
   const conditions = new ConditionSystem();
   const triggers = new TriggerSystem(bus, conditions, effects);
   triggers.setState(state);
-  const fire = () => bus.emit({ type: 'resourceChanged', resource: 'X', delta: 1, newValue: 1 });
+  const fire = () => bus.emit({ type: 'resourceChanged', resource: 'X', delta: 1, oldValue: 0, newValue: 1 });
   return { state, bus, triggers, fire, visits, conditions };
 }
 
@@ -36,7 +36,7 @@ test('fact-entry ticket snapshot excludes registrations added by maintenance; ch
   const { bus, triggers, fire, visits } = harness((effect, events) => {
     if (effect.target === 'A' && !reentered) {
       reentered = true;
-      events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, newValue: 2 });
+      events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, oldValue: 1, newValue: 2 });
     }
   });
   triggers.load([def('A', 'A', false), def('B', 'old-B', false)]);
@@ -57,7 +57,7 @@ test('fact-entry ticket snapshot excludes registrations added by maintenance; ch
 
 test('ordinary once is reserved against recursive consumption; stable origins separate same local ID', () => {
   const { bus, triggers, visits, state, fire } = harness((effect, events) => {
-    if (effect.target === 'outer') events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, newValue: 2 });
+    if (effect.target === 'outer') events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, oldValue: 1, newValue: 2 });
   });
   triggers.load([def('shared', 'outer')]);
   triggers.mountForOrigin(def('shared', 'init'), { kind: 'init', initId: 'I', id: 'shared', order: 0 }, 'current');
@@ -112,7 +112,7 @@ test('phase rejects malformed definitions and absence flag compares actual 0, no
 test('nonterminating changed-value cascade faults rather than quietly truncating', () => {
   let next = 1;
   const { triggers, fire } = harness((effect, events) => {
-    if (effect.target === 'loop') events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, newValue: ++next });
+    if (effect.target === 'loop') events.emit({ type: 'resourceChanged', resource: 'X', delta: 1, oldValue: next, newValue: ++next });
   });
   triggers.load([def('repeat', 'loop', false)]);
   expect(fire).toThrow('EventRuleBudgetExceeded');

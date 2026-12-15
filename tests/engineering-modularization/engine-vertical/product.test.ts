@@ -280,7 +280,7 @@ it('0576 product: authored reward meets full quote; observer error cannot rerun 
     // E3's actual authored +5 raises C to 20. The matching Trigger,
     // not this script, schedules the independent timed gain at frame 1.
     expect(a.game.state.totalFrames).toBe(0);
-    expect(a.game.state.triggersCompleted.filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
+    expect((a.game.state.triggersCompleted ?? []).filter(key => key.includes(ID.voucherRule))).toHaveLength(1);
     const serial = 1; // this fixture has exactly one admitted timed grant.
     const amount = (frame: ReturnType<Product['command']['tick']>) => committed(frame).result.productions
       .find(row => row.resource === ID.X)?.amount;
