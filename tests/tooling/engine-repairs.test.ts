@@ -13,8 +13,8 @@ afterEach(() => {
   for (const game of games.splice(0)) game.dispose();
 });
 
-function start(currency?: string) {
-  const game = new GameInstance();
+function start(currency?: string, options?: ConstructorParameters<typeof GameInstance>[0]) {
+  const game = new GameInstance(options);
   games.push(game);
   if (!currency) {
     game.init([defaultDatapack]);
@@ -74,19 +74,22 @@ it('keeps one Area position across replacement and reparenting', () => {
 });
 
 it.each([0, 2])('keeps only %i complete draws when random fails', completed => {
-  const game = start(), pool = defaultDatapack.gachaPools![0];
+  let game: GameInstance;
+  const pool = defaultDatapack.gachaPools![0];
+  game = start(undefined, { gachaRandomUnit: () => {
+    if (game.gachaService.countersOf(pool.id).pulls === completed) throw Error('bad rng');
+    return 0.25;
+  } });
   game.mutations.changeResource(pool.currency, pool.costPerPull * 3);
   const balance = () => game.initService.getResourceAmount(pool.currency);
   const before = balance();
   const counters = () => game.gachaService.countersOf(pool.id);
   const grant = vi.spyOn(game.mutations, 'acquireCharacter');
-  game.gachaService.setRng(() => {
-    if (counters().pulls === completed) throw Error('bad rng');
-    return 0.25;
-  });
-  const result = createGameCommands(game).roll(pool.id, 3);
+  const offer = game.gachaService.quotePull({poolId:pool.id,count:3,via:{kind:'general'}});
+  if (offer.status !== 'ready') throw Error(offer.reason);
+  const result = createGameCommands(game).pullGacha({accepted: offer.terms});
   if (completed === 0) expect(result).toMatchObject({ status: 'rejected', category: 'rule-fault', diagnostic: { message: 'bad rng' } });
-  else expect(result).toMatchObject({ status: 'committed', result: { stopped: 'CommandPreparationFailed' } });
+  else expect(result).toMatchObject({ status: 'committed', result: { stop: { reason: 'CommandPreparationFailed', at: 3 } } });
   if (result.status === 'committed') expect(result.result.results).toHaveLength(completed);
   expect(balance()).toBe(before - pool.costPerPull * completed);
   expect(counters().pulls).toBe(completed);
@@ -205,12 +208,13 @@ it('publishes the unlocked state before a listener can repeat the purchase', () 
 });
 
 it('does not leave a paid but ungranted pull on notification failure', () => {
-  const game = start(), pool = defaultDatapack.gachaPools![0];
+  const game = start(undefined, {gachaRandomUnit: () => 0.25}), pool = defaultDatapack.gachaPools![0];
   game.mutations.changeResource(pool.currency, pool.costPerPull);
-  game.gachaService.setRng(() => 0.25);
   const grant = vi.spyOn(game.mutations, 'acquireCharacter');
   const off = game.eventBus.observe('resourceChanged', () => { throw Error('observer'); });
-  const result = createGameCommands(game).roll(pool.id, 1);
+  const offer = game.gachaService.quotePull({poolId:pool.id,count:1,via:{kind:'general'}});
+  if (offer.status !== 'ready') throw Error(offer.reason);
+  const result = createGameCommands(game).pullGacha({accepted: offer.terms});
   expect(result).toMatchObject({ status: 'committed', notificationWarnings: [{ message: 'observer' }] });
   off();
   expect(game.gachaService.countersOf(pool.id).pulls).toBe(1);

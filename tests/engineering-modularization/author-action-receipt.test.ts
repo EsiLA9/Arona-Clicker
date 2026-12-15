@@ -138,6 +138,23 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(actual).toHaveBeenCalledTimes(1);
   });
 
+  it('accepts an exact durable batch repeat but rejects a reuse with different bytes', async () => {
+    const { service, addPack, field, store, read, connect } = await fixtures();
+    const base = await addPack();
+    const same = vi.spyOn(store, 'commitAuthorAction');
+    const next = field(base, 'name', 'Exact');
+    const outcome = await service.saveAction(service.actionTicket(next)!);
+    if (outcome.status !== 'saved') throw new Error('no proof');
+    const [recordId, request] = same.mock.calls[0];
+    const sibling = connect();
+    expect(await sibling.commitAuthorAction(recordId, request)).toEqual(outcome.receipt);
+    const tampered = { ...request, files: request.files.map(change => ({
+      ...change, file: change.file && { ...change.file, bytes: new Blob([initialJson.replace('Before', 'Completely different')]) },
+    })) };
+    await expect(sibling.commitAuthorAction(recordId, tampered)).rejects.toThrow('同一作者保存批次不能用于不同的材料');
+    expect((await read(sibling, recordId)).root.head).toBe(outcome.receipt.saved.head);
+  });
+
   it('rolls back both halves of a move and its receipt if a target request fails', async () => {
     const { service, addPack, store, connect, read } = await fixtures();
     const base = await addPack();
@@ -237,6 +254,52 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(await peer.readAuthorAction(ticket)).toBeUndefined();
     expect(await read(peer, record.id)).toMatchObject({ root: { recordEpoch, head: 0 }, values: undefined });
     expect(service.get(record.id)).toBe(stale);
+  });
+
+  it('replays only a proven unrelated leaf from another connection and undo preserves that sibling', async () => {
+    const { service, addPack, field, connect, read } = await fixtures();
+    const base = await addPack();
+    const siblingStore = connect();
+    const sibling = new AronaClickerRuntime();
+    closers.push(async () => { sibling.dispose(); });
+    await sibling.restorePackManager(siblingStore);
+    const otherBase = await sibling.openAuthoringWorkingView(base.recordId);
+    const remote = changeWorkingDefinitions(sibling.workingCopies, base.recordId, otherBase.revision,
+      [{ kind: 'field', path, table: 'items', id: target, field: 'description', raw: 'Remote text', asText: true }]);
+    await sibling.workingCopies.flush(remote);
+    const local = field(base, 'name', 'Local name');
+    const request = service.actionTicket(local)!;
+    const result = await service.saveAction(request);
+    if (result.status !== 'saved') throw new Error(JSON.stringify(result));
+    expect(result.receipt.before.head).toBe(2);
+    expect(result.requested.revision).toBe(local.revision);
+    expect(service.get(base.recordId)!.revision).toBe(local.revision + 1);
+    expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Local name', description: 'Remote text' });
+    const undone = service.undo(base.recordId)!;
+    await service.flush(undone.copy);
+    expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Before', description: 'Remote text' });
+  });
+
+  it('never silently replays over a raw same-file replacement or an ABA touch of the same field', async () => {
+    const { service, addPack, field, connect, read } = await fixtures();
+    const base = await addPack();
+    const siblingStore = connect();
+    const sibling = new AronaClickerRuntime();
+    closers.push(async () => { sibling.dispose(); });
+    await sibling.restorePackManager(siblingStore);
+    const otherBase = await sibling.openAuthoringWorkingView(base.recordId);
+    const remote = (copy: PackWorkingCopy, name: string) => changeWorkingDefinitions(sibling.workingCopies,
+      base.recordId, copy.revision, [{ kind: 'field', path, table: 'items', id: target, field: 'name', raw: name, asText: true }]);
+    const one = remote(otherBase, 'Remote temporary');
+    await sibling.workingCopies.flush(one);
+    await sibling.workingCopies.flush(remote(one, 'Before'));
+    const local = field(base, 'name', 'Local name');
+    const action = service.actionTicket(local)!;
+    expect(await service.saveAction(action)).toMatchObject({ status: 'conflict', reason: 'head-moved' });
+    const review = await service.reconcileAuthorView(base.recordId);
+    expect(review.conflicts.map(row => row.path)).toContain(path);
+    expect((await read(siblingStore, base.recordId)).values[0].name).toBe('Before');
+    expect(service.get(base.recordId)).toBe(local);
   });
 
   it('locates every multi-path edit in its original syntax tree before removing any array rows', async () => {

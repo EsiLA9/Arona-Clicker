@@ -1,3 +1,4 @@
+import type { RosterSystem } from '../services/character/roster-system';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from '../contracts/runtime/story-authoring';
 import type { GameCommands } from '../contracts/index';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -11,7 +12,7 @@ import type { ItemService } from '../services/economy/item-service';
 import type { EnhancementService } from '../services/progression/enhancement-service';
 import type { UiMutationPort } from '../contracts/runtime/mutation';
 import type { ShopService } from '../services/economy/shop-service';
-import { rejected, type CommandCommitPort } from '../contracts/runtime/command-outcome';
+import { rejected, type CommandCommitPort, type CommandOutcome } from '../contracts/runtime/command-outcome';
 import type { GachaService } from '../services/economy/gacha-service';
 import type { AreaId } from '../../engine/types/index';
 import type { TickResult } from '../../engine/contracts/tick';
@@ -75,7 +76,7 @@ export interface GameCommandSource {
   openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
   closeAreaMapSession(): void;
-  tick(): TickResult;
+  tick(): CommandOutcome<TickResult>;
   start(): void;
   stop(): void;
   reset(): void;
@@ -87,8 +88,9 @@ export interface GameCommandSource {
   enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement'>;
   spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
   inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
-  gachaService: Pick<GachaService, 'roll'>;
+  gachaService: Pick<GachaService, 'pull'>;
   shopService: Pick<ShopService, 'checkout'>;
+  rosterSystem: Pick<RosterSystem, 'quoteStar' | 'breakthroughStar'>;
   mutations: UiMutationPort & { readonly commandCommit: Pick<CommandCommitPort, 'lookup' | 'isBusy' | 'isQuarantined'> };
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'>): RuntimeModApplyResult;
@@ -221,7 +223,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
     hardRestartInit: () => game.inits.hardRestartInit(),
-    roll: (poolId, count) => hostAvailable() ? game.gachaService.roll(poolId, count) : rejected('unavailable', 'HostUnavailable'),
+    pullGacha: confirmation => hostAvailable() ? game.gachaService.pull(confirmation) : rejected('unavailable', 'HostUnavailable'),
     markChatRead: messageId => game.mutations.markChatRead(messageId),
     equipEquipment: (variantId, equipmentId) => game.mutations.equipEquipment(variantId, equipmentId),
     unequipEquipment: variantId => game.mutations.unequipEquipment(variantId),
@@ -230,7 +232,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     upgradeGearTier: (variantId, slotIndex) => game.mutations.upgradeGearTier(variantId, slotIndex),
     addExp: (variantId, amount) => game.mutations.addExp(variantId, amount),
     addAffectionExp: (variantId, amount) => game.mutations.addAffectionExp(variantId, amount),
-    breakthroughStar: variantId => game.mutations.breakthroughStar(variantId),
+    quoteStar: variantId => game.rosterSystem.quoteStar(variantId),
+    breakthroughStar: confirmation => hostAvailable() ? game.rosterSystem.breakthroughStar(confirmation) : rejected('unavailable', 'HostUnavailable'),
     activateTheme: groupId => game.mutations.activateTheme(groupId),
     activateCustomTheme: customThemeId => game.mutations.activateCustomTheme(customThemeId),
     setThemeLayerOrder: order => game.mutations.setThemeLayerOrder(order),
@@ -248,7 +251,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
   };
   const alreadyBound: ReadonlySet<keyof GameCommands> = new Set([
     'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources', 'quoteInit',
-    'purchaseInit', 'checkoutShop', 'roll',
+    'purchaseInit', 'checkoutShop', 'pullGacha', 'quoteStar', 'breakthroughStar',
   ]);
   for (const name of Object.keys(commands) as (keyof GameCommands)[]) {
     const property = Object.getOwnPropertyDescriptor(commands, name);
