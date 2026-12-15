@@ -25,10 +25,10 @@ const content:OperationResolvedContent = {
 };
 const games:GameInstance[] = [];
 afterEach(()=>{for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks();});
-function make() {
+function make(resolved = content, enterDefaultInit = true) {
   vi.spyOn(console,'debug').mockImplementation(()=>{});
-  const game = new GameInstance({operationContentResolver:{resolve:key=>key === id ? content : null}});
-  game.init([structuredClone(defaultDatapack)]);
+  const game = new GameInstance({operationContentResolver:{resolve:key=>key === id ? resolved : null}});
+  game.init([structuredClone(defaultDatapack)],{enterDefaultInit});
   games.push(game);
   return game;
 }
@@ -149,4 +149,62 @@ it('claims a terminal reward and records the source account in the same commit, 
   expect(fresh.state.resources[rewardId]).toBe(before+7);
   expect(reopened.operationEntry.start(id,[]).runId).not.toBe(run.runId);
   expect(reopened.operationEntry.claimOutcomeReward(claim)).toMatchObject({status:'rejected',reason:'WrongRun'});
+});
+
+it('binds an ordinary Route and tactical Beat to exact steps across current V4 restore', () => {
+  const entry = content.eventDefinition.locations[0];
+  const resolved: OperationResolvedContent = {
+    ...content,
+    participants: [{actorId:'world',kind:'environment',candidateActionIds:[action]}],
+    eventDefinition: {...content.eventDefinition, locations:[
+      {...entry,routeEdges:[
+        {id:'left',targetLocationId:'combat',label:'Left',description:'Enter from the left.'},
+        {id:'right',targetLocationId:'combat',label:'Right',description:'Enter from the right.'},
+      ]},
+      {id:'combat',stage:'combat',enabledActionIds:[action],maxBeats:2,combinationRules:[],routeEdges:[]},
+    ]},
+  };
+  const basis = {ruleVersion:'fixture',effectiveDigest:'operation-rule',assetDigest:'art',materialDigest:'source'};
+  const binding = (domain:string,key:string) => domain === 'operation' && key === id
+    ? {key,declaredVersion:1,logicalOrigin:'operation-fixture',rulesDigest:'same-rules',dependencies:{}} : null;
+  const reopen = (game:GameInstance) => {
+    const current = game.captureCurrentCheckpoint(basis,{mode:'paused',offlineEligible:false,savedAt:60},binding);
+    if (current.status !== 'captured') throw Error(JSON.stringify(current));
+    const fresh = make(resolved,false);
+    const restored = fresh.prepareCurrentRestore(current.checkpoint,basis,{kind:'startup',sampledNow:100},binding);
+    if (restored.status !== 'ready') throw Error(JSON.stringify(restored));
+    fresh.installCurrentRestore(restored.plan);
+    return fresh;
+  };
+  const game = make(resolved,false);
+  expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
+  const run = game.operationEntry.start(id,[]);
+  const scene = {runId:run.runId,planVersion:run.planVersion,...choices()};
+  const settled = game.operationEntry.commitSceneActionBatch(scene);
+  const opening = game.operationEntry.getSnapshot()!;
+  const route = {runId:run.runId,planVersion:opening.planVersion,routeId:'left'};
+  const crossed = game.operationEntry.transitionRoute(route);
+  expect(crossed.currentLocationId).toBe('combat');
+  expect(crossed.routeHistory.at(-1)).toMatchObject({routeId:'left'});
+  expect(crossed.planVersion).toBe(opening.planVersion + 1);
+  expect(crossed.random).toEqual(opening.random);
+  for (const current of [game,reopen(game)]) {
+    expect(current.operationEntry.transitionRoute(route)).toEqual(crossed);
+    expect(()=>current.operationEntry.transitionRoute({...route,routeId:'right'})).toThrow('StepConflict');
+    expect(()=>current.operationEntry.commitSceneActionBatch(scene)).toThrow();
+    expect(current.operationEntry.getSnapshot()).toEqual(crossed);
+  }
+  const beatCommand = {runId:run.runId,planVersion:crossed.planVersion};
+  const beat = game.operationEntry.commitBeat(beatCommand);
+  const after = game.operationEntry.getSnapshot()!;
+  expect(beat).not.toHaveProperty('sceneBatch');
+  expect(beat.operationId).not.toBe(settled.operationId);
+  expect(beat.timelineSequence).toBeGreaterThan(settled.timelineSequence+1);
+  expect(beat.randomCursorBefore).toBe(crossed.random.tacticalCursor);
+  expect(beat.randomCursorAfter).toBe(after.random.tacticalCursor);
+  for (const current of [game,reopen(game)]) {
+    expect(current.operationEntry.commitBeat(beatCommand)).toMatchObject({operationId:beat.operationId,replayed:true});
+    expect(()=>current.operationEntry.transitionRoute({...route,planVersion:beatCommand.planVersion})).toThrow('StepConflict');
+    expect(current.operationEntry.getSnapshot()).toEqual(after);
+  }
 });
