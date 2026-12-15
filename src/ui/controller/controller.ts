@@ -2833,7 +2833,7 @@ export class UIController {
     const notice = this.toast.showProgress(verifyStoredFiles ? '正在核对作者修订…' : '正在保存并应用工作版本…');
     const phaseLabels: Record<WorkspaceApplyPhase, string> = {
       'resolve-inputs': '读取并固定应用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
-      'validate-candidate': '校验候选内容', 'install-candidate': '安装候选运行内容',
+      'validate-candidate': '校验候选内容', 'protect-working-drafts': '封存未保存工作稿', 'install-candidate': '安装候选运行内容',
       'resume-current-test': '续接当前测试', 'record-applied-version': '写入应用记录',
     };
     const escape = createUIContext(this.game).escapeHtml;
