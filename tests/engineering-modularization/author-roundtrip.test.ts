@@ -9,7 +9,7 @@ import {bookmarks} from '../../src/ui/workspace/author-bookmarks';
 import {naviResults} from '../../src/ui/workspace/author-navi';
 
 it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary ZIP',async()=>{
-  const base=await prepareLibraryImport(new Blob([new Uint8Array(readFileSync('datapack-dev/addition_test.zip'))]));
+  const base=await prepareLibraryImport(new Blob([new Uint8Array(readFileSync('datapack-dev/addition-test-0.1.0.zip'))]));
   if(base.kind!=='runtime')throw new Error('expected ordinary input');
   const {files,parsed}=base.prepared;
   const source={kind:'imported-archive' as const,archiveAvailable:true};

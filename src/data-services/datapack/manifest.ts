@@ -16,6 +16,13 @@ export interface PackManifest {
   color?: PackManifestColor;
 }
 
+/** Current authored manifest before the reader supplies defaults for omitted optional metadata. */
+export type CurrentPackManifestSource = Omit<PackManifest, 'formatVersion' | 'definitions' | 'dependencies'> & {
+  formatVersion: 2;
+  definitions: string[];
+  dependencies?: string[];
+};
+
 export class ManifestError extends Error {
   readonly path: string;
 

@@ -1,3 +1,4 @@
+import { checkCurrentFragment } from '../authoring/schema/read';
 import { declarationKey, localIssue, pointerToken } from './declarations';
 import { isListField, isSingletonField } from './fragment-parser';
 import { isFrozenDocument } from './source-snapshot';
@@ -53,6 +54,14 @@ export function declaredDocumentFacts(raw: Record<string, unknown>): DocumentFac
       partial = true;
     }
     tables.push(Object.freeze({ name: table, rows: Object.freeze(rows) }));
+  }
+  // One structural pass over the already-decoded bytes, stored with path-free local facts.
+  // Existing key/Entry diagnostics own the same pointer when they can give a better domain explanation.
+  const diagnosed = new Set(diagnostics.map(issue=>issue.pointer));
+  for (const issue of checkCurrentFragment(raw)) {
+    if (diagnosed.has(issue.pointer)) continue;
+    diagnostics.push(Object.freeze({ ...issue,stage:'analyze' }));
+    partial = true;
   }
   const facts = Object.freeze({ tables: Object.freeze(tables), diagnostics: Object.freeze(diagnostics), partial });
   if (immutable) factsByDocument.set(raw, facts);

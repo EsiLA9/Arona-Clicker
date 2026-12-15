@@ -8,7 +8,7 @@
 - `tests/data/`：Datapack、Registry、包管理、资产和持久化测试。
 - `tests/ui/`：组件、Controller、UIContext 与 DOM 可见行为测试。
 - `tests/{engine,data,ui}/<domain>/`：先按测试层，再按领域归档；常见领域包括 `story/`、`gameplay-b/`、`area-map/`、`character/` 与 `runtime-content/`。
-- `tools/datapack-editor/**`：独立编辑器模型、Schema、校验和 UI 测试。
+- `tests/engineering-modularization/current-{schema,project-layout}.test.ts`：现行 JSON 结构与 CLI/布局。
 
 测试目录按测试主体大类组织，并不保证与每个源码文件一对一。跨层行为可在适当目录中用集成测试验证。
 

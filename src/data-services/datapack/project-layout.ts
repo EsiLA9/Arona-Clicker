@@ -2,16 +2,15 @@ import { declarationOrder } from './declarations';
 import { jsonArchiveEntry, validateArchivePlan, type ArchivePlan, type ArchiveEntry } from '../archive/archive-writer';
 import { DATAPACK_SINGLETON_FIELDS, isListField } from './fragment-parser';
 import {
-  hasProjectFragmentFields, normalizeProjectPath, orderKeyCounts, PROJECT_LAYOUT_PATH,
-  projectEntityKey, projectOrderFingerprint, projectRecord,
-  type DefinitionRecord, type ProjectDiagnostic, type ProjectLayout, type ProjectOrderPosition, type ProjectRead,
+  normalizeProjectPath, projectEntityKey, projectRecord,
+  type DefinitionRecord, type ProjectDiagnostic, type ProjectRead,
 } from './project-source';
 
 export type Grouping = 'type' | 'init' | 'character' | 'series' | 'custom';
 export interface LayoutRule { path: string; table?: string; source?: string; key?: string }
 type LayoutOperation =
   | { kind: 'split'; by: 'table' | 'entity' }
-  | { kind: 'merge'; files?: readonly string[]; occurrences?: readonly string[]; target?: string; compatible?: boolean }
+  | { kind: 'merge'; files?: readonly string[]; occurrences?: readonly string[]; target?: string }
   | { kind: 'group'; by: Grouping; rules?: readonly LayoutRule[] };
 
 export type LayoutRequest = LayoutOperation & {
@@ -34,18 +33,20 @@ export interface LayoutPlan {
   placements: LayoutPlacement[];
   retained: string[];
   diagnostics: ProjectDiagnostic[];
-  omitted: string[];
-  requiresLayoutReader: boolean;
 }
 
 const hasOwn = (object: object, key: string) => Object.prototype.hasOwnProperty.call(object, key);
 
 export function planProjectLayout(read: ProjectRead, request: LayoutRequest): LayoutPlan {
   const plan: LayoutPlan = {
-    project: read.project, placements: [], retained: [], diagnostics: [], omitted: [], requiresLayoutReader: false,
+    project: read.project, placements: [], retained: [], diagnostics: [],
   };
   if (read.status === 'incomplete') {
     plan.diagnostics.push(...read.diagnostics);
+    return plan;
+  }
+  if (read.manifest?.formatVersion !== 2) {
+    plan.diagnostics.push({ path:'datapack.json',code:'scope.current-required',message:'仅当前 formatVersion 2 的包能输出布局；单文件只读定位。' });
     return plan;
   }
   const documents = new Map<string, Record<string, unknown>>();
@@ -55,7 +56,6 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
   const full = request.kind === 'merge' && request.files === undefined && request.occurrences === undefined;
   const target = request.kind === 'merge' ? request.target ?? 'content.json' : 'content/metadata.json';
   const taken = new Map<string, string>();
-  const positions = new Map<string, (ProjectOrderPosition & { row: DefinitionRecord })[]>();
   const sourceRows = new Map<string, DefinitionRecord[]>();
   const lookup = new Map<string, DefinitionRecord | undefined>();
   const unchanged = new Map<string, Record<string, unknown>>();
@@ -108,21 +108,13 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
     const doc = define(path);
     const records = (doc[row.table] ??= []) as unknown[];
     const index = records.push(row.value) - 1;
-    notePosition(row, path, index);
     plan.placements.push({
       occurrenceId: row.occurrenceId, table: row.table, ordinal: row.ordinal,
       source: row.source, path, documentPointer: `/${row.table}/${index}`, reason,
     });
   }
-  function notePosition(row: DefinitionRecord, path: string, index: number): void {
-    if (!positions.has(row.table)) positions.set(row.table, []);
-    positions.get(row.table)!.push({ path, index, row, key: projectEntityKey(row.value) });
-  }
   try {
     if (request.kind === 'merge' && !full && !selectedFiles.size && !selectedRows.size) throw new Error('请选择需要合一的文件或实体。');
-    if (request.kind === 'merge' && request.compatible && (!full || !read.manifest)) {
-      throw new Error('旧版发行输出需要完整合一与有效包清单。');
-    }
     for (const path of selectedFiles) {
       if (!read.files.some(file => file.role === 'definition' && file.path === path)) problem(path, '选中的定义文件不存在。');
     }
@@ -134,27 +126,18 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
       if (file.role === 'layout') continue;
       const raw = file.raw;
       if (file.role !== 'definition' || !raw) {
-        if (request.kind === 'merge' && request.compatible && file.role === 'other' && /\.json$/i.test(file.path)) {
-          plan.omitted.push(file.path);
-        } else {
-          entries.push({ path: file.path, content: file.bytes! });
-          plan.retained.push(file.path);
-        }
+        entries.push({ path: file.path, content: file.bytes! });
+        plan.retained.push(file.path);
         continue;
       }
       const rows = sourceRows.get(file.path) ?? [];
-      const remainingPath = !read.manifest && file.path === 'datapack.json' ? 'content/source-metadata.json' : file.path;
+      const remainingPath = file.path;
       const fileSelected = full || selectedFiles.has(file.path);
       if (request.kind === 'merge' && !fileSelected && target !== remainingPath
         && !rows.some(row => selectedRows.has(row.occurrenceId))) {
         entries.push({ path: file.path, content: file.bytes! });
         plan.retained.push(file.path);
         unchanged.set(file.path, raw);
-        for (const row of rows) {
-          const pointer = row.source.documentPointer!;
-          const index = Number(pointer.slice(pointer.lastIndexOf('/') + 1));
-          notePosition(row, file.path, index);
-        }
         continue;
       }
       for (const [field, value] of Object.entries(raw)) {
@@ -207,42 +190,13 @@ export function planProjectLayout(read: ProjectRead, request: LayoutRequest): La
         if (taken.has(parts.slice(0, i).join('/'))) problem(taken.get(path)!, '目标的上级路径已经是文件。');
       }
     }
-    if (read.manifest && (read.manifest.formatVersion === 2 || request.kind === 'merge' && request.compatible)) {
-      const index = entries.findIndex(entry => entry.path === 'datapack.json');
-      const definitions = [...unchanged.keys(), ...documents.keys()].sort();
-      entries[index] = jsonArchiveEntry('datapack.json', { ...read.manifest, formatVersion: 2, definitions, order: declarationOrder(read.datapack) });
-      plan.retained = plan.retained.filter(path => path !== 'datapack.json');
-      if (!plan.diagnostics.length) plan.archive = { entries: validateArchivePlan({ entries }) };
-      return plan;
-    }
-    const layout: ProjectLayout = {};
-    if (!read.manifest) layout.standalone = true;
-    for (const [table, tablePositions] of positions) {
-      const physical = [...tablePositions].sort((a, b) => a.path.localeCompare(b.path, 'en') || a.index - b.index);
-      if (!physical.some((position, index) => position.row.ordinal !== index) || canReorder(table, physical)) continue;
-      const counts = orderKeyCounts(tablePositions.map(position => position.key));
-      (layout.order ??= Object.create(null))[table] = tablePositions
-        .sort((a, b) => a.row.ordinal - b.row.ordinal)
-        .map(({ path, index, key, row }) => key !== undefined && counts.get(key) === 1
-          ? { path, index, key }
-          : { path, index, key, fingerprint: projectOrderFingerprint(row.value) });
-    }
-    const extensionFragments = [...unchanged, ...documents]
-      .filter(([, doc]) => !hasProjectFragmentFields(doc)).map(([path]) => path);
-    if (extensionFragments.length) layout.definitionFiles = extensionFragments;
-    const retainedAuthorJson = read.files.some(file => file.role === 'other' && /\.json$/i.test(file.path)
-      && !plan.omitted.includes(file.path));
-    plan.requiresLayoutReader = Boolean(layout.order || layout.standalone || layout.definitionFiles || retainedAuthorJson);
-    if (plan.requiresLayoutReader) entries.push(jsonArchiveEntry(PROJECT_LAYOUT_PATH, layout));
-    if (!plan.diagnostics.length) plan.archive = { entries: validateArchivePlan({ entries }) };
+    const index = entries.findIndex(entry => entry.path === 'datapack.json');
+    const definitions = [...unchanged.keys(), ...documents.keys()].sort();
+    entries[index] = jsonArchiveEntry('datapack.json', { ...read.manifest, formatVersion:2, definitions, order:declarationOrder(read.datapack) });
+    plan.retained = plan.retained.filter(path => path !== 'datapack.json');
+    if (!plan.diagnostics.length) plan.archive = { entries:validateArchivePlan({ entries }) };
   } catch (error) { problem('.', error instanceof Error ? error.message : String(error)); }
   return plan;
-}
-
-function canReorder(table: string, positions: readonly { key?: string }[]): boolean {
-  // Runtime consumers select cultivation curves by ID. Duplicate keys still use overlay order.
-  return table === 'cultivateCurves' && positions.every(position => position.key !== undefined)
-    && new Set(positions.map(position => position.key)).size === positions.length;
 }
 
 function effectiveMetadata(documents: readonly Record<string, unknown>[]): Map<string, unknown> {

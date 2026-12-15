@@ -43,6 +43,7 @@
       "purchaseOptions": [{ "id": "free", "costs": [] }],
       "maxLevel": 1,
       "levelUpgrades": [],
+      "tags": [],
       "functionalities": [
         { "id": "steady-credit", "kind": "flow", "resource": "base:resource:credit", "amount": 1 }
       ]

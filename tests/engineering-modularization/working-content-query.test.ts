@@ -15,7 +15,7 @@ const entry = 'scene:activestory:arrival';
 const subject = { table: 'stories', key: story };
 const sourcePath = 'story/arrival.json';
 const entryPath = 'entries/arrival.json';
-const arrival = { id: story, name: 'Arrival', startContext: { type: 'global' }, nodes: [] };
+const arrival = { id:story,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},stages:{},nodes:[] };
 const entryDef: ActiveStoryEntry = { id: entry, storyId: story, availableInits: [],
   triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
 function result<T>(answer: ContentRead<T>): T {

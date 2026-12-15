@@ -1,6 +1,6 @@
 # Task 0575 · 现行协议生成与旧编辑器退出
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -34,7 +34,7 @@
 
 从无旧页面的受控副本连续生成两次无漂移。Base 源与产物一致，现行入口导入发行往返，非法字段从生成约束或真实领域检查稳定拒绝。
 
-定向回归从 `npm test -- tools/datapack-editor/ui/project-layout.test.ts tests/engineering-modularization/authoring-current-format.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/current-project-layout.test.ts tests/engineering-modularization/current-schema.test.ts tests/engineering-modularization/authoring-current-format.test.ts` 开始。
 
 ## 7. 工作项
 
@@ -44,4 +44,7 @@
 
 ## 8. 施工记录
 
-待施工。
+第一段已将现行结构生成、v2 解码、CLI 和开发夹具切换离开独立页面。生成物从真实 TypeScript 读取嵌套联合，不含时间和绝对路径；v2 清单和声明文件检查不会重复读取字节。CLI 继续支持检查、分组、拆合与不覆盖输出，并从 0561 的只读报告查询、显示缺失依赖或已绑定引用。已删除旧页面 Vite 路由、构建输入、旧 UI/表单/Schema、旧输出分支与重复自动发现 ZIP。新增的扫描仪校准是显式 Init 标签规则，不再依靠已无消费者的两个字段；双区域例补齐现行标签数组。
+
+- 0575 初次联合验证，实际 7 个文件 28/28，含真实开发源与确定性 ZIP、CLI 退出码 2/0/1、拆合往返、无覆盖、0561 文件计划和 0574 差量输入。
+- 待独立验收：Base 两份产物与同一排序所有者，量化入口和浏览器，关联后续 0576。

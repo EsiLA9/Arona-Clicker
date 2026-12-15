@@ -175,22 +175,22 @@ Story 编辑器在左栏「管理」打开目录工作区。中栏列出当前�
 
 ## 应用入口与工程检查
 
-Vite 配置将 `/game` 路由到游戏 UI。已弃用的 `/editor` 仍有旧 HTML 路由及构建配置。项目脚本承担生成、诊断与测试：
+Vite 配置将 `/game` 路由到游戏 UI。独立编辑器的 HTML、路由和构建入口已移除。项目脚本承担生成、诊断与测试：
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run gen:schema` | 从 Engine 与 Datapack 契约生成 Editor Schema |
+| `npm run gen:schema` | 从 Engine 与 Datapack 契约生成现行作者 JSON 结构 |
 | `npm run check:architecture` | 检查 Engine / Data Services 依赖边界 |
 | `npm run check:docs` | 检查 Markdown、WikiLink 与文档结构 |
 | `npm test` | 运行 Vitest；详细输出保存到 `.test-artifacts/latest.log` |
 | `npm run ui:callgraph` | 分析 UI 调用链，按参数输出局部摘要或结构数据 |
 | `npm run datapack:export-base` | 将默认 TypeScript 内容导出成标准 Base Datapack 目录 |
 
-`gen-engine-schema.mjs` 的 `--write` 会更新 `tools/datapack-editor/schema/engine-defs.gen.json`；该文件是生成产物，应从契约和生成器修正。Vite 路由、Schema 生成、静态边界检查与测试分别验证不同层面，不能相互替代。
+`gen-engine-schema.mjs` 的 `--write` 会更新 `src/data-services/authoring/schema/current.gen.json`；该文件是生成产物，应从契约和生成器修正。Vite 路由、Schema 生成、静态边界检查与测试分别验证不同层面，不能相互替代。
 
-源码入口：`vite.config.ts`、`index.html`、`src/ui/main.ts`、`tools/datapack-editor/ui/main.ts`、`scripts/gen-engine-schema.mjs`、`scripts/check-architecture-boundaries.mjs`、`scripts/check-docs.mjs`、`vitest.config.ts`。
+源码入口：`vite.config.ts`、`index.html`、`src/ui/main.ts`、`scripts/gen-engine-schema.mjs`、`scripts/check-architecture-boundaries.mjs`、`scripts/check-docs.mjs`、`vitest.config.ts`。
 
-相关测试见 `tools/datapack-editor/schema/engine-schema.sync.test.ts` 与 `tests/ui/runtime-editor/runtime-editor-definition.test.ts`、`runtime-editor-pack-export.test.ts`、`runtime-editor-codex-integration.test.ts`。游戏界面的读写入口见 [[read-model-and-ui]]。
+相关测试见 `tests/engineering-modularization/current-schema.test.ts`、`current-project-layout.test.ts` 和 `engine-vertical/product.test.ts`。游戏界面的读写入口见 [[read-model-and-ui]]。
 
 ### DEV 高级编辑器导航
 
