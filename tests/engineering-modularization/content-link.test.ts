@@ -1,4 +1,4 @@
-import { buildContent } from '../../src/data-services/datapack/content-build';
+import { bindPreparedContent, buildContent } from '../../src/data-services/datapack/content-build';
 import { buildReleaseContent, buildReleasePack, releasePackReport } from '../../src/data-services/datapack/pack-release';
 import { expect, it } from 'vitest';
 import { createAuthoringProjectIndex, type AuthoringProjectSource } from '../../src/data-services/authoring/authoring-project-index';
@@ -90,7 +90,8 @@ it('checks and prepares the same pinned candidates without writing to the runnin
   expect(prepared.kind).toBe('prepared');
   expect(prepared.report.counts).toMatchObject({ links: 1, candidates: 1, writes: 0 });
   if (prepared.kind !== 'prepared') throw Error('no candidate');
-  const registry = prepared.registry;
+  const registry = new Registry();
+  bindPreparedContent(prepared.content, registry);
   const invalid = { ...base, manifest: { ...base.manifest, dependencies: ['absent'] } };
   const blocked = buildContent([{ record: invalid }], 'prepare');
   expect(blocked.kind).toBe('blocked');

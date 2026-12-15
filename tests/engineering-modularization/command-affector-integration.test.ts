@@ -22,15 +22,16 @@ test('a required rule failing after an owned-affector mount restores both the ow
     let sawDraft = false;
     let observed = 0;
     game.eventBus.observe('equipmentEquipped', () => { observed++; });
-    const unsubscribe = game.eventBus.on('equipmentEquipped', () => {
-      sawDraft = game.affectorEngine.getActiveInstances().some(m => m.host.kind === 'character' && m.host.id === variant)
-        && game.gameNumSystem.evaluateResourceGain(credit, game.mutations.stateForRules()) === 14;
-      throw new Error('rejected by required rule after allocation');
+    const equip = (fail = false) => game.mutations.commandCommit.execute('test-equipped', () => {
+      const result = game.mutations.equipEquipment(variant, swim);
+      if (fail) {
+        sawDraft = game.affectorEngine.getActiveInstances().some(m => m.host.kind === 'character' && m.host.id === variant)
+          && game.gameNumSystem.evaluateResourceGain(credit, game.mutations.stateForRules()) === 14;
+        throw new Error('rejected by required rule after allocation');
+      }
+      return ready(result);
     });
-    const equip = () => game.mutations.commandCommit.execute('test-equipped', () =>
-      ready(game.mutations.equipEquipment(variant, swim)));
-    expect(equip()).toMatchObject({ status: 'rejected', category: 'rule-fault' });
-    unsubscribe();
+    expect(equip(true)).toMatchObject({ status: 'rejected', category: 'rule-fault' });
     expect(sawDraft).toBe(true);
     expect(observed).toBe(0);
     expect(gain()).toBe(12);

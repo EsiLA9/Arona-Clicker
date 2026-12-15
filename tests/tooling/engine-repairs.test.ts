@@ -7,7 +7,7 @@ import { Registry } from '../../src/data-services/registry/registry';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { discoverDevelopmentDatapacks } from '../../src/ui/development/development-datapack-loader';
 
-const games: GameInstance[] = [];
+const games: Array<{ dispose(): void }> = [];
 afterEach(() => {
   vi.restoreAllMocks();
   for (const game of games.splice(0)) game.dispose();

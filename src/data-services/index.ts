@@ -118,7 +118,6 @@ export type {
   RuntimeApplyPlan,
   RuntimeApplyPlanEntry,
   PackManagerSnapshot,
-  PackApplyTarget,
   PackDependencyStatus,
   PackDependencyHint,
   PackSourceKind,

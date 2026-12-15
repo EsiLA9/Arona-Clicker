@@ -3,6 +3,7 @@ import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../author
 import type { Datapack } from '../contracts/datapack';
 import { isZipPicSrc, parsePicId, zipPathOf } from '../contracts/pic';
 import { Registry } from '../registry/registry';
+import { deriveAnonymousId } from '../../engine/core/anonymous-id';
 import { declarationKey, pointerToken } from './declarations';
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS } from './fragment-parser';
 import type { StoredPack } from './pack-manager';
@@ -50,8 +51,80 @@ export function validateStoryValue(value: unknown, label: string) {
   throw new Error(`${label} · ${story.id} · ${nodeId ?? issue.path} · ${issue.path}：${issue.message}`);
 }
 
+export const CONTENT_RULE_VERSION = 'ac-effective-1';
+
+const preparedContentBrand: unique symbol = Symbol('prepared content');
+export interface PreparedContent {
+  readonly [preparedContentBrand]: true;
+  readonly ruleVersion: string;
+  readonly packOrder: readonly string[];
+}
+
+type AffectorRow = NonNullable<Datapack['affectorPacks']>[number];
+type TriggerRow = NonNullable<Datapack['triggerDefs']>[number];
+type PreparedImage = {
+  bind: (registry: Registry) => void;
+  affectors: readonly AffectorRow[];
+  triggers: readonly TriggerRow[];
+  facts: () => unknown;
+};
+
+const images = new WeakMap<PreparedContent, PreparedImage>();
+
+/** Only a successful strict build receives a token that an instance can consume. */
+function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order: readonly string[]): PreparedContent {
+  const affectors = new Map<string, AffectorRow>();
+  const triggers = new Map<string, TriggerRow>();
+  for (const pack of datapacks) {
+    for (const row of pack.affectorPacks ?? []) affectors.set(row.id, row);
+    for (const row of pack.triggerDefs ?? []) {
+      const id = row.id?.trim() ? row.id : deriveAnonymousId('anon:trigger:global', row);
+      // Replacements move to the most recent registration slot, unlike ordinary keyed tables.
+      triggers.delete(id);
+      triggers.set(id, { ...row, id });
+    }
+  }
+  const content: PreparedContent = Object.freeze({
+    [preparedContentBrand]: true as const,
+    ruleVersion: CONTENT_RULE_VERSION,
+    packOrder: Object.freeze([...order]),
+  });
+  const installation = registry.captureInstallation();
+  images.set(content, {
+    bind: installation.bind,
+    affectors: structuredClone([...affectors.values()]),
+    triggers: structuredClone([...triggers.values()]),
+    facts: installation.facts,
+  });
+  return content;
+}
+
+/** The target registry is empty/unpublished, or belongs to an explicitly initialized standalone tool. */
+export function bindPreparedContent(content: PreparedContent, registry: Registry) {
+  const image = images.get(content);
+  if (!image) throw new Error('未收到可安装的严格构建结果。');
+  image.bind(registry);
+  return { affectors: structuredClone([...image.affectors]), triggers: structuredClone([...image.triggers]) };
+}
+
+/** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */
+export function preparedFacts(content: PreparedContent): unknown {
+  const image = images.get(content);
+  if (!image) throw new Error('未收到可校验的严格构建结果。');
+  return { registry: image.facts(), affectors: structuredClone(image.affectors), triggers: structuredClone(image.triggers) };
+}
+
+/** Direct compiled fixtures/tools still use the same validator and materialization, without a package directory. */
+export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): PreparedContent {
+  return sealPrepared(validateDatapacks(datapacks), datapacks, datapacks.map(pack => pack.modName ?? 'base'));
+}
+
 export function validateDatapacks(datapacks: readonly Datapack[], projects?: readonly ProjectRead[], ids?: readonly string[]) {
   const registry = new Registry();
+  const worldLocations = {
+    initIds: new Set(datapacks.flatMap(pack => pack.inits.map(row => row.id))),
+    areaIds: new Set(datapacks.flatMap(pack => pack.areas.map(row => row.id))),
+  };
   for (const [i, datapack] of datapacks.entries()) {
     const project = projects?.[i];
     const locations = new Map(project?.definitions.filter(row => row.table === 'stories').map(row => [row.ordinal, row.source]));
@@ -60,9 +133,13 @@ export function validateDatapacks(datapacks: readonly Datapack[], projects?: rea
       const label = source ? '工作文件 ' + (ids?.[i] ?? project!.packageRef) + ' · ' + source.path + '#' + source.documentPointer : datapack.modName ?? 'base';
       validateStoryValue(story, label);
     }
-    registry.load(datapack);
+    registry.load(datapack, worldLocations);
   }
+  registry.validateWorldBindings();
+  registry.validateCharacterRefs();
   registry.validateAreaMapRefs();
+  registry.validateShopRefs();
+  registry.validateTagRefs();
   return registry;
 }
 
@@ -116,7 +193,10 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
   try {
     counts.candidates++;
     const registry = validateDatapacks(ordered.map(record => record.datapack), ordered.map(record => projects.get(record.id)!), ordered.map(record => record.id));
-    if (purpose === 'prepare') return { kind: 'prepared' as const, report, registry, ordered };
+    if (purpose === 'prepare') {
+      const content = sealPrepared(registry, ordered.map(record => record.datapack), ordered.map(record => record.id));
+      return { kind: 'prepared' as const, report, content, ordered };
+    }
     if (purpose === 'release') {
       const files = inputs.find(input => input.record.id === targetId)?.files;
       if (!files?.length) throw new Error('缺少发行目标文件。');

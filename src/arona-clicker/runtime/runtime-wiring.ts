@@ -147,7 +147,7 @@ export function wireGameInstance(
         return false;
     }
   });
-  g.characterSystem = new CharacterSystem();
+  g.characterSystem = new CharacterSystem(g.registry.characters);
   g.characterSystem.setVariantProtoResolver(
     id => g.registry.characterVariants.get(id)?.proto,
   );

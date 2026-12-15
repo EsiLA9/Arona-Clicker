@@ -1,5 +1,5 @@
 import { scopeCommit } from './manifest-scope';
-import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackApplyTarget, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
+import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
 import { forkAuthorFiles, generateAuthorFiles, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
@@ -492,26 +492,13 @@ export class PackageLibrary {
     this.changed();
   }
 
-  applyConfiguration(draft: PackConfigurationDraft, target: PackApplyTarget) {
-    this.manager.applyConfiguration(draft, target, false);
+  /** Reflect an already-bound fixed selection, never call back into the active game. */
+  acceptPreparedConfiguration(draft: PackConfigurationDraft, ordered: readonly StoredPack[]) {
+    this.manager.acceptConfiguration(draft, ordered);
     this.lastApplied = undefined;
     this.runtimeHasUsedLibrary = true;
     this.changed(true, true);
     return this.persistConfiguration();
-  }
-
-  applyEnabled(...args: Parameters<PackManager['applyEnabled']>) {
-    this.manager.applyEnabled(...args);
-    this.runtimeHasUsedLibrary = true;
-    this.changed();
-  }
-
-  applySelection(...args: Parameters<PackManager['applySelection']>) {
-    const plan = this.manager.applySelection(...args);
-    this.lastApplied = undefined;
-    this.runtimeHasUsedLibrary = true;
-    this.changed();
-    return plan;
   }
 
   getLastApplied(): AppliedPackSnapshot | undefined { return this.lastApplied; }
