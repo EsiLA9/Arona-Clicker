@@ -204,9 +204,12 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="shop-add">加入清单</button>',
         onAction: action => {
           if (action !== 'shop-add') return;
-          const amount = Math.max(1, Math.floor(Number(document.querySelector<HTMLInputElement>('#shop-quantity')?.value) || 1));
+          const amount = Number(document.querySelector<HTMLInputElement>('#shop-quantity')?.value);
           const line = workspace.session.lines().find(item => item.entryId === id);
-          workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount);
+          if (!Number.isSafeInteger(amount) || amount < 1 || !workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount)) {
+            ctrl.toast.show('请输入 1 到 999 的整数件数', 'error');
+            return;
+          }
           workspace.feed.push({ kind: 'add', text: `已加入 ${entry.name} ×${amount}。` });
           ctrl.modal.close();
           ctrl.requestShopWorkspaceRefresh([
@@ -229,7 +232,9 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       ctrl.flushUIUpdates();
     });
     scope.querySelector('[data-shop-checkout]')?.addEventListener('click', () => {
-      const result = ctrl.commands.checkoutShop(workspace.shopId, workspace.spotId, workspace.session.lines());
+      const shown = workspace.displayedOffer;
+      if (!shown || shown.revision !== workspace.session.revision) return;
+      const result = ctrl.commands.checkoutShop(shown.confirmation);
       if (result.status !== 'committed') {
         const message = result.status === 'indeterminate'
           ? `结算状态待确认，请勿重试（${result.operationId}）` : `未结算：${result.reason}`;
@@ -242,7 +247,8 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         ctrl.flushUIUpdates();
         return;
       }
-      workspace.session.clear();
+      if (workspace.session.revision === shown.revision) workspace.session.clear();
+      if (result.replayed) return;
       workspace.feed.push({ kind: 'checkout', text: result.result.lines.map(line => `${line.entryId} ×${line.quantity}`).join('、') });
       ctrl.toast.show(result.notificationWarnings.length ? '购买完成；正在刷新显示' : '购买完成', 'success');
       ctrl.requestShopWorkspaceRefresh([

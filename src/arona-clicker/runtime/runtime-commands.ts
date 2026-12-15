@@ -86,7 +86,7 @@ export interface GameCommandSource {
   items: Pick<ItemService, 'useItem'>;
   enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement'>;
   spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
-  inits: Pick<InitService, 'purchaseInit' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
+  inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
   gachaService: Pick<GachaService, 'roll'>;
   shopService: Pick<ShopService, 'checkout'>;
   mutations: UiMutationPort & { readonly commandCommit: Pick<CommandCommitPort, 'lookup' | 'isBusy' | 'isQuarantined'> };
@@ -216,8 +216,9 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
       });
       return result;
     },
-    purchaseInit: initId => hostAvailable() ? game.inits.purchaseInit(initId) : rejected('unavailable', 'HostUnavailable'),
-    checkoutShop: (shopId, spotId, cart) => hostAvailable() ? game.shopService.checkout(shopId, spotId, cart) : rejected('unavailable', 'HostUnavailable'),
+    quoteInit: initId => game.inits.quotePurchase(initId),
+    purchaseInit: confirmation => hostAvailable() ? game.inits.purchaseInit(confirmation) : rejected('unavailable', 'HostUnavailable'),
+    checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
     hardRestartInit: () => game.inits.hardRestartInit(),
     roll: (poolId, count) => hostAvailable() ? game.gachaService.roll(poolId, count) : rejected('unavailable', 'HostUnavailable'),
@@ -246,7 +247,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     get themeContentEditor() { game.assertCommandAvailable?.(); return game.themeContentEditor; },
   };
   const alreadyBound: ReadonlySet<keyof GameCommands> = new Set([
-    'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources',
+    'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources', 'quoteInit',
     'purchaseInit', 'checkoutShop', 'roll',
   ]);
   for (const name of Object.keys(commands) as (keyof GameCommands)[]) {

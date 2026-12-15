@@ -53,6 +53,7 @@ import { MilestoneAdapter } from '../services/world/milestone-adapter';
 import { ItemService } from '../services/economy/item-service';
 import { EnhancementService } from '../services/progression/enhancement-service';
 import { UserThemeService } from '../services/presentation/user-theme-service';
+import { CommerceDecisionWindow } from '../services/economy/commerce-decision-window';
 import { ShopService } from '../services/economy/shop-service';
 import { qualifyTagPath } from '../../engine/core/tag';
 import { SessionService } from '../../engine/runtime/session-service';
@@ -90,6 +91,10 @@ export function wireGameInstance(
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
   g.mutations = new StateMutationService(g.eventBus, g.statsService);
   const getRuleState = () => g.mutations.stateForRules();
+  const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
+    generation: g.initService.getRuntimeGeneration(),
+    initId: getRuleState().activeInit || null,
+  }));
 
   g.mutations.setProgression({
     resolveCurve,
@@ -325,6 +330,7 @@ export function wireGameInstance(
     ? informationRevealAdapter.handleRuntimeAction(action)
     : milestoneAdapter.handleRuntimeAction(action));
   g.initService = new InitService({
+    commerce,
     commandCommit: g.mutations.commandCommit,
     registry: g.registry,
     conditionSystem: g.conditionSystem,
@@ -405,7 +411,7 @@ export function wireGameInstance(
   g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, getRuleState);
   g.picService = new PicService(g.registry.pics, g.imageStore);
   g.userThemeService = new UserThemeService(g.mutations, g.affectorEngine, g.picService, getRuleState);
-  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState);
+  g.shopService = new ShopService(g.registry, g.conditionSystem, g.valueSystem, g.mutations, g.spotFunctionalitySystem, getRuleState, commerce);
   // 演出类 op 请求事件 → 领域服务分派（替代 EffectEngine 反向 handler，docs-824/08 T7）
   new RuntimeEffectReactor(g.eventBus, g.registry, g.colorSystem, entityPresentation, g.storyService, g.chatFlowService);
 

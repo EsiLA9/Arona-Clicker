@@ -51,6 +51,7 @@ export function detachReceipt<T>(value: T): T {
 export class CommandCommit {
   private readonly idPrefix = 'operation:' + globalThis.crypto.randomUUID();
   private sequence = 0;
+  private progressRevision = 0;
   private active?: string;
   private fault?: Extract<CommandLookup, { state: 'indeterminate' }>;
   private readonly records = new Map<string, OperationRecord>();
@@ -61,6 +62,20 @@ export class CommandCommit {
 
   get isBusy(): boolean { return this.active !== undefined || this.bus.dispatching; }
   get isQuarantined(): boolean { return this.fault !== undefined; }
+  readSaveRevision(): number | null | 'indeterminate' {
+    return this.isQuarantined ? 'indeterminate' : this.active !== undefined || this.bus.preparing || this.bus.dispatching ? null : this.progressRevision;
+  }
+
+  /** Legacy direct owners with a known real write update the same local meter. */
+  markProgressChanged(): void {
+    if (this.active) return; // the whole command advances once at installation
+    this.advanceRevision();
+  }
+
+  private advanceRevision(): void {
+    if (this.progressRevision >= Number.MAX_SAFE_INTEGER) throw new Error('ProgressRevisionExhausted');
+    this.progressRevision++;
+  }
 
   /** Runtime wiring is the only owner that registers private write participants. */
   addParticipant(begin: () => CommitDraft): void { this.participants.push(begin); }
@@ -100,6 +115,7 @@ export class CommandCommit {
 
       stage = 'installing';
       for (const draft of drafts) draft.install();
+      this.advanceRevision();
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
       stage = 'committed';
       let warnings: readonly NotificationWarning[];

@@ -52,12 +52,6 @@ export interface InitDef {
   extra?: ExtraCompound;
 }
 
-export type InitPurchaseError = 'NotFound' | 'AlreadyUnlocked' | 'InsufficientResource';
-
-export type InitPurchaseResult =
-  | { success: true; initId: InitId }
-  | { success: false; initId: InitId; error: InitPurchaseError };
-
 export interface AreaDef {
   /** 区域导航图入口；多个 Area 可以共享，不影响真实邻接。 @ref areaMaps */
   navigationMapId?: string;

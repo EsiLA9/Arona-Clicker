@@ -30,10 +30,18 @@ it.each([15, 19, 20])('authorizes the total once with balance %i', balance => {
   const id = 'test:init:paid', currency = 'test:credit';
   const game = start(currency);
   game.mutations.changeResource(currency, balance);
-  const write = vi.spyOn(game.mutations, 'changeResource');
+  const write = vi.spyOn(game.mutations, 'applyAuthorizedPayment');
   const command = createGameCommands(game);
-  expect(command.purchaseInit(id).status).toBe(balance < 20 ? 'rejected' : 'committed');
-  expect(command.purchaseInit(id)).toMatchObject({ status: 'rejected', reason: balance < 20 ? 'InsufficientResource' : 'AlreadyUnlocked' });
+  const quote = command.quoteInit(id);
+  if (balance < 20) {
+    expect(quote).toMatchObject({ status: 'blocked', reason: 'InsufficientFunds' });
+  } else {
+    if (quote.status !== 'ready') throw Error(quote.reason);
+    const receipt = command.purchaseInit({ accepted: quote.terms });
+    expect(receipt).toMatchObject({ status: 'committed', replayed: false });
+    expect(command.purchaseInit({ accepted: quote.terms })).toMatchObject({ status: 'committed', replayed: true });
+    expect(command.quoteInit(id)).toMatchObject({ status: 'blocked', reason: 'AlreadyUnlocked' });
+  }
   expect(game.state.resources[currency]).toBe(balance < 20 ? balance : 0);
   expect(game.state.unlockedInits.includes(id)).toBe(balance >= 20);
   expect(write).toHaveBeenCalledTimes(balance >= 20 ? 1 : 0);
@@ -42,9 +50,12 @@ it.each([15, 19, 20])('authorizes the total once with balance %i', balance => {
 it('does not fund global costs from stale local balances', () => {
   const game = start(Resource.Pyroxene);
   game.state.resources[Resource.Pyroxene] = 100;
-  expect(createGameCommands(game).purchaseInit('test:init:paid')).toMatchObject({ status: 'rejected', reason: 'InsufficientResource' });
+  const commands = createGameCommands(game);
+  expect(commands.quoteInit('test:init:paid')).toMatchObject({ status: 'blocked', reason: 'InsufficientFunds' });
   game.mutations.changeResource(Resource.Pyroxene, 20);
-  expect(createGameCommands(game).purchaseInit('test:init:paid').status).toBe('committed');
+  const quote = commands.quoteInit('test:init:paid');
+  if (quote.status !== 'ready') throw Error(quote.reason);
+  expect(commands.purchaseInit({ accepted: quote.terms }).status).toBe('committed');
   expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(0);
 });
 
@@ -174,16 +185,19 @@ it('publishes the unlocked state before a listener can repeat the purchase', () 
   game.mutations.changeResource('test:credit', 40);
   const id = 'test:init:paid';
   const command = createGameCommands(game);
+  const quote = command.quoteInit(id);
+  if (quote.status !== 'ready') throw Error(quote.reason);
+  const confirmation = { accepted: quote.terms };
   const later = vi.fn();
   const off = game.eventBus.observe('resourceChanged', event => {
     if (event.resource !== 'test:credit') return;
     off();
     expect(game.state.unlockedInits).toContain(id);
-    expect(command.purchaseInit(id)).toMatchObject({ status: 'rejected', reason: 'Busy' });
+    expect(command.purchaseInit(confirmation)).toMatchObject({ status: 'rejected', reason: 'Busy' });
     throw Error('nonbusiness');
   });
   game.eventBus.observe('initUnlocked', later);
-  const settled = command.purchaseInit(id);
+  const settled = command.purchaseInit(confirmation);
   expect(settled).toMatchObject({ status: 'committed', result: { initId: id }, notificationWarnings: [{ message: 'nonbusiness' }] });
   if (settled.status === 'committed') expect(command.lookupCommand(settled.operationId)).toMatchObject({ state: 'committed', result: settled.result });
   expect(later).toHaveBeenCalledTimes(1);
@@ -234,11 +248,17 @@ it('publishes complete inventory, stock and spending through the real shop comma
     throw Error('stock UI');
   });
   game.eventBus.observe('shopPurchased', later);
-  const result = commands.checkoutShop(shopId, spotId, [{ entryId: 'energy-drink', quantity: 2 }]);
+  const preview = game.shopService.quote({ shopId, spotId, lines: [{ entryId: 'energy-drink', quantity: 2 }] });
+  expect(preview.status).toBe('ready');
+  if (preview.status !== 'ready') throw Error(preview.reason);
+  const confirmation = { accepted: preview.terms };
+  const result = commands.checkoutShop(confirmation);
   expect(result, JSON.stringify(result)).toMatchObject({
     status: 'committed',
     result: { lines: [{ entryId: 'energy-drink', quantity: 2 }] },
     notificationWarnings: [{ message: 'stock UI' }],
   });
+  expect(commands.checkoutShop(confirmation)).toMatchObject({ status: 'committed', replayed: true });
+  expect(game.state.resources[Resource.Credit]).toBe(25);
   expect(later).toHaveBeenCalledTimes(1);
 });

@@ -42,7 +42,7 @@ export type { SaveBuildContext, SaveCodec } from './runtime/save-codec';
 export type { SaveData } from './runtime/save-data';
 export type { WorldCatalogQueryPort } from './world/world-catalog';
 export type { PicQueryPort } from './presentation/pic-query';
-export type { ShopCartLine, ShopEntryAvailability, ShopPreview, ShopQueryPort } from './economy/shop-query';
+export type { ShopCartLine, ShopEntryAvailability, ShopQueryPort, ShopQuote, ShopConfirmation, ShopCommitReceipt } from './economy/shop-query';
 export { EVENT_CATALOG } from './runtime/event-catalog';
 export type { EventCatalogEntry } from './runtime/event-catalog';
 export type { CompletedStory, StoryReadLog } from '../types/story-state';
