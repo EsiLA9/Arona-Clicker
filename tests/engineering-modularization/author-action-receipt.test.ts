@@ -1,0 +1,256 @@
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
+import type { AuthorBatch } from '../../src/data-services/datapack/author-save-contract';
+import type { AuthorFileCommit } from '../../src/data-services/datapack/pack-file-storage';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
+import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
+
+const path = 'docs/items.json';
+const target = 'demo:item:a';
+const second = 'demo:item:b';
+const initialJson = serializeArchiveJson({ items: [{ id: target, name: 'Before', description: 'A' }, { id: second, name: 'B' }] });
+const closers: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const close of closers.splice(0).reverse()) await close();
+});
+
+function deferred() {
+  let release!: () => void;
+  const promise = new Promise<void>(resolve => { release = resolve; });
+  return { promise, release };
+}
+
+async function fixtures() {
+  const factory = new IDBFactory();
+  const name = 'author-actions';
+  const connect = () => {
+    const next = new IndexedDbPackSnapshotStore(name, undefined, undefined, factory);
+    closers.push(() => next.close());
+    return next;
+  };
+  const store = connect();
+  const runtime = new AronaClickerRuntime();
+  closers.push(async () => { runtime.dispose(); });
+  await runtime.restorePackManager(store);
+  const service = runtime.workingCopies;
+  const addPack = async (modId = 'demo', seed = true) => {
+    const create = await runtime.createEmptyAuthorEditingPack({ modId, versionId: '1' });
+    expect(create.ok, create.message).toBe(true);
+    const recordId = create.packRecordId!;
+    const base = await runtime.openAuthoringWorkingView(recordId);
+    if (seed) {
+      const next = service.writeFrom(base, [{ path, text: initialJson, create: true }]);
+      await service.flush(next);
+    }
+    return service.get(recordId)!;
+  };
+  const field = (copy: PackWorkingCopy, field: string, value: string, channel?: string) => changeWorkingDefinitions(
+    service, copy.recordId, copy.revision, [{ kind: 'field', path, table: 'items', id: target,
+      pointer: '/items/0', field, raw: value, asText: true }], channel, copy);
+  const read = async (peer: IndexedDbPackSnapshotStore, id: string) => {
+    const pinned = (await peer.pinAuthorFiles([id])).get(id)!;
+    const json = pinned.files.find(file => file.path === path);
+    return { root: pinned.root!, values: json ? JSON.parse(await json.bytes.text()).items : undefined };
+  };
+  return { runtime, service, addPack, field, store, connect, read };
+}
+
+describe('author actions through the public runtime and IndexedDB store', () => {
+  it('coalesces independent source actions into one receipt without making later input already saved', async () => {
+    const { service, addPack, field, connect, read } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const r2 = field(base, 'name', 'R2');
+    const a = service.actionTicket(r2)!;
+    const r3 = field(r2, 'description', 'R3');
+    const b = service.actionTicket(r3)!;
+    const waiting = service.saveAction(b);
+    const r4 = field(r3, 'name', 'R4');
+    expect(service.get(base.recordId)).toBe(r4);
+    const [first, next] = await Promise.all([a.result, waiting]);
+    expect(first.status).toBe('saved');
+    if (first.status !== 'saved' || next.status !== 'saved') throw new Error('missing save proof');
+    expect(next.receipt).toBe(first.receipt);
+    expect(next.receipt.actions.map(row => row.actionId)).toEqual([a.actionId, b.actionId]);
+    expect(next.receipt.saved.head).toBe(next.receipt.before.head + 1);
+    expect((await read(peer, base.recordId)).values[0]).toEqual({ id: target, name: 'R2', description: 'R3' });
+    expect(service.isDirty(base.recordId)).toBe(true);
+    expect((await peer.readAuthorAction(a))?.batchId).toBe(next.receipt.batchId);
+    await service.flush(r4);
+    expect((await read(peer, base.recordId)).values[0].name).toBe('R4');
+  });
+
+  it('reports a genuine supersession, and verifies an equal final value without allocating a file version', async () => {
+    const { service, addPack, field, connect, read } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const aCopy = field(base, 'name', 'Discard me', 'one-active-input');
+    const a = service.actionTicket(aCopy)!;
+    const bCopy = field(aCopy, 'name', 'Before', 'one-active-input');
+    const b = service.actionTicket(bCopy)!;
+    expect(await a.result).toMatchObject({ status: 'superseded', replacement: b.actionId });
+    const result = await service.saveAction(b);
+    expect(result).toMatchObject({ status: 'saved', receipt: { proof: 'verified-no-change' } });
+    if (result.status !== 'saved') throw new Error('no proof');
+    expect(result.receipt.saved).toEqual(result.receipt.before);
+    expect(result.receipt.actions.map(row => row.actionId)).toEqual([b.actionId]);
+    expect(await peer.readAuthorAction(a)).toBeUndefined();
+    expect((await read(peer, base.recordId)).root.head).toBe(1);
+  });
+
+  it('does not turn two views editing the same field into a false supersession', async () => {
+    const { service, addPack, field } = await fixtures();
+    const base = await addPack();
+    const aCopy = field(base, 'name', 'First', 'left-view');
+    const a = service.actionTicket(aCopy)!;
+    const bCopy = field(aCopy, 'name', 'Second', 'right-view');
+    const b = service.actionTicket(bCopy)!;
+    const later = service.saveAction(b);
+    const [first, next] = await Promise.all([a.result, later]);
+    if (first.status !== 'saved' || next.status !== 'saved') throw new Error('no proof');
+    expect(next.receipt.before.head).toBe(first.receipt.saved.head);
+    expect(next.receipt.batchId).not.toBe(first.receipt.batchId);
+  });
+
+  it('leaves a lost response in checking until an exact durable proof is visible; no second write', async () => {
+    const { service, addPack, field, store, connect, read } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const realCommit = store.commitAuthorAction.bind(store);
+    const actual = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async (id, commit) => {
+      await realCommit(id, commit);
+      throw new Error('host lost response after complete');
+    });
+    vi.spyOn(store, 'readAuthorBatch').mockRejectedValueOnce(new Error('host cannot inspect right now'));
+    const next = field(base, 'name', 'Committed once');
+    const ticket = service.actionTicket(next)!;
+    const outcome = service.saveAction(ticket);
+    await vi.waitFor(() => expect(service.authorSaveState(base.recordId)).toBe('checking'));
+    expect((await read(peer, base.recordId)).root.head).toBe(2);
+    expect((await peer.readAuthorAction(ticket))?.saved.head).toBe(2);
+    expect(await service.saveAction(ticket)).toEqual(await outcome);
+    expect(await outcome).toMatchObject({ status: 'saved' });
+    expect(actual).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back both halves of a move and its receipt if a target request fails', async () => {
+    const { service, addPack, store, connect, read } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const targetPath = 'docs/moved.json';
+    const originalAdd = IDBObjectStore.prototype.add;
+    const hook = vi.spyOn(IDBObjectStore.prototype, 'add').mockImplementation(function(this: IDBObjectStore, value, key) {
+      if (this.name === 'author-file' && Array.isArray(key) && key[1] === targetPath) {
+        throw new DOMException('Injected quota failure', 'QuotaExceededError');
+      }
+      return originalAdd.call(this, value, key);
+    });
+    const next = service.writeFrom(base, [{ path, text: null }, { path: targetPath, text: initialJson, create: true }]);
+    const ticket = service.actionTicket(next)!;
+    expect(await service.saveAction(ticket)).toMatchObject({ status: 'failed', retryable: true, message: 'Injected quota failure' });
+    expect((await read(peer, base.recordId)).values[0].name).toBe('Before');
+    expect((await store.readAuthorRevision(base.recordId, 2))).toBe(undefined);
+    expect(await peer.readAuthorAction(ticket)).toBeUndefined();
+    expect(service.get(base.recordId)).toBe(next);
+    expect(service.isDirty(base.recordId)).toBe(true);
+    hook.mockRestore();
+    const retry = service.retryAction(ticket);
+    expect(retry.actionId).toBe(ticket.actionId);
+    expect(retry.attempt).toBe(ticket.attempt + 1);
+    expect(await retry.result).toMatchObject({ status: 'saved' });
+    expect(await ticket.result).toMatchObject({ status: 'failed' });
+    expect((await read(peer, base.recordId)).values).toBeUndefined();
+    expect((await store.readAuthorRevision(base.recordId, 2))?.files.map(file => file.path)).toContain(targetPath);
+  });
+
+  it('allows the next action to progress after a proven rollback while keeping the old failed attempt immutable', async () => {
+    const { service, addPack, field, store, connect, read } = await fixtures();
+    const base = await addPack();
+    const entered = deferred(), blocked = deferred();
+    const actual = store.commitAuthorAction.bind(store);
+    vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async () => {
+      entered.release();
+      await blocked.promise;
+      throw new DOMException('Injected quota failure', 'QuotaExceededError');
+    }).mockImplementation(actual);
+    const aCopy = field(base, 'name', 'A2');
+    const a = service.actionTicket(aCopy)!;
+    const attempted = service.saveAction(a);
+    await entered.promise;
+    const bCopy = field(aCopy, 'description', 'B2');
+    const b = service.actionTicket(bCopy)!;
+    const later = service.saveAction(b);
+    blocked.release();
+    expect(await attempted).toMatchObject({ status: 'failed' });
+    const outcome = await later;
+    if (outcome.status !== 'saved') throw new Error('later attempt did not save');
+    expect(outcome.receipt.actions.map(row => [row.actionId, row.attempt])).toEqual([[a.actionId, 2], [b.actionId, 1]]);
+    expect((await read(connect(), base.recordId)).values[0]).toEqual({ id: target, name: 'A2', description: 'B2' });
+    expect(await a.result).toMatchObject({ status: 'failed' });
+  });
+
+  it('does not make independent author records wait behind a slow pre-transaction writer', async () => {
+    const { service, addPack, field, store, connect, read } = await fixtures();
+    const aBase = await addPack();
+    const bBase = await addPack('other');
+    const paused = deferred(), entered = deferred();
+    const actual = store.commitAuthorAction.bind(store);
+    vi.spyOn(store, 'commitAuthorAction').mockImplementation(async (id: string, commit: AuthorFileCommit & { batch: AuthorBatch }) => {
+      if (id === aBase.recordId) { entered.release(); await paused.promise; }
+      return actual(id, commit);
+    });
+    const aCopy = field(aBase, 'name', 'Slow A');
+    const a = service.saveAction(service.actionTicket(aCopy)!);
+    await entered.promise;
+    try {
+      const bCopy = field(bBase, 'name', 'Fast B');
+      const b = await service.saveAction(service.actionTicket(bCopy)!);
+      expect(b.status).toBe('saved');
+      expect((await read(connect(), bBase.recordId)).values[0].name).toBe('Fast B');
+    } finally { paused.release(); }
+    expect((await a).status).toBe('saved');
+  });
+
+  it('refuses an old owner even when a second connection recreates the same record with matching counters', async () => {
+    const { service, addPack, connect, read } = await fixtures();
+    const base = await addPack('demo', false);
+    const peer = connect();
+    const directory = (await peer.load())!;
+    const saved = (await peer.pinAuthorFiles([base.recordId])).get(base.recordId)!;
+    const record = directory.packs.find(pack => pack.id === base.recordId)!;
+    const remaining = { ...directory, packs: directory.packs.filter(pack => pack !== record),
+      order: directory.order.filter(id => id !== record.id) };
+    const revision = await peer.save(remaining, directory.directoryRevision, {
+      kind: 'delete', recordId: record.id, expected: saved.root!,
+    });
+    const recordEpoch = crypto.randomUUID();
+    await peer.save({ ...directory, packs: directory.packs.map(pack => pack === record ? { ...pack, authorRecordEpoch: recordEpoch } : pack) },
+      revision, { kind: 'create', recordId: record.id, recordEpoch, mode: 'editing', source: saved.source, files: saved.files });
+    const stale = service.writeFrom(base, [{ path, text: initialJson, create: true }]);
+    const ticket = service.actionTicket(stale)!;
+    expect(await service.saveAction(ticket)).toMatchObject({ status: 'conflict', reason: 'record-replaced' });
+    expect(await peer.readAuthorAction(ticket)).toBeUndefined();
+    expect(await read(peer, record.id)).toMatchObject({ root: { recordEpoch, head: 0 }, values: undefined });
+    expect(service.get(record.id)).toBe(stale);
+  });
+
+  it('locates every multi-path edit in its original syntax tree before removing any array rows', async () => {
+    const { service, addPack, connect, read } = await fixtures();
+    const base = await addPack();
+    const next = changeWorkingDefinitions(service, base.recordId, base.revision, [
+      { kind: 'remove', path, table: 'items', id: target, pointer: '/items/0' },
+      { kind: 'field', path, table: 'items', id: second, pointer: '/items/1', field: 'name', raw: 'Edited B', asText: true },
+    ], undefined, base);
+    await service.flush(next);
+    expect((await read(connect(), base.recordId)).values).toEqual([{ id: second, name: 'Edited B' }]);
+    const undo = service.undo(base.recordId)!;
+    await service.flush(undo.copy);
+    expect(workingFileText(undo.copy, undo.copy.baseline.find(file => file.path === path)!)).toBe(initialJson);
+    expect((await read(connect(), base.recordId)).values.map((row: { name: string }) => row.name)).toEqual(['Before', 'B']);
+  });
+});

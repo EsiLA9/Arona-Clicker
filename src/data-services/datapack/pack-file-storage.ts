@@ -1,4 +1,6 @@
 import { normalizeArchivePath } from '../archive/archive-writer';
+import { assertAuthorBatch, authorActionKey, authorBatchKey, AuthorWriteConflict,
+  type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
 export const authorStores = {
   pack: 'author-pack',
@@ -6,6 +8,7 @@ export const authorStores = {
   file: 'author-file',
   recovery: 'author-recovery',
   archive: 'author-archive',
+  receipt: 'author-receipts',
 } as const;
 
 export interface AuthorPackSource {
@@ -16,6 +19,7 @@ export interface AuthorPackSource {
 
 export interface AuthorPackRoot {
   readonly recordId: string;
+  readonly recordEpoch: string;
   readonly mode: 'editing' | 'source';
   readonly head: number;
   readonly baseline: number;
@@ -53,6 +57,7 @@ export interface AuthorRecoveryInput extends AuthorFieldAddress {
 }
 
 export interface AuthorVersion {
+  readonly recordEpoch?: string;
   readonly head: number;
   readonly auxiliaryVersion: number;
 }
@@ -62,6 +67,7 @@ export type AuthorFileChange = { readonly path: string; readonly expectedFileRev
 
 export interface AuthorFileCommit {
   readonly expected: AuthorVersion;
+  readonly batch?: AuthorBatch;
   readonly files: readonly AuthorFileChange[];
   readonly recovery?: readonly (
     { readonly kind: 'set'; readonly input: AuthorRecoveryInput }
@@ -70,7 +76,7 @@ export interface AuthorFileCommit {
 }
 
 export type AuthorDirectoryChange =
-  | { readonly kind: 'create'; readonly recordId: string; readonly mode: AuthorPackRoot['mode'];
+  | { readonly kind: 'create'; readonly recordId: string; readonly recordEpoch?: string; readonly mode: AuthorPackRoot['mode'];
     readonly source: AuthorPackSource; readonly files: readonly AuthorFile[]; readonly archive?: Blob;
     readonly firstCommit?: AuthorFileCommit }
   | { readonly kind: 'update-manifest'; readonly recordId: string; readonly commit: AuthorFileCommit }
@@ -108,9 +114,11 @@ export function nextRevision(revision: number): number {
 }
 
 export function requireAuthorVersion(root: AuthorPackRoot | undefined, expected: AuthorVersion): AuthorPackRoot {
-  if (!root) throw new Error('作者文件记录不存在。');
+  if (!root || !root.recordEpoch || (expected.recordEpoch !== undefined && root.recordEpoch !== expected.recordEpoch)) {
+    throw new AuthorWriteConflict('record-replaced', '作者文件记录不存在或已重建，请重新打开。');
+  }
   if (root.head !== expected.head || root.auxiliaryVersion !== expected.auxiliaryVersion) {
-    throw new Error('作者文件或待修正输入已在另一窗口更新，请重新读取后重试。');
+    throw new AuthorWriteConflict('head-moved', '作者文件或待修正输入已在另一窗口更新，请重新读取后重试。');
   }
   return root;
 }
@@ -124,7 +132,16 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
   const revisions = tx.objectStore(authorStores.revision);
   const files = tx.objectStore(authorStores.file);
   const recovery = tx.objectStore(authorStores.recovery);
-  const root = requireAuthorVersion(await requestResult<AuthorPackRoot | undefined>(packs.get(recordId)), commit.expected);
+  const batch = commit.batch;
+  const receipts = batch && tx.objectStore(authorStores.receipt);
+  if (batch && receipts) {
+    assertAuthorBatch(batch, recordId);
+    if (await requestResult(receipts.getKey(authorBatchKey(batch))) !== undefined) throw new Error('作者保存批次已经使用。');
+  }
+  const root = requireAuthorVersion(await requestResult<AuthorPackRoot | undefined>(packs.get(recordId)), {
+    ...commit.expected, recordEpoch: commit.expected.recordEpoch ?? batch?.recordEpoch,
+  });
+  if (batch && batch.recordEpoch !== root.recordEpoch) throw new AuthorWriteConflict('record-replaced', '作者文件记录已重建。');
   if (root.mode !== 'editing') throw new Error('该包的源文件为只读。');
   const current: AuthorPackRevision | undefined = await requestResult(revisions.get([recordId, root.head]));
   if (!current) throw new Error('作者文件清单缺失。');
@@ -134,7 +151,7 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
   const removed = new Set<string>();
   for (const change of commit.files) {
     const old = manifest.get(change.path) ?? null;
-    if (change.expectedFileRevision !== old) throw new Error(`作者文件版本冲突：${change.path}`);
+    if (change.expectedFileRevision !== old) throw new AuthorWriteConflict('file-moved', `作者文件版本冲突：${change.path}`, change.path);
     if (change.file) manifest.set(change.path, head);
     else {
       if (old === null) throw new Error(`待删除的文件不存在：${change.path}`);
@@ -174,8 +191,22 @@ export async function commitAuthorFiles(tx: IDBTransaction, recordId: string, co
     };
     revisions.add(revision, [recordId, head]);
   }
-  if (head === root.head && !recoveryChanged) return root;
-  const next = { ...root, head, auxiliaryVersion: recoveryChanged ? nextRevision(root.auxiliaryVersion) : root.auxiliaryVersion };
-  packs.put(next, recordId);
+  const changed = head !== root.head || recoveryChanged;
+  const next = changed
+    ? { ...root, head, auxiliaryVersion: recoveryChanged ? nextRevision(root.auxiliaryVersion) : root.auxiliaryVersion }
+    : root;
+  if (changed) packs.put(next, recordId);
+  if (batch && receipts) {
+    const key = authorBatchKey(batch);
+    const stamp = (version: AuthorPackRoot, files: SavedStamp['files']): SavedStamp => ({
+      recordId, recordEpoch: version.recordEpoch, head: version.head, auxiliaryVersion: version.auxiliaryVersion, files,
+    });
+    const receipt: AuthorSaveReceipt = { ...batch, before: stamp(root, current.files),
+      saved: stamp(next, [...manifest].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
+        .map(([path, fileRevision]) => ({ path, fileRevision }))),
+      proof: changed ? 'commit' : 'verified-no-change' };
+    receipts.add(receipt, key);
+    for (const action of batch.actions) receipts.add(key, authorActionKey(action));
+  }
   return next;
 }

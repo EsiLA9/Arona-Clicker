@@ -22,6 +22,7 @@ export interface StoredPack {
   readonly contentDigest?: string;
   /** This catalog record owns an IndexedDB file root. */
   readonly authorFiles?: true;
+  readonly authorRecordEpoch?: string;
 }
 
 export type EditingMode = 'normal' | 'editing';
@@ -689,6 +690,7 @@ export class PackManager {
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
       authorFiles: undefined,
+      authorRecordEpoch: undefined,
       importedAt: Date.now(),
       editingMode: 'normal',
     });
@@ -714,6 +716,7 @@ export class PackManager {
       sourcePackRecordId: undefined,
       sourceDigest: undefined,
       authorFiles: undefined,
+      authorRecordEpoch: undefined,
       contentDigest: undefined,
     });
   }

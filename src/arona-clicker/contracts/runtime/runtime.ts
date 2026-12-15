@@ -1,3 +1,4 @@
+import type { SavedStamp, WorkingStamp } from '../../../data-services/datapack/author-save-contract';
 import type { PackReleaseReport } from '../../../data-services/datapack/pack-release';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from './story-authoring';
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
@@ -175,8 +176,11 @@ export interface PackWorkState {
   readonly name: string;
   readonly editing: boolean;
   readonly workingRevision?: number;
+  readonly workingStamp?: WorkingStamp;
   readonly hasUnsavedInput: boolean;
+  readonly saveStatus?: 'saved' | 'pending' | 'failed' | 'conflict' | 'checking';
   readonly savedRevision?: number;
+  readonly savedStamp?: SavedStamp;
   readonly baselineRevision?: number;
   readonly pendingInputCount: number;
   readonly savedPendingInputCount: number;
@@ -186,6 +190,7 @@ export interface PackWorkState {
 
 export interface AuthorReleaseInput {
   readonly savedRevision: number;
+  readonly savedStamp: SavedStamp;
 }
 
 export interface PackCatalogReadModel {
@@ -340,7 +345,7 @@ export interface RuntimeModApplyResult {
   createEditingPack?(sourcePackRecordId: string, versionId?: string): { ok: boolean; packRecordId?: string; message: string };
   createAuthorEditingPack?(sourcePackRecordId: string, versionId?: string): Promise<{ ok: boolean; packRecordId?: string; message: string }>;
   convertEditingPackToNormal?(sourcePackRecordId: string): { ok: boolean; packRecordId?: string; message: string };
-  savePackWorkForRelease?(recordId: string, workingRevision: number): Promise<AuthorReleaseInput>;
+  savePackWorkForRelease?(recordId: string, working: WorkingStamp): Promise<AuthorReleaseInput>;
   convertAuthorPackToNormal?(sourcePackRecordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }>;
   exportAuthorArchive?(recordId: string, format: 'editing' | 'runtime', input?: AuthorReleaseInput): Promise<{ bytes: Uint8Array; filename: string; savedRevision?: number; report?: PackReleaseReport }>;
   updateEditingPackMetadata?(packRecordId: string, metadata: { readonly displayName: string; readonly author: string }): Promise<MetadataWriteResult>;

@@ -1,3 +1,4 @@
+import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -212,20 +213,22 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     return (await this.packageLibrary.importEditableArchive(prepared, version)).id;
   }
 
-  async savePackWorkForRelease(recordId: string, workingRevision: number): Promise<AuthorReleaseInput> {
+  async savePackWorkForRelease(recordId: string, working: WorkingStamp): Promise<AuthorReleaseInput> {
     this.requireEditingPack(recordId);
     const copy = this.workingCopies.get(recordId);
-    if (!copy || copy.revision !== workingRevision) throw new Error('当前编辑已变化，请重新核对后导出。');
+    const current = copy && this.workingCopies.workingStamp(copy);
+    if (!copy || !current || !sameAuthorRecord(current, working)
+      || current.sessionId !== working.sessionId || current.revision !== working.revision) {
+      throw new Error('当前编辑已变化，请重新核对后导出。');
+    }
     if (copy.fieldInputs?.length) {
       const input = copy.fieldInputs[0];
       throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
     }
-    await this.workingCopies.flush(copy);
-    const savedRevision = this.workingCopies.authorHead(recordId);
-    if (savedRevision === undefined || this.workingCopies.get(recordId) !== copy) {
-      throw new Error('未能确认本次保存的作者修订，请重新核对后导出。');
-    }
-    return { savedRevision };
+    const { saved, outcome } = await this.workingCopies.saveAuthorTarget(copy);
+    if (outcome && outcome.status !== 'saved') throw new AuthorActionNotSaved(outcome);
+    if (!saved) throw new Error('未能确认本次保存的作者修订，请重新核对后导出。');
+    return { savedRevision: saved.head, savedStamp: saved };
   }
 
   async exportAuthorArchive(recordId: string, format: 'editing' | 'runtime', input?: AuthorReleaseInput):
@@ -245,7 +248,14 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const snapshot = pinned.get(recordId);
       if (!snapshot?.root) throw new Error('未取得已保存作者文件的快照。请重新打开数据包管理后重试。');
       reportInputs.push(...inputs.map(record => releasePackReport(record, pinned.get(record.id))));
-      if (input && snapshot.root.head !== input.savedRevision) throw new Error('已保存作者修订已变化，请重新核对后导出。');
+      if (input) {
+        const { root } = snapshot;
+        const current = { recordId, recordEpoch: root.recordEpoch, head: root.head, auxiliaryVersion: root.auxiliaryVersion,
+          files: snapshot.files.map(({ path, fileRevision }) => ({ path, fileRevision })) };
+        if (input.savedRevision !== root.head || !input.savedStamp || !sameSavedStamp(input.savedStamp, current)) {
+          throw new Error('已保存作者修订已变化，请重新核对后导出。');
+        }
+      }
       const projected = [];
       for (const [index, record] of inputs.entries()) {
         let info = reportInputs[index];
@@ -600,10 +610,11 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
       const loaded = running.get(id);
       const manifest = loaded && this.loadedStoryPackMetadata.get(loaded)?.manifest;
       const editing = packEditingMode(pack) === 'editing';
-      const hasUnsavedInput = Boolean(copy && copy.revision !== persisted);
+      const hasUnsavedInput = this.workingCopies.isDirty(id);
       return {
         recordId: id, name: pack.manifest.name, editing,
-        workingRevision: copy?.revision, hasUnsavedInput,
+        workingRevision: copy?.revision, workingStamp: copy && this.workingCopies.workingStamp(copy), hasUnsavedInput,
+        saveStatus: this.workingCopies.authorSaveState(id), savedStamp: author?.savedStamp,
         savedRevision: author?.root.head ?? (this.workingCopies.isAuthorView(id) ? undefined : persisted),
         baselineRevision: author?.root.baseline,
         pendingInputCount: copy?.fieldInputs?.length ?? (copy ? 0 : author?.pendingInputCount ?? 0),
@@ -647,10 +658,14 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
   async openAuthoringWorkingView(id: string, canOpen: () => boolean = () => true) {
     const existing = this.workingCopies.get(id);
     if (existing && canOpen()) return existing;
+    const owner = this.packageLibrary.getPack(id);
     const preview = await this.previewAuthorFilePack(id);
-    if (!canOpen()) throw new Error('数据包来源已变化，请重新打开。');
-    return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview,
-      (base, commit) => this.saveAuthorFilePack(base, commit), () => this.previewAuthorFilePack(id));
+    if (!canOpen() || this.packageLibrary.getPack(id) !== owner) throw new Error('数据包来源已变化，请重新打开。');
+    return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview, {
+      save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
+      readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
+      reload: () => this.previewAuthorFilePack(id),
+    }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
   }
 
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
@@ -664,7 +679,8 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
     const file = await this.packageLibrary.readAuthorFileAt(id, path, revision);
     const text = await (isWorkingMarkdown(path) ? readWorkingMarkdown(path, file.bytes) : file.bytes.text());
-    const next = this.workingCopies.write(id, copy.revision, [{ path, text }]);
+    if (this.workingCopies.get(id) !== copy) throw new Error('读取期间作者文件已变化。');
+    const next = this.workingCopies.writeFrom(copy, [{ path, text }]);
     await this.workingCopies.flush(next);
     return next;
   }
@@ -1752,11 +1768,10 @@ export class AronaClickerRuntime extends GameInstance implements PackCatalogRead
     }
     if (this.applyingWorkspace) throw new PackManagerError('应用候选使用的数据包暂不能移除。');
     const open = this.workingCopies.get(id);
-    if (open && open.revision !== this.workingCopies.savedRevision(id)) {
+    if (open && this.workingCopies.isDirty(id)) {
       throw new PackManagerError('请先处理该包未保存的文件。', 'editor-dirty');
     }
-    await this.packageLibrary.removeFilePack(id);
-    this.workingCopies.forgetAuthorView(id);
+    await this.workingCopies.removeClosedAuthorRecord(id, () => this.packageLibrary.removeFilePack(id));
   }
 
   private requireRemovablePack(id: string, options: { readonly editorDirty?: boolean }): StoredPack {

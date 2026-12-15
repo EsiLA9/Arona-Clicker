@@ -102,7 +102,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         try {
           if (!isWorkingMarkdown(path)) throw new Error('请填写以 .md 结尾的包内路径。');
           if (!creating && !window.confirm(`删除 Markdown 文件「${path}」？`)) return;
-          copy = copies.write(id, copy.revision, [creating ? { path, create: true, text: '' } : { path, text: null }]);
+          copy = copies.writeFrom(copy, [creating ? { path, create: true, text: '' } : { path, text: null }]);
           if (creating) {
             select.value = path;
             markdownPath!.value = '';
@@ -260,7 +260,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (text.readOnly) return;
     if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     writing = true;
-    try { copy = copies.write(id, copy.revision, [{ path: select.value, text: text.value }]); }
+    try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); }
     catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
     finally { writing = false; }
     showRevision();

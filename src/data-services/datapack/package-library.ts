@@ -4,6 +4,7 @@ import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnaps
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
 import { forkAuthorFiles, generateAuthorFiles, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
 import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
+import { AuthorWriteConflict, type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
 interface PackageLibraryOptions {
   store?: PackSnapshotStore;
@@ -32,6 +33,7 @@ export class PackageLibrary {
   private runtimeHasUsedLibrary = false;
   private lastApplied?: AppliedPackSnapshot;
   private readonly pendingMetadata = new Set<string>();
+  private readonly generatedOwners = new WeakMap<AuthorPackPreview, StoredPack>();
   private readonly listeners = new Set<() => void>();
   private configurationKey: string;
   private persistence: ConfigurationPersistenceState;
@@ -90,11 +92,13 @@ export class PackageLibrary {
 
   private async publishFiles(pack: StoredPack, change: Extract<AuthorDirectoryChange, { kind: 'create' }>): Promise<StoredPack> {
     const current = this.manager.snapshot();
-    const record = { ...pack, contentDigest: pack.contentDigest ?? storedPackContentDigest(pack), authorFiles: true as const };
+    const recordEpoch = change.recordEpoch ?? crypto.randomUUID();
+    const record = { ...pack, contentDigest: pack.contentDigest ?? storedPackContentDigest(pack),
+      authorFiles: true as const, authorRecordEpoch: recordEpoch };
     const existing = this.manager.getPack(record.id);
     const packs = existing ? current.packs.map(item => item === existing ? record : item) : [...current.packs, record];
     const order = existing ? current.order : [...current.order, record.id];
-    await this.saveDirectory({ ...current, packs, order, lastApplied: this.lastApplied }, change);
+    await this.saveDirectory({ ...current, packs, order, lastApplied: this.lastApplied }, { ...change, recordEpoch });
     // Publish only the affected record. Other synchronous catalog mutations still belong to the live manager.
     this.manager.savePack(record);
     this.changed();
@@ -195,9 +199,9 @@ export class PackageLibrary {
   }
 
   async exportEditableArchive(recordId: string): Promise<Uint8Array> {
-    const snapshot = (await this.pinAuthorFiles([recordId])).get(recordId)!;
-    if (snapshot.root?.mode !== 'editing') throw new Error('请选择已保存的编辑态包。');
-    return archiveAuthorRevision(snapshot, await this.authorStore().readAuthorFilesAt(recordId, snapshot.root.baseline));
+    const snapshot = (await this.pinAuthorFiles([recordId], true)).get(recordId)!;
+    if (snapshot.root?.mode !== 'editing' || !snapshot.baselineFiles) throw new Error('请选择已保存的编辑态包。');
+    return archiveAuthorRevision(snapshot, snapshot.baselineFiles);
   }
 
   removeFilePack(recordId: string): Promise<void> {
@@ -218,27 +222,40 @@ export class PackageLibrary {
     const pack = this.manager.getPack(recordId);
     if (!pack || packEditingMode(pack) !== 'editing') throw new Error('请选择一个编辑态数据包。');
     const store = this.authorStore();
-    if (await store.readAuthorPack(recordId)) {
-      const pinned = (await store.pinAuthorFiles([recordId])).get(recordId)!;
-      const root = pinned.root!;
-      const baselineFiles = root.head === root.baseline ? pinned.files : await store.readAuthorFilesAt(recordId, root.baseline);
-      return { ...pinned, baselineFiles };
+    if (pack.authorFiles) {
+      const pinned = (await store.pinAuthorFiles([recordId], true)).get(recordId)!;
+      if (this.manager.getPack(recordId) !== pack || pinned.root?.recordEpoch !== pack.authorRecordEpoch) {
+        throw new AuthorWriteConflict('record-replaced', '包目录引用的作者文件已变化，请重新打开包库。');
+      }
+      return pinned;
     }
-    if (pack.authorFiles) throw new Error('包目录引用的作者文件不存在，请重新打开包库。');
+    if (await store.readAuthorPack(recordId)) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开包库。');
     const originalRecordId = pack.sourcePackRecordId;
     const files = (await generateAuthorFiles(pack)).map(file => ({ ...file, fileRevision: 0 }));
-    return { recordId, recordDigest: pack.contentDigest ?? storedPackContentDigest(pack),
+    if (this.manager.getPack(recordId) !== pack) throw new AuthorWriteConflict('record-replaced', '包记录已变化，请重新打开。');
+    const preview: AuthorPackPreview = { recordId, proposedRecordEpoch: crypto.randomUUID(), recordDigest: pack.contentDigest ?? storedPackContentDigest(pack),
       source: { kind: 'generated-from-record', originalRecordId }, files };
+    this.generatedOwners.set(preview, pack);
+    return preview;
   }
 
   async readAuthorWorkStates(recordIds: readonly string[]) {
     return recordIds.length ? this.authorStore().readAuthorWorkStates(recordIds) : new Map<string, {
-      root: AuthorPackRoot; pendingInputCount: number;
+      root: AuthorPackRoot; pendingInputCount: number; savedStamp: SavedStamp;
     }>();
   }
 
-  async pinAuthorFiles(recordIds: readonly string[]): Promise<Map<string, AuthorPackPreview>> {
-    return recordIds.length ? this.authorStore().pinAuthorFiles(recordIds) : new Map();
+  async pinAuthorFiles(recordIds: readonly string[], includeBaseline = false): Promise<Map<string, AuthorPackPreview>> {
+    if (!recordIds.length) return new Map();
+    const owners = recordIds.map(id => this.manager.getPack(id));
+    const pinned = await this.authorStore().pinAuthorFiles(recordIds, includeBaseline);
+    for (const [index, id] of recordIds.entries()) {
+      const owner = owners[index];
+      if (!owner?.authorFiles || owner !== this.manager.getPack(id) || owner.authorRecordEpoch !== pinned.get(id)?.root?.recordEpoch) {
+        throw new AuthorWriteConflict('record-replaced', `包目录引用的作者文件已变化：${id}`);
+      }
+    }
+    return pinned;
   }
 
   async readAuthorFileAt(recordId: string, path: string, revision: number): Promise<AuthorFile> {
@@ -253,22 +270,61 @@ export class PackageLibrary {
     return this.authorStore().authorPathContinues(recordId, path, from, through);
   }
 
-  saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
+  /** Direct import/metadata callers still require the same stored owner, but do not issue edit tickets. */
+  async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<AuthorPackRoot> {
+    if (commit.batch) throw new Error('带动作身份的保存必须读取本次提交回执。');
+    if (preview.root) {
+      this.requireAuthorOwner(preview);
+      return this.authorStore().commitAuthorFiles(preview.recordId, await scopeCommit(preview, {
+        ...commit, expected: { ...commit.expected, recordEpoch: preview.root.recordEpoch },
+      }));
+    }
+    await this.createAuthorOnFirstWrite(preview, commit);
+    const root = await this.authorStore().readAuthorPack(preview.recordId);
+    if (!root) throw new Error('作者文件发布后不可读。');
+    return root;
+  }
+
+  async saveAuthorFileAction(preview: AuthorPackPreview, commit: AuthorFileCommit & { batch: AuthorBatch }): Promise<AuthorSaveReceipt> {
+    const recordEpoch = preview.root?.recordEpoch ?? preview.proposedRecordEpoch;
+    if (commit.batch.recordId !== preview.recordId || commit.batch.recordEpoch !== recordEpoch) {
+      throw new AuthorWriteConflict('record-replaced', '作者保存请求已不属于当前包。');
+    }
+    const write = { ...commit, expected: { ...commit.expected, recordEpoch } };
+    if (preview.root) {
+      this.requireAuthorOwner(preview);
+      // The working action has already determined the complete file delta, including datapack.json.
+      return this.authorStore().commitAuthorAction(preview.recordId, write);
+    }
+    await this.createAuthorOnFirstWrite(preview, write);
+    const receipt = await this.readAuthorBatch(commit.batch);
+    if (!receipt) throw new Error('作者保存未能取得事务回执。');
+    return receipt;
+  }
+
+  readAuthorBatch(batch: Pick<AuthorBatch, 'recordId' | 'recordEpoch' | 'batchId'>) {
+    return this.authorStore().readAuthorBatch(batch);
+  }
+
+  private requireAuthorOwner(preview: AuthorPackPreview): StoredPack {
+    const pack = this.manager.getPack(preview.recordId);
+    if (!pack || packEditingMode(pack) !== 'editing'
+      || (preview.root && pack.authorRecordEpoch !== preview.root.recordEpoch)) {
+      throw new AuthorWriteConflict('record-replaced', '编辑态记录已不存在或已重建。');
+    }
+    return pack;
+  }
+
+  private createAuthorOnFirstWrite(preview: AuthorPackPreview, commit: AuthorFileCommit): Promise<StoredPack> {
     return this.enqueue(async () => {
-      const pack = this.manager.getPack(preview.recordId);
-      if (!pack || packEditingMode(pack) !== 'editing') throw new Error('编辑态记录已不存在。');
-      const store = this.authorStore();
-      if (preview.root) return store.commitAuthorFiles(preview.recordId, await scopeCommit(preview, commit));
-      if (pack.authorFiles) throw new Error('作者文件已建立，请重新打开后再编辑。');
-      if (preview.recordDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) {
-        throw new Error('生成基线的包记录已变化，请重新打开后再编辑。');
+      const pack = this.requireAuthorOwner(preview);
+      if (pack.authorFiles) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开后再编辑。');
+      if (this.generatedOwners.get(preview) !== pack || preview.recordDigest !== (pack.contentDigest ?? storedPackContentDigest(pack))) {
+        throw new AuthorWriteConflict('record-replaced', '生成基线的包记录已变化，请重新打开后再编辑。');
       }
       if (!commit.files.length && !commit.recovery?.length) throw new Error('需要实际编辑才建立作者文件。');
-      await this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
-        source: preview.source, files: preview.files, firstCommit: commit });
-      const root = await store.readAuthorPack(pack.id);
-      if (!root) throw new Error('作者文件发布后不可读。');
-      return root;
+      return this.publishFiles(pack, { kind: 'create', recordId: pack.id, mode: 'editing',
+        recordEpoch: preview.proposedRecordEpoch, source: preview.source, files: preview.files, firstCommit: commit });
     });
   }
 
