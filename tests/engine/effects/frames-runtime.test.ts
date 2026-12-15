@@ -205,7 +205,7 @@ describe('authored rule replies run on the authoritative frame', () => {
       expect(seen).toBe(0);
       expect(game.state.totalFrames).toBe(0);
       expect(game.inits.getResourceAmount(CREDIT)).toBe(0);
-      expect(game.state.triggersCompleted.some(key => key.includes(RULE_ID))).toBe(false);
+      expect((game.state.triggersCompleted ?? []).some(key => key.includes(RULE_ID))).toBe(false);
       expect(game.affectorEngine.captureTimedEffects(0)).toEqual({ nextSerial: 1, rows: [], pending: [] });
       off();
 
@@ -213,7 +213,7 @@ describe('authored rule replies run on the authoritative frame', () => {
       expect(game.affectorEngine.captureTimedEffects(1)).toMatchObject({ nextSerial: 2, rows: [],
         pending: [{ serial: 1, source: { family: 'trigger', owner: ['global', RULE_ID] } }],
       });
-      expect(game.state.triggersCompleted.filter(key => key.includes(RULE_ID))).toHaveLength(1);
+      expect((game.state.triggersCompleted ?? []).filter(key => key.includes(RULE_ID))).toHaveLength(1);
       expect((await game.advance(4)).totals).toEqual([{ resource: CREDIT, actual: 55 }]);
       expect(game.inits.getResourceAmount(CREDIT)).toBe(65);
       expect(game.affectorEngine.captureTimedEffects(5)).toEqual({ nextSerial: 2, rows: [], pending: [] });
@@ -250,7 +250,7 @@ describe('authored rule replies run on the authoritative frame', () => {
       expect(game.tick()).toMatchObject({ status: 'rejected', category: 'rule-fault', diagnostic: { message: 'EffectNumberRequired' } });
       expect(decided).toEqual([10]); // production preparation, not the effect prefix
       expect(game.inits.getResourceAmount(CREDIT)).toBe(0);
-      expect(game.state.triggersCompleted.some(key => key.includes(RULE_ID))).toBe(false);
+      expect((game.state.triggersCompleted ?? []).some(key => key.includes(RULE_ID))).toBe(false);
     } finally { game.dispose(); }
   });
 });
