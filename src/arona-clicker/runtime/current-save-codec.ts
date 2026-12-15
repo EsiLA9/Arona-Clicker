@@ -118,11 +118,14 @@ const holdingFields = {
 };
 const commerceLedger: ReadField = (value, path) => {
   const seen = new Set<string>();
+  const orders = new Set<number>();
   const rows = list(value, path);
   if (rows.length > 4096) rejectInput('commerce-ledger', path, 'Ledger exceeds its display bound.');
   rows.forEach((entry, i) => {
     const p = at(path, i);
-    const row = fields(entry, p, { account: object, before: object, charged: object, delivered: object, afterDirect: object });
+    const row = fields(entry, p, {
+      account:object,before:object,charged:object,delivered:object,afterDirect:object,after:object,reactions:(v,p)=>void list(v,p),
+    }, { diagnostic:id });
     const account = fields(row.account, at(p, 'account'), { kind: id, scope: id, id });
     const scope = account.scope;
     const valid = account.kind === 'resource' ? scope === (isGlobalResource(account.id as string) ? 'global' : 'init')
@@ -133,22 +136,54 @@ const commerceLedger: ReadField = (value, path) => {
     if (seen.has(key)) rejectInput('commerce-ledger', p, 'Duplicate payment account.');
     seen.add(key);
     const scale = account.kind === 'resource' ? 6 : 0;
-    const units = (field: string) => {
-      const amount = fields(row[field], at(p, field), { units: string, scale: count });
-      if (amount.scale !== scale || !/^(0|[1-9][0-9]{0,319})$/.test(amount.units as string)) {
-        rejectInput('commerce-ledger', at(p, field), 'Invalid canonical payment amount.');
+    function readUnits(value: Json | undefined, path: string, signed: boolean): bigint {
+      const amount = fields(value,path,{units:string,scale:count});
+      const unit = amount.units as string;
+      if (amount.scale !== scale || unit !== unit.trim() || !/^(0|-?[1-9][0-9]{0,319})$/.test(unit)) {
+        rejectInput('commerce-ledger',path,'Invalid canonical payment amount.');
       }
-      const result = BigInt(amount.units as string);
-      if (scale === 0 && result > BigInt(Number.MAX_SAFE_INTEGER)) {
-        rejectInput('commerce-ledger', at(p, field), 'Count is not safely representable.');
+      const result = BigInt(unit);
+      const safe = BigInt(Number.MAX_SAFE_INTEGER);
+      if (!signed && result < 0n || scale === 0 && (result > safe || result < -safe)) {
+        rejectInput('commerce-ledger',path,'Amount is not safely representable.');
       }
       return result;
-    };
-    const before = units('before'), charged = units('charged'), delivered = units('delivered'), after = units('afterDirect');
-    if (charged > before || before - charged + delivered !== after) {
-      rejectInput('commerce-ledger', p, 'Archived direct payment does not conserve the balance.');
     }
+    const units = (key: string, signed: boolean) => readUnits(row[key],at(p,key),signed);
+    const before = units('before',scale === 6), charged = units('charged',false), delivered = units('delivered',false);
+    const direct = units('afterDirect',scale === 6), after = units('after',scale === 6);
+    const diagnosed = row.diagnostic === 'UnattributedAccountChange';
+    if ((row.diagnostic !== undefined && !diagnosed) || (charged > 0n && charged > before) || before - charged + delivered !== direct) {
+      rejectInput('commerce-ledger',p,'Archived direct payment does not conserve the balance.');
+    }
+    let expected = direct;
+    let lastOrder = -1;
+    const entries = list(row.reactions,at(p,'reactions'));
+    entries.forEach((value,index) => {
+      const rp = at(at(p,'reactions'),index);
+      const item = fields(value,rp,{order:count,fact:object,before:object,signed:object,after:object});
+      const fp = at(rp,'fact');
+      const fact = fields(item.fact,fp,{sequence:count,cause:(v,p)=>{ if (v !== null) count(v,p); },type:id});
+      const order = item.order as number;
+      if (order <= lastOrder || orders.has(order) || Number(fact.sequence) >= 4096
+          || (fact.cause !== null && Number(fact.cause) >= Number(fact.sequence))) {
+        rejectInput('commerce-ledger',rp,'Invalid ordered or causal reference.');
+      }
+      lastOrder = order;
+      orders.add(order);
+      const old = readUnits(item.before,at(rp,'before'),scale === 6);
+      const change = readUnits(item.signed,at(rp,'signed'),true);
+      const next = readUnits(item.after,at(rp,'after'),scale === 6);
+      if (change === 0n || old + change !== next || (!diagnosed && expected !== old)) {
+        rejectInput('commerce-ledger',rp,'Archived rule write does not conserve the balance.');
+      }
+      expected = next;
+    });
+    if (!diagnosed && after !== expected) rejectInput('commerce-ledger',p,'Archived final balance is not proven.');
   });
+  if ([...orders].some(order => order >= orders.size)) {
+    rejectInput('commerce-ledger',path,'Archived reaction order is not contiguous.');
+  }
 };
 const recentCommerce: ReadField = (value, path) => {
   const records = list(value, path);

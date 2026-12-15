@@ -79,6 +79,13 @@ function available(raw: number, scale: 0 | 6) {
   };
 }
 
+/** Same available units as a quote. Signed balances occur only in rule evidence. */
+export function ledgerBalance(account: Account, raw: number): Amount {
+  const scale = scaleOf(account);
+  const units = available(Math.abs(raw), scale).units;
+  return amount(raw < 0 ? -units : units, scale);
+}
+
 export function numericAmount(value: Amount): number {
   return Number(value.units + 'e-' + value.scale);
 }

@@ -1,3 +1,4 @@
+import type { CommerceLedgerRow } from '../economy/commerce-history';
 import type { PaymentAuthorization } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
 import type { AreaStoryDelivery, CompletedStory, StoryEffectStart } from '../../types/story-state';
@@ -35,7 +36,7 @@ export interface SpotTransactionCommit {
 }
 
 export interface InitMutationPort extends StateMutationHostPort {
-  commitInitSettlement(initId: string, payment: PaymentAuthorization): void;
+  commitInitSettlement(initId: string, payment: PaymentAuthorization): readonly CommerceLedgerRow[];
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
 }
@@ -44,7 +45,10 @@ export interface GachaMutationPort {
   commitGachaSettlement(
     poolId: string, variantId: string, counters: import('../../types/character').GachaPoolState,
     rewards: import('../../../data-services/contracts/gacha-pool').DupRewards, payment: PaymentAuthorization,
-  ): { duplicate: boolean; shards: number; bonusResources: Record<string, number> };
+  ): {
+    value: { duplicate: boolean; shards: number; bonusResources: Record<string, number> };
+    ledger: readonly CommerceLedgerRow[];
+  };
 }
 
 export interface AvailabilityMutationPort extends StateMutationHostPort {

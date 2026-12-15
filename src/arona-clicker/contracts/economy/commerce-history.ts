@@ -1,4 +1,5 @@
-import type { Account, AccountSettlement, Amount } from './payment';
+import type { Account, Amount } from './payment';
+import type { WitnessFact } from '../../../engine/contracts/witness';
 
 /** Display evidence, never a quote, command authorization, or durable replay window. */
 export type CommerceLedgerRow = Readonly<{
@@ -7,6 +8,13 @@ export type CommerceLedgerRow = Readonly<{
   charged: Amount;
   delivered: Amount;
   afterDirect: Amount;
+  /** Real account writes in the order they occur within synchronous rule facts. */
+  reactions: readonly Readonly<{
+    order: number; fact: WitnessFact; before: Amount; signed: Amount; after: Amount;
+  }>[];
+  after: Amount;
+  /** A final reading exists, but an unmatched transition prevents exact attribution. */
+  diagnostic?: 'UnattributedAccountChange';
 }>;
 
 export type CommerceDisplay =
@@ -38,11 +46,3 @@ export type CommerceHistoryEntry = Readonly<{
 
 /** Each player progress retains at most one committed receipt of each commerce kind. */
 export type CommerceHistory = readonly CommerceHistoryEntry[];
-
-/** Commit owner has already checked the authorization and applied direct flows. */
-export function commerceLedger(accounts: readonly AccountSettlement[]): readonly CommerceLedgerRow[] {
-  return accounts.map(({account,before,debit,credit,after}) => {
-    if (!after) throw new Error('CannotArchiveUnsettledCommerce');
-    return { account, before, charged: debit, delivered: credit, afterDirect: after };
-  });
-}

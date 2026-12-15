@@ -1,3 +1,4 @@
+import type { CommerceLedgerRow } from '../economy/commerce-history';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../economy/payment';
 
 export type StarIntent = Readonly<{ variantId:string; fromStars:number }>;
@@ -10,4 +11,5 @@ export type StarSettlement = Readonly<{
   starsAfter: number;
   spentFragments: number;
   payment: PaymentAuthorization;
+  ledger: readonly CommerceLedgerRow[];
 }>;

@@ -45,6 +45,9 @@ it('quotes without consuming entropy and saves only the completed prefix on a th
   const game = start(unit);
   const commands = createGameCommands(game);
   game.mutations.changeResource(Resource.Pyroxene, 360);
+  game.eventBus.on('characterAcquired',event=>{
+    if (event.via === 'gacha') game.mutations.changeResource(Resource.Credit,2);
+  });
   const confirmation = offer(game, 3);
   for (let i = 0; i < 5; i++) expect(offer(game, 3)).toEqual(confirmation);
   expect(unit).not.toHaveBeenCalled();
@@ -56,6 +59,14 @@ it('quotes without consuming entropy and saves only the completed prefix on a th
   expect(one?.duplicate).toBe(false);
   expect(two).toMatchObject({ duplicate: true, shards: 5, bonusResources: {[Resource.Credit]:200},
     before: { random:{cursor:2} }, after: { random:{cursor:4} } });
+  expect(one.ledger).toEqual(expect.arrayContaining([expect.objectContaining({
+    account:{kind:'resource',scope:'init',id:Resource.Credit},delivered:{units:'0',scale:6},
+    reactions:[expect.objectContaining({signed:{units:'2000000',scale:6},fact:expect.objectContaining({type:'characterAcquired'})})],
+  })]));
+  expect(two.ledger).toEqual(expect.arrayContaining([expect.objectContaining({
+    account:{kind:'resource',scope:'init',id:Resource.Credit},delivered:{units:'200000000',scale:6},
+    reactions:[expect.objectContaining({signed:{units:'2000000',scale:6},fact:expect.objectContaining({type:'characterAcquired'})})],
+  })]));
   expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(120);
   expect(game.state.gachaState?.[pool.id]?.random.cursor).toBe(4);
   expect(commands.lookupCommand(result.operationId)).toMatchObject({ state:'committed', result:result.result });

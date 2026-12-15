@@ -1,7 +1,9 @@
 import type { WitnessWriter } from '../../engine/contracts/witness';
 import { witnessNumber } from '../../engine/core/engine-witness';
-import type { AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
-import { numericAmount } from '../services/economy/payment-authorization';
+import type { CommerceLedgerRow } from '../contracts/economy/commerce-history';
+import { PaymentReactionLedger } from '../services/economy/payment-reaction-ledger';
+import type { Account, AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
+import { itemAccount, numericAmount, resourceAccount } from '../services/economy/payment-authorization';
 import { readPaymentAccount } from '../services/economy/payment-accounts';
 import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
@@ -243,6 +245,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   /** 差分目录读取器（由 GameInstance 注入 registry 视图，供 acquireCharacter/培养/色彩/好感解析定义）。 */
   private characterCatalog: {
+    rosterScope(): Account['scope'];
     getVariant(id: VariantId): import('../types/character').CharacterVariantDef | undefined;
     getCurve(id: string): import('../types/character').CultivateCurveDef | undefined;
     getColorGroup(id: string): import('../../data-services/contracts/color').ColorGroupDef | undefined;
@@ -253,6 +256,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   } | null = null;
 
   setCharacterCatalog(reader: {
+    rosterScope(): Account['scope'];
     getVariant(id: VariantId): import('../types/character').CharacterVariantDef | undefined;
     getCurve(id: string): import('../types/character').CultivateCurveDef | undefined;
     getColorGroup(id: string): import('../../data-services/contracts/color').ColorGroupDef | undefined;
@@ -300,19 +304,67 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   // A direct settlement prepares all its values before invoking its necessary rules.
   private directFacts?: GameEvent[];
+  private paymentReactions?: PaymentReactionLedger;
 
-  writeThenReact<T>(write: () => T): T {
+  private stageDirectFacts<T>(write: () => T): { value: T; events: GameEvent[] } {
     if (this.directFacts) throw new Error('Nested direct settlement');
     const events: GameEvent[] = [];
     this.directFacts = events;
-    let result: T;
     try {
-      result = write();
+      return { value:write(), events };
     } finally {
       this.directFacts = undefined;
     }
+  }
+
+  writeThenReact<T>(write: () => T): T {
+    const { value, events } = this.stageDirectFacts(write);
     for (const event of events) this.eventBus.emit(event);
-    return result;
+    return value;
+  }
+
+  private settleCommerce<T>(payment: PaymentAuthorization, write: () => T): {
+    value: T; ledger: readonly CommerceLedgerRow[];
+  } {
+    if (this.paymentReactions) throw new Error('NestedCommerceSettlement');
+    const journal = new PaymentReactionLedger(payment);
+    const { value, events } = this.stageDirectFacts(write);
+    this.paymentReactions = journal;
+    try {
+      for (const event of events) this.eventBus.emit(event);
+    } finally {
+      this.paymentReactions = undefined;
+    }
+    const state = this.current;
+    return { value, ledger:journal.finish(account => {
+      if (account.kind === 'resource') return readResourceAmount(account.id,state);
+      if (account.kind === 'item') return state.inventory[account.id] ?? 0;
+      return state.fragments?.[account.id] ?? 0;
+    }) };
+  }
+
+  private accountChanged(account: Account, before: number, after: number): void {
+    this.paymentReactions?.record(account,before,after,this.eventBus.readWitnessFact());
+  }
+
+  private writeItemBalance(id: string, after: number, keepZero = false): void {
+    const bucket = this.current.inventory;
+    const before = bucket[id] ?? 0;
+    if (after === 0 && !keepZero) delete bucket[id];
+    else bucket[id] = after;
+    if (this.paymentReactions && before !== after) this.accountChanged(itemAccount(id),before,after);
+  }
+
+  private writeFragmentBalance(id: string, after: number, keepZero = false): void {
+    const bucket = this.current.fragments ??= {};
+    const before = bucket[id] ?? 0;
+    if (after === 0 && !keepZero) delete bucket[id];
+    else bucket[id] = after;
+    if (this.paymentReactions && before !== after) {
+      const scope = this.characterCatalog?.rosterScope();
+      if (!scope) throw new Error('FragmentAccountWithoutRosterScope');
+      this.accountChanged({kind:'fragment',scope,id},before,after);
+    }
   }
 
   private emit(event: GameEvent): void {
@@ -342,9 +394,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   private writeResource(resource: string, newValue: number): void {
     const bucket = this.resourceBucket(resource);
-    const changed = bucket[resource] !== newValue;
+    const before = bucket[resource];
     bucket[resource] = newValue;
-    if (changed) this.resourceInvalidator?.(resource);
+    if (before !== newValue) {
+      this.resourceInvalidator?.(resource);
+      if (this.paymentReactions) this.accountChanged(resourceAccount(resource),before ?? 0,newValue);
+    }
   }
 
   /** Installation into the current workspace, not an authorization endpoint. */
@@ -383,18 +438,11 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
         this.emit({ type:'resourceChanged', resource:account.id, delta, oldValue, newValue:actual });
       }
     } else if (account.kind === 'item') {
-      if (delta) {
-        if (actual === 0) delete this.current.inventory[account.id];
-        else this.current.inventory[account.id] = actual;
-      }
+      if (delta) this.writeItemBalance(account.id,actual);
       if (paid) this.statsService?.recordItemChange(account.id, -paid);
       if (granted) this.statsService?.recordItemChange(account.id, granted);
       if (delta) this.emit({ type: 'itemCollected', itemId: account.id, count: delta, newTotal: actual });
-    } else if (delta) {
-      const bucket = this.current.fragments ??= {};
-      if (actual === 0) delete bucket[account.id];
-      else bucket[account.id] = actual;
-    }
+    } else if (delta) this.writeFragmentBalance(account.id,actual);
   }
 
   /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
@@ -528,7 +576,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       bonusResources = rewards?.bonusResources ?? {};
       existing.acquiredCount += 1;
       if (!accountedRewards) {
-        state.fragments[variantId] = (state.fragments[variantId] ?? 0) + shards;
+        this.writeFragmentBalance(variantId,(state.fragments[variantId] ?? 0) + shards,true);
         for (const [resource, amount] of Object.entries(bonusResources)) {
           if (amount !== 0) this.changeResource(resource, amount);
         }
@@ -597,7 +645,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     rewards: DupRewards, payment: PaymentAuthorization,
   ) {
     if (!this.characterCatalog?.getVariant(variantId)) throw new Error('GachaVariantNotFound');
-    return this.writeThenReact(() => {
+    return this.settleCommerce(payment, () => {
       this.applyAuthorizedPayment(payment, true);
       const acquired = this.acquireCharacter(variantId, 'gacha', rewards, true);
       (this.current.gachaState ??= {})[poolId] = counters;
@@ -605,11 +653,11 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     });
   }
 
-  commitInitSettlement(initId: string, payment: PaymentAuthorization): void {
-    this.writeThenReact(() => {
+  commitInitSettlement(initId: string, payment: PaymentAuthorization): readonly CommerceLedgerRow[] {
+    return this.settleCommerce(payment, () => {
       this.applyAuthorizedPayment(payment);
       if (!this.unlockInit(initId)) throw new Error('InitAlreadyUnlockedDuringSettlement');
-    });
+    }).ledger;
   }
 
   /** 差分并入世界 Pool（幂等去重；由 AvailabilityService 在池关闭条件满足时调用）。 */
@@ -1012,23 +1060,26 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   commitStarSettlement(
     variantId: VariantId, expectedStars: number, spent: number, payment: PaymentAuthorization,
-  ): number {
+  ) {
     const variant = this.characterCatalog?.getVariant(variantId);
     const state = this.current;
     const entry = state.roster?.[variantId];
     if (!variant || !entry || entry.stars !== expectedStars || !this.workState) throw new Error('StarSettlementConflict');
-    this.applyAuthorizedPayment(payment);
-    entry.stars++;
-    const mem = memoryOf(state, variant.proto);
-    recordVariantProgress(mem, entry);
-    addLifetime(mem, { cultivateSpent: spent });
-    (state.protoStats ??= {})[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 };
-    state.protoStats[variant.proto].cultTotal += spent;
-    this.emit({
-      type: 'characterProgressChanged', variantId, domain: 'star', before: expectedStars,
-      after: entry.stars, source: 'breakthroughStar',
+    return this.settleCommerce(payment, () => {
+      this.applyAuthorizedPayment(payment);
+      entry.stars++;
+      const starsAfter = entry.stars;
+      const mem = memoryOf(state, variant.proto);
+      recordVariantProgress(mem, entry);
+      addLifetime(mem, { cultivateSpent: spent });
+      (state.protoStats ??= {})[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 };
+      state.protoStats[variant.proto].cultTotal += spent;
+      this.emit({
+        type: 'characterProgressChanged', variantId, domain: 'star', before: expectedStars,
+        after: starsAfter, source: 'breakthroughStar',
+      });
+      return starsAfter;
     });
-    return entry.stars;
   }
 
   addEnhancement(enhancementId: string): boolean {
@@ -1056,7 +1107,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const previous = state.inventory[itemId] ?? 0;
     const next = Math.min(maxStack, previous + count);
     const actualCount = next - previous;
-    state.inventory[itemId] = next;
+    this.writeItemBalance(itemId,next,true);
     this.statsService?.recordItemChange(itemId, actualCount);
     this.commitEffectReceipt('addItem');
     this.emit({
@@ -1073,8 +1124,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const current = state.inventory[itemId] ?? 0;
     if (count < 0 || current < count) return false;
     const next = current - count;
-    if (next === 0) delete state.inventory[itemId];
-    else state.inventory[itemId] = next;
+    this.writeItemBalance(itemId,next);
     this.statsService?.recordItemChange(itemId, -count);
     this.emit({
       type: 'itemCollected',
@@ -1085,8 +1135,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
-  commitShopSettlement(commit: ShopSettlementCommit): void {
-    this.writeThenReact(() => {
+  commitShopSettlement(commit: ShopSettlementCommit): readonly CommerceLedgerRow[] {
+    return this.settleCommerce(commit.payment, () => {
       this.applyAuthorizedPayment(commit.payment);
       const state = this.current;
       for (const record of commit.records) {
@@ -1096,7 +1146,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
         bucket[record.key] = { purchasedQuantity: record.quantity };
       }
       for (const event of commit.purchasedEvents) this.emit(event);
-    });
+    }).ledger;
   }
 
   /** Charges exactly one authorized consumable in the same draft as the Map's accepted step. */
@@ -1106,8 +1156,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const count = inventory[itemId] ?? 0;
     if (!Number.isSafeInteger(count) || count < 1) return false;
     const next = count - 1;
-    if (!next) delete inventory[itemId];
-    else inventory[itemId] = next;
+    this.writeItemBalance(itemId,next);
     this.statsService?.recordItemChange(itemId,-1);
     this.emit({type:'itemCollected',itemId,count:-1,newTotal:next});
     return true;
@@ -1127,8 +1176,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
       if (delta === 0) continue;
       const next = (state.inventory[itemId] ?? 0) + delta;
-      if (next === 0) delete state.inventory[itemId];
-      else state.inventory[itemId] = next;
+      this.writeItemBalance(itemId,next);
     }
     state.spotLevels[commit.spotId] = commit.newLevel;
     for (const fact of resourceFacts) this.statsService?.recordResourceChange(fact.resource, fact.delta, fact.newValue);

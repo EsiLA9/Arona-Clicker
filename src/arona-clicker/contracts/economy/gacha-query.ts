@@ -1,5 +1,6 @@
 import type { GachaPoolDef } from '../../../data-services/contracts/gacha-pool';
 import type { GachaPoolState } from '../../types/character';
+import type { CommerceLedgerRow } from './commerce-history';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
 
 export type GachaRoute = {kind:'general'} | {kind:'spot'; spotId:string; tab:'own'|'global'};
@@ -25,6 +26,7 @@ export type PullReceipt = Readonly<{
   before: GachaPoolState;
   after: GachaPoolState;
   payment: PaymentAuthorization;
+  ledger: readonly CommerceLedgerRow[];
 }>;
 export type PullBatch = Readonly<{
   poolId: string;

@@ -37,7 +37,7 @@ import { InitSavepoint } from '../../state/init-savepoint';
 import { extra, mergeExtra } from '../../../engine/extra/index';
 import { mountInitTriggers, unmountInitTriggers, type InitTriggerGroupState } from './init-mount';
 import type { StoryEntryReactionMount } from '../story/story-entry-reaction-mount';
-import { commerceLedger } from '../../contracts/economy/commerce-history';
+import type { CommerceLedgerRow } from '../../contracts/economy/commerce-history';
 import type { StoryFollowUpMount } from '../story/story-follow-up-mount';
 import type { StoryAvailabilityDeliveryMount } from '../story/story-availability-delivery-mount';
 import type { InformationRevealAdapter } from './information-reveal-adapter';
@@ -49,7 +49,7 @@ export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
 export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
 export type InitPurchaseDenial = Readonly<{ quote: InitQuote }>;
 export type InitSettlement = Readonly<{
-  initId: string; unlocked: true; payment: PaymentAuthorization; applied: readonly PaymentRow[];
+  initId: string; unlocked: true; payment: PaymentAuthorization; applied: readonly PaymentRow[]; ledger: readonly CommerceLedgerRow[];
 }>;
 
 export interface InitServiceOptions {
@@ -467,10 +467,10 @@ export class InitService {
       const quote = this.quotePurchase(initId);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
       if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
-      this.opts.mutations.commitInitSettlement(initId, quote.payment);
-      const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price } as const;
+      const ledger = this.opts.mutations.commitInitSettlement(initId, quote.payment);
+      const receipt = { initId, unlocked: true, payment: quote.payment, applied: quote.terms.price, ledger } as const;
       this.opts.commerce.prepare(kind, accepted, ctx.operationId, receipt);
-      this.opts.commerce.remember(ctx.operationId, { kind, initId, ledger: commerceLedger(quote.payment.accounts) });
+      this.opts.commerce.remember(ctx.operationId, { kind, initId, ledger });
       return ready(receipt);
     });
   }

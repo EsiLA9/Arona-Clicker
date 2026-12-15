@@ -10,7 +10,6 @@ import { rejected, type CommandOutcome, type NotificationWarning } from '../../c
 import { detachReceipt, type CommandCommit, ready } from '../../runtime/command-commit';
 import { authorizePayment, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
 import { readPaymentAccount, paymentBlocker } from './payment-accounts';
-import { commerceLedger } from '../../contracts/economy/commerce-history';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 import { gachaPoolSeed, isGachaPoolProgress, readGachaUnit, type GachaRandomUnit } from './gacha-random';
 
@@ -142,10 +141,10 @@ export class GachaService implements GachaQueryPort {
         }
         const payment = authorizePayment(rows, account => readPaymentAccount(this.getState(), account));
         if (!payment.payable) return rejected('denied', paymentBlocker(payment.accounts), { quote });
-        const acquired = this.mutations.commitGachaSettlement(poolId, selected.variant.id, after, { shards, bonusResources }, payment);
+        const {value:acquired,ledger} = this.mutations.commitGachaSettlement(poolId, selected.variant.id, after, { shards, bonusResources }, payment);
         const result: PullReceipt = {
           numberInBatch: i + 1, operationId: ctx.operationId, variantId: selected.variant.id,
-          ...acquired, before, after, payment,
+          ...acquired, before, after, payment, ledger,
         };
         if (i === 0) this.decisions.prepare(KIND, terms, ctx.operationId, currentBatch([result]));
         // Preserve each committed prefix, even if the next pull is denied or its
@@ -157,7 +156,7 @@ export class GachaService implements GachaQueryPort {
             pityBefore: pull.before.pity, pityAfter: pull.after.pity,
             pullsBefore: pull.before.pulls, pullsAfter: pull.after.pulls,
             cursorBefore: pull.before.random.cursor, cursorAfter: pull.after.random.cursor,
-            ledger: commerceLedger(pull.payment.accounts),
+            ledger: pull.ledger,
           })),
         });
         return ready(result);

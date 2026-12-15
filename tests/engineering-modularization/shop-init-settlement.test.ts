@@ -4,11 +4,16 @@ import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-comm
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { Expr, value } from '../../src/engine/types';
 import { Resource } from '../../src/arona-clicker/types/ids';
+import { decodeSaveCheckpoint } from '../../src/arona-clicker/runtime/current-save-codec';
+import type { SaveBasis } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 
 let game: GameInstance;
 const shopId = 'base:shop:abydos-cafe';
 const spotId = 'base:spot:abydos_cafe';
 const drink = 'base:item:energy_drink';
+const proofBasis = {
+  ruleVersion:'rules-receipt',effectiveDigest:'content-receipt',assetDigest:'assets-receipt',materialDigest:'material-receipt',
+} satisfies SaveBasis;
 const order = (...lines: [string, number][]) => ({
   shopId, spotId, lines: lines.map(([entryId, quantity]) => ({ entryId, quantity })),
 });
@@ -29,6 +34,15 @@ beforeEach(() => {
       {type:'resource',resourceId:Resource.Pyroxene,amount:Expr.const(2)},
     ]},
     offer:{type:'resource',resourceId:Resource.Credit,amount:Expr.const(7)},
+  });
+  pack.shops![0].entries.push({
+    id:'test-reactive-checkout',name:'reactive',
+    price:{unitCosts:[{type:'resource',resourceId:Resource.Credit,amount:Expr.const(20)}]},
+    offer:{type:'resource',resourceId:Resource.Credit,amount:Expr.const(5)},
+  });
+  (pack.triggerDefs ??= []).push({
+    id:'base:trigger:shop-reaction-proof',once:false,on:{kind:'shop',shopId,entryId:'test-reactive-checkout'},
+    effects:[{op:'addResource',target:Resource.Credit,value:2},{op:'addItem',target:drink,value:1}],
   });
   game = new GameInstance();
   game.init([pack]);
@@ -144,11 +158,59 @@ it('preflights both accounts, installs both direct flows before rules, and rolls
   expect(game.state.resources[Resource.Credit]).toBe(22);
   expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(11);
   expect(game.getRecentCommerce()).toMatchObject([{display:{kind:'shop.checkout',ledger:[
-    {afterDirect:{units:'22000000',scale:6}},{afterDirect:{units:'8000000',scale:6}},
+    {afterDirect:{units:'22000000',scale:6},after:{units:'22000000',scale:6},reactions:[]},
+    {afterDirect:{units:'8000000',scale:6},after:{units:'11000000',scale:6},
+      reactions:[{signed:{units:'3000000',scale:6},fact:{type:'resourceChanged'}}]},
   ]}}]);
   const publishedCount = events.mock.calls.length;
   expect(publishedCount).toBeGreaterThan(0);
   expect(commands.checkoutShop(confirmation)).toMatchObject({status:'committed',replayed:true});
   expect(events).toHaveBeenCalledTimes(publishedCount);
   expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(11);
+});
+
+it('proves an authored shop credit 20 → 5 → 7 by direct and fact-linked rule writes, including a reaction-only item', () => {
+  game.mutations.setResource(Resource.Credit,20);
+  const commands = createGameCommands(game);
+  const confirmation = confirm(['test-reactive-checkout',1]);
+  const settled = commands.checkoutShop(confirmation);
+  if (settled.status !== 'committed') throw Error(JSON.stringify(settled));
+  expect(game.state.resources[Resource.Credit]).toBe(7);
+  expect(game.state.inventory[drink]).toBe(1);
+  expect(settled.result.ledger).toEqual([
+    {account:{kind:'resource',scope:'init',id:Resource.Credit},
+      before:{units:'20000000',scale:6},charged:{units:'20000000',scale:6},delivered:{units:'5000000',scale:6},
+      afterDirect:{units:'5000000',scale:6},after:{units:'7000000',scale:6},reactions:[{
+        order:0,fact:{type:'shopPurchased',sequence:1,cause:null},
+        before:{units:'5000000',scale:6},signed:{units:'2000000',scale:6},after:{units:'7000000',scale:6},
+      }]},
+    {account:{kind:'item',scope:'init',id:drink},
+      before:{units:'0',scale:0},charged:{units:'0',scale:0},delivered:{units:'0',scale:0},
+      afterDirect:{units:'0',scale:0},after:{units:'1',scale:0},reactions:[{
+        order:1,fact:{type:'shopPurchased',sequence:1,cause:null},
+        before:{units:'0',scale:0},signed:{units:'1',scale:0},after:{units:'1',scale:0},
+      }]},
+  ]);
+  expect(commands.checkoutShop(confirmation)).toMatchObject({status:'committed',replayed:true,result:{ledger:settled.result.ledger}});
+  expect(game.state.resources[Resource.Credit]).toBe(7);
+  const saved = game.captureCurrentCheckpoint(proofBasis,{mode:'paused',savedAt:100,offlineEligible:false},()=>null);
+  if (saved.status !== 'captured') throw Error(JSON.stringify(saved));
+  expect(saved.checkpoint.global.recentCommerce).toMatchObject([{display:{kind:'shop.checkout',ledger:settled.result.ledger}}]);
+  const altered = JSON.parse(JSON.stringify(saved.checkpoint));
+  altered.global.recentCommerce[0].display.ledger[0].reactions[0].signed.units = '3000000';
+  expect(decodeSaveCheckpoint(altered)).toMatchObject({status:'rejected',issue:{code:'commerce-ledger'}});
+});
+
+it('does not invent rule provenance for an out-of-band account write', () => {
+  game.mutations.setResource(Resource.Credit,20);
+  // Deliberate bypass to verify proof denial; real authored actions use StateMutationService.
+  game.eventBus.on('shopPurchased',()=>{ game.mutations.stateForRules().resources[Resource.Credit] += 1; });
+  const settled = createGameCommands(game).checkoutShop(confirm(['test-reactive-checkout',1]));
+  expect(settled).toMatchObject({
+    status:'committed',result:{ledger:[{
+      afterDirect:{units:'5000000',scale:6},after:{units:'8000000',scale:6},
+      reactions:[{signed:{units:'2000000',scale:6},fact:{type:'shopPurchased'}}],
+      diagnostic:'UnattributedAccountChange',
+    },{account:{id:drink}}]},
+  });
 });

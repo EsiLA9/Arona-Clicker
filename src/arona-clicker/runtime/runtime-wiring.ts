@@ -246,6 +246,7 @@ export function wireGameInstance(
   );
   // 差分目录接线：acquireCharacter/培养/色彩装备解析经 registry 解析原型与曲线（与 extraReader 同模式）
   g.mutations.setCharacterCatalog({
+    rosterScope: () => g.registry.characterScopeOf('roster'),
     getVariant: id => g.registry.characterVariants.get(id),
     getCurve: id => g.registry.cultivateCurves.get(id),
     getColorGroup: id => g.registry.colorGroups.get(id),

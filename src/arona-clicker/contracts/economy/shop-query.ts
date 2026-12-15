@@ -1,5 +1,6 @@
 import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
 import type { ShopDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
+import type { CommerceLedgerRow } from './commerce-history';
 import type { AccountSettlement, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
 
 export interface ShopCartLine { entryId: string; quantity: number; }
@@ -24,6 +25,7 @@ export interface ShopCommitReceipt {
   readonly shopId: string;
   readonly spotId: string;
   readonly accounts: readonly AccountSettlement[];
+  readonly ledger: readonly CommerceLedgerRow[];
   readonly applied: readonly PaymentRow[];
   readonly lines: readonly {
     readonly entryId: string;
