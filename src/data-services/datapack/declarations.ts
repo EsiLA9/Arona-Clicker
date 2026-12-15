@@ -21,7 +21,7 @@ export function pointerToken(key: string): string {
   return key.replace(/~/g, '~0').replace(/\//g, '~1');
 }
 
-export function localIssue({ table, value, key }: DefinitionRecord) {
+export function localIssue({ table, value, key }: Pick<DefinitionRecord, 'table' | 'value' | 'key'>) {
   if (key === undefined) {
     const field = table === 'resourceDisplays' ? 'resourceId' : 'id';
     return { code: 'key.required', field, message: field + ' 必须是非空字符串。' };
