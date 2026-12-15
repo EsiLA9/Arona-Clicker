@@ -557,10 +557,11 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const entry = this.current.roster?.[variantId];
     if (!entry) return { ok: false, reason: 'no-entry' };
     if (!this.current.equipmentsOwned?.includes(equipmentId)) return { ok: false, reason: 'not-owned' };
+    if (!this.characterCatalog?.getColorEquipment(equipmentId)) return { ok: false, reason: 'unknown-equipment' };
     if (entry.colorEquipment === equipmentId) return { ok: false, reason: 'already-equipped' };
     entry.colorEquipment = equipmentId;
-    this.emit({ type: 'equipmentEquipped', variantId, equipmentId });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'colorEquipment', source: 'equipEquipment' });
+    this.emit({ type: 'equipmentEquipped', variantId, equipmentId });
     return { ok: true };
   }
 
@@ -569,6 +570,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const entry = this.current.roster?.[variantId];
     if (!entry || entry.colorEquipment === null) return false;
     entry.colorEquipment = null;
+    this.emit({ type: 'characterProgressChanged', variantId, domain: 'colorEquipment', source: 'unequipEquipment' });
     return true;
   }
 

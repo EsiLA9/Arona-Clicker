@@ -12,6 +12,7 @@ type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
 export interface ProjectedZoneRow extends TagEffectRecord {
   readonly route: string;
   readonly resourceDeps: ReadonlySet<string>;
+  readonly order: readonly [mount: string, entry: number, slot: number];
 }
 
 function contributionId(instanceId: string, entryId: string, kind: 'flow' | 'zone', slot: number): string {
@@ -19,10 +20,10 @@ function contributionId(instanceId: string, entryId: string, kind: 'flow' | 'zon
 }
 
 function registerZoneModifier(
-  system: GameNumSystem, instance: AffectorInstance, entryId: string, slot: number,
+  system: GameNumSystem, instance: AffectorInstance, entryId: string, order: ProjectedZoneRow['order'],
   modifier: ZoneModifierDecl, defaultModName: string,
 ): ProjectedZoneRow {
-  const id = contributionId(instance.instanceId, entryId, 'zone', slot);
+  const id = contributionId(instance.instanceId, entryId, 'zone', order[2]);
   const value = typeof modifier.value === 'number'
     ? { id, kind: 'const' as const, value: modifier.value }
     : { id, kind: 'expr' as const, expr: modifier.value };
@@ -31,11 +32,12 @@ function registerZoneModifier(
     ? tagZoneRoute(tagKey(modifier.target.tag, defaultModName))
     : entityZoneRoute(modifier.target.ref);
   const row: ProjectedZoneRow = {
-    id, route, value, resourceDeps, source: instance.instanceId, category: modifier.category,
+    id, route, value, resourceDeps, order, source: instance.instanceId, category: modifier.category,
     multiplierId: modifier.multiplierId, resource: modifier.resource, min: modifier.min, max: modifier.max,
   };
   const bucket = system.zoneRows.get(route) ?? [];
   bucket.push(row);
+  bucket.sort((a, b) => compareKey(a.order[0], b.order[0]) || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
   system.zoneRows.set(route, bucket);
   system.zoneReaders.update(route, resourceDeps, 1);
   markZoneDirty(system, route);
@@ -55,7 +57,7 @@ function removeProjection(system: GameNumSystem, instanceId: string): void {
   system.zoneRowsByMount.delete(instanceId);
 
   for (const node of system.flowNodesByInstance.get(instanceId) ?? []) {
-    const key = flowBucketKey(node.resource, node.mount, node.applySpotMultiplier);
+    const key = flowBucketKey(node.resource, node.target, node.lane);
     const bucket = system.affectorFlowSources.get(key)!;
     for (const previous of bucket.get(instanceId) ?? []) system.nodeReaders.update(node, previous.resourceDeps, -1);
     bucket.delete(instanceId);
@@ -76,29 +78,34 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
     ? [...previousIds].map(id => affector.getInstance(id))
     : affector.getActiveInstances();
 
+  const changedFlowBuckets = new Set<string>();
   for (const instance of active) {
     if (!instance || instance.state !== 'Active') continue;
-    const pack = affector.getPack(instance.packId);
+    const pack = affector.getMountPack(instance.instanceId);
     if (!pack) throw new Error('GameNum projection encountered an unbound active Affector');
     const packModName = pack.id.includes(':') ? pack.id.split(':')[0] : 'base';
+    const mountOrder = affector.getMountOrder(instance.instanceId);
     const nodes = new Set<FlowNode>();
     const rows: ProjectedZoneRow[] = [];
-    for (const entry of pack.entries) {
-      if (!(instance.activeEntryIdSet?.has(entry.id) ?? instance.activeEntryIds.includes(entry.id))) continue;
+    const activeEntries = new Set(instance.activeEntryIds);
+    for (const [entryIndex, entry] of pack.entries.entries()) {
+      if (!activeEntries.has(entry.id)) continue;
       for (const [slot, modifier] of (entry.zoneModifiers ?? []).entries()) {
-        rows.push(registerZoneModifier(system, instance, entry.id, slot, modifier, packModName));
+        rows.push(registerZoneModifier(system, instance, entry.id, [mountOrder, entryIndex, slot], modifier, packModName));
       }
       for (const [slot, flow] of (entry.flows ?? []).entries()) {
         if (!flow.resource) continue;
-        const node = attachAffectorFlow(system, instance.mountEntityId, flow);
+        const node = attachAffectorFlow(system, flow);
+        if (!node) continue;
         nodes.add(node);
-        const key = flowBucketKey(node.resource, node.mount, node.applySpotMultiplier);
+        const key = flowBucketKey(node.resource, node.target, node.lane);
         const resourceDeps = typeof flow.value === 'number' ? new Set<string>() : exprResourceDepsOf(flow.value);
         const bucket = system.affectorFlowSources.get(key) ?? new Map<string, GameNumFlowSource[]>();
         const flows = bucket.get(instance.instanceId) ?? [];
         flows.push({ id: contributionId(instance.instanceId, entry.id, 'flow', slot), flow, resourceDeps });
         bucket.set(instance.instanceId, flows);
         system.affectorFlowSources.set(key, bucket);
+        changedFlowBuckets.add(key);
         system.nodeReaders.update(node, resourceDeps, 1);
         markDirty(system, node);
       }
@@ -106,7 +113,16 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
     if (nodes.size > 0) system.flowNodesByInstance.set(instance.instanceId, nodes);
     if (rows.length > 0) system.zoneRowsByMount.set(instance.instanceId, rows);
   }
+  for (const key of changedFlowBuckets) {
+    const bucket = system.affectorFlowSources.get(key)!;
+    system.affectorFlowSources.set(key, new Map(
+      [...bucket].map(([id, rows]) => ({ order: affector.getMountOrder(id), item: [id, rows] as const }))
+        .sort((a, b) => compareKey(a.order, b.order)).map(result => result.item),
+    ));
+  }
 }
+
+function compareKey(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0; }
 
 export function markZoneDirty(system: GameNumSystem, route: string): void {
   const entry = system.zoneIndex.get(route);

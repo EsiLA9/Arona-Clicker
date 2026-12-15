@@ -68,7 +68,9 @@ export interface GameNumRegistryContext {
 export interface GameNumAffectorContext {
   getActiveInstances(): readonly AffectorInstance[];
   getInstance(instanceId: string): AffectorInstance | undefined;
-  getPack(id: string): AffectorPackDef | undefined;
+  getMountPack(id: string): AffectorPackDef | undefined;
+  getMountOrder(id: string): string;
+  setProjectionSink(project: (ids: readonly string[]) => void): void;
   getFlowResources?(): readonly string[];
 }
 

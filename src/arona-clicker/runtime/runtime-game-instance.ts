@@ -107,6 +107,7 @@ import { UserThemeService } from '../services/presentation/user-theme-service';
 import { ShopService } from '../services/economy/shop-service';
 import type { StoryFollowUpMount } from '../services/story/story-follow-up-mount';
 import { AreaMapQuery } from '../services/world/area-map-query';
+import { validateOwnedAffectorContent } from './owned-affector-sources';
 import { AreaMapCommandService } from '../services/world/area-map-commands';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import { AreaTravelGraph } from '../services/world/area-travel-routes';
@@ -992,6 +993,9 @@ export class GameInstance {
     const candidate = new Registry();
     for (const datapack of datapacks) candidate.load(datapack);
     candidate.validateAreaMapRefs();
+    const effectiveAffectorRules = [...new Map(datapacks.flatMap(pack => pack.affectorPacks ?? [])
+      .map(rule => [rule.id, rule])).values()];
+    validateOwnedAffectorContent(candidate, effectiveAffectorRules);
     this._variantTranslationService.invalidatePreviews();
     this.variantTrainingService.reset();
     this.storyAuthoringSources = [...datapacks];
@@ -1003,9 +1007,9 @@ export class GameInstance {
     // 加载所有数据包
     for (const dp of datapacks) {
       this.registry.load(dp);
-      if (dp.affectorPacks) this.affectorEngine.load(dp.affectorPacks);
-      if (dp.triggerDefs) this.triggerSystem.load(dp.triggerDefs);
     }
+    this.affectorEngine.load(effectiveAffectorRules);
+    for (const dp of datapacks) if (dp.triggerDefs) this.triggerSystem.load(dp.triggerDefs);
 
     // 同步子系统
     this.valueSystem.setFuncletDefs(this.registry.funcletDefs as Map<string, import('../../engine/types/index').FuncletDef>);
@@ -1150,6 +1154,7 @@ export class GameInstance {
     this.variantTrainingService.reset();
     this.stop();
     this.storyService.dispose();
+    this.affectorEngine.dispose();
     this.#operationRuntimeOwner.dispose();
     this.replaceMapRunOwner();
   }

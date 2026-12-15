@@ -19,7 +19,7 @@
 import type { Value, ValueExpression } from '../types';
 import type { GameEvent } from '../types/index';
 import type { GameNumState } from '../contracts/state-query';
-import type { AffectorFlow } from '../contracts/affector';
+import type { AffectorFlow, AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumSystem } from './game-num';
 import type { GameNum, ZoneNode } from './game-num-internal';
 import { qualifyTagPath, TagPath } from '../core/tag';
@@ -91,7 +91,7 @@ export function buildResourceGain(system: GameNumSystem, resource: string): Game
     children: [initSum, globalMulZone],
   };
   const globalFlatZone = buildZoneNode(system, { kind: 'global', id: '*' }, 'flat', resource);
-  const globalFlows = createFlowsNode(system, undefined, resource);
+  const globalFlows = createFlowsNode(system, { kind: 'root' }, resource);
   root.children.push(globalProduct, globalFlatZone, globalFlows);
   setParent(system, initSum, globalProduct);
   setParent(system, globalMulZone, globalProduct);
@@ -257,40 +257,30 @@ function rebuildSpotSubtreeIndex(system: GameNumSystem): void {
 
 // ---- flows 节点动态创建（Affector 挂载 → 层级分发，Phase 6） ----
 
-/** mountEntityId 解析到层级实体则原样返回；否则归入 global 兜底节点。 */
-function resolveFlowsMount(system: GameNumSystem, mountEntityId: string): string | undefined {
-  if (system.registry.spots.has(mountEntityId)) return mountEntityId;
-  if (system.registry.areas?.has(mountEntityId)) return mountEntityId;
-  if (system.registry.inits?.has(mountEntityId)) return mountEntityId;
-  return undefined;
-}
-
 type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
 
-function createFlowsNode(system: GameNumSystem, mount: string | undefined, resource: string, applySpotMultiplier = false): FlowNode {
-  const id = `flows:${mount ?? 'global'}:${resource}${applySpotMultiplier ? ':product' : ''}`;
+function createFlowsNode(
+  system: GameNumSystem, target: AffectorFlowTarget, resource: string, lane: 'product' | 'extra' = 'extra',
+): FlowNode {
+  const targetId = target.kind === 'root' ? null : target.id;
+  const id = JSON.stringify(['flows', target.kind, targetId, resource, lane]);
   const existing = system.flowsNodeById.get(id);
   if (existing) return existing;
-  const node: FlowNode = {
-    id,
-    kind: 'affectorFlows',
-    resource,
-    ...(mount !== undefined ? { mount } : {}),
-    ...(applySpotMultiplier ? { applySpotMultiplier: true } : {}),
-  };
+  const node: FlowNode = { id, kind: 'affectorFlows', resource, target, lane };
   system.flowsNodeById.set(id, node);
   return node;
 }
 
-/** 把 flows 节点挂到对应层级：Spot 主产出进 spotProduct，其余 Spot flow 进 spotExtra；area/init → 各自 Extra；其他 → 资源树根（global）。 */
-export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string, flow: AffectorFlow): FlowNode {
-  const { resource, applySpotMultiplier = false } = flow;
+/** The declaration controls placement. An unavailable target must never contribute at the root. */
+export function attachAffectorFlow(system: GameNumSystem, flow: AffectorFlow): FlowNode | undefined {
+  const { resource, target = { kind: 'root' }, lane = 'extra' } = flow;
   if (!system.gains.has(resource)) {
     const gain = buildResourceGain(system, resource);
     system.gains.set(resource, gain);
     system.resourceSet.add(resource);
     for (const spotId of system.registry.spots.keys()) {
-      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`)!;
+      const next = system.spotResourceSubtrees.get(`${spotId}@${resource}`);
+      if (!next) continue;
       const current = system.spotSubtrees.get(spotId);
       if (!current) system.spotSubtrees.set(spotId, next);
       else if (current.id === `spotTotal:${spotId}`) appendChild(system, current, next);
@@ -303,24 +293,26 @@ export function attachAffectorFlow(system: GameNumSystem, mountEntityId: string,
       }
     }
   }
-  const mount = resolveFlowsMount(system, mountEntityId);
-  const node = createFlowsNode(system, mount, resource, applySpotMultiplier);
+  const node = createFlowsNode(system, target, resource, lane);
   if (system.parents.get(node.id)?.length) return node;
   let parent: GameNum | undefined;
-  if (mount !== undefined) {
-    if (applySpotMultiplier) {
-      const product = system.spotProductNodes.get(`${mount}@${resource}`);
-      parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+  if (target.kind === 'root') parent = system.gains.get(resource);
+  else {
+    const childKey = `${target.id}@${resource}`;
+    switch (target.kind) {
+      case 'spot':
+        if (lane === 'product') {
+          const product = system.spotProductNodes.get(childKey);
+          parent = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
+        } else parent = system.spotExtraNodes.get(childKey);
+        break;
+      case 'area': parent = system.areaExtraNodes.get(childKey); break;
+      case 'init': parent = system.initExtraNodes.get(childKey); break;
     }
-    parent ??= system.spotExtraNodes.get(`${mount}@${resource}`)
-      ?? system.areaExtraNodes.get(`${mount}@${resource}`)
-      ?? system.initExtraNodes.get(`${mount}@${resource}`);
   }
-  if (!parent) parent = system.gains.get(resource);
-  if (parent) {
-    appendChild(system, parent, node);
-    collect(system, node);
-  }
+  if (!parent) return undefined;
+  appendChild(system, parent, node);
+  collect(system, node);
   return node;
 }
 
@@ -399,17 +391,6 @@ function removeSpotNodes(system: GameNumSystem, spotId: string): void {
     system.spotFullNodes.delete(key);
     system.spotProductNodes.delete(key);
     system.spotExtraNodes.delete(key);
-  }
-}
-
-function reattachSpotFlows(system: GameNumSystem, spotId: string): void {
-  for (const node of system.flowsNodeById.values()) {
-    if (node.kind !== 'affectorFlows' || node.mount !== spotId) continue;
-    const product = system.spotProductNodes.get(`${spotId}@${node.resource}`);
-    const productBase = product?.kind === 'mul' ? product.children.find(child => child.id.startsWith('spotBase:')) : undefined;
-    const parent = node.applySpotMultiplier ? productBase : system.spotExtraNodes.get(`${spotId}@${node.resource}`);
-    if (!parent || parent.kind !== 'add') continue;
-    appendChild(system, parent, node);
   }
 }
 

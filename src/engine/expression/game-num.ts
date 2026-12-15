@@ -65,7 +65,7 @@ export class GameNumSystem {
   /** `<spotId>@<resource>` -> Spot 在该资源树中的子树。 */
   spotResourceSubtrees = new Map<string, GameNum>();
 
-  /** zoneIndex：tagKey / entityKey -> 命中的 flat/mul 区节点集合（注册来源路由用）。 */
+  /** Typed target route → matching flat and multiplier nodes. */
   zoneIndex = new Map<string, ZoneIndexEntry>();
   /** 子节点 -> 父节点列表（脏位向上回溯用）。 */
   parents = new Map<string, GameNum[]>();
@@ -95,7 +95,7 @@ export class GameNumSystem {
   readonly zoneReaders = new ResourceReaders<string>();
   readonly nodeReaders = new ResourceReaders<GameNum>();
   flowNodesByInstance = new Map<string, Set<Extract<GameNum, { kind: 'affectorFlows' }>>>();
-  /** `(resource, mount, applySpotMultiplier)` -> 当前活跃 flow 来源；仅由 Affector 同步过程重建。 */
+  /** (resource, typed target, lane) → indexed, ordered contribution rows by mount. */
   affectorFlowSources = new Map<string, Map<string, GameNumFlowSource[]>>();
 
   /** 已登记资源集合（Datapack/Affector 产出 + state.resources）。 */
@@ -124,9 +124,9 @@ export class GameNumSystem {
     this.bus?.on('resourceChanged', event => {
       this.onResourceChanged(event.resource);
     });
-    // Affector 生命周期 / 激活 entry 集变化 → 重同步区表与 flows
-    // （T7 事件化：替代 Affector 反向持 GameNum 的 notifyGameNum 通道）
-    this.bus?.on('affectorRuntimeChanged', event => this.onAffectorInstancesChanged(event.instanceIds));
+    // This is synchronous preparation, not a post-commit display observer.
+    this.affectorEngine.setProjectionSink(ids => this.onAffectorInstancesChanged(ids));
+    this.bus?.on('initEntered', invalidate);
   }
 
   onResourceChanged(resource: string): void {

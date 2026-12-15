@@ -17,6 +17,7 @@
 import { ValueExpression, AffectorFlow } from '../types';
 import type { GameNumState } from '../contracts/state-query';
 import { ValueSystem } from './value-system';
+import type { AffectorFlowTarget } from '../contracts/affector';
 import type { GameNumFlowSource } from '../contracts/evaluation-context';
 import type { GameNumRegistryContext } from '../contracts/evaluation-context';
 import { qualifyTagPath, TagPath } from '../core/tag';
@@ -46,7 +47,7 @@ export type GameNum =
   | (GNAttrs & { id: string; kind: 'expr'; expr: ValueExpression })
   | (GNAttrs & { id: string; kind: 'add' | 'sub' | 'mul'; children: GameNum[] })
   | (GNAttrs & { id: string; kind: 'owned'; spotId: string })
-  | (GNAttrs & { id: string; kind: 'affectorFlows'; resource: string; mount?: string; applySpotMultiplier?: boolean })
+  | (GNAttrs & { id: string; kind: 'affectorFlows'; resource: string; target: AffectorFlowTarget; lane: 'product' | 'extra' })
   | (GNAttrs & { id: string; kind: 'zone'; scope: EntityRef; part: 'flat' | 'mul'; resource?: string });
 
 /** 贡献明细（溯源分解 API 输出）。children 仅组合节点存在，与子节点顺序一致。 */
@@ -138,7 +139,24 @@ function aggregateZone(
   return Math.min(Math.max(product, lo), hi);
 }
 
+/** Keep references to other worlds valid but dormant. No missing/cross-world target falls back to root. */
+function inProductionWorld(target: EntityRef | AffectorFlowTarget, state: GameNumState, registry: GameNumRegistryContext): boolean {
+  const current = state.activeInit;
+  if (current === undefined) return true; // explicit standalone engine fixture
+  if (target.kind === 'root' || target.kind === 'global') return !!current;
+  switch (target.kind) {
+    case 'init': return current === target.id;
+    case 'area': return registry.areas.get(target.id)?.initId === current;
+    case 'spot': {
+      const area = registry.spots.get(target.id)?.areaId;
+      return area !== undefined && registry.areas.get(area)?.initId === current;
+    }
+    default: return false;
+  }
+}
+
 function zoneValue(node: GameNum & { kind: 'zone' }, state: GameNumState, deps: GameNumEvalDeps): number {
+  if (!inProductionWorld(node.scope, state, deps.registry)) return node.part === 'flat' ? 0 : 1;
   const tags = entityTagsOf(node.scope, deps, state);
   const routes = zoneRoutesFor(node.scope, tags);
   function* records() {
@@ -218,25 +236,24 @@ export function evaluateGameNumBreakdown(node: GameNum, state: GameNumState, dep
       return { id: node.id, kind: 'zone', value, label };
     }
     case 'affectorFlows':
-      return { id: node.id, kind: 'affectorFlows', value: evaluateAffectorFlowsNode(node, state, deps), label: node.mount ? `${node.resource}@${node.mount}` : node.resource };
+      return { id: node.id, kind: 'affectorFlows', value: evaluateAffectorFlowsNode(node, state, deps), label: node.target.kind !== 'root' ? `${node.resource}@${node.target.id}` : node.resource };
   }
 }
 
 /** 只读已生效的投影。不存在索引桶表示没有贡献，不扫描挂载兜底。 */
 export function evaluateAffectorFlowsNode(node: GameNum & { kind: 'affectorFlows' }, state: GameNumState, deps: GameNumEvalDeps): number {
-  // 0568 来源资格接入前，保持原 Spot 拥有门控。
-  if (node.mount !== undefined && deps.registry.spots.has(node.mount) && (state.spotLevels[node.mount] ?? 0) <= 0) return 0;
+  if (!inProductionWorld(node.target, state, deps.registry)) return 0;
   let sum = 0;
-  const sources = deps.affectorFlowSources.get(flowBucketKey(node.resource, node.mount, node.applySpotMultiplier));
+  const sources = deps.affectorFlowSources.get(flowBucketKey(node.resource, node.target, node.lane));
   for (const flows of sources?.values() ?? []) {
     for (const { flow } of flows) sum += resolveFlowValue(flow, state, deps.valueSystem);
   }
   return sum;
 }
 
-/** 稳定且无歧义的 `(resource, mount)` bucket key。 */
-export function flowBucketKey(resource: string, mount: string | undefined, applySpotMultiplier = false): string {
-  return JSON.stringify([resource, mount ?? null, applySpotMultiplier]);
+/** A Spot and Area with the same text ID do not share a bucket. */
+export function flowBucketKey(resource: string, target: AffectorFlowTarget, lane: 'product' | 'extra'): string {
+  return JSON.stringify([resource, target.kind, target.kind === 'root' ? null : target.id, lane]);
 }
 
 export function resolveFlowValue(flow: AffectorFlow, state: GameNumState, valueSystem: ValueSystem): number {
