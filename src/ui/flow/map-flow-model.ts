@@ -142,7 +142,7 @@ interface CommitView {
   readonly nodeId: string;
   readonly activityId?: string;
   readonly round: number;
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId?: 'E1-GROUPED-1' | 'AG-1';
   readonly executionSequence?: readonly (MapRunEncounterExecutionSequenceEntry & {
     readonly sourceId?: string | null;
     readonly actionName?: string;

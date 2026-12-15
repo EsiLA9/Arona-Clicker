@@ -4,7 +4,7 @@
 
 ## 执行合同与效果程序
 
-地图的 `executionContractId` 有 `E1-COMPAT-1` 和 `AG-1` 两种；省略字段采用 E1 兼容行为。它决定来源调度和费用处理。E2 是效果程序能力的扩展名称，不是第三种 Map 执行合同。Registry 的上下文校验要求新 E2 Effect AST 使用显式 `AG-1`，特定 Status、触发器和其他扩展也有各自约束；作者应检查完整校验结果，而不是认为类型里出现的每个字段都可在任何合同下组合。
+地图的 `executionContractId` 有 `E1-GROUPED-1` 和 `AG-1` 两种；省略字段采用 E1 兼容行为。它决定来源调度和费用处理。E2 是效果程序能力的扩展名称，不是第三种 Map 执行合同。Registry 的上下文校验要求新 E2 Effect AST 使用显式 `AG-1`，特定 Status、触发器和其他扩展也有各自约束；作者应检查完整校验结果，而不是认为类型里出现的每个字段都可在任何合同下组合。
 
 AG-1 将角色行动、Ability、Item 和敌方行动整理成来源序列。`resolveGameplayBAg1SourceOrder()` 先按最终敏捷和基础敏捷从高到低排序，再用阵营、来源类型、声明次序、逻辑次序和来源键稳定破同分；因此队列并非简单按界面卡牌位置执行。执行器按来源顺序核算相关费用与效果，前一来源的结果可能影响后一来源。E1 兼容路径使用其原有的集中费用预核方式，不能把 AG-1 的顺序结算推及所有地图。
 
@@ -37,3 +37,8 @@ Encounter-local 的 Counter、Flag 和默认生命周期的 Status 属于当前�
 `tests/engine/gameplay-b/gameplay-b-map-ag1-commit.test.ts` 的 `previews and commits the approved refill-before-spend sequence` 展示 AG-1：预览中的 `serika-refill` 先于 `shiroko-spend` 执行；提交后执行顺序与预览一致，团队资源余额为 0。这个测试体现来源顺序与资源结算的关系；不能据此认定每张地图或 E1 兼容路径都采用同一结果。
 
 源码：`src/data-services/contracts/gameplay-map.ts`、`gameplay-map-effects.ts`，`src/data-services/validation/gameplay-map-effect-context.ts`、`gameplay-map-effect-syntax.ts`；`src/arona-clicker/services/map/gameplay-b-ag1-scheduler.ts`、`map-effect-planner.ts`、`map-encounter-statuses.ts`、`map-edge-conditions.ts`。测试：`tests/engine/gameplay-b/gameplay-b-map-ag1-commit.test.ts`、`gameplay-b-maprun-fact-gated-pools.test.ts`、`gameplay-b-effect-lifecycle.test.ts`、`gameplay-b-maprun-status-example.test.ts`。
+
+
+### 显式轮次规则
+
+地图定义必须声明执行合同。AG-1 根据敏捷让参与者、能力与道具逐次执行；开场后领先的一次结算可改变后面角色的候选、库存或存活条件。E1-GROUPED-1 是另一个明确可选的玩法：先以玩家方分组结算费用与效果，再让存活的敌方阶段回应。套件都使用同一个确认窗口和地图提交管线，回执记明所采用规则。缺字段和旧名称不表示任何规则，请在作者数据中选定当前规则再构建。

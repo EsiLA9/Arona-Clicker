@@ -523,7 +523,7 @@
   - `readonly id: string;`
   - `readonly initial: boolean;`
 - `GameplayMapExecutionContractId`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L90)
-  - `'E1-COMPAT-1'`
+  - `'E1-GROUPED-1'`
   - `'AG-1'`
 - `GameplayMapPartyAgilityDef`。 [源码](../../src/data-services/contracts/gameplay-map.ts#L93)
   - `readonly characterId: Character;`

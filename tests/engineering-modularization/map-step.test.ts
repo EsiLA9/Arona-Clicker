@@ -1,3 +1,4 @@
+import { MapRunService } from '../../src/arona-clicker/services/map/map-run-service';
 import {mapEncounterChoiceKey} from '../../src/arona-clicker/services/map/map-encounter-confirmation';
 import {afterEach,expect,it,vi} from 'vitest';
 import {GameInstance} from '../../src/arona-clicker/runtime/runtime-game-instance';
@@ -38,13 +39,30 @@ const itemMap:GameplayMapDef = {
     participants:[{characterId:'shiroko',actions:[{actionId:'finish',tendencyWeight:1}]}],
     itemActions:[{itemId:potion,actionId:'patch'}]}}],
 };
+function golden(mode:GameplayMapDef['executionContractId']):GameplayMapDef {
+  const ag = mode === 'AG-1';
+  return {
+    ...roundMap,id:ag?'test:map:sequential-order':'test:map:grouped-order',executionContractId:mode,
+    actions:[
+      {id:'finish',name:'Slow finisher',eligibleCharacterIds:['shiroko'],target:{kind:'enemy'},
+        ...(ag ? {agility:{base:1,max:1}} : {}),effectProgram:{resolve:[{op:'damage',target:'primary',amount:2}]}},
+      {id:'enemy-start',name:'Fast opponent',eligibleCharacterIds:[],target:{kind:'partyCharacter'},
+        ...(ag ? {agility:{base:8,max:8}} : {}),effectProgram:{resolve:[{op:'damage',target:'primary',amount:1}]}},
+    ],
+    nodes:[{id:'last',title:'Compare order',encounter:{title:'Compare order',
+      enemies:[{id:'dummy',initialHp:1,maxHp:1,...(ag ? {agility:0} : {}),actions:[{actionId:'enemy-start',tendencyWeight:1}]}],
+      participants:[{characterId:'shiroko',actions:[{actionId:'finish',tendencyWeight:1}]}]}}],
+  };
+}
+const ordered = golden('AG-1');
+const grouped = golden('E1-GROUPED-1');
 const games:GameInstance[] = [];
 afterEach(()=>{for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks();});
 function make(newGame = true) {
   vi.spyOn(console,'debug').mockImplementation(()=>{});
   const game = new GameInstance();
   const pack = structuredClone(defaultDatapack);
-  game.init([{...pack,maps:[map,roundMap,manualMap,itemMap],items:[...(pack.items ?? []),{id:potion,name:'Field kit',description:'Use once',maxStack:1,rarity:'common',type:'consumable'}]}],{enterDefaultInit:false});
+  game.init([{...pack,maps:[map,roundMap,manualMap,itemMap,ordered,grouped],items:[...(pack.items ?? []),{id:potion,name:'Field kit',description:'Use once',maxStack:1,rarity:'common',type:'consumable'}]}],{enterDefaultInit:false});
   if (newGame) expect(game.inits.startNewGame('base:init:schale_office')).toBe(true);
   for (const char of newGame ? map.partyCharacterIds : []) {
     const variant = [...game.registry.characterVariants.values()].find(row=>row.proto === char);
@@ -171,4 +189,36 @@ it('binds manual Encounter completion to the actually confirmed round and replay
   expect(done).toMatchObject({status:'success',commitVersion:0,step:1});
   expect(commands.completeMapEncounter(active.runId,active.step,draft)).toMatchObject({replayed:true,step:1});
   expect(()=>commands.completeMapEncounter(active.runId,active.step,{...draft,round:draft.round+1})).toThrow('StepConflict');
+});
+
+it('chooses distinct authored orders and rejects missing or retired contracts without a Run',()=>{
+  const {game,commands} = make();
+  const resolveRound = (map:GameplayMapDef) => {
+    const run = commands.startMap(map.id);
+    const encounter = run.activeEncounter!;
+    return commands.commitMapEncounterRound({
+      runId:run.runId,requestId:'right-now',expectedStep:run.step,
+      expectedCommitVersion:run.commitVersion,choiceKey:mapEncounterChoiceKey(encounter),
+      draft:{nodeId:encounter.nodeId,round:encounter.round,draftVersion:encounter.draftVersion},
+    });
+  };
+  const ag = resolveRound(ordered);
+  expect(ag).toMatchObject({status:'committed',result:{status:'success',lastEncounterCommit:{executionContractId:'AG-1'}}});
+  if (ag.status !== 'committed') throw Error(ag.reason);
+  expect(ag.result.partyHp.reduce((sum,row)=>sum+row.currentHp,0)).toBe(16);
+  expect(ag.result.lastEncounterCommit?.executionSequence?.[0]?.sourceKind).toBe('enemyAction');
+  const phase = resolveRound(grouped);
+  expect(phase).toMatchObject({status:'committed',result:{status:'success',lastEncounterCommit:{executionContractId:'E1-GROUPED-1'}}});
+  if (phase.status !== 'committed') throw Error(phase.reason);
+  expect(phase.result.partyHp.reduce((sum,row)=>sum+row.currentHp,0)).toBe(17);
+  expect(phase.result.lastEncounterCommit?.executionSequence).toBeUndefined();
+  const reopened = make();
+  reopened.game.load(game.save(),{strictResume:true});
+  expect(reopened.game.mapRun.getWorkspaceView(phase.result.runId)).toMatchObject({kind:'success'});
+  for (const bad of [undefined,'E1-COMPAT-1','unknown-eval']) {
+    const def = {...grouped,executionContractId:bad} as unknown as GameplayMapDef;
+    const owner = new MapRunService({resolve:()=>def});
+    expect(()=>owner.start(def.id,phase.result.party)).toThrow('InvalidMapExecutionContract');
+    expect(owner.getSnapshot()).toBeNull();
+  }
 });

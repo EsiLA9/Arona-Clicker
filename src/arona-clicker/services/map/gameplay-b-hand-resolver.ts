@@ -40,7 +40,7 @@ export interface GameplayBHandDrawInput {
   /** Map-local static candidate pools used to assemble Character and Enemy sources. */
   readonly candidatePools?: GameplayMapDef['candidatePools'];
   /** AG-1 contract and declarations required by the runtime candidate resolver. */
-  readonly executionContractId?: GameplayMapDef['executionContractId'];
+  readonly executionContractId: GameplayMapDef['executionContractId'];
   readonly mapRunFacts?: GameplayMapDef['mapRunFacts'];
   /** Frozen candidate gate input owned by the current Encounter. */
   readonly candidateSourceSnapshot?: MapRunCandidateSourceSnapshot;
@@ -363,6 +363,9 @@ function indexEnemyResources(
  * stay empty, and the returned random state is the only state a caller may save.
  */
 export function drawGameplayBHands(input: GameplayBHandDrawInput): GameplayBHandDrawResult {
+  if (!input || input.executionContractId !== 'AG-1' && input.executionContractId !== 'E1-GROUPED-1') {
+    fail('Encounter Hand draw requires an explicit Map execution contract');
+  }
   if (!input || !Array.isArray(input.partyCharacterIds) || input.partyCharacterIds.length === 0
     || input.partyCharacterIds.some(id => !isNonEmptyId(id))
     || new Set(input.partyCharacterIds).size !== input.partyCharacterIds.length) {

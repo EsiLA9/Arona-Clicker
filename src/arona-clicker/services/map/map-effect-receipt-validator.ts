@@ -1434,7 +1434,7 @@ export function validateMapEffectCommitReceipt(value: unknown, context: MapEffec
   if (headerFields.every(field => !Object.prototype.hasOwnProperty.call(receipt, field))) {
     return { ok: false, errors: ['receipt has no program header'] };
   }
-  const rootRequired = ['requestId', 'commandVersion', 'resultingCommitVersion', 'nodeId', 'round', 'draftVersion', 'settlements'];
+  const rootRequired = ['requestId', 'operationId','choiceKey','commandVersion', 'resultingCommitVersion', 'nodeId', 'round', 'draftVersion', 'settlements'];
   const statusReceiptFields = ['statusReceiptVersion', 'plannedStatuses', 'statusTrace'];
   const rootOptional = ['activityId', 'enemyActions', 'ability', 'item', ...headerFields, ...statusReceiptFields];
   if (!knownFields(receipt, rootRequired, rootOptional)) errors.push('receipt has unknown or missing root fields');
@@ -1443,7 +1443,8 @@ export function validateMapEffectCommitReceipt(value: unknown, context: MapEffec
     || receipt.statusReceiptVersion !== 1 || !Array.isArray(receipt.plannedStatuses) || !Array.isArray(receipt.statusTrace))) {
     errors.push('Status receipt fields must be present together with version 1 and arrays');
   }
-  if (!id(receipt.requestId) || !safeInt(receipt.commandVersion) || receipt.commandVersion < 0
+  if (!id(receipt.requestId) || !id(receipt.operationId) || typeof receipt.choiceKey !== 'string' || !receipt.choiceKey
+    || !safeInt(receipt.commandVersion) || receipt.commandVersion < 0
     || !safeInt(receipt.resultingCommitVersion) || receipt.resultingCommitVersion !== receipt.commandVersion + 1
     || !id(receipt.nodeId) || !safeInt(receipt.round) || receipt.round < 1
     || !safeInt(receipt.draftVersion) || receipt.draftVersion < 0
@@ -1455,7 +1456,7 @@ export function validateMapEffectCommitReceipt(value: unknown, context: MapEffec
     errors.push('receipt enemyActions must be an array');
   }
   validateSettlementShapes(receipt, errors);
-  if (receipt.programReceiptVersion !== 1 || receipt.executionContractId !== 'E1-COMPAT-1') errors.push('unsupported program receipt version or execution contract');
+  if (receipt.programReceiptVersion !== 1 || receipt.executionContractId !== 'E1-GROUPED-1') errors.push('unsupported program receipt version or execution contract');
   if (!record(receipt.effectScope)) errors.push('effectScope must be an object');
   const scope = record(receipt.effectScope) ? receipt.effectScope : {};
   if (!id(context.runId) || scope.runId !== context.runId || scope.mapId !== context.map.id || scope.nodeId !== receipt.nodeId || scope.activityId !== (receipt.activityId ?? null)

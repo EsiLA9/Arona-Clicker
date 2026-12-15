@@ -14,6 +14,7 @@ export const gameplayBEffectProgramExampleMap: GameplayMapDef = {
     ],
   },
   resumeVersion: 4,
+  executionContractId: 'E1-GROUPED-1',
   startNodeId: 'range',
   exitNodeIds: ['exit'],
   partyCharacterIds: ['shiroko', 'serika'],

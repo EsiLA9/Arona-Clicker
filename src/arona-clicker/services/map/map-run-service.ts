@@ -205,7 +205,7 @@ interface MapRunEncounterCommitPlan {
   readonly enemyHpAfter: ReadonlyMap<string, number>;
   readonly terminal: 'none' | 'victory' | 'failure';
   readonly programReceiptVersion?: 1 | 2;
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId: 'E1-GROUPED-1' | 'AG-1';
   readonly effectScope?: MapRunEncounterProgramScope;
   readonly programVisits?: readonly MapRunEncounterProgramVisit[];
   readonly plannedLocals?: MapEffectLocalsState;
@@ -1855,9 +1855,11 @@ function encounterHasProgramActions(slot: MapRunSlot): boolean {
 }
 
 function resolveEncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitPlan {
-  return slot.definition.executionContractId === 'AG-1'
-    ? resolveAg1EncounterCommitPlan(slot)
-    : resolveE1EncounterCommitPlan(slot);
+  switch (slot.definition.executionContractId) {
+    case 'AG-1': return resolveAg1EncounterCommitPlan(slot);
+    case 'E1-GROUPED-1': return resolveGroupedEncounterCommitPlan(slot);
+    default: throw new MapRunError(['InvalidMapExecutionContract']);
+  }
 }
 
 /** Sequential AG-1 planner. All mutations below are confined to detached working copies. */
@@ -2665,8 +2667,8 @@ function resolveAg1EncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitP
   };
 }
 
-/** Preserved legacy E1 grouped planner. Its historical behavior remains isolated from AG-1. */
-function resolveE1EncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitPlan {
+/** Authored grouped phases: combine Player-side plans before admitting Enemy-side replies. */
+function resolveGroupedEncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitPlan {
   const encounter = slot.run.activeEncounter;
   if (!encounter) throw new MapRunError(['there is no active Encounter to commit']);
   const nodeDefinition = getMapDefinitionAtNode(slot.definition, encounter.nodeId);
@@ -3461,7 +3463,7 @@ function resolveE1EncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitPl
     enemyTeamBalancesAfter: enemyTeamBalances,
     partyHpAfter,
     enemyHpAfter,
-    terminal,
+    terminal,executionContractId:'E1-GROUPED-1' as const,
     ...((slot.definition.statuses?.length ?? 0) === 0 ? {} : {
       statusReceiptVersion: 1 as const,
       plannedStatuses: Object.freeze([...plannedStatuses]),
@@ -3469,7 +3471,6 @@ function resolveE1EncounterCommitPlan(slot: MapRunSlot): MapRunEncounterCommitPl
     }),
     ...(!hasProgramActions ? {} : {
       programReceiptVersion: 1 as const,
-      executionContractId: 'E1-COMPAT-1' as const,
       effectScope,
       programVisits: Object.freeze([...programVisits]),
       plannedLocals: copyMapEncounterLocalsState(plannedLocals, encounterDef.locals),
@@ -3805,11 +3806,11 @@ function restoreEncounterCommitReceipt(
   currentBalances?: MapEffectReceiptBalances,
   currentShields?: unknown,
 ): MapRunEncounterCommitReceipt | null {
-  if (!isRecord(value)) return null;
+  if (!isRecord(value) || value.executionContractId !== definition.executionContractId) return null;
   const keys = Object.keys(value);
   const receiptNodeId = typeof value.nodeId === 'string' ? value.nodeId : null;
   const programReceiptFields = [
-    'programReceiptVersion', 'executionContractId', 'effectScope', 'programVisitCount',
+    'programReceiptVersion', 'effectScope', 'programVisitCount',
     'programVisits', 'plannedLocals', 'effectTrace',
   ] as const;
   const modifierReceiptFields = ['cardEffectModifierReceipts'] as const;
@@ -3833,10 +3834,10 @@ function restoreEncounterCommitReceipt(
   const shieldMap = gameplayMapUsesShieldAdd(definition);
   const damageReductionMap = gameplayMapUsesDamageReduction(definition);
   const damageProtectionMap = gameplayMapUsesDamageProtection(definition);
-  if (keys.length < 9 || keys.length > (shieldMap ? 41 : 37) + (gameplayMapUsesMapRunStatus(definition) ? 1 : 0)
+  if (keys.length < 10 || keys.length > (shieldMap ? 41 : 37) + (gameplayMapUsesMapRunStatus(definition) ? 1 : 0)
     + (gameplayMapUsesStatusDamageReward(definition) ? 1 : 0) || keys.some(key => ![
     'requestId', 'operationId', 'choiceKey', 'commandVersion', 'resultingCommitVersion', 'nodeId', 'activityId', 'round', 'draftVersion', 'settlements', 'enemyActions', 'ability', 'item',
-    ...programReceiptFields, ...modifierReceiptFields, ...statusReceiptFields, ...schedulerReceiptFields,
+    'executionContractId', ...programReceiptFields, ...modifierReceiptFields, ...statusReceiptFields, ...schedulerReceiptFields,
   ].includes(key))
     || (hasStatusReceipt && baseStatusReceiptFields.some(field => !Object.prototype.hasOwnProperty.call(value, field)))
     || (hasStatusReceipt && ![1, 2, 3, 4, 5, 6, 7].includes(value.statusReceiptVersion as number))
@@ -3924,7 +3925,7 @@ function restoreEncounterCommitReceipt(
     return restoreAg1EncounterCommitReceipt(value, definition, encounterDef, receiptNodeId!, party,
       commitVersion, runId, activityId, currentEncounter, currentBalances, currentShields);
   }
-  if (hasSchedulerReceipt || value.executionContractId === 'AG-1') return null;
+  if (hasSchedulerReceipt || value.executionContractId !== 'E1-GROUPED-1') return null;
   const enemyRoster = encounterDef.enemies ?? [];
   if (hasEnemyActions !== (enemyRoster.length > 0)) return null;
   const abilitySettlement = hasAbility
@@ -4247,7 +4248,7 @@ function restoreEncounterCommitReceipt(
   }
 
   const hasProgramReceipt = programReceiptFields.some(field => Object.prototype.hasOwnProperty.call(value, field));
-    if (hasProgramReceipt && value.executionContractId !== 'AG-1') {
+  if (hasProgramReceipt) {
     const validation = validateMapEffectCommitReceipt(value, {
       runId,
       map: definition,
@@ -4315,12 +4316,11 @@ function restoreEncounterCommitReceipt(
   }
 
   let programReceipt: Pick<MapRunEncounterCommitReceipt,
-    'programReceiptVersion' | 'executionContractId' | 'effectScope' | 'programVisitCount' | 'programVisits' | 'plannedLocals' | 'effectTrace'> = {};
+    'programReceiptVersion' | 'effectScope' | 'programVisitCount' | 'programVisits' | 'plannedLocals' | 'effectTrace'> = {};
   if (hasProgramReceipt) {
     try {
       programReceipt = {
         programReceiptVersion: value.programReceiptVersion as 1 | 2,
-        executionContractId: value.executionContractId as 'E1-COMPAT-1',
         effectScope: Object.freeze({ ...(value.effectScope as MapRunEncounterProgramScope) }),
         programVisitCount: value.programVisitCount as number,
         programVisits: Object.freeze((value.programVisits as MapRunEncounterProgramVisit[]).map(visit => Object.freeze({
@@ -4364,6 +4364,7 @@ function restoreEncounterCommitReceipt(
 
   return {
     requestId:value.requestId, operationId:value.operationId, choiceKey:value.choiceKey,
+    executionContractId:'E1-GROUPED-1',
     commandVersion: value.commandVersion as number,
     resultingCommitVersion: value.resultingCommitVersion as number,
     nodeId: receiptNodeId!,
@@ -5223,6 +5224,9 @@ export class MapRunService {
     }
     const definition = this.resolver.resolve(mapId);
     if (!definition) throw new MapRunError([`unknown Map ID "${mapId}"`]);
+    if (definition.executionContractId !== 'AG-1' && definition.executionContractId !== 'E1-GROUPED-1') {
+      throw new MapRunError(['InvalidMapExecutionContract']);
+    }
     if (!Number.isSafeInteger(definition.resumeVersion) || definition.resumeVersion < 1) {
       throw new MapRunError([`Map "${mapId}" has an invalid resumeVersion; a MapRun cannot be started`]);
     }
@@ -5462,8 +5466,8 @@ export class MapRunService {
         diagnostics: Object.freeze([]),
         settlements: freezeCommitSettlements(plan.settlements),
         enemyActions: freezeEnemyActionSettlements(plan.enemyActions),
+        executionContractId:plan.executionContractId,
         ...(plan.schedulerFormatVersion === undefined ? {} : {
-          executionContractId: 'AG-1' as const,
           schedulerFormatVersion: plan.schedulerFormatVersion,
           schedulerTerminal: plan.schedulerTerminal,
           executionSequence: plan.executionSequence,
@@ -5472,7 +5476,6 @@ export class MapRunService {
         }),
         ...(plan.programReceiptVersion === undefined ? {} : {
           programReceiptVersion: plan.programReceiptVersion,
-          ...(plan.executionContractId === 'E1-COMPAT-1' ? { executionContractId: plan.executionContractId } : {}),
           effectScope: plan.effectScope,
           programVisitCount: plan.programVisits?.length ?? 0,
           programVisits: plan.programVisits,
@@ -5588,6 +5591,7 @@ export class MapRunService {
     }
     const receipt: MapRunEncounterCommitReceipt = {
       requestId:command.requestId,operationId,choiceKey:command.choiceKey,
+      executionContractId:plan.executionContractId,
       commandVersion: command.expectedCommitVersion,
       resultingCommitVersion: commitVersion,
       nodeId: currentEncounter.nodeId,
@@ -5599,7 +5603,6 @@ export class MapRunService {
       ...(plan.ability === null ? {} : { ability: plan.ability }),
       ...(plan.item === null ? {} : { item: plan.item }),
       ...(plan.schedulerFormatVersion === undefined ? {} : {
-        executionContractId: 'AG-1' as const,
         schedulerFormatVersion: plan.schedulerFormatVersion,
         schedulerStartSnapshot: plan.schedulerStartSnapshot,
         schedulerTerminal: plan.schedulerTerminal,
@@ -5609,7 +5612,6 @@ export class MapRunService {
       }),
       ...(plan.programReceiptVersion === undefined ? {} : {
         programReceiptVersion: plan.programReceiptVersion,
-        executionContractId: plan.executionContractId,
         effectScope: plan.effectScope,
         programVisitCount: plan.programVisits?.length ?? 0,
         programVisits: plan.programVisits,
@@ -6259,7 +6261,8 @@ export class MapRunService {
     if (!definition) {
       return rejectRestore(candidateMapId, 'unknown-map', 'Map is not available in the current Registry: ' + candidateMapId);
     }
-    if (definition.id !== candidateMapId || !Number.isSafeInteger(definition.resumeVersion) || definition.resumeVersion < 1) {
+    if ((definition.executionContractId !== 'AG-1' && definition.executionContractId !== 'E1-GROUPED-1')
+      || definition.id !== candidateMapId || !Number.isSafeInteger(definition.resumeVersion) || definition.resumeVersion < 1) {
       return rejectRestore(candidateMapId, 'invalid-content', 'resolved Map content has an invalid identity or resumeVersion');
     }
     if (definition.resumeVersion !== value.resumeVersion) {

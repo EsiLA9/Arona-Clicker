@@ -287,8 +287,8 @@ function validateMapActionContent(
   for (const map of maps ?? []) {
     const partyIds = new Set(map.partyCharacterIds);
     const executionContractId: unknown = map.executionContractId;
-    if (executionContractId !== undefined && executionContractId !== 'E1-COMPAT-1' && executionContractId !== 'AG-1') {
-      throw new RegistryError(`Map "${map.id}" executionContractId 必须是 E1-COMPAT-1 或 AG-1`);
+    if (executionContractId !== 'E1-GROUPED-1' && executionContractId !== 'AG-1') {
+      throw new RegistryError(`Map "${map.id}" executionContractId 必须是 E1-GROUPED-1 或 AG-1`);
     }
     const isAg1 = executionContractId === 'AG-1';
     const rawPartyAgility: unknown = map.partyAgility;

@@ -598,7 +598,7 @@ export interface MapWorkspaceCommitPreviewView {
   readonly enemyActions: readonly MapWorkspaceEnemyActionSettlementView[] | null;
   readonly activityId?: string;
   readonly programReceiptVersion?: 1 | 2;
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId?: 'E1-GROUPED-1' | 'AG-1';
   /** Owner-authored AG-1 order with display names resolved by the ReadModel. */
   readonly executionSequence?: readonly MapWorkspaceExecutionSequenceEntryView[];
   readonly effectScope?: MapRunEncounterProgramScope;
@@ -679,7 +679,7 @@ export interface MapWorkspaceRecentCommitView {
   } | null;
   readonly enemyActions: readonly MapWorkspaceEnemyActionSettlementView[];
   readonly programReceiptVersion?: 1 | 2;
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId?: 'E1-GROUPED-1' | 'AG-1';
   readonly executionSequence?: readonly MapWorkspaceExecutionSequenceEntryView[];
   readonly effectScope?: MapRunEncounterProgramScope;
   readonly programVisitCount?: number;

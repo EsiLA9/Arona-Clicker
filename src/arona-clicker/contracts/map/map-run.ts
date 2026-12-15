@@ -276,7 +276,7 @@ export interface MapRunEncounterCommitReceipt {
   /** CardRef modifier source/target binding and per-hit evidence (Program Receipt v2 only). */
   readonly cardEffectModifierReceipts?: readonly MapRunCardEffectModifierReceipt[];
   /** Scheduler contract used for this receipt; independent of Effect Program tracing. */
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId: 'E1-GROUPED-1' | 'AG-1';
   /** Present on AG-1 receipts, even when no Action uses an Effect Program. */
   readonly schedulerFormatVersion?: 5 | 6 | 7;
   /** Independent Shield evidence, present only on Maps that author shieldAdd. */
@@ -492,7 +492,7 @@ export interface MapRunEncounterCommitPreview {
   readonly enemyActions: readonly MapRunEncounterEnemyActionSettlement[] | null;
   /** Program metadata and result, present only when this plan reached Program effects. */
   readonly programReceiptVersion?: 1 | 2;
-  readonly executionContractId?: 'E1-COMPAT-1' | 'AG-1';
+  readonly executionContractId?: 'E1-GROUPED-1' | 'AG-1';
   readonly schedulerFormatVersion?: 5 | 6 | 7;
   readonly shieldReceiptVersion?: 1;
   readonly shieldStart?: MapEffectShieldLedger;

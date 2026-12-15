@@ -56,3 +56,5 @@ commitSceneActionBatch 在 runId 与 latest.basePlanVersion 命中时可直接�
 跨 owner 联合提交：主地图最后一件有效道具与终局步骤现在进入 CommandCommit。同一条必需库存规则失败时地图、库存与统计均留在原步；提交后观察者抛错仍留到账事实，后一观察者读到当前终局，只重发原回执。行动领奖用带 runId 和 PlanVersion 的明确请求，和正式资源账本接受的实付凭据同时安装；没有奖励不伪造已领。源码不再保存 rewardClaimed 布尔，UI 从 rewardClaim 决定可看/可领。实际 v4 终局 checkpoint 验证 Map/Operation 重开都沿原指纹和操作号查询；确认旧操作不对新局生效。固定演练终态延用实际绑定验证，暂未走完整浏览器演练。定向 tests/engineering-modularization/{map-step,operation-step,engine-0567-product-checkpoint,command-commit}.test.ts 共 15 个通过，tsc 通过。待做：普通 Route/移动按钮全角度重试回归、领域专用事件警告统一、显式 AG-1 与分组规则清理。
 
 地图移动、离店和手动完成现携带玩家实际看到的主步骤。UI 选地点时保存 baseStep，旧选卡不会改签成当前按钮；手动完成绑定活动、轮次及已看到的草稿。移动到终局仍能查询最后一步，同一步替换目标/轮次冲突；重发不前进 v4 进度修订。地图和行动独立 owner 的真实修改会前进宿主检查点修订，恢复/预览不发放新一步。定向 Map 与实际 adopted-product/恢复测试通过。
+
+调度合同不再由缺字段暗示。十份真实示例显式迁入 E1-GROUPED-1，原来明确 AG-1 的保持。当前构建、手牌读取、提交和恢复都要求同一已声明合同，当前回执始终明示；旧 E1-COMPAT-1、未知和缺失值不启动。极简实际战斗黄金夹具：同一慢速击杀，AG-1 让高速敌袭先结算（合计 HP 17→16）；分组规则先走玩家侧，让击倒的敌人没有反击（仍 17）。分组结果可严格重开，显式无效合同没有生成 Run。生成 Schema 留由合并后的统一产物更新。

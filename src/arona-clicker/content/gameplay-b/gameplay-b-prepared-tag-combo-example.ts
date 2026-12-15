@@ -16,6 +16,7 @@ export const gameplayBPreparedTagComboExampleMap: GameplayMapDef = {
     ],
   },
   resumeVersion: 1,
+  executionContractId: 'E1-GROUPED-1',
   startNodeId: 'entry',
   exitNodeIds: ['exit'],
   partyCharacterIds: ['shiroko', 'serika'],

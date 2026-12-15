@@ -22,8 +22,8 @@ export interface GameplayMapDef {
    * rule that can affect an active run.
    */
   readonly resumeVersion: number;
-  /** Selects the MapRun source scheduling / payment contract; omitted Maps retain E1 compatibility. */
-  readonly executionContractId?: GameplayMapExecutionContractId;
+  /** Authored scheduling semantics, required even when a Map has no callable Encounter. */
+  readonly executionContractId: GameplayMapExecutionContractId;
   /** Local ID of the node where a new MapRun begins. */
   readonly startNodeId: string;
   /** Local IDs of nodes that end the MapRun when reached. */
@@ -86,8 +86,8 @@ export interface GameplayMapRunFlagDef {
   readonly initial: boolean;
 }
 
-/** MapRun source scheduling contract. Omitted values preserve legacy E1 behavior. */
-export type GameplayMapExecutionContractId = 'E1-COMPAT-1' | 'AG-1';
+/** MapRun source scheduling rules. E1 groups player and enemy phases; AG-1 walks an agility-ordered timeline. */
+export type GameplayMapExecutionContractId = 'E1-GROUPED-1' | 'AG-1';
 
 /** One fixed-party AG-1 agility supplement frozen into a new MapRun. */
 export interface GameplayMapPartyAgilityDef {
