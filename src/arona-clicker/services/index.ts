@@ -42,7 +42,6 @@ export { ItemService } from './economy/item-service';
 export { EnhancementService } from './progression/enhancement-service';
 export { ChatFlowService } from './story/chat-flow-service';
 export { RuntimeEffectReactor } from './runtime/runtime-effect-reactor';
-export type { RuntimeEffectRegistryContext } from './runtime/runtime-effect-reactor';
 export { LootSystem } from './economy/loot-system';
 export { PassivePoolSystem } from './economy/passive-pool-system';
 export { ColorUnlockReactor } from './progression/color-unlock-reactor';

@@ -115,6 +115,7 @@ export function describeEffect(effect: Effect, nameOf: NameResolver): string {
     case 'loot': return `掉落表 ${target}（当前未接入执行）`;
     case 'unlockInit': return `解锁世界线 ${nameOf('init', valueText)}`;
     case 'setFlag': return `标记 ${target} = ${valueText}`;
+    case 'applyAffector': return `下一帧起生效：${target}`;
     case 'triggerStory': return `触发剧情 ${nameOf('story', target)}`;
     case 'travelToArea': return `移动至区域 ${nameOf('area', target)}`;
     case 'setSpotMaxLevel': return `${nameOf('spot', target)} 等级上限 → ${valueText}`;

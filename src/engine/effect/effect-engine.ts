@@ -1,82 +1,113 @@
-// ============================================================
-// engine/effect-engine.ts — Effect 效果引擎
-//
-// 状态效果委托注入的 StateMutationPort；非持久化效果交给宿主注入的
-// EffectRuntimeHandler。基础引擎不解释具体产品效果名，也不持有领域服务。
-// 声明类 op 见 types/expression DECLARATIVE_EFFECT_OPS。
-// ============================================================
-
-import type { Effect, ValueExpression } from '../types';
+import type { Effect, EffectOp, ValueExpression } from '../types';
 import type { EffectRuntimeState } from '../contracts/state-query';
-import type { EffectRuntimeHandler } from '../contracts/effect-runtime';
+import type { EffectExecutionContext, EffectRuntimeHandler, RuntimeEffectResult } from '../contracts/effect-runtime';
 import type { StateMutationPort } from '../contracts/mutation';
 import type { EffectReceipt } from '../contracts/effect-receipt';
 import { ValueSystem } from '../expression/value-system';
+import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
 
+const NUMERIC_OPS: ReadonlySet<EffectOp> = new Set([
+  'setResource', 'addResource', 'setSpotLevel', 'addSpotLevel', 'addItem', 'addExtra', 'addAffectionExp',
+]);
+const MUTATION_OPS: ReadonlySet<EffectOp> = new Set([
+  ...NUMERIC_OPS, 'setManager', 'addEnhancement', 'unlockInit', 'acquireAreaMap', 'revealInformation',
+  'setFlag', 'setExtra', 'removeExtra', 'grantCharacter',
+]);
+const INTEGER_OPS: ReadonlySet<EffectOp> = new Set(['setSpotLevel', 'addSpotLevel', 'addItem']);
+const VALUE_EXPRESSION_TYPES = new Set<string>([
+  'const', 'value', 'add', 'sub', 'mul', 'div', 'min', 'max', 'pow', 'floor', 'ceil', 'round', 'clamp',
+]);
+
+export class EffectBatchFault extends Error {
+  constructor(
+    readonly effectIndex: number, readonly op: string, readonly target: string,
+    cause: unknown, readonly receipts: readonly EffectReceipt[],
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = 'EffectBatchFault';
+  }
+}
+
+/** Resolve all batch expressions once, then execute the one admitted sequence in declaration order. */
 export class EffectEngine {
-  private _state!: EffectRuntimeState;
+  private _state?: EffectRuntimeState;
   private readState?: () => EffectRuntimeState;
 
   constructor(
     private readonly mutations: StateMutationPort,
     private readonly valueSystem?: ValueSystem,
-    private readonly runtimeEffectHandler?: EffectRuntimeHandler,
-  ) {
-  }
+    private readonly prepareRuntimeEffect?: EffectRuntimeHandler,
+  ) {}
 
-  setState(state: EffectRuntimeState): void {
-    this._state = state;
-  }
-
-  /** 同步领域反应与表达式只读取本次提交的工作态。 */
+  setState(state: EffectRuntimeState): void { this._state = state; }
   setStateReader(read: () => EffectRuntimeState): void { this.readState = read; }
 
-  /** 批量执行效果列表（value 为 ValueExpression 时先按当前状态求值）。 */
-  applyEffects(effects: Effect[]): void {
-    const resolved = effects.map(effect => this.resolveValue(effect));
-    // 演出类 op 发运行时请求事件（不落状态），其余走状态写入口
-    const stateEffects = resolved.filter(effect => {
-      if (this.runtimeEffectHandler?.(effect)) {
-        return false;
-      }
-      return true;
-    });
-    if (stateEffects.length > 0) this.mutations.applyEffects(stateEffects);
+  applyEffects(effects: readonly Effect[], context: EffectExecutionContext = {}): void {
+    this.execute(effects, context);
   }
 
-  /** Same batch-wide expression resolution as applyEffects, with committed state results. */
-  applyEffectsWithReceipts(effects: Effect[], onReceipt?: (receipt: EffectReceipt) => void): EffectReceipt[] {
+  applyEffectsWithReceipts(
+    effects: readonly Effect[], onReceipt?: (receipt: EffectReceipt) => void, context: EffectExecutionContext = {},
+  ): EffectReceipt[] {
+    return this.execute(effects, context, onReceipt, true);
+  }
+
+  /** Freeze an authored numeric read at a domain-owned batch boundary, without spending or emitting. */
+  prepareNumericEffect(effect: Effect): Effect {
+    return this.resolve(effect, this.readState?.() ?? this._state);
+  }
+
+  private execute(
+    effects: readonly Effect[], context: EffectExecutionContext, onReceipt?: (receipt: EffectReceipt) => void, requireReceipts = false,
+  ): EffectReceipt[] {
     const receipts: EffectReceipt[] = [];
-    const resolved = effects.map(effect => this.resolveValue(effect));
-    const stateEffects: Effect[] = [];
-    const indexes: number[] = [];
-    try {
-      for (const [index, effect] of resolved.entries()) {
-        if (!this.runtimeEffectHandler?.(effect)) { stateEffects.push(effect); indexes.push(index); }
+    const state = this.readState?.() ?? this._state;
+    const plan = effects.map((authored, index) => {
+      try {
+        const effect = this.resolve(authored, state);
+        const runtime = this.prepareRuntimeEffect?.(effect, context);
+        if (!runtime && !MUTATION_OPS.has(effect.op)) throw new Error('EffectOperationUnsupportedHere');
+        return { effect, runtime };
+      } catch (error) {
+        throw new EffectBatchFault(index, authored.op, authored.target, error, []);
       }
-      if (!stateEffects.length) return receipts;
-      if (!this.mutations.applyEffectsWithReceipts) throw new Error('EffectReceiptsUnsupported');
-      this.mutations.applyEffectsWithReceipts(stateEffects, receipt => {
-        const committed = { ...receipt, effectIndex: indexes[receipt.effectIndex]! };
-        receipts.push(committed);
-        onReceipt?.(committed);
-      });
-      return receipts;
-    } catch (error) {
-      const failure = new Error(error instanceof Error ? error.message : String(error)) as Error & { receipts: EffectReceipt[] };
-      failure.receipts = receipts;
-      throw failure;
+    });
+
+    for (const [index, { effect, runtime }] of plan.entries()) {
+      const accept = (result: EffectReceipt | RuntimeEffectResult) => {
+        const receipt = Object.freeze({ op: effect.op, target: effect.target, ...result, effectIndex: index });
+        receipts.push(receipt);
+        onReceipt?.(receipt);
+      };
+      try {
+        if (runtime) accept(runtime());
+        else if (this.mutations.applyEffectsWithReceipts) this.mutations.applyEffectsWithReceipts([effect], accept);
+        else {
+          if (requireReceipts) throw new Error('EffectReceiptsUnavailable');
+          // An injected engine fixture can supply a state-only mutation writer.
+          this.mutations.applyEffects([effect]);
+        }
+      } catch (error) {
+        throw new EffectBatchFault(index, effect.op, effect.target, error, [...receipts]);
+      }
     }
+    return receipts;
   }
 
-  /** Materialize numbers once against the current rule-read view. */
-  prepareNumericEffect(effect: Effect): Effect { return this.resolveValue(effect); }
-
-  /** 把 value 为 ValueExpression 的效果解析为数值；无 valueSystem 或非表达式（含 ExtraValue 等结构化对象）时原样保留。 */
-  private resolveValue(effect: Effect): Effect {
-    if (typeof effect.value !== 'object' || effect.value === null) return effect;
-    if (!this.valueSystem) return effect;
-    if (!('type' in effect.value)) return effect;
-    return { ...effect, value: this.valueSystem.evaluate(effect.value as ValueExpression, (this.readState?.() ?? this._state)) };
+  private resolve(effect: Effect, state: EffectRuntimeState | undefined): Effect {
+    if (DECLARATIVE_EFFECT_OPS.has(effect.op)) throw new Error('AffectorDeclarationIsNotAnEffectCommand');
+    if (!NUMERIC_OPS.has(effect.op)) return effect;
+    let value = effect.value;
+    if (value && typeof value === 'object' && 'type' in value
+      && typeof value.type === 'string' && VALUE_EXPRESSION_TYPES.has(value.type)) {
+      if (!this.valueSystem || !state) throw new Error('EffectValueEvaluatorMissing');
+      value = this.valueSystem.evaluate(value as ValueExpression, state);
+    }
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('EffectNumberRequired');
+    if (INTEGER_OPS.has(effect.op) && !Number.isSafeInteger(value)) throw new Error('EffectIntegerRequired');
+    if ((effect.op === 'setSpotLevel' || effect.op === 'addItem' || effect.op === 'addAffectionExp') && value < 0) {
+      throw new Error('EffectNonnegativeValueRequired');
+    }
+    return { ...effect, value };
   }
 }

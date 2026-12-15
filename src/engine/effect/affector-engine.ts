@@ -516,8 +516,8 @@ export class AffectorEngine extends EventDrivenReactor {
     return changes;
   }
 
-  /** Only a domain command may accept a request; it doesn't mount or increment the frame. */
-  queueTimedGrant(input: TimedAffectorRequest): number {
+  /** Checks a possible grant without consuming a serial, mounting or modifying a ledger. */
+  prepareTimedGrant(input: TimedAffectorRequest): Readonly<{ request: TimedAffectorRequest; startsAt: number; ruleSignature: string }> {
     if (!this.draft || this.scope.world.kind !== 'init') throw new Error('TimedGrantRequiresActiveFrameContext');
     const initId = this.scope.world.initId;
     const request = validateTimedAffectorRequest(input, initId);
@@ -526,10 +526,16 @@ export class AffectorEngine extends EventDrivenReactor {
     assertTimedRuleTargets(rule, request.target);
     this.owned?.validateTimedBinding?.(request, initId);
     if (!this.grantOwnerPresent(request)) throw new Error('TimedGrantOwnerUnavailable');
-    const frame = checkedFrameAdd(checkedFrame(this.state?.totalFrames, 'totalFrames'), 1);
-    endOfGrant(frame, request.terms.duration);
+    const startsAt = checkedFrameAdd(checkedFrame(this.state?.totalFrames, 'totalFrames'), 1);
+    endOfGrant(startsAt, request.terms.duration);
+    return { request, startsAt, ruleSignature: timedRuleSignature(rule) };
+  }
+
+  /** Only a domain command may accept a request; it doesn't mount or increment the frame. */
+  queueTimedGrant(input: TimedAffectorRequest): number {
+    const { request, ruleSignature } = this.prepareTimedGrant(input);
     const nextSerial = checkedFrameAdd(this.nextTimedSerial, 1, 'nextTimedSerial');
-    const grant: QueuedTimedAffector = { ...request, serial: this.nextTimedSerial, ruleSignature: timedRuleSignature(rule) };
+    const grant: QueuedTimedAffector = { ...request, serial: this.nextTimedSerial, ruleSignature };
     const key = timedAffectorStackKey(grant);
     for (const id of this.timedByStack.get(key) ?? []) {
       assertMatchingTimedTerms(this.instances.get(id)!.timed!, grant);

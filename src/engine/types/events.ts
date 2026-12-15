@@ -74,7 +74,6 @@ export type GameEvent =
   | { type: 'studentBlockChanged'; variantId: string; blocked: boolean; entryId?: string }
   | { type: 'charaCustomChanged'; character: Character }
   | { type: 'themeEffectRequested'; effect: Effect }
-  | { type: 'storyEffectRequested'; effect: Effect }
   | { type: 'chatFlowEffectRequested'; effect: Effect }
   | { type: 'chatFlowCleared'; owner?: string | null; runId?: string; replayId?: string }
   | { type: 'chatTextClearedAll'; owner?: string | null; runId?: string; replayId?: string }
