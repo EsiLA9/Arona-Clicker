@@ -1105,8 +1105,6 @@ export class GameInstance {
   private settleOfflineTicks(frames: number): void {
     if (!this._state.activeInit) return;
     const productions = this.tickSystem.planOfflineProduction(this._state, frames);
-    // Invalidate every changed input before the first synchronous resource listener can query gains.
-    for (const { resource } of productions) this.gameNumSystem.onResourceChanged(resource);
     this.mutations.commitOfflineProduction(productions, productions.length ? frames : 1);
     this.affectorEngine.recheckPollingConditions();
     this.recheckStudentBlocks();
@@ -1158,6 +1156,7 @@ export class GameInstance {
     this.variantTrainingService.reset();
     this.stop();
     this.storyService.dispose();
+    this.gameNumSystem.dispose();
     this.affectorEngine.dispose();
     this.#operationRuntimeOwner.dispose();
     this.replaceMapRunOwner();

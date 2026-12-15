@@ -1,7 +1,8 @@
 import type { AffectorInstance } from '../contracts/affector';
 import type { GameNumFlowSource } from '../contracts/evaluation-context';
 import type { GameNumSystem } from './game-num';
-import type { GameNum } from './game-num-internal';
+import { zoneReaderKey, type GameNum } from './game-num-internal';
+import type { ResourceInput } from './resource-readers';
 import { tagKey } from '../core/tag';
 import { entityZoneRoute, tagZoneRoute, type TagEffectRecord, type ZoneModifierDecl } from './tag-effect';
 import { attachAffectorFlow, exprResourceDepsOf } from './game-num-build';
@@ -11,7 +12,8 @@ type FlowNode = Extract<GameNum, { kind: 'affectorFlows' }>;
 
 export interface ProjectedZoneRow extends TagEffectRecord {
   readonly route: string;
-  readonly resourceDeps: ReadonlySet<string>;
+  readonly resourceDeps: ReadonlySet<ResourceInput>;
+  readonly readerKey: string;
   readonly order: readonly [mount: string, entry: number, slot: number];
 }
 
@@ -27,20 +29,22 @@ function registerZoneModifier(
   const value = typeof modifier.value === 'number'
     ? { id, kind: 'const' as const, value: modifier.value }
     : { id, kind: 'expr' as const, expr: modifier.value };
-  const resourceDeps = value.kind === 'expr' ? exprResourceDepsOf(value.expr) : new Set<string>();
+  const resourceDeps = value.kind === 'expr' && modifier.category !== 'bound'
+    ? exprResourceDepsOf(value.expr) : new Set<ResourceInput>();
   const route = modifier.target.kind === 'tag'
     ? tagZoneRoute(tagKey(modifier.target.tag, defaultModName))
     : entityZoneRoute(modifier.target.ref);
+  const readerKey = zoneReaderKey(route, modifier.category === 'flat' ? 'flat' : 'mul', modifier.resource);
   const row: ProjectedZoneRow = {
-    id, route, value, resourceDeps, order, source: instance.instanceId, category: modifier.category,
+    id, route, readerKey, value, resourceDeps, order, source: instance.instanceId, category: modifier.category,
     multiplierId: modifier.multiplierId, resource: modifier.resource, min: modifier.min, max: modifier.max,
   };
   const bucket = system.zoneRows.get(route) ?? [];
   bucket.push(row);
   bucket.sort((a, b) => compareKey(a.order[0], b.order[0]) || a.order[1] - b.order[1] || a.order[2] - b.order[2]);
   system.zoneRows.set(route, bucket);
-  system.zoneReaders.update(route, resourceDeps, 1);
-  markZoneDirty(system, route);
+  system.zoneReaders.update(readerKey, resourceDeps, 1);
+  markZoneDirty(system, readerKey);
   return row;
 }
 
@@ -51,8 +55,8 @@ function removeProjection(system: GameNumSystem, instanceId: string): void {
     if (at === -1) throw new Error('GameNum zone row missing from its indexed route');
     bucket.splice(at, 1);
     if (bucket.length === 0) system.zoneRows.delete(row.route);
-    system.zoneReaders.update(row.route, row.resourceDeps, -1);
-    markZoneDirty(system, row.route);
+    system.zoneReaders.update(row.readerKey, row.resourceDeps, -1);
+    markZoneDirty(system, row.readerKey);
   }
   system.zoneRowsByMount.delete(instanceId);
 
@@ -99,7 +103,7 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
         if (!node) continue;
         nodes.add(node);
         const key = flowBucketKey(node.resource, node.target, node.lane);
-        const resourceDeps = typeof flow.value === 'number' ? new Set<string>() : exprResourceDepsOf(flow.value);
+        const resourceDeps = typeof flow.value === 'number' ? new Set<ResourceInput>() : exprResourceDepsOf(flow.value);
         const bucket = system.affectorFlowSources.get(key) ?? new Map<string, GameNumFlowSource[]>();
         const flows = bucket.get(instance.instanceId) ?? [];
         flows.push({ id: contributionId(instance.instanceId, entry.id, 'flow', slot), flow, resourceDeps });
@@ -124,11 +128,8 @@ export function syncAffectorProjection(system: GameNumSystem, changedIds?: reado
 
 function compareKey(a: string, b: string): number { return a < b ? -1 : a > b ? 1 : 0; }
 
-export function markZoneDirty(system: GameNumSystem, route: string): void {
-  const entry = system.zoneIndex.get(route);
-  if (!entry) return;
-  for (const node of entry.flat) markDirty(system, node);
-  for (const node of entry.mul) markDirty(system, node);
+export function markZoneDirty(system: GameNumSystem, readerKey: string): void {
+  for (const node of system.zoneIndex.get(readerKey) ?? []) markDirty(system, node);
 }
 
 export function markAllDirty(system: GameNumSystem): void {
@@ -144,6 +145,7 @@ export function markDirty(system: GameNumSystem, node: GameNum): void {
     const next = stack.pop()!;
     if (next.dirty === true) continue;
     next.dirty = true;
-    for (const parent of system.parents.get(next.id) ?? []) stack.push(parent);
+    next.cached = undefined;
+    for (const parent of system.parents.get(next) ?? []) stack.push(parent);
   }
 }

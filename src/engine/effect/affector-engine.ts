@@ -190,9 +190,10 @@ export class AffectorEngine extends EventDrivenReactor {
   private get state(): AffectorRuntimeState | undefined { return this.readState?.() ?? this.boundState; }
 
   /** Required synchronous projection, independent of display observers. */
-  setProjectionSink(project: (changed: readonly MountId[]) => void): void {
+  setProjectionSink(project: (changed: readonly MountId[]) => void): () => void {
     if (this.projection) throw new Error('AffectorProjectionAlreadyBound');
     this.projection = project;
+    return () => { if (this.projection === project) this.projection = undefined; };
   }
 
   getScope(): AffectorScope { return this.scope; }

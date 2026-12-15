@@ -1,3 +1,4 @@
+import type { ResourceInput } from '../expression/resource-readers';
 import type { ExtraPath, ExtraValue } from './extra';
 import type { AffectorInstance, AffectorPackDef, AffectorFlow } from './affector';
 import type { FuncletDef, ValueExpression } from '../types/expression';
@@ -70,7 +71,7 @@ export interface GameNumAffectorContext {
   getInstance(instanceId: string): AffectorInstance | undefined;
   getMountPack(id: string): AffectorPackDef | undefined;
   getMountOrder(id: string): string;
-  setProjectionSink(project: (ids: readonly string[]) => void): void;
+  setProjectionSink(project: (ids: readonly string[]) => void): () => void;
   getFlowResources?(): readonly string[];
 }
 
@@ -78,5 +79,5 @@ export interface GameNumAffectorContext {
 export interface GameNumFlowSource {
   readonly id: string;
   readonly flow: AffectorFlow;
-  readonly resourceDeps: ReadonlySet<string>;
+  readonly resourceDeps: ReadonlySet<ResourceInput>;
 }
