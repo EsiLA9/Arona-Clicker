@@ -1,3 +1,5 @@
+import 'fake-indexeddb/auto';
+import { IDBFactory } from 'fake-indexeddb';
 import { execFileSync } from 'node:child_process';
 import { closeSync, mkdirSync, openSync, readFileSync, writeSync } from 'node:fs';
 import { cpus, arch, platform, release } from 'node:os';
@@ -8,7 +10,7 @@ import { defaultDatapack } from '../../src/arona-clicker/content/default-datapac
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { buildContent, type ContentInput } from '../../src/data-services/datapack/content-build';
 import { parsePackWithProject } from '../../src/data-services/datapack/pack-parser';
-import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { Registry } from '../../src/data-services/registry/registry';
 import { readWorkingProject, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
@@ -233,39 +235,63 @@ describe('0572: controlled engine profile after isolated install', () => {
     expect(again.phases.flatMap(p => p.observations)).toEqual([]);
   }, 20_000);
 
-  it('identifies Registry recipients from the product bootstrap rather than a bare init', async () => {
+  it('measures official cold boot, same-plan acceptance and IndexedDB reopen separately', async () => {
     expect(globalThis.document).toBeUndefined();
     const meter = new ProfileMeter(true);
-    const { game, library } = createAppRuntimeWithLibrary();
     const originalLoad = Registry.prototype.load;
-    let saved: PackManagerSnapshot | null = null;
+    const factory = new IDBFactory();
+    let localAssetReads = 0;
+    const sessions: { product: ReturnType<typeof createAppRuntimeWithLibrary>; store: IndexedDbPackSnapshotStore }[] = [];
+    const open = async (allowLiveAssets: boolean) => {
+      const product = createAppRuntimeWithLibrary();
+      const store = IndexedDbPackSnapshotStore.openGameLibrary('0572-counted-adoption', factory);
+      sessions.push({ product, store });
+      await product.library.restore(store);
+      product.game.attachAdoptionStorage(store, async path => {
+        if (!allowLiveAssets) throw new Error('Reopen must use the already committed picture');
+        localAssetReads++;
+        return 'data:image/' + (path.endsWith('.png') ? 'png' : 'svg+xml') + ';base64,' + readFileSync('.' + path).toString('base64');
+      });
+      return { ...product, store };
+    };
+    const installedIds: number[] = [];
+    const assertInstalled = (product: Awaited<ReturnType<typeof open>>, phase: string) => {
+      const official = meter.identity(product.game.registry);
+      installedIds.push(official);
+      const loads = meter.phases.find(p => p.name === phase)!.observations.filter(o => o.name === 'registry.load');
+      expect(loads.map(o => o.count), phase).toEqual([2]);
+      expect(loads.map(o => o.receiver), phase).not.toContain(official);
+      expect(meter.calls(phase,'game.bindContent')).toBe(1);
+    };
     try {
       installSyncHooks(meter, new Map());
-      await library.restore({
-        load: async () => saved === null ? null : structuredClone(saved),
-        save: async snapshot => { saved = structuredClone(snapshot); },
-        clear: async () => { saved = null; },
-      });
-      const plan = library.configuration();
+      const fresh = await open(true);
+      const plan = fresh.library.configuration();
       expect(plan.order).toEqual(['base@1.0.3', 'gameplay-b@1.0.0']);
-      const phases = [
-        { label:'adopt', action: async () => (await game.applyWorkspaceConfiguration(plan,true)).ok },
-        { label:'same', action:async () => (await game.applyWorkspaceConfiguration(plan,false)).ok },
-        { label:'restore same host', action: () => game.restoreAppliedWorkspace() },
-      ] as const;
-      const adopted: number[] = [];
-      for (const { label,action } of phases) {
-        expect(await meter.phase(label,action)).toBe(true);
-        const official = meter.identity(game.registry);
-        adopted.push(official);
-        const loads = meter.phases.find(p => p.name === label)!.observations.filter(o => o.name === 'registry.load');
-        expect(loads.map(o => o.count), label).toEqual([2]);
-        expect(loads.map(o => o.receiver), label).not.toContain(official);
-        expect(meter.calls(label,'game.bindContent')).toBe(1);
+      expect(await meter.phase('adopt', () => fresh.game.bootAdoptedSession())).toBe('new');
+      assertInstalled(fresh, 'adopt');
+      expect(await meter.phase('same', async () =>
+        (await fresh.game.applySavedConfiguration(plan, [], false)).ok)).toBe(true);
+      assertInstalled(fresh, 'same');
+      const stamp = fresh.game.getAppliedContent()?.adoptionId;
+      expect(stamp).toEqual(expect.any(String));
+      const readsWhileOpen = localAssetReads;
+      expect(readsWhileOpen).toBeGreaterThan(0);
+      fresh.game.dispose();
+      await fresh.store.close();
+      const next = await open(false);
+      expect(await meter.phase('reopen', () => next.game.bootAdoptedSession())).toBe('restored');
+      assertInstalled(next, 'reopen');
+      expect(next.game.getAppliedContent()?.adoptionId).toBe(stamp);
+      expect(localAssetReads).toBe(readsWhileOpen);
+      expect(new Set(installedIds).size).toBe(3);
+    } finally {
+      meter.restore();
+      for (const { product, store } of sessions) {
+        product.game.dispose();
+        await store.close();
       }
-      // Same-looking plans still compose/bind conservatively; no alias to the prior live registry.
-      expect(new Set(adopted).size).toBe(3);
-    } finally { meter.restore(); game.dispose(); }
+    }
     expect(Registry.prototype.load).toBe(originalLoad);
   });
 
@@ -345,7 +371,7 @@ if (process.env.ENGINE_PROFILE === '1') it('exports raw cold/frames/route wall s
   try {
     const commit = git('rev-parse', 'HEAD');
     serialize({
-      kind: 'environment', experiment: '0572-isolated-install-committed-frame-v3', engineBase: PROFILE_ENGINE_BASE,
+      kind: 'environment', experiment: '0572-atomic-host-committed-frame-v4', engineBase: PROFILE_ENGINE_BASE,
       commit, treeStatus: git('status', '--porcelain'), engineDiff: profileDigest(git('diff', '--binary', 'HEAD', '--', 'src')),
       startedAt, lock: profileDigest(readFileSync(root + '/package-lock.json', 'utf8')), fileDigests,
       seed: PROFILE_SEED, cpu: cpus()[0]?.model, arch: arch(), platform: platform(), release: release(), node: process.version,
