@@ -1,3 +1,4 @@
+import { AdoptionStore, adoptionStores } from './adoption-store';
 import { decodeLeafAddress, verifyAuthorLeafDelta, type LeafAddress } from './author-leaf-replay';
 import type { StorageAdapter } from '../persistence/storage-adapter';
 import { packEditingMode, type PackManagerSnapshot, type StoredPack } from './pack-manager';
@@ -113,12 +114,22 @@ function isSnapshot(value: unknown): value is PackManagerSnapshot {
 }
 
 /** IndexedDB 后端；异步生命周期由应用启动层负责，PackManager 本身保持同步纯逻辑。 */
+export const PRODUCT_LIBRARY_DB = 'arona-clicker-engine';
+
 export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, WorkingCopyStore {
   private readonly dbPromise: Promise<IDBDatabase>;
 
-  static openGameLibrary(): IndexedDbPackSnapshotStore {
-    return new IndexedDbPackSnapshotStore(undefined, undefined, undefined, undefined, true);
+  /** A clean break for browser data; the historical database is never opened or upgraded by product startup. */
+  static openGameLibrary(dbName = PRODUCT_LIBRARY_DB, factory = globalThis.indexedDB): IndexedDbPackSnapshotStore {
+    return new IndexedDbPackSnapshotStore(dbName, undefined, undefined, factory, true, true);
   }
+
+  openAdoption<Checkpoint>(): AdoptionStore<Checkpoint> {
+    if (!this.adoptionEnabled) throw new Error('当前数据库没有正式采用空间。');
+    return new AdoptionStore((stores, mode, work) => this.transaction(stores, mode, work), this.storeName, this.key);
+  }
+
+  get namespace(): string { return this.dbName; }
 
   get legacyAuthoringRetired(): boolean { return this.retireLegacyAuthoring; }
 
@@ -128,12 +139,13 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     private readonly key = 'current',
     factory: IDBFactory | undefined = globalThis.indexedDB,
     private readonly retireLegacyAuthoring = false,
+    private readonly adoptionEnabled = false,
   ) {
     if (!factory) {
       this.dbPromise = Promise.reject(new Error('当前环境不支持 IndexedDB。'));
     } else {
       this.dbPromise = new Promise((resolve, reject) => {
-        const request = factory.open(dbName, retireLegacyAuthoring ? 5 : 4);
+        const request = factory.open(dbName, adoptionEnabled ? 1 : retireLegacyAuthoring ? 5 : 4);
         let blocked = false;
         request.onupgradeneeded = () => {
           const db = request.result;
@@ -145,7 +157,12 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
           for (const name of Object.values(authorStores)) {
             if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
           }
-          if (retireLegacyAuthoring) request.transaction!.objectStore(storeName).delete(IDBKeyRange.bound('work:', 'work;', false, true));
+          if (adoptionEnabled) for (const name of Object.values(adoptionStores)) {
+            if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+          }
+          if (retireLegacyAuthoring && !adoptionEnabled) {
+            request.transaction!.objectStore(storeName).delete(IDBKeyRange.bound('work:', 'work;', false, true));
+          }
         };
         request.onblocked = () => {
           blocked = true;

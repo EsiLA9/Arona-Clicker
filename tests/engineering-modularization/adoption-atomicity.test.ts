@@ -1,0 +1,143 @@
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
+import { webcrypto } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID } from '../../src/app/runtime-bootstrap';
+import type { SaveData } from '../../src/arona-clicker/contracts/runtime/save-data';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
+
+let factory: IDBFactory;
+let product: Array<ReturnType<typeof createAppRuntimeWithLibrary>> = [];
+beforeEach(() => {
+  factory = new IDBFactory();
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  vi.stubGlobal('crypto', webcrypto);
+  // Ensure both contenders reach IDB with the identical old token, independently of notice delivery.
+  vi.stubGlobal('BroadcastChannel', undefined);
+});
+afterEach(() => {
+  for (const row of product) row.game.dispose();
+  product = [];
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+async function startup(namespace = '0560-current') {
+  const opened = createAppRuntimeWithLibrary();
+  product.push(opened);
+  const store = IndexedDbPackSnapshotStore.openGameLibrary(namespace, factory as unknown as globalThis.IDBFactory);
+  await opened.library.restore(store);
+  opened.game.attachAdoptionStorage(store, async path =>
+    'data:image/' + (path.endsWith('.png') ? 'png' : 'svg+xml') + ';base64,' + (await readFile('.' + path)).toString('base64'));
+  const start = await opened.game.bootAdoptedSession();
+  return { ...opened, store, start, adoption: store.openAdoption<SaveData>() };
+}
+
+it('boots from the one adopted image and the checkpoint at the handover barrier, not the recent save', async () => {
+  const a = await startup();
+  const boot = (await a.adoption.read())!;
+  expect(a.start).toBe('new');
+  expect(boot.progress.checkpoint.playerState.activeInit).toBe('');
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  await a.game.persistProgress();
+  const previousSave = (await a.adoption.read())!;
+  a.game.tick();
+  const latest = a.game.state.totalFrames;
+  expect(latest).toBeGreaterThan(previousSave.progress.checkpoint.playerState.totalFrames);
+  const selection = a.library.configuration();
+  const baseOnly = { ...selection, enabledIds: selection.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+  expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, undefined, 'saved')).toMatchObject({ ok: true });
+  const adopted = (await a.adoption.read())!;
+  expect(adopted.head.adoptionId).not.toBe(boot.head.adoptionId);
+  expect(adopted.head.ordered).toEqual(baseOnly.enabledIds);
+  expect(adopted.progress.checkpoint.playerState.totalFrames).toBe(latest);
+  const cold = await startup();
+  expect(cold.start).toBe('restored');
+  expect(cold.game.getAppliedContent()?.adoptionId).toBe(adopted.head.adoptionId);
+  expect(cold.game.getRunningPackId('gameplay-b')).toBeUndefined();
+  expect(cold.game.state.totalFrames).toBe(latest);
+  expect(cold.game.state.activeInit).toBe(DEFAULT_INIT_ID);
+  expect(cold.game.running).toBe(false);
+});
+
+it('aborts all adopted parts at the last request success and leaves the old game authorized', async () => {
+  const a = await startup();
+  const old = (await a.adoption.read())!;
+  const oldRegistry = a.game.registry;
+  const put = IDBObjectStore.prototype.put;
+  let injected = false;
+  const blocker = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
+    const request = put.apply(this, args);
+    if (this.name === adoptionStores.head) request.addEventListener('success', () => {
+      injected = true;
+      this.transaction.abort();
+    });
+    return request;
+  });
+  try {
+    const report = await a.game.applyWorkspaceConfiguration(a.library.configuration(), true, undefined, 'saved');
+    expect(injected).toBe(true);
+    expect(report).toMatchObject({ ok: false, phase: 'record-applied-version' });
+  } finally { blocker.mockRestore(); }
+  expect(a.game.registry).toBe(oldRegistry);
+  expect(a.game.isPackInteractionBlocked()).toBe(false);
+  expect(await a.adoption.read()).toEqual(old);
+  expect((await startup()).game.getAppliedContent()?.adoptionId).toBe(old.head.adoptionId);
+});
+
+it('recovers the committed frozen material after a post-write handover failure', async () => {
+  const a = await startup();
+  const old = (await a.adoption.read())!;
+  const oldObj = a.game.registry;
+  const swap = vi.spyOn(a.game as unknown as { activateGame: () => void }, 'activateGame').mockImplementationOnce(() => {
+    throw new Error('simulated interruption after complete');
+  });
+  try {
+    const selection = a.library.configuration();
+    const next = { ...selection, enabledIds: selection.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+    const report = await a.game.applyWorkspaceConfiguration(next, true, undefined, 'saved');
+    expect(report).toMatchObject({ ok: false, committed: true, recoverable: false });
+    expect(a.game.registry).toBe(oldObj);
+    expect(a.game.isPackInteractionBlocked()).toBe(true);
+    expect(() => a.game.tick()).toThrow();
+    const committed = (await a.adoption.read())!;
+    expect(durableHead(committed)).not.toEqual(durableHead(old));
+    expect(await a.adoption.receipt(committed.head.operationId)).toMatchObject({ after: durableHead(committed) });
+    const cold = await startup();
+    expect(cold.game.getAppliedContent()?.adoptionId).toBe(committed.head.adoptionId);
+    expect(cold.game.getRunningPackId('gameplay-b')).toBeUndefined();
+  } finally { swap.mockRestore(); }
+});
+
+it('rejects the stale writer in another independent connection and leaves a different namespace untouched', async () => {
+  const a = await startup();
+  const peer = await startup();
+  const separate = await startup('0560-other');
+  const oldOther = (await separate.adoption.read())!;
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  await a.game.persistProgress();
+  expect(await peer.game.applyWorkspaceConfiguration(peer.library.configuration(), true, undefined, 'saved'))
+    .toMatchObject({ ok: false, phase: 'record-applied-version' });
+  expect(peer.game.isPackInteractionBlocked()).toBe(true);
+  await expect(peer.game.persistProgress()).rejects.toThrow('过期');
+  expect(await separate.adoption.read()).toEqual(oldOther);
+  expect((await startup()).game.state.totalFrames).toBe(a.game.state.totalFrames);
+});
+
+it('writes a new Lobby checkpoint on clear instead of deleting authority', async () => {
+  const a = await startup();
+  const before = (await a.adoption.read())!;
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  await a.game.persistProgress();
+  await a.game.resetSavedProgress();
+  const after = (await a.adoption.read())!;
+  expect(after.head.adoptionId).toBe(before.head.adoptionId);
+  expect(after.progress.saveRevision).toBe(before.progress.saveRevision + 2);
+  expect(after.progress.checkpoint.playerState.activeInit).toBe('');
+  expect(after.progress.checkpoint.playerState.totalFrames).toBe(0);
+  expect((await startup()).game.state.activeInit).toBe('');
+});

@@ -1,4 +1,3 @@
-import { SaveSystem } from '../../data-services/persistence/storage';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import { displayName } from '../../engine/core/display-name';
@@ -162,7 +161,7 @@ export function createUIContext(
     authoringProjectIndex: (game as typeof game & { authoringProjectIndex?: AuthoringProjectIndex }).authoringProjectIndex,
     world: game.world,
     view: { ...game.getView(), ...viewOverride },
-    saveExists: SaveSystem.exists(),
+    saveExists: Boolean((game as { hasSavedCheckpoint?: boolean }).hasSavedCheckpoint),
     formatNumber,
     escapeHtml,
     formatTime,

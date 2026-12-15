@@ -9,8 +9,7 @@ import { selectorBaseBackgroundView, selectorBasePresentationView } from './cont
 import { renderSelectorPage as renderSelectorPageView } from '../components/navigation/selector-page';
 import type { InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from '../presentation/selector-theme';
-import { SaveSystem } from '../../data-services/persistence/storage';
-import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
+import { handleLoad } from './controller-save';
 import type { UIController } from './controller';
 import { bindTopBarActions } from './controller-actions-topbar';
 import { bindThemeActions } from './controller-actions-theme';
@@ -33,11 +32,6 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden
     ? ctrl.selectorPage.previewedInitId : null;
-  // 选择页是新游戏的首个可见界面：先落一份存档，避免用户在选择 Init
-  // 或 GlobalEnhancement 前关闭页面后丢失这次新建会话。
-  if (!SaveSystem.exists()) {
-    SaveSystem.save(ctrl.withHistories(ctrl.commands.save()));
-  }
   const context = createUIContext(
     ctrl.game,
     selectorBaseBackgroundView(ctrl),
@@ -201,22 +195,6 @@ export function bindSelectorCommonActions(ctrl: UIController): void {
       return;
     }
     if (!target.closest('#load-game-init')) return;
-    // 读档（选择页顶栏）
-    const data = SaveSystem.load<SaveData>();
-    if (data) {
-      ctrl.commands.load(data);
-      ctrl.resetSessionPanel();
-      ctrl.restoreHistories(data);
-      ctrl.game.devLog.record('本地存档已读取', { source: 'save', level: 'success' });
-      if (data.playerState.activeInit) {
-        ctrl.started = true;
-        ctrl.commands.start();
-      } else {
-        // Lobby 存档只恢复 Runtime/全局状态，不能启动 Tick 或伪造 Init 会话。
-        ctrl.started = false;
-        ctrl.navigateToService('game');
-      }
-      ctrl.render();
-    }
+    void handleLoad(ctrl);
   });
 }
