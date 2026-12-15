@@ -105,3 +105,27 @@ describe('immutable scoped content query', () => {
       .toThrow('不能重复使用来源身份');
   });
 });
+
+it('indexes the actual named timed declaration and typed locations, never a root/global id guess',async()=>{
+  const data = await project('timed',{
+    items:[item('timed:item:host','Host')],
+    affectorPacks:[{id:'timed:affectorpack:yield',entries:[{id:'income',effects:[]}]}],
+    triggerDefs:[{id:'timed:trigger:start',on:{kind:'tick'},effects:[{
+      op:'applyAffector',target:'timed:affectorpack:yield',
+      value:{grantKey:'income',stackGroup:'income',policy:'refresh',duration:{kind:'frames',count:3},
+        binding:'independentOfOwner',host:{kind:'item',id:'timed:item:host'},target:{kind:'root'}},
+    }]}],
+  });
+  const index=createAuthoringProjectIndex([{recordId:'timed',revision:1,label:'Timed',project:data}],'link')!;
+  const query=createContentQueryProjection('timed',index,[{packageRef:data.packageRef,recordId:'timed',label:'Timed'}])
+    .open({kind:'working',reportId:'timed',selectionId:'Timed',workVector:[]},()=>true);
+  const trigger=value(query.declaration('timed',{table:'triggerDefs',key:'timed:trigger:start'})).rows[0];
+  const facts=value(query.outgoing(trigger.at)).rows;
+  expect(facts.filter(edge=>edge.confidence==='declared')).toMatchObject([
+    { sourcePointer:'/triggerDefs/0/effects/0/target',value:'timed:affectorpack:yield',status:'resolved' },
+    { sourcePointer:'/triggerDefs/0/effects/0/value/host/id',value:'timed:item:host',status:'resolved' },
+  ]);
+  expect(facts.some(edge=>edge.path.includes('.value.target.id'))).toBe(false);
+  const named=value(query.declaration('timed',{table:'affectorPacks',key:'timed:affectorpack:yield'})).rows[0];
+  expect(value(query.incoming(named.at)).rows[0]?.id).toBe(facts[0]?.id);
+});

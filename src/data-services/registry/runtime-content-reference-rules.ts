@@ -170,6 +170,7 @@ const EFFECT_TARGETS: Readonly<Record<string, readonly [string, string, 'target'
   setManager: ['分配管理者的 Spot', 'spots', 'target'],
   addItem: ['增加物品', 'items', 'target'],
   loot: ['掉落表', 'dropTables', 'target'],
+  applyAffector: ['定时附着规则', 'affectorPacks', 'target'],
   triggerStory: ['触发剧情', 'stories', 'target'],
   travelToArea: ['移动 Area', 'areas', 'target'],
   grantCharacter: ['获得角色差分', 'characterVariants', 'target'],
@@ -473,7 +474,7 @@ export function collectDefinitionReferences(
 
     if (matches(path, rulesFor(EFFECT_PATHS, kind)) && isRecord(node) && typeof node.op === 'string') {
       if (node.op === 'setTheme') themeEffectRoots.add(path);
-      const effectRule = EFFECT_TARGETS[node.op];
+      const effectRule = Object.prototype.hasOwnProperty.call(EFFECT_TARGETS,node.op) ? EFFECT_TARGETS[node.op] : undefined;
       if (effectRule) {
         const [relation, targetKind, field] = effectRule;
         const targetKinds = node.op === 'triggerStory' ? ['activeStories', 'passiveStories'] : [targetKind];
@@ -491,6 +492,15 @@ export function collectDefinitionReferences(
         else if (target.entityKind === 'areaMapNode' && typeof target.mapId === 'string') add(`${path}.value.mapId`, target.mapId, '告知 AreaMap 节点信息', ['areaMaps']);
       }
       const effectValue = isRecord(node.value) ? safeRecord(node.value) : undefined;
+      if (node.op === 'applyAffector' && effectValue) {
+        const flowKinds: Readonly<Record<string,string>> = { spot:'spots',area:'areas',init:'inits' };
+        const hostKinds = { ...flowKinds,item:'items',character:'characterVariants',enhancement:'enhancements' };
+        for (const [key,kinds,relation] of [['host',hostKinds,'定时规则宿主'],['target',flowKinds,'定时规则产出位置']] as const) {
+          const at = effectValue[key];
+          if (!isRecord(at) || typeof at.kind !== 'string' || !Object.prototype.hasOwnProperty.call(kinds,at.kind)) continue;
+          add(path+'.value.'+key+'.id',at.id,relation,[kinds[at.kind as keyof typeof kinds]]);
+        }
+      }
       if (node.op === 'setTheme' && effectValue) {
         if ((effectValue.scope === 'area' || effectValue.scope === 'student') && typeof effectValue.entityKey === 'string') {
           const entity = targetKindOfEntityKey(effectValue.entityKey);
