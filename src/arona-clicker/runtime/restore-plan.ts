@@ -1,3 +1,4 @@
+import { PASSIVE_POOL_RANDOM_ALGORITHM, passivePoolSeed } from '../../engine/core/seeded-random';
 import type { Registry } from '../../data-services/registry/registry';
 import type {
   CharacterFacts,
@@ -164,6 +165,11 @@ function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinition
     progress.add(world.worldProgressId);
     const root = definitions.inits.get(world.initId);
     if (!root) return rejectInput('missing-init', at(path, 'initId'), 'Saved world is not available: ' + world.initId);
+    const stream = world.random.passivePool;
+    if (stream.algorithm !== PASSIVE_POOL_RANDOM_ALGORITHM
+        || stream.seed !== passivePoolSeed(snapshot.global.gachaSeed, world.worldProgressId)) {
+      rejectInput('passive-random-binding', at(path, 'random'), 'Passive random state belongs to a different progress or algorithm.');
+    }
     const fields = at(path, 'facts');
     const areaId = world.facts.currentAreaId;
     if (areaId === null ? root.defaultAreas.length !== 0 : definitions.areas.get(areaId)?.initId !== world.initId) {

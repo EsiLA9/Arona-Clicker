@@ -1,3 +1,4 @@
+import { PASSIVE_POOL_RANDOM_ALGORITHM, passivePoolSeed } from '../../engine/core/seeded-random';
 import type { Registry } from '../../data-services/registry/registry';
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
 import type { PersistedStats } from '../../engine/contracts/stats';
@@ -29,7 +30,6 @@ export type CapturedWorldDomains = Readonly<{
   map: SessionSlot;
   operation: SessionSlot;
   effects: SavedTimedAffectorEffects;
-  random: WorldCheckpoint['random'];
 }>;
 
 export interface RuntimeCheckpointReader {
@@ -50,13 +50,15 @@ function projectedJson(value: unknown): JsonObject {
 
 function worldCheckpoint(
   initId: string, worldProgressId: string | undefined, totalFrames: number, facts: WorldCheckpoint['facts'],
-  domain: CapturedWorldDomains,
+  domain: CapturedWorldDomains, rootSeed: number, passiveDrawCursor: number | undefined,
 ): WorldCheckpoint {
   if (!worldProgressId) return rejectInput('missing-world-progress', '$.selection', 'The world has no committed progress identity.');
   const effects = projectedJson(domain.effects) as unknown as WorldCheckpoint['effects'];
   return {
     initId, worldProgressId, totalFrames, facts, story: projectedJson({ ...domain.story, pressAlgorithm: STORY_PRESS_RANDOM_ALGORITHM }),
-    map: domain.map, operation: domain.operation, effects, random: domain.random,
+    map: domain.map, operation: domain.operation, effects,
+    random: { passivePool: { algorithm: PASSIVE_POOL_RANDOM_ALGORITHM, seed: passivePoolSeed(rootSeed, worldProgressId),
+      cursor: passiveDrawCursor ?? 0 } },
   };
 }
 
@@ -79,12 +81,12 @@ export function captureRuntimeCheckpoint(
       const worlds = Object.entries(state.initSnapshots ?? {}).filter(([id]) => id !== selected).map(([id, snapshot]) => {
         const domain = source.parked(id, snapshot);
         return worldCheckpoint(id, snapshot.worldProgressId, snapshot.totalFrames,
-          captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain);
+          captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain, state.gachaSeed, snapshot.passiveDrawCursor);
       });
       if (selected) {
         const domain = source.active(state);
         worlds.push(worldCheckpoint(selected, state.worldProgressId, state.totalFrames,
-          captureCurrentWorldFacts(state, source.definitions, domain.timing), domain));
+          captureCurrentWorldFacts(state, source.definitions, domain.timing), domain, state.gachaSeed, state.passiveDrawCursor));
       }
       return {
         progressId: state.progressId,
@@ -134,6 +136,7 @@ export function materializeRuntimeProgress(
     if (world === selectedWorld) continue;
     initSnapshots[world.initId] = {
       ...worldPlayerFacts(world.facts), ...restoreWorldTiming(world.facts), totalFrames: world.totalFrames, worldProgressId: world.worldProgressId,
+      passiveDrawCursor: world.random.passivePool.cursor,
       ...structuredClone(storyOf(world)), timedEffects: structuredClone(world.effects) as unknown as SavedTimedAffectorEffects,
     };
   }
@@ -151,6 +154,7 @@ export function materializeRuntimeProgress(
     unlockedEnhancements: [...global.unlockedEnhancements, ...(unlockedEnhancements ?? [])],
     activeInit: selectedWorld?.initId ?? '', totalFrames: selectedWorld?.totalFrames ?? 0,
     progressId: checkpoint.progressId, worldProgressId: selectedWorld?.worldProgressId,
+    passiveDrawCursor: selectedWorld?.random.passivePool.cursor,
     tagEffects: {}, entityEffects: {}, initSnapshots,
   };
   return { state, selectedWorld, savedStory: story };

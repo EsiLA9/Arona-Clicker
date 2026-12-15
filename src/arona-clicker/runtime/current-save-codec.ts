@@ -177,7 +177,7 @@ const randomState: ReadField = (value, path) => {
   fields(value, path, { algorithm: id, seed: uint32, cursor: count });
 };
 const randomStreams: ReadField = (value, path) => {
-  fields(value, path, {}, { storyPress: randomState, passivePool: randomState, loot: randomState });
+  fields(value, path, { passivePool: randomState });
 };
 const worlds: ReadField = (value, path) => {
   list(value, path).forEach((entry, index) => fields(entry, at(path, index), {

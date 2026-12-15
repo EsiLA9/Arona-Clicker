@@ -108,7 +108,8 @@ export type WorldCheckpoint = Readonly<{
     rows: readonly JsonObject[];
     pending: readonly JsonObject[];
   }>;
-  random: Readonly<Partial<Record<'storyPress' | 'passivePool' | 'loot', RandomState>>>;
+  /** Press entropy is addressed from Story history; only a passive draw advances a cursor. */
+  random: Readonly<{ passivePool: RandomState }>;
 }>;
 
 export type SaveCheckpoint = Readonly<{

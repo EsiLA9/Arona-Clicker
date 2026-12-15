@@ -227,7 +227,7 @@ export class GameInstance {
   #issuedCurrentRestore?: RuntimeCurrentRestorePlan;
   #installedCurrentRestore = false;
   /** Only detached domain material may survive outside its live owner. */
-  #currentSessionFacts = new Map<string, Pick<WorldCheckpoint, 'map' | 'operation' | 'random'>>();
+  #currentSessionFacts = new Map<string, Pick<WorldCheckpoint, 'map' | 'operation'>>();
   get operationEntry(): OperationEntryFacade { return this._operationEntry; }
   /** Read-only MapRun query; its owner remains private to this GameInstance. */
   private _mapRunQuery!: MapRunQuery;
@@ -1370,7 +1370,6 @@ export class GameInstance {
           story: captureStoryFacts(snapshot, snapshot.storyCursors ?? rejectInput('story-owner', '$.worlds.story', 'A parked world has no Story checkpoint.')),
           map: previous?.map ?? EMPTY_SESSION, operation: previous?.operation ?? EMPTY_SESSION,
           effects: snapshot.timedEffects ?? EMPTY_TIMED_EFFECTS,
-          random: previous?.random ?? {},
         };
       },
     }, basis, clock);
@@ -1383,7 +1382,7 @@ export class GameInstance {
   }
 
   private readActiveSessions(state: Readonly<PlayerState>, lookup: SessionBindingLookup):
-    Pick<WorldCheckpoint, 'map' | 'operation' | 'random'> {
+    Pick<WorldCheckpoint, 'map' | 'operation'> {
     const previous = this.#currentSessionFacts.get(state.worldProgressId ?? '');
     const rawMap = this.#mapRunOwner.createSaveSnapshot();
     const map = rawMap?.mapId === VARIANT_TRAINING_SCENARIO_MAP_ID && this.#trainingScenario
@@ -1393,7 +1392,6 @@ export class GameInstance {
       map: map ? sealSession('map', map, lookup) : previous?.map.kind === 'held' ? previous.map : EMPTY_SESSION,
       operation: operation ? sealSession('operation', operation, lookup)
         : previous?.operation.kind === 'held' ? previous.operation : EMPTY_SESSION,
-      random: previous?.random ?? {},
     };
   }
 
@@ -1434,7 +1432,6 @@ export class GameInstance {
       this.#currentSessionFacts.set(id, {
         map: facts.map.kind === 'held' ? facts.map : EMPTY_SESSION,
         operation: facts.operation.kind === 'held' ? facts.operation : EMPTY_SESSION,
-        random: facts.random,
       });
     };
   }
@@ -1526,8 +1523,6 @@ export class GameInstance {
       },
       effects: world => domainCheck(() => {
         const proposed = this.proposedWorld(world, global!);
-        if (Object.keys(world.random).length > 0) rejectInput('random-owner', '$.worlds.random',
-          'A saved world declares a random stream not yet owned by this runtime.');
         return this.affectorEngine.prepareTimedRestore(world.effects, world.initId, world.totalFrames,
           source => timedAffectorOwnerPresent(proposed, source));
       }),
@@ -1558,7 +1553,6 @@ export class GameInstance {
       this.#currentSessionFacts.set(world.worldProgressId, {
         map: !live || world.map.kind === 'held' ? world.map : EMPTY_SESSION,
         operation: !live || world.operation.kind === 'held' ? world.operation : EMPTY_SESSION,
-        random: world.random,
       });
     }
     this.initService.invalidateRuntimeGeneration();
@@ -1596,7 +1590,7 @@ export class GameInstance {
     const { extras: initExtras, ...facts } = worldPlayerFacts(world.facts);
     return {
       ...global, ...facts, initExtras, activeInit: world.initId, totalFrames: world.totalFrames,
-      worldProgressId: world.worldProgressId, progressId: 'proposed-world', storyLog: [],
+      worldProgressId: world.worldProgressId, progressId: 'proposed-world', storyLog: [], passiveDrawCursor: world.random.passivePool.cursor,
       spotLevels: { ...global.spotLevels, ...facts.spotLevels },
       spotManagers: { ...global.spotManagers, ...facts.spotManagers },
       unlockedEnhancements: [...global.unlockedEnhancements, ...facts.unlockedEnhancements],

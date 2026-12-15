@@ -1,3 +1,4 @@
+import { PASSIVE_POOL_RANDOM_ALGORITHM, passivePoolSeed } from '../../src/engine/core/seeded-random';
 import { describe, expect, it, vi } from 'vitest';
 import { Registry } from '../../src/data-services/registry/registry';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
@@ -37,7 +38,7 @@ function fixture() {
         triggersCompleted: [], passiveCooldowns: { entries: {}, pools: {}, edges: [] }, studentBlocks: {},
       },
       map: { kind: 'empty' }, operation: { kind: 'empty' },
-      effects: { nextSerial: 1, rows: [], pending: [] }, random: {},
+      effects: { nextSerial: 1, rows: [], pending: [] }, random: { passivePool: { algorithm: PASSIVE_POOL_RANDOM_ALGORITHM, seed: passivePoolSeed(43, 'the-world'), cursor: 0 } },
     }],
     stats: {},
   } satisfies SaveCheckpoint;
@@ -178,4 +179,21 @@ describe('0567 shared decode and restore boundary', () => {
       status: 'rejected', issue: { code: 'malformed-map-proof' },
     });
   });
+  it('rejects a missing, foreign-seeded or unknown passive RNG lane rather than resetting its cursor', () => {
+    const { save, content } = fixture();
+    const world = save.worlds[0];
+    const probe = (random: unknown) => planRestore({ ...save, worlds: [{ ...world, random }] }, content,
+      { kind: 'manual-import' }, checks());
+    expect(probe({})).toMatchObject({ status: 'rejected' });
+    expect(probe({ passivePool: { ...world.random.passivePool, algorithm: 'legacy' } })).toMatchObject({
+      status: 'rejected', issue: { code: 'passive-random-binding' },
+    });
+    expect(probe({ passivePool: { ...world.random.passivePool, seed: passivePoolSeed(43, 'another-world') } })).toMatchObject({
+      status: 'rejected', issue: { code: 'passive-random-binding' },
+    });
+    expect(probe({ passivePool: { ...world.random.passivePool, cursor: 8 } })).toMatchObject({
+      status: 'ready', plan: { checkpoint: { worlds: [{ random: { passivePool: { cursor: 8 } } }] } },
+    });
+  });
+
 });
