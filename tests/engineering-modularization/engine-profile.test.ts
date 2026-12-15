@@ -103,7 +103,9 @@ async function profileKernel(input: ProfileCase, mode: ProfileMode, iteration = 
     await meter.phase('kernel.install', () => instance.init(kernel.map(source => source.record.datapack)));
     const creditBefore = instance.state.resources[CREDIT] ?? 0;
     const creditChanges: { atFrame: number; delta: number }[] = [];
-    offCredit = instance.eventBus.on('resourceChanged', event => {
+    // Observe committed state; the synchronous rule listener intentionally
+    // runs against a draft while the public instance still exposes the prior frame.
+    offCredit = instance.eventBus.observe('resourceChanged', event => {
       if (event.resource === CREDIT) creditChanges.push({ atFrame: instance.state.totalFrames, delta: event.delta });
     });
     const frameBefore = instance.state.totalFrames;
