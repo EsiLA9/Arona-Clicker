@@ -1,6 +1,6 @@
 # UI 风格指引
 
-适用于 ACProgram 的桌面宽屏游戏界面与游戏内工具。先按目标界面选视觉语言，再从对应索引查组件。当前实现和运行时主题决定具体值。独立 Datapack Editor 的界面入口为 `tools/datapack-editor/ui/index.html` 和 `tools/datapack-editor/ui/styles.css`。
+适用于 ACProgram 的桌面宽屏游戏界面与游戏内工具。先按目标界面选视觉语言，再从对应索引查组件。当前实现和运行时主题决定具体值。当前作者界面位于 `/game` 的工作台内；独立 Datapack Editor 已退役。
 
 - [[ui-style/visual-languages/game-ui/profile|Game UI]] · Game、人物与服务、地图与战斗、剧情与通讯、星图。详见 [[ui-style/visual-languages/game-ui/patterns|工作区与叙事、地图与战斗、星图]]。
 - [[ui-style/visual-languages/authoring/profile|Authoring]] · Story、StoryEntry、世界浏览器。详见 [[ui-style/visual-languages/authoring/patterns|Workbench、Explorer、Inspector、引用、身份卡、节点、Flag、试播]]。
