@@ -9,6 +9,9 @@ import type { PackManagerSnapshot, StoredPack } from '../../src/data-services/da
 import type { PackageLibrary } from '../../src/data-services/datapack/package-library';
 import type { preparePackImport } from '../../src/data-services/datapack/pack-authoring-source';
 import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import type { createRuntimeUiHost } from '../../src/arona-clicker/runtime/runtime-ui-host';
+import type { createRuntimeUiReadModel } from '../../src/arona-clicker/runtime/runtime-ui-read-model';
+import type { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
 import type { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import type { readWorkingProject, workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -176,7 +179,8 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
   Importer: typeof ImportExportService, change: typeof changeWorkingDefinitions, definitions: typeof workingDefinitionFiles,
   textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
-  readArchive: typeof prepareLibraryImport, discardDrafts: typeof discardLegacyAuthoringDrafts) {
+  readArchive: typeof prepareLibraryImport, discardDrafts: typeof discardLegacyAuthoringDrafts,
+  uiHost: typeof createRuntimeUiHost, uiReadModel: typeof createRuntimeUiReadModel, gameCommands: typeof createGameCommands) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -217,20 +221,25 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     const dialog = document.createElement('div');
     const close = () => dialog.remove();
     const importer = new Importer({
-      game: runtime,
+      game: uiReadModel(runtime),
+      files: uiHost(runtime).files,
+      record: gameCommands(runtime).recordUiDiagnostic,
       modal: { open: (options: { onAction: (name: string) => void }) => {
         document.body.append(dialog);
         finish({ close, action: options.onAction });
         return dialog;
-      }, close },
+      }, close } as ImportExportHost['modal'],
       toast: {
         show: (message: string, level: string) => { if (level === 'error') modalError = message; },
         showProgress: () => ({ update() {}, finish(message: string, level: string) {
           if (level === 'error') { modalError = message; finish({ close, action() {} }); }
         } }),
-      },
+      } as ImportExportHost['toast'],
+      resetSessionPanel() {},
+      setStarted() {},
+      clearPendingRestart() {},
       render() {},
-    } as unknown as ImportExportHost);
+    });
     const click = HTMLInputElement.prototype.click;
     HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
       const input = new DataTransfer();
@@ -1627,6 +1636,9 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { preparePackImport } from './src/data-services/datapack/pack-authoring-source';
       import { AronaClickerRuntime } from './src/arona-clicker/runtime/runtime';
       import { ImportExportService } from './src/ui/utilities/import-export';
+      import { createRuntimeUiHost } from './src/arona-clicker/runtime/runtime-ui-host';
+      import { createRuntimeUiReadModel } from './src/arona-clicker/runtime/runtime-ui-read-model';
+      import { createGameCommands } from './src/arona-clicker/runtime/runtime-commands';
       import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
       import { readWorkingProject, workingFileText } from './src/data-services/datapack/working-copy';
       import { createAuthoringProjectIndex } from './src/data-services/authoring/authoring-project-index';
@@ -1637,6 +1649,16 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
       import { discardLegacyAuthoringDrafts } from './src/ui/utilities/legacy-authoring';
       import JSZip from 'jszip';
+      let phase = 'workbench reload';
+      let posted = false;
+      const report = body => {
+        if (posted) return Promise.resolve();
+        posted = true;
+        return fetch('/result', { method: 'POST', body });
+      };
+      const fail = error => report(phase + ': ' + String(error?.stack ?? error));
+      window.addEventListener('unhandledrejection', event => { void fail(event.reason); });
+      window.addEventListener('error', event => { if (event.error) void fail(event.error); });
       try {
         const marker = 'workbench-reload-acceptance';
         const savedTabs = sessionStorage.getItem(marker);
@@ -1681,6 +1703,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           if (savedTabs) localStorage.removeItem('arona-clicker.workbench-descriptions');
         }
         if (!savedTabs) await new Promise(() => location.reload());
+        phase = 'bundled Base references';
         const baseStore = new IndexedDbPackSnapshotStore('bundled-base-references');
         try {
           const runtime = new AronaClickerRuntime();
@@ -1701,6 +1724,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
         } finally {
           await baseStore.close();
         }
+        phase = 'scoped package settings';
         const scopeStore = new IndexedDbPackSnapshotStore('pack-scope-ui');
         const scopeRuntime = new AronaClickerRuntime();
         const root = document.body.appendChild(document.createElement('main'));
@@ -1905,14 +1929,20 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           scopeRuntime.dispose();
           await scopeStore.close();
         }
+        phase = 'organization and cross-instance bookmarks';
         await (${exerciseOrganization.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, createWorkingDefinitionFile, prepareLibraryImport, UIController, readAuthorOrganization);
+        phase = 'Markdown files';
         await (${exerciseMarkdown.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, prepareLibraryImport);
+        phase = 'package release';
         await (${exerciseRelease.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, prepareLibraryImport);
+        phase = 'real IndexedDB storage';
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
-        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts);
+        phase = 'ZIP import dialog';
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts, createRuntimeUiHost, createRuntimeUiReadModel, createGameCommands);
+        phase = 'large working project';
         const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions, openPackWorkingFiles, ModalManager);
-        await fetch('/result', { method: 'POST', body: ['passed', evidence, capacity].join(String.fromCharCode(10)) });
-      } catch (error) { await fetch('/result', { method: 'POST', body: String(error.stack || error) }); }
+        await report(['passed', evidence, capacity].join(String.fromCharCode(10)));
+      } catch (error) { await fail(error); }
     `, resolveDir: process.cwd() },
     bundle: true, format: 'esm', write: false, loader: { '.svg': 'text', '.css': 'empty' },
   });
