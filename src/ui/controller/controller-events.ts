@@ -5,7 +5,7 @@
 // ============================================================
 
 import { createUIContext } from '../runtime/context';
-import { refreshAchievementRows, refreshRevealIfChanged } from './controller-core';
+import { refreshRevealIfChanged } from './controller-core';
 import type { UIController } from './controller';
 import { refreshCultivation } from './controller-actions-contacts';
 import type { StoryStartContext } from '../../data-services/contracts/story-node';
@@ -85,6 +85,7 @@ export function bindEvents(ctrl: UIController): () => void {
   const scheduleAreaStoryQuickRefresh = (): void => {
     if (areaStoryQuickRefreshQueued) return;
     areaStoryQuickRefreshQueued = true;
+    const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
       if (disposed) return;
       areaStoryQuickRefreshQueued = false;
@@ -98,16 +99,17 @@ export function bindEvents(ctrl: UIController): () => void {
       const actual = [...column.querySelectorAll<HTMLButtonElement>('[data-area-story-quick-enter]')]
         .map(button => button.dataset.areaStoryQuickEnter ?? '');
       if (column.dataset.columnBinding !== areaId || expected.length !== actual.length
-        || expected.some((entryId, index) => entryId !== actual[index])) ctrl.refreshPanels(['left']);
+        || expected.some((entryId, index) => entryId !== actual[index])) ctrl.refreshObservedRegion('area-navigation', surface);
     });
   };
   const scheduleAchievementRefresh = (): void => {
     if (!ctrl.started || ctrl.panelState.service !== 'records' || achievementRefreshQueued) return;
     achievementRefreshQueued = true;
+    const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
       if (disposed) return;
       achievementRefreshQueued = false;
-      refreshAchievementRows(ctrl);
+      ctrl.refreshObservedRegion('achievement-records', surface);
     });
   };
   // Story 状态事件可能在同一同步结算里成对重入（旧 run replaced → 新 run triggered，
@@ -115,13 +117,14 @@ export function bindEvents(ctrl: UIController): () => void {
   const scheduleStoryMovementRefresh = (): void => {
     if (storyMovementRefreshQueued) return;
     storyMovementRefreshQueued = true;
+    const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
       if (disposed) return;
       storyMovementRefreshQueued = false;
       const next = ctrl.game.story.isBlockingMovement();
       if (next === storyMovementBlocked) return;
       storyMovementBlocked = next;
-      if (ctrl.started) ctrl.refreshPanels(['left']);
+      if (ctrl.started) ctrl.refreshObservedRegion('area-navigation', surface);
     });
   };
   on('storyTriggered', event => { if (event.type === 'storyTriggered' && !event.replayId) scheduleStoryMovementRefresh(); });
@@ -199,6 +202,7 @@ export function bindEvents(ctrl: UIController): () => void {
     else playbackOwners.add(event.owner);
     if (playbackRefreshQueued) return;
     playbackRefreshQueued = true;
+    const surface = ctrl.getCurrentSurfaceToken();
     queueMicrotask(() => {
       if (disposed) return;
       playbackRefreshQueued = false;
@@ -209,7 +213,7 @@ export function bindEvents(ctrl: UIController): () => void {
         if (replay?.replayId === replayId) ctrl.chat.syncCurrentStory({ ...ctrl.panelState, conversationVariantId: replay.owner }, ctrl.game, replayId);
       }
       playbackReplays.clear();
-      if (ctrl.started) ctrl.refreshChatPanel();
+      if (ctrl.started) ctrl.refreshObservedRegion('chat-playback', surface);
       scheduleStoryMovementRefresh();
     });
   });

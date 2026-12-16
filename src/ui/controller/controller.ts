@@ -72,6 +72,7 @@ import { SelectorPage } from '../navigation/selector-page';
 import { ImportExportService } from '../utilities/import-export';
 import {
   computeRevealFingerprint,
+  refreshAchievementRows,
   refreshRevealIfChanged as refreshRevealIfChangedImpl,
   refreshLight as refreshLightImpl,
   resetSessionPanel as resetSessionPanelImpl,
@@ -136,7 +137,7 @@ import { createCodexShellState, type CodexShellState } from '../runtime-editor/c
 import type { InspectorTab } from '../runtime-editor/codex-details/index';
 import { UISurfaceRuntime, type UISurfaceToken } from '../update/ui-surface';
 import { UIUpdateDispatcher, type UIUpdateSink } from '../update/ui-update-dispatcher';
-import type { UIBehaviorId, UIElementTarget, UIUpdate, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
+import type { UIBehaviorId, UIElementTarget, UIUpdate, UIUpdateApplyResult, UIUpdateDropReason, UIUpdateMergeReason, UIUpdateRequest } from '../update/ui-update-types';
 import {
   createDatapackWorkspaceState,
   selectDatapackPack as selectDatapackPackState,
@@ -320,7 +321,7 @@ export interface UIRefreshObservation {
   reason: string;
   surfaceKey: string;
   generation: number;
-  outcome: UIUpdateApplyResult | 'dropped';
+  outcome: UIUpdateApplyResult | 'dropped' | 'merged';
   fallbackReason?: string;
 }
 
@@ -383,8 +384,6 @@ export class UIController {
   notificationFallbackRendered = false;
   /** @internal 奖励通知延迟入流计时器（Story 末尾留一拍）。 */
   rewardTimer: ReturnType<typeof setTimeout> | null = null;
-  /** @internal 合并同一事件循环内由 EventBus 与点击处理器产生的重复重建。 */
-  private renderScheduled = false;
   private mounted = false;
   private destroyed = false;
   private readonly lifetime = new AbortController();
@@ -558,11 +557,11 @@ export class UIController {
     this.uiBehaviors = createDefaultUIBehaviorRegistry();
     const updateSink: UIUpdateSink = {
       getCurrentSurfaceToken: () => this.getCurrentSurfaceToken(),
-      isSurfaceCurrent: token => this.isSurfaceCurrent(token),
-      isColumnCurrent: token => this.columns.token(token.instanceId)?.generation === token.generation,
+      isSurfaceCurrent: (token, requireMounted) => this.isSurfaceCurrent(token, requireMounted),
+      isColumnCurrent: token => this.columns.isCurrent(token) && this.columns.node(token.instanceId)?.isConnected === true,
       apply: update => this.applyUIUpdate(update),
-      applyBatch: updates => this.applyUIUpdates(updates),
       onDrop: (update, reason) => this.onDroppedUIUpdate(update, reason),
+      onMerge: (update, reason: UIUpdateMergeReason) => this.recordUIUpdate(update, 'merged', reason),
     };
     this.updates = new UIUpdateDispatcher(updateSink);
     // 未读计数（对话空间语义）：通讯录角色行气泡 = 该学生就绪队列条数（尾巴 + 台阶）
@@ -650,7 +649,6 @@ export class UIController {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
-    this.renderScheduled = false;
     ++this.workbenchIntent;
     this.updates.dispose();
     this.lifetime.abort();
@@ -759,15 +757,21 @@ export class UIController {
     return this.surfaceRuntime.current();
   }
 
-  /** 只有 token、generation 与最近一次 DOM mount 均一致时，更新才允许落到当前 DOM。 */
-  isSurfaceCurrent(token: UISurfaceToken): boolean {
+  /** 局部补丁必须命中挂载；结构更新可为当前逻辑页面建立新挂载。 */
+  isSurfaceCurrent(token: UISurfaceToken, requireMounted = true): boolean {
     this.surfaceRuntime.sync(this.panelState);
-    return this.surfaceRuntime.isCurrent(token);
+    return !this.destroyed && this.surfaceRuntime.isCurrent(token, requireMounted);
   }
 
   /** 请求一次行为/区域/结构更新；同一事件循环内会自动合并。 */
   requestUIUpdate(request: UIUpdateRequest): void {
     this.updates.request(request);
+  }
+
+  /** These observation consumers project settled data without an independent DOM write path. */
+  refreshObservedRegion(region: 'chat-playback' | 'area-navigation' | 'achievement-records', token?: UISurfaceToken): void {
+    this.updates.applyNow({ type: 'region', destination: { kind: 'host' }, token,
+      hostId: 'workspace.observations.' + region, reason: region });
   }
 
   /** 已挂载 Operation 内的单次命令提交一份 detached View，并只更新该工作区区域。 */
@@ -781,6 +785,7 @@ export class UIController {
     this.pendingOperationRefresh = { view, focus, notice };
     this.requestUIUpdate({
       type: 'region',
+      destination: { kind: 'host' },
       hostId: OPERATION_WORKSPACE_REGION_HOST_ID,
       reason: 'operation-command',
     });
@@ -867,6 +872,7 @@ export class UIController {
     this.pendingMapRefreshRunId = runId;
     this.requestUIUpdate({
       type: 'region',
+      destination: { kind: 'host' },
       hostId: refreshEncounterOnly ? MAP_ENCOUNTER_REGION_HOST_ID : MAP_WORKSPACE_REGION_HOST_ID,
       reason: 'map-command',
     });
@@ -877,7 +883,7 @@ export class UIController {
   private requestMapEntryWorkspaceRefresh(reason: string): void {
     const route = this.panelState.workspaceNavigation?.current;
     if (this.panelState.workspace || this.panelState.service !== 'game' || route?.kind !== 'map-entry') return;
-    this.requestUIUpdate({ type: 'region', hostId: MAP_ENTRY_WORKSPACE_REGION_HOST_ID, reason });
+    this.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: MAP_ENTRY_WORKSPACE_REGION_HOST_ID, reason });
     this.flushUIUpdates();
   }
 
@@ -901,7 +907,10 @@ export class UIController {
 
   /** 立即执行单个元素级更新；内容揭示变化使用它替换单张 Spot 卡片。 */
   applyUIElement(target: UIElementTarget, key: string, reason: string, hostId?: string, instanceId?: string): UIUpdateApplyResult {
-    return this.updates.applyNow({ type: 'element', target, key, reason, hostId, instanceId, columnToken: instanceId ? this.columns.token(instanceId) : undefined });
+    const destination = instanceId === undefined
+      ? { kind: 'host' } as const
+      : { kind: 'column', instanceId, columnToken: this.columns.token(instanceId) } as const;
+    return this.updates.applyNow({ type: 'element', target, key, reason, hostId, destination });
   }
 
   /** Runtime Editor 批量提交开始：事件仍可广播，但揭示 UI 不在批次中间重复刷新。 */
@@ -1119,7 +1128,7 @@ export class UIController {
     if (this.panelState.workspace?.type !== 'shop') return;
     for (const hostId of [...new Set(hostIds)]) {
       if (!SHOP_REGION_HOST_IDS.includes(hostId as typeof SHOP_REGION_HOST_IDS[number])) continue;
-      this.requestUIUpdate({ type: 'region', hostId, reason });
+      this.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId, reason });
     }
   }
 
@@ -1250,13 +1259,7 @@ export class UIController {
 
   /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
   scheduleRender(): void {
-    if (this.destroyed || this.renderScheduled) return;
-    this.renderScheduled = true;
-    queueMicrotask(() => {
-      if (!this.renderScheduled) return;
-      this.renderScheduled = false;
-      this.render();
-    });
+    this.requestUIUpdate({ type: 'structure', scope: 'app', reason: 'schedule-render' });
   }
 
   /** 只替换发生变化的工作区面板，保留其它面板、焦点与事件状态。 */
@@ -1342,10 +1345,10 @@ export class UIController {
     };
   }
 
-  /** Optional instance target for new callers; old panel names are appearance aliases only. */
   requestColumnRefresh(instanceId: string): void {
-    if (this.storyEditor.refreshInstance(instanceId)) return;
-    this.updates.request({ type: 'region', hostId: instanceId, instanceId, columnToken: this.columns.token(instanceId), reason: 'column-change' });
+    const hostId = this.storyEditor.isOpen() && instanceId.startsWith('editor-workbench/') ? STORY_EDITOR_REGION : instanceId;
+    this.requestUIUpdate({ type: 'region', hostId, destination: { kind: 'column', instanceId, columnToken: this.columns.token(instanceId) },
+      reason: 'column-change' });
   }
 
   private refreshColumnsForPanels(panels: readonly ('left' | 'center' | 'right')[]): boolean {
@@ -1363,7 +1366,7 @@ export class UIController {
   }
 
   refreshColumnInstances(ids: readonly string[], expected?: ColumnToken): boolean {
-    if (expected && this.columns.token(expected.instanceId)?.generation !== expected.generation) return false;
+    if (this.destroyed || expected && !this.columns.isCurrent(expected)) return false;
     if (this.storyEditor.isOpen() && ids.length > 0 && ids.every(id => id.startsWith('editor-workbench/'))) {
       const ctx = createThemedUIContext(this);
       return this.storyEditor.refresh(ctx);
@@ -1432,7 +1435,6 @@ export class UIController {
     this.refreshStats.fullRenders += 1;
     if (this.panelState.workspace) this.refreshStats.workspaceRenders += 1;
     this.publishRefreshStats();
-    this.renderScheduled = false;
     // 交互触发重建前处理 hover 弹层：锚点被重建移除才关闭；
     // body 级弹窗（如图鉴）内的锚点不受 #app 重建影响，浮层保留
     this.popovers.retainIfAnchored();
@@ -1695,12 +1697,13 @@ export class UIController {
       return outcome;
     }
     if (update.type === 'element') {
+      const instanceId = update.destination.kind === 'column' ? update.destination.instanceId : undefined;
       const applied = update.target === 'spot.card'
-        ? this.refreshSpotCard(update.key, update.instanceId)
+        ? this.refreshSpotCard(update.key, instanceId)
         : update.target === 'enhancement.card'
-          ? this.refreshEnhancementCard(update.key, update.instanceId)
+          ? this.refreshEnhancementCard(update.key, instanceId)
           : update.target === 'area.nav'
-            ? this.refreshAreaNavItem(update.key, update.instanceId)
+            ? this.refreshAreaNavItem(update.key, instanceId)
             : false;
       if (applied) this.refreshStats.elementRefreshes += 1;
       else this.refreshStats.elementMisses += 1;
@@ -1720,8 +1723,30 @@ export class UIController {
         this.recordUIUpdate(update, applied ? 'applied' : 'not-found', recovery ? 'story-editor-shell-recovery' : undefined);
         return applied ? 'applied' : 'not-found';
       }
-      if (update.instanceId) {
-        return this.refreshColumnInstances([update.instanceId], update.columnToken) ? 'applied' : 'not-found';
+      if (update.destination.kind === 'column') {
+        const { instanceId, columnToken } = update.destination;
+        const outcome = this.refreshColumnInstances([instanceId], columnToken) ? 'applied' : 'not-found';
+        this.recordUIUpdate(update, outcome, outcome === 'not-found' ? 'column-target-missing' : undefined);
+        return outcome;
+      }
+      if (update.hostId.startsWith('workspace.observations.')) {
+        if (update.hostId === 'workspace.observations.chat-playback') this.refreshChatPanel();
+        else if (update.hostId === 'workspace.observations.area-navigation') this.refreshPanels(['left']);
+        else if (update.hostId === 'workspace.observations.achievement-records') refreshAchievementRows(this);
+        else return 'unsupported';
+        this.recordUIUpdate(update, 'applied');
+        return 'applied';
+      }
+      if (update.hostId.startsWith('workspace.editor-data.')) {
+        if (!this.workbench.isOpen) return 'not-found';
+        if (update.hostId === 'workspace.editor-data.pack-status') this.refreshWorkbenchPackStatus();
+        else if (update.hostId === 'workspace.editor-data.content-change') this.refreshWorkbenchData(false);
+        else if (update.hostId.startsWith('workspace.editor-data.record.')) {
+          this.refreshWorkbenchData(false, update.hostId.slice('workspace.editor-data.record.'.length));
+          if (update.reason === 'author-source-ready' && this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
+        } else return 'unsupported';
+        this.recordUIUpdate(update, 'applied');
+        return 'applied';
       }
       if (update.hostId === AREA_MAP_REGION) {
         const applied = this.areaMaps.apply();
@@ -1830,29 +1855,9 @@ export class UIController {
     return 'applied';
   }
 
-  private applyUIUpdates(updates: readonly UIUpdate[]): readonly UIUpdateApplyResult[] {
-    if (this.packInteractionBlocked()) return updates.map(() => 'not-found');
-    const shopRegions = updates.filter((update): update is Extract<UIUpdate, { type: 'region' }> =>
-      update.type === 'region'
-      && this.panelState.workspace?.type === 'shop'
-      && SHOP_REGION_HOST_IDS.includes(update.hostId as typeof SHOP_REGION_HOST_IDS[number]),
-    );
-    const refreshedShopRegions = shopRegions.length > 0
-      ? this.refreshShopRegions([...new Set(shopRegions.map(update => update.hostId))])
-      : false;
-    return updates.map(update => {
-      if (shopRegions.includes(update as Extract<UIUpdate, { type: 'region' }>)) {
-        const outcome = refreshedShopRegions ? 'applied' : 'not-found';
-        this.recordUIUpdate(update, outcome, refreshedShopRegions ? undefined : 'region-host-missing');
-        return outcome;
-      }
-      return this.applyUIUpdate(update);
-    });
-  }
-
-  private onDroppedUIUpdate(update: UIUpdate, reason: 'stale-surface' | 'stale-column' = 'stale-surface'): void {
+  private onDroppedUIUpdate(update: UIUpdate, reason: UIUpdateDropReason): void {
     this.refreshStats.droppedUpdates += 1;
-    this.publishRefreshStats();
+    // A rejected update must not touch even the live root's diagnostic attributes.
     this.recordUIUpdate(update, 'dropped', reason);
   }
 
@@ -2320,34 +2325,12 @@ export class UIController {
       if (id && focus) this.workbenchFocus.set(id, focus);
     }, { signal: abort.signal });
     const packQuery = this.host.packs;
-    const unbindPackStatus = packQuery.onPackOrganizationChange?.(status => {
-      if (abort.signal.aborted) return;
-      const element = shell.querySelector<HTMLElement>('[data-editor-pack-organization]');
-      if (!element) return;
-      const label = editorPackOrganizationLabel(status);
-      if (element.textContent !== label) {
-        element.textContent = label;
-        element.title = label;
-      }
-      if (status.stage === 'ready' || status.stage === 'failed') queueMicrotask(() => {
-        if (abort.signal.aborted || !this.workbench.isOpen) return;
-        if (packQuery.getRunningPackRevision?.() !== this.lastEditorExplorerPackRevision) {
-          this.lastEditorExplorerPackRevision = packQuery.getRunningPackRevision?.();
-          this.storyEditor.reconcilePackConfiguration();
-          this.refreshWorkbenchData(true);
-        } else this.refreshMountedEditorExplorer();
-      });
+    const unbindPackStatus = packQuery.onPackOrganizationChange?.(() => {
+      if (!abort.signal.aborted) this.requestWorkbenchProjection('pack-status');
     });
     if (unbindPackStatus) abort.signal.addEventListener('abort', unbindPackStatus, { once: true });
-    let worldRefreshQueued = false;
     const refreshWorldResources = () => {
-      if (worldRefreshQueued) return;
-      worldRefreshQueued = true;
-      queueMicrotask(() => {
-        worldRefreshQueued = false;
-        if (abort.signal.aborted || this.packInteractionBlocked()) return;
-        this.refreshWorkbenchData(false);
-      });
+      if (!abort.signal.aborted) this.requestWorkbenchProjection('content-change');
     };
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
       abort.signal.addEventListener('abort', this.host.events.observe(event, refreshWorldResources), { once: true });
@@ -2831,10 +2814,7 @@ export class UIController {
       void runtime.openAuthoringWorkingView(id, current).then(() => {
         clear();
         if (!current()) return;
-        this.refreshMountedEditorExplorer();
-        const active = this.activeWorldBrowseInstance();
-        if (active?.state.provider.packRecordId === id) this.refreshWorldDetail(this.createPanelUIContext(), active);
-        if (this.storyEditor.isOpen()) this.storyEditor.requestRefresh();
+        this.requestWorkbenchProjection(id, 'author-source-ready');
       }, error => {
         clear();
         if (current() && this.workbench.isOpen) this.toast.show('读取作者文件失败：' + String(error), 'error');
@@ -3158,7 +3138,7 @@ export class UIController {
     this.columns.adopt(host, ctx, frame);
     this.columnFrames.set('editor-workbench', frame);
     const surface = this.surfaceRuntime.sync(this.panelState);
-    if (!this.surfaceRuntime.isCurrent(surface)) this.surfaceRuntime.markMounted();
+    if (!preserveMounts || !this.surfaceRuntime.isCurrent(surface)) this.surfaceRuntime.markMounted();
     commit();
     if (!preserveMounts && chrome) {
       this.reflectWorkbenchChrome(ctx, shell, chrome);
@@ -3451,7 +3431,7 @@ export class UIController {
               || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
             cached!.project = project;
             if (this.packInteractionBlocked()) return;
-            this.refreshWorkbenchData(false, id);
+            this.requestWorkbenchProjection(id, 'working-project-ready');
           }, error => {
             if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot) return;
             cached!.unsubscribe?.();
@@ -3673,6 +3653,31 @@ export class UIController {
     if (!this.canNavigateToWorldEntity(ref, sourceKey)) return false;
     const opened = this.openWorldResource(ref, false, sourceKey);
     return opened && this.locateActiveEditorResource('type');
+  }
+
+  private requestWorkbenchProjection(target: 'pack-status' | 'content-change', reason?: undefined): void;
+  private requestWorkbenchProjection(target: string, reason: 'author-source-ready' | 'working-project-ready'): void;
+  private requestWorkbenchProjection(target: string, reason?: string): void {
+    this.requestUIUpdate({ type: 'region', destination: { kind: 'host' },
+      hostId: 'workspace.editor-data.' + (reason ? 'record.' + target : target), reason: reason ?? target });
+  }
+
+  private refreshWorkbenchPackStatus(): void {
+    const query = this.host.packs;
+    const status = query.getPackOrganizationStatus?.();
+    if (!status) return;
+    const element = this.root.querySelector<HTMLElement>('[data-editor-workspace] [data-editor-pack-organization]');
+    const label = editorPackOrganizationLabel(status);
+    if (element && element.textContent !== label) {
+      element.textContent = label;
+      element.title = label;
+    }
+    if (status.stage !== 'ready' && status.stage !== 'failed') return;
+    if (query.getRunningPackRevision?.() !== this.lastEditorExplorerPackRevision) {
+      this.lastEditorExplorerPackRevision = query.getRunningPackRevision?.();
+      this.storyEditor.reconcilePackConfiguration();
+      this.refreshWorkbenchData(true);
+    } else this.refreshMountedEditorExplorer();
   }
 
   private refreshWorkbenchData(packChanged: boolean, workingRecordId?: string): void {

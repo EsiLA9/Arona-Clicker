@@ -1,6 +1,9 @@
 import type {
   UIUpdate,
   UIUpdateApplyResult,
+  UIUpdateDestination,
+  UIUpdateDropReason,
+  UIUpdateMergeReason,
   UIUpdateRequest,
 } from './ui-update-types';
 import { sameSurfaceToken, type UISurfaceToken } from './ui-surface';
@@ -8,62 +11,68 @@ import type { ColumnToken } from '../workspace/workspace-columns';
 
 export interface UIUpdateSink {
   getCurrentSurfaceToken(): UISurfaceToken;
-  isSurfaceCurrent(token: UISurfaceToken): boolean;
-  /** Optional so legacy sinks can keep host-scoped updates without owning column lifecycle. */
+  isSurfaceCurrent(token: UISurfaceToken, requireMounted?: boolean): boolean;
   isColumnCurrent?(token: ColumnToken): boolean;
   apply(update: UIUpdate): UIUpdateApplyResult;
-  applyBatch?(updates: readonly UIUpdate[]): readonly UIUpdateApplyResult[];
-  onDrop?(update: UIUpdate, reason: 'stale-surface' | 'stale-column'): void;
+  onDrop?(update: UIUpdate, reason: UIUpdateDropReason): void;
+  onMerge?(update: UIUpdate, reason: UIUpdateMergeReason): void;
 }
 
-type ColumnScopedUpdate = Extract<UIUpdate, { type: 'region' | 'element' }>;
+type Region = Extract<UIUpdate, { type: 'region' }>;
+type Structure = Extract<UIUpdate, { type: 'structure' }>;
 
-function columnInstanceId(update: ColumnScopedUpdate): string | undefined {
-  return update.instanceId ?? update.columnToken?.instanceId;
-}
-
-function hasValidColumnIdentity(update: ColumnScopedUpdate): boolean {
-  const instanceId = columnInstanceId(update);
-  return !update.columnToken || update.columnToken.instanceId === instanceId;
-}
-
-function sameColumnMount(left: ColumnScopedUpdate, right: ColumnScopedUpdate): boolean {
-  const leftInstanceId = columnInstanceId(left);
-  const rightInstanceId = columnInstanceId(right);
-  if (!leftInstanceId && !rightInstanceId) return true;
-  if (!leftInstanceId || leftInstanceId !== rightInstanceId) return false;
-  if (!left.columnToken && !right.columnToken) return true;
-  return Boolean(left.columnToken && right.columnToken
-    && left.columnToken.instanceId === right.columnToken.instanceId
-    && left.columnToken.generation === right.columnToken.generation);
+function sameDestination(a: UIUpdateDestination, b: UIUpdateDestination): boolean {
+  if (a.kind === 'host') return b.kind === 'host';
+  return b.kind === 'column'
+    && a.instanceId === b.instanceId
+    && a.columnToken?.owner === b.columnToken?.owner
+    && a.columnToken?.generation === b.columnToken?.generation;
 }
 
 function updateIdentity(update: UIUpdate): string {
-  const prefix = `${update.token.key}@${update.token.generation}:${update.type}`;
-  if (update.type === 'behavior') return `${prefix}:${update.behavior}:${update.key}:${update.hostId ?? ''}`;
-  if (update.type === 'element') {
-    const instanceId = columnInstanceId(update) ?? '';
-    const columnGeneration = update.columnToken?.generation ?? '';
-    return `${prefix}:${update.target}:${update.key}:${instanceId}:${columnGeneration}:${update.hostId ?? ''}`;
-  }
-  if (update.type === 'region') {
-    const instanceId = columnInstanceId(update) ?? '';
-    const columnGeneration = update.columnToken?.generation ?? '';
-    return `${prefix}:${update.hostId}:${instanceId}:${columnGeneration}`;
-  }
-  return `${prefix}:${update.scope}`;
+  const prefix = [update.token.key, update.token.generation, update.type];
+  if (update.type === 'structure') return JSON.stringify([...prefix, update.scope]);
+  if (update.type === 'behavior') return JSON.stringify([...prefix, update.behavior, update.key, update.hostId]);
+  const target = update.destination;
+  const destination = target.kind === 'host' ? [target.kind] : [target.kind, target.instanceId, target.columnToken?.generation];
+  if (update.type === 'region') return JSON.stringify([...prefix, destination, update.hostId]);
+  return JSON.stringify([...prefix, destination, update.target, update.key, update.hostId]);
 }
 
 function priority(update: UIUpdate): number {
-  if (update.type === 'structure') return 0;
-  if (update.type === 'region') return 1;
-  if (update.type === 'element') return 2;
-  return 3;
+  if (update.type === 'structure') return update.scope === 'app' ? 0 : 1;
+  if (update.type === 'region') return 2;
+  if (update.type === 'element') return 3;
+  return 4;
+}
+
+function within(host: string, scope: string): boolean {
+  return host === scope || host.startsWith(scope + '.');
+}
+
+function coverage(higher: Structure | Region, lower: UIUpdate): UIUpdateMergeReason | undefined {
+  if (!sameSurfaceToken(higher.token, lower.token)) return;
+  // Behavior updates can represent one-shot presentation (e.g. gain animation).
+  if (lower.type === 'behavior') return;
+  if (higher.type === 'structure') {
+    if (lower.type === 'structure') {
+      return higher.scope === 'app' && lower.scope === 'workspace' ? 'covered-by-structure' : undefined;
+    }
+    const host = lower.hostId;
+    if ((host && (higher.scope === 'app' || within(host, 'workspace')))
+      || (higher.scope === 'app' && lower.destination.kind === 'column')) return 'covered-by-structure';
+    return;
+  }
+  if (lower.type === 'element' && lower.hostId && within(lower.hostId, higher.hostId)
+    && sameDestination(higher.destination, lower.destination)) return 'covered-by-region';
 }
 
 export class UIUpdateDispatcher {
+  // Intern opaque owners only for this pending wave; JSON keys preserve ordering and boundaries.
   private readonly pending = new Map<string, UIUpdate>();
-  private flushScheduled = false;
+  private readonly owners = new Map<symbol, number>();
+  private scheduled: symbol | undefined;
+  private flushing = false;
   private disposed = false;
 
   constructor(private readonly sink: UIUpdateSink) {}
@@ -71,98 +80,111 @@ export class UIUpdateDispatcher {
   dispose(): void {
     this.disposed = true;
     this.pending.clear();
-    this.flushScheduled = false;
+    this.owners.clear();
+    this.scheduled = undefined;
   }
 
   request(request: UIUpdateRequest): void {
     if (this.disposed) return;
     const update = this.normalize(request);
-    this.pending.set(updateIdentity(update), update);
-    if (this.flushScheduled) return;
-    this.flushScheduled = true;
-    queueMicrotask(() => this.flushNow());
+    if (!this.validate(update)) return;
+    const destination = update.type === 'region' || update.type === 'element' ? update.destination : undefined;
+    const columnOwner = destination?.kind === 'column' ? destination.columnToken?.owner : undefined;
+    const id = JSON.stringify([this.ownerKey(update.token.host), this.ownerKey(columnOwner), updateIdentity(update)]);
+    const previous = this.pending.get(id);
+    this.pending.set(id, update);
+    if (previous) this.sink.onMerge?.(previous, 'duplicate');
+    this.schedule();
   }
 
   applyNow(request: UIUpdateRequest): UIUpdateApplyResult {
     if (this.disposed) return 'not-found';
-    return this.dispatch(this.normalize(request));
+    const update = this.normalize(request);
+    return this.validate(update) ? this.sink.apply(update) : 'not-found';
   }
 
   flushNow(): void {
-    if (this.disposed) return;
-    this.flushScheduled = false;
-    if (this.pending.size === 0) return;
-    const queued = [...this.pending.values()];
+    if (this.disposed || this.flushing) return;
+    this.scheduled = undefined;
+    if (!this.pending.size) return;
+    const wave = [...this.pending.values()];
     this.pending.clear();
-
-    const surfaceEligible = queued.filter(update => {
-      if (this.sink.isSurfaceCurrent(update.token)) return true;
-      this.sink.onDrop?.(update, 'stale-surface');
-      return false;
-    });
-    const eligible = surfaceEligible.filter(update => {
-      if (update.type !== 'region' && update.type !== 'element') return true;
-      if (!hasValidColumnIdentity(update)) {
-        this.sink.onDrop?.(update, 'stale-column');
-        return false;
+    this.owners.clear();
+    this.flushing = true;
+    try {
+      const queued = wave.filter(update => this.validate(update)).sort((a, b) => priority(a) - priority(b));
+      const merged = new Set<UIUpdate>();
+      for (let i = 0; i < queued.length && !this.disposed; i += 1) {
+        const update = queued[i];
+        if (merged.has(update) || !this.validate(update)) continue;
+        // Determine which still-live requests this write would replace. Rendering can
+        // retire their old generation, so decide coverage before the write.
+        const covered: { update: UIUpdate; reason: UIUpdateMergeReason }[] = [];
+        if (update.type === 'structure' || update.type === 'region') {
+          for (let j = i + 1; j < queued.length; j += 1) {
+            const local = queued[j];
+            const reason = !merged.has(local) && coverage(update, local);
+            if (reason && !this.invalidReason(local)) covered.push({ update: local, reason });
+          }
+        }
+        if (!this.validate(update)) continue;
+        if (this.sink.apply(update) !== 'applied') continue;
+        for (const local of covered) {
+          merged.add(local.update);
+          this.sink.onMerge?.(local.update, local.reason);
+        }
       }
-      if (!update.columnToken || !this.sink.isColumnCurrent || this.sink.isColumnCurrent(update.columnToken)) return true;
-      this.sink.onDrop?.(update, 'stale-column');
-      return false;
-    });
-    if (eligible.length === 0) return;
-
-    const effective = this.reduceByRegion(this.reduceByStructure(eligible)).sort((left, right) => priority(left) - priority(right));
-    if (this.sink.applyBatch) {
-      this.sink.applyBatch(effective);
-      return;
+    } finally {
+      this.flushing = false;
+      this.schedule();
     }
-    for (const update of effective) this.sink.apply(update);
+  }
+
+  private ownerKey(owner: symbol | undefined): number | null {
+    if (owner === undefined) return null;
+    const id = this.owners.get(owner) ?? this.owners.size;
+    this.owners.set(owner, id);
+    return id;
+  }
+
+  private schedule(): void {
+    if (this.disposed || this.scheduled || !this.pending.size) return;
+    const ticket = this.scheduled = Symbol('ui-update-wave');
+    queueMicrotask(() => {
+      if (this.scheduled === ticket) this.flushNow();
+    });
   }
 
   private normalize(request: UIUpdateRequest): UIUpdate {
-    const token = request.token ?? this.sink.getCurrentSurfaceToken();
+    const token = { ...(request.token ?? this.sink.getCurrentSurfaceToken()) };
     const reason = request.reason ?? request.type;
-    return { ...request, token: { ...token }, reason } as UIUpdate;
-  }
-
-  private dispatch(update: UIUpdate): UIUpdateApplyResult {
-    if (!this.sink.isSurfaceCurrent(update.token)) {
-      this.sink.onDrop?.(update, 'stale-surface');
-      return 'not-found';
+    if (request.type === 'element' || request.type === 'region') {
+      const destination = request.destination;
+      const snapshot: UIUpdateDestination = destination.kind === 'host'
+        ? { kind: 'host' }
+        : { ...destination, columnToken: destination.columnToken && { ...destination.columnToken } };
+      return { ...request, destination: snapshot, token, reason };
     }
-    if ((update.type === 'region' || update.type === 'element')
-      && (!hasValidColumnIdentity(update)
-        || (update.columnToken && this.sink.isColumnCurrent && !this.sink.isColumnCurrent(update.columnToken)))) {
-      this.sink.onDrop?.(update, 'stale-column');
-      return 'not-found';
+    return { ...request, token, reason };
+  }
+
+  private invalidReason(update: UIUpdate): UIUpdateDropReason | undefined {
+    if (!sameSurfaceToken(update.token, this.sink.getCurrentSurfaceToken())
+      || !this.sink.isSurfaceCurrent(update.token, update.type !== 'structure')) return 'stale-surface';
+    if ((update.type === 'region' || update.type === 'element') && update.destination.kind === 'column') {
+      const { instanceId, columnToken } = update.destination;
+      if (!columnToken) return 'missing-column-token';
+      if (columnToken.instanceId !== instanceId) return 'stale-column';
+      if (!this.sink.isColumnCurrent) return 'missing-column-validator';
+      if (!this.sink.isColumnCurrent(columnToken)) return 'stale-column';
     }
-    return this.sink.apply(update);
   }
 
-  private reduceByStructure(updates: UIUpdate[]): UIUpdate[] {
-    const structure = updates.find(update => update.type === 'structure' && update.scope === 'app');
-    if (structure) return [structure];
-    const workspaceStructure = updates.find(update => update.type === 'structure' && update.scope === 'workspace');
-    if (!workspaceStructure) return updates;
-    return [workspaceStructure];
-  }
-
-  private reduceByRegion(updates: UIUpdate[]): UIUpdate[] {
-    const regions = updates.filter((update): update is Extract<UIUpdate, { type: 'region' }> => update.type === 'region');
-    if (regions.length === 0) return updates;
-    return updates.filter(update => {
-      if ((update.type !== 'behavior' && update.type !== 'element') || !update.hostId) return true;
-      const hostId = update.hostId;
-      return !regions.some(region => {
-        if (!sameSurfaceToken(region.token, update.token)) return false;
-        if (update.type === 'element' && (columnInstanceId(region) || columnInstanceId(update))) {
-          // A column refresh covers its own element work, regardless of the theme host
-          // name; never let an ambiguous or different display instance cover it.
-          return sameColumnMount(region, update);
-        }
-        return hostId === region.hostId || hostId.startsWith(`${region.hostId}.`);
-      });
-    });
+  private validate(update: UIUpdate): boolean {
+    if (this.disposed) return false;
+    const reason = this.invalidReason(update);
+    if (!reason) return true;
+    this.sink.onDrop?.(update, reason);
+    return false;
   }
 }

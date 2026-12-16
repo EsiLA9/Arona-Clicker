@@ -4,7 +4,7 @@ import { bindColumnActions } from './column-actions';
 import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { workspaceColumnScrollTargets } from '../interaction/workspace-scroll';
 
-export interface ColumnToken { readonly instanceId: string; readonly generation: number }
+export interface ColumnToken { readonly owner: symbol; readonly instanceId: string; readonly generation: number }
 interface MountedColumn {
   node: HTMLElement;
   ctx: UIContext;
@@ -35,10 +35,14 @@ export interface ColumnMutationHooks {
 export class WorkspaceColumns {
   private readonly mounted = new Map<string, MountedColumn>();
   private generation = 0;
+  private readonly owner = Symbol('workspace-columns');
 
   constructor(private readonly hooks: ColumnMutationHooks = {}) {}
 
   token(instanceId: string): ColumnToken | undefined { return this.mounted.get(instanceId)?.token; }
+  isCurrent(token: ColumnToken): boolean {
+    return token.owner === this.owner && this.mounted.get(token.instanceId)?.token.generation === token.generation;
+  }
   node(instanceId: string): HTMLElement | undefined { return this.mounted.get(instanceId)?.node; }
   spec(instanceId: string): WorkspaceColumnSpec | undefined { return this.mounted.get(instanceId)?.spec; }
   ids(): string[] { return [...this.mounted.keys()]; }
@@ -52,7 +56,7 @@ export class WorkspaceColumns {
   private bind(node: HTMLElement, ctx: UIContext, scope: string, spec: WorkspaceColumnSpec,
     workspaceBack: (() => void) | null = null, mounts = this.mounted): MountedColumn {
     const id = columnInstanceId(scope, spec);
-    const record: MountedColumn = { node, ctx, spec, workspaceBack, markup: renderWorkspaceColumn(ctx, spec, scope), token: { instanceId: id, generation: ++this.generation }, cleanup: () => {} };
+    const record: MountedColumn = { node, ctx, spec, workspaceBack, markup: renderWorkspaceColumn(ctx, spec, scope), token: { owner: this.owner, instanceId: id, generation: ++this.generation }, cleanup: () => {} };
     const back = (event: Event): void => {
       const target = event.target instanceof Element ? event.target : null;
       const button = target?.closest(record.spec.backSelector ?? '[data-column-back], [data-workspace-back]');
@@ -228,7 +232,7 @@ export class WorkspaceColumns {
 
   update(instanceId: string, spec: WorkspaceColumnSpec, token?: ColumnToken, ctx?: UIContext, onBack?: (() => void) | null): boolean {
     const current = this.mounted.get(instanceId);
-    if (!current || (token && (token.instanceId !== instanceId || token.generation !== current.token.generation))) return false;
+    if (!current || (token && (token.instanceId !== instanceId || !this.isCurrent(token)))) return false;
     const scope = instanceId.slice(0, instanceId.lastIndexOf('/'));
     if (columnInstanceId(scope, spec) !== instanceId) return false;
     const nextCtx = ctx ?? current.ctx;

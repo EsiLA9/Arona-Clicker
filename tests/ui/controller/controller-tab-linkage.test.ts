@@ -30,6 +30,7 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
   });
 
   afterEach(() => {
+    controller.destroy();
     game.stop();
     localStorage.clear();
   });
@@ -110,4 +111,47 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
     expect(root.querySelector('[data-column-key="tools"]')).toBe(tools);
     expect(root.querySelector<HTMLElement>('[data-column-key="activity"]')?.dataset.columnDefinition).toBe('log');
   });
+  it('queues ten app notifications once and rejects a late update without writing the new page', async () => {
+    const count = controller.getRefreshStats().fullRenders;
+    for (let i = 0; i < 10; i += 1) controller.scheduleRender();
+    await Promise.resolve();
+    expect(controller.getRefreshStats().fullRenders).toBe(count + 1);
+    const oldSurface = controller.getCurrentSurfaceToken();
+    controller.requestUIUpdate({ type: 'structure', scope: 'app', reason: 'queued-old', token: oldSurface });
+    controller.navigateToService('records');
+    controller.render();
+    const page = root.innerHTML;
+    const painted = controller.getRefreshStats().fullRenders;
+    await Promise.resolve();
+    expect(root.innerHTML).toBe(page);
+    expect(controller.getRefreshStats().fullRenders).toBe(painted);
+    expect(controller.getRefreshObservations()).toContainEqual(expect.objectContaining({
+      reason: 'queued-old', outcome: 'dropped', fallbackReason: 'stale-surface',
+    }));
+  });
+
+  it('rejects a foreign or rebound column token without touching a real mounted column', () => {
+    const otherRoot = document.body.appendChild(document.createElement('main'));
+    const other = new UIController(game, otherRoot);
+    try {
+      other.mount();
+      const instanceId = controller.columns.ids().find(id => id.endsWith('/tools'))!;
+      expect(instanceId).toBeDefined();
+      const foreign = other.columns.token(instanceId);
+      const original = controller.columns.token(instanceId)!;
+      expect(foreign).toBeDefined();
+      const request = (columnToken: typeof foreign) => controller.requestUIUpdate({
+        type: 'region', destination: { kind: 'column', instanceId, columnToken }, hostId: instanceId,
+      });
+      const before = root.innerHTML;
+      request(foreign); controller.flushUIUpdates();
+      expect(root.innerHTML).toBe(before);
+      root.querySelector<HTMLButtonElement>('[data-column-action="tools:enh"]')!.click();
+      const swapped = controller.columns.node(instanceId);
+      request(original); controller.flushUIUpdates();
+      expect(controller.columns.node(instanceId)).toBe(swapped);
+      expect(controller.getRefreshObservations().filter(x => x.fallbackReason === 'stale-column')).toHaveLength(2);
+    } finally { other.destroy(); otherRoot.remove(); }
+  });
+
 });

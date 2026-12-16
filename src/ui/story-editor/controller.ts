@@ -1686,11 +1686,6 @@ export class StoryEditorController {
       try { release(); } catch (error) { console.error('剧情编辑器资源释放失败', error); }
     }
   }
-  refreshInstance(instanceId: string): boolean {
-    if (!this.isOpen() || !instanceId.startsWith('editor-workbench/')) return false;
-    this.requestRefresh();
-    return true;
-  }
   open(): void {
     if (this.disposed) return;
     if (this.isOpen()) return;
@@ -1808,7 +1803,7 @@ export class StoryEditorController {
     if (this.isOpen()) this.ctrl.closeEditorWorkspace();
   }
   requestRefresh(): void {
-    if (this.isOpen()) this.ctrl.requestUIUpdate({ type: 'region', hostId: STORY_EDITOR_REGION, reason: 'story-editor-change' });
+    if (this.isOpen()) this.ctrl.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: STORY_EDITOR_REGION, reason: 'story-editor-change' });
   }
 
   private rememberBrowseInstance(): void {

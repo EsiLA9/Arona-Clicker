@@ -12,9 +12,12 @@ export interface UIBehaviorUpdateRequest {
   reason?: string;
 }
 
+export type UIUpdateDestination =
+  | { readonly kind: 'host' }
+  | { readonly kind: 'column'; readonly instanceId: string; readonly columnToken: ColumnToken | undefined };
+
 export interface UIRegionUpdateRequest {
-  instanceId?: string;
-  columnToken?: ColumnToken;
+  destination: UIUpdateDestination;
   type: 'region';
   hostId: string;
   token?: UISurfaceToken;
@@ -27,10 +30,7 @@ export interface UIElementUpdateRequest {
   type: 'element';
   target: UIElementTarget;
   key: string;
-  /** Display instance targeted by this element patch; defaults to legacy host matching when omitted. */
-  instanceId?: string;
-  /** Rejects work queued for an unmounted or rebound column when the sink can validate it. */
-  columnToken?: ColumnToken;
+  destination: UIUpdateDestination;
   hostId?: string;
   token?: UISurfaceToken;
   reason?: string;
@@ -56,3 +56,11 @@ export type UIUpdate =
   | (UIStructureUpdateRequest & { token: UISurfaceToken; reason: string });
 
 export type UIUpdateApplyResult = 'applied' | 'not-found' | 'unsupported';
+
+export type UIUpdateDropReason =
+  | 'stale-surface'
+  | 'stale-column'
+  | 'missing-column-token'
+  | 'missing-column-validator';
+
+export type UIUpdateMergeReason = 'duplicate' | 'covered-by-structure' | 'covered-by-region';

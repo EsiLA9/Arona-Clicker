@@ -2,6 +2,7 @@ import type { PanelState } from '../components/shared/app-shell';
 import { resolveCurrentWorkspaceRoute } from '../workspace/workspace-router';
 
 export interface UISurfaceToken {
+  readonly host: symbol;
   readonly key: string;
   readonly generation: number;
 }
@@ -43,10 +44,11 @@ export function surfaceKeyOf(state: PanelState): string {
 }
 
 export function sameSurfaceToken(left: UISurfaceToken, right: UISurfaceToken): boolean {
-  return left.key === right.key && left.generation === right.generation;
+  return left.host === right.host && left.key === right.key && left.generation === right.generation;
 }
 
 export class UISurfaceRuntime {
+  private readonly host = Symbol('ui-surface-host');
   private key: string;
   private generation = 0;
   private mounted: UISurfaceToken | null = null;
@@ -66,7 +68,7 @@ export class UISurfaceRuntime {
   }
 
   current(): UISurfaceToken {
-    return { key: this.key, generation: this.generation };
+    return { host: this.host, key: this.key, generation: this.generation };
   }
 
   markMounted(): UISurfaceToken {
@@ -75,9 +77,8 @@ export class UISurfaceRuntime {
     return this.current();
   }
 
-  isCurrent(token: UISurfaceToken): boolean {
+  isCurrent(token: UISurfaceToken, requireMounted = true): boolean {
     return sameSurfaceToken(token, this.current())
-      && this.mounted !== null
-      && sameSurfaceToken(token, this.mounted);
+      && (!requireMounted || (this.mounted !== null && sameSurfaceToken(token, this.mounted)));
   }
 }

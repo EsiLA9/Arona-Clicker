@@ -125,7 +125,7 @@ export class AreaMapController {
     const s = this.session;
     const fingerprint = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.game.areaMap.getCollectedMapEntries())}`;
     if (force || fingerprint !== this.painted) {
-      this.ctrl.requestUIUpdate({ type: 'region', hostId: AREA_MAP_REGION, reason: 'area-map-state' });
+      this.ctrl.requestUIUpdate({ type: 'region', destination: { kind: 'host' }, hostId: AREA_MAP_REGION, reason: 'area-map-state' });
     }
     return true;
   }
