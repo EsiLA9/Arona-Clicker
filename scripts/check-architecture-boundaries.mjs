@@ -89,6 +89,13 @@ checkBoundary(listTypeScriptFiles(uiRoot).filter(file => ![boot, demo, controlle
 checkBoundary([controller], forbiddenUiRoots.filter(file => file !== path.join(root, 'src', 'arona-clicker', 'runtime', 'runtime')),
   'UI Controller uses read models and commands');
 
+const gameRoot = path.join(root, 'src', 'arona-clicker');
+const publicApp = path.join(root, 'src', 'app', 'index.ts');
+checkBoundary([path.join(gameRoot, 'index.ts'), publicApp], [
+  ...['runtime', 'services', 'state'].map(name => path.join(gameRoot, name)),
+  path.join(root, 'src', 'app', 'runtime-bootstrap'),
+], 'Public barrels do not export runtime internals');
+
 // Actual object boundary as well as import direction. Prevent resurrecting raw global handles
 // or accessing static service members through an accidental cast at a UI action call-site.
 const rawGameMembers = new Set(['mutations', 'effectEngine', 'tickSystem', 'funcletExecutor', 'triggerSystem',

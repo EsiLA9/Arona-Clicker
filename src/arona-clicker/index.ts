@@ -1,7 +1,5 @@
+/** Published data and contracts; composition and live engine services are internal. */
 export type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreview, StoryAuthoringPreviewResult } from './contracts/runtime/story-authoring';
-export { AronaClickerRuntime } from './runtime/runtime';
-export type { AronaClickerRuntimeOptions } from './runtime/runtime';
-export type { GameInstanceOptions, GameInstanceWiring } from './runtime/runtime-options';
 export * from './contracts/character/variant-translation';
 export * from './contracts/character/variant-training';
 export type { GameReadModel, GameCommands, PackCatalogReadModel, PackCatalogCommands, PackCatalogEntry, PackCatalogPane, PackCatalogDependencyHint } from './contracts';
@@ -22,6 +20,4 @@ export { RESOURCES } from './content/resources';
 export { Resource, GLOBAL_RESOURCE_IDS, isGlobalResource, Character, CharacterRarity, CharacterSchool } from './types/ids';
 export { baseItems } from './content/economy/items';
 export { baseAreas } from './content/world/areas';
-export { createGameCommands } from './runtime/runtime-commands';
 export * from './content/def-factory';
-export * from './services';

@@ -5,7 +5,7 @@ export interface AreaMapSession {
   sessionId: string;
   originInitId: string;
   originAreaId: string;
-  runtimeGeneration: number;
+  runtimeGeneration: string;
   currentMapId: string;
   selectedNodeId: string | null;
   history: Array<{ mapId: string; selectedNodeId: string | null }>;
@@ -25,7 +25,7 @@ export function fitAreaMap(view: AreaMapView): AreaMapCamera {
   return { scale, x: 500 - (minX + maxX) / 2 * scale, y: 350 - (minY + maxY) / 2 * scale };
 }
 
-export function createAreaMapSession(sessionId: string, initId: string, areaId: string, view: AreaMapView, generation: number): AreaMapSession {
+export function createAreaMapSession(sessionId: string, initId: string, areaId: string, view: AreaMapView, generation: string): AreaMapSession {
   return { sessionId, originInitId: initId, originAreaId: areaId, runtimeGeneration: generation,
     currentMapId: view.id, selectedNodeId: null, history: [], viewports: new Map([[view.id, fitAreaMap(view)]]),
     view, revision: 0, submitting: false, feedback: null };

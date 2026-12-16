@@ -1,3 +1,3 @@
-export { AronaClickerRuntime } from '../arona-clicker/runtime/runtime';
-export type { SaveData } from '../arona-clicker/runtime/runtime';
-export { DEFAULT_INIT_ID, createAppRuntime, loadDefaultDatapack, defaultDatapack } from './runtime-bootstrap';
+/** Runtime creation is private to application startup; this barrel exposes no live game factory. */
+export type { SaveData } from '../arona-clicker/contracts/runtime/save-data';
+export { DEFAULT_INIT_ID, defaultDatapack } from '../arona-clicker/content';

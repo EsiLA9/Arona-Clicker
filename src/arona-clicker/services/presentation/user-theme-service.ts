@@ -210,6 +210,8 @@ function validateDraft(draft: UserThemeDraft, pics?: PicQueryPort): string[] {
 }
 
 export class UserThemeService {
+  // Session handles remain unique when a new instance starts its first edit for the same source.
+  private readonly ownerId = globalThis.crypto.randomUUID();
   private sequence = 0;
   private readonly sessions = new Map<string, UserThemeEditSession>();
   constructor(
@@ -235,7 +237,7 @@ export class UserThemeService {
       : { version: 1, palette: [initialPalette?.[0] ?? SYSTEM_DEFAULT_PRIMARY], paletteUiEnabled: [true] };
     normalizePresentationDraft(draft);
     normalizeUserThemeLayerIds(draft);
-    const session: UserThemeEditSession = { id: `user-theme-${++this.sequence}`, baseRevision: current.revision, draft, readonly: !capability.active };
+    const session: UserThemeEditSession = { id: `user-theme-${this.ownerId}-${++this.sequence}`, baseRevision: current.revision, draft, readonly: !capability.active };
     this.sessions.set(session.id, session);
     return session;
   }

@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
+import * as publicGame from '../../src/arona-clicker';
+import * as publicApp from '../../src/app';
 import { createAppRuntime, createAppRuntimeWithLibrary, DEFAULT_INIT_ID, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import type { PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { IDBFactory } from 'fake-indexeddb';
 import { UIController } from '../../src/ui/controller/controller';
+import { createAreaMapSession } from '../../src/ui/workspace/area-map-session';
+import { createWorkspaceNavigation } from '../../src/ui/workspace/workspace-router';
 import { mountGameplayBQuickTestConsole } from '../../src/ui/development/gameplay-b-quick-test-console';
 import { afterEach, expect, it, vi } from 'vitest';
 
@@ -36,6 +40,12 @@ it('gives the actual controller neither game service methods nor aliases of nest
   expect(sources).toBe(ctrl.host.packs.getRunningPackSources?.());
   expect(Object.isFrozen(sources?.[0]?.stories)).toBe(true);
   expect(ctrl.game).not.toBe(game);
+  for (const exported of [publicGame, publicApp]) {
+    expect(exported).not.toHaveProperty('AronaClickerRuntime');
+    expect(exported).not.toHaveProperty('createAppRuntime');
+    expect(exported).not.toHaveProperty('createGameCommands');
+    expect(exported).not.toHaveProperty('StoryService');
+  }
   expect(ctrl.game).not.toHaveProperty('mutations');
   expect(ctrl.game).not.toHaveProperty('openDevelopmentCommands');
   expect(ctrl.game).not.toHaveProperty('eventBus.emit');
@@ -110,6 +120,18 @@ it('keeps old development and nested formal commands tied to their issuing owner
   const ctrl = new UIController(game, root, undefined, configuration);
   cleanup.push(() => game.dispose(), () => ctrl.destroy());
   expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  const oldMapGeneration = ctrl.game.getWorldGeneration();
+  const previousArea = ctrl.game.state.currentAreaId!;
+  const oldUserEdit = ctrl.commands.beginUserThemeEdit();
+  if (!('id' in oldUserEdit)) throw new Error(oldUserEdit.message);
+  const base = library.listPacks().find(row => row.manifest.modName === 'base')!;
+  const editing = library.createEditingPack(base.id, undefined, 'edit-owner-w2').pack;
+  const target = { kind: 'color-group', packRecordId: editing.id, contentId: editing.datapack.colorGroups![0].id } as const;
+  const oldThemeEditor = ctrl.commands.themeContentEditor!;
+  const oldThemeEdit = oldThemeEditor.beginEdit(target);
+  expect(oldThemeEdit.ok).toBe(true);
+  if (!oldThemeEdit.ok) throw new Error(oldThemeEdit.message);
+  const originalVersion = oldThemeEdit.value.source.version;
   const training = ctrl.commands.variantTraining;
   const unboundNested = training.preview;
   const dev = game.openDevelopmentCommands();
@@ -131,6 +153,38 @@ it('keeps old development and nested formal commands tied to their issuing owner
   expect(oldRead.resources[credit]).toBe(before);
   expect(ctrl.game.state.activeInit).toBe('');
   expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.game.state.currentAreaId).toBe(previousArea);
+  expect(ctrl.game.getWorldGeneration()).not.toBe(oldMapGeneration);
+  ctrl.started = true;
+  ctrl.panelState.service = 'game';
+  const staleMap = createAreaMapSession('old-map-session', DEFAULT_INIT_ID, previousArea, {
+    id: 'old-map', name: 'Old route', existenceKnown: true, nameKnown: true, utilityKnown: true,
+    conditionKnown: true, nodes: [], edges: [], revision: 'same-authored-layout',
+  }, oldMapGeneration);
+  ctrl.panelState.workspaceNavigation = createWorkspaceNavigation({ kind: 'area-map', sessionId: staleMap.sessionId });
+  ctrl.panelState.areaMapSession = staleMap;
+  const closeCurrent = vi.spyOn(game, 'closeAreaMapSession');
+  ctrl.areaMaps.beforeRender();
+  expect(ctrl.panelState.areaMapSession).toBeUndefined();
+  expect(closeCurrent).not.toHaveBeenCalled();
+  const newUserEdit = ctrl.commands.beginUserThemeEdit();
+  if (!('id' in newUserEdit)) throw new Error(newUserEdit.message);
+  expect(newUserEdit.id).not.toBe(oldUserEdit.id);
+  expect(ctrl.commands.discardUserThemeEdit(oldUserEdit.id)).toBe(false);
+  expect(ctrl.commands.discardUserThemeEdit(newUserEdit.id)).toBe(true);
+  const newThemeEditor = ctrl.commands.themeContentEditor!;
+  const newThemeEdit = newThemeEditor.beginEdit(target);
+  expect(newThemeEdit.ok).toBe(true);
+  if (!newThemeEdit.ok) throw new Error(newThemeEdit.message);
+  expect(newThemeEdit.value.sessionId).not.toBe(oldThemeEdit.value.sessionId);
+  expect(() => oldThemeEditor.save(oldThemeEdit.value.sessionId)).toThrow();
+  expect(newThemeEditor.save(oldThemeEdit.value.sessionId)).toMatchObject({ ok: false });
+  expect(newThemeEdit.value.source.version).toBe(originalVersion);
+  // Changing the returned edit target cannot change the owner's receipt.
+  Reflect.set(newThemeEdit.value.target, 'packRecordId', 'no-such-record');
+  expect(newThemeEdit.value.target.packRecordId).toBe('no-such-record');
+  expect(newThemeEditor.preview(newThemeEdit.value.sessionId)).toMatchObject({ ok: true });
+  newThemeEditor.cancel(newThemeEdit.value.sessionId);
   const newDevelopment = game.openDevelopmentCommands();
   const starting = ctrl.game.state.resources[credit] ?? 0;
   expect(newDevelopment.grantResource(credit, 2)).toBe(starting + 2);

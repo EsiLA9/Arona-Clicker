@@ -1,10 +1,8 @@
-import { defaultDatapack } from '../arona-clicker/content';
+import { defaultDatapack, DEFAULT_INIT_ID } from '../arona-clicker/content';
 import { AronaClickerRuntime, type AronaClickerRuntimeOptions } from '../arona-clicker/runtime/runtime';
 import { createProductPackageLibrary } from '../arona-clicker/content/package-library';
 import { PackConfigurationSession } from '../arona-clicker/services/runtime/pack-configuration-session';
 import { connectPackConfiguration } from './pack-configuration';
-
-export const DEFAULT_INIT_ID = 'base:init:schale_office';
 
 export function createAppRuntimeWithLibrary(options: AronaClickerRuntimeOptions = {}) {
   const library = options.packageLibrary ?? createProductPackageLibrary(options.packStore, error => {
@@ -32,4 +30,4 @@ export function loadDefaultDatapack(runtime: AronaClickerRuntime): void {
   if (!runtime.restoreAppliedWorkspace()) runtime.applyEnabledPacks();
 }
 
-export { defaultDatapack };
+export { defaultDatapack, DEFAULT_INIT_ID };

@@ -25,8 +25,12 @@ export class AreaMapController {
   private painted = '';
   constructor(private readonly ctrl: UIController) {}
   private get session(): AreaMapSession | undefined { return this.ctrl.panelState.areaMapSession; }
+  private owns(session: AreaMapSession): boolean {
+    return this.ctrl.game.getWorldGeneration() === session.runtimeGeneration;
+  }
   private allowed(intent: 'openAreaMap' | 'attemptAreaTravel'): boolean {
-    if (intent === 'attemptAreaTravel' && this.session?.travelUnconfirmed) return false;
+    const current = this.session;
+    if (current && (!this.owns(current) || intent === 'attemptAreaTravel' && current.travelUnconfirmed)) return false;
     return getForegroundInteractionStatus(this.ctrl.game, this.ctrl.panelState, intent, {
       confirmation: this.ctrl.modal.isOpen(), submitting: this.session?.submitting,
     }).allowed;
@@ -61,7 +65,7 @@ export class AreaMapController {
     const c = this.ctrl, session = this.session;
     if (!session) return;
     const navigation = c.panelState.workspaceNavigation;
-    c.commands.closeAreaMapSession();
+    if (this.owns(session) && !c.packInteractionBlocked()) c.commands.closeAreaMapSession();
     this.release();
     if (navigation?.current.kind === 'area-map') {
       const location = navigation.returnTo;
@@ -95,7 +99,7 @@ export class AreaMapController {
     if (route?.kind !== 'area-map' || route.sessionId !== s.sessionId || c.panelState.workspace || c.panelState.service !== 'game') { this.release(); return; }
     if (s.submitting) return;
     if (!c.started || c.game.state.activeInit !== s.originInitId || c.game.state.currentAreaId !== s.originAreaId ||
-      c.game.getWorldGeneration() !== s.runtimeGeneration || !this.allowed('openAreaMap')) { this.close(false); return; }
+      !this.owns(s) || !this.allowed('openAreaMap')) { this.close(false); return; }
     if (!reconcileAreaMap(s, c.game.areaMap)) {
       const opened = c.commands.openAreaMapFromArea(c.game.state.currentAreaId!);
       const view = opened.success ? c.game.areaMap.getView(opened.mapId) : null;
@@ -107,7 +111,7 @@ export class AreaMapController {
   /** Returns whether this refresh belongs to the map (even if it just closed). */
   private syncObservedMaps(): void {
     const session = this.session;
-    if (session) this.ctrl.commands.observeAreaMapSession([...session.history.map(item => item.mapId), session.currentMapId]);
+    if (session && this.owns(session) && !this.ctrl.packInteractionBlocked()) this.ctrl.commands.observeAreaMapSession([...session.history.map(item => item.mapId), session.currentMapId]);
   }
 
   refresh(force = false): boolean {
@@ -310,7 +314,7 @@ export class AreaMapController {
   }
   private commitTravel(areaId: string, nodeId: string | null): void {
     const s = this.session;
-    if (!s || s.submitting || s.travelUnconfirmed) return;
+    if (!s || s.submitting || s.travelUnconfirmed || !this.owns(s)) return;
     s.submitting = true;
     this.apply();
     try {

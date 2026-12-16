@@ -9,13 +9,13 @@ export interface RuntimeUiReadModel extends GameReadModel, Partial<PackCatalogRe
   readonly running: boolean;
   readonly registry: ContentCatalogQueryPort & Pick<GameInstance['registry'], 'loadedModNames' | 'spotsOfArea'>;
   readonly conditionSystem: GameReadModel['conditionSystem'] & Pick<GameInstance['conditionSystem'], 'evaluate'>;
-  getWorldGeneration(): number;
+  getWorldGeneration(): string;
   hasRuntimeDefinition(table: string, key: string): boolean;
 }
 
 export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing' | 'hasRuntimeDefinition'> | 'inits'>
   & Partial<PackCatalogReadModel & Pick<PackCatalogCommands, 'createEmptyEditingPack' | 'updateEditingPackMetadata' | 'createAuthorEditingPack' | 'exportAuthorArchive'>>
-  & { readonly hasSavedCheckpoint?: boolean };
+  & { readonly hasSavedCheckpoint?: boolean; readonly instanceId?: number };
 
 const definitionTables = [
   'inits', 'areas', 'spots', 'maps', 'areaMaps', 'operationEvents', 'operationLocations', 'operationActions',
@@ -172,7 +172,8 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       }
       return world!;
     },
-    getWorldGeneration: () => source.inits.getRuntimeGeneration(),
+    // Adopting content can preserve the world's progress ID and reopen the same Area under a new instance.
+    getWorldGeneration: () => JSON.stringify([source.instanceId ?? null, source.inits.getRuntimeGeneration()]),
     hasRuntimeDefinition: (kind, key) => {
       const table = kind === 'resources' ? 'resourceDisplays' : kind;
       return catalogTableKeys.has(table) && source.registry[table as typeof definitionTables[number]].has(key);

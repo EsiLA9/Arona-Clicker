@@ -2,9 +2,9 @@ import type { GameInstance } from './runtime-game-instance';
 import { bindDevelopmentCommands } from './runtime-development-commands';
 
 /**
- * Runtime remains a stable UI port, but it owns rather than extends its current game.
- * Each call takes exactly one game reference. Internal game services never use this
- * forwarding surface, and no prototype/private fields are transplanted between games.
+ * Internal application composition: the Runtime owns rather than extends its current game.
+ * Only the explicit read models and command ports reach the UI. Internal game services never
+ * use this forwarding surface, and no prototype/private fields are transplanted between games.
  */
 export abstract class RuntimeGameSurface {
   protected abstract get currentGame(): GameInstance;

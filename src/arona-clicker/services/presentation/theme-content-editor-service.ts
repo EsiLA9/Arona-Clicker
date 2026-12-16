@@ -153,6 +153,8 @@ function replaceContent(datapack: Datapack, target: ThemeContentTarget, draft: E
 export class ThemeContentEditorService {
   private readonly sessions = new Map<string, InternalSession>();
   private activePreviewSessionId: string | null = null;
+  // Session handles remain unique when a new instance starts its first edit for the same source.
+  private readonly ownerId = globalThis.crypto.randomUUID();
   private sequence = 0;
 
   constructor(private readonly options: ThemeContentEditorServiceOptions) {}
@@ -164,16 +166,16 @@ export class ThemeContentEditorService {
     if (target.kind === 'theme-def' && !target.owner) return { ok: false, code: 'invalid-draft', message: 'ThemeDef 编辑目标必须提供 owner 表与字段路径。' };
     const content = findContent(pack, target);
     if (!content) return { ok: false, code: 'theme-content-not-found', message: `编辑态数据包中不存在目标主题：${target.contentId}` };
-    const sessionId = `theme-content-edit:${++this.sequence}`;
+    const sessionId = `theme-content-edit:${this.ownerId}:${++this.sequence}`;
     const baseDigest = storedPackContentDigest(pack);
-    const normalizedTarget = { ...target };
+    const normalizedTarget = clone(target);
     const draft = clone(content);
     this.sessions.set(sessionId, { target: normalizedTarget, baseDigest, draft });
     return {
       ok: true,
       value: {
         sessionId,
-        target: normalizedTarget,
+        target: clone(normalizedTarget),
         source: { kind: target.kind, packRecordId: target.packRecordId, contentId: target.contentId, editable: true, version: baseDigest },
         draft: clone(draft),
       },
