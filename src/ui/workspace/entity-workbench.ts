@@ -150,20 +150,20 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   type Writes = NonNullable<UIController['workbenchContentRuntime']>['workingCopies'];
   const fenced = (copy: PackWorkingCopy): AuthorViewSaveResult => ({ kind:'fenced', copy,
     retryable:false, message:'这页的输入或作者来源已变化；仍保留现在的编辑，请重新发起保存。' });
-  const submit = async (draft: EntityDraft, writes: Writes, observer: AuthorViewSaveObserver,
+  const submit = (draft: EntityDraft, writes: Writes, observer: AuthorViewSaveObserver,
     expectedEpoch = draft.editEpoch): Promise<AuthorViewSaveResult> => {
     const entry = view(draft, writes);
     const current = writes.get(draft.identity.record);
     if (!current) throw new Error('作者来源不可用，输入仍保留。');
     const applies = () => observer.current() && draft.editEpoch === expectedEpoch;
-    if (!applies()) return fenced(current);
+    if (!applies()) return Promise.resolve(fenced(current));
     const copy = draft.inputs.size ? saveEntity(writes, draft) : entry.accepted;
     if (!copy) throw new Error('当前标签没有需要保存的编辑。');
     entry.accepted = copy;
     const handle = { ...observer, current: applies };
     const kind = entry.save.state(copy).kind;
-    const result = await (kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle));
-    return applies() ? result : fenced(copy);
+    const pending = kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle);
+    return pending.then(result => applies() ? result : fenced(copy));
   };
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },

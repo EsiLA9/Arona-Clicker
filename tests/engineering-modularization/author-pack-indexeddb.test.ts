@@ -1461,11 +1461,14 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       'Locating an editable item changed its instance or failed to reveal the economy row');
       const stack = root.querySelector<HTMLInputElement>('[data-entity-field="maxStack"]')!;
       const saveItem = root.querySelector<HTMLButtonElement>('[data-entity-save]')!;
+      const beforeInvalidStack = owner.runtime.workingCopies.get(importedId)!;
       stack.value = '-2';
       stack.dispatchEvent(new Event('input', { bubbles: true }));
       saveItem.click();
       check(root.querySelector('[data-entity-status]')?.textContent?.includes('正整数'),
         'Invalid stacks were not rejected at the real editor');
+      check(owner.runtime.workingCopies.get(importedId) === beforeInvalidStack && stack.value === '-2',
+        'Local validation mutated the working revision or discarded the invalid input');
       stack.value = '12';
       stack.dispatchEvent(new Event('input', { bubbles: true }));
       saveItem.click();
