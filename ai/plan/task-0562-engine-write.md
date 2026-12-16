@@ -34,7 +34,7 @@
 
 r2 失败后 r3 能写；r3 覆盖或包含 r2 时两个等待结果有别。源文件删除成功而目标写入失败的注入必须整批不见；跨包提交互不阻塞。
 
-定向回归从 `npm test -- tests/engineering-modularization/author-roundtrip.test.ts tests/engineering-modularization/r1-regressions.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/author-roundtrip.test.ts tests/engineering-modularization/r1-regressions-` 开始。
 
 ## 7. 工作项
 

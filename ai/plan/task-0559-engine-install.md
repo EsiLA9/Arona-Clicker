@@ -125,7 +125,7 @@ expected 来自本次请求固定的选择与规则，不能直接抄候选身�
 定向回归从以下现有样本开始，新增实例交接专项测试。记录实际命令、样本规模、每阶段次数与失败前后监听基线，计数通过不能替代行为验证。
 
 ~~~powershell
-npm test -- tests/engine/runtime-content/runtime-hot-content.test.ts tests/engine/core/game-instance.test.ts tests/tooling/engine-repairs.test.ts tests/engineering-modularization/author-pack-indexeddb.test.ts tests/engineering-modularization/r1-regressions.test.ts tests/engineering-modularization/content-link.test.ts
+npm test -- tests/engine/runtime-content/runtime-hot-content.test.ts tests/engine/core/game-instance.test.ts tests/tooling/engine-repairs.test.ts tests/engineering-modularization/author-pack-indexeddb.test.ts tests/engineering-modularization/r1-regressions- tests/engineering-modularization/content-link.test.ts
 ~~~
 
 ## 7. 工作项

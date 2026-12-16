@@ -18,7 +18,7 @@
 
 `src/ui/story-editor/controller.ts` 仍通过 `StoryDraft`、`persistence.ts`、`saveStoryAuthoringToPack()` 和 `applyStoryAuthoring()` 分别保存旧草稿、写包、修改运行内容。`src/ui/runtime-editor/actions.ts` 的 `flushRuntimeEditorDraft()` 仍将表单原文收进 `formDraft` 并调用其独立持久化。已登记工作副本的包在 `src/arona-clicker/runtime/runtime.ts` 受到旧写入守卫，表单还缺少正式写口。Directory 退出时仍有只能保留当前页面会话的警告。
 
-`UIController.closeEditorWorkspace()` 根据启用草案、工作修订和未保存状态决定是否调用 `applyWorkspaceConfiguration()`。目前缺少运行端口或启用草案时会直接结束工作台。本任务须验证从未打开包管理、直接进入领域表单也能拿到正式配置并走相同路径。`src/app/runtime-bootstrap.ts` 从已应用快照启动，无快照才使用正式启用配置。已有 `tests/engineering-modularization/r1-regressions.test.ts` 覆盖 JSON 文件样本。
+`UIController.closeEditorWorkspace()` 根据启用草案、工作修订和未保存状态决定是否调用 `applyWorkspaceConfiguration()`。目前缺少运行端口或启用草案时会直接结束工作台。本任务须验证从未打开包管理、直接进入领域表单也能拿到正式配置并走相同路径。`src/app/runtime-bootstrap.ts` 从已应用快照启动，无快照才使用正式启用配置。当时的 R1 单文件已覆盖 JSON 文件样本；现行断言随 [[ai/initiatives/engine-pipeline/regression-assets|R1 分组回归]] 保留。
 
 ### 本次修订前的核对
 

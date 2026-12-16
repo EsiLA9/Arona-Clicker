@@ -1,0 +1,226 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
+import { controlledStore, app } from './r1-regressions-fixture';
+
+it('compensates inherited metadata without overwriting a newer content save', async () => {
+  const library = createProductPackageLibrary();
+  const original = library.createEmptyEditing({ modId: 'metadata-race', versionId: '1.0.0' }).pack;
+  const storage = controlledStore();
+  await library.restore(storage.store);
+  const metadata = library.updateEditingPackMetadata(original.id, { displayName: '未保存的名称', author: '未保存的作者' });
+  await storage.writing;
+
+  const edited = library.getPack(original.id)!;
+  const directory = { id: 'metadata-race:directory:one', initId: 'base:init:schale_office', title: '后继内容' };
+  library.savePack({ ...edited, datapack: { ...edited.datapack, storyDirectories: [directory] }, contentDigest: undefined });
+  storage.fail();
+
+  await expect(metadata).resolves.toMatchObject({ ok: false, status: 'compensated' });
+  await vi.waitFor(() => expect(storage.snapshots).toHaveLength(1));
+  expect(library.getPack(original.id)).toMatchObject({ manifest: original.manifest, datapack: { name: original.datapack.name, storyDirectories: [directory] } });
+  expect(storage.snapshots[0].packs.find(pack => pack.id === original.id)).toEqual(library.getPack(original.id));
+});
+
+it.each([false, true])('reports the outcome of a superseded metadata write (success = %s)', async succeeds => {
+  const library = createProductPackageLibrary();
+  const original = library.createEmptyEditing({ modId: 'metadata-replacement', versionId: '1.0.0' }).pack;
+  const storage = controlledStore();
+  await library.restore(storage.store);
+  const metadata = library.updateEditingPackMetadata(original.id, { displayName: '旧请求', author: '旧作者' });
+  await storage.writing;
+
+  library.removePack(original.id);
+  library.createEmptyEditing({ modId: 'metadata-replacement', versionId: '1.0.0' });
+  const replacement = library.getPack(original.id);
+  if (succeeds) storage.complete();
+  else storage.fail();
+
+  await expect(metadata).resolves.toMatchObject({ ok: succeeds, status: succeeds ? 'saved-record-changed' : 'not-compensated' });
+  await vi.waitFor(() => expect(storage.snapshots).toHaveLength(succeeds ? 3 : 2));
+  expect(library.getPack(original.id)).toBe(replacement);
+  expect(storage.snapshots[storage.snapshots.length - 1].packs.find(pack => pack.id === original.id)).toEqual(replacement);
+});
+
+it('keeps the accepted configuration failure available across a newer draft and both pack screens', async () => {
+  const { game, configuration, library, controller, root, click } = app();
+  const id = library.createEmptyEditing({ modId: 'applied-plan', versionId: '1.0.0' }).pack.id;
+  const otherId = library.createEmptyEditing({ modId: 'next-draft', versionId: '1.0.0' }).pack.id;
+  const storage = controlledStore();
+  await library.restore(storage.store);
+  const entries = () => game.getPackCatalog().entries;
+  try {
+    expect(configuration.move(configuration.read()!.revision, entries(), id, true, 2)).toBe('moved');
+    controller.navigateToService('datapack');
+    controller.render();
+    click('[data-pack-apply]');
+    click('[data-modal-action="apply-datapack"]');
+    await storage.writing;
+    await vi.waitFor(() => expect(configuration.read()?.busy).toBe(false));
+    const accepted = game.getPackConfigurationPersistence();
+    expect(accepted.status).toBe('pending');
+    expect(game.getPackConfiguration().enabledIds).toContain(id);
+
+    controller.navigateToService('settings');
+    controller.render();
+    expect(configuration.move(configuration.read()!.revision, entries(), otherId, true, 2)).toBe('moved');
+    configuration.report({ ok: true, message: '较新的草案反馈' });
+    storage.fail();
+    await vi.waitFor(() => expect(game.getPackConfigurationPersistence()).toMatchObject({
+      acceptedRevision: accepted.acceptedRevision, persistedRevision: accepted.persistedRevision, status: 'failed', error: 'store unavailable',
+    }));
+    expect(configuration.read()).toMatchObject({
+      draftEnabledIds: expect.arrayContaining([id, otherId]),
+      lastResult: { message: '较新的草案反馈' }, lastApplyResult: { ok: true },
+    });
+    controller.navigateToService('datapack');
+    controller.render();
+    expect(root.textContent).toContain('当前正式配置保存失败：store unavailable');
+    controller.openWorldBrowser(true);
+    click('[data-editor-work-type="pack-management"]');
+    expect(root.querySelector('.editor-pack-footer')?.textContent).toContain('当前正式配置保存失败：store unavailable');
+  } finally {
+    controller.destroy();
+    game.dispose();
+  }
+});
+
+it('synchronizes on library changes and keeps record and baseline conflicts through unrelated edits', () => {
+  const { game, configuration, library } = createAppRuntimeWithLibrary();
+  const id = library.createEmptyEditing({ modId: 'conflicted', versionId: '1.0.0' }).pack.id;
+  const otherId = library.createEmptyEditing({ modId: 'reordered', versionId: '1.0.0' }).pack.id;
+  const entries = () => game.getPackCatalog().entries;
+  try {
+    expect(configuration.move(configuration.read()!.revision, entries(), id, true, 2)).toBe('moved');
+    const original = library.getPack(id)!;
+    library.savePack({ ...original, manifest: { ...original.manifest, author: '另一作者' }, contentDigest: undefined });
+    expect(configuration.read()?.conflicts).toEqual([{ kind: 'record-replaced', recordId: id }]);
+    library.removePack(id);
+    expect(configuration.move(configuration.read()!.revision, entries(), otherId, true, 2)).toBe('moved');
+    library.setEnabled(otherId, true);
+    expect(configuration.read()?.conflicts).toEqual([
+      { kind: 'record-removed', recordId: id }, { kind: 'baseline-changed' },
+    ]);
+    const draft = configuration.read()!;
+    expect(configuration.begin(draft.revision, 'basis')).toBeUndefined();
+    configuration.acknowledgeConflicts(draft.revision);
+    expect(configuration.read()).toMatchObject({ conflicts: [], draftOrder: draft.draftOrder, draftEnabledIds: draft.draftEnabledIds });
+  } finally {
+    game.dispose();
+  }
+});
+
+it('opens, replaces and restores the workbench blank through the Story and datapack entry points', () => {
+  const first = app();
+  const management = '[data-editor-work-type="pack-management"]';
+  const storyRail = '[data-editor-work-type="story"]';
+  const storyHome = '[data-editor-workspace-action="story-home"]';
+  const pin = '[data-editor-pack-record]';
+  const tab = (id: string) => `[data-editor-workspace-action="activate"][data-editor-instance="${id}"]`;
+  const runtimeDocument = [...first.game.registry.stories.values()][0]!;
+  const packId = first.game.getPackCatalog().entries.find(entry => entry.modName === 'base')!.id;
+  const selection = `[data-pack-select="${packId}"]`;
+  let second: ReturnType<typeof app> | undefined;
+  let reopened: ReturnType<typeof app> | undefined;
+  try {
+    first.controller.openWorldBrowser(true);
+    first.click(management);
+    const blank = first.controller.browseInstances.active!;
+    expect(blank.target).toEqual({ view: 'blank', kind: 'pack-management' });
+    first.click(selection);
+    first.click(management);
+    expect(first.controller.browseInstances.active).toBe(blank);
+    first.click(storyRail);
+    expect(first.controller.browseInstances.active).toBe(blank);
+    first.click(storyHome);
+    expect(first.controller.browseInstances.active).toMatchObject({ id: blank.id, target: { view: 'blank', kind: 'story' } });
+    expect(first.controller.storyEditor.state.target).toBeNull();
+    const story = { kind: 'story' as const, id: runtimeDocument.id };
+    expect(first.controller.storyEditor.openFromExplorer(story, '')).toBe(true);
+    expect(first.controller.browseInstances.active).toMatchObject({ id: blank.id, providerKey: 'story' });
+    expect(first.controller.browseInstances.active?.target).toBeUndefined();
+
+    first.click(management);
+    const home = first.controller.browseInstances.active!;
+    expect(home.id).not.toBe(blank.id);
+    expect(first.controller.storyEditor.openFromExplorer(story, '')).toBe(true);
+    expect(first.controller.browseInstances.activeId).toBe(blank.id);
+    expect(first.controller.browseInstances.get(home.id)).toBe(home);
+    first.click(management);
+    first.click(selection);
+    const project = first.controller.workbench.projectTool.bind(first.controller.workbench);
+    const mountFailure = vi.spyOn(first.controller.workbench, 'projectTool').mockImplementation((ctx, instance) => {
+      const view = project(ctx, instance);
+      return instance?.target?.view === 'record' && view
+        ? { ...view, columns: view.columns.map(column => ({ ...column, bind: () => { throw new Error('detail mount refused'); } })) }
+        : view;
+    });
+    first.click(pin);
+    expect(first.controller.browseInstances.active).toBe(home);
+    expect(first.root.querySelector(pin)).not.toBeNull();
+    mountFailure.mockRestore();
+    first.click(pin);
+    expect(first.controller.browseInstances.active).toMatchObject({ id: home.id, target: { view: 'record', kind: 'pack-management' } });
+    expect(first.root.querySelector('[data-pack-work-state]')).not.toBeNull();
+
+    first.click(management);
+    const spare = first.controller.browseInstances.active!;
+    first.click(selection);
+    first.click(pin);
+    expect(first.controller.browseInstances.activeId).toBe(home.id);
+    expect(first.controller.browseInstances.get(spare.id)).toBe(spare);
+    const spotId = [...first.game.registry.spots.keys()][0]!;
+    expect(first.controller.openWorldResource({ kind: 'spot', id: spotId })).toBe(true);
+    expect(first.controller.browseInstances.activeId).not.toBe(home.id);
+    expect(first.controller.browseInstances.get(home.id)?.target?.view).toBe('record');
+    expect(first.controller.browseInstances.get(spare.id)).toBe(spare);
+    first.click(tab(spare.id));
+    first.click('[data-datapack-mode="development"]');
+    first.controller.destroy();
+    first.root.remove();
+
+    second = app();
+    second.controller.openStoryEditor(true);
+    const snapshot = second.controller.browseInstances.snapshot();
+    expect(snapshot.instances.map(record => record.id)).toEqual([home.id, spare.id]);
+    expect(snapshot.activeBrowseInstanceId).toBe(spare.id);
+    expect(second.controller.activePackManagementSelection()).toMatchObject({ mode: 'classic', selectedPackId: null });
+    second.click(tab(home.id));
+    expect(second.root.querySelector('[data-pack-work-state]')).not.toBeNull();
+    const catalog = second.game.getPackCatalog();
+    const missing = vi.spyOn(second.game, 'getPackCatalog').mockReturnValue({
+      ...catalog, entries: catalog.entries.filter(entry => entry.id !== packId),
+    });
+    second.controller.render();
+    expect(second.root.textContent).toContain('该数据包记录已从包库移除或暂不可用');
+    expect(second.controller.browseInstances.activeId).toBe(home.id);
+    missing.mockRestore();
+    second.click(tab(spare.id));
+    second.click(storyRail);
+    second.click(storyHome);
+    expect(second.controller.browseInstances.active).toMatchObject({ id: spare.id, target: { view: 'blank', kind: 'story' } });
+    second.controller.browseInstances.openTarget({
+      providerKey: 'search', reuseKey: 'conditions', state: { tool: {} },
+      target: { view: 'query', kind: 'search' }, presentation: { title: '查询' },
+    }, () => ({ ok: true, value: undefined }));
+    second.controller.workbench.saveDescriptions();
+    const descriptors = JSON.parse(localStorage.getItem('arona-clicker.workbench-descriptions')!);
+    expect(descriptors.tabs.map((tab: { id: string }) => tab.id)).toEqual([home.id]);
+    expect(descriptors.activeId).toBe(home.id);
+    second.click(`[data-editor-workspace-action="close"][data-editor-instance="${home.id}"]`);
+    second.controller.destroy();
+    second.root.remove();
+    reopened = app();
+    reopened.controller.openStoryEditor(true);
+    expect(reopened.controller.workbench.isOpen).toBe(true);
+    expect(reopened.controller.browseInstances.snapshot().instances).toEqual([]);
+  } finally {
+    reopened?.controller.destroy();
+    reopened?.game.dispose();
+    first.controller.destroy();
+    first.game.dispose();
+    second?.controller.destroy();
+    second?.game.dispose();
+  }
+});

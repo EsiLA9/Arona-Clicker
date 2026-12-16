@@ -34,7 +34,7 @@
 
 同名双来源只移动选中项，切标签一次撤销复原两文件，重做后重开正确。冲突不移动历史游标，不留半次写入。
 
-定向回归从 `npm test -- tests/engineering-modularization/r1-regressions.test.ts tests/ui/story/story-editor-document-actions.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/r1-regressions- tests/ui/story/story-editor-document-actions.test.ts` 开始。
 
 ## 7. 工作项
 

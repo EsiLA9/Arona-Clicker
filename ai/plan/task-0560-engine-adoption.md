@@ -53,7 +53,7 @@
 
 r1 在用、r2 已存、r3 编辑中，分别在写前、写失败、写后未切换和切换后中断重开。前两者回 r1，后两者回 r2，r3 不丢。两个窗口争用同一旧版本只允许一个提交。
 
-定向回归从 `npm test -- tests/data/datapack/pack-storage.test.ts tests/engineering-modularization/r1-regressions.test.ts tests/tooling/engine-repairs.test.ts` 开始。
+定向回归从 `npm test -- tests/data/datapack/pack-storage.test.ts tests/engineering-modularization/r1-regressions- tests/tooling/engine-repairs.test.ts` 开始。
 
 ## 7. 工作项
 

@@ -34,7 +34,7 @@ Story 手动保存可能在 flush 前返回 true，实体路径会等待队列�
 
 等待 r2 时输入 r3，r2 成功或失败都不清 r3。双击保存只写一次。后台标签迟到不抢提示，冲突时取消关闭仍能编辑。
 
-定向回归从 `npm test -- tests/ui/story/story-editor-document-actions.test.ts tests/engineering-modularization/r1-regressions.test.ts` 开始。
+定向回归从 `npm test -- tests/ui/story/story-editor-document-actions.test.ts tests/engineering-modularization/r1-regressions-` 开始。
 
 ## 7. 工作项
 

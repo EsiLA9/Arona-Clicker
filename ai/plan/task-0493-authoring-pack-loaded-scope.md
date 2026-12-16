@@ -60,4 +60,4 @@ Runtime 在候选安装及写入应用记录期间保留上次成功发布的包
 
 World、Story、目录、定义文件弹窗、冲突核对和工作文件试播在打开、写入或异步回填前校验来源。已退出的 World 实例保留可辨认的失效提示。清理范围时保留作者工作副本，显式包管理仍能打开和导出停用的包。工作台作者查询仍可读取已装载包内尚未应用的作者内容。
 
-Chromium 使用真实 IndexedDB 和工作台控件验证内置普通包、编辑态副本、同记录停用重启用后的迟到读取、成功装载后的 World 字段、停用后的旧输入与旧跳转、停用包的管理编辑和运行 ZIP 导出。普通 ZIP 重新导入后，通过设置页「保存并应用」成功装载，草拟启用时尚未装载。另在写入应用记录期间暂停持久化，验证发布前来源不变，成功停用后独立重开仍得到正确组合。R1 回归注入持久化失败，验证旧运行内容和代次复原，并保留作者新版。共 59 项定向回归通过。 [浏览器与存储测试](../../tests/engineering-modularization/author-pack-indexeddb.test.ts) · [工作区回归](../../tests/engineering-modularization/r1-regressions.test.ts)
+Chromium 使用真实 IndexedDB 和工作台控件验证内置普通包、编辑态副本、同记录停用重启用后的迟到读取、成功装载后的 World 字段、停用后的旧输入与旧跳转、停用包的管理编辑和运行 ZIP 导出。普通 ZIP 重新导入后，通过设置页「保存并应用」成功装载，草拟启用时尚未装载。另在写入应用记录期间暂停持久化，验证发布前来源不变，成功停用后独立重开仍得到正确组合。R1 回归注入持久化失败，验证旧运行内容和代次复原，并保留作者新版。共 59 项定向回归通过。 [浏览器与存储测试](../../tests/engineering-modularization/author-pack-indexeddb.test.ts) · [工作区 R1 分组回归](../initiatives/engine-pipeline/regression-assets.md)

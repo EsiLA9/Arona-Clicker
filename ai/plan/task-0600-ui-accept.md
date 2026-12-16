@@ -32,7 +32,7 @@
 
 提交前失败旧局可继续且编辑可恢复，提交后观察失败只补表现。重启指向最后成功采用版本，无重复发奖或旧页面回写。任何未解释差异均记录责任任务与复演步骤，不计为通过。
 
-定向回归从 `npm test -- tests/engineering-modularization/r1-regressions.test.ts tests/ui/runtime-editor/runtime-editor-world-browser.test.ts tests/ui/commerce/shop-modal.test.ts` 开始。
+定向回归从 `npm test -- tests/engineering-modularization/r1-regressions- tests/ui/runtime-editor/runtime-editor-world-browser.test.ts tests/ui/commerce/shop-modal.test.ts` 开始。
 
 ## 7. 工作项
 

@@ -46,7 +46,7 @@
 
 计数口径为每个 SourceSnapshot 的枚举、实际字节读取、JSON 解码和对象读取。固定清单加一个保留分片的测试为 1、2、2、0。被排除文件的解释性扫描与输出重导属于快照外操作。构建报告另列声明、链接、候选与写入数。缺依赖时零候选，准备成功一次链接、一个候选，构建层零写入。该计数不覆盖 Runtime 后续安装与持久化。
 
-定向回归 39 个文件、288 项全部通过。使用本机 Edge 执行 Chromium IndexedDB 测试。未运行全仓套件、手动 UI 走查或生产构建。复测命令如下。
+定向回归 39 个文件、288 项全部通过。使用本机 Edge 执行 Chromium IndexedDB 测试。未运行全仓套件、手动 UI 走查或生产构建。以下是当时的命令；R1 在现行检出已分组，重新取样时按 [[ai/initiatives/engine-pipeline/regression-assets|R1 分组运行]] 使用文件前缀。
 
 ```powershell
 $env:ARONA_TEST_CHROME='C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe';npm.cmd test -- tests/engineering-modularization/content-link.test.ts tests/engineering-modularization/declared-project.test.ts tests/engineering-modularization/authoring-project-index.test.ts tests/tooling/engine-repairs.test.ts tests/tooling/startup-assets.test.ts tests/engineering-modularization/entity-files.test.ts tests/engineering-modularization/entity-panel.test.ts tests/engineering-modularization/r1-regressions.test.ts tests/engineering-modularization/entity-document.test.ts tests/ui/runtime-editor/runtime-editor-definition-diagnostics.test.ts tools/datapack-editor/ui/project-layout.test.ts tests/ui/startup/development-datapack-loader.test.ts tools/datapack-editor/ui/io.test.ts tests/data/area-map tests/ui/runtime-editor/runtime-editor-pack-export.test.ts tests/engine/gameplay-b/gameplay-b-editor-authoring-workflow.test.ts tests/data/datapack tests/engineering-modularization/author-roundtrip.test.ts tests/engineering-modularization/content-source.test.ts tests/engineering-modularization/author-pack-indexeddb.test.ts tests/data/runtime-content/runtime-content-reference-rules.test.ts
