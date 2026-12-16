@@ -1,3 +1,4 @@
+import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
 import { patchEditorDOM } from './editor-dom';
@@ -204,6 +205,8 @@ export function editorExplorerScroll(root: HTMLElement | undefined, action: 'cap
   if (root) mountedExplorer.get(root)?.[action]();
 }
 
+const explorerScroll = new WeakMap<EditorExplorerService, Map<EditorExplorerType, Map<string, WorkspaceScrollPosition>>>();
+
 export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, service: EditorExplorerService,
   provider: EditorExplorerProvider, pendingTitle?: string) {
   // Rail transitions commit the destination first. Explicit locate/open callers need the real nodes immediately.
@@ -237,15 +240,31 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         });
       }
     };
+    let byType = explorerScroll.get(service);
+    if (!byType) explorerScroll.set(service, byType = new Map());
+    let anchors = byType.get(type);
+    if (!anchors) byType.set(type, anchors = new Map());
+    const positions = anchors;
     const hosts = () => [...root.querySelectorAll<HTMLElement>('[data-scroll-key]')];
     const visible = (host: HTMLElement) => !host.closest('[hidden]') &&
       root.closest<HTMLElement>('[data-editor-workspace]')?.dataset.editorWorkspaceView !== 'focus';
     const capture = () => {
       if (!root.isConnected) return;
-      for (const host of hosts()) if (visible(host)) service.setScrollTop(type, host.dataset.scrollKey!, host.scrollTop);
+      for (const host of hosts()) if (visible(host)) {
+        const key = host.dataset.scrollKey!;
+        const position = captureWorkspaceScroll(host);
+        positions.set(key, position);
+        service.setScrollTop(type, key, position.top);
+      }
     };
     const restore = () => {
-      for (const host of hosts()) if (visible(host)) host.scrollTop = service.scrollTop(type, host.dataset.scrollKey!);
+      for (const host of hosts()) if (visible(host)) {
+        const key = host.dataset.scrollKey!;
+        const position = positions.get(key);
+        const top = service.scrollTop(type, key);
+        if (position?.top === top) restoreWorkspaceScroll(host, position);
+        else host.scrollTop = top;
+      }
       refreshEditorDirectoryScrollbars(root);
     };
     const refresh = (captureScroll = true, reusePositions = false) => {

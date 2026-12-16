@@ -18,7 +18,7 @@ import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
 import { createStoryBrowseInstanceSeed, type StoryBrowseInstanceState } from '../story-editor/workspace-session';
 import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
 import { worldCatalogFromProject, type WorldAuthoringSource } from '../runtime-editor/world-authoring-source';
-import { applyEditorWorkspaceWidths, bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, reflectEditorWorkspaceChrome, reflectEditorWorkspaceRail, setEditorWorkspaceView, type EditorWorkspaceBinding, type EditorWorkspaceChrome } from '../workspace/editor-workspace';
+import { applyEditorWorkspaceWidths, bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, isEditorWorkspaceSlotVisible, setEditorWorkspaceFolded, reflectEditorWorkspaceChrome, reflectEditorWorkspaceRail, setEditorWorkspaceView, type EditorWorkspaceBinding, type EditorWorkspaceChrome } from '../workspace/editor-workspace';
 import { editorResourceOpenRequest, type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from '../story-editor/directory-instance';
 import { storyHierarchyNodeId } from '../../arona-clicker/content/story/story-directory';
@@ -56,7 +56,7 @@ import { ModalManager } from '../interaction/modal';
 import { PopoverManager } from '../interaction/popovers';
 import { ChatStream } from '../presentation/chat-stream';
 import { ScrollManager } from '../interaction/scroll';
-import { workspaceColumnScrollTargets } from '../interaction/workspace-scroll';
+import { captureWorkspaceScroll, restoreWorkspaceScroll, workspaceColumnScrollTargets, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-columns';
 import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceTarget } from '../workspace/browse-instance-manager';
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
@@ -2353,7 +2353,10 @@ export class UIController {
       edges: editorWorkspaceEdges(['left', 'center', 'right']),
       onBeforeViewChange: (from, to) => {
         if (storyBinding.onBeforeViewChange) storyBinding.onBeforeViewChange(from, to);
-        else editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
+        else {
+          this.captureActiveWorkbenchScroll();
+          editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'capture');
+        }
       },
       onModeChange: () => {
         if (storyRoute) this.storyEditor.onWorkbenchModeChange();
@@ -2361,7 +2364,10 @@ export class UIController {
       },
       onViewChange: view => {
         if (storyBinding.onViewChange) storyBinding.onViewChange(view);
-        else editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
+        else {
+          this.restoreActiveWorkbenchScroll();
+          editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
+        }
       },
       onExit: () => this.closeEditorWorkspace(),
     });
@@ -2454,11 +2460,13 @@ export class UIController {
       const workType = action === 'work-type' && type && this.workbench.navigation(type);
       if (workType) {
         event.preventDefault(); event.stopPropagation();
-        if (this.setActiveEditorExplorer(workType.id, undefined, true) && editorLayout.foldedEdges.has('left')) {
+        if (this.setActiveEditorExplorer(workType.id, undefined, true)) {
           const mountedShell = this.root.querySelector<HTMLElement>('[data-editor-workspace]') ?? shell;
-          editorLayout.setFolded('left', false);
-          applyEditorWorkspaceWidths(mountedShell, editorLayout.state, mountedShell.dataset.editorWorkspaceView as EditorWorkspaceView);
-          editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
+          if (editorWorkspaceFoldedEdges(mountedShell).has('left')) {
+            setEditorWorkspaceFolded(mountedShell, 'left', false);
+            applyEditorWorkspaceWidths(mountedShell, editorLayout.state, mountedShell.dataset.editorWorkspaceView as EditorWorkspaceView);
+            editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
+          }
         }
         return;
       }
@@ -2948,7 +2956,7 @@ export class UIController {
     void applyAndFinish().catch(error => reportFailure(error instanceof Error ? error.message : String(error))).finally(restoreInteraction);
   }
 
-  private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, number>>();
+  private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, WorkspaceScrollPosition>>();
   private readonly workbenchFocus = new Map<BrowseInstanceId, FocusSnapshot>();
 
   private packManagementEntries() {
@@ -2963,20 +2971,23 @@ export class UIController {
   }
 
   private workbenchScrollTargets() {
-    return [...this.root.querySelectorAll<HTMLElement>('[data-workspace-instance="editor-workbench"] > [data-column-instance]')]
-      .filter(column => column.dataset.columnInstance !== 'editor-workbench/editor-explorer')
+    const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+    if (!shell) return [];
+    return [...shell.querySelectorAll<HTMLElement>('[data-workspace-instance="editor-workbench"] > [data-column-instance]')]
+      .filter(column => column.dataset.columnInstance !== 'editor-workbench/editor-explorer' &&
+        (!column.classList.contains('workspace-column--right') || isEditorWorkspaceSlotVisible(shell, 'right')) &&
+        (!column.classList.contains('workspace-column--left') || isEditorWorkspaceSlotVisible(shell, 'left')))
       .flatMap(column => [...workspaceColumnScrollTargets(column)]);
   }
 
-  private rememberWorkbenchScroll(cache: Map<string, number>): void {
-    cache.clear();
-    for (const [key, node] of this.workbenchScrollTargets()) cache.set(key, node.scrollTop);
+  private rememberWorkbenchScroll(cache: Map<string, WorkspaceScrollPosition>): void {
+    for (const [key, node] of this.workbenchScrollTargets()) cache.set(key, captureWorkspaceScroll(node));
   }
 
-  private restoreWorkbenchScroll(cache: Map<string, number>): void {
+  private restoreWorkbenchScroll(cache: ReadonlyMap<string, WorkspaceScrollPosition>): void {
     for (const [key, node] of this.workbenchScrollTargets()) {
-      const top = cache.get(key);
-      if (top !== undefined) node.scrollTop = top;
+      const position = cache.get(key);
+      if (position) restoreWorkspaceScroll(node, position);
     }
   }
 
@@ -2984,7 +2995,7 @@ export class UIController {
     if (!this.workbench.isOpen) return;
     const id = this.browseInstances.activeId;
     if (!id) return;
-    const scroll = new Map<string, number>();
+    const scroll = this.workbenchScroll.get(id) ?? new Map<string, WorkspaceScrollPosition>();
     this.rememberWorkbenchScroll(scroll);
     this.workbenchScroll.set(id, scroll);
   }
@@ -3782,8 +3793,8 @@ export class UIController {
     const currentShell = this.root.querySelector<HTMLElement>('[data-editor-workspace]') ?? shell;
     const edges = editorWorkspaceEdges(['left', 'center', 'right']);
     if (editorLayout.state.view === 'focus') setEditorWorkspaceView(currentShell, edges, 'browse');
-    if (editorLayout.foldedEdges.has('left')) {
-      editorLayout.setFolded('left', false);
+    if (editorWorkspaceFoldedEdges(currentShell).has('left')) {
+      setEditorWorkspaceFolded(currentShell, 'left', false);
       applyEditorWorkspaceWidths(currentShell, editorLayout.state, currentShell.dataset.editorWorkspaceView as EditorWorkspaceView);
     }
     const root = this.columns.node('editor-workbench/editor-explorer');

@@ -60,7 +60,6 @@ import type { UIController } from '../controller/controller';
 import type { PanelState } from '../components/shared/app-shell';
 import type { UIContext } from '../runtime/context';
 import { createUIContext } from '../runtime/context';
-import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
 import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
@@ -72,7 +71,7 @@ import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runt
 import { createStoryExplorerState, parseStoryExplorerSource, runningStoryPacks, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
   type StoryPackEntry, type StoryExplorerProjection } from './pack-source';
 import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
-import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceViewAttributes, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
+import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStoryBrowseInstanceState, restoreStoryInstanceState, createEmptyStoryBrowseInstance, createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, storyBrowseInstancePresentation, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
@@ -82,6 +81,7 @@ import { refreshEditorDirectoryScrollbars } from '../workspace/editor-directory-
 import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
+import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { hasStoryNodeOverlay } from './property-fields';
 import { addRow, editProperty, editStoryNodeBody, moveRowBy, readProperty, removeProperty, removeRow, selectBranch, selectDiscriminant, selectLiteralKind, selectNodeType, selectThemeScope, storyNodeBodyPath, toggleOptional, rowIdAt } from './property-model';
@@ -1669,6 +1669,8 @@ export class StoryEditorController {
   }
   dispose(): void {
     if (this.disposed) return;
+    // Flush the last live text edit before retiring its draft lookup.
+    try { this.inlineText.finish(); } catch (error) { console.error('剧情原位编辑结束失败', error); }
     this.disposed = true;
     const releases = [
       this.unbindWorkspace,
@@ -1993,15 +1995,23 @@ export class StoryEditorController {
     else editorLayout.setView(view);
   }
 
+  private readonly viewAnchors = new WeakMap<StoryBrowseInstanceState,
+    Partial<Record<typeof editorPanels[number], WorkspaceScrollPosition>>>();
+
   workspaceViewBinding() {
     return {
       onBeforeViewChange: () => {
-        this.activeBrowseInstance.state.scroll = this.captureInstanceScroll();
+        const state = this.activeBrowseInstance.state;
+        state.scroll = this.captureInstanceScroll();
+        this.viewAnchors.set(state, { ...this.viewAnchors.get(state), ...this.captureLayoutAnchors() });
         editorExplorerScroll(this.ctrl.columns.node('editor-workbench/editor-explorer'), 'capture');
       },
       onViewChange: (view: EditorWorkspaceView) => {
         editorExplorerScroll(this.ctrl.columns.node('editor-workbench/editor-explorer'), 'restore');
-        if (view === 'three') this.setEditorScroll('right', this.activeBrowseInstance.state.scroll.right ?? 0);
+        const state = this.activeBrowseInstance.state;
+        const positions = this.viewAnchors.get(state);
+        if (view === 'three' && !positions?.right) this.setEditorScroll('right', state.scroll.right ?? 0);
+        if (positions) this.restoreLayoutAnchors(positions, editorPanels);
       },
     };
   }
@@ -2089,60 +2099,23 @@ export class StoryEditorController {
     const attributes = editorWorkspaceViewAttributes(chrome);
     const layoutChanged = Object.entries(attributes).some(([key, value]) => shell.getAttribute(key) !== value);
     const layoutScroll = layoutChanged && !chrome.temporaryView && shell.dataset.editorWorkspaceTemporary === 'false'
-      ? this.captureEditorScroll() : undefined;
-    const frame = projection.frame;
-    const template = document.createElement('template');
-    template.innerHTML = renderWorkspaceFrame(ctx, frame);
+      ? this.captureLayoutAnchors() : undefined;
     const current = host.querySelector<HTMLElement>(':scope > [data-workspace-frame="editor-workbench"]');
-    const next = template.content.firstElementChild as HTMLElement;
+    const oldBinding = current?.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding;
     const stream = current?.querySelector<HTMLElement>('[data-preview-stream]');
     const followPreview = !stream || stream.scrollHeight - stream.clientHeight - stream.scrollTop <= 8;
-    this.inlineText.prepare(next);
-    this.prepareReferenceControls(next);
-    if (!current) {
-      this.ctrl.columns.mount(host, ctx, frame);
-    } else {
-      const oldBinding = current.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding;
-      const active = document.activeElement instanceof HTMLElement && current.contains(document.activeElement) ? document.activeElement : null;
-      const nextColumns = [...next.querySelectorAll<HTMLElement>(':scope > [data-column-instance]')];
-      const nextIds = new Set(nextColumns.map(column => column.dataset.columnInstance));
-      {
-        for (const oldColumn of [...current.querySelectorAll<HTMLElement>(':scope > [data-column-instance]')]) {
-          if (!nextIds.has(oldColumn.dataset.columnInstance)) {
-            this.nodeMenu.dismissBeforeMutation(oldColumn);
-            this.ctrl.popovers.dismissBeforeRootMutation(oldColumn);
-            oldColumn.remove();
-          }
-        }
-        for (const nextColumn of nextColumns) {
-          const id = nextColumn.dataset.columnInstance!;
-          const matches = [...current.querySelectorAll<HTMLElement>(':scope > [data-column-instance]')].filter(column => column.dataset.columnInstance === id);
-          const mounted = matches.find(column => this.ctrl.columns.node(id) === column) ?? matches[0];
-          for (const duplicate of matches) if (duplicate !== mounted) duplicate.remove();
-          if (!mounted) {
-            current.append(nextColumn);
-          } else if (id === 'editor-workbench/editor-explorer' && mounted.dataset.columnBinding === nextColumn.dataset.columnBinding) {
-            refreshEditorExplorerColumn(mounted);
-          } else if (mounted.outerHTML !== nextColumn.outerHTML) {
-            patchEditorDOM(mounted, nextColumn, root => {
-              this.nodeMenu.dismissBeforeMutation(root);
-              this.ctrl.popovers.dismissBeforeRootMutation(root);
-            });
-          }
-        }
-        current.className = next.className;
-        current.dataset.layout = next.dataset.layout ?? '';
-        current.dataset.responsive = next.dataset.responsive ?? '';
-        current.dataset.composition = next.dataset.composition ?? '';
-        current.style.gridTemplateColumns = next.style.gridTemplateColumns;
-      }
-      this.nodeMenu.retainIfAnchored();
-      this.ctrl.columns.adopt(host, ctx, frame);
-      if (oldBinding !== current.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding) {
-        this.setEditorScroll('center', 0);
-        this.setEditorScroll('right', 0);
-      }
-      if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
+    this.ctrl.columns.mount(host, ctx, projection.frame, {
+      prepare: next => { this.inlineText.prepare(next); this.prepareReferenceControls(next); },
+      beforeRemove: root => this.nodeMenu.dismissBeforeMutation(root),
+      patch: (mounted, next, beforeRemove) => {
+        if (mounted.dataset.columnInstance === 'editor-workbench/editor-explorer') refreshEditorExplorerColumn(mounted, false);
+        else patchEditorDOM(mounted, next, beforeRemove);
+      },
+    });
+    this.nodeMenu.retainIfAnchored();
+    if (current && oldBinding !== host.querySelector<HTMLElement>('.story-editor-center')?.dataset.columnBinding) {
+      this.setEditorScroll('center', 0);
+      this.setEditorScroll('right', 0);
     }
     const chromeFocus = document.activeElement instanceof HTMLElement && !host.contains(document.activeElement)
       && shell.contains(document.activeElement) ? document.activeElement : null;
@@ -2152,10 +2125,7 @@ export class StoryEditorController {
       this.focusWorkspaceMode = false;
       shell.querySelector<HTMLElement>('[data-editor-workspace-action="mode"]')?.focus({ preventScroll: true });
     }
-    if (layoutScroll) {
-      if (this.restoreInstanceScroll) this.setEditorScroll('left', layoutScroll.left ?? 0);
-      else this.restoreEditorScroll(layoutScroll);
-    }
+    if (layoutScroll) this.restoreLayoutAnchors(layoutScroll, this.restoreInstanceScroll ? ['left'] : editorPanels);
     for (const select of shell.querySelectorAll<HTMLSelectElement>('[data-authoring-preview-entry], [data-entry-replay-policy]')) {
       const selected = select.querySelector<HTMLOptionElement>('option[selected]');
       if (selected && select.value !== selected.value) select.value = selected.value;
@@ -3336,9 +3306,7 @@ export class StoryEditorController {
 
   private editorPanelVisible(panel: typeof editorPanels[number]): boolean {
     const shell = this.ctrl.root.querySelector<HTMLElement>('[data-editor-workspace]');
-    if (shell?.dataset.editorWorkspaceMode !== 'advanced') return true;
-    const view = shell.dataset.editorWorkspaceView;
-    return panel === 'center' || view === 'three' || panel === 'left' && view === 'browse';
+    return !shell || isEditorWorkspaceSlotVisible(shell, panel);
   }
   private editorScrollPosition(panel: typeof editorPanels[number]): number {
     const remembered = panel === 'left' ? this.explorer.scrollTop('story', this.sidebarScrollKey) : this.activeBrowseInstance.state.scroll[panel];
@@ -3350,6 +3318,24 @@ export class StoryEditorController {
     const body = this.editorPanelVisible(panel) && this.editorScrollHost(panel);
     if (body) body.scrollTop = position;
   }
+  private captureLayoutAnchors(): Partial<Record<typeof editorPanels[number], WorkspaceScrollPosition>> {
+    const positions: Partial<Record<typeof editorPanels[number], WorkspaceScrollPosition>> = {};
+    for (const panel of editorPanels) {
+      const host = this.editorPanelVisible(panel) && this.editorScrollHost(panel);
+      if (host) positions[panel] = captureWorkspaceScroll(host);
+    }
+    return positions;
+  }
+
+  private restoreLayoutAnchors(positions: ReturnType<StoryEditorController['captureLayoutAnchors']>,
+    panels: readonly typeof editorPanels[number][]): void {
+    for (const panel of panels) {
+      const host = this.editorPanelVisible(panel) && this.editorScrollHost(panel);
+      const position = positions[panel];
+      if (host && position) restoreWorkspaceScroll(host, position);
+    }
+  }
+
   private captureEditorScroll(): Required<EditorScroll> {
     return { left: this.editorScrollPosition('left'), center: this.editorScrollPosition('center'), right: this.editorScrollPosition('right') };
   }

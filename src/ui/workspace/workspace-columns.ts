@@ -2,7 +2,7 @@ import type { UIContext } from '../runtime/context';
 import { captureFocusWithin, restoreFocusWithin } from '../interaction/focus';
 import { bindColumnActions } from './column-actions';
 import { renderWorkspaceColumn, renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
-import { workspaceColumnScrollTargets } from '../interaction/workspace-scroll';
+import { captureWorkspaceColumnScroll, restoreWorkspaceColumnScroll } from '../interaction/workspace-scroll';
 
 export interface ColumnToken { readonly owner: symbol; readonly instanceId: string; readonly generation: number }
 interface MountedColumn {
@@ -29,6 +29,13 @@ export interface ColumnMountOptions {
 export interface ColumnMutationHooks {
   beforeReplace?: (root: HTMLElement) => void;
   afterReplace?: (root: HTMLElement) => void;
+}
+
+export interface FrameContentPolicy {
+  prepare?: (frame: HTMLElement) => void;
+  /** Optional in-place content patch for the same semantic binding (e.g. an active text editor). */
+  patch?: (current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void) => void;
+  beforeRemove?: (root: HTMLElement) => void;
 }
 
 /** Keyed DOM ownership only. Scheduling and business commands stay with the caller. */
@@ -148,15 +155,21 @@ export class WorkspaceColumns {
   }
 
   /** Reorder and resize existing keyed roots; render only new or changed content. */
-  mount(root: HTMLElement, ctx: UIContext, spec: WorkspaceFrameSpec): void {
+  mount(root: HTMLElement, ctx: UIContext, spec: WorkspaceFrameSpec, content: FrameContentPolicy = {}): void {
     const columns = workspaceColumns(spec).filter(item => item.visible !== false);
     const template = document.createElement('template');
     template.innerHTML = renderWorkspaceFrame(ctx, { ...spec, columns });
     const nextFrame = template.content.firstElementChild as HTMLElement;
+    content.prepare?.(nextFrame);
+    const beforeRemove = (node: HTMLElement) => { content.beforeRemove?.(node); this.hooks.beforeReplace?.(node); };
+    const nextColumns = new Map([...nextFrame.children].flatMap(node => {
+      const column = node as HTMLElement;
+      return column.dataset.columnInstance ? [[column.dataset.columnInstance, column] as const] : [];
+    }));
     let frame = [...root.children].find(node => node.getAttribute('data-workspace-instance') === workspaceScope(spec)) as HTMLElement | undefined;
     if (!frame) {
       this.releaseWithin(root);
-      this.hooks.beforeReplace?.(root);
+      beforeRemove(root);
       root.replaceChildren(nextFrame);
       frame = nextFrame;
       this.adopt(root, ctx, spec);
@@ -168,7 +181,9 @@ export class WorkspaceColumns {
     const scope = workspaceScope(spec);
     for (const column of columns) {
       const id = columnInstanceId(scope, column);
-      const node = [...frame.children].find(item => item.getAttribute('data-column-instance') === id) as HTMLElement | undefined;
+      const registered = this.mounted.get(id)?.node;
+      const node = (registered?.parentElement === frame ? registered : [...frame.children]
+        .find(item => item.getAttribute('data-column-instance') === id)) as HTMLElement | undefined;
       if (!node || this.mounted.get(id)?.node === node) continue;
       this.mounted.get(id)?.cleanup();
       this.bind(node, ctx, scope, column, spec.onBack);
@@ -181,15 +196,15 @@ export class WorkspaceColumns {
     const seen = new Set<string>();
     for (const node of [...frame.children]) {
       const id = node.getAttribute('data-column-instance');
-      if (id && expected.has(id) && seen.has(id)) {
-        this.hooks.beforeReplace?.(node as HTMLElement);
+      if (id && expected.has(id) && (seen.has(id) || this.mounted.get(id)?.node !== node)) {
+        beforeRemove(node as HTMLElement);
         node.remove();
         continue;
       }
       if (id) seen.add(id);
       if (id && expected.has(id)) continue;
       if (!id && retainOverlay) continue;
-      this.hooks.beforeReplace?.(node as HTMLElement);
+      beforeRemove(node as HTMLElement);
       if (id) this.release(id);
       node.remove();
     }
@@ -201,10 +216,11 @@ export class WorkspaceColumns {
         current.ctx = ctx;
         current.workspaceBack = spec.onBack;
         const markup = renderWorkspaceColumn(ctx, column, workspaceScope(spec));
-        if (current.markup !== markup || current.spec.bindingKey !== column.bindingKey || current.spec.definitionId !== column.definitionId) this.update(id, column, current.token, ctx);
-        else { current.spec = column; current.workspaceBack = spec.onBack; this.backVisibility(current); }
+        if (content.patch || current.markup !== markup || current.spec.bindingKey !== column.bindingKey || current.spec.definitionId !== column.definitionId) {
+          this.writeColumn(current, column, ctx, spec.onBack, nextColumns.get(id), content);
+        } else { current.spec = column; current.workspaceBack = spec.onBack; this.backVisibility(current); }
       } else {
-        const node = this.create(ctx, workspaceScope(spec), column);
+        const node = nextColumns.get(id) ?? this.create(ctx, scope, column);
         frame!.append(node);
         this.bind(node, ctx, workspaceScope(spec), column, spec.onBack);
         this.hooks.afterReplace?.(node);
@@ -212,6 +228,11 @@ export class WorkspaceColumns {
       const node = this.mounted.get(id)!.node;
       if (frame!.children[index] !== node) frame!.insertBefore(node, frame!.children[index] ?? null);
     });
+    for (const attribute of ['class', 'data-layout', 'data-responsive', 'data-composition']) {
+      const value = nextFrame.getAttribute(attribute);
+      if (value === null) frame.removeAttribute(attribute);
+      else if (frame.getAttribute(attribute) !== value) frame.setAttribute(attribute, value);
+    }
     frame.style.gridTemplateColumns = nextFrame.style.gridTemplateColumns;
     if (!retainOverlay) for (const child of nextOverlays) frame.append(child);
     if (active?.isConnected && document.activeElement !== active) active.focus({ preventScroll: true });
@@ -235,56 +256,50 @@ export class WorkspaceColumns {
     if (!current || (token && (token.instanceId !== instanceId || !this.isCurrent(token)))) return false;
     const scope = instanceId.slice(0, instanceId.lastIndexOf('/'));
     if (columnInstanceId(scope, spec) !== instanceId) return false;
-    const nextCtx = ctx ?? current.ctx;
-    const workspaceBack = onBack === undefined ? current.workspaceBack : onBack;
-    const next = this.create(nextCtx, scope, { ...spec, key: current.spec.key ?? decodeURIComponent(instanceId.slice(instanceId.lastIndexOf('/') + 1)) });
+    this.writeColumn(current, spec, ctx ?? current.ctx, onBack === undefined ? current.workspaceBack : onBack);
+    return true;
+  }
+
+  private writeColumn(current: MountedColumn, spec: WorkspaceColumnSpec, ctx: UIContext,
+    workspaceBack?: (() => void) | null, prepared?: HTMLElement, content: FrameContentPolicy = {}): void {
+    const scope = current.token.instanceId.slice(0, current.token.instanceId.lastIndexOf('/'));
+    const next = prepared ?? this.create(ctx, scope, spec);
     const sameBinding = current.spec.bindingKey === spec.bindingKey && current.spec.definitionId === spec.definitionId;
+    const focus = captureFocusWithin(current.node);
+    const scroll = captureWorkspaceColumnScroll(current.node);
+    // Chat is an independent FlowScroll surface, not a generic workspace scroll owner.
+    const chat = new Map([...current.node.querySelectorAll<HTMLElement>('.chat-stream')]
+      .map(host => [chatStreamIdentity(host), host.scrollTop]));
+    const beforeRemove = (node: HTMLElement) => { content.beforeRemove?.(node); this.hooks.beforeReplace?.(node); };
+    let root = current.node;
     if (sameBinding) {
-      const focus = captureFocusWithin(current.node);
-      const positions = new Map([...workspaceColumnScrollTargets(current.node)].map(([key, node]) => [key, node.scrollTop]));
-      const chatPositions = new Map([...current.node.querySelectorAll<HTMLElement>('.chat-stream')]
-        .map(host => [chatStreamIdentity(host), host.scrollTop]));
-      this.hooks.beforeReplace?.(current.node);
-      for (const attribute of [...current.node.attributes]) if (!next.hasAttribute(attribute.name)) current.node.removeAttribute(attribute.name);
-      for (const attribute of [...next.attributes]) if (current.node.getAttribute(attribute.name) !== attribute.value) current.node.setAttribute(attribute.name, attribute.value);
-      current.node.replaceChildren(...[...next.childNodes]);
-      current.ctx = nextCtx;
+      if (content.patch) content.patch(root, next, beforeRemove);
+      else {
+        beforeRemove(root);
+        for (const attribute of [...root.attributes]) if (!next.hasAttribute(attribute.name)) root.removeAttribute(attribute.name);
+        for (const attribute of [...next.attributes]) if (root.getAttribute(attribute.name) !== attribute.value) root.setAttribute(attribute.name, attribute.value);
+        root.replaceChildren(...[...next.childNodes]);
+      }
+      current.ctx = ctx;
       current.spec = spec;
       current.workspaceBack = workspaceBack;
-      current.markup = renderWorkspaceColumn(nextCtx, spec, scope);
+      current.markup = renderWorkspaceColumn(ctx, spec, scope);
       this.backVisibility(current);
-      for (const [key, node] of workspaceColumnScrollTargets(current.node)) {
-        const position = positions.get(key);
-        if (position !== undefined) node.scrollTop = position;
-      }
-      for (const host of current.node.querySelectorAll<HTMLElement>('.chat-stream')) {
-        const position = chatPositions.get(chatStreamIdentity(host));
-        if (position !== undefined) host.scrollTop = position;
-      }
-      restoreFocusWithin(current.node, focus);
       current.afterContentUpdate?.();
-      this.hooks.afterReplace?.(current.node);
-      return true;
+    } else {
+      beforeRemove(root);
+      current.cleanup();
+      root.replaceWith(next);
+      root = next;
+      this.bind(root, ctx, scope, spec, workspaceBack);
     }
-    const focus = captureFocusWithin(current.node);
-    const positions = new Map([...workspaceColumnScrollTargets(current.node)].map(([key, node]) => [key, node.scrollTop]));
-    const chatPositions = new Map([...current.node.querySelectorAll<HTMLElement>('.chat-stream')]
-      .map(host => [chatStreamIdentity(host), host.scrollTop]));
-    this.hooks.beforeReplace?.(current.node);
-    current.cleanup();
-    current.node.replaceWith(next);
-    this.bind(next, nextCtx, scope, spec, workspaceBack);
-    this.hooks.afterReplace?.(next);
-    for (const [key, node] of workspaceColumnScrollTargets(next)) {
-      const position = positions.get(key);
-      if (position !== undefined) node.scrollTop = position;
-    }
-    for (const host of next.querySelectorAll<HTMLElement>('.chat-stream')) {
-      const position = chatPositions.get(chatStreamIdentity(host));
+    this.hooks.afterReplace?.(root);
+    restoreWorkspaceColumnScroll(root, scroll);
+    for (const host of root.querySelectorAll<HTMLElement>('.chat-stream')) {
+      const position = chat.get(chatStreamIdentity(host));
       if (position !== undefined) host.scrollTop = position;
     }
-    restoreFocusWithin(next, focus);
-    return true;
+    restoreFocusWithin(root, focus);
   }
 
   release(instanceId: string): void {
@@ -304,5 +319,12 @@ export class WorkspaceColumns {
   releaseDetached(): void {
     for (const [id, item] of this.mounted) if (!item.node.isConnected) this.release(id);
   }
-  dispose(): void { for (const id of this.mounted.keys()) this.release(id); }
+  dispose(): void {
+    let error: unknown;
+    let failed = false;
+    for (const id of [...this.mounted.keys()].reverse()) {
+      try { this.release(id); } catch (cause) { if (!failed) error = cause; failed = true; }
+    }
+    if (failed) throw error;
+  }
 }
