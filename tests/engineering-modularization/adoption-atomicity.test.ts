@@ -448,3 +448,54 @@ it.each([false, true])('blocks an unproven adoption until a cold authoritative r
   expect(await a.adoption.read()).toEqual(current);
   expect(write).toHaveBeenCalledTimes(1);
 });
+
+it('A0 / R2: authorized checkpoint, direct and captured mutation references cannot write after fencing', async () => {
+  const a = await startup('0559-adopt-continue-r2');
+  const credit = 'base:resource:credit';
+  const balance = (state: typeof a.game.state) => state.resources[credit] ?? 0;
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  const oldState = a.game.state;
+  const oldPort = a.game.mutations;
+  const captured = oldPort.changeResource.bind(oldPort);
+  // Base starts with credit on frame one; establish the review's zero-balance fixture.
+  expect(captured(credit, -balance(oldState))).toBe(0);
+  // Before the checkpoint barrier the very same instance port is legitimate.
+  expect(captured(credit, 3)).toBe(3);
+  expect(captured(credit, -3)).toBe(0);
+  const before = structuredClone(oldState);
+  const observed = vi.fn();
+  const off = a.game.eventBus.observe('resourceChanged', observed);
+  let indicate!: (checkpoint: SaveCheckpoint) => void;
+  const entered = new Promise<SaveCheckpoint>(resolve => { indicate = resolve; });
+  let resume!: () => void;
+  const held = new Promise<void>(resolve => { resume = resolve; });
+  const original = AdoptionStore.prototype.adopt;
+  const stop = vi.spyOn(AdoptionStore.prototype, 'adopt').mockImplementationOnce(async function (this: AdoptionStore<unknown>, request) {
+    indicate(request.checkpoint);
+    await held;
+    return original.call(this, request);
+  });
+  const config = a.library.configuration();
+  const changed = { ...config, enabledIds: config.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+  const switched = a.game.applyWorkspaceConfiguration(changed, false, undefined, 'saved');
+  const rejected = (command: () => unknown) => { try { command(); return false; } catch { return true; } };
+  let actual;
+  try {
+    const at = await Promise.race([entered, switched.then(result => { throw new Error('没有到达采用停点: ' + result.message); })]);
+    expect(a.game.isPackInteractionBlocked()).toBe(true);
+    expect(checkpointFrame(at)).toBe(before.totalFrames);
+    const formal = rejected(() => a.game.tick());
+    const fetched = rejected(() => a.game.mutations.changeResource(credit, 7));
+    const midway = balance(oldState);
+    const cached = rejected(() => captured(credit, 2));
+    const end = balance(oldState);
+    actual = { formal, fetched, midway, cached, end };
+  } finally { resume(); await switched; off(); stop.mockRestore(); }
+  expect(await switched).toMatchObject({ ok: true });
+  expect(a.game.state).not.toBe(oldState);
+  const cold = await startup('0559-adopt-continue-r2');
+  expect({ ...actual, current: balance(a.game.state), cold: balance(cold.game.state), notice: observed.mock.calls.length })
+    .toEqual({ formal: true, fetched: true, midway: 0, cached: true, end: 0, current: 0, cold: 0, notice: 0 });
+  expect(oldState).toEqual(before);
+});
