@@ -1,5 +1,6 @@
 import type { RosterSystem } from '../services/character/roster-system';
 import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryIdentityChange } from '../contracts/runtime/story-authoring';
+import type { GameInstance } from './runtime-game-instance';
 import type { GameCommands } from '../contracts/index';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource } from '../contracts/runtime/runtime';
@@ -35,7 +36,11 @@ import type {
   MapRunShopDraftToken,
 } from '../contracts/map/map-run';
 
-export interface GameCommandSource {
+export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorSystem' | 'storyPresentation'
+  | 'pauseForAuthoring' | 'resumeAfterAuthoring' | 'userThemeService' | 'operationEntry'> {
+  /** Only on the concrete host; it binds a nested command to this owner, not the next. */
+  captureUiOwner?(): () => void;
+  captureWritePermit?(): () => void;
   assertCommandAvailable?(): void;
   validateStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
@@ -85,7 +90,7 @@ export interface GameCommandSource {
   load(saveData: SaveData): void;
   story: Pick<StoryService, 'activateOwner' | 'startActiveStory' | 'acceptAreaStoryDelivery' | 'startCardStory' | 'replayStory' | 'startReplayEntry' | 'triggerPassiveStory' | 'triggerAffectionPush' | 'triggerTailPush' | 'advanceStory' | 'clickSend' | 'continueStory' | 'submitStoryInput' | 'accelerateStoryPresentation' | 'continueReplayStory' | 'submitReplayStoryInput' | 'accelerateReplayStoryPresentation' | 'cancelReplayStory'>;
   items: Pick<ItemService, 'useItem'>;
-  enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement'>;
+  enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement' | 'dumpEnhancementDebug'>;
   spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
   inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
   gachaService: Pick<GachaService, 'pull'>;
@@ -115,7 +120,41 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     catch { return false; }
   }
 
+  function captureNested() {
+    game.assertCommandAvailable?.();
+    return game.captureUiOwner?.() ?? game.captureWritePermit?.() ?? (() => game.assertCommandAvailable?.());
+  }
+  function guardNested<T extends object, K extends keyof T>(port: T, keys: readonly K[], assertOwner = captureNested()): Readonly<Pick<T, K>> {
+    const bound = {} as Pick<T, K>;
+    for (const key of keys) Object.defineProperty(bound, key, {
+      enumerable: true,
+      value: (...args: unknown[]) => {
+        assertOwner();
+        const commit = game.mutations.commandCommit;
+        if (commit.isBusy) throw new Error('CommandBusy');
+        if (commit.isQuarantined) throw new Error('CommandStateQuarantined');
+        return Reflect.apply(port[key] as (...values: unknown[]) => unknown, port, args);
+      },
+    });
+    return Object.freeze(bound);
+  }
   const commands: GameCommands = {
+    get operation() {
+      return guardNested(game.operationEntry, ['start', 'reviseIntervention', 'clearIntervention', 'commitBeat', 'commitSceneActionBatch',
+        'commitStagedSceneActionBatch', 'clearSceneActionBatchDraft', 'transitionRoute', 'claimOutcomeReward']);
+    },
+    recordUiDiagnostic: (...args) => game.devLog.record(...args),
+    dumpEnhancementDebug: () => game.enhancements.dumpEnhancementDebug(),
+    pauseForAuthoring: () => game.pauseForAuthoring(),
+    resumeAfterAuthoring: wasRunning => game.resumeAfterAuthoring(wasRunning),
+    activateStoryPresentation: owner => game.storyPresentation.activate(owner),
+    syncSelectedTheme: (...args) => game.colorSystem.syncSelectedThemeFromState(...args),
+    pushEphemeralTheme: (...args) => game.colorSystem.pushEphemeralTheme(...args),
+    popEphemeralTheme: id => game.colorSystem.popEphemeralTheme(id),
+    setUserThemePreview: draft => game.colorSystem.setUserThemePreview(draft),
+    beginUserThemeEdit: palette => structuredClone(game.userThemeService.beginEdit(palette)),
+    discardUserThemeEdit: id => game.userThemeService.discard(id),
+    applyUserTheme: (id, draft) => structuredClone(game.userThemeService.apply(id, draft)),
     validateStoryAuthoring: (patch, packRecordId) => game.validateStoryAuthoring(patch, packRecordId),
     applyStoryAuthoring: (patch, packId) => game.applyStoryAuthoring(patch, packId),
     createStoryAuthoringPreview: (patch, target, source) => game.createStoryAuthoringPreview(patch, target, source),
@@ -123,7 +162,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     ...(game.renameStoryInPack ? { renameStoryInPack: (id: string, change: StoryIdentityChange) => game.renameStoryInPack!(id, change) } : {}),
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
-    get variantTraining() { game.assertCommandAvailable?.(); return game.variantTraining; },
+    get variantTraining() { return guardNested(game.variantTraining, ['getView', 'preview', 'start', 'commitRound', 'save', 'load']); },
     enterVariantTraining: (spotId, functionalityId) => game.enterVariantTraining(spotId, functionalityId),
     travelToArea: areaId => hostAvailable() ? game.travelToArea(areaId) : rejected('unavailable', 'GameWriteUnavailable'),
     openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
@@ -249,12 +288,22 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     resumeInit: initId => game.inits.resumeInit(initId),
     ...(game.applyRuntimeWorldDraft ? { applyRuntimeWorldDraft: draft => game.applyRuntimeWorldDraft!(draft) } : {}),
     ...(game.setRuntimeModMetadata ? { setRuntimeModMetadata: metadata => game.setRuntimeModMetadata!(metadata) } : {}),
-    get runtimeDefinitionEditor() { game.assertCommandAvailable?.(); return game.runtimeDefinitionEditor; },
-    get themeContentEditor() { game.assertCommandAvailable?.(); return game.themeContentEditor; },
+    get runtimeDefinitionEditor() {
+      const assertOwner = captureNested();
+      const port = game.runtimeDefinitionEditor;
+      return port && guardNested(port, ['createSpot', 'replaceSpot', 'deleteSpot', 'suspendSpot', 'resumeSpot'], assertOwner);
+    },
+    get themeContentEditor() {
+      const assertOwner = captureNested();
+      const port = game.themeContentEditor;
+      return port && guardNested(port, ['beginEdit', 'preview', 'save', 'cancel'], assertOwner);
+    },
   };
   const alreadyBound: ReadonlySet<keyof GameCommands> = new Set([
     'validateStoryAuthoring', 'lookupCommand', 'previewMapEncounterSources', 'quoteInit',
     'purchaseInit', 'checkoutShop', 'pullGacha', 'quoteStar', 'breakthroughStar',
+    // These operate on presentation projections or diagnostics, not player progress.
+    'recordUiDiagnostic', 'activateStoryPresentation', 'syncSelectedTheme', 'popEphemeralTheme',
   ]);
   for (const name of Object.keys(commands) as (keyof GameCommands)[]) {
     const property = Object.getOwnPropertyDescriptor(commands, name);
@@ -271,5 +320,5 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
       },
     });
   }
-  return commands;
+  return Object.freeze(commands);
 }

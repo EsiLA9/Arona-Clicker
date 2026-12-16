@@ -17,7 +17,6 @@ declare global {
   interface Window {
     __startupShell?: StartupShell;
     __startupLog?: StartupLog;
-    __game?: AronaClickerRuntime;
     __ui?: import('./controller/controller').UIController;
     __devUI?: import('./development/dev-navigation').DevNavigationApi;
   }
@@ -74,6 +73,8 @@ async function runPhase<T>(id: string, message: string, work: () => T | Promise<
 async function boot(): Promise<void> {
   let runtime: AronaClickerRuntime | undefined;
   let mounted: Window['__ui'];
+  const gameplayBQuickTestConsoleEnabled = import.meta.env.DEV
+    && new URLSearchParams(window.location.search).get('devConsole') === 'gameplay-b';
   if (import.meta.env.DEV && new URLSearchParams(window.location.search).get('areaMapDemo') === '1') {
     try {
       setStartupStatus('demo', '正在准备地图演示…');
@@ -144,26 +145,26 @@ async function boot(): Promise<void> {
       '创建游戏服务与数据包管理器，登记内置 Base 和玩法 B 内容。');
     runtime = game;
     game.retireLegacyAuthoring();
-    const legacyNames = typeof globalThis.indexedDB?.databases === 'function' ? await globalThis.indexedDB.databases() : [];
-    const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
-      || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
-    const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
-    if (legacyPresent && !await packStore.openAdoption().readHead() &&
-      !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {
-      throw new Error('未建立新游戏。旧数据库保留原样。');
-    }
-    game.attachAdoptionStorage(packStore, readLocalPicture);
     const contentDetails = (): string => {
       const enabled = new Set(library.configuration().enabledIds);
-      const records = library.listPacks().filter(pack => enabled.has(pack.id));
-      return describeStartupContent(records.map(pack => pack.datapack));
+      return describeStartupContent(library.listPacks().filter(pack => enabled.has(pack.id)).map(pack => pack.datapack));
     };
-
-    await runPhase('pack-library', '正在恢复本机数据包…', async () => {
-      await library.restore(packStore);
-      window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。
+    if (!gameplayBQuickTestConsoleEnabled) {
+      const legacyNames = typeof globalThis.indexedDB?.databases === 'function' ? await globalThis.indexedDB.databases() : [];
+      const legacyPresent = legacyNames.some(db => db.name === 'arona-clicker')
+        || Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i)).includes('acprogram_save');
+      const packStore = dataServices.IndexedDbPackSnapshotStore.openGameLibrary();
+      if (legacyPresent && !await packStore.openAdoption().readHead() &&
+        !window.confirm('检测到旧版数据。新版不会改写或读取原存档，原作者工程与导出的 v2 ZIP 可以另外导入。是否建立独立的新游戏？')) {
+        throw new Error('未建立新游戏。旧数据库保留原样。');
+      }
+      game.attachAdoptionStorage(packStore, readLocalPicture);
+      await runPhase('pack-library', '正在恢复本机数据包…', async () => {
+        await library.restore(packStore);
+        window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。
 ${contentDetails()}`);
-    }, '读取浏览器中的本机数据包、包顺序与启用选择；不写入旧库。');
+      }, '读取浏览器中的本机数据包、包顺序与启用选择；不写入旧库。');
+    }
 
     const developmentPacks = await runPhase('development-packs', '正在检查开发数据包…', () =>
       developmentLoader.discoverBundledDevelopmentDatapacks(progress => {
@@ -192,15 +193,15 @@ ${contentDetails()}`);
       }
     }, `可登记 ${developmentPacks.packs.length} 个开发数据包；发现 ${developmentPacks.issues.length} 项读取问题。\n${developmentPacks.packs.map(pack => `${pack.manifest.name} @ ${pack.manifest.version} · ${pack.sourcePath}`).join('\n')}`);
 
-    const gameplayBQuickTestConsoleEnabled = import.meta.env.DEV
-      && new URLSearchParams(window.location.search).get('devConsole') === 'gameplay-b';
-
     const root = document.querySelector<HTMLDivElement>('#app');
     if (!root) throw new Error('UI root is missing');
 
     await runPhase('content-apply', '正在校验并装载游戏内容…', async () => {
-      await library.persist();
-      await game.bootAdoptedSession();
+      if (gameplayBQuickTestConsoleEnabled) runtimeBootstrap.loadDefaultDatapack(game);
+      else {
+        await library.persist();
+        await game.bootAdoptedSession();
+      }
     }, `${contentDetails()}\n正在恢复唯一已采用组合和同版进度。`);
 
     const [{ UIController }, { loadSurfaceStyles }] = await runPhase('ui-module', '正在装载界面模块…', () =>
@@ -221,7 +222,7 @@ ${contentDetails()}`);
       const [{ applyGameplayBQuickTestMapOperations, mountGameplayBQuickTestConsole }] = await Promise.all([
         import('./development/gameplay-b-quick-test-console'), loadSurfaceStyles('map'),
       ]);
-      mountGameplayBQuickTestConsole(game, () => controller.render(), (mapId, operations) => {
+      mountGameplayBQuickTestConsole(() => game.openDevelopmentCommands(), controller.game.mapRun, () => controller.render(), (mapId, operations) => {
         const run = controller.commands.startMap(mapId);
         controller.replaceWorkspaceRoute({ kind: 'map', runId: run.runId });
         const summary = applyGameplayBQuickTestMapOperations(game.mapRun, controller.commands, run.runId, operations);
@@ -235,7 +236,6 @@ ${contentDetails()}`);
       document.title = `${document.title} · Gameplay B quick test`;
     }
 
-    window.__game = game;
     window.__ui = controller;
     const persist = () => {
       if (!game.running || game.isPackInteractionBlocked()) return;
@@ -243,9 +243,9 @@ ${contentDetails()}`);
         game.devLog.record(`自动保存未完成：${error instanceof Error ? error.message : String(error)}`,
           { source: 'save', level: 'warning' }));
     };
-    const autosave = window.setInterval(persist, 30_000);
+    const autosave = gameplayBQuickTestConsoleEnabled ? undefined : window.setInterval(persist, 30_000);
     const onHidden = () => { if (document.hidden) persist(); };
-    document.addEventListener('visibilitychange', onHidden);
+    if (!gameplayBQuickTestConsoleEnabled) document.addEventListener('visibilitychange', onHidden);
     window.addEventListener('pagehide', event => {
       if (event.persisted) return;
       window.clearInterval(autosave);
@@ -268,7 +268,6 @@ ${contentDetails()}`);
     try { mounted?.destroy(); } catch (cleanupError) { console.warn('[Startup] UI cleanup failed', cleanupError); }
     try { runtime?.dispose(); } catch (cleanupError) { console.warn('[Startup] Runtime cleanup failed', cleanupError); }
     if (window.__ui === mounted) delete window.__ui;
-    if (window.__game === runtime) delete window.__game;
     console.error('[Startup] 游戏启动失败：', error);
     window.__startupShell?.fail(activePhase, error);
   }

@@ -52,7 +52,7 @@ import { storyReferenceOptions } from './property-options';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, workingEntityFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
-import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
 import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPreviewDecision } from '../../arona-clicker/contracts/runtime/story-authoring';
@@ -262,7 +262,7 @@ export class StoryEditorController {
       () => requiredFlagOptions(this.state,buildStoryRelations(this.state,this.registry.stories,this.registry.storyEntries)));
   }
 
-  private get packQuery() { return this.ctrl.game as typeof this.ctrl.game & Partial<PackCatalogReadModel>; }
+  private get packQuery() { return this.ctrl.host.packs; }
   private storyPackEntries(): StoryPackEntry[] {
     return runningStoryPacks(this.packQuery, this.packQuery.getPackCatalog?.());
   }
@@ -4339,7 +4339,7 @@ export class StoryEditorController {
     return [...refs.values()];
   }
 
-  private saveWorkingDirectory(copies: PackWorkingCopies, packId: string,
+  private saveWorkingDirectory(copies: RuntimeWorkingCopyPort, packId: string,
     updates: readonly StoryDirectoryDef[], remove: boolean, creationPath?: string): void {
     const copy = copies.get(packId);
     if (!copy) throw new Error('目录来源的工作副本不可用。');
@@ -4368,7 +4368,7 @@ export class StoryEditorController {
     void copies.flush(next).catch(error => this.ctrl.toast.show(`目录工作文件保存失败：${String(error)}`, 'error'));
   }
 
-  private placeWorkingDocument(copies: PackWorkingCopies, packId: string, kind: 'story' | 'entry', id: string,
+  private placeWorkingDocument(copies: RuntimeWorkingCopyPort, packId: string, kind: 'story' | 'entry', id: string,
     initId: string, placement: Omit<StoryEntryDirectoryPlacement, 'initId'> | undefined): string | undefined {
     try {
       const copy = copies.get(packId);

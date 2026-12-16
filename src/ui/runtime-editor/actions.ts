@@ -119,7 +119,7 @@ export function scheduleRuntimeEditorDraft(ctrl: UIController): void {
 function requireDatapackConfigurationApplied(ctrl: UIController): boolean {
   const workspace = ctrl.panelState.datapackWorkspace;
   if (!workspace) return true;
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   if (!hasDatapackWorkspaceChanges(workspace, host.getPackConfiguration?.())) return true;
   ctrl.toast.show('请先应用启用集草案，再进入编辑模式。', 'info');
   return false;
@@ -328,7 +328,7 @@ function readRuntimeDefinitionExtensions(policy: ContentAuthoringPolicy, scope: 
 
 function runtimeAuthoringContext(ctrl: UIController) {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const sourceRecord = editor?.packRecordId ? host.getPackRecord?.(editor.packRecordId) : null;
   return {
     resourceIds: new Set(ctrl.game.registry.resourceDisplays.keys()),
@@ -344,7 +344,7 @@ function runtimeAuthoringContext(ctrl: UIController) {
 
 function hydrateLoadedRuntimeEditor(ctrl: UIController): void {
   if (ctrl.panelState.runtimeDatapackEditor) return;
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const draft = host.getRuntimeMod?.();
   const packId = draft?.targetPackRecordId;
   if (!draft || !packId || runtimePackId(host, draft.modName) !== packId) return;
@@ -364,7 +364,7 @@ export function openRuntimeEditorPanel(ctrl: UIController, surface: UIController
 /** 以包库记录为边界打开编辑器；编辑器不再凭空创建全局编辑态。 */
 export function openRuntimeEditingPack(ctrl: UIController, packRecordId: string): boolean {
   if (!requireDatapackConfigurationApplied(ctrl)) return false;
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogCommands & PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   if (!host.openEditingPack || !host.getEditingPackDraft) {
     ctrl.toast.show('当前运行时不支持打开编辑态数据包。', 'error');
     return false;
@@ -1019,7 +1019,7 @@ function openRuntimeSpotEditor(ctrl: UIController): void {
 }
 
 function openLoadedRuntimeSpotEditor(ctrl: UIController, runtimeSpotId?: string): void {
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogCommands & PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const runtimeMod = host.getRuntimeMod?.();
   const editor = ctrl.panelState.runtimeDatapackEditor;
   if (!runtimeMod || !editor?.enabled || editor.packRecordId !== runtimeMod.targetPackRecordId
@@ -1031,7 +1031,7 @@ function openLoadedRuntimeSpotEditor(ctrl: UIController, runtimeSpotId?: string)
 }
 
 function openRuntimeSpotDeleteConfirm(ctrl: UIController, runtimeSpotId?: string): void {
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogCommands & PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const runtimeMod = host.getRuntimeMod?.();
   const editor = ctrl.panelState.runtimeDatapackEditor;
   const idName = runtimeSpotId?.split(':').pop() ?? editor?.selectedSpotId ?? undefined;
@@ -1056,7 +1056,7 @@ function openRuntimeSpotDeleteConfirm(ctrl: UIController, runtimeSpotId?: string
 }
 
 function removeRuntimeSpot(ctrl: UIController, preservePlayerData: boolean): void {
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogCommands & PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const editor = ctrl.panelState.runtimeDatapackEditor;
   if (!editor || !editor.selectedSpotId) return;
   const spot = getSelectedRuntimeEditorSpot(editor);
@@ -1233,7 +1233,7 @@ function runtimeEditorWriteSourceReady(ctrl: UIController, editor: RuntimeDatapa
     syncRuntimeEditorPanel(ctrl);
     return false;
   }
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   if (editor.packRecordId && runtimePackId(host, editor.modName) === editor.packRecordId) return true;
   setRuntimeEditorError(editor, '原编辑态数据包当前未载入。草稿已保留，请先载入原包。');
   syncRuntimeEditorPanel(ctrl);
@@ -1700,7 +1700,7 @@ export function bindRuntimeDatapackEditorActions(ctrl: UIController, scope: Pare
     const normalizedModName = readRuntimeEditorModFields(ctrl, scope);
     setRuntimeEditorNotice(editor, normalizedModName ? `modName 含大写字母，已自动转为小写：${editor.modName}` : null);
     const loaded = ctrl.game.registry.loadedModNames;
-    const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+    const host = ctrl.host.packs;
     const currentRuntimeMod = host.getRuntimeMod?.();
     if (!/^[a-z0-9-]+$/.test(editor.modName)) setRuntimeEditorError(editor, 'modName 只能包含小写字母、数字和连字符。');
     else if (loaded.has(editor.modName) && currentRuntimeMod?.modName !== editor.modName) setRuntimeEditorError(editor, `modName 已被已加载数据包占用：${editor.modName}`);

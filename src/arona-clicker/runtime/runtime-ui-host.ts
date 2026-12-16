@@ -1,0 +1,77 @@
+import type { GameInstance } from './runtime-game-instance';
+import type { AronaClickerRuntime } from './runtime';
+import type { PackCatalogReadModel, PackCatalogCommands } from '../contracts';
+import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+
+const catalogKeys = ['readPackWorkStates', 'getPackOrganizationStatus', 'onPackOrganizationChange', 'getPackCatalog',
+  'getPackRecord', 'getStoryPackSources', 'getRunningPackRevision', 'isPackInteractionBlocked', 'getRunningPackSources',
+  'getRunningPackId', 'getRunningStoryPackId', 'getEditingPackDraft', 'getPackConfiguration', 'getPackConfigurationPersistence',
+  'subscribePackLibrary', 'getRuntimeMod', 'getRuntimeContentState', 'getRuntimeWorldState'] as const satisfies readonly (keyof PackCatalogReadModel)[];
+const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'removePack', 'removePackFromDirectory',
+  'createEditingPack', 'createAuthorEditingPack', 'convertEditingPackToNormal', 'savePackWorkForRelease', 'convertAuthorPackToNormal',
+  'exportAuthorArchive', 'updateEditingPackMetadata', 'canOpenAuthorFilePack', 'openEditingPack', 'validatePackConfiguration',
+  'applyPackConfiguration', 'setPackSelection', 'applyPackSelection', 'createEmptyEditingPack', 'createEmptyAuthorEditingPack',
+  'clonePackAsEditing', 'exportPackRecord', 'applyRuntimeMod', 'applyRuntimeWorldDraft', 'setRuntimeModMetadata',
+  'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly (Exclude<keyof PackCatalogCommands, 'runtimeDefinitionEditor'>)[];
+const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
+  'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
+  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'beginWorkspaceAuthoring', 'endWorkspaceAuthoring', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly (keyof AronaClickerRuntime)[];
+const workingKeys = ['authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
+  'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
+  'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'hasUnsavedWork', 'workingFileVector'] as const satisfies readonly (keyof PackWorkingCopies)[];
+
+type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
+  | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
+export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available'>;
+export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery'>>
+ & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery'>>
+ & { readonly workingCopies: RuntimeWorkingCopyPort };
+
+type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
+type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession';
+type HostSource = {
+  readonly eventBus: Pick<GameInstance['eventBus'], 'observe' | 'observeAny'>;
+  readonly devLog: Pick<GameInstance['devLog'], 'record' | 'export'>;
+};
+type OptionalHost = Partial<Pick<AronaClickerRuntime, typeof catalogKeys[number] | typeof packKeys[number]
+  | WorkbenchKeys | IoKeys | SaveKeys | 'workingCopies'>>;
+export type RuntimeUiHostSource = HostSource & OptionalHost;
+
+function bindings<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Partial<Pick<T, K>> {
+  const port = {} as Partial<Pick<T, K>>;
+  for (const key of keys) if (typeof source[key] === 'function') Object.defineProperty(port, key, {
+    enumerable: true,
+    value: (...args: unknown[]) => Reflect.apply(source[key] as (...values: unknown[]) => unknown, source, args),
+  });
+  return port;
+}
+
+/** Non-gameplay host abilities, separated from the state read model and GameCommands. */
+export function createRuntimeUiHost(source: RuntimeUiHostSource) {
+  const packs = Object.freeze(bindings(source, [...catalogKeys, ...packKeys]));
+  const author = source.workingCopies && source.applyWorkspaceConfiguration && source.getPackCatalog
+    ? Object.freeze({
+      ...bindings(source, [...authorKeys, 'getRunningPackSources', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),
+      get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); },
+      workingCopies: Object.freeze({
+        ...bindings(source.workingCopies, workingKeys),
+        get available() { return Boolean(source.workingCopies?.available); },
+      }),
+    }) as RuntimeWorkbenchPort
+    : undefined;
+  const progress = Object.freeze({
+    ...bindings(source, ['persistProgress', 'restoreProgress', 'resetSavedProgress']),
+    get hasPersistentSession() { return Boolean(source.hasPersistentSession); },
+  });
+  const files = Object.freeze({
+    ...bindings(source, ['registerParsedPack', 'registerZipSource', 'registerEditableArchive']),
+    exportLog: (...args: Parameters<HostSource['devLog']['export']>) => source.devLog.export(...args),
+  });
+  const events = Object.freeze<HostSource['eventBus']>({
+    observe: (type, handler, options) => source.eventBus.observe(type, handler, options),
+    observeAny: (handler, options) => source.eventBus.observeAny(handler, options),
+  });
+  return Object.freeze({ packs, author, progress, files, events, get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); } });
+}

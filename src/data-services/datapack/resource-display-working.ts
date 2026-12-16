@@ -3,7 +3,7 @@ import {entityFilePath,validateEntityFile} from './entity-file-layout';
 import {editableWorkingFile,workingFileText,type PackWorkingCopies,type PackWorkingCopy} from './working-copy';
 import {isAuthorControl} from './author-organization';
 
-export function writeResourceDisplay(copies:PackWorkingCopies, copy:PackWorkingCopy, value:Record<string,unknown>,
+export function writeResourceDisplay(copies:Pick<PackWorkingCopies, 'writeFrom'>, copy:PackWorkingCopy, value:Record<string,unknown>,
   previous?:{path:string; value:Record<string,unknown>}) {
   const key = value.resourceId;
   if (typeof key !== 'string' || !key || 'id' in value) throw new Error('请使用资源 ID。');

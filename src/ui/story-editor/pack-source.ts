@@ -72,13 +72,13 @@ export function storyPackSource(entry: StoryPackEntry): NonNullable<StoryDraft['
 export function storySourceGame(game: GameReadModel, state: Pick<StoryExplorerProjection, 'sourceRegistry' | 'sourcePics' | 'authoringProjectIndex'>): GameReadModel {
   const registry = state.sourceRegistry;
   if (!registry && !state.authoringProjectIndex) return game;
-  return new Proxy(game, {
-    get(target, key) {
+  return new Proxy({} as GameReadModel, {
+    get(_target, key) {
       if (key === 'registry' && registry) return registry;
       if (key === 'pics' && state.sourcePics) return state.sourcePics;
       if (key === 'authoringProjectIndex') return state.authoringProjectIndex;
-      const value = Reflect.get(target, key);
-      return typeof value === 'function' ? value.bind(target) : value;
+      const value = Reflect.get(game, key);
+      return typeof value === 'function' ? value.bind(game) : value;
     },
   });
 }

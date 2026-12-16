@@ -303,7 +303,7 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
 
       const result = ctrl.commands.acceptAreaStoryDelivery(storyEntryId, currentAreaId);
       if (!result.success) {
-        ctrl.game.devLog.record(`区域故事接取失败：${storyErrorText[result.error] ?? result.error}`, {
+        ctrl.commands.recordUiDiagnostic(`区域故事接取失败：${storyErrorText[result.error] ?? result.error}`, {
           source: 'story',
           level: 'warning',
           details: result.error,

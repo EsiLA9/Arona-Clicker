@@ -22,7 +22,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       && !ctrl.packInteractionBlocked();
     const files = part.querySelector<HTMLButtonElement>('[data-pack-working-files]');
     const runtime = ctrl.workbenchContentRuntime;
-    const packs = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel & PackCatalogCommands>;
+    const packs = ctrl.host.packs;
     const status = part.querySelector<HTMLElement>('[data-pack-work-state]');
     if (status && packs.readPackWorkStates) {
       const id = status.dataset.packWorkState!;

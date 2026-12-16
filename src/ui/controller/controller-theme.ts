@@ -57,7 +57,7 @@ export function restoreThemeFloat(ctrl: UIController): void {
 export function syncRuntimeTheme(ctrl: UIController): void {
   if (ctrl.activeEditorTheme()) return;
   const channel = ctrl.panelState.storyReplay;
-  ctrl.game.storyPresentation.activate(channel?.owner === ctrl.panelState.conversationVariantId && !channel.completed
+  ctrl.commands.activateStoryPresentation(channel?.owner === ctrl.panelState.conversationVariantId && !channel.completed
     ? channel.replayId ?? channel.owner : ctrl.panelState.conversationVariantId);
   const replayContext = isReplayPresentationActive(ctrl.panelState) ? ctrl.panelState.storyReplay?.context : undefined;
   const area = replayContext?.type === 'area' ? ctrl.game.registry.areas.get(replayContext.areaId) : undefined;
@@ -69,7 +69,7 @@ export function syncRuntimeTheme(ctrl: UIController): void {
     : ctrl.panelState.workspace?.type === 'contacts'
       ? ctrl.panelState.workspace.conversationVariantId
       : undefined;
-  ctrl.game.colorSystem.syncSelectedThemeFromState(
+  ctrl.commands.syncSelectedTheme(
     state,
     ctrl.game.userThemeService.capability().active,
     conversationVariantId,

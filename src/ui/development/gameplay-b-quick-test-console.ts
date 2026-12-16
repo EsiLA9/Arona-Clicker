@@ -1,8 +1,7 @@
 import { mapEncounterChoiceKey } from '../../arona-clicker/services/map/map-encounter-confirmation';
-import type { GameInstance } from '../../arona-clicker/runtime/runtime-game-instance';
+import type { DevelopmentCommands } from '../../arona-clicker/contracts/runtime/development-commands';
 import type { MapRunEncounterSourceTarget } from '../../arona-clicker/contracts/map/map-run';
 import type { GameCommands, MapRunQuery } from '../../arona-clicker/contracts/runtime/runtime';
-import type { VariantTrainingPort } from '../../arona-clicker/contracts/character/variant-training';
 import { mountVariantTrainingPanel } from './variant-training-panel';
 import '../css/gameplay-b-quick-test-console.css';
 
@@ -47,11 +46,6 @@ export type GameplayBQuickTestConsoleCommand =
     readonly valueNumProvided: boolean;
   }
   | { readonly ok: false; readonly message: string };
-
-type GetValueTarget =
-  | { readonly kind: 'resource'; readonly id: string; readonly label: string }
-  | { readonly kind: 'spot'; readonly id: string; readonly label: string }
-  | { readonly kind: 'chara'; readonly id: string; readonly label: string };
 
 const CHARACTER_BY_ALIAS = new Map<string, TestCharacterId>(
   Object.entries(TEST_CHARACTERS).flatMap(([variantId, entry]) =>
@@ -195,55 +189,6 @@ export function interpretGameplayBQuickTestConsoleCommand(input: string): Gamepl
     : grant;
 }
 
-function resolveGetValueTarget(
-  game: Pick<GameInstance, 'registry'>,
-  command: Extract<GameplayBQuickTestConsoleCommand, { kind: 'getValue' }>,
-): GetValueTarget | { readonly error: string } {
-  if (!game.registry.loadedModNames.has(command.modId)) {
-    return { error: `未加载 Datapack「${command.modId}」。` };
-  }
-
-  switch (command.typeId) {
-    case 'resource': {
-      const match = [...game.registry.resourceDisplays.entries()].find(([resourceId]) => {
-        const [modId, typeId, itemId, extra] = resourceId.split(':');
-        return extra === undefined
-          && typeId === 'resource'
-          && itemId === command.itemId
-          && modId.length > 0
-          && game.registry.resourceDisplayOwnerOf(resourceId) === command.modId;
-      });
-      return match
-        ? { kind: 'resource', id: match[0], label: match[1].label }
-        : { error: `Datapack「${command.modId}」中找不到资源定义「${command.itemId}」。` };
-    }
-    case 'chara': {
-      const variant = game.registry.characterVariants.get(command.itemId);
-      if (!variant || game.registry.characterVariantOwnerOf(command.itemId) !== command.modId) {
-        return { error: `Datapack「${command.modId}」中找不到角色定义「${command.itemId}」。` };
-      }
-      return { kind: 'chara', id: variant.id, label: variant.displayName || variant.name };
-    }
-    case 'spot': {
-      const spot = [...game.registry.spots.entries()].find(([spotId]) => {
-        const [modId, typeId, itemId, extra] = spotId.split(':');
-        return extra === undefined
-          && typeId === 'spot'
-          && itemId === command.itemId
-          && modId.length > 0
-          && game.registry.spotOwnerOf(spotId) === command.modId;
-      });
-      return spot
-        ? { kind: 'spot', id: spot[0], label: spot[1].name }
-        : { error: `Datapack「${command.modId}」中找不到 Spot 定义「${command.itemId}」。` };
-    }
-    case 'area':
-      return { error: '本地试玩台当前不支持 Area 投送。' };
-    default:
-      return { error: `不支持目标类别「${command.typeId}」；首期支持 resource、chara、spot。` };
-  }
-}
-
 /** Apply a bounded, allowlisted sequence to the newly started MapRun for local acceptance. */
 export function applyGameplayBQuickTestMapOperations(
   mapRun: Pick<MapRunQuery, 'getWorkspaceView'>,
@@ -302,7 +247,8 @@ export function applyGameplayBQuickTestMapOperations(
 
 /** Attach a small, opt-in dialog for local browser acceptance; no persistent state is written. */
 export function mountGameplayBQuickTestConsole(
-  game: Pick<GameInstance, 'state' | 'mutations' | 'registry' | 'mapRun'> & { readonly variantTraining?: VariantTrainingPort },
+  getCommands: () => DevelopmentCommands,
+  mapRun: Pick<MapRunQuery, 'getSnapshot' | 'getEntryView'>,
   onApplied?: () => void,
   onStartMap?: (mapId: string, operations?: GameplayBQuickTestMapOperations) => string | void,
   onEnterOffice?: () => boolean,
@@ -340,9 +286,14 @@ export function mountGameplayBQuickTestConsole(
   const close = dialog.querySelector<HTMLButtonElement>('[data-test-console-close]')!;
   const run = dialog.querySelector<HTMLButtonElement>('[data-test-console-run]')!;
 
-  const refreshTrainingPanel = game.variantTraining
-    ? mountVariantTrainingPanel(dialog, game.variantTraining, onEnterOffice)
-    : undefined;
+  const refreshTrainingPanel = mountVariantTrainingPanel(dialog, {
+    getView: () => getCommands().variantTraining.getView(),
+    preview: source => getCommands().variantTraining.preview(source),
+    start: token => getCommands().variantTraining.start(token),
+    commitRound: version => getCommands().variantTraining.commitRound(version),
+    save: () => getCommands().variantTraining.save(),
+    load: checkpoint => getCommands().variantTraining.load(checkpoint),
+  }, onEnterOffice);
 
   toggle.addEventListener('click', () => {
     if (dialog.open) return;
@@ -352,18 +303,19 @@ export function mountGameplayBQuickTestConsole(
   });
   close.addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => toggle.focus());
-  run.addEventListener('click', () => {
+  const runCommand = () => {
     const command = interpretGameplayBQuickTestConsoleCommand(textarea.value);
     if (!command.ok) {
       result.textContent = command.message;
       return;
     }
+    const commands = getCommands();
     if (command.kind === 'startMap') {
-      if (!game.registry.maps.has(command.mapId)) {
+      if (mapRun.getEntryView(command.mapId).reason === 'map-not-found') {
         result.textContent = `当前没有加载 Map「${command.mapId}」。`;
         return;
       }
-      if (game.mapRun.getSnapshot()?.status === 'inProgress') {
+      if (mapRun.getSnapshot()?.status === 'inProgress') {
         result.textContent = '当前仍有进行中的关卡；请先结束或放弃后再快速进入。';
         return;
       }
@@ -371,7 +323,7 @@ export function mountGameplayBQuickTestConsole(
         result.textContent = '当前试玩台没有连接关卡启动入口。';
         return;
       }
-      if (game.state.activeInit !== SCHALE_OFFICE_INIT_ID) {
+      if (commands.currentAreaContext().activeInit !== SCHALE_OFFICE_INIT_ID) {
         if (!command.enterOffice) {
           result.textContent = '请先通过正常流程进入夏莱办公室，或为 startMap 添加 --enter-office 参数。';
           return;
@@ -382,7 +334,7 @@ export function mountGameplayBQuickTestConsole(
         } catch {
           enteredOffice = false;
         }
-        if (!enteredOffice || game.state.activeInit !== SCHALE_OFFICE_INIT_ID) {
+        if (!enteredOffice || commands.currentAreaContext().activeInit !== SCHALE_OFFICE_INIT_ID) {
           result.textContent = '无法通过试玩台进入夏莱办公室；请检查世界线是否可进入。';
           return;
         }
@@ -397,7 +349,7 @@ export function mountGameplayBQuickTestConsole(
       return;
     }
 
-    if (game.state.activeInit !== SCHALE_OFFICE_INIT_ID) {
+    if (commands.currentAreaContext().activeInit !== SCHALE_OFFICE_INIT_ID) {
       result.textContent = '请先通过正常流程进入夏莱办公室，再应用试玩内容。';
       return;
     }
@@ -407,11 +359,11 @@ export function mountGameplayBQuickTestConsole(
       const alreadyOwned: string[] = [];
       for (const variantId of command.variantIds) {
         const displayName = TEST_CHARACTERS[variantId].displayName;
-        if (game.state.roster?.[variantId]) {
+        if (commands.hasCharacter(variantId)) {
           alreadyOwned.push(displayName);
           continue;
         }
-        game.mutations.acquireCharacter(variantId, 'story');
+        commands.grantCharacter(variantId);
         acquired.push(displayName);
       }
       onApplied?.();
@@ -424,7 +376,7 @@ export function mountGameplayBQuickTestConsole(
       return;
     }
 
-    const target = resolveGetValueTarget(game, command);
+    const target = commands.findGrantTarget(command.modId, command.typeId, command.itemId);
     if ('error' in target) {
       result.textContent = target.error;
       return;
@@ -434,19 +386,19 @@ export function mountGameplayBQuickTestConsole(
       return;
     }
     if (target.kind !== 'resource' && command.valueNumProvided) {
-      result.textContent = `${target.kind === 'chara' ? '角色' : 'Spot'} 不支持数量参数；省略 valueNum 时各投送一次。`;
+      result.textContent = `${target.kind === 'character' ? '角色' : 'Spot'} 不支持数量参数；省略 valueNum 时各投送一次。`;
       return;
     }
 
     if (target.kind === 'resource') {
-      game.mutations.changeResource(target.id, command.valueNum);
+      commands.grantResource(target.id, command.valueNum);
       onApplied?.();
       result.textContent = `本次投送：${target.label} +${command.valueNum}。${onApplied ? '界面已刷新。' : ''}仅当前页面内存有效，刷新即清空。`;
       return;
     }
     if (target.kind === 'spot') {
-      const previous = game.state.spotLevels[target.id] ?? 0;
-      const next = game.mutations.addSpotLevel(target.id, 1);
+      const previous = commands.spotLevel(target.id);
+      const next = commands.raiseSpotLevel(target.id);
       if (next !== previous + 1) {
         result.textContent = `Spot「${target.label}」不属于当前夏莱办公室可写范围，未应用。`;
         return;
@@ -456,12 +408,15 @@ export function mountGameplayBQuickTestConsole(
       return;
     }
 
-    const acquired = game.mutations.acquireCharacter(target.id, 'story');
+    const acquired = commands.grantCharacter(target.id);
     onApplied?.();
     result.textContent = acquired.duplicate
       ? `重复获得：${target.label}；碎片 +${acquired.shards}。${onApplied ? '界面已刷新。' : ''}仅当前页面内存有效，刷新即清空。`
       : `本次获得：${target.label}。${onApplied ? '界面已刷新。' : ''}仅当前页面内存有效，刷新即清空。`;
+  };
+  run.addEventListener('click', () => {
+    try { runCommand(); }
+    catch (error) { result.textContent = error instanceof Error ? error.message : String(error); }
   });
-
   document.body.append(toggle, dialog);
 }

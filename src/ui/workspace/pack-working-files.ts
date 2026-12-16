@@ -1,5 +1,5 @@
 import { downloadBytes } from '../utilities/file-download';
-import type { AronaClickerRuntime } from '../../arona-clicker/runtime/runtime';
+import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { editableWorkingFile, isWorkingMarkdown, readWorkingProject, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
@@ -10,12 +10,7 @@ import { authorConflictControls, bindAuthorConflictControls } from './author-sav
 import { showPackWorkState } from './pack-work-state';
 import type { UIController } from '../controller/controller';
 
-export type WorkbenchContentRuntime = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources'
-  | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery' | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery'
-  | 'openWorkingContentQuery'>> & Pick<AronaClickerRuntime, 'workingCopies' | 'openPackWorkingCopy' |
-  'canOpenAuthorFilePack' | 'hasStoredAuthorFilePack' | 'openAuthoringWorkingView' | 'restoreAuthorEditorFile' | 'legacyAuthoringRetired' |
-  'readPackWorkStates' | 'authorPathContinues' | 'getAppliedWorkingRevision' | 'applyWorkspaceConfiguration' | 'getPackConfiguration' | 'getPackCatalog' |
-  'beginWorkspaceAuthoring' | 'endWorkspaceAuthoring' | 'createWorkingStoryAuthoringPreview'>;
+export type WorkbenchContentRuntime = RuntimeWorkbenchPort;
 
 export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, id: string,
   onOpen?: (copy: PackWorkingCopy) => void, canOpen: () => boolean = () => true): void {

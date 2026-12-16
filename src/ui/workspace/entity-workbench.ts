@@ -33,7 +33,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
   const fields = entityFields.filter(x => x.section === section && documentFields[x.table as DatapackListField]);
   const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
   const packages = new Map(rows.map(r => [r.record,r.source]));
-  const packs = (ctrl.game as Partial<PackCatalogReadModel>).getRunningPackSources?.() ?? [];
+  const packs = ctrl.host.packs.getRunningPackSources?.() ?? [];
   const writable = packs.filter(p => ctrl.workbenchContentRuntime?.workingCopies.get(p.packRecordId)?.entityFileMod);
   const create = section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
@@ -108,7 +108,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
           const record = root.querySelector<HTMLSelectElement>('[data-item-pack]')!.value;
           const copies = ctrl.workbenchContentRuntime?.workingCopies;
           const copy = copies?.get(record);
-          const query = ctrl.game as Partial<PackCatalogReadModel>;
+          const query = ctrl.host.packs;
           if (!copies || !copy?.entityFileMod || query.isPackInteractionBlocked?.()
             || !query.getRunningPackSources?.().some(p => p.packRecordId === record)) return;
           const key = copy.entityFileMod + ':item:' + root.querySelector<HTMLInputElement>('[data-item-key]')!.value.trim();
@@ -144,7 +144,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const draft = state.tool as EntityDraft;
       const {row} = draft;
       const e = ctx.escapeHtml;
-      const query = ctrl.game as Partial<PackCatalogReadModel>;
+      const query = ctrl.host.packs;
       const available = () => !query.isPackInteractionBlocked?.() && !!query.getRunningPackSources?.().some(p => p.packRecordId === row.record);
       const writable = () => available() && !!row.path && query.getPackRecord?.(row.record)?.editingMode === 'editing';
       const editable = writable();

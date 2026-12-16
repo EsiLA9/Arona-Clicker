@@ -23,7 +23,7 @@ import { workingDefinitionButton } from '../workspace/pack-working-definitions';
 import { authorConflictControls, bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
-import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
@@ -91,7 +91,7 @@ const worldDefaults = {
   areas: { field: 'defaultSpots', table: 'spots', parent: 'areaId', label: '默认设施' },
 } as const;
 
-function worldWorkingFields(session: WorldBrowserSession, copies?: PackWorkingCopies) {
+function worldWorkingFields(session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort) {
   const { target, packRecordId, recovery } = session.state.provider;
   const copy = packRecordId ? copies?.get(packRecordId) : undefined;
   if (!target || recovery || !copy) return undefined;
@@ -196,7 +196,7 @@ function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typ
   </fieldset>`;
 }
 
-function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies): string {
+function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): string {
   const { target, packRecordId } = session.state.provider;
   if (!target || !packRecordId || !copies?.owns(packRecordId)) return '';
   const working = worldWorkingFields(session, copies);
@@ -257,7 +257,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + `<details data-editor-key="ias-source-file"><summary>完整声明</summary><code>${e(working.path)}</code><pre>${e(JSON.stringify(working.value, null, 2))}</pre></details>`;
 }
 
-export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   authoringSource?: WorldAuthoringSource): string {
   const e = ctx.escapeHtml;
   const { target, packRecordId, recovery } = session.state.provider;
@@ -293,7 +293,7 @@ type OpenWorldAction = (trigger: HTMLElement, options: Parameters<typeof openSto
 type OpenWorldList = (trigger: HTMLButtonElement, options: Parameters<typeof openWorkingListDialog>[3]) => void;
 type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeof openConditionTreeDialog>[3]) => void;
 
-export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
@@ -974,7 +974,7 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
   };
 }
 
-export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: PackWorkingCopies,
+export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void): EditorWorkbenchBusinessProjection {
   return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated), ...worldEditorBusinessChrome(ctx) };

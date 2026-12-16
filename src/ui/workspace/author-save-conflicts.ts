@@ -5,7 +5,7 @@ export const authorConflictControls = '<div data-author-conflict-results></div>'
   + '<button type="button" class="mini-action" data-author-conflict-choice="saved" hidden>采用已保存版本</button>'
   + '<button type="button" class="mini-action" data-author-conflict-choice="local" hidden>保留我的输入</button>';
 
-export function bindAuthorConflictControls(root: HTMLElement, copies: PackWorkingCopies, recordId: string, signal?: AbortSignal,
+export function bindAuthorConflictControls(root: HTMLElement, copies: Pick<PackWorkingCopies, 'reconcileAuthorView'>, recordId: string, signal?: AbortSignal,
   canEdit: () => boolean = () => true): void {
   const results = root.querySelector<HTMLElement>('[data-author-conflict-results]');
   if (!results) return;

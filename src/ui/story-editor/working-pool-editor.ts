@@ -31,7 +31,7 @@ export function workingPoolKey(pool: WorkingPoolAddress): string {
   return JSON.stringify([pool.recordId, pool.path, pool.id]);
 }
 
-export function locateWorkingPool(copies: PackWorkingCopies, address: WorkingPoolAddress) {
+export function locateWorkingPool(copies: Pick<PackWorkingCopies, 'get'>, address: WorkingPoolAddress) {
   const copy = copies.get(address.recordId);
   if (!copy) return;
   try {
@@ -48,7 +48,7 @@ export function locateWorkingPool(copies: PackWorkingCopies, address: WorkingPoo
   } catch { return undefined; }
 }
 
-export function workingPoolLinks(index: AuthoringProjectIndex | undefined, copies: PackWorkingCopies, entryId: string,
+export function workingPoolLinks(index: AuthoringProjectIndex | undefined, copies: Pick<PackWorkingCopies, 'get'>, entryId: string,
   poolKeys: string[], storageBlocked: boolean): WorkingPoolView[] {
   if (!index) return [];
   const pools = index.candidates('passivePools');

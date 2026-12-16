@@ -1,4 +1,4 @@
-import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
+import type { PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
 import { buildDatapackWorkspaceView, dependencyState, packCapabilities } from '../../arona-clicker/services/runtime/datapack-workspace-view';
 import type { UIContext } from '../runtime/context';
 import type { DatapackWorkspaceState } from './datapack-workspace-state';
@@ -24,7 +24,7 @@ const dependencyLabels = {
 };
 
 export function createDatapackManagementView(ctx: UIContext, workspace?: DatapackWorkspaceState) {
-  const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel & PackCatalogCommands>;
+  const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel & Pick<import('../../arona-clicker/runtime/runtime-ui-read-model').RuntimeUiReadModel, 'packEditing'>>;
   const catalog = host.getPackCatalog?.();
   const view = buildDatapackWorkspaceView({
     entries: catalog?.entries ?? [],
@@ -45,7 +45,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
   const related = selected ? view.entries.filter(entry => entry.modName === selected.modName && entry.id !== selected.id) : [];
   const conflict = related.find(entry => isEnabled(entry.id));
   const metadataEdit = recordId ? workspace?.metadataEdits?.get(recordId) : undefined;
-  const metadata = selected && recordId && editing && host.updateEditingPackMetadata && !selected.sourcePath
+  const metadata = selected && recordId && editing && host.packEditing?.canReviseMetadata && !selected.sourcePath
     && selected.sourceKind !== 'bundle' && selected.sourceKind !== 'builtin'
     ? { recordId, displayName: metadataEdit?.displayName ?? selected.name, author: metadataEdit?.author ?? selected.author ?? '' }
     : null;
@@ -57,8 +57,8 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
     if (editing) {
       actions.push({ action: 'open-editing', label: '打开编辑器', group: 'content' },
         { action: 'convert-normal', label: '复制为普通态', group: 'content' });
-      if (host.createAuthorEditingPack) actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
-      if (host.exportAuthorArchive) actions.push(
+      if (host.packEditing?.canCopyAuthorPack) actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
+      if (host.packEditing?.canExportAuthorArchive) actions.push(
         { action: 'export-editing', label: '导出可编辑归档', group: 'content' },
         { action: 'export-runtime', label: '导出运行 ZIP', group: 'content' });
     } else actions.push({ action: 'create-editing', label: '复制为新编辑态', group: 'content' });
@@ -90,7 +90,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
   return {
     view, mode, workspace, visible, development, selected, capabilities, related, conflict, dependencies, metadata, actions, editing, isEnabled,
     conflicts, persistenceFeedback,
-    available: Boolean(catalog), canCreate: Boolean(host.createEmptyEditingPack),
+    available: Boolean(catalog), canCreate: Boolean(host.packEditing?.canCreate),
     canApply: view.changed && canEditDraft && conflicts.length === 0,
     canDiscard: canEditDraft && (view.changed || conflicts.length > 0),
     canAcknowledge: canEditDraft && conflicts.length > 0,

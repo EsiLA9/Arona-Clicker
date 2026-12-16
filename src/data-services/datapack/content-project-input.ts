@@ -14,7 +14,7 @@ import {
 } from './working-copy';
 
 /** Work stays in its editing-session domain, even when a durable head has the same revision number. */
-export function workingProjectInput(copies: PackWorkingCopies, copy: PackWorkingCopy): BuildLaneInput {
+export function workingProjectInput(copies: Pick<PackWorkingCopies, 'workingFileVector'>, copy: PackWorkingCopy): BuildLaneInput {
   const visible = (path: string) => !isWorkingMarkdown(path) && !isOrganizationControl(path);
   const vector = copies.workingFileVector(copy);
   return versionedBuildInput(workingPackSource(copy, false, false),

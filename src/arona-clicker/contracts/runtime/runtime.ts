@@ -15,6 +15,9 @@ import type { TickResult } from '../../../engine/contracts/tick';
 import type { EnhancementPurchaseResult, GameView, SendResult, SpotUnlockResult, SpotUpgradeResult, StoryAdvanceResult, StoryStartResult, TravelResult, UseItemResult, StoryView } from '../index';
 import type { GachaConfirmation, GachaQuote, PullBatch } from '../economy/gacha-query';
 import type { SaveData } from './save-data';
+import type { StoryNodePresentationHost } from '../../services/story/story-node-presentation-host';
+import type { ColorSystem } from '../../services/progression/color-system';
+import type { DevLog } from '../../../engine/core/dev-log';
 import type { DevLogEntry } from '../../../engine/core/dev-log';
 import type { ContentCatalogQueryPort } from './content-catalog';
 import type { StoryDef } from '../../../data-services/contracts/story';
@@ -399,7 +402,7 @@ export interface GameReadModel {
   readonly shopService: ShopQueryPort;
   readonly statsService: StatsQueryContext;
   readonly pics: PicQueryPort;
-  readonly userThemeService: UserThemeService;
+  readonly userThemeService: Pick<UserThemeService, 'get' | 'capability'>;
   readonly story: StoryQueryPort;
   readonly spot: SpotQueryPort;
   /** Read-only Gameplay B projection; excludes EventRun and all mutation commands. */
@@ -774,6 +777,22 @@ export type StoryDefinitionSaveResult = { ok: true; storyId: string; operation: 
 export type StoryDefinitionRestoreResult = { ok: true; storyId: string; operation: 'restore' | 'remove' } | { ok: false; message: string };
 
 export interface GameCommands {
+  /** EventRun commands; formal views use the separate OperationViewQuery. */
+  readonly operation: Pick<import('../../services/operation/operation-entry-service').OperationEntryFacade,
+    'start' | 'reviseIntervention' | 'clearIntervention' | 'commitBeat' | 'commitSceneActionBatch'
+    | 'commitStagedSceneActionBatch' | 'clearSceneActionBatchDraft' | 'transitionRoute' | 'claimOutcomeReward'>;
+  recordUiDiagnostic: DevLog['record'];
+  dumpEnhancementDebug(): void;
+  pauseForAuthoring(): boolean;
+  resumeAfterAuthoring(wasRunning: boolean): void;
+  activateStoryPresentation: StoryNodePresentationHost['activate'];
+  syncSelectedTheme: ColorSystem['syncSelectedThemeFromState'];
+  pushEphemeralTheme: ColorSystem['pushEphemeralTheme'];
+  popEphemeralTheme: ColorSystem['popEphemeralTheme'];
+  setUserThemePreview: ColorSystem['setUserThemePreview'];
+  beginUserThemeEdit: UserThemeService['beginEdit'];
+  discardUserThemeEdit: UserThemeService['discard'];
+  applyUserTheme: UserThemeService['apply'];
   validateStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   applyStoryAuthoring(patch: StoryAuthoringPatch, packRecordId?: string): StoryAuthoringResult;
   createStoryAuthoringPreview(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackSource): StoryAuthoringPreviewResult;
@@ -872,5 +891,5 @@ export interface GameCommands {
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'> & { readonly targetPackRecordId?: string }): RuntimeModApplyResult;
   runtimeDefinitionEditor?: RuntimeDefinitionEditorCommands;
   /** 一般编辑态 ColorGroup / ThemeDesign 的 source-aware 编辑、Preview 与保存服务。 */
-  themeContentEditor?: ThemeContentEditorService;
+  themeContentEditor?: Pick<ThemeContentEditorService, 'beginEdit' | 'preview' | 'save' | 'cancel'>;
 }

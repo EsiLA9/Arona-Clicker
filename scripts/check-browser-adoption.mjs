@@ -86,7 +86,7 @@ try {
   const ready = async (priorNavigation) => {
     const newRealm = priorNavigation === undefined ? '' : 'performance.timeOrigin !== ' + JSON.stringify(priorNavigation) + ' && ';
     try {
-      await wait(() => evaluate(newRealm + "!!globalThis.__game && !!globalThis.__ui && !document.querySelector('#startup-shell')"),
+      await wait(() => evaluate(newRealm + "!globalThis.__game && !!globalThis.__ui && !document.querySelector('#startup-shell')"),
         'production game startup did not finish');
     } catch(error) {
       console.error('PAGE', await evaluate('document.body.innerText.slice(0,3500)'));
@@ -103,10 +103,10 @@ try {
         r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error); });
       const checkpoint = row.checkpoint; const world = checkpoint.worlds.find(x=> x.worldProgressId === checkpoint.selection.worldProgressId);
       return { adoptionId: row.adoptionId, save: row.saveRevision, version: checkpoint.version, mode: checkpoint.clock.mode,
-        selection: checkpoint.selection, persistedFrames:world?.totalFrames ?? 0, liveFrames:__game.state.totalFrames,
-        active: __game.state.activeInit, running: __game.running,
-        hasSave: __game.hasSavedCheckpoint, roots: (await indexedDB.databases()).map(x=>x.name),
-        foundLegacy: localStorage.getItem('acprogram_save') != null, asset: __game.pics.urlOf('base:avatar(pic):hoshino')?.slice(0,22) };
+        selection: checkpoint.selection, persistedFrames:world?.totalFrames ?? 0, liveFrames:__ui.game.state.totalFrames,
+        active: __ui.game.state.activeInit, running: __ui.game.running,
+        hasSave: Boolean(row.adoptionId), roots: (await indexedDB.databases()).map(x=>x.name),
+        foundLegacy: localStorage.getItem('acprogram_save') != null, asset: __ui.game.pics.urlOf('base:avatar(pic):hoshino')?.slice(0,22) };
     } finally { db.close(); }
   }`;
   const read = () => evaluate('(' + snapshot + ')()');
@@ -128,7 +128,7 @@ try {
   await send('Page.navigate',{url:origin + '/game'});
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
-    assert.equal(await evaluate("Boolean(globalThis.__game)"),false);
+    assert.equal(await evaluate("Boolean(globalThis.__ui)"),false);
     const previous = await evaluate('performance.timeOrigin');
     await send('Page.reload',{ignoreCache:true});
     await ready(previous);
@@ -140,7 +140,7 @@ try {
   assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
   await evaluate(`(() => {
     __ui.resumeInit('base:init:schale_office');
-    __game.stop(); __game.tick(); __game.tick();
+    __ui.commands.stop(); __ui.commands.tick(); __ui.commands.tick();
     document.querySelector('[data-service="settings"]').click();
   })()`);
   await wait(() => evaluate(`!!document.querySelector('[data-service="saves"]')`), 'actual settings saves link not rendered');

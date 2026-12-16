@@ -15,6 +15,6 @@ export async function mountAreaMapDemo(root: HTMLElement): Promise<void> {
   const timer = setInterval(() => controller.refreshLight(), 500);
   const dispose = () => { clearInterval(timer); controller.destroy(); game.dispose(); };
   window.addEventListener('pagehide', dispose, { once: true });
-  Object.assign(window, { __game: game, __ui: controller });
+  window.__ui = controller;
   document.title = '区域地图演示 · 临时会话';
 }

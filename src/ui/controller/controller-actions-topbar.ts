@@ -26,7 +26,7 @@ type TopbarService = 'game' | 'settings' | 'inventory' | 'datapack' | 'saves' | 
 
 function hasUnappliedDatapackDraft(ctrl: UIController): boolean {
   const workspace = ctrl.panelState.datapackWorkspace;
-  const host = ctrl.game as typeof ctrl.game & Partial<PackCatalogReadModel>;
+  const host = ctrl.host.packs;
   const formal = host.getPackConfiguration?.();
   return Boolean(workspace && hasDatapackWorkspaceChanges(workspace, formal));
 }

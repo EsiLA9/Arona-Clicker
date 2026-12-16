@@ -14,7 +14,7 @@ export function logStoryFailure(ctrl: UIController, result: StoryStartResult | S
   if ('type' in result) {
     if (result.type === 'completed') logStoryFailure(ctrl, result.advance);
     if (result.type === 'idle' && result.error) {
-      ctrl.game.devLog.record(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
+      ctrl.commands.recordUiDiagnostic(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
         source: 'story',
         level: 'warning',
         details: result.error,
@@ -26,11 +26,11 @@ export function logStoryFailure(ctrl: UIController, result: StoryStartResult | S
     if (result.finished && result.settlement && result.settlement.status !== 'committed') {
       const diagnostic = result.settlement.status === 'rejected' ? result.settlement.diagnostic?.message ?? result.settlement.reason : result.settlement.reason;
       const message = result.settlement.status === 'indeterminate' ? '剧情结算尚不能确认，不要重复领取' : '剧情结算未提交，停在结局确认';
-      ctrl.game.devLog.record(message + '：' + diagnostic, { source: 'story', level: 'warning', details: diagnostic });
+      ctrl.commands.recordUiDiagnostic(message + '：' + diagnostic, { source: 'story', level: 'warning', details: diagnostic });
     }
     return;
   }
-  ctrl.game.devLog.record(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
+  ctrl.commands.recordUiDiagnostic(`剧情操作失败：${storyErrorText[result.error] ?? result.error}`, {
     source: 'story',
     level: 'warning',
     details: result.error,
@@ -64,7 +64,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
         const error = entry ? 'NotReplayable' : 'NotFound';
         const message = storyErrorText[error] ?? error;
         ctrl.toast.show(`重读失败：${message}`, 'error');
-        ctrl.game.devLog.record(`重读失败：${message}`, { source: 'story', level: 'warning', details: `${storyId}:${error}` });
+        ctrl.commands.recordUiDiagnostic(`重读失败：${message}`, { source: 'story', level: 'warning', details: `${storyId}:${error}` });
         return;
       }
       const startContext = entry ? ctrl.game.registry.stories.get(entry.storyId)?.startContext : undefined;
@@ -134,7 +134,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
         ctrl.toast.show(`重读失败：${message}`, 'error');
       } else if (gate.mode === 'replay' && result.success && !result.replayId) {
         ctrl.toast.show('重读失败：播放空间未创建，请查看剧情日志', 'error');
-        ctrl.game.devLog.record('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
+        ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
       }
       if (result.success && ctrl.panelState.workspace?.type === 'story') {
         ctrl.panelState.workspace.mode = result.finished ? 'overview' : 'playing';

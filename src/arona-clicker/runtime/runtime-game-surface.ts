@@ -1,4 +1,5 @@
 import type { GameInstance } from './runtime-game-instance';
+import { bindDevelopmentCommands } from './runtime-development-commands';
 
 /** Structural read/command contract accepted by both a standalone game and the app host. */
 export type GameSurface = Omit<GameInstance, 'bindContent' | 'assertWriteAuthorized' | 'captureWritePermit' | 'previewStoryWithContent' | 'captureSaveData' | 'engineWitness' | 'attachWitnessAuthority' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
@@ -11,6 +12,22 @@ export type GameSurface = Omit<GameInstance, 'bindContent' | 'assertWriteAuthori
 export abstract class RuntimeGameSurface {
   protected abstract get currentGame(): GameInstance;
   protected abstract get writableGame(): GameInstance;
+
+  /** Internal composition checkpoint for nested UI commands, never returned by a UI port. */
+  captureUiOwner(): () => void {
+    const game = this.writableGame;
+    const assertPermit = game.captureWritePermit();
+    return () => {
+      if (this.writableGame !== game) throw new Error('本次操作所属的游戏实例已更换。');
+      assertPermit();
+    };
+  }
+
+  /** Issued only by the opt-in development composition. Never attaches to the formal controller. */
+  openDevelopmentCommands() {
+    const game = this.writableGame;
+    return bindDevelopmentCommands(game, this.captureUiOwner());
+  }
 
   get registry(): GameInstance['registry'] { return this.currentGame.registry; }
   get areaMap(): GameInstance['areaMap'] { return this.currentGame.areaMap; }

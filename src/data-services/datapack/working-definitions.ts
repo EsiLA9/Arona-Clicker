@@ -6,7 +6,7 @@ import { entityFileDirectory, entityFilePath, validateEntityFile } from './entit
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
 
-export function createWorkingDefinitionFile(copies: PackWorkingCopies, copy: PackWorkingCopy, table: DatapackListField,
+export function createWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, table: DatapackListField,
   value: WorkingDefinition): PackWorkingCopy {
   if (!copy.entityFileMod || !definition(value)) throw new Error('新声明必须有明确的 ID 和所属包。');
   if (workingDefinitionFiles(copy, [table]).some(file => file.rows.some(row => row.id === value.id))) {
@@ -16,7 +16,7 @@ export function createWorkingDefinitionFile(copies: PackWorkingCopies, copy: Pac
   return copies.writeFrom(copy, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
 }
 
-export function removeWorkingDefinitionFile(copies: PackWorkingCopies, copy: PackWorkingCopy, path: string): PackWorkingCopy {
+export function removeWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, path: string): PackWorkingCopy {
   const file = copy.baseline.find(entry => entry.path === path);
   if (!copy.entityFileMod || !file || !editableWorkingFile(path)) throw new Error('找不到可删除的实体文件。');
   validateEntityFile(path, parseWorkingJson(path, workingFileText(copy, file)), copy.entityFileMod);
@@ -71,7 +71,7 @@ export type WorkingDefinitionChange = {
 } & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean }
   | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
 
-export function resolveWorkingFieldConflict(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
+export function resolveWorkingFieldConflict(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, recordId: string, expectedRevision: number,
   target: Pick<WorkingFieldInput, 'path' | 'table' | 'id' | 'field'>, resolution: 'use-file' | 'retry-input'): PackWorkingCopy {
   const copy = copies.get(recordId);
   if (!copy || copy.revision !== expectedRevision) throw new Error('工作文件已变化，请重新读取后重试。');
@@ -91,7 +91,7 @@ export function resolveWorkingFieldConflict(copies: PackWorkingCopies, recordId:
   return copies.write(recordId, expectedRevision, [], fieldInputs);
 }
 
-export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: string, expectedRevision: number,
+export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, recordId: string, expectedRevision: number,
   edits: readonly WorkingDefinitionChange[], channel?: string, expectedCopy?: PackWorkingCopy): PackWorkingCopy {
   const copy = copies.get(recordId);
   if (!copy || copy.revision !== expectedRevision || (expectedCopy && copy !== expectedCopy)) throw new Error('工作文件已变化，请重新读取后重试。');
@@ -214,7 +214,7 @@ export function changeWorkingDefinitions(copies: PackWorkingCopies, recordId: st
 }
 
 /** Existing content may only be recovered over the unmodified source definition. */
-export function restoreWorkingDefinitions(copies: PackWorkingCopies, copy: PackWorkingCopy,
+export function restoreWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy,
   rows: readonly { table: DatapackListField; id: string; value?: WorkingDefinition; original?: unknown }[]): PackWorkingCopy {
   const tables = [...new Set(rows.map(row => row.table))];
   const baseline = workingDefinitionFiles({ ...copy, changes: {} }, tables);

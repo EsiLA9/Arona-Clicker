@@ -21,7 +21,7 @@ export function discardEditorReturn(ctrl: UIController, saved?: EditorReturn): v
   const workspace = saved?.workspace;
   if (workspace?.type === 'shop') {
     workspace.session.clear();
-    ctrl.game.colorSystem.popEphemeralTheme(workspace.themeId);
+    ctrl.commands.popEphemeralTheme(workspace.themeId);
   }
 }
 

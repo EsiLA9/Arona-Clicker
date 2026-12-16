@@ -5,7 +5,7 @@ import {
 } from '../../data-services/datapack/author-organization';
 import { isWorkingMarkdown, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
-export function bindAuthorOrganization(root: HTMLElement, copies: PackWorkingCopies, id: string,
+export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorkingCopies, 'authorSnapshot' | 'commitAuthorOrganization'>, id: string,
   file: HTMLSelectElement, openFile: (path: string) => boolean,
   openMember: (record: string, address: AuthorAddress) => Promise<boolean>,
   canEdit: () => boolean, escape: (value: string) => string, loaded: (record: string) => boolean,

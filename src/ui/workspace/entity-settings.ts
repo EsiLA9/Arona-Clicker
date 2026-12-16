@@ -22,7 +22,7 @@ export function readSetting(copy:PackWorkingCopy,key:Setting) {
   return found[0] ?? {path:configPaths[key],doc:{},value:undefined};
 }
 
-export function writeSetting(copies:PackWorkingCopies,id:string,key:Setting,path:string,original:unknown,text:string) {
+export function writeSetting(copies:Pick<PackWorkingCopies, 'flush' | 'get' | 'writeFrom'>,id:string,key:Setting,path:string,original:unknown,text:string) {
   const copy = copies.get(id);
   if (!copy) throw new Error('工作副本不可用。');
   const current = readSetting(copy,key);
@@ -37,13 +37,13 @@ export function writeSetting(copies:PackWorkingCopies,id:string,key:Setting,path
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
 function enabled(ctrl:UIController,id:string) {
-  const query = ctrl.game as Partial<PackCatalogReadModel>;
+  const query = ctrl.host.packs;
   return !query.isPackInteractionBlocked?.() && query.getRunningPackSources?.().some(p=>p.packRecordId===id);
 }
 
 export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnType<typeof documentSeed>)=>boolean) {
   const e = ctx.escapeHtml;
-  const packs = (ctrl.game as Partial<PackCatalogReadModel>).getRunningPackSources?.() ?? [];
+  const packs = ctrl.host.packs.getRunningPackSources?.() ?? [];
   const positions:EditorExplorerNode[]=[];
   for (const pack of packs.filter(p=>ctrl.workbenchContentRuntime?.workingCopies.owns(p.packRecordId))) {
     const id=pack.packRecordId;

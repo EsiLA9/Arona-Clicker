@@ -175,7 +175,7 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
   ctrl.enterWorkspaceRoute({ kind: 'shop', sessionId });
   const themeId = `shop-workspace:${spotId}:${functionality.shopId}`;
   if (shop?.theme) {
-    ctrl.game.colorSystem.pushEphemeralTheme({
+    ctrl.commands.pushEphemeralTheme({
       id: themeId,
       owner: `workspace:shop:${spotId}:${functionality.shopId}`,
       scope: 'ephemeral',
@@ -201,7 +201,7 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
 function previewUserTheme(ctrl: UIController, modal: Element, sessionId: string, draft: UserThemeDraft | null): void {
   if (!modal.classList.contains('is-open') || modal.getAttribute('data-user-theme-session') !== sessionId) return;
   if (modal.hasAttribute('data-editor-workspace-theme')) ctrl.activeEditorTheme()?.preview(draft);
-  else ctrl.game.colorSystem.setUserThemePreview(draft);
+  else ctrl.commands.setUserThemePreview(draft);
 }
 
 function openEditorWorkspaceTheme(ctrl: UIController): void {
@@ -237,7 +237,7 @@ export function openUserThemeEditor(ctrl: UIController): void {
   const initialPalette = runtimeTheme.palette.length > 0
     ? runtimeTheme.palette
     : [runtimeTheme.tokens.primary ?? '#6b8cff'];
-  const session = ctrl.game.userThemeService.beginEdit(initialPalette);
+  const session = ctrl.commands.beginUserThemeEdit(initialPalette);
   if ('ok' in session && !session.ok) {
     ctrl.modal.open({ title: '用户自定主题', body: `<p class="modal-empty">${ctrl.game.userThemeService.capability().active ? '编辑服务暂不可用' : '需要 Active Affector 开放主题编辑能力。'}</p>` });
     return;
@@ -245,7 +245,7 @@ export function openUserThemeEditor(ctrl: UIController): void {
   const capability = ctrl.game.userThemeService.capability();
   const current = session as import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession;
   if (capability.active) {
-    ctrl.game.colorSystem.setUserThemePreview(current.draft);
+    ctrl.commands.setUserThemePreview(current.draft);
     ctrl.render();
     if (themeFloatWasOpen) {
       const button = ctrl.root.querySelector<HTMLButtonElement>('#theme-palette-btn');
@@ -261,8 +261,8 @@ export function openUserThemeEditor(ctrl: UIController): void {
   ctrl.modal.open({ title: '用户自定主题', body: renderUserThemeEditor(createUIContext(ctrl.game), current, capability.active, capability.sources), width: 420, panelClass: 'user-theme-modal', footer: `<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save ${capability.active ? '' : 'disabled'}>保存并应用</button>`, onClose: () => {
     cleanupUserThemeLayerOverlay(current.id);
     document.querySelector('.app-modal')?.removeAttribute('data-user-theme-session');
-    ctrl.game.colorSystem.setUserThemePreview(null);
-    ctrl.game.userThemeService.discard(current.id);
+    ctrl.commands.setUserThemePreview(null);
+    ctrl.commands.discardUserThemeEdit(current.id);
     ctrl.render();
   } });
   const modal = document.querySelector('.app-modal');
@@ -272,7 +272,7 @@ export function openUserThemeEditor(ctrl: UIController): void {
   bindUserThemeEditor(ctrl, modal, current, capability.active);
   const save = modal?.querySelector<HTMLButtonElement>('[data-user-theme-save]');
   save?.addEventListener('click', () => {
-    const result = ctrl.game.userThemeService.apply(current.id, { ...current.draft, version: 1, tokens: current.draft.tokens });
+    const result = ctrl.commands.applyUserTheme(current.id, { ...current.draft, version: 1, tokens: current.draft.tokens });
     if (!result.ok) { showUserThemeError(modal, result.issues?.join('；') ?? result.message); return; }
     ctrl.serviceThemeOverride = undefined;
     ctrl.modal.close(); ctrl.render(); ctrl.toast.show('用户主题已保存并应用', 'success');

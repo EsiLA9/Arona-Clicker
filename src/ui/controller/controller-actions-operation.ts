@@ -729,7 +729,7 @@ function applyCardDrop(ctrl: UIController, drag: OperationCardDrag, targetActorI
       ?? target?.querySelector<HTMLElement>('strong')?.textContent?.trim()
       ?? '指定人物';
     try {
-      ctrl.game.operationEntry.reviseIntervention({ ...command, draft: { actorId, actionId, targetActorId } });
+      ctrl.commands.operation.reviseIntervention({ ...command, draft: { actorId, actionId, targetActorId } });
       refreshAfterCommand(ctrl, command.runId, { type: 'action', actorId, actionId });
       announceCurrentOperationDrag(ctrl, '已把行动目标设为 ' + targetName + '。');
     } catch (error) {
@@ -1143,7 +1143,7 @@ function startSample(ctrl: UIController, eventId: string, characterIds: readonly
   if (characterIds.length === 0 || characterIds.some(id => typeof id !== 'string' || id.trim().length === 0)
     || new Set(characterIds).size !== characterIds.length) return;
   try {
-    const run = ctrl.game.operationEntry.start(eventId, [...characterIds]);
+    const run = ctrl.commands.operation.start(eventId, [...characterIds]);
     ctrl.openOperationWorkspace(run.runId);
     // Route identity changes once; renderWorkspace reads the newly started OperationView once.
     ctrl.render();
@@ -1940,7 +1940,7 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       const actionId = target.dataset.actionId;
       if (!actorId || !actionId) return;
       const targetActorId = target.dataset.defaultTargetActorId;
-      ctrl.game.operationEntry.reviseIntervention({
+      ctrl.commands.operation.reviseIntervention({
         ...command,
         draft: { actorId, actionId, ...(targetActorId ? { targetActorId } : {}) },
       });
@@ -1952,19 +1952,19 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     if (target.hasAttribute('data-operation-clear')) {
       const actorId = target.dataset.actorId;
       if (!actorId) return;
-      ctrl.game.operationEntry.clearIntervention(command);
+      ctrl.commands.operation.clearIntervention(command);
       refreshAfterCommand(ctrl, runId, { type: 'clear', actorId });
       return;
     }
 
     if (target.hasAttribute('data-operation-commit')) {
-      ctrl.game.operationEntry.commitBeat(command);
+      ctrl.commands.operation.commitBeat(command);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
     }
 
     if (target.hasAttribute('data-operation-scene-skip')) {
-      ctrl.game.operationEntry.commitSceneActionBatch({ ...command, selections: [], cards: [], purchases: [], skip: true });
+      ctrl.commands.operation.commitSceneActionBatch({ ...command, selections: [], cards: [], purchases: [], skip: true });
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
@@ -1985,7 +1985,7 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       }
       const batch = readOperationSceneBatchCommand(view, command, draft);
       saveOperationSceneDraft(runId, command.planVersion, view.currentLocationId, batch as OperationSceneDraft);
-      ctrl.game.operationEntry.commitSceneActionBatch(batch);
+      ctrl.commands.operation.commitSceneActionBatch(batch);
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
@@ -1994,7 +1994,7 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     if (target.hasAttribute('data-operation-scene-commit')) {
       const draftId = target.dataset.operationDraft;
       if (!draftId) return;
-      ctrl.game.operationEntry.commitStagedSceneActionBatch({...command,draftId});
+      ctrl.commands.operation.commitStagedSceneActionBatch({...command,draftId});
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
@@ -2006,7 +2006,7 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
       const pending = view?.pendingSceneActionBatch?.preview;
       const draftId = target.dataset.operationDraft;
       if (!draftId) return;
-      ctrl.game.operationEntry.clearSceneActionBatchDraft({...command,draftId});
+      ctrl.commands.operation.clearSceneActionBatchDraft({...command,draftId});
       const updated = locationId ? ctrl.game.operationEntry.getView(runId) : null;
       if (pending && updated) {
         const draft: OperationSceneDraft = {
@@ -2025,14 +2025,14 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     if (target.hasAttribute('data-operation-route')) {
       const routeId = target.dataset.routeId;
       if (!routeId) return;
-      ctrl.game.operationEntry.transitionRoute({ ...command, routeId });
+      ctrl.commands.operation.transitionRoute({ ...command, routeId });
       clearOperationSceneDraft(runId);
       refreshAfterCommand(ctrl, runId, { type: 'commit' });
       return;
     }
 
     if (target.hasAttribute('data-operation-reward')) {
-      const outcome = ctrl.game.operationEntry.claimOutcomeReward(command);
+      const outcome = ctrl.commands.operation.claimOutcomeReward(command);
       const notice = outcome.status === 'indeterminate' ? '奖励是否入账尚未确认，不要重试。编号：' + outcome.operationId
         : outcome.status === 'rejected' ? (outcome.reason === 'AlreadyClaimed' ? '这笔奖励已经领过。' : '当前行动奖励无法领取，请检查状态。')
         : outcome.replayed ? '这笔奖励已经入账。' : null;

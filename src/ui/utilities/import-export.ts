@@ -18,7 +18,9 @@ import type { ModalManager } from '../interaction/modal';
 
 /** controller 暴露给 IO 服务的回调（避免反向依赖 controller）。 */
 export interface ImportExportHost {
-  game: ImportExportGame;
+  game: GameReadModel;
+  files: ReturnType<typeof import('../../arona-clicker/runtime/runtime-ui-host').createRuntimeUiHost>['files'];
+  record: DevLog['record'];
   modal: ModalManager;
   toast: ToastService;
   /** 会话重置为默认页面（新游戏/读档后调用）。 */
@@ -31,19 +33,6 @@ export interface ImportExportHost {
   onPackImported?(packId: string): void;
   /** 全量重建 UI。 */
   render(): void;
-}
-
-interface ImportExportGame extends GameReadModel {
-  readonly devLog: Pick<DevLog, 'record' | 'export'>;
-  registerParsedPack?(parsed: {
-    manifest: PackManifest;
-    datapack: Datapack;
-    images: ResolvedImageEntry[];
-    jsonFileCount: number;
-    ignoredCount: number;
-  }): void;
-  registerZipSource?(source: PreparedPackImport): Promise<string>;
-  registerEditableArchive?(source: PreparedEditableArchive, version: string): Promise<string>;
 }
 
 /** 数据包导入 / 日志导出服务。 */
@@ -60,7 +49,7 @@ export class ImportExportService {
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       if (!file) return;
-      const { game, toast } = this.host;
+      const { files: game, record, toast } = this.host;
       const loading = toast.showProgress(`正在读取数据包 · ${file.name}`);
       try {
         const source = game.registerZipSource ? await prepareLibraryImport(file, loading.update) : undefined;
@@ -123,7 +112,7 @@ export class ImportExportService {
                 return;
               }
               (options.onImported ?? this.host.onPackImported)?.(id);
-              game.devLog.record(`已加入数据包库：${manifest.name} v${manifest.version}（尚未启用）`, { source: 'datapack', level: 'success' });
+              record(`已加入数据包库：${manifest.name} v${manifest.version}（尚未启用）`, { source: 'datapack', level: 'success' });
               toast.show(`已加入包库 <b>${escape(manifest.name)}</b> v${escape(manifest.version)}<br><small>当前运行内容未改变，可在数据包工作区中决定是否启用</small>`, 'success');
               if (dialog.isConnected) this.host.modal.close();
               this.host.render();
@@ -135,7 +124,7 @@ export class ImportExportService {
         throw new Error('当前会话没有可写入的数据包目录。');
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
-        game.devLog.record(`导入数据包失败：${message}`, { source: 'datapack', level: 'error' });
+        record(`导入数据包失败：${message}`, { source: 'datapack', level: 'error' });
         loading.finish(`导入失败：${message}`, 'error');
       } finally {
         input.remove();
@@ -146,8 +135,8 @@ export class ImportExportService {
 
   /** 导出开发日志：devLog 全量 + 运行上下文，下载为 JSON 文件。 */
   exportLog(): void {
-    const { game } = this.host;
-    const payload = game.devLog.export({
+    const { game, files, record } = this.host;
+    const payload = files.exportLog({
       frame: game.state.totalFrames,
       activeInit: game.state.activeInit,
       resources: { ...game.state.resources },
@@ -163,7 +152,7 @@ export class ImportExportService {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    game.devLog.record(`已导出日志（${game.getDevLogs().length} 条）`, { source: 'dev', level: 'info' });
+    record(`已导出日志（${game.getDevLogs().length} 条）`, { source: 'dev', level: 'info' });
     this.host.render();
   }
 }

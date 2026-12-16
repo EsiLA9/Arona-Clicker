@@ -302,6 +302,7 @@ export interface OperationView {
 
 /** Narrow UI query port; exposes detached projections without Runtime mutation commands. */
 export interface OperationViewQuery {
+  previewSceneActionBatch: import('../../services/operation/operation-entry-service').OperationEntryFacade['previewSceneActionBatch'];
   getView(expectedRunId?: string): OperationView | null;
   getAdmissionSummary(eventId: string, characterIds: readonly Character[]): OperationAdmissionSummary;
   getLaunchEntries(): readonly OperationEventLaunchEntry[];

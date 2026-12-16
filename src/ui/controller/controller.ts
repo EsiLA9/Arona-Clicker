@@ -34,11 +34,12 @@ import { captureEditorReturn, discardEditorReturn, restoreEditorReturn } from '.
 //   controller-save / controller-actions-*。
 // ============================================================
 
-import type { GameSurface } from '../../arona-clicker/runtime/runtime-game-surface';
+import { createRuntimeUiReadModel, type RuntimeUiReadModel, type RuntimeUiReadSource } from '../../arona-clicker/runtime/runtime-ui-read-model';
+import { createRuntimeUiHost, type RuntimeUiHostSource } from '../../arona-clicker/runtime/runtime-ui-host';
 import type { WorkspaceApplyPhase, WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { createUIContext, type UIContext } from '../runtime/context';
-import { createGameCommands } from '../../arona-clicker/runtime/runtime-commands';
+import { createGameCommands, type GameCommandSource } from '../../arona-clicker/runtime/runtime-commands';
 import {
   renderAppShell,
   PanelState,
@@ -468,7 +469,7 @@ export class UIController {
   private readonly onDebugShortcut = (event: KeyboardEvent): void => {
     if (event.ctrlKey && event.shiftKey && event.key === 'D') {
       event.preventDefault();
-      this.game.enhancements.dumpEnhancementDebug();
+      this.commands.dumpEnhancementDebug();
       this.toast.show('Enhancement 条件诊断已写入日志', 'info');
       this.render();
     }
@@ -503,18 +504,22 @@ export class UIController {
   readonly packConfiguration: PackConfigurationSession;
   private readonly disconnectLocalPackConfiguration?: () => void;
 
+  readonly game: RuntimeUiReadModel;
+  readonly host: ReturnType<typeof createRuntimeUiHost>;
+
   constructor(
-    /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
-    readonly game: GameSurface,
+    source: RuntimeUiReadSource & GameCommandSource & RuntimeUiHostSource,
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
     packConfiguration?: PackConfigurationSession,
   ) {
+    const game = this.game = createRuntimeUiReadModel(source);
+    this.host = createRuntimeUiHost(source);
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
     if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration,
-      game as GameSurface & Partial<PackCatalogReadModel>);
-    this.commands = createGameCommands(game);
+      this.host.packs);
+    this.commands = createGameCommands(source);
     this.mapRelations = new MapRelationInteraction({
       root,
       query: runId => {
@@ -578,6 +583,8 @@ export class UIController {
     });
     this.io = new ImportExportService({
       game: this.game,
+      files: this.host.files,
+      record: this.commands.recordUiDiagnostic,
       modal: this.modal,
       toast: this.toast,
       resetSessionPanel: () => resetSessionPanelImpl(this),
@@ -1297,7 +1304,7 @@ export class UIController {
           bindDefault('[data-action="clear-log"]', () => { this.commands.clearDevLogs(); this.refreshLogPanel(true); });
           bindDefault('[data-action="export-log"]', () => this.io.exportLog());
           bindDefault('[data-action="dump-enh-debug"]', () => {
-            this.game.enhancements.dumpEnhancementDebug();
+            this.commands.dumpEnhancementDebug();
             this.toast.show('Enhancement 条件诊断已写入日志', 'info');
             this.refreshLogPanel(true);
           });
@@ -1442,7 +1449,7 @@ export class UIController {
     if (this.workbench.isOpen) this.panelState.storyEditor = this.storyEditor.state;
     this.collectColumns(context);
     const editorWorkbenchProjection = this.workbench.isOpen ? this.createEditorWorkbenchProjection(context) : undefined;
-    const explorerPackRevision = (this.game as GameSurface & Partial<PackCatalogReadModel>).getRunningPackRevision?.();
+    const explorerPackRevision = this.host.packs.getRunningPackRevision?.();
     const markup = renderAppShell(context, this.panelState, this.activeEditorTheme(), editorWorkbenchProjection);
     const template = document.createElement('template');
     template.innerHTML = markup;
@@ -1558,7 +1565,7 @@ export class UIController {
   private settingsPackSelection?: import('../workspace/datapack-workspace-state').DatapackWorkspaceSelection;
 
   ensureDatapackWorkspaceState(): void {
-    const host = this.game as GameSurface & Partial<PackCatalogReadModel>;
+    const host = this.host.packs;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
     const fallback = () => {
@@ -1585,7 +1592,7 @@ export class UIController {
   }
 
   resetDatapackDraft(): void {
-    const host = this.game as GameSurface & Partial<PackCatalogReadModel>;
+    const host = this.host.packs;
     const catalog = host.getPackCatalog?.();
     if (!catalog) return;
     this.packConfiguration.reset(catalog.entries, host.getPackConfiguration?.());
@@ -1618,13 +1625,12 @@ export class UIController {
   }
 
   get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {
-    const runtime = this.game as GameSurface & Partial<WorkbenchContentRuntime>;
-    return runtime.workingCopies?.available && runtime.applyWorkspaceConfiguration
-      ? runtime as GameSurface & WorkbenchContentRuntime : undefined;
+    const runtime = this.host.author;
+    return runtime?.workingCopies.available ? runtime : undefined;
   }
 
   get legacyAuthoringRetired(): boolean {
-    return Boolean((this.game as GameSurface & Partial<WorkbenchContentRuntime>).legacyAuthoringRetired);
+    return this.host.legacyAuthoringRetired;
   }
 
   withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
@@ -2216,7 +2222,7 @@ export class UIController {
     this.themeFloatOpen = false;
     const started = this.commands.startNewGame(initId);
     if (!started) {
-      this.game.devLog.record(`无法开始世界线：${initId}`, { source: 'init', level: 'error' });
+      this.commands.recordUiDiagnostic(`无法开始世界线：${initId}`, { source: 'init', level: 'error' });
       this.toast.show('无法开始世界线', 'error');
       return;
     }
@@ -2236,7 +2242,7 @@ export class UIController {
     this.commands.restartInit();
     const resumed = this.commands.resumeInit(initId);
     if (!resumed) {
-      this.game.devLog.record(`无法恢复世界线：${initId}`, { source: 'init', level: 'error' });
+      this.commands.recordUiDiagnostic(`无法恢复世界线：${initId}`, { source: 'init', level: 'error' });
       this.toast.show('无法恢复世界线', 'error');
       return;
     }
@@ -2286,7 +2292,7 @@ export class UIController {
       const focus = captureFocusWithin(frame);
       if (id && focus) this.workbenchFocus.set(id, focus);
     }, { signal: abort.signal });
-    const packQuery = this.game as GameSurface & Partial<PackCatalogReadModel>;
+    const packQuery = this.host.packs;
     const unbindPackStatus = packQuery.onPackOrganizationChange?.(status => {
       const element = shell.querySelector<HTMLElement>('[data-editor-pack-organization]');
       if (!element) return;
@@ -2316,7 +2322,7 @@ export class UIController {
       });
     };
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
-      abort.signal.addEventListener('abort', this.game.eventBus.observe(event, refreshWorldResources), { once: true });
+      abort.signal.addEventListener('abort', this.host.events.observe(event, refreshWorldResources), { once: true });
     }
     const logoDoubleClickWindowMs = 500;
     let pendingLogo: { instanceId: string; timer: number } | undefined;
@@ -2480,7 +2486,7 @@ export class UIController {
 
   openAuthorDeclaration(record: string, table: string, id: string, path?: string): boolean {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
-    const packs = this.game as Partial<PackCatalogReadModel>;
+    const packs = this.host.packs;
     if (!packs.getRunningPackSources?.().some(pack => pack.packRecordId === record)) return false;
     const resolution = this.authoringProjectIndex()?.resolve({ recordId: record, table, key: id });
     if (resolution?.kind === 'ambiguous') return false;
@@ -2561,7 +2567,7 @@ export class UIController {
   openStoryDirectoryResource(resource: StoryDirectoryBrowseState['management']['resource'], archiveTarget?: StoryDirectoryBrowseState['management']['archiveTarget']): boolean {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
     if (resource.ownerModName && !resource.sourceKey) {
-      const query = this.game as Partial<PackCatalogReadModel>;
+      const query = this.host.packs;
       if ((query.getRunningPackId || query.getRunningStoryPackId) && !runtimePackId(query, resource.ownerModName)) return false;
     }
     const seed = this.storyEditor.createDirectoryBrowseSeed(resource, archiveTarget);
@@ -2719,7 +2725,7 @@ export class UIController {
     editorLayout.clearFoldedEdges();
     this.workbench.explorer.clearTransientState();
     this.workbenchContentRuntime?.endWorkspaceAuthoring();
-    this.game.resumeAfterAuthoring(this.resumeWorkbenchGame);
+    this.commands.resumeAfterAuthoring(this.resumeWorkbenchGame);
     this.resumeWorkbenchGame = false;
   }
 
@@ -2727,11 +2733,11 @@ export class UIController {
   private applyingWorkbenchExit = false;
 
   packInteractionBlocked(): boolean {
-    return (this.game as Partial<PackCatalogReadModel>).isPackInteractionBlocked?.() ?? false;
+    return this.host.packs.isPackInteractionBlocked?.() ?? false;
   }
 
   private pauseWorkbenchGame(): void {
-    this.resumeWorkbenchGame = this.game.pauseForAuthoring();
+    this.resumeWorkbenchGame = this.commands.pauseForAuthoring();
     this.workbenchContentRuntime?.beginWorkspaceAuthoring(this.resumeWorkbenchGame);
     this.prepareAuthoringSources();
   }
@@ -2743,7 +2749,7 @@ export class UIController {
   private prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>): void {
     const runtime = this.workbenchContentRuntime;
     if (!runtime || this.packInteractionBlocked()) return;
-    const query = this.game as Partial<PackCatalogReadModel>;
+    const query = this.host.packs;
     const revision = query.getRunningPackRevision?.();
     for (const entry of (catalog ?? runtime.getPackCatalog()).entries) {
       const id = entry.packRecordId ?? entry.id;
@@ -2888,7 +2894,7 @@ export class UIController {
   private readonly workbenchFocus = new Map<BrowseInstanceId, FocusSnapshot>();
 
   private packManagementEntries() {
-    return (this.game as Partial<PackCatalogReadModel>).getPackCatalog?.().entries ?? [];
+    return this.host.packs.getPackCatalog?.().entries ?? [];
   }
 
   activePackManagementSelection() {
@@ -3102,7 +3108,7 @@ export class UIController {
       return false;
     }
     const intent = ++this.workbenchIntent;
-    const packs = this.game as Partial<PackCatalogReadModel>;
+    const packs = this.host.packs;
     const runningRevision = packs.getRunningPackRevision?.();
     const verifySource = () => {
       if (this.workbenchIntent !== intent || this.packInteractionBlocked() || packs.getRunningPackRevision?.() !== runningRevision) {
@@ -3544,7 +3550,7 @@ export class UIController {
     const catalog = source?.catalog ?? ctx.game.registry;
     const target = prepareWorldTarget(catalog, ref);
     if (!target) return false;
-    const query = this.game as GameSurface & Partial<PackCatalogReadModel>;
+    const query = this.host.packs;
     const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
     const seed = prepareWorldBrowseSeed(catalog, target, packId, {
       digest, runtimeRevision: source ? undefined : query.getRunningPackRevision?.(),
@@ -3884,7 +3890,7 @@ export class UIController {
     }
     if (workspace.type === 'shop') {
       workspace.session.clear();
-      this.game.colorSystem.popEphemeralTheme(workspace.themeId);
+      this.commands.popEphemeralTheme(workspace.themeId);
     }
     const navigation = this.panelState.workspaceNavigation ?? createWorkspaceNavigation(this.currentWorkspaceRoute());
     const returnContext = navigation.returnTo ?? workspace.returnContext;

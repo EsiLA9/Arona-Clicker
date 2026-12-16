@@ -33,8 +33,8 @@ function storyContextLabel(ctrl: UIController, context: StoryStartContext): stri
 export function bindEvents(ctrl: UIController): () => void {
   let disposed = false;
   const subscriptions: (() => void)[] = [];
-  const on: typeof ctrl.game.eventBus.observe = (type, handler) => {
-    const unsubscribe = ctrl.game.eventBus.observe(type, handler);
+  const on: typeof ctrl.host.events.observe = (type, handler) => {
+    const unsubscribe = ctrl.host.events.observe(type, handler);
     subscriptions.push(unsubscribe);
     return unsubscribe;
   };
@@ -195,7 +195,7 @@ export function bindEvents(ctrl: UIController): () => void {
   });
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
-  const unsubscribeAny = ctrl.game.eventBus.observeAny(event => {
+  const unsubscribeAny = ctrl.host.events.observeAny(event => {
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();

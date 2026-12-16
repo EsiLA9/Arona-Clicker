@@ -41,7 +41,7 @@ export class AreaMapController {
     if (!opened.success) return;
     const view = c.game.areaMap.getView(opened.mapId);
     if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, areaId, view, c.game.inits.getRuntimeGeneration());
+    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, areaId, view, c.game.getWorldGeneration());
     c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
     c.render();
   }
@@ -52,7 +52,7 @@ export class AreaMapController {
     const opened = c.commands.openCollectedAreaMap(index);
     const view = opened.success ? c.game.areaMap.getView(opened.mapId) : null;
     if (!view) return;
-    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, state.currentAreaId, view, c.game.inits.getRuntimeGeneration());
+    c.panelState.areaMapSession = createAreaMapSession(`area-map-${++sequence}`, state.activeInit, state.currentAreaId, view, c.game.getWorldGeneration());
     c.enterWorkspaceRoute({ kind: 'area-map', sessionId: this.session!.sessionId });
     c.render();
   }
@@ -95,7 +95,7 @@ export class AreaMapController {
     if (route?.kind !== 'area-map' || route.sessionId !== s.sessionId || c.panelState.workspace || c.panelState.service !== 'game') { this.release(); return; }
     if (s.submitting) return;
     if (!c.started || c.game.state.activeInit !== s.originInitId || c.game.state.currentAreaId !== s.originAreaId ||
-      c.game.inits.getRuntimeGeneration() !== s.runtimeGeneration || !this.allowed('openAreaMap')) { this.close(false); return; }
+      c.game.getWorldGeneration() !== s.runtimeGeneration || !this.allowed('openAreaMap')) { this.close(false); return; }
     if (!reconcileAreaMap(s, c.game.areaMap)) {
       const opened = c.commands.openAreaMapFromArea(c.game.state.currentAreaId!);
       const view = opened.success ? c.game.areaMap.getView(opened.mapId) : null;

@@ -61,7 +61,7 @@ export interface EntityRow {
 const sourceRecords = new WeakMap<object, PackCatalogRecord>();
 
 export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
-  const query = ctrl.game as Partial<PackCatalogReadModel>;
+  const query = ctrl.host.packs;
   const index = ctrl.authoringProjectIndex();
   const rows: EntityRow[] = [];
   for (const pack of query.getRunningPackSources?.() ?? []) {
@@ -109,7 +109,7 @@ export interface EntityDraft {
 export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['type'][];
 export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
 
-export function saveEntity(copies: PackWorkingCopies, draft: EntityDraft) {
+export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom'>, draft: EntityDraft) {
   const {row} = draft;
   const {record, table, path, key} = row;
   const copy = copies.get(record);
