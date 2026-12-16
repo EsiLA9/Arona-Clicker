@@ -8,11 +8,21 @@ H1 只建立可对账的输入和干净检出门禁；H2/H3 才判定每一项�
 |---|---:|---:|---:|---:|---|
 | 490d93f0 · tests/ | 36 | 33 | 33 | 33 | 已收集；整套复演曾被工作进程中止 |
 | 490d93f0 · tools/ | 39 | 12 | 12 | 12 | 实际执行；其计数不并入本地额外 386 |
-| c2a105e2 · tests/ | 88 | 81 | 81 | 81 | 下方复演 |
+| c2a105e2 · tests/ | 88 | 81 | 81 | 81 | 原生故障定向复跑 3/3；全量首次因环境未完成 |
 | c2a105e2 · tools/ | 5 | 0 | 0 | 0 | 无独立套件 |
 
 计数范围是这两个检出，不是使用者原有开发目录。基线的 Vitest 配置纳入 tools/**/*.test.ts，交付只纳入 tests/**/*.test.ts。Git 差分显示，原来 tests/ 下 33 套件路径保留、新增 48；tools/ 下受版本控制的 12 份旧工具套件已退出运行入口。后者不属于报告里未入库的 386 份。迁入现行工具链的行为另对照显式合同，不推定 12 组全部已被等价覆盖。
 
+### 已跟踪而退役的 12 条旧工具路径（不混入 H2/H3 未到原件）
+
+以下按实际旧断言分组，只建立入口映射，不冒充逐案等价验收：
+
+| 原套件（旧 tools/datapack-editor 下） | 已看见的当下验证与仍未知处 |
+|---|---|
+| schema/engine-schema.sync、schema/datapack.schema、schema/tags-dump、schema/tags-field-kinds、schema/tags-model、validate/extra | 当下生成与严格内容边界落在 current-schema 及 Schema 演进约定；tags-dump 无断言，仅打印；tags-field-kinds 的第一例也只是打印字段种类，另一例验证旧模型新增空 ID。旧 UI 默认字段、动态引用和 Extra 诊断的逐条替代未证明；保留真实合法/非法内容目的，不恢复旧表模型。 |
+| model/editor-model、ui/io、ui/project-layout | 当前作者区的包往返和文件布局由 author-roundtrip、current-project-layout、authoring-current-format 等验证。有实际拆合和旧输出模式拒绝；旧模型通用 CRUD/元资料撤销，以及目录、JSON、ZIP 原先共用的入口意图，要在当前格式与允许的直接产品操作中再判。 |
+| ui/author-definition-query、ui/navi | 当前 content-query、working-content-query、author-navi 验证实际声明、出入边、游标、保留依赖闭合与写回目标；旧导航事件对象、枚举和候选展示存在不同 UI 合同，未把新测试数当成逐项等价。 |
+| validate/operation-authoring | current-operation-authoring 已验证现行 ZIP 的六张表及嵌套引用、错误字段、场景推进条件；map-step/operation-step 验证实际动作，但旧代码编辑器 CRUD/导航择取并不自动证明保留。 |
 交付树的 10 个 tests/engine/effects/ 套件已经被 Git 跟踪并被 Vitest 发现，但按目前忽略规则，一个**新增**同目录文件可能被挡在 Git 外。两条事实同时成立。不要据此把已跟踪套件从清单排除，也不要用 git add -f 批量吸收入库。清单的 tracked 字段来自 Git 索引；ignoredByRule 来自 git check-ignore --no-index（忽略规则是否匹配，不是跟踪状态）；physical 来自读取实际测试目录；discovered 来自锁定 Vitest 的 list --filesOnly --json；executed 只来自实际运行的 JSON 报告。物理存在、跑过文件的收集、跑过某项断言也不能相互替代。
 
 本地独立验收正文报告：原 before-0559 的 tests/ 有 419 份（33 + 386），和交付合看为 467（81 + 386）；额外 386 套件按本地盘点为 233 过、153 失败，个案为 2,796 过、1,128 失败、8 跳过。七组是这 386 的子集，不另加 7；报告记旧基线 103/103，新版失败 54。未收到原件与逐项清单，**尚不可逐文件核实算术中的无重合假设、同名异版、辅助文件或个案归因**。这不是 1,128 个已确认缺陷，且不把旧基线 45 组中的 tools/ 12 个混入 419/467 的口径。
@@ -48,7 +58,13 @@ npm run check:regression-assets -- --run
 
 默认检查发现与跟踪，不执行用例；已被忽略的本机套件、未跟踪文件、找不到源文件、未被 Vitest 收集的套件都属于阻断。--run 在发现一致的前提下，要求干净已提交的工作树及 tests/ 下无未纳管辅助文件，再通过现有 run-tests.mjs 执行测试。每次生成独立目录 .test-artifacts/regression-assets-*/，inventory.json 汇总相对路径、文件摘要和实际执行情况，vitest.json 是未经脱敏的原始报告；既有 latest.log / latest-summary.json 仍会被下一轮运行覆盖。连接退出失败、报告缺失、已发现但完全未执行、Vitest 留下 pending（未完成/未裁定）断言、清单外有执行结果或工作树被测试改写均不通过。部分平台条件跳过保留为 nonExecuted 供 Q3 对账，**不会**被当作已覆盖；是否允许须由专项验收裁定。这个门禁不能替代干净检出，尤其不能证明当前脏目录不会隐含读取其他路径的资源。
 
-原版／已有历史运行的只读对账可用当前脚本的 --inventory --root <checkout> --report <that checkout's local Vitest JSON>。--inventory 无论发现多少历史差异都只列数据，不执行其中任何测试用例（Vitest 正常解析指定 checkout 的配置）；--report 的结果只是导入、并未证明与当前文件字节相绑定，不能用来代替 --run。若过滤了一部分用例，未执行的文件应留下缺席；不得归为已退休。
+原版或已有历史运行可用当前脚本的清单导入选项，只读对账：
+
+~~~sh
+node scripts/regression-assets.mjs --inventory --root /path/to/checkout --report .test-artifacts/local-vitest.json
+~~~
+
+--inventory 无论发现多少历史差异都只列数据，不执行其中任何测试用例（Vitest 正常解析指定 checkout 的配置）；--report 的结果只是导入、并未证明与当前文件字节相绑定，不能用来代替 --run。若过滤了一部分用例，未执行的文件应留下缺席；不得归为已退休。
 
 测试资产新登记只增加已审查的具体文件或专用目录下受限的源和最小夹具，不无条件解禁 tests/ 和 .test-artifacts/。正式纳管需在干净检出有正反夹具、能复演且无本机额外文件。H1 附带的定向测试用临时 Git 仓库真实运行文件发现，负对照含一份 Git 忽略而 Vitest 发现的测试，以及一份已跟踪、Vitest 未收集的测试；另独立验证报告缺助手与部分跳过不会误记为实际覆盖。
 
@@ -56,5 +72,7 @@ npm run check:regression-assets -- --run
 
 - Linux x64、Node 24.24.0、Vitest 2.1.9；基线与交付分别从已检出的精确提交全新复制，按各自锁文件安装。旧镜像缓存缺失时 npm 临时改用官方 registry，锁文件、版本和完整性边界不改。可用浏览器是 Chromium 131.0.6778.0。
 - 基线 490d93f0：39 个 tools/ 受控文件中有 12 份可执行套件，15 日前一轮独立交付证据也区分了 45 与 33。本轮 45 组真实收集。首次全量 43 组通过、1 组失败、1 组未完整报告，303 用例过、1 失败、30 未报告；系统默认 Chromium 包装器找不到真实可执行文件（127），旧 r1-regressions 测试进程触及默认堆上限。换有效 Chromium 后原生作者文件 IndexedDB 测试实际通过，旧 r1-regressions 另行提高堆上限仍只完成 14 例，30 例待执行，运行器报 worker 意外退出（本次没有可靠的进一步原因）。其 JSON 顶层 success 为真，但现行 H1 检查仍能识别 30 个 pending；不能合并两次结果冒充一次全绿。
+- 原交付 c2a105e2：81 组真实收集。默认环境整套 77 组通过、3 组失败、1 组未完整报告，426 用例过、3 失败、30 未报告；三个失败均为上文错误 Chromium 包装器，另有同一旧回归套件的 30 个未完成（OOM）。在同一干净原交付改用实际 Chromium 131 单独重跑三个原生套件，3/3 通过。没有把两轮合并宣称一次全量通过；原交付先前报告的 459/459 属于它指定的环境与运行。
 - H1 门禁负对照 2/2，TypeScript 无诊断，Task 一致性通过，文档检查与 c2a105e2 逐行相同 203 条历史路径诊断，没有新增。全量推荐在有足够内存的机器按正式接受环境单 worker 运行；当前云先核实浏览器可执行实际版本，并参考原试验为 Node 明确提供 5120 MiB 堆上限，而不是把环境错误混作产品回归。
-- 候选全量及实际执行清单：待锁定本次复演输出。
+- H1 第一份干净检出 b971d97f：82 组跟踪、存在、发现一致；真实 Chromium 明确完成原生检查，但默认堆和云侧并行条件下运行器报告实体树界面一例超时，旧 r1-regressions 35 个断言未完成，门禁以非零退出，记录 425 用例通过、1 失败、35 未报告。它是「文件都发现仍不可放行」的真负对照，不报作 35 个行为回归。
+- 候选 561c6eeb 的正式重跑已按 5120 MiB、单 worker、真实 Chromium 启动；候选全量及实际执行清单待该次输出。
