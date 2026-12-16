@@ -1,6 +1,6 @@
 # Task 0577 · 前端失败清单与受控工作台夹具
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -44,3 +44,19 @@
 ## 8. 施工记录
 
 待施工。
+
+### 本轮施工记录：ba233716 · 历史原件与现行行为分别验收
+
+原件目录的 386 套件、7 个辅助文件已确认；独立复审包提供 386 个路径的 `historical-comparison.json`，各失败项带当时用例名和报错，历史 Windows 计量分别保留 c2 的 2,796 过/1,128 失败/8 跳过、aee 的 2,685 过/1,239 失败/8 跳过。它们是 3,932 条历史断言的结果，不是本轮产品缺陷数。Windows 当前 ba233716 的隔离检出只载入七个优先原件及确实缺少的 `legacy-story-datapack.ts` 测试辅助；复跑 **103 项，38 过、65 红、0 跳过/未报告**。原始七组 JSON 保留路径、`assertionResults.fullName`、结果和失败线，和旧清单按路径及完整标题对账；正式工作树没有加入历史文件。其余历史条目继续按原清单保留，未在本轮重跑，跨组验收时由 0600 按业务责任分派，不能标绿。
+
+| 原路径（末段） | Windows 原件红/总 | 当前可执行行为与分类 | 承接 |
+| --- | ---: | --- | --- |
+| `engine/area-map/area-map-fast-travel.test.ts` | 4/6 | 4 项取退役 `reply.success`；只迁移到 `committed`、真实 `result.method` 和实际拒绝，原移动、条件、图册断言不变，隔离重跑 **6/6**。新增拓扑从正式两文件保存/采用后实际双向通行，不恢复裸热写。 | 0563（旅行回执） |
+| `ui/area-map/area-map-controller.test.ts` | 8/15 | 6 个旧 spy 无法改写封闭门，1 个旧结果布尔，1 个图册条数差异仍需同一现行内容与可见面复证，暂不判产品缺陷。保留选区、拒绝迟到和移动提示先于剧情。 | 0579（消费目标/面板） |
+| `engine/character/affection-system.test.ts` | 8/17 | 3 条旧 idle/continue 节点时序；其余为条件、启动与写后事实混合，先验证羁绊优先/阈值/owner/完结不重复奖励，不复活同步旧消费。 | 0565（剧情规则） |
+| `engine/character/passive-pool.test.ts` | 31/38 | 14 条裸 pick 退役、1 条绕过准备的直接效果触发被拒；16 条剩余按真实触发、游标消费和完成事实复证，不以布尔/当帧准备事件替代接手。 | 0565（被动剧情） |
+| `engine/character/variant-training-main-runtime.test.ts` | 5/8 | 1 条保存后 null 假设、4 条旧战斗完成路径；不能据此关闭训练恢复。现行看主 MapRun 精确绑定、实际动作与跨 Init 隔离。 | 0566（训练 MapRun，凭据检查引用 0567） |
+| `engine/core/achievement-view.test.ts` | 1/3 | 判定值差异未归因，保留访问、统计/结算的真实读事实，在当前只读视图和确切 fixture 复证。 | 0593（只读事实投影） |
+| `engine/core/chat-flow-service.test.ts` | 8/16 | 旧直接表现转发假设需转为已提交 Story 的 owner 观测；重复探索的奖励必须在现行请求/完成记录下证明而非当作旧需求消失。 | 0594（表现补放） |
+
+本轮可复用的正式正对照是已有真实 `UIController` 和 `r1-regressions-fixture.ts`，由正式入口取得目录/工作副本、布局和受控存储失败，不给旧夹具补裸可写服务。五套 `r1-regressions-world-forms`、`r1-regressions-adoption-failures`、`r1-regressions-layout-recovery`、`content-columns`、`runtime-ui-ports` Windows 上 **32/32**。作者档案下载的原生正控不等于旧 Runtime 编辑器导出；旧夹具缺 `panelState` 在编译 ZIP 之前失败，本轮不恢复旧页面并标注 0590 出口诊断。完整七组原件运行保留在本机隔离副本 `.test-artifacts/frontend-0577-seven-original.json`（含全部 103 标题），正式树只保留现行行为依据。已按有效行为、失效夹具、退役入口与待复证划分，未宣称完成所有历史行为迁移。

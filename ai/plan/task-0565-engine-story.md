@@ -56,3 +56,7 @@
 ### 第二轮复审：待发公平巡检和显式重试门
 
 见 [[ai/initiatives/engine-pipeline/story-start-second-review|T2 第二轮复审]]。两条实跑反例涉及「首片均失败使独立尾单饿死」和「诊断由重试换为忙使普通恢复成为重试」。现按有界游标续扫与世界状态中持久的单请求重试门分离；同来源需重试的请求跨冷开、采用和暂失赢家仍不自动推进。原事务、回执和接手顺序仍由本任务约束。
+
+### 前端阶段启动前的 Windows 独立复验
+
+`ba233716` 在 Windows 复跑现行 `story-effect-pump`、`story-effect-handoff`、`review-area-arrival`、产品和 ownership 五套合计 **32/32**。另在精确同树隔离副本从备份读取原评审 `review.test.ts`（SHA-256 `c3c003f8a69d8b29f9153b3c152d4286a01efcffeea15b9c6ee73adbf0babc3c`），只把一次立即让步改为等待真实自动接手，去掉人工调度，在 7+1 加忙时唤醒与释放后的停点。包含 7/8/9/16+1、真实 AreaMap 首访和旧写口冻结的 **6/6** 通过。现行用例还验证全等待停跑、显式只一笔、冷开/换源/采用与租期隔离；不在 UI 加补偿。

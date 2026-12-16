@@ -67,3 +67,7 @@
 ### 第二轮复审：联合回证边界
 
 见 [[ai/initiatives/engine-pipeline/story-start-second-review|T2 第二轮复审]]。本轮实测待发公平巡检和不可被忙闲或诊断解除的权限，并以实际作者两文件应用后双向旅行补合法正控。收集、执行和源树绑定继续适用。H2/H3 历史原件与 Windows 真 junction 尚未获能完成验收的输入；不以新组合测试数量或设备不同的直接运行代签，候选不直接合入 main。
+
+### 前端阶段入口复验（Windows）
+
+沿用 [[ai/plan/task-0565-engine-story|0565]] 的精确 Windows 定向 32/32 与隔离独立原件 6/6；不改引擎。局部证据不等于 0576 全部通过。Windows 默认 TEMP 的前次独立报告保留，真 junction 夹具创建权限问题与导出器行为分列，X1 等可实际建 junction 的受控环境回验。历史原件到位，前端重点 103 与其它历史归属由 [[ai/plan/task-0577-ui-fixtures|0577]] 继续记录。
