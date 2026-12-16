@@ -196,14 +196,19 @@ export function workingPackSource(copy: PackWorkingCopy, includeMarkdown = true,
 
 const projectReads = new WeakMap<PackWorkingCopy, Promise<ProjectRead>>();
 const completedProjectReads = new WeakMap<PackWorkingCopy, ProjectRead>();
+const failedProjectReads = new WeakSet<PackWorkingCopy>();
 
 /** Read the immutable files and declarations belonging to this exact working revision. */
-export function readWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
+export function readWorkingProject(copy: PackWorkingCopy, retryFailed = false): Promise<ProjectRead> {
+  if (retryFailed && failedProjectReads.delete(copy)) projectReads.delete(copy);
   let result = projectReads.get(copy);
   if (!result) {
     result = readProject(workingPackSource(copy, false), false).then(project => {
       completedProjectReads.set(copy, project);
       return project;
+    }, error => {
+      failedProjectReads.add(copy);
+      throw error;
     });
     projectReads.set(copy, result);
   }

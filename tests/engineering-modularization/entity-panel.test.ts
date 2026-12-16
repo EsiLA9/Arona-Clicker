@@ -34,35 +34,39 @@ it('opens a read-only item through the rail and preserves the active tab on expl
 });
 
 it('preserves unsaved entity input when closing a background tab is cancelled', async () => {
-  const { game, configuration } = createAppRuntimeWithLibrary();
-  game.applyEnabledPacks();
-  const record = game.getRunningPackSources()[0].packRecordId;
-  const info = game.getPackRecord(record)!;
-  const originalGet = game.getPackRecord.bind(game);
-  vi.spyOn(game, 'getPackRecord').mockImplementation(id => id === record ? { ...info, editingMode: 'editing' } : originalGet(id));
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const storage = { load: async () => null, save: async () => {}, clear: async () => {},
+    loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
   const root = document.body.appendChild(document.createElement('div'));
-  const ctrl = new UIController(game, root, undefined, configuration);
-  const value = { id: 'base:item:energy_drink', name: 'Energy drink' };
-  const declaration = { key: value.id, name: value.name, record: { table: 'items', source: { path: 'items.json' }, value } };
-  const realIndex = ctrl.authoringProjectIndex.bind(ctrl);
-  vi.spyOn(ctrl, 'authoringProjectIndex').mockImplementation(() => Object.assign(Object.create(realIndex() ?? {}), {
-    declarationsForRecord: (id: string) => id === record ? [{ recordId: record, declaration }] : [],
-    resolve: ({ recordId, table, key }: { recordId: string; table: string; key: string }) =>
-      recordId === record && table === 'items' && key === value.id
-        ? { kind: 'unique', row: { recordId: record, declaration } } : { kind: 'missing' },
-    candidates: () => [{ recordId: record, declaration }],
-    references: () => ({ incoming: [], outgoing: [] }),
-    referenceDiagnostics: () => [],
-    search: () => [],
-  }));
+  let ctrl: UIController | undefined;
   const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-  const toast = vi.spyOn(ctrl.toast, 'show');
   try {
-    ctrl.openWorldBrowser(true);
-    const background = ctrl.browseInstances.active!.id;
-    expect(ctrl.openAuthorDeclaration(record, 'items', value.id, 'other.json')).toBe(false);
-    expect(ctrl.openAuthorDeclaration(record, 'items', value.id, 'items.json'), JSON.stringify(toast.mock.calls)).toBe(true);
-    const id = ctrl.browseInstances.active!.id;
+    await library.restore(storage);
+    await game.workingCopies.restore(storage);
+    const initial = library.configuration();
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const edit = library.createEditingPack(base.id, undefined, 'entity-panel-background').pack;
+    const configured = game.applyPackConfiguration({
+      enabledIds: initial.enabledIds.map(id => id === base.id ? edit.id : id),
+      order: library.configuration().order,
+    });
+    expect(configured.ok).toBe(true);
+    await configured.persistence;
+    await game.openPackWorkingCopy(edit.id);
+    const record = edit.id;
+    const value = base.datapack.items!.find(item => item.id === 'base:item:energy_drink')!;
+    const controller = ctrl = new UIController(game, root, undefined, configuration);
+    const toast = vi.spyOn(controller.toast, 'show');
+    controller.openWorldBrowser(true);
+    const background = controller.browseInstances.active!.id;
+    const path = await vi.waitFor(() => {
+      const result = controller.authoringProjectIndex()?.resolve({ recordId: record, table: 'items', key: value.id });
+      if (result?.kind !== 'unique') throw new Error('Archived item is not indexed in its editing package');
+      return result.row.declaration.record.source.path;
+    });
+    expect(controller.openAuthorDeclaration(record, 'items', value.id, 'other.json')).toBe(false);
+    expect(controller.openAuthorDeclaration(record, 'items', value.id, path), JSON.stringify(toast.mock.calls)).toBe(true);
+    const id = controller.browseInstances.active!.id;
     const button = (action: string) => root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${id}"][data-editor-workspace-action="${action}"]`)!;
     const name = () => root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
@@ -75,26 +79,27 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
         const error = root.querySelector('.editor-explorer-empty')?.textContent;
         expect(root.querySelector('.explorer-category'), type+' '+error+' '+JSON.stringify(toast.mock.calls)).toBeTruthy();
       });
-      expect(ctrl.workbench.activeExplorerType).toBe(type);
-      expect(ctrl.browseInstances.active?.id).toBe(id);
+      expect(controller.workbench.activeExplorerType).toBe(type);
+      expect(controller.browseInstances.active?.id).toBe(id);
       expect(name().value).toBe('unsaved content');
     }
     root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${background}"][data-editor-workspace-action="activate"]`)!.click();
-    expect(ctrl.browseInstances.active?.id).toBe(background);
+    expect(controller.browseInstances.active?.id).toBe(background);
     button('close').click();
     expect(confirm).toHaveBeenCalledTimes(1);
-    expect(ctrl.browseInstances.active?.id).toBe(background);
+    expect(controller.browseInstances.active?.id).toBe(background);
     button('activate').click();
     expect(name().value).toBe('unsaved content');
+    expect(controller.activateEditorBrowseInstance(background)).toBe(true);
     confirm.mockReturnValue(true);
     button('close').click();
-    expect(ctrl.browseInstances.get(id)).toBeUndefined();
-    expect(ctrl.openAuthorDeclaration(record, 'items', value.id, 'items.json')).toBe(true);
+    expect(controller.browseInstances.get(id)).toBeUndefined();
+    expect(controller.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
     expect(name().value).toBe(value.name);
   } finally {
     confirm.mockRestore();
-    ctrl.destroy();
+    ctrl?.destroy();
     game.dispose();
     root.remove();
   }

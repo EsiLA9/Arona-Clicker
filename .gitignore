@@ -90,6 +90,7 @@
 !/tests/ui/workspace/content-columns.test.ts
 !/tests/ui/workspace/editor-frame-geometry.test.ts
 !/tests/ui/workspace/entity-document-views.test.ts
+!/tests/ui/workspace/editor-explorer-loading.test.ts
 /.codex/
 /.galhcg/
 /.playwright-cli/

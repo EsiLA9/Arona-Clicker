@@ -8,7 +8,7 @@ import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
 import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
 import { patchEditorDOM } from '../workspace/editor-dom';
-import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
+import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -451,10 +451,15 @@ export class UIController {
       ? packManagementRecordSeed(target.id, findPackManagementRecord(this.packManagementEntries(), target.id)) : undefined,
   }],
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
-      ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed))]);
+      ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed)).map(type => ({
+        ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
+      }))]);
   private readonly datapackExplorer = new DatapackExplorer();
-  private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void }>();
-  private readonly requestedWorldAuthorViews = new Map<string, { revision?: number }>();
+  private readonly worldProjectCache = new Map<string, {
+    copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void;
+    task?: Promise<void>; error?: string; retry?: () => void;
+  }>();
+  private readonly requestedWorldAuthorViews = new Map<string, { revision?: number; task?: Promise<void>; error?: string }>();
   private authoringProjectIndexCache?: {
     generation?: number;
     inputs: {recordId:string; revision:number; label:string; project:ProjectRead}[];
@@ -2811,10 +2816,21 @@ export class UIController {
   }
 
   get explorerSourcesPending(): boolean {
-    return this.requestedWorldAuthorViews.size > 0 || [...this.worldProjectCache.values()].some(entry => !entry.project);
+    return this.explorerSourceReads().some(entry => entry.task);
   }
 
-  private prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>): void {
+  private explorerSourceReads(): { task?: Promise<void>; error?: string }[] {
+    const runtime = this.workbenchContentRuntime;
+    const query = this.host.packs;
+    const revision = query.getRunningPackRevision?.();
+    return [...[...this.requestedWorldAuthorViews]
+      .filter(([id, request]) => request.revision === revision && !runtime?.workingCopies.owns(id) && runtimePackAvailable(query, id, revision))
+      .map(([, request]) => request),
+      ...[...this.worldProjectCache].filter(([id, source]) => source.generation === revision && runtime?.workingCopies.get(id) === source.copy)
+        .map(([, source]) => source)];
+  }
+
+  private prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>, retryFailed = false): void {
     const runtime = this.workbenchContentRuntime;
     const session = this.workbench.session;
     if (this.destroyed || !session || !runtime || this.packInteractionBlocked()) return;
@@ -2822,22 +2838,25 @@ export class UIController {
     const revision = query.getRunningPackRevision?.();
     for (const entry of (catalog ?? runtime.getPackCatalog()).entries) {
       const id = entry.packRecordId ?? entry.id;
+      const previous = this.requestedWorldAuthorViews.get(id);
       if (entry.editingMode !== 'editing' || runtimePackId(query, entry.modName) !== id
         || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
-        || this.requestedWorldAuthorViews.has(id) && this.requestedWorldAuthorViews.get(id)?.revision === revision) continue;
-      const request = { revision };
+        || previous && previous.revision === revision && (!retryFailed || !previous.error)) continue;
+      const request: { revision?: number; task?: Promise<void>; error?: string } = { revision };
       this.requestedWorldAuthorViews.set(id, request);
       const current = () => !this.destroyed && this.workbench.session === session && runtimePackAvailable(query, id, revision);
       const clear = () => {
         if (this.requestedWorldAuthorViews.get(id) === request) this.requestedWorldAuthorViews.delete(id);
       };
-      void runtime.openAuthoringWorkingView(id, current).then(() => {
+      request.task = runtime.openAuthoringWorkingView(id, current).then(() => {
         clear();
         if (!current()) return;
         this.requestWorkbenchProjection(id, 'author-source-ready');
       }, error => {
-        clear();
-        if (current() && this.workbench.isOpen) this.toast.show('读取作者文件失败：' + String(error), 'error');
+        if (!current() || this.requestedWorldAuthorViews.get(id) !== request) { clear(); return; }
+        request.task = undefined;
+        request.error = '读取作者文件失败：' + String(error);
+        this.requestWorkbenchProjection(id, 'author-source-ready');
       });
     }
   }
@@ -3431,14 +3450,45 @@ export class UIController {
   };
 
   private explorerBindings(provider: EditorExplorerProvider, section: 'story' | 'world' | 'datapacks', ctx: UIContext): EditorExplorerProvider {
-    return { pending:{}, ...provider, describe: () => {
+    return this.withExplorerSources(section, ctx, { pending:{}, ...provider, describe: () => {
       const description = provider.describe();
       const extra = section === 'datapacks'
         ? settingsPane(this, ctx, seed => this.openPackManagementRecord(seed))
         : entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
       return singleTree(section, this.workbench.explorer.snapshot(section), extra, description);
     }, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),
-      openResource: request => this.dispatchEditorResource(request) };
+      openResource: request => this.dispatchEditorResource(request) });
+  }
+
+  private withExplorerSources(section: EditorExplorerType, ctx: UIContext, provider: EditorExplorerProvider): EditorExplorerProvider {
+    const session = this.workbench.session;
+    const current = () => Boolean(!this.destroyed && session && this.workbench.session === session
+      && this.workbench.activeExplorerType === section && (provider.isCurrent?.() ?? true));
+    const withNotice = (description: EditorExplorerDescription): EditorExplorerDescription => {
+      const reads = this.explorerSourceReads();
+      const failure = reads.find(read => read.error)?.error;
+      return { ...description, loadNotice: failure ? { status: 'failed', message: failure }
+        : reads.some(read => read.task) ? { status: 'loading', message: '正在读取作者文件…' } : description.loadNotice };
+    };
+    return {
+      ...provider, isCurrent: current,
+      describe: () => withNotice(provider.describe()),
+      load: async (signal, explicitRetry) => {
+        const checkOwner = () => {
+          if (!current() || signal.aborted) throw new DOMException('Directory owner changed', 'AbortError');
+        };
+        checkOwner();
+        this.prepareAuthoringSources(undefined, explicitRetry);
+        if (explicitRetry) for (const source of this.worldProjectCache.values()) source.retry?.();
+        await Promise.all(this.explorerSourceReads().map(read => read.task));
+        checkOwner();
+        // Attaching a newly opened view yields one immutable exact-revision project read.
+        this.worldAuthoringSources(ctx, true);
+        await Promise.all(this.explorerSourceReads().map(read => read.task));
+        checkOwner();
+        return withNotice(provider.load ? await provider.load(signal, explicitRetry) : provider.describe());
+      },
+    };
   }
 
   private activeWorldTarget(ctx: UIContext): { resourceKey: string; sourceKey?: string } | undefined {
@@ -3484,20 +3534,23 @@ export class UIController {
         cached?.unsubscribe?.();
         cached = { copy, generation, project: cachedWorkingProject(copy) };
         this.worldProjectCache.set(id, cached);
-        const load = (snapshot: PackWorkingCopy) => {
-          void readWorkingProject(snapshot).then(project => {
+        const load = (snapshot: PackWorkingCopy, retryFailed = false) => {
+          cached!.error = undefined;
+          cached!.task = readWorkingProject(snapshot, retryFailed).then(project => {
             if (query.getRunningPackRevision?.() !== generation || runtimePackId(query, entry.modName) !== id || this.worldProjectCache.get(id) !== cached
               || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
             cached!.project = project;
+            cached!.task = undefined;
             if (this.packInteractionBlocked()) return;
             this.requestWorkbenchProjection(id, 'working-project-ready');
           }, error => {
             if (this.worldProjectCache.get(id) !== cached || cached!.copy !== snapshot) return;
-            cached!.unsubscribe?.();
-            this.worldProjectCache.delete(id);
-            if (this.workbench.isOpen) this.toast.show('读取工作项目失败：' + String(error), 'error');
+            cached!.task = undefined;
+            cached!.error = '读取工作项目失败：' + String(error);
+            this.requestWorkbenchProjection(id, 'working-project-ready');
           });
         };
+        cached.retry = () => { if (cached!.error && !cached!.task) load(cached!.copy, true); };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
           if (this.destroyed || this.worldProjectCache.get(id) !== cached || query.getRunningPackRevision?.() !== generation
             || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;

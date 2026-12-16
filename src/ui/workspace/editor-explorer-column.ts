@@ -74,12 +74,15 @@ export interface EditorExplorerDescription {
   leaveAction?: Parameters<typeof createEditorWorkspaceColumn>[1]['leaveAction'];
   className?: string;
   contentClass?: string;
+  loadNotice?: { status: 'loading' | 'failed'; message: string };
   panes: readonly ExplorerPane[];
 }
 
 export interface EditorExplorerProvider {
   pending?: { tools?: string; className?: string };
   describe: () => EditorExplorerDescription;
+  load?: (signal: AbortSignal, explicitRetry: boolean) => Promise<EditorExplorerDescription>;
+  isCurrent?: () => boolean;
   canOpen?: (request: EditorResourceOpenRequest) => boolean;
   openResource?: (request: EditorResourceOpenRequest) => boolean;
   beforeRemove?: (root: HTMLElement) => void;
@@ -172,7 +175,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
     content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${!spec.categories && spec.source ? select(spec.source, 'source') : ''}
-      ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${panes}</div>` });
+      ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="story-editor-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` });
 }
 
 const mountedExplorer = new WeakMap<HTMLElement, {
@@ -215,7 +218,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       tree:{positions:[],options:{},emptyMessage:'正在读取目录…',noMatchMessage:''}}],
   } : provider.describe();
   const render = () => renderEditorExplorerColumn(ctx, type, description, service.snapshot(type));
-  return { ...render(), bind: (root: HTMLElement) => {
+  return { ...render(), bind: (root: HTMLElement, signal: AbortSignal) => {
     const mountedPanes = new Map<string, { root: HTMLElement; abort: AbortController }>();
     const mountPanes = () => {
       const nodes = [...root.querySelectorAll<HTMLElement>('[data-editor-explorer-pane]')];
@@ -267,9 +270,10 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       }
       refreshEditorDirectoryScrollbars(root);
     };
-    const refresh = (captureScroll = true, reusePositions = false) => {
+    const current = () => !signal?.aborted && root.isConnected
+      && mountedExplorer.get(root) === mount && (provider.isCurrent?.() ?? true);
+    const paint = (updated: EditorExplorerDescription, captureScroll: boolean) => {
       if (captureScroll) capture();
-      const updated = reusePositions ? description : provider.describe();
       const next = renderEditorExplorerColumn(ctx,type,updated,service.snapshot(type));
       description = updated;
       for (const [selector, markup] of [['.workspace-column__body', next.content], ['.workspace-column__header', next.header]] as const) {
@@ -285,23 +289,45 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     };
     let frame: number | undefined;
     let timer: number | undefined;
-    const load = () => {
-      if (!root.isConnected || !mountedExplorer.has(root) || description.panes[0]?.key !== 'pending') return;
-      try { refresh(false); }
-      catch (error) {
-        const status = root.querySelector('.editor-explorer-empty');
-        if (status) {
+    let request: AbortController | undefined;
+    let state: 'ready' | 'loading' | 'failed' = pendingTitle || description.loadNotice?.status === 'loading' ? 'loading' : 'ready';
+    const refresh = (captureScroll = true, reusePositions = false) => {
+      if (!current() || state !== 'ready') return;
+      paint(reusePositions ? description : provider.describe(), captureScroll);
+    };
+    const load = async (explicitRetry = false) => {
+      if (!current()) return;
+      request?.abort();
+      const operation = request = new AbortController();
+      state = 'loading';
+      const status = root.querySelector('[data-editor-explorer-load-notice], .editor-explorer-empty');
+      if (status) {
+        status.setAttribute('role', 'status');
+        status.textContent = '正在读取目录…';
+      }
+      const live = () => current() && request === operation && !operation.signal.aborted;
+      try {
+        const next = provider.load ? await provider.load(operation.signal, explicitRetry) : provider.describe();
+        if (!live()) return;
+        paint(next, false);
+        state = 'ready';
+      } catch (error) {
+        if (!live()) return;
+        state = 'failed';
+        if (status?.isConnected) {
+          status.setAttribute('role', 'alert');
           status.textContent = '目录读取失败：' + String(error);
           const retry = document.createElement('button');
           retry.type = 'button';
           retry.className = 'mini-action';
           retry.textContent = '重试';
-          retry.onclick = load;
+          retry.addEventListener('click', () => { void load(true); }, { once: true, signal: operation.signal });
           status.append(retry);
         }
       }
     };
-    mountedExplorer.set(root, { refresh, capture, restore });
+    const mount = { refresh, capture, restore };
+    mountedExplorer.set(root, mount);
     const unbind = service.bindColumn(root, type, {
       resolve: row => {
         const paneKey = row.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
@@ -374,6 +400,8 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       }
     };
     root.addEventListener('click', event => {
+      const retry = event.target instanceof Element ? event.target.closest('[data-editor-explorer-retry]') : null;
+      if (retry && root.contains(retry) && current()) { void load(true); return; }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-editor-explorer-control]') : null;
       if (button && root.contains(button)) changeControl(button, event);
     }, { signal: controls.signal });
@@ -384,7 +412,8 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const dispose = () => {
       if (frame !== undefined) window.cancelAnimationFrame(frame);
       if (timer !== undefined) window.clearTimeout(timer);
-      mountedExplorer.delete(root);
+      request?.abort();
+      if (mountedExplorer.get(root) === mount) mountedExplorer.delete(root);
       for (const pane of mountedPanes.values()) pane.abort.abort();
       mountedPanes.clear();
       unbind();
@@ -393,8 +422,8 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       unbindActions?.();
     };
     try {
-      if (pendingTitle) frame = window.requestAnimationFrame(() => {
-        timer = window.setTimeout(load, 0);
+      if (state === 'loading') frame = window.requestAnimationFrame(() => {
+        timer = window.setTimeout(() => { void load(); }, 0);
       });
       unbindActions = provider.bindActions?.(root);
       restore();
