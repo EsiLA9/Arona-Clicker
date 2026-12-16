@@ -83,7 +83,7 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
     saveWorkingCopy:async copy => {readback=workingFileText(copy,file);}});
   const row = {revision:1,table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
   const draft = documentSeed(row).state.tool as EntityDraft;
-  setEntityInput(draft, row, field, typeof next === 'string' ? next : JSON.stringify(next));
+  setEntityInput(draft, row, field, typeof next === 'string' ? next : JSON.stringify(next), copies.get('edit')!);
   const stale = structuredClone(draft);
   const saved = saveEntity(copies,draft);
   expect(saved.revision).toBe(2);

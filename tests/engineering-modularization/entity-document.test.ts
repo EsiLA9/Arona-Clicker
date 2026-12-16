@@ -15,21 +15,22 @@ it('isolates equal ids, rebases sibling saves and keeps conflicts in the tab', a
   const open = (record:string) => manager.openTarget(make(0,record),()=>({ok:true,value:undefined}));
   open('edit'); open('other'); open('edit');
   expect(manager.snapshot().instances).toHaveLength(2);
+  const original = copies.get('edit')!;
   const originalRow = (i: number) => ({revision:1, record:'edit',source:'pack',table:'items' as const,key:values[i].id,
     path:baseline[i].path,label:'item',value:values[i]});
   const first = make(0).state.tool as EntityDraft;
   const second = make(1).state.tool as EntityDraft;
   const stale = make(0).state.tool as EntityDraft;
-  setEntityInput(first, originalRow(0), 'name', 'first');
-  setEntityInput(second, originalRow(1), 'name', 'second');
+  setEntityInput(first, originalRow(0), 'name', 'first', original);
+  setEntityInput(second, originalRow(1), 'name', 'second', original);
   await copies.flush(saveEntity(copies, first));
   await copies.flush(saveEntity(copies, second));
   expect(JSON.parse(workingFileText(stored!,baseline[0])).items[0]).toEqual({...values[0],name:'first'});
   expect(JSON.parse(workingFileText(stored!,baseline[1])).items[0].name).toBe('second');
-  setEntityInput(stale, originalRow(0), 'name', 'stale');
+  setEntityInput(stale, originalRow(0), 'name', 'stale', original);
   expect(()=>saveEntity(copies,stale)).toThrow(/已修改/);
   expect(stale.inputs.get('name')?.text).toBe('stale');
-  setEntityInput(first, {...originalRow(0), revision:copies.get('edit')!.revision, value:{...values[0],name:'first'}}, 'useEffects', '{');
+  setEntityInput(first, {...originalRow(0), revision:copies.get('edit')!.revision, value:{...values[0],name:'first'}}, 'useEffects', '{', copies.get('edit')!);
   expect(()=>saveEntity(copies,first)).toThrow(/useEffects/);
 });
 
@@ -47,13 +48,13 @@ it('retains the item draft and revision until invalid fields are corrected', asy
   const draft = state.tool as EntityDraft;
   for (const [field, text] of [['type', 'bogus'], ['rarity', 'bogus'], ['maxStack', '-2'], ['maxStack', '1.5']]) {
     draft.inputs.clear();
-    setEntityInput(draft, row, field, text);
+    setEntityInput(draft, row, field, text, copies.get('edit')!);
     expect(() => saveEntity(copies, draft)).toThrow();
     expect(draft.inputs.get(field)?.text).toBe(text);
     expect(copies.get('edit')?.revision).toBe(1);
   }
   expect(persisted).toBe('');
-  setEntityInput(draft, row, 'maxStack', '12');
+  setEntityInput(draft, row, 'maxStack', '12', copies.get('edit')!);
   await copies.flush(saveEntity(copies, draft));
   expect(draft.inputs.size).toBe(0);
   expect(JSON.parse(persisted)).toEqual({ items: [{ ...value, maxStack: 12 }] });
@@ -67,9 +68,10 @@ it('refuses a stale editor even when an identical declaration returns to the pat
     saveWorkingCopy:async()=>{}});
   const row = {revision:1,record:'edit',source:'base',table:'items' as const,key:'a',path:file.path,label:'A',value};
   const draft = documentSeed(row).state.tool as EntityDraft;
+  const displayed = copies.get('edit')!;
   copies.edit('edit',file.path,'{"items":[]}');
   await copies.flush(copies.edit('edit',file.path,file.content));
-  setEntityInput(draft, row, 'name', 'late');
+  setEntityInput(draft, row, 'name', 'late', displayed);
   expect(()=>saveEntity(copies,draft)).toThrow(/已修改/);
   expect(draft.inputs.get('name')?.text).toBe('late');
 });
@@ -92,9 +94,9 @@ it('duplicates one identity with independent inputs, rebases disjoint fields and
   const second = (b.value.state as WorkbenchToolState).tool as EntityDraft;
   expect(a.value.id).not.toBe(b.value.id);
   expect(a.value.resourceKey).toBe(b.value.resourceKey);
-  setEntityInput(first, row, 'name', 'accepted');
-  setEntityInput(second, row, 'description', 'retained');
-  setEntityInput(second, row, 'name', 'conflicting');
+  setEntityInput(first, row, 'name', 'accepted', copies.get('alpha')!);
+  setEntityInput(second, row, 'description', 'retained', copies.get('alpha')!);
+  setEntityInput(second, row, 'name', 'conflicting', copies.get('alpha')!);
   await copies.flush(saveEntity(copies, first));
   expect(() => saveEntity(copies, second)).toThrow(/name 已修改/);
   expect(second.inputs.get('name')?.text).toBe('conflicting');
@@ -113,7 +115,7 @@ it('does not let a replacement at an old path receive input from a relocated dec
   const row = { record: 'edit', table: 'items' as const, key: 'a', label: 'A', source: 'base',
     path: firstFile.path, revision: 1, value };
   const draft = documentSeed(row).state.tool as EntityDraft;
-  setEntityInput(draft, row, 'name', 'unfinished');
+  setEntityInput(draft, row, 'name', 'unfinished', copies.get('edit')!);
   const copy = copies.get('edit')!;
   await copies.flush(copies.writeFrom(copy, [
     {path:firstFile.path,text:'{"items":[{"id":"other","name":"Other"}]}'},

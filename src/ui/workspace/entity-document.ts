@@ -2,11 +2,11 @@ import { declarationAddress } from '../../data-services/authoring/definition-cat
 import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import { matchesWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { editableWorkingFile } from '../../data-services/datapack/working-copy';
 import { isAuthorControl } from '../../data-services/datapack/author-organization';
 import type { ItemDef } from '../../data-services/contracts/item';
-import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { UIController } from '../controller/controller';
 import type { BrowseInstancePresentation, BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
@@ -105,7 +105,7 @@ interface EntityInput {
   readonly path: string;
   readonly revision: number;
   readonly original: string;
-  readonly declarationFingerprint: string;
+  readonly witness: WorkingDeclarationWitness;
   readonly addressLost?: true;
 }
 
@@ -171,34 +171,27 @@ export function resolveEntityDocument(ctrl: UIController, identity: EntityDocume
   return { ...identity, source, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
 }
 
-// Keep only conflict evidence, never another mutable declaration in a view.
-// An identical declaration in a touched source file is conservatively considered
-// a conflict. This heuristic by itself cannot detect unobserved deletion/recreation.
-function fingerprint(value: Record<string, unknown>): string {
-  const text = JSON.stringify(value);
-  let a = 2166136261, b = 0;
-  for (let i = 0; i < text.length; i++) {
-    const unit = text.charCodeAt(i);
-    a = Math.imul(a ^ unit, 16777619);
-    b = (Math.imul(b, 31) + unit) | 0;
-  }
-  return [text.length, a, b].join(':');
-}
-
-export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string): void {
+/** Freeze the binding that actually supplied the rendered field, not a later project read. */
+export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string, copy: PackWorkingCopy): void {
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
-    || !row.path || row.revision === undefined || !Object.prototype.hasOwnProperty.call(row.value, field)) return;
+    || copy.recordId !== row.record || copy.revision !== row.revision
+    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)) return;
   const existing = draft.inputs.get(field);
   draft.editEpoch++;
-  draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: row.revision,
-    original: JSON.stringify(row.value[field]), declarationFingerprint: fingerprint(row.value) });
+  draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
+    original: JSON.stringify(row.value[field]), witness: workingDeclarationWitness(copy) });
+}
+
+export function entityInputMayRebase(identity: EntityDocumentIdentity, input: EntityInput, copy: PackWorkingCopy): boolean {
+  if (input.addressLost || copy.recordId !== identity.record) return false;
+  const continuation = traceWorkingDeclaration(copy, input.witness, { path: input.path, table: identity.table, key: identity.key });
+  return continuation.status === 'continuous' && continuation.path === input.path;
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return Boolean(input.addressLost) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
-    || JSON.stringify(row.value[field]) !== input.original
-    || (!matchesWorkingFile(copy, input.path, input.revision) && fingerprint(row.value) === input.declarationFingerprint);
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
+    || JSON.stringify(row.value[field]) !== input.original;
 }
 
 export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['type'][];
@@ -217,19 +210,19 @@ function locateWorkingEntity(copy: PackWorkingCopy, table: DatapackListField, ke
     .map(row => ({ path: file.path, value: row.value as Record<string, unknown>, pointer: row.pointer })));
 }
 
-/** Inspect each published immutable source, before asynchronous index work can coalesce it. */
+/** Preserve original field values while advancing a proved, exact declaration position. */
 export function observeEntityInputs(draft: EntityDraft, copy: PackWorkingCopy): void {
-  if (copy.recordId !== draft.identity.record || !draft.inputs.size
-    || ![...draft.inputs.values()].some(input => !input.addressLost && input.revision < copy.revision)) return;
+  if (copy.recordId !== draft.identity.record || !draft.inputs.size) return;
+  const witness = workingDeclarationWitness(copy);
   let uniquePath: string | undefined;
   try {
     const matches = locateWorkingEntity(copy, draft.identity.table, draft.identity.key);
     if (matches.length === 1) uniquePath = matches[0].path;
   } catch { /* A broken source cannot establish continuity for this existing input. */ }
   for (const [field, input] of draft.inputs) {
-    if (!input.addressLost && input.revision < copy.revision && uniquePath !== input.path) {
-      draft.inputs.set(field, { ...input, addressLost: true });
-    }
+    if (input.addressLost || input.witness === witness) continue;
+    const valid = uniquePath === input.path && entityInputMayRebase(draft.identity, input, copy);
+    draft.inputs.set(field, valid ? { ...input, revision: copy.revision, witness } : { ...input, addressLost: true });
   }
 }
 
@@ -289,8 +282,12 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
     }
   }
   if (table === 'maps' || table === 'areaMaps') validateEdges(value);
-  const next = changeWorkingDefinitions(copies, record, copy.revision,
-    [{kind:'replace', table, path, id:key, pointer:match.pointer, value}]);
+  const edits: WorkingDefinitionChange[] = [...draft.inputs].map(([field, input]) => {
+    const asText = typeof match.value[field] === 'string';
+    return { kind: 'field', table, path, id: key, pointer: match.pointer, field,
+      raw: asText ? String(value[field]) : JSON.stringify(value[field]), asText, expected: { original: input.original } };
+  });
+  const next = changeWorkingDefinitions(copies, record, copy.revision, edits, 'entity-values', copy);
   draft.inputs.clear();
   return next;
 }

@@ -6,7 +6,7 @@ import { serializeArchiveJson } from '../../src/data-services/archive/archive-wr
 import type { AuthorBatch } from '../../src/data-services/datapack/author-save-contract';
 import type { AuthorFileCommit } from '../../src/data-services/datapack/pack-file-storage';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
-import { workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
+import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
 
 const path = 'docs/items.json';
@@ -61,6 +61,71 @@ async function fixtures() {
 }
 
 describe('author actions through the public runtime and IndexedDB store', () => {
+  it('publishes declaration continuity before the observer runs and distinguishes fields, identical replacements and recreation', async () => {
+    const { service, addPack, field } = await fixtures();
+    const base = await addPack();
+    const witness = workingDeclarationWitness(base);
+    const apple = { path, table: 'items', key: target };
+    const other = { path, table: 'items', key: second };
+    const seen: string[] = [];
+    const stop = service.subscribe(base.recordId, copy => seen.push(traceWorkingDeclaration(copy, witness, apple).status));
+    const r2 = field(base, 'description', 'other leaf');
+    expect(traceWorkingDeclaration(r2, witness, apple)).toEqual({ status: 'continuous', path });
+    expect(() => changeWorkingDefinitions(service, base.recordId, r2.revision, [
+      { kind: 'field', path, table: 'items', id: target, field: 'description', raw: 'try', asText: true, expected: { original: '"A"' } },
+    ])).toThrow('此字段已变化');
+    expect(service.get(base.recordId)).toBe(r2);
+    const currentFile = r2.baseline.find(file => file.path === path)!;
+    const replaced = changeWorkingDefinitions(service, base.recordId, r2.revision, [
+      { kind: 'replace', path, table: 'items', id: target, value: JSON.parse(workingFileText(r2, currentFile)).items[0] },
+    ]);
+    expect(replaced.revision).toBeGreaterThan(r2.revision);
+    expect(traceWorkingDeclaration(replaced, witness, apple)).toEqual({ status: 'broken' });
+    expect(traceWorkingDeclaration(replaced, witness, other)).toEqual({ status: 'continuous', path });
+    expect(seen).toEqual(['continuous', 'broken']);
+    await service.flush(replaced);
+    const undone = service.undo(base.recordId)!;
+    await service.flush(undone.copy);
+    expect(traceWorkingDeclaration(undone.copy, witness, apple)).toEqual({ status: 'broken' });
+    const later = workingDeclarationWitness(undone.copy);
+    const removed = changeWorkingDefinitions(service, base.recordId, undone.copy.revision, [
+      { kind: 'remove', path, table: 'items', id: target },
+    ]);
+    const added = changeWorkingDefinitions(service, base.recordId, removed.revision, [
+      { kind: 'add', path, table: 'items', id: target, value: { id: target, name: 'replacement' } },
+    ]);
+    expect(traceWorkingDeclaration(added, later, apple)).toEqual({ status: 'broken' });
+    expect(traceWorkingDeclaration(added, later, other)).toEqual({ status: 'continuous', path });
+    stop();
+    await service.flush(added);
+  });
+
+  it('does not mistake same-byte remove/add for a move or a raw rewrite for a leaf edit', async () => {
+    const { service, addPack } = await fixtures();
+    const base = await addPack();
+    const witness = workingDeclarationWitness(base);
+    const apple = { path, table: 'items', key: target };
+    const other = { path, table: 'items', key: second };
+    const destination = 'items/a.json';
+    const value = { id: target, name: 'Before', description: 'A' };
+    const moved = changeWorkingDefinitions(service, base.recordId, base.revision, [
+      { kind: 'remove', path, table: 'items', id: target },
+      { kind: 'add', path: destination, table: 'items', id: target, value },
+    ]);
+    expect(traceWorkingDeclaration(moved, witness, apple)).toEqual({ status: 'broken' });
+    expect(traceWorkingDeclaration(moved, witness, other)).toEqual({ status: 'continuous', path });
+    await service.flush(moved);
+    const newAddress = { ...apple, path: destination };
+    const newWitness = workingDeclarationWitness(moved);
+    const raw = service.edit(base.recordId, destination, serializeArchiveJson({ items: [{ ...value, description: 'raw' }] }));
+    expect(traceWorkingDeclaration(raw, newWitness, newAddress)).toEqual({ status: 'unknown' });
+    expect(traceWorkingDeclaration(raw, witness, other)).toEqual({ status: 'continuous', path });
+    await service.flush(raw);
+
+    const independent = await addPack('other');
+    expect(traceWorkingDeclaration(independent, witness, apple)).toEqual({ status: 'unknown' });
+  });
+
   it('coalesces independent source actions into one receipt without making later input already saved', async () => {
     const { service, addPack, field, connect, read } = await fixtures();
     const base = await addPack();
@@ -274,10 +339,14 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(result.receipt.before.head).toBe(2);
     expect(result.requested.revision).toBe(local.revision);
     expect(service.get(base.recordId)!.revision).toBe(local.revision + 1);
+    const address = {path, table:'items', key:target};
+    const witness = workingDeclarationWitness(base);
+    expect(traceWorkingDeclaration(service.get(base.recordId)!, witness, address)).toEqual({status:'continuous',path});
     expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Local name', description: 'Remote text' });
     const undone = service.undo(base.recordId)!;
     await service.flush(undone.copy);
     expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Before', description: 'Remote text' });
+    expect(traceWorkingDeclaration(undone.copy, witness, address)).toEqual({status:'continuous',path});
   });
 
   it('never silently replays over a raw same-file replacement or an ABA touch of the same field', async () => {

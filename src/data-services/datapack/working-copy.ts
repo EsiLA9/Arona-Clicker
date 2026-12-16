@@ -35,6 +35,71 @@ export interface PackWorkingCopy {
   readonly fieldInputs?: readonly WorkingFieldInput[];
 }
 
+export interface WorkingDeclarationAddress {
+  readonly path: string;
+  readonly table: string;
+  readonly key: string;
+}
+export type WorkingDeclarationEffect =
+  | { readonly kind: 'break'; readonly address: WorkingDeclarationAddress }
+  | { readonly kind: 'move'; readonly address: WorkingDeclarationAddress; readonly toPath: string };
+export interface WorkingDeclarationChanges {
+  readonly coveredPaths: readonly string[];
+  readonly effects: readonly WorkingDeclarationEffect[];
+}
+declare const witnessBrand: unique symbol;
+export type WorkingDeclarationWitness = { readonly [witnessBrand]: true };
+type Transition = { before: WorkingDeclarationWitness; unknownPaths: readonly string[]; effects: readonly WorkingDeclarationEffect[] };
+type Lineage = { witness: WorkingDeclarationWitness; tail: readonly Transition[] };
+const lineages = new WeakMap<PackWorkingCopy, Lineage>();
+
+function lineage(copy: PackWorkingCopy): Lineage {
+  let current = lineages.get(copy);
+  if (!current) {
+    current = { witness: Object.freeze({}) as WorkingDeclarationWitness, tail: [] };
+    lineages.set(copy, current);
+  }
+  return current;
+}
+
+export function workingDeclarationWitness(copy: PackWorkingCopy): WorkingDeclarationWitness {
+  return lineage(copy).witness;
+}
+
+/** Proof against exact working snapshots in the same session, without retaining document bytes. */
+export function traceWorkingDeclaration(copy: PackWorkingCopy, witness: WorkingDeclarationWitness, address: WorkingDeclarationAddress):
+  { status: 'continuous'; path: string } | { status: 'broken' | 'unknown' } {
+  const latest = lineage(copy);
+  if (latest.witness === witness) return { status: 'continuous', path: address.path };
+  const start = latest.tail.findIndex(transition => transition.before === witness);
+  if (start < 0) return { status: 'unknown' };
+  let path = address.path;
+  for (let i = start; i < latest.tail.length; i++) {
+    const step = latest.tail[i];
+    if (step.unknownPaths.includes(path)) return { status: 'unknown' };
+    const effect = step.effects.find(effect => effect.address.path === path
+      && effect.address.table === address.table && effect.address.key === address.key);
+    if (effect?.kind === 'break') return { status: 'broken' };
+    if (effect?.kind === 'move') path = effect.toPath;
+  }
+  return { status: 'continuous', path };
+}
+
+function publishDeclarationChange(before: PackWorkingCopy, after: PackWorkingCopy, paths: readonly string[],
+  structured?: WorkingDeclarationChanges): void {
+  const previous = lineage(before);
+  const unknownPaths = paths.filter(path => !structured?.coveredPaths.includes(path));
+  const effects = (structured?.effects ?? []).map(effect => ({ ...effect, address: { ...effect.address } }));
+  // Expired evidence requires confirmation; never infer continuity from equal bytes.
+  lineages.set(after, { witness: Object.freeze({}) as WorkingDeclarationWitness,
+    tail: [...previous.tail.slice(-63), { before: previous.witness, unknownPaths, effects }] });
+}
+
+function changedDeclarationPaths(from: PackWorkingCopy, to: PackWorkingCopy): string[] {
+  const old = new Map(from.baseline.map(file => [file.path, file]));
+  const next = new Map(to.baseline.map(file => [file.path, file]));
+  return [...new Set([...old.keys(), ...next.keys()])].filter(path => contentsAt(from, old.get(path)) !== contentsAt(to, next.get(path)));
+}
 // A whole-copy replacement (restore, undo or rebase) starts a new evidence boundary.
 const fileRevisions = new WeakMap<PackWorkingCopy, { base: number; changed: Map<string, number> }>();
 
@@ -290,6 +355,7 @@ interface HistoryEntry {
   readonly after: PackWorkingCopy;
   readonly path: string;
   readonly scope?: AuthorLeafScope;
+  readonly declarations?: WorkingDeclarationChanges;
 }
 
 function leafPaths(tokens: readonly string[]) {
@@ -481,7 +547,7 @@ export class PackWorkingCopies {
     const next = { ...candidate, fieldInputs: capsule.recovery.map(field => ({ ...field })), revision: copy.revision + 1 };
     if (!capsule.files.length && JSON.stringify(next.fieldInputs) === JSON.stringify(copy.fieldInputs ?? [])) return copy;
     this.recordHistory(id, copy, next, capsule.files[0]?.path ?? next.fieldInputs[0]?.path ?? 'datapack.json');
-    return this.replace(next);
+    return this.replace(next, undefined, undefined, capsule.files.map(file => file.path));
   }
 
   /** Fix the action prefix synchronously. Later input cannot extend this target. */
@@ -697,6 +763,11 @@ export class PackWorkingCopies {
 
     const next = syncScope(saved, { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
       revision: Math.max(saved.revision, local.revision) + 1 }, [...new Set([...savedFiles.keys(), ...baseline.keys()])]);
+    const unknownPaths = new Set(changedDeclarationPaths(local, next));
+    // Equal file bytes do not certify an externally replaced file version.
+    for (const path of new Set([...originalVersions.keys(), ...savedVersions.keys()])) {
+      if (originalVersions.get(path) !== savedVersions.get(path)) unknownPaths.add(path);
+    }
     const unsaved = new Set(author.queue.reconcile());
     for (const history of [this.undoHistory, this.redoHistory]) {
       history.set(id, (history.get(id) ?? []).filter(entry => !unsaved.has(entry.after)));
@@ -711,10 +782,11 @@ export class PackWorkingCopies {
       this.copies.set(id, next);
       this.authorOwners.set(next, author);
       this.persisted.set(id, next.revision);
+      publishDeclarationChange(local, next, [...unknownPaths]);
       this.notifyWorkChange(next);
     } else {
       this.recordHistory(id, saved, next, conflicts.keys().next().value ?? next.fieldInputs?.[0]?.path ?? 'datapack.json');
-      this.replace(next);
+      this.replace(next, undefined, undefined, [...unknownPaths]);
       await this.flush(next);
     }
     return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [] };
@@ -783,13 +855,13 @@ export class PackWorkingCopies {
   }
 
   writeFrom(copy: PackWorkingCopy, files: readonly WorkingTextChange[],
-    fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope): PackWorkingCopy {
+    fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges): PackWorkingCopy {
     if (this.get(copy.recordId) !== copy) throw new Error('作者工作会话或文件已变化，请重新读取。');
-    return this.write(copy.recordId, copy.revision, files, fieldInputs, scope);
+    return this.write(copy.recordId, copy.revision, files, fieldInputs, scope, declarations);
   }
 
   write(id: string, expectedRevision: number, files: readonly WorkingTextChange[],
-    fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope): PackWorkingCopy {
+    fieldInputs?: readonly WorkingFieldInput[], scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges): PackWorkingCopy {
     if (this.pendingHistory.has(id)) throw new Error('请先保存或核对待处理的撤销／重做。');
     if (this.authorTransactions.has(id)) throw new Error('正在提交作者文件事务。');
     const copy = this.get(id);
@@ -798,6 +870,7 @@ export class PackWorkingCopies {
     const changes = { ...copy.changes };
     let baseline = copy.baseline;
     let changedPath: string | undefined;
+    const changedPaths = new Set<string>();
     for (const { path, text, create } of files) {
       const file = baseline.find(entry => entry.path === path);
       const markdown = isWorkingMarkdown(path) && this.authors.has(id);
@@ -816,6 +889,7 @@ export class PackWorkingCopies {
           baseline = baseline.filter(entry => entry !== file);
           delete changes[path];
         }
+        changedPaths.add(path);
         changedPath ??= path;
         continue;
       }
@@ -827,26 +901,29 @@ export class PackWorkingCopies {
         baseline = baseline.map(entry => entry === file ? { path, content: text } : entry);
         delete changes[path];
       } else Object.defineProperty(changes, path, { value: text, enumerable: true, configurable: true, writable: true });
+      changedPaths.add(path);
       changedPath ??= path;
     }
     const changedFields = fieldInputs !== undefined && JSON.stringify(fieldInputs) !== JSON.stringify(copy.fieldInputs ?? []);
-    if (!changedPath && !changedFields) return copy;
+    if (!changedPath && !changedFields && !declarations?.effects.length) return copy;
     if (this.authors.has(id)) validateAuthorPaths(baseline.map(file => file.path.toLowerCase()));
     const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs: fieldInputs ?? copy.fieldInputs, revision: copy.revision + 1 }, files.map(file => file.path));
     const scopeChanged = next.changes['datapack.json'] !== copy.changes['datapack.json'];
     const leaves = !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined;
-    this.recordHistory(id, copy, next, changedPath ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves);
+    if (scopeChanged) changedPaths.add('datapack.json');
+    this.recordHistory(id, copy, next, changedPath ?? declarations?.effects[0]?.address.path
+      ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves, declarations);
     const previous = fileRevisions.get(copy);
     const changed = new Map(previous?.changed);
     for (const file of files) changed.set(file.path, next.revision);
     if (scopeChanged) changed.set('datapack.json', next.revision);
     fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
-    return this.replace(next, leaves);
+    return this.replace(next, leaves, declarations, [...changedPaths]);
   }
 
-  private recordHistory(id: string, before: PackWorkingCopy, after: PackWorkingCopy, path: string, scope?: AuthorLeafScope): void {
+  private recordHistory(id: string, before: PackWorkingCopy, after: PackWorkingCopy, path: string, scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges): void {
     const history = this.undoHistory.get(id) ?? [];
-    history.push({ path, before, after, scope });
+    history.push({ path, before, after, scope, declarations });
     if (history.length > 30) history.shift();
     this.undoHistory.set(id, history);
     this.redoHistory.delete(id);
@@ -875,12 +952,16 @@ export class PackWorkingCopies {
       history.push(last);
       target.set(id, history);
     };
+    const original = last.declarations;
+    const declarations = forward || !original ? original : { coveredPaths: original.coveredPaths,
+      effects: original.effects.map(effect => effect.kind === 'break' ? effect : {
+        kind: 'move' as const, toPath: effect.address.path, address: { ...effect.address, path: effect.toPath } }) };
     if (!this.authors.has(id)) {
       accept();
-      return { copy: this.replace(next), path: last.path };
+      return { copy: this.replace(next, undefined, declarations), path: last.path };
     }
     this.pendingHistory.set(id, { copy: next, accept });
-    this.replace(next);
+    this.replace(next, undefined, declarations);
     const ticket = this.actionTicket(next)!;
     void this.saveAction(ticket);
     return { copy: next, path: last.path };
@@ -893,7 +974,8 @@ export class PackWorkingCopies {
     }
   }
 
-  private replace(next: PackWorkingCopy, scope?: AuthorLeafScope): PackWorkingCopy {
+  private replace(next: PackWorkingCopy, scope?: AuthorLeafScope, declarations?: WorkingDeclarationChanges, paths?: readonly string[]): PackWorkingCopy {
+    const before = this.copies.get(next.recordId);
     this.copies.set(next.recordId, next);
     const author = this.authors.get(next.recordId);
     if (author) {
@@ -909,6 +991,7 @@ export class PackWorkingCopies {
       }, 150);
       this.flushTimers.set(next.recordId, { copy: next, timer });
     }
+    if (before) publishDeclarationChange(before, next, paths ?? changedDeclarationPaths(before, next), declarations);
     this.notifyWorkChange(next);
     return next;
   }
@@ -971,8 +1054,10 @@ export class PackWorkingCopies {
           const previous = fileRevisions.get(copy);
           const touches = new Map(previous?.changed);
           const beforePaths = new Map(original.files.map(row => [row.path, row.fileRevision]));
-          for (const row of fresh.files) if (beforePaths.get(row.path) !== row.fileRevision) touches.set(row.path, merged.revision);
-          for (const path of [...beforePaths.keys()].filter(path => !fresh.files.some(row => row.path === path))) touches.set(path, merged.revision);
+          const freshPaths = new Map(fresh.files.map(row => [row.path, row.fileRevision]));
+          const changedPaths = [...new Set([...beforePaths.keys(), ...freshPaths.keys()])]
+            .filter(path => beforePaths.get(path) !== freshPaths.get(path));
+          for (const path of changedPaths) touches.set(path, merged.revision);
           fileRevisions.set(merged, { base: previous?.base ?? copy.revision, changed: touches });
           author.queue.rebaseInFlight(copy, merged);
           author.preview = fresh;
@@ -981,6 +1066,9 @@ export class PackWorkingCopies {
           this.copies.set(copy.recordId, merged);
           this.authorOwners.set(merged, author);
           frozen = this.prepareAuthorWrite(merged, author, batch, leaves);
+          // The storage transaction proves leaf-only intervening changes for these paths only.
+          const coveredPaths = [...leafPaths(frozen.leaves).keys()];
+          publishDeclarationChange(copy, merged, changedPaths, { coveredPaths, effects: [] });
           this.notifyWorkChange(merged);
           return frozen.write();
         }

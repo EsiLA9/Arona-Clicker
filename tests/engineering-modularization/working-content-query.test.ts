@@ -8,7 +8,7 @@ import type { ContentRead, ContentQuery } from '../../src/data-services/authorin
 import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
 import { PackageLibrary } from '../../src/data-services/datapack/package-library';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
-import { workingFileText } from '../../src/data-services/datapack/working-copy';
+import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText } from '../../src/data-services/datapack/working-copy';
 
 const story = 'scene:story:arrival';
 const entry = 'scene:activestory:arrival';
@@ -83,12 +83,15 @@ describe('0561 working report through the runtime', () => {
     expect(result(rebuilt.effective({ table: 'stories', key: destination })).status).toBe('one');
   }));
 
-  it('moves a declaration without changing its logical reference, and rejects stale plans before making a ticket', () => fixture(async ({ store, id, working, open }) => {
+  it('moves a declaration without changing its logical reference, and rejects stale plans before making a ticket', () => fixture(async ({ store, id, working, open, base }) => {
     const query = await open();
+    const witness = workingDeclarationWitness(base);
+    const address = { ...subject, path: sourcePath };
     const destinationPath = 'story/part2.json';
     const plan = planContentChange(query, { kind: 'move-declaration', occurrence: site(query, id), destinationPath });
     const copy = applyContentChange(working, plan);
     expect(() => applyContentChange(working, plan)).toThrow('过期');
+    expect(traceWorkingDeclaration(copy,witness,address)).toEqual({status:'continuous',path:destinationPath});
     const incoming = copy.baseline.find(file => file.path === entryPath)!;
     expect(workingFileText(copy, incoming)).toContain(story);
     await working.flush(copy);
@@ -96,6 +99,12 @@ describe('0561 working report through the runtime', () => {
     expect((await store.readAuthorRevision(id, root.head))?.changedPaths).not.toContain(entryPath);
     const rebuilt = await open();
     expect(result(rebuilt.declaration(id, subject)).rows[0]).toMatchObject({ source: { path: destinationPath } });
+    const undone = working.undo(id)!;
+    await working.flush(undone.copy);
+    expect(traceWorkingDeclaration(undone.copy,witness,address)).toEqual({status:'continuous',path:sourcePath});
+    const redone = working.redo(id)!;
+    await working.flush(redone.copy);
+    expect(traceWorkingDeclaration(redone.copy,witness,address)).toEqual({status:'continuous',path:destinationPath});
   }));
 
   it('does not let an author query use a read-only second pack as a mutation target', () => fixture(async ({ runtime, store, id, open }) => {

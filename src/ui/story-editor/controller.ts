@@ -53,7 +53,7 @@ import { validateStoryEntryActivation } from '../../data-services/validation/sto
 import { storyReferenceOptions } from './property-options';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
 import { openLegacyDraftReview, workingDefinitionButton } from '../workspace/pack-working-definitions';
-import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles, workingEntityFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, retainedDefinitionFields, restoreWorkingDefinitions, workingDefinitionFiles, workingEntityFiles, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement } from '../../data-services/contracts/story-directory';
 import { presetValue, readStructuredInput, setValueAt, valueAt, type ValuePath } from './structured-value';
@@ -4197,7 +4197,7 @@ export class StoryEditorController {
         if (locations.length !== 1) throw new Error(`无法唯一定位 ${table}.${row.id}。`);
         const { file } = locations[0];
         if (!next) edits.push({ kind: 'remove', path: file.path, table, id: row.id });
-        else edits.push({ kind: 'replace', path: file.path, table, id: row.id, value: next });
+        else edits.push(...retainedDefinitionFields({ path: file.path, table, id: row.id }, locations[0].value, next));
       }
       for (const row of after) if (!beforeRows.has(row.id)) {
         if (table !== 'stories' || row.id !== toId) throw new Error(`改 ID 计划意外新增 ${table}.${row.id}。`);
@@ -4491,7 +4491,7 @@ export class StoryEditorController {
         if (placements.length) next.directoryPlacements = placements;
         else delete next.directoryPlacements;
       }
-      const changed = changeWorkingDefinitions(copies, packId, copy.revision, [{ kind: 'replace', path, table, id, value: next }]);
+      const changed = changeWorkingDefinitions(copies, packId, copy.revision, retainedDefinitionFields({ path, table, id }, value, next));
       void copies.flush(changed).catch(error => this.ctrl.toast.show(`归档工作文件保存失败：${String(error)}`, 'error'));
       this.ctrl.toast.show('归档位置已写入工作文件。');
     } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -4986,7 +4986,7 @@ export class StoryEditorController {
       if (next.kind !== 'random' || from !== to) await this.checkWorkingEntryChange(current, { table: to, activation: next.kind });
       if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
       const address = { table: from, path: current.path, id: candidate.id, pointer: current.row.pointer };
-      this.commitWorkingEntryEdits(current, from === to ? [{ ...address, kind: 'replace', value: candidate }] : [
+      this.commitWorkingEntryEdits(current, from === to ? retainedDefinitionFields(address, current.row.value, candidate) : [
         { ...address, kind: 'remove' }, { kind: 'add', path: dest ?? '', table: to, id: candidate.id, value: candidate },
       ]);
       this.ctrl.modal.close();

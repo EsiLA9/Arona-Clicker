@@ -1,7 +1,7 @@
 import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
-import { workingScope, editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput } from './working-copy';
+import { workingScope, editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput, type WorkingDeclarationEffect } from './working-copy';
 import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
@@ -68,8 +68,20 @@ export type WorkingDefinitionChange = {
   table: DatapackListField;
   id: string;
   pointer?: string;
-} & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean }
+} & ({ kind: 'field'; field: string; raw: string; asText?: boolean; unset?: boolean; unresolved?: boolean; expected?: { readonly original: string | undefined } }
   | { kind: 'remove' } | { kind: 'add' | 'replace'; value: WorkingDefinition });
+
+/** Adapt a validated domain modification. This is not a substitute for a declaration replacement. */
+export function retainedDefinitionFields(address: Pick<WorkingDefinitionChange, 'path' | 'table' | 'id' | 'pointer'>,
+  before: WorkingDefinition, after: WorkingDefinition): WorkingDefinitionChange[] {
+  if (before.id !== address.id || after.id !== address.id) throw new Error('字段修改不能更改声明身份。');
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].flatMap(field => {
+    const original = JSON.stringify(before[field]);
+    const raw = JSON.stringify(after[field]);
+    return raw === original ? [] : [{ ...address, kind:'field' as const, field, raw: raw ?? 'null',
+      unset: raw === undefined, expected: { original } }];
+  });
+}
 
 export function resolveWorkingFieldConflict(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, recordId: string, expectedRevision: number,
   target: Pick<WorkingFieldInput, 'path' | 'table' | 'id' | 'field'>, resolution: 'use-file' | 'retry-input'): PackWorkingCopy {
@@ -130,6 +142,14 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
   const candidates = (edit: WorkingDefinitionChange) => [...original].flatMap(([candidate, rows]) => rows
     .filter(row => row.table === edit.table && row.id === edit.id)
     .map(row => ({ candidate, row: row.value, pointer: row.pointer })));
+  const effects: WorkingDeclarationEffect[] = [];
+  for (const edit of normalized) {
+    if (edit.kind === 'field') continue;
+    const address = { path: edit.path, table: edit.table, key: edit.id };
+    // A generic remove+add is permitted structurally across two files, but it
+    // is not a continuity certificate (even if the replacement bytes match).
+    effects.push({ kind: 'break', address });
+  }
   let inputs = [...(copy.fieldInputs ?? [])];
   for (const edit of normalized) {
     let file = allFiles.find(candidate => candidate.path === edit.path);
@@ -173,6 +193,7 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
       } else if (edit.kind === 'field') {
         if (copy.entityFileMod && edit.field === 'id') throw new Error('请使用更改实体 ID 命令。');
         const original = Object.prototype.hasOwnProperty.call(row, edit.field) ? JSON.stringify(row[edit.field]) : undefined;
+        if (edit.expected && edit.expected.original !== original) throw new Error('此字段已变化，请核对原值。');
         const sameField = (input: (typeof inputs)[number]) => entityInput(input) && input.field === edit.field;
         const previous = inputs.find(sameField);
         if (previous && previous.original !== original) throw new Error('此字段的文件值已变化，请先处理原输入冲突。');
@@ -198,6 +219,10 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
           continue;
         }
         if (JSON.stringify(value) === original) continue;
+        if (edit.field === 'id') {
+          effects.push({ kind: 'break', address: { path: edit.path, table: edit.table, key: edit.id } });
+          effects.push({ kind: 'break', address: { path: edit.path, table: edit.table, key: String(value) } });
+        }
         Object.defineProperty(row, edit.field, { value, enumerable: true, writable: true, configurable: true });
       }
     }
@@ -210,7 +235,7 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
     if (!scoped || !currentPaths.has(path)) validateEntityFile(path, doc, copy.entityFileMod);
     const text = serializeArchiveJson(doc);
     return currentPaths.has(path) ? { path, text } : { path, text, create: true as const };
-  }), inputs, independent ? { leaves: [...leaves], channel } : undefined);
+  }), inputs, independent ? { leaves: [...leaves], channel } : undefined, { coveredPaths: [...touched.keys()], effects });
 }
 
 /** Existing content may only be recovered over the unmodified source definition. */

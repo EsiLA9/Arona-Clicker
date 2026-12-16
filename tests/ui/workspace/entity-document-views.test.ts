@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
+import { changeWorkingDefinitions } from '../../../src/data-services/datapack/working-definitions';
 import { workingFileText } from '../../../src/data-services/datapack/working-copy';
 
 it('uses two real entity tabs for one declaration, preserves foreground input on background close and reads accepted edits', async () => {
@@ -90,7 +91,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     await game.workingCopies.flush(recreated);
     expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
     await vi.waitFor(() => {
-      expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('已观察到声明丢失');
+      expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实');
       expect(name()?.value).toBe('旧声明的未提交输入');
     });
     expect(root.querySelector('[data-entity-retain]')).toBeNull();
@@ -98,6 +99,24 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     expect(game.workingCopies.get(edit.id)!.revision).toBe(recreated.revision);
     click('[data-entity-discard]');
     await vi.waitFor(() => expect(name()?.value).toBe('第三个标签提交'));
+
+    // Unlike the previous two raw writes, this single synchronous publication leaves
+    // the path, ID and edited field unchanged. Only the structural operation tells them apart.
+    type('单次替换前旧输入');
+    expect(ctrl.activateEditorBrowseInstance(third.id)).toBe(true);
+    const live = game.workingCopies.get(edit.id)!;
+    const declaration = JSON.parse(workingFileText(live, file)).items.find((row: { id: string }) => row.id === item.id);
+    const substituted = changeWorkingDefinitions(game.workingCopies, edit.id, live.revision, [{
+      kind: 'replace', path, table: 'items', id: item.id,
+      value: { ...declaration, description: '单次替换产生的另一声明' },
+    }]);
+    await game.workingCopies.flush(substituted);
+    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    await vi.waitFor(() => expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实'));
+    expect(name().value).toBe('单次替换前旧输入');
+    expect(root.querySelector('[data-entity-retain]')).toBeNull();
+    click('[data-entity-save]');
+    expect(game.workingCopies.get(edit.id)).toBe(substituted);
   } finally {
     controller?.destroy();
     game.dispose();

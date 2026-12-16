@@ -2,7 +2,7 @@ import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-w
 import { isOrganizationControl } from '../datapack/author-organization';
 import { sameAuthorRecord, type WorkingStamp } from '../datapack/author-save-contract';
 import { projectRecord } from '../datapack/project-source';
-import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy } from '../datapack/working-copy';
+import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingDeclarationChanges } from '../datapack/working-copy';
 import type { ContentMention, ContentQuery, ContentRead, ContentReference, ContentRow, Occurrence, QueryPage } from './content-query';
 import { validStoryId } from './story-identity';
 
@@ -162,6 +162,7 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     return document;
   };
 
+  let declarations: WorkingDeclarationChanges | undefined;
   if (plan.intent.kind === 'rename-story') {
     for (const rewrite of plan.rewrites) {
       const { parent, key } = pointerParent(load(rewrite.path, rewrite.fileToken), rewrite.pointer);
@@ -179,6 +180,10 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     if (list !== undefined && !Array.isArray(list)) throw new Error('目标声明表不是数组。');
     (to[target.table] ??= [] as unknown[]);
     (to[target.table] as unknown[]).push(parent.splice(Number(key), 1)[0]);
+    if (!target.key) throw new Error('移动声明缺少业务键。');
+    declarations = { coveredPaths: [origin.path, plan.intent.destinationPath], effects: [
+      { kind: 'move', address: { path: origin.path, table: target.table, key: target.key }, toPath: plan.intent.destinationPath },
+    ] };
   }
-  return copies.writeFrom(copy, [...prepared].map(([path, row]) => ({ path, text: serializeArchiveJson(row.document), create: row.create })));
+  return copies.writeFrom(copy, [...prepared].map(([path, row]) => ({ path, text: serializeArchiveJson(row.document), create: row.create })), undefined, undefined, declarations);
 }

@@ -12,7 +12,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityInputConflict, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
+import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
 function splitRows(text: string): string[] {
@@ -175,11 +175,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const editable = writable();
       const copy = copies?.get(identity.record);
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
-      const canRetain = conflicts.some(([field, input]) => !input.addressLost && row.path === input.path
+      const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
         && Object.prototype.hasOwnProperty.call(row.value, field));
       const conflictMarkup = conflicts.length ? '<div role="alert" data-entity-conflict><p>这些字段的文件值已变化，未提交输入仍在编辑区：</p><ul>'
         + conflicts.map(([field, input]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code>'
-          + (input.addressLost ? '（已观察到声明丢失或移位，不能将旧输入用于当前声明）' : '') + '</li>').join('')
+          + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const order = documentFields[row.table]?.split(' ') ?? [];
@@ -287,7 +287,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;
             // The baseline belongs to the value this control actually displayed;
             // a newer accepted read must not silently rebase unfinished input.
-            setEntityInput(draft, row, input.dataset.entityField, text);
+            if (!copy) return;
+            setEntityInput(draft, row, input.dataset.entityField, text, copy);
             status('待保存');
           },{signal});
           root.addEventListener('click',async event => {
@@ -305,9 +306,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               draft.editEpoch++;
               for (const [field, input] of draft.inputs) {
                 if (!entityInputConflict(latest, input, field, currentCopy)) continue;
-                if (retain && (input.addressLost || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
+                if (retain && (!entityInputMayRebase(identity, input, currentCopy) || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
                 draft.inputs.delete(field);
-                if (retain) setEntityInput(draft, latest, field, input.text);
+                if (retain) setEntityInput(draft, latest, field, input.text, currentCopy);
               }
               ctrl.refreshEntityDocument(state);
               return;
