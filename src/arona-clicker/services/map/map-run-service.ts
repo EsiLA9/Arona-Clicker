@@ -5209,7 +5209,8 @@ export class MapRunService {
   private result: MapRunSuccessResult | null = null;
   private failureResult: MapRunFailureResult | null = null;
   private terminalSlot: MapRunSlot | null = null;
-  private readonly preparedEncounterCommits = new WeakMap<object, PreparedMapRunEncounterCommitState>();
+  private closed = false;
+  private preparedEncounterCommits = new WeakMap<object, PreparedMapRunEncounterCommitState>();
   private restoreRecipient: object = {};
 
   constructor(
@@ -5218,7 +5219,20 @@ export class MapRunService {
     private readonly onProgressWrite?: ()=>void,
   ) {}
 
+  /** Retires this owner, not a game action. No checkpoint or progress callback is produced. */
+  dispose(): void {
+    if (this.closed) return;
+    this.closed = true;
+    this.restoreRecipient = {};
+    this.slot = null;
+    this.terminalSlot = null;
+    this.result = null;
+    this.failureResult = null;
+    this.preparedEncounterCommits = new WeakMap();
+  }
+
   start(mapId: string, admittedParty: readonly MapRunPartyMember[]): MapRun {
+    if (this.closed) throw new MapRunError(['MapRunOwnerDisposed']);
     if (this.slot?.run.status === 'inProgress') {
       throw new MapRunError(['a MapRun is already in progress']);
     }
@@ -6239,6 +6253,7 @@ export class MapRunService {
 
   /** Validates on detached data. Nothing is installed and generation/sequence remain unchanged. */
   prepareRestoreSnapshot(value: unknown): MapRunRestorePreparation {
+    if (this.closed) return rejectRestore(null, 'stale-plan', 'The MapRun owner has exited');
     if (value === null || value === undefined) return { status: 'none' };
     const candidateMapId = isRecord(value) && isNonEmptyId(value.mapId) ? value.mapId : null;
     if (!isRecord(value) || value.format !== 'map-run-v2' || candidateMapId === null
@@ -6291,7 +6306,7 @@ export class MapRunService {
   /** Applies a plan prepared for this owner. No rules or previously decided actions run here. */
   installPreparedRestore(plan: PreparedMapRunRestore): MapRunRestoreResult {
     const prepared = plan?.[preparedMapRestore];
-    if (prepared?.recipient !== this.restoreRecipient) {
+    if (this.closed || prepared?.recipient !== this.restoreRecipient) {
       return rejectRestore(plan?.mapId ?? null, 'stale-plan', 'MapRun restore plan no longer belongs to this owner');
     }
     if (this.slot || this.terminalSlot) return rejectRestore(plan.mapId, 'owner-not-empty', 'The MapRun owner is not empty');

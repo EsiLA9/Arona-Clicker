@@ -421,10 +421,12 @@ export class GameInstance {
   }
 
   private replaceMapRunOwner(): void {
-    this.#trainingScenario = null;
+    const previous = this.#mapRunOwner;
     const { owner, resolver } = this.newMapRunOwner(() => this.#trainingScenario);
+    this.#trainingScenario = null;
     this.#mapContentResolver = resolver;
     this.#mapRunOwner = owner;
+    previous?.dispose();
   }
 
   private createTrainingTranslation(state?: PlayerState): VariantTranslationService {
@@ -1302,7 +1304,7 @@ export class GameInstance {
       () => this.variantTrainingService.reset(),
       () => this.storyService.dispose(),
       () => this.#operationRuntimeOwner.dispose(),
-      () => this.#mapRunOwner.restoreSaveSnapshot(undefined),
+      () => { this.#mapRunOwner.dispose(); this.#trainingScenario = null; },
       () => this.gameNumSystem.dispose(),
       () => this.affectorEngine.dispose(),
       () => this.triggerSystem.dispose(),
@@ -1476,9 +1478,11 @@ export class GameInstance {
 
   private installBoundMapSession(slot: MapRestoreInstall): void {
     if (slot.owner.installPreparedRestore(slot.plan).status === 'rejected') throw new Error('MapRestoreInstallationRejected');
+    const previous = this.#mapRunOwner;
     this.#trainingScenario = slot.training;
     this.#mapContentResolver = slot.resolver;
     this.#mapRunOwner = slot.owner;
+    if (previous !== slot.owner) previous.dispose();
   }
 
   private prepareBoundOperationSession(data: unknown, init: string, owner: OperationRecovery): PreparedOperationRestore {
