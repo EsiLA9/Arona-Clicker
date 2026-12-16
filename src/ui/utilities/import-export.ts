@@ -21,8 +21,8 @@ export interface ImportExportHost {
   game: GameReadModel;
   files: ReturnType<typeof import('../../arona-clicker/runtime/runtime-ui-host').createRuntimeUiHost>['files'];
   record: DevLog['record'];
-  modal: ModalManager;
-  toast: ToastService;
+  modal: Pick<ModalManager, 'open' | 'close'>;
+  toast: Pick<ToastService, 'show' | 'showProgress'>;
   /** 会话重置为默认页面（新游戏/读档后调用）。 */
   resetSessionPanel(): void;
   /** 会话开始标记（导入成功后置 true）。 */

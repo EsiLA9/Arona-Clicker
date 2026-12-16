@@ -12,7 +12,7 @@ import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtim
 import type { createRuntimeUiHost } from '../../src/arona-clicker/runtime/runtime-ui-host';
 import type { createRuntimeUiReadModel } from '../../src/arona-clicker/runtime/runtime-ui-read-model';
 import type { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
-import type { ImportExportHost, ImportExportService } from '../../src/ui/utilities/import-export';
+import type { ImportExportService } from '../../src/ui/utilities/import-export';
 import type { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import type { readWorkingProject, workingFileText } from '../../src/data-services/datapack/working-copy';
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
@@ -224,17 +224,18 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
       game: uiReadModel(runtime),
       files: uiHost(runtime).files,
       record: gameCommands(runtime).recordUiDiagnostic,
-      modal: { open: (options: { onAction: (name: string) => void }) => {
+      modal: { open: options => {
+        if (!options.onAction) throw new Error('Import dialog did not expose the expected actions.');
         document.body.append(dialog);
         finish({ close, action: options.onAction });
         return dialog;
-      }, close } as ImportExportHost['modal'],
+      }, close },
       toast: {
         show: (message: string, level: string) => { if (level === 'error') modalError = message; },
         showProgress: () => ({ update() {}, finish(message: string, level: string) {
           if (level === 'error') { modalError = message; finish({ close, action() {} }); }
         } }),
-      } as ImportExportHost['toast'],
+      },
       resetSessionPanel() {},
       setStarted() {},
       clearPendingRestart() {},
