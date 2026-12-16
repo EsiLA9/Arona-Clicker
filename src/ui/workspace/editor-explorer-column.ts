@@ -200,6 +200,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
 
 const mountedExplorer = new WeakMap<HTMLElement, {
   refresh: (captureScroll?: boolean) => void;
+  invalidateBody: () => void;
   capture: () => void;
   restore: () => void;
 }>();
@@ -213,7 +214,9 @@ export function refreshEditorExplorerColumn(root: HTMLElement | undefined, captu
 
 /** Updates mounted activity markers without rebuilding a view's data or touching its selection. */
 export function markMountedExplorerResource(root: HTMLElement | undefined, identity?: { resourceKey: string; sourceKey?: string }): boolean {
-  if (!root?.isConnected || !mountedExplorer.has(root)) return false;
+  const mount = root && mountedExplorer.get(root);
+  if (!root?.isConnected || !mount) return false;
+  mount.invalidateBody();
   for (const row of root.querySelectorAll<HTMLElement>('li[data-active-resource]')) row.removeAttribute('data-active-resource');
   if (identity) for (const row of root.querySelectorAll<HTMLElement>('li[data-editor-highlight-resource]')) {
     if (row.dataset.editorHighlightResource === identity.resourceKey
@@ -298,17 +301,24 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     };
     const current = () => !signal?.aborted && root.isConnected
       && mountedExplorer.get(root) === mount && (provider.isCurrent?.() ?? true);
+    const bodySelector = '.workspace-column__body';
+    const painted = new Map<string, { node: HTMLElement; markup: string }>();
+    const invalidateBody = () => painted.delete(bodySelector);
     const paint = (updated: EditorExplorerDescription, captureScroll: boolean) => {
       if (captureScroll) capture();
       const next = renderEditorExplorerColumn(ctx,type,updated,service.snapshot(type),cacheFor);
       description = updated;
-      for (const [selector, markup] of [['.workspace-column__body', next.content], ['.workspace-column__header', next.header]] as const) {
+      for (const [selector, markup] of [[bodySelector, next.content], ['.workspace-column__header', next.header ?? '']] as const) {
         const current = root.querySelector<HTMLElement>(selector);
-        if (!current) continue;
+        if (!current) { painted.delete(selector); continue; }
+        const previous = painted.get(selector);
+        // Story field edits refresh this column too, but an unchanged projection is already mounted.
+        if (previous?.node === current && previous.markup === markup) continue;
+        painted.delete(selector);
         const template = current.cloneNode(false) as HTMLElement;
-        template.innerHTML = markup ?? '';
-        if (current.innerHTML === template.innerHTML && selector === '.workspace-column__header') continue;
+        template.innerHTML = markup;
         patchEditorDOM(current, template, provider.beforeRemove ?? (() => {}));
+        painted.set(selector, { node: current, markup });
       }
       restore();
       mountPanes();
@@ -326,6 +336,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       request?.abort();
       const operation = request = new AbortController();
       state = 'loading';
+      invalidateBody();
       const status = root.querySelector('[data-editor-explorer-load-notice], .editor-explorer-empty');
       if (status) {
         status.setAttribute('role', 'status');
@@ -352,9 +363,10 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         }
       }
     };
-    const mount = { refresh, capture, restore };
+    const mount = { refresh, invalidateBody, capture, restore };
     mountedExplorer.set(root, mount);
     const unbind = service.bindColumn(root, type, {
+      onLocalTreeChange: invalidateBody,
       resolve: row => {
         const paneKey = row.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
         const key = row.dataset.editorPlacementKey;
@@ -409,6 +421,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
           if (type === 'story') provider.changeControl?.('view',old === 'senders' ? 'senders' : 'directory');
           service.restore(type,previous);
           target.value = old;
+          invalidateBody();
           const message = document.createElement('p');
           message.setAttribute('role','alert');
           message.textContent = '切换失败：' + String(error);
@@ -464,6 +477,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         const term = event.target.value;
         const pane = description.panes.find(pane => !pane.hidden && pane.tree?.semanticHits && pane.search);
         if (!term || !pane?.search || !service.snapshot(type).recentQueries?.[pane.search.channel]?.includes(term)) return;
+        event.target.value = '';
         service.setQuery(type, pane.search.channel, term);
         service.clearReveal(type);
         service.clearSearchExpansions(type);
@@ -487,6 +501,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       if (timer !== undefined) window.clearTimeout(timer);
       request?.abort();
       structures.clear();
+      painted.clear();
       if (mountedExplorer.get(root) === mount) mountedExplorer.delete(root);
       for (const pane of mountedPanes.values()) pane.abort.abort();
       mountedPanes.clear();

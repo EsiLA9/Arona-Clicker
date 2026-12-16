@@ -50,6 +50,7 @@ function createState(): MutableExplorerState {
 export class EditorExplorerService {
   private readonly categoryExpansions = new Map<string, Map<string, boolean>>();
   private readonly states = new Map<EditorExplorerType, MutableExplorerState>();
+  private readonly onLocalTreeChange = new WeakMap<HTMLElement, () => void>();
 
   private state(type: EditorExplorerType): MutableExplorerState {
     let state = this.states.get(type);
@@ -145,6 +146,7 @@ export class EditorExplorerService {
     this.selectPlacement(type, placementKey);
     const previous = root.querySelector<HTMLElement>('[data-editor-placement-select][aria-pressed="true"]');
     if (previous?.dataset.editorPlacementKey === placementKey) return;
+    this.onLocalTreeChange.get(root)?.();
     previous?.setAttribute('aria-pressed', 'false');
     if (placementKey !== undefined) {
       (control ?? findPlacementControl(root, placementKey))?.setAttribute('aria-pressed', 'true');
@@ -161,6 +163,7 @@ export class EditorExplorerService {
       const parent = list.parentElement?.closest<HTMLElement>('li');
       if (!parent) break;
       if (list.hidden) {
+        this.onLocalTreeChange.get(root)?.();
         const toggle = parent.querySelector<HTMLElement>(':scope > .editor-directory-heading > [data-editor-expand]');
         if (toggle) {
           const key = toggle.dataset.editorPlacementKey;
@@ -218,9 +221,12 @@ export class EditorExplorerService {
     resolve: Parameters<typeof editorDirectoryClick>[2];
     open: (request: EditorResourceOpenRequest) => boolean;
     onTreeChange?: () => void;
+    onLocalTreeChange?: () => void;
     onQuery?: (channel: string, value: string, field: HTMLInputElement) => void;
   }): () => void {
     const abort = new AbortController();
+    const invalidate = options.onLocalTreeChange;
+    if (invalidate) this.onLocalTreeChange.set(root, invalidate);
     root.addEventListener('click', event => {
       let refresh = false;
       editorDirectoryClick(root, event, options.resolve, {
@@ -232,6 +238,7 @@ export class EditorExplorerService {
             && (pane.hasAttribute('data-editor-filter-active') || Boolean(channel && this.query(type, channel).trim()));
           this.setExpanded(type, placementKey, open, searching ? 'search' : 'normal');
           if (!searching && this.state(type).reveal) this.setExpanded(type, placementKey, open, 'search');
+          invalidate?.();
           setEditorDirectoryExpanded(toggle, open);
           refresh ||= toggle.hasAttribute('data-editor-expand-deferred');
         },
@@ -268,6 +275,9 @@ export class EditorExplorerService {
       const hostKey = target.dataset.scrollKey;
       if (hostKey) this.setScrollTop(type, hostKey, target.scrollTop);
     }, { capture: true, passive: true, signal: abort.signal });
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      if (invalidate && this.onLocalTreeChange.get(root) === invalidate) this.onLocalTreeChange.delete(root);
+    };
   }
 }

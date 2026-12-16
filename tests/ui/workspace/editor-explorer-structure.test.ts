@@ -81,6 +81,58 @@ describe('Explorer placement structure and visible projection', () => {
   });
 });
 
+it('does not parse an equivalent mounted projection, but repaints content and local selection rollback', () => {
+  const context = { escapeHtml: (value: string) => String(value) } as UIContext;
+  const service = new EditorExplorerService();
+  let label = 'Original';
+  const column = createEditorExplorerColumn(context, 'story', service, { describe: () => ({
+    title: 'Test', panes: [{ key: 'tree', title: 'Tree', scrollKey: 'tree', listKey: 'tree', search: { channel: 'q' },
+      tree: { positions: [{ ...node('story'), label }], options: { selectedPlacementKey: service.snapshot('story').selectedPlacementKey },
+        emptyMessage: 'Empty', noMatchMessage: 'No match' } }],
+  }) });
+  const root = document.body.appendChild(document.createElement('div'));
+  root.innerHTML = `<header class="workspace-column__header">${column.header}</header><div class="workspace-column__body">${column.content}</div>`;
+  const abort = new AbortController();
+  const unbind = column.bind(root, abort.signal);
+  const parse = vi.spyOn(Element.prototype, 'innerHTML', 'set');
+  try {
+    const body = root.querySelector<HTMLElement>('.workspace-column__body')!;
+    const viewport = body.querySelector<HTMLElement>('[data-scroll-key="tree"]')!;
+    const input = body.querySelector<HTMLInputElement>('[data-editor-explorer-query="q"]')!;
+    const row = body.querySelector<HTMLElement>('[data-editor-placement-select]')!;
+    input.focus();
+    viewport.scrollTop = 42;
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    parse.mockClear();
+
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    expect(parse).not.toHaveBeenCalled();
+
+    label = 'Renamed';
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(row.textContent).toContain('Renamed');
+    expect(root.querySelector('[data-editor-placement-select]')).toBe(row);
+    expect(document.activeElement).toBe(input);
+    expect(viewport.scrollTop).toBe(42);
+
+    const beforeSelection = service.snapshot('story');
+    service.selectPlacementInColumn(root, 'story', 'story', row);
+    expect(row.getAttribute('aria-pressed')).toBe('true');
+    service.restore('story', beforeSelection);
+    parse.mockClear();
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(row.getAttribute('aria-pressed')).toBe('false');
+  } finally {
+    parse.mockRestore();
+    unbind();
+    abort.abort();
+    root.remove();
+  }
+});
+
 it.each([100, 1000])('keeps mounted search input, row and scroll owner for %i placements', count => {
   const parent = node('folder', undefined, true);
   const kept = { ...node('item-0', 'folder'), searchableText: ['stay keep'] };
