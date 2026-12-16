@@ -162,6 +162,7 @@ export function wireGameInstance(
         const value = effect.value as import('../../engine/types/expression').ThemeEffectValue;
         if (!value || typeof value !== 'object' || !['ephemeral', 'area', 'student'].includes(value.scope ?? 'ephemeral')) throw new Error('ThemeEffectShape');
         if (value.scope === 'area' || value.scope === 'student') {
+          if (!g.mutations.hasRuleDraft) throw new Error('ScopedThemeNotPrepared');
           const prefix = value.scope === 'area' ? 'area:' : 'variant:';
           const table = value.scope === 'area' ? g.registry.areas : g.registry.characterVariants;
           if (!value.entityKey?.startsWith(prefix) || !table.has(value.entityKey.slice(prefix.length))) throw new Error('ThemeEffectTargetMissing');
@@ -180,6 +181,7 @@ export function wireGameInstance(
         return present('entityPresentationEffectRequested');
       }
       case 'triggerStory':
+        if (!g.mutations.hasRuleDraft) throw new Error('StoryStartNotPrepared');
         if (!g.registry.storyEntries.has(effect.target)) throw new Error('StoryEffectTargetUnavailable');
         return (): RuntimeEffectResult => {
           const prepared = g.storyService.prepareEffectStart(effect);
@@ -462,24 +464,23 @@ export function wireGameInstance(
   g.itemService = new ItemService({
     registry: g.registry,
     mutations: g.mutations,
+    commit: g.mutations.commandCommit,
     conditionSystem: g.conditionSystem,
     effectEngine: g.effectEngine,
     lootSystem: g.lootSystem,
-    devLog: g.devLog,
     getState: getRuleState,
   });
   g.enhancementService = new EnhancementService({
     registry: g.registry,
     mutations: g.mutations,
+    commit: g.mutations.commandCommit,
     conditionSystem: g.conditionSystem,
     effectEngine: g.effectEngine,
-    affectorEngine: g.affectorEngine,
     devLog: g.devLog,
     getState: getRuleState,
     getVisibility: () => g.visibilityEngine.getVisibility(getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
     recheckAllAffectors: () => g.affectorEngine.recheckAll(),
-    getResourceAmount: resourceId => g.initService.getResourceAmount(resourceId),
   });
   g.charaProfileService = new CharaProfileService(g.registry, g.mutations, g.imageStore, getRuleState);
   g.picService = new PicService(g.registry.pics, g.imageStore);

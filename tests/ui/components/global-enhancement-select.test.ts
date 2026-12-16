@@ -50,7 +50,7 @@ describe('GlobalEnhancement 选择界面', () => {
 
   it('已拥有的 global 强化在轮盘中标记「已激活」', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     const html = renderSelectorPage(createUIContext(game), 'new', null, FOUNDATION, false, 'global-enh');
     expect(html).toContain('已激活');
   });

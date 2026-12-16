@@ -218,11 +218,12 @@ function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): v
       const itemId = button.dataset.inventoryUse;
       if (!itemId) return;
       const result = ctrl.commands.useItem(itemId);
-      if (result.success) {
+      if (result.status === 'committed') {
         const item = ctrl.game.registry.items.get(itemId);
-        ctrl.toast.show(`已使用 <b>${item?.name ?? itemId}</b>`, 'success');
+        ctrl.toast.show(`已使用 <b>${item?.name ?? itemId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
       } else {
-        ctrl.toast.show(`使用失败：${itemUseErrorText[result.error] ?? result.error}`, 'error');
+        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认使用结果，请重新打开游戏核对。'
+          : `使用失败：${itemUseErrorText[result.reason] ?? result.reason}`, 'error');
       }
       ctrl.render();
     });
@@ -336,11 +337,12 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
     button.addEventListener('click', () => {
       const itemId = button.dataset.useItem!;
       const result = ctrl.commands.useItem(itemId);
-      if (result.success) {
+      if (result.status === 'committed') {
         const item = ctrl.game.registry.items.get(itemId);
-        ctrl.toast.show(`已使用 <b>${item?.name ?? itemId}</b>`, 'success');
+        ctrl.toast.show(`已使用 <b>${item?.name ?? itemId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
       } else {
-        ctrl.toast.show(`使用失败：${itemUseErrorText[result.error] ?? result.error}`, 'error');
+        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认使用结果，请重新打开游戏核对。'
+          : `使用失败：${itemUseErrorText[result.reason] ?? result.reason}`, 'error');
       }
       if (!ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
     });
@@ -374,11 +376,12 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
     button.addEventListener('click', () => {
       const enhId = button.dataset.purchaseEnh!;
       const result = ctrl.commands.purchaseEnhancement(enhId);
-      if (result.success) {
+      if (result.status === 'committed') {
         const enh = ctrl.game.registry.enhancements.get(enhId);
-        ctrl.toast.show(`已获得强化 <b>${enh?.name ?? enhId}</b>`, 'success');
+        ctrl.toast.show(`已获得强化 <b>${enh?.name ?? enhId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
       } else {
-        ctrl.toast.show(`购买失败：${enhPurchaseErrorText[result.error] ?? result.error}`, 'error');
+        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'
+          : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : result.reason}`, 'error');
       }
       if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase') && !ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
     });

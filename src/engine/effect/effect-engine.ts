@@ -1,21 +1,13 @@
 import type { WitnessWriter } from '../contracts/witness';
 import { witnessNumber } from '../core/engine-witness';
-import type { Effect, EffectOp, ValueExpression } from '../types';
+import type { Effect, ValueExpression } from '../types';
 import type { EffectRuntimeState } from '../contracts/state-query';
 import type { EffectExecutionContext, EffectRuntimeHandler, RuntimeEffectResult } from '../contracts/effect-runtime';
 import type { StateMutationPort } from '../contracts/mutation';
 import type { EffectReceipt } from '../contracts/effect-receipt';
 import { ValueSystem } from '../expression/value-system';
-import { DECLARATIVE_EFFECT_OPS } from '../types/expression';
+import { describeEffectOperation } from '../contracts/effect-runtime';
 
-const NUMERIC_OPS: ReadonlySet<EffectOp> = new Set([
-  'setResource', 'addResource', 'setSpotLevel', 'addSpotLevel', 'addItem', 'addExtra', 'addAffectionExp',
-]);
-const MUTATION_OPS: ReadonlySet<EffectOp> = new Set([
-  ...NUMERIC_OPS, 'setManager', 'addEnhancement', 'unlockInit', 'acquireAreaMap', 'revealInformation',
-  'setFlag', 'setExtra', 'removeExtra', 'grantCharacter',
-]);
-const INTEGER_OPS: ReadonlySet<EffectOp> = new Set(['setSpotLevel', 'addSpotLevel', 'addItem']);
 const VALUE_EXPRESSION_TYPES = new Set<string>([
   'const', 'value', 'add', 'sub', 'mul', 'div', 'min', 'max', 'pow', 'floor', 'ceil', 'round', 'clamp',
 ]);
@@ -67,8 +59,11 @@ export class EffectEngine {
     const plan = effects.map((authored, index) => {
       try {
         const effect = this.resolve(authored, state, witness);
+        const spec = describeEffectOperation(effect.op)!;
+        if (spec.dispatch === 'unavailable' || spec.dispatch === 'story-operation') throw new Error('EffectOperationUnsupportedHere');
+        if (spec.dispatch === 'mutation') return { effect, runtime: undefined };
         const runtime = this.prepareRuntimeEffect?.(effect, context);
-        if (!runtime && !MUTATION_OPS.has(effect.op)) throw new Error('EffectOperationUnsupportedHere');
+        if (!runtime) throw new Error('EffectDomainOwnerMissing');
         return { effect, runtime };
       } catch (error) {
         throw new EffectBatchFault(index, authored.op, authored.target, error, []);
@@ -103,8 +98,10 @@ export class EffectEngine {
   }
 
   private resolve(effect: Effect, state: EffectRuntimeState | undefined, witness?: WitnessWriter): Effect {
-    if (DECLARATIVE_EFFECT_OPS.has(effect.op)) throw new Error('AffectorDeclarationIsNotAnEffectCommand');
-    if (!NUMERIC_OPS.has(effect.op)) return effect;
+    const spec = describeEffectOperation(effect.op);
+    if (!spec) throw new Error('UnknownEffectOperation');
+    if (spec.dispatch === 'affector-declaration') throw new Error('AffectorDeclarationIsNotAnEffectCommand');
+    if (!spec.numeric) return effect;
     let value = effect.value;
     if (value && typeof value === 'object' && 'type' in value
       && typeof value.type === 'string' && VALUE_EXPRESSION_TYPES.has(value.type)) {
@@ -112,8 +109,10 @@ export class EffectEngine {
       value = this.valueSystem.evaluate(value as ValueExpression, state, witness);
     }
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error('EffectNumberRequired');
-    if (INTEGER_OPS.has(effect.op) && !Number.isSafeInteger(value)) throw new Error('EffectIntegerRequired');
-    if ((effect.op === 'setSpotLevel' || effect.op === 'addItem' || effect.op === 'addAffectionExp') && value < 0) {
+    if ((spec.numeric === 'integer' || spec.numeric === 'nonnegative-integer') && !Number.isSafeInteger(value)) {
+      throw new Error('EffectIntegerRequired');
+    }
+    if ((spec.numeric === 'nonnegative' || spec.numeric === 'nonnegative-integer') && value < 0) {
       throw new Error('EffectNonnegativeValueRequired');
     }
     return { ...effect, value };

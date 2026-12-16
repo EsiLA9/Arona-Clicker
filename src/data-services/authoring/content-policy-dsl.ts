@@ -11,7 +11,8 @@
 
 import { Expr } from '../../engine/types';
 import { parseEntityId } from '../../engine/core/entity-id';
-import type { Comparator, Condition, ConditionGroup, ConditionTarget, Effect, EffectOp } from '../../engine/types/expression';
+import { describeEffectOperation } from '../../engine/contracts/effect-runtime';
+import type { Comparator, Condition, ConditionGroup, ConditionTarget, Effect } from '../../engine/types/expression';
 import type { RevealTarget } from '../../engine/contracts/reveal';
 import type { CostItem, PaymentOptionDef } from '../contracts/cost';
 import type { LevelUpgradeDef, SpotDef, SpotFunctionalityDef } from '../contracts/world';
@@ -36,13 +37,6 @@ const CONDITION_TARGETS: readonly ConditionTarget[] = [
   'alwaysTrue',
   'resource', 'spotLevel', 'manager', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat',
   'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area',
-];
-
-const EFFECT_OPS: readonly EffectOp[] = [
-  'setResource', 'addResource', 'setSpotLevel', 'addSpotLevel', 'setManager', 'addEnhancement', 'addItem',
-  'loot', 'unlockInit', 'setFlag', 'triggerStory', 'travelToArea', 'setSpotMaxLevel', 'removeSpotMaxLevel',
-  'setExtra', 'addExtra', 'removeExtra', 'grantCharacter', 'addAffectionExp', 'setTheme',
-  'clearAllChatFlow', 'showChatText', 'clearIdChatFlow', 'clearAllChatText', 'showOpeningTitle', 'setEntityPresentation', 'clearEntityPresentation',
 ];
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];
@@ -126,7 +120,7 @@ export function validateEffectList(value: unknown, path: string): AuthoringProbl
     const item = value[index];
     const itemPath = `${path}[${index}]`;
     if (!isRecord(item)) return fail(itemPath, '效果必须是对象');
-    if (!EFFECT_OPS.includes(item.op as EffectOp)) return fail(`${itemPath}.op`, `不支持的效果 op：${String(item.op)}`);
+    if (!describeEffectOperation(item.op)?.editor) return fail(`${itemPath}.op`, `不支持的效果 op：${String(item.op)}`);
     if (typeof item.target !== 'string') return fail(`${itemPath}.target`, '效果 target 必须是字符串');
     if (item.value === undefined || item.value === null) return fail(`${itemPath}.value`, '效果 value 不能为空');
   }

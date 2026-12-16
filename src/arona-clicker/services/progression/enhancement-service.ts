@@ -7,28 +7,30 @@ import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { EnhancementId } from '../../../engine/types/ids';
 import type { RevealTarget } from '../../../engine/contracts/reveal';
 import type { PlayerState } from '../../types/state';
-import type { EnhancementPurchaseResult } from '../../contracts/runtime/results';
+import type { EnhancementPurchaseError, EnhancementPurchaseResult } from '../../contracts/runtime/results';
+import { rejected, type CommandCommitPort } from '../../contracts/runtime/command-outcome';
+import type { PaymentAuthorization } from '../../contracts/economy/payment';
+import { authorizePayment, paymentRow, resourceAccount } from '../economy/payment-authorization';
+import { readPaymentAccount } from '../economy/payment-accounts';
 import { Registry } from '../../../data-services/registry/registry';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
 import { EffectEngine } from '../../../engine/effect/effect-engine';
 import type { EnhancementMutationPort } from '../../contracts/runtime/mutation';
-import { AffectorEngine } from '../../../engine/effect/affector-engine';
 import { DevLog } from '../../../engine/core/dev-log';
 import { existenceCondition, unlockMet } from '../../../engine/visibility/reveal';
 import { condLabel, triggerLabel } from '../runtime/debug-labels';
 
 export interface EnhancementServiceOptions {
   registry: Registry;
-  mutations: EnhancementMutationPort;
+  mutations: Pick<EnhancementMutationPort, 'addEnhancement' | 'removeEnhancement'> & { applyAuthorizedPayment(payment: PaymentAuthorization): void };
+  commit: CommandCommitPort;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
-  affectorEngine: AffectorEngine;
   devLog: DevLog;
   getState: () => PlayerState;
   getVisibility: () => VisibilitySnapshot;
   refreshVisibility: () => void;
   recheckAllAffectors: () => void;
-  getResourceAmount: (resourceId: string) => number;
 }
 
 export class EnhancementService {
@@ -39,46 +41,31 @@ export class EnhancementService {
    * 前置校验：存在 → 可见 → 解锁条件满足 → 资源充足 → 未重复获得。
    */
   purchaseEnhancement(enhancementId: EnhancementId): EnhancementPurchaseResult {
-    const state = this.opts.getState();
-    const enh = this.opts.registry.enhancements.get(enhancementId);
-    if (!enh) {
-      this.opts.devLog.record(`获取强化失败：${enhancementId}`, { source: 'enhancement', level: 'error', details: 'NotFound' });
-      return { success: false, enhancementId, error: 'NotFound' };
-    }
-    if (state.unlockedEnhancements.includes(enhancementId)) {
-      this.opts.devLog.record(`${enh.name} 已获得`, { source: 'enhancement', level: 'warning', details: 'AlreadyOwned' });
-      return { success: false, enhancementId, error: 'AlreadyOwned' };
-    }
-    if (!this.opts.getVisibility().enhancements[enhancementId]) {
-      this.opts.devLog.record(`无法获取 ${enh.name}：尚未可见`, { source: 'enhancement', level: 'warning', details: 'NotVisible' });
-      return { success: false, enhancementId, error: 'NotVisible' };
-    }
-    if (!unlockMet(enh.revealTriggers, c => this.opts.conditionSystem.evaluateExpr(c, state))) {
-      this.opts.devLog.record(`无法获取 ${enh.name}：解锁条件未满足`, { source: 'enhancement', level: 'warning', details: 'ConditionNotMet' });
-      return { success: false, enhancementId, error: 'ConditionNotMet' };
-    }
-    for (const cost of enh.price ?? []) {
-      if (this.opts.getResourceAmount(cost.resourceId) < cost.amount) {
-        this.opts.devLog.record(`无法获取 ${enh.name}：资源不足`, { source: 'enhancement', level: 'warning', details: 'InsufficientResource' });
-        return { success: false, enhancementId, error: 'InsufficientResource' };
-      }
-    }
-    for (const cost of enh.price ?? []) {
-      this.opts.mutations.changeResource(cost.resourceId, -cost.amount);
-    }
-    this.opts.mutations.addEnhancement(enhancementId);
-    if (enh.autoApply && enh.effects.length > 0) {
-      this.opts.effectEngine.applyEffects(enh.effects);
-    }
-    // 强化获得事件会自动驱动可见性增量更新，无需在此全量重算
-    this.opts.devLog.record(`已获得强化：${enh.name}`, {
-      source: 'enhancement',
-      level: 'success',
-      details: enh.price && enh.price.length > 0
-        ? `消耗 ${enh.price.map(c => `${c.amount} ${c.resourceId}`).join(', ')}`
-        : undefined,
-    });
-    return { success: true, enhancementId };
+    const outcome = this.opts.commit.execute<Extract<EnhancementPurchaseResult, { status: 'committed' }>['result'], EnhancementPurchaseError>(
+      'enhancement.purchase', () => {
+        const deny = (reason: EnhancementPurchaseError) => rejected('denied', reason, reason);
+        const state = this.opts.getState();
+        const definition = this.opts.registry.enhancements.get(enhancementId);
+        if (!definition) return deny('NotFound');
+        if (state.unlockedEnhancements.includes(enhancementId)) return deny('AlreadyOwned');
+        if (!this.opts.getVisibility().enhancements[enhancementId]) return deny('NotVisible');
+        if (!unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition, state))) return deny('ConditionNotMet');
+        const rows = (definition.price ?? []).map((row, index) => paymentRow({
+          account: resourceAccount(row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
+          origin: 'price', flow: 'debit',
+        }, row.amount));
+        const payment = authorizePayment(rows, account => readPaymentAccount(state, account));
+        if (!payment.payable) return deny('InsufficientResource');
+        this.opts.mutations.applyAuthorizedPayment(payment);
+        if (!this.opts.mutations.addEnhancement(enhancementId)) throw new Error('EnhancementGrantConflict');
+        if (definition.autoApply) this.opts.effectEngine.applyEffects(definition.effects);
+        return { kind: 'ready', result: { enhancementId,
+          payment: payment.accounts.map(({ account, debit }) => ({ account, debit })) } };
+      },
+    );
+    if (outcome.status === 'committed') this.opts.devLog.record(
+      `已获得强化：${this.opts.registry.enhancements.get(enhancementId)?.name ?? enhancementId}`, { source: 'enhancement', level: 'success' });
+    return outcome;
   }
 
   /** 从当前游戏移除一个已获得的 Enhancement（不再生效，可重新购买）。不可撤回（irreversible）的强化拒绝移除。 */
@@ -88,7 +75,8 @@ export class EnhancementService {
       this.opts.devLog.record(`无法移除强化：${enhancementId}（不可撤回）`, { source: 'enhancement', level: 'warning' });
       return false;
     }
-    const removed = this.opts.mutations.removeEnhancement(enhancementId);
+    const removed = this.opts.commit.execute('enhancement.remove', () => this.opts.mutations.removeEnhancement(enhancementId)
+      ? { kind: 'ready', result: true } : rejected('denied', 'NotOwned')).status === 'committed';
     if (removed) {
       this.opts.refreshVisibility();
       this.opts.recheckAllAffectors();

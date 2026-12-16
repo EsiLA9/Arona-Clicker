@@ -23,7 +23,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
     expect(g.userThemeService.capability().active).toBe(false);
     expect(g.registry.enhancements.get(USER_THEME)?.price).toBeUndefined();
     expect(g.userThemeService.beginEdit()).toMatchObject({ readonly: true });
-    expect(g.enhancements.purchaseEnhancement(USER_THEME).success).toBe(true);
+    expect(g.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
     expect(g.userThemeService.capability().active).toBe(true);
     const session = g.userThemeService.beginEdit();
     expect('readonly' in session && session.readonly).toBe(false);
@@ -34,7 +34,7 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
     delete g.state.resources[PYROXENE];
     if (g.state.globalResources) delete g.state.globalResources[PYROXENE];
 
-    expect(g.enhancements.purchaseEnhancement(USER_THEME).success).toBe(true);
+    expect(g.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
     expect(g.userThemeService.capability().active).toBe(true);
   });
 

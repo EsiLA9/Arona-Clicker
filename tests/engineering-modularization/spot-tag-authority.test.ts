@@ -55,7 +55,7 @@ it('binds same-local-name tags by actual owner, and owned overrides never alter 
     };
     expect(rate(outgoing)).toBe(10);
     expect(rate(unrelated)).toBe(10);
-    expect(game.enhancements.purchaseEnhancement(enhancement).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(enhancement).status).toBe('committed');
     expect(rate(outgoing)).toBe(11);
     expect(rate(unrelated)).toBe(10);
     expect(game.spotService.removeSpotTag(outgoing,['alpha:clock'])).toBe(true);

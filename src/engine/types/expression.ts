@@ -150,12 +150,8 @@ export type EffectOp =
    */
   | 'showOpeningTitle';
 
-/**
- * 声明类效果 op：不进执行流（mutations 静默、Affector 激活沿过滤），
- * 由消费方按声明动态读取（现役：Affector 区等级上限，getSpotMaxLevelOverrides）。
- * 新增声明类 op = EffectOp 联合加成员 + 本集合加一项。
- */
-export const DECLARATIVE_EFFECT_OPS: ReadonlySet<EffectOp> = new Set<EffectOp>(['setSpotMaxLevel', 'removeSpotMaxLevel']);
+/** 声明型操作由 Affector 查询，不能作为普通命令执行。 */
+export { DECLARATIVE_EFFECT_OPS } from '../contracts/effect-runtime';
 
 /**
  * 临时演出主题声明：引用某 ColorGroup 打底 + 可选局部 token 覆盖。

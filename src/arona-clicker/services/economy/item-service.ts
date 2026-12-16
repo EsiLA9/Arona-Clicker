@@ -1,75 +1,74 @@
-// ============================================================
-// arona-clicker/services/item-service.ts — 物品领域服务（发放/使用/掉落表）
-// 从 GameInstance 门面拆出。稳定 API 保留在 GameInstance 上作门面委托。
-// ============================================================
-
-import { ItemId } from '../../../engine/types/index';
+import type { ItemId } from '../../../engine/types/index';
 import type { PlayerState } from '../../types/state';
-import type { UseItemResult } from '../../contracts/runtime/results';
-import { Registry } from '../../../data-services/registry/registry';
-import { ConditionSystem } from '../../../engine/expression/condition-system';
-import { EffectEngine } from '../../../engine/effect/effect-engine';
-import { LootSystem } from './loot-system';
+import type { UseItemDenial, UseItemResult } from '../../contracts/runtime/results';
+import type { Registry } from '../../../data-services/registry/registry';
+import type { ConditionSystem } from '../../../engine/expression/condition-system';
+import type { EffectEngine } from '../../../engine/effect/effect-engine';
+import type { LootSystem } from './loot-system';
 import type { InventoryMutationPort } from '../../contracts/runtime/mutation';
-import { DevLog } from '../../../engine/core/dev-log';
+import { rejected, type CommandCommitPort, type CommandOutcome } from '../../contracts/runtime/command-outcome';
 
-export interface ItemServiceOptions {
+interface ItemServiceOptions {
   registry: Registry;
-  mutations: InventoryMutationPort;
+  mutations: Pick<InventoryMutationPort, 'addItem' | 'removeItem'>;
+  commit: CommandCommitPort;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
   lootSystem: LootSystem;
-  devLog: DevLog;
   getState: () => PlayerState;
+}
+
+interface ItemGrant {
+  readonly itemId: ItemId;
+  readonly count: number;
+  readonly owned: number;
 }
 
 export class ItemService {
   constructor(private readonly opts: ItemServiceOptions) {}
 
-  /** 发放物品并执行其获得时效果。 */
-  giveItem(itemId: ItemId, count: number): boolean {
-    const item = this.opts.registry.items.get(itemId);
-    if (!item || count <= 0) {
-      this.opts.devLog.record(`发放物品失败：${itemId}`, { source: 'inventory', level: 'error' });
-      return false;
-    }
-    this.opts.mutations.addItem(itemId, count, item.maxStack);
-    if (item.pickupEffects) this.opts.effectEngine.applyEffects(item.pickupEffects);
-    return true;
+  /** Owned grant and pickup effects share the same admitted draft. */
+  giveItem(itemId: ItemId, count: number): CommandOutcome<ItemGrant> {
+    return this.opts.commit.execute('item.give', () => {
+      if (!this.opts.registry.items.has(itemId)) return rejected('denied', 'NotFound');
+      if (!Number.isSafeInteger(count) || count < 1) return rejected('denied', 'InvalidCount');
+      return { kind: 'ready', result: this.prepareGrant(itemId, count) };
+    });
   }
 
-  /** 使用一个可使用物品。 */
+  private prepareGrant(itemId: ItemId, count: number): ItemGrant {
+    const item = this.opts.registry.items.get(itemId);
+    if (!item || !Number.isSafeInteger(count) || count < 1) throw new Error('InvalidItemGrant');
+    const previous = this.opts.getState().inventory[itemId] ?? 0;
+    const canAdd = Math.max(0, Math.min(item.maxStack - previous, count));
+    const owned = canAdd > 0 ? this.opts.mutations.addItem(itemId, canAdd, item.maxStack) : previous;
+    // An item was not picked up if a full stack rejected the entire grant.
+    if (owned > previous && item.pickupEffects) this.opts.effectEngine.applyEffects(item.pickupEffects);
+    return { itemId, count: owned - previous, owned };
+  }
+
   useItem(itemId: ItemId): UseItemResult {
-    const state = this.opts.getState();
-    const item = this.opts.registry.items.get(itemId);
-    if (!item) {
-      this.opts.devLog.record(`使用物品失败：${itemId}`, { source: 'inventory', level: 'error', details: 'NotFound' });
-      return { success: false, itemId, error: 'NotFound' };
-    }
-    if (item.type !== 'consumable') {
-      this.opts.devLog.record(`使用物品失败：${item.name}`, { source: 'inventory', level: 'warning', details: 'NotUsable' });
-      return { success: false, itemId, error: 'NotUsable' };
-    }
-    if ((state.inventory[itemId] ?? 0) < 1) {
-      this.opts.devLog.record(`使用物品失败：${item.name}`, { source: 'inventory', level: 'warning', details: 'NotOwned' });
-      return { success: false, itemId, error: 'NotOwned' };
-    }
-    if (item.useCondition && !this.opts.conditionSystem.evaluateGroup(item.useCondition, state)) {
-      this.opts.devLog.record(`使用物品失败：${item.name}`, { source: 'inventory', level: 'warning', details: 'ConditionNotMet' });
-      return { success: false, itemId, error: 'ConditionNotMet' };
-    }
-    if (!this.opts.mutations.removeItem(itemId, 1)) {
-      this.opts.devLog.record(`使用物品失败：${item.name}`, { source: 'inventory', level: 'warning', details: 'NotOwned' });
-      return { success: false, itemId, error: 'NotOwned' };
-    }
-    if (item.useEffects) this.opts.effectEngine.applyEffects(item.useEffects);
-    return { success: true, itemId };
+    return this.opts.commit.execute('item.use', () => {
+      const deny = (reason: UseItemDenial) => rejected('denied', reason, reason);
+      const state = this.opts.getState();
+      const item = this.opts.registry.items.get(itemId);
+      if (!item) return deny('NotFound');
+      if (item.type !== 'consumable') return deny('NotUsable');
+      if ((state.inventory[itemId] ?? 0) < 1) return deny('NotOwned');
+      if (item.useCondition && !this.opts.conditionSystem.evaluateGroup(item.useCondition, state)) return deny('ConditionNotMet');
+      if (!this.opts.mutations.removeItem(itemId, 1)) return deny('NotOwned');
+      if (item.useEffects) this.opts.effectEngine.applyEffects(item.useEffects);
+      return { kind: 'ready', result: { itemId, owned: state.inventory[itemId] ?? 0 } };
+    });
   }
 
-  /** 执行注册掉落表并将结果发放到背包。 */
-  rollDropTable(tableId: string): Map<string, number> {
-    const results = this.opts.lootSystem.rollTable(tableId, this.opts.getState());
-    for (const [itemId, count] of results) this.giveItem(itemId, count);
-    return results;
+  /** This domain API does not make the retired generic loot effect executable. */
+  rollDropTable(tableId: string): CommandOutcome<readonly ItemGrant[]> {
+    return this.opts.commit.execute('item.drop', () => {
+      if (!this.opts.registry.dropTables.has(tableId)) return rejected('denied', 'DropTableUnavailable');
+      const drops = this.opts.lootSystem.rollTable(tableId, this.opts.getState());
+      return { kind: 'ready', result: [...drops].filter(([, count]) => count > 0)
+        .map(([itemId, count]) => this.prepareGrant(itemId, count)) };
+    });
   }
 }

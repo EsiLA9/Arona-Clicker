@@ -30,7 +30,7 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
 
   test('global 强化经全局乘区作用（可购买、全局生效）', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
 
     // credit_printer：5 × 2.0（foundation）+ 功能 2
     for (const key of Object.keys(game.state.spotLevels)) game.mutations.setSpotLevel(key, 0);
@@ -42,21 +42,21 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
 
   test('可热插拔的 global 强化可移除并重新购买', () => {
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     expect(game.enhancements.removeEnhancement(FOUNDATION)).toBe(true);
     expect(game.state.unlockedEnhancements).not.toContain(FOUNDATION);
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
   });
 
   test('irreversible 的 global 强化获得后不可撤回（移除被拒）', () => {
     game.mutations.changeResource(PYROXENE, 200);
     game.state.resources[CREDIT] = 500;
-    expect(game.enhancements.purchaseEnhancement(ETERNAL).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(ETERNAL).status).toBe('committed');
     expect(game.enhancements.removeEnhancement(ETERNAL)).toBe(false);
     expect(game.state.unlockedEnhancements).toContain(ETERNAL);
     // 非 irreversible 的 global 强化不受影响，仍可移除
-    expect(game.enhancements.purchaseEnhancement(UNIFIED).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(UNIFIED).status).toBe('committed');
     expect(game.enhancements.removeEnhancement(UNIFIED)).toBe(true);
   });
 
@@ -69,7 +69,7 @@ describe('GlobalEnhancement（global 挂靠强化）', () => {
   test('选择大厅购买的 GlobalEnh 在首次进入 Init 后保留', () => {
     game.reset();
     game.visibilityEngine.recomputeAll(game.state);
-    expect(game.enhancements.purchaseEnhancement(USER_THEME).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(USER_THEME).status).toBe('committed');
 
     expect(game.inits.startNewGame(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).toContain(USER_THEME);

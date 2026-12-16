@@ -4,6 +4,7 @@
 //   bindDetailActions / bindSelectorCommonActions
 // ============================================================
 
+import { enhPurchaseErrorText } from '../components/shared/errors';
 import { createUIContext } from '../runtime/context';
 import { selectorBaseBackgroundView, selectorBasePresentationView } from './controller-theme';
 import { renderSelectorPage as renderSelectorPageView } from '../components/navigation/selector-page';
@@ -142,19 +143,13 @@ export function bindGlobalEnhancementDetailActions(ctrl: UIController): void {
     button.addEventListener('click', () => {
       const enhId = button.dataset.globalEnhPurchase!;
       const result = ctrl.commands.purchaseEnhancement(enhId);
-      if (!result.success) {
-        const errMap: Record<string, string> = {
-          NotFound: '不存在',
-          AlreadyOwned: '已拥有',
-          NotVisible: '尚不可见',
-          ConditionNotMet: '条件未满足',
-          InsufficientResource: '资源不足，无法购买',
-        };
-        ctrl.toast.show(`购买失败：${errMap[result.error] ?? result.error}`, 'error');
+      if (result.status !== 'committed') {
+        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'
+          : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : result.reason}`, 'error');
         return;
       }
       const enh = ctrl.game.registry.enhancements.get(enhId);
-      ctrl.toast.show(`已获得全局强化 <b>${enh?.name ?? enhId}</b>`, 'success');
+      ctrl.toast.show(`已获得全局强化 <b>${enh?.name ?? enhId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
       ctrl.selectorPage.refreshEnhNode(enhId);
       if (ctrl.selectorPage.selectedNode?.kind === 'global-enh' && ctrl.selectorPage.selectedNode.entityId === enhId) {
         ctrl.selectorPage.refreshWorkbench();

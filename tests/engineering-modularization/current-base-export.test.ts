@@ -71,7 +71,7 @@ it('0575 canonical developer scanner uses its intended current named tagged effe
     expect(beforeControl).toBe(beforeScanner);
     game.mutations.setResource(credit,100);
     game.visibilityEngine.recomputeAll(game.state);
-    expect(game.enhancements.purchaseEnhancement(named).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(named).status).toBe('committed');
     expect(rate(scanner)).toBeCloseTo(beforeScanner*1.1,8);
     expect(rate(control)).toBe(beforeControl);
     expect(game.enhancements.removeEnhancement(named)).toBe(true);

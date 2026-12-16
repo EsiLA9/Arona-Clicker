@@ -24,7 +24,7 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
   test('真正开始新游戏不继承旧 GlobalEnh', () => {
     const game = createGame();
     game.mutations.changeResource(PYROXENE, 100);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     expect(game.inits.startNewGame(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).not.toContain(FOUNDATION);
   });
@@ -32,7 +32,7 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
   test('新进入 Init、暂时离开和彻底 Init 都保留 GlobalEnh', () => {
     const game = createGame();
     game.mutations.changeResource(PYROXENE, 300);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     game.inits.unlockInit(MILLENNIUM);
 
     game.inits.restartInit();
@@ -50,7 +50,7 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
   test('恢复旧 Init 不会覆盖后来获得的 GlobalEnh', () => {
     const game = createGame();
     game.mutations.changeResource(PYROXENE, 400);
-    expect(game.enhancements.purchaseEnhancement(FOUNDATION).success).toBe(true);
+    expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     game.inits.restartInit();
     game.inits.unlockInit(MILLENNIUM);
     expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);

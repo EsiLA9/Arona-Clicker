@@ -21,7 +21,7 @@ import type { GameplayMapDef } from '../contracts/gameplay-map';
 import { validateAreaMapShapes } from './area-map-validation';
 import { isWorldCondition, validateWorldReveal } from './world-reveal-validation';
 import type { ItemDef } from '../contracts/item';
-import type { EffectOp } from '../../engine/types/expression';
+import { describeEffectOperation } from '../../engine/contracts/effect-runtime';
 import { validateGameplayMapEffectContext } from '../validation/gameplay-map-effect-context';
 import { validateGameplayMapCandidatePools } from '../validation/gameplay-map-candidate-pools';
 
@@ -1027,34 +1027,24 @@ function validateMapActionContent(
 
 const PRESENTATION_OPTION_ID = /^[a-z0-9][a-z0-9_-]*$/;
 const CONDITION_COMPARATORS = new Set(['==', '!=', '>=', '<=', '>', '<']);
-const MILESTONE_LISTENER_EXECUTABLE_OPS: ReadonlySet<EffectOp> = new Set([
-  'setResource',
-  'addResource',
-  'setSpotLevel',
-  'addSpotLevel',
-  'setManager',
-  'addEnhancement',
-  'addItem',
-  'unlockInit',
-  'setFlag',
-  'triggerStory',
-  'setExtra',
-  'addExtra',
-  'removeExtra',
-  'grantCharacter',
-  'addAffectionExp',
-  'setTheme',
-  'setEntityPresentation',
-  'clearEntityPresentation',
-  'clearAllChatFlow',
-  'showChatText',
-  'clearIdChatFlow',
-  'clearAllChatText',
-  'showOpeningTitle',
-]);
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validateCommandEffects(effects: unknown, path: string, storyEntryIds: ReadonlySet<string>): void {
+  if (effects === undefined) return;
+  if (!Array.isArray(effects)) throw new RegistryError(`${path} must be an effect array`);
+  for (const [index, effect] of effects.entries()) {
+    const op = isRecord(effect) ? effect.op : undefined;
+    const spec = describeEffectOperation(op);
+    if (!spec || spec.dispatch === 'story-operation' || spec.dispatch === 'timed-grant'
+      || spec.dispatch === 'affector-declaration' || spec.dispatch === 'unavailable') {
+      throw new RegistryError(`${path}[${index}] op "${String(op)}" requires a different domain owner`);
+    }
+    if (spec.dispatch === 'story-request' && (typeof effect.target !== 'string' || !storyEntryIds.has(effect.target))) {
+      throw new RegistryError(`${path}[${index}] unknown Story Entry "${String(effect.target)}"`);
+    }
+  }
 }
 
 function validateMilestoneListenerEffects(listener: MilestoneListenerDef): void {
@@ -1064,7 +1054,7 @@ function validateMilestoneListenerEffects(listener: MilestoneListenerDef): void 
   }
   for (const [index, effect] of effects.entries()) {
     const op = isRecord(effect) ? effect.op : undefined;
-    if (typeof op !== 'string' || !MILESTONE_LISTENER_EXECUTABLE_OPS.has(op as EffectOp)) {
+    if (!describeEffectOperation(op)?.milestone) {
       throw new RegistryError(`MilestoneListener "${listener.id}" then[${index}] op "${String(op)}" is not executable in milestone listener context`);
     }
   }
@@ -1386,6 +1376,13 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
     ...dp.activeStories.map(entry => entry.id),
     ...dp.passiveStories.map(entry => entry.id),
   ]);
+  for (const item of dp.items ?? []) {
+    validateCommandEffects(item.useEffects, `Item "${item.id}" useEffects`, storyEntryIds);
+    validateCommandEffects(item.pickupEffects, `Item "${item.id}" pickupEffects`, storyEntryIds);
+  }
+  for (const enhancement of dp.enhancements ?? []) if (enhancement.autoApply) {
+    validateCommandEffects(enhancement.effects, `Enhancement "${enhancement.id}" effects`, storyEntryIds);
+  }
   const milestoneIds = new Set([...context.milestoneIds ?? [], ...(dp.milestones ?? []).map(milestone => milestone.id)]);
   const listenersById = new Map(context.milestoneListeners ?? []);
   for (const listener of dp.milestoneListeners ?? []) listenersById.set(listener.id, listener);

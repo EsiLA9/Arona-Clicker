@@ -22,11 +22,14 @@ export function applyEffect(this: EffectMutationPort, effect: Effect): void {
     case 'setExtra': this.setExtra(effect.target, toExtraValue(effect.value)); break;
     case 'addExtra': this.addExtra(effect.target, Number(effect.value)); break;
     case 'removeExtra': this.removeExtra(effect.target); break;
-    case 'loot':
-    case 'triggerStory':
-      break;
     case 'grantCharacter': this.acquireCharacter(effect.target, 'story'); break;
     case 'addAffectionExp': this.addAffectionExp(effect.target, Number(effect.value)); break;
+    case 'loot':
+    case 'triggerStory':
+    case 'applyAffector':
+    case 'travelToArea':
+    case 'setSpotMaxLevel':
+    case 'removeSpotMaxLevel':
     case 'setTheme':
     case 'setEntityPresentation':
     case 'clearEntityPresentation':
@@ -35,7 +38,11 @@ export function applyEffect(this: EffectMutationPort, effect: Effect): void {
     case 'clearIdChatFlow':
     case 'clearAllChatText':
     case 'showOpeningTitle':
-      break;
+      throw new Error(`EffectRequiresDomainOwner:${effect.op}`);
+    default: {
+      const exhaustive: never = effect.op;
+      throw new Error(`UnknownEffectOperation:${exhaustive}`);
+    }
   }
 }
 

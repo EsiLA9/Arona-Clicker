@@ -7,9 +7,8 @@ import type { StoryId, ItemId, SpotId, AreaId, EnhancementId } from '../../../en
 import type { Talklet } from '../../../data-services/contracts/story';
 import type { CompletedStory, StoryEnding } from '../../types/story-state';
 
-export type UseItemResult =
-  | { success: true; itemId: ItemId }
-  | { success: false; itemId: ItemId; error: 'NotFound' | 'NotOwned' | 'NotUsable' | 'ConditionNotMet' };
+export type UseItemDenial = 'NotFound' | 'NotOwned' | 'NotUsable' | 'ConditionNotMet';
+export type UseItemResult = CommandOutcome<{ readonly itemId: ItemId; readonly owned: number }, UseItemDenial>;
 
 export type TravelError =
   | 'NotFound'
@@ -42,9 +41,10 @@ export type EnhancementPurchaseError =
   | 'InsufficientResource'
   | 'AlreadyOwned';
 
-export type EnhancementPurchaseResult =
-  | { success: true; enhancementId: EnhancementId }
-  | { success: false; enhancementId: EnhancementId; error: EnhancementPurchaseError };
+export type EnhancementPurchaseResult = CommandOutcome<
+  { readonly enhancementId: EnhancementId; readonly payment: ReadonlyArray<{ readonly account: import('../economy/payment').Account; readonly debit: import('../economy/payment').Amount }> },
+  EnhancementPurchaseError
+>;
 
 export type SpotUnlockResult =
   | { success: true; spotId: SpotId }
