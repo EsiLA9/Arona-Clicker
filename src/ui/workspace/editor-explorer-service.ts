@@ -15,6 +15,8 @@ export interface EditorExplorerStateSnapshot {
   readonly selectedPlacementKey?: string;
   readonly scrollTopByHost: Readonly<Record<string, number>>;
   readonly focusRequest?: string;
+  readonly searchAggregated?: readonly string[];
+  readonly recentQueries?: Readonly<Record<string, readonly string[]>>;
   readonly reveal?: { readonly resourceKey: string; readonly placementKey?: string; readonly sourceKey?: string };
 }
 
@@ -24,6 +26,8 @@ interface MutableExplorerState {
   filterPanels: Map<string, boolean>;
   expanded: Map<string, boolean>;
   searchExpanded: Map<string, boolean>;
+  searchAggregated: Set<string>;
+  recentQueries: Map<string, string[]>;
   selectedPlacementKey?: string;
   scrollTopByHost: Map<string, number>;
   focusRequest?: string;
@@ -38,7 +42,8 @@ function findPlacementControl(root: HTMLElement, placementKey: string): HTMLElem
 }
 
 function createState(): MutableExplorerState {
-  return { queries: new Map(), filters: new Map(), filterPanels: new Map(), expanded: new Map(), searchExpanded: new Map(), scrollTopByHost: new Map() };
+  return { queries: new Map(), filters: new Map(), filterPanels: new Map(), expanded: new Map(), searchExpanded: new Map(),
+    searchAggregated: new Set(), recentQueries: new Map(), scrollTopByHost: new Map() };
 }
 
 /** Owns common navigation and search state. Providers describe entities and available filters. */
@@ -65,12 +70,20 @@ export class EditorExplorerService {
       selectedPlacementKey: state.selectedPlacementKey,
       scrollTopByHost: Object.fromEntries(state.scrollTopByHost),
       focusRequest: state.focusRequest,
+      searchAggregated: [...state.searchAggregated],
+      recentQueries: Object.fromEntries([...state.recentQueries].map(([key, values]) => [key, [...values]])),
       reveal: state.reveal ? { ...state.reveal } : undefined,
     };
   }
 
   query(type: EditorExplorerType, channel: string): string { return this.state(type).queries.get(channel) ?? ''; }
   setQuery(type: EditorExplorerType, channel: string, value: string): void { this.state(type).queries.set(channel, value); }
+  rememberQuery(type: EditorExplorerType, channel: string): void {
+    const query = this.query(type, channel).trim();
+    if (!query) return;
+    const history = this.state(type).recentQueries;
+    history.set(channel, [query, ...(history.get(channel) ?? []).filter(row => row !== query)].slice(0, 8));
+  }
   filter(type: EditorExplorerType, key: string): string { return this.state(type).filters.get(key) ?? ''; }
   setFilter(type: EditorExplorerType, key: string, value: string): void {
     const current = this.state(type);
@@ -106,7 +119,15 @@ export class EditorExplorerService {
     this.setExpanded(type, placementKey, open, layer);
     return open;
   }
-  clearSearchExpansions(type: EditorExplorerType): void { this.state(type).searchExpanded.clear(); }
+  clearSearchExpansions(type: EditorExplorerType): void {
+    const state = this.state(type);
+    state.searchExpanded.clear();
+    state.searchAggregated.clear();
+  }
+  toggleSearchAggregation(type: EditorExplorerType, placementKey: string): void {
+    const current = this.state(type).searchAggregated;
+    if (!current.delete(placementKey)) current.add(placementKey);
+  }
   replaceExpansions(type: EditorExplorerType, placementKeys: Iterable<string>, layer: EditorExplorerExpansionLayer = 'normal'): void {
     const values = layer === 'search' ? this.state(type).searchExpanded : this.state(type).expanded;
     values.clear();
@@ -177,6 +198,8 @@ export class EditorExplorerService {
     this.states.set(type, { queries: new Map(Object.entries(snapshot.queries)),
       filters: new Map(Object.entries(snapshot.filters)), filterPanels: new Map(Object.entries(snapshot.filterPanels)),
       expanded: new Map(Object.entries(snapshot.expandedOverrides)), searchExpanded: new Map(Object.entries(snapshot.searchExpandedOverrides)),
+      searchAggregated: new Set(snapshot.searchAggregated),
+      recentQueries: new Map(Object.entries(snapshot.recentQueries ?? {}).map(([key, values]) => [key, [...values]])),
       selectedPlacementKey: snapshot.selectedPlacementKey, scrollTopByHost: new Map(Object.entries(snapshot.scrollTopByHost)),
       focusRequest: snapshot.focusRequest, reveal: snapshot.reveal });
   }
@@ -185,6 +208,7 @@ export class EditorExplorerService {
     const targets = type ? [this.state(type)] : [...this.states.values()];
     for (const state of targets) {
       state.searchExpanded.clear();
+      state.searchAggregated.clear();
       state.focusRequest = undefined;
       state.reveal = undefined;
     }
@@ -203,7 +227,9 @@ export class EditorExplorerService {
         expand: (placementKey, toggle, open) => {
           const pane = toggle.closest('[data-editor-explorer-pane]') ?? root;
           const channel = pane.querySelector<HTMLInputElement>('[data-editor-explorer-query]')?.dataset.editorExplorerQuery;
-          const searching = pane.hasAttribute('data-editor-filter-active') || Boolean(channel && this.query(type, channel).trim());
+          const mode = pane.getAttribute('data-editor-explorer-search-mode');
+          const searching = mode !== 'all'
+            && (pane.hasAttribute('data-editor-filter-active') || Boolean(channel && this.query(type, channel).trim()));
           this.setExpanded(type, placementKey, open, searching ? 'search' : 'normal');
           if (!searching && this.state(type).reveal) this.setExpanded(type, placementKey, open, 'search');
           setEditorDirectoryExpanded(toggle, open);

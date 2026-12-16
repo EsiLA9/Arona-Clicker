@@ -514,7 +514,8 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
         ${draft && editorLayout.state.mode !== 'advanced' ? `<details class="story-editor-sidebar-ops" data-editor-key="sidebar-draft-actions"><summary class="mini-action" aria-label="草稿操作" title="草稿操作">⋯</summary>
           <div class="story-editor-actions">${button('rename', '重命名', state.storageBlocked || Boolean(state.readOnlyReason))}${button('delete-draft', '删除草稿', state.storageBlocked || Boolean(state.readOnlyReason) || !draft.persisted && !draft.dirty, true)}</div></details>` : ''}
       `,
-      search: { channel: directoryMode === 'entries' ? 'entries' : 'stories', attributes: 'data-editor-key="sidebar-query" data-sidebar-search' },
+      search: { channel: directoryMode === 'entries' ? 'entries' : 'stories', attributes: 'data-editor-key="sidebar-query" data-sidebar-search',
+        label: '搜索 Story ／ Entry', placeholder: '名称、正文或 ref:完整引用 ID' },
       filters: { id: 'story-editor-sidebar-filters', clearQueryChannels: ['stories', 'entries'], facets: [
         { label: '世界线', key: 'init', presentation: 'select', attribute: 'data-editor-story-init-filter',
           options: [{ value: '', label: '全部' }, { value: 'other', label: '其他' }, ...filterInitIds.map(value => ({ value, label: initName(value) }))] },

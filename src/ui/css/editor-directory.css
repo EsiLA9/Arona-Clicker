@@ -175,3 +175,37 @@ label.editor-explorer-source,
 
 .explorer-single .editor-directory-note { max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
 .explorer-single [data-world-tree] { display: block; min-width: 0; }
+
+
+.editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading {
+  --editor-directory-icon-surface: color-mix(in srgb, #ffe38b 44%, var(--panel-light));
+}
+.editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading::before {
+  background: color-mix(in srgb, #ffe38b 39%, transparent);
+}
+.editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading:hover::before,
+.editor-directory-tree li[data-editor-search-hit] > .editor-directory-heading:focus-within::before {
+  background: color-mix(in srgb, #ffe38b 56%, transparent);
+}
+.editor-directory-heading > .editor-directory-hit-count,
+.editor-directory-heading > .mini-action.editor-directory-hit-count {
+  box-sizing: border-box;
+  flex: 0 0 4ch;
+  inline-size: 4ch;
+  block-size: 22px;
+  margin-inline-end: 3px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-on-panel);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.editor-directory-heading > button.editor-directory-hit-count:is(:hover, :focus-visible, :active, [aria-pressed="true"]) {
+  background: #ffe9a3;
+  color: #443817;
+  opacity: 1;
+}

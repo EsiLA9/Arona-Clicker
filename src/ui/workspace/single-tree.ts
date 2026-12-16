@@ -61,6 +61,7 @@ export function singleTree(type: EntitySection, state: EditorExplorerStateSnapsh
       tree:{
         positions, emptyMessage:tree?.emptyMessage ?? '当前目录不可用。',
         noMatchMessage:tree?.noMatchMessage ?? '没有匹配项。',
+        semanticHits: tree?.semanticHits,
         options:{
           expandedOverrides:state.expandedOverrides, searchExpandedOverrides:state.searchExpandedOverrides,
           selectedPlacementKey:state.selectedPlacementKey, ...tree?.options,

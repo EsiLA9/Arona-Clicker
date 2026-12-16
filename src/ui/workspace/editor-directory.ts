@@ -77,6 +77,10 @@ export interface ProjectedEditorExplorerNode extends EditorExplorerNode {
   readonly effectiveExpanded: boolean;
   readonly containsSelected: boolean;
   readonly containsReveal: boolean;
+  readonly searchHits?: number;
+  readonly descendantSearchHits?: number;
+  readonly searchAggregated?: boolean;
+  readonly searchHighlighted?: boolean;
 }
 
 export interface EditorExplorerTreeProjection {
@@ -84,6 +88,33 @@ export interface EditorExplorerTreeProjection {
   readonly query: string;
   readonly matchCount: number;
   readonly emptyReason?: 'no-items' | 'no-domain-results' | 'no-text-results';
+}
+
+export interface EditorExplorerSearchPresentation {
+  readonly mode: 'matched' | 'all';
+  readonly hitsFor: (node: EditorExplorerNode) => number | undefined;
+  readonly hitKeyFor?: (node: EditorExplorerNode) => string | undefined;
+  readonly aggregated?: ReadonlySet<string>;
+}
+
+interface ExplorerHits {
+  readonly hits: Map<string, number>;
+  readonly count: number;
+}
+
+/** Merge into the largest temporary set, counting each semantic identity once. */
+function mergeExplorerHits(left: ExplorerHits | undefined, right: ExplorerHits | undefined): ExplorerHits | undefined {
+  if (!left) return right;
+  if (!right) return left;
+  const [bigger, smaller] = left.hits.size >= right.hits.size ? [left, right] : [right, left];
+  let count = bigger.count;
+  for (const [key, value] of smaller.hits) {
+    const previous = bigger.hits.get(key) ?? 0;
+    if (value <= previous) continue;
+    count += value - previous;
+    bigger.hits.set(key, value);
+  }
+  return { hits: bigger.hits, count };
 }
 
 export function projectEditorExplorerTree(positions: readonly EditorExplorerNode[], options: {
@@ -97,42 +128,65 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
   readonly activeResourceKey?: string;
   readonly activeSourceKey?: string;
   readonly defaultExpanded?: (node: EditorExplorerNode) => boolean;
+  readonly searchPresentation?: EditorExplorerSearchPresentation;
 }, cache?: EditorExplorerStructureCache): EditorExplorerTreeProjection {
   const query = options.query.trim().toLocaleLowerCase();
   const searching = Boolean(query || options.filtering);
+  const search = query ? options.searchPresentation : undefined;
   const index = cache?.resolve(positions) ?? indexEditorExplorer(positions);
   let matchCount = 0;
-  const visit = (node: EditorExplorerNode): ProjectedEditorExplorerNode | undefined => {
+  type ProjectedBranch = { row?: ProjectedEditorExplorerNode; tally?: ExplorerHits };
+  const visit = (node: EditorExplorerNode, restricted: boolean): ProjectedBranch => {
     const actualChildren = index.children(node.placementKey);
-    const children = actualChildren.flatMap(child => {
-      const projected = visit(child);
-      return projected?.isVisible ? [projected] : [];
-    });
+    const aggregated = Boolean(node.folder && search?.aggregated?.has(node.placementKey));
+    let tally: ExplorerHits | undefined;
+    const children: ProjectedEditorExplorerNode[] = [];
+    for (const child of actualChildren) {
+      const branch = visit(child, restricted || aggregated);
+      if (branch.row) children.push(branch.row);
+      tally = mergeExplorerHits(tally, branch.tally);
+    }
+    const descendantSearchHits = tally?.count ?? 0;
     const domainVisible = options.domainVisible?.(node) ?? true;
-    const selfMatches = !query || node.searchableText.some(text => text.toLocaleLowerCase().includes(query));
+    const own = search && domainVisible ? search.hitsFor(node) ?? 0 : 0;
+    const searchHits = Number.isFinite(own) && own > 0 ? Math.floor(own) : 0;
+    if (searchHits && search) {
+      const resource = search.hitKeyFor?.(node) ?? node.resource?.resourceKey;
+      const key = resource === undefined ? 'placement:' + node.placementKey : 'resource:' + resource;
+      tally = mergeExplorerHits(tally, { hits: new Map([[key, searchHits]]), count: searchHits });
+    }
+    const selfMatches = search ? searchHits > 0 : !query || node.searchableText.some(text => text.toLocaleLowerCase().includes(query));
     const isRevealTarget = node.placementKey === options.revealPlacementKey;
     const isSelected = node.placementKey === options.selectedPlacementKey;
     const isActiveResource = Boolean(node.resource && node.resource.resourceKey === options.activeResourceKey
-        && (options.activeSourceKey === undefined || node.sourceKey === options.activeSourceKey));
-    const isVisible = (domainVisible || isRevealTarget) && (selfMatches || isRevealTarget) || children.length > 0;
-    if (domainVisible && query && selfMatches) matchCount += 1;
-    if (!isVisible) return undefined;
+      && (options.activeSourceKey === undefined || node.sourceKey === options.activeSourceKey));
+    const showingAll = search?.mode === 'all' && !restricted;
+    const isVisible = (domainVisible && (showingAll || selfMatches)) || isRevealTarget || children.length > 0;
+    if (!search && domainVisible && query && selfMatches) matchCount += 1;
+    if (!isVisible) return { tally };
     const containsSelected = isSelected || children.some(child => child.containsSelected);
     const containsReveal = isRevealTarget || children.some(child => child.containsReveal);
-    const overrides = searching || containsReveal ? options.searchExpandedOverrides : options.expandedOverrides;
-    const effectiveExpanded = overrides?.[node.placementKey]
-      ?? (searching || containsSelected || containsReveal || Boolean(options.defaultExpanded?.(node)));
-    return { ...node, children, totalChildren: actualChildren.length, selfMatches, isRevealTarget, isSelected, isActiveResource, isVisible, effectiveExpanded,
-      containsSelected, containsReveal };
+    const previewExpansion = search ? !showingAll : searching;
+    const overrides = previewExpansion || (!search && containsReveal) ? options.searchExpandedOverrides : options.expandedOverrides;
+    const effectiveExpanded = aggregated || (overrides?.[node.placementKey]
+      ?? (previewExpansion || containsSelected || containsReveal || Boolean(options.defaultExpanded?.(node))));
+    return { tally, row: {
+      ...node, children, totalChildren: actualChildren.length, selfMatches, isRevealTarget, isSelected, isActiveResource, isVisible,
+      effectiveExpanded, containsSelected, containsReveal,
+      ...(search ? { searchHits, descendantSearchHits, searchAggregated: aggregated,
+        searchHighlighted: search.mode === 'all' && Boolean(tally?.count) } : {}),
+    } };
   };
-  const projectedRoots = index.children().flatMap(root => {
-    const projected = visit(root);
-    return projected?.isVisible ? [projected] : [];
-  });
-  const hasBaseNodes = positions.length > 0;
-  const emptyReason = projectedRoots.length ? undefined
-    : !hasBaseNodes ? 'no-items' : query ? 'no-text-results' : 'no-domain-results';
-  return { roots: projectedRoots, query, matchCount, emptyReason };
+  const roots: ProjectedEditorExplorerNode[] = [];
+  let tally: ExplorerHits | undefined;
+  for (const root of index.children()) {
+    const branch = visit(root, false);
+    if (branch.row) roots.push(branch.row);
+    tally = mergeExplorerHits(tally, branch.tally);
+  }
+  const emptyReason = roots.length ? undefined
+    : !positions.length ? 'no-items' : query && search?.mode !== 'all' ? 'no-text-results' : 'no-domain-results';
+  return { roots, query, matchCount: search ? tally?.count ?? 0 : matchCount, emptyReason };
 }
 
 export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。',
@@ -174,6 +228,11 @@ export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplo
       `<button type="button" class="mini-action${action.icon === 'gear' ? ' editor-directory-manage' : ''}" data-editor-key="row-action:${e(action.id)}" data-editor-explorer-action="${e(action.id)}"`
       + ` aria-label="${e(action.label)}" title="${e(action.disabledReason ?? action.label)}"${action.disabledReason ? ' disabled' : ''}>`
       + `${action.icon === 'gear' ? renderEditorGear() : e(action.label)}</button>`).join('');
+    const countLabel = (count: number) => count > 999 ? '999+' : String(count);
+    const searchCount = node.folder && node.descendantSearchHits
+      ? `<button type="button" class="mini-action editor-directory-hit-count" data-editor-key="search-count" data-editor-search-aggregate="${key}" data-editor-search-hit-count="${node.descendantSearchHits}" aria-pressed="${Boolean(node.searchAggregated)}" aria-label="${node.searchAggregated ? '还原' : '聚合'} ${e(node.label)} 的 ${node.descendantSearchHits} 个匹配结果" title="${node.searchAggregated ? '还原目录' : '聚合目录内匹配项'}">${countLabel(node.descendantSearchHits)}</button>`
+      : node.searchHits
+        ? `<small class="editor-directory-hit-count" data-editor-key="search-count" data-editor-search-hit-count="${node.searchHits}" aria-label="${node.searchHits} 个匹配结果">${countLabel(node.searchHits)}</small>` : '';
     const subtree = node.children.length
       ? renderEditorDirectoryList(children.map(child => renderNode(child, depth + 1)).join(''), !node.effectiveExpanded)
       : projection.query && node.totalChildren && node.selfMatches
@@ -181,8 +240,8 @@ export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplo
     const resourceKey = node.resource ? e(node.resource.resourceKey) : undefined;
     const identity = resourceKey === undefined ? '' : ` data-editor-highlight-resource="${resourceKey}"${
       node.sourceKey !== undefined ? ` data-editor-highlight-source="${e(node.sourceKey)}"` : ''}`;
-    const attributes = `data-editor-placement-key="${key}" style="--editor-directory-depth:${depth}"${identity}${node.isActiveResource ? ' data-active-resource="true"' : ''}${node.isRevealTarget ? ' data-editor-reveal-target' : ''}`;
-    return renderEditorDirectoryRow(ctx, { key: node.placementKey, control, controlsBefore: toggle, actions: controls,
+    const attributes = `data-editor-placement-key="${key}" style="--editor-directory-depth:${depth}"${identity}${node.isActiveResource ? ' data-active-resource="true"' : ''}${node.isRevealTarget ? ' data-editor-reveal-target' : ''}${node.searchHighlighted ? ' data-editor-search-hit' : ''}`;
+    return renderEditorDirectoryRow(ctx, { key: node.placementKey, control, controlsBefore: toggle, actions: controls + searchCount,
       children: subtree, attributes });
   };
   return projection.roots.length

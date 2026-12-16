@@ -17,6 +17,8 @@ export interface EditorResourceOpenRequest {
   readonly sourceKey?: string;
   /** The placement hint of a caller opening a particular authored declaration. */
   readonly declarationPath?: string;
+  /** Hit selection is a presentation hint; resource and source still resolve independently. */
+  readonly search?: { readonly query: string; readonly channel: string };
 }
 
 export function editorResourceOpenRequest(element: HTMLElement, origin: EditorResourceOrigin = 'explorer-placement'): EditorResourceOpenRequest | undefined {

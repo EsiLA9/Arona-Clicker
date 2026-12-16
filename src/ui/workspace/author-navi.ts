@@ -1,5 +1,7 @@
 import type { RunningPackSource } from '../../arona-clicker/contracts/runtime/runtime';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import type { StoryDef } from '../../data-services/contracts/story';
+import { searchStorySubject, storySearchToken, type StorySearchSubject } from './story-search';
 
 export interface NaviRow {
   kind: string;
@@ -9,10 +11,11 @@ export interface NaviRow {
   path: string;
   stage?: string;
   disabled?: boolean;
+  storySearch?: StorySearchSubject;
 }
 
 export function storyNaviRows(packs: readonly RunningPackSource[], record: string,
-  index: AuthoringProjectIndex | undefined): NaviRow[] {
+  index: AuthoringProjectIndex | undefined, readReleased?: (recordId: string) => readonly StoryDef[] | undefined): NaviRow[] {
   const byMod = new Map(packs.map(pack => [pack.modName, pack]));
   const owner = packs.find(pack => pack.packRecordId === record);
   const allowed = new Set<string>();
@@ -28,12 +31,19 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
   const rows = packs.flatMap(pack => {
     const declarations = index?.declarationsForRecord(pack.packRecordId);
     const source = pack.packRecordId;
+    const subject = (id: string, label: string, path: string, definition?: StoryDef): StorySearchSubject => ({
+      kind: 'story', id, label, definition, sourceKey: source, resourceKey: JSON.stringify([source, 'story', id]),
+      metadata: [source, path],
+    });
     if (declarations?.length) return declarations.flatMap(({ declaration }) =>
       declaration.record.table !== 'stories' || !declaration.key ? [] : [{
         kind: 'story', source, value: declaration.key, label: declaration.name || declaration.key,
         path: declaration.record.source.path, disabled: declaration.state === 'duplicate',
+        storySearch: subject(declaration.key, declaration.name || declaration.key, declaration.record.source.path, declaration.record.value as StoryDef),
       }]);
-    return pack.stories.map(story => ({ kind: 'story', source, value: story.id, label: story.label, path: '', disabled: false }));
+    const released = new Map(readReleased?.(source)?.map(story => [story.id, story]));
+    return pack.stories.map(story => ({ kind: 'story', source, value: story.id, label: story.label, path: '', disabled: false,
+      storySearch: subject(story.id, story.label, '', released.get(story.id)) }));
   });
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.value, (counts.get(row.value) ?? 0) + 1);
@@ -135,8 +145,10 @@ export function openAuthorNaviDropdown(anchor: HTMLElement, rows: NaviRow[], kin
 export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string, text: string, stage?: string | null) {
   const needle = text.trim().toLowerCase();
   const rank = (row: T) => Number(row.value.toLowerCase() !== needle);
+  const token = storySearchToken(text);
   return rows.filter(row => row.kind === kind && (kind !== 'group' || stage === undefined || (row.stage ?? null) === stage)
-    && [row.value, row.label, row.source, row.path].some(key => key.toLowerCase().includes(needle)))
+    && (!needle || (row.storySearch ? searchStorySubject(row.storySearch, token).length > 0
+      : (kind !== 'story' || token.mode === 'text') && [row.value, row.label, row.source, row.path].some(key => key.toLowerCase().includes(needle)))))
     .sort((a,b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'zh') || a.value.localeCompare(b.value)
       || a.source.localeCompare(b.source) || a.path.localeCompare(b.path));
 }

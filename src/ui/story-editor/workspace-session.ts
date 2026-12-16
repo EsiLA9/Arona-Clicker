@@ -2,6 +2,7 @@ import type { BrowseInstance, BrowseInstancePresentation, BrowseInstanceSeed } f
 import { renderEditorEntityIcon, type EditorEntryIconType } from '../components/shared/editor-entity-icon';
 import { createStoryBrowseViewState, type StoryBrowseViewState, type StoryEditorState, type StoryEditorTarget, type StoryEditorVisit } from './model';
 import { editorWorkspaceEdges } from '../workspace/editor-workspace';
+import type { StorySearchHit } from '../workspace/story-search';
 
 export const storyWorkType = 'story';
 export const editorPanels = ['left', 'center', 'right'] as const;
@@ -30,6 +31,8 @@ export interface StoryBrowseInstanceState {
   /** A view's unsubmitted controls, not the writable Story document. */
   composers: StoryEditorState['composers'];
   performanceEditing: NonNullable<StoryEditorState['performanceEditing']>;
+  storySearch?: { readonly scope: string; readonly query: string; readonly channel: string; readonly signature: string;
+    readonly index: number; readonly total: number; readonly hit: StorySearchHit };
   document?: { target: StoryEditorTarget; draftId?: string; packId?: string; name: string };
   unavailable?: boolean;
   inspectorScroll: Map<string, number>;
@@ -47,6 +50,7 @@ export function captureStoryBrowseInstanceState(state: StoryBrowseInstanceState)
       .map(([key, value]) => [key, { ...value }]))),
     performanceEditing: Object.assign(Object.create(null), Object.fromEntries(Object.entries(state.performanceEditing)
       .map(([key, value]) => [key, [...value]]))),
+    storySearch: state.storySearch && { ...state.storySearch, hit: { ...state.storySearch.hit } },
     document: state.document ? { ...state.document, target: { ...state.document.target } } : undefined,
     unavailable: state.unavailable,
     inspectorScroll: new Map(state.inspectorScroll),

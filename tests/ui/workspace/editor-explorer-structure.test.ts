@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createEditorExplorerColumn, refreshEditorExplorerColumn, type EditorExplorerDescription } from '../../../src/ui/workspace/editor-explorer-column';
 import { EditorExplorerService } from '../../../src/ui/workspace/editor-explorer-service';
 import type { UIContext } from '../../../src/ui/runtime/context';
-import { projectEditorExplorerTree } from '../../../src/ui/workspace/editor-directory';
+import { projectEditorExplorerTree, renderEditorExplorerTree } from '../../../src/ui/workspace/editor-directory';
 import { EditorExplorerStructureCache, type EditorExplorerNode } from '../../../src/ui/workspace/editor-explorer-nodes';
 
 const node = (placementKey: string, parentKey?: string, folder = false): EditorExplorerNode =>
@@ -169,4 +169,60 @@ it.each([100, 1000])('keeps mounted search input, row and scroll owner for %i pl
     shell.remove();
     observeResolve.mockRestore();
   }
+});
+
+it('renders canonical hit counts, normal all-mode expansion, and scoped aggregation in one tree', () => {
+  const nodes = [
+    node('root', undefined, true), node('a', 'root', true), node('b', 'root', true),
+    node('a-story', 'a'), node('a-unmatched', 'a'), node('a-hidden', 'a'),
+    node('b-story-alias', 'b'), node('b-story', 'b'), node('b-unmatched', 'b'),
+  ];
+  const cache = new EditorExplorerStructureCache();
+  const counts: Readonly<Record<string, number>> = {
+    'a-story': 4, 'b-story-alias': 4, 'b-story': 2, 'a-hidden': 99,
+  };
+  const hitsFor = ({placementKey}: EditorExplorerNode) => counts[placementKey];
+  const hitKeyFor = ({placementKey}: EditorExplorerNode) =>
+    placementKey === 'a-story' || placementKey === 'b-story-alias' ? 'same story' : placementKey;
+  const show = (mode: 'matched' | 'all', aggregated?: ReadonlySet<string>, query = 'needle') => projectEditorExplorerTree(nodes, {
+    query, searchPresentation: { mode, hitsFor, hitKeyFor, aggregated },
+    expandedOverrides: { root: true, a: false, b: false },
+    domainVisible: row => row.placementKey !== 'a-hidden',
+  }, cache);
+  const matched = show('matched');
+  const context = {escapeHtml: (value: string) => String(value)} as UIContext;
+  const dom = document.createElement('div');
+  dom.innerHTML = renderEditorExplorerTree(context, matched);
+  expect(matched.matchCount).toBe(6);
+  expect(matched.roots[0]?.descendantSearchHits).toBe(6);
+  expect(matched.roots[0]?.children.every(row => row.effectiveExpanded)).toBe(true);
+  expect(dom.querySelectorAll('li[data-editor-key]')).toHaveLength(6);
+  expect(dom.querySelector('[data-editor-search-hit]')).toBeNull();
+  expect(dom.querySelector('[data-editor-search-aggregate="root"]')?.textContent).toBe('6');
+  expect(dom.querySelector('[data-editor-search-hit-count="4"]')?.textContent).toBe('4');
+
+  const all = show('all');
+  expect(all.matchCount).toBe(6);
+  expect(all.roots[0]?.children.every(row => !row.effectiveExpanded)).toBe(true);
+  dom.innerHTML = renderEditorExplorerTree(context, all);
+  expect(dom.querySelector('li[data-editor-key="root"]')?.hasAttribute('data-editor-search-hit')).toBe(true);
+  expect(dom.querySelector('li[data-editor-key="a-unmatched"]')?.hasAttribute('data-editor-search-hit')).toBe(false);
+  expect(dom.querySelector('li[data-editor-key="a-hidden"]')).toBeNull();
+
+  dom.innerHTML = renderEditorExplorerTree(context, show('all', new Set(['a'])));
+  const a = dom.querySelector('li[data-editor-key="a"]');
+  const count = a?.querySelector('[data-editor-search-aggregate="a"]');
+  expect(count?.getAttribute('aria-pressed')).toBe('true');
+  expect(count?.matches('[data-editor-expand], [data-editor-placement-select], [data-editor-explorer-action]')).toBe(false);
+  expect(a?.querySelector(':scope > ul')?.hasAttribute('hidden')).toBe(false);
+  expect(a?.querySelector('li[data-editor-key="a-story"]')).not.toBeNull();
+  expect(a?.querySelector('li[data-editor-key="a-unmatched"]')).toBeNull();
+  expect(dom.querySelector('li[data-editor-key="b-unmatched"]')).not.toBeNull();
+  expect(dom.querySelectorAll(':scope > ul.editor-directory-tree')).toHaveLength(1);
+
+  dom.innerHTML = renderEditorExplorerTree(context, show('all', new Set(['a']), ''));
+  expect(dom.querySelector('[data-editor-search-aggregate], [data-editor-search-hit]')).toBeNull();
+  expect(dom.querySelector('li[data-editor-key="a"] > ul')?.hasAttribute('hidden')).toBe(true);
+  expect(dom.querySelector('li[data-editor-key="a-unmatched"]')).not.toBeNull();
+  expect(cache.structureBuilds).toBe(1);
 });

@@ -1,4 +1,5 @@
 import { EditorExplorerStructureCache } from './editor-explorer-nodes';
+import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
@@ -14,6 +15,7 @@ export interface EditorExplorerTreeDescription {
   options: Omit<Parameters<typeof projectEditorExplorerTree>[1], 'query' | 'filtering'>;
   emptyMessage: string;
   noMatchMessage: string;
+  semanticHits?: (query: string) => (node: EditorExplorerNode) => number | undefined;
 }
 
 interface ExplorerOption {
@@ -89,6 +91,7 @@ export interface EditorExplorerProvider {
   beforeRemove?: (root: HTMLElement) => void;
   bindActions?: (root: HTMLElement) => (() => void) | undefined;
   changeControl?: (control: string, value: string) => boolean;
+  searchChanged?: () => void;
 }
 
 export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
@@ -126,7 +129,18 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const filtersOpen = state.filterPanels[pane.key] ?? pane.filters?.defaultOpen ?? false;
     const search = pane.search ? renderEditorExplorerSearch(ctx, { ...pane.search, query }) : '';
     const treeSpec = pane.tree;
+    const semanticMode = treeSpec?.semanticHits && query.trim()
+      ? (state.filters.storySearchView === 'all' ? 'all' : 'matched') : undefined;
+    const searchMode = semanticMode ? '<select class="explorer-search-view" data-editor-key="search-view" data-editor-search-view aria-label="搜索展示范围">'
+      + '<option value="matched"' + (semanticMode === 'matched' ? ' selected' : '') + '>仅命中</option>'
+      + '<option value="all"' + (semanticMode === 'all' ? ' selected' : '') + '>全部故事</option></select>' : '';
+    const recent = treeSpec?.semanticHits && pane.search ? state.recentQueries?.[pane.search.channel] ?? [] : [];
+    const history = recent.length ? '<select class="explorer-search-view" data-editor-key="search-history" data-editor-search-history aria-label="最近搜索">'
+      + '<option value="">最近搜索</option>' + recent.map(term => `<option value="${e(term)}">${e(term)}</option>`).join('') + '</select>' : '';
+    const searchModeAttribute = semanticMode ? ` data-editor-explorer-search-mode="${semanticMode}"` : '';
     const tree = treeSpec && projectEditorExplorerTree(treeSpec.positions, { ...treeSpec.options, query, filtering,
+      ...(semanticMode && treeSpec.semanticHits ? { searchPresentation: { mode: semanticMode, hitsFor: treeSpec.semanticHits(query),
+        aggregated: new Set(state.searchAggregated) } } : {}),
       domainVisible: node => (treeSpec.options.domainVisible?.(node) ?? true) && activeFacets.every(facet => {
         const values = node.filterValues?.[facet.key] ?? (facet.key === 'kind' ? node.resource?.kind : undefined);
         return typeof values === 'string' ? values === facet.value : values?.includes(facet.value);
@@ -144,8 +158,9 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         return select({...facet,value,groups:[{options:facet.options}]}, 'filter:'+facet.key);
       }).join('');
       return `<section class="editor-explorer-pane explorer-single" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="single-pane"
-        aria-label="${e(pane.title)}"${filtering ? ' data-editor-filter-active' : ''}>
+        aria-label="${e(pane.title)}"${filtering ? ' data-editor-filter-active' : ''}${searchModeAttribute}>
         <div class="explorer-query" data-editor-key="query">${renderEditorExplorerSearch(ctx,{...pane.search!,query,className:undefined})}
+        ${searchMode}${history}
         ${panel ? `<button type="button" class="mini-action" data-sidebar-action="filters" data-editor-explorer-control="filters"
           aria-expanded="${filtersOpen}" aria-controls="${e(panel)}">筛选${count ? ' '+count : ''}</button>` : ''}</div>
         ${panel ? `<div class="editor-explorer-filters" id="${e(panel)}" data-editor-key="sidebar-filters"${filtersOpen ? '' : ' hidden'}>
@@ -156,17 +171,17 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
           ? `<nav data-world-tree aria-label="${e(pane.title)}">${content}</nav>` : content)}
       </section>`;
     }
-    return `<section class="editor-explorer-pane ${pane.className ?? ''}" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="${e(pane.key)}" aria-label="${e(pane.title)}"${pane.hidden ? ' hidden' : ''}${filtering ? ' data-editor-filter-active' : ''}>
+    return `<section class="editor-explorer-pane ${pane.className ?? ''}" data-editor-explorer-pane="${e(pane.key)}" data-editor-key="${e(pane.key)}" aria-label="${e(pane.title)}"${pane.hidden ? ' hidden' : ''}${filtering ? ' data-editor-filter-active' : ''}${searchModeAttribute}>
     ${pane.tools || pane.filters ? renderEditorDirectoryTools('目录工具', (pane.filters
       ? `<button type="button" class="mini-action" data-sidebar-action="filters" data-editor-explorer-control="filters" aria-expanded="${filtersOpen}" aria-controls="${e(pane.filters.id)}">搜索与筛选 <span aria-hidden="true">${filtersOpen ? '▾' : '▸'}</span></button>` : '') + (pane.tools ?? ''), `${pane.key}-tools`) : ''}
     ${pane.filters && summary ? `<div class="editor-explorer-summary" data-editor-key="sidebar-summary"><span title="${e(summary)}">${e(summary)}</span><button type="button" class="mini-action" data-sidebar-action="clear" data-editor-explorer-control="clear">清除筛选</button></div>` : ''}
     ${pane.filters ? `<div class="editor-explorer-filters" id="${e(pane.filters.id)}" data-editor-key="sidebar-filters"${filtersOpen ? '' : ' hidden'}>
-      ${search}${facets.map(facet => {
+      ${search}${searchMode}${history}${facets.map(facet => {
         const control = `filter:${facet.key}`;
         const value = facet.selected?.value ?? '';
         return facet.presentation === 'select' ? select({ ...facet, value, groups: [{ options: facet.options }] }, control)
           : `<div class="editor-explorer-choices" role="group" aria-label="${e(facet.label)}">${facet.options.map(option => choice(control, option, { ...facet, value })).join('')}</div>`;
-      }).join('')}</div>` : search}
+    }).join('')}</div>` : search + searchMode + history}
     ${pane.controls ?? ''}
     ${renderEditorDirectoryScroll(ctx, pane.scrollKey, pane.listKey, pane.listClass ?? '', pane.navigationAttribute
       ? `<nav ${pane.navigationAttribute} aria-label="${e(pane.title)}">${content}</nav>` : content)}
@@ -342,8 +357,18 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         const tree = paneKey && description.panes.find(pane => pane.key === paneKey)?.tree;
         return paneKey && key && tree ? cacheFor(paneKey).resolve(tree.positions).byKey.get(key) : undefined;
       },
-      open: request => (provider.canOpen?.(request) ?? true) && (provider.openResource?.(request) ?? false),
+      open: request => {
+        const pane = description.panes.find(pane => !pane.hidden && pane.tree?.semanticHits && pane.search
+          && cacheFor(pane.key).resolve(pane.tree.positions).byKey.has(request.placementKey ?? ''));
+        const channel = pane?.search?.channel;
+        const query = channel && service.query(type, channel).trim();
+        const scoped = channel && query ? { ...request, search: { query, channel } } : request;
+        const opened = (provider.canOpen?.(scoped) ?? true) && (provider.openResource?.(scoped) ?? false);
+        if (opened && scoped.search) service.rememberQuery(type, scoped.search.channel);
+        return opened;
+      },
       onQuery: () => {
+        provider.searchChanged?.();
         // A query changes visibility, not the underlying declarations. Explicit reveals must be re-resolved.
         const tree = description.panes[0]?.tree;
         const reuse = !!description.categories && !!tree && !tree.options.revealPlacementKey;
@@ -410,11 +435,47 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     root.addEventListener('click', event => {
       const retry = event.target instanceof Element ? event.target.closest('[data-editor-explorer-retry]') : null;
       if (retry && root.contains(retry) && current()) { void load(true); return; }
+      const aggregate = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-editor-search-aggregate]') : null;
+      if (aggregate && root.contains(aggregate) && current()) {
+        const key = aggregate.dataset.editorSearchAggregate;
+        if (key) {
+          event.preventDefault();
+          service.toggleSearchAggregation(type, key);
+          refresh(true, true);
+        }
+        return;
+      }
       const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-editor-explorer-control]') : null;
       if (button && root.contains(button)) changeControl(button, event);
     }, { signal: controls.signal });
     root.addEventListener('change', event => {
-      if (event.target instanceof HTMLSelectElement) changeControl(event.target, event);
+      if (!(event.target instanceof HTMLSelectElement)) return;
+      if (event.target.hasAttribute('data-editor-search-view') && current()) {
+        service.setFilter(type, 'storySearchView', event.target.value === 'all' ? 'all' : '');
+        provider.searchChanged?.();
+        refresh(true, true);
+        return;
+      }
+      if (event.target.hasAttribute('data-editor-search-history') && current()) {
+        const term = event.target.value;
+        const pane = description.panes.find(pane => !pane.hidden && pane.tree?.semanticHits && pane.search);
+        if (!term || !pane?.search || !service.snapshot(type).recentQueries?.[pane.search.channel]?.includes(term)) return;
+        service.setQuery(type, pane.search.channel, term);
+        service.clearReveal(type);
+        service.clearSearchExpansions(type);
+        provider.searchChanged?.();
+        refresh(true, true);
+        return;
+      }
+      changeControl(event.target, event);
+    }, { signal: controls.signal });
+    root.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || !(event.target instanceof HTMLInputElement) || !current()) return;
+      const channel = event.target.dataset.editorExplorerQuery;
+      if (channel && description.panes.some(pane => !pane.hidden && pane.search?.channel === channel && pane.tree?.semanticHits)) {
+        service.rememberQuery(type, channel);
+        refresh(true, true);
+      }
     }, { signal: controls.signal });
     let unbindActions: (() => void) | undefined;
     const dispose = () => {

@@ -1,6 +1,8 @@
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentQuery } from '../../data-services/authoring/content-query';
 import { openAuthorNavi, openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
+import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
@@ -587,6 +589,7 @@ export class StoryEditorController {
         } : pane) };
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
+      searchChanged: () => this.clearStorySearchHit(),
       bindActions: root => this.isOpen() ? this.bind(root) : undefined,
     };
   }
@@ -662,6 +665,9 @@ export class StoryEditorController {
       },
     }));
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
+    const cursor = this.isOpen() ? this.activeBrowseInstance.state.storySearch : undefined;
+    const visibleHit = !this.state.preview && cursor && this.explorer.query('story', cursor.channel).trim() === cursor.query
+      && this.storySearchScope() === cursor.scope ? cursor : undefined;
     const target = this.state.target;
     const source = this.state.sourceSelection;
     const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
@@ -670,8 +676,11 @@ export class StoryEditorController {
     const organization = target?.kind === 'story' && packId && runtimePackAvailable(this.packQuery, packId)
       && this.ctrl.workbenchContentRuntime?.workingCopies.isAuthorView(packId)
       ? '<button type="button" class="mini-action" data-editor-action="open-story-materials">资料关联</button>' : '';
-    return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center'
-      && (edit || organization) && !previewLeft ? { ...column, footer: `${edit}${organization}${column.footer ?? ''}` } : column),
+    return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && !previewLeft
+      ? { ...column, ...(edit || organization ? { footer: `${edit}${organization}${column.footer ?? ''}` } : {}),
+        ...(visibleHit ? { content: `<p class="story-editor-hint" data-editor-key="current-story-search" data-story-search-current role="status"
+          ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
+          · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
       ...storyEditorBusinessChrome(ctx, this.state, instances) };
   }
@@ -1523,7 +1532,68 @@ export class StoryEditorController {
     const projection = this.syncStoryExplorerSource(normalized);
     const expected = this.storyBrowseSeed(target, source, projection).resourceKey;
     if (expected !== request.resource.resourceKey) return false;
-    return this.openFromExplorer(target, source);
+    const search = request.origin === 'explorer-placement' && request.search
+      && request.search.query === this.explorer.query('story', request.search.channel).trim() ? request.search : undefined;
+    const same = this.isOpen() && this.browseInstances.active?.resourceKey === expected
+      && this.state.target?.kind === target.kind && this.state.target.id === target.id;
+    if (!(search && same ? this.canOpenFromExplorer(target, projection) : this.openFromExplorer(target, source))) return false;
+    if (search) this.selectStorySearchHit(target, source, projection, expected, search, same);
+    return true;
+  }
+
+  private storySearchScope(): string {
+    const copy = this.workingTargetSource()?.copy;
+    const filters = this.explorerSnapshot.filters;
+    return JSON.stringify([this.browseInstances.active?.resourceKey, this.state.sourceSelection, this.packQuery.getRunningPackRevision?.(),
+      copy?.recordId, copy?.revision, filters.category, filters.kind, filters.init, filters.storySearchView]);
+  }
+
+  private clearStorySearchHit(): void {
+    if (this.isOpen() && this.activeBrowseInstance.state.storySearch) {
+      this.activeBrowseInstance.state.storySearch = undefined;
+      this.requestRefresh();
+    }
+  }
+
+  private selectStorySearchHit(target: StoryEditorTarget, source: string, projection: StoryExplorerProjection, resourceKey: string,
+    search: NonNullable<EditorResourceOpenRequest['search']>, same: boolean): void {
+    if (!this.isOpen() || this.state.preview) return;
+    const active = this.activeBrowseInstance.state;
+    const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
+    const working = this.workingTargetSource();
+    const row = working && this.readWorkingTarget(working);
+    const input = row?.row.value ?? (working ? undefined : target.kind === 'story'
+      ? projection.drafts.find(draft => !draft.entryOnly && draft.document.id === target.id)?.document ?? registry.stories.get(target.id)
+      : storyEntries({ drafts: projection.drafts }, registry.storyEntries).get(target.id));
+    const value = input as Record<string, unknown> | undefined;
+    if (!value || value.id !== target.id) { active.storySearch = undefined; this.requestRefresh(); return; }
+    const label = target.kind === 'story' && typeof value.name === 'string' ? value.name
+      : typeof value.openingTitle === 'string' && value.openingTitle ? value.openingTitle
+      : registry.stories.get(String(value.storyId))?.name ?? target.id;
+    const subject: StorySearchSubject = { resourceKey, sourceKey: source, id: target.id, kind: target.kind, label,
+      definition: value as unknown as StoryDef | StoryEntryDef,
+      metadata: [row?.path ?? '', typeof value.storyId === 'string' ? value.storyId : ''] };
+    const hits = searchStorySubject(subject, storySearchToken(search.query));
+    if (!hits.length) { active.storySearch = undefined; this.requestRefresh(); return; }
+    const scope = this.storySearchScope();
+    const signature = JSON.stringify(hits.map(hit => [hit.key, hit.excerpt]));
+    const previous = active.storySearch;
+    const continuing = same && previous?.scope === scope && previous.query === search.query && previous.channel === search.channel
+      && previous.signature === signature;
+    const index = continuing ? (previous.index + 1) % hits.length : 0;
+    const hit = hits[index];
+    active.storySearch = { ...search, scope, signature, index, total: hits.length, hit };
+    if (hit.nodeId) {
+      if (this.state.selectedNodeId !== hit.nodeId) this.closeThemeContentEdit();
+      this.rememberInspectorScroll();
+      this.pendingInspectorScroll = undefined;
+      this.state.inspectorView = 'node';
+      this.state.selectedNodeId = hit.nodeId;
+      this.revealNodeId = hit.nodeId;
+    } else if (target.kind === 'story') this.state.inspectorView = 'story';
+    else this.state.entryEditorTab = 'basic';
+    if (continuing && index === 0) this.ctrl.toast.show('已到本故事最后一处命中，回到第一处。');
+    this.requestRefresh();
   }
   duplicateActiveResource(): boolean {
     if (!this.isOpen() || !this.state.target) return false;
@@ -3971,7 +4041,8 @@ export class StoryEditorController {
           && this.ctrl.authoringProjectIndex() === index && current?.kind === 'entry'
           && origin.copy === current.copy && origin.path === current.path;
       };
-      const rows = storyNaviRows(this.packQuery.getRunningPackSources?.() ?? [], origin.copy.recordId, index);
+      const rows = storyNaviRows(this.packQuery.getRunningPackSources?.() ?? [], origin.copy.recordId, index,
+        record => this.packQuery.getPackRecord?.(record)?.datapack.stories);
       const select = (row: NaviRow) => {
         if (!active() || row.disabled
           || !referenceChoices(field).some(option => option.value === row.value && !option.disabled)
