@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,7 +43,7 @@ for (const filePath of sources) {
   for (const match of source.matchAll(importPattern)) {
     const specifier = match[1];
     if (!specifier.startsWith('.')) continue;
-    const resolved = path.resolve(path.dirname(filePath), specifier);
+    const resolved = path.resolve(path.dirname(filePath), specifier.replace(/\.tsx?$/, ''));
     const target = forbidden.find(directory => isWithin(resolved, directory));
     if (target && !(label === 'src/engine' && compatibilityShims.has(filePath))) {
       violations.push({
@@ -74,6 +75,46 @@ checkBoundary(listTypeScriptFiles(path.join(root, 'src', 'arona-clicker', 'servi
   path.join(root, 'src', 'app'),
 ], 'Map projection');
 
+const uiRoot = path.join(root, 'src', 'ui');
+const boot = path.join(uiRoot, 'main.ts');
+const demo = path.join(uiRoot, 'development', 'area-map-demo.ts');
+const controller = path.join(uiRoot, 'controller', 'controller.ts');
+const forbiddenUiRoots = [
+  path.join(root, 'src', 'arona-clicker', 'state', 'state-mutation-service'),
+  ...['runtime', 'runtime-game-instance', 'runtime-game-surface', 'runtime-wiring', 'runtime-development-commands']
+    .map(file => path.join(root, 'src', 'arona-clicker', 'runtime', file)),
+];
+checkBoundary(listTypeScriptFiles(uiRoot).filter(file => ![boot, demo, controller].includes(file)),
+  forbiddenUiRoots, 'UI uses read models and commands');
+checkBoundary([controller], forbiddenUiRoots.filter(file => file !== path.join(root, 'src', 'arona-clicker', 'runtime', 'runtime')),
+  'UI Controller uses read models and commands');
+
+// Actual object boundary as well as import direction. Prevent resurrecting raw global handles
+// or accessing static service members through an accidental cast at a UI action call-site.
+const rawGameMembers = new Set(['mutations', 'effectEngine', 'tickSystem', 'funcletExecutor', 'triggerSystem',
+  'storyService', 'storyPresentation', 'itemService', 'enhancementService', 'initService', 'spotService',
+  'sessionService', 'chatFlowService', 'imageStore', 'eventBus', 'devLog', 'inits']);
+function checkUiGameSurface(file) {
+  const source = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.ESNext, true);
+  ts.forEachChild(source, visit);
+  function visit(node) {
+    if (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) {
+      let receiver = node.expression;
+      while (ts.isAsExpression(receiver) || ts.isParenthesizedExpression(receiver) || ts.isNonNullExpression(receiver)) receiver = receiver.expression;
+      const rawGame = ts.isIdentifier(receiver) ? receiver.text === 'game'
+        : ts.isPropertyAccessExpression(receiver) && receiver.name.text === 'game';
+      const key = ts.isPropertyAccessExpression(node) ? node.name.text
+        : ts.isStringLiteral(node.argumentExpression) ? node.argumentExpression.text : '';
+      if (key === '__game' || (rawGame && file !== boot && file !== demo && rawGameMembers.has(key))) {
+        violations.push({ file: path.relative(root, file), import: node.getText(source),
+          target: key, label: 'UI must not receive raw instance services' });
+      }
+    }
+    ts.forEachChild(node, visit);
+  }
+}
+for (const file of listTypeScriptFiles(uiRoot)) checkUiGameSurface(file);
+
 if (violations.length > 0) {
   console.error('Architecture boundary violations:');
   for (const violation of violations) {
@@ -82,4 +123,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools and Map projections.');
+console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Map projections and UI game ports.');

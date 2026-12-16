@@ -18,7 +18,7 @@ const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', '
   'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'beginWorkspaceAuthoring', 'endWorkspaceAuthoring', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly (keyof AronaClickerRuntime)[];
 const workingKeys = ['authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
   'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
-  'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'hasUnsavedWork', 'workingFileVector'] as const satisfies readonly (keyof PackWorkingCopies)[];
+  'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'hasUnsavedWork', 'workingFileVector', 'workingStamp'] as const satisfies readonly (keyof PackWorkingCopies)[];
 
 type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
   | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
@@ -39,18 +39,26 @@ type OptionalHost = Partial<Pick<AronaClickerRuntime, typeof catalogKeys[number]
   | WorkbenchKeys | IoKeys | SaveKeys | 'workingCopies'>>;
 export type RuntimeUiHostSource = HostSource & OptionalHost;
 
-function bindings<T extends object, K extends keyof T>(source: T, keys: readonly K[]): Partial<Pick<T, K>> {
+function bindings<T extends object, K extends keyof T>(source: T, keys: readonly K[],
+  output: (result: unknown, key: K) => unknown = result => result): Partial<Pick<T, K>> {
   const port = {} as Partial<Pick<T, K>>;
   for (const key of keys) if (typeof source[key] === 'function') Object.defineProperty(port, key, {
     enumerable: true,
-    value: (...args: unknown[]) => Reflect.apply(source[key] as (...values: unknown[]) => unknown, source, args),
+    value: (...args: unknown[]) => output(Reflect.apply(source[key] as (...values: unknown[]) => unknown, source, args), key),
   });
   return port;
 }
 
 /** Non-gameplay host abilities, separated from the state read model and GameCommands. */
 export function createRuntimeUiHost(source: RuntimeUiHostSource) {
-  const packs = Object.freeze(bindings(source, [...catalogKeys, ...packKeys]));
+  const packs = Object.freeze({
+    ...bindings(source, catalogKeys, (value, key) => {
+      if (key === 'onPackOrganizationChange' || key === 'subscribePackLibrary') return value;
+      if (key === 'readPackWorkStates' && value instanceof Promise) return value.then(rows => structuredClone(rows));
+      return value && typeof value === 'object' ? structuredClone(value) : value;
+    }),
+    ...bindings(source, packKeys),
+  });
   const author = source.workingCopies && source.applyWorkspaceConfiguration && source.getPackCatalog
     ? Object.freeze({
       ...bindings(source, [...authorKeys, 'getRunningPackSources', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),

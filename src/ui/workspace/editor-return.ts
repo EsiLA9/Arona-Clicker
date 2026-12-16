@@ -35,7 +35,7 @@ export function restoreEditorReturn(ctrl: UIController, saved?: EditorReturn): v
     || target.kind === 'character' && ctrl.game.rosterSystem.isOwned(ctrl.game.state, target.variantId)
     || target.kind === 'area' && ctrl.game.world.areas.has(target.areaId)
     || target.kind === 'map' && ctrl.game.mapRun.getSnapshot()?.runId === target.runId
-    || target.kind === 'map-entry' && ctrl.game.registry.maps.has(target.mapId)
+    || target.kind === 'map-entry' && ctrl.game.mapRun.getEntryView(target.mapId).reason !== 'map-not-found'
     || target.kind === 'operation' && Boolean(ctrl.game.operationEntry.getView(target.runId))
     || target.kind === 'area-map' && panel.areaMapSession?.sessionId === target.sessionId);
   ctrl.serviceThemeOverride = saved && target.kind === 'service' ? saved.serviceTheme : undefined;

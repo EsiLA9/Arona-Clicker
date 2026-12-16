@@ -109,7 +109,7 @@ export interface EntityDraft {
 export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['type'][];
 export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
 
-export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom'>, draft: EntityDraft) {
+export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' | 'write'>, draft: EntityDraft) {
   const {row} = draft;
   const {record, table, path, key} = row;
   const copy = copies.get(record);

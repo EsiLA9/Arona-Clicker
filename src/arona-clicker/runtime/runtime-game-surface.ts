@@ -1,9 +1,6 @@
 import type { GameInstance } from './runtime-game-instance';
 import { bindDevelopmentCommands } from './runtime-development-commands';
 
-/** Structural read/command contract accepted by both a standalone game and the app host. */
-export type GameSurface = Omit<GameInstance, 'bindContent' | 'assertWriteAuthorized' | 'captureWritePermit' | 'previewStoryWithContent' | 'captureSaveData' | 'engineWitness' | 'attachWitnessAuthority' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
-
 /**
  * Runtime remains a stable UI port, but it owns rather than extends its current game.
  * Each call takes exactly one game reference. Internal game services never use this
@@ -25,6 +22,9 @@ export abstract class RuntimeGameSurface {
 
   /** Issued only by the opt-in development composition. Never attaches to the formal controller. */
   openDevelopmentCommands() {
+    if ('hasPersistentSession' in this && this.hasPersistentSession === true) {
+      throw new Error('正式存档会话不提供试玩写入；请从本地试玩入口打开。');
+    }
     const game = this.writableGame;
     return bindDevelopmentCommands(game, this.captureUiOwner());
   }

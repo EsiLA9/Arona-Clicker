@@ -132,7 +132,7 @@ function pointerParent(raw: unknown, pointer: string) {
 }
 
 /** 0562 owns the resulting batch. Verify all guards first; no file changes are committed individually. */
-export function applyContentChange(copies: PackWorkingCopies, plan: ContentChangePlan): PackWorkingCopy {
+export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'workingStamp' | 'workingFileVector' | 'writeFrom'>, plan: ContentChangePlan): PackWorkingCopy {
   if (plan.status !== 'ready') throw new Error('只有通过核对的内容变更计划可以执行。');
   const query = issued.get(plan);
   if (!query || query.at(plan.target.at).status !== 'ok') throw new Error('变更计划已过期，请重新预览。');
