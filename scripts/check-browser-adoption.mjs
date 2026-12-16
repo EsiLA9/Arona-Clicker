@@ -4,6 +4,7 @@
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
  * Use --playground for the developer-only memory session and real grant button.
+ * Use --area-demo for actual pointer clicks through the original authored AreaMap Demo.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -17,12 +18,14 @@ const browser = process.env.ARONA_TEST_CHROME;
 if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
 const playground = process.argv.includes('--playground');
-if (playground && process.argv.includes('--legacy')) throw new Error('Choose either --playground or --legacy.');
-if (!playground) await access('web-dist/src/ui/index.html');
+const areaDemo = process.argv.includes('--area-demo');
+const dev = playground || areaDemo;
+if ([playground, areaDemo, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve('.test-artifacts/product-v4-browser-'));
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(playground ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
   { stdio: ['ignore','pipe','inherit'] });
 let previewLog = '';
 let launchError;
@@ -33,7 +36,7 @@ preview.stdout.on('data', raw => {
 });
 preview.once('error', error => { launchError = error; });
 preview.once('exit', exit => { launchError = new Error('The isolated preview exited with code ' + exit); });
-const chrome = spawn(browser, ['--headless','--disable-gpu','--no-first-run',
+const chrome = spawn(browser, ['--headless','--disable-gpu','--no-first-run','--window-size=1440,1000',
   '--remote-debugging-port=0','--remote-debugging-address=127.0.0.1', '--user-data-dir=' + profile, 'about:blank'],
   { stdio: ['ignore','ignore','ignore'] });
 chrome.once('error', error => { launchError = error; });
@@ -79,7 +82,12 @@ try {
   });
   const send = (method, params={}) => new Promise((ok,reject) => {
     const id=++call;
-    pending.set(id,{ok,reject});ws.send(JSON.stringify({id,method,params}));
+    const timer = setTimeout(() => {
+      if (pending.delete(id)) reject(new Error(`Chromium did not reply to ${method}`));
+    }, 6000);
+    pending.set(id,{ok: value => { clearTimeout(timer); ok(value); },
+      reject: error => { clearTimeout(timer); reject(error); }});
+    ws.send(JSON.stringify({id,method,params}));
   });
   const evaluate = async expression => {
     const value = await send('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true});
@@ -128,7 +136,7 @@ try {
       });
     })()`);
   }
-  const url = '/game' + (playground ? '?devConsole=gameplay-b' : '');
+  const url = '/game' + (playground ? '?devConsole=gameplay-b' : areaDemo ? '?areaMapDemo=1' : '');
   await send('Page.navigate',{url:origin + url});
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
@@ -137,7 +145,69 @@ try {
     await send('Page.reload',{ignoreCache:true});
     await ready(previous);
   } else await ready();
-  if (playground) {
+  if (areaDemo) {
+    const clickVisible = async selector => {
+      const point = await wait(() => evaluate(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        if (!el || el.matches(':disabled,[aria-disabled=true]')) return null;
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height) return null;
+        const x = r.x + r.width / 2, y = r.y + r.height / 2;
+        const hit = document.elementFromPoint(x, y);
+        return hit === el || el.contains(hit) ? { x, y } : null;
+      })()`), 'AreaMap did not expose clickable control ' + selector);
+      await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+      await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
+      await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+    };
+    const travel = async (from, node) => {
+      await clickVisible('[data-area-map-open="area-map-demo:area:' + from + '"]');
+      await clickVisible('[data-area-map-node="' + node + '"] .area-map-node__point');
+      await clickVisible('[data-area-map-action="travel"][data-area-map-travel-node="' + node + '"]');
+    };
+    const texts = ['你穿过街道，抵达了中央广场。', '接下来，去哪里看看呢？'];
+    const outputs = () => evaluate(`[...document.querySelectorAll('.chat-narration-text')].map(node => node.textContent)`);
+    await travel('a', 'plaza');
+    const readArrival = () => evaluate(`JSON.stringify({
+      area: __ui.game.state.currentAreaId,
+      story: __ui.game.story.getPlaybackView(null),
+      layout: [...document.querySelectorAll('[data-workspace-frame]')].map(e => e.getAttribute('data-workspace-frame')),
+      text: document.body.innerText.slice(0, 4300)
+    })`);
+    const sendSelector = '[data-send][data-story-token]';
+    const waitLine = async line => {
+      try { return await wait(async () => { const actual = await outputs(); return actual.includes(line) && actual; },
+        'first arrival did not render authored narration: ' + line, 18000); }
+      catch (error) {
+        console.error('AreaMap review sample:', await readArrival().catch(failure => String(failure)));
+        console.error('AreaMap exceptions:', JSON.stringify(watched.filter(x => x.exceptionDetails)));
+        throw error;
+      }
+    };
+    await waitLine(texts[0]);
+    await clickVisible(sendSelector); // The actual story intentionally waits for the player's continuation.
+    const narrated = await waitLine(texts[1]);
+    assert.ok(narrated.indexOf(texts[0]) < narrated.indexOf(texts[1]));
+    const chat = await evaluate('document.body.innerText');
+    assert.ok(chat.indexOf('移动到了 中央广场') >= 0 && chat.indexOf('移动到了 中央广场') < chat.indexOf(texts[0]));
+    const gate = await wait(() => evaluate(`(() => {
+      if (document.querySelector('[data-area-map-open="area-map-demo:area:b"]:not(:disabled)')) return 'map';
+      if (document.querySelector(${JSON.stringify(sendSelector)} + ':not(:disabled)')) return 'story';
+      return null;
+    })()`), 'story controls did not release the final line');
+    if (gate === 'story') await clickVisible(sendSelector);
+    await travel('b', 'current');
+    await travel('a', 'plaza');
+    await wait(() => evaluate(`!!document.querySelector('[data-area-map-open="area-map-demo:area:b"]')`), 'return to plaza was not observed');
+    const repeated = await outputs();
+    assert.deepEqual(texts.map(line => repeated.filter(s => s === line).length), [1, 1]);
+    const databases = await evaluate('(async () => (await indexedDB.databases()).map(db => db.name))()');
+    assert.equal(databases.some(name => name === 'arona-clicker-engine' || name === 'arona-clicker'), false);
+    const uncaughtExceptions = watched.filter(x => x.exceptionDetails).length;
+    assert.equal(uncaughtExceptions, 0);
+    console.log(JSON.stringify({ entry: url, first: texts, clickedRevisit: true, replayedFirstVisit: false, formalDatabase: false, uncaughtExceptions }, null, 2));
+  } else if (playground) {
     const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');
     const hasFormalDb = names => names.includes('arona-clicker-engine') || names.includes('arona-clicker');
     const before = await databaseNames();
