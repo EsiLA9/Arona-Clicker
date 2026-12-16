@@ -325,10 +325,6 @@ export interface UIRefreshObservation {
   fallbackReason?: string;
 }
 
-// Several views can borrow the same authoring checkpoint. The Runtime is not
-// owned by a view; only the first and last borrowers change its pause state.
-const authoringLeases = new WeakMap<RuntimeUiHostSource, { borrowers: number; finish: (resume: boolean) => void }>();
-
 function releaseUiResources(releases: ReadonlyArray<() => void>): void {
   for (const release of releases) {
     try { release(); } catch (error) { console.error('界面资源释放失败', error); }
@@ -518,7 +514,7 @@ export class UIController {
   readonly host: ReturnType<typeof createRuntimeUiHost>;
 
   constructor(
-    private readonly source: RuntimeUiReadSource & GameCommandSource & RuntimeUiHostSource,
+    source: RuntimeUiReadSource & GameCommandSource & RuntimeUiHostSource,
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
@@ -662,8 +658,8 @@ export class UIController {
       () => this.unbindEvents?.(),
       () => this.disconnectLocalPackConfiguration?.(),
       () => this.storyEditor.dispose(),
-      () => this.endEditorSession(false, false),
-      () => this.releaseAuthoringLease?.(false),
+      () => this.endEditorSession(),
+      () => this.releaseWorkbenchAuthoring(),
       () => this.releaseWorkbenchSources(), // also covers reads outside editor routes
       () => this.selectorPage.dispose(),
       () => this.popovers.dispose(),
@@ -2722,7 +2718,7 @@ export class UIController {
       if (deferCleanup) this.installWorkspaceRoute(route);
       else this.enterWorkspaceRoute(route);
       if (!this.workbench.enter({ theme, returnTo })) return false;
-      if (!deferCleanup) this.pauseWorkbenchGame();
+      if (!deferCleanup) this.ensureWorkbenchAuthoring();
     }
     this.panelState.workspace = undefined;
     this.panelState.storyEditor = this.storyEditor.state;
@@ -2734,7 +2730,7 @@ export class UIController {
     this.workbench.session?.theme.preview(null);
   }
 
-  endEditorSession(restore = false, resume = true): void {
+  endEditorSession(restore = false): void {
     const session = this.workbench.session;
     if (!session) return;
     ++this.workbenchIntent;
@@ -2747,11 +2743,11 @@ export class UIController {
       () => this.releaseWorkbenchSources(),
       () => this.workbench.explorer.clearTransientState(),
       () => restore ? restoreEditorReturn(this, session.returnTo) : discardEditorReturn(this, session.returnTo),
-      () => this.releaseAuthoringLease?.(resume),
+      () => this.releaseWorkbenchAuthoring(),
     ]);
   }
 
-  private releaseAuthoringLease?: (resume: boolean) => void;
+  private releaseAuthoringLease?: () => void;
   private finishWorkbenchExit?: () => void;
   private applyingWorkbenchExit = false;
 
@@ -2769,33 +2765,16 @@ export class UIController {
     return this.host.packs.isPackInteractionBlocked?.() ?? false;
   }
 
-  private pauseWorkbenchGame(): void {
+  private ensureWorkbenchAuthoring(): void {
     if (this.releaseAuthoringLease) return;
-    const runtime = this.workbenchContentRuntime;
-    let lease = authoringLeases.get(this.source);
-    if (!lease) {
-      const wasRunning = this.commands.pauseForAuthoring();
-      const resumeGame = this.commands.resumeAfterAuthoring;
-      try { runtime?.beginWorkspaceAuthoring(wasRunning); }
-      catch (error) {
-        releaseUiResources([() => runtime?.endWorkspaceAuthoring(), () => resumeGame(wasRunning)]);
-        throw error;
-      }
-      lease = { borrowers: 0, finish: resume => {
-        try { runtime?.endWorkspaceAuthoring(); }
-        finally { resumeGame(resume && wasRunning); }
-      } };
-      authoringLeases.set(this.source, lease);
-    }
-    const borrowed = lease;
-    borrowed.borrowers++;
-    this.releaseAuthoringLease = (resume: boolean) => {
-      this.releaseAuthoringLease = undefined;
-      if (--borrowed.borrowers > 0) return;
-      authoringLeases.delete(this.source);
-      borrowed.finish(resume);
-    };
+    this.releaseAuthoringLease = this.commands.acquireWorkspaceAuthoring();
     this.prepareAuthoringSources();
+  }
+
+  private releaseWorkbenchAuthoring(): void {
+    const release = this.releaseAuthoringLease;
+    this.releaseAuthoringLease = undefined;
+    release?.();
   }
 
   get explorerSourcesPending(): boolean {
@@ -2857,7 +2836,7 @@ export class UIController {
       if (!current()) return;
       if (storyActive) this.storyEditor.commitWorkbenchLeave();
       this.modal.close();
-      this.endEditorSession(!newTest, !newTest);
+      this.endEditorSession(!newTest);
       if (newTest) {
         this.started = false;
         this.pendingRestart = false;
@@ -3219,7 +3198,7 @@ export class UIController {
       if (!preserveMounts || !location) this.workbench.saveDescriptions();
       try {
         if (!previousSession && this.workbench.session) {
-          this.pauseWorkbenchGame();
+          this.ensureWorkbenchAuthoring();
           const route = this.panelState.workspaceNavigation?.current;
           if (route) this.releaseWorkspaceForRoute(route, navigation?.current);
           this.areaMaps.beforeRender();

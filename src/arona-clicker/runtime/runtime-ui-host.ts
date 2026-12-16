@@ -18,7 +18,7 @@ const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'remove
   'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly MethodKeys<PackCatalogCommands>[];
 const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
   'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
-  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'beginWorkspaceAuthoring', 'endWorkspaceAuthoring', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
+  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
 const workingKeys = ['authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
   'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
   'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'workingFileVector', 'workingStamp'] as const satisfies readonly MethodKeys<PackWorkingCopies>[];

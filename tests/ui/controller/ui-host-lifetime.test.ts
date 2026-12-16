@@ -101,22 +101,19 @@ it('keeps another editor session and the runtime checkpoint when one host exits,
   const game = await fixture();
   const left = controllerFor(game), right = controllerFor(game);
   left.mount(); right.mount();
-  const begin = vi.spyOn(game, 'beginWorkspaceAuthoring'), end = vi.spyOn(game, 'endWorkspaceAuthoring');
+  const acquire = vi.spyOn(game, 'acquireWorkspaceAuthoring');
   left.openWorldBrowser(true); right.openWorldBrowser(true);
   expect(left.workbench.isOpen && right.workbench.isOpen).toBe(true);
-  expect(begin).toHaveBeenCalledTimes(1);
+  expect(acquire).toHaveBeenCalledTimes(2);
   const survivingShell = right.root.querySelector('[data-editor-workspace]');
   returnToGame(left);
   expect(left.workbench.isOpen).toBe(false);
   expect(left.root.querySelector('[data-editor-workspace]')).toBeNull();
-  expect(end).not.toHaveBeenCalled();
   expect(right.workbench.isOpen).toBe(true);
   expect(right.root.querySelector('[data-editor-workspace]')).toBe(survivingShell);
   left.destroy();
-  expect(end).not.toHaveBeenCalled();
   returnToGame(right);
   expect(right.workbench.isOpen).toBe(false);
-  expect(end).toHaveBeenCalledTimes(1);
   expect(right.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
 });
 
@@ -148,4 +145,75 @@ it('does not restore a modal, notice, shell or inert flag from an exit result af
   expect(left.root.childElementCount).toBe(0);
   expect(right.workbench.isOpen).toBe(true);
   expect(document.body.textContent).not.toContain('old exit failure');
+});
+
+it.each(['back', 'destroy', 'paused'])('preserves the surviving player driver when the author leaves via %s', async mode => {
+  const game = await fixture();
+  const player = controllerFor(game), author = controllerFor(game);
+  player.mount(); author.mount();
+  if (mode === 'paused') game.stop(); else game.start();
+  const running = game.running;
+  expect(running).toBe(mode !== 'paused');
+  author.openWorldBrowser(true);
+  expect(author.workbench.isOpen).toBe(true);
+  expect(game.running).toBe(false);
+  const before = game.state.totalFrames;
+  if (mode === 'back') returnToGame(author); else author.destroy();
+  expect(player.root.isConnected).toBe(true);
+  expect(game.running).toBe(running);
+  if (running) {
+    await vi.waitFor(() => expect(game.state.totalFrames).toBeGreaterThan(before), { timeout: 2500 });
+  }
+});
+
+it('waits for the last editor and honors a deliberate driver stop during authoring', async () => {
+  const game = await fixture();
+  const player = controllerFor(game), first = controllerFor(game), second = controllerFor(game);
+  player.mount(); first.mount(); second.mount(); game.start();
+  first.openWorldBrowser(true); second.openWorldBrowser(true);
+  expect(game.running).toBe(false);
+  first.destroy(); first.destroy();
+  expect(game.running).toBe(false);
+  returnToGame(second);
+  expect(game.running).toBe(true);
+  second.openWorldBrowser(true);
+  game.stop();
+  returnToGame(second);
+  expect(game.running).toBe(false);
+});
+
+
+it('retires the game before the production shutdown callback releases authoring', async () => {
+  const game = await fixture();
+  const player = controllerFor(game), author = controllerFor(game);
+  player.mount(); author.mount(); game.start();
+  author.openWorldBrowser(true);
+  const oldDriver = vi.spyOn(game.sessionService, 'start');
+  expect(game.running).toBe(false);
+  game.dispose(() => {
+    // Same ownership order as the host pagehide and startup failure callbacks:
+    // UI disposal must happen without letting the last release revive this owner.
+    author.destroy();
+    expect(player.root.isConnected).toBe(true);
+    expect(game.running).toBe(false);
+    player.destroy();
+  });
+  expect(oldDriver).not.toHaveBeenCalled();
+  expect(game.running).toBe(false);
+});
+
+it.each([false, true])('authorizing a candidate (new test = %s) only restores the appropriate owner', async startNewTest => {
+  const game = await fixture();
+  const player = controllerFor(game), author = controllerFor(game);
+  player.mount(); author.mount(); game.start();
+  const original = game.instanceId;
+  const oldDriver = vi.spyOn(game.sessionService, 'start');
+  author.openWorldBrowser(true);
+  const applied = await game.applyWorkspaceConfiguration(game.getPackConfiguration(), startNewTest);
+  expect(applied.ok, applied.message).toBe(true);
+  expect(game.instanceId).not.toBe(original);
+  expect(game.running).toBe(false);
+  author.destroy();
+  expect(oldDriver).not.toHaveBeenCalled();
+  expect(game.running).toBe(!startNewTest);
 });

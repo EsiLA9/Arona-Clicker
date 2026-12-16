@@ -221,6 +221,9 @@ export abstract class RuntimeGameSurface {
   start(...args: Parameters<GameInstance['start']>): ReturnType<GameInstance['start']> {
     return this.writableGame.start(...args);
   }
+  acquireWorkspaceAuthoring(): () => void {
+    return this.writableGame.acquireWorkspaceAuthoring();
+  }
   pauseForAuthoring(...args: Parameters<GameInstance['pauseForAuthoring']>): ReturnType<GameInstance['pauseForAuthoring']> {
     return this.writableGame.pauseForAuthoring(...args);
   }

@@ -77,7 +77,7 @@ it('pins both enabled packs before saving and boots the last whole combination a
     saveWorkingCopy.mockImplementationOnce(copy => new Promise(resolve => {
       release = () => { working.set(copy.recordId, structuredClone(copy)); resolve(); };
     }));
-    game.beginWorkspaceAuthoring();
+    const releaseAuthoring = game.acquireWorkspaceAuthoring();
     const applying = game.applyWorkspaceConfiguration(configuration);
     await vi.waitFor(() => expect(release).toBeTypeOf('function'));
     const next = changeSpot(baseEdit.id, spot.id, '只留在工作文件的新版本');
@@ -89,7 +89,7 @@ it('pins both enabled packs before saving and boots the last whole combination a
     const result = await applying;
     expect(result.ok, result.message).toBe(true);
     await Promise.all([savedNext, savedNextGameplay]);
-    game.endWorkspaceAuthoring();
+    releaseAuthoring();
     const applied = library.getLastApplied()!;
     expect(applied.packs.map(pack => pack.id)).toEqual([baseEdit.id, gameplayEdit.id]);
     expect(applied.packs[1].manifest.dependencies).toEqual(['base']);

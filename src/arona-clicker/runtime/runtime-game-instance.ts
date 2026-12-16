@@ -1270,8 +1270,36 @@ export class GameInstance {
 
   // --- 生命周期 ---
 
+  private authoringPause?: { borrowers: number; resumeRunning: boolean };
+
+  get authoringRunningIntent(): boolean { return this.authoringPause?.resumeRunning ?? this.running; }
+
+  /** Each caller receives only its own release; internal staging may seed a successor's intent. */
+  acquireWorkspaceAuthoring(resumeRunning = this.running, mayRestore = () => true): () => void {
+    if (this.disposed) throw new Error('AuthoringOwnerUnavailable');
+    let hold = this.authoringPause;
+    if (!hold) {
+      this.pauseForAuthoring();
+      this.authoringPause = hold = { borrowers: 0, resumeRunning };
+    }
+    hold.borrowers++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      if (this.authoringPause !== hold || --hold.borrowers > 0) return;
+      this.authoringPause = undefined;
+      if (!this.disposed && mayRestore()) this.resumeAfterAuthoring(hold.resumeRunning);
+    };
+  }
+
   /** Start the world frame driver. Presentation has its own active-instance boundary. */
   start(): void {
+    if (this.authoringPause) {
+      this.#writeGate.assertWritable(true);
+      this.authoringPause.resumeRunning = true;
+      return;
+    }
     this.resumePublishedPresentation();
     this.sessionService.start();
   }
@@ -1292,18 +1320,23 @@ export class GameInstance {
 
   /** An adopted paused world may still read Story; no tick starts in that case. */
   resumeAfterAuthoring(running = true): void {
+    if (this.authoringPause) return;
     this.sessionService.invalidateTimerLease();
     this.resumePublishedPresentation();
     if (running) this.sessionService.start();
   }
 
   /** Pause world ticks, not the conversational presentation. */
-  stop(): void { this.sessionService.stop(); }
+  stop(): void {
+    if (this.authoringPause) this.authoringPause.resumeRunning = false;
+    this.sessionService.stop();
+  }
 
   /** Release the resources belonging to this instance; never reinitialize on exit. */
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.authoringPause = undefined;
     this.#writeGate.revoke();
     this.engineWitness.stop();
     this.readWitnessHost = undefined;

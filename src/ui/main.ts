@@ -251,7 +251,9 @@ ${contentDetails()}`);
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
     };
-    const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) stopAutosave(); };
+    const onPageHide = (event: PageTransitionEvent) => {
+      if (!event.persisted) game.dispose(() => controller.destroy());
+    };
     window.addEventListener('pagehide', onPageHide);
     controller.ownBootstrapCleanup(stopAutosave);
     if (import.meta.env.DEV) {
@@ -268,8 +270,10 @@ ${contentDetails()}`);
     document.querySelector('#startup-shell')?.remove();
     window.__startupShell?.finish();
   } catch (error) {
-    try { mounted?.destroy(); } catch (cleanupError) { console.warn('[Startup] UI cleanup failed', cleanupError); }
-    try { runtime?.dispose(); } catch (cleanupError) { console.warn('[Startup] Runtime cleanup failed', cleanupError); }
+    try {
+      if (runtime) runtime.dispose(() => mounted?.destroy());
+      else mounted?.destroy();
+    } catch (cleanupError) { console.warn('[Startup] 运行与界面资源清理失败', cleanupError); }
     if (window.__ui === mounted) delete window.__ui;
     console.error('[Startup] 游戏启动失败：', error);
     window.__startupShell?.fail(activePhase, error);

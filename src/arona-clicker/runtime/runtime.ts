@@ -317,7 +317,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!same(target.identity, adopted.identity) || !same(target.selection, adopted.selection)
       || !same(target.ordered, adopted.ordered) || !same(target.sources, adopted.sources)
       || !same(target.selection, this.packageLibrary.configuration())
-      || this.clockFor(owner.game, owner.game.running || this.authoringCheckpoint?.priorRunning === true).mode !== clock.mode) {
+      || this.clockFor(owner.game, owner.game.authoringRunningIntent).mode !== clock.mode) {
       return false;
     }
     const presentation = this.currentPresentation;
@@ -330,7 +330,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const stillCurrent = () => this.active === owner && !this.authorityLost && !this.writeBarrier && !this.progressWrite
       && this.progressHead === expected && this.adoptedHead === adopted && this.lastPersistedClock === clock
       && this.currentPresentation === presentation && !this.runtimeMod && !this.runningStoryContents.size && requestIsCurrent()
-      && this.clockFor(owner.game, owner.game.running || this.authoringCheckpoint?.priorRunning === true).mode === clock.mode;
+      && this.clockFor(owner.game, owner.game.authoringRunningIntent).mode === clock.mode;
     const integrity = await progressIntegrity(first, presentation);
     if (!stillCurrent()) return false;
     try {
@@ -627,7 +627,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   get legacyAuthoringRetired(): boolean { return this.fileOnlyAuthoring; }
   retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
   private applyingWorkspace = false;
-  private authoringCheckpoint?: { revision: number; instanceId: number; priorRunning: boolean };
+  private authoringCheckpoint?: { revision: number; instanceId: number };
+  private workspaceEditors?: { owner: OwnedGame; borrowers: number; release: () => void };
   private pendingWorkspaceSave?: {
     failure: WorkspaceSaveFailure;
     plan: string;
@@ -877,6 +878,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     old.write.revoke();
     candidate.consumed = true;
     this.active = candidate.owner;
+    if (this.workspaceEditors?.owner === old) {
+      this.workspaceEditors = undefined;
+      this.authoringCheckpoint = undefined;
+      this.pendingWorkspaceSave = undefined;
+    }
     if (this.activeContent !== candidate.content) {
       this.activeBuildReport = undefined;
       this.activeContentReportId = undefined;
@@ -1582,13 +1588,39 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
   }
 
-  beginWorkspaceAuthoring(priorRunning = false): void {
-    this.authoringCheckpoint ??= { revision: this.runningPackRevision, instanceId: this.active.id, priorRunning };
+  override acquireWorkspaceAuthoring(): () => void {
+    this.assertCommandAvailable();
+    let group = this.workspaceEditors;
+    if (!group || group.owner !== this.active) {
+      const owner = this.active;
+      group = { owner, borrowers: 0, release: this.holdAuthoringOwner(owner, owner.game.running) };
+      this.workspaceEditors = group;
+      this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: owner.id };
+      this.pendingWorkspaceSave = undefined;
+    }
+    const acquired = group;
+    acquired.borrowers++;
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      acquired.borrowers--;
+      if (this.workspaceEditors === acquired && !this.applyingWorkspace) this.finishWorkspaceAuthoring();
+    };
   }
 
-  endWorkspaceAuthoring(): void {
+  private holdAuthoringOwner(owner: OwnedGame, running: boolean): () => void {
+    return owner.game.acquireWorkspaceAuthoring(running, () =>
+      !this.destroyed && !this.authorityLost && !this.writeBarrier && this.active === owner);
+  }
+
+  private finishWorkspaceAuthoring(): void {
+    const group = this.workspaceEditors;
+    if (!group || group.borrowers !== 0) return;
+    this.workspaceEditors = undefined;
     this.authoringCheckpoint = undefined;
     this.pendingWorkspaceSave = undefined;
+    group.release();
   }
 
   async applySavedConfiguration(draft: PackConfigurationDraft, selected: readonly SavedStamp[], startNewTest = false) {
@@ -1726,7 +1758,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         phase = 'protect-working-drafts';
         throw new Error('本次封存后又有新输入，请先保留新稿再采用。');
       }
-      const intendedRunning = wasRunning || this.authoringCheckpoint?.priorRunning === true;
+      const intendedRunning = this.workspaceEditors?.owner === old
+        ? old.game.authoringRunningIntent : wasRunning;
       if (!startNewTest) {
         phase = 'resume-current-test';
         if (candidateProof) {
@@ -1744,7 +1777,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const restoredAt = performance.now();
       const takeover = () => {
         committed = true;
+        const editors = this.workspaceEditors;
         this.activateGame(candidate!);
+        // Only this explicit continue-test operation authorizes transferring the
+        // hold. Other swaps and a deliberate restart retire the prior game.
+        if (!startNewTest && editors?.owner === old) {
+          editors.owner = this.active;
+          editors.release = this.holdAuthoringOwner(this.active, intendedRunning);
+          this.workspaceEditors = editors;
+          this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: this.active.id };
+        }
         this.runtimeMod = null;
         this.runtimeEditorPackRecordId = null;
         this.publishContentReport(report, sourceVector);
@@ -1846,6 +1888,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
             { source: 'save', level: 'error' });
         }
       }
+      try { this.finishWorkspaceAuthoring(); }
+      catch (error) { this.loseAuthority(); this.devLog.record(String(error), { source: 'save', level: 'error' }); }
       this.setPackOrganizationStage(this.authorityLost || pendingOperationId || committed && !handedOver ? 'failed' : undefined);
     }
   }
@@ -1964,10 +2008,15 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private readonly packSubscriptions = new Set<() => void>();
 
-  dispose(): void {
-    if (this.destroyed) return;
+  dispose(releaseUi?: () => void): void {
+    if (this.destroyed) { releaseUi?.(); return; }
     this.destroyed = true;
+    this.workspaceEditors = undefined;
+    this.authoringCheckpoint = undefined;
+    this.pendingWorkspaceSave = undefined;
     this.active.write.revoke();
+    try { releaseUi?.(); }
+    catch (error) { console.warn('[AronaClicker] 界面退出清理失败：', error); }
     this.workingContentQueries.close();
     this.appliedQuery?.query.close();
     this.appliedQuery = undefined;

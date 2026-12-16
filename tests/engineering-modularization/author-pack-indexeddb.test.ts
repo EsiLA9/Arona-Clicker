@@ -1556,7 +1556,6 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         'A disabled bookmark was not retained with its source state');
       check(!bookmark('抵达'), 'A disabled bookmark remained actionable');
       controller.modal.close();
-      owner.runtime.endWorkspaceAuthoring();
       const enabledAgain = await owner.runtime.applyWorkspaceConfiguration({
         enabledIds: [importedId, companionId], order: owner.runtime.getPackConfiguration().order,
       }, true);
@@ -1820,7 +1819,6 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           }
           const forRelease = await scopeRuntime.savePackWorkForRelease(id, scopeRuntime.workingCopies.workingStamp(edited));
           if (forRelease.savedRevision !== 1 || (await readState()).hasUnsavedInput) throw new Error('Hard save did not update the work state');
-          scopeRuntime.endWorkspaceAuthoring();
           const run = await scopeRuntime.applyWorkspaceConfiguration(plan, true);
           const loadedName = scopeRuntime.registry.spots.get(idText)?.name;
           if (!run.ok || loadedName !== '0494 first run') throw new Error('Saved content did not run: ' + run.message + ' / ' + loadedName);

@@ -785,8 +785,7 @@ export interface GameCommands {
     | 'commitStagedSceneActionBatch' | 'clearSceneActionBatchDraft' | 'transitionRoute' | 'claimOutcomeReward'>;
   recordUiDiagnostic: DevLog['record'];
   dumpEnhancementDebug(): void;
-  pauseForAuthoring(): boolean;
-  resumeAfterAuthoring(wasRunning: boolean): void;
+  acquireWorkspaceAuthoring(): () => void;
   activateStoryPresentation: StoryNodePresentationHost['activate'];
   syncSelectedTheme: ColorSystem['syncSelectedThemeFromState'];
   pushEphemeralTheme: ColorSystem['pushEphemeralTheme'];

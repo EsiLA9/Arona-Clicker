@@ -37,7 +37,7 @@ import type {
 } from '../contracts/map/map-run';
 
 export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorSystem' | 'storyPresentation'
-  | 'pauseForAuthoring' | 'resumeAfterAuthoring' | 'userThemeService' | 'operationEntry'> {
+  | 'acquireWorkspaceAuthoring' | 'userThemeService' | 'operationEntry'> {
   /** Only on the concrete host; it binds a nested command to this owner, not the next. */
   captureUiOwner?(): () => void;
   captureWritePermit?(): () => void;
@@ -145,8 +145,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     },
     recordUiDiagnostic: (...args) => game.devLog.record(...args),
     dumpEnhancementDebug: () => game.enhancements.dumpEnhancementDebug(),
-    pauseForAuthoring: () => game.pauseForAuthoring(),
-    resumeAfterAuthoring: wasRunning => game.resumeAfterAuthoring(wasRunning),
+    acquireWorkspaceAuthoring: () => game.acquireWorkspaceAuthoring(),
     activateStoryPresentation: owner => game.storyPresentation.activate(owner),
     syncSelectedTheme: (...args) => game.colorSystem.syncSelectedThemeFromState(...args),
     pushEphemeralTheme: (...args) => game.colorSystem.pushEphemeralTheme(...args),
