@@ -6,8 +6,8 @@ H1 只建立可对账的输入和干净检出门禁；H2/H3 才判定每一项�
 
 | 来源 | Git 跟踪普通文件 | Git 跟踪套件（.test.ts） | 干净检出物理套件 | Vitest 实际发现 | 运行证据 |
 |---|---:|---:|---:|---:|---|
-| 490d93f0 · tests/ | 36 | 33 | 33 | 33 | 下方复演 |
-| 490d93f0 · tools/ | 39 | 12 | 12 | 12 | 下方复演 |
+| 490d93f0 · tests/ | 36 | 33 | 33 | 33 | 已收集；整套复演曾被工作进程中止 |
+| 490d93f0 · tools/ | 39 | 12 | 12 | 12 | 实际执行；其计数不并入本地额外 386 |
 | c2a105e2 · tests/ | 88 | 81 | 81 | 81 | 下方复演 |
 | c2a105e2 · tools/ | 5 | 0 | 0 | 0 | 无独立套件 |
 
@@ -25,7 +25,7 @@ H1 只建立可对账的输入和干净检出门禁；H2/H3 才判定每一项�
 
 | 字段 | 形式与归属 |
 |---|---|
-| cohort, sourceCommit, sourceTree, suitePath, fileDigest | cohort 取 before／delivered／local-history／replacement；Git 来源记提交与树，非 Git 原件必须提供稳定输入编号和摘要；路径用项目相对路径及 LF，摘要对实际字节。 |
+| cohort, sourceCommit, sourceTree, suitePath, fileDigest | cohort 取 before／delivered／local-history／replacement；Git 来源记提交与树，非 Git 原件必须提供稳定输入编号和摘要；路径统一用项目相对路径和 /，摘要对实际字节。 |
 | caseName, caseOrdinal, fixtureDeps | 收集到的完整用例名和套件内序号；fixtureDeps 是相对路径与文件摘要列表，区分普通文件、合成夹具、运行器/浏览器要求；无法收集时记套件级，不枚举猜测。 |
 | beforeResult, candidateResult | 值可为 passed、failed、skipped、not-discovered、collection-blocked、not-run、unknown；各记录输入编号、配置/锁文件、运行编号。没有报告不写 skipped。 |
 | firstFailure | 脱敏后的最早失败点（加载、断言、环境、故障、未知之一），实际与预期、相对文件和代码定位；后续级联失败不算独立原因。 |
@@ -46,7 +46,7 @@ node scripts/regression-assets.mjs --inventory
 npm run check:regression-assets -- --run
 ~~~
 
-默认检查发现与跟踪，不执行用例；已被忽略的本机套件、未跟踪文件、找不到源文件、未被 Vitest 收集的套件都属于阻断。--run 在发现一致的前提下，要求干净已提交的工作树及 tests/ 下无未纳管辅助文件，再通过现有 run-tests.mjs 执行测试。每次生成独立目录 .test-artifacts/regression-assets-*/，inventory.json 汇总相对路径、文件摘要和实际执行情况，vitest.json 是未经脱敏的原始报告；既有 latest.log / latest-summary.json 仍会被下一轮运行覆盖。连接退出失败、报告缺失、已发现但完全未执行、清单外有执行结果或工作树被测试改写均不通过。部分平台条件跳过保留为 nonExecuted 供 Q3 对账，**不会**被当作已覆盖；是否允许须由专项验收裁定。这个门禁不能替代干净检出，尤其不能证明当前脏目录不会隐含读取其他路径的资源。
+默认检查发现与跟踪，不执行用例；已被忽略的本机套件、未跟踪文件、找不到源文件、未被 Vitest 收集的套件都属于阻断。--run 在发现一致的前提下，要求干净已提交的工作树及 tests/ 下无未纳管辅助文件，再通过现有 run-tests.mjs 执行测试。每次生成独立目录 .test-artifacts/regression-assets-*/，inventory.json 汇总相对路径、文件摘要和实际执行情况，vitest.json 是未经脱敏的原始报告；既有 latest.log / latest-summary.json 仍会被下一轮运行覆盖。连接退出失败、报告缺失、已发现但完全未执行、Vitest 留下 pending（未完成/未裁定）断言、清单外有执行结果或工作树被测试改写均不通过。部分平台条件跳过保留为 nonExecuted 供 Q3 对账，**不会**被当作已覆盖；是否允许须由专项验收裁定。这个门禁不能替代干净检出，尤其不能证明当前脏目录不会隐含读取其他路径的资源。
 
 原版／已有历史运行的只读对账可用当前脚本的 --inventory --root <checkout> --report <that checkout's local Vitest JSON>。--inventory 无论发现多少历史差异都只列数据，不执行其中任何测试用例（Vitest 正常解析指定 checkout 的配置）；--report 的结果只是导入、并未证明与当前文件字节相绑定，不能用来代替 --run。若过滤了一部分用例，未执行的文件应留下缺席；不得归为已退休。
 
@@ -54,4 +54,7 @@ npm run check:regression-assets -- --run
 
 ## 复演结果
 
-待锁定本次复演输出。
+- Linux x64、Node 24.24.0、Vitest 2.1.9；基线与交付分别从已检出的精确提交全新复制，按各自锁文件安装。旧镜像缓存缺失时 npm 临时改用官方 registry，锁文件、版本和完整性边界不改。可用浏览器是 Chromium 131.0.6778.0。
+- 基线 490d93f0：39 个 tools/ 受控文件中有 12 份可执行套件，15 日前一轮独立交付证据也区分了 45 与 33。本轮 45 组真实收集。首次全量 43 组通过、1 组失败、1 组未完整报告，303 用例过、1 失败、30 未报告；系统默认 Chromium 包装器找不到真实可执行文件（127），旧 r1-regressions 测试进程触及默认堆上限。换有效 Chromium 后原生作者文件 IndexedDB 测试实际通过，旧 r1-regressions 另行提高堆上限仍只完成 14 例，30 例待执行，运行器报 worker 意外退出（本次没有可靠的进一步原因）。其 JSON 顶层 success 为真，但现行 H1 检查仍能识别 30 个 pending；不能合并两次结果冒充一次全绿。
+- H1 门禁负对照 2/2，TypeScript 无诊断，Task 一致性通过，文档检查与 c2a105e2 逐行相同 203 条历史路径诊断，没有新增。全量推荐在有足够内存的机器按正式接受环境单 worker 运行；当前云先核实浏览器可执行实际版本，并参考原试验为 Node 明确提供 5120 MiB 堆上限，而不是把环境错误混作产品回归。
+- 候选全量及实际执行清单：待锁定本次复演输出。
