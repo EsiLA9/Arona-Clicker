@@ -26,6 +26,7 @@
 ## 命令与证据
 
 - `npm test` 执行 Vitest 一次性全量测试；完整输出写入 `.test-artifacts/latest.log`，精简计数、未归类数量与失败文件写入 `.test-artifacts/latest-summary.json`，两者每次运行覆盖更新。读取结果先看摘要，需要定位时再查完整日志。
+- 引擎历史回归资产须在干净检出与 Git 跟踪、Vitest 发现及实际执行对账。按 [[ai/initiatives/engine-pipeline/regression-assets|0545 / 0576 资产接收]] 使用清单与门禁；本地未入库的测试不算正式覆盖。
 - 默认最多并行两个测试 worker。DOM 测试达到堆阈值时，在用例收尾后让出一个事件循环再回收内存。诊断单个文件时可以用 `npm test -- <文件> --maxWorkers=1 --reporter=verbose`。日志记录 Node 堆耗尽时，即使 Vitest 未能输出正式用例计数，摘要也会保留该信号。
 - 测试需要连续替换完整 DOM 时，在切换之间用 Node 的 `setImmediate()` 让出事件循环。原有行为断言应保留，高耗时用例单独设置超时。
 - 文档变化运行 `npm run check:docs`；涉及文件还应核对差异空白。

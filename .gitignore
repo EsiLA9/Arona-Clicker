@@ -64,6 +64,7 @@
 !/tests/tooling/task-manager.test.ts
 !/tests/tooling/archive-docs.test.ts
 !/tests/tooling/engine-repairs.test.ts
+!/tests/tooling/regression-assets.test.ts
 !/tests/ui/
 /tests/ui/*
 !/tests/ui/startup/

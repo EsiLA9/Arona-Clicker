@@ -16,6 +16,7 @@
     "check:schema": "node scripts/gen-engine-schema.mjs --check",
     "gen:development-packs": "node scripts/sync-development-datapacks.mjs --write",
     "check:development-packs": "node scripts/sync-development-datapacks.mjs --check",
+    "check:regression-assets": "node scripts/regression-assets.mjs",
     "check:architecture": "node scripts/check-architecture-boundaries.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "archive:docs": "node scripts/archive-docs.mjs",
