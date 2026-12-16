@@ -34,7 +34,7 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     } },
   ] }) }) });
   host.registerTool({ id: 'test-inspection', name: '检查', icon: '', create: () => ({ tool: {} }), dispose,
-    project: ctx => ({ commands: '', status: '', canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
+    project: ctx => ({ commands: '<button type="button" data-test-ribbon>检查命令</button>', status: '', canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
       slot: 'center', key: 'editor-content', bindingKey: 'test-inspection', title: '检查', workspaceOwner: 'editor-workbench',
       hostId: 'test-inspection', themeScope: 'center.editor', content: '<button type="button" data-test-inspect>检查</button>',
       bind: (node, signal) => { node.addEventListener('click', handled, { signal }); },
@@ -54,15 +54,41 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     expect(root.querySelector('[data-editor-placement-key="first"]')).toBeNull();
     click('[data-editor-work-type="test-inspection"]');
     const tool = controller.browseInstances.active!;
+    const ribbon = root.querySelector<HTMLButtonElement>('[data-test-ribbon]')!;
+    expect(host.guardRibbonCommand(ribbon)).toBe(true);
+    const staleRibbon = ribbon.cloneNode(true) as HTMLButtonElement;
     const oldButton = root.querySelector<HTMLButtonElement>('[data-test-inspect]')!;
     oldButton.click();
     expect(handled).toHaveBeenCalledOnce();
     expect(controller.activateEditorBrowseInstance(world.id)).toBe(true);
     oldButton.click();
     expect(handled).toHaveBeenCalledOnce();
+    expect(host.guardRibbonCommand(ribbon)).toBe(false);
     expect(controller.activateEditorBrowseInstance(tool.id)).toBe(true);
     click('[data-test-inspect]');
     expect(handled).toHaveBeenCalledTimes(2);
+    const currentRibbon = root.querySelector<HTMLButtonElement>('[data-test-ribbon]')!;
+    expect(currentRibbon).not.toBe(ribbon);
+    expect(host.guardRibbonCommand(currentRibbon)).toBe(true);
+    currentRibbon.parentElement!.append(staleRibbon);
+    expect(host.guardRibbonCommand(staleRibbon)).toBe(false);
+    const executed = vi.fn();
+    root.addEventListener('click', event => {
+      if (event.target instanceof Element && event.target.hasAttribute('data-test-ribbon')) executed();
+    });
+    staleRibbon.click();
+    currentRibbon.click();
+    expect(executed).toHaveBeenCalledOnce();
+    expect(() => host.transition(() => {
+      host.browseInstances.activate(world.id);
+      host.prepareProjection();
+      throw new Error('deliberate uncommitted installation');
+    }, () => false, () => {}, () => {})).toThrow(/uncommitted/);
+    expect(host.guardRibbonCommand(currentRibbon)).toBe(true);
+    expect(controller.dispatchEditorResource({ origin: 'external', resource: {
+      providerKey: 'removed-or-unregistered', kind: 'init', id: 'base:init:schale_office', resourceKey: 'init:base:init:schale_office',
+    } })).toBe(false);
+    expect(controller.browseInstances.active?.id).toBe(tool.id);
     click(`[data-editor-workspace-action="close"][data-editor-instance="${tool.id}"]`);
     expect(dispose).toHaveBeenCalledOnce();
   } finally { controller.destroy(); game.dispose(); root.remove(); }

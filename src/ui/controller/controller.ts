@@ -14,6 +14,7 @@ import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../worksp
 import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
+import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
 import { createStoryBrowseInstanceSeed, type StoryBrowseInstanceState } from '../story-editor/workspace-session';
 import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
@@ -437,12 +438,18 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), entityTool(() => this), createPackManagementTool(() => this.panelState.datapackWorkspace,
+  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), {
+    ...entityTool(() => this),
+    open: request => this.openEntityResource(request),
+    duplicate: () => this.duplicateEntityDocument(),
+  }, { ...createPackManagementTool(() => this.panelState.datapackWorkspace,
     selection => (root, signal) => {
       const bind = () => bindDatapackActions(this, root, { selection, signal });
       bind();
       return { afterContentUpdate: bind, dispose: () => {} };
-    })],
+    }), restore: target => target.view === 'record'
+      ? packManagementRecordSeed(target.id, findPackManagementRecord(this.packManagementEntries(), target.id)) : undefined,
+  }],
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
       ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed))]);
   private readonly datapackExplorer = new DatapackExplorer();
@@ -524,6 +531,7 @@ export class UIController {
     this.host = createRuntimeUiHost(source);
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
     this.commands = createGameCommands(source);
+    this.registerWorkbenchDocuments();
     this.mapRelations = new MapRelationInteraction({
       root,
       query: runId => {
@@ -2314,6 +2322,14 @@ export class UIController {
     if (!shell) return;
     const abort = new AbortController();
     this.editorWorkbenchBinding = abort;
+    const guardCommand = (event: Event) => {
+      const control = event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-workbench-ribbon-owner]') : null;
+      if (!control || this.workbench.guardRibbonCommand(control)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    for (const type of ['click', 'change']) shell.addEventListener(type, guardCommand, { capture: true, signal: abort.signal });
     const frame = shell.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
     frame?.addEventListener('focusin', () => {
       const id = this.browseInstances.activeId;
@@ -2479,8 +2495,7 @@ export class UIController {
         event.preventDefault(); event.stopPropagation();
         const activeProvider = this.browseInstances.active?.providerKey;
         const handled = action === 'duplicate'
-          ? activeProvider === 'story' ? this.storyEditor.duplicateActiveResource()
-            : activeProvider === 'entity-document' ? this.duplicateEntityDocument() : this.duplicateWorldResource()
+          ? this.workbench.duplicateActive()
           : action === 'locate'
             ? this.locateActiveEditorResource('type')
             : activeProvider === worldBrowseProviderKey && this.locateActiveEditorResource('type');
@@ -2523,48 +2538,65 @@ export class UIController {
       return this.dispatchEditorResource({origin:'external',sourceKey,resource:{providerKey:'story',kind,id,resourceKey}});
     }
     if (table === 'inits' || table === 'areas' || table === 'spots') {
-      return this.openWorldResource({kind:table === 'inits'?'init':table === 'areas'?'area':'spot',id},true,sourceKey);
+      const kind = table === 'inits' ? 'init' : table === 'areas' ? 'area' : 'spot';
+      return this.dispatchEditorResource({origin:'external', sourceKey, resource:{
+        providerKey:worldBrowseProviderKey, kind, id, resourceKey:worldEntityKey({kind,id}),
+      }});
     }
     const field = table as keyof typeof documentFields;
     if (!Object.prototype.hasOwnProperty.call(documentFields,field)) return false;
-    const matches = entityRows(this,[field]).filter(r=>r.record===record && r.key===id);
-    return matches.length === 1 && (!path || matches[0].path === path) && this.openPackManagementRecord(documentSeed(matches[0]));
+    return this.dispatchEditorResource({origin:'external', sourceKey, declarationPath:path, resource:{
+      providerKey:'entity-document', kind:field, id, resourceKey:declarationAddress(record, field, id),
+    }});
   }
 
   dispatchEditorResource(request: EditorResourceOpenRequest): boolean {
     if (this.workbench.transitionInProgress || this.packInteractionBlocked()) return false;
-    const opened = this.openEditorResource(request);
+    const opened = this.workbench.openResource(request);
     if (!opened) this.toast.show('资源未能打开；已保留当前工作区和目录选择。', 'error');
     return opened;
   }
 
-  private openEditorResource(request: EditorResourceOpenRequest): boolean {
-    if (request.resource.providerKey === 'runtime-draft') {
-      const recovery = prepareRuntimeEditorRecovery(this, request);
-      if (!recovery) return false;
-      const seed = prepareWorldRecoverySeed(recovery.item, request);
-      const old = (this.browseInstances.findReusable(seed.providerKey, seed.reuseKey) as WorldBrowserSession | undefined)?.state.provider.recovery;
-      if (old && old.sourceKey !== request.sourceKey
-        && !window.confirm('此文档已有另一份历史草稿。保留原草稿并切换恢复来源吗？')) return false;
-      if (!recovery.prepareSwitch()) return false;
-      return this.openWorldBrowseSeed(seed) && recovery.open();
+  private openEntityResource(request: EditorResourceOpenRequest): boolean {
+    const record = request.sourceKey?.startsWith('pack:') ? request.sourceKey.slice(5) : undefined;
+    const { kind, id, resourceKey } = request.resource;
+    const field = kind as keyof typeof documentFields;
+    if (!record || !Object.prototype.hasOwnProperty.call(documentFields, field) || resourceKey !== declarationAddress(record, field, id)) return false;
+    const matches = entityRows(this, [field]).filter(row => row.record === record && row.key === id);
+    return matches.length === 1 && (!request.declarationPath || matches[0].path === request.declarationPath)
+      && this.openPackManagementRecord(documentSeed(matches[0]));
+  }
+
+  private openRecoveryResource(request: EditorResourceOpenRequest): boolean {
+    const recovery = prepareRuntimeEditorRecovery(this, request);
+    if (!recovery) return false;
+    const seed = prepareWorldRecoverySeed(recovery.item, request);
+    const old = (this.browseInstances.findReusable(seed.providerKey, seed.reuseKey) as WorldBrowserSession | undefined)?.state.provider.recovery;
+    if (old && old.sourceKey !== request.sourceKey
+      && !window.confirm('此文档已有另一份历史草稿。保留原草稿并切换恢复来源吗？')) return false;
+    if (!recovery.prepareSwitch()) return false;
+    return this.openWorldBrowseSeed(seed) && recovery.open();
+  }
+
+  private openDirectoryResource(request: EditorResourceOpenRequest): boolean {
+    const resource = resolveStoryDirectoryResourceRequest(request);
+    const active = this.browseInstances.active;
+    const archiveTarget = active?.providerKey === storyDirectoryBrowseProviderKey
+      ? (active.state as StoryDirectoryBrowseState).management.archiveTarget : undefined;
+    return resource ? this.openStoryDirectoryResource(resource, archiveTarget) : false;
+  }
+
+  private openStoryResource(request: EditorResourceOpenRequest): boolean {
+    const alreadyStoryActive = this.storyEditor.isOpen();
+    const opened = this.storyEditor.openResourceRequest(request);
+    if (opened && alreadyStoryActive) {
+      this.storyEditor.requestRefresh();
+      this.flushUIUpdates();
     }
-    if (request.resource.providerKey === storyDirectoryBrowseProviderKey) {
-      const resource = resolveStoryDirectoryResourceRequest(request);
-      const active = this.browseInstances.active;
-      const archiveTarget = active?.providerKey === storyDirectoryBrowseProviderKey
-        ? (active.state as StoryDirectoryBrowseState).management.archiveTarget : undefined;
-      return resource ? this.openStoryDirectoryResource(resource, archiveTarget) : false;
-    }
-    if (request.resource.providerKey === 'story') {
-      const alreadyStoryActive = this.storyEditor.isOpen();
-      const opened = this.storyEditor.openResourceRequest(request);
-      if (opened && alreadyStoryActive) {
-        this.storyEditor.requestRefresh();
-        this.flushUIUpdates();
-      }
-      return opened;
-    }
+    return opened;
+  }
+
+  private openWorldResourceRequest(request: EditorResourceOpenRequest): boolean {
     const activeWorld = this.activeWorldBrowseInstance();
     if (request.origin === 'instance-link' && activeWorld && !this.activeWorldTarget(this.createPanelUIContext())) return false;
     const target = resolveWorldResourceRequest(request);
@@ -2577,7 +2609,7 @@ export class UIController {
       const copyExists = this.workbenchContentRuntime?.workingCopies.owns(requestedPack) ?? false;
       if (copyExists ? !source : runtimeWorldPack(ctx, target) !== requestedPack) return false;
     } else if (request.sourceKey === '' && runtimeWorldPack(ctx, target) !== undefined) return false;
-    return this.openWorldResource(target, false, request.sourceKey);
+    return this.openWorldResource(target, request.origin === 'external', request.sourceKey);
   }
 
   openStoryDirectoryResource(resource: StoryDirectoryBrowseState['management']['resource'], archiveTarget?: StoryDirectoryBrowseState['management']['archiveTarget']): boolean {
@@ -2988,17 +3020,7 @@ export class UIController {
   }
 
   private workbenchDescriptionSeed(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
-    if (target.view === 'blank') {
-      if (target.kind === 'story') {
-        const seed = createStoryBrowseInstanceSeed();
-        return { ...seed, target, reuseKey: 'blank', presentation: { ...seed.presentation, title: '故事首页' } };
-      }
-      const tool = this.workbench.tool(target.kind);
-      if (tool) return this.workbench.toolSeed(tool);
-    }
-    if (target.view === 'record' && target.kind === packManagementWorkType) {
-      return packManagementRecordSeed(target.id, findPackManagementRecord(this.packManagementEntries(), target.id));
-    }
+    return this.workbench.seedForDescription(target);
   }
 
   private openWorkbenchHome(target: Extract<BrowseInstanceTarget, { view: 'blank' }>): boolean {
@@ -3266,26 +3288,53 @@ export class UIController {
     return true;
   }
 
-  private readonly documentPreparations: Readonly<Record<string, (target: BrowseInstance<EditorBrowseInstanceState>,
-    rollback: (undo: () => void) => void, allowUnavailable: boolean) => boolean>> = {
-    [worldBrowseProviderKey]: target => {
-      const world = target as unknown as WorldBrowserSession;
-      return Boolean((world.state.provider.target || world.state.provider.recovery) && this.enterEditorRoute('world-editor', true, true));
-    },
-    story: (target, rollback, allowUnavailable) => {
-      const undo = this.storyEditor.prepareManagedBrowseActivation(target, allowUnavailable);
-      if (!undo) return false;
-      rollback(undo);
-      return this.enterEditorRoute('story-editor', true, true);
-    },
-    [storyDirectoryBrowseProviderKey]: target => {
-      const directory = target as BrowseInstance<StoryDirectoryBrowseState>;
-      return !directory.state.unavailable && Boolean(directory.state.management.resource.initId);
-    },
-  };
+  private registerWorkbenchDocuments(): void {
+    const unavailable = () => new Error('无法准备工作台目标。');
+    this.workbench.registerDocument({
+      id: 'story', open: request => this.openStoryResource(request),
+      restore: target => {
+        if (target.view !== 'blank') return;
+        const seed = createStoryBrowseInstanceSeed();
+        return { ...seed, target, reuseKey: 'blank', presentation: { ...seed.presentation, title: '故事首页' } };
+      },
+      prepare: (target, rollback, allowUnavailable) => {
+        const undo = this.storyEditor.prepareManagedBrowseActivation(target, allowUnavailable);
+        if (!undo) throw unavailable();
+        rollback(undo);
+        if (!this.enterEditorRoute('story-editor', true, true)) throw unavailable();
+      },
+      project: ctx => {
+        this.storyEditor.prepareWorkbenchPresentation();
+        return this.storyEditor.businessProjection(ctx);
+      },
+      back: () => this.storyEditor.workspaceBack(),
+      duplicate: () => this.storyEditor.duplicateActiveResource(),
+    });
+    this.workbench.registerDocument({
+      id: worldBrowseProviderKey, open: request => this.openWorldResourceRequest(request),
+      prepare: target => {
+        const world = (target as WorldBrowserSession).state.provider;
+        if (!(world.target || world.recovery) || !this.enterEditorRoute('world-editor', true, true)) throw unavailable();
+      },
+      project: (ctx, target) => this.projectWorldDocument(ctx, target as WorldBrowserSession),
+      back: () => this.closeEditorWorkspace(),
+      duplicate: () => this.duplicateWorldResource(),
+    });
+    this.workbench.registerDocument({
+      id: storyDirectoryBrowseProviderKey, open: request => this.openDirectoryResource(request),
+      prepare: target => {
+        const directory = (target as BrowseInstance<StoryDirectoryBrowseState>).state;
+        if (directory.unavailable || !directory.management.resource.initId) throw unavailable();
+      },
+      project: (ctx, target) => this.storyEditor.directoryBusinessProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
+      back: target => { this.closeEditorBrowseInstance(target.id); },
+    });
+    // Recovery resolves to a real World instance. It does not own a parallel editor or Ribbon.
+    this.workbench.registerDocument({ id: 'runtime-draft', open: request => this.openRecoveryResource(request), project: () => undefined });
+  }
 
   private prepareWorkbenchTarget(target: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): void {
-    if (target.kind !== 'tool' && !this.documentPreparations[target.providerKey]?.(target, rollback, allowUnavailable)) {
+    if (target.kind !== 'tool' && !this.workbench.prepareDocument(target, rollback, allowUnavailable)) {
       throw new Error('无法准备工作台目标。');
     }
   }
@@ -3334,7 +3383,8 @@ export class UIController {
     const project = this.workbench.projectTool(ctx, this.browseInstances.active, panels);
     if (!project) return;
     const updated = new Map(project.columns.map(column => [column.slot, column]));
-    const hasChangedSlots = panels.some(slot => slot !== 'left' && updated.has(slot) !== workspaceColumns(frame).some(column => column.slot === slot));
+    const hasChangedSlots = panels.some(slot => slot !== 'left' && updated.has(slot) !== workspaceColumns(frame)
+      .some(column => column.slot === slot && column.bindingKey !== 'empty-workbench'));
     if (hasChangedSlots) { this.render(); return; }
     this.columnFrames.set('editor-workbench', { ...frame, columns: workspaceColumns(frame).map(column => updated.get(column.slot) ?? column) });
     for (const column of updated.values()) {
@@ -3343,19 +3393,10 @@ export class UIController {
     }
   }
 
-  createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {
-    if (this.storyEditor.isOpen()) this.storyEditor.prepareWorkbenchPresentation();
-    this.workbench.prepareProjection();
-    const composition = this.workbench.composition();
-    const snapshot = composition.browseInstances;
-    const active = snapshot.instances.find(instance => instance.id === snapshot.activeBrowseInstanceId);
-    const world = active?.providerKey === 'world' ? active as WorldBrowserSession : undefined;
-    const directory = active?.providerKey === storyDirectoryBrowseProviderKey ? active as import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState> : undefined;
-    const worldSource = world?.state.provider.packRecordId
+  private projectWorldDocument(ctx: UIContext, world: WorldBrowserSession) {
+    const worldSource = world.state.provider.packRecordId
       ? this.worldAuthoringSources(ctx).find(source => source.packRecordId === world.state.provider.packRecordId) : undefined;
-    const business = this.workbench.projectTool(ctx, active) ?? (active?.providerKey === 'story'
-      ? this.storyEditor.businessProjection(ctx)
-      : world ? createWorldEditorBusinessProjection(worldSource?.authoringIndex ? { ...ctx, authoringProjectIndex: worldSource.authoringIndex } : ctx,
+    return createWorldEditorBusinessProjection(worldSource?.authoringIndex ? { ...ctx, authoringProjectIndex: worldSource.authoringIndex } : ctx,
         world, this.workbenchContentRuntime?.workingCopies,
         message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource,
         (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
@@ -3365,14 +3406,17 @@ export class UIController {
         }), (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
           openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.modal, options, trigger),
-        (id, recordId, kind) => { this.openWorldResource({ kind, id }, true, `pack:${recordId}`); })
-        : directory ? this.storyEditor.directoryBusinessProjection(ctx, directory) : undefined);
-    const projection = this.workbench.project(ctx, business, undefined, { explorerColumn, composition });
+        (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); });
+  }
+
+  createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {
+    const business = this.workbench.projectActive(ctx);
+    this.workbench.prepareProjection();
+    const projection = this.workbench.project(ctx, business, undefined, { explorerColumn });
     const frame = { ...projection.frame, onBack: () => {
+      const active = this.browseInstances.active;
       if (active?.kind === 'tool') this.closeWorkbenchInstance(active.id);
-      else if (this.workbench.browseInstances.active?.providerKey === 'story') this.storyEditor.workspaceBack();
-      else if (this.workbench.browseInstances.active?.providerKey === storyDirectoryBrowseProviderKey) this.closeEditorBrowseInstance(this.workbench.browseInstances.active.id);
-      else this.closeEditorWorkspace();
+      else if (!this.workbench.backActive()) this.closeEditorWorkspace();
     } };
     return { ...projection, frame, chrome: { ...projection.chrome,
       exitLabel: this.workbenchContentRuntime ? '返回游戏' : undefined } };

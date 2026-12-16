@@ -15,6 +15,8 @@ export interface EditorResourceOpenRequest {
   readonly origin: EditorResourceOrigin;
   /** Provider-specific source hint, such as a Story pack or draft source. */
   readonly sourceKey?: string;
+  /** The placement hint of a caller opening a particular authored declaration. */
+  readonly declarationPath?: string;
 }
 
 export function editorResourceOpenRequest(element: HTMLElement, origin: EditorResourceOrigin = 'explorer-placement'): EditorResourceOpenRequest | undefined {

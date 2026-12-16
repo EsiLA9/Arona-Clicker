@@ -1,6 +1,7 @@
 import { entityRoutes } from './entity-routes';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
+import type { EditorResourceOpenRequest } from './editor-resource-request';
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
@@ -32,10 +33,26 @@ export interface WorkbenchToolProvider {
   readonly name: string;
   readonly icon: string;
   create(): WorkbenchToolState;
+  open?(request: EditorResourceOpenRequest): boolean;
+  restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
+  duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
   hasPendingInput?(state: WorkbenchToolState): boolean;
   dispose?(state: WorkbenchToolState): void;
 }
+
+export interface WorkbenchDocumentProvider {
+  readonly id: string;
+  open?(request: EditorResourceOpenRequest): boolean;
+  restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
+  prepare?(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable: boolean): void;
+  project(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined;
+  back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
+  duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
+}
+
+let nextRibbonOwner = 0;
+const ribbonOwnerAttribute = 'data-workbench-ribbon-owner';
 
 export interface EditorWorkbenchExternalSession {
   readonly theme: EditorWorkspaceTheme;
@@ -112,10 +129,13 @@ export class EditorWorkbench {
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
   private transitioning = false;
+  private readonly ribbonOwner = ++nextRibbonOwner;
+  private readonly documents = new Map<string, WorkbenchDocumentProvider>();
   private readonly tools = new Map<string, WorkbenchToolProvider>();
   private readonly explorers = new Map<string, WorkbenchExplorerRegistration>();
   private projectedActive?: string;
   private activationGeneration = 0;
+  private issuedGeneration = 0;
   private loadedDescriptions = false;
 
   constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = []) {
@@ -131,7 +151,7 @@ export class EditorWorkbench {
     const explorer = this.activeExplorerType;
     const session = this.current;
     const projectedActive = this.projectedActive;
-    const activationGeneration = this.activationGeneration;
+    const previousGeneration = this.activationGeneration;
     this.transitioning = true;
     try {
       run();
@@ -146,7 +166,9 @@ export class EditorWorkbench {
         this.activeExplorerType = explorer;
         this.current = session;
         this.projectedActive = projectedActive;
-        this.activationGeneration = activationGeneration;
+        // The previous Ribbon is still mounted. Restore its authorization without
+        // ever re-issuing the generation used by the failed candidate.
+        this.activationGeneration = previousGeneration;
         for (const instance of discarded) {
           try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
         }
@@ -167,13 +189,79 @@ export class EditorWorkbench {
   }
 
   registerTool(tool: WorkbenchToolProvider): void {
-    if (this.tools.has(tool.id) || this.explorers.has(tool.id)) throw new Error(`工作类型已注册：${tool.id}`);
+    if (this.tools.has(tool.id) || this.explorers.has(tool.id) || this.documents.has(tool.id)) throw new Error(`工作类型已注册：${tool.id}`);
     this.tools.set(tool.id, tool);
   }
 
   registerExplorer(explorer: WorkbenchExplorerRegistration): void {
     if (this.tools.has(explorer.id) || this.explorers.has(explorer.id)) throw new Error(`工作类型已注册：${explorer.id}`);
     this.explorers.set(explorer.id, explorer);
+  }
+
+  registerDocument(provider: WorkbenchDocumentProvider): void {
+    const existing = this.documents.has(provider.id) ? 'document' : this.tools.has(provider.id) ? 'tool' : undefined;
+    if (existing) throw new Error(`工作台 Provider 冲突：${provider.id} 已注册为 ${existing}，不能再注册为 document`);
+    this.documents.set(provider.id, provider);
+  }
+
+  document(key: string): WorkbenchDocumentProvider | undefined { return this.documents.get(key); }
+
+  openResource(request: EditorResourceOpenRequest): boolean {
+    if (this.transitioning) return false;
+    const provider = this.document(request.resource.providerKey) ?? this.tool(request.resource.providerKey);
+    return provider?.open?.(request) ?? false;
+  }
+
+  seedForDescription(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
+    const tool = this.tool(target.kind);
+    const provider = this.document(target.kind) ?? tool;
+    return provider?.restore?.(target) ?? (tool && target.view === 'blank' ? this.toolSeed(tool) : undefined);
+  }
+
+  duplicateActive(): boolean {
+    const active = this.browseInstances.active;
+    if (this.transitioning || !active) return false;
+    const provider = active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey);
+    return provider?.duplicate?.(active) ?? false;
+  }
+
+  prepareDocument(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): boolean {
+    if (instance.kind === 'tool') return false;
+    const provider = this.document(instance.providerKey);
+    if (!provider?.prepare) return false;
+    provider.prepare(instance, rollback, allowUnavailable);
+    return true;
+  }
+
+  projectActive(ctx: UIContext, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined {
+    const active = this.browseInstances.active;
+    if (!active) return;
+    return active.kind === 'tool'
+      ? this.projectTool(ctx, active, slots)
+      : this.document(active.providerKey)?.project(ctx, active, slots);
+  }
+
+  backActive(): boolean {
+    const active = this.browseInstances.active;
+    if (!active || active.kind === 'tool') return false;
+    const provider = this.document(active.providerKey);
+    if (!provider?.back) return false;
+    provider.back(active);
+    return true;
+  }
+
+  guardRibbonCommand(control: HTMLElement): boolean {
+    const token = this.activeRibbonToken();
+    return Boolean(!this.transitioning && token && control.isConnected && control.closest('.editor-workspace__ribbon')
+      && control.getAttribute(ribbonOwnerAttribute) === token
+      && !control.matches(':disabled, [aria-disabled="true"]'));
+  }
+
+  private activeRibbonToken(): string | undefined {
+    const active = this.browseInstances.active;
+    if (!this.current || !active || !(active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey))) return;
+    this.prepareProjection();
+    return `${this.ribbonOwner}:${this.activationGeneration}`;
   }
 
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
@@ -261,10 +349,10 @@ export class EditorWorkbench {
 
   prepareProjection(): void {
     const active = this.browseInstances.active;
-    const projectionKey = active && JSON.stringify([active.id, active.providerKey, active.target?.view]);
+    const projectionKey = active && JSON.stringify([active.id, active.providerKey, active.kind, active.target, active.resourceKey]);
     if (projectionKey !== this.projectedActive) {
       this.projectedActive = projectionKey;
-      this.activationGeneration++;
+      this.activationGeneration = ++this.issuedGeneration;
     }
   }
 
@@ -295,13 +383,21 @@ export class EditorWorkbench {
       businessColumns.find(column => column.slot === 'right') ?? createEditorWorkspaceColumn(ctx, { key: 'editor-inspector', slot: 'right', bindingKey: 'empty-workbench',
         workspaceOwner: 'editor-workbench', hostId: 'editor-inspector', themeScope: 'right.editor', title: '属性',
         visible: editorLayout.state.mode === 'advanced', content: '' })];
-    const chrome = createEditorWorkbenchChrome(composition, business);
+    const token = this.activeRibbonToken();
+    const owned = business && { ...business, commands: token && business.commands
+      // A keyed boundary prevents the reconciler from silently repurposing a retained control
+      // (e.g. the Save button for a different Story tab) by mutating its ownership attribute.
+      ? `<div data-editor-key="workbench-ribbon:${token}" style="display:contents">${business.commands.replace(
+        /<(button|a|input|select)\b/gi, `<$1 ${ribbonOwnerAttribute}="${token}"`)} </div>`
+      : business.commands };
+    const chrome = createEditorWorkbenchChrome(composition, owned);
     return { context: composition, chrome, frame: createEditorWorkspaceFrame('editor-workbench', columns) };
   }
 
   enter(session: EditorWorkbenchExternalSession): boolean {
     if (this.current) return false;
     this.current = session;
+    this.activationGeneration = ++this.issuedGeneration;
     return true;
   }
 
@@ -309,6 +405,7 @@ export class EditorWorkbench {
     const session = this.current;
     this.current = undefined;
     this.projectedActive = undefined;
+    this.activationGeneration = ++this.issuedGeneration;
     return session;
   }
 }
