@@ -1,3 +1,4 @@
+import { createAuthorEditorHistory } from './author-editor-history';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import { editableWorkingFile, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -43,6 +44,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   let files: { path: string; document: Record<string, unknown>; rows: { table: WorkingTable; id: string; value: WorkingDefinition; pointer: string; ordinal: number }[] }[] = [];
   let readGeneration = 0;
   const save = () => {
+    if (history.owns(copy)) return;
     const saving = copy;
     void copies.flush(saving).then(() => { if (copy === saving && !stale) showStatus(); }, error => {
       if (copy === saving) status.textContent = `保存失败：${message(error)}`;
@@ -52,8 +54,8 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const dialog = ctrl.modal.open({
     title: '数据包定义字段', appearance: 'editor', width: 960,
     body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p><p data-working-definition-diagnostics hidden></p>',
-    footer: '<button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
+    footer: '<button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'open-file') {
@@ -65,12 +67,12 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       }
       if (action === 'reload') { copy = copies.get(id) ?? copy; stale = false; refresh(); return; }
       if (stale) return;
-      if (action === 'undo') {
+      if (action === 'undo' || action === 'redo') {
         writing = true;
-        try { copy = copies.undo(id)?.copy ?? copy; }
-        finally { writing = false; }
-        refresh();
+        try { history.move(action); } finally { writing = false; }
+        return;
       }
+      if (action === 'save' && history.retry(copy)) return;
       save();
     },
   });
@@ -79,6 +81,11 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const address = dialog.querySelector<HTMLElement>('[data-working-definition-address]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-definition-status]')!;
   const diagnostics = dialog.querySelector<HTMLElement>('[data-working-definition-diagnostics]')!;
+  const history = createAuthorEditorHistory(copies, id, {
+    current: expected => dialog.isConnected && canEdit() && !stale && (!expected || copies.get(id) === expected && copy === expected),
+    accept: (next, _path) => { copy = next; refresh(); },
+    announce: message => { statusRequest++; status.textContent = message; },
+  });
   const unsubscribe = copies.subscribe(id, next => {
     if (!dialog.isConnected) { unsubscribe(); return; }
     if (writing || next === copy) return;
@@ -88,11 +95,12 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const message = (error: unknown) => error instanceof Error ? error.message : String(error);
   let statusRequest = 0;
   const showStatus = () => {
+    if (history.owns(copy)) return;
     const request = ++statusRequest;
     void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => !stale && request === statusRequest);
   };
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
-    if (copy !== saved || stale) return;
+    if (history.owns(copy) || copy !== saved || stale) return;
     if (error) {
       statusRequest++;
       status.textContent = `保存失败：${message(error)}`;

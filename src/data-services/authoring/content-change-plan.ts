@@ -8,7 +8,7 @@ import { validStoryId } from './story-identity';
 
 type FileOrigin = Extract<ContentRow['source'], { kind: 'file' }>;
 export type ContentChangeIntent =
-  | { readonly kind: 'rename-story'; readonly occurrence: Occurrence; readonly newKey: string }
+  | { readonly kind: 'rename-story'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: string }
   | { readonly kind: 'move-declaration'; readonly occurrence: Occurrence; readonly destinationPath: string };
 
 type Rewrite = Readonly<{ path: string; fileToken: FileOrigin['fileToken']; pointer: string; before: string; after: string }>;
@@ -50,12 +50,14 @@ export function planContentChange(query: ContentQuery, intent: ContentChangeInte
   const declaration = query.declaration(target.recordId, key);
   if (declaration.status !== 'ok' || declaration.value.status !== 'unique') return blocked('同包声明有歧义，不能按键修改。');
   const rewrites: Rewrite[] = [];
-  if (intent.kind === 'move-declaration') {
-    if (target.source.path === intent.destinationPath) return { status: 'noop' };
+  if (intent.destinationPath !== undefined && intent.destinationPath !== target.source.path) {
     try {
       if (normalizeArchivePath(intent.destinationPath) !== intent.destinationPath || !editableWorkingFile(intent.destinationPath)
         || isOrganizationControl(intent.destinationPath)) return blocked('目标必须是包内的普通 JSON 文件。');
     } catch (error) { return blocked(String(error)); }
+  }
+  if (intent.kind === 'move-declaration') {
+    if (target.source.path === intent.destinationPath) return { status: 'noop' };
   } else {
     if (target.table !== 'stories' || !validStoryId(intent.newKey)
       || target.key.split(':')[0] !== intent.newKey.split(':')[0]) return blocked('请输入同一 Mod 中的有效 Story ID。');
@@ -162,28 +164,32 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     return document;
   };
 
-  let declarations: WorkingDeclarationChanges | undefined;
+  const origin = target.source;
+  if (origin.kind !== 'file' || !origin.pointer || !target.key) throw new Error('缺少声明的原始位置。');
+  const address = { path: origin.path, table: target.table, key: target.key };
+  const effects: WorkingDeclarationChanges['effects'][number][] = [];
+  const destination = plan.intent.destinationPath ?? origin.path;
   if (plan.intent.kind === 'rename-story') {
     for (const rewrite of plan.rewrites) {
       const { parent, key } = pointerParent(load(rewrite.path, rewrite.fileToken), rewrite.pointer);
       if (!Object.hasOwnProperty.call(parent, key) || parent[key] !== rewrite.before) throw new Error(`原值已变化：${rewrite.path}#${rewrite.pointer}`);
       Object.defineProperty(parent, key, { value: rewrite.after, enumerable: true, configurable: true, writable: true });
     }
-  } else {
-    const origin = target.source;
-    if (origin.kind !== 'file' || !origin.pointer) throw new Error('缺少移动源位置。');
+    // A rename changes the business address. The checked reference fields are
+    // still ordinary in-place edits to their own declarations.
+    effects.push({ kind: 'break', address }, { kind: 'break', address: { ...address, path: destination, key: plan.intent.newKey } });
+  }
+  if (destination !== origin.path) {
     const from = load(origin.path, origin.fileToken);
     const { parent, key } = pointerParent(from, origin.pointer);
-    const to = load(plan.intent.destinationPath, undefined, true);
+    const to = load(destination, undefined, true);
     if (!Array.isArray(parent) || !/^\d+$/.test(key) || !Object.hasOwnProperty.call(parent, key)) throw new Error('本次只能移动列表声明。');
     const list = to[target.table];
     if (list !== undefined && !Array.isArray(list)) throw new Error('目标声明表不是数组。');
     (to[target.table] ??= [] as unknown[]);
     (to[target.table] as unknown[]).push(parent.splice(Number(key), 1)[0]);
-    if (!target.key) throw new Error('移动声明缺少业务键。');
-    declarations = { coveredPaths: [origin.path, plan.intent.destinationPath], effects: [
-      { kind: 'move', address: { path: origin.path, table: target.table, key: target.key }, toPath: plan.intent.destinationPath },
-    ] };
+    if (plan.intent.kind === 'move-declaration') effects.push({ kind: 'move', address, toPath: destination });
   }
+  const declarations = { coveredPaths: [...prepared.keys()], effects };
   return copies.writeFrom(copy, [...prepared].map(([path, row]) => ({ path, text: serializeArchiveJson(row.document), create: row.create })), undefined, undefined, declarations);
 }

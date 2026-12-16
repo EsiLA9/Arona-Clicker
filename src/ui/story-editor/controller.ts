@@ -5618,13 +5618,19 @@ export class StoryEditorController {
     }
     let query: ContentQuery | undefined;
     let plan: ContentChangePlan | undefined;
-    this.reviewWorkingEntryChange(actor, '更改 Story ID',
-      `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label><pre data-working-story-plan role="status">正在读取这一份工作内容…</pre>`,
+    this.reviewWorkingEntryChange(actor, '更改 Story ID 与来源位置',
+      `<label>Story ID 名称<input data-working-story-id value="${e(identity.name)}"></label>
+      <label>同包目标文件（可留空）<input data-working-story-destination placeholder="${e(opened.path)}"></label>
+      <p>留空保留当前位置。目标文件与引用改写属于同一次作业，只能一起提交和撤销。</p>
+      <pre data-working-story-plan role="status">正在读取这一份工作内容…</pre>`,
       opened, async (panel, current) => {
         if (plan?.status !== 'ready' || plan.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
         const next = applyContentChange(current.copies, plan);
         const destination = plan.intent.newKey;
-        await current.copies.flush(next);
+        try { await current.copies.flush(next); }
+        catch (error) {
+          throw new Error('改名和移动已进入共享工作副本，但还没确认落盘；请从工作文件检查或重试原操作。' + String(error));
+        }
         await readWorkingProject(next);
         if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
         this.state.target = null;
@@ -5636,6 +5642,7 @@ export class StoryEditorController {
     const panel = this.editorDialog;
     if (!panel) return true;
     const input = panel.querySelector<HTMLInputElement>('[data-working-story-id]')!;
+    const destination = panel.querySelector<HTMLInputElement>('[data-working-story-destination]')!;
     const confirmation = panel.querySelector<HTMLButtonElement>('[data-modal-action="confirm-working-story-file"]')!;
     const feedback = panel.querySelector<HTMLElement>('[data-working-story-plan]')!;
     const renderPlan = () => {
@@ -5647,16 +5654,18 @@ export class StoryEditorController {
         return;
       }
       plan = planContentChange(query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
-        newKey: `${identity.mod}:story:${input.value.trim()}` });
+        newKey: `${identity.mod}:story:${input.value.trim()}`, destinationPath: destination.value.trim() || undefined });
       if (plan.status === 'blocked') { feedback.textContent = plan.reasons.join('\n'); return; }
       if (plan.status === 'noop') { feedback.textContent = '输入一个不同的名称。'; return; }
       feedback.textContent = `${opened.id} → ${plan.intent.kind === 'rename-story' ? plan.intent.newKey : ''}\n`
+        + `声明文件：${opened.path} → ${plan.intent.destinationPath ?? opened.path}\n`
         + plan.rewrites.map(rewrite => rewrite.path + '#' + rewrite.pointer).join('\n') + '\n'
         + plan.advisories.join('\n');
       confirmation.disabled = false;
     };
     confirmation.disabled = true;
     input.addEventListener('input', renderPlan);
+    destination.addEventListener('input', renderPlan);
     const focus = runtime.getPackCatalog().entries.map(row => row.packRecordId ?? row.id);
     void runtime.openWorkingContentQuery(focus).then(result => {
       if (!panel.isConnected || this.editorDialog !== panel) {

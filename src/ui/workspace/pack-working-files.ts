@@ -1,3 +1,4 @@
+import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { editableWorkingFile, isWorkingMarkdown, readWorkingProject, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -77,6 +78,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const authorFiles = copies.isAuthorView(id);
   const isWritable = (path: string) => editableWorkingFile(path) || (authorFiles && isWorkingMarkdown(path));
   const save = (): void => {
+    if (history.owns(copy)) return;
     void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
   };
   const dialog = ctrl.modal.open({
@@ -90,7 +92,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + authorConflictControls + '</details>' : ''),
     footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
       + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: () => { unsubscribe(); unsubscribePersistence(); save(); },
+    onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'create-markdown' || action === 'delete-markdown') {
@@ -143,12 +145,11 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         return;
       }
       if (action === 'undo' || action === 'redo') {
-        const undone = action === 'undo' ? copies.undo(id) : copies.redo(id);
-        if (!undone) return;
-        copy = undone.copy;
-        if (undone.copy.baseline.some(file => file.path === undone.path)) select.value = undone.path;
-        showFile();
+        writing = true;
+        try { history.move(action); } finally { writing = false; }
+        return;
       }
+      if (action === 'save' && history.retry(copy)) return;
       save();
     },
   });
@@ -263,6 +264,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   let writing = false;
   let statusRequest = 0;
   const showRevision = (): void => {
+    if (history.owns(copy)) return;
     const request = ++statusRequest;
     void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
   };
@@ -297,6 +299,17 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     select.value = path && copy.baseline.some(file => file.path === path) ? path
       : copy.baseline.find(file => isWritable(file.path))?.path ?? copy.baseline[0].path;
   };
+  const history = createAuthorEditorHistory(copies, id, {
+    current: expected => dialog.isConnected && canEdit() && (!expected || copies.get(id) === expected && copy === expected),
+    accept: (next, path) => {
+      const selectedPath = select.value;
+      const pathsChanged = copy.baseline !== next.baseline;
+      copy = next;
+      if (pathsChanged) showPaths(next.baseline.some(file => file.path === selectedPath) ? selectedPath : path);
+      showFile();
+    },
+    announce: message => { statusRequest++; status.textContent = message; },
+  });
   const unsubscribe = copies.subscribe(id, next => {
     if (writing || !dialog.isConnected) return;
     const pathsChanged = copy.baseline !== next.baseline;
@@ -306,7 +319,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     showRevision();
   });
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
-    if (copy !== saved) return;
+    if (history.owns(copy) || copy !== saved) return;
     if (error) {
       statusRequest++;
       status.textContent = `保存失败：${String(error instanceof Error ? error.message : error)}`;

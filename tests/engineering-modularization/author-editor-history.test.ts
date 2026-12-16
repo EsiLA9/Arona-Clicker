@@ -1,0 +1,267 @@
+import { createAuthorEditorHistory } from '../../src/ui/workspace/author-editor-history';
+import 'fake-indexeddb/auto';
+import { expect, it, vi } from 'vitest';
+import { IDBFactory } from 'fake-indexeddb';
+import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import { applyContentChange, planContentChange } from '../../src/data-services/authoring/content-change-plan';
+import type { ActiveStoryEntry } from '../../src/data-services/contracts/story-entry';
+import type { ContentRead, ContentQuery } from '../../src/data-services/authoring/content-query';
+import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
+import { PackageLibrary } from '../../src/data-services/datapack/package-library';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText } from '../../src/data-services/datapack/working-copy';
+import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
+import { createEditorBrowseInstanceManager } from '../../src/ui/workspace/editor-browse-instances';
+import { documentSeed, duplicateEntitySeed, observeEntityInputs, saveEntity, setEntityInput, type EntityDraft } from '../../src/ui/workspace/entity-document';
+import type { WorkbenchToolState } from '../../src/ui/workspace/editor-browse-instances';
+
+const story = 'scene:story:arrival';
+const entry = 'scene:activestory:arrival';
+const subject = { table: 'stories', key: story };
+const sourcePath = 'story/arrival.json';
+const entryPath = 'entries/arrival.json';
+const itemPath = 'items/sample.json';
+const sample = { id:'scene:item:postcard', name:'Postcard', description:'old', type:'material', rarity:'common', maxStack:10, useEffects:[] };
+const arrival = { id:story,name:'Arrival',startContext:{type:'area',areaId:'scene:area:arrival'},stages:{},nodes:[] };
+const entryDef: ActiveStoryEntry = { id: entry, storyId: story, availableInits: [],
+  triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
+function result<T>(answer: ContentRead<T>): T {
+  if (answer.status !== 'ok') throw new Error(answer.reason);
+  return answer.value;
+}
+
+async function fixture(run: (context: Awaited<ReturnType<typeof prepareFixture>>) => Promise<void>) {
+  const context = await prepareFixture();
+  try { await run(context); }
+  finally {
+    context.runtime.workingCopies.forgetAuthorView(context.id);
+    context.runtime.dispose();
+    await context.store.close();
+  }
+}
+
+async function prepareFixture() {
+  const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+  const runtime = new AronaClickerRuntime({ packageLibrary: library });
+  const store = new IndexedDbPackSnapshotStore('working-content-query', undefined, undefined, new IDBFactory());
+  await runtime.restorePackManager(store);
+  const created = await runtime.createEmptyAuthorEditingPack({ modId: 'scene', versionId: '1' });
+  if (!created.ok || !created.packRecordId) throw new Error(created.message);
+  const id = created.packRecordId;
+  const working = runtime.workingCopies;
+  const r0 = await runtime.openAuthoringWorkingView(id);
+  const base = working.writeFrom(r0, [
+    { path: sourcePath, create: true, text: serializeArchiveJson({ stories: [arrival] }) },
+    { path: entryPath, create: true, text: serializeArchiveJson({ activeStories: [entryDef] }) },
+    { path: itemPath, create: true, text: serializeArchiveJson({ items: [sample] }) },
+  ]);
+  await working.flush(base);
+  const open = async (enabledIds = [id], focus = [id]) => {
+    const opened = await runtime.openWorkingContentQuery(focus, { enabledIds, order: runtime.getPackConfiguration().order });
+    if (opened.kind !== 'ready') throw new Error(opened.reason);
+    return opened.query;
+  };
+  return { runtime, store, library, id, base, working, open };
+}
+
+function site(query: ContentQuery, recordId: string, key = subject) {
+  return result(query.declaration(recordId, key)).rows[0].at;
+}
+
+
+it('shares a signed cross-file move across views, and publishes undo only after its exact durable write', () => fixture(async ({ store, id, working, open, base }) => {
+  const destinationPath = 'story/part2.json';
+  const query = await open();
+  const witness = workingDeclarationWitness(base);
+  const moved = applyContentChange(working, planContentChange(query, {kind:'move-declaration', occurrence:site(query,id), destinationPath}));
+  await working.saveAction(working.actionTicket(moved)!);
+  const durable = (await store.readAuthorPack(id))!;
+  const commit = store.commitAuthorAction.bind(store);
+  let release!: () => void;
+  const blocked = new Promise<void>(resolve => { release = resolve; });
+  const interception = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async (...args) => {
+    await blocked; return commit(...args);
+  });
+  const notices: string[] = [];
+  let current = moved;
+  const history = createAuthorEditorHistory(working,id,{
+    current: expected => !expected || current === expected,
+    accept: copy => { current = copy; },
+    announce: message => notices.push(message),
+  });
+  try {
+    history.move('undo');
+    const inverse = current;
+    expect(inverse.revision).toBeGreaterThan(moved.revision);
+    expect(notices.at(-1)).toBe('正在保存');
+    expect(traceWorkingDeclaration(inverse,witness,{...subject,path:sourcePath})).toMatchObject({status:'continuous',path:sourcePath});
+    expect((await store.readAuthorPack(id))?.head).toBe(durable.head);
+    history.move('redo');
+    expect(current).toBe(inverse);
+    release();
+    await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    expect((await store.readAuthorRevision(id,durable.head+1))?.changedPaths.slice().sort()).toEqual(['datapack.json',sourcePath,destinationPath].sort());
+    expect(result((await open()).declaration(id,subject)).rows[0].source).toMatchObject({path:sourcePath});
+    history.move('redo');
+    await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    expect(result((await open()).declaration(id,subject)).rows[0].source).toMatchObject({path:destinationPath});
+    expect(workingFileText(current,current.baseline.find(file=>file.path===entryPath)!)).toContain(story);
+    history.move('undo');
+    await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    const fresh = working.writeFrom(current,[{path:sourcePath,text:serializeArchiveJson({stories:[{...arrival,name:'new operation'}]})}]);
+    await working.flush(fresh);
+    expect(working.redo(id)).toBeUndefined();
+  } finally { release(); history.dispose(); interception.mockRestore(); }
+}));
+
+it('retains an old tab input through a same-ID replacement, atomic move+ref rewrite, pending save, undo and redo', () => fixture(async ({ runtime, store, id, working, open, base }) => {
+  const identity = { record: id, table:'items' as const, key:sample.id, source:'scene', label:sample.name };
+  const tabModel = createEditorBrowseInstanceManager();
+  const opener = tabModel.openTarget(documentSeed(identity), () => ({ ok:true, value:undefined }));
+  if (!opener.ok) throw new Error(opener.message);
+  const first = (opener.value.state as WorkbenchToolState).tool as EntityDraft;
+  setEntityInput(first, { ...identity, revision:base.revision, path:itemPath, value:sample }, 'name', 'old tab unsent', base);
+  const dupe = tabModel.duplicate(opener.value.id, from => ({ ok:true, value:duplicateEntitySeed(from.state as WorkbenchToolState) }));
+  if (!dupe.ok) throw new Error(dupe.message);
+  expect(tabModel.activeId).toBe(dupe.value.id);
+  const substitute = { ...sample, maxStack:999 };
+  const replacement = changeWorkingDefinitions(working,id,base.revision,[
+    { kind:'replace', path:itemPath, table:'items', id:sample.id, value:substitute },
+  ]);
+  await working.flush(replacement);
+  const oldHead = (await store.readAuthorPack(id))!.head;
+  const destinationPath = 'story/second-part.json';
+  const renamedKey = 'scene:story:arrival-changed';
+  const query = await open();
+  const plan = planContentChange(query, { kind:'rename-story', occurrence:site(query,id), newKey:renamedKey, destinationPath });
+  expect(plan.status).toBe('ready');
+  if (plan.status !== 'ready') throw new Error(plan.status === 'blocked' ? plan.reasons.join('\n') : 'Empty plan');
+  expect(plan.rewrites.map(change => change.path).sort()).toEqual([sourcePath,entryPath].sort());
+  const moved = applyContentChange(working,plan);
+  const row = async (path: string, key: string): Promise<unknown> => {
+    const preview = (await store.pinAuthorFiles([id])).get(id)!;
+    const file = preview.files.find(file => file.path === path);
+    return file && JSON.parse(await file.bytes.text())[key];
+  };
+  const ready: Array<() => void> = [];
+  const stopped = [0,1].map(i => new Promise<void>(resolve => { ready[i] = resolve; }));
+  const commit = store.commitAuthorAction.bind(store);
+  const capture = vi.spyOn(store,'commitAuthorAction')
+    .mockImplementationOnce(async (...args) => { await stopped[0]; return commit(...args); })
+    .mockImplementationOnce(async (...args) => { await stopped[1]; return commit(...args); }).mockImplementation(commit);
+  let active = moved;
+  const notices: string[] = [];
+  const history = createAuthorEditorHistory(working,id,{current: copy => !copy || copy===active,
+    accept: copy => { active = copy; }, announce: message => notices.push(message) });
+  try {
+    const moveWrite = working.saveAction(working.actionTicket(moved)!);
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(1));
+    expect(result((await open()).declaration(id,{table:'stories',key:renamedKey})).rows[0].source).toMatchObject({path:destinationPath});
+    expect(await row(entryPath,'activeStories')).toEqual([entryDef]);
+    expect(await row(destinationPath,'stories')).toBeUndefined();
+    history.move('undo'); // accepted while the move is writing; cannot become durable first
+    const inverse = active;
+    expect(inverse.revision).toBeGreaterThan(moved.revision);
+    expect(notices.at(-1)).toBe('正在保存');
+    history.move('redo');
+    expect(active).toBe(inverse);
+    expect((await store.readAuthorPack(id))?.head).toBe(oldHead);
+
+    ready[0]();
+    expect(await moveWrite).toMatchObject({status:'saved'});
+    await vi.waitFor(() => expect(capture).toHaveBeenCalledTimes(2));
+    expect((await store.readAuthorPack(id))?.head).toBe(oldHead+1);
+    expect(await row(entryPath,'activeStories')).toEqual([{...entryDef,storyId:renamedKey}]);
+    expect(await row(destinationPath,'stories')).toEqual([{...arrival,id:renamedKey}]);
+    expect(await row(sourcePath,'stories')).toEqual([]);
+
+    ready[1]();
+    await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    expect((await store.readAuthorPack(id))?.head).toBe(oldHead+2);
+    expect(await row(entryPath,'activeStories')).toEqual([entryDef]);
+    expect(await row(sourcePath,'stories')).toEqual([arrival]);
+    expect(await row(destinationPath,'stories')).toBeUndefined();
+    history.move('redo');
+    await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    expect((await store.readAuthorPack(id))?.head).toBe(oldHead+3);
+    expect(await row(entryPath,'activeStories')).toEqual([{...entryDef,storyId:renamedKey}]);
+
+    expect(tabModel.activate(opener.value.id, () => ({ok:true,value:undefined})).ok).toBe(true);
+    expect(first.inputs.get('name')?.text).toBe('old tab unsent');
+    expect(() => saveEntity(working,first)).toThrow(/已修改/);
+    expect(await row(itemPath,'items')).toEqual([substitute]);
+    expect(working.get(id)).toBe(active);
+    working.forgetAuthorView(id);
+    const reopened = await runtime.openAuthoringWorkingView(id);
+    expect(reopened).not.toBe(active);
+    expect(result((await open()).declaration(id,{table:'stories',key:renamedKey})).rows[0].source).toMatchObject({path:destinationPath});
+    expect(await row(entryPath,'activeStories')).toEqual([{...entryDef,storyId:renamedKey}]);
+    expect(() => saveEntity(working,first)).toThrow(/已修改/);
+  } finally {
+    ready.forEach(release => release());
+    history.dispose();
+    capture.mockRestore();
+  }
+}));
+
+it('keeps the durable move atomic on rejected undo, then retries the same proposal without leaking to another pack', () => fixture(async ({ runtime, store, working, id, open }) => {
+  const other = await runtime.createEmptyAuthorEditingPack({modId:'other',versionId:'1'});
+  expect(other.ok).toBe(true);
+  const otherId = other.packRecordId!;
+  const otherCopy = await runtime.openAuthoringWorkingView(otherId);
+  const otherBefore = await store.readAuthorPack(otherId);
+  const destinationPath = 'story/part2.json';
+  const query = await open();
+  let current = applyContentChange(working,planContentChange(query,{kind:'move-declaration',occurrence:site(query,id),destinationPath}));
+  await working.flush(current);
+  const moved = (await store.readAuthorPack(id))!;
+  const commit = store.commitAuthorAction.bind(store);
+  const hook = vi.spyOn(store,'commitAuthorAction')
+    .mockRejectedValueOnce(new DOMException('quota','QuotaExceededError')).mockImplementation(commit);
+  const notices: string[] = [];
+  const history = createAuthorEditorHistory(working,id,{
+    current: expected=> !expected || expected === current,
+    accept: copy=> {current=copy;},
+    announce: message=> notices.push(message),
+  });
+  try {
+    history.move('undo');
+    const inverse = current;
+    await vi.waitFor(()=>expect(notices.at(-1)).toMatch(/^保存失败/));
+    const preview = await store.readAuthorPack(id);
+    expect(preview?.head).toBe(moved.head);
+    expect(await store.readAuthorRevision(id,moved.head+1)).toBeFalsy();
+    expect(working.redo(id)).toBeUndefined();
+    expect(history.retry(inverse)).toBe(true);
+    await vi.waitFor(()=>expect(notices.at(-1)).toMatch(/^已保存/));
+    expect(current).toBe(inverse);
+    expect((await store.readAuthorPack(id))?.head).toBe(moved.head+1);
+    expect(result((await open()).declaration(id,subject)).rows[0].source).toMatchObject({path:sourcePath});
+    expect(await store.readAuthorPack(otherId)).toEqual(otherBefore);
+    expect(working.get(otherId)).toBe(otherCopy);
+    expect(working.undo(otherId)).toBeUndefined();
+  } finally {history.dispose(); hook.mockRestore();}
+}));
+
+it('keeps the very declaration being moved from inheriting an unfinished input, even after undo', () => fixture(async ({ id, working, open, base }) => {
+  const identity = { record:id, table:'items' as const, key:sample.id, source:'scene', label:sample.name };
+  const activeInput = documentSeed(identity).state.tool as EntityDraft;
+  setEntityInput(activeInput, { ...identity, revision:base.revision, path:itemPath, value:sample }, 'name', 'unfinished on old path', base);
+  const release = working.subscribe(id, copy => observeEntityInputs(activeInput, copy));
+  const nextPath = 'items/other.json';
+  try {
+    const query = await open();
+    const moved = applyContentChange(working, planContentChange(query, { kind:'move-declaration',
+      occurrence:site(query,id,{table:'items',key:sample.id}), destinationPath:nextPath }));
+    expect(traceWorkingDeclaration(moved,workingDeclarationWitness(base),{path:itemPath,table:'items',key:sample.id}))
+      .toEqual({status:'continuous',path:nextPath});
+    expect(activeInput.inputs.get('name')).toMatchObject({addressLost:true,text:'unfinished on old path'});
+    expect(()=>saveEntity(working,activeInput)).toThrow(/已修改/);
+    await working.flush(moved);
+    const back = working.undo(id)!;
+    await working.flush(back.copy);
+    expect(result((await open()).declaration(id,{table:'items',key:sample.id})).rows[0].source).toMatchObject({path:itemPath});
+    expect(()=>saveEntity(working,activeInput)).toThrow(/已修改/);
+    expect(activeInput.inputs.get('name')?.text).toBe('unfinished on old path');
+  } finally { release(); }
+}));
