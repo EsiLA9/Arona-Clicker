@@ -36,6 +36,7 @@ export interface SpotTransactionCommit {
 }
 
 export interface InitMutationPort extends StateMutationHostPort {
+  assertWriteAuthorized(): void;
   commitInitSettlement(initId: string, payment: PaymentAuthorization): readonly CommerceLedgerRow[];
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
