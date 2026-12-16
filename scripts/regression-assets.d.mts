@@ -22,6 +22,7 @@ export interface TestAssetInventory {
 }
 
 interface VitestExecutionReport {
+  success?: boolean;
   testResults: { name: string; status: string; assertionResults?: { status: string }[] }[];
 }
 
@@ -33,5 +34,5 @@ export function assessRun<T extends { suitePath: string }>(
   report: VitestExecutionReport,
 ): {
   issues: string[];
-  suites: (T & { executed: { result: string; ran: number; passed: number; failed: number; nonExecuted: number } | null })[];
+  suites: (T & { executed: { result: string; ran: number; passed: number; failed: number; nonExecuted: number; interrupted: number } | null })[];
 };

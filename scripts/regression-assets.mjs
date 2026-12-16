@@ -129,6 +129,7 @@ export function assessRun(root, suites, result) {
   if (!Array.isArray(result?.testResults)) throw new Error('Vitest did not generate a valid test execution report');
   const observations = new Map();
   const issues = [];
+  if (result.success === false) issues.push('Vitest recorded an unsuccessful run');
   for (const file of result.testResults) {
     const suitePath = relativeName(root, file.name);
     if (observations.has(suitePath)) issues.push(suitePath + ' is duplicated in the execution report');
@@ -140,13 +141,18 @@ export function assessRun(root, suites, result) {
       passed: assertionResults.filter(test => test.status === 'passed').length,
       failed: assertionResults.filter(test => test.status === 'failed').length,
       nonExecuted: assertionResults.length - run,
+      interrupted: assertionResults.filter(test => !['passed', 'failed', 'skipped', 'todo'].includes(test.status)).length,
     });
   }
   for (const row of suites) {
     const observation = observations.get(row.suitePath);
     if (!observation) issues.push(row.suitePath + ' is missing from the execution report');
     else if (!observation.ran) issues.push(row.suitePath + ' has no executed assertions (skipped, empty or blocked during loading)');
-    else if (observation.result !== 'passed' || observation.failed) issues.push(row.suitePath + ' failed');
+    else {
+      if (observation.result !== 'passed' || observation.failed) issues.push(row.suitePath + ' failed');
+      // Vitest 2 emits pending for assertions left running when a worker is terminated.
+      if (observation.interrupted) issues.push(row.suitePath + ' has ' + observation.interrupted + ' unfinished or unknown assertions');
+    }
   }
   const expected = new Set(suites.map(row => row.suitePath));
   for (const extra of observations.keys()) {

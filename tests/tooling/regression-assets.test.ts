@@ -59,23 +59,32 @@ test('separates executed assertions, case skips, load failures and missing execu
     { suitePath: 'tests/live.test.ts' },
     { suitePath: 'tests/missing-fixture.test.ts' },
     { suitePath: 'tests/no-report.test.ts' },
+    { suitePath: 'tests/worker-exited.test.ts' },
   ];
   const result = assessRun(root, suites, {
+    success: false,
     testResults: [
       {
         name: path.join(root, 'tests/live.test.ts'), status: 'passed',
         assertionResults: [{ status: 'passed' }, { status: 'skipped' }],
       },
       { name: path.join(root, 'tests/missing-fixture.test.ts'), status: 'failed', assertionResults: [] },
+      {
+        name: path.join(root, 'tests/worker-exited.test.ts'), status: 'passed',
+        assertionResults: [{ status: 'passed' }, { status: 'pending' }],
+      },
     ],
   });
   expect(result.suites.map(row => row.executed)).toEqual([
-    { result: 'passed', ran: 1, passed: 1, failed: 0, nonExecuted: 1 },
-    { result: 'failed', ran: 0, passed: 0, failed: 0, nonExecuted: 0 },
+    { result: 'passed', ran: 1, passed: 1, failed: 0, nonExecuted: 1, interrupted: 0 },
+    { result: 'failed', ran: 0, passed: 0, failed: 0, nonExecuted: 0, interrupted: 0 },
     null,
+    { result: 'passed', ran: 1, passed: 1, failed: 0, nonExecuted: 1, interrupted: 1 },
   ]);
   expect(result.issues).toEqual([
+    'Vitest recorded an unsuccessful run',
     'tests/missing-fixture.test.ts has no executed assertions (skipped, empty or blocked during loading)',
     'tests/no-report.test.ts is missing from the execution report',
+    'tests/worker-exited.test.ts has 1 unfinished or unknown assertions',
   ]);
 });
