@@ -228,8 +228,9 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   let memberRequest = 0;
   const openMember = async (record: string, address: AuthorAddress): Promise<boolean> => {
     const request = ++memberRequest;
+    const currentNavigation = ctrl.prepareWorkbenchNavigation?.() ?? (() => true);
     const originPath = select.value;
-    const current = () => request === memberRequest && select.value === originPath && dialog.isConnected && canEdit() && loaded(record);
+    const current = () => currentNavigation() && request === memberRequest && select.value === originPath && dialog.isConnected && canEdit() && loaded(record);
     if (!current()) return false;
     if (!copies.authorSnapshot(record) && runtime.canOpenAuthorFilePack(record)) {
       await runtime.openAuthoringWorkingView(record, current);
@@ -244,7 +245,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       if (!sourceCopy) return false;
       await readWorkingProject(sourceCopy);
       if (!current() || copies.get(record) !== sourceCopy || copies.authorSnapshot(record) !== preview) return false;
-      if (!ctrl.openAuthorDeclaration(record, target.table, target.id, target.path)) return false;
+      if (!ctrl.openAuthorDeclaration(record, target.table, target.id, target.path, true)) return false;
       if (dialog.isConnected) ctrl.modal.close();
       return true;
     }

@@ -28,3 +28,18 @@ it('keeps local addresses isolated across records, revisions and failed moves', 
   s.set(s.read()[0], false);
   expect(s.read()).toHaveLength(2);
 });
+
+it('moves an explicitly verified declaration address without coercing another package or newer bookmark', () => {
+  let raw = '';
+  const store = bookmarks({ getItem: () => raw, setItem: (_, value) => { raw = value; } });
+  raw = '[]';
+  const item = { record: 'one', title: 'Old name', address: { path: 'from.json', table: 'stories', id: 'shared', documentPointer: '/0' }, revision: 4 };
+  store.set(item, true);
+  store.set({ ...item, record: 'two' }, true);
+  store.move(item, { ...item.address, path: 'to.json' }, 5);
+  store.move(item, { ...item.address, path: 'wrong.json' }, 6);
+  expect(store.read()).toEqual([
+    { ...item, address: { ...item.address, path: 'to.json' }, revision: 5 },
+    { ...item, record: 'two' },
+  ]);
+});

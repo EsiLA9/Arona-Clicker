@@ -290,6 +290,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorki
     busy = true;
     editor.disabled = file.disabled = true;
     const previousHead = snapshot.root?.head;
+    const previousOrganization = state;
     createdGroupId = action.kind === 'group' && action.edit.kind === 'create' ? action.edit.id : undefined;
     groupFields.inert = true;
     status.textContent = '';
@@ -298,9 +299,17 @@ export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorki
       if (action.kind === 'move' && previousHead !== undefined && root.head !== previousHead) {
         try {
           const store = bookmarks();
-          const row = store.read().find(item => item.record === id && !item.address.table
+          const candidates = store.read().filter(item => item.record === id && !item.missing
             && item.address.path === action.from && item.revision <= previousHead);
-          if (row && await pathContinues(id, action.from, row.revision, previousHead)) store.move(row, action.to, root.head);
+          for (const row of candidates) {
+            if (!row.address.table) {
+              if (await pathContinues(id, action.from, row.revision, previousHead)) store.move(row, action.to, root.head);
+            } else if (row.revision === previousHead && previousOrganization?.memberIndex.resolve(row.address)) {
+              // The accepted organization action moved the entire file from this exact head.
+              // Older declaration bookmarks must not infer continuity from a reused ID.
+              store.move(row, { ...row.address, path: action.to }, root.head);
+            }
+          }
         }
         catch { warning = ' 收藏更新失败，请重新收藏。'; }
       }

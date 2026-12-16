@@ -29,11 +29,13 @@ export function bookmarks(storage: Pick<Storage, 'getItem' | 'setItem'> = window
     set(item: Bookmark, enabled: boolean) {
       update(rows => [...rows.filter(row => identity(row) !== identity(item)), ...enabled ? [item] : []]);
     },
-    move(item: Bookmark, to: string, revision: number) {
+    move(item: Bookmark, to: string | AuthorAddress, revision: number) {
       update(rows => {
         const source = rows.find(row => identity(row) === identity(item) && row.revision === item.revision);
-        if (!source) return rows;
-        const moved: Bookmark = { record: item.record, address: { path: to }, title: to, revision };
+        if (!source || source.missing) return rows;
+        const moved: Bookmark = typeof to === 'string'
+          ? { record: item.record, address: { path: to }, title: to, revision }
+          : { record: item.record, address: to, title: item.title, revision };
         return rows.filter(row => row === source || identity(row) !== identity(moved)).map(row => row === source ? moved : row);
       });
     },

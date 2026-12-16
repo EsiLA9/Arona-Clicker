@@ -137,7 +137,9 @@ it('opens linked items, IAS areas, colors and pictures through their workbench i
     jump('area-achievement-demo:milestone-listener:steady-credit');
     jump('area-achievement-demo:area:supply-station');
     expect(ctrl.activeWorldBrowseInstance()?.state.provider.target?.id).toBe('area-achievement-demo:area:supply-station');
-    expect(ctrl.workbench.activeExplorerType).toBe('economy');
+    expect(ctrl.workbench.activeExplorerType).toBe('world');
+    expect(ctrl.returnWorkbenchLocation()).toBe(true);
+    expect(ctrl.browseInstances.active?.resourceKey).toBe(JSON.stringify([demo, 'milestoneListeners', 'area-achievement-demo:milestone-listener:steady-credit']));
 
     open(base, 'characterVariants', 'Shiroko');
     jump('base:colorgroup:shiroko-duotone');

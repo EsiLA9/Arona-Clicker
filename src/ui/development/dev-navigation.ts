@@ -1,12 +1,14 @@
 import type { UIController } from '../controller/controller';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
+import { parseStoryExplorerSource } from '../story-editor/pack-source';
 import type { StoryEditorTarget } from '../story-editor/model';
 import type { WorldEntityRef } from '../runtime-editor/world-browser';
+import { worldBrowseProviderKey, type WorldBrowseInstanceState } from '../runtime-editor/world-browser-provider';
 
 export type DevNavigationRequest =
   | { page: 'game' }
   | { page: 'story-editor'; target?: StoryEditorTarget; source?: string }
-  | { page: 'world-editor'; target?: WorldEntityRef };
+  | { page: 'world-editor'; target?: WorldEntityRef; source?: string };
 
 export interface DevNavigationSnapshot {
   status: 'ready' | 'navigating';
@@ -17,7 +19,7 @@ export interface DevNavigationSnapshot {
 
 export type DevNavigationResult =
   | { ok: true; current: DevNavigationSnapshot }
-  | { ok: false; code: 'busy' | 'invalid-request' | 'unsupported-layout-override' | 'invalid-target' | 'style-load-failed' | 'gate-blocked' | 'navigation-incomplete'; message: string; current: DevNavigationSnapshot };
+  | { ok: false; code: 'superseded' | 'invalid-request' | 'unsupported-layout-override' | 'invalid-target' | 'style-load-failed' | 'gate-blocked' | 'navigation-incomplete'; message: string; current: DevNavigationSnapshot };
 
 export interface DevNavigationApi {
   ready(): Promise<DevNavigationSnapshot>;
@@ -32,17 +34,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseRequest(value: unknown): DevNavigationRequest | undefined {
   if (!isRecord(value) || typeof value.page !== 'string') return undefined;
   if ('mode' in value || 'view' in value) return undefined;
-  if (value.page === 'game') return { page: 'game' };
+  if (value.page === 'game') return value.target === undefined && value.source === undefined ? { page: 'game' } : undefined;
   if (value.page === 'story-editor') {
-    if (value.source !== undefined && typeof value.source !== 'string') return undefined;
-    if (value.target === undefined) return { page: value.page, source: value.source as string | undefined };
+    if (value.target === undefined) return value.source === undefined ? { page: value.page } : undefined;
+    if (value.source !== undefined && (typeof value.source !== 'string' || !parseStoryExplorerSource(value.source))) return undefined;
     if (!isRecord(value.target) || (value.target.kind !== 'story' && value.target.kind !== 'entry') || typeof value.target.id !== 'string' || !value.target.id) return undefined;
     return { page: value.page, source: value.source as string | undefined, target: { kind: value.target.kind, id: value.target.id } };
   }
   if (value.page === 'world-editor') {
-    if (value.target === undefined) return { page: value.page };
-    if (!isRecord(value.target) || !['init', 'area', 'spot'].includes(String(value.target.kind)) || typeof value.target.id !== 'string' || !value.target.id) return undefined;
-    return { page: value.page, target: { kind: value.target.kind as WorldEntityRef['kind'], id: value.target.id } };
+    if (value.target === undefined) return value.source === undefined ? { page: value.page } : undefined;
+    if (value.source !== undefined && (typeof value.source !== 'string' || value.source !== '' && (!value.source.startsWith('pack:') || value.source.length <= 5))) return undefined;
+    if (!isRecord(value.target) || (value.target.kind !== 'init' && value.target.kind !== 'area' && value.target.kind !== 'spot') || typeof value.target.id !== 'string' || !value.target.id) return undefined;
+    return { page: value.page, source: value.source as string | undefined, target: { kind: value.target.kind, id: value.target.id } };
   }
   return undefined;
 }
@@ -65,34 +68,16 @@ export function devNavigationRequestFromSearch(search: string): unknown | undefi
     if (kind !== undefined || id !== undefined || source !== undefined) return { page: '__invalid__' };
     return { page, ...(params.has('mode') ? { mode: params.get('mode') } : {}), ...(params.has('view') ? { view: params.get('view') } : {}) };
   }
-  if (page === 'story-editor') {
+  if (page === 'story-editor' || page === 'world-editor') {
     if ((kind === undefined) !== (id === undefined) || source !== undefined && kind === undefined) return { page: '__invalid__' };
     const target = kind === undefined ? undefined : { kind, id };
     return { page, target, source, ...(params.has('mode') ? { mode: params.get('mode') } : {}), ...(params.has('view') ? { view: params.get('view') } : {}) };
-  }
-  if (page === 'world-editor') {
-    if (source !== undefined || (kind === undefined) !== (id === undefined)) return { page: '__invalid__' };
-    const target = kind === undefined ? undefined : { kind, id };
-    return { page, target, ...(params.has('mode') ? { mode: params.get('mode') } : {}), ...(params.has('view') ? { view: params.get('view') } : {}) };
   }
   return { page };
 }
 
 function currentRoute(controller: UIController): WorkspaceRoute {
   return controller.panelState.workspaceNavigation?.current ?? { kind: 'game' };
-}
-
-function isEditorRoute(route: WorkspaceRoute): route is Extract<WorkspaceRoute, { kind: 'story-editor' | 'world-editor' }> {
-  return route.kind === 'story-editor' || route.kind === 'world-editor';
-}
-
-function restorePreviousRoute(controller: UIController, previous: WorkspaceRoute): void {
-  const current = currentRoute(controller);
-  if (current.kind === previous.kind) return;
-  if (isEditorRoute(previous)) controller.replaceWorkspaceRoute(previous);
-  else if (isEditorRoute(current)) controller.endEditorSession(true);
-  else controller.replaceWorkspaceRoute(previous);
-  controller.render();
 }
 
 function numericStyle(shell: HTMLElement, property: string): number {
@@ -102,12 +87,13 @@ function numericStyle(shell: HTMLElement, property: string): number {
 }
 
 export function createDevNavigation(controller: UIController): DevNavigationApi {
-  let navigating = false;
+  let sequence = 0;
+  let pending: number | undefined;
 
   const current = (): DevNavigationSnapshot => {
     const route = currentRoute(controller);
     const shell = controller.root.querySelector<HTMLElement>('[data-editor-workspace]');
-    const snapshot: DevNavigationSnapshot = { status: navigating ? 'navigating' : 'ready', route };
+    const snapshot: DevNavigationSnapshot = { status: pending === undefined ? 'ready' : 'navigating', route };
     if (shell) {
       snapshot.layout = {
         mode: shell.dataset.editorWorkspaceMode ?? '',
@@ -117,96 +103,87 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
         rightWidth: numericStyle(shell, '--editor-track-right'),
       };
     }
-    if (route.kind === 'story-editor') {
+    const active = controller.workbench.isOpen ? controller.browseInstances.active : undefined;
+    if (active?.providerKey === 'story') {
       const target = controller.storyEditor.state.target;
       if (target) snapshot.resource = { provider: 'story', ...target, source: controller.storyEditor.state.sourceSelection ?? '' };
-    } else if (route.kind === 'world-editor') {
-      const active = controller.browseInstances.active;
-      const target = active?.providerKey === 'world'
-        ? (active.state as import('../runtime-editor/world-browser-provider').WorldBrowseInstanceState).provider.target
-        : undefined;
-      if (target) snapshot.resource = { provider: 'world', ...target };
+    } else if (active?.providerKey === worldBrowseProviderKey) {
+      const { target, packRecordId, sourceKey } = (active.state as WorldBrowseInstanceState).provider;
+      if (target) snapshot.resource = { provider: 'world', ...target,
+        source: packRecordId ? `pack:${packRecordId}` : sourceKey?.startsWith('pack:') ? sourceKey : '' };
     }
     return snapshot;
   };
-  const settledCurrent = (): DevNavigationSnapshot => ({ ...current(), status: 'ready' });
-
   const ready = async (): Promise<DevNavigationSnapshot> => current();
 
   const navigate = async (input: unknown): Promise<DevNavigationResult> => {
-    if (navigating) return { ok: false, code: 'busy', message: 'Another development navigation is in progress.', current: current() };
+    const reject = (code: Extract<DevNavigationResult, { ok: false }>['code'], message: string): DevNavigationResult =>
+      ({ ok: false, code, message, current: current() });
     if (isRecord(input) && ('mode' in input || 'view' in input)) {
-      return { ok: false, code: 'unsupported-layout-override', message: 'URL Mode/View overrides are deferred; use the Editor Layout controls.', current: current() };
+      return reject('unsupported-layout-override', 'URL Mode/View overrides are deferred; use the Editor Layout controls.');
     }
     const request = parseRequest(input);
-    if (!request) return { ok: false, code: 'invalid-request', message: 'The development navigation request is invalid.', current: current() };
-    if (request.page === 'story-editor' && request.target && !controller.storyEditor.canNavigateToTarget(request.target, request.source)) {
-      return { ok: false, code: 'invalid-target', message: 'The requested Story or Entry is not available in that source.', current: current() };
-    }
-    if (request.page === 'world-editor' && request.target && !controller.canNavigateToWorldEntity(request.target)) {
-      return { ok: false, code: 'invalid-target', message: 'The requested World entity does not exist.', current: current() };
-    }
+    if (!request) return reject('invalid-request', 'The development navigation request is invalid.');
 
-    navigating = true;
-    const previousRoute = currentRoute(controller);
+    const id = ++sequence;
+    pending = id;
+    const ownsIntent = controller.prepareWorkbenchNavigation();
+    const ownsRequest = () => pending === id && ownsIntent();
+    const finish = () => { if (pending === id) pending = undefined; };
+    const fail = (code: Extract<DevNavigationResult, { ok: false }>['code'], message: string) => {
+      finish();
+      return reject(code, message);
+    };
+    const superseded = () => fail('superseded', 'A newer workspace navigation replaced this request.');
     try {
       const surface = request.page === 'story-editor' ? 'story' : request.page === 'world-editor' ? 'world-editor' : undefined;
       try {
         if (surface) await controller.loadSurfaceStyles?.(surface);
       } catch {
-        return { ok: false, code: 'style-load-failed', message: `Could not load the ${surface} editor styles.`, current: settledCurrent() };
+        return ownsRequest() ? fail('style-load-failed', `Could not load the ${surface} editor styles.`) : superseded();
       }
+      if (!ownsRequest()) return superseded();
 
       if (request.page === 'game') {
         controller.navigateToService('game', false);
-        const after = settledCurrent();
-        return after.route.kind === 'game'
-          ? { ok: true, current: after }
-          : { ok: false, code: 'gate-blocked', message: 'The current editor refused to leave.', current: after };
+      } else if (request.page === 'story-editor') {
+        if (!request.target) controller.openStoryEditor();
+        else {
+          if (!controller.storyEditor.canNavigateToTarget(request.target, request.source)) {
+            return fail('invalid-target', 'The requested Story or Entry is not available in that source.');
+          }
+          if (!controller.storyEditor.navigateToTarget(request.target, request.source)) {
+            return fail('navigation-incomplete', 'The requested Story or Entry could not be opened and located.');
+          }
+        }
+      } else if (!request.target) controller.openWorldBrowser();
+      else {
+        if (!controller.canNavigateToWorldEntity(request.target, request.source)) {
+          return fail('invalid-target', 'The requested World entity is not available in that source.');
+        }
+        if (!controller.navigateToWorldEntity(request.target, request.source)) {
+          return fail('navigation-incomplete', 'The requested World entity could not be opened and located.');
+        }
       }
 
-      if (request.page === 'story-editor') {
-        controller.openStoryEditor();
-        if (currentRoute(controller).kind !== 'story-editor') {
-          restorePreviousRoute(controller, previousRoute);
-          return { ok: false, code: 'gate-blocked', message: 'The current editor refused to switch to Story.', current: settledCurrent() };
+      finish();
+      const after = current();
+      if (request.page !== 'game' && request.target) {
+        const provider = request.page === 'story-editor' ? 'story' : 'world';
+        // A published World definition can still report the pack owning the running definition.
+        // An explicit empty source is validated as a runtime-only route before dispatch.
+        const runtimeWorld = request.page === 'world-editor' && request.source === ''
+          && (controller.browseInstances.active?.state as WorldBrowseInstanceState | undefined)?.provider?.workingRevision === undefined;
+        if (after.resource?.provider !== provider || after.resource.kind !== request.target.kind
+          || after.resource.id !== request.target.id || request.source !== undefined && !runtimeWorld && after.resource.source !== request.source) {
+          return fail('navigation-incomplete', 'The resolved active document does not match the requested target and source.');
         }
-        if (request.target && !controller.storyEditor.navigateToTarget(request.target, request.source)) {
-          restorePreviousRoute(controller, previousRoute);
-          return { ok: false, code: 'navigation-incomplete', message: 'The requested Story resource could not be activated.', current: settledCurrent() };
-        }
-        const after = settledCurrent();
-        const hostReady = Boolean(controller.root.querySelector('[data-editor-workspace] .story-editor-center'));
-        if (hostReady && (!request.target || after.resource?.provider === 'story' && after.resource.kind === request.target.kind && after.resource.id === request.target.id)) {
-          return { ok: true, current: after };
-        }
-        restorePreviousRoute(controller, previousRoute);
-        return { ok: false, code: 'navigation-incomplete', message: 'The Story editor host is not ready for interaction.', current: settledCurrent() };
+      } else if (after.route.kind !== request.page || request.page !== 'game' && !controller.workbench.isOpen) {
+        return fail('gate-blocked', 'The current workspace refused to switch.');
       }
-
-      controller.openWorldBrowser();
-      if (currentRoute(controller).kind !== 'world-editor') {
-        restorePreviousRoute(controller, previousRoute);
-        return { ok: false, code: 'gate-blocked', message: 'The current editor refused to switch to World.', current: settledCurrent() };
-      }
-      if (request.target && !controller.navigateToWorldEntity(request.target)) {
-        restorePreviousRoute(controller, previousRoute);
-        return { ok: false, code: 'navigation-incomplete', message: 'The World browser opened, but the requested entity was not located.', current: settledCurrent() };
-      }
-      const after = settledCurrent();
-      const hostReady = Boolean(controller.root.querySelector('[data-editor-workspace] [data-world-tree]')
-        && controller.root.querySelector('[data-editor-workspace] [data-world-detail]'));
-      if (hostReady && (!request.target || after.resource?.provider === 'world' && after.resource.kind === request.target.kind && after.resource.id === request.target.id)) {
-        return { ok: true, current: after };
-      }
-      restorePreviousRoute(controller, previousRoute);
-      return { ok: false, code: 'navigation-incomplete', message: 'The World editor host is not ready for interaction.', current: settledCurrent() };
+      return { ok: true, current: after };
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      try { restorePreviousRoute(controller, previousRoute); } catch { /* Preserve the original navigation error. */ }
-      return { ok: false, code: 'navigation-incomplete', message, current: settledCurrent() };
-    } finally {
-      navigating = false;
+      return fail('navigation-incomplete', error instanceof Error ? error.message : String(error));
     }
   };
 

@@ -40,6 +40,7 @@ export interface WorkbenchToolProvider {
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
   hasPendingInput?(state: WorkbenchToolState): boolean;
   observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
+  locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
   dispose?(state: WorkbenchToolState): void;
 }
 
@@ -51,6 +52,14 @@ export interface WorkbenchDocumentProvider {
   project(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined;
   back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
+  locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
+}
+
+export interface EditorWorkbenchPlacement {
+  readonly type: EditorExplorerType;
+  readonly resourceKey: string;
+  readonly sourceKey?: string;
+  readonly placement?: string;
 }
 
 let nextRibbonOwner = 0;
@@ -208,6 +217,13 @@ export class EditorWorkbench {
 
   document(key: string): WorkbenchDocumentProvider | undefined { return this.documents.get(key); }
 
+  activePlacement(ctx: UIContext): EditorWorkbenchPlacement | undefined {
+    const active = this.browseInstances.active;
+    if (!active) return;
+    const provider = active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey);
+    return provider?.locate?.(active, ctx);
+  }
+
   openResource(request: EditorResourceOpenRequest): boolean {
     if (this.transitioning) return false;
     const provider = this.document(request.resource.providerKey) ?? this.tool(request.resource.providerKey);
@@ -278,7 +294,7 @@ export class EditorWorkbench {
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
   navigation(key: string): WorkbenchExplorerRegistration | undefined { return this.explorers.get(key); }
 
-  explorerColumn(ctx: UIContext, type = this.activeExplorerType, defer = false): WorkspaceColumnSpec {
+  explorerColumn(ctx: UIContext, type = this.activeExplorerType, defer = false): ReturnType<typeof createEditorExplorerColumn> {
     const explorer = this.navigation(type);
     if (!explorer) throw new Error(`找不到工作台导航：${type}`);
     const provider = explorer.provider(ctx);

@@ -19,6 +19,8 @@ export interface EditorResourceOpenRequest {
   readonly declarationPath?: string;
   /** Hit selection is a presentation hint; resource and source still resolve independently. */
   readonly search?: { readonly query: string; readonly channel: string };
+  /** Ask the workbench to open and reveal the exact source-qualified document together. */
+  readonly locate?: true;
 }
 
 export function editorResourceOpenRequest(element: HTMLElement, origin: EditorResourceOrigin = 'explorer-placement'): EditorResourceOpenRequest | undefined {

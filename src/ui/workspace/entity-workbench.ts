@@ -257,7 +257,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if (!target) return;
               const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
               if (matches.length !== 1) return ctrl.toast.show('来源缺失或有歧义。','error');
-              ctrl.openAuthorDeclaration(matches[0].record, target.table, target.key);
+              ctrl.openAuthorDeclaration(matches[0].record, target.table, target.key, matches[0].path, true);
             },{signal});
             return;
           }

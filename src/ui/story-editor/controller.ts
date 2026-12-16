@@ -306,6 +306,11 @@ export class StoryEditorController {
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
   private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : !this.advanced && this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
   directoryExplorerSourceKey(): string { return this.explorerSnapshot.reveal?.sourceKey ?? storyExplorerSourceValue(this.explorerState.source); }
+  explorerSourceForNavigation(): string { return storyExplorerSourceValue(this.explorerState.source); }
+  restoreExplorerSourceForNavigation(value: string): void {
+    const source = parseStoryExplorerSource(value);
+    if (source) this.explorerState.source = source;
+  }
   directoryRootResource(initId = this.ctrl.game.state.activeInit): StoryDirectoryResourceRef {
     return { sourceKey: this.directoryExplorerSourceKey(), initId, logicalDirectoryKey: '' };
   }
@@ -1478,10 +1483,14 @@ export class StoryEditorController {
       || this.state.drafts.some(draft => draft.entryOnly === target.id);
   }
   canNavigateToTarget(target: StoryEditorTarget, source = this.state.sourceSelection ?? ''): boolean {
-    if (this.packQuery.isPackInteractionBlocked?.() || target.kind !== 'story' && target.kind !== 'entry') return false;
-    if (source.startsWith('pack:') && !this.packSource(source.slice(5))) return false;
-    if (source && source !== (this.state.sourceSelection ?? '') && !this.advanced) return false;
-    return this.hasTarget(target);
+    return !!this.resolveNavigationTarget(target, source);
+  }
+  private resolveNavigationTarget(target: StoryEditorTarget, source: string) {
+    if (target.kind !== 'story' && target.kind !== 'entry') return;
+    const normalized = parseStoryExplorerSource(source);
+    if (!normalized) return;
+    const projection = this.syncStoryExplorerSource(normalized);
+    if (this.canOpenFromExplorer(target, projection)) return this.storyBrowseSeed(target, source, projection);
   }
   private canOpenFromExplorer(target: StoryEditorTarget, projection: StoryExplorerProjection): boolean {
     if (!projection.available || this.packQuery.isPackInteractionBlocked?.()) return false;
@@ -1530,8 +1539,10 @@ export class StoryEditorController {
     const normalized = parseStoryExplorerSource(source);
     if (!normalized) return false;
     const projection = this.syncStoryExplorerSource(normalized);
-    const expected = this.storyBrowseSeed(target, source, projection).resourceKey;
+    const seed = this.storyBrowseSeed(target, source, projection);
+    const expected = seed.resourceKey;
     if (expected !== request.resource.resourceKey) return false;
+    if (request.locate) return this.canOpenFromExplorer(target, projection) && this.ctrl.openManagedStoryDocument(seed);
     const search = request.origin === 'explorer-placement' && request.search
       && request.search.query === this.explorer.query('story', request.search.channel).trim() ? request.search : undefined;
     const same = this.isOpen() && this.browseInstances.active?.resourceKey === expected
@@ -1609,16 +1620,9 @@ export class StoryEditorController {
     return id ? this.openFromExplorer({ kind: 'story', id }, source) : false;
   }
   navigateToTarget(target: StoryEditorTarget, source = this.state.sourceSelection ?? ''): boolean {
-    if (this.isOpen()) {
-      if (!this.canNavigateToTarget(target, source)) return false;
-      this.openBrowseTarget(target, false, source);
-    } else if (!this.openFromExplorer(target, source)) return false;
-    const opened = this.state.target?.kind === target.kind && this.state.target.id === target.id;
-    if (opened && this.isOpen()) {
-      this.requestRefresh();
-      this.ctrl.flushUIUpdates();
-    }
-    return opened && this.ctrl.locateActiveEditorResource('type');
+    const seed = this.resolveNavigationTarget(target, source);
+    return !!seed?.resourceKey && this.ctrl.navigateEditorResource({ origin: 'development', sourceKey: source,
+      resource: { providerKey: storyWorkType, resourceKey: seed.resourceKey, kind: target.kind, id: target.id } });
   }
   private storyBrowseSeed(target: StoryEditorTarget, source: string,
     projection = this.syncStoryExplorerSource(parseStoryExplorerSource(source) ?? this.explorerState.source)): ReturnType<typeof createStoryTargetBrowseSeed> {
@@ -4053,7 +4057,7 @@ export class StoryEditorController {
       };
       this.closeAuthorNavi = openAuthorNaviDropdown(anchor, rows, kind, select, query => {
         const close = openAuthorNavi(rows, kind, select, undefined, query,
-          row => active() && this.ctrl.openAuthorDeclaration(row.source, 'stories', row.value, row.path || undefined),
+          row => active() && this.ctrl.openAuthorDeclaration(row.source, 'stories', row.value, row.path || undefined, true),
           () => {
             if (this.closeAuthorNavi !== close) return;
             this.closeAuthorNavi = undefined;

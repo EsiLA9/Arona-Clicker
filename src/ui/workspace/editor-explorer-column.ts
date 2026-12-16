@@ -96,6 +96,7 @@ export interface EditorExplorerProvider {
 
 export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
   const e = ctx.escapeHtml;
+  let revealedPlacement: string | undefined;
   const select = (control: ExplorerSelect, name: string) => {
     const options = control.groups.flatMap(group => group.options);
     return `<label class="${name === 'source' ? 'editor-explorer-source' : ''}">${e(control.label)}
@@ -146,6 +147,9 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         return typeof values === 'string' ? values === facet.value : values?.includes(facet.value);
       }),
     }, cacheFor?.(pane.key));
+    if (!pane.hidden && treeSpec?.options.revealPlacementKey && tree?.roots.some(root => root.containsReveal)) {
+      revealedPlacement = treeSpec.options.revealPlacementKey;
+    }
     const content = tree && pane.tree
       ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage)
       : pane.list ?? '';
@@ -187,11 +191,11 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       ? `<nav ${pane.navigationAttribute} aria-label="${e(pane.title)}">${content}</nav>` : content)}
   </section>`;
   }).join('');
-  return createEditorWorkspaceColumn(ctx, { key: 'editor-explorer', slot: 'left', title: spec.title, titleActions,
+  return { ...createEditorWorkspaceColumn(ctx, { key: 'editor-explorer', slot: 'left', title: spec.title, titleActions,
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
     content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${!spec.categories && spec.source ? select(spec.source, 'source') : ''}
-      ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="story-editor-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` });
+      ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="story-editor-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
 }
 
 const mountedExplorer = new WeakMap<HTMLElement, {
