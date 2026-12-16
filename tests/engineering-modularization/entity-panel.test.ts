@@ -39,7 +39,6 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
   const root = document.body.appendChild(document.createElement('div'));
   let ctrl: UIController | undefined;
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
   try {
     await library.restore(storage);
     await game.workingCopies.restore(storage);
@@ -87,18 +86,19 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
       `[data-editor-instance="${background}"][data-editor-workspace-action="activate"]`)!.click();
     expect(controller.browseInstances.active?.id).toBe(background);
     button('close').click();
-    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[data-author-close-status]')).toBeTruthy();
+    document.querySelector<HTMLButtonElement>('[data-modal-action="cancel-close"]')!.click();
+    expect(document.querySelector('[data-author-close-status]')).toBeNull();
     expect(controller.browseInstances.active?.id).toBe(background);
     button('activate').click();
     expect(name().value).toBe('unsaved content');
     expect(controller.activateEditorBrowseInstance(background)).toBe(true);
-    confirm.mockReturnValue(true);
     button('close').click();
+    document.querySelector<HTMLButtonElement>('[data-modal-action="discard-view"]')!.click();
     expect(controller.browseInstances.get(id)).toBeUndefined();
     expect(controller.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
     expect(name().value).toBe(value.name);
   } finally {
-    confirm.mockRestore();
     ctrl?.destroy();
     game.dispose();
     root.remove();
