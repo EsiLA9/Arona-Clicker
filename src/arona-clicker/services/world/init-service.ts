@@ -1,3 +1,4 @@
+import { describeEffectOperation } from '../../../engine/contracts/effect-runtime';
 import type { TimedAffectorRestorePlan } from '../../../engine/contracts/timed-affector';
 import { timedAffectorOwnerPresent } from '../../runtime/owned-affector-sources';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
@@ -45,6 +46,7 @@ import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
 import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
 
+export type WorldEntryMode = 'new' | 'resume';
 export type InitPurchaseIntent = Readonly<{ initId: string }>;
 export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
 export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
@@ -84,6 +86,7 @@ export interface InitServiceOptions {
   /** 用当前 state 重算可见性并落盘。 */
   refreshVisibility: () => void;
   recheckStudentBlocks: () => void;
+  assertUnpublishedOwner: () => void;
   /** 停止 tick 循环。 */
   stop: () => void;
   /** 生成一份新的默认 PlayerState。 */
@@ -109,6 +112,18 @@ export class InitService {
   private readonly savepoint: InitSavepoint;
   private runtimeGeneration = 0;
   private worldSessions?: WorldSessionRecovery;
+  private routeWorldEntry?: (mode: WorldEntryMode, initId: string) => boolean | undefined;
+
+  /** Bound once by an owning host. Undefined means an explicitly temporary standalone session. */
+  bindWorldEntryRoute(route: NonNullable<InitService['routeWorldEntry']>): void {
+    if (this.routeWorldEntry) throw new Error('WorldEntryRouteAlreadyBound');
+    this.routeWorldEntry = route;
+  }
+
+  enterStagedWorld(mode: WorldEntryMode, initId: string): boolean {
+    this.opts.assertUnpublishedOwner();
+    return mode === 'new' ? this.startNewGameOwned(initId, true) : this.resumeInitOwned(initId, true);
+  }
 
   bindWorldSessions(recovery: WorldSessionRecovery): void {
     if (this.worldSessions) throw new Error('WorldSessionOwnerAlreadyBound');
@@ -251,6 +266,12 @@ export class InitService {
    */
   enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
     this.opts.mutations.assertWriteAuthorized();
+    if (!this.admitsTemporaryWorldEntry(initId, false)) throw new Error('WorldEntryRequiresPreparedOwner');
+    this.enterInitOwned(initId, false, timedRestore, installSessions);
+  }
+
+  private enterInitOwned(initId: string, staged: boolean, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
+    this.opts.mutations.assertWriteAuthorized();
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
@@ -284,7 +305,7 @@ export class InitService {
     this.opts.affectorEngine.reconcileMounts(true);
     if (timedRestore) this.opts.affectorEngine.restoreTimedEffects(timedRestore);
     this.mountInitTriggers(initId);
-    this.opts.eventBus.emit({ type: 'initEntered', initId });
+    if (!staged) this.opts.eventBus.emit({ type: 'initEntered', initId });
 
     if (init.defaultAreas.length > 0) {
       state.currentAreaId = init.defaultAreas[0];
@@ -310,25 +331,41 @@ export class InitService {
       }
     }
 
-    this.opts.storyService.resumePlayback();
-    // 自动展开起始剧情（InitStory）：进入 Init 时直接开始，无需玩家手动启动。
-    // startStoryId 指向 active entry（投放位）；完结守卫按 entry.storyId（演出本体）判定。
-    if (init.startStoryId) {
-      const startEntry = this.opts.registry.activeStories.get(init.startStoryId);
-      const completedStoryId = startEntry?.storyId ?? init.startStoryId;
-      if (!this.opts.storyService.hasCompletedStory(completedStoryId)) {
-        this.opts.storyService.startStory(init.startStoryId, 'active');
+    if (staged) {
+      const entry = this.opts.commandCommit.execute('init.enter', () => {
+        // Entrance Story reserves the first slot before Init event rules and the authored effect list create other requests.
+        if (init.startStoryId) this.opts.storyService.prepareInitStart(init.startStoryId);
+        this.opts.eventBus.emit({ type: 'initEntered', initId });
+        this.applyEntryEffects(init.enterEffects, isFirstEnter);
+        this.opts.affectorEngine.reconcileMounts();
+        this.reconcileInformationRevealWatches();
+        this.opts.storyAvailabilityDeliveries.reconcileCurrentArea();
+        this.opts.recheckStudentBlocks();
+        return ready({ initId, worldProgressId: this.state.worldProgressId, firstVisit: isFirstEnter });
+      });
+      if (entry.status !== 'committed') throw new Error(entry.status === 'rejected'
+        ? entry.diagnostic?.message ?? entry.reason : entry.reason);
+    } else {
+      // Tools can own independent scenarios without a formal adoption slot.
+      this.opts.storyService.resumePlayback();
+      if (init.startStoryId) {
+        const startEntry = this.opts.registry.activeStories.get(init.startStoryId);
+        const completedStoryId = startEntry?.storyId ?? init.startStoryId;
+        if (!this.opts.storyService.hasCompletedStory(completedStoryId)) {
+          this.opts.storyService.startStory(init.startStoryId, 'active');
+        }
       }
+      this.applyEntryEffects(init.enterEffects, isFirstEnter);
     }
 
-    this.applyEntryEffects(init.enterEffects, isFirstEnter);
-
     // 初始状态/切换世界线不经事件路径（itemCollected 等）：按当前状态对账重挂载 Affector
-    this.opts.affectorEngine.reconcileMounts();
+    if (!staged) this.opts.affectorEngine.reconcileMounts();
 
     this.opts.refreshVisibility();
-    this.reconcileInformationRevealWatches();
-    this.opts.storyAvailabilityDeliveries.reconcileCurrentArea();
+    if (!staged) {
+      this.reconcileInformationRevealWatches();
+      this.opts.storyAvailabilityDeliveries.reconcileCurrentArea();
+    }
     this.opts.devLog.record(`进入 ${init.name}：解锁内容`, {
       source: 'init',
       level: 'info',
@@ -489,6 +526,12 @@ export class InitService {
   /** 开启新游戏并进入指定世界线，返回是否成功。 */
   startNewGame(initId: string): boolean {
     this.opts.mutations.assertWriteAuthorized();
+    const routed = this.routeWorldEntry?.('new', initId);
+    if (routed !== undefined) return routed;
+    return this.admitsTemporaryWorldEntry(initId, true) && this.startNewGameOwned(initId, false);
+  }
+
+  private startNewGameOwned(initId: string, staged: boolean): boolean {
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) return false;
@@ -535,7 +578,7 @@ export class InitService {
 
     // 新游戏不继承旧的 Global；当前选择的 Init 通过写入口成为新状态自身的起点登记。
     this.unlockInit(initId);
-    this.enterInit(initId);
+    this.enterInitOwned(initId, staged);
     this.logInitReachability('世界线可及性：新建世界');
     this.opts.devLog.record(`新的开始：${init.name}`, { source: 'init', level: 'success' });
     return true;
@@ -560,6 +603,30 @@ export class InitService {
 
   resumeInit(initId: string): boolean {
     this.opts.mutations.assertWriteAuthorized();
+    const routed = this.routeWorldEntry?.('resume', initId);
+    if (routed !== undefined) return routed;
+    return this.admitsTemporaryWorldEntry(initId, false) && this.resumeInitOwned(initId, false);
+  }
+
+  /** Direct temporary worlds do not own an alternative world image to install. */
+  private admitsTemporaryWorldEntry(initId: string, fresh: boolean): boolean {
+    const init = this.opts.registry.inits.get(initId);
+    if (!init) return true; // The ordinary NotFound path owns that diagnostic.
+    const first = fresh || !(this.state.visitedInits ?? []).includes(initId);
+    const authored = (init.enterEffects ?? []).filter(block => !block.first || first).flatMap(block => block.effects);
+    const rules = [...(init.triggers ?? []), ...this.opts.triggerSystem.getDefinitions()].flatMap(trigger =>
+      trigger.on.kind === 'init' && (!trigger.on.initId || trigger.on.initId === initId) ? trigger.effects : []);
+    const needsOwner = [...authored, ...rules].find(effect => {
+      const dispatch = describeEffectOperation(effect.op)?.dispatch;
+      return !dispatch || dispatch === 'story-request' || dispatch === 'timed-grant' || dispatch === 'story-operation' || dispatch === 'unavailable';
+    });
+    if (!needsOwner) return true;
+    this.opts.devLog.record('当前临时会话无法准备该世界线；原局未切换。', { source: 'init', level: 'warning',
+      details: `WorldEntryRequiresPreparedOwner:${initId}:${needsOwner.op}` });
+    return false;
+  }
+
+  private resumeInitOwned(initId: string, staged: boolean): boolean {
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
       this.opts.devLog.record(`恢复世界线失败：${initId}`, { source: 'init', level: 'error', details: 'NotFound' });
@@ -610,7 +677,7 @@ export class InitService {
     this.opts.triggerSystem.setState(this.state);
 
     this.unlockInit(initId);
-    this.enterInit(initId, timedRestore, installSessions);
+    this.enterInitOwned(initId, staged, timedRestore, installSessions);
     this.logInitReachability('世界线可及性：切换世界');
     return true;
   }

@@ -1,3 +1,5 @@
+import type { GameEvent } from '../../engine/types/events';
+import type { WorldEntryMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
@@ -656,6 +658,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   private ownGame(game: GameInstance, write: GameWriteGate): OwnedGame {
     const id = this.nextInstanceId++;
+    game.initService.bindWorldEntryRoute((mode, initId) => this.adoption ? this.changeOwnedWorld(game, mode, initId) : undefined);
     game.attachWitnessAuthority(() => {
       const active = this.active?.id === id && !this.authorityLost && !this.destroyed;
       const binding = active ? this.getAppliedContent() : undefined;
@@ -741,6 +744,103 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       finally { this.observing--; }
     }, 'host');
     return { id, game, write, runtimeContent, runtimeWorldContent, runtimeDefinitionEditor, themeContentEditor, disconnect };
+  }
+
+
+  /**
+   * A formal Init transition uses another unpublished instance with the same immutable adopted content.
+   * No world transition lifecycle runs against the accepted owner; its old timer/Story/Map sessions
+   * remain valid if staged preparation is rejected. This operation doesn't write a durable slot.
+   */
+  private changeOwnedWorld(game: GameInstance, mode: WorldEntryMode, initId: string): boolean {
+    this.assertCommandAvailable();
+    const old = this.active;
+    if (old.game !== game) throw new Error('世界线入口属于已退出的游戏实例。');
+    if (this.observing || this.applyingWorkspace || this.authoringCheckpoint || this.progressWrite || this.durableOperation
+      || this.runtimeMod || this.runningStoryContents.size) {
+      old.game.devLog.record('当前游戏阶段不能切换世界线；本局未改变。', { source: 'init', level: 'warning' });
+      return false;
+    }
+    const proof = this.activeSaveProof;
+    const content = this.activeContent;
+    if (!proof || !content || !this.progressHead || !this.adoptedHead || this.adoptedInstanceId !== old.id
+        || this.progressHead.adoptionId !== this.adoptedHead.adoptionId) return false;
+    if (!old.game.registry.inits.has(initId)) return false;
+    const wasRunning = old.game.running;
+    let candidate: CandidateGame | undefined;
+    let entered = false;
+    let wasPresenting = false;
+    let exchanged = false;
+    let stillNeedsPresentation = false;
+    try {
+      this.beginWriteBarrier(old);
+      entered = true;
+      // Freeze both driver leases without modifying their logical progress. A rejected
+      // candidate resumes the same slots with fresh callback authority, not stale timers.
+      wasPresenting = old.game.storyService.suspendPlayback();
+      old.game.pauseForAuthoring();
+      // Nothing below yields; no callback can fire between capture and owner swap.
+      const checkpoint = currentCheckpoint(old.game, proof, this.clockFor(old.game, wasRunning));
+      candidate = this.stageGame(content, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
+      const preparedGame = candidate.owner.game;
+      preparedGame.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
+      restoreCheckpoint(preparedGame, proof, checkpoint, { kind: 'committed' });
+      if (preparedGame.state.worldProgressId !== old.game.state.worldProgressId) throw new Error('当前世界持有者不能随候选恢复。');
+      const observations: GameEvent[] = [];
+      const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
+      try {
+        if (!preparedGame.initService.enterStagedWorld(mode, initId)) return false;
+        if (preparedGame.state.activeInit !== initId || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
+          throw new Error('候选世界没有达到可安装状态。');
+        }
+        // Includes parked/current owners and just-staged Story requests; validate that the
+        // same bound checkpoint owner can still read the resulting world before takeover.
+        currentCheckpoint(preparedGame, proof, this.clockFor(preparedGame, wasRunning));
+      } finally { detach(); }
+
+      this.activateGame(candidate);
+      exchanged = true;
+      this.adoptedInstanceId = candidate.owner.id;
+      // Delivery only, while both the host and instance write surfaces remain fenced.
+      // Required reactions already ran once on the detached owner.
+      for (const event of observations) {
+        this.observing++;
+        try {
+          for (const warning of this.eventBus.publishObservation(event)) {
+            preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning', details: warning.message });
+          }
+        } catch (error) {
+          preparedGame.devLog.record('世界线已切换，但通知失败', { source: 'init', level: 'warning',
+            details: error instanceof Error ? error.message : String(error) });
+        } finally { this.observing--; }
+      }
+      stillNeedsPresentation = true;
+      return true;
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (exchanged || candidate?.consumed && this.active === candidate.owner) {
+        // An unknown owner installation is never described as a rolled-back selection.
+        this.loseAuthority();
+        throw new Error('WorldTransitionIndeterminate: ' + detail);
+      }
+      old.game.devLog.record('无法进入目标世界；原局仍可继续。', { source: 'init', level: 'error', details: detail });
+      return false;
+    } finally {
+      if (candidate) this.discardGame(candidate);
+      if (entered && !this.destroyed && !this.authorityLost) {
+        this.setWriteBarrier(false);
+        if (!exchanged && this.active === old && (wasPresenting || wasRunning)) {
+          try { old.game.resumeAfterAuthoring(wasRunning); }
+          catch (error) { old.game.devLog.record('原局保留，但未能恢复时钟或演出', { source: 'init', level: 'warning',
+            details: error instanceof Error ? error.message : String(error) }); }
+        }
+      }
+      if (stillNeedsPresentation && !this.authorityLost && !this.destroyed) {
+        try { this.currentGame.resumeAfterAuthoring(wasRunning); }
+        catch (error) { this.currentGame.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'warning',
+          details: error instanceof Error ? error.message : String(error) }); }
+      }
+    }
   }
 
   private stageGame(

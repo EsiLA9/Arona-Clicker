@@ -78,6 +78,7 @@ export interface WiringHooks {
   setState(next: PlayerState): void;
   refreshVisibility(): void;
   recheckStudentBlocks(): void;
+  assertUnpublishedOwner(): void;
   storyOrigin(table: import('../../data-services/datapack/content-build').StorySourceTable, id: string): string | undefined;
 }
 
@@ -443,6 +444,7 @@ export function wireGameInstance(
     },
     refreshVisibility: hooks.refreshVisibility,
     recheckStudentBlocks: hooks.recheckStudentBlocks,
+    assertUnpublishedOwner: hooks.assertUnpublishedOwner,
     stop: () => g.stop(),
     createDefaultState: () => createDefaultPlayerState(),
     invalidateTimerLease: () => { g.sessionService.invalidateTimerLease(); },

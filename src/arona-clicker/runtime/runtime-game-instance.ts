@@ -274,6 +274,7 @@ export class GameInstance {
       setState: next => { this.assertWriteAuthorized(); this._state = next; },
       refreshVisibility: () => this.refreshVisibility(),
       recheckStudentBlocks: () => this.recheckStudentBlocks(),
+      assertUnpublishedOwner: () => this.#writeGate.assertPreparing(),
       storyOrigin: (table, id) => {
         const content = this.boundContent;
         if (!content || this.boundStoryRows.get(table)?.get(id) !== this.registry[table].get(id)) return undefined;

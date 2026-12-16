@@ -944,6 +944,21 @@ export class StoryService {
     return true;
   }
 
+  /**
+   * Configured Init story: keep its ordinary eligibility no-op, but use the
+   * same durable ownership as explicit required launch effects.
+   */
+  prepareInitStart(entryId: string): void {
+    const entry = this.opts.registry.activeStories.get(entryId);
+    if (!entry) throw new Error('InitStoryEntryMissing');
+    const owner = this.effectStartOwner(entry, entry.owner ?? null);
+    if (this.sessionFor(owner) || this.state.storyEffectStarts?.some(row => row.entryId === entryId && row.owner === owner)) return;
+    const launch = this.prepareEffectStart({ op: 'triggerStory', target: entryId, ...(entry.owner === undefined ? {} : { owner: entry.owner }), value: 0 });
+    if ('error' in launch && launch.error !== 'StoryEffectAlreadyCompleted' && launch.error !== 'StoryEffectConditionNotMet') {
+      throw new Error(launch.error);
+    }
+  }
+
   /** Give a synchronous rule a durable request without creating a player. */
   prepareEffectStart(effect: Effect): { requestId: string } | { error: string } {
     const worldProgressId = this.state.worldProgressId;

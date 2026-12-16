@@ -463,7 +463,7 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
   // Before the checkpoint barrier the very same instance port is legitimate.
   expect(captured(credit, 3)).toBe(3);
   expect(captured(credit, -3)).toBe(0);
-  const before = structuredClone(oldState);
+  let before: typeof oldState | undefined;
   const observed = vi.fn();
   const off = a.game.eventBus.observe('resourceChanged', observed);
   let indicate!: (checkpoint: SaveCheckpoint) => void;
@@ -484,6 +484,9 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
   try {
     const at = await Promise.race([entered, switched.then(result => { throw new Error('没有到达采用停点: ' + result.message); })]);
     expect(a.game.isPackInteractionBlocked()).toBe(true);
+    // Material preparation is still writable. Compare at the actual fence, not before
+    // already-authorized work (such as the configured Init Story) can finish.
+    before = structuredClone(oldState);
     expect(checkpointFrame(at)).toBe(before.totalFrames);
     const formal = rejected(() => a.game.tick());
     const fetched = rejected(() => a.game.mutations.changeResource(credit, 7));
@@ -497,6 +500,7 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
   const cold = await startup('0559-adopt-continue-r2');
   expect({ ...actual, current: balance(a.game.state), cold: balance(cold.game.state), notice: observed.mock.calls.length })
     .toEqual({ formal: true, fetched: true, midway: 0, cached: true, end: 0, current: 0, cold: 0, notice: 0 });
+  expect(before).toBeDefined();
   expect(oldState).toEqual(before);
 });
 

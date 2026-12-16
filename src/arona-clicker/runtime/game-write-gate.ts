@@ -15,6 +15,10 @@ export class GameWriteGate {
     if (publishedOnly && this.#phase === 'preparing') throw new Error('GameWriteOwnerNotPublished');
   }
 
+  assertPreparing(): void {
+    if (this.#phase !== 'preparing') throw new Error('WorldPreparationRequiresUnpublishedOwner');
+  }
+
   capture(publishedOnly = true): () => void {
     this.assertWritable(publishedOnly);
     const epoch = this.#epoch;
