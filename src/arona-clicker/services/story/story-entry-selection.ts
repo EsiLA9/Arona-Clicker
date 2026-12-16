@@ -16,7 +16,6 @@ export interface StoryEntrySelectionContext {
   readonly getState: () => PlayerState;
   readonly hasCompletedStory: (storyId: string) => boolean;
   readonly getCurrentStoryId: (owner?: string | null) => string | null;
-  readonly commitPassiveDrawCursor: (worldProgressId:string, expected:number)=>void;
   readonly startStory: (storyId: string, expectedType: 'active' | 'passive', owner?: string | null, opts?: { force?: boolean; skipConditions?: boolean; passiveOrigin?: PassiveOrigin }) => StoryStartResult;
 }
 
@@ -49,13 +48,18 @@ export function triggerAffectionPush(ctx: StoryEntrySelectionContext, owner: str
   return ctx.startStory(selectedId, 'passive', owner);
 }
 
-export function triggerPassiveStory(ctx: StoryEntrySelectionContext, initId = ctx.getState().activeInit, owner?: string | null): StoryStartResult {
-  if (ctx.getCurrentStoryId(owner) !== null) return { success: false, error: 'AlreadyActive' };
+type DrawFailure = Extract<StoryStartResult, { success: false }>;
+type PassiveDrawChoice = { selected: PassiveOrigin; world: string; cursor: number } | { failure: DrawFailure };
+
+export function selectPassiveDraw(ctx: StoryEntrySelectionContext, initId = ctx.getState().activeInit, owner?: string | null): PassiveDrawChoice {
+  const denied = (error: DrawFailure['error'], detail?: string): PassiveDrawChoice =>
+    ({ failure: { success: false, error, ...(detail ? { detail } : {}) } });
+  if (ctx.getCurrentStoryId(owner) !== null) return denied('AlreadyActive');
   const state = ctx.getState();
   const world = state.worldProgressId;
   const cursor = state.passiveDrawCursor ?? 0;
-  if (!world || initId !== state.activeInit) return {success:false,error:'ConditionNotMet'};
-  if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor >= Number.MAX_SAFE_INTEGER) return {success:false,error:'PlaybackFailed',detail:'PassiveDrawCursorExhausted'};
+  if (!world || initId !== state.activeInit) return denied('ConditionNotMet');
+  if (!Number.isSafeInteger(cursor) || cursor < 0 || cursor >= Number.MAX_SAFE_INTEGER) return denied('PlaybackFailed', 'PassiveDrawCursorExhausted');
   const selected = ctx.passivePools.pickPath(state, entry => {
     if (entry.activation.kind !== 'random' || entry.activation.weight <= 0) return false;
     if (entry.availableInits.length > 0 && !entry.availableInits.includes(initId)) return false;
@@ -68,10 +72,8 @@ export function triggerPassiveStory(ctx: StoryEntrySelectionContext, initId = ct
     blocks: state.studentBlocks ?? {},
     random:()=>passivePoolUnit(state.gachaSeed,world,cursor),
   });
-  if (!selected) return { success:false,error:'NoAvailableStory' };
-  const result = ctx.startStory(selected.entryId,'passive',owner,{passiveOrigin:selected});
-  if (result.success) ctx.commitPassiveDrawCursor(world,cursor);
-  return result;
+  if (!selected) return denied('NoAvailableStory');
+  return { selected, world, cursor };
 }
 
 export function selectTailPush(ctx:StoryEntrySelectionContext, owner:string, storyId:string):PassiveStoryEntry|undefined {

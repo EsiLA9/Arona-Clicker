@@ -353,13 +353,7 @@ export function wireGameInstance(
     g.triggerSystem,
     g.eventBus,
     getRuleState,
-    storyEntryId => {
-      const entry = g.registry.storyEntries.get(storyEntryId);
-      if (!entry) return false;
-      // v1 使用正式 StoryService 启动入口；force 保留当前系统剧情对被动闲聊的抢占兼容，
-      // Passive FollowUp 只在该同步调用返回 success 后提交 fulfilled。
-      return g.storyService.startStory(storyEntryId, storyEntryType(entry), null, { force: true }).success;
-    },
+    (storyEntryId, accept) => g.storyService.startArrivalFollowUp(storyEntryId, accept),
     (storyEntryId, areaId, sourceId) => g.mutations.createAreaStoryDelivery({
       entryId: storyEntryId,
       areaId,

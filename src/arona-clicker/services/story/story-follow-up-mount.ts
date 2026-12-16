@@ -4,7 +4,7 @@ import type { PlayerState } from '../../types/state';
 import { EventBus } from '../../../engine/core/event-bus';
 import type { TriggerSystem } from '../../../engine/effect/trigger-system';
 
-export type StartStoryEntry = (storyEntryId: string) => boolean;
+export type StartStoryEntry = (storyEntryId: string, accept: () => void) => boolean;
 export type CreateAreaStoryDelivery = (storyEntryId: string, areaId: string, sourceId: string) => boolean;
 export type StoryFollowUpDiagnosticState = 'inactive' | 'waiting' | 'fulfilled';
 export interface StoryFollowUpDiagnostic {
@@ -122,16 +122,18 @@ export class StoryFollowUpMount {
   }
 
   private startOptionalPassive(areaId: string): void {
-    // Necessary authored requests keep priority over a convenience start at the same arrival.
-    if (this.getState().storyEffectStarts?.some(request => request.owner === null)) return;
-    for (const [id, followUp] of this.mounted) {
+    // Rejected startup can rebuild the mounted set. Never iterate a live Map across it.
+    for (const [id, followUp] of [...this.mounted]) {
       if (followUp.waitFor.areaId !== areaId) continue;
       const target = this.registry.storyEntries.get(followUp.outcome.storyEntryId);
       if (target?.activation.kind === 'active') continue;
-      if (!this.startStoryEntry(followUp.outcome.storyEntryId)) continue;
-      this.triggerSystem.commitOnce(id);
-      this.mounted.delete(id);
-      break;
+      this.startStoryEntry(followUp.outcome.storyEntryId, () => {
+        if (!this.triggerSystem.commitOnce(id)) throw new Error('StoryFollowUpAlreadyFulfilled');
+      });
+      if (this.isFulfilled(id)) {
+        this.mounted.delete(id);
+        break;
+      }
     }
   }
 

@@ -70,3 +70,25 @@ it('advances only a successfully opened world-local passive draw and continues i
   expect(fresh.game.state.passiveDrawCursor).toBe(2);
   expect(first).toBeTruthy();
 });
+
+it('a mandatory start fault consumes no passive random word; the commit publishes the cursor and session together', () => {
+  const fixture = prepare(true);
+  const { game, command } = fixture;
+  const state = structuredClone(game.state);
+  const event = vi.fn();
+  game.eventBus.observe('storyTriggered', event);
+  const fault = game.eventBus.on('storyTriggered', () => { throw Error('passive necessary start failed'); });
+  expect(command.triggerPassiveStory(init, owner)).toMatchObject({ success: false, error: 'PlaybackFailed', detail: 'passive necessary start failed' });
+  expect(game.state).toEqual(state);
+  expect(game.story.getCurrentStoryId(owner)).toBeNull();
+  expect(event).not.toHaveBeenCalled();
+  fault();
+  const observedCursor: number[] = [];
+  game.eventBus.observe('storyTriggered', row => {
+    if (row.owner === owner) observedCursor.push(game.state.passiveDrawCursor!);
+  });
+  const actual = reveal(fixture);
+  expect(actual).toMatch(/^test:passivestory:passive-rng-/);
+  expect(event).toHaveBeenCalledTimes(1);
+  expect(observedCursor).toEqual([1]);
+});

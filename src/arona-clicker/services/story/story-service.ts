@@ -42,8 +42,8 @@ import {
   trackStoryFlags, type StoryNodeRunEndReason, type StoryNodeSession,
 } from './story-node-session';
 import {
-  guardPrerequisiteMet, guardPrereqsMet, isStoryCursorSnapshot, readyStepIds, triggerAffectionPush,
-  triggerPassiveStory, triggerTailPush, selectTailPush, type StoryEntrySelectionContext,
+  guardPrerequisiteMet, guardPrereqsMet, isStoryCursorSnapshot, readyStepIds, selectPassiveDraw, triggerAffectionPush,
+  triggerTailPush, selectTailPush, type StoryEntrySelectionContext,
 } from './story-entry-selection';
 import { planCompletionReward, recordPassiveFacts } from './story-rewards';
 import { completionEffectKind } from './completion-effect-plan';
@@ -227,7 +227,6 @@ export class StoryService {
       getState: opts.getState,
       hasCompletedStory: storyId => this.hasCompletedStory(storyId),
       getCurrentStoryId: owner => this.getCurrentStoryId(owner),
-      commitPassiveDrawCursor: (id,cursor)=>opts.mutations.commitPassiveDrawCursor(id,cursor),
       startStory: (storyId, expectedType, owner, startOpts) => this.startStory(storyId, expectedType, owner, startOpts),
     };
     opts.eventBus.observe('storyEffectStartQueued', event => this.scheduleCommittedStarts(event.worldProgressId), 'story-start-wake');
@@ -1120,11 +1119,7 @@ export class StoryService {
       Object.assign(session.source, { historyId: request.requestId });
       // The necessary start rules share this working state. UI sees the fact only after
       // the request's sole execution slot replaces it, and no playback begins inside preparation.
-      this.withSource(session.source, () => this.emitStoryTriggered(session));
-      context.stageOwner({
-        preflight: () => !this.sessionFor(request.owner),
-        install: () => { this.sessions.set(ownerKey(request.owner), session); },
-      });
+      this.stageStorySlot(context, session, undefined);
       installed = prepared;
       return ready({ kind: 'accepted' as const, requestId: request.requestId });
     }));
@@ -1169,9 +1164,87 @@ export class StoryService {
     return { kind: 'handled', result };
   }
 
-  triggerPassiveStory(initId = this.state.activeInit, owner?: string | null): StoryStartResult {
+  /** Required start rules and the sole session installation share the author's source context. */
+  private stageStorySlot(context: CommandPreparation, session: StoryNodeSession, previous: StoryNodeSession | undefined): void {
+    this.withSource(session.source, () => this.emitStoryTriggered(session));
+    const owner = session.source.owner;
+    context.stageOwner({
+      preflight: () => this.sessionFor(owner) === previous,
+      install: () => { this.sessions.set(ownerKey(owner), session); },
+    });
+    if (previous) context.afterCommit('story-retire-replaced-player', () => this.endSession(previous, 'replaced'));
+  }
+
+  private startWithPreparedFacts(kind: 'story.passive.draw' | 'story.follow-up.start',
+    prepare: () => { entryId: string; owner: string | null; options: StartOptions; acceptFacts(): void }
+      | { failure: Extract<StoryStartResult, { success: false }> }): StoryStartResult {
     if (this.transactionDepth || this.opts.commandCommit.isBusy || this.opts.commandCommit.isQuarantined) return {success:false,error:'Busy'};
-    return triggerPassiveStory(this.selection, initId, normalizeOwner(owner));
+    let installed: { session: StoryNodeSession; initialFlags: StoryRunFlags } | undefined;
+    let denied: Extract<StoryStartResult, { success: false }> | undefined;
+    const outcome = this.opts.commandCommit.execute<{ historyId: string }, TravelDenial>(kind, context => {
+      const selection = prepare();
+      if ('failure' in selection) {
+        denied = selection.failure;
+        return rejected('denied', denied.error);
+      }
+      const prepared = this.prepareEntry(selection.entryId, 'passive', selection.owner, selection.options, false);
+      if ('error' in prepared) {
+        if (!prepared.error.success) denied = prepared.error;
+        return rejected('denied', denied?.error ?? 'StoryStartRejected');
+      }
+      const { session } = prepared;
+      const previous = this.sessionFor(session.source.owner);
+      const start = session.documents.get(session.source.rootStoryId)!.startContext;
+      if (session.entry.travelToStartContext && start.type === 'area' && this.state.currentAreaId !== start.areaId) {
+        const move = this.opts.prepareStartArea(context, start.areaId);
+        if ('status' in move) return move;
+      }
+      selection.acceptFacts();
+      this.stageStorySlot(context, session, previous);
+      installed = prepared;
+      return ready({ historyId: session.source.historyId! });
+    });
+    if (outcome.status !== 'committed') return denied ?? { success: false, error: 'PlaybackFailed',
+      detail: outcome.status === 'rejected' ? outcome.diagnostic?.message ?? outcome.reason : outcome.reason };
+
+    const { session, initialFlags } = installed!;
+    try { this.transact(() => this.initializeSession(session, initialFlags, false)); }
+    catch (error) {
+      if (this.isCurrent(session)) this.failInstalledSession(session, error instanceof Error ? error.message : String(error));
+    }
+    const completed = this.state.storyLog.find(row => row.completionId[1] === session.source.historyId);
+    if (completed) return { success: true, finished: true, storyId: session.source.entryId, completed };
+    const view = this.getCurrentStoryView(session.source.owner);
+    if (view && view.historyId === session.source.historyId && !session.finishing?.error) return { success: true, finished: false, story: view };
+    return { success: false, storyId: session.source.entryId, error: 'PlaybackFailed',
+      detail: session.finishing?.error ?? 'StoryAcceptedWithoutView' };
+  }
+
+  triggerPassiveStory(initId = this.state.activeInit, owner?: string | null): StoryStartResult {
+    return this.startWithPreparedFacts('story.passive.draw', () => {
+      const target = normalizeOwner(owner);
+      const choice = selectPassiveDraw(this.selection, initId, target);
+      if ('failure' in choice) return choice;
+      return { entryId: choice.selected.entryId, owner: target, options: { passiveOrigin: choice.selected },
+        acceptFacts: () => this.opts.mutations.commitPassiveDrawCursor(choice.world, choice.cursor) };
+    });
+  }
+
+  /** Optional follow-up outcomes are attempted after arrival, never inside its required rules. */
+  startArrivalFollowUp(entryId: string, acceptFacts: () => void): boolean {
+    const result = this.startWithPreparedFacts('story.follow-up.start', () => {
+      const entry = this.opts.registry.passiveStories.get(entryId);
+      if (!entry) return { failure: { success: false, error: 'NotFound' } };
+      const requested = entry.owner ?? null;
+      const owner = this.effectStartOwner(entry, requested);
+      if (this.state.storyEffectStarts?.some(request => request.owner === owner) || this.sessionFor(owner)) {
+        return { failure: { success: false, error: 'AlreadyActive' } };
+      }
+      return { entryId, owner: requested, options: {}, acceptFacts };
+    });
+    // The caller checks its authority ledger separately: a committed start can have
+    // an optional visual error without selecting another follow-up in this arrival.
+    return result.success;
   }
 
   triggerAffectionPush(owner: string): StoryStartResult { return triggerAffectionPush(this.selection, owner); }
