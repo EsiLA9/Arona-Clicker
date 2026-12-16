@@ -546,3 +546,43 @@ it('fencing aborts old async work but the same authorized game accepts new work;
     expect((await startup('0559-fence-abort')).game.state.totalFrames).toBe(oldAtFrame + 1);
   } finally { blockers.mockRestore(); unblock(); await running; }
 });
+
+it('settles a lost clear-progress acknowledgement from the exact durable lobby slot instead of reviving the old world', async () => {
+  const a = await startup('0559-clear-lost-complete');
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  a.game.tick();
+  await a.game.persistProgress();
+  const old = a.game.state;
+  const port = a.game.mutations;
+  const save = AdoptionStore.prototype.saveProgress;
+  const stop = vi.spyOn(AdoptionStore.prototype, 'saveProgress').mockImplementationOnce(async function (this: AdoptionStore<unknown>, ...args) {
+    await save.apply(this, args);
+    throw new Error('clear committed, response lost');
+  });
+  try { await a.game.resetSavedProgress(); } finally { stop.mockRestore(); }
+  expect(a.game.state).not.toBe(old);
+  expect(a.game.state.activeInit).toBe('');
+  expect(() => port.changeResource('base:resource:credit', 1)).toThrow();
+  expect((await startup('0559-clear-lost-complete')).game.state.activeInit).toBe('');
+});
+
+it.each([false, true])('does not reopen a clear-progress attempt whose durable outcome cannot be read (written=%s)', async written => {
+  const a = await startup('0559-clear-indeterminate');
+  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  await a.game.persistProgress();
+  const old = a.game.state;
+  const port = a.game.mutations;
+  const save = AdoptionStore.prototype.saveProgress;
+  const broken = vi.spyOn(AdoptionStore.prototype, 'saveProgress').mockImplementationOnce(async function (this: AdoptionStore<unknown>, ...args) {
+    if (written) await save.apply(this, args);
+    throw new Error('lost clear-progress acknowledgement');
+  });
+  const unproved = vi.spyOn(AdoptionStore.prototype, 'read').mockRejectedValueOnce(new Error('read-back unavailable'));
+  try { await expect(a.game.resetSavedProgress()).rejects.toThrow('无法确认'); }
+  finally { unproved.mockRestore(); broken.mockRestore(); }
+  expect(a.game.state).toBe(old);
+  expect(a.game.isPackInteractionBlocked()).toBe(true);
+  expect(() => port.changeResource('base:resource:credit', 1)).toThrow();
+  const cold = await startup('0559-clear-indeterminate');
+  expect(cold.game.state.activeInit).toBe(written ? '' : DEFAULT_INIT_ID);
+});

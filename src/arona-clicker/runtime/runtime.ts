@@ -52,7 +52,7 @@ import { buildContent, prepareCompiledDatapacks, preparedMergedDefinition, valid
 import { ContentBuildLane } from '../../data-services/datapack/content-build-lane';
 import { savedAuthorProjectInput } from '../../data-services/datapack/content-project-input';
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
-  type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead } from '../../data-services/datapack/adoption-store';
+  type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { adoptionDigest, canonicalAdoptionJson } from '../../data-services/datapack/adoption-digest';
 import { adoptionIdentity, bindSaveProof, captureAdoptedPictures, currentCheckpoint, detachedPresentation, freezeAdoptionInputs,
   progressIntegrity, rebuildAdoption, restoreCheckpoint, type BoundSaveProof, type BuildReport, type DetachedPresentation, type ReadLocalPicture } from './runtime-adoption';
@@ -376,6 +376,35 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
   }
 
+  /**
+   * The current progress row carries its operation id and digest. This permits
+   * exact acknowledgement read-back without replaying a clear/save/offline
+   * settlement, or pretending an unrecognized successor is ours.
+   */
+  private async submitProgress(
+    expected: DurableHead, row: Omit<ProgressSlot<SaveCheckpoint>, 'adoptionId' | 'saveRevision'>,
+  ): Promise<DurableHead> {
+    const store = this.adoption!;
+    const owner = this.active;
+    try {
+      return await store.saveProgress(expected, row);
+    } catch (error) {
+      if (error instanceof AdoptionConflict) throw error;
+      let stored: Awaited<ReturnType<typeof store.read>>;
+      try { stored = await store.read(); }
+      catch (readError) {
+        if (this.active === owner) this.loseAuthority();
+        throw Object.assign(new Error('无法确认进度是否写入，已阻止旧局写入，请重新打开。'), { cause: readError });
+      }
+      const actual = durableHead(stored);
+      if (stored && actual && actual.adoptionId === expected.adoptionId && actual.saveRevision === expected.saveRevision + 1
+        && stored.progress.operationId === row.operationId && stored.progress.integrity === row.integrity) return actual;
+      if (sameDurableHead(actual, expected)) throw error; // Exact old authority proves no durable replacement.
+      if (this.active === owner) this.loseAuthority();
+      throw new AdoptionConflict('当前进度已被替换，不能用旧局继续。', actual);
+    }
+  }
+
   private progressCommitted(next: DurableHead): void {
     this.progressHead = next;
     try { this.peerUpdates?.postMessage(next); }
@@ -434,7 +463,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         const checkpoint = currentCheckpoint(game, proof, clock);
         const integrity = await progressIntegrity(checkpoint, presentation);
         if (this.destroyed || candidate.expected !== this.active) throw new Error('恢复申请已退出。');
-        expected = await this.adoption!.saveProgress(expected, {
+        expected = await this.submitProgress(expected, {
           checkpoint, presentation, integrity, operationId: crypto.randomUUID(),
         });
         consumedOffline = true;
@@ -490,7 +519,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         throw new Error('保存请求属于已退出的游戏实例。');
       }
       try {
-        const next = await store.saveProgress(expected, { checkpoint, presentation, integrity, operationId: crypto.randomUUID() });
+        const next = await this.submitProgress(expected, { checkpoint, presentation, integrity, operationId: crypto.randomUUID() });
         this.lastPersistedClock = clock;
         this.currentPresentation = presentation;
         this.progressCommitted(next);
@@ -560,7 +589,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const checkpoint = currentCheckpoint(candidate.owner.game, proof, clock);
       const integrity = await progressIntegrity(checkpoint);
       this.durableOperation = true;
-      const next = await store.saveProgress(expected, { checkpoint, integrity, operationId: crypto.randomUUID() });
+      const next = await this.submitProgress(expected, { checkpoint, integrity, operationId: crypto.randomUUID() });
       committed = true;
       this.activateGame(candidate);
       this.noteAdoptedHead(this.adoptedHead!);
