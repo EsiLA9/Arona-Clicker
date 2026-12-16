@@ -1,16 +1,82 @@
 import { createServer } from 'vite';
-import { lstat,mkdir,mkdtemp,readFile,readdir,realpath,rename,rm,writeFile } from 'node:fs/promises';
+import { realpath } from 'node:fs';
+import { lstat,mkdir,mkdtemp,open,readdir,rename,rm,writeFile } from 'node:fs/promises';
+import { promisify } from 'node:util';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = fileURLToPath(new URL('../',import.meta.url));
 const cmp = (a,b)=>a<b?-1:a>b?1:0;
 const json = value => Buffer.from(JSON.stringify(value,null,2)+'\n');
-const exists = file => lstat(file).catch(error=>error.code==='ENOENT'?undefined:Promise.reject(error));
+const physicalPath = promisify(realpath.native);
+const managedPlans = new WeakSet();
+const exists = async file => {
+  try {return await lstat(file,{bigint:true});}
+  catch(error){if(error.code!=='ENOENT') throw error;}
+};
+const sameEntry = (a,b)=>Boolean(a&&b&&a.ino!==0n&&a.dev===b.dev&&a.ino===b.ino);
+
+/** lstat each entry before resolving it. Windows spelling is not filesystem identity. */
+async function inspectEntry(requested,kind,parent,allowAbsent=false) {
+  const stat=await exists(requested);
+  if(!stat&&allowAbsent) return undefined;
+  const invalid=(reason,cause)=>new Error('Base 路径'+reason+'：'+requested,cause?{cause}:undefined);
+  if(stat?.isSymbolicLink()) throw invalid('含链接或重定向');
+  if(!stat||!(kind==='directory'?stat.isDirectory():kind==='file'?stat.isFile():stat.isDirectory()||stat.isFile())){
+    throw invalid(kind==='file'?'不是实际文件':'不是实际目录或普通文件');
+  }
+  let resolved;
+  try {resolved=await physicalPath(requested);}
+  catch(error){throw invalid('无法确认实际位置',error);}
+  const actual=await exists(resolved);
+  const canonicalParent=path.dirname(resolved);
+  const spellingChanged=path.basename(requested)!==path.basename(resolved);
+  if(!sameEntry(stat,actual)||actual.isSymbolicLink()
+    ||(parent&&!sameEntry(parent,await exists(canonicalParent)))
+    ||(parent&&spellingChanged&&(await readdir(canonicalParent)).includes(path.basename(requested)))) {
+    // A different named, actual directory entry was redirected. A case alias
+    // on Windows instead addresses the same named entry, as proved above.
+    throw invalid('含链接或重定向，或对象身份已变化');
+  }
+  return {path:resolved,stat:actual};
+}
+
+async function inspectDirectory(requested,{allowAbsent=false}={}) {
+  const full=path.resolve(requested);
+  const root=path.parse(full).root;
+  const segments=full.slice(root.length).split(path.sep).filter(Boolean);
+  let entry=await inspectEntry(root,'directory');
+  const chain=[entry.stat];
+  for(let index=0;index<segments.length;index++){
+    entry=await inspectEntry(path.join(entry.path,segments[index]),'directory',entry.stat,
+      allowAbsent&&index===segments.length-1);
+    if(!entry) return undefined;
+    chain.push(entry.stat);
+  }
+  return {...entry,chain};
+}
+
+async function readVerifiedFile(entry) {
+  const handle=await open(entry.path,'r');
+  try{
+    if(!sameEntry(entry.stat,await handle.stat({bigint:true}))) throw new Error('Base 文件身份已变化：'+entry.path);
+    return await handle.readFile();
+  }finally{await handle.close();}
+}
+
+function createManagedPlan(relative,files) {
+  const plan=Object.freeze({path:path.join(repo,relative),files});
+  managedPlans.add(plan);
+  return plan;
+}
 
 /** Generate both carriers from one source and one declaration order computation before writing anything. */
 export async function prepareBaseExports() {
-  const server=await createServer({ root:repo,configFile:false,server:{middlewareMode:true,hmr:false,watch:null},appType:'custom' });
+  const managedRoot=await inspectDirectory(repo);
+  const pictureRoot=await inspectDirectory(path.join(repo,'src/data')).catch(error=>{
+    throw new Error('Base 图片原件目录校验失败：'+error.message,{cause:error});
+  });
+  const server=await createServer({ root:managedRoot.path,configFile:false,server:{middlewareMode:true,hmr:false,watch:null},appType:'custom' });
   try {
     const {baseDatapackSource:source,baseDatapackExportAssets:assets}=await server.ssrLoadModule('/src/arona-clicker/content/base-datapack-source.ts');
     const {declarationOrder}=await server.ssrLoadModule('/src/data-services/datapack/declarations.ts');
@@ -35,13 +101,19 @@ export async function prepareBaseExports() {
       if(pictureMap.has(asset.sourceUrl)) throw new Error('Base 图片来源重复：'+asset.sourceUrl);
       const target=normalizeArchivePath(asset.packagePath);
       const relative=normalizeArchivePath(asset.sourcePath);
+      if(!relative.startsWith('src/data/')) throw new Error('Base 图片原件越界：'+relative);
       const absolute=path.resolve(repo,relative);
-      if (!relative.startsWith('src/data/') || await realpath(absolute)!==absolute) throw new Error('Base 图片原件越界或指向链接：'+relative);
+      let picture;
+      try{
+        const directory=await inspectDirectory(path.dirname(absolute));
+        if(!directory.chain.some(entry=>sameEntry(entry,pictureRoot.stat))) throw new Error('不在 src/data 的实际目录下');
+        picture=await inspectEntry(path.join(directory.path,path.basename(absolute)),'file',directory.stat);
+      }catch(error){throw new Error('Base 图片原件 '+relative+'：'+error.message,{cause:error});}
       if (!target.startsWith('images/') || folded.has(target.toLowerCase())) throw new Error('Base 图片发行路径无效或重复：'+target);
       folded.add(target.toLowerCase());
       const src='zip:'+target;
       pictureMap.set(asset.sourceUrl,src);
-      pictures.set(target,await readFile(absolute));
+      pictures.set(target,await readVerifiedFile(picture));
     }
     for(const pic of distributable.pics??[]){
       const src=pictureMap.get(pic.src);
@@ -75,77 +147,184 @@ export async function prepareBaseExports() {
     }
     return {
       stories:source.stories.length,
-      bundled:{ path:path.join(repo,'src/arona-clicker/content/base-pack'),files:bundled },
-      distributed:{ path:path.join(repo,'datapack','base@'+source.version),files:distributed },
+      bundled:createManagedPlan('src/arona-clicker/content/base-pack',bundled),
+      distributed:createManagedPlan('datapack/base@'+source.version,distributed),
     };
   } finally { await server.close(); }
 }
 
-export async function inspectBaseOutput(target,files) {
+async function resolveOutput(target) {
+  const requested=path.resolve(target);
+  const parent=await inspectDirectory(path.dirname(requested));
+  const location=path.join(parent.path,path.basename(requested));
+  const entry=await inspectEntry(location,'directory',parent.stat,true);
+  return {requested,parent,entry,location:entry?.path??location};
+}
+
+const markersFor = location=>({backup:location+'.base-previous',journal:location+'.base-publishing'});
+
+async function assertNoPendingPublication({backup,journal}) {
+  if(await exists(backup)||await exists(journal)){
+    throw new Error('上次 Base 生成尚未清理；请核对原目录、.base-previous 和 .base-publishing：'+journal);
+  }
+}
+
+async function inspectOutputTree(entry,files) {
+  const expectedDirectories=new Set();
+  for(const file of files.keys()){
+    const parts=file.split('/');
+    for(let index=1;index<parts.length;index++) expectedDirectories.add(parts.slice(0,index).join('/'));
+  }
   const all=new Map();
-  const top=await exists(target);
-  if(top && (!top.isDirectory()||top.isSymbolicLink())) throw new Error('Base 输出不是实际目录：'+target);
-  async function walk(folder) {
-    for(const entry of await readdir(path.join(target,folder),{withFileTypes:true})){
-      const file=folder+entry.name;
-      if(entry.isDirectory()) await walk(file+'/');
-      else if(entry.isFile()) all.set(file,await readFile(path.join(target,file)));
-      else throw new Error('Base 输出含链接或特殊文件：'+file);
+  const extra=[];
+  async function walk(directory,prefix) {
+    for(const name of await readdir(directory.path)){
+      const file=prefix+name;
+      const child=await inspectEntry(path.join(directory.path,name),'entry',directory.stat);
+      if(child.stat.isDirectory()){
+        if(expectedDirectories.has(file)) await walk(child,file+'/');
+        else extra.push(file+'/');
+      }else if(files.has(file)){
+        all.set(file,await readVerifiedFile(child));
+      }else extra.push(file);
     }
   }
-  if(top) await walk('');
+  if(entry) await walk(entry,'');
   return {
-    created:!top, extra:[...all.keys()].filter(file=>!files.has(file)).sort(cmp),
+    all, created:!entry,
+    extra:extra.sort(cmp),
     changed:[...files].filter(([file,bytes])=>!all.get(file)?.equals(bytes)).map(([file])=>file).sort(cmp),
   };
 }
 
-/** Stage full data before renaming. Only the two named checked-in folders can replace existing content. */
-export async function publishBaseOutput(target,files,{managed=false}={}) {
-  const absolute=path.resolve(target);
-  if(absolute===repo||['src','scripts','tests'].some(folder=>!managed&&absolute.startsWith(path.join(repo,folder)+path.sep))) {
-    throw new Error('请使用源码之外的新导出目录。');
+export async function inspectBaseOutput(target,files) {
+  const destination=await resolveOutput(target);
+  await assertNoPendingPublication(markersFor(destination.location));
+  const {created,extra,changed}=await inspectOutputTree(destination.entry,files);
+  return {created,extra,changed};
+}
+
+async function assertExplicitDestination(destination) {
+  const project=await inspectDirectory(repo);
+  if(destination.parent.chain.some(item=>sameEntry(item,project.stat))){
+    for(const area of ['src','scripts','tests']){
+      const restricted=await inspectDirectory(path.join(project.path,area),{allowAbsent:true});
+      if(restricted&&destination.parent.chain.some(item=>sameEntry(item,restricted.stat))){
+        throw new Error('请使用源码之外的新导出目录。');
+      }
+    }
   }
-  const parent=await realpath(path.dirname(absolute));
-  if(path.join(parent,path.basename(absolute))!==absolute) throw new Error('Base 输出目录不能经由符号链接。');
-  const info=await inspectBaseOutput(absolute,files);
-  if(!info.created&&!managed) throw new Error('输出目录必须是新目录：'+absolute);
-  if(info.extra.length) throw new Error('为保护现有文件，拒绝替换含未管理或陈旧分片的目录：'+info.extra.join('、'));
-  const backup=absolute+'.base-previous';
-  const journal=absolute+'.base-publishing';
-  if(await exists(backup)||await exists(journal)) throw new Error('上次 Base 生成尚未清理；请核对原目录及 .base-previous。');
+  if(destination.entry) throw new Error('输出目录必须是新目录：'+destination.requested);
+}
+
+function assertOnlyManagedFiles(extra) {
+  if(extra.length) throw new Error('为保护现有文件，拒绝替换含未管理或陈旧分片的目录：'+extra.join('、'));
+}
+
+async function assertSameDirectory(location,expected) {
+  const current=await inspectDirectory(location);
+  if(current.chain.length!==expected.chain.length
+    ||!current.chain.every((item,index)=>sameEntry(item,expected.chain[index]))){
+    throw new Error('Base 输出父目录身份已变化：'+location);
+  }
+}
+
+/** Only plans returned by prepareBaseExports name replaceable managed directories. */
+export async function publishBaseOutput(plan,{output}={}) {
+  if(!managedPlans.has(plan)) throw new Error('Base 发布需要当前的内置或分发产物计划。');
+  const {files}=plan;
+  const destination=await resolveOutput(output??plan.path);
+  if(output!==undefined) await assertExplicitDestination(destination);
+  const {entry:previous,location,parent,requested}=destination;
+  const markers=markersFor(location);
+  const {backup,journal}=markers;
+  await assertNoPendingPublication(markers);
+  const info=await inspectOutputTree(previous,files);
+  assertOnlyManagedFiles(info.extra);
   if(!info.changed.length) return false;
-  const stage=await mkdtemp(path.join(parent,'.ac-base-stage-'));
-  let oldMoved=false, nextMoved=false, marked=false;
-  try {
+
+  // Both destination and working files stay under the same verified parent.
+  // Recheck at the rename boundary; this is not a cross-process filesystem lock.
+  const recheckParent=async()=>{
+    await assertSameDirectory(path.dirname(requested),parent);
+    if(path.dirname(requested)!==parent.path) await assertSameDirectory(parent.path,parent);
+  };
+  const requireOwned=async(file,entry,kind)=>{
+    const current=await inspectEntry(file,kind,parent.stat);
+    if(!sameEntry(current.stat,entry)) throw new Error('Base 发布工作文件身份已变化：'+file);
+  };
+  await recheckParent();
+  const stage=await mkdtemp(path.join(parent.path,'.ac-base-stage-'));
+  const stageEntry=await inspectEntry(stage,'directory',parent.stat);
+  let marker,oldMoved=false,nextMoved=false,oldMoveAttempted=false;
+  try{
     for(const [file,bytes] of files){
       const location=path.join(stage,file);
       await mkdir(path.dirname(location),{recursive:true});
       await writeFile(location,bytes,{flag:'wx'});
     }
-    // One journal binds the two directory renames; after an interruption readers can see incomplete publication.
-    await writeFile(journal,'staged '+path.basename(stage)+'\n',{flag:'wx'});
-    marked=true;
-    if(!info.created){await rename(absolute,backup);oldMoved=true;}
-    await rename(stage,absolute);
+    await recheckParent();
+    await assertNoPendingPublication(markers);
+    const handle=await open(journal,'wx');
+    try{
+      marker=await handle.stat({bigint:true});
+      await handle.writeFile('staged '+path.basename(stage)+'\n');
+    }finally{await handle.close();}
+
+    await recheckParent();
+    const current=await inspectEntry(location,'directory',parent.stat,true);
+    if(previous?!sameEntry(previous.stat,current?.stat):current){
+      throw new Error('Base 输出目录身份已变化，未发布：'+requested);
+    }
+    if(current){
+      const latest=await inspectOutputTree(current,files);
+      assertOnlyManagedFiles(latest.extra);
+      if(latest.all.size!==info.all.size||[...info.all].some(([file,bytes])=>!latest.all.get(file)?.equals(bytes))){
+        throw new Error('Base 输出内容已变化，未发布：'+requested);
+      }
+    }
+    await requireOwned(stage,stageEntry.stat,'directory');
+    await requireOwned(journal,marker,'file');
+    if(await exists(backup)) throw new Error('Base 发布备份已存在，未发布：'+backup);
+    if(previous){
+      oldMoveAttempted=true;
+      await rename(location,backup);
+      oldMoved=true;
+    }
+    if(await exists(location)) throw new Error('Base 输出目录在发布期间出现，未覆盖：'+requested);
+    await rename(stage,location);
     nextMoved=true;
-    if(oldMoved) await rm(backup,{recursive:true});
+    await recheckParent();
+    await requireOwned(location,stageEntry.stat,'directory');
+    if(oldMoved){
+      await requireOwned(backup,previous.stat,'directory');
+      await rm(backup,{recursive:true});
+    }
+    await requireOwned(journal,marker,'file');
     await rm(journal);
-    marked=false;
     return true;
-  } catch(error){
-    if(oldMoved&&!nextMoved){
-      try {await rename(backup,absolute);if(marked) await rm(journal);marked=false;}
-      catch {throw new Error('Base 未能回滚，保留 .base-previous 和 .base-publishing：'+absolute,{cause:error});}
-    } else if(!nextMoved&&marked) {await rm(journal);marked=false;}
+  }catch(error){
+    if(nextMoved) throw new Error('Base 新目录已安装但未完成清理，请核对 .base-publishing：'+location,{cause:error});
+    try{
+      await recheckParent();
+      if(marker) await requireOwned(journal,marker,'file');
+      if(oldMoved){
+        if(await exists(location)) throw new Error('回滚位置已有其他目录：'+location);
+        await requireOwned(backup,previous.stat,'directory');
+        await rename(backup,location);
+      }else if(oldMoveAttempted) await requireOwned(location,previous.stat,'directory');
+      await requireOwned(stage,stageEntry.stat,'directory');
+      await rm(stage,{recursive:true});
+      if(marker) await rm(journal);
+    }catch(recoveryError){
+      throw new Error('Base 未能安全回滚；请核对目标、.base-previous、.base-publishing 和暂存目录：'+location,
+        {cause:new AggregateError([error,recoveryError])});
+    }
     throw error;
-  } finally {if(!nextMoved&&!marked) await rm(stage,{recursive:true,force:true});}
+  }
 }
 
 export async function checkBaseOutput(target,files) {
-  if(await exists(target+'.base-publishing')||await exists(target+'.base-previous')){
-    throw new Error('发现不完整的 Base 产物发布：'+target);
-  }
   const {extra,changed}=await inspectBaseOutput(target,files);
   if(extra.length||changed.length) throw new Error('Base 产物不一致：'+target+'\n'
     +[...changed.map(file=>'缺失或变化 '+file),...extra.map(file=>'意外残留 '+file)].join('\n'));

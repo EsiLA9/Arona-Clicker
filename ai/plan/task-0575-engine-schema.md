@@ -62,3 +62,13 @@
 | Base 包打包与默认开发发现 | `current-base-export.test.ts` 重新读取两个受管载体并比较两次新目录生成、不覆盖非受管内容；真实扫描仪的 Init 强化只改变自身标签产出，移除恢复。`sync-development-datapacks.mjs` 确保默认扫描唯一发现，不依靠同身份重复 ZIP。 |
 
 关键路径均相对 `tests/engineering-modularization/`，除表中已明确写出的源码路径。历史审计报告仍记录其当时见到的旧工具；不凭历史引用恢复新的第二条运行入口。
+
+### X1 · 导出目录身份和中断复审
+
+本切片针对交付版 `c2a105e2` 的 R3。原实现逐字比较调用路径与 `realpath`，本地 Windows 验收报告中的 `openai.codex / OpenAI.Codex` 指向同一普通父目录却被拒绝。源图片旧检查用了相同模式。修订把物理对象和拼写分开：逐段用 `lstat` 拒绝真实链接（包括 Node 报告为链接的 Windows junction），再核对原生规范路径、父级、设备与对象 ID。对图片只在实际的 `src/data` 范围内打开，且在已打开的文件上验证同一对象。发行文件名防重仍按跨平台归档约定处理，不用于判断物理目录身份。
+
+显式新目录只用已验证的父目录；既有目录无论空、逐字节一致或有用户文件都不覆盖。只有本次生成计划中的内置 Base 和正式分发 Base 可以替换受管目录，受管目录新增未知文件或子目录也停止。检查、只读摘要和写入都识别前次发布留下的 `.base-previous`、`.base-publishing`。写入使用同父暂存，替换前重检父目录、目标及其内容。旧目录移出后安装失败，只有在目标仍空且原备份身份可确认时才回滚；若新对象已经占位，不删除它，保留旧目录、暂存和标记供人工核对。已经安装新目录但清理未完成时保留待检查信号。这不是跨进程文件事务；若其他进程在最后一次检查和原生重命名之间替换目录，Node 的可移植路径 API 无法彻底消除此窗口。
+
+验证与未验范围：Linux 上的定向套件使用真实目录、文件符号链接、被重定向的父级和两条实际生成入口，覆盖安装中断前的原件保留、可回滚和不可回滚两条路径，后者用同进程受控故障创建遮挡目标。Windows 待在原生环境执行同一测试文件，验收默认 TEMP/TMP、同一已存在目录的不同大小写拼写、规范路径对照、真实 junction 和可创建文件符号链接的执行权限。此轮不以 Linux 样本替代原生 Windows，0575 状态仍为待验收。实际原生路径校验的 API 依据见 [Node.js fs.realpath.native](https://nodejs.org/api/fs.html#fsrealpathnativepath-options-callback)。
+
+本次 Linux（Node 24.24.0）实跑 `current-base-export.test.ts`、`current-project-layout.test.ts`、`current-schema.test.ts`：3 套件，20 通过、0 失败、1 项仅 Windows 路径对照未运行。实际分发及内置 `--check`、开发包同步检查均通过，两个受管 Base 与开发 ZIP 均无产物漂移。独立验证的范围不包括 Windows 的实际权限、目录大小写配置和重定向行为。
