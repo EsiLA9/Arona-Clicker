@@ -56,7 +56,7 @@ describe('content column composition', () => {
   it('routes native idle starts to the clicked owner even when the controller selects a different stream', () => {
     game.story.clearAllCurrentStories();
     const ctx = createUIContext(game);
-    const command = vi.spyOn(ctrl.commands, 'clickSend').mockReturnValue({ type: 'idle', started: false });
+    const command = vi.spyOn(game.story, 'clickSend').mockReturnValue({ type: 'idle', started: false });
     vi.spyOn(ctrl, 'refreshChatPanel').mockImplementation(() => {});
     runtime.mount(root, ctx, { id: 'mixed', columns: [
       createChatColumn(ctx, { key: 'a', owner: null, entries: [], sendState: { mode: 'idle', reason: 'noStory' } }),
@@ -65,9 +65,9 @@ describe('content column composition', () => {
     bindStoryActions(ctrl, root);
     ctrl.panelState.conversationVariantId = 'unrelated';
     root.querySelector<HTMLButtonElement>('[data-column-key="b"] [data-send]')!.click();
-    expect(command).toHaveBeenLastCalledWith('Hoshino');
+    expect(command).toHaveBeenLastCalledWith('Hoshino', undefined);
     root.querySelector<HTMLButtonElement>('[data-column-key="a"] [data-send]')!.click();
-    expect(command).toHaveBeenLastCalledWith(undefined);
+    expect(command).toHaveBeenLastCalledWith(undefined, undefined);
     expect(ctrl.panelState.conversationVariantId).toBe('unrelated');
   });
 
