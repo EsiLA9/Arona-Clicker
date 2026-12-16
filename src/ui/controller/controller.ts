@@ -3229,6 +3229,7 @@ export class UIController {
           this.storyEditor.commitWorkbenchLeave();
         }
         if (this.panelState.workspaceNavigation !== navigation) this.finishEditorRouteChange();
+        this.storyEditor.activateWorkbenchWorkingSource();
       } catch (error) { this.reportWorkbenchCleanup(error); }
       try { disposeClosed?.(); } catch (error) { this.reportWorkbenchCleanup(error); }
     };

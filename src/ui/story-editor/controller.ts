@@ -191,7 +191,10 @@ export class StoryEditorController {
   private get explorer() { return this.ctrl.workbench.explorer; }
   private activatingBrowseInstance?: StoryBrowseInstance;
   private restoreInstanceScroll?: StoryInstanceScroll;
-  private storyExplorerCatalog?: { key: string; projection?: ReturnType<StoryEditorController['readScopedSource']> };
+  private storyExplorerCatalog?: { key: string; copy?: PackWorkingCopy; project?: ReturnType<typeof cachedWorkingProject>;
+    projection?: ReturnType<StoryEditorController['readScopedSource']> };
+  private projectedWorkingCopy?: PackWorkingCopy;
+  private projectedWorkingProject?: ReturnType<typeof cachedWorkingProject>;
   private workingSourceSubscription?: { packRecordId: string; unsubscribe: () => void };
   private readonly lastGoodWorkingStoryCatalog = new Map<string, ReturnType<typeof storyPackCatalog>>();
   private cachedExplorerProjection?: StoryExplorerProjection;
@@ -992,7 +995,6 @@ export class StoryEditorController {
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = view === 'effective' ? copies?.get(source.packRecordId) : undefined;
     if (copy) {
-      this.observeWorkingSource(copy.recordId);
       const project = cachedWorkingProject(copy);
       const authorOwned = copies?.isAuthorView(copy.recordId);
       const fallbackCatalog = () => authorOwned ? storyPackCatalog([]) : this.lastGoodWorkingStoryCatalog.get(copy.recordId)
@@ -1112,13 +1114,15 @@ export class StoryEditorController {
     if (!available) sourceOptions.push({ value: storyExplorerSourceValue(source), group: source.kind === 'pack' ? 'packs' : 'drafts',
       label: source.kind === 'pack' ? `不可用数据包 · ${source.packId}` : `不可用草稿 · ${source.draftId}` });
     const selectedPackSource = pack ? storyPackSource(pack) : recovery?.packSource;
-    const workingRevision = pack ? this.ctrl.workbenchContentRuntime?.workingCopies.get(pack.packRecordId ?? pack.id)?.revision : undefined;
+    const copy = selectedPackSource && this.ctrl.workbenchContentRuntime?.workingCopies.get(selectedPackSource.packRecordId);
+    const project = copy && cachedWorkingProject(copy);
     const catalogSignature = JSON.stringify(loaded.map(entry => [entry.packRecordId ?? entry.id, entry.contentDigest]));
-    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, workingRevision, catalogSignature, this.packQuery.getRunningPackRevision?.(),
+    const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, copy?.revision, catalogSignature, this.packQuery.getRunningPackRevision?.(),
       bank.map(draft => [draft.draftId, draft.dirty, draft.persisted, draft.packSource?.digest])]);
     if (source.kind === 'runtime') this.storyExplorerCatalog = undefined;
-    else if (available && this.storyExplorerCatalog?.key !== key) this.storyExplorerCatalog = {
-      key, projection: selectedPackSource ? this.readScopedSource(selectedPackSource, 'effective') : undefined,
+    else if (available && (this.storyExplorerCatalog?.key !== key || this.storyExplorerCatalog?.copy !== copy
+      || this.storyExplorerCatalog?.project !== project)) this.storyExplorerCatalog = {
+      key, copy, project, projection: selectedPackSource ? this.readScopedSource(selectedPackSource, 'effective') : undefined,
     };
     const live = this.ctrl.game.registry;
     const drafts = !available ? [] : recovery ? [recovery] : bank.filter(draft => {
@@ -1202,9 +1206,18 @@ export class StoryEditorController {
       const status = temporary ? '临时载入' : '已应用';
       return { value: `pack:${id}`, group: 'packs', label: `${sources.get(id)!.label} · ${status}` };
     });
-    if (force || liveChanged || catalogChanged) {
+    // The immutable working file snapshot and its parsed projection can each change
+    // without a Runtime adoption or a new packaged digest.
+    const scoped = (suspended && this.prototypePackSource(suspended)) ?? selected ?? recovery?.packSource;
+    const copy = !suspended && scoped ? this.ctrl.workbenchContentRuntime?.workingCopies.get(scoped.packRecordId) : undefined;
+    const project = copy && cachedWorkingProject(copy);
+    const sourceChanged = copy !== this.projectedWorkingCopy || project !== this.projectedWorkingProject;
+    this.projectedWorkingCopy = copy;
+    this.projectedWorkingProject = project;
+    if (copy) this.observeWorkingSource(copy.recordId);
+    else this.releaseWorkingSource();
+    if (force || liveChanged || catalogChanged || sourceChanged) {
       // A legacy recovery without provenance resolves references against the live index.
-      const scoped = (suspended && this.prototypePackSource(suspended)) ?? selected ?? recovery?.packSource;
       const projection = scoped ? this.readScopedSource(scoped, suspended ? 'prototype' : 'effective') : undefined;
       state.sourceRegistry = projection?.sourceRegistry;
       state.sourcePics = projection?.sourcePics;
@@ -1791,6 +1804,10 @@ export class StoryEditorController {
     if (!this.save(false, false)) return false;
     this.rememberBrowseInstance();
     return true;
+  }
+
+  activateWorkbenchWorkingSource(): void {
+    if (this.isOpen()) this.syncSource();
   }
 
   commitWorkbenchLeave(): void {

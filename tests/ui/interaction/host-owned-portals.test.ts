@@ -124,12 +124,18 @@ it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callback
     }
     return () => { active.delete(handler); };
   };
-  const ctrl = { game: { story: { isBlockingMovement: hit } }, host: { events: {
-    observe, observeAny() { throw new Error('registration broke'); },
-  } } } as unknown as UIController;
+  const surface = { key: 'game', generation: 1, host: Symbol('partial-mount') };
+  const attemptedProjection = vi.fn();
+  const ctrl = {
+    game: { story: { isBlockingMovement: hit } },
+    host: { events: { observe, observeAny() { throw new Error('registration broke'); } } },
+    getCurrentSurfaceToken: () => surface,
+    refreshObservedRegion: attemptedProjection,
+  } as unknown as UIController;
   expect(() => bindEvents(ctrl)).toThrow('registration broke');
   expect(active.size).toBe(0);
   first?.({ type: 'storyTriggered' }); // callbacks held by another dispatch snapshot are inert
   await Promise.resolve();
   expect(hit).toHaveBeenCalledTimes(1); // registration's initial read only
+  expect(attemptedProjection).not.toHaveBeenCalled();
 });
