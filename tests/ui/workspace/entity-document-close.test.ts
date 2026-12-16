@@ -73,6 +73,16 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     type('description', '另一个标签的未提交输入');
     click('[data-editor-workspace-action="duplicate"]');
     const second = ctrl.browseInstances.active!;
+    const beforeInvalid = game.workingCopies.get(record)!;
+    type('maxStack', '-2');
+    closeView(second.id);
+    choose('save-view');
+    await vi.waitFor(() => expect(status('[data-author-close-status]', document)).toContain('正整数'));
+    expect(ctrl.browseInstances.activeId).toBe(second.id);
+    expect(game.workingCopies.get(record)).toBe(beforeInvalid);
+    expect(field('maxStack').value).toBe('-2');
+    choose('cancel-close');
+    type('maxStack', String(item.maxStack));
     type('name', '将要取消的视图输入');
     closeView(second.id);
     choose('cancel-close');

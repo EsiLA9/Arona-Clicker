@@ -44,14 +44,17 @@ export function confirmAuthorWorkbenchClose(modal: ModalManager, plan: AuthorWor
       if (action === 'discard-view') { finish(); return; }
       if (action !== 'save-view') return;
       const observer: AuthorViewSaveObserver = { current: live, publish: state => status(authorViewSaveLabel(state)) };
+      // Providers may reject a locally invalid change before starting any write.
+      // Keep that rejection inside the dialog just like a durable failure.
+      const invoke = async () => plan.save(observer);
       if (pending) {
         // An additional press may check the original unknown receipt; it never creates a new business write.
-        void plan.save(observer).catch(() => {});
+        void invoke().catch(() => {});
         return;
       }
       pending = true;
       status('正在保存；可取消等待，工作稿会保留。');
-      void plan.save(observer).then(outcome => {
+      void invoke().then(outcome => {
         if (!live()) return;
         if (outcome.kind === 'saved' && finish()) return;
         if (outcome.kind !== 'saved') status(authorViewSaveLabel(outcome));
