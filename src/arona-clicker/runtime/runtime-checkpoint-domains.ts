@@ -1,3 +1,4 @@
+import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIMIT } from '../services/story/story-effect-binding';
 
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../engine/contracts/story-cursor';
 import type { PersistedStats } from '../../engine/contracts/stats';
@@ -202,16 +203,25 @@ export function readCheckpointStory(world: WorldCheckpoint,
   });
   if ('storyEffectStarts' in root) {
     const ids = new Set<string>();
-    list(root.storyEffectStarts, at(path, 'storyEffectStarts')).forEach((request, ordinal) => {
+    const queue = list(root.storyEffectStarts, at(path, 'storyEffectStarts'));
+    if (queue.length > STORY_START_QUEUE_LIMIT ||
+        new TextEncoder().encode(JSON.stringify(queue)).byteLength > STORY_START_QUEUE_BYTES) {
+      rejectInput('story-request-capacity', at(path, 'storyEffectStarts'), 'Queued Story requests exceed the world capacity.');
+    }
+    queue.forEach((request, ordinal) => {
       const q = at(at(path, 'storyEffectStarts'), ordinal);
       const row = record(request, q);
-      requireKeys(row, ['requestId', 'entryId', 'owner', 'worldProgressId', 'causalChainId', 'handoffCount'], [], q);
+      requireKeys(row, ['requestId', 'entryId', 'owner', 'worldProgressId', 'causalChainId', 'handoffCount', 'binding'], [], q);
+      const proof = record(row.binding, at(q, 'binding'));
+      requireKeys(proof, ['format', 'rootStoryId', 'source', 'definition'], [], at(q, 'binding'));
+      if (proof.format !== 'story-start-binding-1') rejectInput('story-request-binding', at(q, 'binding'), 'Unknown Story start binding.');
+      for (const key of ['rootStoryId', 'source', 'definition']) nonempty(proof[key], at(at(q, 'binding'), key));
       const identity = nonempty(row.requestId, at(q, 'requestId'));
       nonempty(row.entryId, at(q, 'entryId'));
       nonempty(row.causalChainId, at(q, 'causalChainId'));
       if (row.owner !== null) nonempty(row.owner, at(q, 'owner'));
-      if (row.worldProgressId !== world.worldProgressId || ids.has(identity)
-          || count(row.handoffCount, at(q, 'handoffCount')) > 64) {
+      const depth = count(row.handoffCount, at(q, 'handoffCount'));
+      if (row.worldProgressId !== world.worldProgressId || ids.has(identity) || depth < 1 || depth > STORY_START_CHAIN_LIMIT) {
         rejectInput('story-request', q, 'Queued Story request is repeated or outside this world progress.');
       }
       ids.add(identity);

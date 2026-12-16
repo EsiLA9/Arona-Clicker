@@ -13,6 +13,7 @@ import type { StoryOutputContent } from '../../../engine/contracts/story-playbac
 import { storyPerformanceIssues } from '../../../data-services/validation/story-performance';
 
 export const storyErrorText: Record<string, string> = {
+  StoryStartWaitingForSource: '剧情等待原始内容包恢复后继续。',
   AlreadyActive: '已有剧情流程进行中',
   AlreadyCompleted: '该剧情已经完成',
   AreaDeliveryUnavailable: '这条区域故事已无法接取，请返回区域列表后重试',

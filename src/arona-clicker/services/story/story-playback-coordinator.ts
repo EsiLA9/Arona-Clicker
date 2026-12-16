@@ -25,6 +25,7 @@ interface Barrier {
   readonly automatic: boolean;
   index: number;
   applyingIndex?: number;
+  failure?: string;
   ready: boolean;
   suppressed: boolean;
   delivered: boolean;
@@ -36,12 +37,14 @@ interface Barrier {
 interface CoordinatorOptions {
   readonly outputOwner?: (source: StoryNodeSource) => string | null;
   readonly clock?: StoryPlaybackClock;
+  readonly capturePermit?: () => () => void;
   readonly transaction: (work: () => void) => void;
   readonly changed: (owner: string | null, replayId?: string) => void;
   readonly delivered: (source: StoryNodeSource) => void;
   readonly release: (source: StoryNodeSource, token: string) => void;
   readonly effect: (effect: Effect, source: StoryNodeSource) => void;
   readonly failed: (source: StoryNodeSource, error: unknown, nextIndex: number) => void;
+  readonly canRetryEffect?: (source: StoryNodeSource, error: string) => boolean;
 }
 
 const ownerKey = (owner: string | null) => owner === null ? '\u0000global' : `variant:${owner}`;
@@ -90,6 +93,15 @@ export class StoryPlaybackCoordinator {
           // A ready barrier failed while releasing, not while applying its last step.
           // A throwing effect is retried at precisely that step. Output steps are idempotent by key.
           const nextIndex = barrier.applyingIndex ?? barrier.index;
+          const message = (error instanceof Error ? error.message : String(error)).slice(0, 320) || 'PresentationFailed';
+          if (this.barriers.get(key) === barrier && barrier.applyingIndex !== undefined && barrier.steps[nextIndex]?.kind === 'effect'
+            && this.options.canRetryEffect?.(barrier.source, message)) {
+            barrier.index = nextIndex;
+            barrier.applyingIndex = undefined;
+            barrier.failure = message;
+            this.notify(target.owner, target.replayId);
+            continue;
+          }
           this.end(target.owner, target.replayId);
           this.options.failed(barrier.source, error, nextIndex);
         }
@@ -105,7 +117,7 @@ export class StoryPlaybackCoordinator {
   private pumpCurrent(key: string): void {
     if (this.paused) return;
     const barrier = this.barriers.get(key);
-    if (!barrier || barrier.ready) return;
+    if (!barrier || barrier.ready || barrier.failure) return;
     let budget = PUMP_BUDGET;
     while (this.barriers.get(key) === barrier && budget-- > 0) {
       const step = barrier.steps[barrier.index];
@@ -146,13 +158,17 @@ export class StoryPlaybackCoordinator {
   pumpAll(): void { for (const barrier of [...this.barriers.values()]) this.pump(barrier.source.owner, barrier.source.replayId); }
 
   private schedule(barrier: Barrier, delay: number): void {
+    if (barrier.failure) return;
     if (barrier.timer !== undefined) this.clock.cancel(barrier.timer);
     const generation = ++barrier.generation;
-    barrier.timer = this.clock.schedule(() => this.options.transaction(() => {
+    let permit: (() => void) | undefined;
+    try { permit = this.options.capturePermit?.(); } catch { return; }
+    barrier.timer = this.clock.schedule(() => {
+      try { permit?.(); } catch { return; }
       if (this.barriers.get(channelKey(barrier.source.owner, barrier.source.replayId)) !== barrier || barrier.generation !== generation) return;
       barrier.timer = undefined;
-      this.pump(barrier.source.owner, barrier.source.replayId);
-    }), delay);
+      this.options.transaction(() => this.pump(barrier.source.owner, barrier.source.replayId));
+    }, delay);
   }
 
   private notify(owner: string | null, replayId?: string): void {
@@ -252,9 +268,9 @@ export class StoryPlaybackCoordinator {
       owner, ...output,
       ...(replayId ? { replayId } : {}),
       revision: this.revisions.get(key) ?? 0,
-      phase: step?.kind === 'delay' ? step.phase : fallback,
+      phase: barrier?.failure ? 'continue' : step?.kind === 'delay' ? step.phase : fallback,
       ...(playerToken ? { token: this.intentToken(owner, playerToken, runId, replayId) } : {}),
-      ...(runId ? { runId } : {}), ...(error ? { error } : {}),
+      ...(runId ? { runId } : {}), ...(barrier?.failure || error ? { error: barrier?.failure ?? error } : {}),
       ...(step?.kind === 'delay' && step.typing && !barrier?.suppressed ? { typing: step.typing } : {}),
       ...(step?.kind === 'delay' && step.phase === 'banner' ? { banner: { title: step.title ?? '', remainingMs } } : {}),
     });
@@ -265,7 +281,19 @@ export class StoryPlaybackCoordinator {
     if (!barrier) return undefined;
     return structuredClone({ key: barrier.key, steps: barrier.steps, index: barrier.index, ready: barrier.ready,
       remainingMs: barrier.deadline === undefined ? 0 : Math.max(0, this.paused ? barrier.deadline : barrier.deadline - this.clock.now()),
-      suppressed: barrier.suppressed, delivered: barrier.delivered, automatic: barrier.automatic });
+      suppressed: barrier.suppressed, delivered: barrier.delivered, automatic: barrier.automatic,
+      ...(barrier.failure ? { failure: barrier.failure } : {}) });
+  }
+
+  failedEffect(owner: string | null, replayId?: string): string | undefined {
+    return this.barriers.get(channelKey(owner, replayId))?.failure;
+  }
+
+  retryEffect(owner: string | null, replayId?: string): void {
+    const barrier = this.barriers.get(channelKey(owner, replayId));
+    if (!barrier?.failure) throw new Error('NoPresentationEffectToRetry');
+    barrier.failure = undefined;
+    this.pump(owner, replayId);
   }
 
   saveOutputs(owner: string | null, replayId?: string): StoryOutputSnapshot { return structuredClone(this.store(owner, replayId)); }
@@ -276,6 +304,7 @@ export class StoryPlaybackCoordinator {
     this.accept(source, token, saved.key, saved.steps, automatic);
     const barrier = this.barriers.get(channelKey(source.owner, source.replayId))!;
     barrier.index = saved.index; barrier.ready = saved.ready && !automatic; barrier.suppressed = saved.suppressed; barrier.delivered = saved.delivered;
+    barrier.failure = saved.failure;
     if (barrier.steps[barrier.index]?.kind === 'delay') barrier.deadline = this.paused ? saved.remainingMs : this.clock.now() + saved.remainingMs;
     if (!this.paused && !barrier.ready) this.schedule(barrier, saved.remainingMs);
   }

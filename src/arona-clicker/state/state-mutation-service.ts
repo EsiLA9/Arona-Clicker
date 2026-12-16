@@ -1,3 +1,4 @@
+import { storyStartQueueFits } from '../services/story/story-effect-binding';
 import type { WitnessWriter } from '../../engine/contracts/witness';
 import { witnessNumber } from '../../engine/core/engine-witness';
 import type { CommerceLedgerRow } from '../contracts/economy/commerce-history';
@@ -1271,18 +1272,20 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (!this.workState || start.worldProgressId !== state.worldProgressId) throw new Error('StoryStartNotPrepared');
     const queue = state.storyEffectStarts ??= [];
     if (queue.some(row => row.requestId === start.requestId)) return false;
-    if (queue.length >= 64) throw new Error('StoryRequestLimitExceeded');
+    if (!storyStartQueueFits([...queue, start])) throw new Error('StoryRequestLimitExceeded');
     queue.push(start);
     return true;
   }
 
-  removeStoryEffectStart(requestId: string): void {
+  takeStoryEffectStart(request: StoryEffectStart): boolean {
     const state = this.current;
-    const next = state.storyEffectStarts?.filter(row => row.requestId !== requestId);
-    if (next && next.length !== state.storyEffectStarts!.length) {
-      state.storyEffectStarts = next;
-      this.commandCommit.markProgressChanged();
-    }
+    if (!this.workState || state.worldProgressId !== request.worldProgressId) throw new Error('StoryStartNotPrepared');
+    const queue = state.storyEffectStarts;
+    const index = queue?.findIndex(row => row.requestId === request.requestId && row.entryId === request.entryId
+      && row.binding.definition === request.binding.definition && row.binding.source === request.binding.source) ?? -1;
+    if (!queue || index < 0) return false;
+    queue.splice(index, 1);
+    return true;
   }
 
   /**

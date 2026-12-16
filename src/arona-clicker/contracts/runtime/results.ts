@@ -106,6 +106,7 @@ export interface AreaStoryDeliveryView {
 export type StoryError =
   | 'Busy'
   | 'StartDeferred'
+  | 'StoryStartWaitingForSource'
   | 'PresentationPending'
   | 'NotFound'
   | 'AreaDeliveryUnavailable'
@@ -171,7 +172,7 @@ export type SendState =
        */
       clickWork?: { total: number; done: number };
     }
-  | { mode: 'idle'; reason: 'noStory' | 'noAvailable' }
+  | { mode: 'idle'; reason: 'noStory' | 'noAvailable'; pendingStart?: boolean }
   | {
       mode: 'choice';
       /**

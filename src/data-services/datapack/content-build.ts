@@ -60,6 +60,8 @@ export interface PreparedContent {
   readonly packOrder: readonly string[];
 }
 
+export type StorySourceTable = 'activeStories' | 'passiveStories' | 'stories';
+
 type AffectorRow = NonNullable<Datapack['affectorPacks']>[number];
 type TriggerRow = NonNullable<Datapack['triggerDefs']>[number];
 type PreparedImage = {
@@ -68,12 +70,20 @@ type PreparedImage = {
   triggers: readonly TriggerRow[];
   facts: () => unknown;
   mergedDefinition: (table: string, key: string) => unknown;
+  storyOrigins: ReadonlyMap<string, string>;
 };
 
 const images = new WeakMap<PreparedContent, PreparedImage>();
 
 /** Only a successful strict build receives a token that an instance can consume. */
-function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order: readonly string[]): PreparedContent {
+function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order: readonly string[],
+  origins: readonly string[]): PreparedContent {
+  const storyOrigins = new Map<string, string>();
+  for (const [index, datapack] of datapacks.entries()) {
+    for (const table of ['stories', 'activeStories', 'passiveStories'] as const) {
+      for (const value of datapack[table]) storyOrigins.set(JSON.stringify([table, value.id]), origins[index]!);
+    }
+  }
   const affectors = new Map<string, AffectorRow>();
   const triggers = new Map<string, TriggerRow>();
   for (const pack of datapacks) {
@@ -97,6 +107,7 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
     triggers: structuredClone([...triggers.values()]),
     facts: installation.facts,
     mergedDefinition: installation.mergedDefinition,
+    storyOrigins,
   });
   return content;
 }
@@ -107,6 +118,11 @@ export function bindPreparedContent(content: PreparedContent, registry: Registry
   if (!image) throw new Error('未收到可安装的严格构建结果。');
   image.bind(registry);
   return { affectors: structuredClone([...image.affectors]), triggers: structuredClone([...image.triggers]) };
+}
+
+/** Logical winner identity follows the same keyed merge order as the installed Story tables. */
+export function preparedStoryOrigin(content: PreparedContent, table: StorySourceTable, id: string): string | undefined {
+  return images.get(content)?.storyOrigins.get(JSON.stringify([table, id]));
 }
 
 /** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */
@@ -123,7 +139,8 @@ export function preparedMergedDefinition(content: PreparedContent, table: string
 
 /** Direct compiled fixtures/tools still use the same validator and materialization, without a package directory. */
 export function prepareCompiledDatapacks(datapacks: readonly Datapack[]): PreparedContent {
-  return sealPrepared(validateDatapacks(datapacks), datapacks, datapacks.map(pack => pack.modName ?? 'base'));
+  return sealPrepared(validateDatapacks(datapacks), datapacks, datapacks.map(pack => pack.modName ?? 'base'),
+    datapacks.map((pack, index) => JSON.stringify(['standalone', pack.modName ?? 'base', pack.version, index])));
 }
 
 export function validateDatapacks(datapacks: readonly Datapack[], projects?: readonly ProjectRead[], ids?: readonly string[]) {
@@ -252,7 +269,8 @@ export function buildContent(inputs: readonly ContentInput[], purpose: Purpose, 
     counts.candidates++;
     const registry = validateDatapacks(ordered.map(record => record.datapack), ordered.map(record => projects.get(record.id)!), ordered.map(record => record.id));
     if (purpose === 'prepare') {
-      const content = sealPrepared(registry, ordered.map(record => record.datapack), ordered.map(record => record.id));
+      const content = sealPrepared(registry, ordered.map(record => record.datapack), ordered.map(record => record.id),
+        ordered.map(record => JSON.stringify(['adopted', record.packRecordId ?? record.id, record.authorRecordEpoch ?? null])));
       return { kind: 'prepared' as const, report, content, ordered };
     }
     if (purpose === 'release') {

@@ -1,4 +1,8 @@
+import type { StoryEffectBinding, StoryEffectStart } from '../../types/story-state';
+import type { StorySourceTable } from '../../../data-services/datapack/content-build';
+import { sameStoryBinding, storyEffectBinding, STORY_START_CHAIN_LIMIT, STORY_START_TURN_LIMIT, STORY_START_DIAGNOSTIC_LIMIT } from './story-effect-binding';
 import type { CommandPreparation } from '../../contracts/runtime/command-outcome';
+import type { CommandDecision } from '../../runtime/command-commit';
 import { storyNodeDisplay } from '../../../data-services/authoring/story-content-display';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import { validateStoryContinuations } from '../../../data-services/validation/story-continuations';
@@ -25,7 +29,7 @@ import type { StoryAuthoringResult, StoryPreviewCheckItem } from '../../contract
 import type { StoryRunFlags } from '../../../engine/contracts/story-run-flags';
 import { isStoryRunFlags } from '../../../data-services/validation/story-run-flags';
 import type { CompletedStory, StoryEnding, CompletionId, StoryAward } from '../../types/story-state';
-import type { TravelOutcome } from '../../contracts/runtime/results';
+import type { TravelOutcome, TravelReceipt, TravelDenial } from '../../contracts/runtime/results';
 import type { StoryNodePresentationPort } from './story-node-presentation-host';
 import { PassivePoolSystem } from '../economy/passive-pool-system';
 import { validateStoryNodeStructure } from '../../../data-services/validation/story-node-structure';
@@ -75,11 +79,23 @@ export interface StoryServiceOptions {
   eventBus: EventBus;
   passivePools: PassivePoolSystem;
   getState: () => PlayerState;
+  storyOrigin: (table: StorySourceTable, id: string) => string | undefined;
+  prepareStartArea: (context: CommandPreparation, areaId: string) => CommandDecision<TravelReceipt, TravelDenial>;
+  captureStartPermit: () => () => void;
+  assertWriteAuthorized: () => void;
+  diagnostic: (message: string, detail: string) => void;
   travelToArea: (areaId: string, source?: StoryNodeSource, updateScene?: boolean) => TravelOutcome;
   /** Owns run-scoped overlay and entity presentation lifetime. UI selects its active owner explicitly. */
   presentation?: StoryNodePresentationPort;
   random?: () => number;
   clock?: StoryPlaybackClock;
+}
+
+interface StoryEffectStartDiagnostic {
+  readonly requestId: string;
+  readonly entryId: string;
+  readonly state: 'busy' | 'held-source' | 'held-condition' | 'retry' | 'accepted' | 'completed' | 'terminal' | 'indeterminate';
+  readonly detail?: string;
 }
 
 type StoryAreaTransition = {
@@ -105,6 +121,8 @@ export class StoryService {
   private readonly actionOptions: StoryNodeActionHostOptions;
   private transactionDepth = 0;
   private deferredEffectPumpQueued = false;
+  private drainingEffectStarts = false;
+  private readonly effectStartDiagnostics = new Map<string, StoryEffectStartDiagnostic>();
   private readonly recent = new Map<string, {
     token:string; input:string|undefined; runId:string|undefined; worldProgressId:string|undefined; result:StoryAdvanceResult;
   }>();
@@ -141,6 +159,7 @@ export class StoryService {
     this.coordinator = new StoryPlaybackCoordinator({
       outputOwner: source => this.outputOwner(this.sessionForSource(source), source.owner),
       clock: opts.clock,
+      capturePermit: opts.captureStartPermit,
       transaction: work => this.transact(work),
       changed: (owner, replayId) => this.withSource(this.sessionForChannel(owner, replayId)?.source, () => opts.eventBus.emit({ type: 'storyPlaybackChanged', owner, ...(replayId ? { replayId } : {}) })),
       delivered: source => {
@@ -163,6 +182,13 @@ export class StoryService {
         if(effect.op==='clearAllChatText') this.coordinator.clearPositioned(source.historyId!);
         const result = this.withSource(source, () => executeStoryPresentationEffect(this.actionOptions, effect, source));
         if (result.status === 'rejected') throw new Error(result.error);
+      },
+      canRetryEffect: (source, diagnostic) => {
+        const session = this.sessionForSource(source);
+        if (!session || session.source.runId !== source.runId || session.finishing) return false;
+        if (!session.replay) this.opts.commandCommit.markProgressChanged();
+        try { this.opts.diagnostic('剧情已开始，等待重试表现', diagnostic); } catch { /* retain the presentation barrier */ }
+        return true;
       },
       failed: (source, error, nextIndex) => this.withSource(source, () => {
         const session = this.sessionForSource(source);
@@ -372,6 +398,7 @@ export class StoryService {
   }
 
   private transact<T>(work: () => T): T {
+    this.opts.assertWriteAuthorized();
     this.transactionDepth += 1;
     try { return work(); }
     finally {
@@ -428,7 +455,7 @@ export class StoryService {
   }
   suspendPlayback(): boolean { return this.coordinator.suspend(); }
   resumePlayback(): void { this.transact(() => this.coordinator.resume()); this.scheduleCommittedStarts(); }
-  dispose(): void { this.disposed = true; this.clearAllCurrentStories(); this.completedReplays.clear(); this.coordinator.reset(); this.pendingStarts.length = 0; }
+  dispose(): void { this.disposed = true; this.retireAllStories(); this.completedReplays.clear(); this.coordinator.reset(); this.pendingStarts.length = 0; }
   clearOutput(owner: string | null): void { this.transact(() => this.coordinator.clear(owner)); }
   resetPlayback(): void { this.clearAllCurrentStories(); this.completedReplays.clear(); this.coordinator.reset(); }
 
@@ -473,9 +500,11 @@ export class StoryService {
     const session = this.sessionForChannel(owner,replayId);
     if (!session) return { success:false,error:'NoActiveStory' };
     const retryTerminal = phase === 'continue' && session.finishing?.phase === 'terminal';
-    const result = this.transact(() => phase === 'continue' && session.finishing
-      ? this.resumeFinishing(session)
-      : this.advanceNode(optionId,owner,undefined,phase === 'input',newRunId(),replayId));
+    const retryEffect = phase === 'continue' && this.coordinator.failedEffect(owner, replayId);
+    const result = this.transact(() => retryEffect ? this.retryPresentationEffect(session)
+      : phase === 'continue' && session.finishing
+        ? this.resumeFinishing(session)
+        : this.advanceNode(optionId,owner,undefined,phase === 'input',newRunId(),replayId));
     if (result.success && !(retryTerminal && result.finished && result.settlement?.status === 'rejected')) {
       this.recent.delete(channel);
       this.recent.set(channel,{token,input,runId:view.runId,worldProgressId:this.state.worldProgressId,result:detachReceipt(result)});
@@ -483,6 +512,18 @@ export class StoryService {
       this.opts.commandCommit.markProgressChanged();
     }
     return result;
+  }
+
+  private retryPresentationEffect(session: StoryNodeSession): StoryAdvanceResult {
+    const { owner, replayId, entryId, historyId } = session.source;
+    const beforeCompletion = this.completions.get(ownerKey(owner));
+    this.coordinator.retryEffect(owner, replayId);
+    const issue = this.coordinator.failedEffect(owner, replayId);
+    if (issue) return { success: false, storyId: entryId, error: 'PlaybackFailed', detail: issue };
+    const view = replayId ? this.getReplayStoryView(replayId) : this.getCurrentStoryView(owner);
+    if (view && view.historyId === historyId) return { success: true, finished: false, story: view };
+    const completed = this.completions.get(ownerKey(owner));
+    return completed && completed !== beforeCompletion ? completed : { success: false, storyId: entryId, error: 'NoActiveStory' };
   }
 
   continueStory(owner: string | null, token: string): StoryAdvanceResult {
@@ -502,6 +543,7 @@ export class StoryService {
   }
 
   accelerateReplayStoryPresentation(replayId: string, token: string): boolean {
+    this.opts.assertWriteAuthorized();
     if (this.transactionDepth) return false;
     const session = this.replaySessions.get(replayId);
     const view = session?.player.getView();
@@ -510,6 +552,7 @@ export class StoryService {
   }
 
   cancelReplayStory(replayId: string): void {
+    this.opts.assertWriteAuthorized();
     const session = this.replaySessions.get(replayId);
     if (session?.finishing?.phase === 'committed' && !session.replay) this.finishPresentation(session);
     else if (session) this.endSession(session, 'cancelled');
@@ -534,6 +577,7 @@ export class StoryService {
 
   /** UI calls this when the player selects a global or owner-specific conversation surface. */
   activateOwner(owner?: string | null, replayId?: string): void {
+    this.opts.assertWriteAuthorized();
     const target = normalizeOwner(owner);
     this.opts.presentation?.activate(replayId ?? target);
     if (replayId) return;
@@ -651,6 +695,7 @@ export class StoryService {
   }
 
   restoreChatCursors(snapshots: Record<string, StoryCursor> | undefined): void {
+    this.opts.assertWriteAuthorized();
     if (snapshots !== undefined) {
       if (!snapshots || typeof snapshots !== 'object' || Array.isArray(snapshots)) throw new Error('InvalidStoryCursorChats');
       for (const [key, snapshot] of Object.entries(snapshots)) {
@@ -674,6 +719,7 @@ export class StoryService {
   }
 
   restoreCursors(collection: StoryCursorCollection | undefined): void {
+    this.opts.assertWriteAuthorized();
     this.validateCursors(collection);
     this.clearAllCurrentStories();
     this.coordinator.reset();
@@ -695,6 +741,11 @@ export class StoryService {
   }
 
   clearAllCurrentStories(): void {
+    this.opts.assertWriteAuthorized();
+    this.retireAllStories();
+  }
+
+  private retireAllStories(): void {
     for (const session of [...this.sessions.values(), ...this.replaySessions.values()]) this.endSession(session, 'cancelled');
     this.sessions.clear();
     this.recent.clear();
@@ -705,6 +756,7 @@ export class StoryService {
   }
 
   clearCurrentStory(owner?: string | null): void {
+    this.opts.assertWriteAuthorized();
     const session = this.sessionFor(normalizeOwner(owner));
     if (session) this.endSession(session, 'cancelled');
   }
@@ -754,7 +806,11 @@ export class StoryService {
       preparation.afterCommit('area-retire-passive-story', () => {
         try { this.coordinator.end(session.source.owner, session.source.replayId); }
         finally {
-          try { session.player.cancel(); } finally { this.closePresentation(session.source, 'cancelled'); }
+          try { session.player.cancel(); }
+          finally {
+            try { this.closePresentation(session.source, 'cancelled'); }
+            finally { this.scheduleCommittedStarts(); }
+          }
         }
       });
     };
@@ -871,61 +927,246 @@ export class StoryService {
     return this.startCommand(storyId, expectedType, normalizeOwner(owner), options, false);
   }
 
-  /** Give a rule a durable request without synchronously creating a player. */
+
+  private currentStartBinding(entry: StoryEntryDef): StoryEffectBinding | undefined {
+    return storyEffectBinding(entry, this.documents, this.opts.storyOrigin);
+  }
+
+  private effectStartOwner(entry: StoryEntryDef, requested: string | null): string | null {
+    const start = this.documents.get(entry.storyId)?.startContext;
+    return entry.travelToStartContext ? start?.type === 'chara' ? start.characterId : null : requested;
+  }
+
+  private stageEffectStart(request: StoryEffectStart): boolean {
+    if (!this.opts.mutations.enqueueStoryEffectStart(request)) return false;
+    // Discarded attempts do not wake or consume previously-committed requests.
+    this.opts.eventBus.emit({ type: 'storyEffectStartQueued', worldProgressId: request.worldProgressId,
+      requestId: request.requestId, entryId: request.entryId });
+    return true;
+  }
+
+  /** Give a synchronous rule a durable request without creating a player. */
   prepareEffectStart(effect: Effect): { requestId: string } | { error: string } {
     const worldProgressId = this.state.worldProgressId;
     const entry = this.opts.registry.storyEntries.get(effect.target);
-    const owner = effect.owner ?? null;
     const source = this.activeSource;
     if (!worldProgressId || !entry || this.opts.commandCommit.isQuarantined) return {error:'StoryEffectTargetUnavailable'};
     if (source?.isReplay || source?.parentHistoryId) return {error:'NestedStoryCall'};
-    if (entry.owner && entry.owner !== owner) return {error:'StoryEffectOwnerMismatch'};
+    const owner = this.effectStartOwner(entry, effect.owner ?? null);
+    if (entry.owner && entry.owner !== (effect.owner ?? null)) return {error:'StoryEffectOwnerMismatch'};
     if (entry.availableInits.length && !entry.availableInits.includes(this.state.activeInit)) return {error:'StoryEffectWorldMismatch'};
     if (!this.opts.conditionSystem.evaluateGroup(entry.triggerCondition, this.state)) return {error:'StoryEffectConditionNotMet'};
     if (this.hasCompletedStory(entry.storyId) && (entry.activation.kind !== 'random' || !entry.activation.repeatable)) {
       return {error:'StoryEffectAlreadyCompleted'};
     }
     const handoffCount = (source?.handoffCount ?? 0) + 1;
-    if (handoffCount > 64) return {error:'StoryHandoffLimitExceeded'};
+    if (handoffCount > STORY_START_CHAIN_LIMIT) return {error:'StoryHandoffLimitExceeded'};
+    const binding = this.currentStartBinding(entry);
+    if (!binding) return {error:'StoryEffectSourceUnavailable'};
     const requestId = newRunId() + ':effect-request';
-    if (!this.opts.mutations.enqueueStoryEffectStart({
-      requestId, entryId:entry.id, owner, worldProgressId,
+    if (!this.stageEffectStart({
+      requestId, entryId:entry.id, owner, worldProgressId, binding,
       causalChainId:source?.causalChainId ?? requestId, handoffCount,
     })) return {error:'StoryEffectRequestConflict'};
-    // A discarded attempt must not wake or consume previously committed requests.
-    this.opts.eventBus.emit({ type: 'storyEffectStartQueued', worldProgressId, requestId, entryId: entry.id });
     return {requestId};
   }
 
   private scheduleCommittedStarts(worldProgressId = this.state.worldProgressId): void {
-    if (this.disposed || !worldProgressId || this.deferredEffectPumpQueued) return;
+    if (this.disposed || !worldProgressId || this.deferredEffectPumpQueued || !this.state.storyEffectStarts?.length) return;
+    let permit: () => void;
+    try { permit = this.opts.captureStartPermit(); } catch { return; }
     this.deferredEffectPumpQueued = true;
     queueMicrotask(() => {
       this.deferredEffectPumpQueued = false;
+      // A callback captured before a host fence cannot be reused if that fence is rolled back.
+      try { permit(); } catch { this.scheduleCommittedStarts(); return; }
       if (this.state.worldProgressId === worldProgressId) this.processCommittedStarts();
+      else this.scheduleCommittedStarts();
     });
   }
 
-  processCommittedStarts(): void {
-    if (this.disposed || this.transactionDepth || this.opts.commandCommit.isBusy || this.opts.commandCommit.isQuarantined) return;
-    const current = this.state.worldProgressId;
-    for (const request of [...(this.state.storyEffectStarts ?? [])].slice(0,64)) {
-      if (request.worldProgressId !== current || this.sessionFor(request.owner)) continue;
-      const entry = this.opts.registry.storyEntries.get(request.entryId);
-      if (!entry) continue; // unresolved material stays available to checkpoint diagnostics
-      this.opts.mutations.removeStoryEffectStart(request.requestId);
-      const synthetic: StoryNodeSource = {
-        entryId:entry.id, rootStoryId:entry.storyId, owner:request.owner,
-        causalChainId:request.causalChainId, handoffCount:Math.max(0,request.handoffCount - 1),
-      };
-      try {
-        const result = this.withSource(synthetic, () => this.startStory(entry.id, storyEntryType(entry), request.owner));
-        this.requestResults.set(request.requestId, result);
-      } catch (error) {
-        this.requestResults.set(request.requestId, {success:false,error:'PlaybackFailed',detail:error instanceof Error ? error.message : String(error)});
-      }
-      while (this.requestResults.size > 64) this.requestResults.delete(this.requestResults.keys().next().value!);
+  private stageOutcome(request: StoryEffectStart, state: StoryEffectStartDiagnostic['state'], detail?: string): void {
+    const prior = this.effectStartDiagnostics.get(request.requestId);
+    if (prior?.state === state && prior.detail === detail) return;
+    this.effectStartDiagnostics.delete(request.requestId);
+    this.effectStartDiagnostics.set(request.requestId, { requestId: request.requestId, entryId: request.entryId, state, ...(detail ? { detail } : {}) });
+    while (this.effectStartDiagnostics.size > STORY_START_DIAGNOSTIC_LIMIT) {
+      this.effectStartDiagnostics.delete(this.effectStartDiagnostics.keys().next().value!);
     }
+    if (detail && state !== 'busy') {
+      try { this.opts.diagnostic('剧情启动请求', request.requestId + ' · ' + detail); } catch { /* diagnostics are not business */ }
+    }
+  }
+
+  /** Detached, bounded diagnostic history; the pending world queue remains the authority. */
+  getEffectStartDiagnostics(): readonly StoryEffectStartDiagnostic[] {
+    return structuredClone([...this.effectStartDiagnostics.values()]);
+  }
+
+  private consumePriorStoryStart(request: StoryEffectStart): 'not-settled' | 'reconciled' | 'blocked' {
+    const completion = this.state.storyLog.find(row => row.completionId[0] === request.worldProgressId
+      && row.completionId[1] === request.requestId && row.entryId === request.entryId && row.rootStoryId === request.binding.rootStoryId);
+    const owner = this.allSessions().find(session => !session.replay && session.source.historyId === request.requestId
+      && session.source.entryId === request.entryId && session.source.rootStoryId === request.binding.rootStoryId);
+    if (!completion && !owner) return 'not-settled';
+    const outcome = this.opts.commandCommit.execute('story.effect.reconcile', () => {
+      if (!this.opts.mutations.takeStoryEffectStart(request)) throw new Error('StoryEffectRequestChanged');
+      return ready({ requestId: request.requestId });
+    });
+    this.stageOutcome(request, outcome.status === 'committed' ? completion ? 'completed' : 'accepted' : 'retry',
+      outcome.status === 'committed' ? undefined : outcome.reason);
+    return outcome.status === 'committed' ? 'reconciled' : 'blocked';
+  }
+
+  processCommittedStarts(only?: { owner: string | null; explicit: boolean }): StoryStartResult | undefined {
+    if (this.disposed || this.transactionDepth || this.drainingEffectStarts
+      || this.opts.commandCommit.isBusy || this.opts.commandCommit.isQuarantined) return;
+    const world = this.state.worldProgressId;
+    let permit: () => void;
+    try { permit = this.opts.captureStartPermit(); } catch { return; }
+
+    this.drainingEffectStarts = true;
+    try {
+      let attempts = 0, changed = false;
+      let finalResult: StoryStartResult | undefined;
+      const blockedChains = new Set<string>();
+      for (const request of [...(this.state.storyEffectStarts ?? [])]) {
+        if (attempts >= STORY_START_TURN_LIMIT || this.opts.commandCommit.isQuarantined) break;
+        try { permit(); } catch { break; }
+        if (request.worldProgressId !== world || this.state.worldProgressId !== world || only && request.owner !== only.owner) continue;
+        const recovery = this.consumePriorStoryStart(request);
+        if (recovery !== 'not-settled') {
+          attempts++;
+          changed ||= recovery === 'reconciled';
+          continue;
+        }
+        const dependency = JSON.stringify([request.owner, request.causalChainId]);
+        if (blockedChains.has(dependency)) continue;
+        const wait = (state: StoryEffectStartDiagnostic['state'], detail: string, error: import('../../contracts/runtime/results').StoryError) => {
+          blockedChains.add(dependency);
+          this.stageOutcome(request, state, detail);
+          finalResult ??= { success: false, storyId: request.entryId, error, detail };
+        };
+        if (this.sessionFor(request.owner) || this.allSessions().some(session => !session.replay && !!session.source.parentHistoryId)) {
+          wait('busy', 'StoryEffectOwnerBusy', 'Busy');
+          continue;
+        }
+        const entry = this.opts.registry.storyEntries.get(request.entryId);
+        let binding: StoryEffectBinding | undefined;
+        try { binding = entry && this.currentStartBinding(entry); }
+        catch (error) {
+          wait('held-source', error instanceof Error ? error.message : 'StoryEffectSourceUnverifiable', 'StoryStartWaitingForSource');
+          continue;
+        }
+        if (!binding || !sameStoryBinding(request.binding, binding)) {
+          wait('held-source', binding ? 'StoryEffectDefinitionOrWinnerChanged' : 'StoryEffectSourceMissing', 'StoryStartWaitingForSource');
+          continue;
+        }
+        // A failed rule stays available for an explicit retry, not every unrelated wake.
+        const recent = this.effectStartDiagnostics.get(request.requestId);
+        if (recent?.state === 'retry' && !only?.explicit) {
+          wait('retry', recent.detail ?? 'StoryEffectRetryRequired', 'PlaybackFailed');
+          continue;
+        }
+        attempts++;
+        const launch = this.handoffEffectStart(request, entry!);
+        if (launch.kind === 'waiting') {
+          wait(launch.state, launch.detail, launch.error);
+        } else {
+          changed = true;
+          finalResult = launch.result;
+          if (only && (launch.result.success || this.sessionFor(request.owner))) break;
+        }
+      }
+      // Never spin on a set of blocked requests. Productive batches may continue in another turn.
+      if (changed && attempts >= STORY_START_TURN_LIMIT) this.scheduleCommittedStarts(world);
+      return finalResult;
+    } finally { this.drainingEffectStarts = false; }
+  }
+
+  private handoffEffectStart(request: StoryEffectStart, entry: StoryEntryDef):
+    | { kind: 'handled'; result: StoryStartResult }
+    | { kind: 'waiting'; state: StoryEffectStartDiagnostic['state']; detail: string; error: import('../../contracts/runtime/results').StoryError } {
+    const synthetic: StoryNodeSource = {
+      entryId:entry.id, rootStoryId:entry.storyId, owner:request.owner,
+      causalChainId:request.causalChainId, handoffCount:request.handoffCount - 1,
+    };
+    let installed: { session: StoryNodeSession; initialFlags: StoryRunFlags } | undefined;
+    let domainError: import('../../contracts/runtime/results').StoryError | undefined;
+    const outcome = this.opts.commandCommit.execute<{ kind: 'accepted' | 'terminal' | 'completed'; requestId: string }, TravelDenial>('story.effect.start', context => this.withSource(synthetic, () => {
+      const prepared = this.prepareEntry(entry.id, storyEntryType(entry), request.owner, undefined, false);
+      if ('error' in prepared) {
+        if (!prepared.error.success) domainError = prepared.error.error;
+        // A prior real completion of this Entry also fulfills the nonrepeat rule.
+        if (domainError === 'AlreadyCompleted' && this.state.storyLog.some(row => row.entryId === request.entryId
+          && row.rootStoryId === request.binding.rootStoryId)) {
+          if (!this.opts.mutations.takeStoryEffectStart(request)) throw new Error('StoryEffectRequestChanged');
+          return ready({ kind: 'completed' as const, requestId: request.requestId });
+        }
+        if (domainError === 'WrongStoryType' || domainError === 'PlaybackFailed' || domainError === 'AlreadyCompleted') {
+          if (!this.opts.mutations.takeStoryEffectStart(request)) throw new Error('StoryEffectRequestChanged');
+          return ready({ kind: 'terminal' as const, requestId: request.requestId });
+        }
+        return rejected('denied', domainError ?? 'StoryEffectNotReady');
+      }
+      const { session } = prepared;
+      const start = session.documents.get(session.source.rootStoryId)!.startContext;
+      if (session.source.owner !== request.owner || this.sessionFor(request.owner)) return rejected('conflict', 'StoryEffectOwnerChanged');
+      if (entry.travelToStartContext && start.type === 'area' && this.state.currentAreaId !== start.areaId) {
+        const move = this.opts.prepareStartArea(context, start.areaId);
+        if ('status' in move) return move;
+      }
+      if (!this.opts.mutations.takeStoryEffectStart(request)) throw new Error('StoryEffectRequestChanged');
+      Object.assign(session.source, { historyId: request.requestId });
+      // The necessary start rules share this working state. UI sees the fact only after
+      // the request's sole execution slot replaces it, and no playback begins inside preparation.
+      this.withSource(session.source, () => this.emitStoryTriggered(session));
+      context.stageOwner({
+        preflight: () => !this.sessionFor(request.owner),
+        install: () => { this.sessions.set(ownerKey(request.owner), session); },
+      });
+      installed = prepared;
+      return ready({ kind: 'accepted' as const, requestId: request.requestId });
+    }));
+
+    if (outcome.status === 'indeterminate') {
+      return { kind: 'waiting', state: 'indeterminate', detail: outcome.reason, error: 'PlaybackFailed' };
+    }
+    if (outcome.status === 'rejected') {
+      const state = domainError === 'ConditionNotMet' ? 'held-condition'
+        : domainError === 'AlreadyActive' || outcome.category === 'conflict' ? 'busy' : 'retry';
+      return { kind: 'waiting', state, detail: outcome.diagnostic?.message ?? outcome.reason,
+        error: domainError ?? 'PlaybackFailed' };
+    }
+    if (outcome.result.kind === 'terminal') {
+      this.stageOutcome(request, 'terminal', domainError ?? 'StoryEffectRejected');
+      return { kind: 'handled', result: { success: false, storyId: request.entryId, error: domainError ?? 'PlaybackFailed' } };
+    }
+    if (outcome.result.kind === 'completed') {
+      this.stageOutcome(request, 'completed');
+      const completed = this.state.storyLog.find(row => row.entryId === request.entryId && row.rootStoryId === request.binding.rootStoryId)!;
+      return { kind: 'handled', result: { success: true, finished: true, storyId: request.entryId, completed } };
+    }
+
+    const { session, initialFlags } = installed!;
+    this.stageOutcome(request, 'accepted', outcome.notificationWarnings[0]?.message);
+    // execute() has installed both halves and released the write preparation. This call is
+    // synchronous and the session's own transaction prevents a half-initialized checkpoint.
+    try { this.transact(() => this.initializeSession(session, initialFlags, false)); }
+    catch (error) {
+      if (this.isCurrent(session)) this.failInstalledSession(session, error instanceof Error ? error.message : String(error));
+    }
+    const view = this.getCurrentStoryView(request.owner);
+    const completed = this.state.storyLog.find(row => row.completionId[0] === request.worldProgressId &&
+      row.completionId[1] === request.requestId && row.entryId === request.entryId);
+    const result: StoryStartResult = completed ? { success: true, finished: true, storyId: request.entryId, completed }
+      : view && !session.finishing?.error ? { success: true, finished: false, story: view }
+      : { success: false, storyId: request.entryId, error: 'PlaybackFailed', detail: session.finishing?.error ?? 'StoryEffectAcceptedWithoutView' };
+    if (completed) this.stageOutcome(request, 'completed');
+    else if (!result.success) this.stageOutcome(request, 'accepted', result.detail);
+    this.requestResults.set(request.requestId, result);
+    while (this.requestResults.size > STORY_START_DIAGNOSTIC_LIMIT) this.requestResults.delete(this.requestResults.keys().next().value!);
+    return { kind: 'handled', result };
   }
 
   triggerPassiveStory(initId = this.state.activeInit, owner?: string | null): StoryStartResult {
@@ -1078,7 +1319,8 @@ export class StoryService {
   getSendState(owner?: string | null): SendState {
     const normalizedOwner = normalizeOwner(owner);
     const session = this.sessionFor(normalizedOwner);
-    return session ? this.sendStateFor(session) : { mode: 'idle', reason: 'noStory' };
+    return session ? this.sendStateFor(session) : { mode: 'idle', reason: 'noStory',
+      ...(this.state.storyEffectStarts?.some(request => request.owner === normalizedOwner) ? { pendingStart: true } : {}) };
   }
 
   getReplaySendState(replayId: string): SendState {
@@ -1097,6 +1339,10 @@ export class StoryService {
 
     const view = session.player.getView();
     const storyView = this.projectView(session, view);
+    if (storyView && this.coordinator.failedEffect(session.source.owner, session.source.replayId)) {
+      const playback = session.source.replayId ? this.getReplayPlaybackView(session.source.replayId) : this.getPlaybackView(session.source.owner);
+      return { mode: 'advance', storyId: session.source.entryId, pageIndex: storyView.pageIndex, token: playback?.token, text: '重试刚才的剧情表现' };
+    }
     if (!storyView) return { mode: 'idle', reason: 'noStory' };
     if (view.status === 'operation' || view.status === 'result') {
       return {
@@ -1158,6 +1404,10 @@ export class StoryService {
           type:'completed', storyId:advance.completed.entryId, finished:true, advance, absorbed:[],
         };
         return {type:'idle',started:false,error:previous?.token === token && !advance.success ? advance.error : 'StaleToken'};
+      }
+      if (this.state.storyEffectStarts?.some(request => request.owner === target)) {
+        const pending = this.processCommittedStarts({ owner: target, explicit: true });
+        return { type: 'idle', started: pending?.success === true, ...(pending?.success ? {} : {error: pending?.error ?? 'Busy'}) };
       }
       let started = target !== null ? this.triggerAffectionPush(target) : this.triggerPassiveStory(this.state.activeInit, target);
       if (target !== null && !started.success && started.error === 'NoAvailableStory') {
@@ -1383,12 +1633,16 @@ export class StoryService {
     return { status: request.owner === source.owner ? 'replaced' : 'applied' };
   }
 
-  private initializeSession(session: StoryNodeSession, initialFlags: StoryRunFlags): void {
+  private emitStoryTriggered(session: StoryNodeSession): void {
+    this.opts.eventBus.emit({ type: 'storyTriggered', storyId: session.source.entryId, owner: session.source.owner, runId: session.source.runId, ...(session.source.replayId ? { replayId: session.source.replayId, isolated: true, isReplay: session.replay, context: session.scene } : {}) });
+  }
+
+  private initializeSession(session: StoryNodeSession, initialFlags: StoryRunFlags, publishStart = true): void {
     const previous = this.activeSource;
     this.activeSource = session.source;
     try {
       try {
-        this.opts.eventBus.emit({ type: 'storyTriggered', storyId: session.source.entryId, owner: session.source.owner, runId: session.source.runId, ...(session.source.replayId ? { replayId: session.source.replayId, isolated: true, isReplay: session.replay, context: session.scene } : {}) });
+        if (publishStart) this.emitStoryTriggered(session);
       } catch (error) {
         this.failInstalledSession(session, `StoryInitializationFailed:${error instanceof Error ? error.message : String(error)}`);
         return;
@@ -1650,8 +1904,9 @@ export class StoryService {
         const tail = selectTailPush(this.selection,source.owner,summary.settlementStoryId);
         if (tail) {
           const requestId = ctx.operationId + ':tail';
-          if (!this.opts.mutations.enqueueStoryEffectStart({
-            requestId,entryId:tail.id,owner:source.owner,worldProgressId,
+          const binding = this.currentStartBinding(tail);
+          if (!binding || !this.stageEffectStart({
+            requestId,entryId:tail.id,owner:this.effectStartOwner(tail, source.owner),worldProgressId,binding,
             causalChainId:source.causalChainId ?? historyId,handoffCount,
           })) throw new Error('StoryTailRequestConflict');
         }
@@ -1737,6 +1992,7 @@ export class StoryService {
     }
     session.player.cancel();
     this.closePresentation(session.source, reason);
+    if (!session.replay) this.scheduleCommittedStarts();
   }
 
   /** Reward predicates still see this completed run's chain after its live cursor is removed. */

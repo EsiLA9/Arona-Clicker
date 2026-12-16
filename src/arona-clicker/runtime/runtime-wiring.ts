@@ -78,6 +78,7 @@ export interface WiringHooks {
   setState(next: PlayerState): void;
   refreshVisibility(): void;
   recheckStudentBlocks(): void;
+  storyOrigin(table: import('../../data-services/datapack/content-build').StorySourceTable, id: string): string | undefined;
 }
 
 /** 组装全部子系统并接线；调用方随后即可使用 GameInstance。 */
@@ -334,6 +335,11 @@ export function wireGameInstance(
     passivePools: g.passivePoolSystem,
     presentation: g.storyPresentation,
     getState: getRuleState,
+    storyOrigin: hooks.storyOrigin,
+    captureStartPermit: () => g.captureWritePermit(),
+    assertWriteAuthorized: () => g.assertWriteAuthorized(),
+    prepareStartArea: (context, areaId) => g.initService.prepareTravel(context, areaId, {}),
+    diagnostic: (message, detail) => g.devLog.record(message, { source: 'story', level: 'warning', details: detail }),
     travelToArea: (areaId, source, updateScene) => g.initService.travelToStoryArea(areaId, source, updateScene),
   });
   const storyEntryReactions = new StoryEntryReactionMount(
@@ -359,11 +365,15 @@ export function wireGameInstance(
       areaId,
       sourceId,
     }),
-    deliver => queueMicrotask(() => {
-      try { deliver(); }
-      catch (error) { g.devLog.record('到达后的可选剧情未能交付', { source: 'story', level: 'warning',
-        details: error instanceof Error ? error.message : String(error) }); }
-    }),
+    deliver => {
+      const permit = g.captureWritePermit();
+      queueMicrotask(() => {
+        try { permit(); } catch { return; }
+        try { deliver(); }
+        catch (error) { g.devLog.record('到达后的可选剧情未能交付', { source: 'story', level: 'warning',
+          details: error instanceof Error ? error.message : String(error) }); }
+      });
+    },
   );
   const storyAvailabilityDeliveries = new StoryAvailabilityDeliveryMount(
     g.registry,

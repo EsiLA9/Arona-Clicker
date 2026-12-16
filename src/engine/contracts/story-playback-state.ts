@@ -49,6 +49,8 @@ export interface StoryPlaybackQueueSnapshot {
   readonly suppressed: boolean;
   readonly delivered: boolean;
   readonly automatic: boolean;
+  /** Only a failed presentation effect is retryable at this exact index. */
+  readonly failure?: string;
 }
 
 export interface StoryOutputSnapshot {

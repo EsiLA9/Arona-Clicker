@@ -21,7 +21,7 @@ const integer = (value: unknown, minimum = 0): value is number => Number.isSafeI
 const fail = (reason: string): never => { throw new Error(`StoryPlaybackSnapshotInvalid:${reason}`); };
 
 /** Object key order is irrelevant; arrays retain author order. Optional undefined object fields are omitted. */
-function canonical(value: unknown, visiting = new Set<object>(), depth = 0): string {
+export function canonicalStoryValue(value: unknown, visiting = new Set<object>(), depth = 0): string {
   if (depth > 128) return fail('PayloadDepth');
   if (value === null || typeof value === 'boolean' || typeof value === 'string') return JSON.stringify(value);
   if (typeof value === 'number') return Number.isFinite(value) ? JSON.stringify(value) : fail('PayloadNumber');
@@ -31,16 +31,16 @@ function canonical(value: unknown, visiting = new Set<object>(), depth = 0): str
   if (Reflect.ownKeys(value).some(key => typeof key !== 'string' || !Array.isArray(value) && !Object.prototype.propertyIsEnumerable.call(value, key))) return fail('PayloadJSON');
   visiting.add(value);
   const result = Array.isArray(value)
-    ? `[${Array.from(value, item => canonical(item, visiting, depth + 1)).join(',')}]`
+    ? `[${Array.from(value, item => canonicalStoryValue(item, visiting, depth + 1)).join(',')}]`
     : `{${Object.keys(value).filter(key => (value as Record<string, unknown>)[key] !== undefined).sort()
-      .map(key => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key], visiting, depth + 1)}`).join(',')}}`;
+      .map(key => `${JSON.stringify(key)}:${canonicalStoryValue((value as Record<string, unknown>)[key], visiting, depth + 1)}`).join(',')}}`;
   visiting.delete(value);
   return result;
 }
 
 function fingerprint(value: unknown): string {
   let hash = 0xcbf29ce484222325n;
-  for (const byte of new TextEncoder().encode(canonical(value))) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
+  for (const byte of new TextEncoder().encode(canonicalStoryValue(value))) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
   return `story-doc-v1:${hash.toString(16).padStart(16, '0')}`;
 }
 
@@ -92,7 +92,7 @@ function checkContent(value: unknown): asserts value is StoryOutputContent {
 /** Shared admission check for restored queues and newly compiled finite step batches. */
 export function validateStoryPlaybackSteps(steps: readonly StoryPlaybackStep[]): void {
   if (!Array.isArray(steps) || steps.length > STORY_PLAYBACK_MAX_STEPS) return fail('StepLimit');
-  if (new TextEncoder().encode(canonical(steps)).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('PayloadLimit');
+  if (new TextEncoder().encode(canonicalStoryValue(steps)).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('PayloadLimit');
   for (const step of steps) {
     if (!record(step)) return fail('Step');
     if (step.kind === 'delay') {
@@ -129,7 +129,7 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
     const { id: _id, sequence: _sequence, timestamp: _timestamp, historyId: _historyId, ...content } = entry;
     checkContent(content);
   }
-  if (new TextEncoder().encode(canonical({ output, queue: snapshot.queue ?? null })).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('PayloadLimit');
+  if (new TextEncoder().encode(canonicalStoryValue({ output, queue: snapshot.queue ?? null })).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('PayloadLimit');
 
   const run = snapshot.playback.run;
   if (run && snapshot.finishing) return fail('FinishingWithActiveRun');
@@ -141,7 +141,7 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
   const expectedRoot = rootId ?? source.rootStoryId;
   if (expectedRoot !== source.rootStoryId || !nonEmpty(source.historyId)) return fail('Source');
   const expectedDocuments = documentFingerprints(documents, expectedRoot);
-  if (!record(snapshot.documents) || canonical(snapshot.documents) !== canonical(expectedDocuments)) return fail('DocumentMismatch');
+  if (!record(snapshot.documents) || canonicalStoryValue(snapshot.documents) !== canonicalStoryValue(expectedDocuments)) return fail('DocumentMismatch');
   const finish = snapshot.finishing;
   if (finish) {
     if (!nonEmpty(finish.terminalStoryId) || !nonEmpty(finish.settlementStoryId)
@@ -166,7 +166,7 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
   }
   if (finish?.pendingPresentation && (finish.pendingPresentation.issue !== undefined
     || finish.pendingPresentation.nextIndex > queue.index
-    || canonical(finish.pendingPresentation.steps) !== canonical(queue.steps))) return fail('CompletionQueueMismatch');
+    || canonicalStoryValue(finish.pendingPresentation.steps) !== canonicalStoryValue(queue.steps))) return fail('CompletionQueueMismatch');
   if (run?.pending.kind === 'input') return fail('InputWithQueue');
   if ((snapshot.finishing || run?.pending.kind === 'operation' || run?.pending.kind === 'result') && queue.automatic !== true) return fail('AutomaticBarrier');
   validateStoryPlaybackSteps(queue.steps);
@@ -176,6 +176,8 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
     || typeof queue.remainingMs !== 'number' || !Number.isFinite(queue.remainingMs) || queue.remainingMs < 0
     || queue.ready && queue.index !== queue.steps.length || queue.suppressed && queue.delivered) return fail('QueueProgress');
   const current = queue.steps[queue.index];
+  if (queue.failure !== undefined && (!nonEmpty(queue.failure) || queue.failure.length > 320 || finish ||
+    current?.kind !== 'effect' || queue.ready || queue.remainingMs !== 0)) return fail('QueuePresentationFailure');
   if (current?.kind === 'delay' ? queue.remainingMs > current.durationMs : queue.remainingMs !== 0) return fail('QueueRemaining');
   const bodyDelivered = queue.steps.slice(0, queue.index).some(step => step.kind === 'output' && (step.content.kind === 'talk' || step.content.kind === 'narration'));
   if (queue.delivered !== (bodyDelivered && !queue.suppressed)) return fail('QueueDelivered');
@@ -186,7 +188,7 @@ export function validateStoryPresentationSnapshot(snapshot: StoryCursorSnapshot,
     const step = queue.steps[index];
     if (!integer(index) || `${prefix}${index}` !== entry.id || index >= queue.index || step?.kind !== 'output' || queue.suppressed || entry.historyId !== source.historyId) return fail('OutputProgress');
     const { id: _id, sequence: _sequence, timestamp: _timestamp, historyId: _historyId, ...content } = entry;
-    if (canonical(content) !== canonical(step.content)) return fail('OutputMismatch');
+    if (canonicalStoryValue(content) !== canonicalStoryValue(step.content)) return fail('OutputMismatch');
   }
 }
 
@@ -223,5 +225,5 @@ export function validateStoryDeferredStarts(collection: StoryCursorCollection, r
     if (!sourceEntry || sourceEntry.storyId !== source.rootStoryId || !registry.stories.has(source.rootStoryId)
       || !nonEmpty(source.causalChainId) || !integer(source.handoffCount) || source.handoffCount > STORY_PLAYBACK_MAX_HANDOFFS) return fail('DeferredStartTargetSource');
   }
-  if (new TextEncoder().encode(canonical(requests)).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('DeferredStartPayloadLimit');
+  if (new TextEncoder().encode(canonicalStoryValue(requests)).byteLength > STORY_PLAYBACK_MAX_PAYLOAD_BYTES) return fail('DeferredStartPayloadLimit');
 }

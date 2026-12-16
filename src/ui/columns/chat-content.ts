@@ -138,7 +138,7 @@ export function renderSendButton(sendState: SendState, gate: SendGatePhase | nul
     const hint = sendState.reason === 'noAvailable' ? '（暂无可用闲聊）' : '';
     return `
       <button class="send-button idle" data-send>
-        <span class="send-bubble">继续聊天 <span class="send-arrow">↗</span> ${hint}</span>
+        <span class="send-bubble">${sendState.pendingStart ? "继续待启动的剧情" : "继续聊天"} <span class="send-arrow">↗</span> ${hint}</span>
       </button>`;
   }
 

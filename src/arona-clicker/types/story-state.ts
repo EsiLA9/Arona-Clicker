@@ -35,6 +35,13 @@ export type CompletedStory = StoryEnding & Readonly<{
   facts: readonly import('../contracts/runtime/command-outcome').FactRef[];
 }>;
 
+export type StoryEffectBinding = Readonly<{
+  format: 'story-start-binding-1';
+  rootStoryId: string;
+  source: string;
+  definition: string;
+}>;
+
 export type StoryEffectStart = Readonly<{
   requestId: string;
   entryId: string;
@@ -42,6 +49,7 @@ export type StoryEffectStart = Readonly<{
   worldProgressId: string;
   causalChainId: string;
   handoffCount: number;
+  binding: StoryEffectBinding;
 }>;
 
 /** Current-Init receipt for an ActiveStoryEntry delivered to an Area. */
