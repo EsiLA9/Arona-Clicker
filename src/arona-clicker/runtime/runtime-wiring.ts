@@ -95,7 +95,7 @@ export function wireGameInstance(
   g.statsService = new StatsService();
   g.conditionSystem.setStatReader(dsl => g.statsService.evaluate(dsl));
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
-  g.mutations = new StateMutationService(g.eventBus, g.statsService);
+  g.mutations = new StateMutationService(g.eventBus, g.statsService, null, () => g.assertWriteAuthorized());
   g.mutations.commandCommit.setWitness(g.engineWitness);
   const getRuleState = () => g.mutations.stateForRules();
   const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({

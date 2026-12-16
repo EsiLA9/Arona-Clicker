@@ -1,7 +1,7 @@
 import type { GameInstance } from './runtime-game-instance';
 
 /** Structural read/command contract accepted by both a standalone game and the app host. */
-export type GameSurface = Omit<GameInstance, 'bindContent' | 'previewStoryWithContent' | 'captureSaveData' | 'engineWitness' | 'attachWitnessAuthority' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
+export type GameSurface = Omit<GameInstance, 'bindContent' | 'assertWriteAuthorized' | 'captureWritePermit' | 'previewStoryWithContent' | 'captureSaveData' | 'engineWitness' | 'attachWitnessAuthority' | 'captureCurrentCheckpoint' | 'prepareCurrentRestore' | 'installCurrentRestore' | 'bindCurrentCheckpointRules'>;
 
 /**
  * Runtime remains a stable UI port, but it owns rather than extends its current game.

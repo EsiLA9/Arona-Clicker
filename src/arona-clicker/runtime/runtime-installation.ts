@@ -1,4 +1,5 @@
 import { GameInstance, type SaveData } from './runtime-game-instance';
+import type { GameWriteGate } from './game-write-gate';
 import type { GameInstanceOptions } from './runtime-options';
 import type { PreparedContent } from '../../data-services/datapack/content-build';
 import type { ResolvedImageEntry } from '../../data-services/assets/image-store';
@@ -18,9 +19,10 @@ export function createPreparedGame(
   content: PreparedContent,
   start: GameStart,
   options: GameInstanceOptions,
+  write: GameWriteGate,
   pictures: readonly PreparedPictures[] = [],
 ): GameInstance {
-  const game = new GameInstance(options);
+  const game = new GameInstance(options, write);
   try {
     game.bindContent(content, { enterDefaultInit: start.kind === 'default-init' });
     for (const { mod, entries } of pictures) game.pics.register(mod, entries);

@@ -113,8 +113,9 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     private readonly eventBus: EventBus,
     private readonly statsService?: StatsService,
     private progression: CharacterProgressionPort | null = null,
+    private readonly assertWrite: () => void = () => {},
   ) {
-    this.commandCommit = new CommandCommit(eventBus);
+    this.commandCommit = new CommandCommit(eventBus, assertWrite);
     this.commandCommit.addParticipant(() => {
       const draft = prepareCommandState(this.current);
       this.workState = draft.state;
@@ -129,8 +130,13 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (statsService) this.commandCommit.addParticipant(() => statsService.beginCommandDraft(this.current));
   }
 
+  assertWriteAuthorized(): void { this.assertWrite(); }
+
   /** Internal synchronous rule read; product read models keep using the published game state. */
-  stateForRules(): AronaClickerState { return this.current; }
+  stateForRules(): AronaClickerState {
+    if (!this.state) throw new Error('StateMutationService is not initialized');
+    return this.workState ?? this.state;
+  }
   get hasRuleDraft(): boolean { return this.workState !== undefined; }
 
   setProgression(port: CharacterProgressionPort): void {
@@ -138,6 +144,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   setState(state: AronaClickerState): void {
+    this.assertWrite();
     if (this.workState) throw new Error('CannotReplaceStateDuringCommand');
     this.state = state;
   }
@@ -298,8 +305,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   private get current(): AronaClickerState {
-    if (!this.state) throw new Error('StateMutationService is not initialized');
-    return this.workState ?? this.state;
+    this.assertWrite();
+    return this.stateForRules();
   }
 
   // A direct settlement prepares all its values before invoking its necessary rules.
@@ -318,6 +325,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   writeThenReact<T>(write: () => T): T {
+    this.assertWrite();
     const { value, events } = this.stageDirectFacts(write);
     for (const event of events) this.eventBus.emit(event);
     return value;

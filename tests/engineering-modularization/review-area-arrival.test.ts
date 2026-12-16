@@ -13,14 +13,14 @@ it('A0 / R1: the actual developer AreaMap first arrival prepares a Story and pub
   const { datapack } = await loadAreaMapDemoPack();
   const commands = createGameCommands(game);
   let first = true;
-  const snapshots: { area: string; visited: boolean; request: boolean }[] = [];
+  const snapshots: { area: string | undefined; visited: boolean; request: boolean }[] = [];
   try {
     game.init([datapack]);
     expect(commands.resumeInit(init)).toBe(true);
     expect(game.state.currentAreaId).toBe(a);
     game.eventBus.observe('areaEntered', event => {
       if (event.areaId !== b || !first) return;
-      snapshots.push({ area: game.state.currentAreaId, visited: game.state.visitedAreas.includes(b),
+      snapshots.push({ area: game.state.currentAreaId, visited: (game.state.visitedAreas ?? []).includes(b),
         request: (game.state.storyEffectStarts ?? []).some(row => row.entryId === prefix + 'activestory:arrival') });
     });
     const arrival = vi.fn();
@@ -29,7 +29,7 @@ it('A0 / R1: the actual developer AreaMap first arrival prepares a Story and pub
     try { commands.travelToArea(b); }
     catch (error) { failure = error instanceof Error ? error.message : String(error); }
     await Promise.resolve();
-    expect({ failure, area: game.state.currentAreaId, visited: game.state.visitedAreas.includes(b), snapshots })
+    expect({ failure, area: game.state.currentAreaId, visited: (game.state.visitedAreas ?? []).includes(b), snapshots })
       .toEqual({ failure: undefined, area: b, visited: true, snapshots: [{ area: b, visited: true, request: true }] });
     first = false;
     await vi.waitFor(() => expect(arrival).toHaveBeenCalledTimes(1));

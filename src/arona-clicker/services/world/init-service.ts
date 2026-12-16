@@ -238,6 +238,7 @@ export class InitService {
   }
 
   unlockInit(initId: string): void {
+    this.opts.mutations.assertWriteAuthorized();
     if (this.state.unlockedInits.includes(initId)) return;
     this.opts.mutations.unlockInit(initId);
   }
@@ -247,6 +248,7 @@ export class InitService {
    * 自动展开起始剧情，执行进入条目，挂载世界线专属 Trigger。
    */
   enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
+    this.opts.mutations.assertWriteAuthorized();
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
@@ -477,6 +479,7 @@ export class InitService {
 
   /** 开启新游戏并进入指定世界线，返回是否成功。 */
   startNewGame(initId: string): boolean {
+    this.opts.mutations.assertWriteAuthorized();
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
     if (!init) return false;
@@ -531,6 +534,7 @@ export class InitService {
 
   /** 软重启：保存全量快照并清除当前 Run 的 per-Init 状态。 */
   restartInit(): void {
+    this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
     if (initId) {
       const parkSessions = this.worldSessions?.preparePark(this.state);
@@ -546,6 +550,7 @@ export class InitService {
   }
 
   resumeInit(initId: string): boolean {
+    this.opts.mutations.assertWriteAuthorized();
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
       this.opts.devLog.record(`恢复世界线失败：${initId}`, { source: 'init', level: 'error', details: 'NotFound' });
@@ -602,6 +607,7 @@ export class InitService {
   }
 
   hardRestartInit(): void {
+    this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
     if (initId && this.state.worldProgressId) this.worldSessions?.discard(this.state.worldProgressId);
     if (initId && this.state.initSnapshots) {
@@ -623,6 +629,7 @@ export class InitService {
   }
 
   hardResetInit(initId: string): void {
+    this.opts.mutations.assertWriteAuthorized();
     const old = this.state.initSnapshots?.[initId];
     if (old?.worldProgressId && old.worldProgressId !== this.state.worldProgressId) this.worldSessions?.discard(old.worldProgressId);
     if (this.state.initSnapshots) delete this.state.initSnapshots[initId];

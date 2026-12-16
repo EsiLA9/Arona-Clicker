@@ -18,7 +18,7 @@
 
 | 阶段 | 状态 | 证据 |
 |---|---|---|
-| A0 云端可重建反例 | 正在重建 | 计划包含真实产品 AreaMap JSON、IndexedDB 继续本局 adopts 停点及对照。 |
+| A0 云端可重建反例 | 两个真实业务反例在原树复现 | 真实 AreaMap JSON、IndexedDB 继续本局 adopt 停点及同图无剧情对照；Windows 仍待原生。 |
 | W1 / W2 | 施工中 | 优先保证检查点封闭后无写，同时准备直接消费者迁移。 |
 | T1 / T2 | 施工中 | 无外部事实的草稿边界；独立检查启动的所有权交接。 |
 | X1 / H1 | 施工中 | X1 原生 Windows 交接明确区分与 POSIX 的实测；H1 先核对资产与发现规则。 |
@@ -26,3 +26,15 @@
 | T3 / T4、C1、Q1–Q4 | 未验 | 不以既有云端 459 项绿灯代替本轮证据。 |
 
 本记录随每个实际验证更新；正式验收仍须绑定同一候选和可重跑证据。
+
+## A0｜修前取证
+
+证据提交 `675348fc` 为原树只增加测试，不含产品修改。用 `npm test -- tests/engineering-modularization/adoption-atomicity.test.ts tests/engineering-modularization/review-area-arrival.test.ts -t A0 --maxWorkers=1 --reporter=verbose` 执行，两个预期业务断言失败，一个正对照通过；其它 15 项为按名称过滤，工具无错误。未把本地正文所指的文件冒充为已复演原件。
+
+| 样本 | 注入位与观察 | 原树实得 |
+|---|---|---|
+| R1 AreaMap Demo a→b | 用真实演示 manifest/content 经解析器载入，走 GameCommands；观察一次 areaEntered 上的正式状态和待启动请求。未注入人为异常。商场路径验证同一数据包并非整体不可移动。 | 报 StoryStartNotPrepared，但玩家位置已是 b、首次标记已写，观察已经收到且无请求；商场移动及导览 +1 通过。 |
+| R2 继续本局采用 | 以 Base+Gameplay B 启局，固定旧余额 0，合法 +3/-3 对照。去掉 Gameplay B，startNewTest=false，在 AdoptionStore.adopt 入口以 Promise 停住，核对检查点含原局帧。 | 普通 tick 拒绝；现取 mutation +7、事先缓存函数 +2 均写成，旧局 0→7→9、发布两条资源事实；新局和冷开均为 0。 |
+| R3 Windows 默认临时目录 | 本地报告 Windows 缺省 TEMP 与真实路径的大小写差异。 | 当前云是 Linux，未复演过 Windows 原始失败；Windows 不得用 Linux 模拟冒签。 |
+
+真实演示文件 SHA-256：manifest `4273491c5971b9bf07f359c1e9e4441895087e62f6824f88c1d7b7c292bb622c`；content `394636275a3c8f4a1e819e4da75c2a3dfd171688a79a49267cfd7051ebfe2a23`。

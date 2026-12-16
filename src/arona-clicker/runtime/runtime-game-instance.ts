@@ -132,6 +132,7 @@ import type { SaveBasis, SaveClock, WorldCheckpoint } from '../contracts/runtime
 import type { TimedAffectorRestorePlan } from '../../engine/contracts/timed-affector';
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
 import { rejectInput } from './checkpoint-json';
+import { GameWriteGate } from './game-write-gate';
 import type { CaptureCheckpointResult } from './current-save-codec';
 import { equalSessionBinding, planRestore, type RestoreIntent, type RestorePlan, type RestoreResult } from './restore-plan';
 import { globalPlayerFacts, worldPlayerFacts } from './player-checkpoint-facts';
@@ -261,13 +262,15 @@ export class GameInstance {
 
 
   private disposed = false;
+  readonly #writeGate: GameWriteGate;
   private readonly saveCodec: (ctx: SaveBuildContext) => SaveData;
 
-  constructor(options: GameInstanceOptions = {}) {
+  constructor(options: GameInstanceOptions = {}, write = new GameWriteGate('standalone')) {
+    this.#writeGate = write;
     this.saveCodec = options.saveCodec ?? buildSaveData;
     (options.wiring ?? wireGameInstance)(this, {
       getState: () => this._state,
-      setState: next => { this._state = next; },
+      setState: next => { this.assertWriteAuthorized(); this._state = next; },
       refreshVisibility: () => this.refreshVisibility(),
     }, options);
     const variantTranslation = new VariantTranslationService({
@@ -279,9 +282,9 @@ export class GameInstance {
       },
     });
     this.variantTranslation = Object.freeze({
-      preview: (request: Parameters<VariantTranslationPort['preview']>[0]) => variantTranslation.preview(request),
-      confirm: (token: string) => variantTranslation.confirm(token),
-      restore: (snapshot: unknown) => variantTranslation.restore(snapshot),
+      preview: (request: Parameters<VariantTranslationPort['preview']>[0]) => this.runAuthorized(() => variantTranslation.preview(request)),
+      confirm: (token: string) => this.runAuthorized(() => variantTranslation.confirm(token)),
+      restore: (snapshot: unknown) => this.runAuthorized(() => variantTranslation.restore(snapshot)),
     });
     this._variantTranslationService = variantTranslation;
     const variantTraining = new VariantTrainingService({
@@ -291,11 +294,11 @@ export class GameInstance {
     this.variantTrainingService = variantTraining;
     this.variantTraining = Object.freeze({
       getView: () => variantTraining.getView(),
-      preview: (source: Parameters<VariantTrainingPort['preview']>[0]) => variantTraining.preview(source),
-      start: (token: string) => variantTraining.start(token),
-      commitRound: (version: number) => variantTraining.commitRound(version),
+      preview: (source: Parameters<VariantTrainingPort['preview']>[0]) => this.runAuthorized(() => variantTraining.preview(source)),
+      start: (token: string) => this.runAuthorized(() => variantTraining.start(token)),
+      commitRound: (version: number) => this.runAuthorized(() => variantTraining.commitRound(version)),
       save: () => variantTraining.save(),
-      load: (checkpoint: unknown) => variantTraining.load(checkpoint),
+      load: (checkpoint: unknown) => this.runAuthorized(() => variantTraining.load(checkpoint)),
     });
     this.eventBus.on('initEntered', () => {
       this.engineWitness.stop();
@@ -1109,8 +1112,24 @@ export class GameInstance {
     this.bindContent(prepareCompiledDatapacks(datapacks), options);
   }
 
+  /** Internal write check; a detached candidate may build only its own state. */
+  assertWriteAuthorized(): void {
+    this.#writeGate.assertWritable();
+  }
+
+  private runAuthorized<T>(work: () => T): T {
+    this.assertWriteAuthorized();
+    return work();
+  }
+
+  /** A published async callback cannot acquire a fresh permit when it resumes. */
+  captureWritePermit(publishedOnly = true): () => void {
+    return this.#writeGate.capture(publishedOnly);
+  }
+
   /** Bind already-resolved content; no pack merge or dependency resolution here. */
   bindContent(content: PreparedContent, options: RuntimeInitOptions = {}): void {
+    this.assertWriteAuthorized();
     if (this.boundContent) throw new Error('同一游戏实例不能重复绑定内容。');
     const plan = bindPreparedContent(content, this.registry);
     validateOwnedAffectorContent(this.registry, plan.affectors);
@@ -1182,6 +1201,7 @@ export class GameInstance {
     checkedFrame(count, 'advance.count');
     const chunk = checkedFrame(options.yieldEvery ?? 64, 'advance.yieldEvery');
     if (chunk === 0) throw new RangeError('InvalidAdvanceChunk');
+    const permit = this.captureWritePermit(false);
     const fromF = this._state.totalFrames;
     checkedFrame(fromF + count, 'advance.target');
     const scope = this.affectorEngine.getScope();
@@ -1193,6 +1213,7 @@ export class GameInstance {
     };
     for (let index = 0; index < count; index += 1) {
       if (options.signal?.aborted) { result.stop = 'cancelled'; break; }
+      try { permit(); } catch { result.stop = 'interrupted'; break; }
       if (!stillHostAuthorized() || scope !== this.affectorEngine.getScope() || !this.initService.isRuntimeGenerationCurrent(generation)
         || this._state.totalFrames !== fromF + result.completed
         || this.mutations.commandCommit.readSaveRevision() !== progressRevision) {
@@ -1244,6 +1265,7 @@ export class GameInstance {
 
   /** Called only after the host publishes this owner and the UI can observe it. */
   private resumePublishedPresentation(): void {
+    this.#writeGate.assertWritable(true);
     if (this.disposed || this.mutations.commandCommit.isQuarantined) throw new Error('PresentationOwnerUnavailable');
     this.storyService.resumePlayback();
   }
@@ -1269,6 +1291,7 @@ export class GameInstance {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.#writeGate.revoke();
     this.engineWitness.stop();
     this.readWitnessHost = undefined;
     this.resolveWitnessSource = undefined;

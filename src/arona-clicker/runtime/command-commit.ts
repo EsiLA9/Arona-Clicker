@@ -61,7 +61,7 @@ export class CommandCommit {
   private rollbackProjection?: () => void;
   private witness?: EngineWitness;
 
-  constructor(private readonly bus: EventBus) {}
+  constructor(private readonly bus: EventBus, private readonly assertWrite: () => void = () => {}) {}
 
   get isBusy(): boolean { return this.active !== undefined || this.bus.dispatching; }
   get isQuarantined(): boolean { return this.fault !== undefined; }
@@ -71,6 +71,7 @@ export class CommandCommit {
 
   /** One detached candidate restores the checkpoint meter without claiming a command. */
   restoreSaveRevision(revision: number): void {
+    this.assertWrite();
     if (this.isQuarantined || this.isBusy || this.sequence !== 0 || !Number.isSafeInteger(revision) || revision < 0) {
       throw new Error('InvalidCandidateProgressRevision');
     }
@@ -79,6 +80,7 @@ export class CommandCommit {
 
   /** Legacy direct owners with a known real write update the same local meter. */
   markProgressChanged(): void {
+    this.assertWrite();
     if (this.active) return; // the whole command advances once at installation
     this.advanceRevision();
   }
@@ -100,6 +102,7 @@ export class CommandCommit {
   }
 
   execute<T, D = never>(kind: string, decide: (context: CommitContext) => CommandDecision<T, D>): CommandOutcome<T, D> {
+    try { this.assertWrite(); } catch (error) { return rejected('unavailable', describe(error)); }
     if (this.isQuarantined) return rejected('unavailable', 'CommandStateQuarantined');
     if (this.isBusy || this.bus.preparing) return rejected('unavailable', 'Busy');
     if (this.sequence >= Number.MAX_SAFE_INTEGER) return rejected('unavailable', 'CommandSequenceExhausted');
@@ -134,6 +137,7 @@ export class CommandCommit {
       }
       if (!owners.every(write=>write.preflight())) throw new Error('PreparedOwnerChanged');
       result = detachReceipt(decision.result);
+      this.assertWrite();
       capture.close();
 
       stage = 'installing';

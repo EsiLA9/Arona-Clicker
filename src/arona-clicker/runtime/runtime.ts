@@ -14,6 +14,7 @@ import { storyDirectoryReferences } from '../../data-services/authoring/story-di
 import type { StoryDirectoryDef } from '../../data-services/contracts/story-directory';
 import { GameInstance, type RuntimeInitOptions, type SaveData } from './runtime-game-instance';
 import { RuntimeGameSurface } from './runtime-game-surface';
+import { GameWriteGate } from './game-write-gate';
 import type { SaveCheckpoint, SaveClock } from '../contracts/runtime/save-checkpoint';
 import { createPreparedGame, type GameStart, type PreparedPictures } from './runtime-installation';
 import { EventBus } from '../../engine/core/event-bus';
@@ -82,6 +83,7 @@ function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapa
 interface OwnedGame {
   readonly id: number;
   readonly game: GameInstance;
+  readonly write: GameWriteGate;
   readonly runtimeContent: RuntimeContentCoordinator;
   readonly runtimeWorldContent: RuntimeWorldContentCoordinator;
   readonly runtimeDefinitionEditor: RuntimeDefinitionEditor;
@@ -112,6 +114,20 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private nextInstanceId = 1;
   private destroyed = false;
   private writeBarrier = false;
+
+  private beginWriteBarrier(owner: OwnedGame): void {
+    if (this.active !== owner || this.observing || owner.game.mutations.commandCommit.isBusy) {
+      throw new Error('当前操作尚未稳定，不能切换游戏。');
+    }
+    this.setWriteBarrier(true);
+  }
+
+  private setWriteBarrier(fenced: boolean): void {
+    if (this.writeBarrier === fenced) return;
+    if (fenced) this.active.write.fence();
+    else this.active.write.reopen();
+    this.writeBarrier = fenced;
+  }
   private observing = 0;
   private adoption?: AdoptionStore<SaveCheckpoint>;
   private activeSaveProof?: BoundSaveProof;
@@ -343,8 +359,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private loseAuthority(): void {
+    if (this.destroyed) return;
     this.authorityLost = true;
-    this.writeBarrier = true;
+    this.setWriteBarrier(true);
     this.active.game.pauseForAuthoring();
     this.setPackOrganizationStage('failed');
   }
@@ -439,7 +456,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.currentPresentation = presentation;
       this.coldShouldRun = startup && clock.mode === 'running';
       this.authorityLost = false;
-      this.writeBarrier = false;
+      this.setWriteBarrier(false);
       return 'restored';
     } finally { this.discardGame(candidate); }
   }
@@ -491,7 +508,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.assertCommandAvailable();
     if (!this.adoption || !this.progressHead) throw new Error('没有当前正式进度。');
     const old = this.active;
-    this.writeBarrier = true;
+    this.beginWriteBarrier(old);
     const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     try {
@@ -509,8 +526,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (error instanceof AdoptionConflict) this.loseAuthority();
       throw error;
     } finally {
-      if (!this.authorityLost) {
-        this.writeBarrier = false;
+      if (!this.destroyed && !this.authorityLost) {
+        this.setWriteBarrier(false);
         if (!this.destroyed && this.active === old && (wasRunning || wasPresenting)) {
           old.game.resumeAfterAuthoring(wasRunning);
         }
@@ -526,7 +543,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new Error('没有可以重置的正式进度。');
     }
     const old = this.active;
-    this.writeBarrier = true;
+    this.beginWriteBarrier(old);
     const wasPresenting = old.game.storyService.suspendPlayback();
     const wasRunning = old.game.pauseForAuthoring();
     let candidate: CandidateGame | undefined;
@@ -556,8 +573,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     } finally {
       this.durableOperation = false;
       if (candidate) this.discardGame(candidate);
-      if (!this.authorityLost) {
-        this.writeBarrier = false;
+      if (!this.destroyed && !this.authorityLost) {
+        this.setWriteBarrier(false);
         if (!this.destroyed && this.active === old && (wasRunning || wasPresenting)) {
           old.game.resumeAfterAuthoring(wasRunning);
         }
@@ -603,10 +620,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.packageLibrary = options.packageLibrary ?? createProductPackageLibrary(options.packStore, error => {
       this.devLog.record(`包库快照保存失败：${error instanceof Error ? error.message : String(error)}`, { source: 'datapack', level: 'error' });
     });
-    this.active = this.ownGame(new GameInstance(this.gameOptions));
+    const write = new GameWriteGate('preparing');
+    this.active = this.ownGame(new GameInstance(this.gameOptions, write), write);
+    write.activate(false);
   }
 
-  private ownGame(game: GameInstance): OwnedGame {
+  private ownGame(game: GameInstance, write: GameWriteGate): OwnedGame {
     const id = this.nextInstanceId++;
     game.attachWitnessAuthority(() => {
       const active = this.active?.id === id && !this.authorityLost && !this.destroyed;
@@ -692,7 +711,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       try { return this.eventBus.publishObservation(event); }
       finally { this.observing--; }
     }, 'host');
-    return { id, game, runtimeContent, runtimeWorldContent, runtimeDefinitionEditor, themeContentEditor, disconnect };
+    return { id, game, write, runtimeContent, runtimeWorldContent, runtimeDefinitionEditor, themeContentEditor, disconnect };
   }
 
   private stageGame(
@@ -704,9 +723,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   ): CandidateGame {
     if (this.destroyed) throw new Error('游戏宿主已退出。');
     const expected = this.active;
-    const game = createPreparedGame(content, start, this.gameOptions, pictures);
+    const write = new GameWriteGate('preparing');
+    const game = createPreparedGame(content, start, this.gameOptions, write, pictures);
     try {
-      return { owner: this.ownGame(game), content, datapacks: [...datapacks], sources: [...sources], expected, consumed: false };
+      return { owner: this.ownGame(game, write), content, datapacks: [...datapacks], sources: [...sources], expected, consumed: false };
     } catch (error) {
       game.dispose();
       throw error;
@@ -723,6 +743,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private activateGame(candidate: CandidateGame): void {
     if (candidate.consumed || this.destroyed || candidate.expected !== this.active) throw new Error('候选游戏已失效。');
     const old = this.active;
+    if (this.observing || old.game.mutations.commandCommit.isBusy) throw new Error('当前操作尚未稳定，不能接管游戏。');
+    candidate.owner.write.activate(this.writeBarrier);
+    old.write.revoke();
     candidate.consumed = true;
     this.active = candidate.owner;
     if (this.activeContent !== candidate.content) {
@@ -1564,7 +1587,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const candidateProof = identity
         ? await bindSaveProof(candidate.owner.game, identity, report, sourceVector) : undefined;
       const boundAt = performance.now();
-      this.writeBarrier = true;
+      this.beginWriteBarrier(old);
       barrierEntered = true;
       wasPresenting = old.game.storyService.suspendPlayback();
       wasRunning = old.game.pauseForAuthoring();
@@ -1655,7 +1678,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (handedOver && !startNewTest && !this.authoringCheckpoint && !this.destroyed && !this.authorityLost) {
         // The owner is already durable and published. Resume only that owner;
         // a driver fault is not an uncommitted attempt, nor a reason to revive the old one.
-        this.writeBarrier = false;
+        this.setWriteBarrier(false);
         try {
           this.currentGame.resumeAfterAuthoring(wasRunning);
         } catch (error) {
@@ -1684,7 +1707,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     } finally {
       if (candidate) this.discardGame(candidate);
       this.applyingWorkspace = false;
-      if (barrierEntered && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.writeBarrier = false;
+      if (barrierEntered && !this.destroyed && !this.authorityLost && !pendingOperationId && (!committed || handedOver)) this.setWriteBarrier(false);
       if (barrierEntered && !this.authoringCheckpoint && !this.destroyed && !this.authorityLost && !pendingOperationId
         && !committed && this.active === old && (wasRunning || wasPresenting)) {
         try { old.game.resumeAfterAuthoring(wasRunning); }
@@ -1815,6 +1838,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   dispose(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.active.write.revoke();
     this.workingContentQueries.close();
     this.appliedQuery?.query.close();
     this.appliedQuery = undefined;

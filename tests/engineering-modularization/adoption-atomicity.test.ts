@@ -499,3 +499,50 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
     .toEqual({ formal: true, fetched: true, midway: 0, cached: true, end: 0, current: 0, cold: 0, notice: 0 });
   expect(oldState).toEqual(before);
 });
+
+it('fencing aborts old async work but the same authorized game accepts new work; a peer is unaffected', async () => {
+  const old = await startup('0559-fence-abort');
+  const peer = await startup('0559-fence-peer');
+  expect(old.game.instanceId).toBe(peer.game.instanceId);
+  expect(old.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(peer.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  const credit = 'base:resource:credit';
+  const balance = (state: typeof old.game.state) => state.resources[credit] ?? 0;
+  const oldState = old.game.state;
+  const ownMutation = old.game.mutations.changeResource.bind(old.game.mutations);
+  const ownResume = old.game.inits.resumeInit.bind(old.game.inits);
+  let reached!: () => void;
+  const yielded = new Promise<void>(resolve => { reached = resolve; });
+  let unblock!: () => void;
+  const held = new Promise<void>(resolve => { unblock = resolve; });
+  const running = old.game.advance(3, { yieldEvery: 1, yieldControl: () => { reached(); return held; } });
+  await yielded;
+  const oldAtFrame = oldState.totalFrames;
+  const creditAtBarrier = balance(oldState);
+  let during: unknown;
+  const blockers = vi.spyOn(AdoptionStore.prototype, 'adopt').mockImplementationOnce(async () => {
+    const hasRejected = (action: () => unknown) => { try { action(); return false; } catch { return true; } };
+    during = { mut: hasRejected(() => ownMutation(credit, 7)), init: hasRejected(() => ownResume(DEFAULT_INIT_ID)),
+      credit: balance(oldState), peerTick: peer.game.tick().status };
+    throw new Error('confirmed no write'); // no request dispatched; settlement reads the original authoritative head
+  });
+  try {
+    const before = await old.adoption.read();
+    const config = old.library.configuration();
+    const changed = { ...config, enabledIds: config.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+    expect(await old.game.applyWorkspaceConfiguration(changed, false, undefined, 'saved'))
+      .toMatchObject({ ok: false, phase: 'record-applied-version', message: 'confirmed no write' });
+    expect(during).toEqual({ mut: true, init: true, credit: creditAtBarrier, peerTick: 'committed' });
+    expect(await old.adoption.read()).toEqual(before);
+    expect(old.game.state).toBe(oldState);
+    expect(old.game.isPackInteractionBlocked()).toBe(false);
+    unblock();
+    expect(await running).toMatchObject({ stop: 'interrupted', completed: 1 });
+    expect(oldState.totalFrames).toBe(oldAtFrame);
+    expect(old.game.tick()).toMatchObject({ status: 'committed' });
+    expect(oldState.totalFrames).toBe(oldAtFrame + 1);
+    expect(peer.game.state.totalFrames).toBe(1);
+    await old.game.persistProgress();
+    expect((await startup('0559-fence-abort')).game.state.totalFrames).toBe(oldAtFrame + 1);
+  } finally { blockers.mockRestore(); unblock(); await running; }
+});

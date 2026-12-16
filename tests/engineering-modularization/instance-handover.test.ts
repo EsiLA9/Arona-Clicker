@@ -36,6 +36,7 @@ it('prepares through the real workbench application without exposing a candidate
   holdApply(async () => { entered.resolve(); await complete.promise; });
   try {
     expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    const oldState = game.state;
     event.mockClear();
     const loads = vi.spyOn(Registry.prototype, 'load');
     const result = game.applyWorkspaceConfiguration(library.configuration(), true);
@@ -58,7 +59,9 @@ it('prepares through the real workbench application without exposing a candidate
     event.mockClear();
     game.mutations.changeResource('test:credit', 1);
     expect(event).toHaveBeenCalledTimes(1);
-    oldMutationPort.changeResource('test:credit', 1);
+    expect(() => oldMutationPort.changeResource('test:credit', 1)).toThrow('GameWriteOwnerRevoked');
+    expect(oldState.resources['test:credit']).toBeUndefined();
+    expect(game.state.resources['test:credit']).toBe(1);
     expect(event).toHaveBeenCalledTimes(1);
   } finally { complete.resolve(); off(); game.dispose(); }
 });
