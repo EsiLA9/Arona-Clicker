@@ -60,3 +60,7 @@
 | `engine/core/chat-flow-service.test.ts` | 8/16 | 旧直接表现转发假设需转为已提交 Story 的 owner 观测；重复探索的奖励必须在现行请求/完成记录下证明而非当作旧需求消失。 | 0594（表现补放） |
 
 本轮可复用的正式正对照是已有真实 `UIController` 和 `r1-regressions-fixture.ts`，由正式入口取得目录/工作副本、布局和受控存储失败，不给旧夹具补裸可写服务。五套 `r1-regressions-world-forms`、`r1-regressions-adoption-failures`、`r1-regressions-layout-recovery`、`content-columns`、`runtime-ui-ports` Windows 上 **32/32**。作者档案下载的原生正控不等于旧 Runtime 编辑器导出；旧夹具缺 `panelState` 在编译 ZIP 之前失败，本轮不恢复旧页面并标注 0590 出口诊断。完整七组原件运行保留在本机隔离副本 `.test-artifacts/frontend-0577-seven-original.json`（含全部 103 标题），正式树只保留现行行为依据。已按有效行为、失效夹具、退役入口与待复证划分，未宣称完成所有历史行为迁移。
+
+### 七组原件的逐标题对账
+
+[0577 七组历史断言逐条对账](../initiatives/frontend-services/reports/frontend-0577-seven-titles.md) 记录隔离原件运行的完整路径及标题、38 过 / 65 红的判定与复证边界。现行旅行回执迁移的 6/6 单列，不并入原判定，也不代签其他六组。任务背景所述的旧 186 条原始逐条清单未提供，标为未报告，不用七组或 386 套件报告反推出标题；其他历史条目本轮未重跑。此次补录只有文档与溯源，不新增测试、迁移、产品验收或采用结论。
