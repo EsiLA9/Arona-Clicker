@@ -3,7 +3,6 @@ import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
 import type { ExplorerPane } from './editor-explorer-column';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
-import { entityFilePath } from '../../data-services/datapack/entity-file-layout';
 import { parseEntityId } from '../../engine/core/entity-id';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
@@ -13,7 +12,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityRows, itemRarities, itemTypes, saveEntity, type EntityDraft } from './entity-document';
+import { documentFields, documentSeed, entityInputConflict, entityRows, itemRarities, itemTypes, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
 function splitRows(text: string): string[] {
@@ -117,7 +116,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
           const value = {id:key,name,description:'',type:'material',rarity:'common',maxStack:99,useEffects:[]};
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
-            open(documentSeed({record,source:record,key,label:name,value,revision:next.revision,table:'items',path:entityFilePath('items',key,copy.entityFileMod)}));
+            open(documentSeed({record,source:record,key,label:name,table:'items'}));
             void copies.flush(next).catch(error => ctrl.toast.show(e(String(error)),'error'));
           } catch (error) { ctrl.toast.show(e(String(error)),'error'); }
           return;
@@ -142,17 +141,50 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     project(ctx,state) {
       const ctrl = host();
       const draft = state.tool as EntityDraft;
-      const {row} = draft;
+      const { identity } = draft;
       const e = ctx.escapeHtml;
       const query = ctrl.host.packs;
-      const available = () => !query.isPackInteractionBlocked?.() && !!query.getRunningPackSources?.().some(p => p.packRecordId === row.record);
-      const writable = () => available() && !!row.path && query.getPackRecord?.(row.record)?.editingMode === 'editing';
+      const copies = ctrl.workbenchContentRuntime?.workingCopies;
+      const row = resolveEntityDocument(ctrl, identity);
+      const observe = (signal: AbortSignal) => {
+        if (!copies || signal.aborted) return;
+        let queued = false;
+        const unbind = copies.subscribe(identity.record, () => {
+          if (queued || signal.aborted) return;
+          queued = true;
+          queueMicrotask(() => {
+            queued = false;
+            if (!signal.aborted) ctrl.refreshEntityDocument(state);
+          });
+        });
+        signal.addEventListener('abort', unbind, { once: true });
+      };
+      if (!row) return {
+        columns: [createEditorWorkspaceColumn(ctx, { slot: 'center', key: 'entity-center', hostId: 'entity-center',
+          bindingKey: JSON.stringify([identity.record, identity.table, identity.key, 'unavailable']),
+          workspaceOwner: 'editor-workbench', themeScope: 'center.editor', title: identity.key,
+          content: '<p role="status">当前声明尚未就绪、已不存在或存在多解。未提交输入仍保留。</p>'
+            + [...draft.inputs].map(([field, input]) => '<p>' + e(field) + '</p><pre>' + e(input.text) + '</pre>').join(''),
+          bind(_root, signal) { observe(signal); } })],
+        canDuplicate: false, commands: '', status: '声明不可用',
+      };
+      const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
+      const writable = () => !query.isPackInteractionBlocked?.()
+        && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';
       const editable = writable();
+      const copy = copies?.get(identity.record);
+      const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
+      const canRetain = conflicts.some(([field, input]) => row.path === input.path
+        && Object.prototype.hasOwnProperty.call(row.value, field));
+      const conflictMarkup = conflicts.length ? '<div role="alert" data-entity-conflict><p>这些字段的文件值已变化，未提交输入仍在编辑区：</p><ul>'
+        + conflicts.map(([field]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code></li>').join('')
+        + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
+        + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const order = documentFields[row.table]?.split(' ') ?? [];
       const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
       const form = fields.map(field => {
         const value = row.value[field];
-        const text = draft.inputs.get(field) ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
+        const text = draft.inputs.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
         const locked = !editable || field === 'id' || field === 'resourceId';
         const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
         if (choices) return `<label class="story-editor-property">${e(field)}
@@ -209,11 +241,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         <h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(draft.selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
-        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,slot]),
+        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
         title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
         content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>保存到工作文件</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
-          <p role="status" data-entity-status>${e(available()?draft.message:'来源已停用，保留原内容。')}</p>${form}`,
+          <p role="status" data-entity-status>${e(available()?draft.message:'来源已停用，保留原内容。')}</p>
+          ${conflictMarkup}${form}`,
         bind(root, signal) {
           if (slot === 'right') {
             root.addEventListener('click', event => {
@@ -226,6 +259,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
+          observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
             draft.selected = input.dataset.entityField + '\n' + input.value;
             const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
@@ -244,18 +278,36 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           root.addEventListener('input',event => {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
-              || !input.dataset.entityField || !writable() || input.disabled || 'readOnly' in input && input.readOnly) return;
+              || !input.dataset.entityField || !editable || input.disabled || 'readOnly' in input && input.readOnly) return;
             preview(input);
             const array = input.closest('[data-entity-array]');
             const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;
-            draft.inputs.set(input.dataset.entityField,text);
+            // The baseline belongs to the value this control actually displayed;
+            // a newer accepted read must not silently rebase unfinished input.
+            setEntityInput(draft, row, input.dataset.entityField, text);
             status('待保存');
           },{signal});
           root.addEventListener('click',async event => {
             const runtime = ctrl.workbenchContentRuntime;
             if (!(event.target instanceof Element) || !runtime) return;
             if (!writable()) return status('来源不可用。');
-            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl,runtime,row.record,row.path!,writable);
+            const latest = resolveEntityDocument(ctrl, identity);
+            if (!latest?.path) return status('来源不可用。');
+            if (event.target.closest('[data-entity-file]')) return openPackWorkingFile(ctrl,runtime,identity.record,latest.path,writable);
+            const retain = event.target.closest('[data-entity-retain]');
+            const discard = event.target.closest('[data-entity-discard]');
+            if (retain || discard) {
+              const currentCopy = runtime.workingCopies.get(identity.record);
+              if (!currentCopy) return status('来源不可用。');
+              for (const [field, input] of draft.inputs) {
+                if (!entityInputConflict(latest, input, field, currentCopy)) continue;
+                if (retain && (input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
+                draft.inputs.delete(field);
+                if (retain) setEntityInput(draft, latest, field, input.text);
+              }
+              ctrl.refreshEntityDocument(state);
+              return;
+            }
             if (!event.target.closest('[data-entity-save]')) return;
             try {
               const next = saveEntity(runtime.workingCopies,draft);
@@ -266,7 +318,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
         },
       }));
-      return {columns, canDuplicate:false,commands:'',status:row.source};
+      return {columns, canDuplicate:true,commands:'',status:row.source};
     },
   };
 }

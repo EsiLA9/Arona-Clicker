@@ -27,6 +27,9 @@ export function restoreStoryInstanceState(state: StoryEditorState, saved: StoryB
 export interface StoryBrowseInstanceState {
   snapshot: StoryBrowseViewState;
   scroll: StoryInstanceScroll;
+  /** A view's unsubmitted controls, not the writable Story document. */
+  composers: StoryEditorState['composers'];
+  performanceEditing: NonNullable<StoryEditorState['performanceEditing']>;
   document?: { target: StoryEditorTarget; draftId?: string; packId?: string; name: string };
   unavailable?: boolean;
   inspectorScroll: Map<string, number>;
@@ -40,6 +43,10 @@ export function captureStoryBrowseInstanceState(state: StoryBrowseInstanceState)
   return {
     snapshot: captureStoryInstanceState(state.snapshot),
     scroll: { ...state.scroll },
+    composers: Object.assign(Object.create(null), Object.fromEntries(Object.entries(state.composers)
+      .map(([key, value]) => [key, { ...value }]))),
+    performanceEditing: Object.assign(Object.create(null), Object.fromEntries(Object.entries(state.performanceEditing)
+      .map(([key, value]) => [key, [...value]]))),
     document: state.document ? { ...state.document, target: { ...state.document.target } } : undefined,
     unavailable: state.unavailable,
     inspectorScroll: new Map(state.inspectorScroll),
@@ -70,7 +77,7 @@ function storySeed(state: StoryBrowseInstanceState, resourceKey?: string, reuseK
 
 export function createStoryBrowseInstance(): StoryBrowseInstanceState {
   return { snapshot: createStoryBrowseViewState(), scroll: {}, inspectorScroll: new Map(), inspectorTabs: new Map(), sourceVisits: new Map(),
-    entryTabScroll: new Map(), entryTabs: new Map() };
+    entryTabScroll: new Map(), entryTabs: new Map(), composers: Object.create(null), performanceEditing: Object.create(null) };
 }
 
 export function createStoryBrowseInstanceSeed(): BrowseInstanceSeed<StoryBrowseInstanceState> {

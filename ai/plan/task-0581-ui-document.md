@@ -1,6 +1,6 @@
 # Task 0581 · 一个声明文档与多个独立视图
 
-状态：待处理
+状态：已施工，待本阶段联合验收
 
 ## 1. 任务目标与范围
 
@@ -34,14 +34,18 @@ EditorBrowseInstances、Story workspace-session 与 entity-document 的文档种
 
 同声明双开，一处提交另一处更新且选区不跳；同名异包不串。关闭后台标签不丢前台输入，移动后旧路径不能劫持实例。
 
-定向回归从 `npm test -- tests/ui/workspace/browse-instance-manager.test.ts tests/ui/story/story-editor-workspace-session.test.ts` 开始。
+定向回归运行 `npm test -- tests/ui/workspace/entity-document-views.test.ts tests/engineering-modularization/entity-document.test.ts tests/engineering-modularization/entity-files.test.ts tests/ui/workspace/editor-frame-geometry.test.ts`。原规划中的测试文件在本基线未跟踪，不计作验收证据。
 
 ## 7. 工作项
 
-- [ ] 统一文档复用与视图分离。
-- [ ] 验证并发输入和最后一个视图退出。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 统一文档复用与视图分离。
+- [x] 验证并发输入和最后一个视图退出。
+- [x] 记录实际改动、退出入口、回归证据与未验范围。
 
 ## 8. 施工记录
 
-待施工。
+实体浏览实例只持声明身份 `[recordId, table, key]`、当前视图选择和未提交文本。打开和渲染从当前工作副本的唯一声明读取，确认写入时再查当前精确副本并验证文件位置。不同字段可重基线；同字段旧值、旧文件位置或曾消失的声明不能静默覆盖，新旧值和未提交文本继续可见。丢弃或明确采用最新基线均是视图操作；后台标签关闭无需重新挂载前台，关闭最后视图不删除工作文件。
+
+文件驱动的 Story、Entry、World 保留各自领域编辑行为及 0562 受理边界，不向工作台再复制正文。Story 标签的发送方、未发送正文与定位面板选择归各自标签；共享文件的已受理变更不属于标签草稿。无法定位、多解及旧路径保持拒绝，不自动猜另一个声明。工具栏刷新观察当前视图和记录；切换/卸载撤销观察。
+
+已验证实体真实打开、复制、后台关闭、焦点保留、两个视图的冲突与已提交值，另有工作文件对账及跨包/旧地址写入负对照。未把假 DOM 自动化记作实际浏览器，也不在本任务迁移旧浏览夹具、变更持久化回执或重写领域字段（后续 0587–0589）。

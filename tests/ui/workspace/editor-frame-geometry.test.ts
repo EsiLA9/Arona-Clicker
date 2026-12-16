@@ -96,7 +96,7 @@ it('disconnects its observer and ignores a queued measurement after the frame ex
   expect(shell.style.getPropertyValue('--editor-track-left')).toBe(preferred);
 });
 
-it('keeps the active file-backed Story field and focus through a shared Workbench refresh', async () => {
+it('keeps file-backed Story tabs independent while sharing accepted workbench changes', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const storage = { load: async () => null, save: async () => {}, clear: async () => {},
     loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
@@ -140,6 +140,42 @@ it('keeps the active file-backed Story field and focus through a shared Workbenc
     expect(root.querySelector('[data-story-working-field="name"]')).toBe(field);
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe(name);
+
+    const sender = () => root.querySelector<HTMLSelectElement>('[data-story-working-sender]')!;
+    const selectSender = (id: string) => {
+      sender().value = id;
+      sender().dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    const [firstSender, secondSender] = [...sender().options].map(option => option.value);
+    expect(firstSender).toBeTruthy();
+    expect(secondSender).toBeTruthy();
+    expect(firstSender).not.toBe(secondSender);
+    const first = ctrl.browseInstances.active!;
+    const firstSelection = ctrl.storyEditor.state.selectedNodeId;
+    selectSender(firstSender);
+    root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="duplicate"]')!.click();
+    const second = ctrl.browseInstances.active!;
+    expect(second.id).not.toBe(first.id);
+    expect(second.resourceKey).toBe(first.resourceKey);
+    selectSender(secondSender);
+    if (!root.querySelector('[data-story-working-field="name"]')) {
+      root.querySelector<HTMLButtonElement>('[data-editor-action="info"]')!.click();
+      ctrl.flushUIUpdates();
+    }
+    const sharedName = root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')!;
+    sharedName.focus();
+    const revision = game.workingCopies.get(edit.id)!.revision;
+    sharedName.value = name + ' · 共享修订';
+    sharedName.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(() => expect(game.workingCopies.get(edit.id)!.revision).toBeGreaterThan(revision));
+    ctrl.flushUIUpdates();
+    expect(document.activeElement?.getAttribute('data-story-working-field')).toBe('name');
+    expect(ctrl.activateEditorBrowseInstance(first.id)).toBe(true);
+    await vi.waitFor(() => expect(root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')?.value).toBe(name + ' · 共享修订'));
+    expect(sender().value).toBe(firstSender);
+    expect(ctrl.storyEditor.state.selectedNodeId).toBe(firstSelection);
+    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    expect(sender().value).toBe(secondSender);
   } finally {
     controller?.destroy();
     game.dispose();

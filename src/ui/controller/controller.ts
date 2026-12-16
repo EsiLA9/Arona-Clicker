@@ -149,7 +149,7 @@ import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
 import { settingsPane, settingsTool } from '../workspace/entity-settings';
-import { documentFields, documentSeed, entityRows, type EntityDraft } from '../workspace/entity-document';
+import { documentFields, documentSeed, duplicateEntitySeed, entityRows, type EntityDraft } from '../workspace/entity-document';
 import { entityRoute } from '../workspace/entity-routes';
 import { entityExplorers, entityTool, entityPane } from '../workspace/entity-workbench';
 import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type EditorExplorerType, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
@@ -2479,7 +2479,8 @@ export class UIController {
         event.preventDefault(); event.stopPropagation();
         const activeProvider = this.browseInstances.active?.providerKey;
         const handled = action === 'duplicate'
-          ? activeProvider === 'story' ? this.storyEditor.duplicateActiveResource() : this.duplicateWorldResource()
+          ? activeProvider === 'story' ? this.storyEditor.duplicateActiveResource()
+            : activeProvider === 'entity-document' ? this.duplicateEntityDocument() : this.duplicateWorldResource()
           : action === 'locate'
             ? this.locateActiveEditorResource('type')
             : activeProvider === worldBrowseProviderKey && this.locateActiveEditorResource('type');
@@ -3025,6 +3026,16 @@ export class UIController {
     });
   }
 
+  private duplicateEntityDocument(): boolean {
+    const active = this.browseInstances.active;
+    if (active?.kind !== 'tool' || active.providerKey !== 'entity-document' || !('tool' in active.state)) return false;
+    const seed = duplicateEntitySeed(active.state, active.presentation);
+    return this.transitionWorkbench((_rollback, prepareLeave) => {
+      const opened = this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepareLeave);
+      if (!opened.ok) throw new Error(opened.message);
+    });
+  }
+
   private reportWorkbenchCleanup(error: unknown): void {
     console.error('工作台挂载清理失败', error);
   }
@@ -3307,11 +3318,24 @@ export class UIController {
     this.ensureDatapackWorkspaceState();
     if (!workbench) { this.refreshPanels(panels); return; }
     if (!this.workbench.isOpen || !this.activePackManagementSelection()) return;
+    this.refreshWorkbenchToolColumns(panels);
+  }
+
+  refreshEntityDocument(state: WorkbenchToolState): void {
+    const active = this.browseInstances.active;
+    if (this.destroyed || !this.workbench.isOpen || active?.providerKey !== 'entity-document' || active.state !== state) return;
+    this.refreshWorkbenchToolColumns(['center', 'right']);
+  }
+
+  private refreshWorkbenchToolColumns(panels: Array<'left' | 'center' | 'right'>): void {
     const ctx = this.createPanelUIContext();
     const frame = this.columnFrames.get('editor-workbench');
     if (!frame) { this.render(); return; }
     const project = this.workbench.projectTool(ctx, this.browseInstances.active, panels);
-    const updated = new Map(project?.columns.map(column => [column.slot, column]));
+    if (!project) return;
+    const updated = new Map(project.columns.map(column => [column.slot, column]));
+    const hasChangedSlots = panels.some(slot => slot !== 'left' && updated.has(slot) !== workspaceColumns(frame).some(column => column.slot === slot));
+    if (hasChangedSlots) { this.render(); return; }
     this.columnFrames.set('editor-workbench', { ...frame, columns: workspaceColumns(frame).map(column => updated.get(column.slot) ?? column) });
     for (const column of updated.values()) {
       const id = columnInstanceId('editor-workbench', column);
@@ -3683,6 +3707,11 @@ export class UIController {
       this.refreshWorldDetail(this.createPanelUIContext(), world);
     }
     if (packChanged && this.activePackManagementSelection()) this.refreshDatapackWorkspace(true);
+    const entity = this.browseInstances.active;
+    if (entity?.providerKey === 'entity-document' && 'tool' in entity.state
+      && (!workingRecordId || (entity.state.tool as EntityDraft).identity.record === workingRecordId)) {
+      this.refreshEntityDocument(entity.state);
+    }
     this.refreshMountedEditorExplorer();
   }
 
@@ -3700,9 +3729,9 @@ export class UIController {
     if (!active?.resourceKey) return;
     const ctx = this.createPanelUIContext();
     if (destination === 'type' && active.providerKey === 'entity-document' && 'tool' in active.state) {
-      const { row } = active.state.tool as EntityDraft;
-      const route = entityRoute(row.table);
-      if (route) return {type:route.section,resourceKey:active.resourceKey,sourceKey:'pack:'+row.record};
+      const { identity } = active.state.tool as EntityDraft;
+      const route = entityRoute(identity.table);
+      if (route) return {type:route.section,resourceKey:active.resourceKey,sourceKey:'pack:'+identity.record};
     }
     if (destination === 'path') {
       const target = this.activeDatapackTarget(ctx);

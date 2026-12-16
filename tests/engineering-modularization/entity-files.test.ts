@@ -4,7 +4,7 @@ import { writeResourceDisplay } from '../../src/data-services/datapack/resource-
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
-import { documentFields,saveEntity,validateEdges } from '../../src/ui/workspace/entity-document';
+import { documentFields,documentSeed,saveEntity,setEntityInput,validateEdges,type EntityDraft } from '../../src/ui/workspace/entity-document';
 import {DATAPACK_LIST_FIELDS, type DatapackListField} from '../../src/data-services/datapack/fragment-parser';
 
 it('rejects dangling edges by local row',()=> {
@@ -82,7 +82,8 @@ it.each(tables)('round trips %s using the source fragment without changing sibli
   await copies.restore({loadWorkingCopies:async()=>[{baseline:[file],originalId:'base',recordId:'edit',source:'generated',revision:1,changes:{}}],
     saveWorkingCopy:async copy => {readback=workingFileText(copy,file);}});
   const row = {revision:1,table,key:value.id ?? value.resourceId,record:'edit',source:'base',label:'sample',path,value};
-  const draft = {row,inputs:new Map([[field,typeof next === 'string' ? next : JSON.stringify(next)]]),message:''};
+  const draft = documentSeed(row).state.tool as EntityDraft;
+  setEntityInput(draft, row, field, typeof next === 'string' ? next : JSON.stringify(next));
   const stale = structuredClone(draft);
   const saved = saveEntity(copies,draft);
   expect(saved.revision).toBe(2);

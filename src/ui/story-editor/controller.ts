@@ -1656,8 +1656,14 @@ export class StoryEditorController {
 
   private preparingManagedBrowse = false;
 
+  private bindBrowseInputs(owner?: StoryBrowseInstanceState): void {
+    this.state.composers = owner?.composers ?? Object.create(null);
+    this.state.performanceEditing = owner?.performanceEditing;
+  }
+
   prepareManagedBrowseActivation(instance: import('../workspace/browse-instance-manager').BrowseInstance<EditorBrowseInstanceState>, allowUnavailable = true): (() => void) | undefined {
     if (instance.providerKey !== storyWorkType) return undefined;
+    const current = this.browseInstances.lastActive(storyWorkType) as StoryBrowseInstance | undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
     let candidate: ReturnType<typeof captureStoryBrowseInstanceState>;
     try {
@@ -1671,6 +1677,7 @@ export class StoryEditorController {
     return () => {
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState((instance as StoryBrowseInstance).state, candidate);
+      this.bindBrowseInputs(current?.state);
       this.preparingManagedBrowse = true;
       try { this.syncSource(true); } catch { /* Keep the pre-activation Story state available. */ }
       finally { this.preparingManagedBrowse = false; }
@@ -1730,6 +1737,7 @@ export class StoryEditorController {
       }
     }
     this.ctrl.panelState.storyEditor = this.state;
+    this.bindBrowseInputs(this.activeBrowseInstance.state);
     this.syncSource(true);
     this.syncStoryExplorerSource();
     if (enteringWorkbench) this.ctrl.workbench.activeExplorerType = 'story';
@@ -1875,6 +1883,7 @@ export class StoryEditorController {
 
   private restoreBrowseInstance(next: StoryBrowseInstance, allowUnavailable: boolean): boolean {
     if (this.state.preview) return false;
+    const current = this.browseInstances.lastActive(storyWorkType) as StoryBrowseInstance | undefined;
     let previous: ReturnType<typeof captureStoryInstanceState>;
     let nextPrevious: ReturnType<typeof captureStoryBrowseInstanceState>;
     try { previous = captureStoryInstanceState(this.state); }
@@ -1903,6 +1912,7 @@ export class StoryEditorController {
       const previousSource = state.sourceSelection;
       const snapshot = next.state.snapshot;
       restoreStoryInstanceState(state, snapshot);
+      this.bindBrowseInputs(next.state);
       state.target = null;
       state.entryPoolContext = undefined;
       this.syncSource(state.sourceSelection !== previousSource);
@@ -1962,6 +1972,7 @@ export class StoryEditorController {
       this.activatingBrowseInstance = undefined;
       restoreStoryInstanceState(this.state, previous);
       restoreStoryBrowseInstanceState(next.state, nextPrevious);
+      this.bindBrowseInputs(current?.state);
       try { this.syncSource(true); } catch { /* Keep the prior usable session if source refresh also fails. */ }
       this.requestRefresh();
       return false;
@@ -1999,6 +2010,7 @@ export class StoryEditorController {
   }
 
   clearClosedView(): void {
+    this.bindBrowseInputs();
     this.state.target = null;
     this.state.visits = [];
     this.state.visitIndex = -1;

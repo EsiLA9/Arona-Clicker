@@ -2,11 +2,13 @@ import { declarationAddress } from '../../data-services/authoring/definition-cat
 import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
-import { matchesWorkingFile, type PackWorkingCopies } from '../../data-services/datapack/working-copy';
+import { matchesWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { editableWorkingFile } from '../../data-services/datapack/working-copy';
+import { isAuthorControl } from '../../data-services/datapack/author-organization';
 import type { ItemDef } from '../../data-services/contracts/item';
 import { changeWorkingDefinitions, workingDefinitionFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 import type { UIController } from '../controller/controller';
-import type { BrowseInstanceSeed } from './browse-instance-manager';
+import type { BrowseInstancePresentation, BrowseInstanceSeed } from './browse-instance-manager';
 import type { WorkbenchToolState } from './editor-browse-instances';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
@@ -92,61 +94,144 @@ export function entityRows(ctrl: UIController, tables: DatapackListField[]) {
   return rows;
 }
 
-export function documentSeed(row: EntityRow): BrowseInstanceSeed<WorkbenchToolState> {
-  const reuseKey = declarationAddress(row.record, row.table, row.key);
-  return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
-    state: {tool: {row, inputs: new Map(), message: ''} satisfies EntityDraft},
-    presentation: { title: row.label, status: row.source } };
+export interface EntityDocumentIdentity {
+  readonly record: string;
+  readonly table: DatapackListField;
+  readonly key: string;
+}
+
+interface EntityInput {
+  readonly text: string;
+  readonly path: string;
+  readonly revision: number;
+  readonly original: string;
+  readonly declarationFingerprint: string;
 }
 
 export interface EntityDraft {
-  row: EntityRow;
-  inputs: Map<string, string>;
+  readonly identity: EntityDocumentIdentity;
+  readonly inputs: Map<string, EntityInput>;
   message: string;
   selected?: string;
+}
+
+function seed(identity: EntityDocumentIdentity, title: string, status?: string): BrowseInstanceSeed<WorkbenchToolState> {
+  const reuseKey = declarationAddress(identity.record, identity.table, identity.key);
+  const draft: EntityDraft = { identity: { ...identity }, inputs: new Map(), message: '' };
+  return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
+    state: { tool: draft }, presentation: { title, status } };
+}
+
+export function documentSeed(row: EntityDocumentIdentity & { readonly label: string; readonly source: string }): BrowseInstanceSeed<WorkbenchToolState> {
+  return seed({ record: row.record, table: row.table, key: row.key }, row.label, row.source);
+}
+
+export function duplicateEntitySeed(state: WorkbenchToolState, presentation?: BrowseInstancePresentation): BrowseInstanceSeed<WorkbenchToolState> {
+  const draft = state.tool as EntityDraft;
+  const duplicate = seed(draft.identity, presentation?.title ?? draft.identity.key, presentation?.status);
+  return presentation ? { ...duplicate, presentation: { ...presentation } } : duplicate;
+}
+
+export function resolveEntityDocument(ctrl: UIController, identity: EntityDocumentIdentity): EntityRow | undefined {
+  const { record, table, key } = identity;
+  const query = ctrl.host.packs;
+  const pack = query.getRunningPackSources?.().find(source => source.packRecordId === record);
+  if (!pack) return;
+  const info = query.getPackRecord?.(record);
+  if (!info) return;
+  const source = pack.name + ' · ' + pack.version + ' · ' + record;
+  if (info.editingMode === 'editing') {
+    const copy = ctrl.workbenchContentRuntime?.workingCopies.get(record);
+    // A published index can briefly precede a new immutable working file. Never project
+    // that old row onto the new revision or allow commands to write through it.
+    const result = ctrl.authoringProjectIndex()?.resolve({ recordId: record, table, key });
+    if (result?.kind !== 'unique' || !copy || result.row.revision !== copy.revision) return;
+    const { declaration } = result.row;
+    return { ...identity, source, revision: copy.revision, path: declaration.record.source.path,
+      label: declaration.name || key, value: declaration.record.value as Record<string, unknown> };
+  }
+  const definitions = info.datapack[table];
+  if (!Array.isArray(definitions)) return;
+  const matches = definitions.filter(value => String('id' in value ? value.id : 'resourceId' in value ? value.resourceId : undefined) === key);
+  if (matches.length !== 1) return;
+  const value = matches[0] as unknown as Record<string, unknown>;
+  return { ...identity, source, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
+}
+
+// Keep only conflict evidence, never another mutable declaration in a view. Combined
+// length/two independent 32-bit digests distinguish same-content deletion/reappearance
+// from ordinary disjoint edits in an already touched definition file.
+function fingerprint(value: Record<string, unknown>): string {
+  const text = JSON.stringify(value);
+  let a = 2166136261, b = 0;
+  for (let i = 0; i < text.length; i++) {
+    const unit = text.charCodeAt(i);
+    a = Math.imul(a ^ unit, 16777619);
+    b = (Math.imul(b, 31) + unit) | 0;
+  }
+  return [text.length, a, b].join(':');
+}
+
+export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string): void {
+  const { identity } = draft;
+  if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
+    || !row.path || row.revision === undefined || !Object.prototype.hasOwnProperty.call(row.value, field)) return;
+  const existing = draft.inputs.get(field);
+  draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: row.revision,
+    original: JSON.stringify(row.value[field]), declarationFingerprint: fingerprint(row.value) });
+}
+
+export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
+  return row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
+    || JSON.stringify(row.value[field]) !== input.original
+    || (!matchesWorkingFile(copy, input.path, input.revision) && fingerprint(row.value) === input.declarationFingerprint);
 }
 
 export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['type'][];
 export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
 
+function locateWorkingEntity(copy: PackWorkingCopy, table: DatapackListField, key: string) {
+  if (table === 'resourceDisplays') return copy.baseline.flatMap(file => {
+    if (!editableWorkingFile(file.path) || isAuthorControl(file.path) || !file.path.endsWith('.json')
+      || (copy.entityFileMod && !file.path.startsWith('resourceDisplays/'))) return [];
+    const document = JSON.parse(workingFileText(copy, file));
+    const values: unknown[] = Array.isArray(document?.resourceDisplays) ? document.resourceDisplays : [];
+    return values.flatMap((value, i) => value && typeof value === 'object' && 'resourceId' in value && value.resourceId === key
+      ? [{ path: file.path, value: value as Record<string, unknown>, pointer: `/resourceDisplays/${i}` }] : []);
+  });
+  return workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(r => r.id === key)
+    .map(row => ({ path: file.path, value: row.value as Record<string, unknown>, pointer: row.pointer })));
+}
+
 export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' | 'write'>, draft: EntityDraft) {
-  const {row} = draft;
-  const {record, table, path, key} = row;
+  const { record, table, key } = draft.identity;
   const copy = copies.get(record);
-  if (!copy || !path) throw new Error('来源不可写。');
-  if (row.revision === undefined || !matchesWorkingFile(copy, path, row.revision)) {
-    throw new Error('来源文件已修改，请重新打开核对。原输入仍保留。');
-  }
-  if (table === 'resourceDisplays') {
-    const value = {...row.value};
-    for (const [field,text] of draft.inputs) {
-      if (field === 'id' || field === 'resourceId') throw new Error('资源键不能更改。');
-      value[field] = field === 'order' ? JSON.parse(text) : text;
-      if (field === 'order' && !Number.isFinite(value[field])) throw new Error('排序须为数字。');
-    }
-    const next = writeResourceDisplay(copies,copy,value,{path,value:row.value});
-    row.revision = next.revision;
-    row.value = value;
-    draft.inputs.clear();
-    return next;
-  }
-  const matches = workingDefinitionFiles(copy, [table]).flatMap(file =>
-    file.rows.filter(r => r.id === key).map(r => ({path: file.path, r})));
+  if (!copy) throw new Error('来源不可写。');
+  if (!draft.inputs.size) return copy;
+  const matches = locateWorkingEntity(copy, table, key);
+  if (matches.length !== 1) throw new Error('目标缺失、重复或已修改，请核对工作文件。原输入仍保留。');
   const match = matches[0];
-  if (matches.length !== 1 || match.path !== path || JSON.stringify(match.r.value) !== JSON.stringify(row.value)
-    || copy.fieldInputs?.some(input => input.path === path && input.table === table && input.id === key)) {
-    throw new Error('目标缺失、重复或已修改，请核对工作文件。原输入仍保留。');
+  const { path } = match;
+  const row: EntityRow = { ...draft.identity, source: record, path, revision: copy.revision, label: key, value: match.value };
+  if (copy.fieldInputs?.some(input => input.path === path && input.table === table && input.id === key)) {
+    throw new Error('工作文件已有待修正的输入，原输入仍保留。');
   }
-  const value = {...match.r.value} as WorkingDefinition;
-  for (const [field, text] of draft.inputs) {
+  const value = { ...match.value } as WorkingDefinition;
+  for (const [field, input] of draft.inputs) {
     if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)) throw new Error('不可编辑该字段。');
+    if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
     const old = value[field];
     try {
-      const next = typeof old === 'string' ? text : JSON.parse(text);
+      const next = typeof old === 'string' ? input.text : JSON.parse(input.text);
       if (typeof old !== typeof next || Array.isArray(old) !== Array.isArray(next) || next === null && old !== null
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
     } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+  }
+  if (table === 'resourceDisplays') {
+    const next = writeResourceDisplay(copies, copy, value, { path, value: match.value });
+    draft.inputs.clear();
+    return next;
   }
   if (table === 'items') {
     if (draft.inputs.has('type') && !itemTypes.some(type => type === value.type)) {
@@ -175,9 +260,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   if (table === 'maps' || table === 'areaMaps') validateEdges(value);
   const next = changeWorkingDefinitions(copies, record, copy.revision,
-    [{kind:'replace', table, path, id:key, pointer:match.r.pointer, value}]);
-  row.revision = next.revision;
-  row.value = value;
+    [{kind:'replace', table, path, id:key, pointer:match.pointer, value}]);
   draft.inputs.clear();
   return next;
 }
