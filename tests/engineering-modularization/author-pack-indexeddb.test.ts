@@ -231,7 +231,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
         return dialog;
       }, close },
       toast: {
-        show: (message: string, level: string) => { if (level === 'error') modalError = message; },
+        show: (message, level) => { if (level === 'error') modalError = message; },
         showProgress: () => ({ update() {}, finish(message: string, level: string) {
           if (level === 'error') { modalError = message; finish({ close, action() {} }); }
         } }),
