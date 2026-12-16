@@ -8,6 +8,7 @@ import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
 import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
 import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
+import type { AuthorWorkbenchClosePlan } from './author-workbench-close';
 import type { UIContext } from '../runtime/context';
 import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceSeed, BrowseInstanceSnapshot, BrowseInstanceTarget } from './browse-instance-manager';
 import type { EditorExplorerStateSnapshot } from './editor-explorer-service';
@@ -39,6 +40,7 @@ export interface WorkbenchToolProvider {
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
   hasPendingInput?(state: WorkbenchToolState): boolean;
+  closePlan?(state: WorkbenchToolState): AuthorWorkbenchClosePlan | undefined;
   observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
   locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
   dispose?(state: WorkbenchToolState): void;
@@ -53,6 +55,7 @@ export interface WorkbenchDocumentProvider {
   back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
+  closePlan?(instance: BrowseInstance<EditorBrowseInstanceState>): AuthorWorkbenchClosePlan | undefined;
 }
 
 export interface EditorWorkbenchPlacement {
@@ -355,6 +358,11 @@ export class EditorWorkbench {
   hasPendingToolInput(instance: BrowseInstance<EditorBrowseInstanceState>): boolean {
     return instance.kind === 'tool'
       && (this.tool(instance.providerKey)?.hasPendingInput?.(instance.state as WorkbenchToolState) ?? false);
+  }
+
+  closePlan(instance: BrowseInstance<EditorBrowseInstanceState>): AuthorWorkbenchClosePlan | undefined {
+    return instance.kind === 'tool' ? this.tool(instance.providerKey)?.closePlan?.(instance.state as WorkbenchToolState)
+      : this.document(instance.providerKey)?.closePlan?.(instance);
   }
 
   get session(): EditorWorkbenchExternalSession | undefined { return this.current; }

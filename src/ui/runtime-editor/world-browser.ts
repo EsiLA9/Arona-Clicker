@@ -3,7 +3,7 @@ import { invalidSpotPayment, renderWorkingSpotPayments, type SpotPaymentField } 
 import { areaNeighbors, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
 import { storyReferenceOptions } from '../story-editor/property-options';
 import { parseEntityId } from '../../engine/core/entity-id';
-import { readWorkingProject } from '../../data-services/datapack/working-copy';
+import { readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { renderInitStartStory, renderWorkingRevealList, validWorkingReveals, worldRevealTargets } from './working-world-reveal';
 import { runtimePackAvailable, runtimeWorldPack } from '../workspace/runtime-pack-source';
@@ -20,6 +20,8 @@ import { patchEditorDOM } from '../workspace/editor-dom';
 import { renderWorkingListButton, type openWorkingListDialog } from '../workspace/working-list-controls';
 import { setValueAt, valueAt, type ValuePath } from '../story-editor/structured-value';
 import { workingDefinitionButton } from '../workspace/pack-working-definitions';
+import { AuthorViewSave, authorViewSaveLabel, readAuthorViewSaveState, type AuthorViewSaveState } from '../workspace/author-view-save';
+import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { authorConflictControls, bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
@@ -111,6 +113,21 @@ function worldWorkingFields(session: WorldBrowserSession, copies?: RuntimeWorkin
   return undefined;
 }
 
+const acceptedWorldViewEdits = new WeakMap<WorldBrowserSession['state'], PackWorkingCopy>();
+
+export function worldWorkingClosePlan(session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): AuthorWorkbenchClosePlan | undefined {
+  const working = worldWorkingFields(session, copies);
+  if (!copies || !working || !copies.isDirty(working.copy.recordId)) return;
+  const copy = acceptedWorldViewEdits.get(session.state);
+  if (!copy || copy.recordId !== working.copy.recordId || (copies.savedRevision(copy.recordId) ?? -1) >= copy.revision) return;
+  const saves = new AuthorViewSave(copies);
+  return { localInput:false, cancelWait: () => saves.dispose(), save(observer) {
+    const kind = saves.state(copy).kind;
+    const scope = { ...observer, current: () => observer.current() && copies.get(copy.recordId) === copy };
+    return kind === 'failed' || kind === 'checking' ? saves.retry(copy, scope) : saves.save(copy, scope);
+  } };
+}
+
 function worldWorkingLists(working: NonNullable<ReturnType<typeof worldWorkingFields>>) {
   const lists: Array<{ path: ValuePath; kind: Parameters<typeof openWorkingListDialog>[3]['kind']; label: string; value: unknown; pending?: boolean }> = [];
   if (working.table === 'inits') {
@@ -196,22 +213,26 @@ function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typ
   </fieldset>`;
 }
 
+const mountedWorldSaves = new WeakMap<WorldBrowserSession['state'], AuthorViewSave>();
+
+function worldSaveButtonLabel(state: AuthorViewSaveState): string {
+  return state.kind === 'checking' ? '核查保存结果' : state.kind === 'failed' ? '重试保存工作文件' : '保存工作文件';
+}
+
 function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): string {
   const { target, packRecordId } = session.state.provider;
   if (!target || !packRecordId || !copies?.owns(packRecordId)) return '';
   const working = worldWorkingFields(session, copies);
   if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
   const e = ctx.escapeHtml;
-  const status = copies.authorSaveState(packRecordId);
-  const saveStatus = status === 'checking' ? '核查保存结果' : status === 'conflict' ? '保存冲突'
-    : status === 'failed' ? '保存失败，输入仍在' : copies.isDirty(packRecordId) ? '正在保存'
-    : copies.authorHead(packRecordId) === undefined ? '首次编辑时保存' : `已保存 r${copies.authorHead(packRecordId)}`;
+  const save = mountedWorldSaves.get(session.state)?.state(working.copy) ?? readAuthorViewSaveState(copies, working.copy);
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
   const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')
-    ? '<p role="status">标签原文已保存，请补齐每一级路径或移除未完成的标签。</p>' : '')
+    ? '<p role="status">工作稿已保留标签原文，请补齐每一级路径或移除未完成的标签。</p>' : '')
     : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
-  return `<p role="status" data-ias-save-status>${saveStatus}</p>` + runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
+  return `<p role="status" data-ias-save-status>${e(authorViewSaveLabel(save))}</p>
+    <button type="button" class="mini-action" data-ias-save-action${save.kind === 'conflict' ? ' disabled' : ''}>${worldSaveButtonLabel(save)}</button>` + runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
     const value = retained?.raw ?? view.value;
@@ -235,13 +256,13 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
         `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>`;
     }
     return `<label data-editor-key="ias-row:${key}">${e(view.label)}${control}</label>${
-      retained ? `<p role="status" data-editor-key="ias-error:${key}">输入已保存，请修正后返回游戏。</p>` : ''}`;
+      retained ? `<p role="status" data-editor-key="ias-error:${key}">工作稿已保留输入，请修正后返回游戏。</p>` : ''}`;
   }).join('') + renderWorldDefaults(ctx, working) + tagForm
     + (working.table === 'spots' ? renderWorkingSpotPayments(ctx, worldFieldValue(working, 'purchaseOptions'),
       worldFieldValue(working, 'levelUpgrades'), worldFieldValue(working, 'maxLevel'), Boolean(working.hasPending('purchaseOptions') || working.hasPending('levelUpgrades'))) : '')
     + (working.table === 'inits' ? worldWorkingLists(working) : []).map(list => `<p data-editor-key="ias-list:${e(JSON.stringify(list.path))}">${renderWorkingListButton(ctx, JSON.stringify(list.path),
       list.label, list.value, list.kind !== 'resource-amount' && Boolean(working.hasPending(String(list.path[0]))))}
-      ${list.pending ? '<span role="status">输入原文已保存，请修正后返回游戏。</span>' : ''}</p>`).join('')
+      ${list.pending ? '<span role="status">工作稿已保留输入原文，请修正后返回游戏。</span>' : ''}</p>`).join('')
     + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities'))) : '')
@@ -306,8 +327,16 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         const packId = session.state.provider.packRecordId;
         const query = ctx.game as Partial<PackCatalogReadModel>;
         const revision = query.getRunningPackRevision?.();
-        const available = () => !signal.aborted && Boolean(packId && runtimePackAvailable(query, packId, revision));
+        const available = () => root.isConnected && !signal.aborted && Boolean(packId && runtimePackAvailable(query, packId, revision));
+        const save = new AuthorViewSave(copies);
+        mountedWorldSaves.set(session.state, save);
         const workingFields = () => available() ? worldWorkingFields(session, copies) : undefined;
+        const editWorkingDefinitions = (...args: Parameters<typeof changeWorkingDefinitions>) => {
+          const before = copies.get(args[1]);
+          const next = changeWorkingDefinitions(...args);
+          if (next !== before) acceptedWorldViewEdits.set(session.state, next);
+          return next;
+        };
         for (const name of ['click', 'change', 'input', 'compositionend']) {
           root.addEventListener(name, event => {
             if (!packId || available()) return;
@@ -324,13 +353,29 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           next.innerHTML = renderWorldWorkingFields(ctx, session, copies);
           patchEditorDOM(fields, next, () => {});
         });
-        const unsubscribePersistence = packId && copies.subscribePersistence(packId, (saved, error) => {
-          if (copies.get(packId) !== saved) return;
+        const refreshSave = (state: AuthorViewSaveState): void => {
+          if (!available() || copies.get(state.copy.recordId) !== state.copy) return;
           const status = root.querySelector<HTMLElement>('[data-ias-save-status]');
-          const head = copies.authorHead(packId) ?? copies.savedRevision(packId);
-          if (status) status.textContent = error ? '保存失败，请重新读取并核对。' : `已保存 r${head}`;
-          if (error) report(error);
+          if (status) status.textContent = authorViewSaveLabel(state);
+          const button = root.querySelector<HTMLButtonElement>('[data-ias-save-action]');
+          if (button) {
+            button.disabled = state.kind === 'conflict';
+            button.textContent = worldSaveButtonLabel(state);
+          }
+        };
+        const unsubscribePersistence = packId && copies.subscribePersistence(packId, persisted => {
+          if (copies.get(packId) !== persisted || !available()) return;
+          refreshSave(save.state(persisted));
         });
+        root.addEventListener('click', event => {
+          if (!(event.target instanceof Element) || !event.target.closest('[data-ias-save-action]')) return;
+          const working = workingFields();
+          if (!working) return;
+          const copy = working.copy;
+          const observer = { current: () => available() && workingFields()?.copy === copy, publish: refreshSave };
+          const state = save.state(copy);
+          void (state.kind === 'failed' || state.kind === 'checking' ? save.retry(copy, observer) : save.save(copy, observer));
+        }, { signal });
         const editTags = (edit: { kind: 'add' } | { kind: 'remove'; index: number } | { kind: 'input'; index: number; text: string }) => {
           const current = workingFields();
           if (!current) return;
@@ -342,7 +387,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const { copy, table, path, value } = current;
           const invalid = Boolean(validateTagList(tags, 'tags'));
           try {
-            changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+            editWorkingDefinitions(copies, copy.recordId, copy.revision, [
               { kind: 'field', table, path, id: value.id, field: 'tags',
                 raw: JSON.stringify(invalid ? tags : encodeTagList(tags)), unresolved: invalid },
             ]);
@@ -368,7 +413,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             } else nextIds.splice(edit.index, 1);
           }
           try {
-            changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+            editWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: defaults.field, raw: JSON.stringify(nextIds) }]);
           } catch (error) { report(error); }
         };
@@ -386,7 +431,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             if (condition !== undefined && !isWorldCondition(condition)) return '进入条件必须包含有效条件。';
             const { copy, table, path, value, pointer } = current;
             try {
-              changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, id: value.id,
+              editWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, id: value.id,
                 pointer, field: 'enterCondition', raw: JSON.stringify(condition ?? null), unset: condition === undefined }]);
             } catch (error) { return error instanceof Error ? error.message : String(error); }
           };
@@ -425,7 +470,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               }
               const { copy, table, path, pointer } = live;
               try {
-                changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+                editWorkingDefinitions(copies, copy.recordId, copy.revision, [
                   { kind: 'field', table, path, id: live.value.id, pointer, field, raw: JSON.stringify(edited[field]), unresolved },
                 ]);
               } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -447,7 +492,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '揭示规则已变化，请重新打开。';
             const { copy, table, path, pointer, value } = current;
             try {
-              changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
+              editWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
                 field, raw: JSON.stringify(rows), unresolved: incomplete || !validWorkingReveals(rows) }]);
             } catch (error) { return error instanceof Error ? error.message : String(error); }
           };
@@ -503,7 +548,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '设施集合已变化，请重新打开。';
             const { copy, table, path, pointer, value } = current;
             try {
-              changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
+              editWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
                 field, raw: JSON.stringify(rows), unresolved: incomplete || (!pool && Boolean(spotFunctionIssue(ctx, rows))) }]);
             } catch (error) { return error instanceof Error ? error.message : String(error); }
           };
@@ -578,7 +623,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '支付或升级已变化，请重新打开。';
             try {
-              changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [
+              editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [
                 { kind: 'field', field, table: 'spots', path: current.path, id: current.value.id, pointer: current.pointer,
                   raw: JSON.stringify(state[field]), unresolved: incomplete || Boolean(invalidSpotPayment(field, state[field], current.value.maxLevel)) },
               ]);
@@ -677,7 +722,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const commit = () => {
             const current = workingFields();
             if (signal.aborted || !button.isConnected || current?.copy !== opened.copy) throw new Error('拓扑已变化，请重新核对。');
-            changeWorkingDefinitions(copies, opened.copy.recordId, opened.copy.revision, edits);
+            editWorkingDefinitions(copies, opened.copy.recordId, opened.copy.revision, edits);
           };
           if (both && openAction) {
             const e = ctx.escapeHtml;
@@ -709,7 +754,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
               || JSON.stringify(worldFieldValue(current, field)) !== JSON.stringify(original)) return '区域信息已变化，请重新打开。';
             try {
-              changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [{ kind: 'field', field,
+              editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision, [{ kind: 'field', field,
                 table: 'areas', path: current.path, id: current.value.id, pointer: current.pointer,
                 raw: JSON.stringify(next ?? null), unset: next === undefined, unresolved }]);
             } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -797,7 +842,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                       : kind === 'area' ? { id, name, description, initId, defaultSpots: [] }
                         : { id, name, description, areaId, purchaseOptions: [] };
                     const next = current.copy.entityFileMod ? createWorkingDefinitionFile(copies, current.copy, table, value)
-                      : changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
+                      : editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
                         [{ kind: 'add', table, path: path!, id, value }]);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
                     await readWorkingProject(next);
@@ -826,7 +871,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                       throw new Error(`${label} 仍被引用：${first}`);
                     }
                     if (signal.aborted || !panel.isConnected || copies.get(current.copy.recordId) !== current.copy) return;
-                    changeWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
+                    editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
                       [{ kind: 'remove', table, path: current.path, pointer: current.pointer, id }]);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
                   }
@@ -947,7 +992,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             const number = isNumericAuthoringKind(spec.kind);
             const typed = number || spec.kind === 'boolean';
             const unset = spec.required === false && field.value === '' && (typed || spec.kind === 'ref');
-            changeWorkingDefinitions(copies, copy.recordId, copy.revision,
+            editWorkingDefinitions(copies, copy.recordId, copy.revision,
               [{ kind: 'field', table, path, id: value.id, field: name, raw: field.value, asText: !typed, unset,
                 unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))
                   || table === 'spots' && name === 'maxLevel' && Boolean(invalidSpotPayment('levelUpgrades',
@@ -959,7 +1004,12 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
         }, { signal });
         root.addEventListener('compositionend', editField, { signal });
         root.addEventListener('change', editField, { signal });
-        return () => { if (unsubscribe) unsubscribe(); if (unsubscribePersistence) unsubscribePersistence(); };
+        return () => {
+          save.dispose();
+          if (mountedWorldSaves.get(session.state) === save) mountedWorldSaves.delete(session.state);
+          if (unsubscribe) unsubscribe();
+          if (unsubscribePersistence) unsubscribePersistence();
+        };
       }) }),
     createEditorWorkspaceColumn(ctx, { ...worldColumns.review, bindingKey: `world-review:${binding}`, hostId: 'world-review',
       workspaceOwner: 'world-editor', themeScope: 'right.world-editor', visible: editorLayout.state.mode === 'advanced', content: '' }),

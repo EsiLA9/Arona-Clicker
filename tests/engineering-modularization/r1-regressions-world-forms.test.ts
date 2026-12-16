@@ -325,3 +325,80 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     expect(game.registry.spots.get(spot.id)?.levelUpgrades).toEqual(row().levelUpgrades);
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
+
+it('waits for the exact World save and keeps a later field edit visible while an earlier commit finishes', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  let ctrl: UIController | undefined;
+  const accepted: { revision: number; name: unknown }[] = [];
+  const durable: { revision: number; name: unknown }[] = [];
+  const gates = new Map<number, Promise<void>>();
+  let watched: string | undefined;
+  const hold = (revision: number) => {
+    let release!: () => void;
+    gates.set(revision, new Promise<void>(resolve => { release = resolve; }));
+    return release;
+  };
+  const id = 'base:init:schale_office';
+  const store = {
+    load: async () => null, save: async () => {}, clear: async () => {}, loadWorkingCopies: async () => [],
+    saveWorkingCopy: async (copy: import('../../src/data-services/datapack/working-copy').PackWorkingCopy) => {
+      if (copy.recordId !== watched) return;
+      const row = workingDefinitionFiles(copy, ['inits']).flatMap(file => file.rows).find(row => row.id === id)!;
+      const entry = { revision: copy.revision, name: row.value.name };
+      accepted.push(entry);
+      await gates.get(copy.revision);
+      durable.push(entry);
+    },
+  };
+  const openGates: (() => void)[] = [];
+  try {
+    await library.restore(store);
+    await game.workingCopies.restore(store);
+    loadDefaultDatapack(game);
+    const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
+    const edit = library.createEditingPack(base.id, undefined, 'world-receipt').pack;
+    loadEditingPack(game, library, base.id, edit.id);
+    const initial = await game.openPackWorkingCopy(edit.id);
+    await workingCopyModule.readWorkingProject(initial);
+    const controller = ctrl = new UIController(game, root, undefined, configuration);
+    controller.resumeInit(id);
+    await vi.waitFor(() => expect(controller.openWorldResource({ kind: 'init', id }, true, `pack:${edit.id}`)).toBe(true));
+    const name = () => root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
+    const status = () => root.querySelector<HTMLElement>('[data-ias-save-status]')?.textContent;
+    await vi.waitFor(() => expect(name()).not.toBeNull());
+    const input = (value: string) => {
+      const element = name();
+      element.focus();
+      element.value = value;
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    watched = edit.id;
+    const r2 = initial.revision + 1, r3 = r2 + 1;
+    const finish2 = hold(r2), finish3 = hold(r3);
+    openGates.push(finish2, finish3);
+    input('较早的世界线名称');
+    const save = () => root.querySelector<HTMLButtonElement>('[data-ias-save-action]')!.click();
+    save();
+    save();
+    await vi.waitFor(() => expect(accepted.map(entry => entry.revision)).toEqual([r2]));
+    expect(status()).toContain('正在保存');
+    expect(durable).toEqual([]);
+    input('后输入的世界线名称');
+    expect(game.workingCopies.get(edit.id)?.revision).toBe(r3);
+    finish2();
+    await vi.waitFor(() => expect(durable.map(entry => entry.revision)).toEqual([r2]));
+    expect(name().value).toBe('后输入的世界线名称');
+    expect(status()).not.toContain('已保存');
+    save();
+    await vi.waitFor(() => expect(accepted.map(entry => entry.revision)).toEqual([r2, r3]));
+    finish3();
+    await vi.waitFor(() => expect(status()).toContain('已保存'));
+    expect(durable.map(entry => entry.name)).toEqual(['较早的世界线名称', '后输入的世界线名称']);
+  } finally {
+    for (const release of openGates) release();
+    ctrl?.destroy();
+    game.dispose();
+    root.remove();
+  }
+}, 20_000);

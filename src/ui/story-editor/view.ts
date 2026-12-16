@@ -271,6 +271,7 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly name: string;
   readonly publicDescription?: string;
   readonly openingTitle?: string;
+  readonly saveLabel?: string;
   readonly triggerCondition?: unknown;
   readonly triggerConditionLocked?: boolean;
   readonly issues?: StoryDraft['editorIssues'];
@@ -382,18 +383,22 @@ export function storyEditorDocumentName(ctx: UIContext, state: StoryEditorState)
   return currentDraft(state)?.document.name || state.target?.id;
 }
 
+function workingSaveStatus(ctx: UIContext, working?: StoryWorkingView): string {
+  return working?.saveLabel ? `<p role="status" data-story-author-save-status data-editor-key="working-save-status">${ctx.escapeHtml(working.saveLabel)}</p>` : '';
+}
+
 function documentActions(ctx: UIContext, state: StoryEditorState, entryExists = false): StoryDocumentActions {
   return storyDocumentActions(state, { entryExists, hasEditingMod: Boolean(storyEditingMods(ctx.game).length) });
 }
 
-function editorDocumentCommands(ctx: UIContext, state: StoryEditorState, actions: StoryDocumentActions, entry = false) {
+function editorDocumentCommands(ctx: UIContext, state: StoryEditorState, actions: StoryDocumentActions, entry = false, working?: StoryWorkingView) {
   const authoring = (action: string, label: string, reason?: string, key?: string) =>
     `<button type="button" class="mini-action" data-authoring-action="${action}"${key ? ` data-editor-key="${key}"` : ''}${reason ? ` disabled title="${ctx.escapeHtml(reason)}"` : ''}>${label}</button>`;
   const editor = (action: string, label: string, reason?: string, danger = false) =>
     button(action, label, Boolean(reason), danger, reason ? ctx.escapeHtml(reason) : undefined);
   return {
     preview: authoring('preview', '试播', actions.preview.disabledReason, 'quick-preview'),
-    save: editor('save', '保存草稿', actions.save.disabledReason),
+    save: editor('save', working ? '保存工作文件' : '保存草稿', working?.located && !state.storageBlocked ? undefined : actions.save.disabledReason),
     info: entry ? '' : button('info', '正文信息', !currentAuthoringDraft(state)),
     check: entry ? authoring('check', '检查内容', actions.check.disabledReason) : '',
     pack: actions.pack.visible ? authoring('pack', '保存到编辑态包', actions.pack.disabledReason) : '',
@@ -409,7 +414,7 @@ function editorInsertCommands(editable: boolean): string {
     + button('moveToCharaspace', '添加角色空间移动', !editable);
 }
 
-function storyRibbonTools(ctx: UIContext, state: StoryEditorState, draft: StoryDraft | undefined, actions: StoryDocumentActions): string {
+function storyRibbonTools(ctx: UIContext, state: StoryEditorState, draft: StoryDraft | undefined, actions: StoryDocumentActions, fileSave?: string): string {
   const tool = renderEditorTool.bind(null, ctx);
   const stack = (tools: string) => `<div class="editor-workspace__tool-stack">${tools}</div>`;
   if (state.preview) return renderEditorToolGroup('试播',
@@ -422,7 +427,7 @@ function storyRibbonTools(ctx: UIContext, state: StoryEditorState, draft: StoryD
     tool('edit', '重命名', 'rename', { kind: 'editor', reason: actions.rename.disabledReason })
     + tool('trash', '删除草稿', 'delete-draft', { kind: 'editor', reason: actions.delete.disabledReason })) : '';
   return renderEditorToolGroup('文档',
-    (hasDocument ? tool('save', '保存草稿', 'save', { kind: 'editor', large: true, reason: actions.save.disabledReason }) : '')
+    (hasDocument ? tool('save', fileSave ? '保存工作文件' : '保存草稿', 'save', { kind: 'editor', large: true, reason: fileSave && !state.storageBlocked ? undefined : actions.save.disabledReason }) : '')
     + stack(tool('open', '打开…', 'open') + tool('new', '新建 Story', 'new', { kind: 'editor', reason: actions.new.disabledReason })
       + (hasDocument ? tool('locate', '在目录中定位', 'locate') : '')))
     + (hasDocument ? renderEditorToolGroup('试播', tool('play', '试播', 'preview',
@@ -436,7 +441,7 @@ function storyRibbonTools(ctx: UIContext, state: StoryEditorState, draft: StoryD
 }
 
 export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorState,
-  instances: BrowseInstanceSnapshot<StoryBrowseInstanceState> | BrowseInstanceSnapshot<EditorBrowseInstanceState>): EditorWorkbenchBusinessChrome {
+  instances: BrowseInstanceSnapshot<StoryBrowseInstanceState> | BrowseInstanceSnapshot<EditorBrowseInstanceState>, fileSave?: string): EditorWorkbenchBusinessChrome {
   ctx = storySourceContext(ctx, state);
   const e = ctx.escapeHtml;
   const draft = currentAuthoringDraft(state);
@@ -449,7 +454,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
     ? state.sourceOptions?.find(option => option.value === state.sourceSelection)?.label : undefined) ?? '当前游戏';
   const access = state.storageBlocked ? '草稿存储不可用' : state.readOnlyReason ? '只读'
     : draft ? '可编辑' : '';
-  const saved = draft?.dirty ? (state.readOnlyReason ? '草稿已保留' : '草稿未保存') : draft?.persisted ? '草稿已保存' : '';
+  const saved = fileSave ? '' : draft?.dirty ? (state.readOnlyReason ? '草稿已保留' : '草稿未保存') : draft?.persisted ? '草稿已保存' : '';
   const message = state.error || state.notice || state.sourceWarning;
   const issues = !entry && !temporaryView ? draft?.editorIssues ?? [] : [];
   const canLocate = issues.some(issue => issue.nodeId);
@@ -457,7 +462,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
     temporaryView, viewOverride: temporaryView ? 'three' : undefined,
     canDuplicate: !temporaryView && Boolean(state.target
       && !(instances.instances.find(instance => instance.id === instances.activeBrowseInstanceId)?.state as StoryBrowseInstanceState | undefined)?.unavailable),
-    commands: editorLayout.state.mode === 'advanced' ? storyRibbonTools(ctx, state, draft, documentActions(ctx, state, hasEntry)) : '',
+    commands: editorLayout.state.mode === 'advanced' ? storyRibbonTools(ctx, state, draft, documentActions(ctx, state, hasEntry), fileSave) : '',
     status: `<span title="${e(state.readOnlyReason ?? source)}">${e([source, access].filter(Boolean).join(' · '))}</span>
       <span title="${e(state.selectedNodeId ?? state.target?.id ?? title)}">${e([title, state.selectedNodeId].filter(Boolean).join(' / '))}</span>
       <div class="editor-workspace__feedback"><span title="${e(message ?? saved)}" role="status">${e([saved, message].filter(Boolean).join(' · '))}</span>
@@ -565,7 +570,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const selectedSender = senders.find(sender => sender.id === input.sender) ?? senders[0];
   const editable = Boolean(draft) && !(state.storageBlocked || Boolean(state.readOnlyReason));
   const advanced = editorLayout.state.mode === 'advanced';
-  const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state));
+  const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state), false, working);
   const canSend = editable && Boolean(input.text.trim());
   const nodes = document?.nodes ?? [];
   const canInsert = workingOrder && !working?.deleteLocked;
@@ -583,8 +588,9 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
     header: editorHistoryHeader(ctx, state, title),
     bodyOverlay: (document ? renderStoryPerformanceEditing(ctx, state, document) : '') + positionTools,
     content: `<div class="story-editor-flow" data-editor-key="flow"${workingOrder ? ' data-story-working-order' : ''}>${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
-  footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
+  footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${working ? '' : draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
       ${sourceStatus(ctx, state)}
+      ${workingSaveStatus(ctx, working)}
       ${authorFileActions(working)}
       <p class="story-editor-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>
       <p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>
@@ -621,14 +627,14 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       { id: 'gates', label: '详细门控', action: 'story-editor-entry-tab:gates' },
     ], state.entryEditorTab ?? 'basic', 'Entry 编辑页') : '';
     const center = baseColumn(ctx, state, 'story-editor-flow', 'center', name);
-    const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state, Boolean(entry)), true);
+    const commands = editorDocumentCommands(ctx, state, documentActions(ctx, state, Boolean(entry)), true, working);
     columns.push({ ...center, className: `${center.className} story-editor-entry-column`,
       header: editorHistoryHeader(ctx, state, name) + (tabs ? `<div class="story-editor-entry-tabs" data-editor-key="entry-tabs">${tabs}</div>` : ''),
       bodyOverlay: '',
       content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
         ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx, state, working) : empty(working ? '当前工作文件无法定位该 Entry。'
           : pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
-      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${authorFileActions(working)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
+      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${authorFileActions(working)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
     { ...baseColumn(ctx, state, 'story-editor-inspector', 'right', 'Entry 属性'),
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });
   } else columns.push(createStoryEditorFlowColumn(ctx, state, working), createStoryEditorInspectorColumn(ctx, state, working));

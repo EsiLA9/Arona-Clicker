@@ -14,6 +14,8 @@ import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './edi
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
 import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
+import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult } from './author-view-save';
 
 function splitRows(text: string): string[] {
   try { return JSON.parse(text).map((item: unknown) => JSON.stringify(item,null,2)); }
@@ -135,9 +137,52 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
 }
 
 export function entityTool(host: Host): WorkbenchToolProvider {
+  const savedViews = new WeakMap<EntityDraft, { writes: AuthorViewSavePort; save: AuthorViewSave; accepted?: PackWorkingCopy }>();
+  const view = (draft: EntityDraft, writes: AuthorViewSavePort) => {
+    let entry = savedViews.get(draft);
+    if (!entry || entry.writes !== writes) {
+      entry?.save.dispose();
+      entry = { writes, save: new AuthorViewSave(writes) };
+      savedViews.set(draft, entry);
+    }
+    return entry;
+  };
+  type Writes = NonNullable<UIController['workbenchContentRuntime']>['workingCopies'];
+  const fenced = (copy: PackWorkingCopy): AuthorViewSaveResult => ({ kind:'fenced', copy,
+    retryable:false, message:'这页的输入或作者来源已变化；仍保留现在的编辑，请重新发起保存。' });
+  const submit = async (draft: EntityDraft, writes: Writes, observer: AuthorViewSaveObserver,
+    expectedEpoch = draft.editEpoch): Promise<AuthorViewSaveResult> => {
+    const entry = view(draft, writes);
+    const current = writes.get(draft.identity.record);
+    if (!current) throw new Error('作者来源不可用，输入仍保留。');
+    const applies = () => observer.current() && draft.editEpoch === expectedEpoch;
+    if (!applies()) return fenced(current);
+    const copy = draft.inputs.size ? saveEntity(writes, draft) : entry.accepted;
+    if (!copy) throw new Error('当前标签没有需要保存的编辑。');
+    entry.accepted = copy;
+    const handle = { ...observer, current: applies };
+    const kind = entry.save.state(copy).kind;
+    const result = await (kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle));
+    return applies() ? result : fenced(copy);
+  };
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
     hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
+    closePlan: state => {
+      const draft = state.tool as EntityDraft;
+      const writes = host().workbenchContentRuntime?.workingCopies;
+      if (!writes) return;
+      const entry = view(draft, writes);
+      const localInput = draft.inputs.size > 0;
+      if (!localInput && (!entry.accepted || ['saved', 'fenced', 'superseded'].includes(entry.save.state(entry.accepted).kind))) return;
+      const epoch = draft.editEpoch;
+      return { localInput, save: observer => submit(draft, writes, observer, epoch), cancelWait: () => entry.save.invalidate() };
+    },
+    dispose: state => {
+      const draft = state.tool as EntityDraft;
+      savedViews.get(draft)?.save.dispose();
+      savedViews.delete(draft);
+    },
     observeWorkingSource: (state, source) => observeEntityInputs(state.tool as EntityDraft, source),
     project(ctx,state) {
       const ctrl = host();
@@ -146,6 +191,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const e = ctx.escapeHtml;
       const query = ctrl.host.packs;
       const copies = ctrl.workbenchContentRuntime?.workingCopies;
+      const owner = copies && view(draft, copies);
       const row = resolveEntityDocument(ctrl, identity);
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
@@ -159,6 +205,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           });
         });
         signal.addEventListener('abort', unbind, { once: true });
+        const unbindSave = copies.subscribePersistence(identity.record, persisted => {
+          if (!signal.aborted && owner?.accepted === persisted && !draft.inputs.size) ctrl.refreshEntityDocument(state);
+        });
+        signal.addEventListener('abort', unbindSave, { once: true });
       };
       if (!row) return {
         columns: [createEditorWorkspaceColumn(ctx, { slot: 'center', key: 'entity-center', hostId: 'entity-center',
@@ -174,6 +224,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';
       const editable = writable();
       const copy = copies?.get(identity.record);
+      const attempt = owner?.accepted && owner.save.state(owner.accepted);
+      const saveTitle = attempt?.kind === 'failed' ? '重试保存' : attempt?.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
+      const displayStatus = !draft.inputs.size && attempt && attempt.kind !== 'fenced'
+        ? authorViewSaveLabel(attempt) : draft.message;
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
         && Object.prototype.hasOwnProperty.call(row.value, field));
@@ -246,8 +300,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
         title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
-        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>保存到工作文件</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
-          <p role="status" data-entity-status>${e(available()?draft.message:'来源已停用，保留原内容。')}</p>
+        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
+          <p role="status" data-entity-status>${e(available()?displayStatus:'来源已停用，保留原内容。')}</p>
           ${conflictMarkup}${form}`,
         bind(root, signal) {
           if (slot === 'right') {
@@ -289,7 +343,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             // a newer accepted read must not silently rebase unfinished input.
             if (!copy) return;
             setEntityInput(draft, row, input.dataset.entityField, text, copy);
-            status('待保存');
+            status('尚未提交 · 当前标签的输入');
           },{signal});
           root.addEventListener('click',async event => {
             const runtime = ctrl.workbenchContentRuntime;
@@ -314,14 +368,22 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               return;
             }
             if (!event.target.closest('[data-entity-save]')) return;
-            const editEpoch = ++draft.editEpoch;
+            const editEpoch = draft.editEpoch;
+            const activeView = ctrl.captureActiveWorkbenchView();
+            const owned = () => activeView() && draft.editEpoch === editEpoch;
+            const current = () => owned() && !draft.inputs.size;
             try {
-              const next = saveEntity(runtime.workingCopies,draft);
-              status('正在保存…');
-              await runtime.workingCopies.flush(next);
-              if (draft.editEpoch === editEpoch && !draft.inputs.size) status('已保存工作修订 r'+next.revision);
+              // The first read in submit happens while local input is still present. Receipt observers
+              // additionally require that no later input is waiting, even across a column rebind.
+              await submit(draft, runtime.workingCopies, { current:owned, publish: state => {
+                if (!current()) return;
+                status(authorViewSaveLabel(state));
+                const button = root.querySelector<HTMLButtonElement>('[data-entity-save]');
+                if (button?.isConnected) button.textContent = state.kind === 'failed' ? '重试保存'
+                  : state.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
+              } }, editEpoch);
             } catch (error) {
-              if (draft.editEpoch === editEpoch) status(String(error));
+              if (owned()) status(String(error));
             }
           },{signal});
         },

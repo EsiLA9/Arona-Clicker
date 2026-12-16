@@ -1,3 +1,5 @@
+import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveResult } from '../workspace/author-view-save';
+import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentQuery } from '../../data-services/authoring/content-query';
 import { openAuthorNavi, openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
@@ -197,6 +199,10 @@ export class StoryEditorController {
     projection?: ReturnType<StoryEditorController['readScopedSource']> };
   private projectedWorkingCopy?: PackWorkingCopy;
   private projectedWorkingProject?: ReturnType<typeof cachedWorkingProject>;
+  private workingSave?: { readonly session: object; readonly owner: StoryBrowseInstanceState; readonly key: string;
+    readonly lease: AuthorViewSave; readonly release: () => void };
+  private readonly workingActions = new WeakMap<StoryBrowseInstanceState, { readonly key: string; readonly copy: PackWorkingCopy }>();
+  private readonly workingInputGeneration = new WeakMap<StoryBrowseInstanceState, number>();
   private workingSourceSubscription?: { packRecordId: string; unsubscribe: () => void };
   private readonly lastGoodWorkingStoryCatalog = new Map<string, ReturnType<typeof storyPackCatalog>>();
   private cachedExplorerProjection?: StoryExplorerProjection;
@@ -275,13 +281,14 @@ export class StoryEditorController {
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     if (this.disposed || !this.ctrl.workbench.session || !copies?.owns(packRecordId)) return;
     if (this.workingSourceSubscription?.packRecordId === packRecordId) return;
-    this.releaseWorkingSource();
+    this.releaseWorkingSource(false);
     const subscription = { packRecordId, unsubscribe: copies.subscribe(packRecordId, () => {
       if (this.workingSourceSubscription === subscription) this.refreshWorkingSourceProjection();
     }) };
     this.workingSourceSubscription = subscription;
   }
-  releaseWorkingSource(): void {
+  releaseWorkingSource(alsoReleaseSave = true): void {
+    if (alsoReleaseSave) this.releaseWorkingSave();
     const subscription = this.workingSourceSubscription;
     this.workingSourceSubscription = undefined;
     subscription?.unsubscribe();
@@ -617,6 +624,7 @@ export class StoryEditorController {
     const instances = this.browseInstances.snapshot();
     const sourceCopy = this.workingTargetSource();
     const working = this.readWorkingTarget(sourceCopy);
+    const workingSave = sourceCopy && this.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
     const fields = working?.row.value;
     const draft = currentAuthoringDraft(this.state);
     const projection = sourceCopy?.kind === 'story' && fields
@@ -638,6 +646,7 @@ export class StoryEditorController {
     const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
+      saveLabel: workingSave && authorViewSaveLabel(workingSave),
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
       entry: sourceCopy.kind === 'entry' ? fields : undefined,
@@ -687,7 +696,7 @@ export class StoryEditorController {
           ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
           · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
-      ...storyEditorBusinessChrome(ctx, this.state, instances) };
+      ...storyEditorBusinessChrome(ctx, this.state, instances, view?.saveLabel) };
   }
 
   private workingTargetSource() {
@@ -698,6 +707,120 @@ export class StoryEditorController {
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = packId && runtimePackAvailable(this.packQuery, packId) ? copies?.get(packId) : undefined;
     return copies && copy ? { copies, copy, id: target.id, kind: target.kind } : undefined;
+  }
+
+  private changeWorkingDefinitions(...args: Parameters<typeof changeWorkingDefinitions>): PackWorkingCopy {
+    const [copies, record] = args;
+    const previous = copies.get(record);
+    const source = this.isOpen() ? this.workingTargetSource() : undefined;
+    const owner = source?.copy.recordId === record ? this.activeBrowseInstance.state : undefined;
+    const next = changeWorkingDefinitions(...args);
+    if (next !== previous && owner && source) this.workingActions.set(owner,
+      { key: this.workingSaveKey(source), copy: next });
+    return next;
+  }
+
+  private workingSaveKey(source: NonNullable<ReturnType<StoryEditorController['workingTargetSource']>>): string {
+    return JSON.stringify([source.copy.recordId, source.kind, source.id, this.packQuery.getRunningPackRevision?.()]);
+  }
+
+  private releaseWorkingSave(): void {
+    const old = this.workingSave;
+    this.workingSave = undefined;
+    old?.lease.dispose();
+    old?.release();
+  }
+
+  private saveLease(source: NonNullable<ReturnType<StoryEditorController['workingTargetSource']>>) {
+    const session = this.ctrl.workbench.session;
+    if (!session || !this.isOpen()) return;
+    const owner = this.activeBrowseInstance.state;
+    const key = this.workingSaveKey(source);
+    const current = this.workingSave;
+    if (current?.session === session && current.owner === owner && current.key === key) return current;
+    this.releaseWorkingSave();
+    const next = { session, owner, key, lease: new AuthorViewSave(source.copies),
+      release: source.copies.subscribePersistence(source.copy.recordId, copy => {
+        if (this.workingSave !== next || this.ctrl.workbench.session !== session || !this.isOpen()
+          || this.activeBrowseInstance.state !== owner) return;
+        const active = this.workingTargetSource();
+        if (active?.copy === copy && this.workingSaveKey(active) === key) this.requestRefresh();
+      }) };
+    this.workingSave = next;
+    return next;
+  }
+
+  /** File authoring and local legacy recovery are different operations. */
+  async saveWorkingDocument(): Promise<AuthorViewSaveResult | undefined> {
+    this.inlineText.finish();
+    const source = this.workingTargetSource();
+    const binding = source && this.saveLease(source);
+    if (!source || !binding || !this.readWorkingTarget(source)) return;
+    const generation = this.workingInputGeneration.get(binding.owner);
+    const observer = {
+      current: () => {
+        const active = this.workingTargetSource();
+        return this.workingSave === binding && this.ctrl.workbench.session === binding.session && this.isOpen()
+          && this.activeBrowseInstance.state === binding.owner && this.workingInputGeneration.get(binding.owner) === generation
+          && active?.copy === source.copy && this.workingSaveKey(active) === binding.key;
+      },
+      publish: () => this.requestRefresh(),
+    };
+    const state = binding.lease.state(source.copy);
+    return state.kind === 'failed' || state.kind === 'checking'
+      ? binding.lease.retry(source.copy, observer) : binding.lease.save(source.copy, observer);
+  }
+
+  workingClosePlan(instance: StoryBrowseInstance): AuthorWorkbenchClosePlan | undefined {
+    const session = this.ctrl.workbench.session;
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    const active = this.isOpen() && this.activeBrowseInstance.state === instance.state;
+    const source = active ? this.workingTargetSource() : undefined;
+    const target = source ? { kind: source.kind, id: source.id } : instance.state.document?.target;
+    const selected = instance.state.snapshot.sourceSelection;
+    const packId = source?.copy.recordId ?? (selected?.startsWith('pack:') ? selected.slice(5) : instance.state.document?.packId);
+    const copy = packId && copies?.get(packId);
+    const accepted = this.workingActions.get(instance.state);
+    if (!session || !copies || !target || !packId || !copy || !accepted || !copies.isDirty(packId)
+      || accepted.key !== this.workingSaveKey({ copies, copy, ...target })
+      || (copies.savedRevision(packId) ?? -1) >= accepted.copy.revision) return;
+    const lease = new AuthorViewSave(copies);
+    let flight: Promise<AuthorViewSaveResult> | undefined;
+    let waitingCopy: PackWorkingCopy | undefined;
+    const resourceKey = instance.resourceKey;
+    const same = () => {
+      const view = this.browseInstances.get(instance.id);
+      return this.ctrl.workbench.session === session && view?.state === instance.state && view.resourceKey === resourceKey;
+    };
+    return {
+      // Active file fields submit each author edit into the shared copy. Legacy
+      // inline edits are not the file-backed authority and are cleaned by their existing leave path.
+      localInput: false,
+      cancelWait: () => lease.dispose(),
+      save: async (observer): Promise<AuthorViewSaveResult> => {
+        const copy = waitingCopy ?? accepted.copy;
+        if (!same()) throw new Error('原作者文件会话已变化，请重新打开。');
+        if (!flight && copies.get(packId) !== copy) return { kind: 'fenced', copy, retryable: false,
+          message: '此页受理后同包又产生了更新的工作稿。请先使用普通保存处理当前版本，或保留工作稿并关闭。' };
+        if (flight) {
+          if (lease.state(copy).kind === 'checking') void lease.retry(copy, observer);
+          return flight;
+        }
+        if (!this.readWorkingTarget({ copies, copy, ...target })) throw new Error('当前声明已移动、缺失或不唯一，请重新打开。');
+        waitingCopy = copy;
+        const inputGeneration = this.workingInputGeneration.get(instance.state);
+        const current = () => same() && observer.current() && copies.get(packId) === copy
+          && this.workingInputGeneration.get(instance.state) === inputGeneration;
+        const scoped = { current, publish: observer.publish };
+        const state = lease.state(copy);
+        const requested = state.kind === 'failed' || state.kind === 'checking' ? lease.retry(copy, scoped) : lease.save(copy, scoped);
+        const pending = requested.then<AuthorViewSaveResult>(result => result.kind === 'saved' && !current()
+          ? { kind: 'fenced', copy, retryable: false, message: '较早修订已保存，较新的输入仍在。请重新保存后再关闭。' } : result)
+          .finally(() => { flight = undefined; waitingCopy = undefined; });
+        flight = pending;
+        return pending;
+      },
+    };
   }
 
   private readWorkingTarget(source = this.workingTargetSource()) {
@@ -745,7 +868,7 @@ export class StoryEditorController {
     const value = type === 'area' ? { type, areaId: id } : { type, characterId: id };
     const { copies, copy, path, row } = working;
     try {
-      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+      const next = this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
         { kind: 'field', path, table: row.table, id: row.id, pointer: row.pointer, field: 'startContext', raw: JSON.stringify(value) },
       ]);
       void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
@@ -793,7 +916,7 @@ export class StoryEditorController {
           field, raw: JSON.stringify(draft.document[field]) });
       }
       if (edits.length) {
-        const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
+        const next = this.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
         void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
       }
       if (!fileOnly) {
@@ -846,7 +969,7 @@ export class StoryEditorController {
     }
     changes.push({ ...address, field: 'nodes', raw: JSON.stringify(nodes) });
     try {
-      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, changes);
+      const next = this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, changes);
       if (action === 'delete-node') {
         if (this.state.insertionBeforeNodeId === nodeId) {
           const following = valueAt(nodes[index], ['id']);
@@ -886,7 +1009,7 @@ export class StoryEditorController {
       : { id, stageId, type: 'click', interaction: { kind: 'button', text: '继续' } };
     const address = { kind: 'field', table: row.table, path, id: row.id } as const;
     try {
-      const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
+      const next = this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
         { ...address, field: 'nodes', raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) },
         { ...address, field: 'stages', raw: JSON.stringify({ ...stages, [stageId]: { advance: kind === 'click' ? 'input' : 'auto' } }) },
       ]);
@@ -910,7 +1033,7 @@ export class StoryEditorController {
       : kind === 'transfer' ? { id, type: kind, transfer: { mode: 'goto', storyId: '' } }
         : kind === 'moveToArea' ? { id, type: kind, areaId: '' } : { id, type: kind, characterId: '' };
     try {
-      const next = changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, [{ kind: 'field',
+      const next = this.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, [{ kind: 'field',
         table: 'stories', path: working.path, id: working.row.id, pointer: working.row.pointer, field: 'nodes',
         raw: JSON.stringify([...nodes.slice(0, index), node, ...nodes.slice(index)]) }]);
       this.state.selectedNodeId = id;
@@ -1259,6 +1382,13 @@ export class StoryEditorController {
         ? !this.registry.storyEntries.has(draft.entryOnly) : !this.registry.stories.has(draft.sourceId ?? draft.document.id));
       if (recovery === draft || inSource && (draft.dirty || draft.persisted || originalPresent) || viewing || missingFromSelectedFiles) active.push(draft);
       else if (draft.persisted || draft.dirty) parked.push(draft);
+    }
+    // A missing reference projection while a new immutable revision parses is
+    // not a missing document. Check the exact file only when we would drop this view.
+    if (previous && !suspended && !active.includes(previous) && state.target && copy && selected && this.readWorkingTarget()) {
+      active.push(previous);
+      const parkedIndex = parked.indexOf(previous);
+      if (parkedIndex !== -1) parked.splice(parkedIndex, 1);
     }
     state.drafts = active;
     state.parkedDrafts = parked;
@@ -1768,6 +1898,7 @@ export class StoryEditorController {
     this.disposed = true;
     const releases = [
       this.unbindWorkspace,
+      () => this.releaseWorkingSave(),
       () => this.releaseWorkingSource(),
       () => this.inlineText.dispose(),
       () => this.requiredFlagDropdown.dispose(),
@@ -1821,19 +1952,9 @@ export class StoryEditorController {
   save(manual = false, refresh = true): boolean {
     this.inlineText.finish();
     if (!this.loaded) return true;
-    if (manual && this.ctrl.legacyAuthoringRetired) {
-      const source = this.workingTargetSource();
-      if (source) {
-        void source.copies.flush(source.copy).catch(error => {
-          this.state.error = error instanceof Error ? error.message : String(error);
-          this.requestRefresh();
-        });
-        return true;
-      }
-      this.state.error = '请打开 Story 所属的文件后再保存。';
-      if (refresh && this.isOpen()) this.requestRefresh();
-      return false;
-    }
+    // The public file-save entry is asynchronous; this synchronous method is
+    // only for the legacy in-page recovery draft and transition preparation.
+    if (manual && this.ctrl.legacyAuthoringRetired) return false;
     const draft = currentAuthoringDraft(this.state);
     if (manual && (this.state.suspendedDraftId || draft && !this.draftSaveAllowed(draft))) {
       this.persist();
@@ -1893,6 +2014,9 @@ export class StoryEditorController {
   }
 
   commitWorkbenchLeave(): void {
+    const working = this.workingTargetSource();
+    if (!working || !this.isOpen() || this.workingSave?.owner !== this.activeBrowseInstance.state
+      || this.workingSave.key !== this.workingSaveKey(working)) this.releaseWorkingSave();
     this.closeAuthoringPreview(); this.previewReturnScroll = undefined;
     this.nodeMenu.close(); this.closeSelectionNavi(); this.closeEditorDialog(); this.requiredFlagDropdown.close(); this.closeThemeContentEdit();
   }
@@ -2084,6 +2208,7 @@ export class StoryEditorController {
   }
 
   clearClosedView(): void {
+    this.releaseWorkingSave();
     this.bindBrowseInputs();
     this.state.target = null;
     this.state.visits = [];
@@ -2710,6 +2835,10 @@ export class StoryEditorController {
       const field = target.dataset.storyWorkingField;
       const nodeId = target.hasAttribute('data-story-working-node-body') ? target.dataset.storyBodyNode : undefined;
       if (nodeId || field === 'name' || field === 'publicDescription' || field === 'openingTitle') {
+        if (this.isOpen()) {
+          const owner = this.activeBrowseInstance.state;
+          this.workingInputGeneration.set(owner, (this.workingInputGeneration.get(owner) ?? 0) + 1);
+        }
         const working = this.readWorkingTarget();
         if (!working || this.state.storageBlocked) return;
         const { copies, copy, path, row } = working;
@@ -2735,7 +2864,7 @@ export class StoryEditorController {
             change = { ...address, field, raw: target.value, asText: true,
               unset: field === 'openingTitle' && target.value === '' };
           }
-          changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
+          this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [change]);
         } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
         return;
       }
@@ -4161,7 +4290,7 @@ export class StoryEditorController {
     const target = files.find(file => file.path === targetPath
       && (Array.isArray(file.document.stories) || copy.source === 'generated' && files.length === 1));
     if (!target && !copy.entityFileMod) throw new Error('目标 Story 工作文件已变化，请重新选择。');
-    const next = changeWorkingDefinitions(copies, packId, copy.revision, [
+    const next = this.changeWorkingDefinitions(copies, packId, copy.revision, [
       { kind: 'add', path: target?.path ?? '', table: 'stories', id: value.id, value },
     ]);
     void (async () => {
@@ -4209,7 +4338,7 @@ export class StoryEditorController {
       }
     }
     if (!edits.length) throw new Error('当前工作文件没有可修改的 Story 定义。');
-    return changeWorkingDefinitions(copies, packId, copy.revision, edits);
+    return this.changeWorkingDefinitions(copies, packId, copy.revision, edits);
   }
 
   private createStoryInMod(): void {
@@ -4459,7 +4588,7 @@ export class StoryEditorController {
       if (remove || !target) throw new Error(`无法确定 ${update.id} 的目录文件。`);
       return { kind: 'add', path: target.path, table: 'storyDirectories', id: update.id, value: { ...update } };
     });
-    const next = changeWorkingDefinitions(copies, packId, copy.revision, edits);
+    const next = this.changeWorkingDefinitions(copies, packId, copy.revision, edits);
     void copies.flush(next).catch(error => this.ctrl.toast.show(`目录工作文件保存失败：${String(error)}`, 'error'));
   }
 
@@ -4491,7 +4620,7 @@ export class StoryEditorController {
         if (placements.length) next.directoryPlacements = placements;
         else delete next.directoryPlacements;
       }
-      const changed = changeWorkingDefinitions(copies, packId, copy.revision, retainedDefinitionFields({ path, table, id }, value, next));
+      const changed = this.changeWorkingDefinitions(copies, packId, copy.revision, retainedDefinitionFields({ path, table, id }, value, next));
       void copies.flush(changed).catch(error => this.ctrl.toast.show(`归档工作文件保存失败：${String(error)}`, 'error'));
       this.ctrl.toast.show('归档位置已写入工作文件。');
     } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -4581,7 +4710,7 @@ export class StoryEditorController {
             && this.directoryReferences(workingCopyId, id, true).some(reference => reference.kind === 'entry')) {
             throw new Error('目录仍有外部 Entry 引用，请先调整归档。');
           }
-          const next = changeWorkingDefinitions(copies, workingCopyId, copy.revision, [
+          const next = this.changeWorkingDefinitions(copies, workingCopyId, copy.revision, [
             { kind: 'field', path: matches[0].path, table: 'storyDirectories', id, field,
               raw: value === undefined ? '' : String(value), asText: typeof value === 'string', unset: value === undefined },
           ]);
@@ -4892,7 +5021,7 @@ export class StoryEditorController {
   private commitWorkingEntryEdits(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
     edits: readonly WorkingDefinitionChange[]) {
     const { copies, copy } = working;
-    const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, edits);
+    const next = this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, edits);
     void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
     return next;
   }
@@ -5096,7 +5225,7 @@ export class StoryEditorController {
         }));
       if (!edits.length) return;
       try {
-        const snapshot = changeWorkingDefinitions(entry.copies, recordId, current.copy.revision, edits);
+        const snapshot = this.changeWorkingDefinitions(entry.copies, recordId, current.copy.revision, edits);
         void entry.copies.flush(snapshot).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
         this.requestRefresh();
       } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -5285,7 +5414,7 @@ export class StoryEditorController {
         }
         const { copies, copy, path, row } = current;
         try {
-          const next = changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field: 'triggerCondition',
+          const next = this.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field: 'triggerCondition',
             path, table: row.table, id: row.id, pointer: row.pointer, raw: JSON.stringify(condition) }]);
           void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
         } catch (error) { return error instanceof Error ? error.message : String(error); }
@@ -5469,7 +5598,7 @@ export class StoryEditorController {
     if (!rename) {
       this.reviewWorkingEntryChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>其他对象的引用会保留，可从引用诊断定位。</p>`,
         opened, async (panel, current) => {
-          const next = changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision,
+          const next = this.changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision,
             [{ kind: 'remove', path: current.path, table: 'stories', id: current.id, pointer: current.row.pointer }],
             undefined, current.copy);
           await current.copies.flush(next);
@@ -5592,7 +5721,11 @@ export class StoryEditorController {
     if (action === 'new') {
       this.createStoryInMod();
     } else if (action === 'rename-id') this.changeStoryId(trigger);
-    else if (action === 'save') this.save(true, false);
+    else if (action === 'save') {
+      if (this.workingTargetSource()) void this.saveWorkingDocument();
+      else if (this.ctrl.legacyAuthoringRetired) this.state.error = '请打开声明所属的工作文件后再保存。';
+      else this.save(true, false);
+    }
     else if (action === 'choose-sender') {
       if (this.advanced) this.revealWorkspaceLeft();
       this.explorerState.auxiliaryTool = 'senders';

@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
+import { expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
+import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
+import { UIController } from '../../../src/ui/controller/controller';
+import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
+import { workingEntityFiles } from '../../../src/data-services/datapack/working-definitions';
+import '../../../src/ui/runtime/service-definitions';
+
+function gate() {
+  let release!: () => void;
+  const waiting = new Promise<void>(resolve => { release = resolve; });
+  return { release, waiting };
+}
+
+it('makes cancel, discard and save-close local to the exact view while IDB is delayed or rejects', async () => {
+  vi.stubGlobal('Blob', NodeBlob);
+  const name = 'entity-close-test';
+  const store = new IndexedDbPackSnapshotStore(name);
+  const peer = new IndexedDbPackSnapshotStore(name);
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  const beforeLayout = editorLayout.state;
+  const r2 = gate(), r3 = gate();
+  let ui: UIController | undefined;
+  try {
+    await game.restorePackManager(store);
+    await game.workingCopies.restore(store);
+    game.applyEnabledPacks();
+    const base = game.getRunningPackId?.('base')!;
+    const item = game.getPackRecord?.(base)?.datapack.items?.find(item => item.name && typeof item.description === 'string')!;
+    expect(item).toBeTruthy();
+    const fork = await game.createAuthorEditingPack(base, 'entity-close-draft');
+    expect(fork.ok, fork.message).toBe(true);
+    const record = fork.packRecordId!;
+    const outcome = await game.applyWorkspaceConfiguration({
+      enabledIds: library.configuration().enabledIds.map(id => id === base ? record : id),
+      order: library.configuration().order,
+    }, true);
+    expect(outcome.ok, outcome.message).toBe(true);
+    await game.openAuthoringWorkingView(record);
+    const ctrl = ui = new UIController(game, root, undefined, configuration);
+    ctrl.resumeInit('base:init:schale_office');
+    ctrl.openStoryEditor(true);
+
+    const click = (selector: string, from: ParentNode = root) => {
+      const button = from.querySelector<HTMLButtonElement>(selector);
+      expect(button, selector).toBeTruthy();
+      button!.click();
+    };
+    const field = (key: string) => root.querySelector<HTMLTextAreaElement>(`[data-entity-field="${key}"]`)!;
+    const type = (key: string, value: string) => {
+      const control = field(key);
+      control.focus();
+      control.value = value;
+      control.dispatchEvent(new Event('input', { bubbles:true }));
+    };
+    const closeView = (id: string) => click(`[data-editor-workspace-action="close"][data-editor-instance="${id}"]`);
+    const choose = (action: string) => click(`[data-modal-action="${action}"]`, document);
+    const status = (part: string, from: ParentNode = root) => from.querySelector(part)?.textContent ?? '';
+    const row = async () => {
+      const { files } = (await peer.pinAuthorFiles([record])).get(record)!;
+      const copy = game.workingCopies.get(record)!;
+      const path = workingEntityFiles(copy, ['items'], item.id).find(file => file.rows.some(row => row.id === item.id))!.path;
+      return JSON.parse(await files.find(file => file.path === path)!.bytes.text()).items.find((row: { id: string }) => row.id === item.id);
+    };
+
+    await vi.waitFor(() => expect(ctrl.openAuthorDeclaration(record, 'items', item.id)).toBe(true));
+    await vi.waitFor(() => expect(field('name')?.value).toBe(item.name));
+    const first = ctrl.browseInstances.active!;
+    type('description', '另一个标签的未提交输入');
+    click('[data-editor-workspace-action="duplicate"]');
+    const second = ctrl.browseInstances.active!;
+    type('name', '将要取消的视图输入');
+    closeView(second.id);
+    choose('cancel-close');
+    expect(ctrl.browseInstances.activeId).toBe(second.id);
+    expect(field('name').value).toBe('将要取消的视图输入');
+    closeView(second.id);
+    choose('discard-view');
+    expect(ctrl.browseInstances.get(second.id)).toBeUndefined();
+    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(field('description').value).toBe('另一个标签的未提交输入');
+    expect((await row()).name).toBe(item.name);
+
+    click('[data-editor-workspace-action="duplicate"]');
+    const third = ctrl.browseInstances.active!;
+    const realCommit = store.commitAuthorAction.bind(store);
+    const calls = vi.spyOn(store, 'commitAuthorAction')
+      .mockImplementationOnce(async () => { await r2.waiting; throw new DOMException('quota', 'QuotaExceededError'); })
+      .mockImplementationOnce(async (id, batch) => { await r3.waiting; return realCommit(id, batch); })
+      .mockImplementation(realCommit);
+    type('name', '第一次接受');
+    closeView(third.id);
+    choose('save-view');
+    choose('save-view');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(1));
+    expect(ctrl.browseInstances.activeId).toBe(third.id);
+    expect((await row()).name).toBe(item.name);
+    choose('cancel-close');
+    type('name', '更晚的本地修改');
+    r2.release();
+    await vi.waitFor(() => expect(game.workingCopies.authorSaveState(record)).toBe('failed'));
+    expect(field('name').value).toBe('更晚的本地修改');
+    expect(status('[data-entity-status]')).not.toContain('已保存');
+    closeView(third.id);
+    choose('save-view');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
+    expect(ctrl.browseInstances.get(third.id)).toBeTruthy();
+    expect((await row()).name).toBe(item.name);
+    r3.release();
+    await vi.waitFor(() => expect(ctrl.browseInstances.get(third.id)).toBeUndefined());
+    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(field('description').value).toBe('另一个标签的未提交输入');
+    expect((await row()).name).toBe('更晚的本地修改');
+    expect((await row()).description).toBe(item.description);
+    click('[data-editor-workspace-action="duplicate"]');
+    await vi.waitFor(() => expect(field('name')?.value).toBe('更晚的本地修改'));
+    expect(status('[data-entity-status]')).not.toContain('已保存');
+    expect(calls).toHaveBeenCalledTimes(2);
+  } finally {
+    r2.release(); r3.release();
+    ui?.destroy(); game.dispose();
+    await store.close(); await peer.close();
+    root.remove();
+    editorLayout.setMode(beforeLayout.mode);
+    editorLayout.setView(beforeLayout.view);
+    localStorage.clear();
+    vi.unstubAllGlobals();
+  }
+}, 35_000);

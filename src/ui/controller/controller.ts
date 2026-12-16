@@ -6,10 +6,11 @@ import { bindDatapackActions } from './controller-actions-datapack';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
-import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
+import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, worldWorkingClosePlan, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { EditorLocationHistory, type EditorLocation } from '../workspace/editor-location-history';
+import { confirmAuthorWorkbenchClose } from '../workspace/author-workbench-close';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { cachedWorkingProject, readWorkingProject, retryWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -17,7 +18,7 @@ import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import { editorRecoveryNodes } from '../workspace/editor-recovery-tree';
-import { createStoryBrowseInstanceSeed, type StoryBrowseInstanceState } from '../story-editor/workspace-session';
+import { createStoryBrowseInstanceSeed, type StoryBrowseInstance, type StoryBrowseInstanceState } from '../story-editor/workspace-session';
 import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey, worldRuntimeSourceKey } from '../runtime-editor/world-browser-provider';
 import { worldCatalogFromProject, type WorldAuthoringSource } from '../runtime-editor/world-authoring-source';
 import { applyEditorWorkspaceWidths, bindEditorWorkspace, editorPackOrganizationLabel, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, isEditorWorkspaceSlotVisible, setEditorWorkspaceFolded, reflectEditorWorkspaceChrome, reflectEditorWorkspaceRail, setEditorWorkspaceView, type EditorWorkspaceBinding, type EditorWorkspaceChrome } from '../workspace/editor-workspace';
@@ -2597,6 +2598,17 @@ export class UIController {
       && this.panelState.workspaceNavigation?.current === route && this.host.packs.getRunningPackRevision?.() === revision;
   }
 
+  /** Owns view publication, not the lifetime of an accepted author write. */
+  captureActiveWorkbenchView(): () => boolean {
+    const { session } = this.workbench;
+    const active = this.browseInstances.active;
+    const intent = this.workbenchIntent;
+    const revision = this.host.packs.getRunningPackRevision?.();
+    return () => Boolean(session && active) && !this.destroyed && session === this.workbench.session
+      && active?.id === this.browseInstances.activeId && active?.state === this.browseInstances.active?.state
+      && this.workbenchIntent === intent && revision === this.host.packs.getRunningPackRevision?.() && !this.packInteractionBlocked();
+  }
+
   private locating?: { readonly request: EditorResourceOpenRequest; readonly location: WorkbenchLocation };
 
   /** The registered Provider and the Explorer install one candidate, or neither changes. */
@@ -3471,6 +3483,7 @@ export class UIController {
       },
       back: () => this.storyEditor.workspaceBack(),
       duplicate: () => this.storyEditor.duplicateActiveResource(),
+      closePlan: instance => this.storyEditor.workingClosePlan(instance as StoryBrowseInstance),
       locate: active => {
         const recovery = this.storyEditor.activeRecoveryIdentity();
         return active.resourceKey ? { type: 'story', resourceKey: recovery?.resourceKey ?? active.resourceKey,
@@ -3486,6 +3499,7 @@ export class UIController {
       project: (ctx, target) => this.projectWorldDocument(ctx, target as WorldBrowserSession),
       back: () => this.closeEditorWorkspace(),
       duplicate: () => this.duplicateWorldResource(),
+      closePlan: instance => worldWorkingClosePlan(instance as WorldBrowserSession, this.workbenchContentRuntime?.workingCopies),
       locate: (_active, ctx) => {
         const target = this.activeWorldTarget(ctx);
         return target && { type: 'world', ...target };
@@ -3512,10 +3526,17 @@ export class UIController {
     }
   }
 
-  private closeWorkbenchInstance(id: BrowseInstanceId): boolean {
+  private closeWorkbenchInstance(id: BrowseInstanceId, approved = false): boolean {
     const closing = this.browseInstances.get(id);
     if (!closing) return false;
-    if (this.workbench.hasPendingToolInput(closing)
+    const plan = !approved && this.workbench.closePlan(closing);
+    if (plan) {
+      const session = this.workbench.session;
+      confirmAuthorWorkbenchClose(this.modal, plan, () => !this.destroyed && Boolean(session) && session === this.workbench.session
+        && this.browseInstances.get(id)?.state === closing.state, () => this.closeWorkbenchInstance(id, true));
+      return true;
+    }
+    if (!approved && this.workbench.hasPendingToolInput(closing)
       && !window.confirm('此标签有尚未提交的输入。放弃这些修改并关闭吗？')) return false;
     const active = this.browseInstances.activeId === id;
     return this.transitionWorkbench((rollback, prepareLeave) => {

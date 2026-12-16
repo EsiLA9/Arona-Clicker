@@ -1,0 +1,142 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
+import { editorLayout } from '../../src/ui/workspace/editor-workspace';
+import { UIController } from '../../src/ui/controller/controller';
+
+const gate = () => {
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  return { wait, release };
+};
+
+it('uses the real Story and Entry Ribbon to await native receipts without losing newer accepted input', async () => {
+  vi.stubGlobal('Blob', NodeBlob);
+  const factory = new IDBFactory();
+  const store = new IndexedDbPackSnapshotStore('story-view-save', undefined, undefined, factory);
+  const peer = new IndexedDbPackSnapshotStore('story-view-save', undefined, undefined, factory);
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  const old = editorLayout.state;
+  let ctrl: UIController | undefined;
+  const block = gate();
+  try {
+    await game.restorePackManager(store);
+    await game.workingCopies.restore(store);
+    game.applyEnabledPacks();
+    const base = game.getRunningPackId('base')!;
+    const fork = await game.createAuthorEditingPack(base, 'story-view-save');
+    expect(fork.ok, fork.message).toBe(true);
+    const record = fork.packRecordId!;
+    const selected = await game.applyWorkspaceConfiguration({
+      enabledIds: library.configuration().enabledIds.map(id => id === base ? record : id),
+      order: library.configuration().order,
+    }, true);
+    expect(selected.ok, selected.message).toBe(true);
+    const initial = await game.openAuthoringWorkingView(record);
+    const project = await readWorkingProject(initial);
+    expect(project.status).toBe('complete');
+    const story = project.definitions.find(row => row.table === 'stories')!;
+    const entry = project.definitions.find(row => row.table === 'activeStories')!;
+    const sid = (story.value as { id: string }).id;
+    const eid = (entry.value as { id: string }).id;
+    game.retireLegacyAuthoring();
+
+    const controller = ctrl = new UIController(game, root, undefined, configuration);
+    controller.storyEditor.preferAdvancedWorkspace();
+    controller.openStoryEditor(true);
+    await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
+    root.querySelector<HTMLButtonElement>('[data-editor-action="info"]')!.click();
+    controller.flushUIUpdates();
+    const field = (name: string) => root.querySelector<HTMLInputElement>('[data-story-working-field="' + name + '"]')!;
+    const status = () => root.querySelector('[data-story-author-save-status]')?.textContent ?? '';
+    const set = (name: string, value: string) => {
+      const input = field(name);
+      expect(input).not.toBeNull();
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      controller.flushUIUpdates();
+    };
+    const save = () => {
+      const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-editor-action="save"], [data-editor-action="save"]');
+      expect(ribbon?.disabled).toBe(false);
+      ribbon!.click();
+      controller.flushUIUpdates();
+    };
+
+    await vi.waitFor(() => expect(field('name')).not.toBeNull());
+    const prior = game.getAppliedWorkingRevision(record);
+    const actual = store.commitAuthorAction.bind(store);
+    const commit = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async () => {
+      await block.wait;
+      throw new DOMException('older-Story-save-fault', 'QuotaExceededError');
+    }).mockImplementation(actual);
+    set('name', '较早 Story 内容');
+    const r2 = game.workingCopies.get(record)!;
+    const firstTicket = game.workingCopies.actionTicket(r2)!;
+    save(); save();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(status()).toContain('正在保存');
+    set('name', '后输入 Story 内容');
+    expect(field('name').value).toBe('后输入 Story 内容');
+    expect(status()).not.toContain('已保存');
+    const r3 = game.workingCopies.get(record)!;
+    expect(r3.revision).toBeGreaterThan(r2.revision);
+    await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'activeStories', eid)).toBe(true));
+    await vi.waitFor(() => expect(field('openingTitle')).not.toBeNull());
+    set('openingTitle', 'Entry 最新开幕标题');
+    const finalCopy = game.workingCopies.get(record)!;
+    const finalTicket = game.workingCopies.actionTicket(finalCopy)!;
+    save();
+    block.release();
+    expect(await firstTicket.result).toMatchObject({ status: 'failed' });
+    expect(await finalTicket.result).toMatchObject({ status: 'saved' });
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(status()).toContain('已保存');
+    });
+    expect(status()).not.toContain('older-Story-save-fault');
+    expect(field('openingTitle').value).toBe('Entry 最新开幕标题');
+    const durable = (await peer.pinAuthorFiles([record])).get(record)!;
+    const storyBytes = await durable.files.find(file => file.path === story.source.path)!.bytes.text();
+    const entryBytes = await durable.files.find(file => file.path === entry.source.path)!.bytes.text();
+    expect(storyBytes).toContain('后输入 Story 内容');
+    expect(entryBytes).toContain('Entry 最新开幕标题');
+    commit.mockRejectedValueOnce(new DOMException('Entry retry quota', 'QuotaExceededError'));
+    set('openingTitle', '保留至第二次保存');
+    const retryCopy = game.workingCopies.get(record)!;
+    const failedTicket = game.workingCopies.actionTicket(retryCopy)!;
+    save();
+    expect(await failedTicket.result).toMatchObject({ status:'failed', retryable:true });
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(status()).toContain('保存失败');
+    });
+    expect(field('openingTitle').value).toBe('保留至第二次保存');
+    save();
+    const retryTicket = game.workingCopies.actionTicket(retryCopy)!;
+    expect(retryTicket.actionId).toBe(failedTicket.actionId);
+    expect(retryTicket.attempt).toBe(failedTicket.attempt + 1);
+    expect(await retryTicket.result).toMatchObject({status:'saved'});
+    expect(await failedTicket.result).toMatchObject({status:'failed'});
+    expect(game.workingCopies.get(record)).toBe(retryCopy);
+    expect(game.getAppliedWorkingRevision(record)).toBe(prior);
+  } finally {
+    block.release();
+    ctrl?.destroy();
+    game.dispose();
+    root.remove();
+    editorLayout.setMode(old.mode);
+    editorLayout.setView(old.view);
+    localStorage.clear();
+    await peer.close();
+    await store.close();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}, 30_000);
