@@ -4,8 +4,8 @@ import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRo
 import { authorizePayment, paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
 import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts';
 import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
-import { rejected, type CommandCommitPort, type CommandOutcome } from '../../contracts/runtime/command-outcome';
-import { detachReceipt, ready } from '../../runtime/command-commit';
+import { rejected, type CommandCommitPort, type CommandOutcome, type CommandPreparation } from '../../contracts/runtime/command-outcome';
+import { detachReceipt, ready, type CommandDecision } from '../../runtime/command-commit';
 import { isGlobalResource } from '../../types/ids';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
@@ -21,7 +21,7 @@ import type {
 import type { EntryEffectDef } from '../../../data-services/contracts/world';
 import type { VisibilitySnapshot } from '../../../engine/contracts/reveal';
 import type { PlayerState } from '../../types/state';
-import type { TravelResult } from '../../contracts/runtime/results';
+import type { TravelResult, TravelOutcome, TravelReceipt, TravelDenial } from '../../contracts/runtime/results';
 import { Registry } from '../../../data-services/registry/registry';
 import { EventBus } from '../../../engine/core/event-bus';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
@@ -33,6 +33,7 @@ import { TriggerSystem } from '../../../engine/effect/trigger-system';
 import { VisibilityEngine } from '../../../engine/visibility/visibility-engine';
 import { DevLog } from '../../../engine/core/dev-log';
 import { StoryService } from '../story/story-service';
+import type { StoryNodeSource } from '../../contracts/runtime/story-node-playback';
 import { InitSavepoint } from '../../state/init-savepoint';
 import { extra, mergeExtra } from '../../../engine/extra/index';
 import { mountInitTriggers, unmountInitTriggers, type InitTriggerGroupState } from './init-mount';
@@ -82,6 +83,7 @@ export interface InitServiceOptions {
   clearLocalVisibility: () => void;
   /** 用当前 state 重算可见性并落盘。 */
   refreshVisibility: () => void;
+  recheckStudentBlocks: () => void;
   /** 停止 tick 循环。 */
   stop: () => void;
   /** 生成一份新的默认 PlayerState。 */
@@ -352,46 +354,53 @@ export class InitService {
     }
   }
 
-  /**
-   * 在当前世界线内移动到 Area（玩家入口）——可达性层。
-   * 门槛链：存在 → 同 Init → 非演出锁定 → 邻接或地图交通 → 可见且解锁。
-   * 剧情声明阻塞移动时禁止玩家手动移动；Story 自身要求移动（travelToArea effect）视 allowDuringStory 放行。
-   * checkAdjacency=false：Story 移动不判断拓扑（仍校验同 Init），用于 Talklet 触发跨区移动。
-   */
-  travelToArea(areaId: AreaId, allowDuringStory = false, checkAdjacency = true, onCommitted?: (result: Extract<TravelResult, { success: true }>) => void): TravelResult {
-    const admission = this.getAreaTravelStatus(areaId, allowDuringStory, checkAdjacency);
-    if (!admission.success) {
-      this.opts.devLog.record(`移动失败：${areaId}`, { source: 'area', level: 'warning', details: admission.error });
-      return admission;
-    }
+  /** Player command owns a single authoritative arrival receipt. */
+  travelToArea(areaId: AreaId): TravelOutcome {
+    return this.opts.commandCommit.execute('area.travel', context => this.prepareTravel(context, areaId));
+  }
+
+  /** Story owner bypasses the manual movement gate and topology, not rule execution or atomicity. */
+  travelToStoryArea(areaId: AreaId, source?: StoryNodeSource, updateScene = true): TravelOutcome {
+    return this.opts.commandCommit.execute('area.travel', context => this.prepareTravel(context, areaId, { source, updateScene }));
+  }
+
+  /** Join only the explicit parent's private preparation; never recursively execute a command. */
+  prepareTravel(context: CommandPreparation, areaId: AreaId, story?: Readonly<{ source?: StoryNodeSource; updateScene?: boolean }>): CommandDecision<TravelReceipt, TravelDenial> {
+    this.opts.commandCommit.assertPreparation(context);
+    const admission = this.getAreaTravelStatus(areaId, story !== undefined, story === undefined);
+    if (!admission.success) return rejected('denied', admission.error, admission);
     const state = this.state;
+    if (!state.worldProgressId) throw new Error('AreaTravelWorldUnavailable');
     const area = this.opts.registry.areas.get(areaId)!;
     const fromAreaId = admission.fromAreaId;
+    const priorRequests = new Set(state.storyEffectStarts?.map(request => request.requestId));
 
-    this.opts.storyService.clearPassiveIfPlaying();
-
+    this.opts.storyService.prepareAreaTransition(context, areaId, story?.source, story?.updateScene);
     state.currentAreaId = areaId;
     const visitedAreas = state.visitedAreas ?? [];
-    const isFirstEnter = !visitedAreas.includes(areaId);
-    if (!visitedAreas.includes(areaId)) {
-      state.visitedAreas = [...visitedAreas, areaId];
-    }
+    const firstVisit = !visitedAreas.includes(areaId);
+    if (firstVisit) state.visitedAreas = [...visitedAreas, areaId];
     this.opts.informationRevealAdapter.grantOnVisitArea(areaId);
-    const committed: Extract<TravelResult, { success: true }> = { success: true, areaId, fromAreaId,
-      ...(admission.method && admission.method !== 'adjacent' ? { method: admission.method } : {}) };
-    onCommitted?.(committed);
     for (const spotId of area.defaultSpots ?? []) {
       if ((state.spotLevels[spotId] ?? 0) > 0) continue;
       this.opts.mutations.setSpotLevel(spotId, 1);
     }
     this.opts.statsService.recordAreaEntered(areaId);
     this.opts.eventBus.emit({ type: 'areaEntered', areaId, fromAreaId });
-    this.applyEntryEffects(area.enterEffects, isFirstEnter);
-    this.opts.refreshVisibility();
+    this.applyEntryEffects(area.enterEffects, firstVisit);
     this.opts.affectorEngine.recheckAll();
     this.opts.milestoneAdapter.reconcileCurrent();
-    this.opts.devLog.record(`已移动到 ${area.name}`, { source: 'area', level: 'success' });
-    return committed;
+    this.opts.recheckStudentBlocks();
+    // Prepare the derived view from the draft; rollback rebuilds it from published state.
+    this.opts.visibilityEngine.recomputeAll(state);
+    context.afterCommit('area-arrival-log', () => this.opts.devLog.record(`已移动到 ${area.name}`, {
+      source: 'area', level: 'success',
+    }));
+    return ready({
+      areaId, fromAreaId, worldProgressId: state.worldProgressId, firstVisit,
+      method: admission.method ?? (story ? 'story' : 'adjacent'),
+      storyRequestIds: (state.storyEffectStarts ?? []).filter(row => !priorRequests.has(row.requestId)).map(row => row.requestId),
+    });
   }
 
   /** Read-only admission snapshot. The command reruns this exact chain before effects. */

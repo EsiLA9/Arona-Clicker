@@ -26,6 +26,7 @@ export class AreaMapController {
   constructor(private readonly ctrl: UIController) {}
   private get session(): AreaMapSession | undefined { return this.ctrl.panelState.areaMapSession; }
   private allowed(intent: 'openAreaMap' | 'attemptAreaTravel'): boolean {
+    if (intent === 'attemptAreaTravel' && this.session?.travelUnconfirmed) return false;
     return getForegroundInteractionStatus(this.ctrl.game, this.ctrl.panelState, intent, {
       confirmation: this.ctrl.modal.isOpen(), submitting: this.session?.submitting,
     }).allowed;
@@ -309,7 +310,7 @@ export class AreaMapController {
   }
   private commitTravel(areaId: string, nodeId: string | null): void {
     const s = this.session;
-    if (!s || s.submitting) return;
+    if (!s || s.submitting || s.travelUnconfirmed) return;
     s.submitting = true;
     this.apply();
     try {
@@ -318,11 +319,12 @@ export class AreaMapController {
       const timestamp = Date.now();
       const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
       const result = this.ctrl.commands.travelToArea(areaId);
-      if (result.success) {
-        this.ctrl.pendingTravelChats.push({ text: `移动到了 ${this.ctrl.game.world.areas.get(result.areaId)?.name ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
+      if (result.status === 'committed') {
+        this.ctrl.pendingTravelChats.push({ text: `移动到了 ${this.ctrl.game.world.areas.get(result.result.areaId)?.name ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
         this.close(false); this.ctrl.scheduleRender();
       } else {
-        s.feedback = { mapId: s.currentMapId, nodeId, text: areaMapReason(result.error) };
+        s.feedback = { mapId: s.currentMapId, nodeId, text: areaMapReason(result.status === 'indeterminate' ? 'TravelUnconfirmed' : result.reason) };
+        if (result.status === 'indeterminate') s.travelUnconfirmed = true;
       }
     } finally {
       s.submitting = false;

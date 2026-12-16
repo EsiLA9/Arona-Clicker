@@ -8,7 +8,7 @@ import type { EventBus } from '../../../engine/core/event-bus';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
 import type { EffectEngine } from '../../../engine/effect/effect-engine';
 import type { PlayerState } from '../../types/state';
-import type { StoryStartResult, TravelResult } from '../../contracts/runtime/results';
+import type { StoryStartResult, TravelOutcome } from '../../contracts/runtime/results';
 import type { StoryService } from './story-service';
 import type { StoryAction, StoryEntryRequest, StoryOverlayCommand, StoryPresentationCommand, StoryStateAction } from '../../../data-services/contracts/story-node-actions';
 import type { StoryNodeActionOutcome, StoryNodePlaybackHost, StoryNodeSource } from '../../contracts/runtime/story-node-playback';
@@ -28,7 +28,7 @@ export interface StoryNodeActionHostOptions {
   readonly conditionSystem: Pick<ConditionSystem, 'evaluateGroup'>;
   readonly getState: () => PlayerState;
   readonly storyService: Pick<StoryService, 'getCurrentStoryId' | 'hasCompletedStory' | 'startStory' | 'startCardStory'>;
-  readonly travelToArea: (areaId: string, allowDuringStory: boolean, checkAdjacency: boolean, onCommitted?: (result: Extract<TravelResult, { success: true }>) => void) => TravelResult;
+  readonly travelToArea: (areaId: string, source?: StoryNodeSource) => TravelOutcome;
   readonly eventBus: Pick<EventBus, 'emit'>;
   /** Optional lifecycle-aware route for StoryNode overlay and presentation commands. */
   readonly presentation?: Pick<StoryNodePresentationPort, 'preflight' | 'execute'>;
@@ -442,17 +442,17 @@ export function createStoryNodeActionHost(options: StoryNodeActionHostOptions): 
           return { status: 'applied' };
         }
         case 'travel': {
-          const recordTravel = (result: Extract<TravelResult, { success: true }>) => receipts.push({
-            effectIndex: 0, op: 'travel', target: action.areaId, status: result.fromAreaId === result.areaId ? 'noop' : 'changed',
-            before: result.fromAreaId, after: result.areaId, details: { notice: action.notice ?? false, ...result },
-          });
-          const result = options.travelToArea(action.areaId, true, false, recordTravel);
-          // Story travel was historically best-effort: domain-level denials such as
-          // AlreadyThere or NotInThisInit do not fault the Story action chain.
-          if (!receipts.length) {
-            if (result.success) recordTravel(result);
-            else receipts.push({ effectIndex: 0, op: 'travel', target: action.areaId, status: 'noop', details: { notice: action.notice ?? false, ...result } });
-          }
+          const outcome = options.travelToArea(action.areaId, source);
+          if (outcome.status === 'committed') {
+            const result = outcome.result;
+            receipts.push({
+              effectIndex: 0, op: 'travel', target: action.areaId, status: 'changed',
+              before: result.fromAreaId, after: result.areaId, details: { notice: action.notice ?? false, ...result },
+            });
+          } else if (outcome.status === 'rejected' && outcome.category === 'denied' && outcome.detail) {
+            // A declared world admission denial retains Story's historical no-op policy.
+            receipts.push({ effectIndex: 0, op: 'travel', target: action.areaId, status: 'noop', details: { notice: action.notice ?? false, ...outcome.detail } });
+          } else return rejected(`AreaTravelFailed:${outcome.reason}`);
           return { status: 'applied', receipts };
         }
         case 'overlay':

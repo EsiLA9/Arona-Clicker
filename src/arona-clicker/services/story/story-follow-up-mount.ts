@@ -31,9 +31,17 @@ export class StoryFollowUpMount {
     private readonly getState: () => PlayerState,
     private readonly startStoryEntry: StartStoryEntry,
     private readonly createAreaStoryDelivery: CreateAreaStoryDelivery,
+    private readonly schedulePassive: (deliver: () => void) => void = deliver => queueMicrotask(deliver),
   ) {
     eventBus.on('storyCompleted', () => this.reconcile());
     eventBus.on('areaEntered', event => this.onAreaEntered(event.areaId));
+    eventBus.observe('areaEntered', event => {
+      const world = this.getState().worldProgressId;
+      this.schedulePassive(() => {
+        const current = this.getState();
+        if (current.worldProgressId === world && current.currentAreaId === event.areaId) this.startOptionalPassive(event.areaId);
+      });
+    }, 'story-optional-arrival-follow-up');
   }
 
   mountForInit(initId: string): void {
@@ -111,8 +119,13 @@ export class StoryFollowUpMount {
       this.mounted.delete(id);
     }
 
-    // Passive FollowUps keep their existing direct-start behavior and one-success-per-entry-event limit.
-    for (const [id, followUp] of matching) {
+  }
+
+  private startOptionalPassive(areaId: string): void {
+    // Necessary authored requests keep priority over a convenience start at the same arrival.
+    if (this.getState().storyEffectStarts?.some(request => request.owner === null)) return;
+    for (const [id, followUp] of this.mounted) {
+      if (followUp.waitFor.areaId !== areaId) continue;
       const target = this.registry.storyEntries.get(followUp.outcome.storyEntryId);
       if (target?.activation.kind === 'active') continue;
       if (!this.startStoryEntry(followUp.outcome.storyEntryId)) continue;

@@ -356,14 +356,15 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
       const timestamp = Date.now();
       const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
       const result = ctrl.commands.travelToArea(areaId);
-      if (result.success) {
-        const area = ctrl.game.world.areas.get(areaId);
+      if (result.status === 'committed') {
+        const area = ctrl.game.world.areas.get(result.result.areaId);
         ctrl.toast.show(`已前往 ${area?.name ?? areaId}`, 'success');
         // 与 Talklet 的 travelToArea（notice=true）一致：在聊天流显示「移动到了 XX」迷你条目。
         // 进 travel 队列：移动触发的剧情与通知在同一次 render，通知必须先于剧情内容入流
         ctrl.pendingTravelChats.push({ text: `移动到了 ${area?.name ?? areaId}`, owner, timestamp, afterStoryOutput });
       } else {
-        ctrl.toast.show(`无法移动：${travelErrorText[result.error] ?? result.error}`, 'error');
+        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认移动结果，请重新打开游戏核对。'
+          : `无法移动：${result.detail ? travelErrorText[result.detail.error] : '本次移动没有提交，可以检查后重试。'}`, 'error');
       }
       ctrl.refreshPanels(['left', 'center', 'right']);
       ctrl.refreshChatPanel();

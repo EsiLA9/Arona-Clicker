@@ -302,8 +302,9 @@ describe('content column composition', () => {
     const oldToken = ctrl.columns.token(id)!;
     game.story.clearAllCurrentStories();
     const travel = game.travelToArea('base:area:schale_library');
-    expect(travel.success).toBe(true);
-    const destination = travel.areaId;
+    expect(travel.status).toBe('committed');
+    if (travel.status !== 'committed') throw new Error(travel.reason);
+    const destination = travel.result.areaId;
 
     expect(ctrl.refreshCurrentSpotCards('travel-rebind')).toBe(true);
     const rebound = ctrl.columns.node(id)!;

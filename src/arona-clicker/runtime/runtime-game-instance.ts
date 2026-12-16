@@ -34,7 +34,7 @@ import { EngineWitness } from '../../engine/core/engine-witness';
 import type { WitnessDeclaration, WitnessHandle, WitnessKey, WitnessRequest, WitnessScope, WitnessStepKey } from '../../engine/contracts/witness';
 import type { TimedAffectorRequest } from '../../engine/contracts/timed-affector';
 import { checkedFrame } from '../../engine/effect/timed-affector';
-import type { TravelResult } from '../contracts/runtime/results';
+import type { TravelOutcome, TravelResult } from '../contracts/runtime/results';
 import { StoryService } from '../services/story/story-service';
 import { previewEntryCheck, StoryPreviewConditions } from '../services/story/story-preview-conditions';
 import type { StoryOutputEntry } from '../../engine/contracts/story-playback-state';
@@ -272,6 +272,7 @@ export class GameInstance {
       getState: () => this._state,
       setState: next => { this.assertWriteAuthorized(); this._state = next; },
       refreshVisibility: () => this.refreshVisibility(),
+      recheckStudentBlocks: () => this.recheckStudentBlocks(),
     }, options);
     const variantTranslation = new VariantTranslationService({
       content: options.variantTranslationContentResolver,
@@ -1320,10 +1321,8 @@ export class GameInstance {
    * 非 passive 剧情演出进行中时禁止移动（防止演出背景被切换）；该限制对
    * Story 自身要求移动（travelToArea effect）放开；Story 移动可跳过拓扑（checkAdjacency=false）。
    */
-  travelToArea(areaId: AreaId, allowDuringStory = false, checkAdjacency = true, onCommitted?: (result: Extract<TravelResult, { success: true }>) => void): TravelResult {
-    const result = this.initService.travelToArea(areaId, allowDuringStory, checkAdjacency, onCommitted);
-    if (result.success) this.recheckStudentBlocks(); // 到达新区域可能满足对话空间阻断条件
-    return result;
+  travelToArea(areaId: AreaId): TravelOutcome {
+    return this.initService.travelToArea(areaId);
   }
 
   getAreaTravelStatus(areaId: AreaId): TravelResult {

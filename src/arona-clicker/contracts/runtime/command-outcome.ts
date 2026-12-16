@@ -46,14 +46,20 @@ export interface PreparedOwnerWrite {
   install(): void;
 }
 
+/** Borrowed only for the synchronous preparation of one instance command. */
+export interface CommandPreparation {
+  readonly operationId: string;
+  facts(): readonly FactRef[];
+  stageOwner(write: PreparedOwnerWrite): void;
+  /** Optional delivery, after authority and captured business facts have been published. */
+  afterCommit(label: string, work: () => void): void;
+}
+
 export interface CommandCommitPort {
+  assertPreparation(context: CommandPreparation): void;
   execute<T, D = never>(
     kind: string,
-    prepare: (context: {
-      readonly operationId: string;
-      facts(): readonly FactRef[];
-      stageOwner(write: PreparedOwnerWrite): void;
-    }) => {kind: 'ready'; result: T} | CommandRejection<D>,
+    prepare: (context: CommandPreparation) => {kind: 'ready'; result: T} | CommandRejection<D>,
   ): CommandOutcome<T, D>;
   lookup(operationId: string): CommandLookup;
   readonly isBusy: boolean;

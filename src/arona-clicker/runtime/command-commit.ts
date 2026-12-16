@@ -3,7 +3,7 @@ import type { EventBus, ObservationBatch } from '../../engine/core/event-bus';
 import type { GameEvent } from '../../engine/types/events';
 import {
   rejected,
-  type CommandLookup, type CommandOutcome, type CommandRejection, type FactRef, type NotificationWarning, type PreparedOwnerWrite,
+  type CommandLookup, type CommandOutcome, type CommandRejection, type CommandPreparation, type NotificationWarning, type PreparedOwnerWrite,
 } from '../contracts/runtime/command-outcome';
 
 export interface CommitDraft {
@@ -13,11 +13,7 @@ export interface CommitDraft {
   discard(): void;
 }
 
-export interface CommitContext {
-  readonly operationId: string;
-  facts(): readonly FactRef[];
-  stageOwner(write: PreparedOwnerWrite): void;
-}
+export type CommitContext = CommandPreparation;
 
 type OperationRecord = Extract<CommandLookup, { state: 'committed' | 'indeterminate' }>;
 
@@ -55,6 +51,7 @@ export class CommandCommit {
   private sequence = 0;
   private progressRevision = 0;
   private active?: string;
+  private preparation?: CommandPreparation;
   private fault?: Extract<CommandLookup, { state: 'indeterminate' }>;
   private readonly records = new Map<string, OperationRecord>();
   private readonly participants: (() => CommitDraft)[] = [];
@@ -101,6 +98,12 @@ export class CommandCommit {
       ?? (this.active === operationId ? { state: 'in-progress', operationId } : { state: 'unknown' });
   }
 
+  assertPreparation(context: CommandPreparation): void {
+    if (this.preparation !== context || this.active !== context.operationId || !this.bus.preparing) {
+      throw new Error('InvalidCommandPreparation');
+    }
+  }
+
   execute<T, D = never>(kind: string, decide: (context: CommitContext) => CommandDecision<T, D>): CommandOutcome<T, D> {
     try { this.assertWrite(); } catch (error) { return rejected('unavailable', describe(error)); }
     if (this.isQuarantined) return rejected('unavailable', 'CommandStateQuarantined');
@@ -114,6 +117,7 @@ export class CommandCommit {
     let capture: ObservationBatch<GameEvent> | undefined;
     const drafts: CommitDraft[] = [];
     const owners: PreparedOwnerWrite[] = [];
+    const deliveries: { label: string; work: () => void }[] = [];
     let result: T;
     try {
       capture = this.bus.beginObservationBatch();
@@ -127,7 +131,12 @@ export class CommandCommit {
           }
           owners.push(write);
         },
+        afterCommit: (label, work) => {
+          this.assertPreparation(context);
+          deliveries.push({ label, work });
+        },
       };
+      this.preparation = context;
       const decision = decide(context);
       if ('status' in decision) {
         capture.close();
@@ -147,15 +156,18 @@ export class CommandCommit {
       this.remember({ state: 'committed', operationId, kind, result, delivery: 'notifying', warnings: [] });
       stage = 'committed';
       this.witness?.finishOperation('committed', this.progressRevision);
-      let warnings: readonly NotificationWarning[];
-      try { warnings = Object.freeze([...capture.publish()]); }
-      catch (error) {
-        warnings = Object.freeze([Object.freeze({
-          eventIndex: -1, eventType: kind, observer: 'event-publication', code: 'DeliveryFailed', message: describe(error),
-        })]);
+      const warnings: NotificationWarning[] = [];
+      const warn = (observer: string, error: unknown) => warnings.push(Object.freeze({
+        eventIndex: -1, eventType: kind, observer, code: 'DeliveryFailed', message: describe(error),
+      }));
+      try { warnings.push(...capture.publish()); }
+      catch (error) { warn('event-publication', error); }
+      for (const { label, work } of deliveries) {
+        try { work(); } catch (error) { warn(label, error); }
       }
-      this.remember({ state: 'committed', operationId, kind, result, delivery: 'complete', warnings });
-      return Object.freeze({ status: 'committed', operationId, result, replayed: false, notificationWarnings: warnings });
+      const publishedWarnings = Object.freeze(warnings);
+      this.remember({ state: 'committed', operationId, kind, result, delivery: 'complete', warnings: publishedWarnings });
+      return Object.freeze({ status: 'committed', operationId, result, replayed: false, notificationWarnings: publishedWarnings });
     } catch (error) {
       capture?.close();
       const rollbackError = this.discard(drafts, Boolean(capture?.facts.length));
@@ -166,6 +178,7 @@ export class CommandCommit {
         diagnostic: Object.freeze({ operationId, message: describe(error) }),
       });
     } finally {
+      this.preparation = undefined;
       this.active = undefined;
     }
   }

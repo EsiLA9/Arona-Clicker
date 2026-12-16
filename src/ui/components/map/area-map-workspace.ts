@@ -9,6 +9,8 @@ import { travelErrorText } from '../shared/errors';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
 
 export function areaMapReason(reason?: string): string {
+  if (reason === 'TravelUnconfirmed') return '无法确认移动结果，请重新打开游戏核对。';
+  if (reason === 'CommandPreparationFailed') return '本次移动没有提交，可以检查后重试。';
   if (reason === 'Unavailable') return '目标不可用';
   if (reason === 'Locked') return '条件尚未满足';
   return reason ? travelErrorText[reason as keyof typeof travelErrorText] ?? '暂时无法操作' : '';

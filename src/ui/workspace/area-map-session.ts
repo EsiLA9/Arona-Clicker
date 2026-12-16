@@ -13,6 +13,7 @@ export interface AreaMapSession {
   view: AreaMapView;
   revision: number;
   submitting: boolean;
+  travelUnconfirmed?: boolean;
   feedback: { mapId: string; nodeId: string | null; text: string } | null;
 }
 

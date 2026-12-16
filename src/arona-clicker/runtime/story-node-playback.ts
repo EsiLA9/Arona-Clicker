@@ -19,7 +19,7 @@ export function createStoryNodePlayback(
     conditionSystem: game.conditionSystem,
     getState: () => game.state,
     storyService: game.storyService,
-    travelToArea: (areaId, allowDuringStory, checkAdjacency) => game.travelToArea(areaId, allowDuringStory, checkAdjacency),
+    travelToArea: (areaId, source) => game.initService.travelToStoryArea(areaId, source),
     eventBus: game.eventBus,
     presentation: game.storyPresentation,
   });
@@ -30,8 +30,8 @@ export function createStoryNodePlayback(
         : { type: 'chara' as const, characterId: node.characterId };
       const owner = context.type === 'chara' ? context.characterId : null;
       if (node.type === 'moveToArea' && !source.replayId) {
-        const result = game.travelToArea(node.areaId, true, false);
-        if (!result.success) return { status: 'rejected', error: `AreaTravelFailed:${result.error}` };
+        const outcome = game.initService.travelToStoryArea(node.areaId);
+        if (outcome.status !== 'committed') return { status: 'rejected', error: `AreaTravelFailed:${outcome.reason}` };
       }
       game.eventBus.emit({ type: 'storyContextMoved', context, owner,
         ...(source.runId ? { runId: source.runId } : {}), ...(source.replayId ? { replayId: source.replayId } : {}) });

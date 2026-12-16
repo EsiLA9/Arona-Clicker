@@ -16,7 +16,7 @@ import { rejected, type CommandCommitPort, type CommandOutcome } from '../contra
 import type { GachaService } from '../services/economy/gacha-service';
 import type { AreaId } from '../../engine/types/index';
 import type { TickResult } from '../../engine/contracts/tick';
-import type { TravelResult } from '../contracts/runtime/results';
+import type { TravelOutcome } from '../contracts/runtime/results';
 import type { AreaMapOpenResult } from '../contracts/world/area-map-query';
 import type { SaveData } from '../contracts/runtime/save-data';
 import type { RuntimeWorldApplyResult, RuntimeWorldDraft } from '../contracts/runtime/runtime-content';
@@ -70,7 +70,7 @@ export interface GameCommandSource {
   previewMapEncounterSources(runId: string): MapRunEncounterSourcePreview | null;
   commitMapEncounterRound(command: MapRunEncounterCommitCommand): CommandOutcome<MapRun>;
   readonly themeContentEditor?: ThemeContentEditorService;
-  travelToArea(areaId: AreaId, allowDuringStory?: boolean, checkAdjacency?: boolean): TravelResult;
+  travelToArea(areaId: AreaId): TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
   openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
@@ -125,7 +125,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
     get variantTraining() { game.assertCommandAvailable?.(); return game.variantTraining; },
     enterVariantTraining: (spotId, functionalityId) => game.enterVariantTraining(spotId, functionalityId),
-    travelToArea: (areaId, allowDuringStory, checkAdjacency) => game.travelToArea(areaId, allowDuringStory, checkAdjacency),
+    travelToArea: areaId => hostAvailable() ? game.travelToArea(areaId) : rejected('unavailable', 'GameWriteUnavailable'),
     openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
     openCollectedAreaMap: index => game.openCollectedAreaMap(index),
     openAreaMapFromNode: (mapId, nodeId) => game.openAreaMapFromNode(mapId, nodeId),

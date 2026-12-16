@@ -77,6 +77,7 @@ export interface WiringHooks {
   getState(): PlayerState;
   setState(next: PlayerState): void;
   refreshVisibility(): void;
+  recheckStudentBlocks(): void;
 }
 
 /** 组装全部子系统并接线；调用方随后即可使用 GameInstance。 */
@@ -331,7 +332,7 @@ export function wireGameInstance(
     passivePools: g.passivePoolSystem,
     presentation: g.storyPresentation,
     getState: getRuleState,
-    travelToArea: (areaId, allowDuringStory, checkAdjacency, onCommitted) => g.travelToArea(areaId, allowDuringStory, checkAdjacency, onCommitted),
+    travelToArea: (areaId, source, updateScene) => g.initService.travelToStoryArea(areaId, source, updateScene),
   });
   const storyEntryReactions = new StoryEntryReactionMount(
     g.registry,
@@ -355,6 +356,11 @@ export function wireGameInstance(
       entryId: storyEntryId,
       areaId,
       sourceId,
+    }),
+    deliver => queueMicrotask(() => {
+      try { deliver(); }
+      catch (error) { g.devLog.record('到达后的可选剧情未能交付', { source: 'story', level: 'warning',
+        details: error instanceof Error ? error.message : String(error) }); }
     }),
   );
   const storyAvailabilityDeliveries = new StoryAvailabilityDeliveryMount(
@@ -430,6 +436,7 @@ export function wireGameInstance(
       g.visibilityEngine.clearLocal();
     },
     refreshVisibility: hooks.refreshVisibility,
+    recheckStudentBlocks: hooks.recheckStudentBlocks,
     stop: () => g.stop(),
     createDefaultState: () => createDefaultPlayerState(),
     invalidateTimerLease: () => { g.sessionService.invalidateTimerLease(); },

@@ -24,6 +24,17 @@ export type TravelResult =
   | { success: true; areaId: AreaId; fromAreaId: AreaId | null; method?: 'adjacent' | 'visited' | 'transit' | 'mapDirect' }
   | { success: false; areaId: AreaId; error: TravelError };
 
+export type TravelDenial = Extract<TravelResult, { success: false }>;
+export type TravelReceipt = Readonly<{
+  areaId: AreaId;
+  fromAreaId: AreaId | null;
+  worldProgressId: string;
+  method: 'adjacent' | 'visited' | 'transit' | 'mapDirect' | 'story';
+  firstVisit: boolean;
+  storyRequestIds: readonly string[];
+}>;
+export type TravelOutcome = CommandOutcome<TravelReceipt, TravelDenial>;
+
 export type EnhancementPurchaseError =
   | 'NotFound'
   | 'NotVisible'

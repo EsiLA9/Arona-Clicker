@@ -25,6 +25,7 @@ export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
   informationRevealed: { purpose: '记录一项已授权的世界信息', emit: ['state-mutation-service'], subscribe: ['area-map-query', 'entity-presentation'] },
   storyAreaTraveled: { purpose: 'Story 的区域移动成功；StoryNode事件可带 owner/runId 路由', emit: ['story-node-action-host'], subscribe: ['ui-controller-events'] },
   storyTriggered: { purpose: '剧情开始；StoryNode事件可带 owner/runId/replayId 路由', emit: ['story-service'], subscribe: ['condition-deps', 'ui-controller-events'] },
+  storyEffectStartQueued: { purpose: '已提交的剧情启动请求；只唤醒调度，不开始播放', emit: ['story-service'], subscribe: ['story-service'] },
   storyPlaybackChanged: { purpose: 'Runtime剧情表现与输出已提交；owner与一次性重读通道分别路由', emit: ['story-service'], subscribe: ['ui-controller-events'] },
   storyContextMoved: { purpose: 'Story节点切换当前Area/Chara聊天空间', emit: ['story-service'], subscribe: ['ui-controller-events'] },
   storyRunEnded: { purpose: 'StoryNode来源链终止并释放该run表现资源', emit: ['story-node-presentation-host'], subscribe: ['ui-controller-events'] },

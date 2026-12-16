@@ -1,3 +1,4 @@
+import type { CommandPreparation } from '../../contracts/runtime/command-outcome';
 import { storyNodeDisplay } from '../../../data-services/authoring/story-content-display';
 import { storyEntryType } from '../../../data-services/contracts/story-entry';
 import { validateStoryContinuations } from '../../../data-services/validation/story-continuations';
@@ -24,7 +25,7 @@ import type { StoryAuthoringResult, StoryPreviewCheckItem } from '../../contract
 import type { StoryRunFlags } from '../../../engine/contracts/story-run-flags';
 import { isStoryRunFlags } from '../../../data-services/validation/story-run-flags';
 import type { CompletedStory, StoryEnding, CompletionId, StoryAward } from '../../types/story-state';
-import type { TravelResult } from '../../contracts/runtime/results';
+import type { TravelOutcome } from '../../contracts/runtime/results';
 import type { StoryNodePresentationPort } from './story-node-presentation-host';
 import { PassivePoolSystem } from '../economy/passive-pool-system';
 import { validateStoryNodeStructure } from '../../../data-services/validation/story-node-structure';
@@ -74,12 +75,17 @@ export interface StoryServiceOptions {
   eventBus: EventBus;
   passivePools: PassivePoolSystem;
   getState: () => PlayerState;
-  travelToArea: (areaId: string, allowDuringStory?: boolean, checkAdjacency?: boolean, onCommitted?: (result: Extract<TravelResult, { success: true }>) => void) => TravelResult;
+  travelToArea: (areaId: string, source?: StoryNodeSource, updateScene?: boolean) => TravelOutcome;
   /** Owns run-scoped overlay and entity presentation lifetime. UI selects its active owner explicitly. */
   presentation?: StoryNodePresentationPort;
   random?: () => number;
   clock?: StoryPlaybackClock;
 }
+
+type StoryAreaTransition = {
+  retiring: Set<StoryNodeSession>;
+  scenes: Map<StoryNodeSession, NonNullable<StoryNodeSession['scene']>>;
+};
 
 type StartOptions = {
   force?: boolean; skipConditions?: boolean; replaceAny?: boolean; initialFlags?: StoryRunFlags;
@@ -198,15 +204,7 @@ export class StoryService {
       commitPassiveDrawCursor: (id,cursor)=>opts.mutations.commitPassiveDrawCursor(id,cursor),
       startStory: (storyId, expectedType, owner, startOpts) => this.startStory(storyId, expectedType, owner, startOpts),
     };
-    opts.eventBus.on('areaEntered', event => {
-      const source = this.activeSource;
-      if (event.type !== 'areaEntered' || !source || event.fromAreaId === event.areaId) return;
-      const session = this.sessionForSource(source);
-      const context = { type: 'area' as const, areaId: event.areaId };
-      if (session && session.source.runId === source.runId) {this.coordinator.clearPositioned(source.historyId!);session.scene = context;}
-      this.withSource(source, () => opts.eventBus.emit({ type: 'storyContextMoved', context, owner: null,
-        ...(source.runId ? { runId: source.runId } : {}), ...(source.replayId ? { replayId: source.replayId } : {}) }));
-    });
+    opts.eventBus.observe('storyEffectStartQueued', event => this.scheduleCommittedStarts(event.worldProgressId), 'story-start-wake');
     opts.eventBus.on('chatFlowCleared', event => {
       if (!event.runId) this.coordinator.clear(event.owner ?? null, event.replayId);
     });
@@ -341,8 +339,8 @@ export class StoryService {
       if (existing && existing !== session) return { status: 'rejected', error: 'StorySpaceOccupied' };
     }
     if (context.type === 'area' && !session.replay && this.state.currentAreaId !== context.areaId) {
-      const result = this.opts.travelToArea(context.areaId, true, false);
-      if (!result.success) return { status: 'rejected', error: `AreaTravelFailed:${result.error}` };
+      const outcome = this.opts.travelToArea(context.areaId, source, false);
+      if (outcome.status !== 'committed') return { status: 'rejected', error: `AreaTravelFailed:${outcome.reason}` };
       if (!this.isCurrent(session)) return { status: 'replaced' };
     }
     this.coordinator.clearPositioned(source.historyId!);
@@ -362,8 +360,8 @@ export class StoryService {
     if (session.replay && this.authoringPreview) return undefined;
     const context = session.documents.get(session.source.rootStoryId)?.startContext;
     if (!session.entry.travelToStartContext || context?.type !== 'area' || this.state.currentAreaId === context.areaId) return undefined;
-    const result = this.opts.travelToArea(context.areaId, true, false);
-    return result.success ? undefined : `AreaTravelFailed:${result.error}`;
+    const outcome = this.opts.travelToArea(context.areaId);
+    return outcome.status === 'committed' ? undefined : `AreaTravelFailed:${outcome.reason}`;
   }
 
   private withSource<T>(source: StoryNodeSource | undefined, work: () => T): T {
@@ -723,14 +721,57 @@ export class StoryService {
       storyEntryType(session.entry) !== 'passive' || session.entry.blocksInteraction === true);
   }
 
-  clearPassiveIfPlaying(owner?: string | null): void {
-    const sessions = owner === undefined ? [...this.sessions.values()] : [this.sessionFor(normalizeOwner(owner))];
-    for (const session of sessions) {
-      const entry = session?.entry;
-      if (session && !session.source.replayId && !this.isContinuationWait(session) && entry && entry.activation.kind !== 'active' && entry.interruptible !== false && entry.blocksInteraction !== true) {
-        this.endSession(session, 'cancelled');
-      }
+  private readonly areaTransitions = new WeakMap<CommandPreparation, StoryAreaTransition>();
+
+  /** Session ownership changes at install; abandoning a prepared arrival does not touch players/timers. */
+  prepareAreaTransition(preparation: CommandPreparation, areaId: string, source?: StoryNodeSource, updateScene = true): void {
+    this.opts.commandCommit.assertPreparation(preparation);
+    let transition = this.areaTransitions.get(preparation);
+    if (!transition) {
+      const draft: StoryAreaTransition = { retiring: new Set(), scenes: new Map() };
+      transition = draft;
+      this.areaTransitions.set(preparation, draft);
+      preparation.stageOwner({
+        preflight: () => [...draft.retiring, ...draft.scenes.keys()].every(session => this.isCurrent(session) && !session.closed),
+        install: () => {
+          for (const [session, scene] of draft.scenes) {
+            if (!draft.retiring.has(session)) session.scene = scene;
+          }
+          for (const session of draft.retiring) {
+            markSessionClosed(session);
+            if (session.source.replayId) this.replaySessions.delete(session.source.replayId);
+            else this.sessions.delete(ownerKey(session.source.owner));
+          }
+        },
+      });
     }
+
+    const activeSession = source && this.sessionForSource(source);
+    const retire = (session: StoryNodeSession) => {
+      if (transition.retiring.has(session)) return;
+      transition.retiring.add(session);
+      for (const child of this.allSessions().filter(candidate => candidate.source.parentHistoryId === session.source.historyId)) retire(child);
+      preparation.afterCommit('area-retire-passive-story', () => {
+        try { this.coordinator.end(session.source.owner, session.source.replayId); }
+        finally {
+          try { session.player.cancel(); } finally { this.closePresentation(session.source, 'cancelled'); }
+        }
+      });
+    };
+    for (const session of this.sessions.values()) {
+      const entry = session.entry;
+      if (session !== activeSession && !session.source.replayId && !this.isContinuationWait(session) &&
+        entry.activation.kind !== 'active' && entry.interruptible !== false && entry.blocksInteraction !== true) retire(session);
+    }
+
+    if (!source || !updateScene || source.isReplay) return;
+    const scene = { type: 'area' as const, areaId };
+    if (activeSession && activeSession.source.runId === source.runId && !transition.retiring.has(activeSession)) {
+      transition.scenes.set(activeSession, scene);
+      preparation.afterCommit('area-clear-story-layout', () => this.coordinator.clearPositioned(source.historyId!));
+    }
+    this.withSource(source, () => this.opts.eventBus.emit({ type: 'storyContextMoved', context: scene, owner: null,
+      ...(source.runId ? { runId: source.runId } : {}), ...(source.replayId ? { replayId: source.replayId } : {}) }));
   }
 
   hasCompletedStory(storyId: string): boolean { return this.state.storyLog.some(story => story.settlementStoryId === storyId); }
@@ -851,7 +892,8 @@ export class StoryService {
       requestId, entryId:entry.id, owner, worldProgressId,
       causalChainId:source?.causalChainId ?? requestId, handoffCount,
     })) return {error:'StoryEffectRequestConflict'};
-    this.scheduleCommittedStarts(worldProgressId);
+    // A discarded attempt must not wake or consume previously committed requests.
+    this.opts.eventBus.emit({ type: 'storyEffectStartQueued', worldProgressId, requestId, entryId: entry.id });
     return {requestId};
   }
 

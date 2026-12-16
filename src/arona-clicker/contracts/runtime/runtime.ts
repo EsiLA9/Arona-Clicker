@@ -785,7 +785,7 @@ export interface GameCommands {
   readonly variantTraining: VariantTrainingPort;
   /** Validate the Spot and enter/resume the fixed three-battle translated scenario. */
   enterVariantTraining(spotId: string, functionalityId: string): MapRun;
-  travelToArea(areaId: AreaId, allowDuringStory?: boolean, checkAdjacency?: boolean): TravelResult;
+  travelToArea(areaId: AreaId): import('./results').TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
   openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;

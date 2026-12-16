@@ -38,6 +38,7 @@ export type GameEvent =
   | { type: 'informationRevealed'; target: WorldInformationTargetRef }
   | { type: 'storyAreaTraveled'; areaId: string; owner?: string | null; runId?: string }
   | { type: 'storyTriggered'; storyId: string; owner?: string | null; runId?: string; replayId?: string; isolated?: boolean; isReplay?: boolean; context?: { type: 'area'; areaId: string } | { type: 'chara'; characterId: string } }
+  | { type: 'storyEffectStartQueued'; worldProgressId: string; requestId: string; entryId: string }
   | { type: 'storyPlaybackChanged'; owner: string | null; replayId?: string }
   | { type: 'storyContextMoved'; context: { type: 'area'; areaId: string } | { type: 'chara'; characterId: string }; owner: string | null; runId?: string; replayId?: string }
   | { type: 'storyRunEnded'; owner: string | null; runId: string; reason: StoryRunEndReason; replayId?: string;
