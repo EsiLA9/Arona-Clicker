@@ -11,7 +11,7 @@ import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
-import { cachedWorkingProject, readWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { cachedWorkingProject, readWorkingProject, retryWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
@@ -3536,7 +3536,7 @@ export class UIController {
         this.worldProjectCache.set(id, cached);
         const load = (snapshot: PackWorkingCopy, retryFailed = false) => {
           cached!.error = undefined;
-          cached!.task = readWorkingProject(snapshot, retryFailed).then(project => {
+          cached!.task = (retryFailed ? retryWorkingProject(snapshot) : readWorkingProject(snapshot)).then(project => {
             if (query.getRunningPackRevision?.() !== generation || runtimePackId(query, entry.modName) !== id || this.worldProjectCache.get(id) !== cached
               || cached!.copy !== snapshot || runtime.workingCopies.get(id) !== snapshot) return;
             cached!.project = project;
@@ -3554,6 +3554,7 @@ export class UIController {
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
           if (this.destroyed || this.worldProjectCache.get(id) !== cached || query.getRunningPackRevision?.() !== generation
             || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
+          this.workbench.observeWorkingSource(next);
           cached!.copy = next;
           cached!.project = undefined;
           load(next);

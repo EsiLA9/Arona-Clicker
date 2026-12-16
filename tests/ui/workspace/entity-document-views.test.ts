@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
+import { workingFileText } from '../../../src/data-services/datapack/working-copy';
 
 it('uses two real entity tabs for one declaration, preserves foreground input on background close and reads accepted edits', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -62,12 +63,41 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     const revision = game.workingCopies.get(edit.id)!.revision;
     click('[data-entity-save]');
     await vi.waitFor(() => expect(game.workingCopies.get(edit.id)!.revision).toBeGreaterThan(revision));
+    await vi.waitFor(() => expect(root.querySelector('[data-entity-status]')?.textContent).toContain('已保存'));
     click('[data-editor-workspace-action="activate"][data-editor-instance="' + second.id + '"]');
     await vi.waitFor(() => expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('name'));
     expect(name().value).toBe('只属于第二个标签');
     click('[data-entity-discard]');
     await vi.waitFor(() => expect(name()?.value).toBe('第三个标签提交'));
     expect(root.querySelector('[data-entity-conflict]')).toBeNull();
+
+    // These two publications happen without giving the render queue a chance to see
+    // a missing row, while the unfinished view is in the background.
+    type('旧声明的未提交输入');
+    expect(ctrl.activateEditorBrowseInstance(third.id)).toBe(true);
+    const identity = { recordId: edit.id, table: 'items', key: item.id } as const;
+    const resolved = ctrl.authoringProjectIndex()!.resolve(identity);
+    if (resolved.kind !== 'unique') throw new Error('test declaration must be unique');
+    const path = resolved.row.declaration.record.source.path;
+    const original = game.workingCopies.get(edit.id)!;
+    const file = original.baseline.find(row => row.path === path)!;
+    const previous = JSON.parse(workingFileText(original, file));
+    const missing = { ...previous, items: previous.items.filter((row: { id: string }) => row.id !== item.id) };
+    const replacement = { ...previous, items: previous.items.map((row: { id: string }) =>
+      row.id === item.id ? { ...row, description: '相同路径下重新创建的声明' } : row) };
+    const removed = game.workingCopies.writeFrom(original, [{ path, text: JSON.stringify(missing) }]);
+    const recreated = game.workingCopies.writeFrom(removed, [{ path, text: JSON.stringify(replacement) }]);
+    await game.workingCopies.flush(recreated);
+    expect(ctrl.activateEditorBrowseInstance(second.id)).toBe(true);
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('已观察到声明丢失');
+      expect(name()?.value).toBe('旧声明的未提交输入');
+    });
+    expect(root.querySelector('[data-entity-retain]')).toBeNull();
+    click('[data-entity-save]');
+    expect(game.workingCopies.get(edit.id)!.revision).toBe(recreated.revision);
+    click('[data-entity-discard]');
+    await vi.waitFor(() => expect(name()?.value).toBe('第三个标签提交'));
   } finally {
     controller?.destroy();
     game.dispose();

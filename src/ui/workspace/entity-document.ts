@@ -106,18 +106,20 @@ interface EntityInput {
   readonly revision: number;
   readonly original: string;
   readonly declarationFingerprint: string;
+  readonly addressLost?: true;
 }
 
 export interface EntityDraft {
   readonly identity: EntityDocumentIdentity;
   readonly inputs: Map<string, EntityInput>;
   message: string;
+  editEpoch: number;
   selected?: string;
 }
 
 function seed(identity: EntityDocumentIdentity, title: string, status?: string): BrowseInstanceSeed<WorkbenchToolState> {
   const reuseKey = declarationAddress(identity.record, identity.table, identity.key);
-  const draft: EntityDraft = { identity: { ...identity }, inputs: new Map(), message: '' };
+  const draft: EntityDraft = { identity: { ...identity }, inputs: new Map(), message: '', editEpoch: 0 };
   return { providerKey: 'entity-document', kind: 'tool', reuseKey, resourceKey: reuseKey,
     state: { tool: draft }, presentation: { title, status } };
 }
@@ -142,13 +144,24 @@ export function resolveEntityDocument(ctrl: UIController, identity: EntityDocume
   const source = pack.name + ' · ' + pack.version + ' · ' + record;
   if (info.editingMode === 'editing') {
     const copy = ctrl.workbenchContentRuntime?.workingCopies.get(record);
-    // A published index can briefly precede a new immutable working file. Never project
-    // that old row onto the new revision or allow commands to write through it.
+    if (!copy) return;
+    // Prefer the published exact index. During a write, resolve the declaration in
+    // the current immutable file instead of transiently unmounting the active form
+    // or projecting a row indexed for the preceding revision.
     const result = ctrl.authoringProjectIndex()?.resolve({ recordId: record, table, key });
-    if (result?.kind !== 'unique' || !copy || result.row.revision !== copy.revision) return;
-    const { declaration } = result.row;
-    return { ...identity, source, revision: copy.revision, path: declaration.record.source.path,
-      label: declaration.name || key, value: declaration.record.value as Record<string, unknown> };
+    if (result?.kind === 'ambiguous' && result.rows.some(row => row.revision === copy.revision)) return;
+    if (result?.kind === 'unique' && result.row.revision === copy.revision) {
+      const { declaration } = result.row;
+      return { ...identity, source, revision: copy.revision, path: declaration.record.source.path,
+        label: declaration.name || key, value: declaration.record.value as Record<string, unknown> };
+    }
+    try {
+      const rows = locateWorkingEntity(copy, table, key);
+      if (rows.length !== 1) return;
+      const { path, value } = rows[0];
+      return { ...identity, source, revision: copy.revision, path,
+        label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
+    } catch { return; }
   }
   const definitions = info.datapack[table];
   if (!Array.isArray(definitions)) return;
@@ -158,9 +171,9 @@ export function resolveEntityDocument(ctrl: UIController, identity: EntityDocume
   return { ...identity, source, label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? key), value };
 }
 
-// Keep only conflict evidence, never another mutable declaration in a view. Combined
-// length/two independent 32-bit digests distinguish same-content deletion/reappearance
-// from ordinary disjoint edits in an already touched definition file.
+// Keep only conflict evidence, never another mutable declaration in a view.
+// An identical declaration in a touched source file is conservatively considered
+// a conflict. This heuristic by itself cannot detect unobserved deletion/recreation.
 function fingerprint(value: Record<string, unknown>): string {
   const text = JSON.stringify(value);
   let a = 2166136261, b = 0;
@@ -177,12 +190,13 @@ export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || !row.path || row.revision === undefined || !Object.prototype.hasOwnProperty.call(row.value, field)) return;
   const existing = draft.inputs.get(field);
+  draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: row.revision,
     original: JSON.stringify(row.value[field]), declarationFingerprint: fingerprint(row.value) });
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
+  return Boolean(input.addressLost) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)
     || JSON.stringify(row.value[field]) !== input.original
     || (!matchesWorkingFile(copy, input.path, input.revision) && fingerprint(row.value) === input.declarationFingerprint);
 }
@@ -201,6 +215,22 @@ function locateWorkingEntity(copy: PackWorkingCopy, table: DatapackListField, ke
   });
   return workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(r => r.id === key)
     .map(row => ({ path: file.path, value: row.value as Record<string, unknown>, pointer: row.pointer })));
+}
+
+/** Inspect each published immutable source, before asynchronous index work can coalesce it. */
+export function observeEntityInputs(draft: EntityDraft, copy: PackWorkingCopy): void {
+  if (copy.recordId !== draft.identity.record || !draft.inputs.size
+    || ![...draft.inputs.values()].some(input => !input.addressLost && input.revision < copy.revision)) return;
+  let uniquePath: string | undefined;
+  try {
+    const matches = locateWorkingEntity(copy, draft.identity.table, draft.identity.key);
+    if (matches.length === 1) uniquePath = matches[0].path;
+  } catch { /* A broken source cannot establish continuity for this existing input. */ }
+  for (const [field, input] of draft.inputs) {
+    if (!input.addressLost && input.revision < copy.revision && uniquePath !== input.path) {
+      draft.inputs.set(field, { ...input, addressLost: true });
+    }
+  }
 }
 
 export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' | 'write'>, draft: EntityDraft) {

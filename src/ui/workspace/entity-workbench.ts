@@ -12,7 +12,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityInputConflict, entityRows, itemRarities, itemTypes, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
+import { documentFields, documentSeed, entityInputConflict, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
 function splitRows(text: string): string[] {
@@ -138,6 +138,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
     hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
+    observeWorkingSource: (state, source) => observeEntityInputs(state.tool as EntityDraft, source),
     project(ctx,state) {
       const ctrl = host();
       const draft = state.tool as EntityDraft;
@@ -174,10 +175,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const editable = writable();
       const copy = copies?.get(identity.record);
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
-      const canRetain = conflicts.some(([field, input]) => row.path === input.path
+      const canRetain = conflicts.some(([field, input]) => !input.addressLost && row.path === input.path
         && Object.prototype.hasOwnProperty.call(row.value, field));
       const conflictMarkup = conflicts.length ? '<div role="alert" data-entity-conflict><p>这些字段的文件值已变化，未提交输入仍在编辑区：</p><ul>'
-        + conflicts.map(([field]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code></li>').join('')
+        + conflicts.map(([field, input]) => '<li>' + e(field) + '：<code>' + e(JSON.stringify(row.value[field]) ?? '字段不存在') + '</code>'
+          + (input.addressLost ? '（已观察到声明丢失或移位，不能将旧输入用于当前声明）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const order = documentFields[row.table]?.split(' ') ?? [];
@@ -273,7 +275,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           const status = (message:string) => {
             draft.message = message;
             const element = root.querySelector<HTMLElement>('[data-entity-status]');
-            if (!signal.aborted && element) element.textContent = message;
+            if (!signal.aborted && element?.isConnected) element.textContent = message;
+            else ctrl.refreshEntityDocument(state);
           };
           root.addEventListener('input',event => {
             const input = event.target;
@@ -299,9 +302,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (retain || discard) {
               const currentCopy = runtime.workingCopies.get(identity.record);
               if (!currentCopy) return status('来源不可用。');
+              draft.editEpoch++;
               for (const [field, input] of draft.inputs) {
                 if (!entityInputConflict(latest, input, field, currentCopy)) continue;
-                if (retain && (input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
+                if (retain && (input.addressLost || input.path !== latest.path || !Object.prototype.hasOwnProperty.call(latest.value, field))) continue;
                 draft.inputs.delete(field);
                 if (retain) setEntityInput(draft, latest, field, input.text);
               }
@@ -309,12 +313,15 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               return;
             }
             if (!event.target.closest('[data-entity-save]')) return;
+            const editEpoch = ++draft.editEpoch;
             try {
               const next = saveEntity(runtime.workingCopies,draft);
               status('正在保存…');
               await runtime.workingCopies.flush(next);
-              if (!draft.inputs.size) status('已保存工作修订 r'+next.revision);
-            } catch (error) { status(String(error)); }
+              if (draft.editEpoch === editEpoch && !draft.inputs.size) status('已保存工作修订 r'+next.revision);
+            } catch (error) {
+              if (draft.editEpoch === editEpoch) status(String(error));
+            }
           },{signal});
         },
       }));

@@ -199,8 +199,7 @@ const completedProjectReads = new WeakMap<PackWorkingCopy, ProjectRead>();
 const failedProjectReads = new WeakSet<PackWorkingCopy>();
 
 /** Read the immutable files and declarations belonging to this exact working revision. */
-export function readWorkingProject(copy: PackWorkingCopy, retryFailed = false): Promise<ProjectRead> {
-  if (retryFailed && failedProjectReads.delete(copy)) projectReads.delete(copy);
+export function readWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
   let result = projectReads.get(copy);
   if (!result) {
     result = readProject(workingPackSource(copy, false), false).then(project => {
@@ -213,6 +212,12 @@ export function readWorkingProject(copy: PackWorkingCopy, retryFailed = false): 
     projectReads.set(copy, result);
   }
   return result;
+}
+
+/** Evict only a failed exact read; consumers of successful or pending reads keep sharing it. */
+export function retryWorkingProject(copy: PackWorkingCopy): Promise<ProjectRead> {
+  if (failedProjectReads.delete(copy)) projectReads.delete(copy);
+  return readWorkingProject(copy);
 }
 
 export function cachedWorkingProject(copy: PackWorkingCopy): ProjectRead | undefined {

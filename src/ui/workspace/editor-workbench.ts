@@ -2,6 +2,7 @@ import { entityRoutes } from './entity-routes';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
+import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
@@ -38,6 +39,7 @@ export interface WorkbenchToolProvider {
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
   hasPendingInput?(state: WorkbenchToolState): boolean;
+  observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
   dispose?(state: WorkbenchToolState): void;
 }
 
@@ -223,6 +225,15 @@ export class EditorWorkbench {
     if (this.transitioning || !active) return false;
     const provider = active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey);
     return provider?.duplicate?.(active) ?? false;
+  }
+
+  /** Published author input also matters to pending views that are not currently mounted. */
+  observeWorkingSource(source: PackWorkingCopy): void {
+    for (const instance of this.browseInstances.snapshot().instances) {
+      if (instance.kind === 'tool' && 'tool' in instance.state) {
+        this.tool(instance.providerKey)?.observeWorkingSource?.(instance.state, source);
+      }
+    }
   }
 
   prepareDocument(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): boolean {
