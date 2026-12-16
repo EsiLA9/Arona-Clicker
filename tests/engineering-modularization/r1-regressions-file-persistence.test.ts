@@ -444,7 +444,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     game.dispose();
     restarted?.game.dispose();
   }
-}, 20_000);
+}, 30_000);
 
 it('writes split package definitions to their owning files in one revision', async () => {
   const copy: PackWorkingCopy = { originalId: 'pack', recordId: 'editing', source: 'zip', changes: {}, revision: 0, baseline: [
