@@ -726,3 +726,54 @@ it('0561 an explicitly closed query can reopen the same installed report without
     expect(opened?.list({view:'declared'},{limit:1,cursor:page.value.next})).toMatchObject({status:'stale'});
   }finally{await close(product);}
 });
+
+it('R2 author topology: only a formally adopted, saved two-file edge publishes both travel directions', async () => {
+  const p = await open(new IDBFactory(), 'r2-author-topology');
+  const pathA = 'world/a.json', pathB = 'world/b.json', pathInit = 'world/init.json';
+  const prefix = 'vertical-edges:';
+  const init = prefix + 'init:library';
+  const a = prefix + 'area:a', b = prefix + 'area:b';
+  const area = (id: string, adjacentAreaIds: string[]) => ({
+    id, initId: init, name: id, description: '', defaultSpots: [], adjacentAreaIds,
+  });
+  const areas = (id: string, edges: string[]) => JSON.stringify({ areas: [area(id, edges)] });
+  const selected = () => p.game.state.currentAreaId;
+  try {
+    const source = await importZip(p, [
+      { path: 'datapack.json', content: JSON.stringify({
+        name: 'Vertical Edges', modName: 'vertical-edges', version: '1', formatVersion: 2, dependencies: ['base'],
+        definitions: [pathInit, pathA, pathB], order: { inits: [init], areas: [a, b] },
+      }) },
+      { path: pathInit, content: JSON.stringify({ inits: [{ id: init, name: 'library', description: '', defaultAreas: [a, b] }] }) },
+      { path: pathA, content: areas(a, []) },
+      { path: pathB, content: areas(b, []) },
+    ]);
+    const author = await p.game.createAuthorEditingPack(source);
+    expect(author.ok, author.message).toBe(true);
+    const id = author.packRecordId!;
+    const config = plan(p, id);
+    const initial = await p.game.applySavedConfiguration(config, [await savedStamp(p, id)], true);
+    expect(initial.ok, initial.message).toBe(true);
+    expect(p.command.startNewGame(init)).toBe(true);
+    expect(selected()).toBe(a);
+    expect(p.command.travelToArea(b)).toMatchObject({ status: 'rejected' });
+    expect(selected()).toBe(a);
+    const copy = await p.game.openAuthoringWorkingView(id);
+    const before = await savedStamp(p, id);
+    const bidirectional = p.game.workingCopies.writeFrom(copy, [
+      { path: pathA, text: areas(a, [b]) }, { path: pathB, text: areas(b, [a]) },
+    ]);
+    await p.game.workingCopies.flush(bidirectional);
+    const revision = await savedStamp(p, id);
+    expect(revision.head).toBe(before.head + 1);
+    expect(p.command.travelToArea(b)).toMatchObject({ status: 'rejected' });
+    expect(selected()).toBe(a);
+    const adoption = await p.game.applySavedConfiguration(config, [revision], false);
+    expect(adoption.ok, adoption.message).toBe(true);
+    expect(selected()).toBe(a);
+    expect(committed(p.command.travelToArea(b)).result).toMatchObject({ fromAreaId: a, areaId: b, method: 'adjacent' });
+    expect(selected()).toBe(b);
+    expect(committed(p.command.travelToArea(a)).result).toMatchObject({ fromAreaId: b, areaId: a, method: 'adjacent' });
+    expect(selected()).toBe(a);
+  } finally { await close(p); }
+}, 30_000);
