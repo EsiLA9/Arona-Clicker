@@ -73,8 +73,9 @@ it('never converts a failed launch to an automatic retry during ordinary busy, r
   expect(tries).toBe(8);
   game.storyService.resumePlayback(); // busy observations must not change authorization
   await settledTurns();
-  expect(game.storyService.getEffectStartDiagnostics().filter(row => ids.slice(0, -1).includes(row.requestId))
-    .every(row => row.state === 'busy')).toBe(true);
+  const busy = game.storyService.getEffectStartDiagnostics().filter(row => ids.slice(0, -1).includes(row.requestId));
+  expect(busy).toHaveLength(7);
+  expect(busy.every(row => row.state === 'busy')).toBe(true);
   game.storyService.clearCurrentStory();
   await settledTurns();
   game.storyService.resumePlayback();
@@ -237,4 +238,39 @@ it('treats diagnostic eviction as history, never as another start authorization'
   await settledTurns();
   expect(rejected).toHaveBeenCalledTimes(1);
   expect(game.state.storyEffectStarts![0]).toEqual(request);
+});
+
+it('stops after every remaining identity has been inspected and all are waiting', async () => {
+  const game = await fixture();
+  const slices = vi.spyOn(game.storyService, 'processCommittedStarts');
+  const attempts = vi.fn(() => { throw new Error('fixture-all-waiting'); });
+  game.eventBus.on('storyTriggered', attempts);
+  queue(game, 17);
+  await settledTurns();
+  expect(attempts).toHaveBeenCalledTimes(17);
+  expect(slices).toHaveBeenCalledTimes(3);
+  expect(game.state.storyEffectStarts?.every(row => row.retryPolicy === 'explicit-only')).toBe(true);
+  await settledTurns();
+  expect(attempts).toHaveBeenCalledTimes(17);
+  expect(slices).toHaveBeenCalledTimes(3);
+});
+
+it('fails closed if the known rejection cannot record its separate retry gate', async () => {
+  const game = await fixture();
+  const attempts = vi.fn(() => { throw new Error('fixture-known-rule-rejection'); });
+  game.eventBus.on('storyTriggered', attempts);
+  queue(game, 2);
+  game.mutations.commandCommit.addParticipant(() => {
+    if (attempts.mock.calls.length) throw new Error('fixture-preparing-retry-record-failed');
+    return { discard() {}, install() {} };
+  });
+  await settledTurns();
+  expect(attempts).toHaveBeenCalledTimes(1);
+  expect(game.mutations.commandCommit.isQuarantined).toBe(false); // failure while still preparing, no installation began
+  expect(game.storyService.hasUnrecordedRetryGate).toBe(true);
+  expect(game.captureCurrentCheckpoint(basis, clock, bindingOf)).toMatchObject({ status: 'indeterminate' });
+  game.storyService.resumePlayback();
+  expect(game.storyService.clickSend(null)).toMatchObject({ started: false });
+  await settledTurns();
+  expect(attempts).toHaveBeenCalledTimes(1);
 });

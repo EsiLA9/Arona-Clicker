@@ -63,3 +63,7 @@
 候选已对原反例建立可保存的修前失败证据、现行入口修后验证，以及同实例和跨实例的晚到写保护。切换已增原生 IndexedDB 四格：真实写事务 abort / complete 与首次回查正常 / 中止组合；另测进度槽操作号读回、禁止重复保存以及独立连接重开。受控丢失应答不等于 OS 崩溃。真实 Chromium 的地图控件、正式存档重开、试玩隔离和旧档保留分别验收，不以单元测试冒充界面。
 
 入库现行测试可用干净副本和断言逐项对账。386 个本地额外套件、七组旧新对照及其完整附件未随正文提供，仍未能核销；不会把缺失资产当退役，不恢复旧接口来做绿灯。X1 的 Linux 真实链接与中断已测试，Windows 默认临时目录、同目录大小写别名与真实 junction 要在 Windows 独立验收；未被 Linux 代签。整体仍待负责人决定，不推送、不合入。集中记录见 [[ai/initiatives/engine-pipeline/review-revision-checkpoint]]、[[ai/initiatives/engine-pipeline/regression-assets]]。
+
+### 第二轮复审：联合回证边界
+
+见 [[ai/initiatives/engine-pipeline/story-start-second-review|T2 第二轮复审]]。本轮实测待发公平巡检和不可被忙闲或诊断解除的权限，并以实际作者两文件应用后双向旅行补合法正控。收集、执行和源树绑定继续适用。H2/H3 历史原件与 Windows 真 junction 尚未获能完成验收的输入；不以新组合测试数量或设备不同的直接运行代签，候选不直接合入 main。
