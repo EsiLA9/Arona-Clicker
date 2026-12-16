@@ -50,7 +50,7 @@ it('keeps the exact request after a required start rule fails, then retries it w
   expect(game.travelToArea(area)).toMatchObject({ status: 'committed' });
   const request = game.state.storyEffectStarts![0]!;
   await Promise.resolve();
-  expect(game.state.storyEffectStarts).toEqual([request]);
+  expect(game.state.storyEffectStarts).toEqual([{ ...request, retryPolicy: 'explicit-only' }]);
   expect(game.state.currentAreaId).toBe(area);
   expect(observed).not.toHaveBeenCalled();
   expect(game.storyService.getEffectStartDiagnostics()).toMatchObject([{ requestId: request.requestId, state: 'retry', detail: 'start rule failed' }]);

@@ -50,6 +50,8 @@ export type StoryEffectStart = Readonly<{
   causalChainId: string;
   handoffCount: number;
   binding: StoryEffectBinding;
+  /** Absence permits an automatic attempt; only the current owner's explicit action can bypass this gate once. */
+  retryPolicy?: 'explicit-only';
 }>;
 
 /** Current-Init receipt for an ActiveStoryEntry delivered to an Area. */

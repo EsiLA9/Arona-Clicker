@@ -1,4 +1,4 @@
-import { storyStartQueueFits } from '../services/story/story-effect-binding';
+import { sameStoryBinding, storyStartQueueFits } from '../services/story/story-effect-binding';
 import type { WitnessWriter } from '../../engine/contracts/witness';
 import { witnessNumber } from '../../engine/core/engine-witness';
 import type { CommerceLedgerRow } from '../contracts/economy/commerce-history';
@@ -1281,11 +1281,27 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const state = this.current;
     if (!this.workState || state.worldProgressId !== request.worldProgressId) throw new Error('StoryStartNotPrepared');
     const queue = state.storyEffectStarts;
-    const index = queue?.findIndex(row => row.requestId === request.requestId && row.entryId === request.entryId
-      && row.binding.definition === request.binding.definition && row.binding.source === request.binding.source) ?? -1;
+    const index = queue?.findIndex(row => this.samePendingStoryStart(row, request)) ?? -1;
     if (!queue || index < 0) return false;
     queue.splice(index, 1);
     return true;
+  }
+
+  requireExplicitStoryEffectRetry(request: StoryEffectStart): boolean {
+    const state = this.current;
+    if (!this.workState || state.worldProgressId !== request.worldProgressId) throw new Error('StoryStartNotPrepared');
+    const queue = state.storyEffectStarts;
+    const index = queue?.findIndex(row => this.samePendingStoryStart(row, request)) ?? -1;
+    if (!queue || index < 0) return false;
+    queue[index] = { ...queue[index]!, retryPolicy: 'explicit-only' };
+    return true;
+  }
+
+  private samePendingStoryStart(row: StoryEffectStart, request: StoryEffectStart): boolean {
+    return row.requestId === request.requestId && row.entryId === request.entryId
+      && row.worldProgressId === request.worldProgressId && row.owner === request.owner
+      && row.causalChainId === request.causalChainId && row.handoffCount === request.handoffCount
+      && row.retryPolicy === request.retryPolicy && sameStoryBinding(row.binding, request.binding);
   }
 
   /**

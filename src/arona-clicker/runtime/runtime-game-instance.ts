@@ -1387,7 +1387,7 @@ export class GameInstance {
   captureCurrentCheckpoint(basis: SaveBasis, clock: SaveClock, bindingOf: SessionBindingLookup): CaptureCheckpointResult {
     return captureRuntimeCheckpoint({
       definitions: this.registry,
-      readRevision: () => this.mutations.commandCommit.readSaveRevision(),
+      readRevision: () => this.storyService.hasUnrecordedRetryGate ? 'indeterminate' : this.mutations.commandCommit.readSaveRevision(),
       readState: () => {
         const override = this._state.spotTagOverrides;
         return Object.keys(this._tagResidue.spotTagOverrides).length === 0 ? this._state : {

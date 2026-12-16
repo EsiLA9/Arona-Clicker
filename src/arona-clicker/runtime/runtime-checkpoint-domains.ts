@@ -1,4 +1,5 @@
-import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIMIT } from '../services/story/story-effect-binding';
+import type { StoryEffectStart } from '../types/story-state';
+import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIMIT, storyStartQueueFits } from '../services/story/story-effect-binding';
 
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../engine/contracts/story-cursor';
 import type { PersistedStats } from '../../engine/contracts/stats';
@@ -211,7 +212,9 @@ export function readCheckpointStory(world: WorldCheckpoint,
     queue.forEach((request, ordinal) => {
       const q = at(at(path, 'storyEffectStarts'), ordinal);
       const row = record(request, q);
-      requireKeys(row, ['requestId', 'entryId', 'owner', 'worldProgressId', 'causalChainId', 'handoffCount', 'binding'], [], q);
+      requireKeys(row, ['requestId', 'entryId', 'owner', 'worldProgressId', 'causalChainId', 'handoffCount', 'binding'], ['retryPolicy'], q);
+      if ('retryPolicy' in row && row.retryPolicy !== 'explicit-only') rejectInput(
+        'story-request-retry-policy', at(q, 'retryPolicy'), 'Unknown Story start retry policy.');
       const proof = record(row.binding, at(q, 'binding'));
       requireKeys(proof, ['format', 'rootStoryId', 'source', 'definition'], [], at(q, 'binding'));
       if (proof.format !== 'story-start-binding-1') rejectInput('story-request-binding', at(q, 'binding'), 'Unknown Story start binding.');
@@ -226,6 +229,9 @@ export function readCheckpointStory(world: WorldCheckpoint,
       }
       ids.add(identity);
     });
+    if (!storyStartQueueFits(queue as unknown as StoryEffectStart[])) {
+      rejectInput('story-request-capacity', at(path, 'storyEffectStarts'), 'Queued Story requests exceed the reserved retry capacity.');
+    }
   }
   if ('areaStoryDeliveries' in root) {
     list(root.areaStoryDeliveries, at(path, 'areaStoryDeliveries')).forEach((entry, ordinal) => {

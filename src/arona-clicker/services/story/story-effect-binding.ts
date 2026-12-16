@@ -7,6 +7,7 @@ import { canonicalStoryValue } from './story-playback-snapshot';
 export const STORY_START_QUEUE_LIMIT = 64;
 export const STORY_START_CHAIN_LIMIT = 64;
 export const STORY_START_TURN_LIMIT = 8;
+export const STORY_START_SCAN_LIMIT = 16;
 export const STORY_START_DIAGNOSTIC_LIMIT = 64;
 export const STORY_START_QUEUE_BYTES = 4 * 1024 * 1024;
 
@@ -46,7 +47,8 @@ export function storyEffectBinding(entry: StoryEntryDef, documents: ReadonlyMap<
 
 export function storyStartQueueFits(queue: readonly StoryEffectStart[]): boolean {
   return queue.length <= STORY_START_QUEUE_LIMIT &&
-    new TextEncoder().encode(canonicalStoryValue(queue)).byteLength <= STORY_START_QUEUE_BYTES;
+    // Reserve the worst-case retry policy for every row so a known failure can always be sealed.
+    new TextEncoder().encode(canonicalStoryValue(queue.map(row => ({ ...row, retryPolicy: 'explicit-only' })))).byteLength <= STORY_START_QUEUE_BYTES;
 }
 
 export function sameStoryBinding(left: StoryEffectBinding, right: StoryEffectBinding): boolean {
