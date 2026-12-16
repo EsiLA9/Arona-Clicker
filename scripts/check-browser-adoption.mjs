@@ -3,7 +3,8 @@
  * Prepare with `npm ci` and `npm run build`, then set ARONA_TEST_CHROME to a native
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
- * This script launches its own localhost preview and a fresh browser profile.
+ * Use --playground for the developer-only memory session and real grant button.
+ * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, readFile } from 'node:fs/promises';
@@ -15,11 +16,13 @@ const port = Number(process.env.ARONA_TEST_PORT ?? '34619');
 const browser = process.env.ARONA_TEST_CHROME;
 if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
-await access('web-dist/src/ui/index.html');
+const playground = process.argv.includes('--playground');
+if (playground && process.argv.includes('--legacy')) throw new Error('Choose either --playground or --legacy.');
+if (!playground) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve('.test-artifacts/product-v4-browser-'));
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js','preview','--host','127.0.0.1','--port',String(port),'--strictPort'],
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(playground ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
   { stdio: ['ignore','pipe','inherit'] });
 let previewLog = '';
 let launchError;
@@ -125,7 +128,8 @@ try {
       });
     })()`);
   }
-  await send('Page.navigate',{url:origin + '/game'});
+  const url = '/game' + (playground ? '?devConsole=gameplay-b' : '');
+  await send('Page.navigate',{url:origin + url});
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
     assert.equal(await evaluate("Boolean(globalThis.__ui)"),false);
@@ -133,43 +137,77 @@ try {
     await send('Page.reload',{ignoreCache:true});
     await ready(previous);
   } else await ready();
-  const first = await read();
-  assert.equal(first.version, '4.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
-  assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
-  assert.equal(first.foundLegacy,legacy);
-  assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
-  await evaluate(`(() => {
-    __ui.resumeInit('base:init:schale_office');
-    __ui.commands.stop(); __ui.commands.tick(); __ui.commands.tick();
-    document.querySelector('[data-service="settings"]').click();
-  })()`);
-  await wait(() => evaluate(`!!document.querySelector('[data-service="saves"]')`), 'actual settings saves link not rendered');
-  await evaluate(`document.querySelector('[data-service="saves"]').click()`);
-  await wait(() => evaluate("!!document.querySelector('#save-game')"), 'actual save button not rendered');
-  await evaluate("document.querySelector('#save-game').click()");
-  const saved = await wait(async()=> { const row = await read(); return row.save > first.save && row; }, 'manual save did not commit');
-  assert.equal(saved.mode,'paused'); assert.equal(saved.persistedFrames,2); assert.equal(saved.active,'base:init:schale_office');
-  await evaluate("document.querySelector('#load-game').click()");
-  await wait(() => evaluate("document.body.innerText.includes('存档已加载')"), 'actual load action did not report success');
-  assert.equal((await read()).liveFrames,2);
-  const previous = await evaluate('performance.timeOrigin');
-  await send('Page.reload',{ignoreCache:true});
-  await ready(previous);
-  const cold = await read();
-  assert.equal(cold.adoptionId, first.adoptionId); assert.equal(cold.save,saved.save);
-  assert.equal(cold.active,saved.active); assert.equal(cold.liveFrames,saved.liveFrames); assert.equal(cold.running,false);
-  assert.equal(cold.asset,first.asset);
-  if (legacy) {
-    assert.equal(dialogs,2);
-    const markers = await evaluate(`(async()=>{
-      const old = await new Promise((yes,no)=> { const r = indexedDB.open('arona-clicker',2);r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result); });
-      try { const row = await new Promise((yes,no)=>{const r=old.transaction('pack-snapshots').objectStore('pack-snapshots').get('current');r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result);});
-        return [localStorage.getItem('acprogram_save'),row,old.version]; } finally { old.close(); }
+  if (playground) {
+    const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');
+    const hasFormalDb = names => names.includes('arona-clicker-engine') || names.includes('arona-clicker');
+    const before = await databaseNames();
+    assert.equal(hasFormalDb(before), false);
+    assert.equal(await evaluate(`(() => {
+      document.querySelector('.gameplay-b-test-console-toggle').click();
+      document.querySelector('[data-training-office]').click();
+      __ui.commands.stop();
+      return __ui.game.state.activeInit;
+    })()`), 'base:init:schale_office');
+    const credit = "__ui.game.state.resources['base:resource:credit'] ?? 0";
+    const balance = await evaluate(credit);
+    const runGrant = command => evaluate(`(() => {
+      document.querySelector('#gameplay-b-test-console-command').value = ${JSON.stringify(command)};
+      document.querySelector('[data-test-console-run]').click();
+      return document.querySelector('[data-test-console-result]').textContent;
     })()`);
-    assert.deepEqual(markers,['legacy-raw-marker','legacy-blob-marker',2]);
+    // The bundled addition-test development pack owns the winning ResourceDisplay for Base credit.
+    assert.match(await runGrant('getValue base:resource:credit 17'), /找不到资源定义/);
+    assert.equal(await evaluate(credit), balance);
+    assert.match(await runGrant('getValue addition-test:resource:credit 17'), /本次投送/);
+    assert.equal(await evaluate(credit), balance + 17);
+    assert.equal(hasFormalDb(await databaseNames()), false);
+    const previous = await evaluate('performance.timeOrigin');
+    await send('Page.reload',{ignoreCache:true});
+    await ready(previous);
+    assert.equal(await evaluate('__ui.game.state.activeInit'),'');
+    assert.equal(await evaluate(credit), 0);
+    assert.equal(hasFormalDb(await databaseNames()), false);
+    console.log(JSON.stringify({entry:url, applied:17, restoredLobby:true, formalDatabase:false,
+      uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length}, null, 2));
+  } else {
+    const first = await read();
+    assert.equal(first.version, '4.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
+    assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
+    assert.equal(first.foundLegacy,legacy);
+    assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
+    await evaluate(`(() => {
+      __ui.resumeInit('base:init:schale_office');
+      __ui.commands.stop(); __ui.commands.tick(); __ui.commands.tick();
+      document.querySelector('[data-service="settings"]').click();
+    })()`);
+    await wait(() => evaluate(`!!document.querySelector('[data-service="saves"]')`), 'actual settings saves link not rendered');
+    await evaluate(`document.querySelector('[data-service="saves"]').click()`);
+    await wait(() => evaluate("!!document.querySelector('#save-game')"), 'actual save button not rendered');
+    await evaluate("document.querySelector('#save-game').click()");
+    const saved = await wait(async()=> { const row = await read(); return row.save > first.save && row; }, 'manual save did not commit');
+    assert.equal(saved.mode,'paused'); assert.equal(saved.persistedFrames,2); assert.equal(saved.active,'base:init:schale_office');
+    await evaluate("document.querySelector('#load-game').click()");
+    await wait(() => evaluate("document.body.innerText.includes('存档已加载')"), 'actual load action did not report success');
+    assert.equal((await read()).liveFrames,2);
+    const previous = await evaluate('performance.timeOrigin');
+    await send('Page.reload',{ignoreCache:true});
+    await ready(previous);
+    const cold = await read();
+    assert.equal(cold.adoptionId, first.adoptionId); assert.equal(cold.save,saved.save);
+    assert.equal(cold.active,saved.active); assert.equal(cold.liveFrames,saved.liveFrames); assert.equal(cold.running,false);
+    assert.equal(cold.asset,first.asset);
+    if (legacy) {
+      assert.equal(dialogs,2);
+      const markers = await evaluate(`(async()=>{
+        const old = await new Promise((yes,no)=> { const r = indexedDB.open('arona-clicker',2);r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result); });
+        try { const row = await new Promise((yes,no)=>{const r=old.transaction('pack-snapshots').objectStore('pack-snapshots').get('current');r.onerror=()=>no(r.error);r.onsuccess=()=>yes(r.result);});
+          return [localStorage.getItem('acprogram_save'),row,old.version]; } finally { old.close(); }
+      })()`);
+      assert.deepEqual(markers,['legacy-raw-marker','legacy-blob-marker',2]);
+    }
+    console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
+      first,saved,cold, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
   }
-  console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
-    first,saved,cold, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
 } finally {
   ws?.close(); chrome.kill(); preview.kill();
 }

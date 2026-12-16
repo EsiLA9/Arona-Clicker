@@ -1126,14 +1126,10 @@ export class StoryEditorController {
     const projection = !available || source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
     const dependencyHints = source.kind === 'pack' ? this.packQuery.getPackCatalog?.().dependencies
       .filter(item => item.packId === source.packId && item.status !== 'enabled') ?? [] : [];
-    const runtimeRegistry = this.ctrl.game.registry as unknown as Record<string, Map<string, unknown>>;
     const referenceIssues = (this.authoringProjectIndex?.referenceDiagnostics() ?? []).filter(item =>
       (source.kind !== 'pack' || item.recordId === source.packId)
       && (item.reference.status !== 'missing' || isWorkingReferenceNamespace({ authoringProjectIndex: this.authoringProjectIndex }, item.reference.value)
-        || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
-        ? this.ctrl.game.registry.storyEntries.has(item.reference.value)
-        : kind === 'resources' ? this.ctrl.game.registry.resourceDisplays.has(item.reference.value)
-          : runtimeRegistry[kind]?.has(item.reference.value))));
+        || !item.reference.targetKinds?.some(kind => this.ctrl.game.hasRuntimeDefinition(kind, item.reference.value))));
     const duplicateDefinitions = source.kind === 'pack'
       ? (this.authoringProjectIndex?.search('') ?? []).filter(item => item.recordId === source.packId && item.declaration.state === 'duplicate') : [];
     const authoringDiagnostics = [

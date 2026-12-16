@@ -10,11 +10,40 @@ export interface RuntimeUiReadModel extends GameReadModel, Partial<PackCatalogRe
   readonly registry: ContentCatalogQueryPort & Pick<GameInstance['registry'], 'loadedModNames' | 'spotsOfArea'>;
   readonly conditionSystem: GameReadModel['conditionSystem'] & Pick<GameInstance['conditionSystem'], 'evaluate'>;
   getWorldGeneration(): number;
+  hasRuntimeDefinition(table: string, key: string): boolean;
 }
 
-export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing'> | 'inits'>
+export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing' | 'hasRuntimeDefinition'> | 'inits'>
   & Partial<PackCatalogReadModel & Pick<PackCatalogCommands, 'createEmptyEditingPack' | 'updateEditingPackMetadata' | 'createAuthorEditingPack' | 'exportAuthorArchive'>>
   & { readonly hasSavedCheckpoint?: boolean };
+
+const definitionTables = [
+  'inits', 'areas', 'spots', 'maps', 'areaMaps', 'operationEvents', 'operationLocations', 'operationActions',
+  'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools', 'enhancements', 'activeStories',
+  'passiveStories', 'stories', 'storyDirectories', 'items', 'dropTables', 'milestones', 'milestoneListeners',
+  'achievements', 'funcletDefs', 'characters', 'resourceDisplays', 'pics', 'charaProfiles', 'passivePools',
+  'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'favoriteItems',
+  'uniqueWeapons', 'traits', 'gears', 'gachaPools', 'shops', 'storyEntries',
+] as const satisfies readonly (keyof GameInstance['registry'])[];
+const catalogTableKeys = new Set<string>(definitionTables);
+
+/** Active source lists are owning-runtime revision snapshots. Detach once without defeating editor cache identity. */
+export function runningPackSourceReader(select: NonNullable<PackCatalogReadModel['getRunningPackSources']>) {
+  let source: ReturnType<typeof select> | undefined;
+  let projected: ReturnType<typeof select> | undefined;
+  return () => {
+    const next = select();
+    if (source !== next) {
+      projected = Object.freeze(next.map(row => Object.freeze({
+        ...row, dependencies: Object.freeze([...row.dependencies]),
+        stories: Object.freeze(row.stories.map(story => Object.freeze({ ...story }))),
+        entries: Object.freeze(row.entries.map(entry => Object.freeze({ ...entry }))),
+      })));
+      source = next;
+    }
+    return projected!;
+  };
+}
 
 function copy<T>(value: T): T { return value && typeof value === 'object' ? structuredClone(value) : value; }
 
@@ -52,11 +81,20 @@ function table<V>(source: ReadonlyMap<string, V>): ReadonlyMap<string, V> {
   return Object.freeze(result);
 }
 
+const tables = new WeakMap<object, ReadonlyMap<string, unknown>>();
+
 function tableProperties<T extends object, K extends keyof T>(source: T, ...keys: readonly K[]): Pick<T, K> {
   const rows = {} as Pick<T, K>;
   for (const key of keys) Object.defineProperty(rows, key, {
     enumerable: true,
-    get: () => table(source[key] as ReadonlyMap<string, unknown>),
+    get: () => {
+      const current = source[key] as ReadonlyMap<string, unknown>;
+      const previous = tables.get(current);
+      if (previous) return previous;
+      const readonly = table(current);
+      tables.set(current, readonly);
+      return readonly;
+    },
   });
   return rows;
 }
@@ -102,7 +140,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     ...(source.getPackOrganizationStatus ? methods(() => source, 'getPackOrganizationStatus') : {}),
     ...(source.getStoryPackSources ? methods(() => source, 'getStoryPackSources') : {}),
     ...(source.getRunningPackRevision ? methods(() => source, 'getRunningPackRevision') : {}),
-    ...(source.getRunningPackSources ? methods(() => source, 'getRunningPackSources') : {}),
+    ...(source.getRunningPackSources ? { getRunningPackSources: runningPackSourceReader(() => source.getRunningPackSources!()) } : {}),
     ...(source.getRunningPackId ? methods(() => source, 'getRunningPackId') : {}),
     ...(source.getRunningStoryPackId ? methods(() => source, 'getRunningStoryPackId') : {}),
     ...(source.getRuntimeMod ? methods(() => source, 'getRuntimeMod') : {}),
@@ -135,6 +173,10 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       return world!;
     },
     getWorldGeneration: () => source.inits.getRuntimeGeneration(),
+    hasRuntimeDefinition: (kind, key) => {
+      const table = kind === 'resources' ? 'resourceDisplays' : kind;
+      return catalogTableKeys.has(table) && source.registry[table as typeof definitionTables[number]].has(key);
+    },
     ...methods(() => source, 'getView', 'getAchievementView', 'availableAreaIds', 'reachableAreaIds', 'getAreaTravelStatus',
       'getStoryView', 'getDevLogs', 'getOperationObservations', 'getOperationObservation', 'getRecentCommerce'),
     areaMap: methods(() => source.areaMap, 'getCollectedMapEntries', 'getAreaInfo', 'getEntryView', 'getView', 'getNodeView'),

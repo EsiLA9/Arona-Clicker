@@ -1,3 +1,4 @@
+import { runningPackSourceReader } from './runtime-ui-read-model';
 import type { GameInstance } from './runtime-game-instance';
 import type { AronaClickerRuntime } from './runtime';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../contracts';
@@ -58,6 +59,7 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
       return value && typeof value === 'object' ? structuredClone(value) : value;
     }),
     ...bindings(source, packKeys),
+    ...(source.getRunningPackSources ? { getRunningPackSources: runningPackSourceReader(() => source.getRunningPackSources!()) } : {}),
   });
   const author = source.workingCopies && source.applyWorkspaceConfiguration && source.getPackCatalog
     ? Object.freeze({

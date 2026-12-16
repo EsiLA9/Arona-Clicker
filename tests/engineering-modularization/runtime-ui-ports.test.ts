@@ -29,6 +29,12 @@ it('gives the actual controller neither game service methods nor aliases of nest
   const ctrl = createUi(game);
   expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
   expect(ctrl.game.state.activeInit).toBe(DEFAULT_INIT_ID);
+  expect(ctrl.game.hasRuntimeDefinition('inits', DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.game.hasRuntimeDefinition('maps', 'not-a-map')).toBe(false);
+  const sources = ctrl.host.packs.getRunningPackSources?.();
+  expect(sources).toHaveLength(2);
+  expect(sources).toBe(ctrl.host.packs.getRunningPackSources?.());
+  expect(Object.isFrozen(sources?.[0]?.stories)).toBe(true);
   expect(ctrl.game).not.toBe(game);
   expect(ctrl.game).not.toHaveProperty('mutations');
   expect(ctrl.game).not.toHaveProperty('openDevelopmentCommands');

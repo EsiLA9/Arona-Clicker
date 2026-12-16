@@ -3423,14 +3423,10 @@ export class UIController {
     }
     const authoringIndex = this.authoringProjectIndexCache?.index;
     if (indexOnly) return sources.map(source => ({ ...source, authoringIndex }));
-    const registry = ctx.game.registry as unknown as Record<string, Map<string, unknown>>;
     const dependencyHints = catalog?.dependencies ?? [];
     return sources.map(source => {
       const referenceDiagnostics = (authoringIndex?.referenceDiagnostics(source.packRecordId) ?? []).filter(item =>
-        item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => kind === 'storyEntries'
-          ? ctx.game.registry.storyEntries.has(item.reference.value)
-          : kind === 'resources' ? ctx.game.registry.resourceDisplays.has(item.reference.value)
-            : registry[kind]?.has(item.reference.value)));
+        item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => ctx.game.hasRuntimeDefinition?.(kind, item.reference.value)));
       const duplicateDefinitions = (authoringIndex?.declarationsForRecord(source.packRecordId) ?? []).filter(item => item.declaration.state === 'duplicate');
       const authoringDiagnostics = [
         ...referenceDiagnostics.map(item => `${item.reference.status} ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ${item.reference.relation}`),

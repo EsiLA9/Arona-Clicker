@@ -381,6 +381,8 @@ export interface RuntimeModApplyResult {
 
 /** UI 可读取的 AronaClicker 运行时快照与查询能力。 */
 export interface GameReadModel {
+  /** Existence of one effective declaration; does not expose the underlying table. */
+  hasRuntimeDefinition?(table: string, key: string): boolean;
   readonly areaMap: AreaMapQueryPort;
   readonly state: Readonly<PlayerState>;
   readonly registry: ContentCatalogQueryPort;
