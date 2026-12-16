@@ -4,26 +4,28 @@ import type { AronaClickerRuntime } from './runtime';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../contracts';
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 
+type MethodKeys<T> = { [K in keyof T]-?: NonNullable<T[K]> extends (...args: never[]) => unknown ? K : never }[keyof T];
+
 const catalogKeys = ['readPackWorkStates', 'getPackOrganizationStatus', 'onPackOrganizationChange', 'getPackCatalog',
   'getPackRecord', 'getStoryPackSources', 'getRunningPackRevision', 'isPackInteractionBlocked', 'getRunningPackSources',
   'getRunningPackId', 'getRunningStoryPackId', 'getEditingPackDraft', 'getPackConfiguration', 'getPackConfigurationPersistence',
-  'subscribePackLibrary', 'getRuntimeMod', 'getRuntimeContentState', 'getRuntimeWorldState'] as const satisfies readonly (keyof PackCatalogReadModel)[];
+  'subscribePackLibrary', 'getRuntimeMod', 'getRuntimeContentState', 'getRuntimeWorldState'] as const satisfies readonly MethodKeys<PackCatalogReadModel>[];
 const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'removePack', 'removePackFromDirectory',
   'createEditingPack', 'createAuthorEditingPack', 'convertEditingPackToNormal', 'savePackWorkForRelease', 'convertAuthorPackToNormal',
   'exportAuthorArchive', 'updateEditingPackMetadata', 'canOpenAuthorFilePack', 'openEditingPack', 'validatePackConfiguration',
   'applyPackConfiguration', 'setPackSelection', 'applyPackSelection', 'createEmptyEditingPack', 'createEmptyAuthorEditingPack',
   'clonePackAsEditing', 'exportPackRecord', 'applyRuntimeMod', 'applyRuntimeWorldDraft', 'setRuntimeModMetadata',
-  'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly (Exclude<keyof PackCatalogCommands, 'runtimeDefinitionEditor'>)[];
+  'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly MethodKeys<PackCatalogCommands>[];
 const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
   'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
-  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'beginWorkspaceAuthoring', 'endWorkspaceAuthoring', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly (keyof AronaClickerRuntime)[];
+  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'beginWorkspaceAuthoring', 'endWorkspaceAuthoring', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
 const workingKeys = ['authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
   'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
-  'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'hasUnsavedWork', 'workingFileVector', 'workingStamp'] as const satisfies readonly (keyof PackWorkingCopies)[];
+  'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'workingFileVector', 'workingStamp'] as const satisfies readonly MethodKeys<PackWorkingCopies>[];
 
 type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
   | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
-export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available'>;
+export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available' | 'hasUnsavedWork'>;
 export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
   | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery'>>
  & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
@@ -40,7 +42,7 @@ type OptionalHost = Partial<Pick<AronaClickerRuntime, typeof catalogKeys[number]
   | WorkbenchKeys | IoKeys | SaveKeys | 'workingCopies'>>;
 export type RuntimeUiHostSource = HostSource & OptionalHost;
 
-function bindings<T extends object, K extends keyof T>(source: T, keys: readonly K[],
+function bindings<T extends object, K extends MethodKeys<T>>(source: T, keys: readonly K[],
   output: (result: unknown, key: K) => unknown = result => result): Partial<Pick<T, K>> {
   const port = {} as Partial<Pick<T, K>>;
   for (const key of keys) if (typeof source[key] === 'function') Object.defineProperty(port, key, {
@@ -68,6 +70,7 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
       workingCopies: Object.freeze({
         ...bindings(source.workingCopies, workingKeys),
         get available() { return Boolean(source.workingCopies?.available); },
+        get hasUnsavedWork() { return Boolean(source.workingCopies?.hasUnsavedWork); },
       }),
     }) as RuntimeWorkbenchPort
     : undefined;

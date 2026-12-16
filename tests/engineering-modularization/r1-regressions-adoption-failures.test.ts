@@ -149,11 +149,24 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
     await game.openPackWorkingCopy(edit.id);
     controller.openWorldBrowser(true);
+    const author = controller.workbenchContentRuntime!.workingCopies;
+    expect(author.available).toBe(true);
+    expect(author.hasUnsavedWork).toBe(false);
     game.workingCopies.edit(edit.id, 'content.json', '{');
+    expect(author.hasUnsavedWork).toBe(true);
+    expect(Reflect.set(author, 'hasUnsavedWork', false)).toBe(false);
     store.saveWorkingCopy.mockRejectedValue(new Error('存储暂不可用'));
     const button = '[data-modal-action="continue-with-unsaved-packs"]';
     controller.closeEditorWorkspace();
-    await vi.waitFor(() => expect(document.querySelector(button)).not.toBeNull());
+    await vi.waitFor(() => expect(document.querySelector(button), JSON.stringify({
+      saveInvocations: store.saveWorkingCopy.mock.calls.map(([copy]) => ({ id: copy.recordId, revision: copy.revision })),
+      dirty: game.workingCopies.hasUnsavedWork,
+      open: controller.workbench.isOpen,
+      inert: root.inert,
+      failure: document.querySelector('[data-workbench-apply-failure]')?.textContent,
+      footer: document.querySelector('app-modal footer')?.textContent,
+      alerts: [...document.querySelectorAll('[role="alert"],[role="status"]')].map(el => el.textContent?.slice(0,300)),
+    })).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
     expect(document.querySelector('[data-workbench-revisions]')?.textContent).toContain('当前编辑有待保存输入 · 已保存文件 r0 · 尚未成功运行');
     expect(controller.workbench.isOpen).toBe(true);
@@ -169,12 +182,14 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
     expect(game.getRunningPackId('base')).toBe(base.id);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(0);
+    expect(author.hasUnsavedWork).toBe(true);
     controller.openWorldBrowser(true);
     expect(game.workingCopies.get(edit.id)).toBe(latest);
     store.saveWorkingCopy.mockResolvedValue(undefined);
     controller.closeEditorWorkspace();
     await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
     expect(game.workingCopies.savedRevision(edit.id)).toBe(latest.revision);
+    expect(author.hasUnsavedWork).toBe(false);
   } finally { controller.destroy(); game.dispose(); }
 }, 20_000);
 
