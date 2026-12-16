@@ -73,6 +73,10 @@
 !/tests/ui/controller/
 /tests/ui/controller/*
 !/tests/ui/controller/controller-tab-linkage.test.ts
+!/tests/ui/controller/ui-host-lifetime.test.ts
+!/tests/ui/interaction/
+/tests/ui/interaction/*
+!/tests/ui/interaction/host-owned-portals.test.ts
 !/tests/ui/runtime-editor/
 /tests/ui/runtime-editor/*
 !/tests/ui/runtime-editor/runtime-editor-payment-actions.test.ts

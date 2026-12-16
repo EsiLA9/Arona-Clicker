@@ -4,7 +4,7 @@
    ============================================================ */
 
 /* Toast 通知层 */
-#toast-layer {
+.toast-layer {
    position: fixed;
    bottom: 28px;
    right: 28px;
@@ -130,7 +130,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-   #toast-layer,
+   .toast-layer,
    .toast-stack,
    .toast-collapse,
    .toast-message {

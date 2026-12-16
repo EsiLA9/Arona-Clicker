@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import type { GameReadModel } from '../../../src/arona-clicker/contracts/index';
+import { afterEach, expect, it, vi } from 'vitest';
+import { ToastService } from '../../../src/ui/components/shared/toast';
+import { bindEvents } from '../../../src/ui/controller/controller-events';
+import type { UIController } from '../../../src/ui/controller/controller';
+import { ModalManager } from '../../../src/ui/interaction/modal';
+import { PopoverManager } from '../../../src/ui/interaction/popovers';
+
+vi.mock('../../../src/ui/runtime/context', () => ({ createUIContext: () => ({}) }));
+vi.mock('../../../src/ui/components/tooltip/tooltip', () => ({
+  getTooltipContent: (_context: unknown, key: string) => key,
+}));
+
+type TestHost = {
+  modal: ModalManager; popovers: PopoverManager;
+  root: HTMLElement; panel: HTMLElement; anchor: HTMLButtonElement;
+};
+const hosts: TestHost[] = [];
+function host(name: string): TestHost {
+  const root = document.createElement('main');
+  document.body.append(root);
+  const modal = new ModalManager();
+  const popovers = new PopoverManager(document.body, {} as GameReadModel,
+    target => root.contains(target) || modal.owns(target));
+  const panel = modal.open({
+    title: name,
+    body: `<button class="hover-wrap" data-tooltip="${name}">${name}</button>`,
+  });
+  popovers.bind();
+  const instance = { modal, popovers, root, panel, anchor: panel.querySelector<HTMLButtonElement>('button[data-tooltip]')! };
+  hosts.push(instance);
+  return instance;
+}
+const hover = (node: Element) => node.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+const openTooltips = () => Array.from(document.querySelectorAll('.floating-tooltip.is-open'));
+
+afterEach(() => {
+  for (const { modal, popovers, root } of hosts.splice(0)) {
+    popovers.dispose();
+    modal.dispose();
+    root.remove();
+  }
+  vi.useRealTimers();
+});
+
+it('scopes overlapping body listeners to each host portal and preserves the surviving host', () => {
+  vi.useFakeTimers();
+  const a = host('A'), b = host('B');
+  hover(a.anchor);
+  vi.advanceTimersByTime(80);
+  expect(openTooltips().map(el => el.textContent)).toEqual(['A']);
+
+  hover(b.anchor);
+  vi.advanceTimersByTime(80);
+  expect(openTooltips().map(el => el.textContent)).toEqual(['A', 'B']);
+  const bTooltip = openTooltips()[1];
+
+  a.popovers.dismissBeforeRootMutation();
+  expect(openTooltips()).toEqual([bTooltip]);
+  hover(a.anchor); // queue one last callback before releasing A
+  a.popovers.dispose();
+  a.modal.dispose();
+  vi.advanceTimersByTime(200);
+  expect(a.modal.owns(a.anchor)).toBe(false);
+  expect(b.modal.owns(b.anchor)).toBe(true);
+  expect(document.querySelectorAll('.floating-tooltip')).toHaveLength(1);
+  expect(openTooltips()).toEqual([bTooltip]);
+  expect(bTooltip.textContent).toBe('B');
+});
+
+it('uses Escape only for the newest visible modal, not every body host', () => {
+  const a = host('A'), b = host('B');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+  expect(a.modal.isOpen()).toBe(true);
+  expect(b.modal.isOpen()).toBe(false);
+});
+
+it('releases only its toast portal and rejects late work after disposal', () => {
+  vi.useFakeTimers();
+  const a = new ToastService(), b = new ToastService();
+  const action = vi.fn();
+  try {
+    const pending = a.showProgress('A progress');
+    a.show('A temporary');
+    a.showAction('shared-key', 'A action', 'Go', action);
+    b.showAction('shared-key', 'B action', 'Go', action);
+    const [portalA, portalB] = document.querySelectorAll('.toast-layer');
+    const [stackA, stackB] = [portalA, portalB].map(portal => portal.querySelector('.toast-stack')!);
+    expect(stackA.id).not.toBe(stackB.id);
+    expect(portalA.querySelector('.toast-collapse')?.getAttribute('aria-controls')).toBe(stackA.id);
+    expect(portalB.querySelector('.toast-collapse')?.getAttribute('aria-controls')).toBe(stackB.id);
+    const staleButton = stackA.querySelector<HTMLButtonElement>('.toast-action button')!;
+    a.dispose();
+    staleButton.click();
+    pending.update(1, 2);
+    pending.finish('Too late', 'success');
+    a.show('No resurrection');
+    a.showAction('late', 'No resurrection', 'Go', action);
+    a.showProgress('No resurrection').finish('Too late', 'error');
+    expect(vi.getTimerCount()).toBe(0);
+    expect(action).not.toHaveBeenCalled();
+    expect(document.querySelectorAll('.toast-layer')).toHaveLength(1);
+    expect(portalB.textContent).toContain('B action');
+    stackB.querySelector<HTMLButtonElement>('.toast-action button')!.click();
+    expect(action).toHaveBeenCalledTimes(1);
+  } finally {
+    a.dispose();
+    b.dispose();
+  }
+});
+
+it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callbacks if %s fails', async (failure) => {
+  const hit = vi.fn(() => false);
+  const active = new Set<(event: { type: string }) => void>();
+  let calls = 0;
+  let first: ((event: { type: string }) => void) | undefined;
+  const observe = (_type: string, handler: (event: { type: string }) => void) => {
+    if (++calls === 2 && failure === 'observe') throw new Error('registration broke');
+    active.add(handler);
+    if (!first) {
+      first = handler;
+      first({ type: 'storyTriggered' }); // queues work before the failure
+    }
+    return () => { active.delete(handler); };
+  };
+  const ctrl = { game: { story: { isBlockingMovement: hit } }, host: { events: {
+    observe, observeAny() { throw new Error('registration broke'); },
+  } } } as unknown as UIController;
+  expect(() => bindEvents(ctrl)).toThrow('registration broke');
+  expect(active.size).toBe(0);
+  first?.({ type: 'storyTriggered' }); // callbacks held by another dispatch snapshot are inert
+  await Promise.resolve();
+  expect(hit).toHaveBeenCalledTimes(1); // registration's initial read only
+});

@@ -69,16 +69,24 @@ export function renderModalShell(opts: ModalOptions): string {
 
 export class ModalManager {
   private el: HTMLElement | null = null;
+  private readonly listeners = new AbortController();
   private closeHandler: (() => void) | undefined;
   private actionHandler: ((action: string) => void) | undefined;
   private dismissable = true;
   private readonly onKeydown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && this.dismissable) this.close();
+    if (event.key !== 'Escape' || event.defaultPrevented || !this.dismissable || !this.isOpen()) return;
+    const visible = this.el!.ownerDocument.querySelectorAll('.app-modal.is-open');
+    if (visible[visible.length - 1] !== this.el) return;
+    event.preventDefault();
+    this.close();
   };
 
   /** 打开弹窗（重复 open 会替换内容）。 */
   open(opts: ModalOptions): HTMLElement {
+    if (this.listeners.signal.aborted) throw new Error('Modal manager is disposed');
     this.ensureContainer();
+    // Keep the latest opened modal above earlier hosts without closing them.
+    document.body.appendChild(this.el!);
     this.el!.innerHTML = renderModalShell(opts);
     this.el!.classList.add('is-open');
     this.dismissable = opts.dismissable ?? true;
@@ -102,8 +110,12 @@ export class ModalManager {
     return this.el?.classList.contains('is-open') ?? false;
   }
 
+  owns(target: Node): boolean {
+    return this.el !== null && this.el.contains(target);
+  }
+
   dispose(): void {
-    document.removeEventListener('keydown', this.onKeydown);
+    this.listeners.abort();
     this.el?.remove();
     this.el = null;
     this.closeHandler = undefined;
@@ -114,7 +126,6 @@ export class ModalManager {
     if (this.el) return;
     this.el = document.createElement('div');
     this.el.className = 'app-modal';
-    document.body.appendChild(this.el);
 
     // 关闭：右上角 ×、点击遮罩（仅 dismissable）、Esc
     this.el.addEventListener('click', event => {
@@ -129,7 +140,7 @@ export class ModalManager {
         return;
       }
       if (target.matches('[data-modal-overlay]')) this.close();
-    });
-    document.addEventListener('keydown', this.onKeydown);
+    }, { signal: this.listeners.signal });
+    document.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
   }
 }

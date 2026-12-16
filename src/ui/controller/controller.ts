@@ -74,7 +74,6 @@ import {
   computeRevealFingerprint,
   refreshRevealIfChanged as refreshRevealIfChangedImpl,
   refreshLight as refreshLightImpl,
-  destroy as destroyImpl,
   resetSessionPanel as resetSessionPanelImpl,
   trimHistory as trimHistoryImpl,
   withHistories as withHistoriesImpl,
@@ -325,14 +324,23 @@ export interface UIRefreshObservation {
   fallbackReason?: string;
 }
 
+// Several views can borrow the same authoring checkpoint. The Runtime is not
+// owned by a view; only the first and last borrowers change its pause state.
+const authoringLeases = new WeakMap<RuntimeUiHostSource, { borrowers: number; finish: (resume: boolean) => void }>();
+
+function releaseUiResources(releases: ReadonlyArray<() => void>): void {
+  for (const release of releases) {
+    try { release(); } catch (error) { console.error('界面资源释放失败', error); }
+  }
+}
+
 export class UIController {
   /** UI 写操作的能力边界；迁移期由 AronaClickerRuntime 直接实现。 */
   readonly commands: GameCommands;
   readonly areaMaps = new AreaMapController(this);
   /** 每个聊天沙盒（含一般聊天）持久化的历史条数上限。 */
   static readonly MAX_CHAT_HISTORY = MAX_CHAT_HISTORY;
-  /** @internal 供 controller-core 读取。 */
-  refreshTimer: ReturnType<typeof setInterval> | null = null;
+  private refreshTimer: ReturnType<typeof setInterval> | null = null;
   /** @internal 供 controller-core 读取。 */
   started = false;
   /** 奖励通知延迟入流时长（毫秒）：Story 末尾留一拍，避免奖励信息贴着最后一页弹出。 */
@@ -377,6 +385,10 @@ export class UIController {
   rewardTimer: ReturnType<typeof setTimeout> | null = null;
   /** @internal 合并同一事件循环内由 EventBus 与点击处理器产生的重复重建。 */
   private renderScheduled = false;
+  private mounted = false;
+  private destroyed = false;
+  private readonly lifetime = new AbortController();
+  private readonly bootstrapCleanups: Array<() => void> = [];
   private lastEditorExplorerPackRevision?: number;
   /** @internal Runtime Editor 批量提交期间暂缓揭示驱动的 UI 刷新。 */
   private contentRefreshBatchDepth = 0;
@@ -440,7 +452,7 @@ export class UIController {
       ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed))]);
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, { copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void }>();
-  private readonly requestedWorldAuthorViews = new Map<string, number | undefined>();
+  private readonly requestedWorldAuthorViews = new Map<string, { revision?: number }>();
   private authoringProjectIndexCache?: {
     generation?: number;
     inputs: {recordId:string; revision:number; label:string; project:ProjectRead}[];
@@ -448,7 +460,6 @@ export class UIController {
   };
   get browseInstances() { return this.workbench.browseInstances; }
   readonly storyEditor = new StoryEditorController(this);
-  private runtimeEditorPersistenceBound = false;
   private readonly runtimeEditorPageHideHandler = (): void => {
     flushRuntimeEditorDraft(this);
     this.storyEditor.save(false, false);
@@ -508,7 +519,7 @@ export class UIController {
   readonly host: ReturnType<typeof createRuntimeUiHost>;
 
   constructor(
-    source: RuntimeUiReadSource & GameCommandSource & RuntimeUiHostSource,
+    private readonly source: RuntimeUiReadSource & GameCommandSource & RuntimeUiHostSource,
     /** @internal 供 controller-core / controller-modals / controller-panels 使用。 */
     readonly root: HTMLElement,
     readonly loadSurfaceStyles?: SurfaceStyleLoader,
@@ -517,8 +528,6 @@ export class UIController {
     const game = this.game = createRuntimeUiReadModel(source);
     this.host = createRuntimeUiHost(source);
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
-    if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration,
-      this.host.packs);
     this.commands = createGameCommands(source);
     this.mapRelations = new MapRelationInteraction({
       root,
@@ -564,7 +573,7 @@ export class UIController {
     // 页级打字提示到期只更新聊天面板；其它面板无需随门控计时器重建
     this.chat.onChange = () => this.refreshChatPanel();
     // 绑定到 document.body：弹窗（app-modal）挂在 body 级，图鉴条目的悬停详情也要生效
-    this.popovers = new PopoverManager(document.body, this.game);
+    this.popovers = new PopoverManager(document.body, this.game, target => this.root.contains(target) || this.modal.owns(target));
     this.selectorPage = new SelectorPage({
       game: this.game,
       root: this.root,
@@ -593,73 +602,90 @@ export class UIController {
       onPackImported: packId => this.selectDatapackPack(packId),
       render: () => this.render(),
     });
-    restoreRuntimeEditorDraft(this);
+    try {
+      restoreRuntimeEditorDraft(this);
+      if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration, this.host.packs);
+    } catch (error) {
+      this.destroy();
+      throw error;
+    }
   }
 
   private unbindEvents?: () => void;
 
   /** 统一持有事件订阅，包括不使用 mount() 的开发／测试会话。 */
   bindEvents(): void {
-    this.unbindEvents ??= bindEvents(this);
+    if (!this.destroyed) this.unbindEvents ??= bindEvents(this);
+  }
+
+  /** Resources acquired by the app bootstrap for this controller, not the borrowed Runtime. */
+  ownBootstrapCleanup(release: () => void): void {
+    if (this.destroyed) release();
+    else this.bootstrapCleanups.push(release);
   }
 
   mount(): void {
-    // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
-    this.bindEvents();
-    if (!this.runtimeEditorPersistenceBound) {
-      window.addEventListener('pagehide', this.runtimeEditorPageHideHandler);
-      window.addEventListener('beforeunload', this.runtimeEditorBeforeUnloadHandler);
-      document.addEventListener('visibilitychange', this.runtimeEditorVisibilityHandler);
-      this.runtimeEditorPersistenceBound = true;
+    if (this.destroyed || this.mounted) return;
+    this.mounted = true;
+    const signal = this.lifetime.signal;
+    try {
+      this.bindEvents();
+      window.addEventListener('pagehide', this.runtimeEditorPageHideHandler, { signal });
+      window.addEventListener('beforeunload', this.runtimeEditorBeforeUnloadHandler, { signal });
+      document.addEventListener('visibilitychange', this.runtimeEditorVisibilityHandler, { signal });
+      this.root.addEventListener('keydown', this.onDebugShortcut, { signal });
+      // The app bootstrap already chose and restored the authoritative slot once.
+      this.started = Boolean(this.game.state.activeInit);
+      if (this.started) this.render();
+      else renderInitSelectImpl(this);
+      if (!this.destroyed) this.refreshTimer = setInterval(() => {
+        if (!signal.aborted && this.started && !this.packInteractionBlocked()) refreshLightImpl(this);
+      }, 1000);
+    } catch (error) {
+      this.destroy();
+      throw error;
     }
-    // The app bootstrap already chose and restored the authoritative slot once.
-    this.started = Boolean(this.game.state.activeInit);
-    if (this.started) this.render();
-    else renderInitSelectImpl(this);
-    this.refreshTimer = setInterval(() => {
-      if (this.started && !this.packInteractionBlocked()) refreshLightImpl(this);
-    }, 1000);
-    // 全局快捷键：Ctrl+Shift+D → Enhancement 条件诊断
-    document.addEventListener('keydown', this.onDebugShortcut);
   }
 
   destroy(): void {
-    this.disconnectLocalPackConfiguration?.();
-    this.unbindEvents?.();
-    this.unbindEvents = undefined;
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.renderScheduled = false;
+    ++this.workbenchIntent;
     this.updates.dispose();
-    document.removeEventListener('keydown', this.onDebugShortcut);
-    this.editorWorkbenchBinding?.abort();
-    this.editorWorkbenchBinding = undefined;
-    for (const source of this.worldProjectCache.values()) source.unsubscribe?.();
-    this.worldProjectCache.clear();
-    this.authoringProjectIndexCache = undefined;
-    this.storyEditor.dispose();
-    this.resumeWorkbenchGame = false;
-    this.endEditorSession();
-    this.selectorPage.dispose();
-    this.popovers.dispose();
-    this.modal.dispose();
-    this.columns.dispose();
-    this.chat.reset();
-    this.scroll.reset();
-    this.areaMaps.destroy();
-    this.mapRelations.dispose();
-    disposeOperationActions(this);
-    this.disposeMapFlow();
-    flushRuntimeEditorDraft(this);
-    if (this.runtimeEditorPersistenceBound) {
-      window.removeEventListener('pagehide', this.runtimeEditorPageHideHandler);
-      window.removeEventListener('beforeunload', this.runtimeEditorBeforeUnloadHandler);
-      document.removeEventListener('visibilitychange', this.runtimeEditorVisibilityHandler);
-      this.runtimeEditorPersistenceBound = false;
-    }
-    this.runtimeEditorPersistence.dispose();
+    this.lifetime.abort();
     if (this.refreshTimer !== null) clearInterval(this.refreshTimer);
     this.refreshTimer = null;
     if (this.rewardTimer !== null) clearTimeout(this.rewardTimer);
     this.rewardTimer = null;
+    this.chat.onChange = null;
+    releaseUiResources([
+      ...this.bootstrapCleanups.splice(0).reverse(),
+      () => this.unbindEvents?.(),
+      () => this.disconnectLocalPackConfiguration?.(),
+      () => this.storyEditor.dispose(),
+      () => this.endEditorSession(false, false),
+      () => this.releaseAuthoringLease?.(false),
+      () => this.releaseWorkbenchSources(), // also covers reads outside editor routes
+      () => this.selectorPage.dispose(),
+      () => this.popovers.dispose(),
+      () => this.modal.dispose(),
+      () => this.toast.dispose(),
+      () => this.columns.dispose(),
+      () => this.chat.reset(),
+      () => this.scroll.reset(),
+      () => this.areaMaps.destroy(),
+      () => this.mapRelations.dispose(),
+      () => disposeOperationActions(this),
+      () => this.disposeMapFlow(),
+      () => flushRuntimeEditorDraft(this),
+      () => this.runtimeEditorPersistence.dispose(),
+      () => this.root.replaceChildren(),
+    ]);
+    this.unbindEvents = undefined;
+    this.workbenchFocus.clear();
+    this.workbenchScroll.clear();
+    this.columnFrames.clear();
   }
 
   /**
@@ -668,7 +694,7 @@ export class UIController {
    * 仍在播放时顺延重试，避免奖励行插在后续剧情内容中间。
    */
   private scheduleRewardChats(): void {
-    if (this.pendingRewardChats.length === 0 || this.rewardTimer !== null) return;
+    if (this.destroyed || this.pendingRewardChats.length === 0 || this.rewardTimer !== null) return;
     this.rewardTimer = setTimeout(() => {
       this.rewardTimer = null;
       const waiting: typeof this.pendingRewardChats = [];
@@ -1119,6 +1145,7 @@ export class UIController {
   }
 
   refreshChatPanel(): void {
+    if (this.destroyed) return;
     this.restoreStoryChannel();
     if (this.storyEditor.isOpen() && !this.columns.ids().some(id => {
       const root = this.columns.node(id);
@@ -1223,7 +1250,7 @@ export class UIController {
 
   /** 全量重建 #app DOM（供 controller-core / controller-modals 触发）。 */
   scheduleRender(): void {
-    if (this.renderScheduled) return;
+    if (this.destroyed || this.renderScheduled) return;
     this.renderScheduled = true;
     queueMicrotask(() => {
       if (!this.renderScheduled) return;
@@ -1234,7 +1261,7 @@ export class UIController {
 
   /** 只替换发生变化的工作区面板，保留其它面板、焦点与事件状态。 */
   refreshPanels(panels: Array<'left' | 'center' | 'right'>): void {
-    if (!panels.length) return;
+    if (this.destroyed || !panels.length) return;
     if (this.storyEditor.isOpen()) { this.storyEditor.requestRefresh(); this.flushUIUpdates(); return; }
     if (this.areaMaps.refresh(true)) return;
     // Shop retains its transaction-specific batch renderer; ordinary columns share one path.
@@ -1398,7 +1425,7 @@ export class UIController {
   render(): void { this.renderApp(); }
 
   private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false, verifyWorkbenchSource?: () => void): void {
-    if (this.packInteractionBlocked()) return;
+    if (this.destroyed || this.packInteractionBlocked()) return;
     this.restoreStoryChannel();
     if (!workbenchCommit) this.areaMaps.beforeRender();
     this.surfaceRuntime.sync(this.panelState);
@@ -2294,6 +2321,7 @@ export class UIController {
     }, { signal: abort.signal });
     const packQuery = this.host.packs;
     const unbindPackStatus = packQuery.onPackOrganizationChange?.(status => {
+      if (abort.signal.aborted) return;
       const element = shell.querySelector<HTMLElement>('[data-editor-pack-organization]');
       if (!element) return;
       const label = editorPackOrganizationLabel(status);
@@ -2689,6 +2717,7 @@ export class UIController {
   }
 
   enterEditorRoute(kind: 'story-editor' | 'world-editor', leavePrepared = false, deferCleanup = false): boolean {
+    if (this.destroyed) return false;
     const route = { kind };
     if (this.workbench.session) {
       if (!leavePrepared && !this.storyEditor.beforeLeave()) return false;
@@ -2714,31 +2743,67 @@ export class UIController {
     this.workbench.session?.theme.preview(null);
   }
 
-  endEditorSession(restore = false): void {
+  endEditorSession(restore = false, resume = true): void {
     const session = this.workbench.session;
     if (!session) return;
-    this.modal.close();
-    if (restore) restoreEditorReturn(this, session.returnTo);
-    else discardEditorReturn(this, session.returnTo);
-    this.captureActiveWorkbenchScroll();
-    this.workbench.leave();
-    editorLayout.clearFoldedEdges();
-    this.workbench.explorer.clearTransientState();
-    this.workbenchContentRuntime?.endWorkspaceAuthoring();
-    this.commands.resumeAfterAuthoring(this.resumeWorkbenchGame);
-    this.resumeWorkbenchGame = false;
+    ++this.workbenchIntent;
+    releaseUiResources([
+      () => this.finishWorkbenchExit?.(),
+      () => this.modal.close(),
+      () => this.captureActiveWorkbenchScroll(),
+      () => this.workbench.leave(),
+      () => this.storyEditor.releaseWorkingSource(),
+      () => this.releaseWorkbenchSources(),
+      () => this.workbench.explorer.clearTransientState(),
+      () => restore ? restoreEditorReturn(this, session.returnTo) : discardEditorReturn(this, session.returnTo),
+      () => this.releaseAuthoringLease?.(resume),
+    ]);
   }
 
-  private resumeWorkbenchGame = false;
+  private releaseAuthoringLease?: (resume: boolean) => void;
+  private finishWorkbenchExit?: () => void;
   private applyingWorkbenchExit = false;
+
+  private releaseWorkbenchSources(): void {
+    const binding = this.editorWorkbenchBinding;
+    this.editorWorkbenchBinding = undefined;
+    const sources = [...this.worldProjectCache.values()];
+    this.worldProjectCache.clear();
+    this.requestedWorldAuthorViews.clear();
+    this.authoringProjectIndexCache = undefined;
+    releaseUiResources([() => binding?.abort(), ...sources.map(source => () => source.unsubscribe?.())]);
+  }
 
   packInteractionBlocked(): boolean {
     return this.host.packs.isPackInteractionBlocked?.() ?? false;
   }
 
   private pauseWorkbenchGame(): void {
-    this.resumeWorkbenchGame = this.commands.pauseForAuthoring();
-    this.workbenchContentRuntime?.beginWorkspaceAuthoring(this.resumeWorkbenchGame);
+    if (this.releaseAuthoringLease) return;
+    const runtime = this.workbenchContentRuntime;
+    let lease = authoringLeases.get(this.source);
+    if (!lease) {
+      const wasRunning = this.commands.pauseForAuthoring();
+      const resumeGame = this.commands.resumeAfterAuthoring;
+      try { runtime?.beginWorkspaceAuthoring(wasRunning); }
+      catch (error) {
+        releaseUiResources([() => runtime?.endWorkspaceAuthoring(), () => resumeGame(wasRunning)]);
+        throw error;
+      }
+      lease = { borrowers: 0, finish: resume => {
+        try { runtime?.endWorkspaceAuthoring(); }
+        finally { resumeGame(resume && wasRunning); }
+      } };
+      authoringLeases.set(this.source, lease);
+    }
+    const borrowed = lease;
+    borrowed.borrowers++;
+    this.releaseAuthoringLease = (resume: boolean) => {
+      this.releaseAuthoringLease = undefined;
+      if (--borrowed.borrowers > 0) return;
+      authoringLeases.delete(this.source);
+      borrowed.finish(resume);
+    };
     this.prepareAuthoringSources();
   }
 
@@ -2748,18 +2813,20 @@ export class UIController {
 
   private prepareAuthoringSources(catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>): void {
     const runtime = this.workbenchContentRuntime;
-    if (!runtime || this.packInteractionBlocked()) return;
+    const session = this.workbench.session;
+    if (this.destroyed || !session || !runtime || this.packInteractionBlocked()) return;
     const query = this.host.packs;
     const revision = query.getRunningPackRevision?.();
     for (const entry of (catalog ?? runtime.getPackCatalog()).entries) {
       const id = entry.packRecordId ?? entry.id;
       if (entry.editingMode !== 'editing' || runtimePackId(query, entry.modName) !== id
         || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
-        || this.requestedWorldAuthorViews.has(id) && this.requestedWorldAuthorViews.get(id) === revision) continue;
-      this.requestedWorldAuthorViews.set(id, revision);
-      const current = () => runtimePackAvailable(query, id, revision);
+        || this.requestedWorldAuthorViews.has(id) && this.requestedWorldAuthorViews.get(id)?.revision === revision) continue;
+      const request = { revision };
+      this.requestedWorldAuthorViews.set(id, request);
+      const current = () => !this.destroyed && this.workbench.session === session && runtimePackAvailable(query, id, revision);
       const clear = () => {
-        if (this.requestedWorldAuthorViews.get(id) === revision) this.requestedWorldAuthorViews.delete(id);
+        if (this.requestedWorldAuthorViews.get(id) === request) this.requestedWorldAuthorViews.delete(id);
       };
       void runtime.openAuthoringWorkingView(id, current).then(() => {
         clear();
@@ -2787,7 +2854,9 @@ export class UIController {
   }
 
   closeEditorWorkspace(startNewTest = false, approvedSave?: WorkspaceSaveFailure): void {
-    if (!this.workbench.isOpen || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
+    const session = this.workbench.session;
+    if (this.destroyed || !session || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
+    const current = () => !this.destroyed && this.workbench.session === session;
     const active = this.browseInstances.active;
     const storyActive = active?.providerKey === 'story';
     if (storyActive && !this.storyEditor.beforeLeave(false)) return;
@@ -2797,10 +2866,10 @@ export class UIController {
     if (!approvedSave && this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingToolInput(instance))
       && !window.confirm('实体或包级设置有尚未提交的输入。退出后可在当前页面重新进入工作台继续编辑；刷新页面会丢失。仍要退出吗？')) return;
     const finish = (newTest = false): void => {
+      if (!current()) return;
       if (storyActive) this.storyEditor.commitWorkbenchLeave();
       this.modal.close();
-      if (newTest) this.resumeWorkbenchGame = false;
-      this.endEditorSession(!newTest);
+      this.endEditorSession(!newTest, !newTest);
       if (newTest) {
         this.started = false;
         this.pendingRestart = false;
@@ -2836,6 +2905,13 @@ export class UIController {
     this.modal.close();
     const wasInert = this.root.inert;
     this.root.inert = true;
+    const restoreInteraction = () => {
+      if (this.finishWorkbenchExit !== restoreInteraction) return;
+      this.finishWorkbenchExit = undefined;
+      this.applyingWorkbenchExit = false;
+      this.root.inert = wasInert || this.packInteractionBlocked();
+    };
+    this.finishWorkbenchExit = restoreInteraction;
     const notice = this.toast.showProgress(verifyStoredFiles ? '正在核对作者修订…' : '正在保存并应用工作版本…');
     const phaseLabels: Record<WorkspaceApplyPhase, string> = {
       'resolve-inputs': '读取并固定应用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
@@ -2845,10 +2921,12 @@ export class UIController {
     const escape = createUIContext(this.game).escapeHtml;
     const reportFailure = async (message: string, recoverable = true, resumeIncompatible = false,
       saveFailure?: WorkspaceSaveFailure, phase?: WorkspaceApplyPhase): Promise<void> => {
+      if (!current()) return;
       const stage = phase ? phaseLabels[phase] : '未知阶段';
       notice.finish(`${stage} · ${message}`, 'error');
       if (!recoverable) return;
       const revisionSummary = await this.workspaceRevisionSummary(runtime, configuration);
+      if (!current()) return;
       this.modal.open({
         title: '仍在使用上一运行版本', appearance: 'editor',
         body: `<p role="alert" data-workbench-apply-failure>失败阶段：${escape(stage)} · ${escape(message)}</p>`
@@ -2871,6 +2949,7 @@ export class UIController {
     const applyAndFinish = async () => {
       if (verifyStoredFiles) {
         const states = await runtime.readPackWorkStates(configuration.enabledIds);
+        if (!current()) return;
         if (!states.some(packWorkNeedsApply) && !runtime.workingCopies.hasUnsavedWork) {
           notice.finish('已核对作者修订。', 'success');
           finish();
@@ -2878,16 +2957,15 @@ export class UIController {
         }
       }
       const result = await runtime.applyWorkspaceConfiguration(configuration, startNewTest, approvedSave);
+      if (!current()) return;
       if (!result.ok) return reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure, result.phase);
       const rows = result.appliedRevisions
         ? await this.workspaceRevisionSummary(runtime, configuration, result.appliedRevisions) : [];
+      if (!current()) return;
       notice.finish([result.message, ...rows].join(' / '), 'success');
       finish(startNewTest);
     };
-    void applyAndFinish().catch(error => reportFailure(error instanceof Error ? error.message : String(error))).finally(() => {
-      this.applyingWorkbenchExit = false;
-      this.root.inert = wasInert || this.packInteractionBlocked();
-    });
+    void applyAndFinish().catch(error => reportFailure(error instanceof Error ? error.message : String(error))).finally(restoreInteraction);
   }
 
   private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, number>>();
@@ -3103,6 +3181,7 @@ export class UIController {
     prepareLeave: () => BrowseInstancePreparation<unknown>,
     restoredActiveId?: BrowseInstanceId,
   ) => void, preserveMounts = false, disposeClosed?: () => void, location?: { column?: WorkspaceColumnSpec; missing?: boolean }): boolean {
+    if (this.destroyed) return false;
     if (this.workbench.transitionInProgress) {
       this.toast.show('工作台正在切换，请稍后重试。', 'error');
       return false;
@@ -3381,7 +3460,8 @@ export class UIController {
           });
         };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
-          if (query.getRunningPackRevision?.() !== generation || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
+          if (this.destroyed || this.worldProjectCache.get(id) !== cached || query.getRunningPackRevision?.() !== generation
+            || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
           cached!.copy = next;
           cached!.project = undefined;
           load(next);
@@ -3596,7 +3676,7 @@ export class UIController {
   }
 
   private refreshWorkbenchData(packChanged: boolean, workingRecordId?: string): void {
-    if (!this.workbench.isOpen || this.packInteractionBlocked()) return;
+    if (this.destroyed || !this.workbench.isOpen || this.packInteractionBlocked()) return;
     if (this.storyEditor.isOpen() && (!workingRecordId || this.storyEditor.state.target?.kind === 'entry')) {
       this.storyEditor.requestRefresh();
       if (this.workbench.activeExplorerType !== 'story') this.refreshMountedEditorExplorer();

@@ -268,13 +268,18 @@ export class StoryEditorController {
   }
   private observeWorkingSource(packRecordId: string): void {
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
-    if (!copies?.owns(packRecordId)) return;
+    if (this.disposed || !this.ctrl.workbench.session || !copies?.owns(packRecordId)) return;
     if (this.workingSourceSubscription?.packRecordId === packRecordId) return;
-    this.workingSourceSubscription?.unsubscribe();
-    const unsubscribe = copies.subscribe(packRecordId, () => {
-      this.refreshWorkingSourceProjection();
-    });
-    this.workingSourceSubscription = { packRecordId, unsubscribe };
+    this.releaseWorkingSource();
+    const subscription = { packRecordId, unsubscribe: copies.subscribe(packRecordId, () => {
+      if (this.workingSourceSubscription === subscription) this.refreshWorkingSourceProjection();
+    }) };
+    this.workingSourceSubscription = subscription;
+  }
+  releaseWorkingSource(): void {
+    const subscription = this.workingSourceSubscription;
+    this.workingSourceSubscription = undefined;
+    subscription?.unsubscribe();
   }
   private refreshWorkingSourceProjection(): void {
     this.storyExplorerCatalog = undefined;
@@ -994,13 +999,16 @@ export class StoryEditorController {
         ?? storyPackCatalog(this.packQuery.getPackRecord?.(copy.recordId)?.datapack
           ? [this.packQuery.getPackRecord(copy.recordId)!.datapack] : []);
       if (!project) {
+        const session = this.ctrl.workbench.session;
+        const instance = this.activatingBrowseInstance?.id ?? this.browseInstances.activeId;
+        const current = () => !this.disposed && session && this.ctrl.workbench.session === session
+          && this.browseInstances.activeId === instance && runtimePackAvailable(this.packQuery, source.packRecordId, revision)
+          && this.ctrl.workbenchContentRuntime?.workingCopies.get(copy.recordId) === copy;
         void readWorkingProject(copy).then(() => {
-          if (!runtimePackAvailable(this.packQuery, source.packRecordId, revision)
-            || this.ctrl.workbenchContentRuntime?.workingCopies.get(copy.recordId) !== copy) return;
+          if (!current()) return;
           this.refreshWorkingSourceProjection();
         }, error => {
-          if (!runtimePackAvailable(this.packQuery, source.packRecordId, revision)
-            || this.ctrl.workbenchContentRuntime?.workingCopies.get(copy.recordId) !== copy) return;
+          if (!current()) return;
           this.state.sourceWarning = error instanceof Error ? error.message : String(error);
           this.requestRefresh();
         });
@@ -1660,17 +1668,23 @@ export class StoryEditorController {
     return !this.disposed && this.ctrl.workbench.isOpen && this.browseInstances.active?.providerKey === storyWorkType;
   }
   dispose(): void {
-    this.unbindWorkspace();
-    this.workingSourceSubscription?.unsubscribe();
-    this.workingSourceSubscription = undefined;
-    this.inlineText.dispose();
-    this.requiredFlagDropdown.dispose();
-    this.nodeMenu.close(); this.closeSelectionNavi();
-    this.closeEditorDialog();
-    this.closeAuthoringPreview();
-    this.closeThemeContentEdit();
-    this.save(false, false);
+    if (this.disposed) return;
     this.disposed = true;
+    const releases = [
+      this.unbindWorkspace,
+      () => this.releaseWorkingSource(),
+      () => this.inlineText.dispose(),
+      () => this.requiredFlagDropdown.dispose(),
+      () => this.nodeMenu.close(),
+      () => this.closeSelectionNavi(),
+      () => this.closeEditorDialog(),
+      () => this.closeAuthoringPreview(),
+      () => this.closeThemeContentEdit(),
+      () => this.save(false, false),
+    ];
+    for (const release of releases) {
+      try { release(); } catch (error) { console.error('剧情编辑器资源释放失败', error); }
+    }
   }
   refreshInstance(instanceId: string): boolean {
     if (!this.isOpen() || !instanceId.startsWith('editor-workbench/')) return false;

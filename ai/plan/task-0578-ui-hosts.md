@@ -1,6 +1,6 @@
 # Task 0578 · 宿主唯一挂载与资源释放
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -33,14 +33,17 @@ UIHostRegistry、bindEvents 和运行包订阅分别有不同寿命，0551 已�
 
 甲乙共享运行局，甲反复装卸后仅乙响应。挂载中途抛错无遗留，解绑后旧微任务零写入，重挂后一次事件只更新一次。
 
-定向回归从 `npm test -- tests/ui/controller/ui-host-registry.test.ts tests/ui/controller/controller-events.test.ts` 开始。
+定向回归：`npm test -- tests/ui/controller/ui-host-lifetime.test.ts tests/ui/interaction/host-owned-portals.test.ts`。
 
 ## 7. 工作项
 
-- [ ] 统一挂载与清理所有权。
-- [ ] 覆盖重入、异常退出和双宿主。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 统一挂载与清理所有权。
+- [x] 覆盖重入、异常退出和双宿主。
+- [x] 记录实际改动、退出入口、回归证据与未验范围。
 
 ## 8. 施工记录
 
-待施工。
+- UIController 各自持有挂载寿命。重复 `mount` 不重新订阅、不再启动刷新计时器；销毁先失效再解除资源，已销毁对象不重用。同一 DOM 的再次装载使用新的 Controller。
+- 工作台旧会话的工作文件读取、应用结果、微任务、状态监听按宿主或会话作废；已启动的 Runtime 业务操作仍由 Runtime 完成，UI 销毁不篡改结果、不代替取消业务。借用同一 Runtime 的工作台共用一个作者检查点：首个暂停，最后一个离开才结束作者期；关闭自己的面板不清除另一个窗口的检查点。
+- Hover、Toast、Modal 继续使用 body 浮层，但事件、计时和元素仅归各自所有；Escape 关闭最上层可见弹窗。静态 UIHostRegistry 仍保存 UI 定义，不作为动态资源仓库。入口自动保存监听解绑但不销毁借用的 Runtime／包库。
+- 云端 real UIController / DOM 入口验证：双宿主订阅、重复挂载、部分失败和抛错清理、销毁后旧回调、同根新实例、共享局分别点击“返回游戏”、未授权保留工作台、迟到应用结果不重建。真实 Chromium 与 Windows 同口径复验单列，不用这组 DOM 测试冒充实机性能。

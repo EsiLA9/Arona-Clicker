@@ -246,11 +246,14 @@ ${contentDetails()}`);
     const autosave = gameplayBQuickTestConsoleEnabled ? undefined : window.setInterval(persist, 30_000);
     const onHidden = () => { if (document.hidden) persist(); };
     if (!gameplayBQuickTestConsoleEnabled) document.addEventListener('visibilitychange', onHidden);
-    window.addEventListener('pagehide', event => {
-      if (event.persisted) return;
+    const stopAutosave = () => {
       window.clearInterval(autosave);
       document.removeEventListener('visibilitychange', onHidden);
-    });
+      window.removeEventListener('pagehide', onPageHide);
+    };
+    const onPageHide = (event: PageTransitionEvent) => { if (!event.persisted) stopAutosave(); };
+    window.addEventListener('pagehide', onPageHide);
+    controller.ownBootstrapCleanup(stopAutosave);
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const devUI = window.__devUI = createDevNavigation(controller);

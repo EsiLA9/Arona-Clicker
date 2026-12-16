@@ -25,7 +25,7 @@ interface TooltipPoint {
  * 移出 wrap（未进入弹层）后快速隐藏（避免遮挡下方内容）。
  */
 export class PopoverManager {
-  private bound = false;
+  private tooltipEl: HTMLElement | null = null;
   private readonly listeners = new AbortController();
   private showTimer: ReturnType<typeof setTimeout> | null = null;
   private hideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -45,6 +45,7 @@ export class PopoverManager {
   constructor(
     private readonly root: HTMLElement,
     private readonly game: GameReadModel,
+    private readonly owns: (target: Node) => boolean = target => this.root.contains(target),
   ) {}
 
   dispose(): void {
@@ -52,8 +53,11 @@ export class PopoverManager {
     this.cancelPendingShow();
     if (this.hideTimer !== null) clearTimeout(this.hideTimer);
     this.hideTimer = null;
-    const tooltip = this.lastWrap && document.getElementById('floating-tooltip');
-    if (tooltip) this.clearTooltip(tooltip);
+    if (this.tooltipEl) {
+      this.clearTooltip(this.tooltipEl);
+      this.tooltipEl.remove();
+      this.tooltipEl = null;
+    }
     this.lastWrap = null;
     this.cancelPositionFrame();
   }
@@ -65,9 +69,9 @@ export class PopoverManager {
    */
   retainIfAnchored(): void {
     if (this.pendingWrap && !this.isLiveAnchor(this.pendingWrap)) this.cancelPendingShow();
-    const tooltipEl = document.getElementById('floating-tooltip');
+    const tooltipEl = this.tooltipEl;
     if (!tooltipEl || !tooltipEl.classList.contains('is-open')) return;
-    if (this.lastWrap?.isConnected) return;
+    if (this.lastWrap && this.isLiveAnchor(this.lastWrap)) return;
     this.clearTooltip(tooltipEl);
   }
 
@@ -75,7 +79,7 @@ export class PopoverManager {
   dismissBeforeRootMutation(scope: ParentNode = this.root): void {
     if (this.pendingWrap && scope.contains(this.pendingWrap)) this.cancelPendingShow();
     if (!this.lastWrap || !scope.contains(this.lastWrap)) return;
-    const tooltipEl = document.getElementById('floating-tooltip');
+    const tooltipEl = this.tooltipEl;
     if (tooltipEl) this.clearTooltip(tooltipEl);
     else {
       this.lastWrap = null;
@@ -87,7 +91,7 @@ export class PopoverManager {
   }
 
   private isLiveAnchor(wrap: HTMLElement): boolean {
-    return wrap.isConnected && this.root.contains(wrap);
+    return !this.listeners.signal.aborted && wrap.isConnected && this.owns(wrap);
   }
 
   private cancelPendingShow(): void {
@@ -218,23 +222,26 @@ export class PopoverManager {
 
   bind(): void {
     // #app 持久存在，事件委托监听器只需绑定一次（Init 选择页与游戏页共用同一 root）
-    if (this.bound || this.listeners.signal.aborted) return;
-    this.bound = true;
+    if (this.tooltipEl || this.listeners.signal.aborted) return;
     const options = { signal: this.listeners.signal };
-    let tooltipEl = document.getElementById('floating-tooltip');
-    if (!tooltipEl) {
-      tooltipEl = document.createElement('div');
-      tooltipEl.id = 'floating-tooltip';
-      tooltipEl.className = 'floating-tooltip';
-      document.body.appendChild(tooltipEl);
-    }
+    const tooltipEl = this.root.ownerDocument.createElement('div');
+    tooltipEl.className = 'floating-tooltip';
+    tooltipEl.setAttribute('role', 'tooltip');
+    this.root.ownerDocument.body.appendChild(tooltipEl);
+    this.tooltipEl = tooltipEl;
+
+    const ownedWrap = (target: EventTarget | null) => {
+      if (!(target instanceof Element) || !this.owns(target)) return null;
+      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
+      return wrap && this.isLiveAnchor(wrap) ? wrap : null;
+    };
 
     const hide = (delay = HIDE_DELAY) => {
       this.cancelPendingShow();
       if (this.hideTimer) clearTimeout(this.hideTimer);
       this.hideTimer = setTimeout(() => {
         this.hideTimer = null;
-        this.clearTooltip(tooltipEl!);
+        this.clearTooltip(tooltipEl);
       }, delay);
     };
     const cancelHide = () => {
@@ -248,9 +255,9 @@ export class PopoverManager {
       cancelHide();
       // A bubbled mouseover from a child is still the same logical target.
       if (this.pendingWrap === wrap) return;
-      if (this.lastWrap === wrap && tooltipEl!.classList.contains('is-open')) {
+      if (this.lastWrap === wrap && tooltipEl.classList.contains('is-open')) {
         this.cancelPendingShow();
-        this.schedulePosition(wrap, tooltipEl!);
+        this.schedulePosition(wrap, tooltipEl);
         return;
       }
       // 防抖：鼠标在 wrap 上停留 SHOW_DELAY 毫秒才生成内容
@@ -263,7 +270,7 @@ export class PopoverManager {
         if (generation !== this.timerGeneration || !this.isLiveAnchor(wrap)) return;
         const key = wrap.dataset.tooltip;
         if (!key) {
-          if (this.lastWrap !== wrap) this.clearTooltip(tooltipEl!);
+          if (this.lastWrap !== wrap) this.clearTooltip(tooltipEl);
           return;
         }
         cancelHide();
@@ -271,26 +278,25 @@ export class PopoverManager {
         const context = createUIContext(this.game);
         const content = getTooltipContent(context, key);
         if (!content) {
-          if (this.lastWrap !== wrap) this.clearTooltip(tooltipEl!);
+          if (this.lastWrap !== wrap) this.clearTooltip(tooltipEl);
           return;
         }
 
-        tooltipEl!.innerHTML = content;
+        tooltipEl.innerHTML = content;
         this.placement = null;
         this.naturalTooltipSize = null;
         this.renderedTooltipSize = null;
         this.maxWidthSetting = '';
         this.maxHeightSetting = '';
-        tooltipEl!.classList.add('is-open');
+        tooltipEl.classList.add('is-open');
         this.lastWrap = wrap;
-        this.positionTooltip(wrap, tooltipEl!, true);
+        this.positionTooltip(wrap, tooltipEl, true);
       }, SHOW_DELAY);
     };
 
     // 事件委托：mouseover 时若进入 hover-wrap[data-tooltip]，防抖后显示
     this.root.addEventListener('mouseover', (event) => {
-      const target = event.target as HTMLElement;
-      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
+      const wrap = ownedWrap(event.target);
       if (wrap) {
         const mouse = event as MouseEvent;
         this.pointer = { x: mouse.clientX, y: mouse.clientY };
@@ -300,12 +306,10 @@ export class PopoverManager {
     // mouseout 时：移出 wrap 且未进入另一 wrap → 快速隐藏。
     // tooltip 为 pointer-events:none，鼠标可穿透，不会拦截移向底部内容的动作。
     this.root.addEventListener('mouseout', (event) => {
-      const target = event.target as HTMLElement;
-      const to = event.relatedTarget as HTMLElement | null;
-      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
+      const wrap = ownedWrap(event.target);
       if (!wrap) return;
       // 移入另一 wrap → 保持，由对方 mouseover 接管
-      if (to && to.closest('.hover-wrap[data-tooltip]')) {
+      if (ownedWrap(event.relatedTarget)) {
         cancelHide();
         return;
       }
@@ -313,50 +317,48 @@ export class PopoverManager {
     }, options);
     this.root.addEventListener('mousemove', (event) => {
       const mouse = event as MouseEvent;
+      const wrap = ownedWrap(event.target);
+      if (!wrap) return;
       this.pointer = { x: mouse.clientX, y: mouse.clientY };
-      const target = event.target as HTMLElement;
-      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
-      if (wrap && wrap === this.lastWrap) this.schedulePosition(wrap, tooltipEl!);
+      if (wrap === this.lastWrap) this.schedulePosition(wrap, tooltipEl);
     }, options);
     this.root.addEventListener('wheel', (event) => {
-      if (!tooltipEl!.classList.contains('is-open')) return;
+      if (!tooltipEl.classList.contains('is-open') || !this.lastWrap || !this.isLiveAnchor(this.lastWrap)) return;
+      if (!(event.target instanceof Node) || (!this.owns(event.target) && !tooltipEl.contains(event.target))) return;
       const wheel = event as WheelEvent;
-      const rect = tooltipEl!.getBoundingClientRect();
+      const rect = tooltipEl.getBoundingClientRect();
       if (wheel.clientX < rect.left || wheel.clientX > rect.right
         || wheel.clientY < rect.top || wheel.clientY > rect.bottom || wheel.deltaY === 0) return;
-      const maxScroll = Math.max(0, tooltipEl!.scrollHeight - tooltipEl!.clientHeight);
-      const nextScrollTop = Math.max(0, Math.min(maxScroll, tooltipEl!.scrollTop + wheel.deltaY));
-      if (nextScrollTop === tooltipEl!.scrollTop) return;
-      tooltipEl!.scrollTop = nextScrollTop;
+      const maxScroll = Math.max(0, tooltipEl.scrollHeight - tooltipEl.clientHeight);
+      const nextScrollTop = Math.max(0, Math.min(maxScroll, tooltipEl.scrollTop + wheel.deltaY));
+      if (nextScrollTop === tooltipEl.scrollTop) return;
+      tooltipEl.scrollTop = nextScrollTop;
       wheel.preventDefault();
     }, { ...options, capture: true, passive: false });
     this.root.addEventListener('focusin', (event) => {
-      const target = event.target as HTMLElement;
-      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
+      const wrap = ownedWrap(event.target);
       if (wrap) {
         this.pointer = null;
         show(wrap);
       }
     }, options);
     this.root.addEventListener('focusout', (event) => {
-      const target = event.target as HTMLElement;
-      const related = event.relatedTarget as HTMLElement | null;
-      const wrap = target.closest<HTMLElement>('.hover-wrap[data-tooltip]');
+      const wrap = ownedWrap(event.target);
       if (!wrap) return;
-      if (related && (wrap.contains(related) || related.closest('.hover-wrap[data-tooltip]'))) {
+      if (ownedWrap(event.relatedTarget)) {
         cancelHide();
         return;
       }
       hide();
     }, options);
     window.addEventListener('scroll', () => {
-      if (this.lastWrap) this.schedulePosition(this.lastWrap, tooltipEl!);
+      if (this.lastWrap) this.schedulePosition(this.lastWrap, tooltipEl);
     }, { ...options, capture: true });
     window.addEventListener('resize', () => {
       if (this.lastWrap) {
         this.naturalTooltipSize = null;
         this.renderedTooltipSize = null;
-        this.schedulePosition(this.lastWrap, tooltipEl!);
+        this.schedulePosition(this.lastWrap, tooltipEl);
       }
     }, options);
   }

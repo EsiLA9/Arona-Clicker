@@ -129,12 +129,6 @@ export function refreshLight(ctrl: UIController): void {
   ctrl.applyUIBehavior('resource.gain', Resource.Pyroxene, 'tick.pyroxene-gain');
 }
 
-/** 销毁：停止定时刷新。 */
-export function destroy(ctrl: UIController): void {
-  if (ctrl.refreshTimer !== null) clearInterval(ctrl.refreshTimer);
-  ctrl.refreshTimer = null;
-}
-
 /**
  * 重置会话 UI：三种进入世界线的方式（新游戏 / 保存式重启 / 不保存式重启 / 读档）
  * 都回到一致的默认页面（左=区域、中=聊天、右=Spot），聊天流清空。

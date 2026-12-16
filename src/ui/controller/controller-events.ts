@@ -33,11 +33,33 @@ function storyContextLabel(ctrl: UIController, context: StoryStartContext): stri
 export function bindEvents(ctrl: UIController): () => void {
   let disposed = false;
   const subscriptions: (() => void)[] = [];
-  const on: typeof ctrl.host.events.observe = (type, handler) => {
-    const unsubscribe = ctrl.host.events.observe(type, handler);
-    subscriptions.push(unsubscribe);
-    return unsubscribe;
+  const playbackOwners = new Set<string | null>();
+  const playbackReplays = new Set<string>();
+  const dispose = () => {
+    if (disposed) return;
+    disposed = true;
+    const errors: unknown[] = [];
+    for (const unsubscribe of subscriptions.splice(0).reverse()) {
+      try { unsubscribe(); } catch (error) { errors.push(error); }
+    }
+    playbackOwners.clear();
+    playbackReplays.clear();
+    if (errors.length) throw Object.assign(new Error('Failed to release UI event subscriptions'), { errors });
   };
+  const subscribe = (register: () => () => void) => {
+    try {
+      const unsubscribe = register();
+      subscriptions.push(unsubscribe);
+      return unsubscribe;
+    } catch (error) {
+      try { dispose(); } catch (cleanupError) {
+        throw Object.assign(new Error('Failed to bind and release UI event subscriptions'), { errors: [error, cleanupError] });
+      }
+      throw error;
+    }
+  };
+  const on: typeof ctrl.host.events.observe = (type, handler) =>
+    subscribe(() => ctrl.host.events.observe(type, event => { if (!disposed) handler(event); }));
   // Presentation navigation that can call back into StoryService must not run
   // while notifying a just-committed domain mutation.
   const activateStorySpace = (owner: string | null, channel: string): void => {
@@ -59,8 +81,6 @@ export function bindEvents(ctrl: UIController): () => void {
   let storyMovementRefreshQueued = false;
   let areaStoryQuickRefreshQueued = false;
   let playbackRefreshQueued = false;
-  const playbackOwners = new Set<string | null>();
-  const playbackReplays = new Set<string>();
   let storyMovementBlocked = ctrl.game.story.isBlockingMovement();
   const scheduleAreaStoryQuickRefresh = (): void => {
     if (areaStoryQuickRefreshQueued) return;
@@ -195,7 +215,8 @@ export function bindEvents(ctrl: UIController): () => void {
   });
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
-  const unsubscribeAny = ctrl.host.events.observeAny(event => {
+  subscribe(() => ctrl.host.events.observeAny(event => {
+    if (disposed) return;
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
@@ -224,7 +245,7 @@ export function bindEvents(ctrl: UIController): () => void {
     refreshRevealIfChanged(ctrl);
     if (event.type === 'areaEntered' || event.type === 'storyCompleted') scheduleAreaStoryQuickRefresh();
     ctrl.refreshLogPanel(false);
-  });
+  }));
   on('themeChanged', () => ctrl.scheduleRender());
   on('entityThemeChanged', () => ctrl.scheduleRender());
   on('entityPresentationChanged', event => {
@@ -339,12 +360,5 @@ export function bindEvents(ctrl: UIController): () => void {
     ctrl.chat.clearChatText(ctrl.panelState, event.id, event.owner, event.replayId);
     if (!event.runId) ctrl.refreshChatPanel();
   });
-  subscriptions.push(unsubscribeAny);
-  return () => {
-    if (disposed) return;
-    disposed = true;
-    for (const unsubscribe of subscriptions) unsubscribe();
-    subscriptions.length = 0;
-    playbackOwners.clear(); playbackReplays.clear();
-  };
+  return dispose;
 }
