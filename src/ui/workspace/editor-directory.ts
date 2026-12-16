@@ -1,7 +1,7 @@
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
 import { renderEditorEntityIcon, type EditorWorldIconType } from '../components/shared/editor-entity-icon';
-import { indexEditorExplorer, type EditorExplorerNode, type EditorExplorerNodeAction } from './editor-explorer-nodes';
+import { indexEditorExplorer, type EditorExplorerNode, type EditorExplorerNodeAction, type EditorExplorerStructureCache } from './editor-explorer-nodes';
 
 export function renderEditorGear(): string {
   return '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.7 2.5h2.6l.5 1.8 1.5.9 1.8-.5 1.3 2.2-1.3 1.4v1.8l1.3 1.4-1.3 2.2-1.8-.5-1.5.9-.5 1.8H8.7l-.5-1.8-1.5-.9-1.8.5-1.3-2.2 1.3-1.4V8.3L3.6 6.9l1.3-2.2 1.8.5 1.5-.9z"/><circle cx="10" cy="9.9" r="2.4"/></svg>';
@@ -97,10 +97,10 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
   readonly activeResourceKey?: string;
   readonly activeSourceKey?: string;
   readonly defaultExpanded?: (node: EditorExplorerNode) => boolean;
-}): EditorExplorerTreeProjection {
+}, cache?: EditorExplorerStructureCache): EditorExplorerTreeProjection {
   const query = options.query.trim().toLocaleLowerCase();
   const searching = Boolean(query || options.filtering);
-  const index = indexEditorExplorer(positions);
+  const index = cache?.resolve(positions) ?? indexEditorExplorer(positions);
   let matchCount = 0;
   const visit = (node: EditorExplorerNode): ProjectedEditorExplorerNode | undefined => {
     const actualChildren = index.children(node.placementKey);

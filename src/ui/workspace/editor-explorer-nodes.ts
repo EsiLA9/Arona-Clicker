@@ -41,45 +41,118 @@ export interface EditorExplorerNode {
   readonly selectDisabledReason?: string;
 }
 
-export function indexEditorExplorer(nodes: readonly EditorExplorerNode[]) {
-  const byKey = new Map<string, EditorExplorerNode>();
-  const byResource = new Map<string, EditorExplorerNode[]>();
-  const children = new Map<string | undefined, EditorExplorerNode[]>();
-  for (const node of nodes) {
-    if (byKey.has(node.placementKey)) throw new Error("Duplicate Explorer placement: " + node.placementKey);
-    byKey.set(node.placementKey, node);
-    const siblings = children.get(node.parentKey) ?? [];
-    siblings.push(node);
-    children.set(node.parentKey, siblings);
-    if (node.resource) {
-      const positions = byResource.get(node.resource.resourceKey) ?? [];
-      positions.push(node);
-      byResource.set(node.resource.resourceKey, positions);
-    }
+interface ExplorerPlacement {
+  readonly key: string;
+  readonly parentKey?: string;
+  readonly folder: boolean;
+}
+
+interface ExplorerStructure {
+  readonly placements: readonly ExplorerPlacement[];
+  readonly childKeys: ReadonlyMap<string | undefined, readonly string[]>;
+}
+
+export interface EditorExplorerIndex {
+  readonly byKey: ReadonlyMap<string, EditorExplorerNode>;
+  children(parentKey?: string): readonly EditorExplorerNode[];
+  candidates(resourceKey: string, sourceKey?: string): readonly EditorExplorerNode[];
+}
+
+function buildExplorerStructure(nodes: readonly EditorExplorerNode[]): ExplorerStructure {
+  const placements = nodes.map(node => ({ key: node.placementKey, parentKey: node.parentKey, folder: Boolean(node.folder) }));
+  const byKey = new Map<string, ExplorerPlacement>();
+  const childKeys = new Map<string | undefined, string[]>();
+  for (const row of placements) {
+    if (byKey.has(row.key)) throw new Error("Duplicate Explorer placement: " + row.key);
+    byKey.set(row.key, row);
+    const siblings = childKeys.get(row.parentKey) ?? [];
+    siblings.push(row.key);
+    childKeys.set(row.parentKey, siblings);
   }
-  const visited = new Set<string>();
-  const trail = new Set<string>();
-  const validate = (node: EditorExplorerNode): void => {
-    if (visited.has(node.placementKey)) return;
-    if (trail.has(node.placementKey)) throw new Error("Cyclic Explorer placement: " + node.placementKey);
-    if (node.parentKey !== undefined) {
-      const parent = byKey.get(node.parentKey);
-      if (!parent?.folder) throw new Error("Invalid Explorer parent: " + node.parentKey);
-      trail.add(node.placementKey);
-      validate(parent);
-      trail.delete(node.placementKey);
+
+  const validated = new Set<string>();
+  for (const row of placements) {
+    if (validated.has(row.key)) continue;
+    const trail = new Set<string>();
+    let current: ExplorerPlacement | undefined = row;
+    while (current && !validated.has(current.key)) {
+      if (trail.has(current.key)) throw new Error("Cyclic Explorer placement: " + current.key);
+      trail.add(current.key);
+      if (current.parentKey === undefined) break;
+      const parent: ExplorerPlacement | undefined = byKey.get(current.parentKey);
+      if (!parent?.folder) throw new Error("Invalid Explorer parent: " + current.parentKey + " for placement: " + current.key);
+      current = parent;
     }
-    visited.add(node.placementKey);
-  };
-  for (const node of nodes) validate(node);
+    for (const key of trail) validated.add(key);
+  }
+  return { placements, childKeys };
+}
+
+const noExplorerNodes: readonly EditorExplorerNode[] = [];
+
+function bindExplorerPayload(structure: ExplorerStructure, nodes: readonly EditorExplorerNode[]): EditorExplorerIndex {
+  const byKey = new Map<string, EditorExplorerNode>();
+  for (const node of nodes) byKey.set(node.placementKey, node);
+  const childNodes = new Map<string | undefined, readonly EditorExplorerNode[]>();
+  let byResource: Map<string, EditorExplorerNode[]> | undefined;
   return {
     byKey,
-    children: (parentKey?: string): readonly EditorExplorerNode[] => children.get(parentKey) ?? [],
-    candidates: (resourceKey: string, sourceKey?: string): readonly EditorExplorerNode[] => {
+    children: parentKey => {
+      const keys = structure.childKeys.get(parentKey);
+      if (!keys) return noExplorerNodes;
+      let children = childNodes.get(parentKey);
+      if (!children) {
+        children = keys.map(key => byKey.get(key)!);
+        childNodes.set(parentKey, children);
+      }
+      return children;
+    },
+    candidates: (resourceKey, sourceKey) => {
+      if (!byResource) {
+        byResource = new Map();
+        for (const node of nodes) if (node.resource) {
+          const positions = byResource.get(node.resource.resourceKey) ?? [];
+          positions.push(node);
+          byResource.set(node.resource.resourceKey, positions);
+        }
+      }
       const candidates = byResource.get(resourceKey) ?? [];
       return sourceKey === undefined ? candidates : candidates.filter(node => node.sourceKey === sourceKey);
     },
   };
+}
+
+export function indexEditorExplorer(nodes: readonly EditorExplorerNode[]): EditorExplorerIndex {
+  return bindExplorerPayload(buildExplorerStructure(nodes), nodes);
+}
+
+/** The mounted view owns this cache. A supplied snapshot is immutable while retained. */
+export class EditorExplorerStructureCache {
+  private current?: { nodes: readonly EditorExplorerNode[]; structure: ExplorerStructure; index: EditorExplorerIndex };
+  private builds = 0;
+  private checkedPlacements = 0;
+
+  get structureBuilds(): number { return this.builds; }
+  get topologyChecks(): number { return this.checkedPlacements; }
+
+  resolve(nodes: readonly EditorExplorerNode[]): EditorExplorerIndex {
+    if (this.current?.nodes === nodes) return this.current.index;
+    let structure = this.current?.structure;
+    const sameTopology = structure?.placements.length === nodes.length && nodes.every((node, offset) => {
+      this.checkedPlacements++;
+      const row = structure!.placements[offset]!;
+      return node.placementKey === row.key && node.parentKey === row.parentKey && Boolean(node.folder) === row.folder;
+    });
+    if (!structure || !sameTopology) {
+      structure = buildExplorerStructure(nodes);
+      this.builds++;
+    }
+    const index = bindExplorerPayload(structure, nodes);
+    this.current = { nodes, structure, index };
+    return index;
+  }
+
+  clear(): void { this.current = undefined; }
 }
 
 export function chooseEditorExplorerPosition(candidates: readonly EditorExplorerNode[], preferredKey?: string): EditorExplorerNode | undefined {

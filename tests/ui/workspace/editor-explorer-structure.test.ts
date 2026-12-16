@@ -1,0 +1,172 @@
+// @vitest-environment happy-dom
+import { describe, expect, it, vi } from 'vitest';
+import { createEditorExplorerColumn, refreshEditorExplorerColumn, type EditorExplorerDescription } from '../../../src/ui/workspace/editor-explorer-column';
+import { EditorExplorerService } from '../../../src/ui/workspace/editor-explorer-service';
+import type { UIContext } from '../../../src/ui/runtime/context';
+import { projectEditorExplorerTree } from '../../../src/ui/workspace/editor-directory';
+import { EditorExplorerStructureCache, type EditorExplorerNode } from '../../../src/ui/workspace/editor-explorer-nodes';
+
+const node = (placementKey: string, parentKey?: string, folder = false): EditorExplorerNode =>
+  ({ placementKey, parentKey, folder: folder ? {} : undefined, label: placementKey, searchableText: [placementKey] });
+
+describe('Explorer placement structure and visible projection', () => {
+  it.each([100, 1000])('builds one ordered structure across repeated searches of %i placements', count => {
+    const positions = [node('root', undefined, true),
+      ...Array.from({ length: count - 1 }, (_, index) => node('item-' + index, 'root'))];
+    const cache = new EditorExplorerStructureCache();
+    for (const query of ['', 'i', 'item', 'item-3', 'item-33', 'not-found']) {
+      const scanned = new Set<string>();
+      const projection = projectEditorExplorerTree(positions, {
+        query, domainVisible: row => { scanned.add(row.placementKey); return true; },
+      }, cache);
+      const matches = query ? positions.slice(1).filter(row => row.label.includes(query)).length : 0;
+      expect(projection.matchCount).toBe(matches);
+      expect(projection.roots.map(row => row.placementKey)).toEqual(query && !matches ? [] : ['root']);
+      expect(scanned.size).toBe(count); // No unsupported claim of sublinear substring scans.
+    }
+    expect(cache.structureBuilds).toBe(1);
+    expect(cache.topologyChecks).toBe(0);
+  });
+
+  it('retains structure with new payload while keeping a resource at distinct placements', () => {
+    const shared = { providerKey:'story', kind:'entry', id:'same', resourceKey:'shared' };
+    const cache = new EditorExplorerStructureCache();
+    const root = node('root', undefined, true);
+    const first = { ...node('left', 'root'), resource:shared, sourceKey:'old' };
+    const second = { ...node('right', 'root'), resource:shared, sourceKey:'other' };
+    const initial = [root, first, second];
+    const prior = cache.resolve(initial);
+    expect(prior.candidates('shared')).toEqual([first, second]);
+
+    const renamed = { ...first, label:'Fresh Name', searchableText:['Fresh Name'], sourceKey:'new' };
+    const next = [root, renamed, second];
+    const result = projectEditorExplorerTree(next, { query:'fresh' }, cache);
+    expect(result.roots[0]?.children[0]?.label).toBe('Fresh Name');
+    expect(cache.resolve(next).byKey.get('left')).toBe(renamed);
+    expect(cache.resolve(next).candidates('shared', 'new')).toEqual([renamed]);
+    expect(cache.resolve(next).candidates('shared', 'old')).toEqual([]);
+    expect(prior.candidates('shared', 'old')).toEqual([first]);
+    expect(cache.structureBuilds).toBe(1);
+    expect(cache.topologyChecks).toBe(3);
+  });
+
+  it('invalidates on add, move, reordered siblings, remove, and explicit view disposal', () => {
+    const a = node('a', undefined, true), b = node('b', undefined, true);
+    const p = node('p', 'a'), q = node('q', 'a'), moved = node('p', 'b');
+    const cache = new EditorExplorerStructureCache();
+    expect(cache.resolve([a,b,p]).children('a')).toEqual([p]);
+    expect(cache.resolve([a,b,p,q]).children('a')).toEqual([p,q]);
+    expect(cache.resolve([a,b,q,p]).children('a')).toEqual([q,p]);
+    expect(cache.resolve([a,b,q,moved]).children('b')).toEqual([moved]);
+    const removed = [a,b,moved];
+    expect(cache.resolve(removed).children('a')).toEqual([]);
+    expect(cache.structureBuilds).toBe(5);
+    cache.clear();
+    expect(cache.resolve(removed).children('b')).toEqual([moved]);
+    expect(cache.structureBuilds).toBe(6);
+  });
+
+  it('retains the valid generation on invalid input and reports exact offending placements', () => {
+    const root = node('characters/arona', undefined, true);
+    const variant = node('variant', root.placementKey);
+    const cache = new EditorExplorerStructureCache();
+    const valid = [root,variant];
+    const accepted = cache.resolve(valid);
+    expect(() => cache.resolve([variant])).toThrow(/Invalid Explorer parent: characters\/arona for placement: variant/);
+    expect(() => cache.resolve([{...root, folder:undefined},variant])).toThrow(/Invalid Explorer parent: characters\/arona/);
+    expect(() => cache.resolve([root,variant,variant])).toThrow(/Duplicate Explorer placement: variant/);
+    expect(() => cache.resolve([node('a','b',true),node('b','a',true)])).toThrow(/Cyclic Explorer placement: a/);
+    expect(cache.resolve(valid)).toBe(accepted);
+    expect(cache.structureBuilds).toBe(1);
+  });
+});
+
+it.each([100, 1000])('keeps mounted search input, row and scroll owner for %i placements', count => {
+  const parent = node('folder', undefined, true);
+  const kept = { ...node('item-0', 'folder'), searchableText: ['stay keep'] };
+  let positions: EditorExplorerNode[] = [parent, kept, node('empty', undefined, true),
+    ...Array.from({ length: count - 3 }, (_, index) => node('remove-' + index, 'folder'))];
+  const describeColumn = vi.fn((): EditorExplorerDescription => ({
+    title: 'Mounted test directory', categories: { value: '', options: [{value: '', label: '全部'}] },
+    panes: [{ key:'tree', title:'Tree', scrollKey:'tree', listKey:'tree', search:{channel:'test-query'},
+      tree:{ positions, options:{defaultExpanded: () => true}, emptyMessage:'Empty', noMatchMessage:'No match' },
+    }],
+  }));
+  const realResolve = EditorExplorerStructureCache.prototype.resolve;
+  const snapshots = new Map<EditorExplorerStructureCache, number>();
+  const observeResolve = vi.spyOn(EditorExplorerStructureCache.prototype, 'resolve').mockImplementation(function (
+    this: EditorExplorerStructureCache, rows,
+  ) {
+    const result = realResolve.call(this, rows);
+    snapshots.set(this, this.structureBuilds);
+    return result;
+  });
+
+  // Mount the production Explorer column and renderer, not a duplicate projection. The
+  // enclosing DOM is just the advanced editor shell's host/column slots.
+  const shell = document.createElement('div');
+  shell.dataset.editorWorkspace = '';
+  shell.dataset.editorWorkspaceMode = 'advanced';
+  shell.dataset.editorWorkspaceView = 'three';
+  const root = shell.appendChild(document.createElement('div'));
+  root.dataset.columnInstance = 'editor-workbench/editor-explorer';
+  document.body.append(shell);
+  const controller = new AbortController();
+  let unbind: (() => void) | undefined;
+  try {
+    const ctx = { escapeHtml: (value: string) => String(value) } as UIContext;
+    const explorer = createEditorExplorerColumn(ctx, 'story', new EditorExplorerService(), { describe: describeColumn });
+    root.innerHTML = `<header class="workspace-column__header">${explorer.header}</header><div class="workspace-column__body">${explorer.content}</div>`;
+    unbind = explorer.bind(root, controller.signal);
+    const input = root.querySelector<HTMLInputElement>('[data-editor-explorer-query="test-query"]')!;
+    const viewport = root.querySelector<HTMLElement>('[data-scroll-key="tree"]')!;
+    const keptRow = root.querySelector<HTMLElement>('li[data-editor-key="item-0"]')!;
+    const nestedControl = keptRow.querySelector<HTMLButtonElement>('[data-editor-placement-select]')!;
+    const heading = keptRow.querySelector<HTMLElement>('.editor-directory-heading')!;
+    Object.defineProperty(viewport, 'clientHeight', {value: 100});
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100);
+    heading.getBoundingClientRect = () => new DOMRect(0, 100 - viewport.scrollTop, 200, 20);
+    viewport.scrollTop = 80;
+    expect(root.querySelectorAll('li[data-editor-key]')).toHaveLength(count);
+    expect(root.querySelector('li[data-editor-key="empty"] [data-editor-expand]')).toBeNull();
+    input.focus();
+    for (const query of ['s', 'stay', 'keep']) {
+      input.value = query;
+      input.dispatchEvent(new Event('input', {bubbles:true}));
+      expect(root.querySelector('[data-editor-explorer-query="test-query"]')).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(root.querySelector('li[data-editor-key="item-0"]')).toBe(keptRow);
+      expect(root.querySelector('[data-scroll-key="tree"]')).toBe(viewport);
+      expect(viewport.scrollTop).toBe(80);
+      expect(root.querySelectorAll('li[data-editor-key]')).toHaveLength(2);
+      expect(root.querySelector('li[data-editor-key="remove-0"]')).toBeNull();
+    }
+    expect([...snapshots.values()]).toEqual([1]);
+    expect(describeColumn).toHaveBeenCalledTimes(1);
+    // A content refresh updates labels and invalidates structural moves/removes; preserve the
+    // focused actual button and the retained heading's +20px viewport anchor after reflow.
+    nestedControl.focus();
+    heading.getBoundingClientRect = () => {
+      const layoutY = nestedControl.textContent?.includes('Updated stay') ? 135 : 100;
+      return new DOMRect(0, layoutY - viewport.scrollTop, 200, 20);
+    };
+    positions = positions.filter(row => row.placementKey !== 'remove-0').map(row =>
+      row === kept ? { ...row, label: 'Updated stay'} : row);
+    expect(refreshEditorExplorerColumn(root)).toBe(true);
+    expect(root.querySelector('li[data-editor-key="item-0"]')).toBe(keptRow);
+    expect(nestedControl.textContent).toContain('Updated stay');
+    expect(document.activeElement).toBe(nestedControl);
+    expect(viewport.scrollTop).toBe(115);
+    input.value = '';
+    input.dispatchEvent(new Event('input', {bubbles:true}));
+    expect(root.querySelectorAll('li[data-editor-key]')).toHaveLength(count - 1);
+    expect(root.querySelector('li[data-editor-key="remove-0"]')).toBeNull();
+    expect(root.querySelector('li[data-editor-key="remove-1"]')).not.toBeNull();
+    expect([...snapshots.values()]).toEqual([2]);
+  } finally {
+    unbind?.();
+    controller.abort();
+    shell.remove();
+    observeResolve.mockRestore();
+  }
+});

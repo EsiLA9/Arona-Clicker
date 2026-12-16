@@ -1,3 +1,4 @@
+import { EditorExplorerStructureCache } from './editor-explorer-nodes';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
@@ -90,7 +91,7 @@ export interface EditorExplorerProvider {
   changeControl?: (control: string, value: string) => boolean;
 }
 
-export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot) {
+export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
   const e = ctx.escapeHtml;
   const select = (control: ExplorerSelect, name: string) => {
     const options = control.groups.flatMap(group => group.options);
@@ -130,7 +131,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         const values = node.filterValues?.[facet.key] ?? (facet.key === 'kind' ? node.resource?.kind : undefined);
         return typeof values === 'string' ? values === facet.value : values?.includes(facet.value);
       }),
-    });
+    }, cacheFor?.(pane.key));
     const content = tree && pane.tree
       ? renderEditorExplorerTree(ctx, tree, tree.emptyReason === 'no-items' ? pane.tree.emptyMessage : pane.tree.noMatchMessage)
       : pane.list ?? '';
@@ -217,7 +218,13 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     title: pendingTitle, className:provider.pending?.className, panes:[{tools:provider.pending?.tools,key:'pending',title:pendingTitle,scrollKey:'pending',listKey:'resource-list',
       tree:{positions:[],options:{},emptyMessage:'正在读取目录…',noMatchMessage:''}}],
   } : provider.describe();
-  const render = () => renderEditorExplorerColumn(ctx, type, description, service.snapshot(type));
+  const structures = new Map<string, EditorExplorerStructureCache>();
+  const cacheFor = (pane: string) => {
+    let cache = structures.get(pane);
+    if (!cache) structures.set(pane, cache = new EditorExplorerStructureCache());
+    return cache;
+  };
+  const render = () => renderEditorExplorerColumn(ctx, type, description, service.snapshot(type), cacheFor);
   return { ...render(), bind: (root: HTMLElement, signal: AbortSignal) => {
     const mountedPanes = new Map<string, { root: HTMLElement; abort: AbortController }>();
     const mountPanes = () => {
@@ -274,7 +281,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       && mountedExplorer.get(root) === mount && (provider.isCurrent?.() ?? true);
     const paint = (updated: EditorExplorerDescription, captureScroll: boolean) => {
       if (captureScroll) capture();
-      const next = renderEditorExplorerColumn(ctx,type,updated,service.snapshot(type));
+      const next = renderEditorExplorerColumn(ctx,type,updated,service.snapshot(type),cacheFor);
       description = updated;
       for (const [selector, markup] of [['.workspace-column__body', next.content], ['.workspace-column__header', next.header]] as const) {
         const current = root.querySelector<HTMLElement>(selector);
@@ -331,8 +338,9 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     const unbind = service.bindColumn(root, type, {
       resolve: row => {
         const paneKey = row.closest<HTMLElement>('[data-editor-explorer-pane]')?.dataset.editorExplorerPane;
-        return description.panes.find(pane => pane.key === paneKey)?.tree?.positions
-          .find(node => node.placementKey === row.dataset.editorPlacementKey);
+        const key = row.dataset.editorPlacementKey;
+        const tree = paneKey && description.panes.find(pane => pane.key === paneKey)?.tree;
+        return paneKey && key && tree ? cacheFor(paneKey).resolve(tree.positions).byKey.get(key) : undefined;
       },
       open: request => (provider.canOpen?.(request) ?? true) && (provider.openResource?.(request) ?? false),
       onQuery: () => {
@@ -413,6 +421,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
       if (frame !== undefined) window.cancelAnimationFrame(frame);
       if (timer !== undefined) window.clearTimeout(timer);
       request?.abort();
+      structures.clear();
       if (mountedExplorer.get(root) === mount) mountedExplorer.delete(root);
       for (const pane of mountedPanes.values()) pane.abort.abort();
       mountedPanes.clear();
