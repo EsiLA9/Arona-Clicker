@@ -28,7 +28,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
-import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -819,8 +819,6 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             .filter(option => !option.disabled);
           const referenceList = `creation-parents-${crypto.randomUUID()}`;
           const deviceAvailable = kind === 'spot' && create && !!opened.copy.entityFileMod && !!openDeviceQuery;
-          const resourceChoices = deviceAvailable ? storyReferenceOptions(ctx,'resource').filter(option=>!option.disabled)
-            .map(option=>`<option value="${e(option.value)}">${e(option.label)}</option>`).join('') : '';
           const deviceMode = () => panel.querySelector<HTMLSelectElement>('[data-device-preset-mode]')?.value === 'device';
           const deviceInput = (): DevicePresetInput => {
             const read = (selector:string) => panel.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector)!.value.trim();
@@ -854,13 +852,15 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               + (deviceAvailable ? `<label>创建方式<select data-device-preset-mode>
                 <option value="plain">普通空白定义</option><option value="device">基础生产设备</option></select></label>
                 <fieldset data-device-preset-fields hidden><legend>基础生产设备</legend>
-                  <label>产出资源<select data-device-yield data-creation-field="resourceId"><option value="">请选择资源</option>${resourceChoices}</select></label>
+                  <label>产出资源<select data-device-yield data-creation-field="resourceId"><option value="">请选择资源</option></select></label>
                   <label>每级每 tick 产出<input type="number" min="1" step="1" value="1" data-device-yield-amount data-creation-field="amountPerLevel"></label>
-                  <label>支付资源<select data-device-payment-resource data-creation-field="priceResourceId"><option value="">免费可不选</option>${resourceChoices}</select></label>
+                  <label>支付资源<select data-device-payment-resource data-creation-field="priceResourceId"><option value="">免费可不选</option></select></label>
                   <label>购买价格<input type="number" min="0" step="1" value="0" data-device-price data-creation-field="purchasePrice"></label>
                   <label>最高等级<input type="number" min="1" max="20" step="1" value="2" data-device-max-level data-creation-field="maxLevel"></label>
                   <label>每级升级价格<input type="number" min="0" step="1" value="0" data-device-upgrade data-creation-field="upgradePrice"></label>
-                  <button type="button" class="mini-action" data-modal-action="preview-device-preset">预览变更</button>
+                  <p data-device-resource-status role="status"></p>
+                  <button type="button" class="mini-action" data-device-resource-refresh>刷新资源</button>
+                  <button type="button" class="mini-action" data-modal-action="preview-device-preset" disabled>预览变更</button>
                   <p data-device-preview-result role="status">选择资源并预览。预设只生成普通 Spot，可以在 World 继续编辑。</p>
                 </fieldset>` : '')
               + '<p class="editor-author-error" data-working-init-error role="alert" hidden></p>',
@@ -884,11 +884,14 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                         panel.querySelector<HTMLElement>('[data-device-preview-result]')!.textContent = '正在核对当前工作文件…';
                       } else if (!pendingDevice) throw new Error('请先预览本次设备变更。');
                       const queryResult = await openDeviceQuery!(opened.copy.recordId);
+                      if (!panel.isConnected || signal.aborted || sequence !== previewSequence) {
+                        if (queryResult.kind === 'ready') queryResult.query.close();
+                        return;
+                      }
                       if (queryResult.kind !== 'ready') throw new Error(queryResult.reason);
                       const currentQuery = queryResult.query;
                       try {
-                        if (!panel.isConnected || signal.aborted || sequence !== previewSequence
-                          || copies.get(opened.copy.recordId) !== opened.copy) return;
+                        if (copies.get(opened.copy.recordId) !== opened.copy) throw new Error('工作修订已变化，请重新打开创建设备。');
                         if (action === 'preview-device-preset') {
                           const plan = previewDevicePreset(copies,opened.copy,currentQuery,input);
                           pendingDevice = plan;
@@ -967,6 +970,12 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
             },
           });
           if (deviceAvailable) {
+            const mode = panel.querySelector<HTMLSelectElement>('[data-device-preset-mode]')!;
+            const status = panel.querySelector<HTMLElement>('[data-device-resource-status]')!;
+            const refresh = panel.querySelector<HTMLButtonElement>('[data-device-resource-refresh]')!;
+            const previewButton = panel.querySelector<HTMLButtonElement>('[data-modal-action="preview-device-preset"]')!;
+            const resourceSelects = [...panel.querySelectorAll<HTMLSelectElement>('[data-device-yield],[data-device-payment-resource]')];
+            let request = 0;
             const invalidateDevicePreview = () => {
               ++previewSequence;
               pendingDevice = undefined;
@@ -974,8 +983,48 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               panel.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-init"]')!.disabled = deviceMode();
               panel.querySelector<HTMLElement>('[data-device-preview-result]')!.textContent = '请选择资源并预览当前变更。';
             };
+            const refreshDeviceResources = async () => {
+              const issued = ++request;
+              if (!deviceMode()) return;
+              invalidateDevicePreview();
+              const isCurrent = () => panel.isConnected && !signal.aborted && issued === request && deviceMode();
+              const enable = (ready: boolean) => {
+                previewButton.disabled = !ready;
+                for (const select of resourceSelects) select.disabled = !ready;
+              };
+              enable(false);
+              refresh.disabled = true;
+              status.textContent = '正在读取当前工作文件中的资源…';
+              try {
+                const openedQuery = await openDeviceQuery!(opened.copy.recordId);
+                if (openedQuery.kind !== 'ready') throw new Error(openedQuery.reason);
+                try {
+                  if (!isCurrent()) return;
+                  if (copies.get(opened.copy.recordId) !== opened.copy) throw new Error('工作修订已变化，请重新打开创建设备。');
+                  const options = devicePresetResourceOptions(openedQuery.query);
+                  for (const select of resourceSelects) {
+                    const selected = select.value;
+                    select.replaceChildren(select.options[0], ...options.map(({id,label}) => {
+                      const option = document.createElement('option');
+                      option.value = id;
+                      option.textContent = `${label} · ${id}`;
+                      return option;
+                    }));
+                    if (options.some(option => option.id === selected)) select.value = selected;
+                  }
+                  status.textContent = options.length ? '' : '当前工作范围没有可用资源，请先创建或启用所属数据包。';
+                  enable(options.length > 0);
+                } finally { openedQuery.query.close(); }
+              } catch (error) {
+                if (isCurrent()) status.textContent = error instanceof Error ? error.message : String(error);
+              } finally {
+                if (isCurrent()) refresh.disabled = false;
+              }
+            };
             panel.addEventListener('input',invalidateDevicePreview,{signal});
             panel.addEventListener('change',invalidateDevicePreview,{signal});
+            mode.addEventListener('change',() => { void refreshDeviceResources(); },{signal});
+            refresh.addEventListener('click',() => { void refreshDeviceResources(); },{signal});
           }
           const reference = panel.querySelector<HTMLInputElement>('[data-working-area-init],[data-working-spot-area]');
           if (reference) {

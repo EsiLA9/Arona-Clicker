@@ -110,6 +110,25 @@ function deviceReferences(copies: DeviceReads, copy: PackWorkingCopy, query: Con
   return JSON.stringify(rows.map(row=>[row.recordId,row.recordEpoch,row.key,row.source]));
 }
 
+/** Read the same proven effective declarations that preset confirmation will bind. */
+export function devicePresetResourceOptions(query: ContentQuery): readonly { id:string; label:string }[] {
+  if (query.scope.kind !== 'working') throw new Error('请从当前工作文件读取设备资源。');
+  const options: Array<{ id:string; label:string }> = [];
+  let cursor: string | undefined;
+  do {
+    const page = query.list({view:'effective',table:'resourceDefinitions'}, {limit:200,cursor});
+    if (page.status !== 'ok') throw new Error(page.reason);
+    for (const row of page.value.rows) {
+      if (!row.key || row.source.kind === 'unproven') continue;
+      const effective = query.effective({table:'resourceDefinitions',key:row.key});
+      if (effective.status !== 'ok') throw new Error(effective.reason);
+      if (effective.value.status === 'one') options.push({id:row.key,label:row.name});
+    }
+    cursor = page.value.next;
+  } while (cursor);
+  return options;
+}
+
 function ordinaryDevice(input: DevicePresetInput): SpotDef & WorkingDefinition {
   const within = (field: 'purchasePrice' | 'upgradePrice' | 'amountPerLevel', minimum: number) => {
     if (!Number.isSafeInteger(input[field]) || input[field] < minimum) {

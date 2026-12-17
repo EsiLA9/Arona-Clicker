@@ -2094,7 +2094,8 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
             throw new Error('missing preset control: '+selector+' / '+presetRoot.textContent.slice(-600)+' / '+(document.querySelector('[data-working-init-error]')?.textContent ?? ''));
           };
           const change = async (selector,value) => {
-            const field = await wait(selector);
+            const field = await wait(selector,node=>node && (node.tagName!=='SELECT'
+              || [...node.options].some(option=>option.value===value)&&!node.disabled));
             field.value = value;
             if (field.value!==value) throw new Error('could not select '+value+' in '+selector);
             field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));
