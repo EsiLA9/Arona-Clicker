@@ -137,7 +137,7 @@ describe('0573 exact numeric invalidation', () => {
       expect(gain(game)).toBe(22);
 
       // Failure precedes the public resource event, not just observer delivery.
-      const throwBeforeFact = vi.spyOn(game.statsService,'recordResourceChange').mockImplementationOnce(() => {
+      const throwBeforeFact = vi.spyOn(game.statsService,'recordResourceFlow').mockImplementationOnce(() => {
         expect(g.evaluateResourceGain(Resource.Credit, game.mutations.stateForRules())).toBe(32);
         expect(gain(game)).toBe(22);
         throw new Error('before resource fact');
@@ -311,7 +311,7 @@ it('0573 neither invalidates nor publishes for equal assignments or increments t
   const existing = 10 ** 16;
   game.mutations.setResource(INPUT,existing);
   const invalidator = vi.spyOn(game.gameNumSystem,'onResourceChanged');
-  const stats = vi.spyOn(game.statsService,'recordResourceChange');
+  const stats = vi.spyOn(game.statsService,'recordResourceFlow');
   const observe = vi.fn(), rule = vi.fn();
   const off = game.eventBus.observe('resourceChanged',observe);
   const unrule = game.eventBus.on('resourceChanged',rule);

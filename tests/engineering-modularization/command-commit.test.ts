@@ -24,7 +24,7 @@ it('releases a failed draft of actual resource, inventory, nested rules and stat
   bus.on('resourceChanged', () => {
     expect(state.resources.credit).toBeUndefined();
     expect(mutations.stateForRules().resources.credit).toBe(15);
-    expect(stats.getSnapshot().global.produced.credit).toBe(15);
+    expect(stats.getSnapshot().global.rewarded.credit).toBe(15);
     mutations.addItem('item', 2);
   });
   const off = bus.on('itemCollected', () => { throw Error('mandatory rule failed'); });
@@ -35,7 +35,7 @@ it('releases a failed draft of actual resource, inventory, nested rules and stat
   expect(run()).toMatchObject({ status: 'rejected', category: 'rule-fault', diagnostic: { message: 'mandatory rule failed' } });
   expect(state.resources.credit).toBeUndefined();
   expect(state.inventory.item).toBeUndefined();
-  expect(stats.getSnapshot().global.produced.credit).toBeUndefined();
+  expect(stats.getSnapshot().global.rewarded.credit).toBeUndefined();
   expect(observer).not.toHaveBeenCalled();
   off();
   expect(run()).toMatchObject({ status: 'committed', result: [

@@ -9,11 +9,14 @@ import type { InitId } from '../types/ids';
 /** 安全地对计数 map 累加（map 为 undefined 时忽略）。 */
 export function bump(map: Record<string, number> | undefined, key: string, delta: number): void {
   if (!map) return;
-  map[key] = (map[key] ?? 0) + delta;
+  const total = (map[key] ?? 0) + delta;
+  if (!Number.isFinite(total)) throw new Error('StatsCounterOverflow:' + key);
+  map[key] = total;
 }
 
 export function emptyCounters(): StatCounters {
   return {
+    inflow: {}, clicked: {}, rewarded: {}, tradeCredit: {},
     produced: {},
     consumed: {},
     itemsCollected: {},
@@ -35,6 +38,7 @@ export function emptyInitCounters(): InitStatCounters {
 export function copyCounters<T extends StatCounters>(c: T): T {
   return {
     ...c,
+    inflow: { ...c.inflow }, clicked: { ...c.clicked }, rewarded: { ...c.rewarded }, tradeCredit: { ...c.tradeCredit },
     produced: { ...c.produced },
     consumed: { ...c.consumed },
     itemsCollected: { ...c.itemsCollected },

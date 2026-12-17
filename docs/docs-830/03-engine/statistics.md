@@ -4,15 +4,15 @@
 
 ## StatsService
 
-StatsService 保存三层计数：`global` 跨 Init 累计，`init[id]` 按世界线累计，`session` 记录当前一次游玩。计数包括资源产出/消耗、物品收集/使用、据点解锁与升级、剧情完成、Enhancement、Init 和活动帧。状态写入时同步更新统计，再派发携带变更时点 StatsContext 的事件；这让 Trigger 等订阅者可以按事件发生时的统计条件求值。
-
-服务可生成只读快照、持久化数据并从存档恢复；进入新会话会重置 session 层，不清空 global 和每个 Init 的历史。统计 DSL 通过受限函数表解析，供 Condition / Trigger 等查询使用；未知查询返回 `null`。
+StatsService 按玩家全局、Init 生涯、真实轮次（worldProgressId）分别归集游戏事实。当前轮是已选择轮次的只读投影，不是独立保存、每次进场重置的会话。切走再回来仍读取同一轮的计数；彻底重开只退役该轮，保留全局及 Init 生涯。读档还原同一份已提交截面，不重新记账。
 
 ### 一次资源变化会记到哪里
 
-在 `tests/engine/core/stats.test.ts` 的测试初始状态中，先增加 50 credit，再消耗 20：global 和当前 Init 分别记录 produced 50、consumed 20；session 的 counters 记录 produced 50，当前资源视图为 30。生产量和余额因此不是同一个数字。
+钱包回答还能支付多少；统计回答已经发生过什么。同一次正式变更将实际数额分别投到 Global、当前 Init 和当前 InitRun。六类指标可以用 Global、Init、CurrentRun 三种前缀查询：InflowAmount（实收总额）、ProducedAmount（自动生产）、ClickedAmount（手动采集）、RewardedAmount（奖励）、TradeCreditAmount（交易返还或买到的资源）、ConsumedAmount（实际支付）。设置余额、初始化、开发机校正、失败支付和已提交回执的重放不产生收入。剧情点选后的通用奖励仍是奖励；只有明确的手动采集动作才是点击产出。
 
-切换 Init 时开启新的 session 计数，但先前 Init 的累计和 global 仍保留。部分实现局部变量与统计 DSL 使用 `run` / `currentRun` 名称，指向当前 session 的 counters，不是第四套持久化统计层。`$GlobalProducedAmount base:resource:credit` 查询全局累计，`$InitProducedAmount <initId> <resourceId>` 查询指定 Init；调用参数不足或函数未知时解析失败。
+例如从零开始点得 6、花 6、生产 8、获赠 2、再花 8：余额 2，流入 16，自动生产 8，消费 14。另一轮生产 3 后，全局同资源生产为 11，两个当地钱包并未合并。一次交易若扣 20、返 5、反应再奖励 2，则消费 20、交易流入 5、奖励 2，不仅仅是净减 13。
+
+资源揭示与成就按声明选择指标：原来由任意正常流入解锁的 Base 内容使用 InflowAmount；确实要求自动生产的作者条件使用 ProducedAmount。未知查询返回 null。Condition、Trigger 和提示读取相同的受限函数表及统计投影。测试见 `tests/engineering-modularization/shop-init-settlement.test.ts` 与 `tests/engineering-modularization/resource-wallet-settlement.test.ts`。
 
 ## TagStatService
 

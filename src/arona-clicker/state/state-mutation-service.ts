@@ -27,7 +27,7 @@ import {
   VariantId,
 } from '../../engine/types';
 import type { SpotTagOverrideState as SpotTagOverride } from '../../engine/contracts/state-query';
-import type { StatsContext } from '../../engine/contracts/stats';
+import type { ResourceFlowOrigin, StatsContext } from '../../engine/contracts/stats';
 import { checkedFrameAdd } from '../../engine/effect/timed-affector';
 import type { CharaCustomOverride } from '../types/chara-profile';
 import type { DupRewards } from '../../data-services/contracts/gacha-pool';
@@ -435,7 +435,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   /** Installation into the current workspace, not an authorization endpoint. */
-  applyAuthorizedPayment(payment: PaymentAuthorization, separateResourceFlows = false): void {
+  applyAuthorizedPayment(payment: PaymentAuthorization, grantKind: 'tradeCredit' | 'rewarded' = 'tradeCredit'): void {
     const proof = this.paymentAuthorizations.get(payment);
     if (!this.workState || !payment.payable || !proof || proof.state !== this.workState) throw new Error('PaymentNotPrepared');
     const state = this.current;
@@ -450,10 +450,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       return { row, address };
     });
     this.paymentAuthorizations.delete(payment);
-    for (const { row, address } of prepared) this.applyPaymentAccount(row, address, separateResourceFlows);
+    for (const { row, address } of prepared) this.applyPaymentAccount(row, address, grantKind);
   }
 
-  private applyPaymentAccount(row: AccountSettlement, address: PaymentAddress, separateResourceFlows: boolean): void {
+  private applyPaymentAccount(row: AccountSettlement, address: PaymentAddress, grantKind: 'tradeCredit' | 'rewarded'): void {
     const { account, rawAfter, debit, credit } = row;
     const actual = rawAfter!;
     const paid = numericAmount(debit);
@@ -462,19 +462,21 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (account.kind === 'resource') {
       const oldValue = row.rawBefore;
       if (oldValue !== actual) this.writeResource({ id: account.id, owner: address.owner }, actual);
-      if (paid) this.statsService?.recordResourceChange(account.id, -paid, actual);
-      if (granted) this.statsService?.recordResourceChange(account.id, granted, actual);
+      const afterDebit = row.rawAfterDebit!;
+      // The two actual account legs survive a zero-net exchange. Gacha's grant is a
+      // duplicate reward, not trade proceeds. A quote or replay never comes here.
+      this.statsService?.recordResourceFlow(account.id, afterDebit - oldValue, 'consumed');
+      this.statsService?.recordResourceFlow(account.id, actual - afterDebit, grantKind);
       // Split a commerce fact only when its corresponding authorized account
       // phase changes. The fixed-scale charged amount remains in the receipt.
-      if (separateResourceFlows) {
-        const afterDebit = row.rawAfterDebit!;
+      if (grantKind === 'rewarded') {
         if (paid && oldValue !== afterDebit) {
           this.emit({ type:'resourceChanged', resource:account.id, delta:-paid, oldValue, newValue:afterDebit });
         }
         if (granted && afterDebit !== actual) {
           this.emit({ type:'resourceChanged', resource:account.id, delta:granted, oldValue:afterDebit, newValue:actual });
         }
-      } else if (oldValue !== actual) {
+      } else if (oldValue !== actual || oldValue !== afterDebit) {
         this.emit({ type:'resourceChanged', resource:account.id, delta, oldValue, newValue:actual });
       }
     } else if (account.kind === 'item') {
@@ -492,17 +494,25 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return address;
   }
 
-  changeResource(resource: string, delta: number): number {
+  changeResource(resource: string, delta: number, origin: 'rewarded' | 'adjustment' = delta > 0 ? 'rewarded' : 'adjustment'): number {
     const address = this.resourceAddress(resource);
     const before = readResourceAt(address, this.current);
-    return this.commitResourceValue(address, before, before + delta);
+    return this.commitResourceValue(address, before, before + delta, origin);
   }
 
-  private commitResourceValue(address: ResourceAddress, before: number, after: number): number {
+  /** Called by a content-authorized manual income command, never by the automatic tick. */
+  creditClickedResource(resource: string, amount: number): number {
+    if (!this.workState || !Number.isFinite(amount) || amount <= 0) throw new Error('InvalidClickCredit');
+    const address = this.resourceAddress(resource);
+    const before = readResourceAt(address, this.current);
+    return this.commitResourceValue(address, before, before + amount, 'clicked') - before;
+  }
+
+  private commitResourceValue(address: ResourceAddress, before: number, after: number, origin: ResourceFlowOrigin): number {
     const fact = resourceChange(address.id, before, after);
     if (fact) {
       this.writeResource(address, after);
-      this.statsService?.recordResourceChange(address.id, fact.delta, after);
+      this.statsService?.recordResourceFlow(address.id, fact.delta, origin);
     }
     this.commitEffectReceipt('setResource', 'addResource');
     if (fact) this.emit(fact);
@@ -530,7 +540,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       return 0;
     }
     this.writeResource(address, after);
-    this.statsService?.recordResourceChange(resource, actual, after);
+    this.statsService?.recordResourceFlow(resource, actual, 'produced');
     if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: witnessNumber(actual),
       before: witnessNumber(before), after: witnessNumber(after), fact: this.eventBus.nextWitnessFact('resourceChanged') });
     this.emit({ type: 'resourceChanged', resource, delta: actual, oldValue: before, newValue: after });
@@ -539,7 +549,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   setResource(resource: string, value: number): number {
     const address = this.resourceAddress(resource);
-    return this.commitResourceValue(address, readResourceAt(address, this.current), value);
+    return this.commitResourceValue(address, readResourceAt(address, this.current), value, 'adjustment');
   }
 
   setSpotLevel(spotId: string, level: number): void {
@@ -689,7 +699,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   ) {
     if (!this.characterCatalog?.getVariant(variantId)) throw new Error('GachaVariantNotFound');
     return this.settleCommerce(payment, () => {
-      this.applyAuthorizedPayment(payment, true);
+      this.applyAuthorizedPayment(payment, 'rewarded');
       const acquired = this.acquireCharacter(variantId, 'gacha', rewards, true);
       (this.current.gachaState ??= {})[poolId] = counters;
       return acquired;

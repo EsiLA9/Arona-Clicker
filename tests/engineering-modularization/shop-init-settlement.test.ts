@@ -215,3 +215,19 @@ it('does not invent rule provenance for an out-of-band account write', () => {
     },{account:{id:drink}}]},
   });
 });
+
+it('0610 records the debit and credit of a real checkout separately; grants are not production', () => {
+  const amount = (metric: string) => game.statsService.evaluate('$Global' + metric + 'Amount ' + Resource.Credit);
+  expect(amount('Inflow')).toBe(0); // the fixture set the opening balance, it earned nothing.
+  const before = game.state.resources[Resource.Credit];
+  const offer = confirm(['test-reactive-checkout', 1]);
+  expect(createGameCommands(game).checkoutShop(offer).status).toBe('committed');
+  expect(game.state.resources[Resource.Credit] - before).toBe(-13);
+  expect(amount('Inflow')).toBe(7);
+  expect(amount('TradeCredit')).toBe(5);
+  expect(amount('Rewarded')).toBe(2);
+  expect(amount('Produced')).toBe(0);
+  expect(amount('Consumed')).toBe(20);
+  expect(createGameCommands(game).checkoutShop(offer)).toMatchObject({ status:'committed', replayed:true });
+  expect(amount('Inflow')).toBe(7);
+});

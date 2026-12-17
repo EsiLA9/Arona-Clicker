@@ -1,6 +1,6 @@
 import type { Registry } from '../../data-services/registry/registry';
 import type { StatsSnapshot } from '../../engine/contracts/stats';
-import { parseStatCall } from '../../engine/expression/stat-dsl';
+import { isFlowMetric, parseStatCall } from '../../engine/expression/stat-dsl';
 import type { Condition } from '../../engine/types/expression';
 import type { InitId } from '../../engine/types/ids';
 import type { PlayerState } from '../types/state';
@@ -44,7 +44,7 @@ function progressOf(
 
   let current: number | undefined;
   const counters = stats.init[initId];
-  if (query.fn === '$InitProducedAmount') current = counters?.produced[query.key];
+  if (isFlowMetric(query.def.metric)) current = counters?.[query.def.metric][query.key];
   else if (query.fn === '$InitCollectedAmount') current = counters?.itemsCollected[query.key];
   else return undefined;
 

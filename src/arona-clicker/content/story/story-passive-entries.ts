@@ -6,7 +6,7 @@ import { hoshinoConversationStories, cooldownDemoStories } from './story-convers
 import { baseShirokoPassiveStories } from './story-shiroko';
 
 export const basePassiveStories: PassiveStoryEntry[] = [
-  passiveStory('base:passivestory:schale_briefing', 'base:story:schale_briefing').inits('base:init:schale_office').weight(1).tags(tagPath('theme', 'daily')).reveal('name', and(cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 30))).rewardPyroxene(15, 5).build(),
+  passiveStory('base:passivestory:schale_briefing', 'base:story:schale_briefing').inits('base:init:schale_office').weight(1).tags(tagPath('theme', 'daily')).reveal('name', and(cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 30))).rewardPyroxene(15, 5).build(),
   passiveStory('base:passivestory:schale_tea', 'base:story:schale_tea').inits('base:init:schale_office').weight(2).tags(tagPath('theme', 'daily')).rewardPyroxene(15, 5).build(),
   passiveStory('base:passivestory:schale_printer', 'base:story:schale_printer').inits('base:init:schale_office').weight(1).tags(tagPath('theme', 'office')).rewardPyroxene(15, 5).build(),
   passiveStory('base:passivestory:schale_archive', 'base:story:schale_archive').inits('base:init:schale_office').weight(2).tags(tagPath('theme', 'office')).rewardPyroxene(15, 5).build(),

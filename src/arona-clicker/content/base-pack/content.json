@@ -714,7 +714,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 50
               }
@@ -728,7 +728,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 300
               }
@@ -742,7 +742,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 300
               }
@@ -1411,7 +1411,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 800
               }
@@ -1425,7 +1425,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 800
               }
@@ -1439,7 +1439,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 1200
               }
@@ -1453,7 +1453,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 1200
               }
@@ -2136,7 +2136,7 @@
                 "conditions": [
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 2000
                   }
@@ -2152,7 +2152,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 1000
               }
@@ -2166,7 +2166,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 1500
               }
@@ -2180,7 +2180,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 1500
               }
@@ -2864,7 +2864,7 @@
                 "conditions": [
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 4000
                   }
@@ -2880,7 +2880,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 2000
               }
@@ -2894,7 +2894,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 2500
               }
@@ -2908,7 +2908,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 3000
               }
@@ -2922,7 +2922,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 3000
               }
@@ -4217,7 +4217,7 @@
           "mode": "condition",
           "condition": {
             "target": "stat",
-            "key": "$GlobalProducedAmount base:resource:credit",
+            "key": "$GlobalInflowAmount base:resource:credit",
             "comparator": ">=",
             "value": 80
           }
@@ -5341,7 +5341,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">",
                 "value": 100
               }
@@ -6353,7 +6353,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 1000
                   }
@@ -6578,7 +6578,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$CurrentRunProducedAmount base:resource:credit",
+                    "key": "$CurrentRunInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 1500
                   }
@@ -6806,7 +6806,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 2500
                   }
@@ -8663,7 +8663,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$CurrentRunProducedAmount base:resource:credit",
+                    "key": "$CurrentRunInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 1200
                   }
@@ -8797,7 +8797,7 @@
                       },
                       {
                         "target": "stat",
-                        "key": "$GlobalProducedAmount base:resource:credit",
+                        "key": "$GlobalInflowAmount base:resource:credit",
                         "comparator": ">=",
                         "value": 3000
                       }
@@ -12741,7 +12741,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$GlobalProducedAmount base:resource:credit",
+            "key": "$GlobalInflowAmount base:resource:credit",
             "comparator": ">=",
             "value": 100
           }
@@ -12836,7 +12836,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$InitProducedAmount base:init:abydos base:resource:credit",
+            "key": "$InitInflowAmount base:init:abydos base:resource:credit",
             "comparator": ">=",
             "value": 80
           }
@@ -12866,7 +12866,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$InitProducedAmount base:init:millennium base:resource:credit",
+            "key": "$InitInflowAmount base:init:millennium base:resource:credit",
             "comparator": ">=",
             "value": 100
           }
@@ -12896,7 +12896,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$InitProducedAmount base:init:trinity base:resource:credit",
+            "key": "$InitInflowAmount base:init:trinity base:resource:credit",
             "comparator": ">=",
             "value": 100
           }
@@ -12926,7 +12926,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$InitProducedAmount base:init:gehenna base:resource:credit",
+            "key": "$InitInflowAmount base:init:gehenna base:resource:credit",
             "comparator": ">=",
             "value": 100
           }
@@ -12961,7 +12961,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$GlobalProducedAmount base:resource:credit",
+            "key": "$GlobalInflowAmount base:resource:credit",
             "comparator": ">=",
             "value": 500
           }
@@ -12996,7 +12996,7 @@
         "conditions": [
           {
             "target": "stat",
-            "key": "$GlobalProducedAmount base:resource:credit",
+            "key": "$GlobalInflowAmount base:resource:credit",
             "comparator": ">=",
             "value": 1000
           }
@@ -13172,7 +13172,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 30
               }

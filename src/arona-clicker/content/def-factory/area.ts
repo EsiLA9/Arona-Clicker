@@ -5,7 +5,7 @@ import type { AreaId, InitId, SpotId } from '../../../engine/types/ids';
 import type { WorldInformationDef, WorldInformationTarget } from '../../../data-services/contracts/world-reveal';
 import type { BackgroundLayerDef, PresentationDef, ThemeDef } from '../../../engine/types/theme';
 import type { AreaDef, EntryEffectDef } from '../../../data-services/contracts/world';
-import { CREDIT_PRODUCED_STAT } from '../../../engine/def-factory/reveal';
+import { CREDIT_INFLOW_STAT } from '../../../engine/def-factory/reveal';
 
 export class AreaBuilder {
   private readonly _id: AreaId;
@@ -43,8 +43,8 @@ export class AreaBuilder {
     return this;
   }
   revealResource(target: WorldInformationTarget, resourceId: string, amount: number): this { return this.reveal(target, { target: 'resource', key: resourceId, comparator: '>=', value: amount }); }
-  revealCredit(target: WorldInformationTarget, producedAmount: number): this {
-    return this.reveal(target, { target: 'stat', key: `${CREDIT_PRODUCED_STAT}`, comparator: '>=', value: producedAmount });
+  revealCredit(target: WorldInformationTarget, inflowAmount: number): this {
+    return this.reveal(target, { target: 'stat', key: `${CREDIT_INFLOW_STAT}`, comparator: '>=', value: inflowAmount });
   }
   onVisitReveal(...targets: WorldInformationTarget[]): this { this._onVisitReveal = targets; return this; }
   tags(...paths: TagPath[]): this { this._tags.push(...paths); return this; }

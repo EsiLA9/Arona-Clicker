@@ -1,5 +1,5 @@
 import type { ItemId, StoryId } from '../types/ids';
-import type { InitStatCounters, PersistedRunStats, PersistedStats, StatCounters, StatsContext, StatsSnapshot } from '../contracts/stats';
+import type { InitStatCounters, ResourceFlowOrigin, PersistedRunStats, PersistedStats, StatCounters, StatsContext, StatsSnapshot } from '../contracts/stats';
 import type { StatsState } from '../contracts/state-query';
 import { parseStatCall } from '../expression/stat-dsl';
 import type { StatsQueryContext } from '../contracts/stats';
@@ -92,8 +92,16 @@ export class StatsService implements StatsQueryContext {
     return rows;
   }
 
-  recordResourceChange(resource: string, delta: number, _currentAmount?: number): void {
-    for (const row of this.activeCounters()) bump(delta >= 0 ? row.produced : row.consumed, resource, Math.abs(delta));
+  /** Only the writer knows whether two credits are a production, a click, a gift or a trade.
+   * A set/correction changes the balance without minting economic activity. */
+  recordResourceFlow(resource: string, delta: number, origin: ResourceFlowOrigin): void {
+    if (!Number.isFinite(delta)) throw new Error('NonFiniteResourceFlow:' + resource);
+    if (!delta || origin === 'adjustment') return;
+    if ((delta < 0) !== (origin === 'consumed')) throw new Error('InvalidResourceFlowDirection:' + origin);
+    for (const row of this.activeCounters()) {
+      if (delta > 0) bump(row.inflow, resource, delta);
+      bump(row[origin], resource, Math.abs(delta));
+    }
   }
 
   recordItemChange(itemId: ItemId, count: number): void {

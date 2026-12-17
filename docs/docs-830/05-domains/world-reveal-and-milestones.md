@@ -46,7 +46,7 @@ Area、AreaMap 和 Node 共用 `WorldInformationDef` 的四个信息面：`exist
 
 `MilestoneDef` 包含完成条件；可选 Listener 关联 Area 和完成后的 `then`。对带 Listener 的里程碑，仅当关联 Area 属于当前 Init 且已经访问时，才派生该条件的 Watch。未关联 Listener 的里程碑也可按其条件派生；不要把 Area 访问要求套到所有定义上。
 
-Milestone 使用自己的条件叶子到事件来源映射：非全局资源、Spot 等级、剧情完成可以提供唤醒来源；`alwaysTrue` 是静态条件，不提供事件。关联 Area 的当前 Init 上，特定形式的 `$InitProducedAmount` 和 `$InitCollectedAmount` 统计条件也能映射到相应资源或物品事件，且只支持实现允许的比较形式。若条件组含无法映射的叶子，当前实现不为该组建立可靠 Watch；关联 Listener 已准入时可在开发日志中报告首个不支持的叶子。它与信息揭示的部分覆盖策略不同。
+Milestone 使用自己的条件叶子到事件来源映射：非全局资源、Spot 等级、剧情完成可以提供唤醒来源；`alwaysTrue` 是静态条件，不提供事件。关联 Area 的当前 Init 上，Init 范围的六类资源流量（含 `$InitProducedAmount`、`$InitInflowAmount`）和 `$InitCollectedAmount` 统计条件也能映射到相应资源或物品事件，且只支持实现允许的比较形式。若条件组含无法映射的叶子，当前实现不为该组建立可靠 Watch；关联 Listener 已准入时可在开发日志中报告首个不支持的叶子。它与信息揭示的部分覆盖策略不同。
 
 Adapter 注册来源后也会立即求值，之后每次唤醒都重查当前 Watch 与完整条件。满足时先写入完成事实、撤销监听，然后执行 Listener 的 `then` 效果。**完成记录和后续效果不是一个回滚事务**：效果抛错会记录日志，完成事实保留，也不会因为恢复或重挂而自动重试。无 Listener 的旧式 Milestone 不会产生 Listener 效果。
 
@@ -56,7 +56,7 @@ Adapter 注册来源后也会立即求值，之后每次唤醒都重查当前 Wa
 
 `buildAchievementView()` 从 Achievement、Listener、Milestone 和 Area 的有效引用组合视图；缺少任一引用或关联 Area 未访问时不显示该项。当前 Init 使用当前 `visitedAreas`，其他 Init 使用对应快照的访问记录；完成状态来自 Milestone 完成事实。排序先显示当前 Area，再显示当前 Init 的其他 Area，最后显示历史 Init 的发现。
 
-仅部分单叶统计条件可投影数值进度：当前实现识别对应 Init 的 `$InitProducedAmount`、`$InitCollectedAmount` 和受支持的比较形式。组合条件或不支持的统计形式仍可能显示成就，但没有该数值进度。`rewardDescription` 是展示文字，实际后续效果由 Listener 的 `then` 执行。
+仅部分单叶统计条件可投影数值进度：当前实现识别对应 Init 的六类资源流量与 `$InitCollectedAmount` 和受支持的比较形式。组合条件或不支持的统计形式仍可能显示成就，但没有该数值进度。`rewardDescription` 是展示文字，实际后续效果由 Listener 的 `then` 执行。
 
 离开 Init、重置或重建运行时会撤销旧监听；进入 Init、成功应用相关内容或恢复存档后根据当前定义和保存事实重新推导。已经保存的完成/揭示事实与监听分离；定义暂时不存在时，历史事实并不因此自动删除。恢复时不应把旧的 Trigger 注册当成持久化对象直接复用。
 

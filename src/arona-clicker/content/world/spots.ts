@@ -24,7 +24,7 @@ export const baseSpots: SpotDef[] = [
     .variantTrainingEntry('base:funclet:variant_training_entry')
     .build(),
   spot('base:spot:data_wiper', 'base:area:schale_main').name('数据清除装置').desc('一台带有⚡警示标志的重置设备。可以彻底抹除当前世界线的运营记录，下次进入时为崭新状态。注意：这会删除快照，但会保留所有统计数据。').cost(0).flow('base:flow:base', Resource.Credit, 2).tags(tagPath('tech'), tagPath('defense')).hardResetInit('base:funclet:data_wiper_hard_reset').genericUpgrade(25, 2, 1).build(),
-  spot('base:spot:field_work', 'base:area:schale_main').name('野外调查站').desc('阿比多斯风格的小型户外作业点，适合野外探索型学生。').cost(20).flow('base:flow:base', Resource.Credit, 8).tags(tagPath('field'), tagPath('combat')).revealResource('name', Resource.Credit, 10).revealResource('utility', Resource.Credit, 40).linearYieldWhen('base:funclet:field_work_conditioned', Resource.Credit, 1, and(cond('stat', '$GlobalProducedAmount base:resource:credit', '>', 100))).levelUpTo(3).genericUpgrade(80, 1.8, 1).build(),
+  spot('base:spot:field_work', 'base:area:schale_main').name('野外调查站').desc('阿比多斯风格的小型户外作业点，适合野外探索型学生。').cost(20).flow('base:flow:base', Resource.Credit, 8).tags(tagPath('field'), tagPath('combat')).revealResource('name', Resource.Credit, 10).revealResource('utility', Resource.Credit, 40).linearYieldWhen('base:funclet:field_work_conditioned', Resource.Credit, 1, and(cond('stat', '$GlobalInflowAmount base:resource:credit', '>', 100))).levelUpTo(3).genericUpgrade(80, 1.8, 1).build(),
   spot('base:spot:tactical_desk', 'base:area:schale_main').name('战术指挥台').desc('配备通讯设备和地图的指挥站，适合战术型学生。').cost(30).flow('base:flow:base', Resource.Credit, 10).tags(tagPath('tactical'), tagPath('intel'), tagPath('office')).revealResource('name', Resource.Credit, 20).revealResource('utility', Resource.Credit, 60).levelUpTo(3).genericUpgrade(120, 1.8, 1).build(),
   spot('base:spot:abydos_rehab', 'base:area:abydos_campus').name('对策委员会室').desc('堆满资料与装备的对策室。委员会的日常从这里开始。').cost(0).flow('base:flow:base', Resource.Credit, 4).tags(tagPath('office'), tagPath('defense')).restartInit('base:funclet:abydos_restart').levelUpTo(3).genericUpgrade(45, 1.8, 1).build(),
   spot('base:spot:abydos_cafe', 'base:area:abydos_campus').name('阿比多斯咖啡角').desc('临时搭起的咖啡角。午后的阳光里，少女们的谈笑声此起彼伏。').cost(15).flow('base:flow:base', Resource.Credit, 6).tags(tagPath('shop'), tagPath('rest')).shop('base:funclet:abydos_cafe_shop', 'base:shop:abydos-cafe').revealResource('name', Resource.Credit, 8).revealResource('utility', Resource.Credit, 30).levelUpTo(3).genericUpgrade(70, 1.8, 1).build(),
@@ -40,7 +40,7 @@ export const baseSpots: SpotDef[] = [
     .reveal('existence', or(
       and(
         cond('spotLevel', 'base:spot:hangar_supply', '>=', 2),
-        cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 1000),
+        cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 1000),
       ),
       and(
         cond('hasEnh', 'base:enhancement:supply_chain', '==', 1),
@@ -71,7 +71,7 @@ export const baseSpots: SpotDef[] = [
     .reveal('condition', or(
       and(
         cond('resource', Resource.Credit, '>=', 600),
-        cond('stat', '$CurrentRunProducedAmount base:resource:credit', '>=', 1500),
+        cond('stat', '$CurrentRunInflowAmount base:resource:credit', '>=', 1500),
       ),
       and(
         cond('hasEnh', 'base:enhancement:combat_drone', '==', 1),
@@ -103,7 +103,7 @@ export const baseSpots: SpotDef[] = [
       cond('hasReadStory', 'base:story:schale_flow_show', '==', 1),
       or(
         cond('hasEnh', 'base:enhancement:tactical_command', '==', 1),
-        cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 2500),
+        cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 2500),
       ),
     ))
     .reveal('utility', and(

@@ -1,9 +1,10 @@
 import type { AreaId, InitId, StoryId } from '../types/ids';
 
 export type ResourceAmounts = Record<string, number>;
-export interface StatCounters {
-  produced: ResourceAmounts;
-  consumed: ResourceAmounts;
+export const FLOW_COUNTERS = ['inflow', 'produced', 'clicked', 'rewarded', 'tradeCredit', 'consumed'] as const;
+export type FlowCounter = (typeof FLOW_COUNTERS)[number];
+export type ResourceFlowOrigin = Exclude<FlowCounter, 'inflow'> | 'adjustment';
+export interface StatCounters extends Record<FlowCounter, ResourceAmounts> {
   itemsCollected: Record<string, number>;
   itemsUsed: Record<string, number>;
   spotsUnlocked: number;

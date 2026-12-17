@@ -46,7 +46,7 @@ export function bindDevelopmentCommands(game: GameInstance, assertOwner: () => v
     },
     grantResource: (id, amount) => run(() => {
       if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('投送数量必须是非负安全整数。');
-      return game.mutations.changeResource(id, amount);
+      return game.mutations.changeResource(id, amount, 'adjustment');
     }),
     raiseSpotLevel: id => run(() => game.mutations.addSpotLevel(id, 1)),
     grantCharacter: id => run(() => {

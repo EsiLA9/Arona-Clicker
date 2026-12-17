@@ -543,7 +543,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">",
                 "value": 100
               }
@@ -1555,7 +1555,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 1000
                   }
@@ -1780,7 +1780,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$CurrentRunProducedAmount base:resource:credit",
+                    "key": "$CurrentRunInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 1500
                   }
@@ -2008,7 +2008,7 @@
                   },
                   {
                     "target": "stat",
-                    "key": "$GlobalProducedAmount base:resource:credit",
+                    "key": "$GlobalInflowAmount base:resource:credit",
                     "comparator": ">=",
                     "value": 2500
                   }

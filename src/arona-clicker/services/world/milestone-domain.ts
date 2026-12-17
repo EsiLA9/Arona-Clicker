@@ -1,7 +1,7 @@
 import type { MilestoneDef } from '../../../data-services/contracts/datapack';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
-import { parseStatCall } from '../../../engine/expression/stat-dsl';
+import { isFlowMetric, parseStatCall } from '../../../engine/expression/stat-dsl';
 import type { ResourceWalletDefinitions } from '../../state/resource-balances';
 import type { PlayerState } from '../../types/state';
 
@@ -35,7 +35,7 @@ function statSourceOf(condition: Condition, listenerInitId?: string): MilestoneW
   if (tokens.length !== 3) return undefined;
   const query = parseStatCall(condition.key);
   if (!query || query.initId !== listenerInitId || !query.key) return undefined;
-  if (query.fn === '$InitProducedAmount') return { kind: 'resource', resourceId: query.key };
+  if (isFlowMetric(query.def.metric)) return { kind: 'resource', resourceId: query.key };
   if (query.fn === '$InitCollectedAmount') return { kind: 'item', itemId: query.key };
   return undefined;
 }

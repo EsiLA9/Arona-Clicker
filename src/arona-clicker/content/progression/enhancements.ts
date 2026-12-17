@@ -57,7 +57,7 @@ export const baseGlobalEnhancements: EnhancementDef[] = [
     .reveal('existence', or(
       and(
         cond('spotLevel', 'base:spot:hangar_dispatch_deck', '>=', 1),
-        cond('stat', '$CurrentRunProducedAmount base:resource:credit', '>=', 1200),
+        cond('stat', '$CurrentRunInflowAmount base:resource:credit', '>=', 1200),
       ),
       and(
         cond('hasEnh', 'base:enhancement:supply_chain', '==', 1),
@@ -86,7 +86,7 @@ export const baseGlobalEnhancements: EnhancementDef[] = [
         ),
         and(
           cond('hasReadStory', 'base:story:schale_welcome', '==', 1),
-          cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 3000),
+          cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 3000),
         ),
       ),
     ))

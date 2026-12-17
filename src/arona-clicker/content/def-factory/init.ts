@@ -30,7 +30,7 @@ export class InitBuilder {
   onEnterFirst(...effects: Effect[]): this { this._enterEffects.push({ first: true, effects }); return this; }
   onEnterWhen(condition: ConditionGroup, ...effects: Effect[]): this { this._enterEffects.push({ condition, effects }); return this; }
   reveal(target: RevealTarget, condition?: Condition | ConditionGroup): this { this._revealTriggers.push(condition ? { reveal: target, condition } : { reveal: target }); return this; }
-  revealCredit(target: RevealTarget, producedAmount: number): this { this._revealTriggers.push(revealCredit(target, producedAmount)); return this; }
+  revealCredit(target: RevealTarget, inflowAmount: number): this { this._revealTriggers.push(revealCredit(target, inflowAmount)); return this; }
   tags(...paths: TagPath[]): this { this._tags.push(...paths); return this; }
   extra(value: ExtraCompound): this { this._extra = value; return this; }
   build(): InitDef {

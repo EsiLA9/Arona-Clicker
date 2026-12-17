@@ -117,7 +117,7 @@ export const baseInits: InitDef[] = [
     .tilt('0.9725')
     .reveal('existence', or(
       and(cond('stat', '$GlobalUnlockedInits', '>=', 2)),
-      and(cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 2000)),
+      and(cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 2000)),
     ))
     .revealCredit('name', 1000)
     .revealCredit('condition', 1500)
@@ -133,7 +133,7 @@ export const baseInits: InitDef[] = [
     .tiltAlias('观测受限（伪装值）')
     .reveal('existence', or(
       and(cond('stat', '$GlobalUnlockedInits', '>=', 3)),
-      and(cond('stat', '$GlobalProducedAmount base:resource:credit', '>=', 4000)),
+      and(cond('stat', '$GlobalInflowAmount base:resource:credit', '>=', 4000)),
     ))
     .revealCredit('existence', 2000)
     .revealCredit('name', 2500)

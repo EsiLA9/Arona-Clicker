@@ -28,8 +28,10 @@ const COMPARATOR_TEXT: Record<Comparator, string> = {
 };
 
 const STAT_TEXT: Record<string, string> = {
-  $GlobalProducedAmount: '全局累计产出 {key}', $CurrentRunProducedAmount: '本次游玩累计产出 {key}', $InitProducedAmount: '在 {init} 累计产出 {key}',
-  $GlobalConsumedAmount: '全局累计消耗 {key}', $CurrentRunConsumedAmount: '本次游玩累计消耗 {key}', $InitConsumedAmount: '在 {init} 累计消耗 {key}',
+  ...Object.fromEntries(Object.entries({
+    Inflow: '总流入', Produced: '自动产出', Clicked: '点击所得', Rewarded: '奖励所得', TradeCredit: '交易所得', Consumed: '实际支付',
+  }).flatMap(([name, label]) => Object.entries({ Global:'生涯', CurrentRun:'本轮', Init:'在 {init} 累计' })
+    .map(([scope, prefix]) => ['$' + scope + name + 'Amount', prefix + label + ' {key}']))),
   $GlobalCollectedAmount: '全局累计获得 {key}', $CurrentRunCollectedAmount: '本次游玩累计获得 {key}', $InitCollectedAmount: '在 {init} 累计获得 {key}',
   $GlobalUsedAmount: '全局累计使用 {key}', $CurrentRunUsedAmount: '本次游玩累计使用 {key}', $InitUsedAmount: '在 {init} 累计使用 {key}',
   $GlobalUnlockedSpots: '全局已解锁设施数', $CurrentRunUnlockedSpots: '本次游玩已解锁设施数', $InitUnlockedSpots: '在 {init} 已解锁设施数',
@@ -40,7 +42,7 @@ const STAT_TEXT: Record<string, string> = {
   $GlobalFramesActive: '全局运行帧数', $CurrentRunFramesActive: '本次游玩运行帧数', $InitFramesActive: '在 {init} 运行帧数', $InitFramesInInit: '在 {init} 停留帧数',
 };
 
-function statText(dsl: string, nameOf: NonNullable<ConditionPresentationOptions['nameOf']>): string {
+export function statText(dsl: string, nameOf: NonNullable<ConditionPresentationOptions['nameOf']>): string {
   const parsed = parseStatCall(dsl);
   const template = parsed && STAT_TEXT[parsed.fn];
   if (!parsed || !template) return dsl;

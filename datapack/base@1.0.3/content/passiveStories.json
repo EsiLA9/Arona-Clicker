@@ -24,7 +24,7 @@
             "conditions": [
               {
                 "target": "stat",
-                "key": "$GlobalProducedAmount base:resource:credit",
+                "key": "$GlobalInflowAmount base:resource:credit",
                 "comparator": ">=",
                 "value": 30
               }

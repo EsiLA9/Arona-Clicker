@@ -2,7 +2,7 @@ import type { StoryEffectStart } from '../types/story-state';
 import { STORY_START_CHAIN_LIMIT, STORY_START_QUEUE_BYTES, STORY_START_QUEUE_LIMIT, storyStartQueueFits } from '../services/story/story-effect-binding';
 
 import type { StoryCursorCollection, StoryCursorSnapshot } from '../../engine/contracts/story-cursor';
-import type { PersistedStats } from '../../engine/contracts/stats';
+import { FLOW_COUNTERS, type PersistedStats } from '../../engine/contracts/stats';
 import type { Json, JsonObject, SessionBinding, SessionDomain, SessionSlot, WorldCheckpoint } from '../contracts/runtime/save-checkpoint';
 import type { MapRunSaveSnapshot } from '../contracts/map/map-run';
 import type { OperationRunSaveSnapshot } from '../contracts/operation/operation-save';
@@ -82,7 +82,7 @@ function requireKeys(row: JsonObject, required: readonly string[], optional: rea
 }
 
 const counters = ['spotsUnlocked', 'spotsUpgraded', 'storiesCompleted', 'enhancementsUnlocked', 'initsUnlocked', 'framesActive'] as const;
-const amounts = ['produced', 'consumed', 'itemsCollected', 'itemsUsed'] as const;
+const amounts = [...FLOW_COUNTERS, 'itemsCollected', 'itemsUsed'] as const;
 const countRecord = (value: Json, path: string) => {
   for (const [key, amount] of Object.entries(record(value, path))) {
     if (!key) rejectInput('domain-id', path, 'A statistics key is missing.');

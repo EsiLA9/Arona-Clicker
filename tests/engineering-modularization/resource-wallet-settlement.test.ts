@@ -257,3 +257,31 @@ it('authored click effects and the completion reward credit the declared wallets
   expect(game.state.resources[WATER]).toBe(3);
   expect(game.state.globalResources?.[TICKET]).toBe(4);
 });
+
+it('0610 separates click 6, paid 6, production 8, reward 2, paid 8; B production does not fund A', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const { game, commands } = create(false);
+  expect(commands.startNewGame(A)).toBe(true);
+  const m = game.mutations;
+  const commit = (label: string, op: () => void) => m.commandCommit.execute(label, () => { op(); return ready(true); });
+  const debit = (n: number) => commit('buy', () => m.applyAuthorizedPayment(m.authorizePayment([
+    paymentRow({ account:resourceAccount(game.registry,WATER), lineId:'sample', quantity:1, flow:'debit', origin:'price' }, n),
+  ], m.stateForRules())));
+  const metric = (scope: string, kind: string) => game.statsService.evaluate('$'+scope+kind+'Amount '+WATER);
+  expect(commit('click',()=>m.creditClickedResource(WATER,6)).status).toBe('committed');
+  expect(debit(6).status).toBe('committed');
+  expect(commit('production',()=>m.produceResource(WATER,8)).status).toBe('committed');
+  expect(commit('gift',()=>m.applyEffect({op:'addResource',target:WATER,value:2})).status).toBe('committed');
+  expect(debit(8).status).toBe('committed');
+  expect(debit(3).status).toBe('rejected');
+  expect(commit('zero',()=>m.applyEffect({op:'addResource',target:WATER,value:0})).status).toBe('committed');
+  expect(game.state.resources[WATER]).toBe(2);
+  expect(['Inflow','Clicked','Produced','Rewarded','Consumed'].map(k=>metric('CurrentRun',k))).toEqual([16,6,8,2,14]);
+  expect(commands.resumeInit(B)).toBe(true);
+  expect(commit('production',()=>m.produceResource(WATER,3)).status).toBe('committed');
+  expect(game.state.resources[WATER]).toBe(3);
+  expect(metric('Global','Produced')).toBe(11);
+  expect(commands.resumeInit(A)).toBe(true);
+  expect(game.state.resources[WATER]).toBe(2);
+  expect(metric('CurrentRun','Produced')).toBe(8);
+});

@@ -10,7 +10,7 @@
 // 编辑者只能用本库预定义函数，新增统计模式 = 注册新函数名，语法不变。
 // ============================================================
 
-import type { StatCounters } from '../contracts/stats';
+import { FLOW_COUNTERS, type FlowCounter, type StatCounters } from '../contracts/stats';
 
 export type StatScope = 'global' | 'currentRun' | 'init';
 
@@ -22,14 +22,19 @@ export interface StatFnDef {
   keyed: boolean;
 }
 
+export function isFlowMetric(metric: StatFnDef['metric']): metric is FlowCounter {
+  return (FLOW_COUNTERS as readonly string[]).includes(metric);
+}
+
+const FLOW_FN_NAMES = {
+  inflow: 'InflowAmount', produced: 'ProducedAmount', clicked: 'ClickedAmount', rewarded: 'RewardedAmount',
+  tradeCredit: 'TradeCreditAmount', consumed: 'ConsumedAmount',
+} as const satisfies Record<FlowCounter, string>;
+const FLOW_SCOPES = { Global: 'global', Init: 'init', CurrentRun: 'currentRun' } as const;
 export const STAT_FNS: Record<string, StatFnDef> = {
-  // produced / consumed（key = resourceId）
-  $GlobalProducedAmount: { scope: 'global', metric: 'produced', keyed: true },
-  $CurrentRunProducedAmount: { scope: 'currentRun', metric: 'produced', keyed: true },
-  $InitProducedAmount: { scope: 'init', metric: 'produced', keyed: true },
-  $GlobalConsumedAmount: { scope: 'global', metric: 'consumed', keyed: true },
-  $CurrentRunConsumedAmount: { scope: 'currentRun', metric: 'consumed', keyed: true },
-  $InitConsumedAmount: { scope: 'init', metric: 'consumed', keyed: true },
+  ...Object.fromEntries(Object.entries(FLOW_FN_NAMES).flatMap(([metric, name]) =>
+    Object.entries(FLOW_SCOPES).map(([prefix, scope]) =>
+      ['$' + prefix + name, { scope, metric: metric as FlowCounter, keyed: true } satisfies StatFnDef]))),
 
   // itemsCollected / itemsUsed（key = itemId）
   $GlobalCollectedAmount: { scope: 'global', metric: 'itemsCollected', keyed: true },

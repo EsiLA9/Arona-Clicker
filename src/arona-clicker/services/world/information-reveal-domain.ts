@@ -1,3 +1,4 @@
+import { isFlowMetric, parseStatCall } from '../../../engine/expression/stat-dsl';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { WorldInformationRule, WorldInformationTarget } from '../../../data-services/contracts/world-reveal';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
@@ -138,8 +139,8 @@ function plan(expr: Condition | ConditionGroup, initId: string): WakePlan {
       case 'hasReadStory': source = { kind: 'story-completed', storyId: c.key, fact: 'per-init-storyLog' }; invalidation.push('partial'); break;
       case 'hasReadStoryInRun': source = { kind: 'story-completed', storyId: c.key, fact: 'current-run' }; invalidation.push('complete'); break;
       case 'stat': {
-        const produced = /^\$GlobalProducedAmount\s+(.+)$/.exec(c.key);
-        if (produced) { source = { kind: 'resource-change', resourceId: produced[1], scope: 'current-init' }; invalidation.push('complete'); }
+        const stat = parseStatCall(c.key);
+        if (stat?.key && stat.def.scope === 'global' && isFlowMetric(stat.def.metric)) { source = { kind: 'resource-change', resourceId: stat.key, scope: 'current-init' }; invalidation.push('complete'); }
         else uncovered = true;
         break;
       }
