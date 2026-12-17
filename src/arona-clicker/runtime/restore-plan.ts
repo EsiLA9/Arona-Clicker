@@ -1,3 +1,4 @@
+import { checkedOfflineTime, closeOfflineWindow, planOfflineWindow, sameOfflineOwner, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
 import { PASSIVE_POOL_RANDOM_ALGORITHM, passivePoolSeed } from '../../engine/core/seeded-random';
 import type { Registry } from '../../data-services/registry/registry';
 import type {
@@ -18,16 +19,12 @@ import { at, rejectInput } from './checkpoint-json';
 import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './current-save-codec';
 
 export type RestoreIntent =
-  | Readonly<{ kind: 'startup'; sampledNow: number }>
+  | Readonly<{ kind: 'startup'; sampledNow: number; policy?: OfflinePolicy }>
   | Readonly<{ kind: 'committed' }>
   | Readonly<{ kind: 'adopt-continue'; source: SaveBasis }>
   | Readonly<{ kind: 'manual-import' | 'temporary' }>;
 
 export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf'> & CheckpointWalletDefinitions;
-export type OfflinePlan =
-  | Readonly<{ kind: 'none'; reason: 'intent' | 'paused' | 'not-eligible' | 'clock-backwards' | 'same-anchor' }>
-  | Readonly<{ kind: 'advance'; frames: number; consumedThrough: number; truncated: boolean }>;
-
 type DomainDecision<P> =
   | Readonly<{ status: 'prepared'; data: P }>
   | Readonly<{ status: 'rejected'; issue: CheckpointIssue }>;
@@ -78,7 +75,8 @@ export type RestorePlan<PStory, PMap, POperation, PEffects> = Readonly<{
   checkpoint: SaveCheckpoint;
   worlds: readonly RestoreWorldPlan<PStory, PMap, POperation, PEffects>[];
   holds: readonly RestoreHold[];
-  offline: OfflinePlan;
+  /** Presentation and settlement may inspect plans; restore itself never consumes any window. */
+  offline: readonly OfflineWindowPlan[];
 }>;
 export type RestoreResult<PStory, PMap, POperation, PEffects> =
   | Readonly<{ status: 'ready'; plan: RestorePlan<PStory, PMap, POperation, PEffects> }>
@@ -89,23 +87,6 @@ const sameEffective = (left: SaveBasis, right: SaveBasis) =>
   && left.assetDigest === right.assetDigest;
 const sameBasis = (left: SaveBasis, right: SaveBasis) =>
   sameEffective(left, right) && left.materialDigest === right.materialDigest;
-
-function planOffline(clock: SaveCheckpoint['clock'], intent: RestoreIntent): OfflinePlan {
-  if (intent.kind !== 'startup') return Object.freeze({ kind: 'none', reason: 'intent' });
-  if (clock.mode !== 'running') return Object.freeze({ kind: 'none', reason: 'paused' });
-  if (!clock.offlineEligible) return Object.freeze({ kind: 'none', reason: 'not-eligible' });
-  if (!Number.isSafeInteger(intent.sampledNow) || intent.sampledNow < 0) {
-    return rejectInput('invalid-now', '$.clock.savedAt', 'The current time could not be verified.');
-  }
-  if (intent.sampledNow < clock.savedAt) return Object.freeze({ kind: 'none', reason: 'clock-backwards' });
-  if (intent.sampledNow === clock.savedAt) return Object.freeze({ kind: 'none', reason: 'same-anchor' });
-  const raw = Math.floor((intent.sampledNow - clock.savedAt) / 1000);
-  const max = 8 * 60 * 60;
-  return Object.freeze({
-    kind: 'advance', frames: raw > 5 ? Math.min(raw, max) : 0,
-    truncated: raw > max, consumedThrough: intent.sampledNow,
-  });
-}
 
 const characterLanes = {
   roster: 'roster', fragments: 'roster', gachaState: 'gacha', chatRead: 'chatRead', equipmentsOwned: 'equips',
@@ -159,6 +140,17 @@ function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinition
     if (progress.has(world.worldProgressId)) rejectInput('duplicate-world-progress', at(path, 'worldProgressId'), 'Duplicate saved world progress.');
     inits.add(world.initId);
     progress.add(world.worldProgressId);
+    if (world.offline && !sameOfflineOwner(world.offline.owner, { scope: 'InitRun', progressId: snapshot.progressId,
+      initId: world.initId, worldProgressId: world.worldProgressId })) {
+      rejectInput('offline-owner', at(path, 'offline'), 'The offline time window belongs to a different run.');
+    }
+    if (world.offline && world.offline.progressRevision > snapshot.progressRevision) {
+      rejectInput('offline-future-revision', at(path, 'offline'), 'The offline sample claims an uncommitted revision.');
+    }
+    if (world.offline?.open && selected.kind === 'world' && selected.worldProgressId === world.worldProgressId
+        && (snapshot.clock.mode !== 'running' || !snapshot.clock.offlineEligible)) {
+      rejectInput('offline-clock-mode', at(path, 'offline'), 'Paused worlds cannot have an open time window.');
+    }
     const root = definitions.inits.get(world.initId);
     if (!root) return rejectInput('missing-init', at(path, 'initId'), 'Saved world is not available: ' + world.initId);
     const stream = world.random.passivePool;
@@ -259,22 +251,35 @@ export function planRestore<PStory, PMap, POperation, PEffects>(
       : intent.kind === 'adopt-continue' ? sameBasis(source.basis, intent.source)
         : sameEffective(source.basis, candidate.basis);
     if (!certified) return rejectInput('save-basis', '$.basis', 'The saved content identity does not match the requested restore.');
+    if (intent.kind === 'startup') {
+      try { checkedOfflineTime(intent.sampledNow); }
+      catch { rejectInput('invalid-now', '$.clock.savedAt', 'The current time could not be verified.'); }
+    }
     validateWorlds(source, candidate.definitions);
     checked(owners.global(source));
     const holds: RestoreHold[] = [];
     const planned: RestoreWorldPlan<PStory, PMap, POperation, PEffects>[] = [];
+    const offline: OfflineWindowPlan[] = [];
     const worlds = source.worlds.map(world => {
+      if (intent.kind === 'startup') offline.push(planOfflineWindow(
+        { scope: 'InitRun', progressId: source.progressId, initId: world.initId, worldProgressId: world.worldProgressId },
+        world.offline, intent.sampledNow, intent.policy,
+      ));
       const story = checked(owners.story(world));
       const map = prepareSession('map', world.map, world, owners.map, holds);
       const operation = prepareSession('operation', world.operation, world, owners.operation, holds);
       const effects = checked(owners.effects(world));
       planned.push(Object.freeze({ worldProgressId: world.worldProgressId, story, map: map.plan, operation: operation.plan, effects }));
-      return Object.freeze({ ...world, map: map.slot, operation: operation.slot });
+      // The selected world becomes live. Preserve all proven elapsed time as pending;
+      // do not count the gap while a live driver is active. Other worlds remain untouched.
+      const selected = source.selection.kind === 'world' && source.selection.worldProgressId === world.worldProgressId;
+      const window = selected ? closeOfflineWindow(world.offline, intent.kind === 'startup' ? intent.sampledNow : source.clock.savedAt) : world.offline;
+      return Object.freeze({ ...world, offline: window, map: map.slot, operation: operation.slot });
     });
     const plan = Object.freeze({
       input: source,
       checkpoint: Object.freeze({ ...source, basis: Object.freeze({ ...candidate.basis }), worlds: Object.freeze(worlds) }),
-      worlds: Object.freeze(planned), holds: Object.freeze(holds), offline: planOffline(source.clock, intent),
+      worlds: Object.freeze(planned), holds: Object.freeze(holds), offline: Object.freeze(offline),
     });
     return Object.freeze({ status: 'ready', plan });
   } catch (error) {

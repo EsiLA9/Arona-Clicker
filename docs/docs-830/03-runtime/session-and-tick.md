@@ -4,23 +4,11 @@
 
 ## 会话调度
 
-`SessionService` 管理运行标志和定时器。开始会话时，它处理可用的离线进度，然后按一秒间隔调用注入的 `GameInstance.tick()`；停止会话会清除定时器。`GameInstance` 将 `start()`、`stop()` 和 `tick()` 作为产品 Runtime 的门面。
+`SessionService` 只管理在线帧计时器。开始会话后按 `TICK_INTERVAL_MS` 调用注入的 `GameInstance.tick()`；停止会话清除计时器，不开启离线区间。手动 `tick()` 和开发命令的 `advance()` 属于在线帧逻辑，不是离线补算入口。
 
-恢复存档时，存档时间戳作为离线收益起点。开始会话时最多结算 8 小时，重复调用 `start()` 不会再发放同一批收益。
+正式宿主成功离开一轮时，以已确认的旧轮和固定时间采样并停放；如果是客户端关闭，以该轮最后一次正式运行中存档为证据，不依赖退出回调。普通换区、编辑器临时借用、暂停和读同档不算离开；冷开暂停档也不新增时间。其他停放轮保留原本的起点。离线按现实毫秒和该轮 tick 基准计算，短段保留余量，不设默认门槛或上限。时钟倒退不回拨一个已经证明的端点。
 
-### 三种推进入口
-
-| 入口 | 触发方式 | 说明 |
-| --- | --- | --- |
-| 手动推进 | 调用 `GameInstance.tick()` | 单次执行帧逻辑并返回结果，不需要启动定时器。 |
-| 自动推进 | `SessionService.start()` 启动一秒间隔 | 每次调用注入的 `doTick()`，随后同步 EffectEngine 状态并 flush 事件队列。 |
-| 离线结算 | 恢复的时间基准在启动时处理 | 按起始产出率一次性发放资源，再启动在线定时器。 |
-
-恢复存档通过 `setLastTick()` 保留存档时间作为基准；普通 stop/start 不会把停止前的时间误算成离线时长。测试见 `tests/engine/core/session-service.test.ts`。
-
-离线秒数向下取整，超过 8 小时截断。有活动 Init 且离线帧数大于 5 时，`TickSystem` 从同一个起始状态求出每种资源的一帧正产出。每种产出乘以离线帧数，所有资源与统计入账后，再发布各资源的变更事件。无正产出时只累计首帧。
-
-离线期间只累计这批 GameNum 产出。途中产出率变化、周期 Trigger 和 Affector 每帧效果均跳过。入账引发的资源条件仍可响应，入账后复核依赖轮询的 Affector 和被阻断的对话。依赖在线 Tick 的累计里程碑会在下一次满足规则的在线帧检查。
+`planOfflineWindow` 只返回带有所有者、冻结来源、截止和余量的候选，不执行生产和逐帧事件，也不会消费存档窗口。回到一轮时，把已经过的合格段保留为待结算时间，不计再次在线的间隙；到账由独立的离线结算任务负责。
 
 ## 单次 Tick
 
@@ -44,6 +32,6 @@ SessionService → GameInstance.tick() → TickSystem
 
 Story 的 typing、thinking、通知间隔和横幅由 `StoryPlaybackCoordinator` 的独立时钟唤醒，与一秒生产 Tick 分开。`GameInstance.stop()/start()` 暂停和恢复剩余表现时间；读档和 Init 恢复也沿此路径继续，不使用离线收益补算跳过表现或替玩家确认。正文送达与 Operation 自动交接不要求 UI 存在，查询或重建 DOM 不推进 Story。执行/表现的状态边界见 [[story-and-effects]]。
 
-关键源码：`src/engine/runtime/session-service.ts`、`src/engine/system/tick-system.ts`、`src/arona-clicker/runtime/runtime-game-instance.ts`。相关测试见 `tests/engine/core/tick-system.test.ts`。
+关键源码：`src/engine/runtime/session-service.ts`、`src/engine/system/tick-system.ts`、`src/arona-clicker/runtime/runtime-game-instance.ts`。相关测试见 `tests/engineering-modularization/init-run-offline-window.test.ts`。
 
 继续阅读：[[state-and-events]]、[[read-model-and-ui]]。

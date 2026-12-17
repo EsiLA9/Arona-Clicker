@@ -210,7 +210,7 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
 });
 
-it('consumes a cold v4 time window by CAS, including a later window below the offline threshold', async () => {
+it('cold restore retains a formal running window without replaying online frames or committing a cutoff', async () => {
   let now = 500_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const a = await startup();
@@ -219,23 +219,21 @@ it('consumes a cold v4 time window by CAS, including a later window below the of
   await a.game.persistProgress();
   const anchor = (await a.adoption.read())!;
   expect(anchor.progress.checkpoint.clock).toEqual({ mode: 'running', savedAt: now, offlineEligible: true });
-  const fromF = a.game.state.totalFrames;
+  const initialFrame = a.game.state.totalFrames;
   a.game.dispose();
   now += 7_000;
   const cold = await startup();
-  const after = (await cold.adoption.read())!;
-  expect(cold.game.state.totalFrames).toBe(fromF + 7);
-  expect(after.progress.saveRevision).toBe(anchor.progress.saveRevision + 1);
-  expect(after.progress.checkpoint.clock.savedAt).toBe(now);
+  expect(cold.game.state.totalFrames).toBe(initialFrame);
+  expect(cold.game.state.offline).toMatchObject({ since: 500_000, through: now, eligibleMs: 7000, open: false });
+  expect(await cold.adoption.read()).toEqual(anchor);
   const again = await startup();
-  expect(again.game.state.totalFrames).toBe(fromF + 7);
-  expect((await again.adoption.read())?.progress.saveRevision).toBe(after.progress.saveRevision);
-  now += 1_000;
-  const below = await startup();
-  const consumed = (await below.adoption.read())!;
-  expect(consumed.progress.checkpoint.clock.savedAt).toBe(now);
-  expect(consumed.progress.saveRevision).toBe(after.progress.saveRevision + 1);
-  expect(below.game.state.totalFrames).toBe(fromF + 7);
+  expect(again.game.state.offline).toEqual(cold.game.state.offline);
+  expect(await again.adoption.read()).toEqual(anchor);
+  now += 1000;
+  const later = await startup();
+  expect(later.game.state.offline).toMatchObject({ since: 500_000, through: now, eligibleMs: 8000, open: false });
+  expect(later.game.state.totalFrames).toBe(initialFrame);
+  expect(await later.adoption.read()).toEqual(anchor);
 });
 
 it('confirms an exact unchanged adoption without binding, writing a receipt, or rotating the live scope', async () => {
@@ -375,7 +373,7 @@ it('keeps legacy readout, load, reset and synchronous reload off the attached fo
   expect(temporary.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   temporary.game.tick();
   const oldFormat = temporary.game.save();
-  expect(oldFormat.version).not.toBe('4.0.0');
+  expect(oldFormat.version).not.toBe('5.0.0');
   temporary.game.load(oldFormat);
   expect(temporary.game.state.totalFrames).toBe(1);
 

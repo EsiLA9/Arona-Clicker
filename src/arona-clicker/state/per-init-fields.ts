@@ -124,6 +124,7 @@ const timedEffects: FieldSpec<'timedEffects'> = {
 };
 
 export const PER_INIT_FIELD_SPECS = [
+  field('offline', () => null),
   field('worldProgressId', () => undefined), field('resources', () => ({})), spotField('spotLevels'), spotField('spotManagers'),
   field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('totalFrames', () => 0), field('inventory', () => ({})),
   enhancementField, field('storyLog', () => []), field('storyEffectStarts', () => []),

@@ -1,3 +1,4 @@
+import { checkedOfflineTime, type OfflinePolicy } from '../services/world/offline-window';
 import type { GameEvent } from '../../engine/types/events';
 import type { WorldTransitionMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
@@ -61,6 +62,8 @@ import { adoptionIdentity, bindSaveProof, captureAdoptedPictures, currentCheckpo
 export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   packStore?: PackSnapshotStore;
   packageLibrary?: PackageLibrary;
+  offlineNow?: () => number;
+  offlinePolicy?: OfflinePolicy;
 }
 
 export interface WorkspaceSaveFailure {
@@ -110,7 +113,7 @@ interface CandidateGame {
 export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatalogReadModel, PackCatalogCommands {
   private readonly packageLibrary: PackageLibrary;
   private readonly adoptedBuildLane = new ContentBuildLane<ContentInput[]>();
-  private readonly gameOptions: GameInstanceOptions;
+  private readonly gameOptions: AronaClickerRuntimeOptions;
   private active: OwnedGame;
   private nextInstanceId = 1;
   private destroyed = false;
@@ -219,7 +222,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!this.destroyed && !this.authorityLost && !this.writeBarrier && this.currentGame.state.activeInit) this.currentGame.resumeAfterAuthoring(start);
   }
 
-  private clockFor(game: GameInstance, running: boolean, sampledNow = Date.now()): SaveClock {
+  private sampleWorldClock(): number { return checkedOfflineTime(this.gameOptions.offlineNow?.() ?? Date.now()); }
+
+  private clockFor(game: GameInstance, running: boolean, sampledNow = this.sampleWorldClock()): SaveClock {
     const savedAt = Math.max(sampledNow, this.lastPersistedClock?.savedAt ?? 0);
     return game.state.activeInit && running ? { mode: 'running', savedAt, offlineEligible: true }
       : { mode: game.state.activeInit ? 'paused' : 'lobby', savedAt, offlineEligible: false };
@@ -446,38 +451,22 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new Error('保存的采用顺序与实际严格构建顺序不符。');
     }
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
-    let expected = durableHead(saved)!;
-    let consumedOffline = false;
+    const expected = durableHead(saved)!;
     try {
       const game = candidate.owner.game;
       const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
       const plan = restoreCheckpoint(game, proof, saved.progress.checkpoint,
-        startup ? { kind: 'startup', sampledNow: Date.now() } : { kind: 'committed' });
-      let clock = plan.checkpoint.clock;
-      const offline = plan.offline;
-      if (offline.kind === 'advance') {
-        if (offline.frames > 0) {
-          const advanced = await game.advance(offline.frames);
-          if (advanced.stop !== 'complete') throw new Error('离线结算没有完成，未替换持久进度。');
-        }
-        clock = { mode: 'running', offlineEligible: true, savedAt: offline.consumedThrough };
-        const checkpoint = currentCheckpoint(game, proof, clock);
-        const integrity = await progressIntegrity(checkpoint, presentation);
-        if (this.destroyed || candidate.expected !== this.active) throw new Error('恢复申请已退出。');
-        expected = await this.submitProgress(expected, {
-          checkpoint, presentation, integrity, operationId: crypto.randomUUID(),
-        });
-        consumedOffline = true;
-      } else {
-        const current = await this.adoption!.readHead();
-        if (!sameDurableHead(current, expected)) {
-          throw new AdoptionConflict('恢复期间另一个窗口更新了采用版本。', current);
-        }
+        startup ? { kind: 'startup', sampledNow: this.sampleWorldClock(), policy: this.gameOptions.offlinePolicy } : { kind: 'committed' });
+      const clock = plan.checkpoint.clock;
+      // 0612 validates/plans but does not apply an offline receipt. In particular, never
+      // replay online frames or move the durable cutoff from this read-only restoration.
+      const current = await this.adoption!.readHead();
+      if (!sameDurableHead(current, expected)) {
+        throw new AdoptionConflict('恢复期间另一个窗口更新了采用版本。', current);
       }
       this.activateGame(candidate);
       this.noteAdoptedHead(saved.head);
-      if (consumedOffline) this.progressCommitted(expected);
-      else this.progressHead = expected;
+      this.progressHead = expected;
       this.activeSaveProof = proof;
       this.lastPersistedClock = clock;
       this.publishContentReport(build.report, saved.head.sources);
@@ -784,7 +773,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       wasPresenting = old.game.storyService.suspendPlayback();
       old.game.pauseForAuthoring();
       // Nothing below yields; no callback can fire between capture and owner swap.
-      const checkpoint = currentCheckpoint(old.game, proof, this.clockFor(old.game, wasRunning));
+      const sampledNow = this.sampleWorldClock();
+      // The transition capture is not a formal running save. Only a departing
+      // current owner creates a new window, at the same fixed clock and revision.
+      const clock = this.clockFor(old.game, false, sampledNow);
+      const checkpoint = currentCheckpoint(old.game, proof, clock);
+      const departureWindow = old.game.state.activeInit && (mode === 'park' || mode === 'enter')
+        ? old.game.openActiveOfflineWindow(old.game.state, proof.basis, checkpoint.progressRevision, clock.savedAt)
+        : null;
       candidate = this.stageGame(content, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
       const preparedGame = candidate.owner.game;
       preparedGame.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
@@ -793,13 +789,15 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const observations: GameEvent[] = [];
       const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
       try {
-        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId)) return false;
+        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId, {
+          sampledNow: clock.savedAt, departureWindow,
+        })) return false;
         if (preparedGame.state.activeInit !== nextSelection || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
           throw new Error('候选世界没有达到可安装状态。');
         }
         // Includes parked/current owners and just-staged Story requests; validate that the
         // same bound checkpoint owner can still read the resulting world before takeover.
-        currentCheckpoint(preparedGame, proof, this.clockFor(preparedGame, wasRunning));
+        currentCheckpoint(preparedGame, proof, this.clockFor(preparedGame, false, sampledNow));
       } finally { detach(); }
 
       this.activateGame(candidate);

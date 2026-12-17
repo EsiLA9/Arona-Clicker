@@ -320,9 +320,25 @@ const randomState: ReadField = (value, path) => {
 const randomStreams: ReadField = (value, path) => {
   fields(value, path, { passivePool: randomState });
 };
+const offlineWindow: ReadField = (value, path) => {
+  if (value === null) return;
+  const row = fields(value, path, {
+    owner: (owner, ownerPath) => {
+      const address = fields(owner, ownerPath, { scope: id, progressId: id, initId: id, worldProgressId: id });
+      if (address.scope !== 'InitRun') rejectInput('offline-owner', ownerPath, 'An offline window must belong to an InitRun.');
+    },
+    since: count, through: count, open: bool, eligibleMs: count, remainderMs: count,
+    tickMs: positive, basis, progressRevision: count, lastPolicyId: nullableId,
+  });
+  if ((row.since as number) > (row.through as number)
+      || (row.eligibleMs as number) > (row.through as number) - (row.since as number)
+      || (row.remainderMs as number) >= (row.tickMs as number)) {
+    rejectInput('offline-window', path, 'The per-run time window is impossible.');
+  }
+};
 const worlds: ReadField = (value, path) => {
   list(value, path).forEach((entry, index) => fields(entry, at(path, index), {
-    initId: id, worldProgressId: id, totalFrames: count, facts: worldFacts, story: object,
+    initId: id, worldProgressId: id, totalFrames: count, offline: offlineWindow, facts: worldFacts, story: object,
     map: slot, operation: slot, effects, random: randomStreams,
   }));
 };
@@ -355,7 +371,7 @@ export interface CheckpointReader {
   /** null while processing a command/frame; indeterminate on a quarantined owner. */
   readRevision(): number | null | 'indeterminate';
   /** Read-only projection captured at the same committed boundary; no live caches. */
-  readFacts(): Omit<SaveCheckpoint, 'version' | 'basis' | 'clock' | 'progressRevision'>;
+  readFacts(revision: number): Omit<SaveCheckpoint, 'version' | 'basis' | 'clock' | 'progressRevision'>;
 }
 export type CaptureCheckpointResult =
   | Readonly<{ status: 'busy' | 'indeterminate' }>
@@ -372,7 +388,7 @@ export function captureCheckpoint(
       return Object.freeze({ status: before === null ? 'busy' : 'indeterminate' });
     }
     const result = decodeSaveCheckpoint({
-      ...reader.readFacts(), version: CHECKPOINT_VERSION, basis: contentBasis, clock: anchor, progressRevision: before,
+      ...reader.readFacts(before), version: CHECKPOINT_VERSION, basis: contentBasis, clock: anchor, progressRevision: before,
     });
     const after = reader.readRevision();
     if (after === 'indeterminate') return Object.freeze({ status: 'indeterminate' });

@@ -40,6 +40,7 @@ export interface RuntimeCheckpointReader {
   readState(): Readonly<PlayerState>;
   readStats(): PersistedStats;
   active(state: Readonly<PlayerState>): CapturedWorldDomains;
+  openActiveOfflineWindow(state: Readonly<PlayerState>, basis: SaveBasis, progressRevision: number, sampledNow: number): WorldCheckpoint['offline'];
   parked(initId: string, snapshot: Readonly<InitSnapshot>): CapturedWorldDomains;
 }
 
@@ -51,12 +52,12 @@ function projectedJson(value: unknown): JsonObject {
 
 function worldCheckpoint(
   initId: string, worldProgressId: string | undefined, totalFrames: number, facts: WorldCheckpoint['facts'],
-  domain: CapturedWorldDomains, rootSeed: number, passiveDrawCursor: number | undefined,
+  domain: CapturedWorldDomains, rootSeed: number, passiveDrawCursor: number | undefined, offline: WorldCheckpoint['offline'],
 ): WorldCheckpoint {
   if (!worldProgressId) return rejectInput('missing-world-progress', '$.selection', 'The world has no committed progress identity.');
   const effects = projectedJson(domain.effects) as unknown as WorldCheckpoint['effects'];
   return {
-    initId, worldProgressId, totalFrames, facts, story: projectedJson({ ...domain.story, pressAlgorithm: STORY_PRESS_RANDOM_ALGORITHM }),
+    initId, worldProgressId, totalFrames, offline, facts, story: projectedJson({ ...domain.story, pressAlgorithm: STORY_PRESS_RANDOM_ALGORITHM }),
     map: domain.map, operation: domain.operation, effects,
     random: { passivePool: { algorithm: PASSIVE_POOL_RANDOM_ALGORITHM, seed: passivePoolSeed(rootSeed, worldProgressId),
       cursor: passiveDrawCursor ?? 0 } },
@@ -76,7 +77,7 @@ export function captureRuntimeCheckpoint(
 ): CaptureCheckpointResult {
   const result = captureCheckpoint({
     readRevision: () => source.readRevision(),
-    readFacts: () => {
+    readFacts: progressRevision => {
       const state = source.readState();
       const selected = state.activeInit;
       verifyCheckpointWallet(state.globalResources ?? {}, 'Global', source.definitions, '$.global.resources');
@@ -91,13 +92,16 @@ export function captureRuntimeCheckpoint(
         verifyCheckpointWallet(snapshot.resources, 'InitRun', source.definitions, at(at('$.worlds', id), 'resources'));
         const domain = source.parked(id, snapshot);
         return worldCheckpoint(id, snapshot.worldProgressId, snapshot.totalFrames,
-          captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain, state.gachaSeed, snapshot.passiveDrawCursor);
+          captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain, state.gachaSeed, snapshot.passiveDrawCursor, snapshot.offline ?? null);
       });
       if (selected) {
         verifyCheckpointWallet(state.resources, 'InitRun', source.definitions, '$.selection.resources');
         const domain = source.active(state);
+        const offline = clock.mode === 'running' && clock.offlineEligible
+          ? source.openActiveOfflineWindow(state, content, progressRevision, clock.savedAt)
+          : state.offline ?? null;
         worlds.push(worldCheckpoint(selected, state.worldProgressId, state.totalFrames,
-          captureCurrentWorldFacts(state, source.definitions, domain.timing), domain, state.gachaSeed, state.passiveDrawCursor));
+          captureCurrentWorldFacts(state, source.definitions, domain.timing), domain, state.gachaSeed, state.passiveDrawCursor, offline));
       }
       return {
         progressId: state.progressId,
@@ -147,7 +151,7 @@ export function materializeRuntimeProgress(
     if (world === selectedWorld) continue;
     initSnapshots[world.initId] = {
       ...worldPlayerFacts(world.facts), ...restoreWorldTiming(world.facts), totalFrames: world.totalFrames, worldProgressId: world.worldProgressId,
-      passiveDrawCursor: world.random.passivePool.cursor,
+      passiveDrawCursor: world.random.passivePool.cursor, offline: world.offline,
       ...structuredClone(storyOf(world)), timedEffects: structuredClone(world.effects) as unknown as SavedTimedAffectorEffects,
     };
   }
@@ -165,7 +169,7 @@ export function materializeRuntimeProgress(
     unlockedEnhancements: [...global.unlockedEnhancements, ...(unlockedEnhancements ?? [])],
     activeInit: selectedWorld?.initId ?? '', totalFrames: selectedWorld?.totalFrames ?? 0,
     progressId: checkpoint.progressId, worldProgressId: selectedWorld?.worldProgressId,
-    passiveDrawCursor: selectedWorld?.random.passivePool.cursor,
+    passiveDrawCursor: selectedWorld?.random.passivePool.cursor, offline: selectedWorld?.offline ?? null,
     tagEffects: {}, entityEffects: {}, initSnapshots,
   };
   return { state, selectedWorld, savedStory: story };

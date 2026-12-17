@@ -29,7 +29,7 @@ function fixture(withMap = false, mutate?: (pack: Datapack) => void, options?: G
 }
 afterEach(() => { for (const game of games.splice(0)) game.dispose(); vi.restoreAllMocks(); });
 
-describe('0567 v4 actual isolated GameInstance', () => {
+describe('0567 v5 actual isolated GameInstance', () => {
   it('restores exact world/clock and open Story without travel, repaying effects or publishing recipe events', () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const live = fixture();
@@ -46,7 +46,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     expect(captured.status).toBe('captured');
     if (captured.status !== 'captured') throw Error(JSON.stringify(captured));
     const save = captured.checkpoint;
-    expect(save.version).toBe('4.0.0');
+    expect(save.version).toBe('5.0.0');
     expect(save).not.toHaveProperty('playerState');
     expect(save).not.toHaveProperty('visibility');
     expect(event).not.toHaveBeenCalled();
@@ -58,7 +58,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     const sourceState = target.state;
     const result = target.prepareCurrentRestore(JSON.stringify(save), basis, { kind: 'startup', sampledNow: 7_100 }, binding);
     if (result.status !== 'ready') throw Error(JSON.stringify(result));
-    expect(result.plan.offline).toEqual({ kind: 'none', reason: 'paused' });
+    expect(result.plan.offline).toMatchObject([{ kind: 'none', reason: 'not-eligible' }]);
     expect(target.state).toBe(sourceState);
     expect(target.story.getCurrentStoryId()).toBeNull();
     expect(observed).not.toHaveBeenCalled();
@@ -144,7 +144,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     });
     const fromSlot = storedLoad.prepareCurrentRestore(detached, without, { kind: 'committed' }, binding);
     if (fromSlot.status !== 'ready') throw Error(JSON.stringify(fromSlot));
-    expect(fromSlot.plan.offline).toEqual({ kind: 'none', reason: 'intent' });
+    expect(fromSlot.plan.offline).toEqual([]);
     storedLoad.installCurrentRestore(fromSlot.plan);
     expect(storedLoad.mapRun.getSnapshot()).toBeNull();
     expect(storedLoad.captureCurrentCheckpoint(without, clock, binding)).toEqual(frozen);

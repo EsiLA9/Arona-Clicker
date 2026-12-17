@@ -81,6 +81,11 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
   scope.querySelectorAll<HTMLButtonElement>('[data-topbar-action="inventory"]').forEach(button => {
     button.addEventListener('click', () => navigateFromTopbar(ctrl, 'inventory'));
   });
+  scope.querySelector('[data-topbar-action="world-lines"]')?.addEventListener('click', () => {
+    if (!ctrl.game.state.activeInit || !ctrl.storyEditor.beforeLeave()) return;
+    if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
+    ctrl.renderInitOverview(ctrl.game.state.activeInit);
+  });
   scope.querySelector('#collection-modal')?.addEventListener('click', event => {
     withSurfaceStyles(ctrl, 'collection', event.currentTarget as Element, () => openCollectionModal(ctrl.modal, ctrl.game));
   });

@@ -1,3 +1,4 @@
+import type { OfflineWindow } from '../contracts/runtime/save-checkpoint';
 import type { AreaId, EnhancementId, InitId, ItemId, SpotId, StoryId } from '../../engine/types/ids';
 import type { ExtraCompound } from '../../engine/types/extra';
 import type { CharaCustomOverride } from './chara-profile';
@@ -53,6 +54,7 @@ export interface PlayerState {
   progressId: string;
   /** Present only while a world is selected. Persisted with that world's checkpoint. */
   worldProgressId?: string;
+  offline?: OfflineWindow | null;
   /** Persisted root for independent "one pool / one owning scope" draw streams. */
   gachaSeed: number;
   recentCommerce?: import('../contracts/economy/commerce-history').CommerceHistory;
@@ -127,6 +129,7 @@ export interface PlayerState {
 
 export interface InitSnapshot {
   worldProgressId?: string;
+  offline?: OfflineWindow | null;
   resources: Record<string, number>;
   spotLevels: Record<SpotId, number>;
   spotManagers: Record<SpotId, Character>;

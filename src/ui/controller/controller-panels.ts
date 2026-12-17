@@ -94,6 +94,11 @@ export function bindDetailActions(ctrl: UIController): void {
     });
   });
 
+  ctrl.root.querySelectorAll<HTMLButtonElement>('[data-park-current-init]').forEach(button => {
+    if (initActionButtons.has(button)) return;
+    initActionButtons.add(button);
+    button.addEventListener('click', () => { if (button.isConnected) ctrl.parkInit(); });
+  });
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-retire-init]').forEach(button => {
     if (initActionButtons.has(button)) return;
     initActionButtons.add(button);

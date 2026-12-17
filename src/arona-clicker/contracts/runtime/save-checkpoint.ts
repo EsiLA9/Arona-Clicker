@@ -9,13 +9,27 @@ export interface JsonObject { readonly [key: string]: Json }
  * prepared instance. The product version is switched when all consumers adopt
  * this contract, not when a second reader happens to be present.
  */
-export const CHECKPOINT_VERSION = '4.0.0' as const;
+export const CHECKPOINT_VERSION = '5.0.0' as const;
 
 export type SaveBasis = Readonly<{
   ruleVersion: string;
   effectiveDigest: string;
   assetDigest: string;
   materialDigest: string;
+}>;
+
+/** Owned by exactly one world checkpoint; timestamps are nonnegative safe epoch milliseconds. */
+export type OfflineWindow = Readonly<{
+  owner: Readonly<{ scope: 'InitRun'; progressId: string; initId: string; worldProgressId: string }>;
+  since: number;
+  through: number;
+  open: boolean;
+  eligibleMs: number;
+  remainderMs: number;
+  tickMs: number;
+  basis: SaveBasis;
+  progressRevision: number;
+  lastPolicyId: string | null;
 }>;
 
 export type SaveClock =
@@ -102,6 +116,7 @@ export type WorldCheckpoint = Readonly<{
   initId: string;
   worldProgressId: string;
   totalFrames: number;
+  offline: OfflineWindow | null;
   facts: WorldFacts;
   story: JsonObject;
   map: SessionSlot;

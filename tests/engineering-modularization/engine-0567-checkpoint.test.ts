@@ -32,6 +32,11 @@ function fixture() {
     },
     worlds: [{
       initId: init.id, worldProgressId: 'the-world', totalFrames: 9, story: {},
+      offline: {
+        owner: { scope: 'InitRun', progressId: 'player-1', initId: init.id, worldProgressId: 'the-world' },
+        since: 1000, through: 1000, open: true, eligibleMs: 0, remainderMs: 0, tickMs: 1000,
+        basis: baseBasis, progressRevision: 7, lastPolicyId: null,
+      },
       facts: {
         ...holding(), resources: { 'base:resource:credit': 10 }, currentAreaId: init.defaultAreas[0],
         visitedAreas: [init.defaultAreas[0]], collectedAreaMapIds: [], inventory: {}, flags: {},
@@ -134,29 +139,49 @@ describe('0567 shared decode and restore boundary', () => {
     }] })).toMatchObject({ status: 'rejected', issue: { code: 'effect-serial' } });
   });
 
-  it('pins a true startup to original material, and computes only its eligible offline request', () => {
+  it('pins a true startup to original material and plans one eligible window without a threshold or cap', () => {
     const { save, content } = fixture();
     expect(planRestore(save, content, { kind: 'startup', sampledNow: 6999 }, checks())).toMatchObject({
-      status: 'ready', plan: { offline: { kind: 'advance', frames: 0, consumedThrough: 6999 } },
+      status: 'ready', plan: { offline: [{ kind: 'window', ticks: 5, consumedThrough: 6999, next: { remainderMs: 999 } }] },
     });
     expect(planRestore(save, content, { kind: 'startup', sampledNow: 7000 }, checks())).toMatchObject({
-      status: 'ready', plan: { offline: { kind: 'advance', frames: 6, consumedThrough: 7000 } },
+      status: 'ready', plan: { offline: [{ kind: 'window', ticks: 6, consumedThrough: 7000 }] },
     });
-    expect(planRestore(save, content, { kind: 'startup', sampledNow: 29_000_000 }, checks())).toMatchObject({
-      status: 'ready', plan: { offline: { kind: 'advance', frames: 28800, truncated: true } },
+    expect(planRestore(save, content, { kind: 'startup', sampledNow: 29_500_000 }, checks())).toMatchObject({
+      status: 'ready', plan: { offline: [{ kind: 'window', ticks: 29499, truncated: false }] },
     });
     expect(planRestore(save, content, { kind: 'startup', sampledNow: 500 }, checks())).toMatchObject({
-      status: 'ready', plan: { offline: { kind: 'none', reason: 'clock-backwards' } },
+      status: 'ready', plan: { offline: [{ kind: 'none', reason: 'clock-backwards' }] },
     });
     expect(planRestore(save, content, { kind: 'manual-import' }, checks())).toMatchObject({
-      status: 'ready', plan: { offline: { kind: 'none', reason: 'intent' } },
+      status: 'ready', plan: { offline: [] },
     });
     const otherSource = { ...content, basis: { ...content.basis, materialDigest: 'materials-B' } };
     expect(planRestore(save, otherSource, { kind: 'startup', sampledNow: 7000 }, checks()))
       .toMatchObject({ status: 'rejected', issue: { code: 'save-basis' } });
     expect(planRestore(save, otherSource, { kind: 'adopt-continue', source: save.basis }, checks())).toMatchObject({
-      status: 'ready', plan: { input: { basis: save.basis }, checkpoint: { basis: otherSource.basis }, offline: { kind: 'none' } },
+      status: 'ready', plan: { input: { basis: save.basis }, checkpoint: { basis: otherSource.basis }, offline: [] },
     });
+  });
+
+  it('rejects malformed, transplanted-revision and overflowing window inputs without changing source', () => {
+    const { save, content } = fixture();
+    const original = structuredClone(save);
+    const bad = (patch: Record<string, unknown>) => ({ ...save,
+      worlds: [{ ...save.worlds[0], offline: { ...save.worlds[0]!.offline, ...patch } }],
+    });
+    for (const val of [-1, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+      expect(decodeSaveCheckpoint(bad({ through: val }))).toMatchObject({ status: 'rejected' });
+    }
+    expect(decodeSaveCheckpoint(bad({ eligibleMs: 100 }))).toMatchObject({ status: 'rejected', issue: { code: 'offline-window' } });
+    expect(decodeSaveCheckpoint(bad({ remainderMs: 1000 }))).toMatchObject({ status: 'rejected', issue: { code: 'offline-window' } });
+    expect(planRestore(bad({ owner: { ...save.worlds[0]!.offline.owner, worldProgressId: 'other-world' } }), content, { kind: 'committed' }, checks()))
+      .toMatchObject({ status: 'rejected', issue: { code: 'offline-owner' } });
+    expect(planRestore(bad({ progressRevision: 14 }), content, { kind: 'committed' }, checks()))
+      .toMatchObject({ status: 'rejected', issue: { code: 'offline-future-revision' } });
+    expect(planRestore(save, content, { kind: 'startup', sampledNow: Infinity }, checks()))
+      .toMatchObject({ status: 'rejected', issue: { code: 'invalid-now' } });
+    expect(save).toEqual(original);
   });
 
   it('preserves isolated provenance and does not treat a malformed/missing source as permission to recover', () => {

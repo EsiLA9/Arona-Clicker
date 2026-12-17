@@ -206,6 +206,7 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
     </div>
     <div class="selector-init-overview-actions">
       <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
+      ${init.active ? '<button type="button" class="toolbar-button" data-park-current-init>停放本轮</button>' : ''}
       ${progress ? `<button type="button" class="toolbar-button" data-retire-init="${ctx.escapeHtml(init.id)}">彻底重开这一轮</button>` : ''}
       <button type="button" class="toolbar-button" data-selector-init-overview-back>返回星图</button>
     </div>`;

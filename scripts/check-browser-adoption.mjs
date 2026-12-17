@@ -24,7 +24,7 @@ if ([playground, areaDemo, process.argv.includes('--legacy')].filter(Boolean).le
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
-const profile = await mkdtemp(resolve('.test-artifacts/product-v4-browser-'));
+const profile = await mkdtemp(resolve('.test-artifacts/product-v5-browser-'));
 const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
   { stdio: ['ignore','pipe','inherit'] });
 let previewLog = '';
@@ -145,8 +145,7 @@ try {
     await send('Page.reload',{ignoreCache:true});
     await ready(previous);
   } else await ready();
-  if (areaDemo) {
-    const clickVisible = async selector => {
+  const clickVisible = async selector => {
       const point = await wait(() => evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
         if (!el || el.matches(':disabled,[aria-disabled=true]')) return null;
@@ -156,11 +155,12 @@ try {
         const x = r.x + r.width / 2, y = r.y + r.height / 2;
         const hit = document.elementFromPoint(x, y);
         return hit === el || el.contains(hit) ? { x, y } : null;
-      })()`), 'AreaMap did not expose clickable control ' + selector);
+      })()`), 'No clickable control ' + selector);
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
     };
+  if (areaDemo) {
     const travel = async (from, node) => {
       await clickVisible('[data-area-map-open="area-map-demo:area:' + from + '"]');
       await clickVisible('[data-area-map-node="' + node + '"] .area-map-node__point');
@@ -241,12 +241,12 @@ try {
       uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length}, null, 2));
   } else {
     const first = await read();
-    assert.equal(first.version, '4.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
+    assert.equal(first.version, '5.0.0'); assert.equal(first.mode, 'lobby'); assert.equal(first.active, '');
     assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
     assert.equal(first.foundLegacy,legacy);
     assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
     await evaluate(`(() => {
-      __ui.resumeInit('base:init:schale_office');
+      __ui.enterInit('base:init:schale_office');
       __ui.commands.stop(); __ui.commands.tick(); __ui.commands.tick();
       document.querySelector('[data-service="settings"]').click();
     })()`);
@@ -275,8 +275,23 @@ try {
       })()`);
       assert.deepEqual(markers,['legacy-raw-marker','legacy-blob-marker',2]);
     }
+    const oldRun = await evaluate('__ui.game.state.worldProgressId');
+    await clickVisible('[data-topbar-action="world-lines"]');
+    assert.equal(await evaluate('__ui.game.state.worldProgressId'),oldRun);
+    await clickVisible('[data-retire-init]');
+    await clickVisible('.modal-close');
+    assert.equal(await evaluate('__ui.game.state.worldProgressId'),oldRun);
+    await clickVisible('[data-park-current-init]');
+    await wait(() => evaluate('__ui.game.state.activeInit === ""'), 'parking failed to return to lobby');
+    assert.equal(await evaluate('__ui.game.state.initSnapshots["base:init:schale_office"].worldProgressId'), oldRun);
+    await clickVisible('[data-retire-init]');
+    await clickVisible('[data-modal-action="retire-run"]');
+    assert.equal(await evaluate('Boolean(__ui.game.state.initSnapshots?.["base:init:schale_office"])'),false);
+    await clickVisible('[data-init-confirm]');
+    await wait(() => evaluate('__ui.game.state.activeInit === "base:init:schale_office"'), 'new run did not start after confirmed retirement');
+    assert.notEqual(await evaluate('__ui.game.state.worldProgressId'),oldRun);
     console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
-      first,saved,cold, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
+      first,saved,cold, parkedAndRetired:true, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
   }
 } finally {
   ws?.close(); chrome.kill(); preview.kill();

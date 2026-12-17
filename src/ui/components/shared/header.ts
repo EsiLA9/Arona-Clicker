@@ -169,7 +169,7 @@ export interface HeaderRenderOptions {
 }
 
 export type HeaderServiceId = 'game' | 'settings';
-export type HeaderActionId = 'inventory';
+export type HeaderActionId = 'inventory' | 'world-lines';
 
 export interface HeaderButtonRenderOptions {
   content: string;
@@ -269,6 +269,8 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
             title: view.activeInit ? '打开背包' : '进入游戏后可用',
             content: '背包 <span>▤</span>',
           })}
+          ${view.activeInit && !editor && options.className !== 'selector-topbar'
+            ? renderHeaderButton(ctx, { action: 'world-lines', title: '查看当前轮次；不会自动停放', content: '世界线' }) : ''}
           ${renderHeaderButton(ctx, { service: 'settings', title: '打开设置', content: '设置 <span>⚙</span>' })}
         </div>
       </div>

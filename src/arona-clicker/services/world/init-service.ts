@@ -1,3 +1,5 @@
+import type { OfflineWindow } from '../../contracts/runtime/save-checkpoint';
+import { closeOfflineWindow, sameOfflineOwner } from './offline-window';
 import { describeEffectOperation } from '../../../engine/contracts/effect-runtime';
 import type { TimedAffectorRestorePlan } from '../../../engine/contracts/timed-affector';
 import { timedAffectorOwnerPresent } from '../../runtime/owned-affector-sources';
@@ -49,6 +51,10 @@ import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './
 
 export type WorldEntryMode = 'new' | 'enter';
 export type WorldTransitionMode = WorldEntryMode | 'park' | 'retire';
+/** Host freezes one clock and formal source revision before staging a world transfer. */
+export type WorldTransitionTiming = Readonly<{
+  sampledNow: number; departureWindow: OfflineWindow | null;
+}>;
 type RunOwner = Extract<ProgressOwner, { scope: 'InitRun' }>;
 type RetirementBlocker = 'no-run' | 'pending-progress' | 'stale-preview' | 'transition-rejected';
 export type RunRetirementPreview =
@@ -133,12 +139,12 @@ export class InitService {
     this.routeWorldEntry = route;
   }
 
-  applyStagedWorldTransition(mode: WorldTransitionMode, initId: string): boolean {
+  applyStagedWorldTransition(mode: WorldTransitionMode, initId: string, timing: WorldTransitionTiming): boolean {
     this.opts.assertUnpublishedOwner();
     switch (mode) {
       case 'new': return this.startNewGameOwned(initId, true);
-      case 'enter': return this.enterSelectedWorld(initId, true);
-      case 'park': return this.state.activeInit === initId && this.parkActive();
+      case 'enter': return this.enterSelectedWorld(initId, true, timing);
+      case 'park': return this.state.activeInit === initId && this.parkActive(timing);
       case 'retire': return this.retireSelectedRun(initId);
     }
   }
@@ -617,12 +623,17 @@ export class InitService {
     }
   }
 
-  private parkActive(): boolean {
+  private parkActive(timing?: WorldTransitionTiming): boolean {
     const initId = this.state.activeInit;
-    if (!initId || !progressOwner(this.state, 'InitRun', initId)) return false;
+    const owner = progressOwner(this.state, 'InitRun', initId);
+    if (!initId || owner?.scope !== 'InitRun') return false;
+    if (timing?.departureWindow && !sameOfflineOwner(owner, timing.departureWindow.owner)) return false;
     // All recoverable session validation happens before any active slot is changed.
     const parkSessions = this.worldSessions?.preparePark(this.state);
+    // A late candidate failure cannot publish this anchor or the detached session snapshot.
+    const offline = timing ? timing.departureWindow : this.state.offline ?? null;
     this.savepoint.save(initId);
+    this.state.initSnapshots![initId]!.offline = offline;
     parkSessions?.();
     this.discardActiveSlot();
     this.opts.noteTransition();
@@ -656,7 +667,7 @@ export class InitService {
     return false;
   }
 
-  private enterSelectedWorld(initId: string, staged: boolean): boolean {
+  private enterSelectedWorld(initId: string, staged: boolean, timing?: WorldTransitionTiming): boolean {
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
       this.opts.devLog.record(`恢复世界线失败：${initId}`, { source: 'init', level: 'error', details: 'NotFound' });
@@ -666,6 +677,7 @@ export class InitService {
     // Validate proposed holder/clock/rules before discarding the current world's projection.
     if (this.state.activeInit === initId) return true;
     const parked = this.state.initSnapshots?.[initId];
+    const pendingOffline = parked && timing ? closeOfflineWindow(parked.offline, timing.sampledNow) : parked?.offline;
     let timedRestore: TimedAffectorRestorePlan | undefined;
     let installSessions: (() => void) | undefined;
     try {
@@ -685,7 +697,7 @@ export class InitService {
 
     try {
       if (this.state.activeInit) {
-        if (!this.parkActive()) return false;
+        if (!this.parkActive(timing)) return false;
       } else this.invalidateRuntimeGeneration();
     } catch (error) {
       this.opts.devLog.record('无法停放当前轮，未切换世界线', { source: 'init', level: 'warning', details: String(error) });
@@ -697,6 +709,7 @@ export class InitService {
 
     if (snapshot) {
       this.savepoint.restore(initId, snapshot);
+      this.state.offline = pendingOffline ?? null;
       this.opts.devLog.record(`回到世界线：${init.name}（恢复进度）`, { source: 'init', level: 'success' });
     } else {
       this.savepoint.clear();
@@ -721,12 +734,13 @@ export class InitService {
     if (owner?.scope !== 'InitRun') return { status: 'blocked', reason: 'no-run' };
     const revision = this.opts.readTransitionRevision();
     if (typeof revision !== 'number') return { status: 'blocked', reason: 'pending-progress' };
+    const offline = (this.state.activeInit === initId ? this.state : this.state.initSnapshots?.[initId])?.offline;
     const preview = Object.freeze({
       status: 'ready' as const, owner: Object.freeze(owner), revision,
       location: this.state.activeInit === initId ? 'active' as const : 'parked' as const,
       retain: Object.freeze(['全局资产和生涯统计', '世界线解锁和长期记录', '其他世界线及其轮次']),
       remove: Object.freeze(['本轮余额、设施及当前位置', '本轮统计、道具、剧情及活动会话']),
-      unclaimedOffline: false,
+      unclaimedOffline: Boolean(offline && (offline.open || offline.eligibleMs || offline.remainderMs)),
     });
     this.retirementPreviews.add(preview);
     return preview;

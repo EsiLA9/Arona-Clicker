@@ -1,5 +1,8 @@
 import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
 import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
+import { progressOwner } from '../state/progress-owner';
+import { TICK_INTERVAL_MS } from '../../engine/system/tick-system';
+import { openOfflineWindow } from '../services/world/offline-window';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -1417,6 +1420,14 @@ export class GameInstance {
 
   // --- 存档 ---
 
+  /** Sole sampling hook for the formal clock snapshot and a successful world departure.
+   * 0613 may add a read-only production-source sample here. It must not run at target entry. */
+  openActiveOfflineWindow(state: Readonly<PlayerState>, basis: SaveBasis, progressRevision: number, sampledNow: number): WorldCheckpoint['offline'] {
+    const owner = progressOwner(state, 'InitRun');
+    if (owner?.scope !== 'InitRun') return null;
+    return openOfflineWindow(state.offline, sampledNow, { owner, basis, progressRevision, tickMs: TICK_INTERVAL_MS });
+  }
+
   /** The host calls this on committed state, within its write barrier. No observer runs. */
   captureCurrentCheckpoint(basis: SaveBasis, clock: SaveClock, bindingOf: SessionBindingLookup): CaptureCheckpointResult {
     return captureRuntimeCheckpoint({
@@ -1429,6 +1440,7 @@ export class GameInstance {
         };
       },
       readStats: () => this.statsService.getPersistable(),
+      openActiveOfflineWindow: (state, content, revision, now) => this.openActiveOfflineWindow(state, content, revision, now),
       active: state => ({
         timing: readCurrentWorldTiming(state),
         story: captureStoryFacts(state, this.storyService.saveCursors()),
