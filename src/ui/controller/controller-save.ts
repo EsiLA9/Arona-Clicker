@@ -35,6 +35,7 @@ export async function handleLoad(ctrl: UIController): Promise<void> {
   const action = begin(ctrl);
   if (!action) return;
   const port = ctrl.host.progress;
+  let restored = false;
   try {
     if (!port.restoreProgress || !port.hasPersistentSession) throw new Error('此会话没有当前存档。');
     const data = await port.restoreProgress();
@@ -49,11 +50,17 @@ export async function handleLoad(ctrl: UIController): Promise<void> {
         (domain === 'map' ? '地图活动' : '行动会话') + (reason === 'missing-content' ? '缺少原内容' : '规则或来源已变化')))].join('、');
       ctrl.toast.show(`存档已加载；${held}，相关会话仍保留但不会自行继续。`, 'info');
     } else ctrl.toast.show('存档已加载', 'success');
+    restored = true;
   } catch (error) {
     if (!action.current()) return;
     ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
   } finally { action.finish(); }
   ctrl.render();
+  const document = ctrl.root.ownerDocument;
+  // The old load trigger is gone after the owned navigation; do not leave keyboard users at BODY.
+  if (restored && document.activeElement === document.body && ctrl.getCurrentSurfaceToken().key === 'game') {
+    ctrl.root.querySelector<HTMLButtonElement>('[data-service="game"]:not(:disabled)')?.focus({ preventScroll: true });
+  }
 }
 
 export async function resetSavedGame(ctrl: UIController): Promise<boolean> {

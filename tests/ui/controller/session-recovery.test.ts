@@ -46,12 +46,18 @@ it('deduplicates load requests and does not let a late recovery overwrite anothe
   type Result = Awaited<ReturnType<NonNullable<UIController['host']['progress']['restoreProgress']>>>;
   let resolve!: (result: Result) => void;
   let generation = 1;
+  let surface = 'service:saves';
   const restore = vi.fn(() => new Promise<Result>(done => { resolve = done; }));
-  const navigate = vi.fn();
-  const render = vi.fn();
+  const navigate = vi.fn(() => { surface = 'game'; });
+  const render = vi.fn(() => {
+    if (surface === 'game' && !root.querySelector('[data-service="game"]')) {
+      root.insertAdjacentHTML('beforeend', '<button data-service="game">游戏</button>');
+    }
+  });
   const toast = vi.fn();
   const ctrl = {
-    root, getCurrentSurfaceToken: () => generation, isSurfaceCurrent: (token: number) => token === generation,
+    root, getCurrentSurfaceToken: () => ({ generation, key: surface }),
+    isSurfaceCurrent: (token: { generation: number }) => token.generation === generation,
     host: { progress: { hasPersistentSession: true, restoreProgress: restore } },
     resetSessionPanel: vi.fn(), navigateToService: navigate, render, toast: { show: toast },
     commands: { recordUiDiagnostic: vi.fn() }, game: { state: { activeInit: 'loaded-id' } },
@@ -67,12 +73,14 @@ it('deduplicates load requests and does not let a late recovery overwrite anothe
     expect(navigate).not.toHaveBeenCalled();
     expect(render).not.toHaveBeenCalled();
     expect(toast).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
     button.click();
     resolve({ holds: [{ domain: 'map', reason: 'missing-content' }] });
     await new Promise<void>(done => setTimeout(done, 0));
     expect(restore).toHaveBeenCalledTimes(2);
     expect(navigate).toHaveBeenCalledWith('game');
     expect(render).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(root.querySelector('[data-service="game"]'));
     expect(toast).toHaveBeenCalledWith('存档已加载；地图活动缺少原内容，相关会话仍保留但不会自行继续。', 'info');
     restore.mockImplementationOnce(async () => { throw new Error('本窗口保存凭据已过期。'); });
     button.click();
