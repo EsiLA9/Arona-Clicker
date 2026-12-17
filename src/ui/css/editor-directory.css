@@ -209,3 +209,10 @@ label.editor-explorer-source,
   color: #443817;
   opacity: 1;
 }
+
+/* A search wash does not remove the active/selected marker. */
+.editor-directory-tree li[data-active-resource] > .editor-directory-heading::before,
+.editor-directory-heading:has(> .editor-directory-row[aria-pressed="true"])::before {
+  border-inline-start: 2px solid var(--cyan);
+}
+.editor-directory-row:is(:disabled, [aria-disabled='true']) { cursor: not-allowed; }

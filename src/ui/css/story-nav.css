@@ -374,8 +374,8 @@
   object-fit: contain;
 }
 
-[data-story-target-kind="story"] { --story-card-icon: url('../story-editor/book.svg'); }
-[data-story-target-kind="entry"] { --story-card-icon: url('../story-editor/clapperboard.svg'); }
+[data-story-target-kind="story"] { --story-card-icon: url('../components/shared/assets/book.svg'); }
+[data-story-target-kind="entry"] { --story-card-icon: url('../components/shared/assets/clapperboard.svg'); }
 .editor-entity-icon {
   display: block;
   flex: 0 0 16px;

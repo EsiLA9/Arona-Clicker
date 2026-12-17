@@ -692,7 +692,7 @@ export class StoryEditorController {
       ? '<button type="button" class="mini-action" data-editor-action="open-story-materials">资料关联</button>' : '';
     return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && !previewLeft
       ? { ...column, ...(edit || organization ? { footer: `${edit}${organization}${column.footer ?? ''}` } : {}),
-        ...(visibleHit ? { content: `<p class="story-editor-hint" data-editor-key="current-story-search" data-story-search-current role="status"
+        ...(visibleHit ? { content: `<p class="editor-author-hint" data-editor-key="current-story-search" data-story-search-current role="status"
           ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
           · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
@@ -3327,7 +3327,7 @@ export class StoryEditorController {
     if (!draftId) return;
     const ctx = createUIContext(this.editorGame);
     this.ctrl.modal.open({ appearance: 'editor', title: '更改节点 ID', width: 440,
-      body: `<p>建议使用便于辨认的手写 ID。ID 会定位已保存的播放游标；改名后旧游标将从 StoryEntry 重新开始。发布内容后尽量不要再改。</p><label class="story-editor-property">节点 ID<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off"></label><p class="story-editor-error" data-story-generated-node-id-error hidden></p>`,
+      body: `<p>建议使用便于辨认的手写 ID。ID 会定位已保存的播放游标；改名后旧游标将从 StoryEntry 重新开始。发布内容后尽量不要再改。</p><label class="editor-author-property">节点 ID<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off"></label><p class="editor-author-error" data-story-generated-node-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">保留当前 ID</button><button type="button" class="primary-button" data-modal-action="rename-story-node-id">更改 ID</button>',
       onAction: action => {
         if (action !== 'rename-story-node-id' || currentDraft(this.state)?.draftId !== draftId) return;
@@ -3386,9 +3386,9 @@ export class StoryEditorController {
     const externalCount = new Set(external.map(use => JSON.stringify(use.source))).size;
     const form = document.createElement('form');
     form.className = 'story-editor-flag-rename-form';
-    form.innerHTML = `<label class="story-editor-property">新 Flag ID<input data-story-flag-rename-input value="${ctx.escapeHtml(name)}" autocomplete="off"></label>
+    form.innerHTML = `<label class="editor-author-property">新 Flag ID<input data-story-flag-rename-input value="${ctx.escapeHtml(name)}" autocomplete="off"></label>
       <p>将更新本篇 ${locations.length} 处。${externalCount ? `已发现 ${externalCount} 个外部 Story／Entry 仍引用旧名。` : '查阅范围外可能还有引用。'}外部引用可能因此失效。</p>
-      <p class="story-editor-error" role="alert" hidden></p>
+      <p class="editor-author-error" role="alert" hidden></p>
       <div><button type="button" class="mini-action" data-story-flag-rename-cancel>取消</button><button type="submit" class="mini-action">确认重命名</button></div>`;
     const input = form.querySelector('input')!;
     form.addEventListener('submit', event => {
@@ -3429,7 +3429,7 @@ export class StoryEditorController {
     if (!draft || !nodeId || !Number.isInteger(optionIndex) || !oldId) return;
     const ctx = createUIContext(this.editorGame);
     this.ctrl.modal.open({ appearance: 'editor', title: '更改选项 ID', width: 440,
-      body: `<p>建议使用便于辨认的手写 ID。保存内容后若旧游标无法匹配，会从 StoryEntry 重新开始；发布后尽量不要改。</p><label class="story-editor-property">选项 ID<input data-story-option-id-input value="${ctx.escapeHtml(oldId)}" autocomplete="off"></label><p class="story-editor-error" data-story-option-id-error hidden></p>`,
+      body: `<p>建议使用便于辨认的手写 ID。保存内容后若旧游标无法匹配，会从 StoryEntry 重新开始；发布后尽量不要改。</p><label class="editor-author-property">选项 ID<input data-story-option-id-input value="${ctx.escapeHtml(oldId)}" autocomplete="off"></label><p class="editor-author-error" data-story-option-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="rename-story-option-id">更改 ID</button>',
       onAction: action => {
         if (action !== 'rename-story-option-id' || currentDraft(this.state) !== draft) return;
@@ -3708,7 +3708,7 @@ export class StoryEditorController {
     const previous=entry ? JSON.stringify(entry.activation) : undefined;
     const describe=(value:EntryActivation):string=>value.kind==='active'?`主动接取；${value.fallback?.kind==='fixed-area'?`接取地区 ${value.fallback.areaId}`:value.fallback?'当前地区兜底':'不兜底投放'}`:value.kind==='random'?`随机抽取；基础权重 ${value.weight}；${value.repeatable?'可重复触发':'单次触发'}；冷却 ${value.cooldownFrames ?? 0} 帧`:`角色阶段；${value.when.kind==='level'?`好感等级 ${value.when.level}`:`前置故事 ${value.when.storyId}`}；冷却 ${value.cooldownFrames ?? 0} 帧`;
     this.ctrl.modal.open({appearance:'editor',title:entry?'更改激活配置':'新建好感／角色阶段入口',width:560,
-      body:`${entry?`<p>确认替换当前激活配置？</p><p>当前：${e(describe(entry.activation))}</p><p>替换为：${e(describe(next))}</p>${next.kind==='active'?'<p>当前被动播放限制和完结后的对话暂停配置也将移除。</p>':''}`:''}${next.kind==='affection'?`<label>归属角色<select data-entry-activation-owner><option value="">选择角色</option>${[...this.registry.characterVariants.values()].map(role=>`<option value="${e(role.id)}"${entry?.owner===role.id?' selected':''}>${e(role.displayName)} · ${e(role.id)}</option>`).join('')}</select></label>`:''}<p class="story-editor-error" data-entry-activation-error hidden></p>`,
+      body:`${entry?`<p>确认替换当前激活配置？</p><p>当前：${e(describe(entry.activation))}</p><p>替换为：${e(describe(next))}</p>${next.kind==='active'?'<p>当前被动播放限制和完结后的对话暂停配置也将移除。</p>':''}`:''}${next.kind==='affection'?`<label>归属角色<select data-entry-activation-owner><option value="">选择角色</option>${[...this.registry.characterVariants.values()].map(role=>`<option value="${e(role.id)}"${entry?.owner===role.id?' selected':''}>${e(role.displayName)} · ${e(role.id)}</option>`).join('')}</select></label>`:''}<p class="editor-author-error" data-entry-activation-error hidden></p>`,
       footer:'<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="confirm-entry-activation">确认</button>',
       onAction:action=>{
         if(action!=='confirm-entry-activation'||currentAuthoringDraft(this.state)!==draft||this.writeBlocked)return;
@@ -4355,7 +4355,7 @@ export class StoryEditorController {
         .map(file => `<option value="${e(file.path)}">${e(file.path)}</option>`).join('');
     };
     const panel = this.ctrl.modal.open({appearance:'editor',title:'选择新 Story 所属 Mod',panelClass:'story-editor-identity',width:520,
-      body:`<label class="story-editor-property">编辑态 Mod<select data-story-new-mod>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===defaultId?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label><label class="story-editor-property" data-story-new-file-label${this.ctrl.workbenchContentRuntime?.workingCopies.get(defaultId)?.entityFileMod ? ' hidden' : ''}>目标 JSON 文件<select data-story-new-file>${storyFiles(defaultId)}</select></label>${packs.length?'':'<p>请先在数据包管理创建编辑态包。</p>'}<p class="story-editor-error" data-story-identity-error hidden></p>`,
+      body:`<label class="editor-author-property">编辑态 Mod<select data-story-new-mod>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===defaultId?' selected':''}>${e(pack.name)} · ${e(pack.modName)} · ${e(pack.version)}</option>`).join('')}</select></label><label class="editor-author-property" data-story-new-file-label${this.ctrl.workbenchContentRuntime?.workingCopies.get(defaultId)?.entityFileMod ? ' hidden' : ''}>目标 JSON 文件<select data-story-new-file>${storyFiles(defaultId)}</select></label>${packs.length?'':'<p>请先在数据包管理创建编辑态包。</p>'}<p class="editor-author-error" data-story-identity-error hidden></p>`,
       footer:`<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="create-story-in-mod"${packs.length?'':' disabled'}>确认并新建</button>`,
       onAction:action=>{
         if (action!=='create-story-in-mod' || !this.isOpen() || this.state.storageBlocked) return;
@@ -4442,10 +4442,10 @@ export class StoryEditorController {
     this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
       title: '另存正文', panelClass: 'story-editor-identity',
       body: `<p>复制正文到新的 Story。原草稿和关联入口会保留在原来源。</p>
-        <label class="story-editor-property">目标编辑态包<select data-recovery-pack>${packs.map(pack =>
+        <label class="editor-author-property">目标编辑态包<select data-recovery-pack>${packs.map(pack =>
           `<option value="${e(pack.packRecordId ?? pack.id)}">${e(pack.name)} · ${e(pack.version)}</option>`).join('')}</select></label>
-        <label class="story-editor-property">新 Story ID<input data-recovery-story-id placeholder="mod:story:name"></label>
-        <p class="story-editor-error" data-recovery-error role="status"></p>`,
+        <label class="editor-author-property">新 Story ID<input data-recovery-story-id placeholder="mod:story:name"></label>
+        <p class="editor-author-error" data-recovery-error role="status"></p>`,
       footer: `<button type="button" class="modal-cancel" data-modal-action="cancel">取消</button><button type="button" class="mini-action" data-modal-action="copy-recovery"${packs.length ? '' : ' disabled'}>核对并建立副本</button>`,
       onClose: () => { this.editorDialog = undefined; },
       onAction: action => {
@@ -5061,7 +5061,7 @@ export class StoryEditorController {
     onClosed?: () => void): void {
     let busy = false;
     this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
-      title, body: body + '<p class="story-editor-error" data-working-entry-error role="alert" hidden></p>',
+      title, body: body + '<p class="editor-author-error" data-working-entry-error role="alert" hidden></p>',
       footer: `<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="${actionName}">确认</button>`,
       onClose: () => { this.editorDialog = undefined; onClosed?.(); },
       onAction: action => {
@@ -5522,12 +5522,12 @@ export class StoryEditorController {
     const panel = openStoryEditorDialog(this.ctrl.modal, {
       title: '更改 Story ID', panelClass: 'story-editor-identity',
       body: `<div class="story-editor-dialog__split">
-        <div class="story-editor-dialog__fields">
-          <label class="story-editor-property">所属 ModId（创建后固定）<input name="story-mod-id" value="${e(mod)}" readonly></label>
-          <label class="story-editor-property">保存到编辑副本<select data-story-rename-mod><option value="">选择编辑副本</option>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===preferred?' selected':''}>${e(pack.name)} · ${e(pack.modName)}</option>`).join('')}</select></label>
-          <label class="story-editor-property">Story ID 名称<input data-story-new-id value="${e(fromId.split(':')[2])}" placeholder="story_1"></label>
+        <div class="editor-author-fields">
+          <label class="editor-author-property">所属 ModId（创建后固定）<input name="story-mod-id" value="${e(mod)}" readonly></label>
+          <label class="editor-author-property">保存到编辑副本<select data-story-rename-mod><option value="">选择编辑副本</option>${packs.map(pack=>`<option value="${e(pack.packRecordId ?? pack.id)}"${(pack.packRecordId ?? pack.id)===preferred?' selected':''}>${e(pack.name)} · ${e(pack.modName)}</option>`).join('')}</select></label>
+          <label class="editor-author-property">Story ID 名称<input data-story-new-id value="${e(fromId.split(':')[2])}" placeholder="story_1"></label>
           ${packs.length ? '' : '<p>请先为此 Mod 创建编辑副本。</p>'}
-          <p class="story-editor-error" data-story-identity-error hidden></p>
+          <p class="editor-author-error" data-story-identity-error hidden></p>
         </div>
         <section class="story-editor-dialog__preview" aria-label="引用影响">
           <h3>引用影响</h3>

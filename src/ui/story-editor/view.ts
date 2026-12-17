@@ -308,7 +308,7 @@ function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: St
   const overview = `<div class="story-editor-fields" data-editor-key="document:${e(draft.draftId)}">
     ${renderStoryCardOverview(ctx, 'story', draft.document.id, draft.document.name, draft.document.cardGradient, !readOnly)}
     <label>名称<input data-editor-key="name" data-editor-field="name" value="${e(working?.name ?? draft.document.name)}"${working?.located && !state.storageBlocked ? ' data-story-working-field="name"' : readOnly}></label>
-    ${working ? `<label class="story-editor-property">公开简介<textarea data-editor-key="working-description" data-story-working-field="publicDescription"${!working.located || state.storageBlocked ? ' readonly' : ''}>${e(working.publicDescription ?? '')}</textarea></label>`
+    ${working ? `<label class="editor-author-property">公开简介<textarea data-editor-key="working-description" data-story-working-field="publicDescription"${!working.located || state.storageBlocked ? ' readonly' : ''}>${e(working.publicDescription ?? '')}</textarea></label>`
       : renderPublicDescriptionField(ctx, draft, '$document', ['publicDescription'], draft.document.publicDescription, readOnly,
         '同 Mod 的关联入口未填写简介时，可在入口可见且名称已揭示后使用这段简介。')}
     <label>所属世界线<select data-editor-key="story-init" data-editor-field="story-init"${(state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : ''}>
@@ -320,11 +320,11 @@ function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: St
     <label>${startKind === 'variant' ? '起始角色' : '起始区域'}<select data-story-reference="${startKind}" data-editor-key="${startField}" data-editor-field="${startField}"${startDisabled}><option value="">请选择</option>
       ${startId && !startOptions.some(option => option.value === startId) ? `<option value="${e(startId)}" selected data-reference-missing>${e(startId)}（引用不存在）</option>` : ''}
       ${startOptions.map(option => `<option value="${e(option.value)}"${startId === option.value ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>
-    ${startIssues.map(issue => `<p class="story-editor-error" data-story-issue-path="${e(issue.path)}">${e(issue.message)}</p>`).join('')}
-    <div class="story-editor-actions"><button type="button" class="mini-action" data-editor-directory="story">${draft.document.directoryId || draft.document.hierarchyString ? '定位正文目录' : state.readOnlyReason ? '查看正文目录' : '选择正文目录'}</button>${draft.document.hierarchyString ? `<span>${e(draft.document.hierarchyString)}</span>` : ''}</div>
+    ${startIssues.map(issue => `<p class="editor-author-error" data-story-issue-path="${e(issue.path)}">${e(issue.message)}</p>`).join('')}
+    <div class="editor-author-actions"><button type="button" class="mini-action" data-editor-directory="story">${draft.document.directoryId || draft.document.hierarchyString ? '定位正文目录' : state.readOnlyReason ? '查看正文目录' : '选择正文目录'}</button>${draft.document.hierarchyString ? `<span>${e(draft.document.hierarchyString)}</span>` : ''}</div>
     <div class="story-editor-identity-field" role="group" aria-label="Story ID"><span>Story ID</span><div class="story-editor-readonly"><code>${e(draft.document.id)}</code><button type="button" class="mini-action" data-editor-action="rename-id"${(state.storageBlocked || Boolean(state.readOnlyReason && !(draft.targetPackId && storyEditingMods(ctx.game).some(pack => (pack.packRecordId ?? pack.id) === draft.targetPackId))))?' disabled':''}>更改 ID</button></div></div>
     ${draft.sourceId && draft.sourceId !== draft.document.id ? `<div class="story-editor-identity-field" role="group" aria-label="原 Story ID"><span>原 Story ID</span><div class="story-editor-readonly"><code>${e(draft.sourceId)}</code></div></div>` : ''}
-    <p class="story-editor-hint">${working ? '名称与公开简介自动保存到工作文件，返回游戏时应用。' : '草稿保存在本机；保存到运行内容会立即生效，仅当前运行有效。'}</p></div>`;
+    <p class="editor-author-hint">${working ? '名称与公开简介自动保存到工作文件，返回游戏时应用。' : '草稿保存在本机；保存到运行内容会立即生效，仅当前运行有效。'}</p></div>`;
   return `<div class="story-editor-story-inspector" data-editor-key="story-inspector:${e(draft.draftId)}"><div data-story-inspector-tabs>${tabs}</div>
     ${panel('overview', overview)}
     ${panel('relations', `${renderStoryRelations(ctx,state)}${renderStoryAuthoringEntryRelations(ctx, state, draft, working?.located)}`)}
@@ -368,8 +368,8 @@ function sourceStatus(ctx: UIContext, state: StoryEditorState): string {
     + (recovery ? button('review-recovery', '查看历史草稿') : '')
     + (recovery && !state.suspendedDraftId ? (source ? button('recover-source', '打开原编辑包') : '') + button('copy-recovery', '另存正文') : '')
     + (state.readOnlyReason && (!advanced || recovery) && !state.suspendedDraftId ? button('open-pack-manager', '数据包管理') : '');
-  return (status ? `<p class="story-editor-hint" data-editor-key="source-status" role="status">${ctx.escapeHtml(status)}</p>` : '')
-    + (tools ? `<div class="story-editor-actions story-editor-actions--tools">${tools}</div>` : '');
+  return (status ? `<p class="editor-author-hint" data-editor-key="source-status" role="status">${ctx.escapeHtml(status)}</p>` : '')
+    + (tools ? `<div class="editor-author-actions story-editor-actions--tools">${tools}</div>` : '');
 }
 function entryName(ctx: UIContext, state: StoryEditorState, entry: StoryEntryDef): string {
   return entry.openingTitle || state.drafts.find(draft => draft.document.id === entry.storyId)?.document.name
@@ -517,7 +517,7 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
       tools: `
         ${button('new', '新建', state.storageBlocked)}<button type="button" class="mini-action" data-editor-directory="browse">目录</button>
         ${draft && editorLayout.state.mode !== 'advanced' ? `<details class="story-editor-sidebar-ops" data-editor-key="sidebar-draft-actions"><summary class="mini-action" aria-label="草稿操作" title="草稿操作">⋯</summary>
-          <div class="story-editor-actions">${button('rename', '重命名', state.storageBlocked || Boolean(state.readOnlyReason))}${button('delete-draft', '删除草稿', state.storageBlocked || Boolean(state.readOnlyReason) || !draft.persisted && !draft.dirty, true)}</div></details>` : ''}
+          <div class="editor-author-actions">${button('rename', '重命名', state.storageBlocked || Boolean(state.readOnlyReason))}${button('delete-draft', '删除草稿', state.storageBlocked || Boolean(state.readOnlyReason) || !draft.persisted && !draft.dirty, true)}</div></details>` : ''}
       `,
       search: { channel: directoryMode === 'entries' ? 'entries' : 'stories', attributes: 'data-editor-key="sidebar-query" data-sidebar-search',
         label: '搜索 Story ／ Entry', placeholder: '名称、正文或 ref:完整引用 ID' },
@@ -528,7 +528,7 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
           options: [{ value: '', label: '全部' }, { value: 'stories', label: 'Story' }, { value: 'entries', label: 'Entry' }] },
       ] },
       tree: projection.available || recovery.length ? describeStoryExplorerTree(directoryContext, directoryMode, projection, initIds, initFilter, appliedDirectories, explorer, activeResourceKey, recovery) : undefined,
-      list: projection.available ? undefined : `<p class="story-editor-hint" role="status">${e(projection.sourceWarning ?? '当前目录来源暂不可用。')}</p>`,
+      list: projection.available ? undefined : `<p class="editor-author-hint" role="status">${e(projection.sourceWarning ?? '当前目录来源暂不可用。')}</p>`,
     }, {
       key: 'sidebar-senders', title: '发出方', className: 'story-editor-sidebar-pane story-editor-senders-content', hidden: !isSenderMode,
       search: { channel: 'senders', label: '搜索发出方', className: 'story-editor-search',
@@ -574,7 +574,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
   const canSend = editable && Boolean(input.text.trim());
   const nodes = document?.nodes ?? [];
   const canInsert = workingOrder && !working?.deleteLocked;
-  const fileControls = `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">
+  const fileControls = `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="添加节点">
     <label>发出方<select data-story-working-sender${canInsert ? '' : ' disabled'}>${senders.map(sender =>
       `<option value="${ctx.escapeHtml(sender.id)}"${selectedSender?.id === sender.id ? ' selected' : ''}>${ctx.escapeHtml(sender.label)}</option>`).join('')}</select></label>
     ${button('add-working-talklet', '添加正文', !canInsert)}${button('add-working-click', '添加交互', !canInsert)}${button('add-working-operation', '添加动作', !canInsert)}
@@ -588,12 +588,12 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
     header: editorHistoryHeader(ctx, state, title),
     bodyOverlay: (document ? renderStoryPerformanceEditing(ctx, state, document) : '') + positionTools,
     content: `<div class="story-editor-flow" data-editor-key="flow"${workingOrder ? ' data-story-working-order' : ''}>${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
-  footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${working ? '' : draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
+  footer: `<div class="story-editor-composer" data-editor-key="composer">${advanced ? '' : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}${commands.restore}<span data-editor-status>${working ? '' : draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
       ${sourceStatus(ctx, state)}
       ${workingSaveStatus(ctx, working)}
       ${authorFileActions(working)}
-      <p class="story-editor-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>
-      <p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>
+      <p class="editor-author-hint" data-editor-key="save-notice" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p>
+      <p class="editor-author-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>
       ${working ? fileControls : `<div class="story-editor-composer-talklet chat-talk chat-talk-npc" data-editor-key="composer-talklet">
         <button type="button" class="story-editor-composer-speaker" data-editor-key="composer-sender:${ctx.escapeHtml(selectedSender?.id ?? 'narrator')}" data-editor-action="choose-sender" aria-label="更改发出方，当前为${ctx.escapeHtml(selectedSender?.label ?? '旁白')}" title="更改发出方"${editable ? '' : ' disabled'}>${senderAvatar(ctx, selectedSender ?? { id: 'narrator', label: '旁白' })}</button>
         <div class="chat-talk-main"><div class="chat-name" data-editor-key="composer-speaker-name">${ctx.escapeHtml(selectedSender?.label ?? '旁白')}</div>
@@ -603,7 +603,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
           <span class="send-bubble${canSend ? '' : ' disabled'}"><span class="send-text">确认发送</span><span class="send-arrow" aria-hidden="true">↗</span></span>
         </button>
       </div>
-      <div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="添加节点">${editorInsertCommands(editable)}</div>`}</div>` };
+      <div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="添加节点">${editorInsertCommands(editable)}</div>`}</div>` };
 }
 export function createStoryEditorInspectorColumn(ctx: UIContext, state: StoryEditorState, working?: StoryWorkingView): WorkspaceColumnSpec {
   const current = working ? working.document?.nodes.some(node => node.id === state.selectedNodeId) : currentNode(state);
@@ -634,7 +634,7 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
         ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx, state, working) : empty(working ? '当前工作文件无法定位该 Entry。'
           : pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
-      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${authorFileActions(working)}<p class="story-editor-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="story-editor-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
+      footer: entry || pendingRemoval || state.suspendedDraftId ? `${editorLayout.state.mode === 'advanced' ? '' : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${authorFileActions(working)}<p class="editor-author-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="editor-author-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
     { ...baseColumn(ctx, state, 'story-editor-inspector', 'right', 'Entry 属性'),
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });
   } else columns.push(createStoryEditorFlowColumn(ctx, state, working), createStoryEditorInspectorColumn(ctx, state, working));
@@ -653,7 +653,7 @@ export function createStoryDirectoryBusinessProjection(ctx: UIContext,
     createEditorWorkspaceColumn(ctx, { key: 'editor-inspector', slot: 'right', bindingKey: instanceKey,
       workspaceOwner: 'editor-workbench', hostId: 'directory-details', themeScope: 'right.story-directory', title: '层级与手动资料',
       content: `<section aria-label="目录资料" data-editor-key="directory-details">${directory.renderDetails()}</section>`,
-      footer: `<p class="story-editor-hint" data-editor-key="directory-status" role="status"${directory.status() ? '' : ' hidden'}>${ctx.escapeHtml(directory.status())}${directory.hasWriteConflict()
+      footer: `<p class="editor-author-hint" data-editor-key="directory-status" role="status"${directory.status() ? '' : ' hidden'}>${ctx.escapeHtml(directory.status())}${directory.hasWriteConflict()
         ? ' <button type="button" class="mini-action" data-directory-action="reload-latest">放弃未保存输入并重新载入</button>' : ''}</p>`, bind }),
   ];
   return { columns, commands: '', canDuplicate: false, instancesVisible: true, status: directory.status() || '目录管理' };

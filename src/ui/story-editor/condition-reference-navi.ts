@@ -59,6 +59,6 @@ export function renderConditionReferenceField(label: string, value: string, node
     <label>${escape(label)}<input data-condition-field="key" data-condition-reference-input list="${listId}" value="${escape(value)}" autocomplete="off"></label>
     <button type="button" class="mini-action" data-condition-open-editor aria-label="搜索${escape(label)}">搜索…</button>
     <datalist id="${listId}">${rows.map(row => `<option value="${escape(row.value)}" label="${escape(`${row.label} · ${row.scope}`)}"></option>`).join('')}</datalist>
-    <small class="story-editor-hint" data-condition-reference-summary${matched ? '' : ' hidden'}>${matched ? escape(`${matched.label} · ${matched.scope}`) : ''}</small>
+    <small class="editor-author-hint" data-condition-reference-summary${matched ? '' : ' hidden'}>${matched ? escape(`${matched.label} · ${matched.scope}`) : ''}</small>
   </div>`;
 }

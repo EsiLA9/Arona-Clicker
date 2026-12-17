@@ -2829,6 +2829,16 @@ export class UIController {
   enterEditorRoute(kind: 'story-editor' | 'world-editor', leavePrepared = false, deferCleanup = false): boolean {
     if (this.destroyed) return false;
     const route = { kind };
+    // Resource/provider routes may enter Story from a cold World or entity tab.
+    // Loading stylesheet bytes does not own navigation or re-open a released view.
+    if (kind === 'story-editor') {
+      const load = this.loadSurfaceStyles?.('story');
+      if (load) void load.catch(() => {
+        if (!this.destroyed && this.panelState.workspaceNavigation?.current.kind === kind) {
+          this.toast.show('Story 样式加载失败；重新打开此工具可重试。', 'error');
+        }
+      });
+    }
     if (this.workbench.session) {
       if (!leavePrepared && !this.storyEditor.beforeLeave()) return false;
       if (!deferCleanup) this.finishEditorRouteChange();

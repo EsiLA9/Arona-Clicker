@@ -105,9 +105,9 @@ export function renderWorkingPoolLinks(ctx: UIContext, pools: readonly WorkingPo
     const key = e(workingPoolKey(pool));
     return `<details class="story-editor-entry-pool" data-editor-key="pool:${key}" data-working-pool="${key}">
       <summary>${e(pool.name)}${pool.linked ? '' : ' · 本次已解除关联'}</summary>
-      <p class="story-editor-hint">${e(pool.recordId)} · ${e(pool.path)} · ${e(pool.id)}</p>
-      ${pool.pending ? '<p class="story-editor-error" role="status">池有待修正的输入。</p>' : ''}
-      <div class="story-editor-actions"><button type="button" class="mini-action" data-working-pool-action="editor"${pool.editable ? '' : ' disabled'}>编辑抽取池</button>
+      <p class="editor-author-hint">${e(pool.recordId)} · ${e(pool.path)} · ${e(pool.id)}</p>
+      ${pool.pending ? '<p class="editor-author-error" role="status">池有待修正的输入。</p>' : ''}
+      <div class="editor-author-actions"><button type="button" class="mini-action" data-working-pool-action="editor"${pool.editable ? '' : ' disabled'}>编辑抽取池</button>
       <button type="button" class="mini-action" data-working-pool-action="condition"${pool.editable ? '' : ' disabled'}>编辑条件</button>
       ${pool.hasCondition ? `<button type="button" class="mini-action" data-working-pool-action="clear-condition"${pool.editable ? '' : ' disabled'}>清除条件</button>` : ''}</div>
     </details>`;
@@ -152,12 +152,12 @@ export function openWorkingPoolDialog(modal: ModalManager, ctx: UIContext, trigg
       ${choices.map(choice => `<option value="${e(choice.value)}"${choice.value === current ? ' selected' : ''}${choice.disabled ? ' disabled' : ''}>${e(choice.label)}</option>`).join('')}</select>`;
   };
   const input = (field: string, label: string, value: unknown, numeric = false) =>
-    `<label class="story-editor-property">${label}<input data-pool-field="${field}" value="${e(String(value ?? ''))}"${numeric ? ' inputmode="decimal"' : ''}></label>`;
+    `<label class="editor-author-property">${label}<input data-pool-field="${field}" value="${e(String(value ?? ''))}"${numeric ? ' inputmode="decimal"' : ''}></label>`;
   const renderRows = () => rows.map((row, index) => `<fieldset data-pool-child="${index}"><legend>成员 ${index + 1}</legend>
-    <label class="story-editor-property">目标${choice('id', valueAt(row, ['id']), options.choices, '选择随机 Entry 或子池')}</label>
+    <label class="editor-author-property">目标${choice('id', valueAt(row, ['id']), options.choices, '选择随机 Entry 或子池')}</label>
     ${input('weight', '权重', valueAt(row, ['weight']), true)}
     ${input('cooldownFrames', '冷却帧数', valueAt(row, ['cooldownFrames']), true)}
-    <div class="story-editor-actions"><button type="button" class="mini-action" data-pool-edit="up"${index ? '' : ' disabled'}>上移</button>
+    <div class="editor-author-actions"><button type="button" class="mini-action" data-pool-edit="up"${index ? '' : ' disabled'}>上移</button>
     <button type="button" class="mini-action" data-pool-edit="down"${index < rows.length - 1 ? '' : ' disabled'}>下移</button>
     <button type="button" class="mini-action mini-action--danger" data-pool-edit="remove">移除</button></div>
     </fieldset>`).join('');
@@ -201,11 +201,11 @@ export function openWorkingPoolDialog(modal: ModalManager, ctx: UIContext, trigg
   const panel = openStoryEditorDialog(modal, {
     title: options.label,
     body: `${input('name', '名称', value.name)}
-      <label class="story-editor-property">归属角色${choice('owner', value.owner, owners, '默认归属')}</label>
+      <label class="editor-author-property">归属角色${choice('owner', value.owner, owners, '默认归属')}</label>
       ${input('cooldownFrames', '抽取池冷却帧数', value.cooldownFrames, true)}
       ${input('tags', '标签 JSON', typeof value.tags === 'string' ? value.tags : value.tags === undefined ? '' : JSON.stringify(value.tags))}
       <div data-pool-members>${renderRows()}</div><button type="button" class="mini-action" data-pool-edit="add">添加成员</button>
-      <p class="story-editor-error" role="alert" data-pool-error hidden></p>`,
+      <p class="editor-author-error" role="alert" data-pool-error hidden></p>`,
     footer: '<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="retain-working-pool" hidden>保存待修正原文</button>'
       + '<button type="button" class="primary-button" data-modal-action="commit-working-pool">保存</button>',
     onClose: options.onClose,

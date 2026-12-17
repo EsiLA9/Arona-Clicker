@@ -243,23 +243,23 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         const text = draft.inputs.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
         const locked = !editable || field === 'id' || field === 'resourceId';
         const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
-        if (choices) return `<label class="story-editor-property">${e(field)}
+        if (choices) return `<label class="editor-author-property">${e(field)}
           <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
             ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}
             ${choices.map(choice => `<option value="${choice}"${choice === text ? ' selected' : ''}>${choice}</option>`).join('')}
           </select></label>`;
-        if (row.table === 'items' && field === 'maxStack') return `<label class="story-editor-property">${e(field)}
+        if (row.table === 'items' && field === 'maxStack') return `<label class="editor-author-property">${e(field)}
           <input data-entity-field="maxStack" inputmode="numeric" value="${e(text)}"${locked ? ' readonly' : ''}></label>`;
         if (Array.isArray(value) && value.length) {
           const lines: string[] = draft.inputs.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
           if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
             const section = field === 'entries' && row.table === 'shops' && Array.isArray(row.value.sections)
               ? row.value.sections.find(s => s.id === value[i]?.sectionId)?.name ?? '未归组' : '';
-            return `<label class="story-editor-property">${i+1} ${e(section)}
+            return `<label class="editor-author-property">${i+1} ${e(section)}
               <textarea rows="${line.includes('\n') ? 5 : 1}" data-entity-field="${e(field)}" data-entity-index="${i}"${locked?' readonly':''}>${e(line)}</textarea></label>`;
           }).join('')}</details>`;
         }
-        return `<label class="story-editor-property">${e(field)}
+        return `<label class="editor-author-property">${e(field)}
           <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
       }).join('');
       const index = ctrl.authoringProjectIndex();

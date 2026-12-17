@@ -70,23 +70,23 @@ export function renderStructuredValue(ctx: UIContext, scope: string, path: Value
   const fixedString = scope === '$authoring' && path.length === 3 && ['id','type','storyId','owner','openingTitle','pushAfterStory'].includes(String(path[2]));
   const heading = `<div class="story-editor-list-heading"><strong>${e(title)}</strong><button type="button" class="mini-action mini-action--danger" data-value-action="remove" ${attrs}${requiredField ? ' disabled' : locked}>移除</button></div>`;
   const fixedRecord = scope === '$authoring' && path.length === 2 && ['activeStories','passiveStories','passivePools'].includes(String(path[0]));
-  const selector = fixedRecord || fixedString ? '' : `<label class="story-editor-property">值类型<select data-editor-key="value-type:${e(key)}" data-value-type ${attrs}${locked}>${value === undefined ? '<option value="" selected>未设置</option>' : ''}${options}</select></label>`;
+  const selector = fixedRecord || fixedString ? '' : `<label class="editor-author-property">值类型<select data-editor-key="value-type:${e(key)}" data-value-type ${attrs}${locked}>${value === undefined ? '<option value="" selected>未设置</option>' : ''}${options}</select></label>`;
   let content: string;
-  if (depth > STORY_AUTHORING_MAX_DEPTH) content = '<p class="story-editor-error">结构过深，请先简化上层值。</p>';
+  if (depth > STORY_AUTHORING_MAX_DEPTH) content = '<p class="editor-author-error">结构过深，请先简化上层值。</p>';
   else if (Array.isArray(value) || object(value)) {
     const children = Object.entries(value).map(([name, child]) => {
       if (fixedRecord && ['kizuna','activation','catalog'].includes(name)) return '';
       const segment = Array.isArray(value) ? Number(name) : name;
-      const move = Array.isArray(value) ? `<div class="story-editor-actions"><button type="button" class="mini-action" data-value-action="up" data-value-scope="${e(scope)}" data-value-path="${e(JSON.stringify([...path,segment]))}"${Number(segment)===0 || disabled ? ' disabled' : ''}>上移</button><button type="button" class="mini-action" data-value-action="down" data-value-scope="${e(scope)}" data-value-path="${e(JSON.stringify([...path,segment]))}"${Number(segment)===value.length-1 || disabled ? ' disabled' : ''}>下移</button></div>` : '';
+      const move = Array.isArray(value) ? `<div class="editor-author-actions"><button type="button" class="mini-action" data-value-action="up" data-value-scope="${e(scope)}" data-value-path="${e(JSON.stringify([...path,segment]))}"${Number(segment)===0 || disabled ? ' disabled' : ''}>上移</button><button type="button" class="mini-action" data-value-action="down" data-value-scope="${e(scope)}" data-value-path="${e(JSON.stringify([...path,segment]))}"${Number(segment)===value.length-1 || disabled ? ' disabled' : ''}>下移</button></div>` : '';
       const flagNames = object(value) && (value.target === 'flag' && name === 'key' || value.op === 'setFlag' && name === 'target') ? references?.$globalFlags
         : object(value) && value.kind === 'localFlag' && name === 'name' || path.at(-1) === 'returnFlags' ? references?.$localFlags : undefined;
       return renderStructuredValue(ctx, scope, [...path, segment], child, `${title} / ${valueTitle(segment)}`, inputs, disabled, depth + 1, identity, flagNames ? { ...references, [segment]: flagNames } : references, renderField) + move;
     }).join('');
     const unsetCondition = object(value) && !Object.prototype.hasOwnProperty.call(value, 'condition')
       ? renderField?.([...path, 'condition'], undefined) : undefined;
-    content = `${Array.isArray(value) ? '' : `<label class="story-editor-property">新字段名称<input data-editor-key="new-key:${e(key)}" data-value-key ${attrs} value="${e(inputs[key + ':new-key']?.text ?? '')}"${locked}></label>`}<button type="button" class="mini-action" data-value-action="add" ${attrs}${locked}>${Array.isArray(value) ? '添加列表项' : '添加字段'}</button>${children}${unsetCondition ?? ''}`;
-  } else if (mode === 'null' || value === undefined) content = `<p class="story-editor-hint">${value === null ? '空值仍表示键存在。' : '选择值类型后开始编辑；未设置的字段不写入内容。'}</p>`;
-  else if (mode === 'boolean') content = `<label class="story-editor-property">值<select data-editor-key="value:${e(key)}" data-value-input="boolean" ${attrs}${locked}><option value="false"${value === false ? ' selected' : ''}>false</option><option value="true"${value === true ? ' selected' : ''}>true</option></select></label>`;
+    content = `${Array.isArray(value) ? '' : `<label class="editor-author-property">新字段名称<input data-editor-key="new-key:${e(key)}" data-value-key ${attrs} value="${e(inputs[key + ':new-key']?.text ?? '')}"${locked}></label>`}<button type="button" class="mini-action" data-value-action="add" ${attrs}${locked}>${Array.isArray(value) ? '添加列表项' : '添加字段'}</button>${children}${unsetCondition ?? ''}`;
+  } else if (mode === 'null' || value === undefined) content = `<p class="editor-author-hint">${value === null ? '空值仍表示键存在。' : '选择值类型后开始编辑；未设置的字段不写入内容。'}</p>`;
+  else if (mode === 'boolean') content = `<label class="editor-author-property">值<select data-editor-key="value:${e(key)}" data-value-input="boolean" ${attrs}${locked}><option value="false"${value === false ? ' selected' : ''}>false</option><option value="true"${value === true ? ' selected' : ''}>true</option></select></label>`;
   else {
     const field = String(path[path.length-1]);
     const kinds: Record<string,StoryReferenceKind> = {storyId:'story',entryId:'entry',storyEntryId:'entry',areaId:'area',owner:'variant',variantId:'variant',characterId:'variant',resource:'resource',resourceId:'resource',spot:'spot',spotId:'spot',area:'area',init:'init',initId:'init',itemId:'item',colorGroupId:'colorGroup',funclet:'funclet',managerId:'character',enhancementId:'enhancement',pushAfterStory:'story',avatar:'image',image:'image'};
@@ -95,9 +95,9 @@ export function renderStructuredValue(ctx: UIContext, scope: string, path: Value
     const localFlagField = references?.$localFlags !== undefined && references[field] === references.$localFlags;
     const reference = mode === 'string' && (kind !== undefined || references?.[field] !== undefined);
     const listId = `value-ref-${Array.from(key).map(c=>c.codePointAt(0)!.toString(16)).join('-')}`;
-    content = `<label class="story-editor-property">值<input${reference && !localFlagField ? ` data-story-reference="${kind ?? 'globalFlag'}" data-reference-label="${e(title)}"` : ''} data-editor-key="value:${e(key)}" data-value-input="${mode}" ${attrs} value="${e(inputs[key]?.text ?? String(value))}"${mode === 'number' ? ' inputmode="decimal"' : ''}${reference ? ` list="${e(listId)}"` : ''}${locked}>${localFlagField ? renderLocalFlagNaviButton(disabled,path.at(-2)==='returnFlags') : ''}</label>${reference ? `<datalist id="${e(listId)}">${candidates.map(x=>`<option value="${e(x.value)}" label="${e(x.label)}"></option>`).join('')}</datalist>` : ''}`;
+    content = `<label class="editor-author-property">值<input${reference && !localFlagField ? ` data-story-reference="${kind ?? 'globalFlag'}" data-reference-label="${e(title)}"` : ''} data-editor-key="value:${e(key)}" data-value-input="${mode}" ${attrs} value="${e(inputs[key]?.text ?? String(value))}"${mode === 'number' ? ' inputmode="decimal"' : ''}${reference ? ` list="${e(listId)}"` : ''}${locked}>${localFlagField ? renderLocalFlagNaviButton(disabled,path.at(-2)==='returnFlags') : ''}</label>${reference ? `<datalist id="${e(listId)}">${candidates.map(x=>`<option value="${e(x.value)}" label="${e(x.label)}"></option>`).join('')}</datalist>` : ''}`;
   }
-  return `<section class="story-editor-value" data-editor-key="structured:${e(key)}">${contentOnly ? '' : heading + selector + (selector ? '<small class="story-editor-hint">切换值类型或构造会替换本项内容。</small>' : '')}${inputs[key]?.error ? `<p class="story-editor-error">${e(inputs[key].error!)}</p>` : ''}${content}</section>`;
+  return `<section class="story-editor-value" data-editor-key="structured:${e(key)}">${contentOnly ? '' : heading + selector + (selector ? '<small class="editor-author-hint">切换值类型或构造会替换本项内容。</small>' : '')}${inputs[key]?.error ? `<p class="editor-author-error">${e(inputs[key].error!)}</p>` : ''}${content}</section>`;
 }
 
 export function readStructuredInput(kind: string, text: string): { ok: true; value: unknown } | { ok: false; message: string } {

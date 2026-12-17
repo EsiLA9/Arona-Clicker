@@ -114,7 +114,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     `<button type="button" class="mini-action" data-directory-create="${name}"${owner ? ` data-directory-create-owner="${e(owner)}"` : ''}>${label}</button>`;
   const value = (key: string, fallback?: string | number) => values.get(key) ?? String(fallback ?? '');
   const field = (key: string, label: string, fallback?: string | number, type = 'text') =>
-    `<label class="story-editor-property">${label}<input data-directory-field="${key}" type="${type}" value="${e(value(key, fallback))}"></label>`;
+    `<label class="editor-author-property">${label}<input data-directory-field="${key}" type="${type}" value="${e(value(key, fallback))}"></label>`;
   const checked = (key: string, fallback?: boolean) => value(key, fallback ? 'true' : '') === 'true' ? ' checked' : '';
   const initTitle = initId ? registry.inits.get(initId)?.name || initId : '其他';
   const title = () => tree.nodes.get(navigation.selectedDirectoryKey)?.title ?? initTitle;
@@ -241,7 +241,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       ? button('save-order', '保存顺序', pendingOrder().length === 0) + button('cancel-order', '取消')
       : !targetStory && !targetEntry && !working.create && !working.moving && !working.removing && editableChildren().length > 1 ? button('sort', '调整同级顺序') : '';
     const projection = projectEditorExplorerTree(contentsPositions(), { query: '', defaultExpanded: row => expanded.has(row.placementKey) });
-    return `${toolbar ? `<div class="story-editor-actions story-editor-actions--tools" data-editor-key="directory-order-tools">${toolbar}</div>` : ''}
+    return `${toolbar ? `<div class="editor-author-actions story-editor-actions--tools" data-editor-key="directory-order-tools">${toolbar}</div>` : ''}
       <div data-directory-explorer="contents" data-editor-key="directory-contents">${renderEditorExplorerTree(ctx, projection, '此目录暂无内容。')}</div>`;
   };
 
@@ -268,11 +268,11 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     const choices = renderEditorExplorerTree(ctx, projection, '没有可选的上级目录。');
     const currentParent = node.definition?.parentId ?? '';
     return `<div class="story-editor-authoring">
-      <label class="story-editor-property">搜索上级目录<input type="search" data-directory-field="move-query" value="${e(working.moveQuery)}"></label>
-      <p class="story-editor-hint">原位置：${e(path(node.id))}</p>
-      ${working.moveParent === undefined ? '' : `<p class="story-editor-hint">新位置：${e(path(working.moveParent) + ' / ' + node.title)}</p>`}
+      <label class="editor-author-property">搜索上级目录<input type="search" data-directory-field="move-query" value="${e(working.moveQuery)}"></label>
+      <p class="editor-author-hint">原位置：${e(path(node.id))}</p>
+      ${working.moveParent === undefined ? '' : `<p class="editor-author-hint">新位置：${e(path(working.moveParent) + ' / ' + node.title)}</p>`}
       <div data-directory-explorer="move" data-editor-key="directory-move-tree">${choices}</div>
-      <div class="story-editor-actions story-editor-actions--tools">${button('confirm-move', '确认移动', working.moveParent === undefined || working.moveParent === currentParent)}${button('cancel-move', '取消')}</div>
+      <div class="editor-author-actions story-editor-actions--tools">${button('confirm-move', '确认移动', working.moveParent === undefined || working.moveParent === currentParent)}${button('cancel-move', '取消')}</div>
     </div>`;
   };
 
@@ -282,7 +282,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       <p>${refs.length ? options.defaultEntityFiles ? '移除目录后可按以下位置处理引用。' : '请先整理以下引用，再移除目录。' : node.source === 'Path' ? `删除「${e(candidate(node)?.definition.title || candidate(node)?.definition.id || '目录资料')}」？此路径下的故事和阅读记录会保留。` : node.source === 'AutoCreated' ? '确认恢复此角色目录的默认资料？' : '确认移除此目录？'}</p>
       ${refs.map(ref => `<button type="button" class="story-editor-list-item" data-directory-reference-kind="${ref.kind}" data-directory-reference-id="${e(ref.id)}"
         data-directory-reference-init="${e(initId)}"${ref.source ? ` data-directory-reference-source="${e(ref.source)}"` : ''}><strong>${e(ref.title)}</strong><small>${e(ref.sourceLabel || (ref.kind === 'directory' ? '子目录' : ref.kind === 'story' ? '正文' : '入口'))} · ${e(ref.id)}</small></button>`).join('')}
-      <div class="story-editor-actions story-editor-actions--tools">${button('confirm-remove', node.source === 'Path' ? '确认删除' : node.source === 'AutoCreated' ? '确认恢复' : '确认移除', !options.defaultEntityFiles && Boolean(refs.length))}${button('cancel-remove', '取消')}</div>
+      <div class="editor-author-actions story-editor-actions--tools">${button('confirm-remove', node.source === 'Path' ? '确认删除' : node.source === 'AutoCreated' ? '确认恢复' : '确认移除', !options.defaultEntityFiles && Boolean(refs.length))}${button('cancel-remove', '取消')}</div>
     </div>`;
   };
 
@@ -298,16 +298,16 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       : working.create === 'legacy' ? '新建目录' : node?.source === 'Path' ? node.hierarchyString.split('/').at(-1)! : title();
     const themeId = editable ? value('theme', definition?.themeDesignId) : definition?.themeDesignId;
     if (node?.source === 'Path' && !definition && !working.create) {
-      return '<p class="story-editor-hint">默认使用路径末级作为目录名称。</p>';
+      return '<p class="editor-author-hint">默认使用路径末级作为目录名称。</p>';
     }
-    return `<small class="story-editor-hint">玩家资料预览${designDirty() ? ' · 未保存' : ''}</small>
+    return `<small class="editor-author-hint">玩家资料预览${designDirty() ? ' · 未保存' : ''}</small>
       ${renderStoryDirectoryDetails(ctx, {
         title: (editable ? value('title', definition?.title).trim() : definition?.title) || defaultTitle,
         description: editable ? value('description', description) : description,
         coverPicId: editable ? value('cover', definition?.coverPicId) : definition?.coverPicId,
         theme: themeId ? themes().get(themeId) ?? options.appliedCatalog().themeDesigns.get(themeId) : undefined,
       })}
-      ${definition || editable ? `<small class="story-editor-hint">${publicDirectory ? '提前公开目录资料' : '目录可见后展示资料'}</small>` : ''}`;
+      ${definition || editable ? `<small class="editor-author-hint">${publicDirectory ? '提前公开目录资料' : '目录可见后展示资料'}</small>` : ''}`;
   };
 
   const designFields = ['id', 'title', 'description', 'cover', 'theme', 'public', 'external', 'new-hierarchy', 'definition-file'];
@@ -323,10 +323,10 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       return `<div class="story-editor-authoring">
         ${working.create === 'path' ? field('new-hierarchy', '层级路径', pathNode ? node.hierarchyString + '/' : '') : ''}
         ${field('id', pathForm ? '资料短名' : '目录短名')}
-        ${options.defaultEntityFiles ? '' : `<label class="story-editor-property">源文件<select data-directory-field="definition-file">
+        ${options.defaultEntityFiles ? '' : `<label class="editor-author-property">源文件<select data-directory-field="definition-file">
           ${options.directoryCreationFiles?.map(path => `<option value="${e(path)}"${value('definition-file') === path ? ' selected' : ''}>${e(path)}</option>`).join('') ?? ''}
         </select></label>`}
-        <div class="story-editor-actions story-editor-actions--tools">${button('save', '创建并编辑')}${button('cancel', '取消')}</div>
+        <div class="editor-author-actions story-editor-actions--tools">${button('save', '创建并编辑')}${button('cancel', '取消')}</div>
       </div>`;
     }
     const covers = new Map(registry.pics);
@@ -336,13 +336,13 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       ${canEditDesign(node) ? `${working.create === 'path' ? field('new-hierarchy', '层级路径', pathNode ? node.hierarchyString + '/' : '') : ''}
         ${working.create ? field('id', pathForm ? '资料短名' : '目录短名') : ''}
         ${field('title', '标题', definition?.title ?? (working.create ? undefined : node?.source === 'Manual' ? node.title : undefined))}
-        <label class="story-editor-property">公开简介<textarea data-directory-field="description">${e(value('description', definition?.description))}</textarea></label>
-        <label class="story-editor-property">封面<select data-directory-field="cover"><option value="">无</option>${[...covers.values()].map(pic => `<option value="${e(pic.id)}"${pic.id === value('cover', definition?.coverPicId) ? ' selected' : ''}>${e(pic.label ?? pic.id)}</option>`).join('')}</select></label>
-        <label class="story-editor-property">目录主题<select data-directory-field="theme"><option value=""${value('theme', definition?.themeDesignId) ? '' : ' selected'}>默认主题</option>${[...themes().values()].map(theme => `<option value="${e(theme.id)}"${theme.id === value('theme', definition?.themeDesignId) ? ' selected' : ''}>${e(theme.name)}</option>`).join('')}</select></label>
-        ${working.create === 'legacy' || !working.create && node?.source === 'Manual' ? `<p class="story-editor-hint">上级目录：${e(path(working.create ? node?.id : node?.parentId))}</p>` : ''}
+        <label class="editor-author-property">公开简介<textarea data-directory-field="description">${e(value('description', definition?.description))}</textarea></label>
+        <label class="editor-author-property">封面<select data-directory-field="cover"><option value="">无</option>${[...covers.values()].map(pic => `<option value="${e(pic.id)}"${pic.id === value('cover', definition?.coverPicId) ? ' selected' : ''}>${e(pic.label ?? pic.id)}</option>`).join('')}</select></label>
+        <label class="editor-author-property">目录主题<select data-directory-field="theme"><option value=""${value('theme', definition?.themeDesignId) ? '' : ' selected'}>默认主题</option>${[...themes().values()].map(theme => `<option value="${e(theme.id)}"${theme.id === value('theme', definition?.themeDesignId) ? ' selected' : ''}>${e(theme.name)}</option>`).join('')}</select></label>
+        ${working.create === 'legacy' || !working.create && node?.source === 'Manual' ? `<p class="editor-author-hint">上级目录：${e(path(working.create ? node?.id : node?.parentId))}</p>` : ''}
         <label><input type="checkbox" data-directory-field="public"${checked('public', definition?.public)}> 提前公开目录资料</label>
         ${pathForm ? '' : `<label><input type="checkbox" data-directory-field="external"${checked('external', definition?.acceptExternalEntries)}> 允许其他 Mod 明确收录自有入口</label>`}
-        <div class="story-editor-actions story-editor-actions--tools">${autoSave
+        <div class="editor-author-actions story-editor-actions--tools">${autoSave
           ? button('finish-design', '完成编辑')
           : button('save', pathForm ? '保存目录资料' : '保存目录', Boolean(working.sorting))
             + (working.create ? button('cancel', '取消') : button('reset-design', '取消编辑'))}</div>` : ''}
@@ -389,8 +389,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
         + (movable(node) ? button('move', '移动目录', busy) : '') : '');
     return `<div class="story-editor-authoring story-hierarchy-inspector">
       <p class="story-hierarchy-path" title="层级位置">${e(pathNode ? `${initTitle} / ${node.hierarchyString.split('/').join(' / ')}` : path(navigation.selectedDirectoryKey))}</p>
-      ${node?.modName && !pathNode ? `<p class="story-editor-hint">所属 Mod ${e(node.modName)}</p>` : ''}
-      ${options.sourceLabel ? `<p class="story-editor-hint">${e(options.sourceLabel)}</p>` : ''}
+      ${node?.modName && !pathNode ? `<p class="editor-author-hint">所属 Mod ${e(node.modName)}</p>` : ''}
+      ${options.sourceLabel ? `<p class="editor-author-hint">${e(options.sourceLabel)}</p>` : ''}
       ${options.setupPacks.map(id => `<button type="button" class="mini-action" data-directory-setup-pack="${e(id)}">建立工作副本 · ${e(id)}</button>`).join('')}
       ${details ? renderEditorReviewFields(ctx, '层级状态', [
         { label: '构建来源', content: e(details.origin) },
@@ -403,7 +403,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
           ? [{ label: '应用后', content: e(next?.definition.id === applied?.definition.id && appliedLabel(next) === appliedLabel(applied)
             ? '资料有更新' : appliedLabel(next)) }] : []),
       ])}
-        <p class="story-editor-hint">选择已有资料后可预览。</p>
+        <p class="editor-author-hint">选择已有资料后可预览。</p>
         <ul class="story-editor-tree" aria-label="选择已有手动资料">
           <li><button type="button" class="story-editor-tree-row" data-directory-action="candidate:" aria-pressed="${!working.create && !selected}">路径默认显示</button></li>
           ${choices.map(row => `<li><button type="button" class="story-editor-tree-row"
@@ -411,13 +411,13 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
             <span class="story-editor-tree-name">${e(row.definition.title || row.definition.id)}</span><small>${e(row.modName)}</small></button></li>`).join('')}
         </ul>
       ` : ''}
-      <div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="资料操作">${actions}</div>
+      <div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="资料操作">${actions}</div>
       ${pathNode ? `
-        ${writable && choices.some(row => row.modName === editing?.manifest.modName) ? `<div class="story-editor-actions story-editor-actions--tools" role="group" aria-label="显示设置">
+        ${writable && choices.some(row => row.modName === editing?.manifest.modName) ? `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="显示设置">
           ${ownsDesign(node) ? button('primary-design', '设为主资料', Boolean(working.create) || working.editingDesign || selected?.definition.primary === 'design') : ''}
           ${button('primary-path', '恢复默认显示', Boolean(working.create) || working.editingDesign || node.hierarchyPrimary?.definition.primary === 'path' && node.hierarchyPrimary.modName === editing?.manifest.modName)}
         </div>` : ''}` : ''}
-      ${canSetPath() && !working.create ? `<div class="story-editor-actions story-editor-actions--tools">
+      ${canSetPath() && !working.create ? `<div class="editor-author-actions story-editor-actions--tools">
         ${field('placement-hierarchy', '层级路径（用 / 分隔）', targetPath ?? (pathNode ? node.hierarchyString : ''))}
         ${targetEntry ? field('placement-order', '入口顺序', placement?.order, 'number') : ''}
         ${button('place-path', '按路径归档')}${canPlace(node) ? button('place', '将当前内容放在这里') : ''}</div>` : ''}

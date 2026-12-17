@@ -195,7 +195,7 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
     content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}">${!spec.categories && spec.source ? select(spec.source, 'source') : ''}
-      ${spec.sourceWarning ? `<p class="story-editor-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="story-editor-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
+      ${spec.sourceWarning ? `<p class="editor-author-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="editor-author-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
 }
 
 const mountedExplorer = new WeakMap<HTMLElement, {

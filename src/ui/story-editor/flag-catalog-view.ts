@@ -73,7 +73,7 @@ export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState):
     </div>`;
   }).join('');
   const boundaries = catalog.boundaries.map(boundary => `<div data-editor-key="flag-import:${e(boundary.key)}">${renderStoryIdentityInline(ctx, boundary.call.to.kind, title(boundary.call.to), boundary.call.to.id)}<span> · ${e(boundary.call.label)} · ${boundary.missing ? '目标不存在' : boundary.included === undefined ? '尚未获取' : boundary.included ? '已纳入 flag 信息' : '未纳入 flag 信息'}</span><button type="button" class="mini-action" data-story-flag-import="${e(boundary.key)}"${(state.storageBlocked || Boolean(state.readOnlyReason)) || boundary.missing ? ' disabled' : ''}>${boundary.included === undefined ? '获取 Entry flag 信息' : '更改获取选择'}</button></div>`).join('');
-  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="story-editor-error">${e(target.id)}：无法获取 flag，目标不存在。</p>`).join('')}</section>`;
+  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="editor-author-error">${e(target.id)}：无法获取 flag，目标不存在。</p>`).join('')}</section>`;
 }
 
 export function renderStoryFlagSuggestions(ctx: UIContext, state: StoryEditorState): string {

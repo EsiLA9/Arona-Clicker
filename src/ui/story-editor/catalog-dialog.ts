@@ -168,13 +168,13 @@ export function openStoryCatalogDialog(modal: ModalManager, ctx: UIContext, trig
       ${depth === 2 ? '<p>保存到此篇章，不分章。</p>' : ''}
       ${depth > 1 ? `${canEditEntry ? `<label>条目顺序<input data-catalog-order value="${escape(order)}" inputmode="decimal" placeholder="留空使用自动值"></label>` : '<p>当前 Entry 所属 Mod 未处于编辑态。</p>'}
         <h4>同级条目 · ${siblings.length}</h4>
-        ${siblings.some(item => item.canEdit) ? `<p class="story-editor-hint">${filter ? '查看全部目录时可拖动排序。' : '拖动条目调整顺序。顺序值留空时使用自动值。'}</p>` : ''}
+        ${siblings.some(item => item.canEdit) ? `<p class="editor-author-hint">${filter ? '查看全部目录时可拖动排序。' : '拖动条目调整顺序。顺序值留空时使用自动值。'}</p>` : ''}
         ${siblings.length ? `<ul class="story-catalog-siblings">${siblings.map(({ row, title, explicit, effective, canEdit }) => `<li data-editor-key="catalog-entry:${escape(row.id)}" data-catalog-row="${escape(row.id)}">
           ${canEdit && !filter ? '<span data-catalog-drag draggable="true" title="拖动排序">⠿</span>' : ''}
           <div>${renderStoryIdentityInline(ctx, 'entry', title, row.id)}<small>${row.id === entry.id ? '当前入口 · ' : ''}${escape(scope(row))} · ${explicit === undefined ? '自动 ' : '顺序 '}${effective}${canEdit ? '' : ' · 只读'}</small></div>
           ${canEdit && row.id !== entry.id ? `<label>顺序<input data-catalog-peer-order="${escape(row.id)}" value="${escape(orderInputs.get(row.id) ?? String(explicit ?? ''))}" inputmode="decimal" placeholder="自动"></label>` : ''}
         </li>`).join('')}</ul>` : '<p>当前筛选下无同级条目。</p>'}` : ''}
-      <div class="story-editor-actions"><button type="button" class="mini-action" data-catalog-root>回到目录根</button>
+      <div class="editor-author-actions"><button type="button" class="mini-action" data-catalog-root>回到目录根</button>
         ${next && canEditEntry ? `<label>新${next}名称<input data-catalog-new-name></label><button type="button" class="mini-action" data-catalog-add>新建${next}</button>` : ''}
       </div>`;
   };
@@ -186,7 +186,7 @@ export function openStoryCatalogDialog(modal: ModalManager, ctx: UIContext, trig
       ${[...initIds].map(id => `<option value="init:${escape(id)}">${escape(initName(id))} · ${escape(id)}</option>`).join('')}</select></label></div>
       <div class="story-catalog-columns"><section data-catalog-browse aria-label="故事目录">${browse()}</section>
       <section data-catalog-destination aria-label="目标位置">${destination()}</section></div>`,
-    footer: `<p class="story-editor-error condition-tree-error" data-catalog-error role="alert" hidden></p>
+    footer: `<p class="editor-author-error condition-tree-error" data-catalog-error role="alert" hidden></p>
       ${original && canEditEntry ? '<button type="button" class="mini-action mini-action--danger" data-modal-action="remove-catalog">移除目录位置</button>' : ''}
       <button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-catalog">${canEditEntry ? '确认位置' : '保存条目顺序'}</button>`,
     onClose: () => {

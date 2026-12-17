@@ -1,5 +1,5 @@
-import book from '../../story-editor/book.svg?raw';
-import clapperboard from '../../story-editor/clapperboard.svg?raw';
+import book from './assets/book.svg?raw';
+import clapperboard from './assets/clapperboard.svg?raw';
 
 export type EditorEntryIconType = 'active' | 'passive';
 export type EditorWorldIconType = 'init' | 'area' | 'spot';

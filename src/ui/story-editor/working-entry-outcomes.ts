@@ -65,7 +65,7 @@ export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: 
       <span>${field.label}</span><div><button type="button" class="mini-action" data-working-entry-condition="${ePath}"${lock}>${current === undefined ? '添加条件' : '编辑条件'}</button>
       ${field.optional && current !== undefined ? `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$working-entry" data-value-path="${ePath}"${lock}>清除条件</button>` : ''}</div></div>`;
     if (last === 'effects') return renderWorkingListButton(ctx, `entry:${JSON.stringify(path)}`, '编辑效果', current, disabled);
-    if (last === 'talkletIndex') return `<label class="story-editor-property">Talklet 序号<input data-editor-key="entry-outcome:${ePath}" inputmode="decimal"
+    if (last === 'talkletIndex') return `<label class="editor-author-property">Talklet 序号<input data-editor-key="entry-outcome:${ePath}" inputmode="decimal"
       data-value-input="number" data-value-scope="$working-entry" data-value-path="${ePath}" value="${e(String(current ?? ''))}"${lock}></label>`;
     if (last === 'kind' && path[0] === 'followUps') return `<code>${e(String(current ?? ''))}</code>`;
     const kind = typeof last === 'string' && Object.prototype.hasOwnProperty.call(references, last) ? references[last] : undefined;
@@ -74,7 +74,7 @@ export function renderEntryOutcomeValue(ctx: UIContext, path: ValuePath, value: 
         .map(([value, label]) => ({ value, label, disabled: false })) : undefined;
     if (!options) return;
     const raw = typeof current === 'string' ? current : '';
-    return `<label class="story-editor-property">${last === 'reveal' ? '揭示内容' : last === 'areaId' ? '区域' : last === 'storyId' ? 'Story' : 'Entry'}
+    return `<label class="editor-author-property">${last === 'reveal' ? '揭示内容' : last === 'areaId' ? '区域' : last === 'storyId' ? 'Story' : 'Entry'}
       <select data-editor-key="entry-outcome:${ePath}" data-value-input="string" data-value-scope="$working-entry" data-value-path="${ePath}"${kind ? ` data-story-reference="${kind}"` : ''}${lock}>
         <option value=""${raw ? '' : ' selected'}>请选择</option>
         ${raw && !options.some(option => option.value === raw) ? `<option value="${e(raw)}" selected data-reference-missing>${e(raw)}（引用不存在）</option>` : ''}

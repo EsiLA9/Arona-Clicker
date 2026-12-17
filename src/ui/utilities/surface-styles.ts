@@ -1,9 +1,7 @@
 import type { ToastService } from '../components/shared/toast';
 
 async function loadEditorWorkspaceStyles(): Promise<void> {
-  await import('../css/overlay-scrollbar.css');
-  await import('../css/editor-workspace.css');
-  await import('../css/editor-directory.css');
+  await Promise.all([import('../css/overlay-scrollbar.css'), import('../css/editor-workspace.css'), import('../css/editor-directory.css')]);
 }
 
 async function loadStoryEditorStyles(): Promise<void> {
@@ -13,7 +11,7 @@ async function loadStoryEditorStyles(): Promise<void> {
 
 const surfaceStyles = {
   story: loadStoryEditorStyles,
-  'world-editor': loadStoryEditorStyles,
+  'world-editor': loadEditorWorkspaceStyles,
   runtime: () => import('../css/runtime-editor.css'),
   operation: () => import('../css/operation-workspace.css'),
   'map-entry': () => import('../css/map-entry-workspace.css'),
@@ -25,31 +23,42 @@ const surfaceStyles = {
 type Surface = keyof typeof surfaceStyles;
 export type SurfaceStyleLoader = (surface: Surface) => Promise<void> | undefined;
 const ready = new Set<Surface>();
+const pending = new Map<Surface, Promise<void>>();
 
 export const loadSurfaceStyles: SurfaceStyleLoader = surface => {
   if (ready.has(surface)) return;
-  return surfaceStyles[surface]().then(() => { ready.add(surface); });
+  const existing = pending.get(surface);
+  if (existing) return existing;
+  const loading = surfaceStyles[surface]().then(() => { ready.add(surface); }).finally(() => { pending.delete(surface); });
+  pending.set(surface, loading);
+  return loading;
 };
+
+const ownerLoads = new WeakMap<object, object>();
 
 export function withSurfaceStyles(
   host: { loadSurfaceStyles?: SurfaceStyleLoader; toast: ToastService },
   surface: Surface,
   trigger: Element,
   open: () => void,
+  owns = () => true,
 ): void {
   if (trigger.getAttribute('aria-busy') === 'true') return;
+  const request = {};
+  ownerLoads.set(host, request);
+  const current = () => trigger.isConnected && owns() && ownerLoads.get(host) === request;
   const loading = host.loadSurfaceStyles?.(surface);
   if (!loading) {
-    open();
+    if (current()) open();
     return;
   }
   trigger.setAttribute('aria-busy', 'true');
   void loading.then(() => {
     trigger.removeAttribute('aria-busy');
-    if (trigger.isConnected) open();
+    if (current()) open();
   }, error => {
     trigger.removeAttribute('aria-busy');
-    if (trigger.isConnected) host.toast.show('界面样式加载失败，请刷新页面后重试。', 'error');
+    if (current()) host.toast.show('界面样式加载失败，请刷新页面后重试。', 'error');
     console.error(error);
   });
 }

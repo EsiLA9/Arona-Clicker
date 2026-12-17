@@ -59,7 +59,7 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
         slot,key:'settings-'+slot,hostId:'settings-'+slot,bindingKey:JSON.stringify([slot,draft.id,draft.key]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',title:slot==='center'?entityRoute(draft.key)!.label:'设置来源',
         content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(draft.path)}</code>`:
-          `<label class="story-editor-property">${draft.key}<textarea rows="18" data-setting-value>${e(draft.text)}</textarea></label>
+          `<label class="editor-author-property">${draft.key}<textarea rows="18" data-setting-value>${e(draft.text)}</textarea></label>
           <button class="mini-action" data-save-setting>${draft.original===undefined?'未声明 · 创建配置':'保存配置'}</button>
           <p role="status">${e(draft.message)}</p>`,
         bind(root,signal){

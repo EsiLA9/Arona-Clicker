@@ -97,8 +97,8 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
         : '';
     return `<div class="condition-tree-fields" data-editor-key="condition-properties:${selected.id}">
       <h3>${title}</h3>${fields}
-      ${hint ? `<small class="story-editor-hint">${hint}</small>` : ''}
-      <div class="story-editor-actions">${actions}${isRoot ? '' : '<button type="button" class="mini-action mini-action--danger" data-condition-remove>删除节点</button>'}</div>
+      ${hint ? `<small class="editor-author-hint">${hint}</small>` : ''}
+      <div class="editor-author-actions">${actions}${isRoot ? '' : '<button type="button" class="mini-action mini-action--danger" data-condition-remove>删除节点</button>'}</div>
     </div>`;
   };
 
@@ -109,7 +109,7 @@ export function openConditionTreeDialog(modal: ModalManager, ctx: UIContext, tri
       <section class="condition-tree-pane" aria-label="条件树" data-condition-tree><ul class="condition-tree-list">${renderNode(root)}</ul></section>
       <section class="condition-tree-pane" aria-label="节点属性" data-condition-properties>${properties()}</section>
     </div><div class="condition-reference-page" data-condition-reference-page hidden></div>`,
-    footer: `<p class="story-editor-error condition-tree-error" data-condition-error role="alert" hidden></p><button type="button" class="modal-close">取消</button>${options.commitIncomplete
+    footer: `<p class="editor-author-error condition-tree-error" data-condition-error role="alert" hidden></p><button type="button" class="modal-close">取消</button>${options.commitIncomplete
       ? '<button type="button" class="mini-action" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>' : ''}<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认</button>`,
     onClose: options.onClose,
     onAction: action => {
@@ -354,7 +354,7 @@ export function renderWorkingConditionField(ctx: Pick<UIContext, 'escapeHtml'>, 
           : typeof group?.target === 'string' ? '单条条件' : '待配置';
   const disabled = options.readOnly || options.pending ? ' disabled' : '';
   return `<section class="story-editor-trigger-condition" data-editor-key="working-condition:${e(field)}">
-    <div><h3>${e(label)}</h3><p>${e(summary)}</p></div><div class="story-editor-actions story-editor-actions--tools">
+    <div><h3>${e(label)}</h3><p>${e(summary)}</p></div><div class="editor-author-actions story-editor-actions--tools">
     <button type="button" class="mini-action" data-working-condition="${e(field)}"${disabled}>${value === undefined ? '配置条件' : '编辑条件'}</button>
     ${options.optional && value !== undefined ? `<button type="button" class="mini-action" data-working-clear-condition="${e(field)}"${disabled}>移除条件</button>` : ''}</div></section>`;
 }

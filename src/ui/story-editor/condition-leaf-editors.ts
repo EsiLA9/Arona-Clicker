@@ -96,7 +96,7 @@ export function renderConditionLeafFields(node: ConditionTreeLeaf, view: Conditi
   return `${targetControl}
     ${target && target !== 'alwaysTrue' ? keyControl : ''}
     ${keyChoices.length ? `<datalist id="${list}">${keyChoices.map(item => `<option value="${escape(item.value)}" label="${escape(item.label)}"></option>`).join('')}</datalist>` : ''}
-    ${hint ? `<small class="story-editor-hint">${escape(hint)}</small>` : ''}
+    ${hint ? `<small class="editor-author-hint">${escape(hint)}</small>` : ''}
     ${view.select('comparator', labels.comparator, node.comparator, editor?.comparators ?? STORY_CONDITION_COMPARATORS, `选择${labels.comparator}`)}
     <label data-editor-key="condition-label:value">${escape(labels.value)}<input data-condition-field="value" value="${escape(node.value)}" inputmode="decimal"></label>`;
 }

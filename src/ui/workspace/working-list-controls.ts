@@ -65,12 +65,12 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const items = new Set(getOptions('item').filter(option => !option.disabled).map(option => option.value));
   const choice = (field: string, label: string, value: unknown, items: readonly { value: string; label: string; disabled?: boolean }[]) => {
     const current = typeof value === 'string' ? value : '';
-    return `<label class="story-editor-property">${e(label)}<select data-working-list-field="${field}">
+    return `<label class="editor-author-property">${e(label)}<select data-working-list-field="${field}">
       <option value=""${field === 'op' || field === 'type' ? ' disabled' : ''}>请选择</option>${current && !items.some(item => item.value === current) ? `<option value="${e(current)}" selected>${e(current)}（原值）</option>` : ''}
       ${items.map(item => `<option value="${e(item.value)}"${current === item.value ? ' selected' : ''}${item.disabled ? ' disabled' : ''}>${e(item.label)}</option>`).join('')}</select></label>`;
   };
   const text = (field: string, label: string, value: unknown) =>
-    `<label class="story-editor-property">${e(label)}<input data-working-list-field="${field}" value="${e(String(value ?? ''))}"></label>`;
+    `<label class="editor-author-property">${e(label)}<input data-working-list-field="${field}" value="${e(String(value ?? ''))}"></label>`;
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) => choice(field, label, value, getOptions(kind));
   const renderFields = (row: Row) => {
     const { fields } = row;
@@ -91,8 +91,8 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         [{ value: 'true', label: '展示' }, { value: 'false', label: '隐藏' }]) : '');
   };
   const renderRows = () => rows.map((row, index) => `<fieldset data-working-list-row="${index}"><legend>第 ${index + 1} 项</legend>
-    ${row ? renderFields(row) : '<p class="story-editor-error">条目必须是对象。</p>'}
-    <div class="story-editor-actions"><button type="button" class="mini-action" data-working-list-action="up"${index === 0 ? ' disabled' : ''}>上移</button>
+    ${row ? renderFields(row) : '<p class="editor-author-error">条目必须是对象。</p>'}
+    <div class="editor-author-actions"><button type="button" class="mini-action" data-working-list-action="up"${index === 0 ? ' disabled' : ''}>上移</button>
     <button type="button" class="mini-action" data-working-list-action="down"${index === rows.length - 1 ? ' disabled' : ''}>下移</button>
     <button type="button" class="mini-action mini-action--danger" data-working-list-action="remove">移除</button></div></fieldset>`).join('');
   const compile = (incomplete: boolean) => {
@@ -152,9 +152,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   };
   const panel = openStoryEditorDialog(modal, {
     title: options.label,
-    body: `<div class="story-editor-dialog__fields" data-working-list-rows>${renderRows()}</div>
+    body: `<div class="editor-author-fields" data-working-list-rows>${renderRows()}</div>
       <button type="button" class="mini-action" data-working-list-action="add">添加</button>
-      <p data-working-list-error class="story-editor-error" role="alert" hidden></p>`,
+      <p data-working-list-error class="editor-author-error" role="alert" hidden></p>`,
     footer: '<button type="button" class="modal-close">取消</button>'
       + (options.allowIncomplete ? '<button type="button" class="mini-action" data-modal-action="retain-working-list" hidden>保存待修正原文</button>' : '')
       + '<button type="button" class="primary-button" data-modal-action="commit-working-list">保存</button>',

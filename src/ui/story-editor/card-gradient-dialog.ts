@@ -20,7 +20,7 @@ export function openStoryCardGradientDialog(modal: ModalManager, ctx: UIContext,
         <label>起色<input type="color" name="start" value="${initial.start}"></label>
         <label>止色<input type="color" name="end" value="${initial.end}"></label>
       </div>
-      <p class="story-editor-error" data-card-gradient-error role="status" hidden></p>`,
+      <p class="editor-author-error" data-card-gradient-error role="status" hidden></p>`,
     footer: '<button type="button" class="modal-close">取消</button><button type="button" class="mini-action" data-modal-action="reset">恢复自动配色</button><button type="button" class="primary-button" data-modal-action="apply">应用到草稿</button>',
     onClose: () => { onPreview(applied ? pending : original); onClose(); },
     onAction: action => {

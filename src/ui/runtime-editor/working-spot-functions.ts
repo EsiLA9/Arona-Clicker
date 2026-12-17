@@ -85,7 +85,7 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
     value="${e(typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''))}"${number ? ' inputmode="decimal"' : ''}></label>`;
   const reference = (label: string, key: string, row: unknown) =>
     `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), valueAt(row, [key]))}</select></label>`;
-  const order = (scope: 'function' | 'pool', index: number, size: number) => `<div class="story-editor-actions">
+  const order = (scope: 'function' | 'pool', index: number, size: number) => `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-spot-${scope}-command="up"${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="down"${index + 1 < size ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="remove">移除</button></div>`;

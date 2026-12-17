@@ -27,13 +27,13 @@ export function openLocalFlagNavi(modal: ModalManager, ctx: UIContext, catalog: 
   const body = rows.map((uses,index)=>{
     const first = uses[0], available = options.includeInternal || uses.some(use=>use.available);
     const search = [first.name,first.scope,...uses.flatMap(use=>[use.source.id,use.nodeId ?? '',labels[use.usage]])].join(' ').toLocaleLowerCase();
-    return `<section class="story-editor-flag-navi-row" data-flag-navi-search="${e(search)}"><button type="button" class="story-editor-list-item" data-modal-action="flag-navi-select:${index}"${available?'':' disabled'}${first.name===options.current?' aria-current="true"':''}><strong>${e(first.name)}</strong><small>${e(first.scope)} · ${[...new Set(uses.map(use=>labels[use.usage]))].join(' / ')}</small>${available?'':'<small>其他 Entry 内部标记，未声明向当前作用域回传</small>'}</button><div class="story-editor-actions">${uses.map(use=>{
+    return `<section class="story-editor-flag-navi-row" data-flag-navi-search="${e(search)}"><button type="button" class="story-editor-list-item" data-modal-action="flag-navi-select:${index}"${available?'':' disabled'}${first.name===options.current?' aria-current="true"':''}><strong>${e(first.name)}</strong><small>${e(first.scope)} · ${[...new Set(uses.map(use=>labels[use.usage]))].join(' / ')}</small>${available?'':'<small>其他 Entry 内部标记，未声明向当前作用域回传</small>'}</button><div class="editor-author-actions">${uses.map(use=>{
       const source = sources.push(use)-1;
       return `<button type="button" class="mini-action" data-modal-action="flag-navi-source:${source}" title="${e(use.path)}">查看来源：${e(use.source.id)}${use.nodeId?` / ${e(use.nodeId)}`:''}</button>`;
     }).join('')}</div></section>`;
   }).join('');
   modal.open({appearance:'editor',title:'局部标记 Navi',panelClass:'story-editor-flag-navi',width:640,
-    body:`<label>搜索局部标记<input type="search" data-flag-navi-query placeholder="标记名、Story / Entry ID 或节点 ID" autocomplete="off"></label><p class="story-editor-hint">选择标记填回原字段；查看来源会进入对应文档。仍可关闭后自由输入名称。</p><div data-flag-navi-list>${body}</div><p class="story-editor-empty" data-flag-navi-empty${rows.length?' hidden':''}>没有匹配的局部标记。</p>`,
+    body:`<label>搜索局部标记<input type="search" data-flag-navi-query placeholder="标记名、Story / Entry ID 或节点 ID" autocomplete="off"></label><p class="editor-author-hint">选择标记填回原字段；查看来源会进入对应文档。仍可关闭后自由输入名称。</p><div data-flag-navi-list>${body}</div><p class="story-editor-empty" data-flag-navi-empty${rows.length?' hidden':''}>没有匹配的局部标记。</p>`,
     footer:'<button type="button" class="mini-action modal-close">取消</button>',onClose:options.close,
     onAction:action=>{
       const [kind,raw] = action.split(':'); const index = Number(raw);

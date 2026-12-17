@@ -20,7 +20,7 @@ export function renderWorkingEntrySelect(ctx: UIContext, field: string, label: s
   options: readonly { value: string; label: string; disabled?: boolean }[], ref?: StoryReferenceKind): string {
   const e = ctx.escapeHtml;
   const current = value === undefined ? '' : String(value);
-  return `<label class="story-editor-property">${e(label)}<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}"` : ''}${disabled}>
+  return `<label class="editor-author-property">${e(label)}<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}"` : ''}${disabled}>
     ${options.some(option => option.value === current) ? '' : `<option value="${e(current)}" selected${current ? ' data-reference-missing' : ''}>${e(current ? `${current}（原值）` : '请选择')}</option>`}
     ${options.map(option => `<option value="${e(option.value)}"${option.value === current ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}
   </select></label>`;
@@ -32,7 +32,7 @@ export function renderWorkingEntryActivation(ctx: UIContext, row: Record<string,
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) =>
     renderWorkingEntrySelect(ctx, field, label, value, disabled, storyReferenceOptions(ctx, kind), kind);
   const text = (field: string, label: string, value: unknown) =>
-    `<label class="story-editor-property">${ctx.escapeHtml(label)}<input data-editor-key="work-entry:${field}" data-working-entry-field="${field}" inputmode="decimal" value="${ctx.escapeHtml(String(value ?? ''))}"${disabled}></label>`;
+    `<label class="editor-author-property">${ctx.escapeHtml(label)}<input data-editor-key="work-entry:${field}" data-working-entry-field="${field}" inputmode="decimal" value="${ctx.escapeHtml(String(value ?? ''))}"${disabled}></label>`;
   const activation = workingEntryInput(row, pending, 'activation');
   const kind = valueAt(activation, ['kind']);
   let fields = select('activation.kind', '激活方式', kind, [['active', '主动接取'], ['random', '随机抽取'], ['affection', '好感／角色阶段']]);
@@ -53,7 +53,7 @@ export function renderWorkingEntryActivation(ctx: UIContext, row: Record<string,
       : text('activation.when.level', '好感等级', valueAt(activation, ['when', 'level']));
   }
   if (kind === 'affection' || kind === 'random') fields += text('activation.cooldownFrames', '冷却帧数', valueAt(activation, ['cooldownFrames']));
-  return fields + (pending?.some(input => input.field === 'activation') ? '<p class="story-editor-error" role="status">激活原文已保存，请补齐或修正字段。</p>' : '');
+  return fields + (pending?.some(input => input.field === 'activation') ? '<p class="editor-author-error" role="status">激活原文已保存，请补齐或修正字段。</p>' : '');
 }
 
 export function renderWorkingEntryAvailability(ctx: UIContext, row: Record<string, unknown>, disabled: string): string {
@@ -62,8 +62,8 @@ export function renderWorkingEntryAvailability(ctx: UIContext, row: Record<strin
   const missing = chosen.filter(id => !options.some(option => option.value === id))
     .filter((id): id is string => typeof id === 'string').map(value => ({ value, label: `${value}（引用不存在）`, disabled: false }));
   const e = ctx.escapeHtml;
-  return `<fieldset><legend>适用世界线</legend><small class="story-editor-hint">全部取消时适用于各世界线。</small>
-    ${[...options, ...missing].map(option => `<label class="story-editor-property" data-editor-key="entry-init:${e(option.value)}">
+  return `<fieldset><legend>适用世界线</legend><small class="editor-author-hint">全部取消时适用于各世界线。</small>
+    ${[...options, ...missing].map(option => `<label class="editor-author-property" data-editor-key="entry-init:${e(option.value)}">
       <input type="checkbox" data-working-entry-field="availableInits" value="${e(option.value)}"${chosen.includes(option.value) ? ' checked' : ''}${option.disabled && !chosen.includes(option.value) ? ' disabled' : disabled}>
       ${e(option.label)}</label>`).join('')}</fieldset>`;
 }

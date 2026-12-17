@@ -96,6 +96,7 @@
 !/tests/ui/workspace/editor-explorer-structure.test.ts
 !/tests/ui/workspace/story-search-behavior.test.ts
 !/tests/ui/workspace/dev-navigation-routing.test.ts
+!/tests/ui/workspace/surface-styles.test.ts
 /.codex/
 /.galhcg/
 /.playwright-cli/

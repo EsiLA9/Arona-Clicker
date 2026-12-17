@@ -266,7 +266,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities'))) : '')
-    + `<div class="story-editor-actions">
+    + `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
       ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
       <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
@@ -299,7 +299,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     ? resolveWorldSummary(catalog, target) : undefined;
   const readIssue = authoringSource?.diagnostics[0];
   const authoringDiagnostics = hasWorkingCopy && authoringSource?.authoringDiagnostics?.length
-    ? `<details class="story-editor-hint"><summary>${authoringSource.authoringDiagnostics.length} 条作者来源诊断</summary><ul>${authoringSource.authoringDiagnostics.map(item => `<li>${e(item)}</li>`).join('')}</ul></details>` : '';
+    ? `<details class="editor-author-hint"><summary>${authoringSource.authoringDiagnostics.length} 条作者来源诊断</summary><ul>${authoringSource.authoringDiagnostics.map(item => `<li>${e(item)}</li>`).join('')}</ul></details>` : '';
   return target && !summary
     ? `<p role="status">${hasWorkingCopy ? readIssue ? `工作文件 ${e(readIssue.path)} 有读取问题：${e(readIssue.message)}`
       : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
@@ -818,7 +818,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               <label>描述<textarea data-working-init-description></textarea></label>
               ${kind === 'area' ? `<label>所属世界线${renderAreaReference(ctx, 'data-working-area-init', child ? opened.value.id : opened.value.initId, 'init')}</label>`
               : kind === 'spot' ? `<label>所属区域${renderAreaReference(ctx, 'data-working-spot-area', child ? opened.value.id : opened.value.areaId, 'area')}</label>` : ''}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
-              + '<p class="story-editor-error" data-working-init-error role="alert" hidden></p>',
+              + '<p class="editor-author-error" data-working-init-error role="alert" hidden></p>',
             footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
             onAction: action => {
               if (action !== 'commit-working-init') return;

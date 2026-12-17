@@ -107,7 +107,7 @@
 
 .modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body > :first-child { margin-top: 0; }
 
-.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(small, .story-editor-hint) {
+.modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(small, .editor-author-hint) {
    font-size: 13px;
    line-height: 1.6;
 }

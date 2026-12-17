@@ -40,7 +40,7 @@ export function renderStoryRelations(ctx: UIContext, state: StoryEditorState): s
   const prerequisite=activation?.kind==='affection'&&activation.when.kind==='after-story'?activation.when.storyId:undefined;
   const dependency = prerequisite ? `<h3>激活所需的前置故事</h3>${row({ kind: 'story', id: prerequisite },
     'activation-prerequisite', '完成后可触发；不属于本 Entry 的调用链或局部标记作用域。')}` : '';
-  const hint = target.kind === 'entry' ? '<p class="story-editor-hint">包含起始 Story 与各分支可能到达的 Story / Entry，不表示实际执行顺序。</p>' : '';
+  const hint = target.kind === 'entry' ? '<p class="editor-author-hint">包含起始 Story 与各分支可能到达的 Story / Entry，不表示实际执行顺序。</p>' : '';
   const calls = list(outgoing);
   return `<section class="story-editor-relations" data-editor-key="relations:${e(target.kind)}:${e(target.id)}">
     ${renderEditorReviewSection(ctx, 'outgoing', target.kind === 'entry' ? '潜在调用集' : '调用表', hint + (calls || '<p class="editor-review-empty">暂无调用关系。</p>'), '暂无调用关系。')}

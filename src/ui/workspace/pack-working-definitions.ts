@@ -159,7 +159,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       const resolution = conflict ? `<p role="alert">${e(name)} 的文件值已被 JSON 编辑更改：${e(currentOriginal ?? '（字段不存在）')}；表单仍保留：${e(draft.raw)}。
         <button type="button" class="mini-action" data-working-input-resolution="use-file" data-working-input-field="${e(name)}">采用文件值</button>
         <button type="button" class="mini-action" data-working-input-resolution="retry-input" data-working-input-field="${e(name)}">基于文件新值重试</button></p>` : '';
-      return `<label class="story-editor-property">${e(name)}${asText ? '' : '（JSON）'}${control}</label>${resolution}`;
+      return `<label class="editor-author-property">${e(name)}${asText ? '' : '（JSON）'}${control}</label>${resolution}`;
     }).join('') : '';
     const create = files.length ? `<details><summary>新增定义</summary><label>文件 <select data-working-new-path>${files.map(item => `<option>${e(item.path)}</option>`).join('')}</select></label>
       <label>类型 <select data-working-new-table>${visibleTables.map(key => `<option value="${key}">${labels[key]}</option>`).join('')}</select></label>

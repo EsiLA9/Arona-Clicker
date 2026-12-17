@@ -61,7 +61,7 @@ function renderCheckItem(ctx: UIContext, state: StoryEditorState, item: StoryPre
   return `<div class="story-preview-requirement">
     <div class="story-preview-requirement__summary" tabindex="0"><span>${ctx.escapeHtml(summary)}</span><strong data-preview-met="${item.requirement.met}">真实${resultLabel(item.requirement.met)}</strong></div>
     <div class="story-preview-requirement__hover" role="tooltip"><ul>${renderRequirement(ctx, state, item.requirement)}</ul></div>
-    ${adopted === undefined ? '' : `<span class="story-editor-hint">采用结果 · ${resultLabel(adopted)}</span>`}
+    ${adopted === undefined ? '' : `<span class="editor-author-hint">采用结果 · ${resultLabel(adopted)}</span>`}
   </div>`;
 }
 
@@ -148,7 +148,7 @@ export function createStoryPreviewFrame(ctx: UIContext, state: StoryEditorState)
     {
       ...column('left', '试播路线', `<div class="story-preview-side"><div class="story-preview-entry">${renderStoryIdentityInline(ctx, decisions.directStory ? 'story' : 'entry', decisions.entryTitle, decisions.directStory ? route[0]?.storyId : decisions.entryId)}${decisions.directStory ? '<small>直接试播正文</small>' : ''}</div>
         <ol class="story-preview-route">${route.map((item, index) => `<li data-editor-key="route:${index}"${item === current ? ' aria-current="step"' : ''}><small>${routeLabels[item.kind]}</small>${renderStoryIdentityInline(ctx, 'story', item.title, item.storyId)}</li>`).join('')}</ol></div>`),
-      footer: advanced ? undefined : '<div class="story-editor-actions story-editor-actions--tools story-preview-route-actions" role="group" aria-label="试播操作"><button type="button" class="mini-action" data-authoring-action="restart-preview">从头试播</button><button type="button" class="mini-action" data-authoring-action="close-preview">关闭试播</button></div>',
+      footer: advanced ? undefined : '<div class="editor-author-actions story-editor-actions--tools story-preview-route-actions" role="group" aria-label="试播操作"><button type="button" class="mini-action" data-authoring-action="restart-preview">从头试播</button><button type="button" class="mini-action" data-authoring-action="close-preview">关闭试播</button></div>',
     },
     { ...column('center', sceneName || '试播正文', visual), footer: `<div class="story-preview-footer"><p role="status">${e(notice || (pending ? '等待条件决定' : playback ? phaseLabels[playback.phase] : '等待开播'))}</p>${controls}</div>` },
     column('right', '条件记录', `<div class="story-preview-side">

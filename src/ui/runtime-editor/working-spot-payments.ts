@@ -65,7 +65,7 @@ export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unkno
   const e = ctx.escapeHtml;
   const attrs = (path: ValuePath) => `data-spot-path="${e(JSON.stringify(path))}"`;
   const actions = (path: ValuePath, index: number, count: number) =>
-    `<div class="story-editor-actions"><button type="button" class="mini-action" data-spot-command="up" ${attrs(path)}${index ? '' : ' disabled'}>上移</button>
+    `<div class="editor-author-actions"><button type="button" class="mini-action" data-spot-command="up" ${attrs(path)}${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-spot-command="down" ${attrs(path)}${index + 1 < count ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-command="remove" ${attrs(path)}>移除</button></div>`;
   const condition = (path: ValuePath, value: unknown) =>

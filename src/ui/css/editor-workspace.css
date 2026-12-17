@@ -432,3 +432,35 @@ button.editor-workspace__tool { cursor: pointer; }
   border-radius: 4px; background: var(--panel-light); color: var(--ink-on-panel-light); font: inherit;
 }
 .editor-pack-form [role='alert'] { margin: 0; }
+
+/* Shared author forms are present before any domain tool is loaded. */
+.editor-author-hint, [data-editor-status] { font-size: 12px; color: var(--muted-on-panel); }
+.editor-author-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
+.editor-author-fields { display: grid; gap: 14px; }
+.editor-author-fields > p { margin: 0; }
+.editor-author-error { color: var(--ink-on-panel); border-left: 3px solid var(--orange); padding-left: 8px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.editor-author-error[hidden] { display: none; }
+.editor-author-property { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; }
+.editor-author-property-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.editor-author-property-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  background: var(--panel-light);
+}
+.editor-workspace__group-body > .editor-author-property { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
+[data-editor-workspace-ribbon='expanded'] .editor-workspace__group-body > .editor-author-property { display: grid; gap: 3px; }
+.editor-author-error .mini-action { margin-inline-start: 8px; }

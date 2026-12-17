@@ -60,12 +60,15 @@ function navigateFromTopbar(ctrl: UIController, service: TopbarService, rightTab
 
 /** 绑定顶栏 / 全局工具条（render 后调用）；Workspace 栏动作由实例装配绑定。 */
 export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
-  scope.querySelector('#story-editor-launch')?.addEventListener('click', event => {
-    withSurfaceStyles(ctrl, 'story', event.currentTarget as Element, () => ctrl.openStoryEditor());
-  });
-  scope.querySelector('#world-editor-launch')?.addEventListener('click', event => {
-    withSurfaceStyles(ctrl, 'world-editor', event.currentTarget as Element, () => ctrl.openWorldBrowser());
-  });
+  for (const [id, surface, open] of [
+    ['#story-editor-launch', 'story', () => ctrl.openStoryEditor()],
+    ['#world-editor-launch', 'world-editor', () => ctrl.openWorldBrowser()],
+  ] as const) {
+    scope.querySelector(id)?.addEventListener('click', event => {
+      const token = ctrl.getCurrentSurfaceToken();
+      withSurfaceStyles(ctrl, surface, event.currentTarget as Element, open, () => ctrl.isSurfaceCurrent(token, false));
+    });
+  }
   bindDatapackActions(ctrl, scope);
   bindRuntimeDatapackEditorActions(ctrl, scope);
   scope.querySelectorAll<HTMLButtonElement>('[data-service]').forEach(button => {
