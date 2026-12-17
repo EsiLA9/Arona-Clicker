@@ -78,11 +78,6 @@ export function bindEvents(ctrl: UIController): () => void {
       refreshCharacterCollection(ctrl.modal);
     });
   };
-  on('characterAcquired', event => {
-    refreshCultivation(ctrl,event.variantId);
-    refreshCharacterCollectionOnce();
-  });
-  on('initEntered', refreshCharacterCollectionOnce);
   // Presentation navigation that can call back into StoryService must not run
   // while notifying a just-committed domain mutation.
   const activateStorySpace = (owner: string | null, channel: string): void => {
@@ -324,6 +319,14 @@ export function bindEvents(ctrl: UIController): () => void {
     const ctx = createUIContext(ctrl.game);
     const text = `移动到了 ${ctx.nameOf('area', event.areaId)}`;
     ctrl.pendingTravelChats.push({ text, owner: event.owner === undefined ? ctrl.panelState.conversationVariantId : event.owner, timestamp: Date.now() });
+  });
+  on('initEntered', event => {
+    if (event.type === 'initEntered') refreshCharacterCollectionOnce();
+  });
+  on('characterAcquired', event => {
+    if (event.type !== 'characterAcquired') return;
+    refreshCultivation(ctrl,event.variantId);
+    refreshCharacterCollectionOnce();
   });
   // 好感跨级 → 该角色对话空间聊天流 reward 风格提示行（第一迭代唯一升级播报）
   on('characterProgressChanged', event => {

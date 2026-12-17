@@ -113,29 +113,33 @@ it('releases only its toast portal and rejects late work after disposal', () => 
 it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callbacks if %s fails', async (failure) => {
   const hit = vi.fn(() => false);
   const active = new Set<(event: { type: string }) => void>();
-  let calls = 0;
-  let first: ((event: { type: string }) => void) | undefined;
-  const observe = (_type: string, handler: (event: { type: string }) => void) => {
-    if (++calls === 2 && failure === 'observe') throw new Error('registration broke');
+  let storyCallback: ((event: { type: string }) => void) | undefined;
+  const observe = (type: string, handler: (event: { type: string }) => void) => {
+    // Fail the next registration after Story work was queued, regardless of
+    // which independent observers were registered before it.
+    if (storyCallback && failure === 'observe') throw new Error('registration broke');
     active.add(handler);
-    if (!first) {
-      first = handler;
-      first({ type: 'storyTriggered' }); // queues work before the failure
+    if (type === 'storyTriggered' && !storyCallback) {
+      storyCallback = handler;
+      storyCallback({ type }); // deliver only to its matching subscription
     }
     return () => { active.delete(handler); };
   };
   const surface = { key: 'game', generation: 1, host: Symbol('partial-mount') };
   const attemptedProjection = vi.fn();
+  const readSurface = vi.fn(() => surface);
   const ctrl = {
     game: { story: { isBlockingMovement: hit } },
     host: { events: { observe, observeAny() { throw new Error('registration broke'); } } },
-    getCurrentSurfaceToken: () => surface,
+    getCurrentSurfaceToken: readSurface,
     refreshObservedRegion: attemptedProjection,
   } as unknown as UIController;
   expect(() => bindEvents(ctrl)).toThrow('registration broke');
   expect(active.size).toBe(0);
-  first?.({ type: 'storyTriggered' }); // callbacks held by another dispatch snapshot are inert
+  expect(readSurface).toHaveBeenCalledTimes(1); // work was queued before registration failed
+  storyCallback?.({ type: 'storyTriggered' }); // callbacks held by another dispatch snapshot are inert
   await Promise.resolve();
+  expect(readSurface).toHaveBeenCalledTimes(1); // the stale callback did not queue again
   expect(hit).toHaveBeenCalledTimes(1); // registration's initial read only
   expect(attemptedProjection).not.toHaveBeenCalled();
 });
