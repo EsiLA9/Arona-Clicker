@@ -1,4 +1,4 @@
-import type { OfflineWindow } from '../../contracts/runtime/save-checkpoint';
+import type { OfflineWindow, SaveBasis } from '../../contracts/runtime/save-checkpoint';
 export type OfflineOwner = OfflineWindow['owner'];
 export type OfflinePolicy = Readonly<{ id: string; maxElapsedMs(owner: OfflineOwner): number | null }>;
 export type OfflineWindowPlan =
@@ -12,6 +12,11 @@ export type OfflineWindowPlan =
 export function sameOfflineOwner(left: OfflineOwner, right: OfflineOwner): boolean {
   return left.scope === right.scope && left.progressId === right.progressId && left.initId === right.initId
     && left.worldProgressId === right.worldProgressId;
+}
+
+export function sameOfflineBasis(left: SaveBasis, right: SaveBasis): boolean {
+  return left.ruleVersion === right.ruleVersion && left.effectiveDigest === right.effectiveDigest
+    && left.assetDigest === right.assetDigest && left.materialDigest === right.materialDigest;
 }
 
 export function checkedOfflineTime(value: number): number {
@@ -29,9 +34,11 @@ export function openOfflineWindow(
   const through = Math.max(at, previous?.through ?? 0);
   // Preserve provenance for unconsumed segments. A finalized sub-tick carry is time,
   // not a prior rate grant; the next departure still samples its own effective rules.
-  if (previous?.eligibleMs) return { ...previous, through, open: true };
+  if (previous?.eligibleMs) return sameOfflineBasis(previous.basis, sample.basis)
+    ? { ...previous, through, open: true }
+    : previous; // Keep the proven interval, but do not extend it under different rules.
   return { ...sample, since: through, through, open: true, eligibleMs: 0,
-    remainderMs: previous?.remainderMs ?? 0, lastPolicyId: previous?.lastPolicyId ?? null };
+    remainderMs: previous?.remainderMs ?? 0, lastPolicyId: previous?.lastPolicyId ?? null, lastReceipt: previous?.lastReceipt ?? null };
 }
 
 /** Freezes elapsed eligible time without consuming it or granting anything. Active gaps never accumulate. */

@@ -1,9 +1,11 @@
-import { captureAutomaticProductionRates } from '../services/world/offline-production';
+import { readResourceAt } from '../state/resource-balances';
+import type { OfflineActivation, OfflineSettlementReceipt } from '../contracts/runtime/offline-production';
+import { captureAutomaticProductionRates, bindOfflineAccounts, compressOfflineProduction } from '../services/world/offline-production';
 import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
 import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
 import { progressOwner } from '../state/progress-owner';
 import { TICK_INTERVAL_MS } from '../../engine/system/tick-system';
-import { openOfflineWindow } from '../services/world/offline-window';
+import { openOfflineWindow, planOfflineWindow, sameOfflineBasis, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -1187,7 +1189,7 @@ export class GameInstance {
     });
   }
 
-  /** Manual, scheduled, batched and restored progress all call this committed frame. */
+  /** Manual, scheduled and batched online progress all call this committed frame. */
   tick(): CommandOutcome<TickResult> {
     if (!this._state.activeInit) return rejected('denied', 'NoActiveWorld');
     return this.mutations.commandCommit.execute<TickResult>('frame.tick', () => {
@@ -1428,6 +1430,44 @@ export class GameInstance {
     if (owner?.scope !== 'InitRun') return null;
     const rates = state.offline?.eligibleMs ? state.offline.rates : captureAutomaticProductionRates(this.gameNumSystem, this.registry, state);
     return openOfflineWindow(state.offline, sampledNow, { owner, basis, progressRevision, tickMs: TICK_INTERVAL_MS, rates });
+  }
+
+  /** Shared cold/return planning. Only the selected InitRun may receive the plan. */
+  planSelectedOffline(sampledNow: number, policy?: OfflinePolicy): OfflineWindowPlan | null {
+    const owner = progressOwner(this._state, 'InitRun');
+    return owner?.scope === 'InitRun' ? planOfflineWindow(owner, this._state.offline, sampledNow, policy) : null;
+  }
+
+  applySelectedOffline(plan: OfflineWindowPlan, basis: SaveBasis, operationId: string): OfflineActivation {
+    this.#writeGate.assertPreparing();
+    if (plan.kind === 'none') return { kind: 'none', reason: plan.reason };
+    if (!sameOfflineBasis(plan.window.basis, basis)) return { kind: 'none', reason: 'changed-content' };
+    let rates: ReturnType<typeof bindOfflineAccounts>;
+    try { rates = bindOfflineAccounts(plan.window.rates, this.registry, this._state); }
+    catch (error) {
+      if (error instanceof Error && error.message.startsWith('OfflineResourceUnavailable:')) {
+        return { kind: 'none', reason: 'missing-account' };
+      }
+      throw error;
+    }
+    const rows = compressOfflineProduction(rates, plan.ticks, account => ({ balance: readResourceAt(account, this._state) }));
+    const receipt: OfflineSettlementReceipt = {
+      operationId, from: plan.window.since, through: plan.consumedThrough,
+      elapsedMs: plan.elapsedMs, effectiveMs: plan.effectiveMs, ticks: plan.ticks,
+      tickMs: plan.window.tickMs, remainderMs: plan.next.remainderMs, clipped: plan.truncated,
+      source: plan.window.basis, sourceRevision: plan.window.progressRevision,
+      rows: rows.map(row => ({ resourceId: row.account.id, wallet: row.account.owner.scope, planned: row.planned, actual: row.actual })),
+    };
+    const applied = this.mutations.commandCommit.execute('offline.settle', context => {
+      this.mutations.applyOfflineProduction(context, plan, rows, receipt);
+      // Rebuild final read conditions, never replay transient frame/reward reactions.
+      this.affectorEngine.recheckAll('restore');
+      this.visibilityEngine.recomputeAll(this.mutations.stateForRules());
+      this.initService.reconcileInformationRevealWatches(false);
+      return ready(receipt);
+    });
+    if (applied.status !== 'committed') throw new Error('OfflineSettlementRejected:' + applied.reason);
+    return { kind: 'settled', receipt };
   }
 
   /** The host calls this on committed state, within its write barrier. No observer runs. */

@@ -2298,19 +2298,26 @@ export class UIController {
   }
 
   /** Enters the chosen run (creating it only if absent), without erasing account facts. */
-  enterInit(initId: string): void {
+  enterInit(initId: string): void | Promise<void> {
     this.themeFloatOpen = false;
-    if (!this.commands.enterInit(initId)) {
-      this.toast.show('无法进入该世界线，当前进度未改变', 'error');
-      return;
-    }
-    this.started = true;
-    this.navigateToService('game');
-    this.commands.start();
-    resetSessionPanelImpl(this);
-    const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
-    this.toast.show(`已进入 <b>${name}</b>`, 'success');
-    this.render();
+    const finish = (entered: boolean) => {
+      if (this.destroyed) return;
+      if (!entered || this.game.state.activeInit !== initId) {
+        this.toast.show('无法进入该世界线；若正式存档已变化，请重新打开', 'error');
+        return;
+      }
+      this.started = true;
+      this.navigateToService('game');
+      this.commands.start();
+      resetSessionPanelImpl(this);
+      const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
+      this.toast.show(`已进入 <b>${name}</b>`, 'success');
+      this.render();
+    };
+    const result = this.commands.enterInit(initId);
+    return typeof result === 'boolean' ? finish(result) : result.then(finish, () => {
+      if (!this.destroyed) this.toast.show('暂未确认切线结果，请重新打开正式进度核查。', 'error');
+    });
   }
 
   parkInit(): void {

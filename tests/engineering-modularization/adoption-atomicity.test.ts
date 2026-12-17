@@ -210,7 +210,7 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
 });
 
-it('cold restore retains a formal running window without replaying online frames or committing a cutoff', async () => {
+it('cold restore consumes a formal running window once without replaying online frames', async () => {
   let now = 500_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const a = await startup();
@@ -224,16 +224,20 @@ it('cold restore retains a formal running window without replaying online frames
   now += 7_000;
   const cold = await startup();
   expect(cold.game.state.totalFrames).toBe(initialFrame);
-  expect(cold.game.state.offline).toMatchObject({ since: 500_000, through: now, eligibleMs: 7000, open: false });
-  expect(await cold.adoption.read()).toEqual(anchor);
+  expect(cold.game.state.offline).toMatchObject({ since: now, through: now, eligibleMs: 0, open: false,
+    lastReceipt: { elapsedMs: 7000, ticks: 7 } });
+  const consumed = (await cold.adoption.read())!;
+  expect(consumed.progress.saveRevision).toBe(anchor.progress.saveRevision + 1);
   const again = await startup();
-  expect(again.game.state.offline).toEqual(cold.game.state.offline);
-  expect(await again.adoption.read()).toEqual(anchor);
+  expect(again.game.state.offline).toMatchObject({ since: now, through: now, eligibleMs: 0, open: false,
+    lastReceipt: cold.game.state.offline?.lastReceipt });
+  expect(await again.adoption.read()).toEqual(consumed);
   now += 1000;
   const later = await startup();
-  expect(later.game.state.offline).toMatchObject({ since: 500_000, through: now, eligibleMs: 8000, open: false });
+  expect(later.game.state.offline).toMatchObject({ since: now, through: now, eligibleMs: 0, open: false,
+    lastReceipt: { elapsedMs: 1000, ticks: 1 } });
   expect(later.game.state.totalFrames).toBe(initialFrame);
-  expect(await later.adoption.read()).toEqual(anchor);
+  expect((await later.adoption.read())?.progress.saveRevision).toBe(consumed.progress.saveRevision + 1);
 });
 
 it('confirms an exact unchanged adoption without binding, writing a receipt, or rotating the live scope', async () => {

@@ -429,21 +429,23 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       } else return 'new';
     }
     // One retry uses only the winner's committed slot; a conflict never spends an old time window again.
-    try { return (await this.restoreCommittedGame(saved, true)).kind; }
+    const startupAt = this.sampleWorldClock();
+    try { return (await this.restoreCommittedGame(saved, startupAt)).kind; }
     catch (error) {
       if (!(error instanceof AdoptionConflict) || this.destroyed) throw error;
       const current = await store.read();
       if (!current) throw error;
-      return (await this.restoreCommittedGame(current, true)).kind;
+      return (await this.restoreCommittedGame(current, startupAt)).kind;
     }
   }
 
   private async restoreCommittedGame(
-    saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startup = false,
+    saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startupAt?: number,
   ): Promise<{ kind: 'restored'; holds: readonly RestoreHold[] }> {
     if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
       throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
     }
+    const startup = startupAt !== undefined;
     const presentation = detachedPresentation(saved.progress.presentation);
     const build = await rebuildAdoption(saved.head.identity, saved.material.inputs);
     if (build.ordered.length !== saved.head.ordered.length
@@ -452,21 +454,35 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     const candidate = this.stageGame(build.content, build.ordered.map(pack => pack.datapack), build.ordered, { kind: 'lobby' });
     const expected = durableHead(saved)!;
+    let committed: DurableHead | undefined;
+    let submitted = false;
     try {
       const game = candidate.owner.game;
       const proof = await bindSaveProof(game, saved.head.identity, build.report, saved.head.sources);
       const plan = restoreCheckpoint(game, proof, saved.progress.checkpoint,
-        startup ? { kind: 'startup', sampledNow: this.sampleWorldClock(), policy: this.gameOptions.offlinePolicy } : { kind: 'committed' });
-      const clock = plan.checkpoint.clock;
-      // 0612 validates/plans but does not apply an offline receipt. In particular, never
-      // replay online frames or move the durable cutoff from this read-only restoration.
-      const current = await this.adoption!.readHead();
-      if (!sameDurableHead(current, expected)) {
-        throw new AdoptionConflict('恢复期间另一个窗口更新了采用版本。', current);
+        startup ? { kind: 'startup', sampledNow: startupAt, policy: this.gameOptions.offlinePolicy } : { kind: 'committed' });
+      let clock = plan.checkpoint.clock;
+      const selectedPlan = plan.offline.find(window => window.owner.worldProgressId === game.state.worldProgressId);
+      const operationId = crypto.randomUUID();
+      const offline = selectedPlan && game.applySelectedOffline(selectedPlan, proof.basis, operationId);
+      if (offline && offline.kind === 'settled') {
+        clock = this.clockFor(game, clock.mode === 'running', startupAt);
+        const checkpoint = currentCheckpoint(game, proof, clock);
+        const integrity = await progressIntegrity(checkpoint, presentation);
+        if (this.destroyed || this.authorityLost || candidate.expected !== this.active) throw new Error('恢复申请已退出。');
+        this.durableOperation = submitted = true;
+        committed = await this.submitProgress(expected, { checkpoint, presentation, integrity, operationId });
+      } else {
+        const current = await this.adoption!.readHead();
+        if (!sameDurableHead(current, expected)) throw new AdoptionConflict('恢复期间另一个窗口更新了采用版本。', current);
       }
       this.activateGame(candidate);
       this.noteAdoptedHead(saved.head);
-      this.progressHead = expected;
+      if (committed) this.progressCommitted(committed);
+      else this.progressHead = expected;
+      if (offline && offline.kind === 'none' && (offline.reason === 'changed-content' || offline.reason === 'missing-account')) {
+        game.devLog.record('离线收益未确认；原窗口保留。', { source: 'save', level: 'warning', details: offline.reason });
+      }
       this.activeSaveProof = proof;
       this.lastPersistedClock = clock;
       this.publishContentReport(build.report, saved.head.sources);
@@ -477,7 +493,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.authorityLost = false;
       this.setWriteBarrier(false);
       return { kind: 'restored', holds: plan.holds };
-    } finally { this.discardGame(candidate); }
+    } catch (error) {
+      if (committed) {
+        this.loseAuthority();
+        throw Object.assign(new Error('WorldTransitionIndeterminate: 正式离线进度已写入，需重新打开。'), { cause: error });
+      }
+      throw error;
+    } finally {
+      if (submitted) this.durableOperation = false;
+      this.discardGame(candidate);
+    }
   }
 
   /**
@@ -741,9 +766,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   /**
    * A formal Init transition uses another unpublished instance with the same immutable adopted content.
    * No world transition lifecycle runs against the accepted owner; its old timer/Story/Map sessions
-   * remain valid if staged preparation is rejected. This operation doesn't write a durable slot.
+   * remain valid if staged preparation is rejected. Only a confirmed offline frontier
+   * requires a durable write before publishing a world owner.
    */
-  private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string): boolean {
+  private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string): boolean | Promise<boolean> {
     this.assertCommandAvailable();
     const old = this.active;
     if (old.game !== game) throw new Error('世界线入口属于已退出的游戏实例。');
@@ -760,51 +786,23 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const nextSelection = mode === 'park' ? '' : mode === 'retire'
       ? (old.game.state.activeInit === initId ? '' : old.game.state.activeInit) : initId;
     const wasRunning = old.game.running;
+    const expected = this.progressHead;
     let candidate: CandidateGame | undefined;
     let entered = false;
     let wasPresenting = false;
     let exchanged = false;
     let stillNeedsPresentation = false;
-    try {
-      this.beginWriteBarrier(old);
-      entered = true;
-      // Freeze both driver leases without modifying their logical progress. A rejected
-      // candidate resumes the same slots with fresh callback authority, not stale timers.
-      wasPresenting = old.game.storyService.suspendPlayback();
-      old.game.pauseForAuthoring();
-      // Nothing below yields; no callback can fire between capture and owner swap.
-      const sampledNow = this.sampleWorldClock();
-      // The transition capture is not a formal running save. Only a departing
-      // current owner creates a new window, at the same fixed clock and revision.
-      const clock = this.clockFor(old.game, false, sampledNow);
-      const checkpoint = currentCheckpoint(old.game, proof, clock);
-      const departureWindow = old.game.state.activeInit && (mode === 'park' || mode === 'enter')
-        ? old.game.openActiveOfflineWindow(old.game.state, proof.basis, checkpoint.progressRevision, clock.savedAt)
-        : null;
-      candidate = this.stageGame(content, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
-      const preparedGame = candidate.owner.game;
-      preparedGame.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
-      restoreCheckpoint(preparedGame, proof, checkpoint, { kind: 'committed' });
-      if (preparedGame.state.worldProgressId !== old.game.state.worldProgressId) throw new Error('当前世界持有者不能随候选恢复。');
-      const observations: GameEvent[] = [];
-      const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
-      try {
-        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId, {
-          sampledNow: clock.savedAt, departureWindow,
-        })) return false;
-        if (preparedGame.state.activeInit !== nextSelection || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
-          throw new Error('候选世界没有达到可安装状态。');
-        }
-        // Includes parked/current owners and just-staged Story requests; validate that the
-        // same bound checkpoint owner can still read the resulting world before takeover.
-        currentCheckpoint(preparedGame, proof, this.clockFor(preparedGame, false, sampledNow));
-      } finally { detach(); }
-
-      this.activateGame(candidate);
+    let deferred = false;
+    let committed: DurableHead | undefined;
+    const observations: GameEvent[] = [];
+    const install = () => {
+      const ready = candidate!;
+      const preparedGame = ready.owner.game;
+      this.activateGame(ready);
       exchanged = true;
-      this.adoptedInstanceId = candidate.owner.id;
-      // Delivery only, while both the host and instance write surfaces remain fenced.
-      // Required reactions already ran once on the detached owner.
+      this.adoptedInstanceId = ready.owner.id;
+      if (committed) this.progressCommitted(committed);
+      // Delivery only; required reactions already ran once in the detached candidate.
       for (const event of observations) {
         this.observing++;
         try {
@@ -818,16 +816,20 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       stillNeedsPresentation = true;
       return true;
-    } catch (error) {
+    };
+    const fail = (error: unknown) => {
       const detail = error instanceof Error ? error.message : String(error);
-      if (exchanged || candidate?.consumed && this.active === candidate.owner) {
-        // An unknown owner installation is never described as a rolled-back selection.
+      if (committed || exchanged || candidate?.consumed && this.active === candidate.owner) {
         this.loseAuthority();
         throw new Error('WorldTransitionIndeterminate: ' + detail);
       }
-      old.game.devLog.record('无法进入目标世界；原局仍可继续。', { source: 'init', level: 'error', details: detail });
+      if (error instanceof AdoptionConflict) this.loseAuthority();
+      old.game.devLog.record(this.authorityLost ? '无法核定切线版本；请重新打开正式进度。' : '无法进入目标世界；原局仍可继续。',
+        { source: 'init', level: 'error', details: detail });
       return false;
-    } finally {
+    };
+    const cleanup = () => {
+      if (deferred) this.durableOperation = false;
       if (candidate) this.discardGame(candidate);
       if (entered && !this.destroyed && !this.authorityLost) {
         this.setWriteBarrier(false);
@@ -842,7 +844,59 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         catch (error) { this.currentGame.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'warning',
           details: error instanceof Error ? error.message : String(error) }); }
       }
-    }
+    };
+
+    try {
+      this.beginWriteBarrier(old);
+      entered = true;
+      wasPresenting = old.game.storyService.suspendPlayback();
+      old.game.pauseForAuthoring();
+      const sampledNow = this.sampleWorldClock();
+      const clock = this.clockFor(old.game, false, sampledNow);
+      const checkpoint = currentCheckpoint(old.game, proof, clock);
+      const departureWindow = old.game.state.activeInit && (mode === 'park' || mode === 'enter')
+        ? old.game.openActiveOfflineWindow(old.game.state, proof.basis, checkpoint.progressRevision, clock.savedAt)
+        : null;
+
+      candidate = this.stageGame(content, this.activeDatapacks, this.activeRecords, { kind: 'lobby' });
+      const preparedGame = candidate.owner.game;
+      preparedGame.bindCurrentCheckpointRules(proof.basis, proof.bindingOf);
+      restoreCheckpoint(preparedGame, proof, checkpoint, { kind: 'committed' });
+      if (preparedGame.state.worldProgressId !== old.game.state.worldProgressId) throw new Error('当前世界持有者不能随候选恢复。');
+      const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
+      let offline: ReturnType<GameInstance['applySelectedOffline']> | undefined;
+      const operationId = crypto.randomUUID();
+      try {
+        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId, {
+          sampledNow: clock.savedAt, departureWindow,
+        })) return false;
+        if (preparedGame.state.activeInit !== nextSelection || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
+          throw new Error('候选世界没有达到可安装状态。');
+        }
+        const selectionPlan = mode === 'enter' ? preparedGame.planSelectedOffline(sampledNow, this.gameOptions.offlinePolicy) : null;
+        if (selectionPlan) offline = preparedGame.applySelectedOffline(selectionPlan, proof.basis, operationId);
+        if (offline && offline.kind === 'none' && (offline.reason === 'changed-content' || offline.reason === 'missing-account')) {
+          preparedGame.devLog.record('离线收益未确认；原窗口保留。', { source: 'save', level: 'warning', details: offline.reason });
+        }
+      } finally { detach(); }
+      const settling = offline?.kind === 'settled';
+      const nextClock = this.clockFor(preparedGame, settling && wasRunning, sampledNow);
+      const next = currentCheckpoint(preparedGame, proof, nextClock);
+      if (!settling) return install();
+
+      deferred = this.durableOperation = true;
+      const presentation = this.currentPresentation;
+      return (async () => {
+        const integrity = await progressIntegrity(next, presentation);
+        if (this.destroyed || this.authorityLost || this.active !== old || this.progressHead !== expected) {
+          throw new Error('切线申请已退出。');
+        }
+        committed = await this.submitProgress(expected, { checkpoint: next, presentation, integrity, operationId });
+        this.lastPersistedClock = nextClock;
+        return install();
+      })().catch(fail).finally(cleanup);
+    } catch (error) { return fail(error); }
+    finally { if (!deferred) cleanup(); }
   }
 
   private stageGame(

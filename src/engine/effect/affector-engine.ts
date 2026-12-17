@@ -812,8 +812,8 @@ export class AffectorEngine extends EventDrivenReactor {
     return this.instances.get(id)?.view.state ?? null;
   }
 
-  recheckAll(): void {
-    for (const id of this.sorted(this.instances.keys())) this.recheck(id);
+  recheckAll(reason: AffectorProjectionReason = 'normal'): void {
+    for (const id of this.sorted(this.instances.keys())) this.recheck(id, reason);
   }
 
   recheckPollingConditions(): void {

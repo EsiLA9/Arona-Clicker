@@ -89,8 +89,10 @@ export function bindDetailActions(ctrl: UIController): void {
       }
       if (button.disabled || !ctrl.selectorPage.canEnterInit(initId)) return;
       button.disabled = true;
-      ctrl.enterInit(initId);
-      if (!ctrl.started || ctrl.game.state.activeInit !== initId) button.disabled = false;
+      const finished = () => { if (button.isConnected && (!ctrl.started || ctrl.game.state.activeInit !== initId)) button.disabled = false; };
+      const transition = ctrl.enterInit(initId);
+      if (transition) void transition.finally(finished);
+      else finished();
     });
   });
 

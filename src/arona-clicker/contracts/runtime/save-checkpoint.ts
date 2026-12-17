@@ -1,4 +1,4 @@
-import type { FrozenProductionRate } from './offline-production';
+import type { FrozenProductionRate, OfflineSettlementReceipt } from './offline-production';
 import type { CommerceHistory } from '../economy/commerce-history';
 
 /** JSON wire parts retained by bounded domain checkpoints, never a live object. */
@@ -32,6 +32,7 @@ export type OfflineWindow = Readonly<{
   progressRevision: number;
   lastPolicyId: string | null;
   rates: readonly FrozenProductionRate[];
+  lastReceipt: OfflineSettlementReceipt | null;
 }>;
 
 export type SaveClock =

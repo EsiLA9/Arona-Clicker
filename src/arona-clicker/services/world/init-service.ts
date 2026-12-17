@@ -130,13 +130,19 @@ export class InitService {
   private readonly savepoint: InitSavepoint;
   private runtimeGeneration = 0;
   private worldSessions?: WorldSessionRecovery;
-  private routeWorldEntry?: (mode: WorldTransitionMode, initId: string) => boolean | undefined;
+  private routeWorldEntry?: (mode: WorldTransitionMode, initId: string) => boolean | Promise<boolean> | undefined;
   private readonly retirementPreviews = new WeakSet<RunRetirementPreview>();
 
   /** Bound once by an owning host. Undefined means an explicitly temporary standalone session. */
   bindWorldEntryRoute(route: NonNullable<InitService['routeWorldEntry']>): void {
     if (this.routeWorldEntry) throw new Error('WorldEntryRouteAlreadyBound');
     this.routeWorldEntry = route;
+  }
+
+  private routeImmediateWorldTransition(mode: Exclude<WorldTransitionMode, 'enter'>, initId: string): boolean | undefined {
+    const result = this.routeWorldEntry?.(mode, initId);
+    if (result !== undefined && typeof result !== 'boolean') throw new Error('UnexpectedDeferredWorldTransition');
+    return result;
   }
 
   applyStagedWorldTransition(mode: WorldTransitionMode, initId: string, timing: WorldTransitionTiming): boolean {
@@ -295,7 +301,7 @@ export class InitService {
     this.enterInitOwned(initId, false);
   }
 
-  private enterInitOwned(initId: string, staged: boolean, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
+  private enterInitOwned(initId: string, staged: boolean, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void, returning = false): void {
     this.opts.mutations.assertWriteAuthorized();
     const state = this.state;
     const init = this.opts.registry.inits.get(initId);
@@ -332,7 +338,9 @@ export class InitService {
     this.mountInitTriggers(initId);
     if (!staged) this.opts.eventBus.emit({ type: 'initEntered', initId });
 
-    if (init.defaultAreas.length > 0) {
+    if (returning && state.currentAreaId && this.opts.registry.areas.get(state.currentAreaId)?.initId === initId) {
+      // It is a world custody transfer, not another visit to the spawn Area.
+    } else if (init.defaultAreas.length > 0) {
       state.currentAreaId = init.defaultAreas[0];
       const first = init.defaultAreas[0];
       const visited = state.visitedAreas ?? [];
@@ -552,7 +560,7 @@ export class InitService {
   /** 开启新游戏并进入指定世界线，返回是否成功。 */
   startNewGame(initId: string): boolean {
     this.opts.mutations.assertWriteAuthorized();
-    const routed = this.routeWorldEntry?.('new', initId);
+    const routed = this.routeImmediateWorldTransition('new', initId);
     if (routed !== undefined) return routed;
     return this.admitsTemporaryWorldEntry(initId, true) && this.startNewGameOwned(initId, false);
   }
@@ -615,7 +623,7 @@ export class InitService {
     this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
     if (!initId || typeof this.opts.readTransitionRevision() !== 'number') return false;
-    try { return this.routeWorldEntry?.('park', initId) ?? this.parkActive(); }
+    try { return this.routeImmediateWorldTransition('park', initId) ?? this.parkActive(); }
     catch (error) {
       if (error instanceof Error && error.message.startsWith('WorldTransitionIndeterminate:')) throw error;
       this.opts.devLog.record('无法停放当前轮', { source: 'init', level: 'warning', details: String(error) });
@@ -640,7 +648,7 @@ export class InitService {
     return true;
   }
 
-  enterInit(initId: string): boolean {
+  enterInit(initId: string): boolean | Promise<boolean> {
     this.opts.mutations.assertWriteAuthorized();
     if (typeof this.opts.readTransitionRevision() !== 'number') return false;
     if (this.state.activeInit === initId) return true;
@@ -724,7 +732,7 @@ export class InitService {
     this.opts.triggerSystem.setState(this.state);
 
     this.unlockInit(initId);
-    this.enterInitOwned(initId, staged, timedRestore, installSessions);
+    this.enterInitOwned(initId, staged, timedRestore, installSessions, Boolean(snapshot));
     this.logInitReachability('世界线可及性：切换世界');
     return true;
   }
@@ -758,7 +766,7 @@ export class InitService {
         || (this.state.activeInit === owner.initId) !== (preview.location === 'active')) {
       return { status: 'rejected', reason: 'stale-preview' };
     }
-    const retired = this.routeWorldEntry?.('retire', owner.initId) ?? this.retireSelectedRun(owner.initId);
+    const retired = this.routeImmediateWorldTransition('retire', owner.initId) ?? this.retireSelectedRun(owner.initId);
     return retired ? { status: 'retired', owner } : { status: 'rejected', reason: 'transition-rejected' };
   }
 

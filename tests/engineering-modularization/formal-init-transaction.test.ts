@@ -124,9 +124,9 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   const worldB = cold.game.state.worldProgressId;
   const introHistory = cold.game.story.getCurrentStoryView()?.historyId;
   const coldCommands = createGameCommands(cold.game);
-  expect(coldCommands.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(await coldCommands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   expect(cold.game.state.resources[credit]).toBe(parkedCredit);
-  expect(coldCommands.enterInit(init)).toBe(true);
+  expect(await coldCommands.enterInit(init)).toBe(true);
   expect(cold.game.state.worldProgressId).toBe(worldB);
   expect(cold.game.state.resources[permit]).toBe(8);
   expect(cold.game.story.getCurrentStoryView()?.historyId).toBe(introHistory);

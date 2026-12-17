@@ -899,7 +899,7 @@ export interface GameCommands {
   unlockInit(initId: string): void;
   startNewGame(initId: string): boolean;
   parkInit(): boolean;
-  enterInit(initId: string): boolean;
+  enterInit(initId: string): boolean | Promise<boolean>;
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'> & { readonly targetPackRecordId?: string }): RuntimeModApplyResult;

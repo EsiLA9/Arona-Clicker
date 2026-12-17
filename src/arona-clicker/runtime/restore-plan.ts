@@ -1,4 +1,4 @@
-import { checkedOfflineTime, closeOfflineWindow, planOfflineWindow, sameOfflineOwner, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
+import { checkedOfflineTime, closeOfflineWindow, planOfflineWindow, sameOfflineBasis, sameOfflineOwner, type OfflinePolicy, type OfflineWindowPlan } from '../services/world/offline-window';
 import { PASSIVE_POOL_RANDOM_ALGORITHM, passivePoolSeed } from '../../engine/core/seeded-random';
 import type { Registry } from '../../data-services/registry/registry';
 import type {
@@ -144,7 +144,8 @@ function validateWorlds(snapshot: SaveCheckpoint, definitions: RestoreDefinition
       initId: world.initId, worldProgressId: world.worldProgressId })) {
       rejectInput('offline-owner', at(path, 'offline'), 'The offline time window belongs to a different run.');
     }
-    if (world.offline && world.offline.progressRevision > snapshot.progressRevision) {
+    if (world.offline && (world.offline.progressRevision > snapshot.progressRevision
+      || (world.offline.lastReceipt?.sourceRevision ?? 0) > snapshot.progressRevision)) {
       rejectInput('offline-future-revision', at(path, 'offline'), 'The offline sample claims an uncommitted revision.');
     }
     if (world.offline?.open && selected.kind === 'world' && selected.worldProgressId === world.worldProgressId
@@ -273,7 +274,11 @@ export function planRestore<PStory, PMap, POperation, PEffects>(
       // The selected world becomes live. Preserve all proven elapsed time as pending;
       // do not count the gap while a live driver is active. Other worlds remain untouched.
       const selected = source.selection.kind === 'world' && source.selection.worldProgressId === world.worldProgressId;
-      const window = selected ? closeOfflineWindow(world.offline, intent.kind === 'startup' ? intent.sampledNow : source.clock.savedAt) : world.offline;
+      const replacedBasis = intent.kind === 'adopt-continue' && world.offline
+        && !sameOfflineBasis(world.offline.basis, candidate.basis);
+      const window = selected || replacedBasis
+        ? closeOfflineWindow(world.offline, intent.kind === 'startup' ? intent.sampledNow : source.clock.savedAt)
+        : world.offline;
       return Object.freeze({ ...world, offline: window, map: map.slot, operation: operation.slot });
     });
     const plan = Object.freeze({

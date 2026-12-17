@@ -1,3 +1,7 @@
+import type { OfflineSettlementReceipt } from '../contracts/runtime/offline-production';
+import { sameOfflineOwner } from '../services/world/offline-window';
+import type { OfflineWindowPlan } from '../services/world/offline-window';
+import type { OfflineProductionRow } from '../services/world/offline-production';
 import { projectProductionCredit } from '../services/economy/production-credit';
 import { sameStoryBinding, storyStartQueueFits } from '../services/story/story-effect-binding';
 import type { WitnessWriter } from '../../engine/contracts/witness';
@@ -7,6 +11,7 @@ import { PaymentReactionLedger } from '../services/economy/payment-reaction-ledg
 import type { Account, AccountSettlement, PaymentAuthorization, PaymentRow } from '../contracts/economy/payment';
 import { accountKey, authorizePayment, itemAccount, numericAmount } from '../services/economy/payment-authorization';
 import { bindPaymentAccount, readPaymentAccount, type PaymentAddress } from '../services/economy/payment-accounts';
+import type { CommandPreparation } from '../contracts/runtime/command-outcome';
 import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
 import { readResourceAt, readResourceAmount, resolveResourceAddress, sameWalletOwner, type ResourceAddress, type ResourceWalletDefinitions } from './resource-balances';
@@ -543,6 +548,31 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       before: witnessNumber(before), after: witnessNumber(after), fact: this.eventBus.nextWitnessFact('resourceChanged') });
     this.emit({ type: 'resourceChanged', resource, delta: actual, oldValue: before, newValue: after });
     return actual;
+  }
+
+  /** The detached game draft owns credit, production counters, and the consumed frontier together.
+   * No online production/resource-change event is emitted. Those carry business triggers. */
+  applyOfflineProduction(context: CommandPreparation, plan: Extract<OfflineWindowPlan, { kind: 'window' }>,
+    rows: readonly OfflineProductionRow[], receipt: OfflineSettlementReceipt): void {
+    this.commandCommit.assertPreparation(context);
+    const state = this.workState;
+    const window = state?.offline;
+    if (!state || !window || window.open || !sameOfflineOwner(window.owner, plan.owner)
+        || window.since !== plan.window.since || window.through !== plan.consumedThrough
+        || window.eligibleMs !== plan.elapsedMs || window.remainderMs !== plan.window.remainderMs) {
+      throw new Error('OfflineFrontierChanged');
+    }
+    for (const row of rows) {
+      const current = this.resourceAddress(row.account.id);
+      if (!sameWalletOwner(row.account.owner, current.owner) || readResourceAt(current, state) !== row.before
+          || row.actual !== row.after - row.before || row.actual < 0) throw new Error('OfflineAccountChanged');
+    }
+    for (const row of rows) {
+      if (!row.actual) continue;
+      this.writeResource(row.account, row.after);
+      this.statsService?.recordResourceFlow(row.account.id, row.actual, 'produced');
+    }
+    state.offline = { ...plan.next, open: false, lastReceipt: receipt };
   }
 
   setResource(resource: string, value: number): number {

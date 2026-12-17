@@ -331,6 +331,31 @@ const offlineRates: ReadField = (value, path) => {
     ids.add(row.resourceId!);
   });
 };
+const offlineReceipt: ReadField = (value, path) => {
+  if (value === null) return;
+  const receipt = fields(value, path, {
+    operationId: id, from: count, through: count, elapsedMs: positive, effectiveMs: count, ticks: count,
+    tickMs: positive, remainderMs: count, clipped: bool, sourceRevision: count, source: basis,
+    rows: (entries, rowsPath) => {
+      const ids = new Set<Json>();
+      list(entries, rowsPath).forEach((entry, index) => {
+        const rowPath = at(rowsPath, index);
+        const row = fields(entry, rowPath, { resourceId: id, wallet: id, planned: number, actual: number });
+        if ((row.wallet !== 'Global' && row.wallet !== 'InitRun') || (row.planned as number) <= 0
+            || (row.actual as number) < 0 || ids.has(row.resourceId!)) {
+          rejectInput('offline-receipt-row', rowPath, 'Invalid settled wallet credit.');
+        }
+        ids.add(row.resourceId!);
+      });
+    },
+  });
+  const { through, from, elapsedMs, effectiveMs, clipped, remainderMs, tickMs } = receipt;
+  if ((through as number) < (from as number) || (elapsedMs as number) > (through as number) - (from as number)
+      || (effectiveMs as number) > (elapsedMs as number) || clipped !== ((effectiveMs as number) < (elapsedMs as number))
+      || (remainderMs as number) >= (tickMs as number)) {
+    rejectInput('offline-receipt', path, 'Invalid settled offline interval.');
+  }
+};
 const offlineWindow: ReadField = (value, path) => {
   if (value === null) return;
   const row = fields(value, path, {
@@ -339,11 +364,12 @@ const offlineWindow: ReadField = (value, path) => {
       if (address.scope !== 'InitRun') rejectInput('offline-owner', ownerPath, 'An offline window must belong to an InitRun.');
     },
     since: count, through: count, open: bool, eligibleMs: count, remainderMs: count,
-    tickMs: positive, basis, progressRevision: count, lastPolicyId: nullableId, rates: offlineRates,
+    tickMs: positive, basis, progressRevision: count, lastPolicyId: nullableId, rates: offlineRates, lastReceipt: offlineReceipt,
   });
   if ((row.since as number) > (row.through as number)
       || (row.eligibleMs as number) > (row.through as number) - (row.since as number)
-      || (row.remainderMs as number) >= (row.tickMs as number)) {
+      || (row.remainderMs as number) >= (row.tickMs as number)
+      || isJsonObject(row.lastReceipt) && (row.lastReceipt.through as number) > (row.since as number)) {
     rejectInput('offline-window', path, 'The per-run time window is impossible.');
   }
 };

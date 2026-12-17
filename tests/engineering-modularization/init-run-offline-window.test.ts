@@ -10,7 +10,7 @@ import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pac
 const live: ReturnType<typeof createAppRuntimeWithLibrary>[] = [];
 afterEach(() => { for (const app of live.splice(0)) app.game.dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-it('keeps A and B independent while C is running; a cold launch plans but does not replay frames or consume the save', async () => {
+it('keeps A and B independent while C is running; a cold launch consumes only C without replaying frames', async () => {
   let now = 1000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   vi.spyOn(console, 'debug').mockImplementation(() => {});
@@ -51,9 +51,10 @@ it('keeps A and B independent while C is running; a cold launch plans but does n
   now = 4000;
   const cold = await start();
   expect(cold.state.totalFrames).toBe(frameBefore);
-  expect(cold.state.offline).toMatchObject({ eligibleMs: 1000, open: false, through: 4000 });
+  expect(cold.state.offline).toMatchObject({ eligibleMs: 0, open: false, through: 4000,
+    lastReceipt: { elapsedMs: 1000, ticks: 1 } });
   expect(cold.state.initSnapshots?.[b]?.offline).toEqual(worlds.get(b)?.offline);
-  expect(await adoption.read()).toEqual(running);
+  expect((await adoption.read())?.progress.saveRevision).toBe(running.progress.saveRevision + 1);
 
   cold.startColdDriver();
   cold.stop();
@@ -65,17 +66,18 @@ it('keeps A and B independent while C is running; a cold launch plans but does n
   now = 8100;
   const stillPaused = await start();
   expect(stillPaused.running).toBe(false);
-  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 1000, open: false, through: 4000 });
+  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 0, open: false, through: 4000 });
   expect(stillPaused.state.initSnapshots?.[a]?.offline).toEqual(worlds.get(a)?.offline);
   now = 8500;
   await stillPaused.restoreProgress();
-  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 1000, open: false, through: 4000 });
+  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 0, open: false, through: 4000 });
   expect((await adoption.read())?.progress.saveRevision).toBe(paused.progress.saveRevision);
   now = 9000;
   const resumed = createGameCommands(stillPaused);
-  expect(resumed.enterInit(a)).toBe(true);
-  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 7500, open: false, through: 9000 });
-  expect(stillPaused.state.initSnapshots?.[c]?.offline).toMatchObject({ eligibleMs: 1000, open: true, through: 9000 });
+  expect(await resumed.enterInit(a)).toBe(true);
+  expect(stillPaused.state.offline).toMatchObject({ eligibleMs: 0, open: false, through: 9000, remainderMs: 500,
+    lastReceipt: { elapsedMs: 7500, ticks: 7 } });
+  expect(stillPaused.state.initSnapshots?.[c]?.offline).toMatchObject({ eligibleMs: 0, open: true, through: 9000 });
   expect(stillPaused.state.initSnapshots?.[b]?.offline).toEqual(worlds.get(b)?.offline);
   const preview = resumed.previewRetireInitRun(a);
   expect(preview).toMatchObject({ status: 'ready', unclaimedOffline: true });

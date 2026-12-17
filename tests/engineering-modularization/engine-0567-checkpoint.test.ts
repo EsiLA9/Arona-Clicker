@@ -35,7 +35,7 @@ function fixture() {
       offline: {
         owner: { scope: 'InitRun', progressId: 'player-1', initId: init.id, worldProgressId: 'the-world' },
         since: 1000, through: 1000, open: true, eligibleMs: 0, remainderMs: 0, tickMs: 1000,
-        basis: baseBasis, progressRevision: 7, lastPolicyId: null, rates: [],
+        basis: baseBasis, progressRevision: 7, lastPolicyId: null, rates: [], lastReceipt: null,
       },
       facts: {
         ...holding(), resources: { 'base:resource:credit': 10 }, currentAreaId: init.defaultAreas[0],
