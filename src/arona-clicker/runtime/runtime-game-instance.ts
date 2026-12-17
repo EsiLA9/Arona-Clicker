@@ -1,5 +1,5 @@
-import { authorizePayment, paymentRow, resourceAccount } from '../services/economy/payment-authorization';
-import { readPaymentAccount } from '../services/economy/payment-accounts';
+import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
+import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
 import { createMapWorkspaceQuery } from '../services/map/projection/workspace-query';
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
@@ -399,7 +399,7 @@ export class GameInstance {
         if (!this.registry.resourceDefinitions.has(reward.resourceId)) throw new Error('OperationRewardResourceMissing');
         const account = resourceAccount(this.registry, reward.resourceId);
         const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
-        const authorization = authorizePayment([row], target=>readPaymentAccount(this.mutations.stateForRules(),target));
+        const authorization = this.mutations.authorizePayment([row], this.mutations.stateForRules());
         if (!authorization.payable) throw new Error('OperationRewardAccountNotWritable');
         this.mutations.applyAuthorizedPayment(authorization);
         return authorization.accounts[0]!;
@@ -1703,6 +1703,7 @@ export class GameInstance {
   }
 
   captureSaveData(): SaveData {
+    verifyTemporaryWallets(this._state, this.registry);
     return this.saveCodec({
       state: this._state,
       visibility: () => this.visibilityEngine.getVisibility(this._state),

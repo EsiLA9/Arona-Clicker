@@ -399,7 +399,6 @@ export function wireGameInstance(
     getState: getRuleState,
     isSpotVisible: spotId => g.visibilityEngine.isSpotVisible(spotId, getRuleState()),
     refreshVisibility: hooks.refreshVisibility,
-    getResourceAmount: resourceId => readResourceAmount(resourceId, getRuleState()),
   });
   const informationRevealAdapter = new InformationRevealAdapter(
     g.triggerSystem, g.conditionSystem, g.mutations, getRuleState, g.registry, {}, 'information-reveal-runtime',

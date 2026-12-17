@@ -2,8 +2,8 @@ import { describeEffectOperation } from '../../../engine/contracts/effect-runtim
 import type { TimedAffectorRestorePlan } from '../../../engine/contracts/timed-affector';
 import { timedAffectorOwnerPresent } from '../../runtime/owned-affector-sources';
 import type { PaymentAuthorization, PaymentConfirmation, PaymentQuote, PaymentRow } from '../../contracts/economy/payment';
-import { authorizePayment, paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
-import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts';
+import { paymentRow, resourceAccount, PaymentFault } from '../economy/payment-authorization';
+import { paymentBlocker } from '../economy/payment-accounts';
 import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
 import { rejected, type CommandCommitPort, type CommandOutcome, type CommandPreparation } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, ready, type CommandDecision } from '../../runtime/command-commit';
@@ -486,7 +486,9 @@ export class InitService {
     return { success: true, areaId, fromAreaId, ...(method ? { method } : {}) };
   }
 
-  quotePurchase(initId: string): InitQuote {
+  quotePurchase(initId: string): InitQuote { return detachReceipt(this.quoteForState(initId)); }
+
+  private quoteForState(initId: string): InitQuote {
     const init = this.opts.registry.inits.get(initId);
     if (!init) return { status: 'blocked', reason: 'NotFound' };
     if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
@@ -494,10 +496,10 @@ export class InitService {
       const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
         lineId: initId, account: resourceAccount(this.opts.registry, resourceId), origin: 'price', quantity: 1, flow: 'debit',
       }, amount));
-      const payment = authorizePayment(price, account => readPaymentAccount(this.state, account));
-      return detachReceipt(payment.payable
+      const payment = this.opts.mutations.authorizePayment(price, this.state);
+      return payment.payable
         ? { status: 'ready', terms: { stamp: this.opts.commerce.stamp(), intent: { initId }, price }, payment }
-        : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
+        : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
       throw error;
@@ -511,7 +513,7 @@ export class InitService {
     return this.opts.commandCommit.execute<InitSettlement, InitPurchaseDenial>(kind, ctx => {
       const accepted = confirmation.accepted;
       const initId = accepted.intent.initId;
-      const quote = this.quotePurchase(initId);
+      const quote = this.quoteForState(initId);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
       if (!this.opts.commerce.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
       const ledger = this.opts.mutations.commitInitSettlement(initId, quote.payment);

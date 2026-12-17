@@ -3,12 +3,12 @@ import type { WitnessWriter } from '../../engine/contracts/witness';
 import { witnessNumber } from '../../engine/core/engine-witness';
 import type { CommerceLedgerRow } from '../contracts/economy/commerce-history';
 import { PaymentReactionLedger } from '../services/economy/payment-reaction-ledger';
-import type { Account, AccountSettlement, PaymentAuthorization } from '../contracts/economy/payment';
-import { itemAccount, numericAmount, resourceAccount } from '../services/economy/payment-authorization';
-import { readPaymentAccount } from '../services/economy/payment-accounts';
+import type { Account, AccountSettlement, PaymentAuthorization, PaymentRow } from '../contracts/economy/payment';
+import { accountKey, authorizePayment, itemAccount, numericAmount } from '../services/economy/payment-authorization';
+import { bindPaymentAccount, readPaymentAccount, type PaymentAddress } from '../services/economy/payment-accounts';
 import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
-import { readResourceAmount, type ResourceWalletDefinitions } from './resource-balances';
+import { readResourceAt, readResourceAmount, resolveResourceAddress, sameWalletOwner, type ResourceAddress, type ResourceWalletDefinitions } from './resource-balances';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
 // ============================================================
@@ -313,6 +313,25 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   // A direct settlement prepares all its values before invoking its necessary rules.
   private directFacts?: GameEvent[];
   private paymentReactions?: PaymentReactionLedger;
+  private readonly paymentAuthorizations = new WeakMap<PaymentAuthorization, Readonly<{
+    state: Readonly<AronaClickerState>; addresses: ReadonlyMap<string, PaymentAddress>;
+    progressId: string; initId: string; worldProgressId: string | undefined;
+  }>>();
+
+  /** Quotes expose values; only authorization prepared against this exact command draft grants write access. */
+  authorizePayment(lines: readonly PaymentRow[], state: Readonly<AronaClickerState>,
+    itemCapacity?: (itemId: string) => number | undefined): PaymentAuthorization {
+    const addresses = new Map<string, PaymentAddress>();
+    const payment = detachReceipt(authorizePayment(lines, account => {
+      const address = bindPaymentAccount(this.resourceDefinitions, state, account);
+      addresses.set(accountKey(account), address);
+      return readPaymentAccount(state, address, itemCapacity);
+    }));
+    if (state === this.workState) this.paymentAuthorizations.set(payment, {
+      state, addresses, progressId: state.progressId, initId: state.activeInit, worldProgressId: state.worldProgressId,
+    });
+    return payment;
+  }
 
   private stageDirectFacts<T>(write: () => T): { value: T; events: GameEvent[] } {
     if (this.directFacts) throw new Error('Nested direct settlement');
@@ -336,6 +355,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     value: T; ledger: readonly CommerceLedgerRow[];
   } {
     if (this.paymentReactions) throw new Error('NestedCommerceSettlement');
+    const pinned = this.paymentAuthorizations.get(payment)?.addresses;
     const journal = new PaymentReactionLedger(payment);
     const { value, events } = this.stageDirectFacts(write);
     this.paymentReactions = journal;
@@ -346,9 +366,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     }
     const state = this.current;
     return { value, ledger:journal.finish(account => {
-      if (account.kind === 'resource') return readResourceAmount(this.resourceDefinitions, account.id,state);
-      if (account.kind === 'item') return state.inventory[account.id] ?? 0;
-      return state.fragments?.[account.id] ?? 0;
+      const current = bindPaymentAccount(this.resourceDefinitions, state, account);
+      const address = pinned?.get(accountKey(account)) ?? current;
+      if (!sameWalletOwner(address.owner, current.owner)) throw new Error('PaymentAccountChanged');
+      return readPaymentAccount(state, address).rawBefore;
     }) };
   }
 
@@ -401,28 +422,38 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     this.resourceInvalidator = invalidate;
   }
 
-  private writeResource(resource: string, newValue: number): void {
-    const bucket = this.resourceBucket(resource);
+  private writeResource(address: ResourceAddress, newValue: number): void {
+    const { id: resource, owner } = address;
+    const state = this.current;
+    const bucket = owner.scope === 'Global' ? (state.globalResources ??= {}) : state.resources;
     const before = bucket[resource];
     bucket[resource] = newValue;
     if (before !== newValue) {
       this.resourceInvalidator?.(resource);
-      if (this.paymentReactions) this.accountChanged(resourceAccount(this.resourceDefinitions, resource),before ?? 0,newValue);
+      if (this.paymentReactions) this.accountChanged({ kind: 'resource', scope: owner.scope === 'Global' ? 'global' : 'init', id: resource },before ?? 0,newValue);
     }
   }
 
   /** Installation into the current workspace, not an authorization endpoint. */
   applyAuthorizedPayment(payment: PaymentAuthorization, separateResourceFlows = false): void {
-    if (!this.workState || !payment.payable) throw new Error('PaymentNotPrepared');
-    for (const row of payment.accounts) {
-      if (row.rawAfter === null || readPaymentAccount(this.current, row.account).rawBefore !== row.rawBefore) {
-        throw new Error('PaymentAccountChanged');
-      }
+    const proof = this.paymentAuthorizations.get(payment);
+    if (!this.workState || !payment.payable || !proof || proof.state !== this.workState) throw new Error('PaymentNotPrepared');
+    const state = this.current;
+    if (state.progressId !== proof.progressId || state.activeInit !== proof.initId || state.worldProgressId !== proof.worldProgressId) {
+      throw new Error('PaymentOwnerChanged');
     }
-    for (const row of payment.accounts) this.applyPaymentAccount(row, separateResourceFlows);
+    const prepared = payment.accounts.map(row => {
+      const address = proof.addresses.get(accountKey(row.account));
+      const current = bindPaymentAccount(this.resourceDefinitions, state, row.account);
+      if (!address || !sameWalletOwner(address.owner, current.owner) || row.rawAfter === null
+        || readPaymentAccount(state, address).rawBefore !== row.rawBefore) throw new Error('PaymentAccountChanged');
+      return { row, address };
+    });
+    this.paymentAuthorizations.delete(payment);
+    for (const { row, address } of prepared) this.applyPaymentAccount(row, address, separateResourceFlows);
   }
 
-  private applyPaymentAccount(row: AccountSettlement, separateResourceFlows: boolean): void {
+  private applyPaymentAccount(row: AccountSettlement, address: PaymentAddress, separateResourceFlows: boolean): void {
     const { account, rawAfter, debit, credit } = row;
     const actual = rawAfter!;
     const paid = numericAmount(debit);
@@ -430,7 +461,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const delta = numericAmount({ units: (BigInt(credit.units) - BigInt(debit.units)).toString(), scale: debit.scale });
     if (account.kind === 'resource') {
       const oldValue = row.rawBefore;
-      if (oldValue !== actual) this.writeResource(account.id, actual);
+      if (oldValue !== actual) this.writeResource({ id: account.id, owner: address.owner }, actual);
       if (paid) this.statsService?.recordResourceChange(account.id, -paid, actual);
       if (granted) this.statsService?.recordResourceChange(account.id, granted, actual);
       // Split a commerce fact only when its corresponding authorized account
@@ -454,25 +485,24 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     } else if (delta) this.writeFragmentBalance(account.id,actual);
   }
 
-  /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
-  private resourceBucket(resource: string): Record<string, number> {
-    const state = this.current;
-    const wallet = this.resourceDefinitions.resourceWalletOf(resource);
-    if (wallet === 'Global') return (state.globalResources ??= {});
-    if (wallet === 'InitRun' && state.activeInit && state.worldProgressId) return state.resources;
-    throw new Error(wallet === undefined ? `UnknownResource:${resource}` : `ResourceWithoutInitRun:${resource}`);
+  private resourceAddress(id: string): ResourceAddress {
+    const address = resolveResourceAddress(this.resourceDefinitions, id, this.current);
+    if (!address) throw new Error(this.resourceDefinitions.resourceWalletOf(id) === undefined
+      ? `UnknownResource:${id}` : `ResourceWithoutOwner:${id}`);
+    return address;
   }
 
   changeResource(resource: string, delta: number): number {
-    const before = readResourceAmount(this.resourceDefinitions, resource, this.current);
-    return this.commitResourceValue(resource, before, before + delta);
+    const address = this.resourceAddress(resource);
+    const before = readResourceAt(address, this.current);
+    return this.commitResourceValue(address, before, before + delta);
   }
 
-  private commitResourceValue(resource: string, before: number, after: number): number {
-    const fact = resourceChange(resource, before, after);
+  private commitResourceValue(address: ResourceAddress, before: number, after: number): number {
+    const fact = resourceChange(address.id, before, after);
     if (fact) {
-      this.writeResource(resource, after);
-      this.statsService?.recordResourceChange(resource, fact.delta, after);
+      this.writeResource(address, after);
+      this.statsService?.recordResourceChange(address.id, fact.delta, after);
     }
     this.commitEffectReceipt('setResource', 'addResource');
     if (fact) this.emit(fact);
@@ -490,7 +520,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** A finite, positive production credit returns this write's actual delta, not a later event-adjusted balance. */
   produceResource(resource: string, gain: number, witness?: WitnessWriter): number {
     if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
-    const before = readResourceAmount(this.resourceDefinitions, resource, this.current);
+    const address = this.resourceAddress(resource);
+    const before = readResourceAt(address, this.current);
     const after = before + gain;
     const actual = after - before;
     if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
@@ -498,7 +529,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: 0, before: witnessNumber(before), after: witnessNumber(before) });
       return 0;
     }
-    this.writeResource(resource, after);
+    this.writeResource(address, after);
     this.statsService?.recordResourceChange(resource, actual, after);
     if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: witnessNumber(actual),
       before: witnessNumber(before), after: witnessNumber(after), fact: this.eventBus.nextWitnessFact('resourceChanged') });
@@ -507,7 +538,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   setResource(resource: string, value: number): number {
-    return this.commitResourceValue(resource, readResourceAmount(this.resourceDefinitions, resource, this.current), value);
+    const address = this.resourceAddress(resource);
+    return this.commitResourceValue(address, readResourceAt(address, this.current), value);
   }
 
   setSpotLevel(spotId: string, level: number): void {
@@ -1175,31 +1207,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** Spot 费用与等级的一次提交点；调用方必须先完成完整的只读校验。 */
   commitSpotTransaction(commit: SpotTransactionCommit): void {
     if (!this.workState || !this.canMutateSpot(commit.spotId)) throw new Error('SpotSettlementOutOfScope');
-    const state = this.current;
-    const oldLevel = state.spotLevels[commit.spotId] ?? 0;
-    const resourceFacts = Object.entries(commit.resourceDeltas).flatMap(([resource, delta]) => {
-      const before = readResourceAmount(this.resourceDefinitions, resource, state);
-      const fact = resourceChange(resource, before, before + delta);
-      return fact ? [fact] : [];
+    this.writeThenReact(() => {
+      this.applyAuthorizedPayment(commit.payment);
+      this.setSpotLevel(commit.spotId, commit.newLevel);
     });
-    for (const fact of resourceFacts) this.writeResource(fact.resource, fact.newValue);
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta === 0) continue;
-      const next = (state.inventory[itemId] ?? 0) + delta;
-      this.writeItemBalance(itemId,next);
-    }
-    state.spotLevels[commit.spotId] = commit.newLevel;
-    for (const fact of resourceFacts) this.statsService?.recordResourceChange(fact.resource, fact.delta, fact.newValue);
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta !== 0) this.statsService?.recordItemChange(itemId, delta);
-    }
-    this.statsService?.recordSpotLevel(oldLevel, commit.newLevel);
-    for (const fact of resourceFacts) this.emit(fact);
-    for (const [itemId, delta] of Object.entries(commit.itemDeltas)) {
-      if (delta === 0) continue;
-      this.emit({ type: 'itemCollected', itemId, count: delta, newTotal: state.inventory[itemId] ?? 0 });
-    }
-    this.emit({ type: 'spotLevelChanged', spotId: commit.spotId, oldLevel, newLevel: commit.newLevel });
   }
 
   unlockInit(initId: string): boolean {

@@ -14,8 +14,8 @@ import { existenceMet } from '../../../engine/visibility/reveal';
 import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
 import type { PaymentRow } from '../../contracts/economy/payment';
 import { ready, detachReceipt } from '../../runtime/command-commit';
-import { authorizePayment, itemAccount, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
-import { paymentBlocker, readPaymentAccount } from './payment-accounts';
+import { itemAccount, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
+import { paymentBlocker } from './payment-accounts';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 
 export type ShopCheckoutDenial = Readonly<{ quote: ShopQuote }>;
@@ -64,7 +64,9 @@ export class ShopService implements ShopQueryPort {
     catch (error) { if (error instanceof PaymentFault) return null; throw error; }
   }
 
-  quote(order: ShopOrder): ShopQuote {
+  quote(order: ShopOrder): ShopQuote { return detachReceipt(this.quoteForState(order)); }
+
+  private quoteForState(order: ShopOrder): ShopQuote {
     try {
       const intent = normalizeOrder(order);
       const { shopId, spotId } = intent;
@@ -94,9 +96,9 @@ export class ShopService implements ShopQueryPort {
         price.stock.push(term);
         price.rows.push(...this.lineRows(entry, quantity, state));
       }
-      const payment = authorizePayment(price.rows, account => readPaymentAccount(state, account, itemId => this.registry.items.get(itemId)?.maxStack));
+      const payment = this.mutations.authorizePayment(price.rows, state, itemId => this.registry.items.get(itemId)?.maxStack);
       if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
-      return detachReceipt({ status: 'ready', terms: { stamp: this.decisions.stamp(), intent, price }, payment });
+      return { status: 'ready', terms: { stamp: this.decisions.stamp(), intent, price }, payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
       throw error;
@@ -108,7 +110,7 @@ export class ShopService implements ShopQueryPort {
     if (old) return old;
     return this.mutations.commandCommit.execute<ShopCommitReceipt, ShopCheckoutDenial>(KIND, ctx => {
       const accepted = confirmation.accepted;
-      const quote = this.quote(accepted.intent);
+      const quote = this.quoteForState(accepted.intent);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
       if (!this.decisions.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
       const { shopId, spotId } = quote.terms.intent;

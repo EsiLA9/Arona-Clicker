@@ -1,3 +1,4 @@
+import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
 import { timedAffectorOwnerPresent } from './owned-affector-sources';
 import type { PlayerState } from '../types/state';
 import { Registry } from '../../data-services/registry/registry';
@@ -62,6 +63,7 @@ export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   ctx.storyService.validateCursors(saveData.storyPlayback, saveData.playerState);
   const state = clonePlayerState(saveData.playerState);
   validateSaveLocation(state, ctx.registry);
+  verifyTemporaryWallets(state, ctx.registry);
   if (saveData.timedEffects && !state.activeInit) throw new Error('UnexpectedLobbyTimedEffects');
   const timedRestore = saveData.timedEffects
     ? ctx.affectorEngine.prepareTimedRestore(saveData.timedEffects, state.activeInit, state.totalFrames,

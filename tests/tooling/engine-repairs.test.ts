@@ -22,12 +22,16 @@ function start(currency?: string, options?: ConstructorParameters<typeof GameIns
   }
   const paid = { id: 'test:init:paid', name: 'Paid', description: '', defaultAreas: [],
     purchaseCost: [10, 10].map(amount => ({ resourceId: currency, amount })) };
-  game.init([{ ...defaultDatapack, inits: [...defaultDatapack.inits, paid] }]);
+  const definitions = defaultDatapack.resourceDefinitions ?? [];
+  game.init([{ ...defaultDatapack, inits: [...defaultDatapack.inits, paid],
+    resourceDefinitions: definitions.some(row => row.resourceId === currency) ? definitions
+      : [...definitions, { resourceId: currency, label: currency }],
+  }]);
   return game;
 }
 
 it.each([15, 19, 20])('authorizes the total once with balance %i', balance => {
-  const id = 'test:init:paid', currency = 'test:credit';
+  const id = 'test:init:paid', currency = 'test:resource:credit';
   const game = start(currency);
   game.mutations.changeResource(currency, balance);
   const write = vi.spyOn(game.mutations, 'applyAuthorizedPayment');
@@ -184,8 +188,8 @@ it('releases only the disposed runtime subscription on a borrowed library', () =
 });
 
 it('publishes the unlocked state before a listener can repeat the purchase', () => {
-  const game = start('test:credit');
-  game.mutations.changeResource('test:credit', 40);
+  const game = start('test:resource:credit');
+  game.mutations.changeResource('test:resource:credit', 40);
   const id = 'test:init:paid';
   const command = createGameCommands(game);
   const quote = command.quoteInit(id);
@@ -193,7 +197,7 @@ it('publishes the unlocked state before a listener can repeat the purchase', () 
   const confirmation = { accepted: quote.terms };
   const later = vi.fn();
   const off = game.eventBus.observe('resourceChanged', event => {
-    if (event.resource !== 'test:credit') return;
+    if (event.resource !== 'test:resource:credit') return;
     off();
     expect(game.state.unlockedInits).toContain(id);
     expect(command.purchaseInit(confirmation)).toMatchObject({ status: 'rejected', reason: 'Busy' });
@@ -204,7 +208,7 @@ it('publishes the unlocked state before a listener can repeat the purchase', () 
   expect(settled).toMatchObject({ status: 'committed', result: { initId: id }, notificationWarnings: [{ message: 'nonbusiness' }] });
   if (settled.status === 'committed') expect(command.lookupCommand(settled.operationId)).toMatchObject({ state: 'committed', result: settled.result });
   expect(later).toHaveBeenCalledTimes(1);
-  expect(game.state.resources['test:credit']).toBe(20);
+  expect(game.state.resources['test:resource:credit']).toBe(20);
 });
 
 it('does not leave a paid but ungranted pull on notification failure', () => {

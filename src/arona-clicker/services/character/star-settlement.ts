@@ -5,19 +5,20 @@ import type { PlayerState } from '../../types/state';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import { detachReceipt, ready } from '../../runtime/command-commit';
 import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
-import { authorizePayment, numericAmount, paymentRow, PaymentFault } from '../economy/payment-authorization';
-import { readPaymentAccount } from '../economy/payment-accounts';
+import { numericAmount, paymentRow, PaymentFault } from '../economy/payment-authorization';
 import { checkBreakthrough, resolveCurve } from '../progression/cultivate-system';
 
 export class StarSettlementService {
   constructor(
     private readonly registry: Registry,
-    private readonly mutations: Pick<StateMutationService, 'commitStarSettlement' | 'commandCommit'>,
+    private readonly mutations: Pick<StateMutationService, 'commitStarSettlement' | 'commandCommit' | 'authorizePayment'>,
     private readonly getState: () => PlayerState,
     private readonly decisions: CommerceDecisionWindow,
   ) {}
 
-  quote(variantId: string): StarQuote {
+  quote(variantId: string): StarQuote { return detachReceipt(this.quoteForState(variantId)); }
+
+  private quoteForState(variantId: string): StarQuote {
     const state = this.getState();
     const variant = this.registry.characterVariants.get(variantId);
     if (!variant) return { status:'blocked', reason:'UnknownVariant' };
@@ -31,12 +32,12 @@ export class StarSettlementService {
         account: { kind:'fragment', scope:this.registry.characterScopeOf('roster'), id:variantId },
         lineId:variantId, quantity:1, origin:'curve', flow:'debit',
       }, checked.cost);
-      const payment = authorizePayment([debit], account => readPaymentAccount(state, account));
+      const payment = this.mutations.authorizePayment([debit], state);
       if (!payment.payable) return detachReceipt({ status:'blocked', reason:'InsufficientFragments', payment });
-      return detachReceipt({ status:'ready', terms:{
+      return { status:'ready', terms:{
         stamp:this.decisions.stamp(), intent:{variantId,fromStars:entry.stars},
         price:{debit, maximum:curve.starMax, curveId:variant.curve ?? null},
-      }, payment });
+      }, payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status:'blocked', reason:error.code };
       throw error;
@@ -50,7 +51,7 @@ export class StarSettlementService {
     if (old) return old;
     return this.mutations.commandCommit.execute<StarSettlement, { quote: StarQuote }>(kind, ctx => {
       const { variantId, fromStars } = accepted.intent;
-      const quote = this.quote(variantId);
+      const quote = this.quoteForState(variantId);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
       if (!this.decisions.samePrice(accepted, quote.terms)) return rejected('conflict', 'TermsChanged', { quote });
       const spent = numericAmount(quote.terms.price.debit.unit);

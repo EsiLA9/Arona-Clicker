@@ -13,6 +13,7 @@ import type {
   SessionSlot,
   WorldCheckpoint,
 } from '../contracts/runtime/save-checkpoint';
+import { verifyCheckpointWallet, type CheckpointWalletDefinitions } from './checkpoint-resource-wallets';
 import { at, rejectInput } from './checkpoint-json';
 import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './current-save-codec';
 
@@ -22,7 +23,7 @@ export type RestoreIntent =
   | Readonly<{ kind: 'adopt-continue'; source: SaveBasis }>
   | Readonly<{ kind: 'manual-import' | 'temporary' }>;
 
-export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf' | 'resourceWalletOf' | 'resourceDefinitionOwnerOf'>;
+export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf'> & CheckpointWalletDefinitions;
 export type OfflinePlan =
   | Readonly<{ kind: 'none'; reason: 'intent' | 'paused' | 'not-eligible' | 'clock-backwards' | 'same-anchor' }>
   | Readonly<{ kind: 'advance'; frames: number; consumedThrough: number; truncated: boolean }>;
@@ -114,15 +115,7 @@ function ownsDefinitions(
   holdings: HoldingFacts, definitions: RestoreDefinitions, world: WorldCheckpoint | null, path: string,
 ): void {
   const scope: SaveScope = world === null ? 'global' : 'init';
-  for (const resource of Object.keys(holdings.resources)) {
-    const wallet = definitions.resourceWalletOf(resource);
-    const holdingPath = at(at(path, 'resources'), resource);
-    if (!wallet) rejectInput('missing-resource', holdingPath, 'The saved resource no longer has a definition: ' + resource);
-    if (wallet !== (scope === 'global' ? 'Global' : 'InitRun')) {
-      const owner = definitions.resourceDefinitionOwnerOf(resource);
-      rejectInput('resource-scope', holdingPath, `The resource ${resource} belongs to a different account (${wallet}, source: ${owner ?? 'unknown'}).`);
-    }
-  }
+  verifyCheckpointWallet(holdings.resources, world === null ? 'Global' : 'InitRun', definitions, at(path, 'resources'));
   for (const spotId of new Set([...Object.keys(holdings.spotLevels), ...Object.keys(holdings.spotManagers)])) {
     const spot = definitions.spots.get(spotId);
     const area = spot ? definitions.areas.get(spot.areaId) : undefined;

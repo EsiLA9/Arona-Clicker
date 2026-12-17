@@ -42,8 +42,6 @@ export interface SpotServiceOptions {
   isSpotVisible: (spotId: string) => boolean;
   /** 强制重算可见性快照（平时由 EventBus 事件驱动增量更新）。 */
   refreshVisibility: () => void;
-  /** 读取资源持有量：全局资源 + 当前世界线局部资源（局部优先覆盖同名）。 */
-  getResourceAmount: (resourceId: string) => number;
 }
 
 export class SpotService {
@@ -56,7 +54,7 @@ export class SpotService {
       resourceDefinitions: opts.registry,
       values: opts.valueSystem,
       conditions: opts.conditionSystem,
-      getResourceAmount: opts.getResourceAmount,
+      authorizePayment: (rows, state) => opts.mutations.authorizePayment(rows, state),
     });
   }
 
@@ -134,8 +132,7 @@ export class SpotService {
     this.mutations.commitSpotTransaction({
       spotId,
       newLevel: nextLevel,
-      resourceDeltas: this.negate(selection.option.resourceCosts),
-      itemDeltas: this.negate(selection.option.itemCosts),
+      payment: selection.payment,
     });
 
     // ── 执行升级效果（levelUpgrades 中定义） ──
@@ -204,8 +201,7 @@ export class SpotService {
     this.mutations.commitSpotTransaction({
       spotId,
       newLevel: 1,
-      resourceDeltas: this.negate(selection.option.resourceCosts),
-      itemDeltas: this.negate(selection.option.itemCosts),
+      payment: selection.payment,
     });
 
     return { success: true, spotId };
@@ -293,9 +289,4 @@ export class SpotService {
         : {}),
     };
   }
-
-  private negate(costs: Readonly<Record<string, number>>): Record<string, number> {
-    return Object.fromEntries(Object.entries(costs).map(([id, amount]) => [id, -amount]));
-  }
-
 }

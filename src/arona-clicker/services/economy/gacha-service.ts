@@ -8,8 +8,8 @@ import type { EventBus } from '../../../engine/core/event-bus';
 import type { GachaConfirmation, GachaIntent, GachaPriceAgreement, GachaQueryPort, GachaQuote, PullBatch, PullReceipt } from '../../contracts/economy/gacha-query';
 import { rejected, type CommandOutcome, type NotificationWarning } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, type CommandCommit, ready } from '../../runtime/command-commit';
-import { authorizePayment, numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
-import { readPaymentAccount, paymentBlocker } from './payment-accounts';
+import { numericAmount, paymentRow, PaymentFault, resourceAccount } from './payment-authorization';
+import { paymentBlocker } from './payment-accounts';
 import type { CommerceDecisionWindow } from './commerce-decision-window';
 import { gachaPoolSeed, isGachaPoolProgress, readGachaUnit, type GachaRandomUnit } from './gacha-random';
 
@@ -73,7 +73,7 @@ export class GachaService implements GachaQueryPort {
       const cost = paymentRow({
         account: resourceAccount(this.registry, pool.currency), lineId: pool.id, quantity: 1, flow: 'debit', origin: 'price',
       }, pool.costPerPull);
-      const payment = authorizePayment([cost], account => readPaymentAccount(this.getState(), account));
+      const payment = this.mutations.authorizePayment([cost], this.getState());
       if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
       return detachReceipt({ status:'ready', terms: {
         stamp: this.decisions.stamp(), intent, price: {
@@ -139,7 +139,7 @@ export class GachaService implements GachaQueryPort {
             bonusResources[id] = numericAmount(bonus.unit);
           }
         }
-        const payment = authorizePayment(rows, account => readPaymentAccount(this.getState(), account));
+        const payment = this.mutations.authorizePayment(rows, this.getState());
         if (!payment.payable) return rejected('denied', paymentBlocker(payment.accounts), { quote });
         const {value:acquired,ledger} = this.mutations.commitGachaSettlement(poolId, selected.variant.id, after, { shards, bonusResources }, payment);
         const result: PullReceipt = {

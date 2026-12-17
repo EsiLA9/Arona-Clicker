@@ -1,5 +1,5 @@
 import type { CommerceLedgerRow } from '../economy/commerce-history';
-import type { PaymentAuthorization } from '../economy/payment';
+import type { PaymentAuthorization, PaymentRow } from '../economy/payment';
 import type { StateMutationPort } from '../../../engine/contracts/mutation';
 import type { AreaStoryDelivery, CompletedStory, StoryEffectStart } from '../../types/story-state';
 import type { CharaCustomOverride } from '../../types/chara-profile';
@@ -10,7 +10,12 @@ export interface StateMutationHostPort extends StateMutationPort {
   setState(state: PlayerState): void;
 }
 
-export interface EnhancementMutationPort extends StateMutationHostPort {
+export interface PaymentMutationPort {
+  authorizePayment(lines: readonly PaymentRow[], state: Readonly<PlayerState>,
+    itemCapacity?: (itemId: string) => number | undefined): PaymentAuthorization;
+}
+
+export interface EnhancementMutationPort extends StateMutationHostPort, PaymentMutationPort {
   addEnhancement(enhancementId: string): boolean;
   removeEnhancement(enhancementId: string): boolean;
 }
@@ -20,7 +25,7 @@ export interface InventoryMutationPort extends StateMutationHostPort {
   removeItem(itemId: string, count: number): boolean;
 }
 
-export interface SpotMutationPort extends StateMutationHostPort {
+export interface SpotMutationPort extends StateMutationHostPort, PaymentMutationPort {
   setSpotLevel(spotId: string, level: number): void;
   commitSpotTransaction(commit: SpotTransactionCommit): void;
   canMutateSpot(spotId: string): boolean;
@@ -31,18 +36,17 @@ export interface SpotMutationPort extends StateMutationHostPort {
 export interface SpotTransactionCommit {
   spotId: string;
   newLevel: number;
-  resourceDeltas: Record<string, number>;
-  itemDeltas: Record<string, number>;
+  payment: PaymentAuthorization;
 }
 
-export interface InitMutationPort extends StateMutationHostPort {
+export interface InitMutationPort extends StateMutationHostPort, PaymentMutationPort {
   assertWriteAuthorized(): void;
   commitInitSettlement(initId: string, payment: PaymentAuthorization): readonly CommerceLedgerRow[];
   unlockInit(initId: string): boolean;
   setSpotLevel(spotId: string, level: number): void;
 }
 
-export interface GachaMutationPort {
+export interface GachaMutationPort extends PaymentMutationPort {
   commitGachaSettlement(
     poolId: string, variantId: string, counters: import('../../types/character').GachaPoolState,
     rewards: import('../../../data-services/contracts/gacha-pool').DupRewards, payment: PaymentAuthorization,

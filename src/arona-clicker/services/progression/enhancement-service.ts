@@ -10,8 +10,7 @@ import type { PlayerState } from '../../types/state';
 import type { EnhancementPurchaseError, EnhancementPurchaseResult } from '../../contracts/runtime/results';
 import { rejected, type CommandCommitPort } from '../../contracts/runtime/command-outcome';
 import type { PaymentAuthorization } from '../../contracts/economy/payment';
-import { authorizePayment, paymentRow, resourceAccount } from '../economy/payment-authorization';
-import { readPaymentAccount } from '../economy/payment-accounts';
+import { paymentRow, resourceAccount } from '../economy/payment-authorization';
 import { Registry } from '../../../data-services/registry/registry';
 import { ConditionSystem } from '../../../engine/expression/condition-system';
 import { EffectEngine } from '../../../engine/effect/effect-engine';
@@ -22,7 +21,7 @@ import { condLabel, triggerLabel } from '../runtime/debug-labels';
 
 export interface EnhancementServiceOptions {
   registry: Registry;
-  mutations: Pick<EnhancementMutationPort, 'addEnhancement' | 'removeEnhancement'> & { applyAuthorizedPayment(payment: PaymentAuthorization): void };
+  mutations: Pick<EnhancementMutationPort, 'addEnhancement' | 'removeEnhancement' | 'authorizePayment'> & { applyAuthorizedPayment(payment: PaymentAuthorization): void };
   commit: CommandCommitPort;
   conditionSystem: ConditionSystem;
   effectEngine: EffectEngine;
@@ -54,7 +53,7 @@ export class EnhancementService {
           account: resourceAccount(this.opts.registry, row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
           origin: 'price', flow: 'debit',
         }, row.amount));
-        const payment = authorizePayment(rows, account => readPaymentAccount(state, account));
+        const payment = this.opts.mutations.authorizePayment(rows, state);
         if (!payment.payable) return deny('InsufficientResource');
         this.opts.mutations.applyAuthorizedPayment(payment);
         if (!this.opts.mutations.addEnhancement(enhancementId)) throw new Error('EnhancementGrantConflict');

@@ -9,7 +9,8 @@ import type {
 import { STORY_PRESS_RANDOM_ALGORITHM } from '../services/story/story-press-random';
 import { gachaPoolSeed, isGachaPoolProgress } from '../services/economy/gacha-random';
 import type { InitSnapshot, PlayerState } from '../types/state';
-import { isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
+import { verifyCheckpointWallet, type CheckpointWalletDefinitions } from './checkpoint-resource-wallets';
+import { at, isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
 import { restoreWorldTiming } from './runtime-checkpoint-domains';
 import { captureCheckpoint, type CaptureCheckpointResult } from './current-save-codec';
 import {
@@ -34,7 +35,7 @@ export type CapturedWorldDomains = Readonly<{
 
 export interface RuntimeCheckpointReader {
   /** Read only runtime facts; the same composing GameInstance supplies every port. */
-  readonly definitions: Pick<Registry, 'characterScopeOf' | 'spots' | 'enhancements'>;
+  readonly definitions: Pick<Registry, 'characterScopeOf' | 'spots' | 'enhancements'> & CheckpointWalletDefinitions;
   readRevision(): number | null | 'indeterminate';
   readState(): Readonly<PlayerState>;
   readStats(): PersistedStats;
@@ -78,15 +79,22 @@ export function captureRuntimeCheckpoint(
     readFacts: () => {
       const state = source.readState();
       const selected = state.activeInit;
+      verifyCheckpointWallet(state.globalResources ?? {}, 'Global', source.definitions, '$.global.resources');
+      const local = Object.keys(state.resources);
+      if (!selected && local.length) {
+        return rejectInput('unowned-resource', '$.selection', 'A lobby cannot own a local wallet.');
+      }
       if (selected && Object.prototype.hasOwnProperty.call(state.initSnapshots ?? {}, selected)) {
         return rejectInput('duplicate-run-owner', '$.worlds', 'The selected InitRun also has a parked writable image.');
       }
       const worlds = Object.entries(state.initSnapshots ?? {}).map(([id, snapshot]) => {
+        verifyCheckpointWallet(snapshot.resources, 'InitRun', source.definitions, at(at('$.worlds', id), 'resources'));
         const domain = source.parked(id, snapshot);
         return worldCheckpoint(id, snapshot.worldProgressId, snapshot.totalFrames,
           captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain, state.gachaSeed, snapshot.passiveDrawCursor);
       });
       if (selected) {
+        verifyCheckpointWallet(state.resources, 'InitRun', source.definitions, '$.selection.resources');
         const domain = source.active(state);
         worlds.push(worldCheckpoint(selected, state.worldProgressId, state.totalFrames,
           captureCurrentWorldFacts(state, source.definitions, domain.timing), domain, state.gachaSeed, state.passiveDrawCursor));
