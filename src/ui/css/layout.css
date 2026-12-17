@@ -279,6 +279,8 @@ h3 {
    border-right: 1px solid var(--line);
 }
 
+.resource-bar .res-item[hidden] { display: none; }
+
 .resource-bar .res-item:last-of-type {
    border-right: 0;
 }

@@ -46,6 +46,11 @@ export type EnhancementPurchaseResult = CommandOutcome<
   EnhancementPurchaseError
 >;
 
+export type SpotClickDenial = 'NotFound' | 'Unavailable' | 'InvalidGrant';
+export type SpotClickResult = CommandOutcome<Readonly<{
+  spotId: SpotId; functionalityId: string; resourceId: string; credited: number;
+}>, SpotClickDenial>;
+
 export type SpotUnlockResult =
   | { success: true; spotId: SpotId }
   | { success: false; spotId: SpotId; error: 'NotFound' | 'NotVisible' | 'InsufficientResource' | 'AlreadyOwned' | 'MaxLevel' | 'PaymentNotDeclared' | 'NoPurchaseRoute' | 'PaymentOptionRequired' | 'PaymentOptionNotFound' | 'PaymentConditionNotMet' | 'InvalidPayment'; paymentOptionIds?: string[] };

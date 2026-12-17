@@ -124,7 +124,7 @@ export interface SpotFunctionalityDef {
   condition?: ConditionGroup;
   /** operationEntry 指向旧 Operation Event；mapEntry 单独指向新 Map。 */
   /** `variantTrainingEntry` always opens the built-in Variant training scene; it accepts no scene ID or custom payload. */
-  kind: 'flow' | 'linearYield' | 'parkInit' | 'retireInitRun' | 'gacha' | 'shop' | 'operationEntry' | 'mapEntry' | 'variantTrainingEntry';
+  kind: 'flow' | 'linearYield' | 'clickYield' | 'parkInit' | 'retireInitRun' | 'gacha' | 'shop' | 'operationEntry' | 'mapEntry' | 'variantTrainingEntry';
   /** @ref shops */
   shopId?: ShopId;
   /** operationEntry 的目标关卡；阵容、标题与准入状态由行动入口查询提供。 @ref operationEvents */
@@ -137,6 +137,7 @@ export interface SpotFunctionalityDef {
    */
   mapEntryLabel?: string;
   resource?: string;
+  /** clickYield takes a finite positive number, never a dynamic expression. */
   amount?: number | ValueExpression;
   amountPerLevel?: number;
   /** 可选起算等级；0 表示 Lv.1 即按等级计入，1 表示从 Lv.2 开始增加。 */

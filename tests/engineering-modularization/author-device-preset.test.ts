@@ -14,7 +14,8 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
   const runtime = new AronaClickerRuntime({packageLibrary:library});
   const game = new GameInstance();
   const areaId = 'test-device:area:waiting', initId = 'test-device:init:south';
-  const resourceId = 'base:resource:credit', yieldId = 'base:resource:pyroxene';
+  const resourceId = 'test-device:resource:stamp', yieldId = 'test-device:resource:water';
+  const collector = 'test-device:spot:stamps';
   try {
     await runtime.restorePackManager(store);
     const created = await runtime.createEmptyAuthorEditingPack({modId:'test-device',versionId:'1'});
@@ -24,9 +25,13 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     const r1 = createWorkingDefinitionFile(copies,r0,'inits',{id:initId,name:'南站',description:'始发',defaultAreas:[areaId]});
     const r2 = createWorkingDefinitionFile(copies,r1,'areas',{id:areaId,initId,name:'候车厅',description:'等候',defaultSpots:[]});
     const r3 = copies.writeFrom(r2,[{path:'resourceDefinitions/test.json',create:true,text:JSON.stringify({
-      resourceDefinitions:[{resourceId,label:'信用'},{resourceId:yieldId,label:'宝石'}],
+      resourceDefinitions:[{resourceId,label:'印花'},{resourceId:yieldId,label:'水滴'}],
     })}]);
-    await copies.flush(r3);
+    const ready = createWorkingDefinitionFile(copies,r3,'spots',{
+      id:collector,areaId,name:'印花架',description:'点击取得印花',tags:[],purchaseOptions:[],
+      functionalities:[{id:'stamp',kind:'clickYield',requiresOwned:false,resource:resourceId,amount:4}],
+    });
+    await copies.flush(ready);
     const query = async () => {
       const opened = await runtime.openWorkingContentQuery([record], { enabledIds:[record],order:[record] });
       if (opened.kind!=='ready') throw new Error(opened.reason);
@@ -38,9 +43,9 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     const {previewDevicePreset,confirmDevicePreset} = await import('../../src/data-services/datapack/working-definitions');
     expect(typeof previewDevicePreset).toBe('function');
     const beforePaid = await query();
-    const plan = previewDevicePreset(copies,r3,beforePaid,paidInput);
+    const plan = previewDevicePreset(copies,ready,beforePaid,paidInput);
     expect(plan.paths).toEqual(['world/spots/press.json','datapack.json']);
-    expect(copies.get(record)).toBe(r3); // Cancelling has nothing to clean up.
+    expect(copies.get(record)).toBe(ready); // Cancelling has nothing to clean up.
     expect(()=>confirmDevicePreset(copies,plan,beforePaid,{...paidInput,amountPerLevel:3})).toThrow(/预览/);
     const confirmation = await query();
     const paid = confirmDevicePreset(copies,plan,confirmation,paidInput);
@@ -53,7 +58,7 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     expect(()=>previewDevicePreset(copies,free,invalid,{...freeInput,id:'test-device:spot:no-orphan',areaId:'test-device:area:missing'})).toThrow(/areaId/);
     const undone = copies.undo(record)!;
     await copies.flush(undone.copy);
-    expect(workingDefinitionFiles(undone.copy,['spots']).flatMap(f=>f.rows).map(row=>row.id)).toEqual([paidInput.id]);
+    expect(workingDefinitionFiles(undone.copy,['spots']).flatMap(f=>f.rows).map(row=>row.id)).toEqual([collector,paidInput.id]);
     const restored = copies.redo(record)!;
     await copies.flush(restored.copy);
     const result = await prepareLibraryImport(new Blob([new Uint8Array((await runtime.exportAuthorArchive(record,'runtime')).bytes)]));
@@ -62,10 +67,15 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     expect(datapack.areas[0].defaultSpots).toEqual([]);
     game.init([datapack]);
     expect(game.inits.enterInit(initId)).toBe(true);
-    game.mutations.setResource(resourceId,20);
-    expect(game.spot.unlockSpot(paidInput.id,'purchase').status).toBe('committed');
+    expect(game.registry.characters.size).toBe(0);
+    expect(game.registry.gachaPools.size).toBe(0);
+    expect(game.spot.unlockSpot(paidInput.id,'purchase').status).toBe('rejected');
     expect(game.spot.unlockSpot(freeInput.id,'purchase').status).toBe('committed');
-    expect(game.state.resources[resourceId]).toBe(15);
+    for (let i = 0; i < 2; i++) expect(game.spot.collectSpotResource(collector,'stamp')).toMatchObject({
+      status:'committed',result:{resourceId,credited:4},
+    });
+    expect(game.spot.unlockSpot(paidInput.id,'purchase').status).toBe('committed');
+    expect(game.state.resources[resourceId]).toBe(3);
     const production = () => {
       const tick = game.tick();
       if (tick.status!=='committed') throw new Error('tick not committed');
@@ -73,7 +83,7 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     };
     expect(production()).toBe(4);
     expect(game.spot.upgradeSpot(paidInput.id,'upgrade').status).toBe('committed');
-    expect(game.state.resources[resourceId]).toBe(12);
+    expect(game.state.resources[resourceId]).toBe(0);
     expect(production()).toBe(6);
   } finally { game.dispose(); runtime.dispose(); await store.close(); }
 },25000);

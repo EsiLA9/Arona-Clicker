@@ -1,3 +1,4 @@
+import { clickYieldIssue } from '../contracts/click-yield';
 // ============================================================
 // data-services/authoring/content-policy-dsl.ts — 声明式 DSL 的编辑期校验与编码
 //
@@ -41,7 +42,7 @@ const CONDITION_TARGETS: readonly ConditionTarget[] = [
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];
 
-const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'operationEntry', 'variantTrainingEntry'];
+const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'clickYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'operationEntry', 'variantTrainingEntry'];
 
 const FUNCTIONALITY_ID_PATTERN = /^[a-z0-9_-]+$/;
 const PAYMENT_OPTION_ID_PATTERN = /^[a-z0-9_-]+$/;
@@ -154,6 +155,13 @@ export function validateFunctionalityList(
     if (item.requiresOwned !== undefined && typeof item.requiresOwned !== 'boolean') {
       return fail(`${itemPath}.requiresOwned`, '是否要求持有 Spot 必须是布尔值');
     }
+    if (kind === 'clickYield') {
+      const issue = clickYieldIssue(item, false);
+      if (issue) return fail(`${itemPath}.${issue.field}`, issue.message);
+      if (context?.resourceIds && !context.resourceIds.has(item.resource as string)) {
+        return fail(`${itemPath}.resource`, '点击采集资源未声明');
+      }
+    }
     if (kind === 'flow' || kind === 'linearYield') {
       if (typeof item.resource !== 'string' || item.resource.trim() === '') {
         return fail(`${itemPath}.resource`, '产出资源必须是非空字符串');
@@ -215,7 +223,8 @@ export function encodeFunctionalityList(value: unknown): SpotFunctionalityDef[] 
     };
     switch (draft.kind) {
       case 'flow':
-        return { ...base, kind: 'flow', resource: draft.resource, amount: draft.amount };
+      case 'clickYield':
+        return { ...base, kind: draft.kind, resource: draft.resource, amount: draft.amount };
       case 'linearYield':
         return {
           ...base,
@@ -513,8 +522,9 @@ function toFunctionalityDraft(functionality: SpotFunctionalityDef, index: number
   const condition = functionality.condition ? { condition: functionality.condition } : {};
   switch (functionality.kind) {
     case 'flow':
+    case 'clickYield':
       return typeof functionality.amount === 'number' && isFiniteNumber(functionality.amount) && functionality.resource
-        ? { id, kind: 'flow', resource: functionality.resource, amount: functionality.amount, ...ownership, ...condition }
+        ? { id, kind: functionality.kind, resource: functionality.resource, amount: functionality.amount, ...ownership, ...condition }
         : undefined;
     case 'linearYield':
       return typeof functionality.amountPerLevel === 'number' && functionality.resource
@@ -548,7 +558,8 @@ function toFunctionalityDraft(functionality: SpotFunctionalityDef, index: number
 
 /** 引擎功能 id → 编辑器局部键：已知前缀剥离，其余回退为稳定占位键。 */
 function localFunctionalityId(engineId: string, index: number, kind: SpotFunctionalityKind): string {
-  const prefix = kind === 'variantTrainingEntry' ? 'runtime:variantTrainingEntry:' : 'runtime:resource:';
+  const prefix = kind === 'variantTrainingEntry' ? 'runtime:variantTrainingEntry:'
+    : kind === 'clickYield' ? 'runtime:clickYield:' : 'runtime:resource:';
   const raw = engineId.startsWith(prefix) ? engineId.slice(prefix.length) : '';
   return FUNCTIONALITY_ID_PATTERN.test(raw) ? raw : `legacy-${index + 1}`;
 }

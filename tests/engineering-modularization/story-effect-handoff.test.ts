@@ -116,10 +116,6 @@ it('product boot from independent IDB connections restores a pending arrival and
     if (register) {
       const parsed = await loadAreaMapDemoPack();
       const id = 'area-map-demo@1.0.0';
-      // Standalone Demo omits the display declaration for its unrelated mall guide.
-      // Formal import requires that reference; the actual arrival definition stays unchanged.
-      parsed.datapack.resourceDefinitions = [...(parsed.datapack.resourceDefinitions ?? []),
-        { resourceId: 'area-map-demo:resource:mall_guide', label: '商场导览', showWhen: 'hasAmount' }];
       expect(app.library.importFixed({ ...parsed, id, packRecordId: id, sourceKind: 'zip', importedAt: 100 }).kind).toBe('added');
       await app.library.persist();
     }

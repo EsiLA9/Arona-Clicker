@@ -431,8 +431,8 @@ export function collectDefinitionReferences(
       if (node.type === 'item') add(`${path}.itemId`, node.itemId, relation, ['items']);
       else if (node.type === 'resource') add(`${path}.resourceId`, node.resourceId, relation, ['resourceDefinitions']);
     }
-    if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.resource') && isRecord(parent) && parent.kind === 'linearYield') {
-      add(path, node, '产出资源', ['resourceDefinitions']);
+    if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.resource') && isRecord(parent) && (parent.kind === 'linearYield' || parent.kind === 'flow' || parent.kind === 'clickYield')) {
+      add(path, node, parent.kind === 'clickYield' ? '采集资源' : '产出资源', ['resourceDefinitions']);
     }
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.shopId') && isRecord(parent) && parent.kind === 'shop') {
       add(path, node, '目标商店', ['shops']);

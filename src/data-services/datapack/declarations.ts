@@ -1,3 +1,4 @@
+import { findClickYieldIssue } from '../contracts/click-yield';
 import { isResourceWalletScope } from '../contracts/common';
 import explicitOrder from './explicit-order.json';
 import { DATAPACK_LIST_FIELDS, isListField, isSingletonField, type DatapackListField } from './fragment-parser';
@@ -32,6 +33,12 @@ export function localIssue({ table, value, key }: Pick<DefinitionRecord, 'table'
     if (Object.prototype.hasOwnProperty.call(row, 'wallet') && !isResourceWalletScope(row.wallet)) {
       return { code: 'resource.wallet', field: 'wallet', message: '资源钱包只允许 Global 或 InitRun。' };
     }
+  }
+  if (table === 'spots' || table === 'enhancements') {
+    const field = table === 'spots' ? 'functionalities' : 'addsFunctionalities';
+    const row = value as Record<string, unknown>;
+    const issue = findClickYieldIssue(row[field], table === 'spots' ? 'spot' : 'enhancement');
+    if (issue) return { code: 'spot.click', field: `${field}.${issue.index}.${issue.field}`, message: issue.message };
   }
   if (table !== 'activeStories' && table !== 'passiveStories') return;
   try {

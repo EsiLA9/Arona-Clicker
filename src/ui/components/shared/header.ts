@@ -287,8 +287,9 @@ export function renderResourceStrip(ctx: UIContext): string {
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map(def => {
       const amount = view.resources[def.resourceId] ?? 0;
-      if (def.showWhen === 'hasAmount' && amount <= 0) return '';
-      return `<span class="res-item hover-wrap" data-tooltip="resource:${def.resourceId}"><span class="eyebrow">${ctx.escapeHtml(def.label)}</span><strong data-resource="${def.resourceId}">${ctx.formatNumber(amount)}</strong><small data-gain="${def.resourceId}">+${gainOf(def.resourceId)}/t</small></span>`;
+      const hideWhenEmpty = def.showWhen === 'hasAmount';
+      const resourceId = ctx.escapeHtml(def.resourceId);
+      return `<span class="res-item hover-wrap" data-tooltip="resource:${resourceId}"${hideWhenEmpty ? ' data-resource-has-amount' : ''}${hideWhenEmpty && amount <= 0 ? ' hidden' : ''}><span class="eyebrow">${ctx.escapeHtml(def.label)}</span><strong data-resource="${resourceId}">${ctx.formatNumber(amount)}</strong><small data-gain="${resourceId}">+${gainOf(def.resourceId)}/t</small></span>`;
     })
     .join('');
   return `

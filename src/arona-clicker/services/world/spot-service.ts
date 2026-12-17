@@ -8,10 +8,11 @@
 import type {
   SpotId,
 } from '../../../engine/types/index';
+import { isClickYieldAmount } from '../../../data-services/contracts/click-yield';
 import type { SpotDef } from '../../../data-services/contracts/world';
 import type { PaymentOptionDef } from '../../../data-services/contracts/cost';
 import type { PlayerState } from '../../types/state';
-import type { SpotActionOutcome, SpotUpgradeResult, SpotUnlockResult } from '../../contracts/runtime/results';
+import type { SpotActionOutcome, SpotUpgradeResult, SpotUnlockResult, SpotClickResult, SpotClickDenial } from '../../contracts/runtime/results';
 import { rejected, type CommandCommitPort } from '../../contracts/runtime/command-outcome';
 import type { TagPath } from '../../../engine/core/tag';
 import { Registry } from '../../../data-services/registry/registry';
@@ -24,6 +25,8 @@ import { AffectorEngine } from '../../../engine/effect/affector-engine';
 import { EventBus } from '../../../engine/core/event-bus';
 import { DevLog } from '../../../engine/core/dev-log';
 import { tagDisplay, tagKey } from '../../../engine/core/tag';
+import { ready } from '../../runtime/command-commit';
+import type { SpotFunctionalitySystem } from './spot-functionality';
 import { SpotContentService } from './spot-content-service';
 import { PaymentService, type PaymentOptionView, type PaymentSelection } from '../economy/payment-service';
 
@@ -32,6 +35,8 @@ export interface SpotServiceOptions {
   valueSystem: ValueSystem;
   conditionSystem: ConditionSystem;
   mutations: SpotMutationPort;
+  functionalitySystem: Pick<SpotFunctionalitySystem, 'functionalitiesOf'>;
+  creditClickedResource: (resourceId: string, amount: number) => number;
   commandCommit: CommandCommitPort;
   effectEngine: EffectEngine;
   characterSystem: CharacterSystem;
@@ -69,6 +74,32 @@ export class SpotService {
 
   private get state(): PlayerState {
     return this.opts.getState();
+  }
+
+  collectSpotResource(spotId: string, functionalityId: string): SpotClickResult {
+    return this.opts.commandCommit.execute('spot.collect', () => {
+      const state = this.state;
+      const deny = (reason: SpotClickDenial) => rejected('denied', reason, reason);
+      const spot = this.registry.spots.get(spotId);
+      if (!spot) return deny('NotFound');
+      if (!state.activeInit || !state.worldProgressId || spot.areaId !== state.currentAreaId || !this.mutations.canMutateSpot(spotId)) {
+        return deny('Unavailable');
+      }
+      if (!(state.spotLevels[spotId] > 0)) {
+        const utility = spot.revealTriggers?.filter(rule => rule.reveal === 'utility') ?? [];
+        if (!this.opts.isSpotVisible(spotId) || utility.length
+          && !utility.some(rule => !rule.condition || this.conditionSystem.evaluateExpr(rule.condition, state))) {
+          return deny('Unavailable');
+        }
+      }
+      const rows = this.opts.functionalitySystem.functionalitiesOf(spot, state)
+        .filter(fn => fn.kind === 'clickYield' && fn.id === functionalityId);
+      if (rows.length !== 1) return deny('Unavailable');
+      const { resource, amount } = rows[0];
+      if (!resource || !this.registry.resourceWalletOf(resource) || !isClickYieldAmount(amount)) return deny('InvalidGrant');
+      const credited = this.opts.creditClickedResource(resource, amount);
+      return ready({ spotId, functionalityId, resourceId: resource, credited });
+    });
   }
 
   /** 查询当前 Spot 操作的支付方案；只读，不写状态。 */

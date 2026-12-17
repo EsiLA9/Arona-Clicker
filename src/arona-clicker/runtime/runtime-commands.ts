@@ -91,7 +91,7 @@ export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorS
   story: Pick<StoryService, 'activateOwner' | 'startActiveStory' | 'acceptAreaStoryDelivery' | 'startCardStory' | 'replayStory' | 'startReplayEntry' | 'triggerPassiveStory' | 'triggerAffectionPush' | 'triggerTailPush' | 'advanceStory' | 'clickSend' | 'continueStory' | 'submitStoryInput' | 'accelerateStoryPresentation' | 'continueReplayStory' | 'submitReplayStoryInput' | 'accelerateReplayStoryPresentation' | 'cancelReplayStory'>;
   items: Pick<ItemService, 'useItem'>;
   enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement' | 'dumpEnhancementDebug'>;
-  spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
+  spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot' | 'collectSpotResource'>;
   inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'previewRetireInitRun' | 'confirmRetireInitRun' | 'unlockInit' | 'startNewGame' | 'parkInit' | 'enterInit'>;
   gachaService: Pick<GachaService, 'pull'>;
   shopService: Pick<ShopService, 'checkout'>;
@@ -261,6 +261,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     },
     quoteInit: initId => game.inits.quotePurchase(initId),
     purchaseInit: confirmation => hostAvailable() ? game.inits.purchaseInit(confirmation) : rejected('unavailable', 'HostUnavailable'),
+    collectSpotResource: (spotId, functionalityId) => hostAvailable()
+      ? game.spot.collectSpotResource(spotId, functionalityId) : rejected('unavailable', 'HostUnavailable'),
     checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
     previewRetireInitRun: initId => hostAvailable() ? game.inits.previewRetireInitRun(initId) : { status: 'blocked', reason: 'pending-progress' },

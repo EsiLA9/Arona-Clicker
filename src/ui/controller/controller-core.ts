@@ -5,7 +5,6 @@
 // ============================================================
 
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
-import { Resource } from '../../arona-clicker/types/ids';
 import { createUIContext, formatNumber } from '../runtime/context';
 import type { ChatEntry } from '../components/story/story';
 import { createWorkspaceNavigation } from '../workspace/workspace-router';
@@ -129,11 +128,9 @@ export function refreshLight(ctrl: UIController): void {
   // Spot 产出与资源行为都由 dispatcher 统一落到当前 Surface；若工作区刚切换，
   // token/generation 校验会阻止旧 DOM 更新。
   ctrl.applyUIBehavior('spot.yield', '*', 'tick.spot-yield');
-  ctrl.applyUIBehavior('resource.value', 'frame', 'tick.frame');
-  ctrl.applyUIBehavior('resource.value', Resource.Credit, 'tick.credit');
-  ctrl.applyUIBehavior('resource.value', Resource.Pyroxene, 'tick.pyroxene');
-  ctrl.applyUIBehavior('resource.gain', Resource.Credit, 'tick.credit-gain');
-  ctrl.applyUIBehavior('resource.gain', Resource.Pyroxene, 'tick.pyroxene-gain');
+  ctrl.applyUIBehavior('resource.value', '*', 'tick.resources');
+  ctrl.applyUIBehavior('resource.gain', '*', 'tick.gains');
+  ctrl.applyUIBehavior('spot.click', '*', 'tick.click-availability');
 }
 
 /**

@@ -27,10 +27,7 @@ function makeSetup() {
     if (register) {
       const parsed = await loadAreaMapDemoPack();
       const id = 'area-map-demo@1.0.0';
-      const datapack = { ...parsed.datapack,
-        resourceDefinitions: [...(parsed.datapack.resourceDefinitions ?? []),
-          { resourceId: 'area-map-demo:resource:mall_guide', label: 'Guide', showWhen: 'hasAmount' as const }],
-      };
+      const datapack = parsed.datapack;
       const next = datapack.inits.find(row => row.id === init)!;
       next.startStoryId = intro;
       next.enterEffects = [{ first: true, effects: [

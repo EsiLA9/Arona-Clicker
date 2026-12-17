@@ -387,6 +387,8 @@ export function wireGameInstance(
   g.conditionSystem.setStoryChainChecker(id => g.storyService.isVisitedInChain(id));
   g.spotService = new SpotService({
     registry: g.registry,
+    functionalitySystem: g.spotFunctionalitySystem,
+    creditClickedResource: (id, amount) => g.mutations.creditClickedResource(id, amount),
     valueSystem: g.valueSystem,
     conditionSystem: g.conditionSystem,
     mutations: g.mutations,

@@ -6,6 +6,12 @@
       "resourceId": "area-map-demo:resource:permit",
       "label": "通行许可",
       "showWhen": "hasAmount"
+    },
+    {
+      "resourceId": "area-map-demo:resource:mall_guide",
+      "label": "商场导览",
+      "wallet": "InitRun",
+      "showWhen": "hasAmount"
     }
   ],
   "inits": [

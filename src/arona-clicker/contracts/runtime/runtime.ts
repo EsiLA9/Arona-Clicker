@@ -13,6 +13,7 @@ import type { ShopConfirmation } from '../economy/shop-query';
 import type { CommandLookup, CommandOutcome } from './command-outcome';
 import type { PlayerState } from '../../types/state';
 import type { TickResult } from '../../../engine/contracts/tick';
+import type { SpotClickResult } from './results';
 import type { EnhancementPurchaseResult, GameView, SendResult, SpotUnlockResult, SpotUpgradeResult, StoryAdvanceResult, StoryStartResult, TravelResult, UseItemResult, StoryView } from '../index';
 import type { GachaConfirmation, GachaQuote, PullBatch } from '../economy/gacha-query';
 import type { SaveData } from './save-data';
@@ -873,6 +874,7 @@ export interface GameCommands {
   useItem(itemId: string): UseItemResult;
   purchaseEnhancement(enhancementId: string): EnhancementPurchaseResult;
   removeEnhancement(enhancementId: string): boolean;
+  collectSpotResource(spotId: SpotId, functionalityId: string): SpotClickResult;
   unlockSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUnlockResult>;
   upgradeSpot(spotId: SpotId, paymentOptionId?: string): SpotActionOutcome<SpotUpgradeResult>;
   quoteInit(initId: string): InitQuote;

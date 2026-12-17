@@ -55,6 +55,7 @@ export interface CollectionPrototype<T = unknown> {
 
 const FUNCTIONALITY_KINDS: ReadonlyArray<{ value: SpotFunctionalityKind; label: string }> = [
   { value: 'flow', label: '持续产出资源' },
+  { value: 'clickYield', label: '点击采集' },
   { value: 'linearYield', label: '按等级产出资源' },
   { value: 'parkInit', label: '停放世界线入口' },
   { value: 'retireInitRun', label: '彻底重开本轮入口' },
@@ -80,7 +81,8 @@ const PAYMENT_OPTION_ID_PATTERN = /^[a-z0-9_-]+$/;
 
 function kindFields(kind: string): readonly string[] {
   switch (kind) {
-    case 'flow': return ['resource', 'amount'];
+    case 'flow':
+    case 'clickYield': return ['resource', 'amount'];
     case 'linearYield': return ['resource', 'amountPerLevel', 'startLevel'];
     case 'shop': return ['shopId'];
     case 'operationEntry': return ['operationEventId'];
@@ -159,6 +161,8 @@ export const FUNCTIONALITY_PROTOTYPE: CollectionPrototype<SpotFunctionalityDraft
     switch (item.kind) {
       case 'flow':
         return { type: '持续产出', note: `${labelOf(resourceOptions(ctx), item.resource)} +${item.amount ?? 0}` };
+      case 'clickYield':
+        return { type: '点击采集', note: `${labelOf(resourceOptions(ctx), item.resource)} 每次 +${item.amount ?? 0}` };
       case 'linearYield':
         return { type: '按等级产出', note: `${labelOf(resourceOptions(ctx), item.resource)} 每级 +${item.amountPerLevel ?? 0}` };
       case 'shop':

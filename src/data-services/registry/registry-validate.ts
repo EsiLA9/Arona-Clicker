@@ -1,3 +1,4 @@
+import { findClickYieldIssue } from '../contracts/click-yield';
 import { validateStoryEntryActivation } from '../validation/story-entry';
 import { isStoryCardGradient } from '../validation/story-card-gradient';
 import { validateStoryContinuations } from '../validation/story-continuations';
@@ -1402,6 +1403,8 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
       throw new RegistryError(`Spot "${spot.id}" references unknown area: "${spot.areaId}"`);
     }
     validateSpotPayments(spot);
+    const issue = findClickYieldIssue(spot.functionalities, 'spot');
+    if (issue) throw new RegistryError(`Spot "${spot.id}" functionalities[${issue.index}].${issue.field}: ${issue.message}`);
   }
   for (const init of dp.inits) {
     for (const aid of init.defaultAreas) {
@@ -1417,6 +1420,10 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
         throw new RegistryError(`Area "${area.id}" references unknown default spot: "${sid}"`);
       }
     }
+  }
+  for (const enhancement of dp.enhancements) {
+    const issue = findClickYieldIssue(enhancement.addsFunctionalities, 'enhancement');
+    if (issue) throw new RegistryError(`Enhancement "${enhancement.id}" addsFunctionalities[${issue.index}].${issue.field}: ${issue.message}`);
   }
   const listenerByMilestone = new Map<string, string>();
   for (const listener of listenersById.values()) {

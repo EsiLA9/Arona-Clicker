@@ -1,3 +1,4 @@
+import { isClickYieldAmount } from '../../data-services/contracts/click-yield';
 import { valueExpressionWithinLimit } from './dsl-editors';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 import type { UIContext } from '../runtime/context';
@@ -6,7 +7,7 @@ import { renderWorkingConditionField } from '../story-editor/condition-tree-dial
 import { valueAt } from '../story-editor/structured-value';
 
 const functionKinds = [
-  ['flow', '固定产出'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
+  ['flow', '固定产出'], ['clickYield', '点击采集'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
   ['gacha', '招募'], ['shop', '商店'], ['operationEntry', '行动入口'], ['mapEntry', '玩法地图'], ['variantTrainingEntry', '角色培养'],
 ] as const;
 type FunctionKind = typeof functionKinds[number][0];
@@ -30,8 +31,8 @@ export function spotReferenceOptions(ctx: UIContext, table: SpotReference) {
 
 export function switchedSpotFunction(row: Record<string, unknown>, kind: FunctionKind): Record<string, unknown> {
   const next = { ...row, kind } as Record<string, unknown>;
-  for (const key of ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'operationEventId', 'mapId', 'mapEntryLabel']) delete next[key];
-  if (kind === 'flow') { next.resource = row.resource ?? ''; next.amount = 1; }
+  for (const key of ['resource', 'amount', 'amountPerLevel', 'startLevel', 'shopId', 'operationEventId', 'mapId', 'mapEntryLabel', 'productionLane']) delete next[key];
+  if (kind === 'flow' || kind === 'clickYield') { next.resource = row.resource ?? ''; next.amount = 1; }
   if (kind === 'linearYield') { next.resource = row.resource ?? ''; next.amountPerLevel = 1; }
   if (kind === 'shop') next.shopId = '';
   if (kind === 'operationEntry') next.operationEventId = '';
@@ -50,7 +51,7 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
     if (typeof id !== 'string' || !id.trim() || ids.has(id)) return `${prefix}.id：功能 ID 必须有效且唯一。`;
     ids.add(id);
     if (!spotFunctionKind(kind)) return `${prefix}.kind：功能类型无效。`;
-    const required = kind === 'flow' || kind === 'linearYield' ? 'resource'
+    const required = kind === 'flow' || kind === 'linearYield' || kind === 'clickYield' ? 'resource'
       : kind === 'shop' ? 'shopId' : kind === 'operationEntry' ? 'operationEventId' : undefined;
     if (required && !spotReferenceOptions(ctx, fieldReferences[required]).some(option => option.value === valueAt(row, [required]) && !option.disabled)) {
       return `${prefix}.${required}：请选择可用引用。`;
@@ -60,6 +61,7 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
       return typeof number === 'number' && Number.isFinite(number) && number >= 0 && (!integer || Number.isInteger(number));
     };
     const amount = valueAt(row, ['amount']);
+    if (kind === 'clickYield' && !isClickYieldAmount(amount)) return `${prefix}.amount：请输入有上限的正数。`;
     if (kind === 'flow' && !numeric('amount') && (typeof amount !== 'object' || !valueExpressionWithinLimit(amount))) return `${prefix}.amount：请输入有效数量或表达式。`;
     if (kind === 'linearYield' && !numeric('amountPerLevel')) return `${prefix}.amountPerLevel：请输入非负数字。`;
     if (kind === 'linearYield' && valueAt(row, ['startLevel']) !== undefined && !numeric('startLevel', true)) return `${prefix}.startLevel：请输入非负整数。`;
@@ -99,8 +101,9 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
           <label>持有要求<select data-spot-function-field="requiresOwned"><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>
             <option value="false"${valueAt(row, ['requiresOwned']) === false ? ' selected' : ''}>无需持有</option></select></label>
-          ${kind === 'flow' || kind === 'linearYield' ? reference('产出资源', 'resource', row) : ''}
+          ${kind === 'flow' || kind === 'linearYield' || kind === 'clickYield' ? reference('产出资源', 'resource', row) : ''}
           ${kind === 'flow' ? input('产出量或表达式 JSON', 'amount', valueAt(row, ['amount']), true) : ''}
+          ${kind === 'clickYield' ? input('每次采集量', 'amount', valueAt(row, ['amount']), true) : ''}
           ${kind === 'linearYield' ? input('每级产出', 'amountPerLevel', valueAt(row, ['amountPerLevel']), true)
             + input('起算等级', 'startLevel', valueAt(row, ['startLevel']), true) : ''}
           ${kind === 'shop' ? reference('商店', 'shopId', row) : ''}

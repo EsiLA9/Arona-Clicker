@@ -208,10 +208,27 @@ export function bindEvents(ctrl: UIController): () => void {
     });
   });
 
+  const pendingResources = new Set<string>();
+  let resourcesQueued = false;
+  function queueResourceDisplay(resourceId: string): void {
+    pendingResources.add(resourceId);
+    if (resourcesQueued) return;
+    resourcesQueued = true;
+    queueMicrotask(() => {
+      resourcesQueued = false;
+      if (disposed) { pendingResources.clear(); return; }
+      const key = pendingResources.size === 1 ? pendingResources.values().next().value! : '*';
+      pendingResources.clear();
+      ctrl.applyUIBehavior('resource.value', key, 'fact.resource');
+      ctrl.applyUIBehavior('spot.click', '*', 'fact.click-availability');
+    });
+  }
+
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
   subscribe(() => ctrl.host.events.observeAny(event => {
     if (disposed) return;
     if (event.type === 'storyPlaybackChanged') return;
+    if (event.type === 'resourceChanged') queueResourceDisplay(event.resource);
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

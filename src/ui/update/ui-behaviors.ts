@@ -51,25 +51,33 @@ export class UIBehaviorRegistry {
 export function createDefaultUIBehaviorRegistry(): UIBehaviorRegistry {
   const registry = new UIBehaviorRegistry();
   registry.register('resource.value', ({ controller, root, key }) => {
+    const nodes = matchingNodes(root, 'data-resource', key);
+    if (!nodes.length) return false;
     const view = controller.game.getView();
-    let changed = false;
-    for (const node of matchingNodes(root, 'data-resource', key)) {
-      const value = key === 'frame' ? view.totalFrames : view.resources[key] ?? 0;
-      node.textContent = formatNumber(value);
-      changed = true;
+    for (const node of nodes) {
+      const id = node.dataset.resource;
+      if (!id) continue;
+      const value = id === 'frame' ? view.totalFrames : view.resources[id] ?? 0;
+      const shown = formatNumber(value);
+      if (node.textContent !== shown) node.textContent = shown;
+      const conditional = node.closest<HTMLElement>('[data-resource-has-amount]');
+      if (conditional && conditional.hidden !== (value <= 0)) conditional.hidden = value <= 0;
     }
-    return changed;
+    return true;
   });
   registry.register('resource.gain', ({ controller, root, key }) => {
-    let changed = false;
-    for (const node of matchingNodes(root, 'data-gain', key)) {
+    const nodes = matchingNodes(root, 'data-gain', key);
+    if (!nodes.length) return false;
+    const { game } = controller;
+    const state = game.state;
+    for (const node of nodes) {
       const resource = node.dataset.gain;
-      if (!resource) continue;
-      const value = controller.game.gameNumSystem.evaluateResourceGain(resource, controller.game.state);
-      node.textContent = `+${formatNumber(value)}/t`;
-      changed = true;
+      if (!resource || node.closest('[hidden]')) continue;
+      const value = game.gameNumSystem.evaluateResourceGain(resource, state);
+      const shown = `+${formatNumber(value)}/t`;
+      if (node.textContent !== shown) node.textContent = shown;
     }
-    return changed;
+    return true;
   });
   registry.register('spot.yield', ({ controller, root, key }) => {
     let changed = false;
@@ -78,6 +86,24 @@ export function createDefaultUIBehaviorRegistry(): UIBehaviorRegistry {
       if (!spotId) continue;
       node.textContent = `产出 ${formatSpotYields(controller, spotId)}`;
       changed = true;
+    }
+    return changed;
+  });
+  registry.register('spot.click', ({ controller, root, key }) => {
+    const { game } = controller;
+    const state = game.state;
+    let changed = false;
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-collect-spot][data-collect-function]')) {
+      const { collectSpot, collectFunction } = button.dataset;
+      if (!collectSpot || (key !== '*' && key !== collectSpot)) continue;
+      const spot = game.world.spots.get(collectSpot);
+      const disabled = !spot || spot.areaId !== state.currentAreaId || !game.spotFunctionalitySystem.functionalitiesOf(spot, state)
+        .some(fn => fn.kind === 'clickYield' && fn.id === collectFunction);
+      if (button.disabled !== disabled) {
+        button.disabled = disabled;
+        button.dataset.themeState = disabled ? 'disabled' : 'inactive';
+        changed = true;
+      }
     }
     return changed;
   });

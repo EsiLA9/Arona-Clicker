@@ -407,6 +407,15 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
   scope.querySelector('[data-open-global-enh-select]')?.addEventListener('click', () => {
     ctrl.openGlobalEnhancementSelect();
   });
+  scope.querySelectorAll<HTMLButtonElement>('[data-collect-spot][data-collect-function]').forEach(button => {
+    button.addEventListener('click', () => {
+      const { collectSpot, collectFunction } = button.dataset;
+      if (!collectSpot || !collectFunction) return;
+      const result = ctrl.commands.collectSpotResource(collectSpot, collectFunction);
+      if (result.status !== 'committed') ctrl.toast.show('当前不能采集。', 'error');
+      else if (result.result.credited === 0) ctrl.toast.show('本次采集未改变持有量。', 'info');
+    });
+  });
   scope.querySelectorAll<HTMLButtonElement>('[data-upgrade]').forEach(button => {
     button.addEventListener('click', () => {
       const spotId = button.dataset.upgrade!;

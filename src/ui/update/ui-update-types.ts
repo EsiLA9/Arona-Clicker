@@ -1,7 +1,7 @@
 import type { UISurfaceToken } from './ui-surface';
 import type { ColumnToken } from '../workspace/workspace-columns';
 
-export type UIBehaviorId = 'resource.value' | 'resource.gain' | 'spot.yield';
+export type UIBehaviorId = 'resource.value' | 'resource.gain' | 'spot.yield' | 'spot.click';
 
 export interface UIBehaviorUpdateRequest {
   type: 'behavior';
