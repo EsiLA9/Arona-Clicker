@@ -1,3 +1,4 @@
+import { jsonSourceRange } from './json-source-range';
 import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
@@ -70,13 +71,22 @@ export function openPackWorkingFile(ctrl: UIController, runtime: WorkbenchConten
   openPackWorkingFiles(ctrl, runtime, id, copy => openFiles(ctrl, runtime, copy, path, canOpen), canOpen);
 }
 
+/** A report handoff may open only the exact file in the already verified copy. */
+export function openExactPackWorkingFile(ctrl: UIController, runtime: WorkbenchContentRuntime, copy: PackWorkingCopy,
+  path: string, pointer: string | undefined, currentOwner: () => boolean): boolean {
+  if (!currentOwner() || runtime.workingCopies.get(copy.recordId) !== copy || !copy.baseline.some(file => file.path === path)) return false;
+  openFiles(ctrl, runtime, copy, path, currentOwner, { path, pointer });
+  return true;
+}
+
 function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial: PackWorkingCopy, initialPath: string | undefined,
-  canEdit: () => boolean): void {
+  canEdit: () => boolean, source?: { path: string; pointer?: string }): void {
   const copies = runtime.workingCopies;
   const id = initial.recordId;
   let copy = initial;
   const authorFiles = copies.isAuthorView(id);
   const isWritable = (path: string) => editableWorkingFile(path) || (authorFiles && isWorkingMarkdown(path));
+  let changed = false;
   const save = (): void => {
     if (history.owns(copy)) return;
     void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
@@ -92,7 +102,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + authorConflictControls + '</details>' : ''),
     footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
       + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); save(); },
+    onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); if (!source || changed) save(); },
     onAction: action => {
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'create-markdown' || action === 'delete-markdown') {
@@ -331,7 +341,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (text.readOnly) return;
     if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     writing = true;
-    try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); }
+    try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); changed = true; }
     catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
     finally { writing = false; }
     showRevision();
@@ -342,4 +352,13 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   text.addEventListener('compositionend', recordInput);
   showFile();
   showRevision();
+  if (source) {
+    text.focus();
+    const range = source.pointer && jsonSourceRange(text.value, source.pointer);
+    if (range) text.setSelectionRange(...range);
+    else if (source.pointer && textError.hidden) {
+      textError.hidden = false;
+      textError.textContent = `已打开 ${source.path}；原文不能精确定位 ${source.pointer}。`;
+    }
+  }
 }

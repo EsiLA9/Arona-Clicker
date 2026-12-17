@@ -3,6 +3,7 @@ import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clic
 import { bindDatapackPart } from '../workspace/datapack-actions';
 import type { UIController } from './controller';
 import { describePackWorkState, packWorkNeedsApply, showPackWorkState } from '../workspace/pack-work-state';
+import { openAuthorDiagnosticReview } from '../workspace/author-diagnostic-review';
 import { openPackWorkingFiles } from '../workspace/pack-working-files';
 import type { DatapackWorkspaceSelection } from '../workspace/datapack-workspace-state';
 
@@ -52,6 +53,16 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       if (isCurrent()) openPackWorkingFiles(ctrl, runtime, id, undefined,
         () => !ctrl.packInteractionBlocked()
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id);
+    }, { signal: tool?.signal });
+    const review = part.querySelector<HTMLButtonElement>('[data-pack-diagnostic-review]');
+    if (review && runtime?.openWorkingContentQuery) review.addEventListener('click', () => {
+      const id = review.dataset.packDiagnosticReview!;
+      const draft = ctrl.packConfiguration.read();
+      if (!isCurrent() || !draft) return;
+      openAuthorDiagnosticReview(ctrl, runtime, id, { enabledIds: draft.draftEnabledIds, order: draft.draftOrder },
+        () => !tool?.signal.aborted && !ctrl.packInteractionBlocked()
+          && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id
+          && ctrl.packConfiguration.read()?.revision === draft.revision);
     }, { signal: tool?.signal });
     const apply = part.querySelector<HTMLButtonElement>('[data-pack-apply]');
     if (apply && runtime) {

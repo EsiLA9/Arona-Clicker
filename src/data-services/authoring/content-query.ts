@@ -92,6 +92,21 @@ export type ContentResolution =
   | { readonly status: 'unverified'; readonly provisional?: ContentRow; readonly rows: readonly ContentRow[] };
 export type DeclarationResolution = { readonly status: 'unique' | 'ambiguous' | 'missing' | 'unverified'; readonly rows: readonly ContentRow[] };
 
+export interface DiagnosticLocation {
+  readonly recordId: string;
+  readonly sourceLabel: string;
+  readonly recordEpoch?: string;
+  readonly path: string;
+  readonly pointer?: string;
+  readonly fileToken?: number | string;
+  readonly at?: Occurrence;
+}
+export type ContentDiagnostic = Readonly<ProjectDiagnostic & {
+  readonly location?: DiagnosticLocation;
+  readonly relatedLocations: readonly DiagnosticLocation[];
+  readonly reference?: ContentReference;
+}>;
+
 export interface ContentQuery {
   readonly scope: ContentQueryScope;
   readonly closed: boolean;
@@ -103,7 +118,7 @@ export interface ContentQuery {
   outgoing(from: Occurrence, page?: QueryPageInput): ContentRead<QueryPage<ContentReference>>;
   incoming(to: Occurrence | ResourceKey, page?: QueryPageInput): ContentRead<QueryPage<ContentReference>>;
   mentions(key: ResourceKey, page?: QueryPageInput): ContentRead<QueryPage<ContentMention>>;
-  diagnostics(page?: QueryPageInput): ContentRead<QueryPage<Readonly<ProjectDiagnostic>>>;
+  diagnostics(page?: QueryPageInput): ContentRead<QueryPage<ContentDiagnostic>>;
   dependencies(): ContentRead<readonly { readonly recordId: string; readonly selected: boolean; readonly fileBacked: boolean }[]>;
   close(): void;
 }
@@ -208,7 +223,54 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
   }
 
   const allRows = [...rows.values()].map(item => item.row);
-  const diagnostics = immutable(index?.diagnostics ?? []);
+  // Searches and live runtime lookups need not materialize author diagnostic rows.
+  function describeDiagnostics(): readonly ContentDiagnostic[] {
+    const inFile = new Map<string, ContentRow[]>();
+    for (const row of allRows) if (row.source.kind === 'file') {
+      add(inFile, token(String(row.at.sourceSlot), row.source.path), row);
+    }
+    const location = (point: Pick<ProjectDiagnostic, 'packageRef' | 'path' | 'documentPointer'>): DiagnosticLocation | undefined => {
+      const bound = point.packageRef && bySlot.get(point.packageRef);
+      if (!bound) return;
+      const pointer = point.documentPointer;
+      const matches = pointer === undefined ? [] : (inFile.get(token(String(bound.slot), point.path)) ?? []).filter(row => {
+        const prefix = row.source.kind === 'file' && row.source.pointer;
+        return prefix !== false && prefix !== undefined && (pointer === prefix || pointer.startsWith(prefix + '/'));
+      }).sort((a, b) => (b.source.kind === 'file' ? b.source.pointer?.length ?? 0 : 0)
+        - (a.source.kind === 'file' ? a.source.pointer?.length ?? 0 : 0));
+      const unique = matches[0] && (!matches[1] || (matches[0].source.kind === 'file' && matches[1].source.kind === 'file'
+        && matches[0].source.pointer !== matches[1].source.pointer));
+      return { recordId: bound.recordId, sourceLabel: bound.label, recordEpoch: bound.recordEpoch,
+        path: point.path, pointer, fileToken: bound.files.get(point.path), at: unique ? matches[0].at : undefined };
+    };
+    const issues = [...(index?.diagnostics ?? []), ...[...proofs.values()].flatMap(project => project.diagnostics)];
+    const uniqueIssues = new Map(issues.map(issue => [JSON.stringify([issue.packageRef, issue.path,
+      issue.documentPointer, issue.code, issue.message]), issue]));
+    const projectDiagnostics = [...uniqueIssues.values()].map(issue => ({
+      ...issue, location: location(issue),
+      relatedLocations: issue.related?.flatMap(point => {
+        const target = location({ packageRef: point.packageRef, path: point.path, documentPointer: point.documentPointer });
+        return target ? [target] : [];
+      }) ?? [],
+    }));
+    const unresolved = [...outgoing.values()].flat().flatMap(edge => {
+      if (edge.status === 'resolved' || !edge.sourcePointer) return [];
+      const row = rows.get(occurrenceAddress(edge.source))?.row;
+      if (row?.source.kind !== 'file') return [];
+      const loc: DiagnosticLocation = { recordId: row.recordId, sourceLabel: row.sourceLabel, recordEpoch: row.recordEpoch,
+        path: row.source.path, pointer: edge.sourcePointer, fileToken: row.source.fileToken, at: row.at };
+      return [{ path: loc.path, documentPointer: loc.pointer, code: 'reference.' + edge.status, stage:'analyze' as const,
+        message: `引用 ${edge.value}：${edge.status === 'missing' ? '未找到有效定义' : edge.status === 'ambiguous' ? '有冲突候选' : '尚不能确认绑定'}`,
+        location: loc, relatedLocations: edge.targetLocations.flatMap(target => {
+          const candidate = rows.get(occurrenceAddress(target.at))?.row;
+          if (candidate?.source.kind !== 'file') return [];
+          return [{ recordId: candidate.recordId, sourceLabel: candidate.sourceLabel, recordEpoch: candidate.recordEpoch,
+            path: candidate.source.path, pointer: target.pointer, fileToken: candidate.source.fileToken, at: candidate.at }];
+        }), reference: edge }];
+    });
+    return immutable<readonly ContentDiagnostic[]>([...projectDiagnostics, ...unresolved]);
+  }
+  let diagnostics: readonly ContentDiagnostic[] | undefined;
   const dependencies = immutable(sources.map(source => ({ recordId: source.recordId,
     selected: source.selected !== false, fileBacked: Boolean(source.files) || source.recordEpoch !== undefined })));
   const merged = new Map([...(mergedValues ?? [])].map(([key, value]) => [key, immutable(value)]));
@@ -303,7 +365,10 @@ export function createContentQueryProjection(reportId: string, index: AuthoringP
       mentions: (key: ResourceKey, input?: QueryPageInput) => page(JSON.stringify(['mentions', key.table, key.key]),
         (mentions.get(key.key) ?? []).filter(row => !row.tableHints || row.tableHints.some(table => matchesDefinitionTable(table, key.table)
           || matchesDefinitionTable(key.table, table))), input, coverage.complete && Boolean(index?.shadowedMentionsIncluded)),
-      diagnostics: (input?: QueryPageInput) => page('diagnostics', diagnostics, input, coverage.complete),
+      diagnostics: (input?: QueryPageInput): ContentRead<QueryPage<ContentDiagnostic>> => {
+        if (closed || !isCurrent()) return { status: 'stale', reason: '内容页已失效。' };
+        return page('diagnostics', diagnostics ??= describeDiagnostics(), input, coverage.complete);
+      },
       dependencies: () => read(() => dependencies),
       close() { closed = true; cursors.clear(); cursorIds.clear(); },
     });

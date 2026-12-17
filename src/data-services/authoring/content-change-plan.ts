@@ -9,6 +9,7 @@ import { validStoryId } from './story-identity';
 type FileOrigin = Extract<ContentRow['source'], { kind: 'file' }>;
 export type ContentChangeIntent =
   | { readonly kind: 'rename-story'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: string }
+  | { readonly kind: 'repair-entry-story'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: never }
   | { readonly kind: 'move-declaration'; readonly occurrence: Occurrence; readonly destinationPath: string };
 
 type Rewrite = Readonly<{ path: string; fileToken: FileOrigin['fileToken']; pointer: string; before: string; after: string }>;
@@ -58,6 +59,23 @@ export function planContentChange(query: ContentQuery, intent: ContentChangeInte
   }
   if (intent.kind === 'move-declaration') {
     if (target.source.path === intent.destinationPath) return { status: 'noop' };
+  } else if (intent.kind === 'repair-entry-story') {
+    if (!['activeStories', 'passiveStories'].includes(target.table) || target.status !== 'effective' || !validStoryId(intent.newKey)) {
+      return blocked('此项只能修复当前有效 Entry 的 Story 引用。');
+    }
+    const outside = query.dependencies();
+    if (outside.status !== 'ok' || outside.value.some(source => source.selected && source.fileBacked && source.recordId !== target.recordId)) {
+      return blocked('这次修复需要跨记录复核，当前没有跨记录写权限。');
+    }
+    const pointer = target.source.pointer + '/storyId';
+    const edges = all<ContentReference>(cursor => query.outgoing(target.at, { cursor }))?.filter(edge => edge.sourcePointer === pointer);
+    const edge = edges?.length === 1 ? edges[0] : undefined;
+    if (!edge || edge.status !== 'missing' || edge.confidence !== 'declared' || typeof edge.rawValue !== 'string') {
+      return blocked('该字段缺少唯一的已核对缺失引用，不执行自动修复。');
+    }
+    const replacement = query.effective({ table: 'stories', key: intent.newKey });
+    if (replacement.status !== 'ok' || replacement.value.status !== 'one') return blocked('请输入具有唯一有效定义的 Story ID。');
+    rewrites.push({ path: target.source.path, fileToken: target.source.fileToken, pointer, before: edge.rawValue, after: intent.newKey });
   } else {
     if (target.table !== 'stories' || !validStoryId(intent.newKey)
       || target.key.split(':')[0] !== intent.newKey.split(':')[0]) return blocked('请输入同一 Mod 中的有效 Story ID。');
@@ -169,7 +187,7 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
   const address = { path: origin.path, table: target.table, key: target.key };
   const effects: WorkingDeclarationChanges['effects'][number][] = [];
   const destination = plan.intent.destinationPath ?? origin.path;
-  if (plan.intent.kind === 'rename-story') {
+  if (plan.intent.kind !== 'move-declaration') {
     for (const rewrite of plan.rewrites) {
       const { parent, key } = pointerParent(load(rewrite.path, rewrite.fileToken), rewrite.pointer);
       if (!Object.hasOwnProperty.call(parent, key) || parent[key] !== rewrite.before) throw new Error(`原值已变化：${rewrite.path}#${rewrite.pointer}`);
@@ -177,7 +195,7 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     }
     // A rename changes the business address. The checked reference fields are
     // still ordinary in-place edits to their own declarations.
-    effects.push({ kind: 'break', address }, { kind: 'break', address: { ...address, path: destination, key: plan.intent.newKey } });
+    if (plan.intent.kind === 'rename-story') effects.push({ kind: 'break', address }, { kind: 'break', address: { ...address, path: destination, key: plan.intent.newKey } });
   }
   if (destination !== origin.path) {
     const from = load(origin.path, origin.fileToken);
