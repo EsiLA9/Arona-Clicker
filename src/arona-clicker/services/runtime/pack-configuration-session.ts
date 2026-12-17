@@ -19,7 +19,7 @@ export interface DatapackEnablementDraft {
   draftOrder: string[];
   validation: { ok: boolean; errors: string[]; warnings: string[] } | null;
   lastResult: { ok: boolean; message: string } | null;
-  lastApplyResult?: { ok: boolean; message: string } | null;
+  lastApplyResult?: { ok: boolean; message: string; warning?: boolean } | null;
   conflicts?: readonly ConfigurationConflict[];
 }
 
@@ -404,6 +404,7 @@ export class PackConfigurationSession {
 
   finish(ticket: ApplyTicket, outcome: {
     ok: boolean; message: string; validation: Parameters<typeof setDatapackValidation>[1];
+    committed?: boolean; pendingOperationId?: string; observationWarning?: boolean;
   }, entries: readonly PackCatalogEntry[], formal?: PackConfigurationDraft): void {
     if (this.active !== ticket) return;
     this.active = undefined;
@@ -413,8 +414,9 @@ export class PackConfigurationSession {
       if (current) this.reset(entries, this.baseline);
       this.synchronize(entries, this.baseline);
     }
-    if (this.state) this.state.lastApplyResult = { ok: outcome.ok, message: outcome.message };
     if (current) {
+      if (this.state) this.state.lastApplyResult = { ok: outcome.ok || outcome.committed === true, message: outcome.message,
+        warning: Boolean(outcome.committed && !outcome.ok || outcome.pendingOperationId || outcome.observationWarning) };
       this.validate(outcome.validation);
       this.report(null);
     }

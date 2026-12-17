@@ -9,7 +9,7 @@ import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
-import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, AuthorReleaseInput } from '../contracts/runtime/runtime';
+import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput } from '../contracts/runtime/runtime';
 import type { StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import { packStoryIdentityReferences, planStoryIdentityChange, type StoryIdentityChange } from '../../data-services/authoring/story-identity';
 import { storyDirectoryReferences } from '../../data-services/authoring/story-directory-references';
@@ -1403,8 +1403,20 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const pack = this.packageLibrary.getPack(id);
       return pack ? [pack] : [];
     });
-    const saved = await this.packageLibrary.readAuthorWorkStates(records.filter(pack =>
-      pack.authorFiles && packEditingMode(pack) === 'editing').map(pack => pack.id));
+    const [saved, restart] = await Promise.all([
+      this.packageLibrary.readAuthorWorkStates(records.filter(pack =>
+        pack.authorFiles && packEditingMode(pack) === 'editing').map(pack => pack.id)),
+      this.adoption?.readRestartTarget().then(target => target ? { kind: 'target' as const, target } : { kind: 'missing' as const },
+        error => ({ kind: 'unavailable' as const, message: error instanceof Error ? error.message : String(error) }))
+        ?? { kind: 'session-only' as const },
+    ]);
+    const restartFor = (recordId: string): PackRestartTarget => {
+      if (restart.kind !== 'target') return restart;
+      const { head, saveRevision } = restart.target;
+      const source = head.sources.find(source => source.recordId === recordId);
+      return { kind: 'committed', adoptionId: head.adoptionId, saveRevision, included: Boolean(source),
+        authorRevision: source?.kind === 'saved' ? source.head : undefined };
+    };
     const running = new Map(this.publishedDatapacks.map(pack => [this.runningPackRecords.get(pack), pack]));
     const applied = this.adoption ? undefined : this.packageLibrary.getLastApplied();
     return records.map(pack => {
@@ -1426,6 +1438,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         savedPendingInputCount: author?.pendingInputCount ?? 0,
         running: loaded && { name: manifest?.name ?? loaded.modName ?? 'base', modName: loaded.modName ?? 'base',
           version: manifest?.version ?? loaded.version, editing },
+        runningRevision: loaded && (!this.adoption || this.adoptedInstanceId === this.active.id) ? this.getAppliedWorkingRevision(id) : undefined,
+        restart: restartFor(id),
         lastSuccessfulRevision: this.getAppliedWorkingRevision(id) ?? applied?.lastSuccessfulRevisions?.[id],
       };
     });
@@ -1630,7 +1644,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
     source: 'save' | 'saved' = 'save', selected: readonly SavedStamp[] = []): Promise<{
     ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
-    unchanged?: true;
+    unchanged?: true; observationWarning?: true;
     resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
     appliedRevisions?: AppliedPackSnapshot['workingRevisions'];
   }> {
@@ -1866,7 +1880,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       return { ok: true, appliedRevisions: applied.workingRevisions, message: startNewTest
         ? '已应用工作版本，可以选择世界线开始新测试。' : '已应用工作版本。' };
     } catch (error) {
-      if (handedOver) return { ok: true, message: '工作版本已采用，部分界面更新失败。' };
+      if (handedOver) return { ok: true, committed: true, observationWarning: true, message: '工作版本已采用，部分界面更新失败。' };
       if (pendingOperationId) return { ok: false, phase, pendingOperationId, recoverable: false,
         message: '无法核定本次采用是否写入，已停止旧局。重新打开会从正式采用记录恢复。' };
       if (committed) {

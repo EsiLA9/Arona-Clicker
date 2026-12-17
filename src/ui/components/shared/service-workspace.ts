@@ -124,7 +124,7 @@ function renderDatapackMain(state: Pick<PanelState, 'datapackWorkspace'>, model:
       : `${renderDevelopmentSourceIssues(model.sourceIssues)}<div class="pack-source-list">${modeEntries.map(entry => renderDatapackListEntry(entry, state, view, false)).join('') || '<div class="service-empty"><strong>开发目录中没有可加载的数据包</strong><p>在 datapack-dev/ 中放置 ZIP 或符合命名规则的展开目录。</p></div>'}</div>`
     : '<div class="service-empty"><strong>包库服务不可用</strong></div>';
   const result = [workspace?.lastResult, workspace?.lastApplyResult, model.persistenceFeedback]
-    .map(entry => entry ? `<div role="status" class="service-result ${entry.ok ? 'success' : 'error'}">${escape(entry.message)}</div>` : '').join('');
+    .map(entry => entry ? `<div role="status" class="service-result ${'warning' in entry && entry.warning ? 'warning' : entry.ok ? 'success' : 'error'}">${escape(entry.message)}</div>` : '').join('');
   const conflicts = model.conflicts.map(message => `<div role="status" class="service-result error">${escape(message)}</div>`).join('');
   const validation = workspace?.validation && !workspace.validation.ok
     ? `<ul class="service-issue-list pack-validation-errors">${workspace.validation.errors.map(error => `<li>${escape(error)}</li>`).join('')}</ul>`

@@ -35,7 +35,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
           return;
         }
         const request = ++generation;
-        void showPackWorkState(status, () => packs.readPackWorkStates!([id]), () => isCurrent() && request === generation);
+        void showPackWorkState(status, () => packs.readPackWorkStates!([id]), () => isCurrent() && request === generation, () => ctrl.packHasLocalInput(id));
       };
       const stopEditing = runtime?.workingCopies.subscribe(id, update);
       const stopSaving = runtime?.workingCopies.subscribePersistence(id, update);
@@ -84,22 +84,30 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
       withDatapackSurface: (trigger, open) => ctrl.withDatapackSurface('runtime', trigger, open),
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
-      applyOnReturn: apply && runtime && workbench ? () => ctrl.closeEditorWorkspace() : undefined,
-      applyConfiguration: runtime && !workbench ? async draft => {
+      applyOnReturn: apply && runtime && workbench ? startNewTest => ctrl.closeEditorWorkspace(startNewTest) : undefined,
+      applyConfiguration: runtime && !workbench ? async (draft, startNewTest) => {
         const wasInert = ctrl.root.inert;
         ctrl.root.inert = true;
         try {
-          const result = await runtime.applyWorkspaceConfiguration(draft);
+          const result = await runtime.applyWorkspaceConfiguration(draft, startNewTest);
           let message = result.message;
           try {
             const states = await runtime.readPackWorkStates(draft.enabledIds);
             const rows = states.filter(state => state.editing).map(state =>
-              `${state.name} · ${describePackWorkState(state, result.appliedRevisions?.[state.recordId])}`);
+              `${state.name} · ${describePackWorkState(state, { localInput: ctrl.packHasLocalInput(state.recordId) })}`);
             if (rows.length) message += ` ${rows.join(' / ')}`;
           } catch {
             // State lookup is supplemental to the application result.
           }
-          return { ...result, message, validation: { ok: result.ok, errors: result.ok ? [] : [result.message], warnings: [] } };
+          if (result.ok && startNewTest && part.isConnected) {
+            ctrl.started = false;
+            ctrl.pendingRestart = false;
+            ctrl.resetSessionPanel();
+            ctrl.navigateToService('game', false);
+          }
+          const warning = result.committed || result.pendingOperationId || result.observationWarning;
+          return { ...result, message, validation: { ok: result.ok || Boolean(warning),
+            errors: result.ok || warning ? [] : [result.message], warnings: warning ? [result.message] : [] } };
         } finally {
           ctrl.root.inert = wasInert || ctrl.packInteractionBlocked();
         }

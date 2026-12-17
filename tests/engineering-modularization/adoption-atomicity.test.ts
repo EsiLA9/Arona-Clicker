@@ -166,6 +166,11 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   // Hold only the optional debounce: all native-like IDB asynchronous callbacks still run freely.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   a.game.workingCopies.writeFrom(a.game.workingCopies.get(id)!, [{ path, text: text('r3') }]);
+  const liveR3 = a.game.workingCopies.get(id)!;
+  const [before] = await a.game.readPackWorkStates([id]);
+  expect(before).toMatchObject({ workingRevision: liveR3.revision, hasUnsavedInput: true, savedRevision: saved.head,
+    restart: { kind:'committed', adoptionId: a.game.getAppliedContent()?.adoptionId, included: false } });
+  expect(before.runningRevision).toBeUndefined();
   const config = a.library.configuration();
   const requested = { ...config, enabledIds: [...config.enabledIds, id] };
   const abort = IDBObjectStore.prototype.put;
@@ -179,6 +184,9 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
     expect(failure, failure.message).toMatchObject({ ok: false, phase: 'record-applied-version' });
   } finally { block.mockRestore(); }
   expect(a.game.registry.items.get(rowId)).toBeUndefined();
+  const [afterAbort] = await a.game.readPackWorkStates([id]);
+  expect(afterAbort.restart).toEqual(before.restart);
+  expect(afterAbort.running).toBeUndefined();
   const proofAfterAbort = await a.game.listAuthorSwitchRecovery(id);
   expect(proofAfterAbort).toHaveLength(1);
   expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
@@ -191,6 +199,9 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
   const finished = await startup();
   expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
+  const [cold] = await finished.game.readPackWorkStates([id]);
+  expect(cold).toMatchObject({ runningRevision: saved.head, savedRevision: saved.head,
+    restart: { kind:'committed', adoptionId: finished.game.getAppliedContent()?.adoptionId, included: true, authorRevision: saved.head } });
   const [restorable] = await finished.game.listAuthorSwitchRecovery(id);
   const restored = await finished.game.restoreAuthorSwitchRecovery(restorable.stamp);
   const content = workingFileText(restored.copy, restored.copy.baseline.find(file => file.path === path)!);

@@ -194,8 +194,17 @@ export interface PackWorkState {
   readonly pendingInputCount: number;
   readonly savedPendingInputCount: number;
   readonly running?: { readonly name: string; readonly modName: string; readonly version: string; readonly editing: boolean };
+  readonly runningRevision?: number;
+  readonly restart?: PackRestartTarget;
   readonly lastSuccessfulRevision?: number;
 }
+
+export type PackRestartTarget =
+  | { readonly kind: 'session-only' }
+  | { readonly kind: 'missing' }
+  | { readonly kind: 'unavailable'; readonly message: string }
+  | { readonly kind: 'committed'; readonly adoptionId: string; readonly saveRevision: number;
+      readonly included: boolean; readonly authorRevision?: number };
 
 export interface AuthorReleaseInput {
   readonly savedRevision: number;
@@ -234,6 +243,9 @@ export interface PackApplyResult {
   readonly message: string;
   readonly validation: PackValidationReport;
   readonly plan?: RuntimeApplyPlan;
+  readonly committed?: boolean;
+  readonly pendingOperationId?: string;
+  readonly observationWarning?: true;
   readonly persistence?: Promise<'persisted' | 'session-only' | 'superseded' | 'failed'>;
 }
 

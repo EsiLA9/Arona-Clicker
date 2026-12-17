@@ -124,7 +124,7 @@ function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
   const messages = [...(report?.errors ?? []), ...(report?.warnings ?? [])].filter(message => !results.some(result => result?.message === message));
   return `<div class="editor-pack-footer" ${part}>
     <div class="editor-pack-feedback">
-      ${results.map(result => result ? `<p role="status" data-error="${!result.ok}">${e(result.message)}</p>` : '').join('')}
+      ${results.map(result => result ? `<p role="status" data-error="${!result.ok && !('warning' in result && result.warning)}">${e(result.message)}</p>` : '').join('')}
       ${model.conflicts.map(message => `<p role="status" data-error="true">${e(message)}</p>`).join('')}
       ${messages.length ? `<details class="editor-pack-diagnostics"><summary>校验详情 · ${messages.length}</summary><ul>${messages.map(message => `<li>${e(message)}</li>`).join('')}</ul></details>` : ''}
     </div>

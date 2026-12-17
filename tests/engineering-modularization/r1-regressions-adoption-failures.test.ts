@@ -168,7 +168,9 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
       alerts: [...document.querySelectorAll('[role="alert"],[role="status"]')].map(el => el.textContent?.slice(0,300)),
     })).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
-    expect(document.querySelector('[data-workbench-revisions]')?.textContent).toContain('当前编辑有待保存输入 · 已保存文件 r0 · 尚未成功运行');
+    const revisions = document.querySelector('[data-workbench-revisions]')?.textContent ?? '';
+    expect(revisions).toContain('工作稿尚未落盘 · 已保存文件 r0 · 此包未参与当前运行');
+    expect(revisions).toContain('下次启动：无正式采用存储');
     expect(controller.workbench.isOpen).toBe(true);
     const originalConfirm = document.querySelector<HTMLButtonElement>(button)!;
     const latest = game.workingCopies.edit(edit.id, 'content.json', '{{');

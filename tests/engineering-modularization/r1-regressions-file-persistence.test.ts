@@ -98,7 +98,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect([...document.querySelectorAll('.toast-progress-result.toast-success')].at(-1)?.textContent)
-      .toContain('已保存文件 r2 · 上次成功运行 r2 · 已保存文件与运行内容一致');
+      .toContain('已保存文件 r2 · 当前采用作者文件 r2 · 已保存文件与运行修订一致');
     noDraftSelection.mockRestore();
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);

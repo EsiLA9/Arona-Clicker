@@ -178,6 +178,27 @@ export class AdoptionStore<Checkpoint> {
     });
   }
 
+  /** Verify the persisted restart pointer without materializing the frozen package bodies. */
+  readRestartTarget(): Promise<{ readonly head: AdoptionHead; readonly saveRevision: number } | null> {
+    return this.run([adoptionStores.head, adoptionStores.progress, adoptionStores.receipt], 'readonly', async tx => {
+      const [head, progress] = await Promise.all([
+        requestResult<AdoptionHead | undefined>(tx.objectStore(adoptionStores.head).get('current')),
+        requestResult<ProgressSlot<Checkpoint> | undefined>(tx.objectStore(adoptionStores.progress).get('current')),
+      ]);
+      if (!head && !progress) return null;
+      if (!head || !progress || head.format !== CURRENT_ADOPTION_FORMAT || head.adoptionId !== progress.adoptionId
+        || !isRevision(progress.saveRevision) || !head.identity || !Array.isArray(head.sources)
+        || !Array.isArray(head.ordered) || head.sources.length !== head.ordered.length
+        || head.sources.some((source, index) => source.recordId !== head.ordered[index])) {
+        throw new Error('本机采用指针未能核对。');
+      }
+      const receipt = await requestResult<AdoptReceipt | undefined>(tx.objectStore(adoptionStores.receipt).get(head.operationId));
+      if (!receipt || receipt.after.adoptionId !== head.adoptionId || receipt.after.saveRevision > progress.saveRevision
+        || receipt.materialDigest !== head.identity.materialDigest) throw new Error('本机采用缺少匹配的提交凭据。');
+      return { head, saveRevision: progress.saveRevision };
+    });
+  }
+
   readHead(): Promise<DurableHead | null> {
     return this.run([adoptionStores.head, adoptionStores.progress], 'readonly', async tx => {
       const [head, progress] = await Promise.all([

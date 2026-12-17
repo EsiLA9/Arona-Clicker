@@ -1794,7 +1794,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           pick?.click();
           const inspector = root.querySelector('[data-pack-work-state]');
           for (let i = 0; i < 30 && !inspector?.textContent; i++) await new Promise(resolve => setTimeout(resolve, 20));
-          if (!inspector?.textContent.includes('上次成功运行 r0') || !inspector.textContent.includes('当前未装载')) {
+          if (!inspector?.textContent.includes('历史最近成功运行 r0') || !inspector.textContent.includes('当前未装载')) {
             throw new Error('The inspector omitted the stopped pack’s persisted run');
           }
           root.querySelector('[data-pack-working-files]')?.click();

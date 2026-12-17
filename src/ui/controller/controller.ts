@@ -2935,12 +2935,19 @@ export class UIController {
     }
   }
 
-  private async workspaceRevisionSummary(runtime: WorkbenchContentRuntime, configuration: { enabledIds: readonly string[] },
-    appliedRevisions?: Readonly<Record<string, number>>): Promise<string[]> {
+  packHasLocalInput(recordId: string): boolean {
+    return this.browseInstances.snapshot().instances.some(instance => {
+      if (instance.kind !== 'tool' || !('tool' in instance.state) || !this.workbench.hasPendingToolInput(instance)) return false;
+      if (instance.providerKey === 'entity-settings') return (instance.state.tool as { id: string })?.id === recordId;
+      return instance.providerKey === 'entity-document' && (instance.state.tool as EntityDraft).identity.record === recordId;
+    });
+  }
+
+  private async workspaceRevisionSummary(runtime: WorkbenchContentRuntime, configuration: { enabledIds: readonly string[] }): Promise<string[]> {
     const ids = new Set([...runtime.workingCopies.capture().keys(), ...configuration.enabledIds]);
     try {
       return (await runtime.readPackWorkStates([...ids])).map(state =>
-        `${state.name} · ${describePackWorkState(state, appliedRevisions?.[state.recordId])}`);
+        `${state.name} · ${describePackWorkState(state, { localInput: this.packHasLocalInput(state.recordId) })}`);
     } catch (error) {
       return [`无法读取工作状态 · ${error instanceof Error ? error.message : String(error)}`];
     }
@@ -3013,10 +3020,22 @@ export class UIController {
     };
     const escape = createUIContext(this.game).escapeHtml;
     const reportFailure = async (message: string, recoverable = true, resumeIncompatible = false,
-      saveFailure?: WorkspaceSaveFailure, phase?: WorkspaceApplyPhase): Promise<void> => {
+      saveFailure?: WorkspaceSaveFailure, phase?: WorkspaceApplyPhase,
+      durable?: 'committed' | 'unknown'): Promise<void> => {
       if (!current()) return;
       const stage = phase ? phaseLabels[phase] : '未知阶段';
-      notice.finish(`${stage} · ${message}`, 'error');
+      notice.finish(`${stage} · ${message}`, durable ? 'info' : 'error');
+      if (durable) {
+        const revisions = await this.workspaceRevisionSummary(runtime, configuration);
+        if (current()) this.modal.open({
+          title: durable === 'committed' ? '采用已提交，需重新打开' : '采用结果尚未核定',
+          appearance: 'editor',
+          body: `<p role="status">${escape(stage)} · ${escape(message)}</p>` +
+            '<ul>' + revisions.map(row => '<li>' + escape(row) + '</li>').join('') + '</ul>',
+          footer: '<button class="modal-close">知道了</button>',
+        });
+        return;
+      }
       if (!recoverable) return;
       const revisionSummary = await this.workspaceRevisionSummary(runtime, configuration);
       if (!current()) return;
@@ -3051,11 +3070,11 @@ export class UIController {
       }
       const result = await runtime.applyWorkspaceConfiguration(configuration, startNewTest, approvedSave);
       if (!current()) return;
-      if (!result.ok) return reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure, result.phase);
-      const rows = result.appliedRevisions
-        ? await this.workspaceRevisionSummary(runtime, configuration, result.appliedRevisions) : [];
+      if (!result.ok) return reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure, result.phase,
+        result.committed ? 'committed' : result.pendingOperationId ? 'unknown' : undefined);
+      const rows = result.appliedRevisions ? await this.workspaceRevisionSummary(runtime, configuration) : [];
       if (!current()) return;
-      notice.finish([result.message, ...rows].join(' / '), 'success');
+      notice.finish([result.message, ...rows].join(' / '), result.observationWarning ? 'info' : 'success');
       finish(startNewTest);
     };
     void applyAndFinish().catch(error => reportFailure(error instanceof Error ? error.message : String(error))).finally(restoreInteraction);

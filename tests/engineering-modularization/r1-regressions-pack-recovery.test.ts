@@ -86,6 +86,50 @@ it('keeps the accepted configuration failure available across a newer draft and 
   }
 });
 
+
+it('uses the explicit new-test confirmation instead of resuming the current world', async () => {
+  const { game, library, controller, configuration, click } = app();
+  const store = { load:async () => null, save:async () => {}, clear:async () => {}, loadWorkingCopies:async () => [],
+    saveWorkingCopy:async () => {} };
+  try {
+    await library.restore(store);
+    await game.workingCopies.restore(store);
+    controller.resumeInit('base:init:schale_office');
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    const id = library.createEmptyEditing({ modId:'fresh-test', versionId:'1' }).pack.id;
+    expect(configuration.move(configuration.read()!.revision, game.getPackCatalog().entries, id, true, 2)).toBe('moved');
+    controller.navigateToService('datapack');
+    controller.render();
+    click('[data-pack-apply]');
+    click('[data-modal-action="apply-datapack-new"]');
+    await vi.waitFor(() => expect(game.getRunningPackId('fresh-test')).toBe(id));
+    expect(game.state.activeInit).toBe('');
+    expect(controller.panelState.service).toBe('game');
+    expect(controller.started).toBe(false);
+  } finally { controller.destroy(); game.dispose(); }
+});
+
+it('keeps a later selected combination from inheriting an older apply completion', () => {
+  const { game, configuration, library } = createAppRuntimeWithLibrary();
+  try {
+    const first = library.createEmptyEditing({ modId:'first-select', versionId:'1' }).pack.id;
+    const other = library.createEmptyEditing({ modId:'second-select', versionId:'1' }).pack.id;
+    const entries = game.getPackCatalog().entries;
+    expect(configuration.move(configuration.read()!.revision, entries, first, true, 2)).toBe('moved');
+    const ticket = configuration.begin(configuration.read()!.revision, 'basis')!;
+    expect(configuration.move(configuration.read()!.revision, entries, other, true, 2)).toBe('moved');
+    configuration.report({ ok: true, message: '新草案' });
+    configuration.finish(ticket, { ok: false, validation: { ok:false, errors:['旧失败'], warnings:[] }, message:'旧失败' },
+      entries, game.getPackConfiguration());
+    expect(configuration.read()).toMatchObject({ busy:false, lastResult:{message:'新草案'}, validation:null });
+    expect(configuration.read()!.lastApplyResult).toBeUndefined();
+    const latest = configuration.begin(configuration.read()!.revision, 'basis')!;
+    configuration.finish(latest, { ok: false, committed:true, validation:{ ok:true, errors:[], warnings:['已写入'] },
+      message:'已写入，重新打开' }, entries, game.getPackConfiguration());
+    expect(configuration.read()!.lastApplyResult).toMatchObject({ ok:true, warning:true, message:'已写入，重新打开' });
+  } finally { game.dispose(); }
+});
+
 it('synchronizes on library changes and keeps record and baseline conflicts through unrelated edits', () => {
   const { game, configuration, library } = createAppRuntimeWithLibrary();
   const id = library.createEmptyEditing({ modId: 'conflicted', versionId: '1.0.0' }).pack.id;
