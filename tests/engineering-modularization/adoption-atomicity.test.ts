@@ -47,7 +47,7 @@ it('boots from the one adopted image and the checkpoint at the handover barrier,
   const boot = (await a.adoption.read())!;
   expect(a.start).toBe('new');
   expect(boot.progress.checkpoint.selection.kind).toBe('lobby');
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   const previousSave = (await a.adoption.read())!;
@@ -124,7 +124,7 @@ it('rejects the stale writer in another independent connection and leaves a diff
   const peer = await startup();
   const separate = await startup('0560-other');
   const oldOther = (await separate.adoption.read())!;
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   expect(await peer.game.applyWorkspaceConfiguration(peer.library.configuration(), true, undefined, 'saved'))
@@ -138,7 +138,7 @@ it('rejects the stale writer in another independent connection and leaves a diff
 it('writes a new Lobby checkpoint on clear instead of deleting authority', async () => {
   const a = await startup();
   const before = (await a.adoption.read())!;
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   await a.game.resetSavedProgress();
@@ -214,7 +214,7 @@ it('consumes a cold v4 time window by CAS, including a later window below the of
   let now = 500_000;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   const a = await startup();
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.start();
   await a.game.persistProgress();
   const anchor = (await a.adoption.read())!;
@@ -269,7 +269,7 @@ it('does not take the same-selection no-op when the exact live checkpoint change
   const configured = a.library.configuration();
   const previous = (await a.adoption.read())!;
   const scope = a.game.getAppliedContent()!;
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   const changed = await a.game.applySavedConfiguration(configured, []);
   expect(changed.ok, changed.message).toBe(true);
@@ -343,7 +343,7 @@ it('updates provenance and invalidates queries when a saved author definition mo
 it('reports a committed adoption when the new driver cannot activate, without reviving the old game', async () => {
   const a = await startup();
   const previous = (await a.adoption.read())!;
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   a.game.start();
   const oldRegistry = a.game.registry;
@@ -372,14 +372,14 @@ it('keeps legacy readout, load, reset and synchronous reload off the attached fo
   const temporary = createAppRuntimeWithLibrary();
   product.push(temporary);
   temporary.game.applyEnabledPacks();
-  expect(temporary.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(temporary.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   temporary.game.tick();
   const oldFormat = temporary.game.save();
   expect(oldFormat.version).not.toBe('4.0.0');
   temporary.game.load(oldFormat);
   expect(temporary.game.state.totalFrames).toBe(1);
 
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   const before = await a.adoption.read();
@@ -464,7 +464,7 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
   const a = await startup('0559-adopt-continue-r2');
   const credit = 'base:resource:credit';
   const balance = (state: typeof a.game.state) => state.resources[credit] ?? 0;
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   const oldState = a.game.state;
   const oldPort = a.game.mutations;
@@ -519,13 +519,13 @@ it('fencing aborts old async work but the same authorized game accepts new work;
   const old = await startup('0559-fence-abort');
   const peer = await startup('0559-fence-peer');
   expect(old.game.instanceId).toBe(peer.game.instanceId);
-  expect(old.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
-  expect(peer.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(old.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(peer.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   const credit = 'base:resource:credit';
   const balance = (state: typeof old.game.state) => state.resources[credit] ?? 0;
   const oldState = old.game.state;
   const ownMutation = old.game.mutations.changeResource.bind(old.game.mutations);
-  const ownResume = old.game.inits.resumeInit.bind(old.game.inits);
+  const ownResume = old.game.inits.enterInit.bind(old.game.inits);
   let reached!: () => void;
   const yielded = new Promise<void>(resolve => { reached = resolve; });
   let unblock!: () => void;
@@ -564,7 +564,7 @@ it('fencing aborts old async work but the same authorized game accepts new work;
 
 it('settles a lost clear-progress acknowledgement from the exact durable lobby slot instead of reviving the old world', async () => {
   const a = await startup('0559-clear-lost-complete');
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
   const old = a.game.state;
@@ -583,7 +583,7 @@ it('settles a lost clear-progress acknowledgement from the exact durable lobby s
 
 it.each([false, true])('does not reopen a clear-progress attempt whose durable outcome cannot be read (written=%s)', async written => {
   const a = await startup('0559-clear-indeterminate');
-  expect(a.game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   await a.game.persistProgress();
   const old = a.game.state;
   const port = a.game.mutations;

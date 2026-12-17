@@ -35,6 +35,7 @@ import { VisibilityEngine } from '../../../engine/visibility/visibility-engine';
 import { DevLog } from '../../../engine/core/dev-log';
 import { StoryService } from '../story/story-service';
 import type { StoryNodeSource } from '../../contracts/runtime/story-node-playback';
+import { progressOwner, type ProgressOwner } from '../../state/progress-owner';
 import { InitSavepoint } from '../../state/init-savepoint';
 import { extra, mergeExtra } from '../../../engine/extra/index';
 import { mountInitTriggers, unmountInitTriggers, type InitTriggerGroupState } from './init-mount';
@@ -46,7 +47,16 @@ import type { InformationRevealAdapter } from './information-reveal-adapter';
 import type { MilestoneAdapter } from './milestone-adapter';
 import { areaInformationKnown, AreaTravelGraph, buildAreaTravelRoutes } from './area-travel-routes';
 
-export type WorldEntryMode = 'new' | 'resume';
+export type WorldEntryMode = 'new' | 'enter';
+export type WorldTransitionMode = WorldEntryMode | 'park' | 'retire';
+type RunOwner = Extract<ProgressOwner, { scope: 'InitRun' }>;
+type RetirementBlocker = 'no-run' | 'pending-progress' | 'stale-preview' | 'transition-rejected';
+export type RunRetirementPreview =
+  | Readonly<{ status: 'blocked'; reason: RetirementBlocker }>
+  | Readonly<{ status: 'ready'; owner: RunOwner; revision: number; location: 'active' | 'parked';
+      retain: readonly string[]; remove: readonly string[]; unclaimedOffline: boolean }>;
+export type RunRetirementResult = Readonly<{ status: 'retired'; owner: RunOwner }>
+  | Readonly<{ status: 'rejected'; reason: RetirementBlocker }>;
 export type InitPurchaseIntent = Readonly<{ initId: string }>;
 export type InitQuote = PaymentQuote<InitPurchaseIntent, readonly PaymentRow[]>;
 export type InitConfirmation = PaymentConfirmation<InitPurchaseIntent, readonly PaymentRow[]>;
@@ -87,6 +97,8 @@ export interface InitServiceOptions {
   refreshVisibility: () => void;
   recheckStudentBlocks: () => void;
   assertUnpublishedOwner: () => void;
+  readTransitionRevision: () => number | null | 'indeterminate';
+  noteTransition: () => void;
   /** 停止 tick 循环。 */
   stop: () => void;
   /** 生成一份新的默认 PlayerState。 */
@@ -100,7 +112,7 @@ export interface InitServiceOptions {
 interface WorldSessionRecovery {
   /** Two-stage handoff: snapshot preparation must not retire the source owner. */
   preparePark(state: Readonly<PlayerState>): () => void;
-  prepareResume(proposed: PlayerState, same: boolean): () => void;
+  prepareResume(proposed: PlayerState): () => void;
   retireActive(): void;
   discard(worldProgressId?: string): void;
 }
@@ -112,7 +124,8 @@ export class InitService {
   private readonly savepoint: InitSavepoint;
   private runtimeGeneration = 0;
   private worldSessions?: WorldSessionRecovery;
-  private routeWorldEntry?: (mode: WorldEntryMode, initId: string) => boolean | undefined;
+  private routeWorldEntry?: (mode: WorldTransitionMode, initId: string) => boolean | undefined;
+  private readonly retirementPreviews = new WeakSet<RunRetirementPreview>();
 
   /** Bound once by an owning host. Undefined means an explicitly temporary standalone session. */
   bindWorldEntryRoute(route: NonNullable<InitService['routeWorldEntry']>): void {
@@ -120,9 +133,14 @@ export class InitService {
     this.routeWorldEntry = route;
   }
 
-  enterStagedWorld(mode: WorldEntryMode, initId: string): boolean {
+  applyStagedWorldTransition(mode: WorldTransitionMode, initId: string): boolean {
     this.opts.assertUnpublishedOwner();
-    return mode === 'new' ? this.startNewGameOwned(initId, true) : this.resumeInitOwned(initId, true);
+    switch (mode) {
+      case 'new': return this.startNewGameOwned(initId, true);
+      case 'enter': return this.enterSelectedWorld(initId, true);
+      case 'park': return this.state.activeInit === initId && this.parkActive();
+      case 'retire': return this.retireSelectedRun(initId);
+    }
   }
 
   bindWorldSessions(recovery: WorldSessionRecovery): void {
@@ -264,10 +282,11 @@ export class InitService {
    * 进入一个 Init：清理非本世界线 Spot，定位默认 Area，解锁默认 Spot，
    * 自动展开起始剧情，执行进入条目，挂载世界线专属 Trigger。
    */
-  enterInit(initId: string, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
+  initializeDefaultWorld(initId: string): void {
     this.opts.mutations.assertWriteAuthorized();
     if (!this.admitsTemporaryWorldEntry(initId, false)) throw new Error('WorldEntryRequiresPreparedOwner');
-    this.enterInitOwned(initId, false, timedRestore, installSessions);
+    if (this.state.activeInit || this.state.visitedInits?.length) throw new Error('DefaultWorldAlreadyInitialized');
+    this.enterInitOwned(initId, false);
   }
 
   private enterInitOwned(initId: string, staged: boolean, timedRestore?: TimedAffectorRestorePlan, installSessions?: () => void): void {
@@ -585,28 +604,38 @@ export class InitService {
     return true;
   }
 
-  /** 软重启：保存全量快照并清除当前 Run 的 per-Init 状态。 */
-  restartInit(): void {
+  /** Explicitly give up the active slot. Merely opening the selector never parks. */
+  parkInit(): boolean {
     this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
-    if (initId) {
-      const parkSessions = this.worldSessions?.preparePark(this.state);
-      this.savepoint.save(initId);
-      parkSessions?.();
+    if (!initId || typeof this.opts.readTransitionRevision() !== 'number') return false;
+    try { return this.routeWorldEntry?.('park', initId) ?? this.parkActive(); }
+    catch (error) {
+      if (error instanceof Error && error.message.startsWith('WorldTransitionIndeterminate:')) throw error;
+      this.opts.devLog.record('无法停放当前轮', { source: 'init', level: 'warning', details: String(error) });
+      return false;
     }
-
-    this.disposeRuntimeForTransition();
-    this.savepoint.clear();
-    this.resetPerInitSubsystems();
-
-    this.opts.devLog.record('当前游戏已结束，等待重新选择世界线', { source: 'runtime', level: 'warning' });
   }
 
-  resumeInit(initId: string): boolean {
+  private parkActive(): boolean {
+    const initId = this.state.activeInit;
+    if (!initId || !progressOwner(this.state, 'InitRun', initId)) return false;
+    // All recoverable session validation happens before any active slot is changed.
+    const parkSessions = this.worldSessions?.preparePark(this.state);
+    this.savepoint.save(initId);
+    parkSessions?.();
+    this.discardActiveSlot();
+    this.opts.noteTransition();
+    return true;
+  }
+
+  enterInit(initId: string): boolean {
     this.opts.mutations.assertWriteAuthorized();
-    const routed = this.routeWorldEntry?.('resume', initId);
+    if (typeof this.opts.readTransitionRevision() !== 'number') return false;
+    if (this.state.activeInit === initId) return true;
+    const routed = this.routeWorldEntry?.('enter', initId);
     if (routed !== undefined) return routed;
-    return this.admitsTemporaryWorldEntry(initId, false) && this.resumeInitOwned(initId, false);
+    return this.admitsTemporaryWorldEntry(initId, false) && this.enterSelectedWorld(initId, false);
   }
 
   /** Direct temporary worlds do not own an alternative world image to install. */
@@ -627,7 +656,7 @@ export class InitService {
     return false;
   }
 
-  private resumeInitOwned(initId: string, staged: boolean): boolean {
+  private enterSelectedWorld(initId: string, staged: boolean): boolean {
     const init = this.opts.registry.inits.get(initId);
     if (!init) {
       this.opts.devLog.record(`恢复世界线失败：${initId}`, { source: 'init', level: 'error', details: 'NotFound' });
@@ -635,14 +664,14 @@ export class InitService {
     }
 
     // Validate proposed holder/clock/rules before discarding the current world's projection.
-    const isCurrent = this.state.activeInit === initId;
+    if (this.state.activeInit === initId) return true;
     const parked = this.state.initSnapshots?.[initId];
     let timedRestore: TimedAffectorRestorePlan | undefined;
     let installSessions: (() => void) | undefined;
     try {
-      const proposed = isCurrent ? this.state : parked && this.savepoint.preview(initId, parked);
-      if (proposed) installSessions = this.worldSessions?.prepareResume(proposed, isCurrent);
-      const savedTiming = isCurrent ? this.opts.affectorEngine.captureTimedEffects(this.state.totalFrames) : parked?.timedEffects;
+      const proposed = parked && this.savepoint.preview(initId, parked);
+      if (proposed) installSessions = this.worldSessions?.prepareResume(proposed);
+      const savedTiming = parked?.timedEffects;
       if (savedTiming) {
         timedRestore = this.opts.affectorEngine.prepareTimedRestore(savedTiming, initId, proposed!.totalFrames,
           source => timedAffectorOwnerPresent(proposed!, source));
@@ -654,9 +683,14 @@ export class InitService {
       return false;
     }
 
-    // 核心 API 不能依赖 UI 先调用 restartInit；直接从活动 Init 恢复时先保存并退出当前 Init。
-    if (this.state.activeInit) this.restartInit();
-    else this.invalidateRuntimeGeneration();
+    try {
+      if (this.state.activeInit) {
+        if (!this.parkActive()) return false;
+      } else this.invalidateRuntimeGeneration();
+    } catch (error) {
+      this.opts.devLog.record('无法停放当前轮，未切换世界线', { source: 'init', level: 'warning', details: String(error) });
+      return false;
+    }
 
     const snapshots = this.state.initSnapshots ?? {};
     const snapshot = snapshots[initId];
@@ -682,38 +716,54 @@ export class InitService {
     return true;
   }
 
-  hardRestartInit(): void {
-    this.opts.mutations.assertWriteAuthorized();
-    const initId = this.state.activeInit;
-    if (initId && this.state.worldProgressId) this.worldSessions?.discard(this.state.worldProgressId);
-    this.opts.statsService.retireRun(this.state.worldProgressId);
-    if (initId && this.state.initSnapshots) {
-      delete this.state.initSnapshots[initId];
-    }
-
-    this.disposeRuntimeForTransition();
-    this.savepoint.clear();
-    const init = initId ? this.opts.registry.inits.get(initId) : undefined;
-    if (init) this.savepoint.seed(init);
-    this.resetPerInitSubsystems();
-
-    this.opts.devLog.record(
-      initId
-        ? `已彻底重置世界线 ${initId} 的当前 Run，下次进入为崭新状态`
-        : '当前 Run 已彻底重置，等待重新选择世界线',
-      { source: 'init', level: 'warning' },
-    );
+  previewRetireInitRun(initId: string): RunRetirementPreview {
+    const owner = progressOwner(this.state, 'InitRun', initId);
+    if (owner?.scope !== 'InitRun') return { status: 'blocked', reason: 'no-run' };
+    const revision = this.opts.readTransitionRevision();
+    if (typeof revision !== 'number') return { status: 'blocked', reason: 'pending-progress' };
+    const preview = Object.freeze({
+      status: 'ready' as const, owner: Object.freeze(owner), revision,
+      location: this.state.activeInit === initId ? 'active' as const : 'parked' as const,
+      retain: Object.freeze(['全局资产和生涯统计', '世界线解锁和长期记录', '其他世界线及其轮次']),
+      remove: Object.freeze(['本轮余额、设施及当前位置', '本轮统计、道具、剧情及活动会话']),
+      unclaimedOffline: false,
+    });
+    this.retirementPreviews.add(preview);
+    return preview;
   }
 
-  hardResetInit(initId: string): void {
+  confirmRetireInitRun(preview: RunRetirementPreview): RunRetirementResult {
     this.opts.mutations.assertWriteAuthorized();
-    const old = this.state.initSnapshots?.[initId];
-    if (old?.worldProgressId && old.worldProgressId !== this.state.worldProgressId) {
-      this.worldSessions?.discard(old.worldProgressId);
-      this.opts.statsService.retireRun(old.worldProgressId);
+    if (preview.status !== 'ready') return { status: 'rejected', reason: preview.reason };
+    if (!this.retirementPreviews.delete(preview)) return { status: 'rejected', reason: 'stale-preview' };
+    const revision = this.opts.readTransitionRevision();
+    if (typeof revision !== 'number') return { status: 'rejected', reason: 'pending-progress' };
+    const owner = progressOwner(this.state, 'InitRun', preview.owner.initId);
+    if (owner?.scope !== 'InitRun' || owner.progressId !== preview.owner.progressId
+        || owner.worldProgressId !== preview.owner.worldProgressId || revision !== preview.revision
+        || (this.state.activeInit === owner.initId) !== (preview.location === 'active')) {
+      return { status: 'rejected', reason: 'stale-preview' };
     }
-    if (this.state.initSnapshots) delete this.state.initSnapshots[initId];
-    this.opts.devLog.record(`已彻底重置世界线快照：${initId}`, { source: 'init', level: 'warning' });
+    const retired = this.routeWorldEntry?.('retire', owner.initId) ?? this.retireSelectedRun(owner.initId);
+    return retired ? { status: 'retired', owner } : { status: 'rejected', reason: 'transition-rejected' };
+  }
+
+  private retireSelectedRun(initId: string): boolean {
+    const owner = progressOwner(this.state, 'InitRun', initId);
+    if (owner?.scope !== 'InitRun') return false;
+    this.worldSessions?.discard(owner.worldProgressId);
+    this.opts.statsService.retireRun(owner.worldProgressId);
+    if (this.state.activeInit === initId) this.discardActiveSlot();
+    else delete this.state.initSnapshots![initId];
+    this.opts.noteTransition();
+    return true;
+  }
+
+  private discardActiveSlot(): void {
+    this.disposeRuntimeForTransition();
+    this.opts.invalidateTimerLease();
+    this.savepoint.clear();
+    this.resetPerInitSubsystems();
   }
 
   // --- 世界线专属 Trigger ---

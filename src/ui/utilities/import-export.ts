@@ -28,7 +28,6 @@ export interface ImportExportHost {
   /** 会话开始标记（导入成功后置 true）。 */
   setStarted(): void;
   /** 清除待重启标记（导入成功后清 false）。 */
-  clearPendingRestart(): void;
   /** 导入加入包库成功后回调（用于把工作区定位到新包）。 */
   onPackImported?(packId: string): void;
   /** 全量重建 UI。 */

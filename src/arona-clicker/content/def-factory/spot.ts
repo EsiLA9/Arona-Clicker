@@ -64,8 +64,8 @@ export class SpotBuilder {
   functionality(...defs: SpotFunctionalityDef[]): this { this._functionalities.push(...defs); return this; }
   linearYield(id: string, resource: string, amountPerLevel: number, startLevel?: number, productionLane: 'product' | 'extra' = 'extra'): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, productionLane, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
   linearYieldWhen(id: string, resource: string, amountPerLevel: number, condition: ConditionGroup, startLevel?: number, productionLane: 'product' | 'extra' = 'extra'): this { this._functionalities.push({ id, kind: 'linearYield', resource, amountPerLevel, condition, productionLane, ...(startLevel === undefined ? {} : { startLevel }) }); return this; }
-  restartInit(id: string): this { this._functionalities.push({ id, kind: 'restartInit' }); return this; }
-  hardResetInit(id: string): this { this._functionalities.push({ id, kind: 'hardResetInit' }); return this; }
+  parkInit(id: string): this { this._functionalities.push({ id, kind: 'parkInit' }); return this; }
+  retireInitRun(id: string): this { this._functionalities.push({ id, kind: 'retireInitRun' }); return this; }
   gacha(id: string): this { this._functionalities.push({ id, kind: 'gacha' }); return this; }
   shop(id: string, shopId: ShopId): this { this._functionalities.push({ id, kind: 'shop', shopId }); return this; }
   operationEntry(id: string, operationEventId: string): this { this._functionalities.push({ id, kind: 'operationEntry', operationEventId }); return this; }

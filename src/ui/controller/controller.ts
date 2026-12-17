@@ -380,8 +380,6 @@ export class UIController {
   revealFingerprint = '';
   /** @internal 揭示评估节流（避免 tick 高频事件反复重算）。 */
   lastRevealCheck = 0;
-  /** @internal 标记当前是否来自软重启（endInit → 重选 Init）：决定点击 Init 卡片时用 resumeInit 还是 startNewGame。 */
-  pendingRestart = false;
   /** 悬浮详情弹层（body 级，事件委托一次绑定）。 */
   readonly popovers: PopoverManager;
   /** @internal 待落账的奖励通知（storyRewarded 排队，延迟入流见 scheduleRewardChats）。 */
@@ -609,7 +607,7 @@ export class UIController {
         this.game,
         selectorBaseBackgroundView(this),
         selectorBasePresentationView(this),
-        { includeResumedArea: !this.pendingRestart },
+        { includeResumedArea: Boolean(this.game.state.activeInit) },
       ),
       initSelectMode: () => initSelectModeImpl(this),
       showBackToGame: () => showBackToGameImpl(this),
@@ -625,7 +623,6 @@ export class UIController {
       toast: this.toast,
       resetSessionPanel: () => resetSessionPanelImpl(this),
       setStarted: () => { this.started = true; },
-      clearPendingRestart: () => { this.pendingRestart = false; },
       onPackImported: packId => this.selectDatapackPack(packId),
       render: () => this.render(),
     });
@@ -2300,42 +2297,61 @@ export class UIController {
     restoreHistoriesImpl(this, data);
   }
 
-  /** 新游戏进入世界线（不继承旧状态）。 */
-  startNewGame(initId: string): void {
+  /** Enters the chosen run (creating it only if absent), without erasing account facts. */
+  enterInit(initId: string): void {
     this.themeFloatOpen = false;
-    const started = this.commands.startNewGame(initId);
-    if (!started) {
-      this.commands.recordUiDiagnostic(`无法开始世界线：${initId}`, { source: 'init', level: 'error' });
-      this.toast.show('无法开始世界线', 'error');
+    if (!this.commands.enterInit(initId)) {
+      this.toast.show('无法进入该世界线，当前进度未改变', 'error');
       return;
     }
     this.started = true;
     this.navigateToService('game');
     this.commands.start();
     resetSessionPanelImpl(this);
-    const init = this.game.world.inits.get(initId);
-    this.toast.show(`进入世界线 <b>${init?.name ?? initId}</b>`, 'success');
-      this.scheduleRender();
+    const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
+    this.toast.show(`已进入 <b>${name}</b>`, 'success');
+    this.render();
   }
 
-  /** 软重启后恢复进入世界线（保留跨 Init 进度与统计，有快照则恢复）。 */
-  resumeInit(initId: string): void {
-    this.themeFloatOpen = false;
-    // 玩家选择 Init 时才真正执行 restartInit（保存快照 + 清 per-init 状态）
-    this.commands.restartInit();
-    const resumed = this.commands.resumeInit(initId);
-    if (!resumed) {
-      this.commands.recordUiDiagnostic(`无法恢复世界线：${initId}`, { source: 'init', level: 'error' });
-      this.toast.show('无法恢复世界线', 'error');
+  parkInit(): void {
+    const initId = this.game.state.activeInit;
+    if (!initId || !this.commands.parkInit()) {
+      this.toast.show('无法停放当前轮，请先完成未决操作', 'error');
       return;
     }
-    this.started = true;
-    this.navigateToService('game');
-    this.commands.start();
+    this.started = false;
     resetSessionPanelImpl(this);
-    const init = this.game.world.inits.get(initId);
-    this.toast.show(`回到世界线 <b>${init?.name ?? initId}</b>`, 'success');
-    this.render();
+    this.toast.show('已停放当前轮，可随时返回', 'info');
+    this.renderInitOverview(initId);
+  }
+
+  previewRetireInitRun(initId: string): void {
+    const preview = this.commands.previewRetireInitRun(initId);
+    if (preview.status === 'blocked') {
+      this.toast.show(preview.reason === 'no-run' ? '这条世界线没有已开始的轮次' : '有未决进度，请先完成当前操作', 'error');
+      return;
+    }
+    const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
+    this.modal.open({
+      title: `彻底重开：${name}`,
+      body: `<p>保留：${preview.retain.join('、')}。</p><p>清除：${preview.remove.join('、')}。</p>
+        <p>${preview.unclaimedOffline ? '这一轮尚有未结算离线时间，也会清除。' : '这一轮没有待清除的离线区间。'}</p>
+        <p>此次操作不是删除档案。下次进入这条线时才会新建一轮。</p>`,
+      footer: '<button class="toolbar-button modal-close">取消</button><button class="primary-button" data-modal-action="retire-run">确认彻底重开</button>',
+      onAction: action => {
+        if (action !== 'retire-run') return;
+        const result = this.commands.confirmRetireInitRun(preview);
+        this.modal.close();
+        if (result.status !== 'retired') {
+          this.toast.show(result.reason === 'stale-preview' ? '预览已过期。可先停放当前轮，再重新确认。' : '未能重开，原进度仍保留。', 'error');
+          return;
+        }
+        this.started = Boolean(this.game.state.activeInit);
+        if (!this.started) resetSessionPanelImpl(this);
+        this.toast.show('已退役所选轮次；下次进入才会开启新轮', 'info');
+        this.renderInitOverview(initId);
+      },
+    });
   }
 
   /** 当前活跃聊天流（对话空间打开时 = 该学生的流；否则 = 一般聊天流）。 */
@@ -3008,7 +3024,6 @@ export class UIController {
       this.endEditorSession(!newTest);
       if (newTest) {
         this.started = false;
-        this.pendingRestart = false;
         this.navigateToService('game', false);
         resetSessionPanelImpl(this);
         this.selectorPage.restoreInitSelection(null);

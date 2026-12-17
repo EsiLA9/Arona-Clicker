@@ -56,8 +56,8 @@ export interface CollectionPrototype<T = unknown> {
 const FUNCTIONALITY_KINDS: ReadonlyArray<{ value: SpotFunctionalityKind; label: string }> = [
   { value: 'flow', label: '持续产出资源' },
   { value: 'linearYield', label: '按等级产出资源' },
-  { value: 'restartInit', label: '软重启入口' },
-  { value: 'hardResetInit', label: '硬重置入口' },
+  { value: 'parkInit', label: '停放世界线入口' },
+  { value: 'retireInitRun', label: '彻底重开本轮入口' },
   { value: 'gacha', label: '招募入口' },
   { value: 'shop', label: '商店入口' },
   { value: 'operationEntry', label: '行动关卡入口' },

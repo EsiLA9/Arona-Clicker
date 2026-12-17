@@ -4,12 +4,12 @@
 
 ## Init 生命周期
 
-`InitService` 管理新建、恢复、软重启、硬重启和进入 Init。`startNewGame()` 创建默认 `PlayerState`，登记当前 Init 并进入；`resumeInit()` 在切出活动 Init 时先保存其快照，再恢复目标 Init 的快照。没有快照的 Init 会以定义中的初始配置建立起点。
+`InitService` 管理进入、停放、返回及确认退役指定 InitRun。`startNewGame()` 创建默认 `PlayerState`，登记当前 Init 并进入；`enterInit()` 在切出活动 Init 时先保存其快照，再恢复目标 Init 的快照。没有快照的 Init 会以定义中的初始配置建立起点。预览退役不改变进度，只有绑定同一档案、轮次和修订的确认才清该轮。删除整个档案是存档服务中的独立入口。
 
 `enterInit()` 设置活动 Init 和默认 Area，初始化默认 Spot，挂载 Init 专属 Trigger，并可自动启动起始剧情。随后重挂 Affector、刷新可见性和剧情投放。区域状态与每个 Init 的快照由状态快照服务管理；Controller 在完成新建或恢复后单独调用 `GameInstance.start()` 开启会话。
 
 ```text
-Lobby → 选择 Init → startNewGame / resumeInit → enterInit → start Session
+Lobby → 预览 Init → enterInit（进入或恢复现有轮次）→ start Session
 ```
 
 ## Spot 升级

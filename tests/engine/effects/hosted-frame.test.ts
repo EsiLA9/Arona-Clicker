@@ -13,7 +13,7 @@ test('a hosted asynchronous advance cannot continue on a superseded game', async
   loadDefaultDatapack(game);
   await library.persist();
   try {
-    expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
     const old = game.instanceId;
     let yielded = 0;
     const report = await game.advance(4, {

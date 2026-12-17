@@ -35,15 +35,15 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
     game.inits.unlockInit(MILLENNIUM);
 
-    game.inits.restartInit();
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    game.inits.parkInit();
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
     expect(game.state.unlockedEnhancements).toContain(FOUNDATION);
 
-    game.inits.restartInit();
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    game.inits.parkInit();
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).toContain(FOUNDATION);
 
-    game.inits.hardRestartInit();
+    game.inits.confirmRetireInitRun(game.inits.previewRetireInitRun(game.state.activeInit));
     expect(game.state.unlockedEnhancements).toContain(FOUNDATION);
   });
 
@@ -51,13 +51,13 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     const game = createGame();
     game.mutations.changeResource(PYROXENE, 400);
     expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
-    game.inits.restartInit();
+    game.inits.parkInit();
     game.inits.unlockInit(MILLENNIUM);
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
 
     game.mutations.addEnhancement(ETERNAL);
-    game.inits.restartInit();
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    game.inits.parkInit();
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).toEqual(expect.arrayContaining([FOUNDATION, ETERNAL]));
   });
 
@@ -70,14 +70,14 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     const before = game.inits.getRuntimeGeneration();
     expect(game.inits.isRuntimeGenerationCurrent(before)).toBe(true);
 
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
     expect(game.state.activeInit).toBe(MILLENNIUM);
     expect(game.state.initSnapshots?.[OFFICE]?.spotLevels[officeSpot]).toBe(2);
     expect(game.inits.getRuntimeGeneration()).toBeGreaterThan(before);
     expect(game.inits.isRuntimeGenerationCurrent(before)).toBe(false);
     expect(game.affectorEngine.getActiveInstances().some(i => i.mountEntityId === officeSpot)).toBe(false);
 
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.state.spotLevels[officeSpot]).toBe(2);
     expect(game.affectorEngine.getActiveInstances().filter(i => i.mountEntityId === officeSpot)).toHaveLength(initialOfficeAffectors);
 
@@ -90,11 +90,11 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     const officeStory = 'base:activestory:schale_welcome';
 
     expect(game.story.getCurrentStoryId()).toBe(officeStory);
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
     expect(game.state.initSnapshots?.[OFFICE]?.storyCursors?.global.playback.run?.source.entryId).toBe(officeStory);
     expect(game.story.getCurrentStoryId()).toBeNull();
 
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.story.getCurrentStoryId()).toBe(officeStory);
   });
 
@@ -114,13 +114,13 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     expect(game.story.getPlaybackView().phase).toBe('input');
     expect(game.state.initSnapshots?.[OFFICE]).toBeUndefined();
 
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
     const snapshot = game.state.initSnapshots?.[OFFICE];
     expect(snapshot?.storyCursors?.global.playback.run?.stack).toEqual([
       { storyId: 'test:story:whisper_click_main', nextNodeId: 'p2-body' },
     ]);
 
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.getView().currentStory?.storyDefId).toBe('test:story:whisper_click_sub');
     expect(game.getView().currentStory?.pageIndex).toBe(0);
     expect(game.story.getPlaybackView().phase).toBe('input');
@@ -141,11 +141,11 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     const game = createGame();
     const snapshotResource = 'base:resource:credit';
     game.mutations.setResource(snapshotResource, 17);
-    expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
     const officeSnapshot = game.state.initSnapshots?.[OFFICE];
     expect(officeSnapshot?.resources[snapshotResource]).toBe(17);
 
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     game.mutations.changeResource(snapshotResource, 5);
     expect(officeSnapshot?.resources[snapshotResource]).toBe(17);
   });

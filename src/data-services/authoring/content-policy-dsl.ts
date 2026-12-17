@@ -41,7 +41,7 @@ const CONDITION_TARGETS: readonly ConditionTarget[] = [
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];
 
-const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'restartInit', 'hardResetInit', 'gacha', 'shop', 'operationEntry', 'variantTrainingEntry'];
+const FUNCTIONALITY_KINDS: readonly SpotFunctionalityKind[] = ['flow', 'linearYield', 'parkInit', 'retireInitRun', 'gacha', 'shop', 'operationEntry', 'variantTrainingEntry'];
 
 const FUNCTIONALITY_ID_PATTERN = /^[a-z0-9_-]+$/;
 const PAYMENT_OPTION_ID_PATTERN = /^[a-z0-9_-]+$/;
@@ -536,8 +536,8 @@ function toFunctionalityDraft(functionality: SpotFunctionalityDef, index: number
       return functionality.operationEventId
         ? { id, kind: 'operationEntry', operationEventId: functionality.operationEventId, ...ownership, ...condition }
         : undefined;
-    case 'restartInit':
-    case 'hardResetInit':
+    case 'parkInit':
+    case 'retireInitRun':
     case 'gacha':
     case 'variantTrainingEntry':
       return { id, kind: functionality.kind, ...ownership, ...condition };

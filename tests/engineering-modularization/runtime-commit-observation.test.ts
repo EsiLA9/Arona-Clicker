@@ -15,7 +15,7 @@ test('stable application observers only receive committed command facts, not the
   });
   loadDefaultDatapack(game);
   try {
-    expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
     const before = game.state.resources[CREDIT] ?? 0;
     const visible: number[] = [];
     game.eventBus.observe('resourceChanged', () => { throw new Error('first presentation listener'); });

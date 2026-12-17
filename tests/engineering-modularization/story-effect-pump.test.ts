@@ -20,7 +20,7 @@ async function fixture(pack?: Datapack, start = true, gate?: GameWriteGate) {
   game.init([pack ?? (await loadAreaMapDemoPack()).datapack], { enterDefaultInit: start });
   if (start) {
     game.inits.unlockInit('area-map-demo:init:demo');
-    expect(game.inits.resumeInit('area-map-demo:init:demo')).toBe(true);
+    expect(game.inits.enterInit('area-map-demo:init:demo')).toBe(true);
   }
   return game;
 }

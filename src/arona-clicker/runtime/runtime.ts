@@ -1,5 +1,5 @@
 import type { GameEvent } from '../../engine/types/events';
-import type { WorldEntryMode } from '../services/world/init-service';
+import type { WorldTransitionMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
@@ -754,7 +754,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
    * No world transition lifecycle runs against the accepted owner; its old timer/Story/Map sessions
    * remain valid if staged preparation is rejected. This operation doesn't write a durable slot.
    */
-  private changeOwnedWorld(game: GameInstance, mode: WorldEntryMode, initId: string): boolean {
+  private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string): boolean {
     this.assertCommandAvailable();
     const old = this.active;
     if (old.game !== game) throw new Error('世界线入口属于已退出的游戏实例。');
@@ -767,7 +767,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const content = this.activeContent;
     if (!proof || !content || !this.progressHead || !this.adoptedHead || this.adoptedInstanceId !== old.id
         || this.progressHead.adoptionId !== this.adoptedHead.adoptionId) return false;
-    if (!old.game.registry.inits.has(initId)) return false;
+    if ((mode === 'new' || mode === 'enter') && !old.game.registry.inits.has(initId)) return false;
+    const nextSelection = mode === 'park' ? '' : mode === 'retire'
+      ? (old.game.state.activeInit === initId ? '' : old.game.state.activeInit) : initId;
     const wasRunning = old.game.running;
     let candidate: CandidateGame | undefined;
     let entered = false;
@@ -791,8 +793,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const observations: GameEvent[] = [];
       const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
       try {
-        if (!preparedGame.initService.enterStagedWorld(mode, initId)) return false;
-        if (preparedGame.state.activeInit !== initId || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
+        if (!preparedGame.initService.applyStagedWorldTransition(mode, initId)) return false;
+        if (preparedGame.state.activeInit !== nextSelection || preparedGame.mutations.commandCommit.readSaveRevision() === 'indeterminate') {
           throw new Error('候选世界没有达到可安装状态。');
         }
         // Includes parked/current owners and just-staged Story requests; validate that the
@@ -837,7 +839,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
             details: error instanceof Error ? error.message : String(error) }); }
         }
       }
-      if (stillNeedsPresentation && !this.authorityLost && !this.destroyed) {
+      if (stillNeedsPresentation && nextSelection && !this.authorityLost && !this.destroyed) {
         try { this.currentGame.resumeAfterAuthoring(wasRunning); }
         catch (error) { this.currentGame.devLog.record('世界线已切换，但演出恢复失败', { source: 'init', level: 'warning',
           details: error instanceof Error ? error.message : String(error) }); }

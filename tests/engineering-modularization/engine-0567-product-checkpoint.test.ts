@@ -236,7 +236,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     expect(live.tick().status).toBe('committed');
     expect(live.tick().status).toBe('committed');
     // Feed the existing world-switch owner rather than fabricating a parked DTO.
-    expect(live.inits.resumeInit(other)).toBe(true);
+    expect(live.inits.enterInit(other)).toBe(true);
     expect(live.tick().status).toBe('committed');
     const save = live.captureCurrentCheckpoint(basis, clock, binding);
     if (save.status !== 'captured') throw Error(JSON.stringify(save));
@@ -249,7 +249,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     resumed.installCurrentRestore(staged.plan);
     expect(resumed.state.activeInit).toBe(other);
     expect(resumed.state.totalFrames).toBe(1);
-    expect(resumed.inits.resumeInit(worldId)).toBe(true);
+    expect(resumed.inits.enterInit(worldId)).toBe(true);
     expect(resumed.state.totalFrames).toBe(2);
     expect(resumed.tick()).toMatchObject({ status: 'committed', result: { frame: 3 } });
     expect(resumed.inits.getResourceAmount(Resource.Credit)).toBe(45);
@@ -275,7 +275,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     const run = live.startMap(example.id);
     const moved = live.moveMap(run.runId,'practice',run.step);
     const activeWorld = live.state.worldProgressId;
-    expect(live.inits.resumeInit(other)).toBe(true);
+    expect(live.inits.enterInit(other)).toBe(true);
     expect(live.mapRun.getSnapshot()).toBeNull();
     expect(() => live.moveMap(run.runId,'exit',moved.step)).toThrow();
 
@@ -290,12 +290,12 @@ describe('0567 v4 actual isolated GameInstance', () => {
     target.installCurrentRestore(result.plan);
     expect(target.state.activeInit).toBe(other);
     expect(target.mapRun.getSnapshot()).toBeNull();
-    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.inits.enterInit(worldId)).toBe(true);
     expect(target.state.worldProgressId).toBe(activeWorld);
     expect(target.mapRun.getSnapshot()).toEqual(moved);
-    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.inits.enterInit(worldId)).toBe(true);
     expect(target.mapRun.getSnapshot()).toEqual(moved);
-    target.inits.hardRestartInit();
+    target.inits.confirmRetireInitRun(target.inits.previewRetireInitRun(target.state.activeInit));
     expect(target.mapRun.getSnapshot()).toBeNull();
   });
 
@@ -336,7 +336,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     const continued = source.operationEntry.getSnapshot()!;
     expect(continued).toMatchObject({ status: 'inProgress', playerRouteState: { playerCost: 3 }, lastAccepted: { operationId: settled.operationId } });
     const oldFacade = source.operationEntry;
-    expect(source.inits.resumeInit(other)).toBe(true);
+    expect(source.inits.enterInit(other)).toBe(true);
     expect(source.operationEntry.getSnapshot()).toBeNull();
     expect(() => oldFacade.commitSceneActionBatch(requested)).toThrow();
     const saved = source.captureCurrentCheckpoint(basis, clock, exact);
@@ -350,7 +350,7 @@ describe('0567 v4 actual isolated GameInstance', () => {
     if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
     target.installCurrentRestore(ready.plan);
     expect(target.operationEntry.getSnapshot()).toBeNull();
-    expect(target.inits.resumeInit(worldId)).toBe(true);
+    expect(target.inits.enterInit(worldId)).toBe(true);
     expect(target.operationEntry.getSnapshot()).toEqual(continued);
     expect(target.operationEntry.commitSceneActionBatch(requested)).toMatchObject({ operationId: settled.operationId, replayed: true });
     expect(target.operationEntry.getSnapshot()?.playerRouteState.playerCost).toBe(3);
@@ -466,10 +466,10 @@ it('0607 preserves the run, line and profile ledgers across park, cold start and
   const a1 = live.state.worldProgressId!;
   live.mutations.changeResource(resource, 37);
   live.statsService.recordStoryCompleted('example:s');
-  live.inits.resumeInit(b);
+  live.inits.enterInit(b);
   const b1 = live.state.worldProgressId!;
   live.mutations.changeResource(resource, 80);
-  live.inits.resumeInit(worldId);
+  live.inits.enterInit(worldId);
   expect(live.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(37);
   expect(live.statsService.hasCompletedStoryThisRun('example:s')).toBe(true);
   const cap = live.captureCurrentCheckpoint(basis, clock, binding);
@@ -490,14 +490,14 @@ it('0607 preserves the run, line and profile ledgers across park, cold start and
   if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
   cold.installCurrentRestore(ready.plan);
   expect(cold.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(37);
-  cold.inits.hardRestartInit();
-  expect(cold.inits.resumeInit(worldId)).toBe(true);
+  cold.inits.confirmRetireInitRun(cold.inits.previewRetireInitRun(cold.state.activeInit));
+  expect(cold.inits.enterInit(worldId)).toBe(true);
   expect(cold.state.worldProgressId).not.toBe(a1);
   expect(cold.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(0);
   expect(cold.statsService.hasCompletedStoryThisRun('example:s')).toBe(false);
   expect(cold.statsService.evaluate('$InitInflowAmount ' + worldId + ' ' + resource)).toBe(37);
   expect(cold.statsService.evaluate('$GlobalInflowAmount ' + resource)).toBe(117);
-  expect(cold.inits.resumeInit(b)).toBe(true);
+  expect(cold.inits.enterInit(b)).toBe(true);
   expect(cold.state.worldProgressId).toBe(b1);
   expect(cold.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(80);
 });

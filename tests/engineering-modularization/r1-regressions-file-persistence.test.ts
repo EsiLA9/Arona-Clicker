@@ -57,7 +57,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
   const name = '文件工作版本验收';
   let restarted: ReturnType<typeof createAppRuntimeWithLibrary> | undefined;
   try {
-    ctrl.resumeInit('base:init:schale_office');
+    ctrl.enterInit('base:init:schale_office');
     expect(game.state.activeInit).toBe('base:init:schale_office');
     game.tick();
     const beforeTesting = game.state.totalFrames;
@@ -183,7 +183,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(root.querySelector('.selector-shell')).not.toBeNull();
     const resultWithGameplay = game.devLog.getEntries().find(entry => entry.message.includes('准备及校验'))?.message;
     expect(resultWithGameplay).toContain('2 个包');
-    ctrl.resumeInit('base:init:schale_office');
+    ctrl.enterInit('base:init:schale_office');
     const withGameplay = library.configuration();
     expect(await game.applyWorkspaceConfiguration({ ...withGameplay,
       enabledIds: withGameplay.enabledIds.filter(id => !id.startsWith('gameplay-b@')) })).toMatchObject({ ok: true });

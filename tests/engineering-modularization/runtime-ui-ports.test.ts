@@ -31,7 +31,7 @@ it('gives the actual controller neither game service methods nor aliases of nest
   const game = createAppRuntime();
   loadDefaultDatapack(game);
   const ctrl = createUi(game);
-  expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   expect(ctrl.game.state.activeInit).toBe(DEFAULT_INIT_ID);
   expect(ctrl.game.hasRuntimeDefinition('inits', DEFAULT_INIT_ID)).toBe(true);
   expect(ctrl.game.hasRuntimeDefinition('maps', 'not-a-map')).toBe(false);
@@ -78,7 +78,7 @@ it('executes the real playground control through its own issued commands and ref
   const game = createAppRuntime();
   loadDefaultDatapack(game);
   const ctrl = createUi(game);
-  expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   const credit = 'base:resource:credit';
   const initial = game.state.resources[credit] ?? 0;
   const issued = vi.spyOn(game, 'openDevelopmentCommands');
@@ -119,7 +119,7 @@ it('keeps old development and nested formal commands tied to their issuing owner
   const root = document.createElement('main');
   const ctrl = new UIController(game, root, undefined, configuration);
   cleanup.push(() => game.dispose(), () => ctrl.destroy());
-  expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   const oldMapGeneration = ctrl.game.getWorldGeneration();
   const previousArea = ctrl.game.state.currentAreaId!;
   const oldUserEdit = ctrl.commands.beginUserThemeEdit();
@@ -152,7 +152,7 @@ it('keeps old development and nested formal commands tied to their issuing owner
   expect(() => unboundNested('normal')).toThrow();
   expect(oldRead.resources[credit]).toBe(before);
   expect(ctrl.game.state.activeInit).toBe('');
-  expect(ctrl.commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(ctrl.commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   expect(ctrl.game.state.currentAreaId).toBe(previousArea);
   expect(ctrl.game.getWorldGeneration()).not.toBe(oldMapGeneration);
   ctrl.started = true;

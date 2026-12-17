@@ -57,7 +57,7 @@
     {
       "id": "base:enhancement:field_logistics",
       "name": "野外后勤协议",
-      "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「重启进程」外源功能。",
+      "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。",
       "effects": [],
       "autoApply": false,
       "price": [
@@ -78,7 +78,7 @@
       "addsFunctionalities": [
         {
           "id": "restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         }
       ],
       "affectorPackIds": [
@@ -87,7 +87,7 @@
       "presentation": {
         "default": {
           "name": "野外后勤协议",
-          "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「重启进程」外源功能。"
+          "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。"
         }
       }
     },

@@ -15,7 +15,7 @@ it('reports candidate resume failure without reloading the old runtime', async (
   await library.restore(store);
   await game.workingCopies.restore(store);
   loadDefaultDatapack(game);
-  expect(game.inits.resumeInit('base:init:schale_office')).toBe(true);
+  expect(game.inits.enterInit('base:init:schale_office')).toBe(true);
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'rollback-stage').pack;
   const configuration = { enabledIds: [edit.id], order: library.configuration().order };
@@ -56,7 +56,7 @@ it('pins both enabled packs before saving and boots the last whole combination a
     await library.restore(store);
     await game.workingCopies.restore(store);
     loadDefaultDatapack(game);
-    expect(game.inits.resumeInit('base:init:schale_office')).toBe(true);
+    expect(game.inits.enterInit('base:init:schale_office')).toBe(true);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
     const gameplay = library.listPacks().find(pack => pack.manifest.modName === 'gameplay-b')!;
     const originalDigests = [storedPackContentDigest(base), storedPackContentDigest(gameplay)];

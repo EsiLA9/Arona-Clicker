@@ -97,7 +97,7 @@ it('rejects settlement evidence from A even if B has precisely the same balance'
   });
   expect(authorization.status).toBe('committed');
   expect(oldPayment.payable).toBe(true);
-  expect(commands.resumeInit(B)).toBe(true);
+  expect(commands.enterInit(B)).toBe(true);
   game.mutations.setResource(WATER, 8);
   expect(() => readResourceAt(address, game.state)).toThrow('ResourceAddressOwnerMismatch');
   const outcome = game.mutations.commandCommit.execute('proof.outOfWorld', () => {
@@ -118,12 +118,12 @@ it('produces a custom resource, refuses 9+1 with A=8/B=99, settles 8+1 once, and
   expect(game.getView().resources).toMatchObject({ [WATER]: 8, [TICKET]: 1 });
   const offerA = commands.quoteInit(AFFORDABLE);
   if (offerA.status !== 'ready') throw Error(JSON.stringify(offerA));
-  expect(commands.resumeInit(B)).toBe(true);
+  expect(commands.enterInit(B)).toBe(true);
   expect(game.getView().resources).toMatchObject({ [WATER]: 99, [TICKET]: 1 });
   expect(commands.purchaseInit({ accepted: offerA.terms })).toMatchObject({
     status: 'rejected', reason: 'StaleCommerceBinding',
   });
-  expect(commands.resumeInit(A)).toBe(true);
+  expect(commands.enterInit(A)).toBe(true);
   const before = structuredClone(game.state);
   const stats = game.statsService.getSnapshot();
   expect(commands.quoteInit(EXPENSIVE)).toMatchObject({
@@ -163,9 +163,9 @@ it('produces a custom resource, refuses 9+1 with A=8/B=99, settles 8+1 once, and
   if (after.status !== 'ready') throw Error(JSON.stringify(after));
   cold.game.installCurrentRestore(after.plan);
   expect(cold.game.getView().resources).toMatchObject({ [WATER]: 0, [TICKET]: 0 });
-  expect(cold.commands.resumeInit(B)).toBe(true);
+  expect(cold.commands.enterInit(B)).toBe(true);
   expect(cold.game.getView().resources).toMatchObject({ [WATER]: 99, [TICKET]: 0 });
-  expect(cold.commands.resumeInit(A)).toBe(true);
+  expect(cold.commands.enterInit(A)).toBe(true);
   expect(cold.game.getView().resources).toMatchObject({ [WATER]: 0, [TICKET]: 0 });
   expect(cold.commands.purchaseInit({ accepted: offer.terms })).toMatchObject({ status: 'rejected', reason: 'StaleCommerceBinding' });
 });
@@ -277,11 +277,11 @@ it('0610 separates click 6, paid 6, production 8, reward 2, paid 8; B production
   expect(commit('zero',()=>m.applyEffect({op:'addResource',target:WATER,value:0})).status).toBe('committed');
   expect(game.state.resources[WATER]).toBe(2);
   expect(['Inflow','Clicked','Produced','Rewarded','Consumed'].map(k=>metric('CurrentRun',k))).toEqual([16,6,8,2,14]);
-  expect(commands.resumeInit(B)).toBe(true);
+  expect(commands.enterInit(B)).toBe(true);
   expect(commit('production',()=>m.produceResource(WATER,3)).status).toBe('committed');
   expect(game.state.resources[WATER]).toBe(3);
   expect(metric('Global','Produced')).toBe(11);
-  expect(commands.resumeInit(A)).toBe(true);
+  expect(commands.enterInit(A)).toBe(true);
   expect(game.state.resources[WATER]).toBe(2);
   expect(metric('CurrentRun','Produced')).toBe(8);
 });

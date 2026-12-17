@@ -238,7 +238,6 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
       },
       resetSessionPanel() {},
       setStarted() {},
-      clearPendingRestart() {},
       render() {},
     });
     const click = HTMLInputElement.prototype.click;

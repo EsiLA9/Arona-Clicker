@@ -6,7 +6,7 @@ import type { StoryAuthoringPatch, StoryAuthoringResult, StoryAuthoringPreviewRe
 import type { AreaId, EntityThemeSlot, SpotId, ThemeOrderScope, VariantId } from '../../../engine/types/index';
 import type { MapActionRelation, MapDeclaredEffectSummary } from '../map/map-relations';
 import type { MapRunCardInstance, MapRunCardRef } from '../map/map-cards';
-import type { InitSettlement, InitPurchaseDenial, InitQuote, InitConfirmation } from '../../services/world/init-service';
+import type { InitSettlement, InitPurchaseDenial, InitQuote, InitConfirmation, RunRetirementPreview, RunRetirementResult } from '../../services/world/init-service';
 import type { ShopCheckoutResult } from '../../services/economy/shop-service';
 import type { ShopConfirmation } from '../economy/shop-query';
 import type { CommandLookup, CommandOutcome } from './command-outcome';
@@ -877,7 +877,8 @@ export interface GameCommands {
   purchaseInit(confirmation: InitConfirmation): CommandOutcome<InitSettlement, InitPurchaseDenial>;
   checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;
   lookupCommand(operationId: string): CommandLookup;
-  hardRestartInit(): void;
+  previewRetireInitRun(initId: string): RunRetirementPreview;
+  confirmRetireInitRun(preview: RunRetirementPreview): RunRetirementResult;
   pullGacha(confirmation: GachaConfirmation): CommandOutcome<PullBatch, { quote: GachaQuote }>;
   markChatRead(messageId: string): void;
   equipEquipment(variantId: VariantId, equipmentId: string): { ok: boolean; reason?: string };
@@ -897,8 +898,8 @@ export interface GameCommands {
   clearEntityPresentationSelection(entityKey: string): boolean;
   unlockInit(initId: string): void;
   startNewGame(initId: string): boolean;
-  restartInit(): void;
-  resumeInit(initId: string): boolean;
+  parkInit(): boolean;
+  enterInit(initId: string): boolean;
   applyRuntimeWorldDraft?(draft: RuntimeWorldDraft): RuntimeWorldApplyResult;
   applyRuntimeMod?(draft: RuntimeModDraft): RuntimeModApplyResult;
   setRuntimeModMetadata?(metadata: Pick<RuntimeModDraft, 'modName' | 'displayName' | 'version' | 'author' | 'description'> & { readonly targetPackRecordId?: string }): RuntimeModApplyResult;

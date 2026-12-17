@@ -30,7 +30,7 @@ export function renderSelectorPage(
   const headerContext = createSelectorPresentationContext(ctx, projection);
 
   const headerActions = [
-    ctx.saveExists && !restarting
+    ctx.saveExists && !showBackToGame
       ? renderHeaderButton(headerContext, {
         id: 'load-game-init',
         title: '读取本地存档',
@@ -47,7 +47,7 @@ export function renderSelectorPage(
   ].join('');
 
   const statusLabel = selectedKind === 'init'
-    ? `WORLD LINE · ${restarting ? 'RESTART' : 'NEW GAME'}`
+    ? `WORLD LINE · ${restarting ? 'CONTINUE' : 'SELECT'}`
     : 'GLOBAL ENH';
 
   return `

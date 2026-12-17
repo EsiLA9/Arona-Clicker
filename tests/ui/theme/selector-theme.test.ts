@@ -56,7 +56,7 @@ describe('选择页动态主题投影', () => {
     game.inits.unlockInit(MILLENNIUM);
     game.inits.startNewGame(MILLENNIUM);
     game.tick();
-    game.inits.restartInit();
+    game.inits.parkInit();
 
     const projection = projectSelectorTheme(createUIContext(game), 'init', MILLENNIUM);
 

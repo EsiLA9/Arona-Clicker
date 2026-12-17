@@ -229,7 +229,7 @@ ${contentDetails()}`);
         controller.render();
         return summary;
       }, () => {
-        controller.resumeInit('base:init:schale_office');
+        controller.enterInit('base:init:schale_office');
         return game.state.activeInit === 'base:init:schale_office';
       });
       document.body.dataset.gameplayBQuickTest = 'map';

@@ -106,7 +106,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
           const a = await open();
           const peer = await open();
           check(a.start === 'new' && peer.start === 'restored', 'two independent IDB connections did not open one authority');
-          check(createGameCommands(a.game).resumeInit(DEFAULT_INIT_ID), 'cannot enter fixture world');
+          check(createGameCommands(a.game).enterInit(DEFAULT_INIT_ID), 'cannot enter fixture world');
           a.game.tick();
           const old = await a.authority.read();
           const oldRegistry = a.game.registry;
@@ -235,7 +235,7 @@ it.skipIf(!chrome).each([
         } else {
           const a = await open(dbName);
           const commands = createGameCommands(a.game);
-          check(a.start === 'new' && commands.resumeInit(DEFAULT_INIT_ID), 'cannot enter adopted fixture world');
+          check(a.start === 'new' && commands.enterInit(DEFAULT_INIT_ID), 'cannot enter adopted fixture world');
           check(commands.tick().status === 'committed', 'fixture could not advance to first frame');
           await a.game.persistProgress();
           const old = await a.authority.read();

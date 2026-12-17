@@ -56,7 +56,7 @@ describe('0567 product fact ownership', () => {
       game.inits.startNewGame(OFFICE);
       const officeArea = game.state.currentAreaId;
       game.mutations.changeResource(CREDIT, 8);
-      expect(game.inits.resumeInit(MILLENNIUM)).toBe(true);
+      expect(game.inits.enterInit(MILLENNIUM)).toBe(true);
       const parked = game.state.initSnapshots?.[OFFICE];
       expect(parked).toBeTruthy();
       if (!parked) return;
@@ -91,12 +91,12 @@ it('0606 gives an active run one owner, not a second writable parked image', () 
     expect(progressOwner(a.state, 'InitRun')).toEqual(ownerA);
     expect(progressOwner(b.state, 'InitRun')).not.toEqual(ownerA);
     a.mutations.changeResource(CREDIT, 37);
-    expect(a.inits.resumeInit(MILLENNIUM)).toBe(true);
+    expect(a.inits.enterInit(MILLENNIUM)).toBe(true);
     const idB = a.state.worldProgressId!;
     expect(progressOwner(a.state, 'InitRun', OFFICE)).toEqual(ownerA);
     expect(a.state.initSnapshots?.[OFFICE]?.worldProgressId).toBe(idA);
     expect(idB).not.toBe(idA);
-    expect(a.inits.resumeInit(OFFICE)).toBe(true);
+    expect(a.inits.enterInit(OFFICE)).toBe(true);
     expect(a.state.worldProgressId).toBe(idA);
     expect(a.state.initSnapshots?.[OFFICE]).toBeUndefined();
     expect(a.state.initSnapshots?.[MILLENNIUM]?.worldProgressId).toBe(idB);

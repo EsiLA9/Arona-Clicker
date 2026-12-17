@@ -46,7 +46,7 @@ it('authors Init launch, reveal rules, defaults and definition identity through 
     ctrl.flushUIUpdates();
   };
   try {
-    ctrl.resumeInit(init.id); game.tick();
+    ctrl.enterInit(init.id); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
@@ -143,7 +143,7 @@ it('commits both Area edges across source files and keeps access and reveal fiel
     ctrl.flushUIUpdates();
   };
   try {
-    ctrl.resumeInit(initId); game.tick();
+    ctrl.enterInit(initId); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'area', id: a }, true, `pack:${edit.id}`)).toBe(true));
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
@@ -246,7 +246,7 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
   const commit = () => click('[data-modal-action="commit-working-list"]', document);
   const plan = { ...library.configuration(), enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id) };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
     click('[data-working-init-action="create"]');
     set('[data-working-init-id]', 'author_test_spot', document);
@@ -369,7 +369,7 @@ it('waits for the exact World save and keeps a later field edit visible while an
     const initial = await game.openPackWorkingCopy(edit.id);
     await workingCopyModule.readWorkingProject(initial);
     const controller = ctrl = new UIController(game, root, undefined, configuration);
-    controller.resumeInit(id);
+    controller.enterInit(id);
     await vi.waitFor(() => expect(controller.openWorldResource({ kind: 'init', id }, true, `pack:${edit.id}`)).toBe(true));
     const name = () => root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
     const status = () => root.querySelector<HTMLElement>('[data-ias-save-status]')?.textContent;

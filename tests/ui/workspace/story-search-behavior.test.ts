@@ -65,7 +65,7 @@ it('cycles live authored Story matches on repeated row clicks, returns through t
     };
     await update([first.id, second.id]);
     ctrl = new UIController(game, root, undefined, configuration);
-    ctrl.resumeInit('base:init:schale_office');
+    ctrl.enterInit('base:init:schale_office');
     ctrl.openStoryEditor(true);
     const controller = ctrl;
     const sourceControl = await vi.waitFor(() => {

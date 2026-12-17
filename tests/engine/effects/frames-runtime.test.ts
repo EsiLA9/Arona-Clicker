@@ -122,10 +122,10 @@ describe('one authoritative frame in the production runtime', () => {
     game.inits.unlockInit('base:init:millennium');
     expect(game.queueTimedAffector(request()).status).toBe('committed');
     for (let frame = 1; frame <= 2; frame += 1) expect(game.tick().status).toBe('committed');
-    expect(game.inits.resumeInit('base:init:millennium')).toBe(true);
+    expect(game.inits.enterInit('base:init:millennium')).toBe(true);
     expect(game.tick()).toMatchObject({ status: 'committed', result: { frame: 1 } });
     expect(game.state.initSnapshots?.[OFFICE]?.timedEffects?.rows[0]).toMatchObject({ serial: 1, remainingFrames: 1 });
-    expect(game.inits.resumeInit(OFFICE)).toBe(true);
+    expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.state.totalFrames).toBe(2);
     expect(game.tick()).toMatchObject({ status: 'committed', result: { frame: 3 } });
     expect(game.inits.getResourceAmount(CREDIT)).toBe(45);

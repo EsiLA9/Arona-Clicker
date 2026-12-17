@@ -345,7 +345,7 @@ export class GameInstance {
     this.installOperationOwner(this.newOperationOwner());
     this.initService.bindWorldSessions({
       preparePark: state => this.prepareParkedSessions(state),
-      prepareResume: (proposed, same) => this.prepareResumedSessions(proposed, same),
+      prepareResume: proposed => this.prepareResumedSessions(proposed),
       retireActive: () => {
         this.replaceMapRunOwner();
         this.#operationRuntimeOwner.reset();
@@ -1173,7 +1173,7 @@ export class GameInstance {
         i => !hasExistenceGate(i.revealTriggers),
       );
       if (defaultInit) {
-        this.initService.enterInit(defaultInit.id);
+        this.initService.initializeDefaultWorld(defaultInit.id);
       }
     }
     this.devLog.record(`已加载数据包 ${content.packOrder.length} 个`, {
@@ -1474,11 +1474,11 @@ export class GameInstance {
     return () => this.#currentSessionFacts.set(id, facts);
   }
 
-  private prepareResumedSessions(proposed: PlayerState, same: boolean): () => void {
+  private prepareResumedSessions(proposed: PlayerState): () => void {
     const id = proposed.worldProgressId;
     const lookup = this.#checkpointRules;
     if (!id || !lookup) return () => {};
-    const facts = same ? this.readActiveSessions(proposed, lookup) : this.#currentSessionFacts.get(id);
+    const facts = this.#currentSessionFacts.get(id);
     if (!facts) return () => {};
     let map: MapRestoreInstall | undefined;
     let operation: { owner: ReturnType<GameInstance['newOperationOwner']>; proof: PreparedOperationRestore } | undefined;

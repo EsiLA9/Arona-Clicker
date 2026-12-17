@@ -5265,11 +5265,11 @@
     },
     {
       "kind": "literal",
-      "value": "restartInit"
+      "value": "parkInit"
     },
     {
       "kind": "literal",
-      "value": "hardResetInit"
+      "value": "retireInitRun"
     },
     {
       "kind": "literal",

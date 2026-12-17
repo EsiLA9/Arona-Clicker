@@ -16,7 +16,7 @@ it('A0 / R1: the actual developer AreaMap first arrival prepares a Story and pub
   const snapshots: { area: string | undefined; visited: boolean; request: boolean }[] = [];
   try {
     game.init([datapack]);
-    expect(commands.resumeInit(init)).toBe(true);
+    expect(commands.enterInit(init)).toBe(true);
     expect(game.state.currentAreaId).toBe(a);
     game.eventBus.observe('areaEntered', event => {
       if (event.areaId !== b || !first) return;
@@ -41,7 +41,7 @@ it('A0 control: travel without an authored Story can reach the shopping centre f
   try {
     game.init([(await loadAreaMapDemoPack()).datapack]);
     const commands = createGameCommands(game);
-    expect(commands.resumeInit(init)).toBe(true);
+    expect(commands.enterInit(init)).toBe(true);
     commands.travelToArea(prefix + 'area:mall_entrance');
     expect(game.state.currentAreaId).toBe(prefix + 'area:mall_entrance');
     expect(game.state.resources[prefix + 'resource:mall_guide']).toBe(1);

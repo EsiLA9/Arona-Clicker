@@ -4949,7 +4949,7 @@
       "id": "base:spot:comms_terminal",
       "areaId": "base:area:schale_main",
       "name": "通讯终端",
-      "description": "连接联邦网络的终端设备。可以安全结束当前世界线的经营活动，回到世界线选择。",
+      "description": "连接联邦网络的终端设备。可以停放本轮、保留进度并返回世界线选择。",
       "tags": [
         [
           "office"
@@ -5038,7 +5038,7 @@
         },
         {
           "id": "base:funclet:comms_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:comms_terminal:generic-level-linear",
@@ -5052,7 +5052,7 @@
       "presentation": {
         "default": {
           "name": "通讯终端",
-          "description": "连接联邦网络的终端设备。可以安全结束当前世界线的经营活动，回到世界线选择。"
+          "description": "连接联邦网络的终端设备。可以停放本轮、保留进度并返回世界线选择。"
         }
       }
     },
@@ -5103,7 +5103,7 @@
       "id": "base:spot:data_wiper",
       "areaId": "base:area:schale_main",
       "name": "数据清除装置",
-      "description": "一台带有⚡警示标志的重置设备。可以彻底抹除当前世界线的运营记录，下次进入时为崭新状态。注意：这会删除快照，但会保留所有统计数据。",
+      "description": "一台带有⚡警示标志的重置设备。确认后退役当前轮，清除本轮进度及统计；全局档案、该线长期记录和其他轮次不变。",
       "tags": [
         [
           "tech"
@@ -5192,7 +5192,7 @@
         },
         {
           "id": "base:funclet:data_wiper_hard_reset",
-          "kind": "hardResetInit"
+          "kind": "retireInitRun"
         },
         {
           "id": "base:spot:data_wiper:generic-level-linear",
@@ -5206,7 +5206,7 @@
       "presentation": {
         "default": {
           "name": "数据清除装置",
-          "description": "一台带有⚡警示标志的重置设备。可以彻底抹除当前世界线的运营记录，下次进入时为崭新状态。注意：这会删除快照，但会保留所有统计数据。"
+          "description": "一台带有⚡警示标志的重置设备。确认后退役当前轮，清除本轮进度及统计；全局档案、该线长期记录和其他轮次不变。"
         }
       }
     },
@@ -5598,7 +5598,7 @@
         },
         {
           "id": "base:funclet:abydos_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:abydos_rehab:generic-level-linear",
@@ -5851,7 +5851,7 @@
         },
         {
           "id": "base:funclet:millennium_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:millennium_lab:generic-level-linear",
@@ -7204,7 +7204,7 @@
         },
         {
           "id": "base:funclet:ai_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:millennium_ai_cluster:generic-level-linear",
@@ -7318,7 +7318,7 @@
         },
         {
           "id": "base:funclet:trinity_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:trinity_donation:generic-level-linear",
@@ -7709,7 +7709,7 @@
         },
         {
           "id": "base:funclet:gehenna_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         },
         {
           "id": "base:spot:gehenna_hall:generic-level-linear",
@@ -7907,7 +7907,7 @@
         },
         {
           "id": "base:funclet:theme_showcase_restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         }
       ],
       "presentation": {
@@ -8027,7 +8027,7 @@
     {
       "id": "base:enhancement:field_logistics",
       "name": "野外后勤协议",
-      "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「重启进程」外源功能。",
+      "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。",
       "effects": [],
       "autoApply": false,
       "price": [
@@ -8048,7 +8048,7 @@
       "addsFunctionalities": [
         {
           "id": "restart",
-          "kind": "restartInit"
+          "kind": "parkInit"
         }
       ],
       "affectorPackIds": [
@@ -8057,7 +8057,7 @@
       "presentation": {
         "default": {
           "name": "野外后勤协议",
-          "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「重启进程」外源功能。"
+          "description": "field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。"
         }
       }
     },

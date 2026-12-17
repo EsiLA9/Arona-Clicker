@@ -414,30 +414,18 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
       executeSpotPayment(ctrl, spotId, level <= 0 ? 'unlock' : 'upgrade');
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-restart-init]').forEach(button => {
+  scope.querySelectorAll<HTMLButtonElement>('[data-park-init]').forEach(button => {
     button.addEventListener('click', () => {
-      const spot = ctrl.game.world.spots.get(button.dataset.restartInit ?? '');
-      if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'restartInit')) return;
-      const initId = ctrl.game.state.activeInit ?? null;
-      // 不立即调用 restartInit（会清资源），仅在控制器标记待重启。
-      // 玩家在世界线概览确认进入时再真正执行 restartInit + resumeInit。
-      ctrl.started = false;
-      ctrl.pendingRestart = true;
-      ctrl.toast.show('已离开世界线，可重新进入或返回星图', 'info');
-      ctrl.renderInitOverview(initId);
+      const spot = ctrl.game.world.spots.get(button.dataset.parkInit ?? '');
+      if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'parkInit')) return;
+      ctrl.parkInit();
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-hard-reset-init]').forEach(button => {
+  scope.querySelectorAll<HTMLButtonElement>('[data-retire-init-run]').forEach(button => {
     button.addEventListener('click', () => {
-      const spot = ctrl.game.world.spots.get(button.dataset.hardResetInit ?? '');
-      if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'hardResetInit')) return;
-      const initId = ctrl.game.state.activeInit ?? null;
-      // 硬重置仍需立即清档（放弃快照），但保留 unlockedInits 与统计。
-      ctrl.commands.hardRestartInit();
-      ctrl.started = false;
-      ctrl.pendingRestart = true;
-      ctrl.toast.show('已彻底重置当前世界线，可重新进入或返回星图', 'info');
-      ctrl.renderInitOverview(initId);
+      const spot = ctrl.game.world.spots.get(button.dataset.retireInitRun ?? '');
+      if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'retireInitRun')) return;
+      if (ctrl.game.state.activeInit) ctrl.previewRetireInitRun(ctrl.game.state.activeInit);
     });
   });
 }

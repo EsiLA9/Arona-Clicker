@@ -61,7 +61,7 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     const {datapack} = result.prepared.parsed;
     expect(datapack.areas[0].defaultSpots).toEqual([]);
     game.init([datapack]);
-    expect(game.inits.resumeInit(initId)).toBe(true);
+    expect(game.inits.enterInit(initId)).toBe(true);
     game.mutations.setResource(resourceId,20);
     expect(game.spot.unlockSpot(paidInput.id,'purchase').status).toBe('committed');
     expect(game.spot.unlockSpot(freeInput.id,'purchase').status).toBe('committed');

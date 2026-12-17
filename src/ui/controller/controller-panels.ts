@@ -20,12 +20,12 @@ import { syncOuterBackground } from '../presentation/outer-background';
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
 export function initSelectMode(ctrl: UIController): InitSelectMode {
-  return ctrl.pendingRestart ? 'restart' : 'new';
+  return ctrl.game.state.activeInit || Object.keys(ctrl.game.state.initSnapshots ?? {}).length ? 'restart' : 'new';
 }
 
 /** 选择页是否提供「返回游戏」：游戏进行中（started）从面板进入时保留逃生口。 */
 export function showBackToGame(ctrl: UIController): boolean {
-  return ctrl.started && !ctrl.pendingRestart;
+  return ctrl.started && !!ctrl.game.state.activeInit;
 }
 
 /** 全量渲染选择页（Init / GlobalEnhancement 节点图）。initialKind 决定初始聚焦的节点类型。 */
@@ -38,7 +38,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
     ctrl.game,
     selectorBaseBackgroundView(ctrl),
     selectorBasePresentationView(ctrl),
-    { includeResumedArea: !ctrl.pendingRestart },
+    { includeResumedArea: Boolean(ctrl.game.state.activeInit) },
   );
   ctrl.popovers.dismissBeforeRootMutation();
   ctrl.selectorPage.reset();
@@ -89,13 +89,16 @@ export function bindDetailActions(ctrl: UIController): void {
       }
       if (button.disabled || !ctrl.selectorPage.canEnterInit(initId)) return;
       button.disabled = true;
-      if (ctrl.pendingRestart) {
-        ctrl.pendingRestart = false;
-        ctrl.resumeInit(initId);
-      } else {
-        ctrl.startNewGame(initId);
-      }
+      ctrl.enterInit(initId);
       if (!ctrl.started || ctrl.game.state.activeInit !== initId) button.disabled = false;
+    });
+  });
+
+  ctrl.root.querySelectorAll<HTMLButtonElement>('[data-retire-init]').forEach(button => {
+    if (initActionButtons.has(button)) return;
+    initActionButtons.add(button);
+    button.addEventListener('click', () => {
+      if (button.isConnected && button.dataset.retireInit) ctrl.previewRetireInitRun(button.dataset.retireInit);
     });
   });
 

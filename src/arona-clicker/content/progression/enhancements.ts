@@ -8,7 +8,7 @@ const PYROXENE = Resource.Pyroxene;
 export const baseEnhancements: EnhancementDef[] = [
   enhancement('base:enhancement:credit_system').name('财政系统升级').desc('全局信用点产出 ×1.5。').tags(['core']).affectorPack('base:affectorpack:credit_system_mult').cost(CREDIT, 200).build(),
   enhancement('base:enhancement:office_layout').name('办公室动线优化').desc('office 标签 Spot 产出 ×1.25。').tags(['core']).affectorPack('base:affectorpack:office_layout_mult').cost(CREDIT, 150).build(),
-  enhancement('base:enhancement:field_logistics').name('野外后勤协议').desc('field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「重启进程」外源功能。').tags(['field'], ['field', 'logistics']).affectorPack('base:affectorpack:field_logistics_mult').cost(CREDIT, 200).addsFunctionality({ id: 'restart', kind: 'restartInit' }).build(),
+  enhancement('base:enhancement:field_logistics').name('野外后勤协议').desc('field / combat / tactical 标签 Spot 产出 ×1.35；并为其注入「停放本轮」外源功能。').tags(['field'], ['field', 'logistics']).affectorPack('base:affectorpack:field_logistics_mult').cost(CREDIT, 200).addsFunctionality({ id: 'restart', kind: 'parkInit' }).build(),
   enhancement('base:enhancement:combat_drone').name('战斗无人机').desc('combat 标签 Spot 产出 ×1.35。').tags(['combat'], ['combat', 'tech']).affectorPack('base:affectorpack:combat_drone_mult').cost(CREDIT, 200).build(),
   enhancement('base:enhancement:field_medicine').name('战地医疗').desc('活化（医疗）加成，医疗站恢复量提升。').tags(['field'], ['field', 'medical']).cost(CREDIT, 180).build(),
   enhancement('base:enhancement:intel_network').name('情报网络').desc('情报处理效率提升。').tags(['intel'], ['intel', 'network']).cost(CREDIT, 160).build(),

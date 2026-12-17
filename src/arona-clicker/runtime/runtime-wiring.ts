@@ -444,6 +444,8 @@ export function wireGameInstance(
     },
     refreshVisibility: hooks.refreshVisibility,
     recheckStudentBlocks: hooks.recheckStudentBlocks,
+    noteTransition: () => g.mutations.commandCommit.markProgressChanged(),
+    readTransitionRevision: () => g.storyService.hasUnrecordedRetryGate ? 'indeterminate' : g.mutations.commandCommit.readSaveRevision(),
     assertUnpublishedOwner: hooks.assertUnpublishedOwner,
     stop: () => g.stop(),
     createDefaultState: () => createDefaultPlayerState(),

@@ -42,7 +42,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     expect(outcome.ok, outcome.message).toBe(true);
     await game.openAuthoringWorkingView(record);
     const ctrl = ui = new UIController(game, root, undefined, configuration);
-    ctrl.resumeInit('base:init:schale_office');
+    ctrl.enterInit('base:init:schale_office');
     ctrl.openStoryEditor(true);
 
     const click = (selector: string, from: ParentNode = root) => {

@@ -35,7 +35,7 @@ it('prepares through the real workbench application without exposing a candidate
   const off = game.eventBus.observe('resourceChanged', event);
   holdApply(async () => { entered.resolve(); await complete.promise; });
   try {
-    expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
     const oldState = game.state;
     event.mockClear();
     const loads = vi.spyOn(Registry.prototype, 'load');
@@ -55,7 +55,7 @@ it('prepares through the real workbench application without exposing a candidate
     expect(game.instanceId).not.toBe(oldId);
     expect(game.state.activeInit).toBe('');
     expect(game.running).toBe(false);
-    expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
     event.mockClear();
     game.mutations.changeResource('base:resource:credit', 1);
     expect(event).toHaveBeenCalledTimes(1);
@@ -76,7 +76,7 @@ it('takes the latest progress at the write barrier and keeps the exact old insta
     return new Map();
   });
   try {
-    expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+    expect(game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
     game.tick();
     const checkpointBefore = game.state.totalFrames;
     const oldState = game.state;

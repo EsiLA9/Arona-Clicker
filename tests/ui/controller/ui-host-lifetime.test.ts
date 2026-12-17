@@ -25,7 +25,7 @@ async function fixture(authoring = true) {
     await game.workingCopies.restore(storage);
   }
   loadDefaultDatapack(game);
-  expect(game.inits.resumeInit(OFFICE)).toBe(true);
+  expect(game.inits.enterInit(OFFICE)).toBe(true);
   return game;
 }
 

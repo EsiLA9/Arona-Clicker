@@ -59,7 +59,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   const applied = await live.game.applyWorkspaceConfiguration(chosen, true, undefined, 'saved');
   expect(applied, applied.message).toMatchObject({ ok: true });
   const commands = createGameCommands(live.game);
-  expect(commands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(commands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   await Promise.resolve();
   live.game.mutations.changeResource(credit, 13);
   const previous = structuredClone(live.game.state);
@@ -85,7 +85,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
     }
     return original.call(this, effect);
   });
-  expect(commands.resumeInit(init)).toBe(false);
+  expect(commands.enterInit(init)).toBe(false);
   expect(stoppedAfterWrite, JSON.stringify(live.game.getDevLogs().slice(0,8))).toBe(true);
   expect(live.game.state).toEqual(previous);
   expect(live.game.instanceId).toBe(previousOwner);
@@ -96,7 +96,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   const parkedCredit = live.game.state.resources[credit];
   fault.mockRestore();
 
-  expect(commands.resumeInit(init)).toBe(true);
+  expect(commands.enterInit(init)).toBe(true);
   expect(live.game.instanceId).not.toBe(previousOwner);
   expect(live.game.getAppliedContent()).toMatchObject({ adoptionId: contentScope.adoptionId, contentRevision: contentScope.contentRevision });
   expect(JSON.parse(live.game.getAppliedContent()!.reportId!)[0]).toBe(JSON.parse(contentScope.reportId!)[0]);
@@ -105,7 +105,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   expect(live.game.state.currentAreaId).toBe(area);
   expect(live.game.state.initSnapshots?.[DEFAULT_INIT_ID]?.resources[credit]).toBe(parkedCredit);
   expect(notices).toEqual([{ id: init, current: init, credit: 8, requests: [intro, entry] }]);
-  expect(() => previousInit.resumeInit(DEFAULT_INIT_ID)).toThrow('GameWriteOwnerRevoked');
+  expect(() => previousInit.enterInit(DEFAULT_INIT_ID)).toThrow('GameWriteOwnerRevoked');
   await vi.waitFor(() => expect(live.game.story.getCurrentStoryView()?.storyId).toBe(intro));
   expect(live.game.state.storyEffectStarts?.map(row => row.entryId)).toEqual([entry]);
   await live.game.persistProgress();
@@ -124,9 +124,9 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   const worldB = cold.game.state.worldProgressId;
   const introHistory = cold.game.story.getCurrentStoryView()?.historyId;
   const coldCommands = createGameCommands(cold.game);
-  expect(coldCommands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
+  expect(coldCommands.enterInit(DEFAULT_INIT_ID)).toBe(true);
   expect(cold.game.state.resources[credit]).toBe(parkedCredit);
-  expect(coldCommands.resumeInit(init)).toBe(true);
+  expect(coldCommands.enterInit(init)).toBe(true);
   expect(cold.game.state.worldProgressId).toBe(worldB);
   expect(cold.game.state.resources[permit]).toBe(8);
   expect(cold.game.story.getCurrentStoryView()?.historyId).toBe(introHistory);
@@ -150,10 +150,43 @@ it('a standalone Init requiring a durable start is refused before retiring the o
     const prior = structuredClone(game.state);
     const arrival = vi.fn();
     game.eventBus.observe('initEntered', arrival);
-    expect(commands.resumeInit(init)).toBe(false);
+    expect(commands.enterInit(init)).toBe(false);
     expect(commands.startNewGame(init)).toBe(false);
     expect(game.state).toEqual(prior);
     expect(arrival).not.toHaveBeenCalled();
     expect(game.tick()).toMatchObject({ status: 'committed' });
   } finally { game.dispose(); }
 });
+
+it('previews a particular parked run without writing and retires that run exactly once after confirmation', async () => {
+  const startup = makeSetup();
+  const live = await startup();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID, b = 'base:init:millennium';
+  expect(commands.enterInit(a)).toBe(true);
+  live.game.mutations.changeResource(credit, 17);
+  const originalA = live.game.state.worldProgressId;
+  expect(commands.enterInit(b)).toBe(true);
+  const originalB = live.game.state.worldProgressId;
+  const original = structuredClone(live.game.state);
+  const disk = live.store.openAdoption<import('../../src/arona-clicker/contracts/runtime/save-checkpoint').SaveCheckpoint>();
+  const before = await disk.read();
+  const cancelled = commands.previewRetireInitRun(a);
+  expect(cancelled).toMatchObject({ status: 'ready', owner: { worldProgressId: originalA }, location: 'parked' });
+  expect(live.game.state).toEqual(original);
+  expect(await disk.read()).toEqual(before);
+  expect(live.game.tick()).toMatchObject({ status: 'committed' });
+  expect(commands.confirmRetireInitRun(cancelled)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  const confirmed = commands.previewRetireInitRun(a);
+  expect(commands.confirmRetireInitRun(confirmed)).toMatchObject({ status: 'retired', owner: { worldProgressId: originalA } });
+  expect(commands.confirmRetireInitRun(confirmed)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  expect(live.game.state.worldProgressId).toBe(originalB);
+  expect(live.game.state.globalResources).toEqual(original.globalResources);
+  expect(live.game.state.initSnapshots?.[a]).toBeUndefined();
+  expect(commands.parkInit()).toBe(true);
+  expect(live.game.state.activeInit).toBe('');
+  expect(live.game.state.initSnapshots?.[b]?.worldProgressId).toBe(originalB);
+  expect(commands.enterInit(a)).toBe(true);
+  expect(live.game.state.worldProgressId).not.toBe(originalA);
+}, 30_000);

@@ -75,10 +75,10 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
         ? `<small class="mini-note">条件：${ctx.escapeHtml(describeCondition(unlockCondition(spot.revealTriggers) ?? existenceCondition(spot.revealTriggers), ctx.nameOf))}</small>`
         : '';
       // 外源/内源交互功能：软重启（保留快照）/ 硬重置（删除快照）/ 招募
-      const restartInit = reveal.utilityKnown
-        && game.spotFunctionalitySystem.hasFunctionality(spot, game.state, 'restartInit');
-      const hardResetInit = reveal.utilityKnown
-        && game.spotFunctionalitySystem.hasFunctionality(spot, game.state, 'hardResetInit');
+      const parkInit = reveal.utilityKnown
+        && game.spotFunctionalitySystem.hasFunctionality(spot, game.state, 'parkInit');
+      const retireInitRun = reveal.utilityKnown
+        && game.spotFunctionalitySystem.hasFunctionality(spot, game.state, 'retireInitRun');
       const gacha = reveal.utilityKnown
         && game.spotFunctionalitySystem.hasFunctionality(spot, game.state, 'gacha');
       const shop = reveal.utilityKnown
@@ -131,11 +131,11 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
               : '<span class="mini-yield">产出 ???</span>'}
             <div class="mini-actions">
               <button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${purchaseable || owned ? 'inactive' : 'disabled'}" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', purchaseable || owned ? 'inactive' : 'disabled') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-upgrade="${spot.id}" ${purchaseable || owned ? '' : 'disabled'}>${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', purchaseable || owned ? 'inactive' : 'disabled')}<span class="presentation-host-content">${action}</span></button>
-              ${restartInit
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-restart-init="${spot.id}" title="结束当前游戏并查看世界线概览">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">结束游戏</span></button>`
+              ${parkInit
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-park-init="${spot.id}" title="停放本轮并返回世界线选择">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">停放本轮</span></button>`
                 : ''}
-              ${hardResetInit
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-hard-reset-init="${spot.id}" title="彻底重置当前世界线（下次进入为崭新）">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">彻底重置</span></button>`
+              ${retireInitRun
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-retire-init-run="${spot.id}" title="彻底重置当前世界线（下次进入为崭新）">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">彻底重开本轮</span></button>`
                 : ''}
               ${gacha
                 ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-gacha="${spot.id}" title="在该设施招募角色">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">招募</span></button>`

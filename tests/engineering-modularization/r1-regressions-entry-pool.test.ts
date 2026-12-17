@@ -45,7 +45,7 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
     op.value = 'OR'; op.dispatchEvent(new Event('change', { bubbles: true }));
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'area', id: area.id }, true, `pack:${edit.id}`)).toBe(true));
     click('[data-working-condition="enterCondition"]');
     changeOperator();
@@ -142,7 +142,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
   };
   const confirmActivation = () => click('[data-modal-action="confirm-entry-activation"]', document);
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     await open('entry', id);
     set(field('activation.fallback.kind'), 'current-area');
     expect(row(id)?.value.activation).toEqual({ kind: 'active', fallback: { kind: 'current-area' } });
@@ -273,7 +273,7 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
     control!.click(); ctrl.flushUIUpdates();
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:rewards"]');
@@ -395,7 +395,7 @@ it('updates only the selected pool declaration and retains its attachment while 
     return button!;
   });
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:gates"]');

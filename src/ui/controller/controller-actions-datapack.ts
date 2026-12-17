@@ -112,7 +112,6 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
           }
           if (result.ok && startNewTest && part.isConnected) {
             ctrl.started = false;
-            ctrl.pendingRestart = false;
             ctrl.resetSessionPanel();
             ctrl.navigateToService('game', false);
           }

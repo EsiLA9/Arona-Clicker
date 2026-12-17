@@ -92,7 +92,7 @@ export interface GameCommandSource extends Pick<GameInstance, 'devLog' | 'colorS
   items: Pick<ItemService, 'useItem'>;
   enhancements: Pick<EnhancementService, 'purchaseEnhancement' | 'removeEnhancement' | 'dumpEnhancementDebug'>;
   spot: Pick<SpotService, 'unlockSpot' | 'upgradeSpot'>;
-  inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'hardRestartInit' | 'unlockInit' | 'startNewGame' | 'restartInit' | 'resumeInit'>;
+  inits: Pick<InitService, 'purchaseInit' | 'quotePurchase' | 'previewRetireInitRun' | 'confirmRetireInitRun' | 'unlockInit' | 'startNewGame' | 'parkInit' | 'enterInit'>;
   gachaService: Pick<GachaService, 'pull'>;
   shopService: Pick<ShopService, 'checkout'>;
   rosterSystem: Pick<RosterSystem, 'quoteStar' | 'breakthroughStar'>;
@@ -263,7 +263,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     purchaseInit: confirmation => hostAvailable() ? game.inits.purchaseInit(confirmation) : rejected('unavailable', 'HostUnavailable'),
     checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
-    hardRestartInit: () => game.inits.hardRestartInit(),
+    previewRetireInitRun: initId => hostAvailable() ? game.inits.previewRetireInitRun(initId) : { status: 'blocked', reason: 'pending-progress' },
+    confirmRetireInitRun: preview => hostAvailable() ? game.inits.confirmRetireInitRun(preview) : { status: 'rejected', reason: 'pending-progress' },
     pullGacha: confirmation => hostAvailable() ? game.gachaService.pull(confirmation) : rejected('unavailable', 'HostUnavailable'),
     markChatRead: messageId => game.mutations.markChatRead(messageId),
     equipEquipment: (variantId, equipmentId) => game.mutations.equipEquipment(variantId, equipmentId),
@@ -283,8 +284,8 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     clearEntityPresentationSelection: entityKey => game.mutations.clearEntityPresentationSelection(entityKey),
     unlockInit: initId => game.inits.unlockInit(initId),
     startNewGame: initId => game.inits.startNewGame(initId),
-    restartInit: () => game.inits.restartInit(),
-    resumeInit: initId => game.inits.resumeInit(initId),
+    parkInit: () => hostAvailable() && game.inits.parkInit(),
+    enterInit: initId => hostAvailable() && game.inits.enterInit(initId),
     ...(game.applyRuntimeWorldDraft ? { applyRuntimeWorldDraft: draft => game.applyRuntimeWorldDraft!(draft) } : {}),
     ...(game.setRuntimeModMetadata ? { setRuntimeModMetadata: metadata => game.setRuntimeModMetadata!(metadata) } : {}),
     get runtimeDefinitionEditor() {

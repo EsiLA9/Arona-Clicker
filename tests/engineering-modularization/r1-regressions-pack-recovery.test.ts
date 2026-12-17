@@ -94,7 +94,7 @@ it('uses the explicit new-test confirmation instead of resuming the current worl
   try {
     await library.restore(store);
     await game.workingCopies.restore(store);
-    controller.resumeInit('base:init:schale_office');
+    controller.enterInit('base:init:schale_office');
     expect(game.state.activeInit).toBe('base:init:schale_office');
     const id = library.createEmptyEditing({ modId:'fresh-test', versionId:'1' }).pack.id;
     expect(configuration.move(configuration.read()!.revision, game.getPackCatalog().entries, id, true, 2)).toBe('moved');

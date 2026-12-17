@@ -27,7 +27,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     await configured.persistence;
     await game.openPackWorkingCopy(edit.id);
     controller = new UIController(game, root, undefined, configuration);
-    controller.resumeInit('base:init:schale_office');
+    controller.enterInit('base:init:schale_office');
     controller.openStoryEditor(true);
     const ctrl = controller;
     const item = base.datapack.items!.find(row => typeof row.name === 'string')!;

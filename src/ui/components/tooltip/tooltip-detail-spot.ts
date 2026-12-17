@@ -62,11 +62,11 @@ export function renderSpotDetail(ctx: UIContext, spot: SpotDef, level: number): 
           : '';
         return `<div class="info-row"><span>功能</span><span>${ctx.escapeHtml(perLevel)}${cond}${active}</span></div>`;
       }
-      if (fn.kind === 'restartInit') {
-        return `<div class="info-row"><span>功能</span><span class="info-accent">结束当前游戏 · 重选世界线</span></div>`;
+      if (fn.kind === 'parkInit') {
+        return `<div class="info-row"><span>功能</span><span class="info-accent">停放本轮 · 返回世界线选择</span></div>`;
       }
-      if (fn.kind === 'hardResetInit') {
-        return `<div class="info-row"><span>功能</span><span class="info-warn">彻底重置当前世界线 · 下次进入为崭新</span></div>`;
+      if (fn.kind === 'retireInitRun') {
+        return `<div class="info-row"><span>功能</span><span class="info-warn">彻底重开本轮 · 不删除档案</span></div>`;
       }
       return '';
     }).join('');

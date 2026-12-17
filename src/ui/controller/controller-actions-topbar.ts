@@ -153,7 +153,6 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
     if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
     ctrl.started = false;
     ctrl.navigateToService('game');
-    ctrl.pendingRestart = false;
     ctrl.toast.show('已彻底重置，回到世界线选择', 'info');
     ctrl.themeFloatOpen = false;
     ctrl.renderInitSelect();

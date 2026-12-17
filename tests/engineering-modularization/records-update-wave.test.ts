@@ -12,7 +12,7 @@ it('coalesces Records reads, preserves mounted rows, and fences old owners', asy
   const root = document.body.appendChild(document.createElement('main'));
   const ui = new UIController(game, root);
   try {
-    ui.resumeInit('base:init:schale_office');
+    ui.enterInit('base:init:schale_office');
     ui.commands.stop();
     ui.bindEvents();
     const first = {id:'stable', title:'稳定记录', initId:'base:init:schale_office',areaId:'base:area:schale_main',

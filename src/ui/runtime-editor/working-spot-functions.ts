@@ -6,7 +6,7 @@ import { renderWorkingConditionField } from '../story-editor/condition-tree-dial
 import { valueAt } from '../story-editor/structured-value';
 
 const functionKinds = [
-  ['flow', '固定产出'], ['linearYield', '线性产出'], ['restartInit', '重启世界线'], ['hardResetInit', '重置世界线'],
+  ['flow', '固定产出'], ['linearYield', '线性产出'], ['parkInit', '停放世界线'], ['retireInitRun', '彻底重开本轮'],
   ['gacha', '招募'], ['shop', '商店'], ['operationEntry', '行动入口'], ['mapEntry', '玩法地图'], ['variantTrainingEntry', '角色培养'],
 ] as const;
 type FunctionKind = typeof functionKinds[number][0];

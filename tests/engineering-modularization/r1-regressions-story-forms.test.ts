@@ -60,7 +60,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   };
   const save = () => click('[data-modal-action="commit-working-list"]', document);
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     await vi.waitFor(() => expect(ctrl.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
     openList('["purchaseCost"]');
     const resource = field('resourceId')!.value;
@@ -157,7 +157,7 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
     button!.click(); ctrl.flushUIUpdates();
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-click"]');
@@ -319,7 +319,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
       .find(field => field.getAttribute(attribute) === JSON.stringify(path));
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-start-context]');
@@ -467,7 +467,7 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
     ctrl.flushUIUpdates();
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     click('[data-editor-action="add-working-transfer"]');
@@ -544,7 +544,7 @@ it('edits Story Operation actions and ordered state effects directly in the sele
     expect(field, path).not.toBeUndefined(); field!.value = value; field!.dispatchEvent(new Event('input', { bubbles: true }));
   };
   try {
-    ctrl.resumeInit('base:init:schale_office'); game.tick();
+    ctrl.enterInit('base:init:schale_office'); game.tick();
     const spot = [...game.registry.spots.values()][0]!;
     expect(ctrl.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     click('[data-working-definitions]');

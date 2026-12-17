@@ -118,7 +118,7 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     await game.openPackWorkingCopy(edit.id);
     const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet'))!;
     controller = new UIController(game, root, undefined, configuration);
-    controller.resumeInit('base:init:schale_office');
+    controller.enterInit('base:init:schale_office');
     controller.openStoryEditor(true);
     const ctrl = controller;
     await vi.waitFor(() => expect(ctrl.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));

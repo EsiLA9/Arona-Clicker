@@ -32,7 +32,7 @@ function fixture(world: string, overriding = false) {
       inits: [], areas: [], spots: [], enhancements: [], activeStories: [], passiveStories: [], stories: [], items: [],
       funcletDefs: [], characters: [], characterVariants: [winner] }]);
   } else game.init([pack]);
-  game.inits.resumeInit('base:init:schale_office');
+  game.inits.enterInit('base:init:schale_office');
   return { game, variant, key: `variant:${variant.id}` as EntityPresentationKey };
 }
 

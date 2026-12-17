@@ -24,7 +24,7 @@ describe('UIController 左 Tab ↔ 中栏联动', () => {
     root = document.querySelector('#app')!;
     controller = new UIController(game, root);
     controller.mount();
-    controller.startNewGame(OFFICE);
+    controller.enterInit(OFFICE);
     game.mutations.acquireCharacter(HOSHINO, 'gacha');
     panel = (controller as unknown as { panelState: any }).panelState;
   });

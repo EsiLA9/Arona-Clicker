@@ -24,7 +24,7 @@ async function fixture() {
     }],
   }]);
   const commands = createGameCommands(game);
-  expect(commands.resumeInit('area-map-demo:init:demo')).toBe(true);
+  expect(commands.enterInit('area-map-demo:init:demo')).toBe(true);
   return { game, commands };
 }
 

@@ -143,7 +143,7 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
 
   const action = (() => {
     if (init.unlocked) {
-      return `<button class="primary-button" data-init="${init.id}">${restarting ? '回到世界线' : '开始新的世界线'} <span>↗</span></button>`;
+      return `<button class="primary-button" data-init="${init.id}">查看世界线 <span>↗</span></button>`;
     }
     if (init.stage === 'purchaseable') {
       return `<button class="primary-button" data-init-purchase="${init.id}">购买解锁 · ${ctx.escapeHtml(priceText)} <span>↗</span></button>`;
@@ -163,7 +163,7 @@ function detailHtml(ctx: UIContext, init: InitSummary, restarting: boolean): str
       <p>${ctx.escapeHtml(desc)}</p>
       ${metaBits.length ? `<div class="selector-detail-meta">${metaBits.map(b => `<span>${ctx.escapeHtml(b)}</span>`).join('')}</div>` : ''}
       <div class="selector-detail-actions">${action}</div>
-      ${restarting ? '<p class="selector-detail-note">当前世界线进度已保存，切换后仍可随时返回。</p>' : ''}
+      ${restarting ? '<p class="selector-detail-note">切换后仍可返回已经开始的轮次。</p>' : ''}
     </div>`;
 }
 
@@ -205,7 +205,8 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
       </dl>
     </div>
     <div class="selector-init-overview-actions">
-      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm>进入世界线 <span>↗</span></button>
+      <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>
+      ${progress ? `<button type="button" class="toolbar-button" data-retire-init="${ctx.escapeHtml(init.id)}">彻底重开这一轮</button>` : ''}
       <button type="button" class="toolbar-button" data-selector-init-overview-back>返回星图</button>
     </div>`;
 }
