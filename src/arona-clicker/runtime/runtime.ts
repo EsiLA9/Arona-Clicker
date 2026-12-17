@@ -1587,10 +1587,17 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!copy || !this.workingCopies.isAuthorView(id)) throw new Error('请先打开作者文件。');
     const currentRevision = () => source === 'baseline' ? this.workingCopies.authorBaseline(id)
       : source === 'applied' ? this.getAppliedWorkingRevision(id) : source;
+    const currentSourceEpoch = () => source !== 'applied' ? undefined
+      : this.adoption ? this.adoptedHead?.sources.find(row => row.recordId === id)?.recordEpoch
+        : this.packageLibrary.getLastApplied()?.packs.find(pack => pack.id === id)?.authorRecordEpoch;
+    const sourceEpoch = currentSourceEpoch();
+    if (sourceEpoch !== undefined && this.workingCopies.authorSnapshot(id)?.root?.recordEpoch !== sourceEpoch) {
+      throw new Error('采用的作者记录已变化，不会从另一记录还原。');
+    }
     const revision = currentRevision();
     if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0) throw new Error('当前文件没有可取回的指定修订。');
     return this.workingCopies.restoreAuthorBytes(copy, path, () => this.packageLibrary.readAuthorFileAt(id, path, revision),
-      () => isCurrent() && currentRevision() === revision);
+      () => isCurrent() && currentRevision() === revision && currentSourceEpoch() === sourceEpoch);
   }
 
   /** Temporary fixture bootstrap; a formal session is restored only by bootAdoptedSession. */

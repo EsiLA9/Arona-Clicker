@@ -1626,9 +1626,11 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       check(targetPack.value === importedId, 'The item form did not offer the writable source');
       itemKey.value = 'supply';
       itemName.value = '重复新增草稿';
+      root.querySelector<HTMLTextAreaElement>('[data-item-description]')!.value = '核对定义 ID';
       const savedItemRevision = owner.runtime.workingCopies.get(importedId)!.revision;
       createItem.click();
-      check([...document.querySelectorAll('.toast-error')].some(node => node.textContent?.includes('定义 ID 已存在')),
+      check(root.querySelector('[data-item-create-error]')?.textContent?.includes('定义 ID 已存在')
+        && document.activeElement === itemKey,
         'Creating a duplicate item did not report the duplicate ID');
       check(owner.runtime.workingCopies.get(importedId)!.revision === savedItemRevision
         && controller.browseInstances.active?.id === itemTab && itemName.value === '重复新增草稿',

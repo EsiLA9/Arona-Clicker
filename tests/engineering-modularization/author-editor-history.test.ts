@@ -332,7 +332,13 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   };
   await runtime.restoreAuthorEditorFile(cloneId,rawPath,'baseline');
   expect(await cloneBytes()).toEqual(invalid);
-  await library.publishConfiguration(library.configuration(), [], {packs:[],workingRevisions:{[cloneId]:disk.head}});
+  const currentPack = library.getPack(cloneId)!;
+  await library.publishConfiguration(library.configuration(), [], {
+    packs:[{...currentPack,authorRecordEpoch:'another-incarnation'}],workingRevisions:{[cloneId]:disk.head},
+  });
+  await expect(runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied')).rejects.toThrow(/作者记录已变化/);
+  expect(await cloneBytes()).toEqual(invalid);
+  await library.publishConfiguration(library.configuration(), [], {packs:[currentPack],workingRevisions:{[cloneId]:disk.head}});
   await runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied');
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
   working.forgetAuthorView(cloneId);
