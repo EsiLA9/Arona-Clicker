@@ -1,3 +1,4 @@
+import type { WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { clearCreationFeedback, showCreationFeedback } from '../workspace/definition-creation-feedback';
 import { renderWorkingSpotFunctions, spotFunctionIssue, spotFunctionKind, spotReferenceOptions, switchedSpotFunction } from './working-spot-functions';
 import { invalidSpotPayment, renderWorkingSpotPayments, type SpotPaymentField } from './working-spot-payments';
@@ -27,7 +28,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
-import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -311,13 +312,14 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }
 
+type OpenDeviceQuery = (recordId: string) => Promise<WorkingQueryOpen>;
 type OpenWorldAction = (trigger: HTMLElement, options: Parameters<typeof openStoryEditorDialog>[1]) => HTMLElement;
 type OpenWorldList = (trigger: HTMLButtonElement, options: Parameters<typeof openWorkingListDialog>[3]) => void;
 type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeof openConditionTreeDialog>[3]) => void;
 
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void): WorkspaceColumnSpec[] {
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery): WorkspaceColumnSpec[] {
   const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}`;
   return [
@@ -816,6 +818,28 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const sourceOptions = kind === 'init' ? [] : storyReferenceOptions(ctx, sourceKind)
             .filter(option => !option.disabled);
           const referenceList = `creation-parents-${crypto.randomUUID()}`;
+          const deviceAvailable = kind === 'spot' && create && !!opened.copy.entityFileMod && !!openDeviceQuery;
+          const resourceChoices = deviceAvailable ? storyReferenceOptions(ctx,'resource').filter(option=>!option.disabled)
+            .map(option=>`<option value="${e(option.value)}">${e(option.label)}</option>`).join('') : '';
+          const deviceMode = () => panel.querySelector<HTMLSelectElement>('[data-device-preset-mode]')?.value === 'device';
+          const deviceInput = (): DevicePresetInput => {
+            const read = (selector:string) => panel.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector)!.value.trim();
+            const readNumber = (selector:string) => {
+              const value = read(selector);
+              return value === '' ? NaN : Number(value);
+            };
+            return {
+              id:`${identity.mod}:spot:${read('[data-working-init-id]')}`,
+              name:read('[data-working-init-name]'),description:read('[data-working-init-description]'),
+              areaId:read('[data-working-spot-area]'),resourceId:read('[data-device-yield]'),
+              priceResourceId:read('[data-device-payment-resource]'),
+              purchasePrice:readNumber('[data-device-price]'),amountPerLevel:readNumber('[data-device-yield-amount]'),
+              maxLevel:readNumber('[data-device-max-level]'),upgradePrice:readNumber('[data-device-upgrade]'),
+            };
+          };
+          let pendingDevice: DevicePresetPreview | undefined;
+          let previewSequence = 0;
+          let deviceBusy = false;
           const panel = openAction(button, {
             title: `${create ? '新增' : '删除'} ${label}`,
             body: (create ? (opened.copy.entityFileMod ? '' : `<label>文件<select data-working-init-path data-creation-field="path">${files.map(file =>
@@ -827,14 +851,62 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
               value="${e(String(child ? opened.value.id : sourceField ?? ''))}" list="${referenceList}" required></label>
               <datalist id="${referenceList}">${sourceOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
               <p data-working-init-reference-note role="status"></p>`}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
+              + (deviceAvailable ? `<label>创建方式<select data-device-preset-mode>
+                <option value="plain">普通空白定义</option><option value="device">基础生产设备</option></select></label>
+                <fieldset data-device-preset-fields hidden><legend>基础生产设备</legend>
+                  <label>产出资源<select data-device-yield data-creation-field="resourceId"><option value="">请选择资源</option>${resourceChoices}</select></label>
+                  <label>每级每 tick 产出<input type="number" min="1" step="1" value="1" data-device-yield-amount data-creation-field="amountPerLevel"></label>
+                  <label>支付资源<select data-device-payment-resource data-creation-field="priceResourceId"><option value="">免费可不选</option>${resourceChoices}</select></label>
+                  <label>购买价格<input type="number" min="0" step="1" value="0" data-device-price data-creation-field="purchasePrice"></label>
+                  <label>最高等级<input type="number" min="1" max="20" step="1" value="2" data-device-max-level data-creation-field="maxLevel"></label>
+                  <label>每级升级价格<input type="number" min="0" step="1" value="0" data-device-upgrade data-creation-field="upgradePrice"></label>
+                  <button type="button" class="mini-action" data-modal-action="preview-device-preset">预览变更</button>
+                  <p data-device-preview-result role="status">选择资源并预览。预设只生成普通 Spot，可以在 World 继续编辑。</p>
+                </fieldset>` : '')
               + '<p class="editor-author-error" data-working-init-error role="alert" hidden></p>',
             footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
             onAction: action => {
-              if (action !== 'commit-working-init') return;
+              if (action !== 'commit-working-init' && action !== 'preview-device-preset' || deviceBusy) return;
               void (async () => {
                 try {
                   const current = workingFields();
                   if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error(`${label} 来源已变化，请重新打开。`);
+                  if (deviceAvailable && deviceMode()) {
+                    const notice = panel.querySelector<HTMLElement>('[data-working-init-error]')!;
+                    clearCreationFeedback(panel,notice);
+                    const input = deviceInput();
+                    const sequence = ++previewSequence;
+                    deviceBusy = true;
+                    try {
+                      if (action === 'preview-device-preset') {
+                        pendingDevice = undefined;
+                        panel.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-init"]')!.disabled = true;
+                        panel.querySelector<HTMLElement>('[data-device-preview-result]')!.textContent = '正在核对当前工作文件…';
+                      } else if (!pendingDevice) throw new Error('请先预览本次设备变更。');
+                      const queryResult = await openDeviceQuery!(opened.copy.recordId);
+                      if (queryResult.kind !== 'ready') throw new Error(queryResult.reason);
+                      const currentQuery = queryResult.query;
+                      try {
+                        if (!panel.isConnected || signal.aborted || sequence !== previewSequence
+                          || copies.get(opened.copy.recordId) !== opened.copy) return;
+                        if (action === 'preview-device-preset') {
+                          const plan = previewDevicePreset(copies,opened.copy,currentQuery,input);
+                          pendingDevice = plan;
+                          panel.querySelector<HTMLElement>('[data-device-preview-result]')!.textContent = `${plan.change}。文件：${plan.paths.join('、')}`;
+                          panel.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-init"]')!.disabled = false;
+                        } else {
+                          const next = confirmDevicePreset(copies,pendingDevice!,currentQuery,input);
+                          acceptedWorldViewEdits.set(session.state,next);
+                          panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
+                          void copies.flush(next).catch(error=>onSaveError?.(String(error)));
+                          await readWorkingProject(next);
+                          if (!signal.aborted && copies.get(next.recordId) === next) onCreated?.(input.id,next.recordId,'spot');
+                        }
+                      } finally { currentQuery.close(); }
+                    } finally { deviceBusy = false; }
+                    return;
+                  }
+                  if (action === 'preview-device-preset') return;
                   if (create) {
                     clearCreationFeedback(panel,panel.querySelector<HTMLElement>('[data-working-init-error]')!);
                     const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim() ?? '';
@@ -888,10 +960,23 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                 } catch (error) {
                   const message = panel.querySelector<HTMLElement>('[data-working-init-error]')!;
                   showCreationFeedback(panel, message, error);
+                  const previewNotice = panel.querySelector<HTMLElement>('[data-device-preview-result]');
+                  if (previewNotice?.textContent === '正在核对当前工作文件…') previewNotice.textContent = '请修正后重新预览。';
                 }
               })();
             },
           });
+          if (deviceAvailable) {
+            const invalidateDevicePreview = () => {
+              ++previewSequence;
+              pendingDevice = undefined;
+              panel.querySelector<HTMLElement>('[data-device-preset-fields]')!.hidden = !deviceMode();
+              panel.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-init"]')!.disabled = deviceMode();
+              panel.querySelector<HTMLElement>('[data-device-preview-result]')!.textContent = '请选择资源并预览当前变更。';
+            };
+            panel.addEventListener('input',invalidateDevicePreview,{signal});
+            panel.addEventListener('change',invalidateDevicePreview,{signal});
+          }
           const reference = panel.querySelector<HTMLInputElement>('[data-working-area-init],[data-working-spot-area]');
           if (reference) {
             const note = panel.querySelector<HTMLElement>('[data-working-init-reference-note]')!;
@@ -1046,6 +1131,6 @@ export function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusine
 
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated), ...worldEditorBusinessChrome(ctx) };
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery): EditorWorkbenchBusinessProjection {
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated, openDeviceQuery), ...worldEditorBusinessChrome(ctx) };
 }

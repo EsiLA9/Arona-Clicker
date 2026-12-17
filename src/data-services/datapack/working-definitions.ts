@@ -1,3 +1,6 @@
+import type { ContentQuery, ContentRow } from '../authoring/content-query';
+import type { SpotDef } from '../contracts/world';
+import type { PaymentOptionDef } from '../contracts/cost';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { checkCurrentDefinitionField } from '../authoring/schema/read';
 import { normalizeProjectPath } from './source-snapshot';
@@ -45,15 +48,119 @@ export function validateWorkingDefinitionCreation(copy: PackWorkingCopy, table: 
   }
 }
 
-export function createWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, table: DatapackListField,
-  value: WorkingDefinition): PackWorkingCopy {
+function workingCreationPath(copy: PackWorkingCopy, table: DatapackListField, value: WorkingDefinition): string {
   if (!copy.entityFileMod) throw new WorkingDefinitionCreationError('identity','id','新文件须有明确的所属包。');
   validateWorkingDefinitionCreation(copy, table, value);
   const path = normalizeProjectPath(entityFilePath(table, value.id, copy.entityFileMod));
   if (copy.baseline.some(file => file.path.toLowerCase() === path.toLowerCase())) {
     throw new WorkingDefinitionCreationError('path','id',`目标文件路径已占用：${path}`);
   }
+  return path;
+}
+
+export function createWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, table: DatapackListField,
+  value: WorkingDefinition): PackWorkingCopy {
+  const path = workingCreationPath(copy, table, value);
   return copies.writeFrom(copy, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
+}
+
+export interface DevicePresetInput {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly areaId: string;
+  readonly resourceId: string;
+  readonly priceResourceId: string;
+  readonly purchasePrice: number;
+  readonly amountPerLevel: number;
+  readonly maxLevel: number;
+  readonly upgradePrice: number;
+}
+
+export interface DevicePresetPreview {
+  readonly paths: readonly string[];
+  readonly change: string;
+}
+
+type DeviceReads = Pick<PackWorkingCopies, 'get' | 'workingStamp'>;
+const devicePlans = new WeakMap<DevicePresetPreview, { copy: PackWorkingCopy; input: string; references: string }>();
+const fingerprint = (input: DevicePresetInput) => JSON.stringify([input.id,input.name,input.description,input.areaId,input.resourceId,
+  input.priceResourceId,input.purchasePrice,input.amountPerLevel,input.maxLevel,input.upgradePrice]);
+
+function deviceReferences(copies: DeviceReads, copy: PackWorkingCopy, query: ContentQuery, input: DevicePresetInput): string {
+  const stamp = copies.workingStamp(copy);
+  if (copies.get(copy.recordId) !== copy || !stamp || query.closed || query.scope.kind !== 'working'
+    || !query.scope.workVector.some(row => row.recordId === stamp.recordId && row.recordEpoch === stamp.recordEpoch
+      && row.sessionId === stamp.sessionId && row.revision === stamp.revision)) throw new Error('工作修订已变化，请重新预览设备。');
+  const dependencies = query.dependencies();
+  if (dependencies.status !== 'ok' || !dependencies.value.some(row=>row.recordId===copy.recordId && row.selected)) {
+    throw new Error('目标包不在当前编辑范围，请重新选择。');
+  }
+  const rows: ContentRow[] = [];
+  const read = (field: 'areaId' | 'resourceId' | 'priceResourceId', table: 'areas' | 'resourceDisplays') => {
+    const answer = query.effective({table,key:input[field]});
+    if (answer.status !== 'ok' || answer.value.status !== 'one' || answer.value.row.source.kind === 'unproven') {
+      throw new WorkingDefinitionCreationError('shape',field,`当前工作修订无法唯一核对 ${input[field] || '空值'}，请重新选择。`);
+    }
+    rows.push(answer.value.row);
+  };
+  read('areaId','areas');
+  read('resourceId','resourceDisplays');
+  if (input.purchasePrice || input.maxLevel > 1 && input.upgradePrice) read('priceResourceId','resourceDisplays');
+  return JSON.stringify(rows.map(row=>[row.recordId,row.recordEpoch,row.key,row.source]));
+}
+
+function ordinaryDevice(input: DevicePresetInput): SpotDef & WorkingDefinition {
+  const within = (field: 'purchasePrice' | 'upgradePrice' | 'amountPerLevel', minimum: number) => {
+    if (!Number.isSafeInteger(input[field]) || input[field] < minimum) {
+      throw new WorkingDefinitionCreationError('shape',field,minimum ? '请填写正整数。' : '请填写非负整数。');
+    }
+  };
+  within('purchasePrice',0);
+  within('upgradePrice',0);
+  within('amountPerLevel',1);
+  if (!Number.isSafeInteger(input.maxLevel) || input.maxLevel < 1 || input.maxLevel > 20
+    || !Number.isSafeInteger(input.maxLevel * input.amountPerLevel)) {
+    throw new WorkingDefinitionCreationError('shape','maxLevel','请选择 1–20 级，且最高等级产量不能超过安全整数。');
+  }
+  const payment = (id: string, amount: number): PaymentOptionDef => ({
+    id, costs: amount === 0 ? [] : [{type:'resource',resourceId:input.priceResourceId,amount:{type:'const',value:amount}}],
+  });
+  return {
+    id:input.id, name:input.name, description:input.description, areaId:input.areaId, tags:[],
+    purchaseOptions:[payment('purchase',input.purchasePrice)], maxLevel:input.maxLevel,
+    functionalities:[{id:'production',kind:'linearYield',resource:input.resourceId,amountPerLevel:input.amountPerLevel,
+      productionLane:'product',startLevel:0}],
+    levelUpgrades:Array.from({length:input.maxLevel-1},(_,index)=>({
+      level:index+2,paymentOptions:[payment('upgrade',input.upgradePrice)],effects:[],
+    })),
+  };
+}
+
+/** Capture a one-shot ordinary Spot proposal; neither preview nor cancellation writes bytes. */
+export function previewDevicePreset(copies: DeviceReads, copy: PackWorkingCopy, query: ContentQuery, input: DevicePresetInput): DevicePresetPreview {
+  const spot = ordinaryDevice(input);
+  const path = workingCreationPath(copy,'spots',spot);
+  const references = deviceReferences(copies,copy,query,input);
+  const preview = Object.freeze({
+    paths: Object.freeze([path,'datapack.json']),
+    change: `${spot.name} · ${spot.areaId}；购买 ${input.purchasePrice || '免费'}${input.purchasePrice ? ' ' + input.priceResourceId : ''}；`
+      + `每级每 tick +${input.amountPerLevel} ${input.resourceId}，最高 Lv.${input.maxLevel}`
+      + (input.maxLevel > 1 ? `；每级升级 ${input.upgradePrice ? input.upgradePrice + ' ' + input.priceResourceId : '免费'}` : ''),
+  });
+  devicePlans.set(preview,{copy,input:fingerprint(input),references});
+  return preview;
+}
+
+export function confirmDevicePreset(copies: DeviceReads & Pick<PackWorkingCopies, 'write' | 'writeFrom'>,
+  preview: DevicePresetPreview, query: ContentQuery, input: DevicePresetInput): PackWorkingCopy {
+  const plan = devicePlans.get(preview);
+  if (!plan || copies.get(plan.copy.recordId) !== plan.copy) throw new Error('工作文件已变化，请重新预览。');
+  if (plan.input !== fingerprint(input)) throw new Error('表单已修改，请重新预览。');
+  if (deviceReferences(copies,plan.copy,query,input) !== plan.references) throw new Error('预览中的引用已变化，请重新选择。');
+  const next = createWorkingDefinitionFile(copies,plan.copy,'spots',ordinaryDevice(input));
+  devicePlans.delete(preview);
+  return next;
 }
 
 export function removeWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, path: string): PackWorkingCopy {

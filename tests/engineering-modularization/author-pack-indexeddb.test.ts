@@ -1177,8 +1177,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     const initial = await owner.runtime.openAuthoringWorkingView(id);
     const initId = 'story-materials:init:route';
     const areaId = 'story-materials:area:port';
-    const init = createStory(owner.runtime.workingCopies, initial, 'inits', { id: initId, name: '航线', description: '', defaultAreas: [areaId] });
-    const area = createStory(owner.runtime.workingCopies, init, 'areas', { id: areaId, initId, name: '港口', description: '', defaultSpots: [] });
+    const init = createStory(owner.runtime.workingCopies, initial, 'inits', { id: initId, name: '航线', description: '资料分组测试航线', defaultAreas: [areaId] });
+    const area = createStory(owner.runtime.workingCopies, init, 'areas', { id: areaId, initId, name: '港口', description: '资料分组测试港口', defaultSpots: [] });
     const story = createStory(owner.runtime.workingCopies, area, 'stories', {
       id: storyId, name: '抵达', initId, startContext: { type: 'area', areaId }, nodes: [], stages: {},
     });
@@ -1190,7 +1190,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       availableInits: [initId], activation: { kind: 'active' },
     });
     const item = createStory(owner.runtime.workingCopies, entry, 'items', {
-      id: itemId, name: '补给', description: '', type: 'consumable', rarity: 'common', maxStack: 10, useEffects: [],
+      id: itemId, name: '补给', description: '资料分组测试补给', type: 'consumable', rarity: 'common', maxStack: 10, useEffects: [],
     });
     const docs = owner.runtime.workingCopies.write(id, item.revision, [
       { path: from, text: body, create: true }, { path: unaffected, text: '保留', create: true },
@@ -2071,6 +2071,70 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           root.remove();
           scopeRuntime.dispose();
           await scopeStore.close();
+        }
+        phase = 'World device preset';
+        const presetStore = new IndexedDbPackSnapshotStore('device-preset-browser');
+        const presetRuntime = new AronaClickerRuntime();
+        const presetRoot = document.body.appendChild(document.createElement('main'));
+        let presetController;
+        try {
+          await presetRuntime.restorePackManager(presetStore);
+          await presetRuntime.workingCopies.restore(presetStore);
+          presetRuntime.applyEnabledPacks();
+          const base = presetRuntime.getPackCatalog().entries.find(entry => entry.modName === 'base');
+          const fork = await presetRuntime.createAuthorEditingPack(base.id,'device-preset-test');
+          if (!fork.ok || !fork.packRecordId) throw new Error(fork.message);
+          const rid = fork.packRecordId;
+          const result = await presetRuntime.applyWorkspaceConfiguration({
+            enabledIds:[rid],order:presetRuntime.getPackConfiguration().order,
+          },true);
+          if (!result.ok) throw new Error(result.message);
+          presetController = new UIController(presetRuntime,presetRoot);
+          if (!presetController.openWorldResource({kind:'spot',id:'base:spot:credit_printer'},true,'pack:'+rid)) throw new Error('could not open preset World source');
+          const wait = async (selector,condition=(element)=>Boolean(element)) => {
+            for (let i=0;i<100;i++) {
+              presetController.flushUIUpdates();
+              const node = document.querySelector(selector);
+              if (condition(node)) return node;
+              await new Promise(resolve=>setTimeout(resolve,15));
+            }
+            throw new Error('missing preset control: '+selector+' / '+presetRoot.textContent.slice(-600)+' / '+(document.querySelector('[data-working-init-error]')?.textContent ?? ''));
+          };
+          const change = async (selector,value) => {
+            const field = await wait(selector);
+            field.value = value;
+            if (field.value!==value) throw new Error('could not select '+value+' in '+selector);
+            field.dispatchEvent(new Event(field.tagName==='SELECT'?'change':'input',{bubbles:true}));
+          };
+          const fill = async () => {
+            (await wait('[data-working-init-action="create"]')).click();
+            await change('[data-device-preset-mode]','device');
+            await change('[data-working-init-id]','browser_press');
+            await change('[data-working-init-name]','验收制票机');
+            await change('[data-working-init-description]','普通流程生成');
+            await change('[data-device-yield]','base:resource:credit');
+          };
+          const before = (await presetStore.readAuthorPack(rid)).head;
+          await fill();
+          (await wait('[data-modal-action="preview-device-preset"]')).click();
+          await wait('[data-device-preview-result]',node=>node?.textContent.includes('world/spots/browser_press.json'));
+          await change('[data-device-yield-amount]','2');
+          if (!(await wait('[data-modal-action="commit-working-init"]')).disabled) throw new Error('changed input retained stale preview');
+          presetController.modal.close();
+          if ((await presetStore.readAuthorPack(rid)).head!==before) throw new Error('cancelled preset wrote disk');
+          await fill();
+          (await wait('[data-modal-action="preview-device-preset"]')).click();
+          (await wait('[data-modal-action="commit-working-init"]',node=>node && !node.disabled)).click();
+          for (let i=0;i<100 && (await presetStore.readAuthorPack(rid)).head===before;i++) await new Promise(resolve=>setTimeout(resolve,15));
+          const file = await presetStore.readAuthorFile(rid,'world/spots/browser_press.json',before+1);
+          const spot = file && JSON.parse(await file.bytes.text()).spots[0];
+          if (!spot || spot.description!=='普通流程生成' || spot.functionalities[0]?.amountPerLevel!==1
+            || spot.purchaseOptions[0]?.costs?.length!==0) throw new Error('confirmed ordinary spot bytes not committed');
+        } finally {
+          presetController?.destroy();
+          presetRoot.remove();
+          presetRuntime.dispose();
+          await presetStore.close();
         }
         phase = 'organization and cross-instance bookmarks';
         await (${exerciseOrganization.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, createWorkingDefinitionFile, prepareLibraryImport, UIController, readAuthorOrganization);

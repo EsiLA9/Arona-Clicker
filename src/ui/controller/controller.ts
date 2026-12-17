@@ -3660,6 +3660,8 @@ export class UIController {
   private projectWorldDocument(ctx: UIContext, world: WorldBrowserSession) {
     const worldSource = world.state.provider.packRecordId
       ? this.worldAuthoringSources(ctx).find(source => source.packRecordId === world.state.provider.packRecordId) : undefined;
+    const runtime = this.workbenchContentRuntime;
+    const openContent = runtime?.openWorkingContentQuery;
     return createWorldEditorBusinessProjection(worldSource?.authoringIndex ? { ...ctx, authoringProjectIndex: worldSource.authoringIndex } : ctx,
         world, this.workbenchContentRuntime?.workingCopies,
         message => this.toast.show(`工作文件保存失败：${message}`, 'error'), worldSource,
@@ -3670,7 +3672,8 @@ export class UIController {
         }), (trigger, options) => withSurfaceStyles(this, 'story', trigger, () => {
           openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.modal, options, trigger),
-        (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); });
+        (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
+        openContent && (recordId => openContent.call(runtime,[recordId])));
   }
 
   createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {
