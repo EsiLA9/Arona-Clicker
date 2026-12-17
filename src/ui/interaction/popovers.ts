@@ -5,6 +5,7 @@
 
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import { createUIContext } from '../runtime/context';
+import { patchEditorDOM } from '../workspace/editor-dom';
 import { getTooltipContent } from '../components/tooltip/tooltip';
 
 const GAP = 10;
@@ -35,6 +36,7 @@ export class PopoverManager {
   private lastWrap: HTMLElement | null = null;
   private pointer: TooltipPoint | null = null;
   private placement: TooltipPlacement | null = null;
+  private economyRefreshPending = false;
   private positionFrame: number | null = null;
   private positionWrap: HTMLElement | null = null;
   private naturalTooltipSize: { width: number; height: number } | null = null;
@@ -90,8 +92,32 @@ export class PopoverManager {
     }
   }
 
+  /** Coalesce business events and patch only the currently open economic detail. */
+  refreshEconomyWhenChanged(resourceId?: string): void {
+    const anchor = this.lastWrap;
+    const tooltip = this.tooltipEl;
+    const key = anchor?.dataset.tooltip;
+    if (!key || !anchor || !tooltip || this.economyRefreshPending
+      || (!key.startsWith('spot:') && !key.startsWith('resource:'))
+      || (resourceId && key.startsWith('resource:') && key !== 'resource:' + resourceId)) return;
+    this.economyRefreshPending = true;
+    queueMicrotask(() => {
+      this.economyRefreshPending = false;
+      if (anchor !== this.lastWrap || !tooltip.classList.contains('is-open')) return;
+      if (!this.isLiveAnchor(anchor)) { this.clearTooltip(tooltip); return; }
+      const template = document.createElement('template');
+      template.innerHTML = getTooltipContent(createUIContext(this.game), key);
+      const expected = template.content.firstElementChild;
+      const actual = tooltip.firstElementChild;
+      if (!(expected instanceof HTMLElement) || !(actual instanceof HTMLElement)) return;
+      if (actual.isEqualNode(expected)) return;
+      patchEditorDOM(actual, expected, () => {});
+      this.positionTooltip(anchor, tooltip, true);
+    });
+  }
+
   private isLiveAnchor(wrap: HTMLElement): boolean {
-    return !this.listeners.signal.aborted && wrap.isConnected && this.owns(wrap);
+    return !this.listeners.signal.aborted && wrap.isConnected && this.owns(wrap) && !wrap.closest('[hidden]');
   }
 
   private cancelPendingShow(): void {

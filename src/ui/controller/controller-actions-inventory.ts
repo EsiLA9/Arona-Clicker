@@ -103,6 +103,9 @@ function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaym
     const summary = 'newLevel' in result ? `<b>${spotName}</b> 已升级至 Lv.${result.newLevel}` : `已解锁 <b>${spotName}</b>`;
     // This receipt proves the facility state, not an amount or a full commerce ledger.
     ctrl.toast.show(summary + (outcome.notificationWarnings.length ? ' · 部分表现未送达，设施已更新' : ''), 'success');
+    // A purchased level can unlock an area without changing its revealed name or existence.
+    // Do not rely on the throttled broad reveal sweep to update this existing route.
+    ctrl.refreshCurrentAreaNav('spot-growth-payment');
   } else if (outcome.status === 'indeterminate') {
     ctrl.toast.show(escapeHtml(commerceUnknown(outcome)), 'info');
   } else {
@@ -271,6 +274,33 @@ function bindInventoryWorkspaceActions(ctrl: UIController, scope: ParentNode): v
   });
 }
 
+/** 首次渲染和局部替换后的区域按钮共享同一条移动命令。 */
+export function bindAreaTravelButton(ctrl: UIController, button: HTMLButtonElement): void {
+  button.addEventListener('click', () => {
+    // aria-disabled 行（当前 Area / 锁定 Area）不可移动
+    if (!button.isConnected || button.getAttribute('aria-disabled') === 'true') return;
+    if (!getForegroundInteractionStatus(ctrl.game, ctrl.panelState, 'attemptAreaTravel').allowed) return;
+    const areaId = button.dataset.area!;
+    const owner = ctrl.panelState.conversationVariantId;
+    const before = ctrl.game.story.getPlaybackView(owner);
+    const timestamp = Date.now();
+    const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
+    const result = ctrl.commands.travelToArea(areaId);
+    if (result.status === 'committed') {
+      const area = ctrl.game.world.areas.get(result.result.areaId);
+      ctrl.toast.show(`已前往 ${area?.name ?? areaId}`, 'success');
+      // 与 Talklet 的 travelToArea（notice=true）一致：在聊天流显示「移动到了 XX」迷你条目。
+      // 进 travel 队列：移动触发的剧情与通知在同一次 render，通知必须先于剧情内容入流
+      ctrl.pendingTravelChats.push({ text: `移动到了 ${area?.name ?? areaId}`, owner, timestamp, afterStoryOutput });
+    } else {
+      ctrl.toast.show(result.status === 'indeterminate' ? '无法确认移动结果，请重新打开游戏核对。'
+        : `无法移动：${result.detail ? travelErrorText[result.detail.error] : '本次移动没有提交，可以检查后重试。'}`, 'error');
+    }
+    ctrl.refreshPanels(['left', 'center', 'right']);
+    ctrl.refreshChatPanel();
+  });
+}
+
 /** 绑定背包 / 区域 / 强化 / 升级 / 重启事件（render 后调用）。 */
 export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
   bindInventoryWorkspaceActions(ctrl, scope);
@@ -354,31 +384,7 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
       if (!ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
     });
   });
-  scope.querySelectorAll<HTMLButtonElement>('[data-area]').forEach(button => {
-    button.addEventListener('click', () => {
-      // aria-disabled 行（当前 Area / 锁定 Area）不可移动
-      if (button.getAttribute('aria-disabled') === 'true') return;
-      if (!getForegroundInteractionStatus(ctrl.game, ctrl.panelState, 'attemptAreaTravel').allowed) return;
-      const areaId = button.dataset.area!;
-      const owner = ctrl.panelState.conversationVariantId;
-      const before = ctrl.game.story.getPlaybackView(owner);
-      const timestamp = Date.now();
-      const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
-      const result = ctrl.commands.travelToArea(areaId);
-      if (result.status === 'committed') {
-        const area = ctrl.game.world.areas.get(result.result.areaId);
-        ctrl.toast.show(`已前往 ${area?.name ?? areaId}`, 'success');
-        // 与 Talklet 的 travelToArea（notice=true）一致：在聊天流显示「移动到了 XX」迷你条目。
-        // 进 travel 队列：移动触发的剧情与通知在同一次 render，通知必须先于剧情内容入流
-        ctrl.pendingTravelChats.push({ text: `移动到了 ${area?.name ?? areaId}`, owner, timestamp, afterStoryOutput });
-      } else {
-        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认移动结果，请重新打开游戏核对。'
-          : `无法移动：${result.detail ? travelErrorText[result.detail.error] : '本次移动没有提交，可以检查后重试。'}`, 'error');
-      }
-      ctrl.refreshPanels(['left', 'center', 'right']);
-      ctrl.refreshChatPanel();
-    });
-  });
+  scope.querySelectorAll<HTMLButtonElement>('[data-area]').forEach(button => bindAreaTravelButton(ctrl, button));
   scope.querySelectorAll<HTMLButtonElement>('[data-purchase-enh]').forEach(button => {
     button.addEventListener('click', () => {
       if (button.disabled || !button.isConnected) return;

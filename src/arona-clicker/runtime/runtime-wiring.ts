@@ -388,6 +388,15 @@ export function wireGameInstance(
   g.spotService = new SpotService({
     registry: g.registry,
     functionalitySystem: g.spotFunctionalitySystem,
+    numbers: g.gameNumSystem,
+    hasOtherTimedOrAutomaticRules: state => {
+      if (g.triggerSystem.getDefinitions().some(rule => ['tick', 'resource', 'spotLevel', 'item'].includes(rule.on.kind))
+        || g.affectorEngine.getPacks().length
+        || g.affectorEngine.getActiveInstances().some(mount => mount.source.family !== 'spotOwn')
+        || state.unlockedEnhancements.some(id => (g.registry.enhancements.get(id)?.addsFunctionalities?.length ?? 0) > 0)) return true;
+      const timed = g.affectorEngine.captureTimedEffects(state.totalFrames);
+      return !!(timed.rows.length || timed.pending.length);
+    },
     creditClickedResource: (id, amount) => g.mutations.creditClickedResource(id, amount),
     valueSystem: g.valueSystem,
     conditionSystem: g.conditionSystem,

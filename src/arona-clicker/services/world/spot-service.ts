@@ -26,6 +26,8 @@ import { EventBus } from '../../../engine/core/event-bus';
 import { DevLog } from '../../../engine/core/dev-log';
 import { tagDisplay, tagKey } from '../../../engine/core/tag';
 import { ready } from '../../runtime/command-commit';
+import { previewSpotGrowth, type GrowthPreviewInput } from './spot-growth-preview';
+import type { SpotGrowthPreview } from '../../contracts/world/spot-query';
 import type { SpotFunctionalitySystem } from './spot-functionality';
 import { SpotContentService } from './spot-content-service';
 import { PaymentService, type PaymentOptionView, type PaymentSelection } from '../economy/payment-service';
@@ -36,6 +38,8 @@ export interface SpotServiceOptions {
   conditionSystem: ConditionSystem;
   mutations: SpotMutationPort;
   functionalitySystem: Pick<SpotFunctionalitySystem, 'functionalitiesOf'>;
+  numbers: GrowthPreviewInput['numbers'];
+  hasOtherTimedOrAutomaticRules: (state: PlayerState) => boolean;
   creditClickedResource: (resourceId: string, amount: number) => number;
   commandCommit: CommandCommitPort;
   effectEngine: EffectEngine;
@@ -102,6 +106,30 @@ export class SpotService {
     });
   }
 
+  getGrowthPreview(spotId: string): SpotGrowthPreview | null {
+    const state = this.state;
+    const spot = this.registry.spots.get(spotId);
+    if (!spot || state.currentAreaId !== spot.areaId || !this.mutations.canMutateSpot(spotId)) return null;
+    const owned = state.spotLevels[spotId] > 0;
+    if (!owned && !this.opts.isSpotVisible(spotId)) return null;
+    const action = owned ? 'upgrade' : 'unlock';
+    const definitions = this.paymentOptionDefs(spot, action);
+    return previewSpotGrowth({
+      spot, state, definitions, registry: this.registry, values: this.valueSystem, numbers: this.opts.numbers,
+      maxLevel: this.getEffectiveMaxLevel(spotId),
+      levelConditionMet: this.levelConditionMet(spot, state, action),
+      options: this.paymentService.evaluate(definitions, state),
+      hasOtherTimedOrAutomaticRules: this.opts.hasOtherTimedOrAutomaticRules(state),
+    });
+  }
+
+  private levelConditionMet(spot: SpotDef, state: PlayerState, action: 'unlock' | 'upgrade'): boolean {
+    if (action === 'unlock') return true;
+    const nextLevel = (state.spotLevels[spot.id] ?? 0) + 1;
+    const condition = spot.levelUpgrades?.find(row => row.level === nextLevel)?.condition;
+    return !condition || this.conditionSystem.evaluateGroup(condition, state);
+  }
+
   /** 查询当前 Spot 操作的支付方案；只读，不写状态。 */
   getPaymentOptions(spotId: string, action: 'unlock' | 'upgrade'): readonly PaymentOptionView[] {
     const spotDef = this.registry.spots.get(spotId);
@@ -144,10 +172,8 @@ export class SpotService {
 
     // ── 条件与效果（levelUpgrades 中查下一级） ──
     const upgrade = (spotDef.levelUpgrades ?? []).find(u => u.level === nextLevel);
-    if (upgrade?.condition) {
-      if (!this.conditionSystem.evaluateGroup(upgrade.condition, this.state)) {
-        return { success: false, spotId, error: 'ConditionNotMet' };
-      }
+    if (!this.levelConditionMet(spotDef, this.state, 'upgrade')) {
+      return { success: false, spotId, error: 'ConditionNotMet' };
     }
 
     const selection = this.selectPayment(spotDef, 'upgrade', paymentOptionId);

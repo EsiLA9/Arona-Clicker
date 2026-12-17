@@ -127,6 +127,20 @@ it('clicks the real facility button to reveal and update a non-Base balance in t
     expect(commands.tick()).toMatchObject({ status: 'committed' });
     ui.refreshLight();
     expect(value.textContent).toBe('2'); // Click grants are not passive output.
+    collect.click();
+    collect.click();
+    const buy = () => root.querySelector<HTMLButtonElement>('[data-upgrade="' + FACILITY + '"]')!.click();
+    const area = () => root.querySelector<HTMLButtonElement>('[data-area="' + NEXT + '"]')!;
+    expect(area().getAttribute('aria-disabled')).toBe('true');
+    buy();
+    expect(game.state.spotLevels[FACILITY]).toBe(1);
+    commands.tick();
+    commands.tick();
+    buy();
+    expect(game.state.spotLevels[FACILITY]).toBe(2);
+    expect(area().getAttribute('aria-disabled')).toBe('false');
+    area().click();
+    expect(game.state.currentAreaId).toBe(NEXT);
   } finally { ui.destroy(); root.remove(); }
 });
 

@@ -221,6 +221,9 @@ export function bindEvents(ctrl: UIController): () => void {
       pendingResources.clear();
       ctrl.applyUIBehavior('resource.value', key, 'fact.resource');
       ctrl.applyUIBehavior('spot.click', '*', 'fact.click-availability');
+      if (ctrl.started && ctrl.game.reachableAreaIds().some(areaId => ctrl.game.world.areas.get(areaId)?.enterCondition)) {
+        ctrl.refreshCurrentAreaNav('resource-area-gates');
+      }
     });
   }
 
@@ -228,7 +231,13 @@ export function bindEvents(ctrl: UIController): () => void {
   subscribe(() => ctrl.host.events.observeAny(event => {
     if (disposed) return;
     if (event.type === 'storyPlaybackChanged') return;
-    if (event.type === 'resourceChanged') queueResourceDisplay(event.resource);
+    if (event.type === 'resourceChanged') {
+      queueResourceDisplay(event.resource);
+      ctrl.popovers.refreshEconomyWhenChanged(event.resource);
+    } else if (event.type === 'tick' || event.type === 'spotLevelChanged' || event.type === 'flagChanged'
+      || event.type === 'itemCollected' || event.type === 'affectorRuntimeChanged' || event.type === 'areaEntered') {
+      ctrl.popovers.refreshEconomyWhenChanged();
+    }
     if (event.type === 'areaEntered' && ctrl.returnFromAreaWorkspace(event.areaId)) {
       ctrl.scheduleRender();
     }

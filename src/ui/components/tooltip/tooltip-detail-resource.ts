@@ -3,6 +3,7 @@
 // 从 tooltip.ts 拆出：renderResourceDetail
 // ============================================================
 
+import { formatEconomyAmount } from './economy-format';
 import { UIContext } from '../../runtime/context';
 
 /** 生成资源（Resource）的详情信息面板 HTML：当前值 + 按需统计。 */
@@ -11,7 +12,9 @@ export function renderResourceDetail(ctx: UIContext, resourceId: string): string
   const value = view.resources[resourceId] ?? 0;
   const initId = view.activeInit;
   const stat = (dsl: string) => game.statsService.evaluate(dsl) ?? 0;
-  const perTick = game.gameNumSystem.evaluateResourceGain(resourceId, game.state) ?? 0;
+  const rawGain = game.gameNumSystem.evaluateResourceGain(resourceId, game.state);
+  const perTick = Number.isFinite(rawGain) ? Math.max(rawGain, 0) : NaN;
+  const wallet = game.registry.resourceDefinitions.get(resourceId)?.wallet === 'Global' ? '档案共享' : '当前世界轮次';
   const produced = stat(`$GlobalProducedAmount ${resourceId}`);
   const inflow = stat(`$GlobalInflowAmount ${resourceId}`);
   const clicked = stat(`$GlobalClickedAmount ${resourceId}`);
@@ -25,8 +28,8 @@ export function renderResourceDetail(ctx: UIContext, resourceId: string): string
     <div class="info-popover">
       <div class="info-head"><span class="info-kind">RESOURCE</span><strong>${ctx.escapeHtml(ctx.nameOf('resource', resourceId))}</strong></div>
       <div class="info-divider"></div>
-      <div class="info-row"><span>当前持有</span><span class="info-accent">${ctx.formatNumber(value)}</span></div>
-      <div class="info-row"><span>每 Tick 获取</span><span class="info-accent">+${ctx.formatNumber(perTick)}</span></div>
+      <div class="info-row" data-ui-key="resource-owned"><span>当前持有 · ${wallet}</span><span class="info-accent">${formatEconomyAmount(value)}</span></div>
+      <div class="info-row" data-ui-key="resource-rate"><span>当前自动产量</span><span class="info-accent">${formatEconomyAmount(perTick)} / Tick</span></div>
       <div class="info-row"><span>生涯总流入</span><span>${ctx.formatNumber(inflow)}</span></div>
       <div class="info-row"><span>点击 / 奖励 / 交易所得</span><span>${[clicked, rewarded, trade].map(n => ctx.formatNumber(n)).join(' / ')}</span></div>
       <div class="info-row"><span>累计自动生产</span><span>${ctx.formatNumber(produced)}</span></div>

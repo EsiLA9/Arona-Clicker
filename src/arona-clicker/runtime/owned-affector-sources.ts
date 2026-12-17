@@ -1,3 +1,4 @@
+import { spotYieldExpression } from '../services/world/spot-yield-expression';
 import type {
   AffectorBindRequest, AffectorHostRef, AffectorOwnerSelector, AffectorPackDef, AffectorPackRef,
   AffectorScope, AffectorSourceKey,
@@ -7,7 +8,6 @@ import type { Effect, TriggerDef } from '../../engine/types';
 import { assertTimedRuleTargets, decodeTimedAffectorTemplate, endOfGrant } from '../../engine/effect/timed-affector';
 import type { SpotFunctionalityView } from '../../engine/contracts/spot-functionality-query';
 import { selectAffectorOwner, validateAffectorPackDefinition, validateWearableAffectorRule, type AffectorOwnedSourceProvider } from '../../engine/effect/affector-engine';
-import { Expr, value } from '../../engine/types';
 import type { ColorEquipmentSystem } from '../services/progression/color-equipment-system';
 import type { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import type { Registry } from '../../data-services/registry/registry';
@@ -308,16 +308,7 @@ function keysFor(selectors: readonly AffectorOwnerSelector[], family: string, fa
 
 function spotRule(spotId: string, ownerId: string, fn: SpotFunctionalityView): AffectorPackDef {
   if (!fn.resource || !fn.id?.trim()) throw new Error(`InvalidSpotFunctionality:${ownerId}:${fn.id}`);
-  const start = fn.startLevel ?? 0;
-  if (!Number.isSafeInteger(start) || start < 0) throw new Error(`InvalidSpotFunctionalityStartLevel:${ownerId}:${fn.id}`);
-  if (fn.kind === 'linearYield' && (fn.amountPerLevel === undefined || !Number.isFinite(fn.amountPerLevel))) {
-    throw new Error(`InvalidSpotFunctionalityAmount:${ownerId}:${fn.id}`);
-  }
-  if (fn.kind === 'flow' && fn.amount === undefined) throw new Error(`InvalidSpotFunctionalityAmount:${ownerId}:${fn.id}`);
-  const amount = fn.kind === 'flow' ? fn.amount! : Expr.mul(
-    Expr.max(Expr.sub(Expr.val(value('spotLevel', { spot: spotId })), Expr.const(start)), Expr.const(0)),
-    Expr.const(fn.amountPerLevel!),
-  );
+  const amount = spotYieldExpression(spotId, fn, ownerId);
   return {
     id: JSON.stringify(['spotFunctionality', ownerId, fn.id]),
     entries: [{

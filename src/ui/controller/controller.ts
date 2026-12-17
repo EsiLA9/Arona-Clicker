@@ -118,7 +118,7 @@ import { bindContactsActions } from './controller-actions-contacts';
 import { bindThemeActions } from './controller-actions-theme';
 import { bindEntityPresentationActions } from './controller-actions-presentation';
 import { bindStoryActions } from './controller-actions-story';
-import { bindInventoryActions } from './controller-actions-inventory';
+import { bindAreaTravelButton, bindInventoryActions } from './controller-actions-inventory';
 import { bindVariantTrainingActions } from './controller-actions-variant-training';
 import { AreaMapController, AREA_MAP_REGION } from '../workspace/area-map-controller';
 import { bindOperationActions, disposeOperationActions, type OperationFocusTarget } from './controller-actions-operation';
@@ -2006,7 +2006,10 @@ export class UIController {
       this.popovers.dismissBeforeRootMutation(current);
       current.outerHTML = html;
       const replacement = [...root.querySelectorAll<HTMLElement>('[data-ui-area-nav]')].find(node => node.dataset.uiAreaNav === key);
-      if (replacement) restoreFocusWithin(replacement, focusSnapshot);
+      if (replacement instanceof HTMLButtonElement) {
+        bindAreaTravelButton(this, replacement);
+        restoreFocusWithin(replacement, focusSnapshot);
+      }
     }
     return true;
   }

@@ -1,0 +1,15 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>AronaClicker Growth QA</title></head><body><div id="app"></div>
+<script type="module">
+import '/src/ui/css/game.css';
+import { GameInstance } from '/src/arona-clicker/runtime/runtime-game-instance.ts';
+import { UIController } from '/src/ui/controller/controller.ts';
+import { createGameCommands } from '/src/arona-clicker/runtime/runtime-commands.ts';
+import { growthPack, WORLD, WATER, HOME, NEXT, FACILITY, COLLECTOR } from '/tests/engineering-modularization/spot-growth-fixture.ts';
+const game = new GameInstance();
+game.init([growthPack(false)], {enterDefaultInit:false});
+const command = createGameCommands(game);
+command.startNewGame(WORLD);
+const ui = new UIController(game, document.querySelector('#app'));
+ui.mount();
+window.probe = {game, command, ui, HOME, NEXT, WATER, FACILITY, COLLECTOR};
+</script></body></html>

@@ -208,7 +208,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     story: methods(() => source.story, 'getActiveStoryChannel', 'getPlaybackView', 'getReplayPlaybackView', 'getReplayStoryView',
       'getReplaySendState', 'getAreaStoryDeliveries', 'hasCompletedStory', 'getStoryReplayStatus', 'getStoryDirectory', 'readyStepCount',
       'getSendState', 'getCurrentStoryView', 'isBlockingInteraction', 'isBlockingMovement'),
-    spot: methods(() => source.spot, 'getEffectiveMaxLevel', 'getPaymentOptions'),
+    spot: methods(() => source.spot, 'getEffectiveMaxLevel', 'getPaymentOptions', 'getGrowthPreview'),
     operationEntry: methods(() => source.operationEntry, 'getView', 'getAdmissionSummary', 'getLaunchEntries', 'previewSceneActionBatch'),
     mapRun: methods(() => source.mapRun, 'getEntryView', 'getCards', 'resolveCardReference', 'previewReplacement', 'getSnapshot',
       'getResult', 'getFailureResult', 'getCurrentEncounter', 'getWorkspaceView', 'getFailureWorkspaceView', 'previewSources'),
