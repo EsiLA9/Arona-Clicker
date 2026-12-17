@@ -1,0 +1,85 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>0614 native IndexedDB competition fixture</title>
+<script type="module">
+import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID as init } from '/src/app/runtime-bootstrap.ts';
+import { createGameCommands } from '/src/arona-clicker/runtime/runtime-commands.ts';
+import { AdoptionStore } from '/src/data-services/datapack/adoption-store.ts';
+import { IndexedDbPackSnapshotStore } from '/src/data-services/datapack/pack-storage.ts';
+
+const credit = 'base:resource:credit';
+const now = Number(new URL(location.href).searchParams.get('now'));
+const realm = crypto.randomUUID();
+const { game, library } = createAppRuntimeWithLibrary({ offlineNow: () => now });
+const store = IndexedDbPackSnapshotStore.openGameLibrary('0614-native-fixture');
+await library.restore(store);
+game.attachAdoptionStorage(store, async path => {
+  const response = await fetch(path);
+  if (!response.ok) throw new Error(`Fixture Base asset missing: ${path}`);
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+});
+const boot = await game.bootAdoptedSession();
+const commands = createGameCommands(game);
+const disk = store.openAdoption();
+const saved = async () => {
+  const { head, progress } = await disk.read();
+  const world = progress.checkpoint.worlds.find(row => row.initId === init);
+  return { adoptionId: head.adoptionId, saveRevision: progress.saveRevision, operationId: progress.operationId,
+    integrity: progress.integrity, selection: progress.checkpoint.selection, clock: progress.checkpoint.clock,
+    run: world?.worldProgressId ?? null, offline: world?.offline ?? null, balance: world?.facts.resources[credit] ?? 0,
+    frames: world?.totalFrames ?? 0 };
+};
+const live = () => ({
+  init: game.state.activeInit, run: game.state.worldProgressId, credit: game.state.resources[credit] ?? 0,
+  produced: game.statsService.getSnapshot().currentRun?.counters.produced[credit] ?? 0,
+  frames: game.state.totalFrames, offline: game.state.offline ?? null,
+  parked: game.state.initSnapshots?.[init]?.offline ?? null,
+});
+
+// Synchronize both prepared *formal* attempts before either enters the underlying
+// transaction. The original native IndexedDB CAS is executed once on each tab.
+// Neither its write, result, exceptions, nor BroadcastChannel are substituted.
+let proposal, release, completion;
+const originalSave = AdoptionStore.prototype.saveProgress;
+const compete = () => {
+  const gate = new Promise(resolve => { release = resolve; });
+  AdoptionStore.prototype.saveProgress = async function(expected, row) {
+    const receipt = row.checkpoint.worlds.find(entry => entry.initId === init)?.offline?.lastReceipt;
+    proposal = { expected, receipt, operationId: row.operationId, result: 'waiting' };
+    await gate;
+    try {
+      const next = await originalSave.call(this, expected, row);
+      proposal.result = 'committed';
+      return next;
+    } catch (error) {
+      proposal.result = error.constructor.name;
+      throw error;
+    }
+  };
+  completion = Promise.resolve(commands.enterInit(init)).finally(() => {
+    AdoptionStore.prototype.saveProgress = originalSave;
+  });
+  return true;
+};
+window.probe = {
+  info: { origin: location.origin, realm, boot, now, native: /\[native code\]/.test(String(IDBFactory.prototype.open)) },
+  init, live, saved, compete, proposal: () => proposal ?? null,
+  seed: async () => {
+    if (!await commands.enterInit(init)) throw new Error('Could not start fixture world.');
+    if (!await commands.parkInit()) throw new Error('Could not park fixture world.');
+    await game.persistProgress();
+    return saved();
+  },
+  finish: () => { release(); return completion; },
+  tryOldWrite: async () => {
+    try { return { kind: 'returned', entered: await commands.enterInit(init) }; }
+    catch (error) { return { kind: 'refused', message: error.message }; }
+  },
+};
+</script>
