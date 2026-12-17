@@ -5,7 +5,7 @@ import { downloadBytes } from '../utilities/file-download';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { editableWorkingFile, isWorkingMarkdown, readWorkingProject, workingFileText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
-import { parseEntityId } from '../../engine/core/entity-id';
+import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
 import { bindAuthorOrganization } from './author-organization-controls';
 import { readAuthorOrganization, type AuthorAddress } from '../../data-services/datapack/author-organization';
 import { escapeHtml } from '../runtime/context';
@@ -100,7 +100,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       + (authorFiles && runtime.listAuthorSwitchRecovery ? '<details data-author-switch-drafts hidden><summary>切换前保留的草稿</summary><div data-author-switch-rows></div><p role="status" data-author-switch-status></p></details>' : '')
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
       + (authorFiles ? '<details data-author-organization hidden><summary>资料关联与发行</summary><div data-author-organization-fields></div><p role="status" data-author-organization-status></p></details>' : '')
-      + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
+      + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id data-creation-field="id" required></label><label>显示名称 <input data-author-init-name data-creation-field="name" required></label><label>说明 <textarea data-author-init-description data-creation-field="description" required></textarea></label><p role="alert" data-author-init-error hidden></p><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
       + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + '<button class="mini-action" data-modal-action="download-raw">下载当前文件原件</button>' + authorConflictControls + '</details>' : ''),
     footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
       + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
@@ -130,16 +130,22 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         return;
       }
       if (action === 'create-init') {
-        const suffix = dialog.querySelector<HTMLInputElement>('[data-author-init-id]')?.value.trim();
-        const name = dialog.querySelector<HTMLInputElement>('[data-author-init-name]')?.value.trim();
-        const entityId = `${copy.entityFileMod}:init:${suffix ?? ''}`;
+        const idField = dialog.querySelector<HTMLInputElement>('[data-author-init-id]')!;
+        const nameField = dialog.querySelector<HTMLInputElement>('[data-author-init-name]')!;
+        const descriptionField = dialog.querySelector<HTMLTextAreaElement>('[data-author-init-description]')!;
+        const form = idField.closest('details')!;
+        const errorNotice = form.querySelector<HTMLElement>('[data-author-init-error]')!;
+        clearCreationFeedback(form, errorNotice);
         try {
-          if (!name || !parseEntityId(entityId)) throw new Error('请填写有效的 ID 和名称。');
-          const next = createWorkingDefinitionFile(copies, copy, 'inits', { id: entityId, name, defaultAreas: [] });
+          const entityId = `${copy.entityFileMod}:init:${idField.value.trim()}`;
+          const next = createWorkingDefinitionFile(copies, copy, 'inits', {
+            id: entityId, name: nameField.value.trim(), description: descriptionField.value.trim(), defaultAreas: [],
+          });
           select.value = next.baseline[next.baseline.length - 1].path;
           showFile();
+          idField.value = nameField.value = descriptionField.value = '';
           save();
-        } catch (error) { status.textContent = String(error instanceof Error ? error.message : error); }
+        } catch (error) { showCreationFeedback(form,errorNotice,error); }
         return;
       }
       if (action === 'download-raw') {

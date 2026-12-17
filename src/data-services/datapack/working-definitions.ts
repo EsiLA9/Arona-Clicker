@@ -1,3 +1,6 @@
+import { parseEntityId } from '../../engine/core/entity-id';
+import { checkCurrentDefinitionField } from '../authoring/schema/read';
+import { normalizeProjectPath } from './source-snapshot';
 import { assertAuthorJsonRewrite, AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
@@ -7,13 +10,49 @@ import { entityFileDirectory, entityFilePath, validateEntityFile } from './entit
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
 
+const creationKinds = { inits:'init', areas:'area', spots:'spot', items:'item' } as const;
+
+export class WorkingDefinitionCreationError extends Error {
+  constructor(readonly kind: 'shape' | 'identity' | 'duplicate' | 'path', readonly field: string, detail: string) {
+    super(`${field}：${detail}`);
+  }
+}
+
+/** Creation validates the real authored shape, not an incomplete pack's references. */
+export function validateWorkingDefinitionCreation(copy: PackWorkingCopy, table: DatapackListField, value: WorkingDefinition): void {
+  const issue = checkCurrentDefinitionField(table, [value])[0];
+  if (issue) throw new WorkingDefinitionCreationError('shape', issue.pointer.split('/').slice(3).join('.') || table, issue.message);
+  const mod = copy.entityFileMod ?? workingScope(copy)?.modName;
+  const identity = parseEntityId(value.id);
+  const kind = creationKinds[table as keyof typeof creationKinds];
+  if (!identity || identity.mod !== mod || kind && identity.type !== kind) {
+    throw new WorkingDefinitionCreationError('identity','id','ID 格式、类型或所属包不正确。');
+  }
+  if (kind) {
+    for (const field of ['name','description'] as const) {
+      if (typeof value[field] !== 'string' || !value[field].trim()) {
+        throw new WorkingDefinitionCreationError('shape',field,field === 'name' ? '请填写显示名称。' : '请填写说明。');
+      }
+    }
+    for (const [field, type] of (kind === 'area' ? [['initId','init']] : kind === 'spot' ? [['areaId','area']] : [])) {
+      if (typeof value[field] !== 'string' || parseEntityId(value[field])?.type !== type) {
+        throw new WorkingDefinitionCreationError('shape',field,`请提供格式正确的 ${type} ID；可以先引用尚未创建的声明。`);
+      }
+    }
+  }
+  if (workingDefinitionFiles(copy, [table]).some(file => file.rows.some(row => row.id === value.id))) {
+    throw new WorkingDefinitionCreationError('duplicate','id',`定义 ID 已存在：${value.id}`);
+  }
+}
+
 export function createWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, table: DatapackListField,
   value: WorkingDefinition): PackWorkingCopy {
-  if (!copy.entityFileMod || !definition(value)) throw new Error('新声明必须有明确的 ID 和所属包。');
-  if (workingDefinitionFiles(copy, [table]).some(file => file.rows.some(row => row.id === value.id))) {
-    throw new Error(`定义 ID 已存在：${value.id}`);
+  if (!copy.entityFileMod) throw new WorkingDefinitionCreationError('identity','id','新文件须有明确的所属包。');
+  validateWorkingDefinitionCreation(copy, table, value);
+  const path = normalizeProjectPath(entityFilePath(table, value.id, copy.entityFileMod));
+  if (copy.baseline.some(file => file.path.toLowerCase() === path.toLowerCase())) {
+    throw new WorkingDefinitionCreationError('path','id',`目标文件路径已占用：${path}`);
   }
-  const path = entityFilePath(table, value.id, copy.entityFileMod);
   return copies.writeFrom(copy, [{ path, text: serializeArchiveJson({ [table]: [value] }), create: true }]);
 }
 

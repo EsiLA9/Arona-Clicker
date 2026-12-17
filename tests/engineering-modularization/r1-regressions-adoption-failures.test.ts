@@ -23,7 +23,7 @@ it('reports candidate resume failure without reloading the old runtime', async (
   expect(configured.ok).toBe(true);
   await configured.persistence;
   const copy = await game.openPackWorkingCopy(edit.id);
-  const spot = workingDefinitionFiles(copy, ['spots'])[0].rows[0];
+  const spot = workingDefinitionFiles(copy, ['spots']).flatMap(file=>file.rows)[0];
   changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'spots/spots.json', table: 'spots',
     id: spot.id, field: 'name', raw: 'candidate', asText: true }]);
   const oldRegistry = game.registry;
@@ -66,8 +66,8 @@ it('pins both enabled packs before saving and boots the last whole combination a
     const configuration = { enabledIds, order: library.configuration().order };
     const baseCopy = await game.openPackWorkingCopy(baseEdit.id);
     const gameplayCopy = await game.openPackWorkingCopy(gameplayEdit.id);
-    const spot = workingDefinitionFiles(baseCopy, ['spots'])[0].rows[0];
-    const gameplaySpot = workingDefinitionFiles(gameplayCopy, ['spots'])[0].rows[0];
+    const spot = workingDefinitionFiles(baseCopy, ['spots']).flatMap(file=>file.rows)[0];
+    const gameplaySpot = workingDefinitionFiles(gameplayCopy, ['spots']).flatMap(file=>file.rows)[0];
     const changeSpot = (recordId: string, spotId: string, name: string) => changeWorkingDefinitions(game.workingCopies, recordId,
       game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: 'spots/spots.json',
         id: spotId, field: 'name', raw: JSON.stringify(name) }]);

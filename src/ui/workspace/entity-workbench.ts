@@ -3,7 +3,7 @@ import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
 import type { ExplorerPane } from './editor-explorer-column';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
-import { parseEntityId } from '../../engine/core/entity-id';
+import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { UIController } from '../controller/controller';
@@ -38,7 +38,8 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
   const writable = packs.filter(p => ctrl.workbenchContentRuntime?.workingCopies.get(p.packRecordId)?.entityFileMod);
   const create = section === 'economy' && writable.length ? `<details><summary>新建物品</summary>
     <label>目标包<select data-item-pack>${writable.map(p => `<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
-    <label>ID 后缀<input data-item-key></label><label>名称<input data-item-name></label>
+    <label>ID 后缀<input data-item-key data-creation-field="id" required></label><label>名称<input data-item-name data-creation-field="name" required></label><label>说明<textarea data-item-description data-creation-field="description" required></textarea></label>
+    <small>默认：普通材料，最大堆叠 99；可在创建后修改。</small><p role="alert" data-item-create-error hidden></p>
     <button class="mini-action" data-item-create>创建物品</button></details>` : '';
   const addressOf = (r: typeof rows[number]) => declarationAddress(r.record, r.table, r.key);
   const positions: EditorExplorerNode[] = [];
@@ -114,13 +115,16 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
             || !query.getRunningPackSources?.().some(p => p.packRecordId === record)) return;
           const key = copy.entityFileMod + ':item:' + root.querySelector<HTMLInputElement>('[data-item-key]')!.value.trim();
           const name = root.querySelector<HTMLInputElement>('[data-item-name]')!.value.trim();
-          if (!parseEntityId(key) || !name) return ctrl.toast.show('请填写正确的物品 ID 和名称。','error');
-          const value = {id:key,name,description:'',type:'material',rarity:'common',maxStack:99,useEffects:[]};
+          const form = event.target.closest('[data-item-create]')!.closest('details')!;
+          const notice = form.querySelector<HTMLElement>('[data-item-create-error]')!;
+          const description = form.querySelector<HTMLTextAreaElement>('[data-item-description]')!.value.trim();
+          clearCreationFeedback(form, notice);
+          const value = {id:key,name,description,type:'material',rarity:'common',maxStack:99,useEffects:[]};
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
             open(documentSeed({record,source:record,key,label:name,table:'items'}));
             void copies.flush(next).catch(error => ctrl.toast.show(e(String(error)),'error'));
-          } catch (error) { ctrl.toast.show(e(String(error)),'error'); }
+          } catch (error) { showCreationFeedback(form, notice, error); }
           return;
         }
       }, {signal: controls.signal});

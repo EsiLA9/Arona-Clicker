@@ -1,3 +1,4 @@
+import { clearCreationFeedback, showCreationFeedback } from '../workspace/definition-creation-feedback';
 import { renderWorkingSpotFunctions, spotFunctionIssue, spotFunctionKind, spotReferenceOptions, switchedSpotFunction } from './working-spot-functions';
 import { invalidSpotPayment, renderWorkingSpotPayments, type SpotPaymentField } from './working-spot-payments';
 import { areaNeighbors, areaRevealTargets, renderAreaInformation, renderAreaReference, renderAreaTopology, validAreaInformation, worldAreaChoices } from './working-area';
@@ -26,7 +27,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
-import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
@@ -810,14 +811,22 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
           const files = workingDefinitionFiles(opened.copy, [table]);
           const create = child || button.dataset.workingInitAction === 'create';
           const e = ctx.escapeHtml;
+          const sourceKind = kind === 'area' ? 'init' : 'area';
+          const sourceField = kind === 'area' ? opened.value.initId : opened.value.areaId;
+          const sourceOptions = kind === 'init' ? [] : storyReferenceOptions(ctx, sourceKind)
+            .filter(option => !option.disabled);
+          const referenceList = `creation-parents-${crypto.randomUUID()}`;
           const panel = openAction(button, {
             title: `${create ? '新增' : '删除'} ${label}`,
-            body: (create ? (opened.copy.entityFileMod ? '' : `<label>文件<select data-working-init-path>${files.map(file =>
+            body: (create ? (opened.copy.entityFileMod ? '' : `<label>文件<select data-working-init-path data-creation-field="path">${files.map(file =>
               `<option value="${e(file.path)}"${file.path === opened.path ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>
-              `) + `<label>ID 名称<input data-working-init-id></label><label>显示名称<input data-working-init-name></label>
-              <label>描述<textarea data-working-init-description></textarea></label>
-              ${kind === 'area' ? `<label>所属世界线${renderAreaReference(ctx, 'data-working-area-init', child ? opened.value.id : opened.value.initId, 'init')}</label>`
-              : kind === 'spot' ? `<label>所属区域${renderAreaReference(ctx, 'data-working-spot-area', child ? opened.value.id : opened.value.areaId, 'area')}</label>` : ''}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
+              `) + `<label>ID 名称<input data-working-init-id data-creation-field="id" required></label><label>显示名称<input data-working-init-name data-creation-field="name" required></label>
+              <label>说明<textarea data-working-init-description data-creation-field="description" required></textarea></label>
+              ${kind === 'init' ? '' : `<label>${kind === 'area' ? '所属世界线' : '所属区域'}<input
+              ${kind === 'area' ? 'data-working-area-init data-creation-field="initId"' : 'data-working-spot-area data-creation-field="areaId"'}
+              value="${e(String(child ? opened.value.id : sourceField ?? ''))}" list="${referenceList}" required></label>
+              <datalist id="${referenceList}">${sourceOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
+              <p data-working-init-reference-note role="status"></p>`}` : `<p>从工作文件删除 ${e(opened.value.id)}？</p>`)
               + '<p class="editor-author-error" data-working-init-error role="alert" hidden></p>',
             footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-working-init">确认</button>',
             onAction: action => {
@@ -827,20 +836,21 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                   const current = workingFields();
                   if (signal.aborted || !button.isConnected || !current || current.copy !== opened.copy) throw new Error(`${label} 来源已变化，请重新打开。`);
                   if (create) {
-                    const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim();
-                    const description = panel.querySelector<HTMLTextAreaElement>('[data-working-init-description]')?.value ?? '';
+                    clearCreationFeedback(panel,panel.querySelector<HTMLElement>('[data-working-init-error]')!);
+                    const name = panel.querySelector<HTMLInputElement>('[data-working-init-name]')?.value.trim() ?? '';
+                    const description = panel.querySelector<HTMLTextAreaElement>('[data-working-init-description]')?.value.trim() ?? '';
                     const suffix = panel.querySelector<HTMLInputElement>('[data-working-init-id]')?.value.trim() ?? '';
                     const id = `${identity.mod}:${kind}:${suffix}`;
                     const path = panel.querySelector<HTMLSelectElement>('[data-working-init-path]')?.value;
-                    if (!parseEntityId(id) || !name) throw new Error('请填写有效的 ID 和名称。');
-                    if (!current.copy.entityFileMod && (!path || !files.some(file => file.path === path))) throw new Error('请选择目标文件。');
-                    const initId = panel.querySelector<HTMLSelectElement>('[data-working-area-init]')?.value;
-                    if (kind === 'area' && !storyReferenceOptions(ctx, 'init').some(option => option.value === initId && !option.disabled)) throw new Error('请选择有效的所属 Init。');
-                    const areaId = panel.querySelector<HTMLSelectElement>('[data-working-spot-area]')?.value;
-                    if (kind === 'spot' && !storyReferenceOptions(ctx, 'area').some(option => option.value === areaId && !option.disabled)) throw new Error('请选择有效的所属 Area。');
+                    if (!current.copy.entityFileMod && (!path || !files.some(file => file.path === path))) {
+                      throw new WorkingDefinitionCreationError('path','path','请选择有效的目标文件。');
+                    }
+                    const initId = panel.querySelector<HTMLInputElement>('[data-working-area-init]')?.value.trim() ?? '';
+                    const areaId = panel.querySelector<HTMLInputElement>('[data-working-spot-area]')?.value.trim() ?? '';
                     const value = kind === 'init' ? { id, name, description, defaultAreas: [] }
                       : kind === 'area' ? { id, name, description, initId, defaultSpots: [] }
-                        : { id, name, description, areaId, purchaseOptions: [] };
+                        : { id, name, description, areaId, purchaseOptions: [], tags: [] };
+                    if (!current.copy.entityFileMod) validateWorkingDefinitionCreation(current.copy, table, value);
                     const next = current.copy.entityFileMod ? createWorkingDefinitionFile(copies, current.copy, table, value)
                       : editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
                         [{ kind: 'add', table, path: path!, id, value }]);
@@ -877,12 +887,22 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
                   }
                 } catch (error) {
                   const message = panel.querySelector<HTMLElement>('[data-working-init-error]')!;
-                  message.textContent = error instanceof Error ? error.message : String(error);
-                  message.hidden = false;
+                  showCreationFeedback(panel, message, error);
                 }
               })();
             },
           });
+          const reference = panel.querySelector<HTMLInputElement>('[data-working-area-init],[data-working-spot-area]');
+          if (reference) {
+            const note = panel.querySelector<HTMLElement>('[data-working-init-reference-note]')!;
+            const showReference = () => {
+              const target = reference.value.trim();
+              const resolved = sourceOptions.some(option => option.value === target);
+              note.textContent = target && !resolved ? `暂未找到 ${target}。可以先创建；发行前须在本定义的 ${reference.dataset.creationField} 字段更正，或补建所在数据包的定义。` : '';
+            };
+            reference.addEventListener('input', showReference, {signal});
+            showReference();
+          }
         };
 
         root.addEventListener('click', event => {

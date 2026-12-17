@@ -326,6 +326,27 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     'editable import failed to rebind pending data to a new record');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
+  const createModal = new Modal();
+  try {
+    const createControls = { modal:createModal, render() {}, toast:{show(message:string) { throw new Error(message); }} };
+    openFiles(createControls as unknown as Parameters<typeof openFiles>[0], runtime, empty.packRecordId);
+    for (let i=0; i<30 && !document.querySelector('[data-author-init-description]'); i++) await new Promise(resolve=>setTimeout(resolve,10));
+    const input = document.querySelector<HTMLInputElement>('[data-author-init-id]')!;
+    input.closest('details')!.open = true;
+    const name = document.querySelector<HTMLInputElement>('[data-author-init-name]')!;
+    const description = document.querySelector<HTMLTextAreaElement>('[data-author-init-description]')!;
+    const create = document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!;
+    input.value = 'south'; name.value = '南站';
+    create.click();
+    check(document.activeElement === description && description.matches('[aria-invalid="true"]')
+      && name.value === '南站' && /description/.test(document.querySelector('[data-author-init-error]')?.textContent ?? '')
+      && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'missing Init description changed state or lost focus');
+    description.value = '从这里出发';
+    create.click();
+    await runtime.workingCopies.flush(runtime.workingCopies.get(empty.packRecordId)!);
+    const verified = await store.readAuthorFile(empty.packRecordId,'world/inits/south.json',1);
+    check(verified && JSON.parse(await verified.bytes.text()).inits[0]?.description === '从这里出发', 'corrected Init did not commit');
+  } finally { createModal.dispose(); }
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
   check(existing.ok && existing.packRecordId, existing.message);
   const legacyId = existing.packRecordId;
@@ -640,12 +661,12 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   check(untouched?.fileRevision === 2, 'changing the story identity rewrote the referencing Entry');
   const id = 'new-files:spot:beacon';
   const path = 'world/spots/beacon.json';
-  const first = createFile(runtime.workingCopies, renamed, 'spots', { id, name: 'Beacon' });
+  const first = createFile(runtime.workingCopies, renamed, 'spots', { id, name: 'Beacon', description:'灯塔设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] });
   await runtime.workingCopies.flush(first);
   const copied = await runtime.createAuthorEditingPack(example.packRecordId, '2');
   check(copied.ok && copied.packRecordId, copied.message);
   const baseline = await runtime.openAuthoringWorkingView(copied.packRecordId);
-  const second = createFile(runtime.workingCopies, baseline, 'spots', { id: 'new-files:spot:dock', name: 'Dock' });
+  const second = createFile(runtime.workingCopies, baseline, 'spots', { id: 'new-files:spot:dock', name: 'Dock', description:'码头设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] });
   await runtime.workingCopies.flush(second);
   const changed = runtime.workingCopies.write(second.recordId, second.revision, [{ path, text: '{"spots":[{"id":"new-files:spot:beacon","name":"Moved"}]}' }]);
   await runtime.workingCopies.flush(changed);
