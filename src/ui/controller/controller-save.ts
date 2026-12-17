@@ -1,33 +1,58 @@
 import type { UIController } from './controller';
 
+const pending = new WeakMap<UIController, object>();
+
+function begin(ctrl: UIController) {
+  if (pending.has(ctrl)) return;
+  const action = {};
+  const surface = ctrl.getCurrentSurfaceToken();
+  pending.set(ctrl, action);
+  return {
+    current: () => pending.get(ctrl) === action && ctrl.isSurfaceCurrent(surface, false),
+    finish: () => { if (pending.get(ctrl) === action) pending.delete(ctrl); },
+  };
+}
+
 /** Manual and automatic saves share the one adopted progress slot. */
 export async function handleSave(ctrl: UIController): Promise<void> {
+  const action = begin(ctrl);
+  if (!action) return;
   const port = ctrl.host.progress;
   try {
     if (!port.hasPersistentSession || !port.persistProgress) throw new Error('这是临时会话，不能写入正式存档。');
     await port.persistProgress({ chatHistories: ctrl.withHistories({ chatHistories: undefined } as Pick<ReturnType<UIController['commands']['save']>, 'chatHistories'>).chatHistories });
+    if (!action.current()) return;
     ctrl.commands.recordUiDiagnostic('本地存档已保存', { source: 'save', level: 'success' });
     ctrl.toast.show('存档已保存', 'success');
   } catch (error) {
+    if (!action.current()) return;
     ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
-  }
+  } finally { action.finish(); }
   ctrl.render();
 }
 
 export async function handleLoad(ctrl: UIController): Promise<void> {
+  const action = begin(ctrl);
+  if (!action) return;
   const port = ctrl.host.progress;
   try {
     if (!port.restoreProgress || !port.hasPersistentSession) throw new Error('此会话没有当前存档。');
     const data = await port.restoreProgress();
+    if (!action.current()) return;
     ctrl.resetSessionPanel();
-    if (data) ctrl.restoreHistories(data);
+    if (data.presentation) ctrl.restoreHistories(data.presentation);
     ctrl.started = Boolean(ctrl.game.state.activeInit);
     ctrl.navigateToService('game');
     ctrl.commands.recordUiDiagnostic('本地存档已读取', { source: 'save', level: 'success' });
-    ctrl.toast.show('存档已加载', 'success');
+    if (data.holds.length) {
+      const held = [...new Set(data.holds.map(({ domain, reason }) =>
+        (domain === 'map' ? '地图活动' : '行动会话') + (reason === 'missing-content' ? '缺少原内容' : '规则或来源已变化')))].join('、');
+      ctrl.toast.show(`存档已加载；${held}，相关会话仍保留但不会自行继续。`, 'info');
+    } else ctrl.toast.show('存档已加载', 'success');
   } catch (error) {
+    if (!action.current()) return;
     ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
-  }
+  } finally { action.finish(); }
   ctrl.render();
 }
 
@@ -44,6 +69,10 @@ export async function resetSavedGame(ctrl: UIController): Promise<boolean> {
 }
 
 export function bindSaveActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
-  scope.querySelector('#save-game')?.addEventListener('click', () => void handleSave(ctrl));
-  scope.querySelector('#load-game')?.addEventListener('click', () => void handleLoad(ctrl));
+  scope.querySelector('#save-game')?.addEventListener('click', event => {
+    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleSave(ctrl);
+  });
+  scope.querySelector('#load-game')?.addEventListener('click', event => {
+    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleLoad(ctrl);
+  });
 }

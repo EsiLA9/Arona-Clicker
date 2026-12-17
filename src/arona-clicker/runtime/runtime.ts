@@ -425,18 +425,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       } else return 'new';
     }
     // One retry uses only the winner's committed slot; a conflict never spends an old time window again.
-    try { return await this.restoreCommittedGame(saved, true); }
+    try { return (await this.restoreCommittedGame(saved, true)).kind; }
     catch (error) {
       if (!(error instanceof AdoptionConflict) || this.destroyed) throw error;
       const current = await store.read();
       if (!current) throw error;
-      return this.restoreCommittedGame(current, true);
+      return (await this.restoreCommittedGame(current, true)).kind;
     }
   }
 
   private async restoreCommittedGame(
     saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startup = false,
-  ): Promise<'restored'> {
+  ): Promise<{ kind: 'restored'; holds: readonly RestoreHold[] }> {
     if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
       throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
     }
@@ -488,7 +488,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.coldShouldRun = startup && clock.mode === 'running';
       this.authorityLost = false;
       this.setWriteBarrier(false);
-      return 'restored';
+      return { kind: 'restored', holds: plan.holds };
     } finally { this.discardGame(candidate); }
   }
 
@@ -535,7 +535,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     finally { if (this.progressWrite === task) this.progressWrite = undefined; }
   }
 
-  async restoreProgress(): Promise<DetachedPresentation | undefined> {
+  async restoreProgress(): Promise<{ readonly presentation?: DetachedPresentation;
+    readonly holds: readonly Pick<RestoreHold, 'domain' | 'reason'>[] }> {
     this.assertCommandAvailable();
     if (!this.adoption || !this.progressHead) throw new Error('没有当前正式进度。');
     const old = this.active;
@@ -549,10 +550,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         this.loseAuthority();
         throw new Error('本窗口保存凭据已过期。');
       }
-      await this.restoreCommittedGame(saved);
+      const restored = await this.restoreCommittedGame(saved);
       this.restoredProgress = undefined;
       if (this.state.activeInit) this.currentGame.resumeAfterAuthoring(saved.progress.checkpoint.clock.mode === 'running');
-      return detachedPresentation(saved.progress.presentation);
+      return { presentation: detachedPresentation(saved.progress.presentation),
+        holds: restored.holds.map(({ domain, reason }) => ({ domain, reason })) };
     } catch (error) {
       if (error instanceof AdoptionConflict) this.loseAuthority();
       throw error;

@@ -1929,8 +1929,17 @@ function handleOperationClick(ctrl: UIController, event: MouseEvent): void {
     if (!eventId || (!restart && !runId)) return;
     withSurfaceStyles(ctrl, 'operation', target, () => {
       if (target.matches(':disabled') || !operationFunctionAvailable(ctrl, target, eventId)) return;
-      if (!restart && ctrl.game.operationEntry.getView(runId)?.eventId !== eventId) return;
-      enterOperationEvent(ctrl, eventId, restart);
+      if (restart) {
+        enterOperationEvent(ctrl, eventId, true);
+        return;
+      }
+      const current = ctrl.game.operationEntry.getView();
+      if (!current || current.runId !== runId || current.eventId !== eventId) return;
+      const focusWasOnResume = document.activeElement === target;
+      ctrl.openOperationWorkspace(current.runId);
+      ctrl.render();
+      updateCostPreview(ctrl, operationWorkspaceHost(ctrl.root));
+      if (focusWasOnResume) ctrl.root.querySelector<HTMLButtonElement>('[data-operation-back]')?.focus({ preventScroll: true });
     });
     return;
   }

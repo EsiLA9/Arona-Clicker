@@ -50,6 +50,26 @@ function replayIdForStoryState(state: ReturnType<typeof stateForStoryElement>): 
 
 /** 绑定剧情域事件（render 后调用）。 */
 export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
+  const surface = ctrl.getCurrentSurfaceToken();
+  const world = ctrl.game.getWorldGeneration();
+  const bindPlayback = (button: HTMLElement) => {
+    const state = stateForStoryElement(ctrl, button);
+    const owner = state.conversationVariantId ?? null;
+    const replayId = replayIdForStoryState(state);
+    const read = () => replayId ? ctrl.game.story.getReplayPlaybackView(replayId) : ctrl.game.story.getPlaybackView(owner);
+    const initial = read();
+    const token = button.dataset.storyToken;
+    return () => {
+      if (!button.isConnected || !ctrl.root.contains(button) || !ctrl.isSurfaceCurrent(surface, false)
+        || ctrl.game.getWorldGeneration() !== world || !initial) return;
+      const actualState = stateForStoryElement(ctrl, button);
+      if ((actualState.conversationVariantId ?? null) !== owner || replayIdForStoryState(actualState) !== replayId) return;
+      const actual = read();
+      if (!actual || actual.epoch !== initial.epoch || actual.runId !== initial.runId || actual.phase !== initial.phase) return;
+      if (token ? actual.token !== token : actual.phase !== 'idle' || initial.phase !== 'idle') return;
+      return actual;
+    };
+  };
   const storyGateCard = scope.querySelector<HTMLElement>('[data-story-gate] .story-gate-card');
   if (storyGateCard && document.activeElement === document.body) storyGateCard.focus({ preventScroll: true });
   scope.querySelectorAll<HTMLElement>('[data-story-workspace-leave]').forEach(button => {
@@ -232,37 +252,41 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
     ctrl.refreshChatPanel();
   }));
   // 底部发送按钮：本质是带发送交互的 Talklet 的演出形态
-  scope.querySelectorAll<HTMLButtonElement>('[data-send]').forEach(sendButton => sendButton.addEventListener('click', () => {
-    const state = stateForStoryElement(ctrl, sendButton);
-    const owner = state.conversationVariantId ?? null;
-    const replayId = replayIdForStoryState(state);
-    const playback = replayId ? ctrl.game.story.getReplayPlaybackView(replayId) : ctrl.game.story.getPlaybackView(owner);
-    if (!playback) return;
-    // 开幕横幅展示/淡出期间阻断剧情推进类点击（节奏加速一并阻断）
-    if (ctrl.chat.bannerBlocking(state, replayId)) return;
-    const token = sendButton.dataset.storyToken;
-    if (playback.phase === 'typing' || playback.phase === 'thinking') {
-      if (token) replayId
-        ? ctrl.commands.accelerateReplayStoryPresentation(replayId, token)
-        : ctrl.commands.accelerateStoryPresentation(owner, token);
+  scope.querySelectorAll<HTMLButtonElement>('[data-send]').forEach(sendButton => {
+    const readPlayback = bindPlayback(sendButton);
+    sendButton.addEventListener('click', () => {
+      const state = stateForStoryElement(ctrl, sendButton);
+      const owner = state.conversationVariantId ?? null;
+      const replayId = replayIdForStoryState(state);
+      const playback = readPlayback();
+      if (!playback || (sendButton.dataset.storyToken && playback.phase === 'idle')) return;
+      // 开幕横幅展示/淡出期间阻断剧情推进类点击（节奏加速一并阻断）
+      if (ctrl.chat.bannerBlocking(state, replayId)) return;
+      const token = sendButton.dataset.storyToken;
+      if (playback.phase === 'typing' || playback.phase === 'thinking') {
+        if (token) replayId
+          ? ctrl.commands.accelerateReplayStoryPresentation(replayId, token)
+          : ctrl.commands.accelerateStoryPresentation(owner, token);
+        ctrl.refreshChatPanel();
+        return;
+      }
+      if (playback.phase !== 'continue' && playback.phase !== 'input' && playback.phase !== 'idle') return;
+      if (!replayId) ctrl.deliverPendingRewardsBeforeStory();
+      const result = playback.phase === 'idle' && !replayId
+        ? ctrl.commands.clickSend(owner ?? undefined)
+        : !token ? null : replayId
+          ? playback.phase === 'continue'
+            ? ctrl.commands.continueReplayStory(replayId, token)
+            : ctrl.commands.submitReplayStoryInput(replayId, token)
+          : playback.phase === 'continue'
+            ? ctrl.commands.continueStory(owner, token)
+            : ctrl.commands.submitStoryInput(owner, token);
+      if (result) logStoryFailure(ctrl, result);
       ctrl.refreshChatPanel();
-      return;
-    }
-    if (playback.phase !== 'continue' && playback.phase !== 'input' && playback.phase !== 'idle') return;
-    if (!replayId) ctrl.deliverPendingRewardsBeforeStory();
-    const result = playback.phase === 'idle' && !replayId
-      ? ctrl.commands.clickSend(owner ?? undefined)
-      : !token ? null : replayId
-        ? playback.phase === 'continue'
-          ? ctrl.commands.continueReplayStory(replayId, token)
-          : ctrl.commands.submitReplayStoryInput(replayId, token)
-        : playback.phase === 'continue'
-          ? ctrl.commands.continueStory(owner, token)
-          : ctrl.commands.submitStoryInput(owner, token);
-    if (result) logStoryFailure(ctrl, result);
-    ctrl.refreshChatPanel();
-  }));
+    });
+  });
   scope.querySelectorAll<HTMLButtonElement>('[data-story-choice]').forEach(button => {
+    const readPlayback = bindPlayback(button);
     button.addEventListener('click', () => {
       const state = stateForStoryElement(ctrl, button);
       const replayId = replayIdForStoryState(state);
@@ -271,7 +295,7 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
       // 聊天沙盒：对话空间的选项推进作用于该角色自己的游标；一般聊天推进全局游标
       const owner = state.conversationVariantId ?? null;
       const token = button.dataset.storyToken;
-      const playback = replayId ? ctrl.game.story.getReplayPlaybackView(replayId) : ctrl.game.story.getPlaybackView(owner);
+      const playback = readPlayback();
       if (!token || playback?.phase !== 'input') return;
       const result = replayId
         ? ctrl.commands.submitReplayStoryInput(replayId, token, button.dataset.storyChoiceId ?? button.dataset.storyChoice)
