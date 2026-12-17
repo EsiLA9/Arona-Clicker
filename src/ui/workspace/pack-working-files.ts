@@ -1,3 +1,4 @@
+import { markdownProviderKey, markdownRequest } from './author-markdown-workbench';
 import { jsonSourceRange } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
@@ -94,6 +95,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<label>文件 <select data-working-file></select></label><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
+      + (authorFiles && ctrl.workbench?.isOpen && ctrl.workbench.tool(markdownProviderKey) ? '<button type="button" class="mini-action" data-workbench-open-markdown disabled>在工作台打开 Markdown</button>' : '')
       + (authorFiles ? '<details><summary>新建 Markdown</summary><label>包内路径<input type="text" data-working-markdown-path placeholder="notes/创作笔记.md" spellcheck="false"></label><button class="mini-action" data-modal-action="create-markdown">新建空文件</button></details>' : '')
       + (authorFiles && runtime.listAuthorSwitchRecovery ? '<details data-author-switch-drafts hidden><summary>切换前保留的草稿</summary><div data-author-switch-rows></div><p role="status" data-author-switch-status></p></details>' : '')
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
@@ -166,6 +168,24 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
+  const openMarkdown = dialog.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]');
+  const markdownProvider = ctrl.workbench?.tool(markdownProviderKey);
+  const openInWorkbench = (record: string, path: string) => {
+    const epoch = copies.authorSnapshot(record)?.root?.recordEpoch;
+    if (!canEdit() || !dialog.isConnected || !epoch || !markdownProvider
+      || ctrl.workbench?.tool(markdownProviderKey) !== markdownProvider
+      || !ctrl.workbench.openResource(markdownRequest(record, epoch, path))) return false;
+    if (dialog.isConnected) ctrl.modal.close();
+    return true;
+  };
+  openMarkdown?.addEventListener('click', () => {
+    const stamp = copies.savedStamp(id);
+    if (!stamp?.files.some(file => file.path === select.value)) {
+      status.textContent = '请先保存新建的 Markdown 文件再打开工作台标签。';
+      return;
+    }
+    if (!openInWorkbench(id, select.value)) status.textContent = 'Markdown 工作台入口已失效，原文件未修改。';
+  });
   const capsulePanel = dialog.querySelector<HTMLDetailsElement>('[data-author-switch-drafts]');
   if (capsulePanel && runtime.listAuthorSwitchRecovery) {
     const rows = capsulePanel.querySelector<HTMLElement>('[data-author-switch-rows]')!;
@@ -279,6 +299,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
   };
   const showFile = (): void => {
+    if (openMarkdown) openMarkdown.disabled = !isWorkingMarkdown(select.value);
     refreshOrganization?.();
     const file = copy.baseline.find(entry => entry.path === select.value)!;
     const markdown = isWorkingMarkdown(file.path);

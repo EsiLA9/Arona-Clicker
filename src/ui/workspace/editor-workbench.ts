@@ -202,9 +202,17 @@ export class EditorWorkbench {
     }
   }
 
-  registerTool(tool: WorkbenchToolProvider): void {
+  registerTool(tool: WorkbenchToolProvider): { current(): boolean; release(): boolean } {
     if (this.tools.has(tool.id) || this.explorers.has(tool.id) || this.documents.has(tool.id)) throw new Error(`工作类型已注册：${tool.id}`);
     this.tools.set(tool.id, tool);
+    let installed = true;
+    const current = () => installed && this.tools.get(tool.id) === tool;
+    return { current, release: () => {
+      if (this.transitioning || !current() || this.browseInstances.snapshot().instances.some(
+        entry => entry.kind === 'tool' && entry.providerKey === tool.id)) return false;
+      installed = false;
+      return this.tools.delete(tool.id);
+    } };
   }
 
   registerExplorer(explorer: WorkbenchExplorerRegistration): void {
@@ -236,7 +244,7 @@ export class EditorWorkbench {
   seedForDescription(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
     const tool = this.tool(target.kind);
     const provider = this.document(target.kind) ?? tool;
-    return provider?.restore?.(target) ?? (tool && target.view === 'blank' ? this.toolSeed(tool) : undefined);
+    return provider?.restore?.(target) ?? (tool && !tool.documentOnly && target.view === 'blank' ? this.toolSeed(tool) : undefined);
   }
 
   duplicateActive(): boolean {

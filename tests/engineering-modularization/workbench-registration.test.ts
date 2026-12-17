@@ -91,5 +91,8 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     expect(controller.browseInstances.active?.id).toBe(tool.id);
     click(`[data-editor-workspace-action="close"][data-editor-instance="${tool.id}"]`);
     expect(dispose).toHaveBeenCalledOnce();
+    click('[data-editor-work-type="test-inspection"]');
+    expect(controller.browseInstances.active?.providerKey).toBe('test-inspection');
   } finally { controller.destroy(); game.dispose(); root.remove(); }
+  expect(dispose).toHaveBeenCalledTimes(2);
 });

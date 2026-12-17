@@ -162,6 +162,7 @@ import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/cont
 import { settingsPane, settingsTool } from '../workspace/entity-settings';
 import { documentFields, documentSeed, duplicateEntitySeed, entityRows, type EntityDraft } from '../workspace/entity-document';
 import { entityRoute } from '../workspace/entity-routes';
+import { authorMarkdownTool } from '../workspace/author-markdown-workbench';
 import { entityExplorers, entityTool, entityPane } from '../workspace/entity-workbench';
 import { createEditorWorkbenchChrome, EditorWorkbench, editorExplorerTypes, type EditorExplorerType, type EditorWorkbenchPlacement, type EditorWorkbenchProjection } from '../workspace/editor-workbench';
 import {
@@ -467,7 +468,7 @@ export class UIController {
       ? packManagementRecordSeed(target.id, findPackManagementRecord(this.packManagementEntries(), target.id)) : undefined,
   }],
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
-      ...entityExplorers(() => this, seed => this.openPackManagementRecord(seed)).map(type => ({
+      ...entityExplorers(() => this, seed => this.openWorkbenchToolRecord(seed)).map(type => ({
         ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
       }))]);
   private readonly datapackExplorer = new DatapackExplorer();
@@ -538,6 +539,7 @@ export class UIController {
   readonly packConfiguration: PackConfigurationSession;
   private readonly disconnectLocalPackConfiguration?: () => void;
 
+  readonly authorMarkdownRegistration: ReturnType<UIController['installAuthorMarkdown']>;
   readonly game: RuntimeUiReadModel;
   readonly host: ReturnType<typeof createRuntimeUiHost>;
 
@@ -553,6 +555,7 @@ export class UIController {
     this.packConfiguration = packConfiguration ?? new PackConfigurationSession();
     this.commands = createGameCommands(source);
     this.registerWorkbenchDocuments();
+    this.authorMarkdownRegistration = this.installAuthorMarkdown();
     this.mapRelations = new MapRelationInteraction({
       root,
       query: runId => {
@@ -688,6 +691,7 @@ export class UIController {
       () => this.disconnectLocalPackConfiguration?.(),
       () => this.storyEditor.dispose(),
       () => this.endEditorSession(),
+      ...this.browseInstances.snapshot().instances.map(instance => () => this.workbench.disposeTool(instance)),
       () => this.releaseWorkbenchAuthoring(),
       () => this.releaseWorkbenchSources(), // also covers reads outside editor routes
       () => this.selectorPage.dispose(),
@@ -2504,7 +2508,7 @@ export class UIController {
       if (packRecord) {
         event.preventDefault(); event.stopPropagation();
         const entry = findPackManagementRecord(this.packManagementEntries(), packRecord);
-        if (entry) this.openPackManagementRecord(packManagementRecordSeed(packRecord, entry));
+        if (entry) this.openWorkbenchToolRecord(packManagementRecordSeed(packRecord, entry));
         else this.toast.show('数据包记录已不可用。', 'error');
         return;
       }
@@ -2661,7 +2665,7 @@ export class UIController {
     if (!record || !Object.prototype.hasOwnProperty.call(documentFields, field) || resourceKey !== declarationAddress(record, field, id)) return false;
     const matches = entityRows(this, [field]).filter(row => row.record === record && row.key === id);
     return matches.length === 1 && (!request.declarationPath || matches[0].path === request.declarationPath)
-      && this.openPackManagementRecord(documentSeed(matches[0]));
+      && this.openWorkbenchToolRecord(documentSeed(matches[0]));
   }
 
   private openRecoveryResource(request: EditorResourceOpenRequest): boolean {
@@ -3249,10 +3253,11 @@ export class UIController {
     });
   }
 
-  private openPackManagementRecord(seed: BrowseInstanceSeed<EditorBrowseInstanceState>): boolean {
+  private openWorkbenchToolRecord(seed: BrowseInstanceSeed<EditorBrowseInstanceState>, duplicate?: true): boolean {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
     return this.transitionWorkbench((_rollback, prepareLeave) => {
-      const opened = this.browseInstances.openTarget(seed, prepareLeave);
+      const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepareLeave)
+        : this.browseInstances.openTarget(seed, prepareLeave);
       if (!opened.ok) throw new Error(opened.message);
     });
   }
@@ -3513,6 +3518,20 @@ export class UIController {
     return true;
   }
 
+  /** Composition seam: withdraw only after the ordinary owned tab-close pipeline. */
+  installAuthorMarkdown() {
+    const lease = this.workbench.registerTool(authorMarkdownTool({
+      runtime: () => this.workbenchContentRuntime,
+      current: () => !this.destroyed && lease.current(),
+      active: state => this.workbench.isOpen && this.browseInstances.active?.state === state,
+      open: (seed, duplicate) => this.openWorkbenchToolRecord(seed, duplicate),
+      refresh: state => {
+        if (this.workbench.isOpen && this.browseInstances.active?.state === state) this.refreshWorkbenchToolColumns(['center']);
+      },
+    }));
+    return lease;
+  }
+
   private registerWorkbenchDocuments(): void {
     const unavailable = () => new Error('无法准备工作台目标。');
     this.workbench.registerDocument({
@@ -3680,8 +3699,8 @@ export class UIController {
     return this.withExplorerSources(section, ctx, { pending:{}, ...provider, describe: () => {
       const description = provider.describe();
       const extra = section === 'datapacks'
-        ? settingsPane(this, ctx, seed => this.openPackManagementRecord(seed))
-        : entityPane(this, ctx, section, seed => this.openPackManagementRecord(seed));
+        ? settingsPane(this, ctx, seed => this.openWorkbenchToolRecord(seed))
+        : entityPane(this, ctx, section, seed => this.openWorkbenchToolRecord(seed));
       return singleTree(section, this.workbench.explorer.snapshot(section), extra, description);
     }, beforeRemove: root => this.popovers.dismissBeforeRootMutation(root),
       openResource: request => this.dispatchEditorResource(request) });

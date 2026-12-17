@@ -882,7 +882,7 @@ async function exerciseRelease(Store: typeof IndexedDbPackSnapshotStore, Library
 
 async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
-  readArchive: typeof prepareLibraryImport) {
+  readArchive: typeof prepareLibraryImport, Controller: typeof import('../../src/ui/controller/controller').UIController) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
   }
@@ -967,6 +967,24 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     choose(invalid);
     check(text().readOnly && document.querySelector('[data-working-text-error]')?.textContent?.includes(invalid),
       'Malformed UTF-8 was not shown as read-only');
+    modal.close();
+    const root = document.body.appendChild(document.createElement('main'));
+    const controller = new Controller(second.runtime, root);
+    try {
+      controller.openWorldBrowser(true);
+      openFiles(controller, second.runtime, id);
+      await wait(() => Boolean(select()), 'Workbench raw source did not open');
+      choose(invalid);
+      document.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]')!.click();
+      await wait(() => root.querySelector<HTMLTextAreaElement>('[data-author-markdown]')?.readOnly === true,
+        'Workbench malformed UTF-8 did not fail closed');
+      check(root.querySelector('[data-markdown-status]')?.textContent?.includes(invalid)
+        && root.querySelector<HTMLButtonElement>('[data-markdown-save]')?.disabled
+        && second.runtime.workingCopies.get(id)!.baseline.find(file => file.path === invalid)?.blob?.size === 2,
+        'Workbench UTF-8 diagnostic lost bytes or still offered a save');
+    } finally { controller.destroy(); root.remove(); localStorage.removeItem('arona-clicker.workbench-descriptions'); }
+    openFiles(controls, second.runtime, id);
+    await wait(() => Boolean(select()), 'Raw source did not reopen after UTF-8 proof');
     choose(path);
     await first.runtime.workingCopies.reconcileAuthorView(id);
     await first.runtime.workingCopies.flush(first.runtime.workingCopies.edit(id, path, remote));
@@ -1312,6 +1330,105 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
     const root = document.body.appendChild(document.createElement('main'));
     const controller = new Controller(owner.runtime, root);
     try {
+      const savedDescriptionKey = 'arona-clicker.workbench-descriptions';
+      const browserBody = body.replace(/\r\n/g, '\n');
+      const textSelector = '[data-author-markdown]';
+      const launchSelector = '[data-workbench-open-markdown]';
+      const updateMarkdown = (value: string) => {
+        const target = get<HTMLTextAreaElement>(textSelector);
+        target.value = value;
+        target.dispatchEvent(new Event('input', { bubbles: true }));
+      };
+      controller.openWorldBrowser(true);
+      openFiles(controller, owner.runtime, importedId);
+      await wait(() => Boolean(get(launchSelector)), 'Markdown launch was missing from real work files');
+      choose(to);
+      get<HTMLButtonElement>(launchSelector).click();
+      await wait(() => get<HTMLTextAreaElement>(textSelector)?.value === browserBody, 'Markdown source did not open in a real tab');
+      const mdTabs = () => controller.browseInstances.snapshot().instances.filter(tab => tab.providerKey === 'author-markdown');
+      const first = controller.browseInstances.active!;
+      const oldOpen = controller.workbench.tool('author-markdown')!.open!;
+      const id = first.resourceKey!;
+      const request = { origin: 'instance-link', sourceKey: 'pack:' + importedId, declarationPath: to,
+        resource: { providerKey: 'author-markdown', kind: 'markdown', resourceKey: id, id } } as const;
+      updateMarkdown(browserBody + '\nTab A');
+      check((get<HTMLButtonElement>('[data-editor-workspace-action="duplicate"]').click(), mdTabs().length === 2), 'Cannot duplicate authored Markdown');
+      const second = controller.browseInstances.active!;
+      check(get<HTMLTextAreaElement>(textSelector).value === browserBody, 'Duplicate reused another view buffer');
+      updateMarkdown(browserBody + '\nTab B');
+      check(controller.activateEditorBrowseInstance(first.id) && get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab A'),
+        'Switching Markdown tabs exchanged unsubmitted input');
+      const writes = owner.runtime.workingCopies;
+      const originalSaveAction = writes.saveAction.bind(writes);
+      let release!: () => void;
+      const waitForStorage = new Promise<void>(resolve => { release = resolve; });
+      let submissions = 0;
+      writes.saveAction = async ticket => { submissions++; await waitForStorage; return originalSaveAction(ticket); };
+      try {
+        get<HTMLButtonElement>('[data-markdown-save]').click();
+        await wait(() => submissions === 1, 'Markdown save never reached its author action');
+        check(controller.activateEditorBrowseInstance(second.id) && controller.activateEditorBrowseInstance(first.id),
+          'Markdown could not switch away and back during the accepted write');
+        get<HTMLButtonElement>('[data-markdown-save]').click();
+        check(submissions === 1, 'Returning to Markdown resubmitted the exact accepted write');
+        release();
+        await wait(() => Boolean(get('[data-markdown-status]')?.textContent?.includes('已保存')), 'Missing Markdown durable save receipt');
+      } finally { release(); writes.saveAction = originalSaveAction; }
+      const savedMarkdown = await owner.runtime.previewAuthorFilePack(importedId);
+      check((await savedMarkdown.files.find(file => file.path === to)?.bytes.text())?.endsWith('Tab A'), 'Markdown did not persist its exact source');
+      check(controller.activateEditorBrowseInstance(second.id), 'Cannot return to duplicate Markdown');
+      await wait(() => get<HTMLTextAreaElement>(textSelector)?.readOnly, 'Stale Markdown draft was not fenced');
+      check(get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab B'), 'Conflict destroyed the original local draft');
+      const closeTab = (tab: typeof first) => get<HTMLButtonElement>(
+        '[data-editor-workspace-action="close"][data-editor-instance="' + tab.id + '"]').click();
+      closeTab(second);
+      get<HTMLButtonElement>('[data-modal-action="cancel-close"]').click();
+      check(mdTabs().length === 2 && get<HTMLTextAreaElement>(textSelector).value.endsWith('Tab B')
+        && !controller.authorMarkdownRegistration.release(), 'Cancel close lost draft or allowed live withdrawal');
+      closeTab(second);
+      get<HTMLButtonElement>('[data-modal-action="save-view"]').click();
+      await wait(() => Boolean(get('[data-author-close-status]')?.textContent?.includes('不能覆盖')), 'Conflicting save-and-close was not visibly rejected');
+      get<HTMLButtonElement>('[data-modal-action="discard-view"]').click();
+      const descriptionsWithMarkdown = localStorage.getItem(savedDescriptionKey)!;
+      check(descriptionsWithMarkdown.includes('author-markdown'), 'Markdown was not saved as a workbench descriptor');
+      const restoredRoot = document.body.appendChild(document.createElement('main'));
+      const restored = new Controller(owner.runtime, restoredRoot);
+      try {
+        restored.openWorldBrowser(true);
+        await wait(() => restoredRoot.querySelector<HTMLTextAreaElement>(textSelector)?.value?.endsWith('Tab A') === true,
+          'Restored Markdown did not open the exact persisted resource');
+      } finally { restored.destroy(); restoredRoot.remove(); }
+      check(controller.activateEditorBrowseInstance(first.id), 'Cannot return to first Markdown view');
+      updateMarkdown(browserBody);
+      get<HTMLButtonElement>('[data-markdown-save]').click();
+      await wait(() => Boolean(get('[data-markdown-status]')?.textContent?.includes('已保存')), 'Could not restore test fixture content');
+      closeTab(first);
+      check(!mdTabs().length, 'Closing Markdown did not dispose its instances');
+      openFiles(controller, owner.runtime, importedId);
+      await wait(() => Boolean(get(launchSelector)), 'Could not capture old Markdown launcher');
+      choose(to);
+      const oldLauncher = get<HTMLButtonElement>(launchSelector);
+      check(controller.authorMarkdownRegistration.release(), 'Could not withdraw the closed Markdown Provider');
+      oldLauncher.click();
+      check(!mdTabs().length && controller.modal.isOpen(), 'Retired launcher reopened the Markdown tool');
+      controller.modal.close();
+      localStorage.setItem(savedDescriptionKey, descriptionsWithMarkdown);
+      const absentRoot = document.body.appendChild(document.createElement('main'));
+      const absent = new Controller(owner.runtime, absentRoot);
+      try {
+        check(absent.authorMarkdownRegistration.release(), 'Cannot configure absent Provider in real host');
+        absent.openWorldBrowser(true);
+        check(!absent.browseInstances.snapshot().instances.some(tab => tab.providerKey === 'author-markdown')
+          && !absent.workbench.openResource(request), 'Withdrawn Provider restored a ghost tab');
+        openFiles(absent, owner.runtime, importedId);
+        await wait(() => Boolean(get('[data-working-file]')), 'Intentional raw recovery stopped after withdrawal');
+        choose(to);
+        check(!get(launchSelector) && get<HTMLTextAreaElement>('[data-working-text]').value === browserBody,
+          'Raw recovery became unavailable or kept a retired shortcut');
+        absent.modal.close();
+      } finally { absent.destroy(); absentRoot.remove(); }
+      const replacement = controller.installAuthorMarkdown();
+      check(!oldOpen(request) && !mdTabs().length && replacement.release(), 'Retired scoped callback gained rights after reinstall');
       controller.storyEditor.preferAdvancedWorkspace();
       await wait(() => controller.storyEditor.openFromExplorer({ kind: 'story', id: storyId }, 'pack:' + importedId),
         'Story editor could not open the reimported Story');
@@ -1934,7 +2051,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
         phase = 'organization and cross-instance bookmarks';
         await (${exerciseOrganization.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, createWorkingDefinitionFile, prepareLibraryImport, UIController, readAuthorOrganization);
         phase = 'Markdown files';
-        await (${exerciseMarkdown.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, prepareLibraryImport);
+        await (${exerciseMarkdown.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, openPackWorkingFiles, ModalManager, prepareLibraryImport, UIController);
         phase = 'package release';
         await (${exerciseRelease.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, prepareLibraryImport);
         phase = 'real IndexedDB storage';
