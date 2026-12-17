@@ -78,7 +78,6 @@ export function bindEvents(ctrl: UIController): () => void {
       if (current && (!current.runId || current.runId === runId)) ctrl.commands.cancelReplayStory(channel);
     });
   };
-  let achievementRefreshQueued = false;
   let storyMovementRefreshQueued = false;
   let areaStoryQuickRefreshQueued = false;
   let playbackRefreshQueued = false;
@@ -101,16 +100,6 @@ export function bindEvents(ctrl: UIController): () => void {
         .map(button => button.dataset.areaStoryQuickEnter ?? '');
       if (column.dataset.columnBinding !== areaId || expected.length !== actual.length
         || expected.some((entryId, index) => entryId !== actual[index])) ctrl.refreshObservedRegion('area-navigation', surface);
-    });
-  };
-  const scheduleAchievementRefresh = (): void => {
-    if (!ctrl.started || ctrl.panelState.service !== 'records' || achievementRefreshQueued) return;
-    achievementRefreshQueued = true;
-    const surface = ctrl.getCurrentSurfaceToken();
-    queueMicrotask(() => {
-      if (disposed) return;
-      achievementRefreshQueued = false;
-      ctrl.refreshObservedRegion('achievement-records', surface);
     });
   };
   // Story 状态事件可能在同一同步结算里成对重入（旧 run replaced → 新 run triggered，
@@ -229,10 +218,11 @@ export function bindEvents(ctrl: UIController): () => void {
     if (event.type === 'resourceChanged'
       || event.type === 'spotProduced'
       || event.type === 'itemCollected'
-      || event.type === 'tick') {
-      // EventBus typed handlers (including milestone completion) run before wildcard handlers;
-      // defer the DOM patch until the full synchronous dispatch and nested effects have settled.
-      scheduleAchievementRefresh();
+      || event.type === 'tick' || event.type === 'initEntered' || event.type === 'areaEntered'
+      || event.type === 'areaDefinitionChanged' || event.type === 'initDefinitionChanged' || event.type === 'storyCompleted'
+      || event.type === 'spotLevelChanged') {
+      // Read committed facts after the synchronous event stack, including nested milestone effects.
+      ctrl.requestAchievementRefresh();
     }
     // 生产类高频事件由 refreshLight 覆盖数值，不参与揭示评估
     if (event.type === 'tick' || event.type === 'spotProduced') return;

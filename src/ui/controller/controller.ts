@@ -771,6 +771,7 @@ export class UIController {
 
   /** 轻量刷新：每 Tick 只更新资源数字节点，不重建 #app DOM（委托 controller-core）。 */
   refreshLight(): void {
+    this.requestAchievementRefresh(true);
     this.refreshStats.lightRefreshes += 1;
     this.publishRefreshStats();
     refreshLightImpl(this);
@@ -794,9 +795,16 @@ export class UIController {
   }
 
   /** These observation consumers project settled data without an independent DOM write path. */
-  refreshObservedRegion(region: 'chat-playback' | 'area-navigation' | 'achievement-records', token?: UISurfaceToken): void {
+  refreshObservedRegion(region: 'chat-playback' | 'area-navigation', token?: UISurfaceToken): void {
     this.updates.applyNow({ type: 'region', destination: { kind: 'host' }, token,
       hostId: 'workspace.observations.' + region, reason: region });
+  }
+
+  requestAchievementRefresh(immediate = false): void {
+    if (!this.started || this.panelState.service !== 'records') return;
+    this.requestUIUpdate({ type:'region', destination:{ kind:'host' },
+      hostId:'workspace.observations.achievement-records', reason:'records-facts' });
+    if (immediate) this.flushUIUpdates();
   }
 
   /** 已挂载 Operation 内的单次命令提交一份 detached View，并只更新该工作区区域。 */
@@ -1769,7 +1777,9 @@ export class UIController {
       if (update.hostId.startsWith('workspace.observations.')) {
         if (update.hostId === 'workspace.observations.chat-playback') this.refreshChatPanel();
         else if (update.hostId === 'workspace.observations.area-navigation') this.refreshPanels(['left']);
-        else if (update.hostId === 'workspace.observations.achievement-records') refreshAchievementRows(this);
+        else if (update.hostId === 'workspace.observations.achievement-records') {
+          if (!refreshAchievementRows(this)) return 'not-found';
+        }
         else return 'unsupported';
         this.recordUIUpdate(update, 'applied');
         return 'applied';

@@ -64,7 +64,7 @@ export interface UIContext {
   hoverTextColorModeForHost(hostId: string): PresentationTextColorMode;
 }
 
-const formatNumber = (value: number) => Math.floor(value).toLocaleString('en-US');
+export const formatNumber = (value: number) => Math.floor(value).toLocaleString('en-US');
 
 export const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',

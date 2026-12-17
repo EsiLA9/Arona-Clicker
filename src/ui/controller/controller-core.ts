@@ -6,7 +6,7 @@
 
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { Resource } from '../../arona-clicker/types/ids';
-import { createUIContext } from '../runtime/context';
+import { createUIContext, formatNumber } from '../runtime/context';
 import type { ChatEntry } from '../components/story/story';
 import { createWorkspaceNavigation } from '../workspace/workspace-router';
 
@@ -20,6 +20,8 @@ import {
   getStoryReveal,
 } from '../components/tooltip/tooltip';
 import type { UIController } from './controller';
+import { achievementShape, renderAchievementGroups } from '../components/shared/service-workspace';
+import { patchEditorDOM } from '../workspace/editor-dom';
 
 /** 揭示状态指纹：计算全部实体（Spot / Enhancement / Init / Area / Story）的当前揭示级别。 */
 export function computeRevealFingerprint(ctrl: UIController): string {
@@ -76,31 +78,37 @@ export function refreshRevealIfChanged(ctrl: UIController): void {
   }
 }
 
-/** 更新 Records 中已挂载成就行的文字，不重建行或其父级。 */
-export function refreshAchievementRows(ctrl: UIController): void {
-  if (!ctrl.started || ctrl.panelState.service !== 'records') return;
-  const recordsRoot = ctrl.root.querySelector<HTMLElement>('[data-workspace-frame="service-records"]');
-  if (!recordsRoot?.isConnected) return;
-  const rows = [...recordsRoot.querySelectorAll<HTMLElement>('[data-achievement-id]')];
-  if (rows.length === 0) return;
-
-  const byId = new Map(ctrl.game.getAchievementView().map(item => [item.id, item]));
-  const ctx = createUIContext(ctrl.game);
-  for (const row of rows) {
+/** Update only the mounted Records group, leaving the service shell and controls in place. */
+export function refreshAchievementRows(ctrl: UIController): boolean {
+  if (!ctrl.started || ctrl.panelState.service !== 'records') return false;
+  const groups = ctrl.root.querySelector<HTMLElement>('[data-workspace-frame="service-records"] [data-achievement-groups]');
+  if (!groups?.isConnected) return false;
+  const items = ctrl.game.getAchievementView();
+  if (groups.dataset.achievementShape !== achievementShape(ctrl.game.registry, items)) {
+    const active = groups.ownerDocument.activeElement;
+    const template = groups.ownerDocument.createElement('template');
+    template.innerHTML = renderAchievementGroups(createUIContext(ctrl.game), items);
+    patchEditorDOM(groups, template.content.firstElementChild as HTMLElement,
+      removed => ctrl.popovers.dismissBeforeRootMutation(removed));
+    if (active instanceof HTMLElement && active.isConnected && groups.contains(active)
+      && groups.ownerDocument.activeElement !== active) active.focus({ preventScroll:true });
+    return true;
+  }
+  const byId = new Map(items.map(item => [item.id, item]));
+  const set = (row: HTMLElement, selector: string, value: string) => {
+    const text = row.querySelector(selector)?.firstChild;
+    if (text?.nodeType === Node.TEXT_NODE && text.nodeValue !== value) text.nodeValue = value;
+  };
+  for (const row of groups.querySelectorAll<HTMLElement>('[data-achievement-id]')) {
     const item = byId.get(row.dataset.achievementId ?? '');
     if (!item) continue;
-
-    const status = row.querySelector<HTMLElement>('[data-achievement-status]');
-    if (status) status.textContent = item.completed ? '已完成' : '未完成';
-
+    set(row, '[data-achievement-status]', item.completed ? '已完成' : '未完成');
     if (!item.progress) continue;
-    const current = row.querySelector<HTMLElement>('[data-achievement-progress-current]');
-    const comparison = row.querySelector<HTMLElement>('[data-achievement-progress-comparison]');
-    const target = row.querySelector<HTMLElement>('[data-achievement-progress-target]');
-    if (current) current.textContent = ctx.formatNumber(item.progress.current);
-    if (comparison) comparison.textContent = item.progress.comparator === '>=' ? '≥' : '>';
-    if (target) target.textContent = ctx.formatNumber(item.progress.target);
+    set(row, '[data-achievement-progress-current]', formatNumber(item.progress.current));
+    set(row, '[data-achievement-progress-comparison]', item.progress.comparator === '>=' ? '≥' : '>');
+    set(row, '[data-achievement-progress-target]', formatNumber(item.progress.target));
   }
+  return true;
 }
 
 /**
@@ -109,7 +117,6 @@ export function refreshAchievementRows(ctrl: UIController): void {
  */
 export function refreshLight(ctrl: UIController): void {
   const areaMapActive = ctrl.areaMaps.refresh();
-  refreshAchievementRows(ctrl);
   // 兜底：奖励/移动通知排队后若没有后续聊天刷新，由下一 Tick 补一次聊天范围刷新
   if (!areaMapActive && (ctrl.pendingRewardChats.length > 0 || ctrl.pendingTravelChats.length > 0)) {
     if (!ctrl.notificationFallbackRendered) {

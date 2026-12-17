@@ -1,3 +1,4 @@
+import { displayName } from '../../../engine/core/display-name';
 import type { UIContext } from '../../runtime/context';
 import type { PackCatalogEntry } from '../../../arona-clicker/contracts/index';
 import type { AchievementViewItem } from '../../../arona-clicker/read-model/achievement-view';
@@ -153,9 +154,23 @@ function renderSavesMain(ctx: UIContext): string {
     <section class="service-card"><h3>读取前检查</h3><p>读取会替换当前运行状态。实际覆盖范围与数据包环境差异将在后续存档检查面板中展开。</p></section>`;
 }
 
-function renderAchievementGroups(ctx: UIContext): string {
+/** Shape only: changing progress or completion does not require rebuilding HTML. */
+export function achievementShape(registry: UIContext['game']['registry'], items: readonly AchievementViewItem[]): string {
+  const labels = new Map<string, string>();
+  for (const item of items) {
+    const group = JSON.stringify([item.initId, item.areaId]);
+    if (!labels.has(group)) labels.set(group, displayName(registry, 'init', item.initId) + ' · ' + displayName(registry, 'area', item.areaId));
+  }
+  return JSON.stringify([[...labels], items.map(item => [item.id, item.initId, item.areaId, item.title, item.clue, item.rewardDescription, !!item.progress])]);
+}
+
+export function renderAchievementGroups(ctx: UIContext, items = ctx.game.getAchievementView()): string {
+  return `<div data-achievement-groups data-achievement-shape="${escape(achievementShape(ctx.game.registry, items))}">${achievementGroupsContent(ctx, items)}</div>`;
+}
+
+function achievementGroupsContent(ctx: UIContext, items: readonly AchievementViewItem[]): string {
   const groups = new Map<string, { initId: string; areaId: string; items: AchievementViewItem[] }>();
-  for (const item of ctx.game.getAchievementView()) {
+  for (const item of items) {
     const key = JSON.stringify([item.initId, item.areaId]);
     let group = groups.get(key);
     if (!group) {
@@ -166,24 +181,20 @@ function renderAchievementGroups(ctx: UIContext): string {
   }
 
   if (groups.size === 0) {
-    return `<section class="service-card" data-achievement-empty-state><div class="panel-heading"><h3>区域成就</h3></div><p data-achievement-empty>目前没有已发现的区域成就。到访相关区域后，成就会出现在这里。</p></section>`;
+    return `<section class="service-card" data-ui-key="achievements-empty" data-achievement-empty-state><div class="panel-heading"><h3>区域成就</h3></div><p data-achievement-empty>目前没有已发现的区域成就。到访相关区域后，成就会出现在这里。</p></section>`;
   }
 
-  return [...groups.values()].map(group => `
-    <section class="service-card" data-achievement-group data-achievement-init="${escape(group.initId)}" data-achievement-area="${escape(group.areaId)}">
-      <div class="panel-heading"><h3>${escape(ctx.nameOf('init', group.initId))} · ${escape(ctx.nameOf('area', group.areaId))}</h3><span class="index">${group.items.length} 项</span></div>
-      ${group.items.map(item => {
+  return [...groups.values()].map(group => `<section class="service-card" data-ui-key="${escape(JSON.stringify([group.initId, group.areaId]))}" data-achievement-group data-achievement-init="${escape(group.initId)}" data-achievement-area="${escape(group.areaId)}"><div class="panel-heading"><h3>${escape(ctx.nameOf('init', group.initId))} · ${escape(ctx.nameOf('area', group.areaId))}</h3><span class="index">${group.items.length} 项</span></div>${group.items.map(item => {
         const progress = item.progress
           ? `<p data-achievement-progress>进度 <span data-achievement-progress-current>${escape(ctx.formatNumber(item.progress.current))}</span> / <span data-achievement-progress-comparison>${item.progress.comparator === '>=' ? '≥' : '>'}</span> <span data-achievement-progress-target>${escape(ctx.formatNumber(item.progress.target))}</span></p>`
           : '';
-        return `<article data-achievement-id="${escape(item.id)}">
+        return `<article data-ui-key="${escape(item.id)}" data-achievement-id="${escape(item.id)}">
           <div class="panel-heading"><h4>${escape(item.title)}</h4><span class="service-status" data-achievement-status>${item.completed ? '已完成' : '未完成'}</span></div>
           <p>${escape(item.clue)}</p>
           <p>奖励说明：${escape(item.rewardDescription)}</p>
           ${progress}
         </article>`;
-      }).join('')}
-    </section>`).join('');
+      }).join('')}</section>`).join('');
 }
 
 function renderRecordsHeader(ctx: UIContext): string {

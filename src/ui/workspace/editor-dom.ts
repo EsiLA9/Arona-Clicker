@@ -1,4 +1,4 @@
-/** Reconcile only editor regions. Keys preserve tree rows, author nodes and live controls. */
+/** Reconcile an owned region. Keys preserve tree rows, author nodes and live controls. */
 function key(node: Node): string | null {
   if (!(node instanceof HTMLElement)) return null;
   // Theme projection may insert a background before the content wrapper. Both
@@ -7,7 +7,7 @@ function key(node: Node): string | null {
     if (node.classList.contains(role)) return role;
   }
   if (node.dataset.columnInstance) return `column:${node.dataset.columnInstance}`;
-  return node.dataset.editorKey ?? (node.dataset.directoryField ? `directory-field:${node.dataset.directoryField}`
+  return node.dataset.uiKey ?? node.dataset.editorKey ?? (node.dataset.directoryField ? `directory-field:${node.dataset.directoryField}`
     : node.dataset.editorAction ? `action:${node.dataset.editorAction}` : null);
 }
 function compatible(current: Node, next: Node): boolean {
@@ -33,7 +33,7 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
   const children = [...current.childNodes];
   const used = new Set<Node>();
   // Wide groups such as a flat Datapack have hundreds of keyed siblings.
-  const keyed = children.length > 16 && current.matches('ul.editor-directory-tree') ? new Map<string, Node[]>() : undefined;
+  const keyed = children.length > 16 && current.matches('ul.editor-directory-tree, [data-achievement-groups], [data-achievement-group]') ? new Map<string, Node[]>() : undefined;
   if (keyed) for (const child of children) {
     const childKey = key(child);
     if (childKey === null) continue;
