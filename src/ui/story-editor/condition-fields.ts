@@ -12,6 +12,9 @@ export const STORY_CONDITION_TARGETS: readonly [ConditionTarget, string][] = [
 export const STORY_CONDITION_REFERENCES: Partial<Record<ConditionTarget, StoryReferenceKind>> = {
   resource: 'resource', spotLevel: 'spot', hasEnh: 'enhancement',
   hasReadStory: 'story', hasReadStoryInRun: 'story', visitedStoryInChain: 'story',
+  affectionLevel: 'variant',
+  area: 'area',
+  hasAreaMap: 'areaMap',
 };
 
 export const STORY_CONDITION_COMPARATORS: readonly [Comparator, string][] = [
