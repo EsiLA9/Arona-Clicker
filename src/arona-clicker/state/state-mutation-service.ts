@@ -8,7 +8,7 @@ import { itemAccount, numericAmount, resourceAccount } from '../services/economy
 import { readPaymentAccount } from '../services/economy/payment-accounts';
 import { CommandCommit, detachReceipt } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
-import { readResourceAmount } from './resource-balances';
+import { readResourceAmount, type ResourceWalletDefinitions } from './resource-balances';
 // ============================================================
 // engine/state-mutation-service.ts — 统一运行时状态写入入口
 // ============================================================
@@ -38,7 +38,6 @@ import type {
   RevealedInformationTarget,
 } from '../types/state';
 import type { StoredCustomTheme, ThemeAttachment, UserThemeDraft, UserThemeState } from '../types/user-theme';
-import { isGlobalResource } from '../types/ids';
 import { TagPath, tagDisplay, tagKey } from '../../engine/core/tag';
 import { EventBus } from '../../engine/core/event-bus';
 import { StatsService } from '../../engine/stats/stats';
@@ -112,6 +111,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   constructor(
     private readonly eventBus: EventBus,
+    private readonly resourceDefinitions: ResourceWalletDefinitions,
     private readonly statsService?: StatsService,
     private progression: CharacterProgressionPort | null = null,
     private readonly assertWrite: () => void = () => {},
@@ -346,7 +346,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     }
     const state = this.current;
     return { value, ledger:journal.finish(account => {
-      if (account.kind === 'resource') return readResourceAmount(account.id,state);
+      if (account.kind === 'resource') return readResourceAmount(this.resourceDefinitions, account.id,state);
       if (account.kind === 'item') return state.inventory[account.id] ?? 0;
       return state.fragments?.[account.id] ?? 0;
     }) };
@@ -407,7 +407,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     bucket[resource] = newValue;
     if (before !== newValue) {
       this.resourceInvalidator?.(resource);
-      if (this.paymentReactions) this.accountChanged(resourceAccount(resource),before ?? 0,newValue);
+      if (this.paymentReactions) this.accountChanged(resourceAccount(this.resourceDefinitions, resource),before ?? 0,newValue);
     }
   }
 
@@ -457,12 +457,14 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** 资源实际存放的桶：全局资源放 globalResources（跨世界线），其余放 resources。 */
   private resourceBucket(resource: string): Record<string, number> {
     const state = this.current;
-    if (isGlobalResource(resource)) return (state.globalResources ??= {});
-    return state.resources;
+    const wallet = this.resourceDefinitions.resourceWalletOf(resource);
+    if (wallet === 'Global') return (state.globalResources ??= {});
+    if (wallet === 'InitRun' && state.activeInit && state.worldProgressId) return state.resources;
+    throw new Error(wallet === undefined ? `UnknownResource:${resource}` : `ResourceWithoutInitRun:${resource}`);
   }
 
   changeResource(resource: string, delta: number): number {
-    const before = readResourceAmount(resource, this.current);
+    const before = readResourceAmount(this.resourceDefinitions, resource, this.current);
     return this.commitResourceValue(resource, before, before + delta);
   }
 
@@ -488,7 +490,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** A finite, positive production credit returns this write's actual delta, not a later event-adjusted balance. */
   produceResource(resource: string, gain: number, witness?: WitnessWriter): number {
     if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
-    const before = readResourceAmount(resource, this.current);
+    const before = readResourceAmount(this.resourceDefinitions, resource, this.current);
     const after = before + gain;
     const actual = after - before;
     if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
@@ -505,7 +507,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   }
 
   setResource(resource: string, value: number): number {
-    return this.commitResourceValue(resource, readResourceAmount(resource, this.current), value);
+    return this.commitResourceValue(resource, readResourceAmount(this.resourceDefinitions, resource, this.current), value);
   }
 
   setSpotLevel(spotId: string, level: number): void {
@@ -1176,7 +1178,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const state = this.current;
     const oldLevel = state.spotLevels[commit.spotId] ?? 0;
     const resourceFacts = Object.entries(commit.resourceDeltas).flatMap(([resource, delta]) => {
-      const before = readResourceAmount(resource, state);
+      const before = readResourceAmount(this.resourceDefinitions, resource, state);
       const fact = resourceChange(resource, before, before + delta);
       return fact ? [fact] : [];
     });
@@ -1445,7 +1447,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   private effectTargetValue(effect: Effect): EffectReceiptValue | undefined {
     const state = this.current;
     switch (effect.op) {
-      case 'setResource': case 'addResource': return (isGlobalResource(effect.target) ? state.globalResources : state.resources)?.[effect.target] ?? 0;
+      case 'setResource': case 'addResource': return readResourceAmount(this.resourceDefinitions, effect.target, state);
       case 'setSpotLevel': case 'addSpotLevel': return state.spotLevels[effect.target] ?? 0;
       case 'setManager': return state.spotManagers[effect.target];
       case 'addEnhancement': return state.unlockedEnhancements.includes(String(effect.value));

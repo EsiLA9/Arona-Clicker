@@ -32,7 +32,7 @@ UI 命令 → Runtime / 领域服务 → StateMutationService → PlayerState �
 
 ### 例子：资源变化
 
-`StateMutationService.changeResource()` 更新对应资源桶后发出 `resourceChanged`，事件中包含资源 ID、变化量和新值；订阅者据此更新派生结果或检查响应规则。测试 `tests/engine/core/state-mutation-service.test.ts` 中的 `mutates state and emits one resource event` 将状态结果与事件一起核对。`isGlobalResource()` 按产品侧全局资源 ID 集合选择 `globalResources` 或当前 Init 的 `resources`，因此调用前应区分资源 ID 和当前数量。
+`StateMutationService.changeResource()` 更新对应资源桶后发出 `resourceChanged`，事件中包含资源 ID、变化量和新值；订阅者据此更新派生结果或检查响应规则。测试 `tests/engine/core/state-mutation-service.test.ts` 中的 `mutates state and emits one resource event` 将状态结果与事件一起核对。获采用的 `resourceDefinitions` 决定钱包：`wallet: "Global"` 使用档案共享的 `globalResources`，`"InitRun"` 或省略字段使用当前世界轮次的 `resources`。标签、显示条件与排序均不参与钱包地址；尚无定义的资源不能入账，旧钱包中的余额不因采用覆盖而被移到新钱包。
 
 地图首次收录发出 `areaMapCollected`，并驱动 `hasAreaMap` 条件、地图册投影和相应订阅者；同一 Init 重复收录是 no-op。知识写入发出 `informationRevealed`，条件知识与显式剧情告知都经过信息揭示领域的目标校验。事件通知写入已发生的状态变化，不代表地图已经打开或区域已经到访。
 

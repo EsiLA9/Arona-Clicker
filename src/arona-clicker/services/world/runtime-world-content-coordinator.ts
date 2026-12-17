@@ -74,7 +74,7 @@ function areaMapId(modName: string, idName: string): string {
 
 function inputContext(registry: Registry) {
   return {
-    resourceIds: new Set(registry.resourceDisplays.keys()),
+    resourceIds: new Set(registry.resourceDefinitions.keys()),
   };
 }
 

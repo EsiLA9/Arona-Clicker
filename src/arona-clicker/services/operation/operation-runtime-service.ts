@@ -1,6 +1,6 @@
 import type { AccountSettlement } from '../../contracts/economy/payment';
 import type { PreparedOwnerWrite } from '../../contracts/runtime/command-outcome';
-import { authorizePayment, paymentRow, resourceAccount } from '../economy/payment-authorization';
+import { authorizePayment, paymentRow } from '../economy/payment-authorization';
 import { decideStep, equalStepInput } from '../runtime/step-retry';
 import type { StepDenial } from '../../contracts/runtime/step-retry';
 import type {
@@ -1579,7 +1579,10 @@ function sameAwardEvidence(expected:unknown,actual:unknown):boolean {
 
 function matchesRewardAward(reward:OperationRewardDef,value:AccountSettlement):boolean {
   try {
-    const account = resourceAccount(reward.resourceId);
+    // Historical reward evidence retains its original wallet. Live dispatch resolves the
+    // effective account through the resource definition before creating this grant.
+    if (value.account.kind !== 'resource' || value.account.id !== reward.resourceId) return false;
+    const account = value.account;
     const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
     const expected = authorizePayment([row],()=>({rawBefore:value.rawBefore}));
     return expected.payable && sameAwardEvidence(expected.accounts[0],value);

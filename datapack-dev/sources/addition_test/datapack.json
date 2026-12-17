@@ -35,7 +35,7 @@
     "characterVariants": [
       "addition-test:variant:observer"
     ],
-    "resourceDisplays": [
+    "resourceDefinitions": [
       "base:resource:credit",
       "base:resource:pyroxene"
     ],

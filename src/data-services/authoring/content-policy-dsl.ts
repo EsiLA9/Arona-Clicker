@@ -159,7 +159,7 @@ export function validateFunctionalityList(
         return fail(`${itemPath}.resource`, '产出资源必须是非空字符串');
       }
       if (context?.resourceIds && !context.resourceIds.has(item.resource)) {
-        return fail(`${itemPath}.resource`, `资源未出现在 resourceDisplays 中：${item.resource}`);
+        return fail(`${itemPath}.resource`, `资源未出现在 resourceDefinitions 中：${item.resource}`);
       }
       const amount = kind === 'flow' ? item.amount : item.amountPerLevel;
       if (!isFiniteNumber(amount) || amount <= 0) {
@@ -277,7 +277,7 @@ export function validatePaymentOptionList(
       const target = cost[targetKey];
       if (typeof target !== 'string' || target.trim() === '') return fail(`${costPath}.${targetKey}`, '支付资产引用不能为空');
       if (cost.type === 'resource' && context?.resourceIds && !context.resourceIds.has(target)) {
-        return fail(`${costPath}.resourceId`, `资源未出现在 resourceDisplays 中：${target}`);
+        return fail(`${costPath}.resourceId`, `资源未出现在 resourceDefinitions 中：${target}`);
       }
       if (cost.type === 'item' && context?.itemIds && !context.itemIds.has(target)) {
         return fail(`${costPath}.itemId`, `物品未注册：${target}`);

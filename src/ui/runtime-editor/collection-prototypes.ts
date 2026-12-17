@@ -97,7 +97,7 @@ function optionList(esc: (value: string) => string, options: ReadonlyArray<{ val
 }
 
 function resourceOptions(ctx: UIContext) {
-  return [...ctx.game.registry.resourceDisplays.values()]
+  return [...ctx.game.registry.resourceDefinitions.values()]
     .sort((left, right) => (left.order ?? 0) - (right.order ?? 0))
     .map(resource => ({ value: resource.resourceId, label: resource.label || resource.resourceId }));
 }
@@ -150,7 +150,7 @@ export const FUNCTIONALITY_PROTOTYPE: CollectionPrototype<SpotFunctionalityDraft
       id: `functionality-${Date.now().toString(36)}`,
       kind: 'flow',
       requiresOwned: true,
-      resource: [...ctx.game.registry.resourceDisplays.keys()][0] ?? '',
+      resource: [...ctx.game.registry.resourceDefinitions.keys()][0] ?? '',
       amount: 1,
     };
   },

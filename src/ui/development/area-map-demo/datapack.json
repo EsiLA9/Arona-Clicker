@@ -7,7 +7,7 @@
     "content.json"
   ],
   "order": {
-    "resourceDisplays": [
+    "resourceDefinitions": [
       "area-map-demo:resource:permit"
     ],
     "inits": [

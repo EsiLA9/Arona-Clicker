@@ -24,7 +24,7 @@
     "content/passivePools.json",
     "content/passiveStories.json",
     "content/pics.json",
-    "content/resourceDisplays.json",
+    "content/resourceDefinitions.json",
     "content/shops.json",
     "content/spots.json",
     "content/stories.json",
@@ -258,7 +258,7 @@
       "miyako",
       "saori"
     ],
-    "resourceDisplays": [
+    "resourceDefinitions": [
       "base:resource:credit",
       "base:resource:pyroxene"
     ],

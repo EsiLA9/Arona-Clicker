@@ -1,6 +1,13 @@
-import type { ReadResourceAmount } from '../../engine/contracts/resource';
-import { isGlobalResource } from '../types/ids';
+import type { ResourceWalletScope } from '../../data-services/contracts/common';
+import type { ResourceBalanceView } from '../../engine/contracts/resource';
 
-/** Read the same authoritative account as StateMutationService; never fall back from global to local. */
-export const readResourceAmount: ReadResourceAmount = (resourceId, state) =>
-  (isGlobalResource(resourceId) ? state.globalResources : state.resources)?.[resourceId] ?? 0;
+export interface ResourceWalletDefinitions {
+  resourceWalletOf(resourceId: string): ResourceWalletScope | undefined;
+}
+
+/** The effective definition, never the title or the presence of a key in either bucket, picks the wallet. */
+export function readResourceAmount(definitions: ResourceWalletDefinitions, resourceId: string, state: ResourceBalanceView): number {
+  const scope = definitions.resourceWalletOf(resourceId);
+  const bucket = scope === 'Global' ? state.globalResources : scope === 'InitRun' ? state.resources : undefined;
+  return bucket && Object.prototype.hasOwnProperty.call(bucket, resourceId) ? bucket[resourceId]! : 0;
+}

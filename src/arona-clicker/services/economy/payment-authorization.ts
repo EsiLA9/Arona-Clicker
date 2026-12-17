@@ -1,10 +1,12 @@
 import type {
   Account, AccountFact, Amount, AccountSettlement, PaymentAuthorization, PaymentRow,
 } from '../../contracts/economy/payment';
-import { isGlobalResource } from '../../types/ids';
+import type { ResourceWalletDefinitions } from '../../state/resource-balances';
 
-export function resourceAccount(id: string): Account {
-  return { kind: 'resource', scope: isGlobalResource(id) ? 'global' : 'init', id };
+export function resourceAccount(definitions: ResourceWalletDefinitions, id: string): Account {
+  const wallet = definitions.resourceWalletOf(id);
+  if (!wallet) throw new PaymentFault('UnknownPaymentResource');
+  return { kind: 'resource', scope: wallet === 'Global' ? 'global' : 'init', id };
 }
 
 export function itemAccount(id: string): Account {
@@ -42,7 +44,7 @@ function cleanId(value: string): boolean {
 
 function validAccount(account: Account): boolean {
   return cleanId(account.id)
-    && (account.kind === 'resource' ? account.scope === resourceAccount(account.id).scope
+    && (account.kind === 'resource' ? (account.scope === 'global' || account.scope === 'init')
       : account.kind === 'item' ? account.scope === 'init'
       : account.kind === 'fragment' && (account.scope === 'global' || account.scope === 'init'));
 }

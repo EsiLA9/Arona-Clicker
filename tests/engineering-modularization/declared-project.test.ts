@@ -55,14 +55,14 @@ it('preserves actual pool picks and ordinals through regrouping and reversed ZIP
 });
 
 it('preserves extras pointers, natural keys, raw fields and ignores unselected JSON', async () => {
-  const chosen={extras:{'a/~':{t:'int',v:2}},resourceDisplays:[{resourceId:'n',label:'New'}],stories:[story('z')]};
+  const chosen={extras:{'a/~':{t:'int',v:2}},resourceDefinitions:[{resourceId:'n',label:'New'}],stories:[story('z')]};
   const files={'x.json':chosen,'y.json':{stories:[story('a')]},'draft.json':'{','.datapack-layout':'{'};
-  const order={resourceDisplays:['n']};
+  const order={resourceDefinitions:['n']};
   const paths=['x.json','y.json'];
   const source=input(files,order,paths);
   const project=await readProject(source);
   expect(project.definitions.find(d=>d.table==='extras')?.source.documentPointer).toBe('/extras/a~1~0');
-  expect(createDefinitionCatalog(project).candidates('resourceDisplays','n')).toHaveLength(1);
+  expect(createDefinitionCatalog(project).candidates('resourceDefinitions','n')).toHaveLength(1);
   expect((await parsePack(source)).datapack.stories.map(s=>s.id)).toEqual(['a','z']);
   const unknown=input({...files,'x.json':{...chosen,future:true}},order,paths);
   const repair=await readProject(unknown);
@@ -87,7 +87,7 @@ it('keeps every conflicting declaration and rejects invalid order and scope', as
 });
 
 it('retains independent failures for inspection, import and publication', async () => {
-  const source = input({ 'a.json': '{', 'b.json': { resourceDisplays:[{label:'Missing key'}],
+  const source = input({ 'a.json': '{', 'b.json': { resourceDefinitions:[{label:'Missing key'}],
     passiveStories: [{ ...entry('m'), activation: { kind: 'random', weight: 1 } }, { ...entry('z'), storyId: '' }] } },
     { passiveStories: ['z', 'm'] });
   const project = await readProject(source);
@@ -95,7 +95,7 @@ it('retains independent failures for inspection, import and publication', async 
     { path: 'a.json', code: 'document.invalid' },
     { path: 'b.json', code: 'entry.invalid', documentPointer: '/passiveStories/0/activation/repeatable' },
     { path: 'b.json', code: 'entry.storyId', documentPointer: '/passiveStories/1/storyId' },
-    { path: 'b.json', code: 'key.required', documentPointer: '/resourceDisplays/0/resourceId' },
+    { path: 'b.json', code: 'key.required', documentPointer: '/resourceDefinitions/0/resourceId' },
   ];
   expect(project.diagnostics).toMatchObject(expected);
   expect(project).not.toHaveProperty('datapack');

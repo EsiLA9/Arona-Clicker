@@ -6,7 +6,6 @@ import {
   type SaveCheckpoint,
   type SaveClock,
 } from '../contracts/runtime/save-checkpoint';
-import { isGlobalResource } from '../types/ids';
 import { at, CheckpointInputError, isJsonObject, readCheckpointJson, rejectInput } from './checkpoint-json';
 
 export type CheckpointIssue = Readonly<{ code: string; path: string; message: string }>;
@@ -128,7 +127,7 @@ const commerceLedger: ReadField = (value, path) => {
     }, { diagnostic:id });
     const account = fields(row.account, at(p, 'account'), { kind: id, scope: id, id });
     const scope = account.scope;
-    const valid = account.kind === 'resource' ? scope === (isGlobalResource(account.id as string) ? 'global' : 'init')
+    const valid = account.kind === 'resource' ? scope === 'global' || scope === 'init'
       : account.kind === 'fragment' ? scope === 'global' || scope === 'init'
       : account.kind === 'item' && scope === 'init';
     if (!valid) rejectInput('commerce-ledger', p, 'Unknown payment account.');

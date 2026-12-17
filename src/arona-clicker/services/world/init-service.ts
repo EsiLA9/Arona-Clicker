@@ -7,7 +7,7 @@ import { readPaymentAccount, paymentBlocker } from '../economy/payment-accounts'
 import type { CommerceDecisionWindow } from '../economy/commerce-decision-window';
 import { rejected, type CommandCommitPort, type CommandOutcome, type CommandPreparation } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, ready, type CommandDecision } from '../../runtime/command-commit';
-import { isGlobalResource } from '../../types/ids';
+import { readResourceAmount } from '../../state/resource-balances';
 // ============================================================
 // arona-clicker/services/init-service.ts — 世界线生命周期 / 区域移动 / 重启
 //
@@ -251,7 +251,7 @@ export class InitService {
 
   /** 与 StateMutationService.resourceBucket 使用同一扣款账户。 */
   getResourceAmount(resourceId: string): number {
-    return (isGlobalResource(resourceId) ? this.state.globalResources : this.state.resources)?.[resourceId] ?? 0;
+    return readResourceAmount(this.opts.registry, resourceId, this.state);
   }
 
   unlockInit(initId: string): void {
@@ -492,7 +492,7 @@ export class InitService {
     if (this.state.unlockedInits.includes(initId)) return { status: 'blocked', reason: 'AlreadyUnlocked' };
     try {
       const price = (init.purchaseCost ?? []).map(({ resourceId, amount }) => paymentRow({
-        lineId: initId, account: resourceAccount(resourceId), origin: 'price', quantity: 1, flow: 'debit',
+        lineId: initId, account: resourceAccount(this.opts.registry, resourceId), origin: 'price', quantity: 1, flow: 'debit',
       }, amount));
       const payment = authorizePayment(price, account => readPaymentAccount(this.state, account));
       return detachReceipt(payment.payable

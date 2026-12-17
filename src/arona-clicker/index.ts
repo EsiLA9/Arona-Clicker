@@ -17,7 +17,7 @@ export { baseStoryHierarchy } from './content/story/story-hierarchy';
 export type { StoryContentTable, StoryContentCategoryDef, StoryContentPartDef, StoryContentChapterDef, StoryContentItem } from './content/story/story-hierarchy';
 export { defaultDatapack } from './content/default-datapack';
 export { RESOURCES } from './content/resources';
-export { Resource, GLOBAL_RESOURCE_IDS, isGlobalResource, Character, CharacterRarity, CharacterSchool } from './types/ids';
+export { Resource, Character, CharacterRarity, CharacterSchool } from './types/ids';
 export { baseItems } from './content/economy/items';
 export { baseAreas } from './content/world/areas';
 export * from './content/def-factory';

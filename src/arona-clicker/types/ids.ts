@@ -1,13 +1,7 @@
-/** AronaClicker 产品资源标识与跨世界线资源规则。 */
+/** 内置内容引用使用的资源标识；引擎不据此推断钱包。 */
 export enum Resource {
   Credit = 'base:resource:credit',
   Pyroxene = 'base:resource:pyroxene',
-}
-
-export const GLOBAL_RESOURCE_IDS: ReadonlySet<string> = new Set<string>([Resource.Pyroxene]);
-
-export function isGlobalResource(resourceId: string): boolean {
-  return GLOBAL_RESOURCE_IDS.has(resourceId);
 }
 
 export const Character = {

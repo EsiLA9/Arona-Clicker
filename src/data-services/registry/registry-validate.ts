@@ -1189,14 +1189,17 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   if (dp.funcletDefs) checkDup(dp.funcletDefs, 'funclet');
   if (dp.characters) checkDup(dp.characters, 'character');
   if (dp.characterVariants) checkDup(dp.characterVariants, 'character variant');
-  if (dp.resourceDisplays) {
+  if (dp.resourceDefinitions) {
     checkDup(
-      dp.resourceDisplays.map(rd => ({ id: rd.resourceId })),
+      dp.resourceDefinitions.map(rd => ({ id: rd.resourceId })),
       'resource display',
     );
-    for (const rd of dp.resourceDisplays) {
+    for (const rd of dp.resourceDefinitions) {
       if (!rd.resourceId) {
-        throw new RegistryError('Resource display entry missing resourceId');
+        throw new RegistryError('Resource definition entry missing resourceId');
+      }
+      if (rd.wallet !== undefined && rd.wallet !== 'Global' && rd.wallet !== 'InitRun') {
+        throw new RegistryError(`resourceDefinitions[${rd.resourceId}].wallet must be Global or InitRun`);
       }
     }
   }
@@ -1356,7 +1359,7 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.colorEquipments, 'colorequipment', 'Color equipment');
   checkEntityIds(dp.gears, 'gear', 'Gear');
   checkEntityIds(dp.themeDesigns, 'themedesign', 'Theme design');
-  checkEntityIds(dp.resourceDisplays?.map(rd => ({ id: rd.resourceId })), 'resource', 'Resource display');
+  checkEntityIds(dp.resourceDefinitions?.map(rd => ({ id: rd.resourceId })), 'resource', 'Resource definition');
   // story 三表强校验（S1b 落地）：本体 / 主动投放位 / 被动投放位各自中段归位；
   // characters / characterVariants 裸名（S1c 命名空间化）暂不校验。
   checkEntityIds(dp.stories, 'story', 'Story');

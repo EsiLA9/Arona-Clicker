@@ -29,7 +29,7 @@ function fixture() {
     spots: [{id:SPOT, areaId:AREA, name:'Sorter', description:'', purchaseOptions:[], tags:[],
       functionalities:[{id:'sorting', kind:'flow', resource:CREDIT, amount:10}]}],
     items: [{id:TOKEN, name:'Coupon', description:'', maxStack:1, rarity:'common', type:'key'}],
-    resourceDisplays:[{resourceId:CREDIT, label:'Credit', showWhen:'always'},{resourceId:AWARD,label:'Award',showWhen:'always'}],
+    resourceDefinitions:[{resourceId:CREDIT, label:'Credit', showWhen:'always'},{resourceId:AWARD,label:'Award',showWhen:'always'}],
     enhancements:[], activeStories:[], passiveStories:[], stories:[], affectorPacks:[], triggerDefs:[], funcletDefs:[], characters:[],
   };
   authored.affectorPacks!.push({ id: GRANT, entries: [{

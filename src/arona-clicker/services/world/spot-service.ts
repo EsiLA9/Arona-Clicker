@@ -53,6 +53,7 @@ export class SpotService {
 
   constructor(private readonly opts: SpotServiceOptions) {
     this.paymentService = new PaymentService({
+      resourceDefinitions: opts.registry,
       values: opts.valueSystem,
       conditions: opts.conditionSystem,
       getResourceAmount: opts.getResourceAmount,

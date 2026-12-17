@@ -7,7 +7,7 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
   inits: [
     [/^\$\.defaultAreas\[\d+\]$/, '默认 Area', ['areas']],
     [/^\$\.startStoryId$/, '起始剧情入口', ['stories', 'activeStories']],
-    [/^\$\.purchaseCost\[\d+\]\.resourceId$/, '支付资源', ['resourceDisplays']],
+    [/^\$\.purchaseCost\[\d+\]\.resourceId$/, '支付资源', ['resourceDefinitions']],
   ],
   areas: [
     [/^\$\.navigationMapId$/, '区域导航图', ['areaMaps']],
@@ -28,11 +28,11 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.nodes\[\d+\]\.reveal\.[^.]+\.condition(?:\.conditions\[\d+\])*(?:\.key)?$/, '节点信息条件', ['resources', 'areas', 'areaMaps', 'stories', 'storyEntries']],
   ],
   enhancements: [
-    [/^\$\.price\[\d+\]\.resourceId$/, '强化价格资源', ['resourceDisplays']],
+    [/^\$\.price\[\d+\]\.resourceId$/, '强化价格资源', ['resourceDefinitions']],
     [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
   ],
   items: [
-    [/^\$\.sellPrice\.resourceId$/, '出售资源', ['resourceDisplays']],
+    [/^\$\.sellPrice\.resourceId$/, '出售资源', ['resourceDefinitions']],
     [/^\$\.affectorPackIds\[\d+\]$/, 'Affector Pack', ['affectorPacks']],
   ],
   dropTables: [
@@ -79,14 +79,14 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.levelCost\.itemId$/, '升级物品', ['items']],
   ],
   gachaPools: [
-    [/^\$\.currency$/, '抽卡资源', ['resourceDisplays']],
+    [/^\$\.currency$/, '抽卡资源', ['resourceDefinitions']],
     [/^\$\.members\[\d+\]$/, '卡池成员', ['characterVariants']],
     [/^\$\.featured\[\d+\]$/, 'Featured 成员', ['characterVariants']],
   ],
   passivePools: [[/^\$\.children\[\d+\]\.id$/, '闲聊池成员', ['passiveStories', 'passivePools']]],
   affectorPacks: [
     [/^\$\.entries\[\d+\]\.areaTransitNetworks\[\d+\]\.areaIds\[\d+\]$/, '交通网络成员', ['areas']],
-    [/^\$\.entries\[\d+\]\.flows\[\d+\]\.resource$/, 'Affector 产出资源', ['resourceDisplays']],
+    [/^\$\.entries\[\d+\]\.flows\[\d+\]\.resource$/, 'Affector 产出资源', ['resourceDefinitions']],
     [/^\$\.entries\[\d+\]\.areaConnections\[\d+\]\.fromAreaId$/, '连接起点 Area', ['areas']],
     [/^\$\.entries\[\d+\]\.areaConnections\[\d+\]\.toAreaId$/, '连接终点 Area', ['areas']],
   ],
@@ -147,7 +147,7 @@ function rulesFor<T>(rules: Readonly<Record<string, readonly T[]>>, kind: string
 }
 
 const TARGET_RULES: Readonly<Record<string, readonly [string, string]>> = {
-  resource: ['资源', 'resourceDisplays'],
+  resource: ['资源', 'resourceDefinitions'],
   spotLevel: ['Spot 等级', 'spots'],
   manager: ['Spot 管理者状态', 'spots'],
   hasEnh: ['强化状态', 'enhancements'],
@@ -161,8 +161,8 @@ const TARGET_RULES: Readonly<Record<string, readonly [string, string]>> = {
 };
 
 const EFFECT_TARGETS: Readonly<Record<string, readonly [string, string, 'target' | 'value']>> = {
-  setResource: ['设置资源', 'resourceDisplays', 'target'],
-  addResource: ['增加资源', 'resourceDisplays', 'target'],
+  setResource: ['设置资源', 'resourceDefinitions', 'target'],
+  addResource: ['增加资源', 'resourceDefinitions', 'target'],
   setSpotLevel: ['设置 Spot 等级', 'spots', 'target'],
   addSpotLevel: ['增加 Spot 等级', 'spots', 'target'],
   setSpotMaxLevel: ['设置 Spot 等级上限', 'spots', 'target'],
@@ -202,8 +202,8 @@ const STORY_CHARACTER_PATHS = [
 ];
 
 const STORY_STATE_REFERENCE_RULES: Readonly<Record<string, readonly [string, string, string]>> = {
-  setResource: ['resourceId', '设置资源', 'resourceDisplays'],
-  addResource: ['resourceId', '增加资源', 'resourceDisplays'],
+  setResource: ['resourceId', '设置资源', 'resourceDefinitions'],
+  addResource: ['resourceId', '增加资源', 'resourceDefinitions'],
   setSpotLevel: ['spotId', '设置Spot等级', 'spots'],
   addSpotLevel: ['spotId', '增加Spot等级', 'spots'],
   setManager: ['spotId', '分配管理者的Spot', 'spots'],
@@ -423,16 +423,16 @@ export function collectDefinitionReferences(
 
     if (kind === 'spots' && isRecord(node) && /^\$\.purchaseOptions\[\d+\]\.costs\[\d+\]$|^\$\.levelUpgrades\[\d+\]\.paymentOptions\[\d+\]\.costs\[\d+\]$/.test(path)) {
       const type = node.type;
-      if (type === 'resource') add(`${path}.resourceId`, node.resourceId, '支付资源', ['resourceDisplays']);
+      if (type === 'resource') add(`${path}.resourceId`, node.resourceId, '支付资源', ['resourceDefinitions']);
       else if (type === 'item') add(`${path}.itemId`, node.itemId, '支付物品', ['items']);
     }
     if (kind === 'shops' && isRecord(node) && /^\$\.entries\[\d+\]\.(offer|price\.unitCosts\[\d+\])$/.test(path)) {
       const relation = path.endsWith('.offer') ? '商店商品' : '商店支付';
       if (node.type === 'item') add(`${path}.itemId`, node.itemId, relation, ['items']);
-      else if (node.type === 'resource') add(`${path}.resourceId`, node.resourceId, relation, ['resourceDisplays']);
+      else if (node.type === 'resource') add(`${path}.resourceId`, node.resourceId, relation, ['resourceDefinitions']);
     }
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.resource') && isRecord(parent) && parent.kind === 'linearYield') {
-      add(path, node, '产出资源', ['resourceDisplays']);
+      add(path, node, '产出资源', ['resourceDefinitions']);
     }
     if ((kind === 'spots' || kind === 'enhancements') && path.endsWith('.shopId') && isRecord(parent) && parent.kind === 'shop') {
       add(path, node, '目标商店', ['shops']);
@@ -450,16 +450,16 @@ export function collectDefinitionReferences(
       if (kind === 'uniqueWeapons' && /^\$\.stars\[\d+\]\.cost\.(resource|item)$/.test(path)) return idFieldName(path);
       return undefined;
     })();
-    if (costTarget === 'resource') add(path, node, '养成消耗资源', ['resourceDisplays']);
+    if (costTarget === 'resource') add(path, node, '养成消耗资源', ['resourceDefinitions']);
     if (costTarget === 'item') add(path, node, '养成消耗物品', ['items']);
     if (kind === 'gachaPools' && path.startsWith('$.dupRewards.bonusResources.') && parentPath === '$.dupRewards.bonusResources') {
-      add(path, path.slice(parentPath.length + 1), '重复奖励资源', ['resourceDisplays']);
+      add(path, path.slice(parentPath.length + 1), '重复奖励资源', ['resourceDefinitions']);
     }
 
     if (matches(path, rulesFor(TRIGGER_EVENT_PATHS, kind)) && isRecord(node)) {
       const eventKind = node.kind;
       const eventRules: Readonly<Record<string, readonly [string, string]>> = {
-        resource: ['resource', 'resourceDisplays'], spotLevel: ['spotId', 'spots'], item: ['itemId', 'items'],
+        resource: ['resource', 'resourceDefinitions'], spotLevel: ['spotId', 'spots'], item: ['itemId', 'items'],
         story: ['storyId', 'stories'], init: ['initId', 'inits'], area: ['areaId', 'areas'],
         shop: ['shopId', 'shops'], character: ['variantId', 'characterVariants'], cultivated: ['variantId', 'characterVariants'],
       };
@@ -526,7 +526,7 @@ export function collectDefinitionReferences(
     if (expressionValue && expressionValue.type === 'value' && isRecord(expressionValue.params)) {
       const expression = expressionValue;
       const params = isRecord(expression.params) ? expression.params : {};
-      if (expression.source === 'res') add(`${path}.value.params.resource`, params.resource, '表达式资源', ['resourceDisplays']);
+      if (expression.source === 'res') add(`${path}.value.params.resource`, params.resource, '表达式资源', ['resourceDefinitions']);
       if (expression.source === 'spotLevel') add(`${path}.value.params.spot`, params.spot, '表达式 Spot', ['spots']);
       if (expression.source === 'areaSpotCount') add(`${path}.value.params.area`, params.area, '表达式 Area', ['areas']);
       if (expression.source === 'managerCount') add(`${path}.value.params.init`, params.init, '表达式 Init', ['inits']);
@@ -543,7 +543,7 @@ export function collectDefinitionReferences(
     }
 
     // These fields name their own declaration or a target in the product's navigation graph.
-    const declarationOrGraphAddress = (kind === 'resourceDisplays' && path === '$.resourceId')
+    const declarationOrGraphAddress = (kind === 'resourceDefinitions' && path === '$.resourceId')
       || (kind === 'affectorPacks' && isRecord(parent) && parent.kind === 'graph'
         && /^\$\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(path));
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {

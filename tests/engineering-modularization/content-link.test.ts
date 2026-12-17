@@ -139,3 +139,48 @@ it('does not build a project report about values that the runtime would not bind
   expect(result.report.counts.candidates).toBe(0);
   expect(result.report.problems).toContainEqual(expect.stringContaining('声明与实际装载行不符'));
 });
+
+it('validates authored resource wallets at their physical declaration, not their display names', async () => {
+  const root = { id: 'base', manifest: { modName: 'base', version: '1', name: 'base', dependencies: [] },
+    datapack: defaultDatapack, sourceKind: 'bundle' as const, importedAt: 0, images: [] };
+  const id = 'pond:resource:droplet';
+  const good = await source('pond', { resourceDefinitions: [
+    { resourceId: id, label: '券' },
+    { resourceId: 'pond:resource:ticket', label: '水滴', wallet: 'Global' },
+  ] });
+  const toInput = ({ project, recordId }: typeof good) => {
+    if (project.status !== 'complete' || !project.manifest) throw Error('Malformed fixture');
+    return { record: { ...root, id: recordId, manifest: project.manifest, datapack: project.datapack }, project };
+  };
+  const result = buildContent([{ record: root }, toInput(good)], 'prepare');
+  expect(result.kind, result.report.problems.join('\n')).toBe('prepared');
+  if (result.kind !== 'prepared') throw Error('no candidate');
+  const registry = new Registry();
+  bindPreparedContent(result.content, registry);
+  expect(registry.resourceDefinitions.get(id)).toMatchObject({ wallet: 'InitRun' });
+  const ticket = 'pond:resource:ticket';
+  expect(registry.resourceDefinitions.get(ticket)).toMatchObject({ wallet: 'Global' });
+  expect(Object.isFrozen(registry.resourceDefinitions.get(ticket))).toBe(true);
+  const isolated = new Registry();
+  if (good.project.status !== 'complete') throw Error('Malformed fixture');
+  isolated.load({ ...good.project.datapack, resourceDefinitions: [
+    { resourceId: id, label: '水滴', wallet: 'Global' },
+    { resourceId: ticket, label: '券' },
+  ] });
+  expect([isolated.resourceWalletOf(id), isolated.resourceWalletOf(ticket)]).toEqual(['Global', 'InitRun']);
+  expect([registry.resourceWalletOf(id), registry.resourceWalletOf(ticket)]).toEqual(['InitRun', 'Global']);
+  const unresolved = await source('pond', { inits: [{ id: 'pond:init:place', name: 'Pond', description: '',
+    defaultAreas: [], purchaseCost: [{ resourceId: id, amount: 1 }],
+  }] });
+  const blocked = buildContent([{ record: root }, toInput(unresolved)], 'prepare');
+  expect(blocked.kind).toBe('blocked');
+  expect(blocked.report.problems).toContainEqual(expect.stringContaining('defs.json#/inits/0/purchaseCost/0/resourceId'));
+  const duplicated = await source('pond', { resourceDefinitions: [
+    { resourceId: id, label: 'first' }, { resourceId: id, label: 'again' },
+  ] });
+  expect(link(duplicated).link!.problems).toContainEqual(expect.objectContaining({ code: 'declaration.conflict' }));
+  const illegal = await source('pond', { resourceDefinitions: [{ resourceId: id, label: '水滴', wallet: 'Init' }] });
+  expect(illegal.project.diagnostics).toContainEqual(expect.objectContaining({
+    path: 'defs.json', documentPointer: '/resourceDefinitions/0/wallet',
+  }));
+});

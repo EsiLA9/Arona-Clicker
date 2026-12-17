@@ -1,5 +1,5 @@
 import type { Registry } from '../../../data-services/registry/registry';
-import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
+import type { EffectiveResourceDefinition } from '../../../data-services/contracts/common';
 import type { ShopDef, ShopEntryDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
 import type { AronaClickerState } from '../../types/state';
 import type { ConditionSystem } from '../../../engine/expression/condition-system';
@@ -37,7 +37,7 @@ export class ShopService implements ShopQueryPort {
 
   getShop(shopId: string): Readonly<ShopDef> | null { return this.registry.shops.get(shopId) ?? null; }
 
-  listResourceDisplays(): readonly ResourceDisplayDef[] { return [...this.registry.resourceDisplays.values()]; }
+  listResourceDefinitions(): readonly EffectiveResourceDefinition[] { return [...this.registry.resourceDefinitions.values()]; }
 
   availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null {
     const shop = this.registry.shops.get(shopId);
@@ -157,18 +157,18 @@ export class ShopService implements ShopQueryPort {
   private lineRows(entry: ShopEntryDef, quantity: number, state: AronaClickerState): PaymentRow[] {
     const lineId = entry.id;
     const rows = entry.price.unitCosts.map(cost => paymentRow({
-      account: cost.type === 'resource' ? resourceAccount(cost.resourceId) : itemAccount(cost.itemId),
+      account: cost.type === 'resource' ? resourceAccount(this.registry, cost.resourceId) : itemAccount(cost.itemId),
       lineId, quantity, origin: 'price', flow: 'debit',
     }, this.values.evaluate(cost.amount, state)));
     rows.push(paymentRow({
-      account: entry.offer.type === 'resource' ? resourceAccount(entry.offer.resourceId) : itemAccount(entry.offer.itemId),
+      account: entry.offer.type === 'resource' ? resourceAccount(this.registry, entry.offer.resourceId) : itemAccount(entry.offer.itemId),
       lineId, quantity, origin: 'offer', flow: 'grant',
     }, entry.offer.type === 'resource' ? this.values.evaluate(entry.offer.amount, state) : entry.offer.amount));
     for (const effect of entry.onPurchase ?? []) {
       if (typeof effect.value !== 'number' || effect.owner !== undefined || effect.notice !== undefined
         || (effect.op !== 'addResource' && effect.op !== 'addItem')) throw new PaymentFault('InvalidShopGrant');
       rows.push(paymentRow({
-        account: effect.op === 'addResource' ? resourceAccount(effect.target) : itemAccount(effect.target),
+        account: effect.op === 'addResource' ? resourceAccount(this.registry, effect.target) : itemAccount(effect.target),
         lineId, quantity: 1, origin: 'onPurchase', flow: 'grant',
       }, effect.value));
     }

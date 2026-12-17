@@ -132,7 +132,7 @@ export interface FieldMaterialization {
 }
 
 export interface AuthoringValidationContext {
-  /** 由 Registry 的 resourceDisplays 投影而来，禁止编辑器自由注入未知资源。 */
+  /** 由 Registry 的 resourceDefinitions 投影而来，禁止编辑器自由注入未知资源。 */
   readonly resourceIds?: ReadonlySet<string>;
   /** 由 Registry 的 items 投影而来，禁止写入未知物品。 */
   readonly itemIds?: ReadonlySet<string>;

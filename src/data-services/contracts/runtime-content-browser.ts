@@ -184,7 +184,7 @@ export interface RuntimeContentBrowserQueryPort {
     readonly outgoing: readonly RuntimeContentReferenceDiagnostic[];
     readonly incoming: readonly RuntimeContentReferenceDiagnostic[];
   };
-  /** 按 resourceDisplays 的有效资源 ID 查询资源静态关系。 */
+  /** 按 resourceDefinitions 的有效资源 ID 查询资源静态关系。 */
   getResourceRelations(resourceId: string): {
     readonly outgoing: readonly RuntimeContentReferenceDiagnostic[];
     readonly incoming: readonly RuntimeContentReferenceDiagnostic[];

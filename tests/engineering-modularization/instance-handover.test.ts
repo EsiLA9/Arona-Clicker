@@ -57,11 +57,11 @@ it('prepares through the real workbench application without exposing a candidate
     expect(game.running).toBe(false);
     expect(game.inits.resumeInit(DEFAULT_INIT_ID)).toBe(true);
     event.mockClear();
-    game.mutations.changeResource('test:credit', 1);
+    game.mutations.changeResource('base:resource:credit', 1);
     expect(event).toHaveBeenCalledTimes(1);
-    expect(() => oldMutationPort.changeResource('test:credit', 1)).toThrow('GameWriteOwnerRevoked');
-    expect(oldState.resources['test:credit']).toBeUndefined();
-    expect(game.state.resources['test:credit']).toBe(1);
+    expect(() => oldMutationPort.changeResource('base:resource:credit', 1)).toThrow('GameWriteOwnerRevoked');
+    expect(oldState.resources['base:resource:credit'] ?? 0).toBe(0);
+    expect(game.state.resources['base:resource:credit']).toBe((oldState.resources['base:resource:credit'] ?? 0) + 1);
     expect(event).toHaveBeenCalledTimes(1);
   } finally { complete.resolve(); off(); game.dispose(); }
 });

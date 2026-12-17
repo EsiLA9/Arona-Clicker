@@ -89,7 +89,7 @@ function stateEffectSummary(ctx: UIContext, effect: StoryStateAction): string {
   switch (effect.op) {
     case 'setResource':
     case 'addResource': {
-      const resource = referenceLabel(registry.resourceDisplays.values(), effect.resourceId, item => item.resourceId, item => item.label);
+      const resource = referenceLabel(registry.resourceDefinitions.values(), effect.resourceId, item => item.resourceId, item => item.label);
       return `${effect.op === 'setResource' ? '设置' : '增加'}${resource} ${amountLabel(ctx, effect.amount)}`;
     }
     case 'setSpotLevel':

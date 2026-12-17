@@ -1,6 +1,6 @@
 import { validateOperationDatapackContent } from '../../src/data-services/registry/operation-content-validation';
 import type { Datapack } from '../../src/data-services/contracts/datapack';
-import { writeResourceDisplay } from '../../src/data-services/datapack/resource-display-working';
+import { writeResourceDefinition } from '../../src/data-services/datapack/resource-definition-working';
 import { readFileSync } from 'node:fs';
 import { it,expect } from 'vitest';
 import { PackWorkingCopies, workingFileText } from '../../src/data-services/datapack/working-copy';
@@ -42,9 +42,9 @@ it('creates a resource file without synthetic id and rejects duplicate keys',asy
     bytes:new Blob([JSON.stringify({formatVersion:2,definitions:[],order:{},modName:'base',name:'base',version:'1'})])}]};
   await copies.attachAuthorPreview(preview,{save:async()=> { throw new Error('No storage in this fixture'); }, readBatch:async()=>undefined, reload:async()=>preview});
   const value={resourceId:'base:resource:test',label:'Test'};
-  const next=writeResourceDisplay(copies,copies.get('edit')!,value);
-  expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDisplays/test.json')!))).toEqual({resourceDisplays:[value]});
-  expect(()=>writeResourceDisplay(copies,next,value)).toThrow(/重复/);
+  const next=writeResourceDefinition(copies,copies.get('edit')!,value);
+  expect(JSON.parse(workingFileText(next,next.baseline.find(file=>file.path==='resourceDefinitions/test.json')!))).toEqual({resourceDefinitions:[value]});
+  expect(()=>writeResourceDefinition(copies,next,value)).toThrow(/重复/);
 });
 const legacy:Partial<Record<DatapackListField,string>> = {
   stories:'name',activeStories:'openingTitle',passiveStories:'triggerCondition',storyDirectories:'title',

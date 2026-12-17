@@ -51,7 +51,7 @@ export type {
 export type { CultivateCurveDef } from './contracts/cultivate-curve';
 export type { AffectionConfigDef } from './contracts/affection-config';
 export { effectiveDefMetadata, MISSING_DEF_TIME } from './contracts/common';
-export type { DefMetadata, EffectiveDefMetadata, ResourceDisplayDef, TagDef, ResourceAmount } from './contracts/common';
+export type { DefMetadata, EffectiveDefMetadata, ResourceDefinition, TagDef, ResourceAmount } from './contracts/common';
 export type { CostItem, PaymentOptionDef } from './contracts/cost';
 export type { EntryEffectDef, InitDef, AreaDef, SpotDef, SpotFunctionalityDef, LevelUpgradeDef } from './contracts/world';
 export type { ShopDef, ShopSectionDef, ShopEntryDef, ShopOffer, ShopPrice, ShopCost, ShopStock, ShopPurchasePolicy, ShopPurchaseScope, ShopPurchaseRecord, ShopId } from './contracts/shop';

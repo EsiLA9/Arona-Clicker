@@ -13,7 +13,6 @@ import type {
   SessionSlot,
   WorldCheckpoint,
 } from '../contracts/runtime/save-checkpoint';
-import { isGlobalResource } from '../types/ids';
 import { at, rejectInput } from './checkpoint-json';
 import { checkpointIssue, decodeSaveCheckpoint, type CheckpointIssue } from './current-save-codec';
 
@@ -23,7 +22,7 @@ export type RestoreIntent =
   | Readonly<{ kind: 'adopt-continue'; source: SaveBasis }>
   | Readonly<{ kind: 'manual-import' | 'temporary' }>;
 
-export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf'>;
+export type RestoreDefinitions = Pick<Registry, 'inits' | 'areas' | 'spots' | 'enhancements' | 'items' | 'characterScopeOf' | 'resourceWalletOf' | 'resourceDefinitionOwnerOf'>;
 export type OfflinePlan =
   | Readonly<{ kind: 'none'; reason: 'intent' | 'paused' | 'not-eligible' | 'clock-backwards' | 'same-anchor' }>
   | Readonly<{ kind: 'advance'; frames: number; consumedThrough: number; truncated: boolean }>;
@@ -116,8 +115,12 @@ function ownsDefinitions(
 ): void {
   const scope: SaveScope = world === null ? 'global' : 'init';
   for (const resource of Object.keys(holdings.resources)) {
-    if (isGlobalResource(resource) !== (scope === 'global')) {
-      rejectInput('resource-scope', at(at(path, 'resources'), resource), 'The resource belongs to a different account.');
+    const wallet = definitions.resourceWalletOf(resource);
+    const holdingPath = at(at(path, 'resources'), resource);
+    if (!wallet) rejectInput('missing-resource', holdingPath, 'The saved resource no longer has a definition: ' + resource);
+    if (wallet !== (scope === 'global' ? 'Global' : 'InitRun')) {
+      const owner = definitions.resourceDefinitionOwnerOf(resource);
+      rejectInput('resource-scope', holdingPath, `The resource ${resource} belongs to a different account (${wallet}, source: ${owner ?? 'unknown'}).`);
     }
   }
   for (const spotId of new Set([...Object.keys(holdings.spotLevels), ...Object.keys(holdings.spotManagers)])) {

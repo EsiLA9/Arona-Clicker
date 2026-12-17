@@ -222,7 +222,7 @@ const DATAPACK_LIST_ARCHIVE_ENTRIES: ReadonlyArray<{ readonly field: DatapackLis
   { field: 'triggerDefs', path: 'data/56-trigger-defs.json' },
   { field: 'funcletDefs', path: 'data/57-funclet-defs.json' },
   { field: 'characters', path: 'data/58-characters.json' },
-  { field: 'resourceDisplays', path: 'data/59-resource-displays.json' },
+  { field: 'resourceDefinitions', path: 'data/59-resource-definitions.json' },
   { field: 'pics', path: 'data/60-pics.json' },
   { field: 'charaProfiles', path: 'data/61-chara-profiles.json' },
   { field: 'passivePools', path: 'data/62-passive-pools.json' },
@@ -245,7 +245,7 @@ const DATAPACK_SINGLETON_FIELDS = ['gearConfig', 'characterPersistConfig', 'affe
 type DatapackListField =
   | 'inits' | 'areas' | 'areaMaps' | 'spots' | 'enhancements' | 'activeStories' | 'passiveStories' | 'stories' | 'storyDirectories'
   | 'items' | 'dropTables' | 'affectorPacks' | 'triggerDefs' | 'funcletDefs' | 'characters'
-  | 'resourceDisplays' | 'pics' | 'charaProfiles' | 'passivePools' | 'characterVariants'
+  | 'resourceDefinitions' | 'pics' | 'charaProfiles' | 'passivePools' | 'characterVariants'
   | 'cultivateCurves' | 'favoriteItems' | 'uniqueWeapons' | 'traits' | 'gears' | 'colorGroups'
   | 'colorEquipments' | 'themeDesigns' | 'gachaPools' | 'shops' | 'tags';
 

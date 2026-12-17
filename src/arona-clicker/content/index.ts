@@ -40,6 +40,6 @@ export { baseMillenniumMainStories } from './story/story-millennium-main';
 export { baseAbydosMainStories } from './story/story-abydos-main';
 export { baseStories } from './story/stories';
 export { baseAffectorPacks } from './affector-packs';
-export { baseResourceDisplays } from './resource-displays';
+export { baseResourceDefinitions } from './resource-definitions';
 export { baseExtras } from './extras';
 export const DEFAULT_INIT_ID = 'base:init:schale_office';

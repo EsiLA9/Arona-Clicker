@@ -70,8 +70,8 @@ describe('one authoritative frame in the production runtime', () => {
 
   test('the next resource reads the previous resource committed within the same frame', async () => {
     const game = fresh(pack => {
-      const display = pack.resourceDisplays![0];
-      pack.resourceDisplays!.push({ ...display, resourceId: X }, { ...display, resourceId: Y });
+      const display = pack.resourceDefinitions![0];
+      pack.resourceDefinitions!.push({ ...display, resourceId: X }, { ...display, resourceId: Y });
       pack.affectorPacks!.push({ id: 'bl:affectorpack:xy', entries: [{
         id: 'xy', effects: [], flows: [
           { resource: X, value: 1 },

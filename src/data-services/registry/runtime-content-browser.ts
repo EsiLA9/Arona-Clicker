@@ -189,7 +189,7 @@ function namespaceOf(fullId: string | null): string | undefined {
 function ownerOf(registry: object, kind: string, fullId: string): string | undefined {
   const methods: Readonly<Record<string, string>> = {
     inits: 'initOwnerOf', areas: 'areaOwnerOf', spots: 'spotOwnerOf',
-    characterVariants: 'characterVariantOwnerOf', resourceDisplays: 'resourceDisplayOwnerOf',
+    characterVariants: 'characterVariantOwnerOf', resourceDefinitions: 'resourceDefinitionOwnerOf',
   };
   const method = methods[kind];
   const query = method ? (registry as Record<string, unknown>)[method] : undefined;
@@ -656,6 +656,6 @@ export function createRuntimeContentBrowser(
     },
     getReferences: referencesOf,
     getEntityRelations: referencesOf,
-    getResourceRelations: resourceId => referencesOf({ definitionKind: 'resourceDisplays', fullId: resourceId }),
+    getResourceRelations: resourceId => referencesOf({ definitionKind: 'resourceDefinitions', fullId: resourceId }),
   };
 }

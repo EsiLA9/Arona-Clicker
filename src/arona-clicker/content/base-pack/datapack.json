@@ -236,7 +236,7 @@
       "miyako",
       "saori"
     ],
-    "resourceDisplays": [
+    "resourceDefinitions": [
       "base:resource:credit",
       "base:resource:pyroxene"
     ],

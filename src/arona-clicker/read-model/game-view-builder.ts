@@ -3,11 +3,13 @@ import {
 } from '../../engine/types';
 import type { StatsSnapshot } from '../../engine/contracts/stats';
 import type { VisibilitySnapshot } from '../../engine/contracts/reveal';
+import { readResourceAmount, type ResourceWalletDefinitions } from '../state/resource-balances';
 import type { PlayerState } from '../types/state';
 import type { GameView, StoryView } from '../contracts';
 
 export interface ViewBuildContext {
   state: Readonly<PlayerState>;
+  resourceDefinitions: ResourceWalletDefinitions;
   visibility: Readonly<VisibilitySnapshot>;
   currentStory: StoryView | null;
   activeAffectors: AffectorInstance[];
@@ -21,10 +23,9 @@ export function buildGameView(ctx: ViewBuildContext): GameView {
     currentAreaId: state.currentAreaId ?? null,
     visitedAreas: state.visitedAreas ? [...state.visitedAreas] : [],
     totalFrames: state.totalFrames,
-    resources: {
-      ...(state.globalResources ?? {}),
-      ...state.resources,
-    },
+    resources: Object.fromEntries([...new Set([...Object.keys(state.globalResources ?? {}), ...Object.keys(state.resources)])]
+      .filter(id => ctx.resourceDefinitions.resourceWalletOf(id) !== undefined)
+      .map(id => [id, readResourceAmount(ctx.resourceDefinitions, id, state)])),
     spotLevels: { ...state.spotLevels },
     spotManagers: { ...state.spotManagers },
     unlockedEnhancements: [...state.unlockedEnhancements],

@@ -331,7 +331,7 @@ function runtimeAuthoringContext(ctrl: UIController) {
   const host = ctrl.host.packs;
   const sourceRecord = editor?.packRecordId ? host.getPackRecord?.(editor.packRecordId) : null;
   return {
-    resourceIds: new Set(ctrl.game.registry.resourceDisplays.keys()),
+    resourceIds: new Set(ctrl.game.registry.resourceDefinitions.keys()),
     itemIds: new Set(ctrl.game.registry.items.keys()),
     gachaPoolIds: new Set(ctrl.game.registry.gachaPools.keys()),
     shopIds: new Set(ctrl.game.registry.shops.keys()),
@@ -1478,7 +1478,7 @@ function saveRuntimeSpotDraft(ctrl: UIController, scope: ParentNode, reopenEdito
   // 直接 Apply 也要先保存当前表单，但不能因此把诊断字段误判为未授权字段。
   const { unsupportedFunctionalityIds: _unsupported, unsupportedPaymentOptionPaths: _unsupportedPayments, ...authoringValues } = values;
   const problem = validateAuthoringInput(SPOT_CONTENT_POLICY, authoringValues, {
-    resourceIds: new Set(ctrl.game.registry.resourceDisplays.keys()),
+    resourceIds: new Set(ctrl.game.registry.resourceDefinitions.keys()),
     itemIds: new Set(ctrl.game.registry.items.keys()),
     gachaPoolIds: new Set(ctrl.game.registry.gachaPools.keys()),
     shopIds: new Set(ctrl.game.registry.shops.keys()),

@@ -279,9 +279,9 @@ export function renderResourceStrip(ctx: UIContext): string {
   const { view, game } = ctx;
   const gainOf = (resourceId: string) =>
     ctx.formatNumber(game.gameNumSystem.evaluateResourceGain(resourceId, game.state));
-  // 资源条由数据包声明的 resourceDisplays 驱动：
+  // 资源条由数据包声明的 resourceDefinitions 驱动：
   // 数据包编辑者可自定义显示哪些货币、标签、可选策略（hasAmount）与排序，UI 不再硬编码。
-  const items = [...game.registry.resourceDisplays.values()]
+  const items = [...game.registry.resourceDefinitions.values()]
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
     .map(def => {
       const amount = view.resources[def.resourceId] ?? 0;

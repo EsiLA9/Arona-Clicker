@@ -396,8 +396,8 @@ export class GameInstance {
       },
       commandCommit:this.mutations.commandCommit,
       applyReward: reward => {
-        if (!this.registry.resourceDisplays.has(reward.resourceId)) throw new Error('OperationRewardResourceMissing');
-        const account = resourceAccount(reward.resourceId);
+        if (!this.registry.resourceDefinitions.has(reward.resourceId)) throw new Error('OperationRewardResourceMissing');
+        const account = resourceAccount(this.registry, reward.resourceId);
         const row = paymentRow({lineId:'operation.reward',account,quantity:1,origin:'reward',flow:'grant'},reward.amount);
         const authorization = authorizePayment([row], target=>readPaymentAccount(this.mutations.stateForRules(),target));
         if (!authorization.payable) throw new Error('OperationRewardAccountNotWritable');
@@ -872,6 +872,7 @@ export class GameInstance {
     const visibility = this.visibility;
     return buildGameView({
       state: this._state,
+      resourceDefinitions: this.registry,
       visibility: { ...visibility, areas: Object.fromEntries([...this.registry.areas].map(([id, area]) => [id, areaInformationKnown(this._state, area, 'existence')])) },
       currentStory: this.storyService.getCurrentStoryView(),
       activeAffectors: this.affectorEngine.getActiveInstances(),

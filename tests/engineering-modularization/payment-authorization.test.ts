@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+const local = { resourceWalletOf: () => 'InitRun' as const };
 import {
   accountKey, authorizePayment, itemAccount, numericAmount, paymentRow, resourceAccount,
 } from '../../src/arona-clicker/services/economy/payment-authorization';
@@ -9,7 +10,7 @@ function row(account: Account, amount: number, flow: 'debit' | 'grant' = 'debit'
 }
 
 it('separates gross available money from even a full refund on the same currency', () => {
-  const credit = resourceAccount('credit');
+  const credit = resourceAccount(local, 'credit');
   const plan = [row(credit, 10), row(credit, 10), row(credit, 20, 'grant')];
   expect(authorizePayment(plan, () => ({ rawBefore: 15 }))).toMatchObject({
     payable: false, accounts: [{ missing: { units: '5000000', scale: 6 }, rawAfter: null }],
@@ -20,7 +21,7 @@ it('separates gross available money from even a full refund on the same currency
 });
 
 it('separates same-text items and resources, and validates capacity after authorization', () => {
-  const resource = resourceAccount('same'), item = itemAccount('same');
+  const resource = resourceAccount(local, 'same'), item = itemAccount('same');
   expect(accountKey(resource)).not.toEqual(accountKey(item));
   const plan = [row(resource, 1), row(item, 2), row(item, 2, 'grant')];
   expect(authorizePayment(plan, account => ({ rawBefore: account.kind === 'item' ? 1 : 9, capacity: 2 }))).toMatchObject({
@@ -33,7 +34,7 @@ it('separates same-text items and resources, and validates capacity after author
 });
 
 it('uses exact decimal units, preserves nonspendable residue, rejects an unavailable unit', () => {
-  const resource = resourceAccount('credit');
+  const resource = resourceAccount(local, 'credit');
   let plan = authorizePayment([row(resource, 0.1, 'debit', 3)], () => ({ rawBefore: 0.3 }));
   expect(plan.accounts[0]?.rawAfter).toBe(0);
   expect(numericAmount(plan.accounts[0]!.debit)).toBe(0.3);

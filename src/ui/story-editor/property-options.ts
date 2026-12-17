@@ -27,7 +27,7 @@ function authoringReferenceOptions(ctx: UIContext, kind: StoryReferenceKind): Ar
   const tables: Partial<Record<StoryReferenceKind, string[]>> = {
     story: ['stories'], entry: ['activeStories', 'passiveStories'], activeEntry: ['activeStories'], passiveEntry: ['passiveStories'],
     spot: ['spots'], area: ['areas'], init: ['inits'], areaMap: ['areaMaps'], enhancement: ['enhancements'], item: ['items'],
-    character: ['characters'], variant: ['characterVariants'], resource: ['resourceDisplays'], colorGroup: ['colorGroups'],
+    character: ['characters'], variant: ['characterVariants'], resource: ['resourceDefinitions'], colorGroup: ['colorGroups'],
   };
   const groups = new Map<string, ReturnType<NonNullable<typeof ctx.authoringProjectIndex>['candidates']>>();
   for (const table of tables[kind] ?? []) for (const row of ctx.authoringProjectIndex?.candidates(table) ?? []) {
@@ -72,7 +72,7 @@ export function storyReferenceOptions(ctx: UIContext, kind: StoryReferenceKind, 
       const stories = storyReferenceDocuments(ctx, state);
       return merge([...(state ? storyEntries(state,registry.storyEntries) : registry.storyEntries).values()].filter(x => kind === 'entry' || storyEntryType(x) === (kind === 'activeEntry' ? 'active' : 'passive')).map(x => ({ value: x.id, label: `${storyEntryType(x) === 'active' ? '主动' : '被动'} · ${x.openingTitle || stories.get(x.storyId)?.name || x.id}` })));
     }
-    case 'resource': return merge([...registry.resourceDisplays.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId })));
+    case 'resource': return merge([...registry.resourceDefinitions.values()].map(x => ({ value: x.resourceId, label: x.label || x.resourceId })));
     case 'spot': return merge([...registry.spots.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'area': return merge([...registry.areas.values()].map(x => ({ value: x.id, label: x.name || x.id })));
     case 'areaMap': return merge([...registry.areaMaps.values()].map(x => ({ value: x.id, label: x.name || x.id })));

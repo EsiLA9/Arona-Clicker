@@ -21,7 +21,7 @@ const definitionTables = [
   'inits', 'areas', 'spots', 'maps', 'areaMaps', 'operationEvents', 'operationLocations', 'operationActions',
   'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools', 'enhancements', 'activeStories',
   'passiveStories', 'stories', 'storyDirectories', 'items', 'dropTables', 'milestones', 'milestoneListeners',
-  'achievements', 'funcletDefs', 'characters', 'resourceDisplays', 'pics', 'charaProfiles', 'passivePools',
+  'achievements', 'funcletDefs', 'characters', 'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
   'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'favoriteItems',
   'uniqueWeapons', 'traits', 'gears', 'gachaPools', 'shops', 'storyEntries',
 ] as const satisfies readonly (keyof GameInstance['registry'])[];
@@ -154,7 +154,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
         const entries = tableProperties(live, 'inits', 'areas', 'areaMaps', 'spots', 'enhancements', 'funcletDefs', 'stories',
             'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'pics', 'gachaPools',
             'shops', 'operationEvents', 'studentOperationProfiles', 'colorGroups', 'themeDesigns', 'colorEquipments',
-            'storyEntries', 'resourceDisplays', 'storyDirectories');
+            'storyEntries', 'resourceDefinitions', 'storyDirectories');
         const withMethods = Object.assign(entries, methods(() => live, 'initOwnerOf', 'areaOwnerOf', 'spotOwnerOf', 'characterVariantOwnerOf',
           'spotsOfArea', 'storyDirectoryCharacterOwner', 'storyDirectoryContentOwner'));
         Object.defineProperty(withMethods, 'loadedModNames', { enumerable: true, get: () => new Set(live.loadedModNames) });
@@ -175,7 +175,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     // Adopting content can preserve the world's progress ID and reopen the same Area under a new instance.
     getWorldGeneration: () => JSON.stringify([source.instanceId ?? null, source.inits.getRuntimeGeneration()]),
     hasRuntimeDefinition: (kind, key) => {
-      const table = kind === 'resources' ? 'resourceDisplays' : kind;
+      const table = kind === 'resources' ? 'resourceDefinitions' : kind;
       return catalogTableKeys.has(table) && source.registry[table as typeof definitionTables[number]].has(key);
     },
     ...methods(() => source, 'getView', 'getAchievementView', 'availableAreaIds', 'reachableAreaIds', 'getAreaTravelStatus',
@@ -199,7 +199,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     gearSystem: methods(() => source.gearSystem, 'getDef', 'tierDefOf', 'slotsOf', 'viewOf', 'effectsOf'),
     gachaService: methods(() => source.gachaService, 'getPool', 'countersOf', 'quotePull'),
     spotFunctionalitySystem: methods(() => source.spotFunctionalitySystem, 'definitionsOf', 'functionalitiesOf', 'hasFunctionality'),
-    shopService: methods(() => source.shopService, 'getShop', 'listResourceDisplays', 'availability', 'quote', 'unitPrice'),
+    shopService: methods(() => source.shopService, 'getShop', 'listResourceDefinitions', 'availability', 'quote', 'unitPrice'),
     statsService: methods(() => source.statsService, 'getSnapshot', 'getContext', 'evaluate', 'hasCompletedStoryThisRun'),
     pics: methods(() => source.pics, 'urlOf', 'defOf', 'list'),
     userThemeService: methods(() => source.userThemeService, 'get', 'capability'),

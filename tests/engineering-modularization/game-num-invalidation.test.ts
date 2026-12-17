@@ -19,7 +19,9 @@ const resourceValue = (id: string) => Expr.val(value('res', { resource: id }));
 function start(): GameInstance {
   const game = new GameInstance();
   games.push(game);
-  game.init([structuredClone(defaultDatapack)]);
+  const pack = structuredClone(defaultDatapack);
+  (pack.resourceDefinitions ??= []).push({ resourceId: INPUT, label: 'Paper' });
+  game.init([pack]);
   return game;
 }
 
@@ -211,15 +213,15 @@ describe('0573 exact numeric invalidation', () => {
     vi.spyOn(console,'debug').mockImplementation(() => {});
     const game = start();
     const g = game.gameNumSystem;
-    game.mutations.setResource('test:resource:z',1);
-    game.mutations.setResource('test:resource:a',1);
+    game.state.resources['test:resource:z'] = 1;
+    game.state.resources['test:resource:a'] = 1;
     g.buildAll(game.state);
     const original = g.getResources();
-    const defined = [...game.registry.resourceDisplays.keys()];
+    const defined = [...game.registry.resourceDefinitions.keys()];
     expect(original).toEqual([...defined,'test:resource:a','test:resource:z']);
-    // Accepted account-state extras can appear after a structure rebuild. The
-    // real product still rejects a flow targeting an undeclared resource.
-    game.mutations.setResource('test:resource:m',1);
+    // Intentionally corrupt the raw state to exercise the generic engine enumeration,
+    // without opening a product write route for resources that were never declared.
+    game.state.resources['test:resource:m'] = 1;
     g.buildAll(game.state);
     expect(g.getResources()).toEqual([...defined,'test:resource:a','test:resource:m','test:resource:z']);
     expect(original).toEqual([...defined,'test:resource:a','test:resource:z']);

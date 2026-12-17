@@ -26,7 +26,7 @@ import { basePassiveStories } from './story/story-passive-entries';
 import { basePassivePools } from './story/story-pools';
 import type { } from '../../engine/types';
 import { baseAffectorPacks } from './affector-packs';
-import { baseResourceDisplays } from './resource-displays';
+import { baseResourceDefinitions } from './resource-definitions';
 import { baseExtras } from './extras';
 import { themeShowcaseAreas, themeShowcaseEnhancements, themeShowcaseInits, themeShowcasePassiveStories, themeShowcaseSpots } from './theme-showcase';
 import { baseShops } from './economy/shops';
@@ -113,7 +113,7 @@ export const baseDatapackSource: Datapack = {
   activeStories: [...baseActiveStories, ...baseBondStoryEntries],
   affectorPacks: baseAffectorPacks,
   funcletDefs: [],
-  resourceDisplays: baseResourceDisplays,
+  resourceDefinitions: baseResourceDefinitions,
   extras: baseExtras,
 };
 

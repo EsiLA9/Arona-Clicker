@@ -209,7 +209,7 @@ function validateFunctions(registry: Registry, id: string, definitions: readonly
 }
 
 function requireResource(registry: Registry, id: string): void {
-  if (registry.resourceDisplays.size && !registry.resourceDisplays.has(id)) throw new Error(`UnknownAffectorResource:${id}`);
+  if (!registry.resourceDefinitions.has(id)) throw new Error(`UnknownAffectorResource:${id}`);
 }
 
 function validateRuleTargets(registry: Registry, pack: AffectorPackDef): void {

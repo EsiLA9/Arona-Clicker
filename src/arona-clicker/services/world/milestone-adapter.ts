@@ -116,7 +116,7 @@ export class MilestoneAdapter {
         this.reportedUnsupported.delete(definition.id);
         continue;
       }
-      const leaf = firstUnsupportedMilestoneLeaf(definition.condition, area.initId);
+      const leaf = firstUnsupportedMilestoneLeaf(this.registry, definition.condition, area.initId);
       if (!leaf) continue;
       const descriptor = JSON.stringify({
         listenerId: listener.id,

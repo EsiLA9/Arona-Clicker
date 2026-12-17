@@ -4,6 +4,8 @@ import type { ConditionSystem } from '../../../engine/expression/condition-syste
 import type { ValueSystem } from '../../../engine/expression/value-system';
 import type { AronaClickerState } from '../../types/state';
 
+import type { ResourceWalletDefinitions } from '../../state/resource-balances';
+
 export type PaymentOptionStatus = 'available' | 'condition-failed' | 'insufficient' | 'invalid';
 
 export interface PaymentCostView {
@@ -30,6 +32,7 @@ export type PaymentSelection =
   | { ok: false; error: 'not-declared' | 'no-route' | 'option-required' | 'option-not-found' | 'condition-failed' | 'insufficient' | 'invalid'; options: readonly PaymentOptionView[] };
 
 export interface PaymentServiceOptions {
+  resourceDefinitions: ResourceWalletDefinitions;
   values: ValueSystem;
   conditions: ConditionSystem;
   getResourceAmount: (resourceId: string) => number;
@@ -49,7 +52,7 @@ export class PaymentService {
       let affordable = false;
       try {
         const lines = option.costs.map(cost => paymentRow({
-          account: cost.type === 'resource' ? resourceAccount(cost.resourceId) : itemAccount(cost.itemId),
+          account: cost.type === 'resource' ? resourceAccount(this.opts.resourceDefinitions, cost.resourceId) : itemAccount(cost.itemId),
           lineId: option.id, quantity: 1, origin: 'price', flow: 'debit',
         }, this.opts.values.evaluate(cost.amount, state)));
         const authorization = authorizePayment(lines, account => ({

@@ -24,7 +24,7 @@
   "achievements": true,
   "funcletDefs": false,
   "characters": true,
-  "resourceDisplays": true,
+  "resourceDefinitions": true,
   "pics": false,
   "charaProfiles": false,
   "passivePools": true,

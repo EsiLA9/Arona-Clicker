@@ -24,7 +24,7 @@ export const entityRoutes = {
     operationEvents: '事件', operationLocations: '行动地点', operationActions: '动作', studentOperationProfiles: '学生档案', operationStrategyProfiles: '策略', operationCardPools: '卡池',
   } },
   presentation: { label: '表现', fields: {
-    pics: '图片', resourceDisplays: '资源显示', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题',
+    pics: '图片', resourceDefinitions: '资源定义', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题',
   } },
 } as const satisfies Record<string, {label: string; fields: Partial<Record<EntityTable, string>>}>;
 
@@ -32,6 +32,6 @@ export type EntitySection = keyof typeof entityRoutes;
 export const entityFields = (Object.keys(entityRoutes) as EntitySection[]).flatMap(section =>
   Object.entries(entityRoutes[section].fields).map(([key, label]) => ({
     section, table: key as EntityTable, label,
-    identity: section === 'datapacks' ? 'config' : key === 'resourceDisplays' ? 'resourceId' : 'id',
+    identity: section === 'datapacks' ? 'config' : key === 'resourceDefinitions' ? 'resourceId' : 'id',
   })));
 export const entityRoute = (table: string) => entityFields.find(field => field.table === table);

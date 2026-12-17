@@ -7,7 +7,7 @@
 
 import { resourceLabel } from './resource';
 interface DisplayNameCatalog {
-  readonly resourceDisplays: ReadonlyMap<string, { label?: string; detailLabel?: string }>;
+  readonly resourceDefinitions: ReadonlyMap<string, { label?: string; detailLabel?: string }>;
   readonly spots: ReadonlyMap<string, { name?: string }>;
   readonly enhancements: ReadonlyMap<string, { name?: string }>;
   readonly inits: ReadonlyMap<string, { name?: string }>;
@@ -28,9 +28,9 @@ export function displayName(
 ): string {
   switch (type) {
     case 'resource': {
-      // 优先使用数据包声明的资源显示配置（detailLabel 用于详情，label 用于资源条），
+      // 优先使用数据包声明的资源定义配置（detailLabel 用于详情，label 用于资源条），
       // 未声明时回退到内置标签表，再回退到原始 ID。
-      const def = registry.resourceDisplays.get(id);
+      const def = registry.resourceDefinitions.get(id);
       return def?.detailLabel ?? def?.label ?? resourceLabel(id);
     }
     case 'spot':

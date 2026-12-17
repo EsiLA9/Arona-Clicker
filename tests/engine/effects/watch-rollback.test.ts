@@ -19,7 +19,7 @@ it('a required Milestone then fault rolls back the prize, completed fact and exa
     areas: [{id:AREA, initId:INIT, name:'Entry', description:'', defaultSpots:[SPOT]}],
     spots: [{id:SPOT, areaId:AREA, name:'Producer', description:'', purchaseOptions:[], tags:[],
       functionalities:[{id:'production',kind:'flow',resource:MONEY,amount:10}]}],
-    resourceDisplays:[{resourceId:MONEY,label:'Money',showWhen:'always'},{resourceId:PRIZE,label:'Prize',showWhen:'always'}],
+    resourceDefinitions:[{resourceId:MONEY,label:'Money',showWhen:'always'},{resourceId:PRIZE,label:'Prize',showWhen:'always'}],
     enhancements:[], activeStories:[], passiveStories:[], items:[], stories:[], funcletDefs:[], characters:[],
     milestones:[{id:ID,condition:cond('resource',MONEY,'>=',10)}],
     milestoneListeners:[{id:LISTENER,milestoneId:ID,areaId:AREA,then:[

@@ -71,7 +71,7 @@ export class GachaService implements GachaQueryPort {
       const { pool, binding, drawable } = this.#resolve(intent.poolId);
       const before = this.#progress(intent.poolId, binding);
       const cost = paymentRow({
-        account: resourceAccount(pool.currency), lineId: pool.id, quantity: 1, flow: 'debit', origin: 'price',
+        account: resourceAccount(this.registry, pool.currency), lineId: pool.id, quantity: 1, flow: 'debit', origin: 'price',
       }, pool.costPerPull);
       const payment = authorizePayment([cost], account => readPaymentAccount(this.getState(), account));
       if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
@@ -134,7 +134,7 @@ export class GachaService implements GachaQueryPort {
           shards = numericAmount(fragment.unit);
           rows.push(fragment);
           for (const [id, value] of Object.entries(configured.bonusResources ?? {})) {
-            const bonus = paymentRow({ lineId:poolId, account:resourceAccount(id), quantity:1, flow:'grant', origin:'duplicate' }, value);
+            const bonus = paymentRow({ lineId:poolId, account:resourceAccount(this.registry, id), quantity:1, flow:'grant', origin:'duplicate' }, value);
             rows.push(bonus);
             bonusResources[id] = numericAmount(bonus.unit);
           }

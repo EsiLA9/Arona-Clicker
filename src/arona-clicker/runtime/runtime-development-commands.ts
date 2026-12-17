@@ -23,8 +23,8 @@ export function bindDevelopmentCommands(game: GameInstance, assertOwner: () => v
       };
       switch (typeId) {
         case 'resource':
-          for (const [id, resource] of registry.resourceDisplays) {
-            if (matches(id, 'resource') && registry.resourceDisplayOwnerOf(id) === modId) return { kind: 'resource', id, label: resource.label };
+          for (const [id, resource] of registry.resourceDefinitions) {
+            if (matches(id, 'resource') && registry.resourceDefinitionOwnerOf(id) === modId) return { kind: 'resource', id, label: resource.label };
           }
           return { error: `Datapack「${modId}」中找不到资源定义「${itemId}」。` };
         case 'chara': {

@@ -21,9 +21,10 @@ const order = (...lines: [string, number][]) => ({
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const pack = structuredClone(defaultDatapack);
+  (pack.resourceDefinitions ??= []).push({ resourceId: "test:resource:price", label: "Price source" });
   pack.shops![0].entries.push({
     id: 'test-offer', name: 'dynamic', price: { unitCosts: [
-      { type: 'resource', resourceId: Resource.Credit, amount: Expr.val(value('res', { resource: 'test:price' })) },
+      { type: 'resource', resourceId: Resource.Credit, amount: Expr.val(value('res', { resource: 'test:resource:price' })) },
       { type: 'item', itemId: drink, amount: Expr.const(1) },
     ] },
     offer: { type: 'resource', resourceId: Resource.Credit, amount: Expr.const(7) },
@@ -90,10 +91,10 @@ it('cannot buy the input for another line inside the same shopping cart', () => 
 it('compares dynamic unit terms rather than current funds, and tracks mixed costs', () => {
   const commands = createGameCommands(game);
   game.mutations.addItem(drink, 2, 5);
-  game.mutations.setResource('test:price', 5);
+  game.mutations.setResource('test:resource:price', 5);
   const old = confirm(['test-offer', 1]);
   expect(old.accepted.price.rows.filter(r => r.flow === 'debit')).toHaveLength(2);
-  game.mutations.setResource('test:price', 9);
+  game.mutations.setResource('test:resource:price', 9);
   expect(commands.checkoutShop(old)).toMatchObject({ status: 'rejected', category: 'conflict', reason: 'TermsChanged' });
   expect(game.state.resources[Resource.Credit]).toBe(25);
   expect(game.state.inventory[drink]).toBe(2);

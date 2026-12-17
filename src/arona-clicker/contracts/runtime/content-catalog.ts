@@ -1,7 +1,7 @@
 import type { FuncletDef } from '../../../engine/types/expression';
 import type { AreaDef, InitDef, SpotDef } from '../../../data-services/contracts/world';
 import type { AreaMapDef } from '../../../data-services/contracts/area-map';
-import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
+import type { ResourceDefinition } from '../../../data-services/contracts/common';
 import type { ItemDef } from '../../../data-services/contracts/item';
 import type { EnhancementDef } from '../../../data-services/contracts/enhancement';
 import type { PassivePoolDef } from '../../../data-services/contracts/passive-pool';
@@ -49,5 +49,5 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly themeDesigns: ReadonlyMap<string, ThemeDesignDef>;
   readonly colorEquipments: ReadonlyMap<string, ColorEquipmentDef>;
   readonly storyEntries: ReadonlyMap<string, StoryEntryDef>;
-  readonly resourceDisplays: ReadonlyMap<string, ResourceDisplayDef>;
+  readonly resourceDefinitions: ReadonlyMap<string, ResourceDefinition>;
 }

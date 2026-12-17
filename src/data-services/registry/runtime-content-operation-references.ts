@@ -179,7 +179,7 @@ function collectEvent(
   appendGlobalArray(requests, value.cardPoolIds, 'cardPoolIds', 'Operation Card Pool', KIND.cardPools);
   const rewards = asRecord(value.rewards);
   for (const outcome of ['success', 'partialSuccess'] as const) {
-    appendGlobal(requests, `rewards.${outcome}.resourceId`, asRecord(rewards?.[outcome])?.resourceId, 'Resource display', 'resourceDisplays');
+    appendGlobal(requests, `rewards.${outcome}.resourceId`, asRecord(rewards?.[outcome])?.resourceId, 'Resource definition', 'resourceDefinitions');
   }
   fieldRows(value, 'participants').forEach(row => {
     const participant = asRecord(row.value);

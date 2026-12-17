@@ -1,4 +1,4 @@
-import type { ResourceDisplayDef } from '../../../data-services/contracts/common';
+import type { EffectiveResourceDefinition } from '../../../data-services/contracts/common';
 import type { ShopDef, ShopPurchaseScope } from '../../../data-services/contracts/shop';
 import type { CommerceLedgerRow } from './commerce-history';
 import type { AccountSettlement, PaymentConfirmation, PaymentQuote, PaymentRow } from './payment';
@@ -39,7 +39,7 @@ export interface ShopCommitReceipt {
 /** Price preview uses the same resolution as the commitment. It takes an actual Spot and cart. */
 export interface ShopQueryPort {
   getShop(shopId: string): Readonly<ShopDef> | null;
-  listResourceDisplays(): readonly ResourceDisplayDef[];
+  listResourceDefinitions(): readonly EffectiveResourceDefinition[];
   availability(shopId: string, spotId: string, entryId: string): ShopEntryAvailability | null;
   quote(order: ShopOrder): ShopQuote;
   unitPrice(shopId: string, spotId: string, entryId: string): readonly PaymentRow[] | null;

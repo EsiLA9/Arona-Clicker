@@ -313,7 +313,7 @@ export class RuntimeContentCoordinator {
       }
       const input = mutation.spot;
       const problem = validateAuthoringInput(policy, input, {
-        resourceIds: new Set(this.registry.resourceDisplays.keys()),
+        resourceIds: new Set(this.registry.resourceDefinitions.keys()),
         itemIds: new Set(this.registry.items.keys()),
       });
       if (problem) {

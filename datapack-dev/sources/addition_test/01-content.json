@@ -9,7 +9,8 @@
       "rarity": "epic",
       "type": "consumable",
       "useEffects": [{ "op": "addResource", "target": "base:resource:credit", "value": 7 }],
-      "sellPrice": { "resourceId": "base:resource:credit", "amount": 3 },
+      "sellPrice": { "resourceId": "base:resource:credit",
+      "amount": 3 },
       "extra": { "t": "dict", "v": { "testArea": { "t": "str", "v": "inventory" } } }
     },
     {
@@ -58,8 +59,9 @@
     { "id": "addition-test:avatar(pic):observer", "src": "zip:assets/addition-test.svg", "label": "测试观测员头像" },
     { "id": "addition-test:icon(pic):signal-chip", "src": "zip:assets/addition-test.svg", "label": "信号芯片图标" }
   ],
-  "resourceDisplays": [
-    { "resourceId": "base:resource:credit", "label": "信用点（测试包）", "order": 80 },
+  "resourceDefinitions": [
+    { "resourceId": "base:resource:credit",
+      "wallet": "InitRun", "label": "信用点（测试包）", "order": 80 },
     { "resourceId": "base:resource:pyroxene", "label": "青辉石（测试包）", "showWhen": "hasAmount", "order": 81 }
   ]
 }

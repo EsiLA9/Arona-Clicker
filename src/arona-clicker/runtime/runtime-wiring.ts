@@ -1,4 +1,3 @@
-import { isGlobalResource } from '../types/ids';
 import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
 import { decodeTimedAffectorTemplate } from '../../engine/effect/timed-affector';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
@@ -26,7 +25,8 @@ import { RuntimeEffectReactor } from '../services/runtime/runtime-effect-reactor
 import { TickSystem } from '../../engine/system/tick-system';
 import { LootSystem } from '../services/economy/loot-system';
 import { StateMutationService } from '../state/state-mutation-service';
-import { readResourceAmount } from '../state/resource-balances';
+import { readResourceAmount as readConfiguredResourceAmount } from '../state/resource-balances';
+import type { ReadResourceAmount } from '../../engine/contracts/resource';
 import { SpotFunctionalitySystem } from '../services/world/spot-functionality';
 import { CharacterSystem } from '../services/character/character-system';
 import { StarSettlementService } from '../services/character/star-settlement';
@@ -91,14 +91,15 @@ export function wireGameInstance(
   g.imageStore = new ImageStore();
   g.eventBus = new EventBus();
   g.registry = new Registry();
-  g.valueSystem = new ValueSystem(undefined, readResourceAmount, key => isGlobalResource(key) ? 'account' : 'current-init');
+  const readResourceAmount: ReadResourceAmount = (id, state) => readConfiguredResourceAmount(g.registry, id, state);
+  g.valueSystem = new ValueSystem(undefined, readResourceAmount, key => g.registry.resourceWalletOf(key) === 'Global' ? 'account' : 'current-init');
   g.conditionSystem = new ConditionSystem(readResourceAmount);
   g.funcletExecutor = new FuncletExecutor();
   // stats 与 mutations 先建：所有下层系统共用同一带统计的写入口，保证统计同步记录
   g.statsService = new StatsService();
   g.conditionSystem.setStatReader(dsl => g.statsService.evaluate(dsl));
   g.conditionSystem.setStoryRunChecker(id => g.statsService.hasCompletedStoryThisRun(id));
-  g.mutations = new StateMutationService(g.eventBus, g.statsService, null, () => g.assertWriteAuthorized());
+  g.mutations = new StateMutationService(g.eventBus, g.registry, g.statsService, null, () => g.assertWriteAuthorized());
   g.mutations.commandCommit.setWitness(g.engineWitness);
   const getRuleState = () => g.mutations.stateForRules();
   const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({

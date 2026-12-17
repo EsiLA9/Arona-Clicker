@@ -1,6 +1,6 @@
 # Task 0608 · 用资源定义决定钱包归属
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -14,7 +14,7 @@ GLOBAL_RESOURCE_IDS 只列青辉石，resource-balances 按固定集合选钱包
 
 - [src/arona-clicker/types/ids.ts](../../src/arona-clicker/types/ids.ts)
 - [src/arona-clicker/state/resource-balances.ts](../../src/arona-clicker/state/resource-balances.ts)
-- [src/arona-clicker/content/resource-displays.ts](../../src/arona-clicker/content/resource-displays.ts)
+- [src/arona-clicker/content/resource-definitions.ts](../../src/arona-clicker/content/resource-definitions.ts)
 - [src/data-services/registry/registry.ts](../../src/data-services/registry/registry.ts)
 - [src/engine/contracts/resource.ts](../../src/engine/contracts/resource.ts)
 
@@ -48,10 +48,15 @@ npm test -- tests/engineering-modularization/current-schema.test.ts tests/engine
 
 ## 7. 工作项
 
-- [ ] 定义资源归属及创作字段。
-- [ ] 迁移内置资源与链接检查。
-- [ ] 记录「用资源定义决定钱包归属」的实际入口、对照结果、失败处理和未覆盖项。
+- [x] 定义资源归属及创作字段。
+- [x] 迁移内置资源与链接检查。
+- [x] 记录「用资源定义决定钱包归属」的实际入口、对照结果、失败处理和未覆盖项。
 
 ## 8. 施工记录
 
-待施工。
+- 原始红灯：实际作者项目经 `readProject → buildContent → bindPreparedContent` 后，已声明但省略钱包的条目没有可解析钱包；新增测试对默认值断言失败。
+- 作者合同改为 `resourceDefinitions`，可指定 `wallet: "Global" | "InitRun"`，省略得到只在有效目录投影中补齐的 `InitRun`。`Registry.resourceWalletOf(id)` 读取各自实例内冻结的有效定义。Base 信用点声明 InitRun、青辉石声明 Global；覆盖以正常声明链接合并。原始标签、排序和显示条件只作展示，不参与寻址。旧显示协议和 ID 特判退出。
+- 使用该目录构建表达式、条件、资源变更、报价、持有量与正式读档校验。采用候选如使已有钱包数据与定义不相符，以具体存档键和覆盖包拒绝，不搬钱或发布候选。旧流水只作历史，不按新定义重新标记过去的账户。
+- 作者文件验证覆盖默认与非 Base Global、不同实例的同 ID 可有不同定义、冻结结果、同包重复声明、错误枚举和未声明引用的物理文件指针；存档测试覆盖有余额时变更钱包被拒。Base 内置、发行分片、开发包和生成 Schema 已同步。浏览器人工操作与实机跨轮支付留待验收和 0609。
+
+- 2 GiB 定向终验：9 套 90 项通过。Schema、Base 内置与发行分片、开发包、架构和 Task 检查通过；文档检查仍报告既有 207 条历史测试路径缺失，不属本次新增链接。

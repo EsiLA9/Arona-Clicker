@@ -21,7 +21,7 @@ const CATEGORY_BY_KIND: Readonly<Record<string, string>> = {
   dropTables: '物品与经济',
   gachaPools: '物品与经济',
   shops: '物品与经济',
-  resourceDisplays: '物品与经济',
+  resourceDefinitions: '物品与经济',
 
   stories: '剧情与对话',
   storyEntries: '剧情与对话',
@@ -71,7 +71,7 @@ const LABEL_BY_KIND: Readonly<Record<string, string>> = {
   dropTables: '掉落表',
   gachaPools: '卡池',
   shops: '商店',
-  resourceDisplays: '资源',
+  resourceDefinitions: '资源',
   stories: '剧情',
   storyEntries: '合并剧情入口',
   activeStories: '剧情入口',

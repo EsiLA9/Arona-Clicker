@@ -32,7 +32,7 @@ export function runtimeEditorReferenceOptions(
 ): RuntimeEditorReferenceOption[] {
   switch (kind) {
     case 'resource':
-      return [...ctx.game.registry.resourceDisplays.values()].map(resource => ({ value: resource.resourceId, label: resource.label || resource.resourceId }));
+      return [...ctx.game.registry.resourceDefinitions.values()].map(resource => ({ value: resource.resourceId, label: resource.label || resource.resourceId }));
     case 'spot':
       return [...ctx.game.registry.spots.values()].map(spot => ({ value: spot.id, label: spot.name || spot.id }));
     case 'area':

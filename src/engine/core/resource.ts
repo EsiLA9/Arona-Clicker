@@ -8,7 +8,7 @@ export type ResourceId = string;
 /** 构造三段式资源 ID。 */
 export const resourceId = (mod: string, name: string): string => `${mod}:resource:${name}`;
 
-/** 通用展示回退；产品资源名由 ResourceDisplay 配置提供。 */
+/** 通用展示回退；产品资源名由 ResourceDefinition 配置提供。 */
 export function resourceLabel(id: string): string {
   return id;
 }

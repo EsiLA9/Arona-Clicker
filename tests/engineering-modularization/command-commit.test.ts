@@ -9,7 +9,9 @@ function create() {
   const bus = new EventBus();
   const stats = new StatsService();
   const state = createDefaultState();
-  const mutations = new StateMutationService(bus, stats);
+  state.activeInit = "example";
+  state.worldProgressId = "example-run";
+  const mutations = new StateMutationService(bus, { resourceWalletOf: () => 'InitRun' }, stats);
   mutations.setState(state);
   stats.setState(state);
   return { bus, state, stats, mutations, command: mutations.commandCommit };

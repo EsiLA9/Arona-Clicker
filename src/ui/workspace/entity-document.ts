@@ -1,6 +1,6 @@
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
-import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
+import { writeResourceDefinition } from '../../data-services/datapack/resource-definition-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText, type WorkingDeclarationWitness, type PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -41,7 +41,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   operationStrategyProfiles: 'biases',
   operationCardPools: 'entries selector',
   pics: 'label src',
-  resourceDisplays: 'label order detailLabel showWhen',
+  resourceDefinitions: 'wallet label order detailLabel showWhen',
   tags: 'name parent description',
   colorGroups: 'name compositionType slots theme unlock',
   colorEquipments: 'name colorGroupId category whileEquipped unlock theme',
@@ -199,13 +199,13 @@ export const itemTypes = ['consumable', 'material', 'key'] satisfies ItemDef['ty
 export const itemRarities = ['common', 'rare', 'epic', 'legendary'] satisfies ItemDef['rarity'][];
 
 function locateWorkingEntity(copy: PackWorkingCopy, table: DatapackListField, key: string) {
-  if (table === 'resourceDisplays') return copy.baseline.flatMap(file => {
+  if (table === 'resourceDefinitions') return copy.baseline.flatMap(file => {
     if (!editableWorkingFile(file.path) || isAuthorControl(file.path) || !file.path.endsWith('.json')
-      || (copy.entityFileMod && !file.path.startsWith('resourceDisplays/'))) return [];
+      || (copy.entityFileMod && !file.path.startsWith('resourceDefinitions/'))) return [];
     const document = JSON.parse(workingFileText(copy, file));
-    const values: unknown[] = Array.isArray(document?.resourceDisplays) ? document.resourceDisplays : [];
+    const values: unknown[] = Array.isArray(document?.resourceDefinitions) ? document.resourceDefinitions : [];
     return values.flatMap((value, i) => value && typeof value === 'object' && 'resourceId' in value && value.resourceId === key
-      ? [{ path: file.path, value: value as Record<string, unknown>, pointer: `/resourceDisplays/${i}` }] : []);
+      ? [{ path: file.path, value: value as Record<string, unknown>, pointer: `/resourceDefinitions/${i}` }] : []);
   });
   return workingDefinitionFiles(copy, [table]).flatMap(file => file.rows.filter(r => r.id === key)
     .map(row => ({ path: file.path, value: row.value as Record<string, unknown>, pointer: row.pointer })));
@@ -255,8 +255,8 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
       throw new Error(field + ' 的格式不正确，请修正后保存。');
     }
   }
-  if (table === 'resourceDisplays') {
-    const next = writeResourceDisplay(copies, copy, value, { path, value: match.value });
+  if (table === 'resourceDefinitions') {
+    const next = writeResourceDefinition(copies, copy, value, { path, value: match.value });
     draft.inputs.clear();
     return next;
   }

@@ -14,7 +14,7 @@ import type {
   TriggerDef,
 } from '../../engine/types';
 import type { CharaProfileDef } from '../contracts/chara-profile';
-import type { ResourceDisplayDef, TagDef } from '../contracts/common';
+import type { ResourceDefinition, TagDef } from '../contracts/common';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
 import type { PicDef } from '../contracts/pic';
 import type { CharacterVariantDef } from '../contracts/character-variant';
@@ -32,7 +32,7 @@ export const DATAPACK_LIST_FIELDS = [
   'studentOperationProfiles', 'operationStrategyProfiles', 'operationCardPools',
   'enhancements', 'activeStories', 'passiveStories', 'stories', 'storyDirectories',
   'items', 'dropTables', 'affectorPacks', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
-  'resourceDisplays', 'pics', 'charaProfiles', 'passivePools',
+  'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
   'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns',
   'favoriteItems', 'uniqueWeapons', 'traits', 'gears',
   'gachaPools', 'shops', 'tags',
@@ -162,7 +162,7 @@ export function mergeFragments(fragments: readonly DatapackFragment[]): Datapack
   if (lists.milestones) datapack.milestones = lists.milestones as Datapack['milestones'];
   if (lists.milestoneListeners) datapack.milestoneListeners = lists.milestoneListeners as MilestoneListenerDef[];
   if (lists.achievements) datapack.achievements = lists.achievements as AchievementDef[];
-  if (lists.resourceDisplays) datapack.resourceDisplays = lists.resourceDisplays as ResourceDisplayDef[];
+  if (lists.resourceDefinitions) datapack.resourceDefinitions = lists.resourceDefinitions as ResourceDefinition[];
   if (lists.pics) datapack.pics = lists.pics as PicDef[];
   if (lists.charaProfiles) datapack.charaProfiles = lists.charaProfiles as CharaProfileDef[];
   if (lists.passivePools) datapack.passivePools = lists.passivePools as PassivePoolDef[];

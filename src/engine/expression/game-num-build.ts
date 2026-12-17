@@ -60,7 +60,7 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
   clearGraph(system);
   system.state = state;
   const resourceSet = new Set<string>();
-  if (system.registry.resourceDisplays) for (const r of system.registry.resourceDisplays.keys()) resourceSet.add(r);
+  if (system.registry.resourceDefinitions) for (const r of system.registry.resourceDefinitions.keys()) resourceSet.add(r);
   if (state?.resources) for (const r of Object.keys(state.resources)) resourceSet.add(r);
   if (state?.globalResources) for (const r of Object.keys(state.globalResources)) resourceSet.add(r);
   for (const resource of system.affectorEngine.getFlowResources?.() ?? []) resourceSet.add(resource);
@@ -83,7 +83,7 @@ export function buildAll(system: GameNumSystem, state?: GameNumState): void {
 }
 
 function updateResourceOrder(system: GameNumSystem): void {
-  const declared = [...(system.registry.resourceDisplays?.keys() ?? [])];
+  const declared = [...(system.registry.resourceDefinitions?.keys() ?? [])];
   const known = new Set(declared);
   const extras = [...system.gains.keys()].filter(id => !known.has(id)).sort();
   system.resourceOrder = Object.freeze([...declared, ...extras]);

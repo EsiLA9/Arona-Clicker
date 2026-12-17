@@ -10,7 +10,7 @@ export function decodeLeafAddress(token: string): LeafAddress {
   const value: unknown = JSON.parse(token);
   if (!Array.isArray(value) || value.length !== 4 || JSON.stringify(value) !== token
     || value.some(part => typeof part !== 'string' || !part.trim())
-    || !isListField(value[1]) || value[3] === 'id' || (value[1] === 'resourceDisplays' && value[3] === 'resourceId')) {
+    || !isListField(value[1]) || value[3] === 'id' || (value[1] === 'resourceDefinitions' && value[3] === 'resourceId')) {
     throw new Error('作者字段证据不合法。');
   }
   normalizeArchivePath(value[0]);

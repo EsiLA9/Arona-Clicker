@@ -51,7 +51,7 @@ export class EnhancementService {
         if (!this.opts.getVisibility().enhancements[enhancementId]) return deny('NotVisible');
         if (!unlockMet(definition.revealTriggers, condition => this.opts.conditionSystem.evaluateExpr(condition, state))) return deny('ConditionNotMet');
         const rows = (definition.price ?? []).map((row, index) => paymentRow({
-          account: resourceAccount(row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
+          account: resourceAccount(this.opts.registry, row.resourceId), lineId: `enhancement.price.${index}`, quantity: 1,
           origin: 'price', flow: 'debit',
         }, row.amount));
         const payment = authorizePayment(rows, account => readPaymentAccount(state, account));

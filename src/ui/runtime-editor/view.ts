@@ -291,7 +291,7 @@ function renderRuntimeCodexDetail(
   const query = ctx.game.runtimeContentBrowser;
   const detail = query.getDefinition(ref);
   if (!detail) return '<p class="codex-inspector-empty">该 Def 已不在当前 Runtime 有效视图中。</p>';
-  const relations = ref.definitionKind === 'resourceDisplays'
+  const relations = ref.definitionKind === 'resourceDefinitions'
     ? query.getResourceRelations(ref.fullId ?? '')
     : query.getEntityRelations(ref);
   const codexNameOf = (type: string, id: string): string => {

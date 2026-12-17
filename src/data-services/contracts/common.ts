@@ -29,7 +29,11 @@ export function effectiveDefMetadata(metadata?: Partial<DefMetadata>): Effective
   };
 }
 
-export interface ResourceDisplayDef {
+export type ResourceWalletScope = 'Global' | 'InitRun';
+
+export interface ResourceDefinition {
+  /** @label 钱包归属（未填写时为当前世界轮次） @enum Global=档案共享 @enum InitRun=当前世界轮次 */
+  wallet?: ResourceWalletScope;
   /** @label 资源 ID */
   resourceId: string;
   /** @label 标签 */
@@ -40,6 +44,12 @@ export interface ResourceDisplayDef {
   showWhen?: 'always' | 'hasAmount';
   /** @label 排序 */
   order?: number;
+}
+
+export type EffectiveResourceDefinition = Readonly<ResourceDefinition & { wallet: ResourceWalletScope }>;
+
+export function isResourceWalletScope(value: unknown): value is ResourceWalletScope {
+  return value === 'Global' || value === 'InitRun';
 }
 
 export interface TagDef {

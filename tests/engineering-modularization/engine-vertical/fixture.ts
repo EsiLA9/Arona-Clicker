@@ -108,7 +108,7 @@ export function mainFiles(options: { authorVoucher?: boolean } = {}): ArchiveEnt
     ['world/area.json', { areas:[{id:ID.area,initId:ID.init,name:'阅卷台',description:'',defaultSpots:[ID.spot]}] }],
     ['world/sorter.json', { spots:[facility('档案室',10)] }],
     ['world/walk.json', { maps:[map(ID.map,'档案室路线',3)] }],
-    ['world/resources.json', { resourceDisplays:[
+    ['world/resources.json', { resourceDefinitions:[
       display('普通档案纸'),
       {resourceId:ID.C,label:'印花',showWhen:'always'},
       {resourceId:ID.P,label:'剧情凭证',showWhen:'always'},
@@ -145,7 +145,7 @@ export function coverFiles(edition: 'r1'|'r2'|'r3'|'invalid' = 'r1'): ArchiveEnt
   const slots = [facility(content.name,content.gain,edition === 'invalid' ? M + ':area:missing' : ID.area)];
   return packFiles(O, [
     [path, {spots:slots,maps:[map(ID.map,content.name+'路线',3)]}],
-    ['world/resources.json', {resourceDisplays:[display('夜班档案纸')]}],
+    ['world/resources.json', {resourceDefinitions:[display('夜班档案纸')]}],
   ], {dependencies:[M],fill:'#7bc7ff',includeDraft:true});
 }
 

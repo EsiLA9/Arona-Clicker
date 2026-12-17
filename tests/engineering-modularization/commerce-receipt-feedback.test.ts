@@ -21,9 +21,10 @@ const shop = 'base:shop:abydos-cafe';
 const dynamic = 'receipt-proof';
 function mount(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0]>['gachaRandomUnit']) {
   const pack = structuredClone(defaultDatapack);
+  (pack.resourceDefinitions ??= []).push({ resourceId: "test:resource:price", label: "Price source" });
   pack.shops![0].entries.push({
     id: dynamic, name: '结算证据', price: { unitCosts: [
-      { type: 'resource', resourceId: Resource.Credit, amount: Expr.val(value('res', { resource: 'test:price' })) },
+      { type: 'resource', resourceId: Resource.Credit, amount: Expr.val(value('res', { resource: 'test:resource:price' })) },
     ] }, offer: { type: 'resource', resourceId: Resource.Credit, amount: Expr.const(2) },
   });
   (pack.triggerDefs ??= []).push({ id:'base:trigger:feedback-proof', once:false,
@@ -35,7 +36,7 @@ function mount(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0
   expect(commands.startNewGame(random ? 'base:init:schale_office' : 'base:init:abydos')).toBe(true);
   game.mutations.setSpotLevel(spot, 1);
   game.mutations.setResource(Resource.Credit, 25);
-  game.mutations.setResource('test:price', 5);
+  game.mutations.setResource('test:resource:price', 5);
   const root = document.body.appendChild(document.createElement('main'));
   const ui = new UIController(game, root);
   controllers.push({ ui, game });
@@ -61,7 +62,7 @@ it('rejects an unseen re-quote, keeps selection and shows the actual charge, gra
   const { ui, game, root, find } = mount();
   const workspace = add(ui, find);
   const old = find('[data-shop-checkout]');
-  game.mutations.setResource('test:price', 9);
+  game.mutations.setResource('test:resource:price', 9);
   // Build a fresh non-mounted frame. It is not the terms signed by old.
   renderShopWorkspace(createUIContext(game), workspace);
   expect(old.isConnected).toBe(true);

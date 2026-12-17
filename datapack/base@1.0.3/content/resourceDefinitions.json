@@ -1,12 +1,14 @@
 {
-  "resourceDisplays": [
+  "resourceDefinitions": [
     {
       "resourceId": "base:resource:credit",
+      "wallet": "InitRun",
       "label": "信用点",
       "order": 0
     },
     {
       "resourceId": "base:resource:pyroxene",
+      "wallet": "Global",
       "label": "青辉石",
       "detailLabel": "青辉石",
       "showWhen": "hasAmount",

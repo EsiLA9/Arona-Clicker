@@ -2,7 +2,7 @@ import type { MilestoneDef } from '../../../data-services/contracts/datapack';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import { parseStatCall } from '../../../engine/expression/stat-dsl';
-import { isGlobalResource } from '../../types/ids';
+import type { ResourceWalletDefinitions } from '../../state/resource-balances';
 import type { PlayerState } from '../../types/state';
 
 export type MilestoneWakeSource =
@@ -40,10 +40,10 @@ function statSourceOf(condition: Condition, listenerInitId?: string): MilestoneW
   return undefined;
 }
 
-function sourceOf(condition: Condition, listenerInitId?: string): MilestoneWakeSource | null | undefined {
+function sourceOf(definitions: ResourceWalletDefinitions, condition: Condition, listenerInitId?: string): MilestoneWakeSource | null | undefined {
   switch (condition.target) {
     case 'alwaysTrue': return null;
-    case 'resource': return isGlobalResource(condition.key) ? undefined : { kind: 'resource', resourceId: condition.key };
+    case 'resource': return definitions.resourceWalletOf(condition.key) === 'InitRun' ? { kind: 'resource', resourceId: condition.key } : undefined;
     case 'spotLevel': return { kind: 'spotLevel', spotId: condition.key };
     case 'hasReadStory':
     case 'hasReadStoryInRun': return { kind: 'story', storyId: condition.key };
@@ -52,10 +52,10 @@ function sourceOf(condition: Condition, listenerInitId?: string): MilestoneWakeS
   }
 }
 
-function sourcesOf(condition: Condition | ConditionGroup, listenerInitId?: string): readonly MilestoneWakeSource[] | undefined {
+function sourcesOf(definitions: ResourceWalletDefinitions, condition: Condition | ConditionGroup, listenerInitId?: string): readonly MilestoneWakeSource[] | undefined {
   const sources = new Map<string, MilestoneWakeSource>();
   for (const leaf of leaves(condition)) {
-    const source = sourceOf(leaf, listenerInitId);
+    const source = sourceOf(definitions, leaf, listenerInitId);
     if (source === undefined) return undefined;
     if (source !== null) sources.set(JSON.stringify(source), source);
   }
@@ -63,15 +63,16 @@ function sourcesOf(condition: Condition | ConditionGroup, listenerInitId?: strin
 }
 
 export function firstUnsupportedMilestoneLeaf(
+  definitions: ResourceWalletDefinitions,
   condition: Condition | ConditionGroup,
   listenerInitId: string,
 ): UnsupportedMilestoneLeaf | undefined {
-  const leaf = leaves(condition).find(candidate => sourceOf(candidate, listenerInitId) === undefined);
+  const leaf = leaves(condition).find(candidate => sourceOf(definitions, candidate, listenerInitId) === undefined);
   return leaf ? { target: leaf.target, key: leaf.key, comparator: leaf.comparator } : undefined;
 }
 
 export function deriveDesiredMilestoneWatches(
-  registry: Pick<Registry, 'milestones' | 'milestoneListeners' | 'areas'>,
+  registry: Pick<Registry, 'milestones' | 'milestoneListeners' | 'areas' | 'resourceWalletOf'>,
   state: Pick<PlayerState, 'milestoneProgress' | 'activeInit' | 'visitedAreas'>,
 ): DesiredMilestoneWatch[] {
   const completed = new Set(state.milestoneProgress?.completed ?? []);
@@ -88,7 +89,7 @@ export function deriveDesiredMilestoneWatches(
       if (!area || area.initId !== state.activeInit || !state.visitedAreas?.includes(area.id)) continue;
       listenerInitId = area.initId;
     }
-    const sources = sourcesOf(definition.condition, listenerInitId);
+    const sources = sourcesOf(registry, definition.condition, listenerInitId);
     if (sources) watches.push({ milestoneId: definition.id, condition: definition.condition, sources });
   }
   return watches;

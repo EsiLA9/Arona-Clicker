@@ -197,3 +197,20 @@ describe('0567 shared decode and restore boundary', () => {
   });
 
 });
+
+
+it('rejects a candidate wallet override rather than relocating a parked balance', () => {
+  const { save, content } = fixture();
+  const credit = 'base:resource:credit';
+  content.definitions.load({
+    name: 'cover', version: '1', modName: 'cover', inits: [], areas: [], spots: [], enhancements: [],
+    stories: [], activeStories: [], passiveStories: [], items: [], funcletDefs: [], characters: [], resourceDefinitions: [{ resourceId: credit, label: '票券', wallet: 'Global' }],
+  });
+  const result = planRestore(save, content, { kind: 'adopt-continue', source: baseBasis }, checks());
+  expect(result).toMatchObject({ status: 'rejected', issue: {
+    code: 'resource-scope', path: '$.worlds[0]["facts"]["resources"]["base:resource:credit"]',
+    message: expect.stringContaining('source: cover'),
+  } });
+  expect(save.worlds[0].facts.resources[credit]).toBe(10);
+  expect(save.global.resources).not.toHaveProperty(credit);
+});

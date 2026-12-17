@@ -2864,7 +2864,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
 function runtimeAuthoringValidationContext(registry: Registry): AuthoringValidationContext {
   return {
-    resourceIds: new Set(registry.resourceDisplays.keys()),
+    resourceIds: new Set(registry.resourceDefinitions.keys()),
     itemIds: new Set(registry.items.keys()),
     gachaPoolIds: new Set(registry.gachaPools.keys()),
     shopIds: new Set(registry.shops.keys()),
@@ -2881,7 +2881,7 @@ function addDatapackValidationRefs(context: AuthoringValidationContext, datapack
   const itemIds = new Set(context.itemIds ?? []);
   const gachaPoolIds = new Set(context.gachaPoolIds ?? []);
   const shopIds = new Set(context.shopIds ?? []);
-  for (const resource of datapack.resourceDisplays ?? []) resourceIds.add(resource.resourceId);
+  for (const resource of datapack.resourceDefinitions ?? []) resourceIds.add(resource.resourceId);
   for (const item of datapack.items ?? []) itemIds.add(item.id);
   for (const pool of datapack.gachaPools ?? []) gachaPoolIds.add(pool.id);
   for (const shop of datapack.shops ?? []) shopIds.add(shop.id);

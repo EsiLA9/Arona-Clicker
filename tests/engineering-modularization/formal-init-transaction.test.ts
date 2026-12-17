@@ -10,7 +10,7 @@ import { loadAreaMapDemoPack } from '../../src/ui/development/area-map-demo-pack
 const init = 'area-map-demo:init:demo', area = 'area-map-demo:area:a';
 const entry = 'area-map-demo:activestory:arrival', intro = 'area-map-demo:activestory:world-intro';
 const introDoc = 'area-map-demo:story:world-intro';
-const permit = 'area-map-demo:resource:permit', credit = 'base:currency:credit';
+const permit = 'area-map-demo:resource:permit', credit = 'base:resource:credit';
 const opened: ReturnType<typeof createAppRuntimeWithLibrary>[] = [];
 afterEach(() => { for (const row of opened.splice(0)) row.game.dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -28,7 +28,7 @@ function makeSetup() {
       const parsed = await loadAreaMapDemoPack();
       const id = 'area-map-demo@1.0.0';
       const datapack = { ...parsed.datapack,
-        resourceDisplays: [...(parsed.datapack.resourceDisplays ?? []),
+        resourceDefinitions: [...(parsed.datapack.resourceDefinitions ?? []),
           { resourceId: 'area-map-demo:resource:mall_guide', label: 'Guide', showWhen: 'hasAmount' as const }],
       };
       const next = datapack.inits.find(row => row.id === init)!;
@@ -93,6 +93,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   expect(live.game.story.getPlaybackView(null)).toEqual(priorStory);
   expect(notices).toEqual([]);
   expect(live.game.tick()).toMatchObject({ status: 'committed' });
+  const parkedCredit = live.game.state.resources[credit];
   fault.mockRestore();
 
   expect(commands.resumeInit(init)).toBe(true);
@@ -102,7 +103,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   expect(await disk.read()).toEqual(storedBefore);
   expect(live.game.state.activeInit).toBe(init);
   expect(live.game.state.currentAreaId).toBe(area);
-  expect(live.game.state.initSnapshots?.[DEFAULT_INIT_ID]?.resources[credit]).toBe(13);
+  expect(live.game.state.initSnapshots?.[DEFAULT_INIT_ID]?.resources[credit]).toBe(parkedCredit);
   expect(notices).toEqual([{ id: init, current: init, credit: 8, requests: [intro, entry] }]);
   expect(() => previousInit.resumeInit(DEFAULT_INIT_ID)).toThrow('GameWriteOwnerRevoked');
   await vi.waitFor(() => expect(live.game.story.getCurrentStoryView()?.storyId).toBe(intro));
@@ -124,7 +125,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   const introHistory = cold.game.story.getCurrentStoryView()?.historyId;
   const coldCommands = createGameCommands(cold.game);
   expect(coldCommands.resumeInit(DEFAULT_INIT_ID)).toBe(true);
-  expect(cold.game.state.resources[credit]).toBe(13);
+  expect(cold.game.state.resources[credit]).toBe(parkedCredit);
   expect(coldCommands.resumeInit(init)).toBe(true);
   expect(cold.game.state.worldProgressId).toBe(worldB);
   expect(cold.game.state.resources[permit]).toBe(8);

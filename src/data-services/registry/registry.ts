@@ -51,7 +51,7 @@ import { expandFlatKeys, extra, getAtPath, mergeExtra } from '../../engine/extra
 import { RegistryError, validateDatapack } from './registry-validate';
 import { validateStoryDirectories, validateStoryDirectoryPlacements, type RegisteredStoryDirectory } from './story-directory-validation';
 import { effectiveDefMetadata } from '../contracts/common';
-import type { EffectiveDefMetadata, ResourceDisplayDef, ResolvedTagDef } from '../contracts/common';
+import type { EffectiveDefMetadata, EffectiveResourceDefinition, ResourceWalletScope, ResolvedTagDef } from '../contracts/common';
 import type { AreaDef, InitDef, SpotDef } from '../contracts/world';
 import type { PicDef, PicKind } from '../contracts/pic';
 import { parsePicId } from '../contracts/pic';
@@ -163,8 +163,8 @@ export class Registry {
     /** 好感数值配置（部分覆盖合并；缺省字段用引擎内置阶梯，见 system/affection-system.ts）。 */
     _affectionConfig: undefined as AffectionConfigDef | undefined,
     /** 资源条显示条目：resourceId → 显示配置（标签、可选策略、排序）。 */
-    _resourceDisplays: new Map<string, ResourceDisplayDef>(),
-    _resourceDisplaySourceModNames: new Map<string, string>(),
+    _resourceDefinitions: new Map<string, EffectiveResourceDefinition>(),
+    _resourceDefinitionSourceModNames: new Map<string, string>(),
     /** 标签表现定义：路径串（如 'office' / 'office/defense'）→ 名称、简介。 */
     _tagDefs: new Map<string, ResolvedTagDef>(),
     _tagDefSources: new Map<string, string>(),
@@ -500,14 +500,14 @@ export class Registry {
         clear: () => { this.data._affectionConfig = undefined; },
       },
       {
-        table: 'resourceDisplays',
+        table: 'resourceDefinitions',
         merge: dp => {
-          if (dp.resourceDisplays) for (const rd of dp.resourceDisplays) {
-            this.data._resourceDisplays.set(rd.resourceId, rd);
-            this.data._resourceDisplaySourceModNames.set(rd.resourceId, this.data.currentPackModName);
+          if (dp.resourceDefinitions) for (const rd of dp.resourceDefinitions) {
+            this.data._resourceDefinitions.set(rd.resourceId, Object.freeze({ ...rd, wallet: rd.wallet ?? 'InitRun' }));
+            this.data._resourceDefinitionSourceModNames.set(rd.resourceId, this.data.currentPackModName);
           }
         },
-        clear: () => { this.data._resourceDisplays.clear(); this.data._resourceDisplaySourceModNames.clear(); },
+        clear: () => { this.data._resourceDefinitions.clear(); this.data._resourceDefinitionSourceModNames.clear(); },
       },
       {
         table: 'tags',
@@ -924,7 +924,7 @@ export class Registry {
       stories, areas: this.areas, areaMaps: this.areaMaps, spots: this.spots, enhancements: this.enhancements,
       items: this.items, inits: this.inits, characterVariants: this.characterVariants, characters: this.characters,
       storyEntries, colorGroups: this.colorGroups, entityPresentationOptions,
-      pics: this.pics, funclets: this.funcletDefs, resources: this.resourceDisplays,
+      pics: this.pics, funclets: this.funcletDefs, resources: this.resourceDefinitions,
     };
   }
   /** Current-session authoring upsert; validation and cloning finish before mutation. */
@@ -1173,10 +1173,13 @@ export class Registry {
       }
     }
   }
-  /** 资源条显示条目（数据包声明，驱动 UI 资源条渲染）。 */
-  get resourceDisplays(): ReadonlyMap<string, ResourceDisplayDef> { return this.data._resourceDisplays; }
-  /** 当前资源展示定义的来源 Datapack modName。 */
-  resourceDisplayOwnerOf(resourceId: string): string | undefined { return this.data._resourceDisplaySourceModNames.get(resourceId); }
+  /** 有效钱包定义及其展示元数据。每个 Registry 独立解析合并结果。 */
+  get resourceDefinitions(): ReadonlyMap<string, EffectiveResourceDefinition> { return this.data._resourceDefinitions; }
+  resourceWalletOf(resourceId: string): ResourceWalletScope | undefined {
+    return this.data._resourceDefinitions.get(resourceId)?.wallet;
+  }
+  /** 当前资源定义的来源 Datapack modName。 */
+  resourceDefinitionOwnerOf(resourceId: string): string | undefined { return this.data._resourceDefinitionSourceModNames.get(resourceId); }
 
   /** Spot 审计时间查询；缺失时间只在查询结果中按极早值表达，不改写 Def。 */
   getEffectiveSpotMetadata(spotId: string): EffectiveDefMetadata {
@@ -1635,7 +1638,8 @@ export class Registry {
       const value = next[key];
       if (current instanceof Map && value instanceof Map) {
         current.clear();
-        for (const [id, row] of value) (current as Map<unknown, unknown>).set(id, row);
+        for (const [id, row] of value) (current as Map<unknown, unknown>).set(id,
+          key === '_resourceDefinitions' ? Object.freeze(row) : row);
       } else if (current instanceof Set && value instanceof Set) {
         current.clear();
         for (const row of value) (current as Set<unknown>).add(row);

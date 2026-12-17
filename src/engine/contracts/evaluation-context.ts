@@ -61,7 +61,7 @@ export interface GameNumRegistryContext {
   readonly areas: ReadonlyMap<string, GameNumAreaSource & GameNumTaggedSource>;
   readonly inits: ReadonlyMap<string, GameNumInitSource & GameNumTaggedSource>;
   readonly enhancements: ReadonlyMap<string, GameNumTaggedSource>;
-  readonly resourceDisplays?: ReadonlyMap<string, unknown>;
+  readonly resourceDefinitions?: ReadonlyMap<string, unknown>;
   effectiveSpotTags(spotId: string, overrides?: Record<string, SpotTagOverrideState>): TagPath[];
   tagOwnerOf?(entityId: string): string;
 }

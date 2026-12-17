@@ -225,7 +225,7 @@ try {
       document.querySelector('[data-test-console-run]').click();
       return document.querySelector('[data-test-console-result]').textContent;
     })()`);
-    // The bundled addition-test development pack owns the winning ResourceDisplay for Base credit.
+    // The bundled addition-test development pack owns the winning ResourceDefinition for Base credit.
     assert.match(await runGrant('getValue base:resource:credit 17'), /找不到资源定义/);
     assert.equal(await evaluate(credit), balance);
     assert.match(await runGrant('getValue addition-test:resource:credit 17'), /本次投送/);
