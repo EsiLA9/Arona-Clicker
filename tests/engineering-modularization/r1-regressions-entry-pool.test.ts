@@ -4,8 +4,18 @@ import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/
 import { workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
+import { STORY_CONDITION_REFERENCES } from '../../src/ui/story-editor/condition-fields';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import { declareFixtureFiles, loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
+
+it('keeps live Area, AreaMap and Variant pickers when the old prototype condition retires', () => {
+  expect(STORY_CONDITION_REFERENCES).toMatchObject({
+    area: 'area',
+    hasAreaMap: 'areaMap',
+    affectionLevel: 'variant',
+  });
+  expect(STORY_CONDITION_REFERENCES).not.toHaveProperty('protoStat');
+});
 
 it('edits Area and Entry conditions through the same tree and source-specific file fields', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
