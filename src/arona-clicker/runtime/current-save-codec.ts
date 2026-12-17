@@ -320,6 +320,17 @@ const randomState: ReadField = (value, path) => {
 const randomStreams: ReadField = (value, path) => {
   fields(value, path, { passivePool: randomState });
 };
+const offlineRates: ReadField = (value, path) => {
+  const ids = new Set<Json>();
+  list(value, path).forEach((entry, index) => {
+    const rowPath = at(path, index);
+    const row = fields(entry, rowPath, { resourceId: id, wallet: id, perTick: number });
+    if ((row.wallet !== 'Global' && row.wallet !== 'InitRun') || (row.perTick as number) <= 0 || ids.has(row.resourceId!)) {
+      rejectInput('offline-rate', rowPath, 'Every frozen offline output must identify a unique resource, wallet and positive rate.');
+    }
+    ids.add(row.resourceId!);
+  });
+};
 const offlineWindow: ReadField = (value, path) => {
   if (value === null) return;
   const row = fields(value, path, {
@@ -328,7 +339,7 @@ const offlineWindow: ReadField = (value, path) => {
       if (address.scope !== 'InitRun') rejectInput('offline-owner', ownerPath, 'An offline window must belong to an InitRun.');
     },
     since: count, through: count, open: bool, eligibleMs: count, remainderMs: count,
-    tickMs: positive, basis, progressRevision: count, lastPolicyId: nullableId,
+    tickMs: positive, basis, progressRevision: count, lastPolicyId: nullableId, rates: offlineRates,
   });
   if ((row.since as number) > (row.through as number)
       || (row.eligibleMs as number) > (row.through as number) - (row.since as number)

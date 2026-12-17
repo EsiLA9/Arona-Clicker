@@ -35,7 +35,7 @@ function fixture() {
       offline: {
         owner: { scope: 'InitRun', progressId: 'player-1', initId: init.id, worldProgressId: 'the-world' },
         since: 1000, through: 1000, open: true, eligibleMs: 0, remainderMs: 0, tickMs: 1000,
-        basis: baseBasis, progressRevision: 7, lastPolicyId: null,
+        basis: baseBasis, progressRevision: 7, lastPolicyId: null, rates: [],
       },
       facts: {
         ...holding(), resources: { 'base:resource:credit': 10 }, currentAreaId: init.defaultAreas[0],
@@ -174,6 +174,8 @@ describe('0567 shared decode and restore boundary', () => {
       expect(decodeSaveCheckpoint(bad({ through: val }))).toMatchObject({ status: 'rejected' });
     }
     expect(decodeSaveCheckpoint(bad({ eligibleMs: 100 }))).toMatchObject({ status: 'rejected', issue: { code: 'offline-window' } });
+    expect(decodeSaveCheckpoint(bad({ rates: [{ resourceId: 'base:resource:credit', wallet: 'Init', perTick: 12 }] })))
+      .toMatchObject({ status: 'rejected', issue: { code: 'offline-rate' } });
     expect(decodeSaveCheckpoint(bad({ remainderMs: 1000 }))).toMatchObject({ status: 'rejected', issue: { code: 'offline-window' } });
     expect(planRestore(bad({ owner: { ...save.worlds[0]!.offline.owner, worldProgressId: 'other-world' } }), content, { kind: 'committed' }, checks()))
       .toMatchObject({ status: 'rejected', issue: { code: 'offline-owner' } });

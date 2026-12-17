@@ -1,3 +1,4 @@
+import { projectProductionCredit } from '../services/economy/production-credit';
 import { sameStoryBinding, storyStartQueueFits } from '../services/story/story-effect-binding';
 import type { WitnessWriter } from '../../engine/contracts/witness';
 import { witnessNumber } from '../../engine/core/engine-witness';
@@ -531,10 +532,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   produceResource(resource: string, gain: number, witness?: WitnessWriter): number {
     if (!this.workState || !Number.isFinite(gain) || gain <= 0) throw new Error('InvalidProductionCredit');
     const address = this.resourceAddress(resource);
-    const before = readResourceAt(address, this.current);
-    const after = before + gain;
-    const actual = after - before;
-    if (!Number.isFinite(after) || !Number.isFinite(actual) || actual < 0) throw new Error(`ProductionAccountOverflow:${resource}`);
+    const { before, after, actual } = projectProductionCredit(resource, readResourceAt(address, this.current), gain);
     if (actual === 0) {
       if (witness) witness.step({ kind: 'settle', resource, computed: witnessNumber(gain), actual: 0, before: witnessNumber(before), after: witnessNumber(before) });
       return 0;

@@ -1,3 +1,4 @@
+import { captureAutomaticProductionRates } from '../services/world/offline-production';
 import { verifyTemporaryWallets } from './checkpoint-resource-wallets';
 import { paymentRow, resourceAccount } from '../services/economy/payment-authorization';
 import { progressOwner } from '../state/progress-owner';
@@ -1421,11 +1422,12 @@ export class GameInstance {
   // --- 存档 ---
 
   /** Sole sampling hook for the formal clock snapshot and a successful world departure.
-   * 0613 may add a read-only production-source sample here. It must not run at target entry. */
+   * Effective rates are sampled in the departing owner, not recomputed in the target. */
   openActiveOfflineWindow(state: Readonly<PlayerState>, basis: SaveBasis, progressRevision: number, sampledNow: number): WorldCheckpoint['offline'] {
     const owner = progressOwner(state, 'InitRun');
     if (owner?.scope !== 'InitRun') return null;
-    return openOfflineWindow(state.offline, sampledNow, { owner, basis, progressRevision, tickMs: TICK_INTERVAL_MS });
+    const rates = state.offline?.eligibleMs ? state.offline.rates : captureAutomaticProductionRates(this.gameNumSystem, this.registry, state);
+    return openOfflineWindow(state.offline, sampledNow, { owner, basis, progressRevision, tickMs: TICK_INTERVAL_MS, rates });
   }
 
   /** The host calls this on committed state, within its write barrier. No observer runs. */

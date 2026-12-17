@@ -42,7 +42,8 @@ it('keeps A and B independent while C is running; a cold launch plans but does n
   const adoption = store.openAdoption<SaveCheckpoint>();
   const running = (await adoption.read())!;
   const worlds = new Map(running.progress.checkpoint.worlds.map(world => [world.initId, world]));
-  expect(worlds.get(a)?.offline).toMatchObject({ since: 1500, through: 1500, open: true });
+  expect(worlds.get(a)?.offline).toMatchObject({ since: 1500, through: 1500, open: true,
+    rates: expect.arrayContaining([{ resourceId: 'base:resource:credit', wallet: 'InitRun', perTick: 12 }]) });
   expect(worlds.get(b)?.offline).toMatchObject({ since: 2400, through: 2400, open: true });
   expect(worlds.get(c)?.offline).toMatchObject({ since: 3000, through: 3000, open: true });
   game.dispose();
@@ -87,7 +88,7 @@ it('keeps A and B independent while C is running; a cold launch plans but does n
 it('keeps sub-tick carry over two short departures, and a pause or a backwards clock never produces elapsed time', () => {
   const owner = { scope: 'InitRun', progressId: 'profile', initId: 'line', worldProgressId: 'run' } as const;
   const basis = { ruleVersion: 'r', effectiveDigest: 'e', assetDigest: 'a', materialDigest: 'm' };
-  const sample = { owner, basis, progressRevision: 1, tickMs: 1000 };
+  const sample = { owner, basis, progressRevision: 1, tickMs: 1000, rates: [] };
   const opened = openOfflineWindow(null, 1000, sample);
   expect(planOfflineWindow(owner, opened, 999)).toMatchObject({ kind: 'none', reason: 'clock-backwards' });
   const short = planOfflineWindow(owner, opened, 1400);

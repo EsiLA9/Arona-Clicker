@@ -1,4 +1,4 @@
-import type { OfflineWindow, SaveBasis } from '../../contracts/runtime/save-checkpoint';
+import type { OfflineWindow } from '../../contracts/runtime/save-checkpoint';
 export type OfflineOwner = OfflineWindow['owner'];
 export type OfflinePolicy = Readonly<{ id: string; maxElapsedMs(owner: OfflineOwner): number | null }>;
 export type OfflineWindowPlan =
@@ -21,7 +21,7 @@ export function checkedOfflineTime(value: number): number {
 
 /** Opens only at a successful departure or a proven formal-running save. */
 export function openOfflineWindow(
-  previous: OfflineWindow | null | undefined, at: number, sample: Readonly<{ owner: OfflineOwner; basis: SaveBasis; progressRevision: number; tickMs: number }>,
+  previous: OfflineWindow | null | undefined, at: number, sample: Pick<OfflineWindow, 'owner' | 'basis' | 'progressRevision' | 'tickMs' | 'rates'>,
 ): OfflineWindow {
   checkedOfflineTime(at);
   if (previous?.open) throw new Error('OfflineWindowAlreadyOpen');
