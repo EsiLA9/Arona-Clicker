@@ -97,21 +97,32 @@ function validateCounters(value: Json, path: string, init = false): void {
   for (const key of amounts) countRecord(row[key], at(path, key));
 }
 
-export function readCheckpointStats(stats: JsonObject): PersistedStats {
+export function readCheckpointStats(stats: JsonObject, worlds: readonly Pick<WorldCheckpoint, 'worldProgressId' | 'initId'>[]): PersistedStats {
   const path = '$.stats';
-  requireKeys(stats, ['global', 'init', 'session'], [], path);
+  requireKeys(stats, ['global', 'init', 'runs'], [], path);
   validateCounters(stats.global, '$.stats.global');
   for (const [key, detail] of Object.entries(record(stats.init, '$.stats.init'))) {
     if (!key) rejectInput('domain-id', '$.stats.init', 'A world statistics key is missing.');
     validateCounters(detail, at('$.stats.init', key), true);
   }
-  const session = record(stats.session, '$.stats.session');
-  requireKeys(session, ['startFrame', 'counters', 'completedStoryIdsThisRun'], [], '$.stats.session');
-  count(session.startFrame, '$.stats.session.startFrame');
-  validateCounters(session.counters, '$.stats.session.counters');
-  for (const story of list(session.completedStoryIdsThisRun, '$.stats.session.completedStoryIdsThisRun')) {
-    nonempty(story, '$.stats.session.completedStoryIdsThisRun');
+  const owners = new Map(worlds.map(world => [world.worldProgressId, world.initId]));
+  for (const [id, value] of Object.entries(record(stats.runs, '$.stats.runs'))) {
+    const p = at('$.stats.runs', id), run = record(value, p);
+    requireKeys(run, ['initId', 'counters', 'completedStoryIdsThisRun'], [], p);
+    if (!id || owners.get(id) !== nonempty(run.initId, at(p, 'initId'))) {
+      rejectInput('stats-run-owner', p, 'No matching InitRun owns these statistics.');
+    }
+    owners.delete(id);
+    validateCounters(run.counters, at(p, 'counters'));
+    const completed = list(run.completedStoryIdsThisRun, at(p, 'completedStoryIdsThisRun'));
+    const seen = new Set<string>();
+    for (const value of completed) {
+      const story = nonempty(value, p);
+      if (seen.has(story)) rejectInput('stats-run-story', p, 'Duplicate completed story.');
+      seen.add(story);
+    }
   }
+  if (owners.size) rejectInput('stats-run-owner', '$.stats.runs', 'One or more worlds have no owned statistics.');
   return stats as unknown as PersistedStats;
 }
 

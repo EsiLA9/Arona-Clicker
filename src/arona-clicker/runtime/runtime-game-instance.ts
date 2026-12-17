@@ -1557,7 +1557,7 @@ export class GameInstance {
     let global: ReturnType<typeof globalPlayerFacts> | undefined;
     const result = planRestore(input, { basis, definitions: this.registry }, intent, {
       global: checkpoint => domainCheck(() => {
-        readCheckpointStats(checkpoint.stats);
+        readCheckpointStats(checkpoint.stats, checkpoint.worlds);
         validateSavedDraws(checkpoint);
         global = globalPlayerFacts(checkpoint.global);
         return null;
@@ -1636,7 +1636,7 @@ export class GameInstance {
     this._state = state;
     this.mutations.setState(state);
     this.statsService.setState(state);
-    this.statsService.restore(readCheckpointStats(plan.checkpoint.stats));
+    this.statsService.restore(readCheckpointStats(plan.checkpoint.stats, plan.checkpoint.worlds));
     this.mutations.commandCommit.restoreSaveRevision(plan.checkpoint.progressRevision);
     this.affectorEngine.setState(state);
     this.triggerSystem.setState(state);

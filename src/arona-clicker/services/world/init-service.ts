@@ -301,7 +301,7 @@ export class InitService {
       state.visitedInits = [...visitedInits, initId];
     }
     installSessions?.();
-    this.opts.statsService.beginSession();
+    this.opts.statsService.bindRun();
     this.opts.affectorEngine.reconcileMounts(true);
     if (timedRestore) this.opts.affectorEngine.restoreTimedEffects(timedRestore);
     this.mountInitTriggers(initId);
@@ -422,7 +422,6 @@ export class InitService {
       if ((state.spotLevels[spotId] ?? 0) > 0) continue;
       this.opts.mutations.setSpotLevel(spotId, 1);
     }
-    this.opts.statsService.recordAreaEntered(areaId);
     this.opts.eventBus.emit({ type: 'areaEntered', areaId, fromAreaId });
     this.applyEntryEffects(area.enterEffects, firstVisit);
     this.opts.affectorEngine.recheckAll();
@@ -672,7 +671,6 @@ export class InitService {
     this.opts.invalidateTimerLease();
     this.opts.mutations.setState(this.state);
     this.opts.statsService.setState(this.state);
-    this.opts.statsService.beginSession();
     this.opts.affectorEngine.setState(this.state);
     this.opts.triggerSystem.setState(this.state);
 
@@ -686,6 +684,7 @@ export class InitService {
     this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
     if (initId && this.state.worldProgressId) this.worldSessions?.discard(this.state.worldProgressId);
+    this.opts.statsService.retireRun(this.state.worldProgressId);
     if (initId && this.state.initSnapshots) {
       delete this.state.initSnapshots[initId];
     }
@@ -707,7 +706,10 @@ export class InitService {
   hardResetInit(initId: string): void {
     this.opts.mutations.assertWriteAuthorized();
     const old = this.state.initSnapshots?.[initId];
-    if (old?.worldProgressId && old.worldProgressId !== this.state.worldProgressId) this.worldSessions?.discard(old.worldProgressId);
+    if (old?.worldProgressId && old.worldProgressId !== this.state.worldProgressId) {
+      this.worldSessions?.discard(old.worldProgressId);
+      this.opts.statsService.retireRun(old.worldProgressId);
+    }
     if (this.state.initSnapshots) delete this.state.initSnapshots[initId];
     this.opts.devLog.record(`已彻底重置世界线快照：${initId}`, { source: 'init', level: 'warning' });
   }

@@ -3,7 +3,7 @@
 // 从 stats.ts 拆出的无状态工具，供 StatsService 复用并可独立测试。
 // ============================================================
 
-import type { StatCounters, InitStatCounters, InitStatsMap, StatsSnapshot } from '../contracts/stats';
+import type { StatCounters, InitStatCounters, InitStatsMap, PersistedStats } from '../contracts/stats';
 import type { InitId } from '../types/ids';
 
 /** 安全地对计数 map 累加（map 为 undefined 时忽略）。 */
@@ -51,17 +51,10 @@ export function copyInitMap(map: InitStatsMap): InitStatsMap {
 }
 
 /** 全新空快照（新游戏 / 重置起点）。 */
-export function freshSnapshot(): StatsSnapshot {
+export function freshSnapshot(): PersistedStats {
   return {
     global: emptyCounters(),
     init: {},
-    session: {
-      startFrame: 0,
-      counters: emptyCounters(),
-      currentInit: null,
-      currentArea: null,
-      resources: {},
-      completedStoryIdsThisRun: [],
-    },
+    runs: Object.create(null),
   };
 }

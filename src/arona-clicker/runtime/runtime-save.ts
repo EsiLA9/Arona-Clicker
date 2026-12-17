@@ -96,7 +96,7 @@ export function restoreFromSave(ctx: RestoreContext, saveData: SaveData): void {
   if (saveData.visibility) ctx.visibilityEngine.setSnapshot(saveData.visibility);
   ctx.visibilityEngine.recomputeAll(state);
   if (saveData.stats) ctx.statsService.restore(saveData.stats);
-  else ctx.statsService.beginSession();
+  else ctx.statsService.bindRun();
   ctx.storyService.restoreCursors(saveData.storyPlayback);
   ctx.sessionService.invalidateTimerLease();
   ctx.effectEngine.setState(state);

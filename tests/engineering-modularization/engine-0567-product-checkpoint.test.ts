@@ -459,3 +459,45 @@ describe('0567 v4 actual isolated GameInstance', () => {
   });
 
 });
+
+it('0607 preserves the run, line and profile ledgers across park, cold start and hard reset', () => {
+  const live = fixture(), b = 'base:init:millennium', resource = Resource.Credit;
+  live.inits.startNewGame(worldId);
+  const a1 = live.state.worldProgressId!;
+  live.mutations.changeResource(resource, 37);
+  live.statsService.recordStoryCompleted('example:s');
+  live.inits.resumeInit(b);
+  const b1 = live.state.worldProgressId!;
+  live.mutations.changeResource(resource, 80);
+  live.inits.resumeInit(worldId);
+  expect(live.statsService.evaluate('$CurrentRunProducedAmount ' + resource)).toBe(37);
+  expect(live.statsService.hasCompletedStoryThisRun('example:s')).toBe(true);
+  const cap = live.captureCurrentCheckpoint(basis, clock, binding);
+  if (cap.status !== 'captured') throw Error(JSON.stringify(cap));
+  // Manual imports may not silently attach a ledger to a same-named different run.
+  const wronglyOwned = JSON.parse(JSON.stringify(cap.checkpoint));
+  wronglyOwned.stats.runs[a1].initId = b;
+  expect(fixture().prepareCurrentRestore(wronglyOwned, basis, { kind: 'manual-import' }, binding)).toMatchObject({
+    status: 'rejected', issue: { code: 'stats-run-owner' },
+  });
+  const missing = JSON.parse(JSON.stringify(cap.checkpoint));
+  delete missing.stats.runs[b1];
+  expect(fixture().prepareCurrentRestore(missing, basis, { kind: 'manual-import' }, binding)).toMatchObject({
+    status: 'rejected', issue: { code: 'stats-run-owner' },
+  });
+  const cold = fixture();
+  const ready = cold.prepareCurrentRestore(cap.checkpoint, basis, { kind: 'manual-import' }, binding);
+  if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
+  cold.installCurrentRestore(ready.plan);
+  expect(cold.statsService.evaluate('$CurrentRunProducedAmount ' + resource)).toBe(37);
+  cold.inits.hardRestartInit();
+  expect(cold.inits.resumeInit(worldId)).toBe(true);
+  expect(cold.state.worldProgressId).not.toBe(a1);
+  expect(cold.statsService.evaluate('$CurrentRunProducedAmount ' + resource)).toBe(0);
+  expect(cold.statsService.hasCompletedStoryThisRun('example:s')).toBe(false);
+  expect(cold.statsService.evaluate('$InitProducedAmount ' + worldId + ' ' + resource)).toBe(37);
+  expect(cold.statsService.evaluate('$GlobalProducedAmount ' + resource)).toBe(117);
+  expect(cold.inits.resumeInit(b)).toBe(true);
+  expect(cold.state.worldProgressId).toBe(b1);
+  expect(cold.statsService.evaluate('$CurrentRunProducedAmount ' + resource)).toBe(80);
+});

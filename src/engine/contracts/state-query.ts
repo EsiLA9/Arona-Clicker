@@ -56,6 +56,7 @@ export interface AffectorRuntimeState extends ConditionState, FunctionalityState
 
 /** StatsService 维护会话定位与资源镜像所需的最小状态面。 */
 export interface StatsState {
+  worldProgressId?: string;
   activeInit: string;
   totalFrames: number;
   currentAreaId?: string;

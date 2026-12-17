@@ -1,6 +1,6 @@
 # Task 0607 · 按真实轮次保存 CurrentRun 统计
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -47,10 +47,12 @@ npm test -- tests/engineering-modularization/engine-0567-product-checkpoint.test
 
 ## 7. 工作项
 
-- [ ] 拆开会话与当轮计数。
-- [ ] 接通条件查询与快照恢复。
-- [ ] 记录「按真实轮次保存 CurrentRun 统计」的实际入口、对照结果、失败处理和未覆盖项。
+- [x] 拆开会话与当轮计数。
+- [x] 接通条件查询与快照恢复。
+- [x] 记录「按真实轮次保存 CurrentRun 统计」的实际入口、对照结果、失败处理和未覆盖项。
 
 ## 8. 施工记录
 
-待施工。
+在真实 GameInstance 上，新增 A 得 37 → B 得 80 → 回 A 的原版反例报 CurrentRun=0 而非 37（原八项通过）。StatsService 现以 worldProgressId 保存每轮计数和已完成剧情集合，并用 initId 验证归属。beginSession 的双重清空路径撤出，绑定活动轮只在首次建轮时创建记录。UI 和事件读取 currentRun 投影；不再有持久化的 session 统计副本。正式事务只复制活动的三个统计范围，失败丢弃工作态；彻底退休仅删除目标轮记录。
+
+真实切换、冷读、重开和错误归属/缺少轮记录拒绝均在原 product-checkpoint 套件验证。A1 回来仍 37；A2 为 0；全局 117、A 长期 37、B1 80，已读集合也不会从 A1 泄漏至 A2。2 GiB 经 npm test 对 engine-0567-product-checkpoint、formal-init-transaction、command-commit 共 14 项通过，类型检查通过。资源来源的细分归 0610；真实浏览器留待整批。
