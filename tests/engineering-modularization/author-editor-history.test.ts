@@ -265,3 +265,76 @@ it('keeps the very declaration being moved from inheriting an unfinished input, 
     expect(activeInput.inputs.get('name')?.text).toBe('unfinished on old path');
   } finally { release(); }
 }));
+
+it('restores exact historical, baseline and binary bytes without overwriting a concurrent edit', () => fixture(async ({ runtime, store, library, id, working, base }) => {
+  const rawPath = 'notes/raw.json';
+  const binPath = 'assets/raw.png';
+  const raw = Uint8Array.from([239,187,191, ...new TextEncoder().encode('{\r\n"x":"中文","x":"重复"}\r\n')]);
+  const invalid = Uint8Array.from([123, 255, 125, 13, 10]);
+  const binary = Uint8Array.from([137, 80, 0, 255]);
+  const replacement = Uint8Array.from([2, 0, 3, 254]);
+  const encoder = new TextEncoder();
+  working.forgetAuthorView(id);
+  const root = (await store.readAuthorPack(id))!;
+  const seed = await store.commitAuthorFiles(id, {expected:root, files:[
+    {path:rawPath,expectedFileRevision:null,file:{path:rawPath,kind:'json',bytes:new Blob([raw])}},
+    {path:binPath,expectedFileRevision:null,file:{path:binPath,kind:'asset',bytes:new Blob([binary])}},
+  ]});
+  const corrupt = await store.commitAuthorFiles(id, {expected:seed, files:[
+    {path:rawPath,expectedFileRevision:seed.head,file:{path:rawPath,kind:'json',bytes:new Blob([invalid])}},
+    {path:binPath,expectedFileRevision:seed.head,file:{path:binPath,kind:'asset',bytes:new Blob([replacement])}},
+  ]});
+  const read = async (path:string) => {
+    const row = (await store.pinAuthorFiles([id])).get(id)!.files.find(f=>f.path===path)!;
+    return new Uint8Array(await row.bytes.arrayBuffer());
+  };
+  const initial = await runtime.openAuthoringWorkingView(id);
+  await expect(runtime.restoreAuthorEditorFile(id,rawPath,999)).rejects.toThrow(/r999/);
+  expect(working.get(id)).toBe(initial);
+  await runtime.restoreAuthorEditorFile(id,rawPath,seed.head);
+  expect(await read(rawPath)).toEqual(raw);
+  await working.flush(working.undo(id)!.copy);
+  expect(await read(rawPath)).toEqual(invalid);
+  await working.flush(working.redo(id)!.copy);
+  expect(await read(rawPath)).toEqual(raw);
+  await runtime.restoreAuthorEditorFile(id,binPath,seed.head);
+  expect(await read(binPath)).toEqual(binary);
+  await working.flush(working.undo(id)!.copy);
+  expect(await read(binPath)).toEqual(replacement);
+  await working.flush(working.redo(id)!.copy);
+  expect(await read(binPath)).toEqual(binary);
+  const prior = working.get(id)!;
+  const restore = runtime.restoreAuthorEditorFile(id,rawPath,corrupt.head);
+  const edit = working.writeFrom(prior,[{path:rawPath,text:'{"corrected":"中文"}\r\n'}]);
+  await expect(restore).rejects.toThrow(/变化/);
+  await working.flush(edit);
+  expect(await read(rawPath)).toEqual(encoder.encode('{"corrected":"中文"}\r\n'));
+  await runtime.restoreAuthorEditorFile(id,rawPath,corrupt.head);
+  expect(await read(rawPath)).toEqual(invalid);
+  working.forgetAuthorView(id);
+  const opened = await runtime.openAuthoringWorkingView(id);
+  expect(new Uint8Array(await opened.baseline.find(f=>f.path===rawPath)!.blob!.arrayBuffer())).toEqual(invalid);
+  expect(await read(binPath)).toEqual(binary);
+  // The record baseline excludes the later additions. Don't synthesize absent original bytes.
+  await expect(working.restoreBaselineFile(opened,rawPath)).rejects.toThrow(/基线/);
+  expect(working.get(id)).toBe(opened);
+  expect(base.revision).toBeLessThan(opened.revision);
+  const copied = await runtime.createAuthorEditingPack(id,'2');
+  expect(copied.ok).toBe(true);
+  const cloneId = copied.packRecordId!;
+  const cloned = await runtime.openAuthoringWorkingView(cloneId);
+  const edited = working.writeFrom(cloned,[{path:rawPath,text:'{"new":"说明"}'}]);
+  await working.flush(edited);
+  const disk = (await store.readAuthorPack(cloneId))!;
+  const cloneBytes = async () => {
+    const file = (await store.pinAuthorFiles([cloneId])).get(cloneId)!.files.find(f=>f.path===rawPath)!;
+    return new Uint8Array(await file.bytes.arrayBuffer());
+  };
+  await runtime.restoreAuthorEditorFile(cloneId,rawPath,'baseline');
+  expect(await cloneBytes()).toEqual(invalid);
+  await library.publishConfiguration(library.configuration(), [], {packs:[],workingRevisions:{[cloneId]:disk.head}});
+  await runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied');
+  expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
+  working.forgetAuthorView(cloneId);
+
+}));

@@ -17,7 +17,7 @@ export function updateScope(manifest: PackManifest, changes: readonly Change[],
   function scan(text: string | undefined, target: Map<string, Set<string>>, deletedPath?: string) {
     if (text === undefined) return true;
     let doc;
-    try { doc = JSON.parse(text); } catch { return false; }
+    try { doc = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { return false; }
     if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return false;
     for (const [table, values] of Object.entries(doc ?? {})) {
       if (!Array.isArray(values)) continue;

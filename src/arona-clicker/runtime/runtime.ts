@@ -23,7 +23,7 @@ import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingInput, isWorkingMarkdown, PackWorkingCopies, readWorkingMarkdown, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { buildWorkingInput, PackWorkingCopies, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { openZipPackSource } from '../../data-services/datapack/source';
 import { preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
@@ -1573,16 +1573,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.packageLibrary.discardAuthorSwitchDraft(stamp);
   }
 
-  async restoreAuthorEditorFile(id: string, path: string, revision: number): Promise<PackWorkingCopy> {
+  async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline' | 'applied',
+    isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
     const copy = this.workingCopies.get(id);
     if (!copy || !this.workingCopies.isAuthorView(id)) throw new Error('请先打开作者文件。');
-    if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
-    const file = await this.packageLibrary.readAuthorFileAt(id, path, revision);
-    const text = await (isWorkingMarkdown(path) ? readWorkingMarkdown(path, file.bytes) : file.bytes.text());
-    if (this.workingCopies.get(id) !== copy) throw new Error('读取期间作者文件已变化。');
-    const next = this.workingCopies.writeFrom(copy, [{ path, text }]);
-    await this.workingCopies.flush(next);
-    return next;
+    const currentRevision = () => source === 'baseline' ? this.workingCopies.authorBaseline(id)
+      : source === 'applied' ? this.getAppliedWorkingRevision(id) : source;
+    const revision = currentRevision();
+    if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0) throw new Error('当前文件没有可取回的指定修订。');
+    return this.workingCopies.restoreAuthorBytes(copy, path, () => this.packageLibrary.readAuthorFileAt(id, path, revision),
+      () => isCurrent() && currentRevision() === revision);
   }
 
   /** Temporary fixture bootstrap; a formal session is restored only by bootAdoptedSession. */

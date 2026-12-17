@@ -263,9 +263,10 @@ export class PackageLibrary {
   }
 
   async readAuthorFileAt(recordId: string, path: string, revision: number): Promise<AuthorFile> {
-    const store = this.authorStore();
-    const reference = (await store.readAuthorRevision(recordId, revision))?.files.find(file => file.path === path);
-    const file = reference && await store.readAuthorFile(recordId, path, reference.fileRevision);
+    const owner = this.manager.getPack(recordId);
+    if (!owner?.authorRecordEpoch) throw new Error('作者文件记录不可用。');
+    const file = await this.authorStore().readAuthorFileAt(recordId, path, revision, owner.authorRecordEpoch);
+    if (owner !== this.manager.getPack(recordId)) throw new Error('读取期间作者文件记录已变化。');
     if (!file) throw new Error(`修订 r${revision} 中没有文件：${path}`);
     return file;
   }

@@ -101,7 +101,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
       + (authorFiles ? '<details data-author-organization hidden><summary>资料关联与发行</summary><div data-author-organization-fields></div><p role="status" data-author-organization-status></p></details>' : '')
       + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id></label><label>显示名称 <input data-author-init-name></label><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
-      + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + authorConflictControls + '</details>' : ''),
+      + (copies.isAuthorView(id) ? '<details><summary>更多</summary><button class="mini-action" data-modal-action="restore-baseline">还原打开前的原版</button><button class="mini-action" data-modal-action="restore-applied">取回已应用版本</button><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + '<button class="mini-action" data-modal-action="download-raw">下载当前文件原件</button>' + authorConflictControls + '</details>' : ''),
     footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
       + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); if (!source || changed) save(); },
@@ -142,18 +142,27 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
         } catch (error) { status.textContent = String(error instanceof Error ? error.message : error); }
         return;
       }
+      if (action === 'download-raw') {
+        const selected = copy.baseline.find(file => file.path === select.value);
+        if (!selected) return;
+        const bytes = selected.blob ? selected.blob.arrayBuffer().then(value => new Uint8Array(value))
+          : Promise.resolve(typeof selected.content === 'string' || Object.prototype.hasOwnProperty.call(copy.changes, selected.path)
+            ? new TextEncoder().encode(workingFileText(copy, selected)) : selected.content);
+        void bytes.then(value => {
+          if (dialog.isConnected && canEdit()) downloadBytes(value, selected.path.split('/').at(-1)!, 'application/octet-stream');
+        }).catch(error => { status.textContent = String(error); });
+        return;
+      }
       if (action.startsWith('restore-')) {
         const field = dialog.querySelector<HTMLInputElement>('[data-author-history]');
-        const revision = action === 'restore-baseline' ? copies.authorBaseline(id)
-          : action === 'restore-applied' ? runtime.getAppliedWorkingRevision(id)
-          : field?.value ? field.valueAsNumber : undefined;
-        if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0 || !isWritable(select.value)) {
+        const source = action === 'restore-baseline' ? 'baseline' : action === 'restore-applied' ? 'applied' : field?.valueAsNumber;
+        const path = select.value;
+        if (source === undefined || !path) {
           status.textContent = '当前文件没有可取回的指定修订。';
           return;
         }
-        void runtime.restoreAuthorEditorFile(id, select.value, revision).then(showRevision, error => {
-          status.textContent = error instanceof Error ? error.message : String(error);
-        });
+        void runtime.restoreAuthorEditorFile(id, path, source, () => dialog.isConnected && canEdit() && select.value === path)
+          .then(showRevision, error => { status.textContent = error instanceof Error ? error.message : String(error); });
         return;
       }
       if (action === 'undo' || action === 'redo') {
@@ -303,22 +312,25 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     refreshOrganization?.();
     const file = copy.baseline.find(entry => entry.path === select.value)!;
     const markdown = isWorkingMarkdown(file.path);
-    const invalidEncoding = authorFiles && markdown && Boolean(file.blob);
+    const invalidEncoding = authorFiles && (markdown || editableWorkingFile(file.path)) && Boolean(file.blob);
     if (deleteMarkdown) deleteMarkdown.hidden = !markdown;
-    text.readOnly = !isWritable(file.path) || invalidEncoding
+    text.readOnly = !isWritable(file.path) || invalidEncoding && markdown
       || Boolean(authorFiles && copy.fieldInputs?.some(input => input.path === file.path));
     textError.hidden = !invalidEncoding;
     if (invalidEncoding) {
       text.value = '';
       textError.textContent = `[${file.path}] 文件含无效 UTF-8 字节，原始文件已保留。`;
-      return;
+      if (markdown) return;
     }
     const textual = /\.(json|txt|md|svg|csv|xml|ya?ml)$/i.test(file.path);
     text.value = (file.blob || typeof file.content !== 'string') && !textual
       ? '二进制文件' : workingFileText(copy, file);
-    if (file.blob && textual) void file.blob.text().then(value => {
-      if (dialog.isConnected && select.value === file.path && copy.baseline.includes(file)) text.value = value;
-    });
+    if (file.blob && textual) {
+      const shown = copy;
+      void file.blob.text().then(value => {
+        if (dialog.isConnected && select.value === file.path && copy === shown) text.value = value;
+      });
+    }
   };
   const showPaths = (path?: string): void => {
     select.replaceChildren(...copy.baseline.map(file => {

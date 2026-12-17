@@ -9,7 +9,7 @@ import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
 import { normalizeProjectPath, readProject, type ProjectRead } from './project-source';
 import type { AuthorPackPreview } from './pack-authoring-source';
-import { nextRevision, validateAuthorPaths, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
+import { nextRevision, validateAuthorPaths, type AuthorFile, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
 import { isOrganizationControl } from './author-organization';
 import { authorConflict, mergeAuthorFile, mergeAuthorText } from './author-file-merge';
 import { AuthorSaveQueue, type AuthorLeafScope } from './author-save-queue';
@@ -22,6 +22,7 @@ export interface WorkingFile {
   readonly path: string;
   readonly content: string | Uint8Array;
   readonly blob?: Blob;
+  readonly kind?: AuthorFile['kind'];
 }
 
 export interface PackWorkingCopy {
@@ -159,7 +160,7 @@ export async function workingViewFromAuthor(preview: AuthorPackPreview): Promise
       try { return { path: file.path, content: await readWorkingMarkdown(file.path, file.bytes) }; }
       catch { return { path: file.path, content: '', blob: file.bytes }; }
     }
-    if (file.kind !== 'json') return { path: file.path, content: '', blob: file.bytes };
+    if (file.kind !== 'json') return { path: file.path, content: '', blob: file.bytes, kind: file.kind };
     const origin = originals.get(file.path) ?? file;
     try {
       if (file.fileRevision !== origin.fileRevision) {
@@ -198,7 +199,7 @@ function readWorkingJson(copy: PackWorkingCopy, file: WorkingFile): unknown {
   const text = workingFileText(copy, file);
   const previous = parsedFiles.get(file);
   if (previous?.text === text) return previous.value;
-  const value = freezeDocument(JSON.parse(text));
+  const value = freezeDocument(JSON.parse(text.replace(/^\uFEFF/, '')));
   parsedFiles.set(file, { text, value });
   return value;
 }
@@ -613,13 +614,73 @@ export class PackWorkingCopies {
   }
 
   async restoreBaselineFile(copy: PackWorkingCopy, path: string): Promise<void> {
-    const original = this.authors.get(copy.recordId)?.preview.baselineFiles?.find(file => file.path === path);
-    if (!original || !copy.entityFileMod) throw new Error('包的基线中没有此实体文件。');
-    if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此实体的待修正输入。');
-    const text = await original.bytes.text();
-    if (this.get(copy.recordId) !== copy) throw new Error('读取期间作者文件已变化。');
-    const next = this.writeFrom(copy, [{ path, text }]);
+    await this.restoreAuthorBytes(copy, path, async () => {
+      const original = this.authors.get(copy.recordId)?.preview.baselineFiles?.find(file => file.path === path);
+      if (!original) throw new Error('包的基线中没有此文件。');
+      return original;
+    });
+  }
+
+  /** The history/restore action owns a whole file, not a parsed leaf or a lossy text buffer. */
+  async restoreAuthorBytes(copy: PackWorkingCopy, path: string, read: () => Promise<AuthorFile>,
+    isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
+    const id = copy.recordId;
+    const author = this.authors.get(id);
+    const requireCurrent = () => {
+      if (!author || this.authors.get(id) !== author || this.get(id) !== copy || !isCurrent()) {
+        throw new Error('读取期间作者文件或来源已变化。');
+      }
+      if (this.pendingHistory.has(id) || this.authorTransactions.has(id) || this.authorSaveState(id) === 'conflict') {
+        throw new Error('请先处理正在提交或冲突的作者文件操作。');
+      }
+      if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+    };
+    normalizeArchivePath(path);
+    requireCurrent();
+    const file = await read();
+    if (file.path !== path || !(file.bytes instanceof Blob)) throw new Error(`无法读取此文件的原始字节：${path}`);
+    const prior = copy.baseline.find(entry => entry.path === path);
+    let content: string | undefined;
+    if (file.kind === 'json' || isWorkingMarkdown(path)) {
+      try { content = await readWorkingUtf8(file.bytes); } catch { /* Preserve the Blob, never U+FFFD. */ }
+    }
+    if (path === 'datapack.json') {
+      const previous = workingScope(copy);
+      const restored = content === undefined ? undefined : JSON.parse(content.replace(/^\uFEFF/, '')) as PackManifest;
+      if (!previous || !restored || previous.formatVersion !== restored.formatVersion
+        || previous.modName !== restored.modName || previous.name !== restored.name || previous.version !== restored.version) {
+        throw new Error('不能通过还原更改数据包身份。');
+      }
+    }
+    const priorKind = prior && (prior.kind ?? (isWorkingMarkdown(path) ? 'other' : 'json'));
+    let unchanged = false;
+    if (prior && priorKind === file.kind) {
+      if (content !== undefined && !prior.blob) unchanged = workingFileText(copy, prior) === content;
+      else if (prior.blob && prior.blob.size === file.bytes.size) {
+        const [a, b] = await Promise.all([prior.blob.arrayBuffer(), file.bytes.arrayBuffer()]);
+        const bytes = new Uint8Array(b);
+        unchanged = new Uint8Array(a).every((byte, index) => byte === bytes[index]);
+      }
+    }
+    requireCurrent();
+    if (unchanged) return copy;
+    const restored: WorkingFile = content === undefined ? { path, content: '', blob: file.bytes, kind: file.kind }
+      : { path, content, kind: file.kind };
+    const baseline = prior ? copy.baseline.map(entry => entry === prior ? restored : entry) : [...copy.baseline, restored];
+    validateAuthorPaths(baseline.map(entry => entry.path.toLowerCase()));
+    const changes = { ...copy.changes };
+    delete changes[path];
+    const next = syncScope(copy, { ...copy, baseline, changes, revision: copy.revision + 1 }, [path]);
+    const paths = [path];
+    if (next.changes['datapack.json'] !== copy.changes['datapack.json']) paths.push('datapack.json');
+    const previous = fileRevisions.get(copy);
+    const changed = new Map(previous?.changed);
+    for (const changedPath of paths) changed.set(changedPath, next.revision);
+    fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
+    this.recordHistory(id, copy, next, path);
+    this.replace(next, undefined, undefined, paths);
     await this.flush(next);
+    return next;
   }
 
   async removeClosedAuthorRecord<T>(id: string, remove: () => Promise<T>): Promise<T> {
@@ -707,17 +768,18 @@ export class PackWorkingCopies {
     };
     const originalVersions = new Map(author.preview.files.map(file => [file.path, file.fileRevision]));
     const savedVersions = new Map(preview.files.map(file => [file.path, file.fileRevision]));
-    const display = (value: string | Blob | undefined) => value instanceof Blob ? '原文件含无效 UTF-8 字节' : value;
+    const display = (value: string | Blob | undefined) => value instanceof Blob ? '原始字节文件' : value;
     let markdownChanged = false;
     for (const path of new Set([...baseFiles.keys(), ...localFiles.keys()])) {
       const markdown = isWorkingMarkdown(path);
-      if (!markdown && !editableWorkingFile(path)) continue;
+      const opaque = [baseFiles, localFiles, savedFiles].some(files => files.get(path)?.blob);
+      if (!opaque && !markdown && !editableWorkingFile(path)) continue;
       const old = content(original, baseFiles, path);
       const pending = content(local, localFiles, path);
       const current = content(saved, savedFiles, path);
-      const oldBytes = markdown ? baseFiles.get(path)?.blob : undefined;
-      const pendingBytes = markdown ? localFiles.get(path)?.blob : undefined;
-      const savedBytes = markdown ? savedFiles.get(path)?.blob : undefined;
+      const oldBytes = baseFiles.get(path)?.blob;
+      const pendingBytes = localFiles.get(path)?.blob;
+      const savedBytes = savedFiles.get(path)?.blob;
       if ((oldBytes ?? old) === (pendingBytes ?? pending)) continue;
       const latest = savedBytes && originalVersions.get(path) === savedVersions.get(path) ? oldBytes ?? savedBytes : savedBytes ?? current;
       const stableVersion = originalVersions.get(path) === savedVersions.get(path);
@@ -725,7 +787,7 @@ export class PackWorkingCopies {
         // An unseen rewrite may have changed this value and changed it back.
         // Without a leaf proof, require explicit review even if the current texts happen to agree.
         if (!stableVersion && keepLocal === undefined) return authorConflict;
-        return markdown ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
+        return markdown || opaque ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
           : mergeAuthorFile(old, pending, current, keepLocal, path);
       };
       let merged = choose();
@@ -740,7 +802,7 @@ export class PackWorkingCopies {
         baseline.delete(path);
         delete changes[path];
       } else if (merged instanceof Blob || savedBytes) {
-        baseline.set(path, typeof merged === 'string' ? { path, content: merged } : { path, content: '', blob: merged });
+        baseline.set(path, typeof merged === 'string' ? { path, content: merged } : { path, content: '', blob: merged, kind: localFiles.get(path)?.kind ?? savedFiles.get(path)?.kind });
         delete changes[path];
       } else if (baseline.has(path)) {
         Object.defineProperty(changes, path, { value: merged, enumerable: true, configurable: true, writable: true });
@@ -1161,13 +1223,12 @@ export class PackWorkingCopies {
     for (const file of copy.baseline) {
       removed.delete(file.path);
       const markdown = isWorkingMarkdown(file.path);
-      if (!markdown && !editableWorkingFile(file.path) && file.path !== 'datapack.json') continue;
       const previous = onDisk.get(file.path);
       if (previous === file && copy.changes[file.path] === disk.changes[file.path]) continue;
       const text = workingFileText(copy, file);
       if (previous && (file.blob ? previous.blob === file.blob : !previous.blob && workingFileText(disk, previous) === text)) continue;
       files.push({ path: file.path, expectedFileRevision: versions.get(file.path)?.fileRevision ?? null,
-        file: { path: file.path, kind: markdown ? 'other' : 'json', bytes: file.blob ?? new Blob([text]) } });
+        file: { path: file.path, kind: file.kind ?? versions.get(file.path)?.kind ?? (markdown ? 'other' : 'json'), bytes: file.blob ?? new Blob([text]) } });
     }
     for (const path of removed) files.push({ path, expectedFileRevision: versions.get(path)!.fileRevision, file: null });
     return { files, versions, removed };
