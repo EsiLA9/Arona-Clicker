@@ -110,7 +110,11 @@ export class EngineWitness {
     return handle;
   }
 
-  stop(): void { this.active = undefined; this.operation = undefined; }
+  stop(handle?: WitnessHandle): void {
+    if (handle && (this.active?.handle.captureId !== handle.captureId || this.active.stamp !== stamp(handle.scope))) return;
+    this.active = undefined;
+    this.operation = undefined;
+  }
 
   beginOperation(id: string, kind: string, progressBefore: number): void {
     if (this.hasCapture()) this.operation = { id, kind, progressBefore };

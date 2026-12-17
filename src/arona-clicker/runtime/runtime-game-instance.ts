@@ -841,9 +841,9 @@ export class GameInstance {
     if (this.disposed || this.mutations.commandCommit.isBusy) throw new Error('WitnessCaptureBusy');
     return this.engineWitness.start(request);
   }
-  stopEngineWitness(): void {
-    if (this.mutations.commandCommit.isBusy) throw new Error('WitnessCaptureBusy');
-    this.engineWitness.stop();
+  stopEngineWitness(handle: WitnessHandle): void { this.engineWitness.stop(handle); }
+  currentWitnessDeclaration(table: string, key: string): WitnessDeclaration | undefined {
+    return this.resolveWitnessSource?.(table, key);
   }
   listEngineWitness(handle: WitnessHandle, after?: number, take?: number) { return this.engineWitness.list(handle, after, take); }
   getEngineWitness(handle: WitnessHandle, key: WitnessKey) { return this.engineWitness.get(handle, key); }

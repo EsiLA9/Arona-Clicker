@@ -165,7 +165,10 @@ export abstract class RuntimeGameSurface {
   startEngineWitness(...args: Parameters<GameInstance['startEngineWitness']>) {
     return this.writableGame.startEngineWitness(...args);
   }
-  stopEngineWitness(): void { this.writableGame.stopEngineWitness(); }
+  stopEngineWitness(...args: Parameters<GameInstance['stopEngineWitness']>): void { this.currentGame.stopEngineWitness(...args); }
+  currentWitnessDeclaration(...args: Parameters<GameInstance['currentWitnessDeclaration']>) {
+    return this.currentGame.currentWitnessDeclaration(...args);
+  }
   listEngineWitness(...args: Parameters<GameInstance['listEngineWitness']>) { return this.currentGame.listEngineWitness(...args); }
   getEngineWitness(...args: Parameters<GameInstance['getEngineWitness']>) { return this.currentGame.getEngineWitness(...args); }
   expandEngineWitness(...args: Parameters<GameInstance['expandEngineWitness']>) { return this.currentGame.expandEngineWitness(...args); }

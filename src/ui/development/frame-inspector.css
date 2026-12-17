@@ -1,0 +1,17 @@
+.developer-frame-inspector {
+  position: fixed;
+  z-index: 950;
+  inset: auto 12px 16px auto;
+  max-width: min(760px, 90vw);
+  max-height: 70vh;
+  overflow: auto;
+  background: #152035;
+  color: #eef5ff;
+  padding: 10px;
+  border: 1px solid #50739c;
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.developer-frame-inspector > summary { cursor: pointer; }
+.developer-frame-inspector form, .developer-frame-inspector section { margin-block: .65rem; }
+.developer-frame-inspector li { margin-block: .25rem; }

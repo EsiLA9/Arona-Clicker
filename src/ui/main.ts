@@ -258,6 +258,16 @@ ${contentDetails()}`);
     controller.ownBootstrapCleanup(stopAutosave);
     if (import.meta.env.DEV) {
       const { createDevNavigation, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
+      const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');
+      controller.ownBootstrapCleanup(mountRuntimeFrameInspector({
+        startEngineWitness: input => game.startEngineWitness(input),
+        stopEngineWitness: handle => game.stopEngineWitness(handle),
+        listEngineWitness: handle => game.listEngineWitness(handle),
+        pinEngineWitness: (handle, key) => game.pinEngineWitness(handle, key),
+        getAppliedContent: () => game.getAppliedContent(),
+        currentWitnessDeclaration: (table, key) => game.currentWitnessDeclaration(table, key),
+        previewAuthorFilePack: recordId => game.previewAuthorFilePack(recordId),
+      }, controller));
       const devUI = window.__devUI = createDevNavigation(controller);
       const request = devNavigationRequestFromSearch(window.location.search);
       if (request !== undefined) {

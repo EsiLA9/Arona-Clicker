@@ -81,6 +81,7 @@ it('captures true production, short-circuit rule causes and a rejected frame wit
       expect(game.inits.getResourceAmount(AWARD)).toBe(1);
     }
     expect(actualFacts).toEqual(oracleFacts);
+    expect(traced.state.passiveDrawCursor).toBe(off.state.passiveDrawCursor);
     expect(first.mock.calls).toHaveLength(second.mock.calls.length);
     expect(rng).not.toHaveBeenCalled();
     expect(extra.mock.calls.filter(([key]) => key === EXTRA)).toHaveLength(0);
@@ -183,4 +184,22 @@ it('a host replacement expires the old handle and leaves independently pinned va
     expect(host.getEngineWitness(handle, row.key)).toEqual({status:'missing', why:'expired-scope'});
     expect(pin.result).toBe(12);
   } finally { host.dispose(); }
+});
+
+it('a stale inspector handle cannot stop a newer capture or another instance', () => {
+  const game = fixture();
+  const unrelated = fixture();
+  const targets = [{kind:'resource' as const,resource:CREDIT}];
+  try {
+    const earlier = game.startEngineWitness({targets});
+    const foreign = unrelated.startEngineWitness({targets});
+    const current = game.startEngineWitness({targets});
+    game.stopEngineWitness(earlier);
+    game.stopEngineWitness(foreign);
+    expect(game.tick().status).toBe('committed');
+    expect(records(game,current)[0]?.result).toBe(15);
+    game.stopEngineWitness(current);
+    expect(game.listEngineWitness(current)).toEqual({status:'missing',why:'closed'});
+    expect(unrelated.listEngineWitness(foreign).status).toBe('ok');
+  } finally { game.dispose(); unrelated.dispose(); }
 });
