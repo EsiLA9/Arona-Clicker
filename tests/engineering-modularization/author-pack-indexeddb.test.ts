@@ -326,10 +326,12 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     'editable import failed to rebind pending data to a new record');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
+  const formPack = await runtime.createEmptyAuthorEditingPack({ modId: 'required-ui-station', versionId: '1' });
+  check(formPack.ok && formPack.packRecordId, formPack.message);
   const createModal = new Modal();
   try {
     const createControls = { modal:createModal, render() {}, toast:{show(message:string) { throw new Error(message); }} };
-    openFiles(createControls as unknown as Parameters<typeof openFiles>[0], runtime, empty.packRecordId);
+    openFiles(createControls as unknown as Parameters<typeof openFiles>[0], runtime, formPack.packRecordId);
     for (let i=0; i<30 && !document.querySelector('[data-author-init-description]'); i++) await new Promise(resolve=>setTimeout(resolve,10));
     const input = document.querySelector<HTMLInputElement>('[data-author-init-id]')!;
     input.closest('details')!.open = true;
@@ -340,11 +342,11 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     create.click();
     check(document.activeElement === description && description.matches('[aria-invalid="true"]')
       && name.value === '南站' && /description/.test(document.querySelector('[data-author-init-error]')?.textContent ?? '')
-      && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'missing Init description changed state or lost focus');
+      && (await store.readAuthorPack(formPack.packRecordId))?.head === 0, 'missing Init description changed state or lost focus');
     description.value = '从这里出发';
     create.click();
-    await runtime.workingCopies.flush(runtime.workingCopies.get(empty.packRecordId)!);
-    const verified = await store.readAuthorFile(empty.packRecordId,'world/inits/south.json',1);
+    await runtime.workingCopies.flush(runtime.workingCopies.get(formPack.packRecordId)!);
+    const verified = await store.readAuthorFile(formPack.packRecordId,'world/inits/south.json',1);
     check(verified && JSON.parse(await verified.bytes.text()).inits[0]?.description === '从这里出发', 'corrected Init did not commit');
   } finally { createModal.dispose(); }
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
