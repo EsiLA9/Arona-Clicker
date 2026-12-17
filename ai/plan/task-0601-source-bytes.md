@@ -55,3 +55,5 @@ npm test -- tests/engineering-modularization/r1-regressions-file-persistence.tes
 “更多”的基线、采用和指定历史统一进入 `Runtime.restoreAuthorEditorFile → PackageLibrary.readAuthorFileAt → PackWorkingCopies.restoreAuthorBytes`。库用同一个只读事务锁定记录世代、修订索引和文件 Blob；接受动作前再次核对工作会话、来源和待修正字段。二进制及坏 UTF-8 存原 Blob，合法 UTF-8 用保留 BOM 的严格解码（与原编码可逆）。恢复走现有整文件保存及撤销/重做，不走 JSON 重写；打开不写盘，文件弹窗提供原件下载，坏编码 JSON 仍可显式手改，Markdown 仍只读。缺来源/修订、读取时修改以及事务冲突拒绝覆盖。
 
 基线红：新增历史动作在首个字节即与 BOM 期望不符。修复后相关两套件 9/9，补充基线与采用来源选择后历史套件 5/5；按 Blob 实际读取比较 BOM、CRLF、重复键、中文、非法 UTF-8 和 PNG 字节历经保存、撤销、重做及重开。采用来源选择使用已记录的采用修订夹具；本任务未独立实点真实浏览器三按钮，未人工验收。TypeScript 通过。
+
+整批联验补充：真实 Chromium 先采用 r1，在 r2 工作头实际点击“原件”“历史 r2”“采用”，独立从文件库逐字节读到 r3、r4、r5；采用头始终为 r1。不存在的 r999 明确失败且不写入。见 `tests/engineering-modularization/author-integrated-buttons.test.ts`。

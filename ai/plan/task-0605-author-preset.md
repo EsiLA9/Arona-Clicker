@@ -58,3 +58,5 @@ npm test -- tests/engineering-modularization/r1-regressions-world-forms.test.ts 
 普通 Spot 用显式免费/付费选项、`linearYield`（Lv.1 起、product 线路）和普通升级声明。没有把可购买设备加入 `Area.defaultSpots`，没有岗位、供应链、自定义脚本或批次定时。初版按现有 `resourceDisplays` 的已解析记录核对已有资源，新资源随 0608 接线复验。
 
 红：已有创建服务只接收普通定义，没有团队批准的设备预览/确认闭环。绿：真实工作查询、小包编辑、重导普通 ZIP 后在独立 GameInstance 的免费/付费购买共扣 5，tick 共 +4，升级扣 3 后 tick 共 +6；跨声明留下正常普通数据。拒绝失效位置和旧表单，比较确认、撤销/重做、重新发行。Chromium 实点设备表单、预览文件、改输入失效、取消零写、重新提交并读实际 IndexedDB Spot 字节。未做负责人手工体验和新自定义资源验收。
+
+跨 0608 联验：当前工作副本新添并保存、尚未采用的两种资源，须同时在预设候选与确认阶段可选；两个入口都读当前作者查询，而非界面创建时的旧资源目录。真实 Chromium 创建普通设备并从发行 ZIP 重读声明；南站普通与可编辑 ZIP 实物亦在独立交接材料。
