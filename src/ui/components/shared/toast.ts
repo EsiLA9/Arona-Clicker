@@ -45,14 +45,21 @@ export class ToastService {
   }
 
   /** 显示一条 toast 通知。text 支持简单的内联 HTML（仅为强调加粗）。 */
-  show(text: string, level: ToastLevel = 'info'): void {
-    if (this.listeners.signal.aborted) return;
+  show(text: string, level: ToastLevel = 'info'): void { this.showScoped(text, level); }
+
+  /** Dismiss synchronously when the owning surface/record is withdrawn. */
+  showScoped(text: string, level: ToastLevel = 'info'): () => void {
+    if (this.listeners.signal.aborted) return () => {};
     this.ensureContainer();
     const toast: PendingToast = { id: ++this.seq, text, level };
     this.renderOne(toast);
     this.clamp();
     this.updateCollapseButton();
     this.later(() => this.dismiss(toast.id), DISMISS_MS);
+    return () => {
+      this.stack?.querySelector(`[data-toast-id="${toast.id}"]`)?.remove();
+      this.updateCollapseButton();
+    };
   }
 
   showProgress(text: string) {

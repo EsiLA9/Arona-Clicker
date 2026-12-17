@@ -28,3 +28,8 @@ export type OfflineNoSettlementReason =
 export type OfflineActivation =
   | Readonly<{ kind: 'none'; reason: OfflineNoSettlementReason }>
   | Readonly<{ kind: 'settled'; receipt: OfflineSettlementReceipt }>;
+
+export type OwnedOfflineActivation = Readonly<{
+  owner: import('./save-checkpoint').OfflineWindow['owner'];
+  activation: OfflineActivation;
+}>;

@@ -1,3 +1,4 @@
+import { renderOfflineReport } from './offline-report';
 // ============================================================
 // ui/components/init-select.ts — Init（世界线）选择投影
 // 只负责：只读摘要、节点呈现字段、右侧工作台详情。
@@ -184,6 +185,9 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
   const init = summarize(ctx).find(candidate => candidate.id === initId && candidate.unlocked);
   if (!init) return '';
   const progress = init.active ? ctx.view : ctx.game.state.initSnapshots?.[initId];
+  const window = init.active ? ctx.game.state.offline : ctx.game.state.initSnapshots?.[initId]?.offline;
+  const liveReport = init.active ? ctx.game.getCurrentOfflineActivation?.() : null;
+  const report = renderOfflineReport(ctx, window?.lastReceipt, liveReport?.owner.initId === initId ? liveReport.activation : undefined);
   const areaIds = ctx.world.areasOfInit(initId);
   const spotIds = areaIds.flatMap(id => ctx.world.spotsOfArea(id));
   const visited = areaIds.filter(id => progress?.visitedAreas.includes(id)).length;
@@ -203,6 +207,7 @@ export function renderInitOverview(ctx: UIContext, initId: string): string {
         <div><dt>已探索区域</dt><dd>${visited} / ${init.areaCount}</dd></div>
         <div><dt>已建设施</dt><dd>${built} / ${init.spotCount}</dd></div>
       </dl>
+      ${report}
     </div>
     <div class="selector-init-overview-actions">
       <button type="button" class="primary-button" data-init="${ctx.escapeHtml(init.id)}" data-init-confirm>${progress ? '返回原轮次' : '开始一轮'} <span>↗</span></button>

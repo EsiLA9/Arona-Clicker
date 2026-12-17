@@ -1,3 +1,4 @@
+import { offlineFeedbackToast } from '../components/world/offline-report';
 import { singleTree } from '../workspace/single-tree';
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type { EditorBrowseInstanceState, WorkbenchToolState } from '../workspace/editor-browse-instances';
@@ -352,6 +353,18 @@ export class UIController {
   private refreshTimer: ReturnType<typeof setInterval> | null = null;
   /** @internal 供 controller-core 读取。 */
   started = false;
+  private offlineFeedback?: { key: string; dismiss: () => void };
+
+  syncOfflineFeedback(): void {
+    const owned = this.game.getCurrentOfflineActivation?.();
+    const key = owned ? JSON.stringify([owned.owner.progressId, owned.owner.worldProgressId,
+      owned.activation.kind === 'settled' ? owned.activation.receipt.operationId : owned.activation.reason]) : '';
+    if (this.offlineFeedback?.key === key) return;
+    this.offlineFeedback?.dismiss();
+    this.offlineFeedback = undefined;
+    const notice = owned && offlineFeedbackToast(createUIContext(this.game), owned.activation);
+    if (notice) this.offlineFeedback = { key, dismiss: this.toast.showScoped(notice.html, notice.level) };
+  }
   /** 奖励通知延迟入流时长（毫秒）：Story 末尾留一拍，避免奖励信息贴着最后一页弹出。 */
   static readonly REWARD_REVEAL_DELAY_MS = 800;
   /** @internal 供 controller-core / controller-panels 读写。 */
@@ -1475,6 +1488,7 @@ export class UIController {
 
   private renderApp(workbenchCommit?: () => void, retainStoryExplorer = false, verifyWorkbenchSource?: () => void): void {
     if (this.destroyed || this.packInteractionBlocked()) return;
+    this.syncOfflineFeedback();
     this.restoreStoryChannel();
     if (!workbenchCommit) this.areaMaps.beforeRender();
     this.surfaceRuntime.sync(this.panelState);

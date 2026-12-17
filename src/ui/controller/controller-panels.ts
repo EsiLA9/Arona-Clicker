@@ -30,6 +30,7 @@ export function showBackToGame(ctrl: UIController): boolean {
 
 /** 全量渲染选择页（Init / GlobalEnhancement 节点图）。initialKind 决定初始聚焦的节点类型。 */
 export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNodeKind = 'init'): void {
+  ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden

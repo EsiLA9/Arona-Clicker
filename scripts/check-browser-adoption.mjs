@@ -281,9 +281,26 @@ try {
     await clickVisible('[data-retire-init]');
     await clickVisible('.modal-close');
     assert.equal(await evaluate('__ui.game.state.worldProgressId'),oldRun);
+    const resource = 'base:resource:credit';
+    const originalBalance = await evaluate(`__ui.game.state.resources[${JSON.stringify(resource)}] ?? 0`);
+    await evaluate(`window.__offlineFixtureClock = Date.now() + 100; Date.now = () => window.__offlineFixtureClock;`);
     await clickVisible('[data-park-current-init]');
     await wait(() => evaluate('__ui.game.state.activeInit === ""'), 'parking failed to return to lobby');
     assert.equal(await evaluate('__ui.game.state.initSnapshots["base:init:schale_office"].worldProgressId'), oldRun);
+    await evaluate('window.__offlineFixtureClock += 3300');
+    await clickVisible('[data-init-confirm]');
+    await wait(() => evaluate(`__ui.game.state.activeInit === 'base:init:schale_office'
+      && [...document.querySelectorAll('.toast-message')].some(row=>row.textContent.includes('离线结算') && row.textContent.includes('+36'))`),
+      'confirmed offline credit was absent from actual player feedback');
+    await evaluate('__ui.commands.stop()');
+    assert.equal(await evaluate(`__ui.game.state.resources[${JSON.stringify(resource)}]`), originalBalance + 36);
+    const credited = await read();
+    assert.equal(credited.save, saved.save + 1);
+    assert.equal(credited.persistedFrames, saved.persistedFrames);
+    await clickVisible('[data-topbar-action="world-lines"]');
+    assert.match(await evaluate("document.querySelector('[data-offline-report]').textContent"), /实际 \+36/);
+    await clickVisible('[data-park-current-init]');
+    assert.equal(await evaluate("[...document.querySelectorAll('.toast-message')].some(row=>row.textContent.includes('离线结算'))"), false);
     await clickVisible('[data-retire-init]');
     await clickVisible('[data-modal-action="retire-run"]');
     assert.equal(await evaluate('Boolean(__ui.game.state.initSnapshots?.["base:init:schale_office"])'),false);
@@ -291,7 +308,7 @@ try {
     await wait(() => evaluate('__ui.game.state.activeInit === "base:init:schale_office"'), 'new run did not start after confirmed retirement');
     assert.notEqual(await evaluate('__ui.game.state.worldProgressId'),oldRun);
     console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
-      first,saved,cold, parkedAndRetired:true, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
+      first,saved,cold, offlineCredit:36, afterOfflineSave:credited.save, parkedAndRetired:true, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
   }
 } finally {
   ws?.close(); chrome.kill(); preview.kill();

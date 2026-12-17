@@ -13,8 +13,9 @@ export interface RuntimeUiReadModel extends GameReadModel, Partial<PackCatalogRe
   hasRuntimeDefinition(table: string, key: string): boolean;
 }
 
-export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing' | 'hasRuntimeDefinition'> | 'inits'>
+export type RuntimeUiReadSource = Pick<GameInstance, Exclude<keyof RuntimeUiReadModel, keyof PackCatalogReadModel | 'getWorldGeneration' | 'hasSavedCheckpoint' | 'packEditing' | 'hasRuntimeDefinition' | 'getCurrentOfflineActivation'> | 'inits'>
   & Partial<PackCatalogReadModel & Pick<PackCatalogCommands, 'createEmptyEditingPack' | 'updateEditingPackMetadata' | 'createAuthorEditingPack' | 'exportAuthorArchive'>>
+  & Pick<GameReadModel, 'getCurrentOfflineActivation'>
   & { readonly hasSavedCheckpoint?: boolean; readonly instanceId?: number };
 
 const definitionTables = [
@@ -135,6 +136,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
       canCopyAuthorPack: typeof source.createAuthorEditingPack === 'function',
       canExportAuthorArchive: typeof source.exportAuthorArchive === 'function',
     }),
+    ...(source.getCurrentOfflineActivation ? methods(() => source, 'getCurrentOfflineActivation') : {}),
     ...(source.getPackCatalog ? methods(() => source, 'getPackCatalog') : {}),
     ...(source.getPackRecord ? methods(() => source, 'getPackRecord') : {}),
     ...(source.getPackOrganizationStatus ? methods(() => source, 'getPackOrganizationStatus') : {}),

@@ -1,3 +1,5 @@
+import type { OfflineActivation, OwnedOfflineActivation } from '../contracts/runtime/offline-production';
+import { progressOwner } from '../state/progress-owner';
 import { checkedOfflineTime, type OfflinePolicy } from '../services/world/offline-window';
 import type { GameEvent } from '../../engine/types/events';
 import type { WorldTransitionMode } from '../services/world/init-service';
@@ -155,6 +157,19 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private peerUpdates?: BroadcastChannel;
   private authorityLost = false;
   private durableOperation = false;
+  private offlineActivation?: OwnedOfflineActivation & { instanceId: number };
+
+  getCurrentOfflineActivation(): OwnedOfflineActivation | null {
+    const report = this.offlineActivation;
+    if (!report || report.instanceId !== this.active.id || report.owner.worldProgressId !== this.state.worldProgressId
+        || report.owner.progressId !== this.state.progressId || report.owner.initId !== this.state.activeInit) return null;
+    return { owner: report.owner, activation: report.activation };
+  }
+
+  private rememberOfflineActivation(activation?: OfflineActivation): void {
+    const owner = progressOwner(this.state, 'InitRun');
+    this.offlineActivation = activation && owner?.scope === 'InitRun' ? { owner, activation, instanceId: this.active.id } : undefined;
+  }
   readonly eventBus = new EventBus();
   get instanceId(): number { return this.active.id; }
   protected get currentGame(): GameInstance { return this.active.game; }
@@ -480,6 +495,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       this.noteAdoptedHead(saved.head);
       if (committed) this.progressCommitted(committed);
       else this.progressHead = expected;
+      this.rememberOfflineActivation(clock.mode === 'paused' && (!offline || offline.kind === 'none'
+        && (offline.reason === 'not-eligible' || offline.reason === 'same-anchor')) ? { kind: 'none', reason: 'paused' } : offline || undefined);
       if (offline && offline.kind === 'none' && (offline.reason === 'changed-content' || offline.reason === 'missing-account')) {
         game.devLog.record('离线收益未确认；原窗口保留。', { source: 'save', level: 'warning', details: offline.reason });
       }
@@ -794,6 +811,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     let stillNeedsPresentation = false;
     let deferred = false;
     let committed: DurableHead | undefined;
+    let offline: OfflineActivation | undefined;
     const observations: GameEvent[] = [];
     const install = () => {
       const ready = candidate!;
@@ -802,6 +820,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       exchanged = true;
       this.adoptedInstanceId = ready.owner.id;
       if (committed) this.progressCommitted(committed);
+      this.rememberOfflineActivation(offline);
       // Delivery only; required reactions already ran once in the detached candidate.
       for (const event of observations) {
         this.observing++;
@@ -864,7 +883,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       restoreCheckpoint(preparedGame, proof, checkpoint, { kind: 'committed' });
       if (preparedGame.state.worldProgressId !== old.game.state.worldProgressId) throw new Error('当前世界持有者不能随候选恢复。');
       const detach = preparedGame.eventBus.observeAny(event => { observations.push(event); }, 'world-preparation-evidence');
-      let offline: ReturnType<GameInstance['applySelectedOffline']> | undefined;
       const operationId = crypto.randomUUID();
       try {
         if (!preparedGame.initService.applyStagedWorldTransition(mode, initId, {
