@@ -82,6 +82,17 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     save(); save();
     expect(commit).toHaveBeenCalledTimes(1);
     expect(status()).toContain('正在保存');
+    const sidView = controller.browseInstances.activeId;
+    const closeStory = () => root.querySelector<HTMLButtonElement>(`[data-editor-workspace-action="close"][data-editor-instance="${sidView}"]` )!.click();
+    const choose = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modal-action="${action}"]`)!.click();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      closeStory();
+      choose('save-view');
+      await vi.waitFor(() => expect(document.querySelector('[data-author-close-status]')?.textContent).toContain('正在保存'));
+      choose('cancel-close');
+      expect(controller.browseInstances.activeId).toBe(sidView);
+    }
+    expect(commit).toHaveBeenCalledTimes(1);
     set('name', '后输入 Story 内容');
     expect(field('name').value).toBe('后输入 Story 内容');
     expect(status()).not.toContain('已保存');

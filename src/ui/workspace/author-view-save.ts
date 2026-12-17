@@ -66,29 +66,40 @@ export class AuthorViewSave {
     }
     const existing = this.issued.get(copy);
     if (existing) {
+      const watching = this.publication?.copy === copy && this.canPublish(copy, this.publication.observer);
+      if (!watching) this.observe(copy, observer);
       // Recheck an unknown response through the SAME action, never resubmit it.
-      if (retry && this.writes.authorSaveState(copy.recordId) === 'checking') {
+      const checking = retry && this.writes.authorSaveState(copy.recordId) === 'checking';
+      if (checking) {
         const ticket = this.writes.actionTicket(copy);
         if (ticket) void this.writes.saveAction(ticket).catch(() => {});
-        this.notify(observer, this.state(copy));
+      }
+      if (!watching || checking) {
+        const current = this.canPublish(copy, this.publication?.observer);
+        if (current) this.notify(current, this.state(copy));
       }
       return existing;
     }
-    this.invalidate();
-    const publication = this.publication = { copy, observer };
+    this.observe(copy, observer);
     const result = this.request(copy, retry).then(outcome => {
       this.issued.delete(copy);
       this.settled.set(copy, outcome);
-      const current = publication === this.publication && this.canPublish(publication.copy, publication.observer);
-      // Clear before invoking presentation code, which may synchronously begin another save.
-      if (publication === this.publication) this.invalidate();
+      // The action outlives the observer that started it. It may now belong to
+      // a new wait on the same view, but never to one watching a newer copy.
+      const current = this.publication?.copy === copy && this.canPublish(copy, this.publication.observer);
+      if (this.publication?.copy === copy) this.invalidate();
       if (current) this.notify(current, outcome);
       return outcome;
     });
     this.issued.set(copy, result);
-    const current = this.canPublish(copy, publication.observer);
+    const current = this.canPublish(copy, this.publication?.observer);
     if (current) this.notify(current, this.state(copy));
     return result;
+  }
+
+  private observe(copy: PackWorkingCopy, observer: AuthorViewSaveObserver): void {
+    this.invalidate();
+    this.publication = { copy, observer };
   }
 
   private canPublish(copy: PackWorkingCopy, observer?: AuthorViewSaveObserver): AuthorViewSaveObserver | undefined {

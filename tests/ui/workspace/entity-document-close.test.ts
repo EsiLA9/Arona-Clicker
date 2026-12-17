@@ -23,7 +23,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   const beforeLayout = editorLayout.state;
-  const r2 = gate(), r3 = gate();
+  const r2 = gate(), r3 = gate(), reattach = gate();
   let ui: UIController | undefined;
   try {
     await game.restorePackManager(store);
@@ -130,8 +130,28 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     await vi.waitFor(() => expect(field('name')?.value).toBe('更晚的本地修改'));
     expect(status('[data-entity-status]')).not.toContain('已保存');
     expect(calls).toHaveBeenCalledTimes(2);
+    const fourth = ctrl.browseInstances.active!;
+    calls.mockImplementationOnce(async (id, batch) => { await reattach.waiting; return realCommit(id, batch); });
+    type('name', '取消等待后仍是同一次提交');
+    closeView(fourth.id);
+    choose('save-view');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(3));
+    choose('cancel-close');
+    click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
+    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    expect(field('description').value).toBe('另一个标签的未提交输入');
+    click(`[data-editor-workspace-action="activate"][data-editor-instance="${fourth.id}"]`);
+    closeView(fourth.id);
+    choose('save-view');
+    await vi.waitFor(() => expect(status('[data-author-close-status]', document)).toContain('正在保存'));
+    expect(calls).toHaveBeenCalledTimes(3);
+    expect((await row()).name).toBe('更晚的本地修改');
+    reattach.release();
+    await vi.waitFor(() => expect(ctrl.browseInstances.get(fourth.id)).toBeUndefined());
+    expect((await row()).name).toBe('取消等待后仍是同一次提交');
+    expect(calls).toHaveBeenCalledTimes(3);
   } finally {
-    r2.release(); r3.release();
+    r2.release(); r3.release(); reattach.release();
     ui?.destroy(); game.dispose();
     await store.close(); await peer.close();
     root.remove();

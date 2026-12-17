@@ -77,6 +77,41 @@ it.each([false, true])('keeps r3 and its own save state while r2 is in flight (f
   expect(noticed).toEqual([r2.revision + ':saving', r3.revision + ':saving', r3.revision + ':saved']);
 });
 
+it.each([false, true])('rebinds the same in-flight action after cancelling its observer (fail=%s)', async fail => {
+  const { copies, seeded, field, store, persisted } = await setup();
+  const entered = gate(), resume = gate();
+  const actual = store.commitAuthorAction.bind(store);
+  const commits = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async (record, payload) => {
+    entered.open();
+    await resume.wait;
+    if (fail) throw new DOMException('quota', 'QuotaExceededError');
+    return actual(record, payload);
+  }).mockImplementation(actual);
+  const r2 = field(seeded, 'name', 'same action');
+  const view = new AuthorViewSave(copies);
+  const oldPublish = vi.fn();
+  const newPublish = vi.fn();
+  const waiting = view.save(r2, { current: () => true, publish: oldPublish });
+  await entered.wait;
+  view.invalidate();
+  const resumed = view.save(r2, { current: () => true, publish: newPublish });
+  resume.open();
+  expect(resumed).toBe(waiting);
+  const result = await resumed;
+  expect(result.kind).toBe(fail ? 'failed' : 'saved');
+  expect(oldPublish.mock.calls.map(([state]) => state.kind)).toEqual(['saving']);
+  expect(newPublish.mock.calls.map(([state]) => state.kind)).toEqual(['saving', result.kind]);
+  expect((await persisted()).row.name).toBe(fail ? 'A' : 'same action');
+  expect(commits).toHaveBeenCalledTimes(1);
+  if (fail) {
+    const retry = await view.retry(r2, { current: () => true, publish: newPublish });
+    expect(retry).toMatchObject({ kind: 'saved', outcome: { attempt: 2 } });
+    expect(retry.outcome?.actionId).toBe(result.outcome?.actionId);
+    expect((await persisted()).row.name).toBe('same action');
+    expect(commits).toHaveBeenCalledTimes(2);
+  }
+});
+
 it('fences a closed view while a reopened view may independently await the same exact action', async () => {
   const { copies, seeded, field, store, persisted } = await setup();
   const entered = gate(), resume = gate();
@@ -152,8 +187,11 @@ it('checks a lost response using the exact existing ticket and never writes a se
   // Let the failed inspection's finally release the inspection permit.
   await Promise.resolve();
   await Promise.resolve();
-  expect(view.retry(copy, observer)).toBe(waiting);
+  view.invalidate();
+  const reattached = vi.fn();
+  expect(view.retry(copy, { current: () => true, publish: reattached })).toBe(waiting);
   expect(await waiting).toMatchObject({kind:'saved',outcome:{status:'saved',attempt:1}});
   expect(commits).toHaveBeenCalledTimes(1);
-  expect(publish.mock.calls.map(([state]) => state.kind)).toEqual(['saving','checking','saved']);
+  expect(publish.mock.calls.map(([state]) => state.kind)).toEqual(['saving']);
+  expect(reattached.mock.calls.map(([state]) => state.kind)).toEqual(['checking','saved']);
 });
