@@ -1,3 +1,4 @@
+import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { validateEffectList, validateResourceAmountList } from '../../data-services/authoring/content-policy-dsl';
 import type { EffectOp } from '../../engine/types/expression';
 import type { ModalManager } from '../interaction/modal';
@@ -101,8 +102,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
       const fields = { ...row.fields };
       if (effect) {
         if (row.rawValue !== undefined) {
-          try { fields.value = JSON.parse(row.rawValue); }
-          catch {
+          try { fields.value = parseAuthorJsonForRewrite(row.rawValue, path + '.value'); }
+          catch (error) {
+            if (!incomplete && error instanceof AuthorJsonRewriteError && error.code !== 'syntax') throw error;
             if (!incomplete) throw new Error(`${path}.value：请输入有效的 JSON。`);
             fields.value = row.rawValue;
           }
@@ -123,8 +125,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
           const amount = decimal(row.rawValue);
           if (!spot) fields.amount = amount;
           else if (typeof amount === 'number' && amount >= 0) fields.amount = { type: 'const', value: amount };
-          else try { fields.amount = JSON.parse(row.rawValue); }
-          catch {
+          else try { fields.amount = parseAuthorJsonForRewrite(row.rawValue, path + '.amount'); }
+          catch (error) {
+            if (!incomplete && error instanceof AuthorJsonRewriteError && error.code !== 'syntax') throw error;
             if (!incomplete) throw new Error(`${path}.amount：请输入非负金额或数值表达式 JSON。`);
             fields.amount = row.rawValue;
           }

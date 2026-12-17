@@ -1,3 +1,4 @@
+import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import { changeWorkingDefinitions, resolveWorkingFieldConflict, type WorkingDefinition, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
@@ -213,8 +214,9 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       if (window.confirm(`删除 ${selected.id}？`)) write({ ...selected, kind: 'remove' }, true);
     } else if (button.hasAttribute('data-working-add')) {
       try {
-        const value: WorkingDefinition = JSON.parse(fields.querySelector<HTMLTextAreaElement>('[data-working-new-value]')!.value);
         const path = fields.querySelector<HTMLSelectElement>('[data-working-new-path]')!.value;
+        const value = parseAuthorJsonForRewrite(fields.querySelector<HTMLTextAreaElement>('[data-working-new-value]')!.value,
+          path) as WorkingDefinition;
         const table = fields.querySelector<HTMLSelectElement>('[data-working-new-table]')!.value as WorkingTable;
         write({ path, table, id: value.id, value, kind: 'add' }, true);
       } catch (error) { status.textContent = message(error); }

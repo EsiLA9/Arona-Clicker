@@ -1,3 +1,4 @@
+import { parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import { declarationKey } from './declarations';
 import { isListField } from './fragment-parser';
@@ -17,8 +18,8 @@ export function decodeLeafAddress(token: string): LeafAddress {
   return value as unknown as LeafAddress;
 }
 
-function recordFromText(text: string) {
-  const value = projectRecord(JSON.parse(text));
+function recordFromText(text: string, path?: string) {
+  const value = projectRecord(parseAuthorJsonForRewrite(text, path ?? '作者文件'));
   if (!value) throw new Error('作者字段不在 JSON 对象文件上。');
   return value;
 }
@@ -60,17 +61,17 @@ function sameJson(a: unknown, b: unknown): boolean {
 
 /** Prove that these source positions completely explain the declared byte change semantically. */
 export function verifyAuthorLeafDelta(before: string, after: string, addresses: readonly LeafAddress[]): void {
-  const old = recordFromText(before);
-  const next = recordFromText(after);
+  const old = recordFromText(before, addresses[0]?.[0]);
+  const next = recordFromText(after, addresses[0]?.[0]);
   for (const address of addresses) setFrom(old, next, address);
   if (!sameJson(old, next)) throw new Error('作者字段证据没有覆盖本次全部修改。');
 }
 
 /** Called only after the stored revision chain proves that none of the old-value guards were touched. */
 export function replayAuthorLeaves(before: string, after: string, fresh: string, addresses: readonly LeafAddress[]): string {
-  const old = recordFromText(before);
-  const next = recordFromText(after);
-  const onto = recordFromText(fresh);
+  const old = recordFromText(before, addresses[0]?.[0]);
+  const next = recordFromText(after, addresses[0]?.[0]);
+  const onto = recordFromText(fresh, addresses[0]?.[0]);
   for (const address of addresses) {
     if (valueAt(onto, address) !== valueAt(old, address)) throw new Error('作者字段的原值已变化。');
   }

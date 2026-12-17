@@ -5653,7 +5653,7 @@ export class StoryEditorController {
         feedback.textContent = declaration.status !== 'ok' ? declaration.reason : '此 Story 尚没有唯一可写地址。';
         return;
       }
-      plan = planContentChange(query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
+      plan = planContentChange(runtime.workingCopies, query, { kind: 'rename-story', occurrence: declaration.value.rows[0].at,
         newKey: `${identity.mod}:story:${input.value.trim()}`, destinationPath: destination.value.trim() || undefined });
       if (plan.status === 'blocked') { feedback.textContent = plan.reasons.join('\n'); return; }
       if (plan.status === 'noop') { feedback.textContent = '输入一个不同的名称。'; return; }

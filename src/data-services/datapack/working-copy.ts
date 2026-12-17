@@ -1,3 +1,4 @@
+import { assertAuthorJsonRewrite, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { declarationOrder } from './declarations';
 import { updateScope } from './manifest-scope';
 import type { PackManifest } from './manifest';
@@ -142,7 +143,7 @@ function fieldKey(input: WorkingFieldInput): string {
 function fieldValueAt(text: string | undefined, input: WorkingFieldInput): string | undefined | typeof authorConflict {
   if (text === undefined) return authorConflict;
   try {
-    const rows: unknown = JSON.parse(text)?.[input.table];
+    const rows = (parseAuthorJsonForRewrite(text, input.path) as Record<string, unknown> | null)?.[input.table];
     const matches = Array.isArray(rows) ? rows.filter(row => row && row.id === input.id) : [];
     if (matches.length !== 1) return authorConflict;
     return Object.prototype.hasOwnProperty.call(matches[0], input.field) ? JSON.stringify(matches[0][input.field]) : undefined;
@@ -207,6 +208,15 @@ export function workingFileText(copy: PackWorkingCopy, file: WorkingFile): strin
     : typeof file.content === 'string' ? file.content : decoder.decode(file.content);
 }
 
+export function workingJsonRewriteText(copy: PackWorkingCopy, file: WorkingFile): string {
+  try {
+    if (Object.hasOwnProperty.call(copy.changes, file.path)) return copy.changes[file.path];
+    if (file.blob) throw new Error();
+    return typeof file.content === 'string' ? file.content
+      : new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(file.content);
+  } catch { throw new Error(`[${file.path}] 无法无损读取原始字节；请从原文修复。`); }
+}
+
 export function editableWorkingFile(path: string): boolean {
   return path !== 'datapack.json' && /\.json$/i.test(path);
 }
@@ -244,6 +254,8 @@ function syncScope(previous: PackWorkingCopy, next: PackWorkingCopy, paths: read
     return { path, before: before && workingFileText(previous, before), after: after && workingFileText(next, after) };
   }));
   if (JSON.stringify(updated) === JSON.stringify(manifest)) return next;
+  const file = previous.baseline.find(row => row.path === 'datapack.json')!;
+  assertAuthorJsonRewrite(workingJsonRewriteText(previous, file), file.path);
   return { ...next, changes: { ...next.changes, ['datapack.json']: serializeArchiveJson(updated) } };
 }
 
@@ -714,7 +726,7 @@ export class PackWorkingCopies {
         // Without a leaf proof, require explicit review even if the current texts happen to agree.
         if (!stableVersion && keepLocal === undefined) return authorConflict;
         return markdown ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
-          : mergeAuthorFile(old, pending, current, keepLocal);
+          : mergeAuthorFile(old, pending, current, keepLocal, path);
       };
       let merged = choose();
       if (merged === authorConflict) {

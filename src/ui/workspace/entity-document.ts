@@ -1,3 +1,4 @@
+import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import { writeResourceDisplay } from '../../data-services/datapack/resource-display-working';
 import type { PackCatalogReadModel, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
@@ -245,11 +246,14 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
     const old = value[field];
     try {
-      const next = typeof old === 'string' ? input.text : JSON.parse(input.text);
+      const next = typeof old === 'string' ? input.text : parseAuthorJsonForRewrite(input.text, path);
       if (typeof old !== typeof next || Array.isArray(old) !== Array.isArray(next) || next === null && old !== null
         || typeof next === 'number' && !Number.isFinite(next)) throw new Error();
       value[field] = next;
-    } catch { throw new Error(field + ' 的格式不正确，请修正后保存。'); }
+    } catch (error) {
+      if (error instanceof AuthorJsonRewriteError && error.code !== 'syntax') throw error;
+      throw new Error(field + ' 的格式不正确，请修正后保存。');
+    }
   }
   if (table === 'resourceDisplays') {
     const next = writeResourceDisplay(copies, copy, value, { path, value: match.value });

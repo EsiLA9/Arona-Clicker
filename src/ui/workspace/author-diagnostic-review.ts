@@ -173,7 +173,7 @@ export function openAuthorDiagnosticReview(ctrl: UIController, runtime: Workbenc
     resetPlan();
     const row = repair ?? stories[Number(story.value)];
     if (!query || !row || !live() || busy) return;
-    const result = planContentChange(query, { kind: repair ? 'repair-entry-story' : 'rename-story', occurrence: row.at, newKey: newId.value.trim() });
+    const result = planContentChange(runtime.workingCopies, query, { kind: repair ? 'repair-entry-story' : 'rename-story', occurrence: row.at, newKey: newId.value.trim() });
     if (result.status !== 'ready') {
       plan.textContent = result.status === 'noop' ? '输入与原值相同，没有修改。' : result.reasons.join('；');
       return;

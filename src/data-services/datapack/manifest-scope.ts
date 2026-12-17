@@ -1,3 +1,4 @@
+import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import { declarationKey, usesManifestOrder } from './declarations';
 import { isAuthorControl } from './author-organization';
 import type { PackManifest } from './manifest';
@@ -57,13 +58,15 @@ export async function scopeCommit(preview: AuthorPackPreview, commit: AuthorFile
   if (!root || commit.files.some(change => change.path === root.path)) return commit;
   const edits = commit.files.filter(change => /\.json$/i.test(change.path) && !isAuthorControl(change.path));
   if (!edits.length) return commit;
-  const manifest: PackManifest = JSON.parse(await root.bytes.text());
+  const raw = await root.bytes.text();
+  const manifest: PackManifest = JSON.parse(raw);
   if (manifest.formatVersion !== 2) return commit;
   const files = new Map(preview.files.map(file => [file.path, file]));
   const next = updateScope(manifest, await Promise.all(edits.map(async ({ path, file }) => ({
     path, before: await files.get(path)?.bytes.text(), after: await file?.bytes.text(),
   }))));
   if (JSON.stringify(next) === JSON.stringify(manifest)) return commit;
+  assertAuthorJsonRewrite(raw, root.path);
   return { ...commit, files: [...commit.files, { path: root.path, expectedFileRevision: root.fileRevision,
     file: { path: root.path, kind: 'json', bytes: new Blob([JSON.stringify(next, null, 2)]) } }] };
 }

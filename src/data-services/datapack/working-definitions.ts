@@ -1,7 +1,8 @@
+import { assertAuthorJsonRewrite, AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { isAuthorControl } from './author-organization';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import { parseFragmentValue, type DatapackListField } from './fragment-parser';
-import { workingScope, editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput, type WorkingDeclarationEffect } from './working-copy';
+import { workingScope, editableWorkingFile, workingFileText, workingJsonRewriteText, type PackWorkingCopies, type PackWorkingCopy, type WorkingFieldInput, type WorkingDeclarationEffect } from './working-copy';
 import { entityFileDirectory, entityFilePath, validateEntityFile } from './entity-file-layout';
 
 export type WorkingDefinition = Record<string, unknown> & { id: string };
@@ -19,7 +20,7 @@ export function createWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get
 export function removeWorkingDefinitionFile(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy, path: string): PackWorkingCopy {
   const file = copy.baseline.find(entry => entry.path === path);
   if (!copy.entityFileMod || !file || !editableWorkingFile(path)) throw new Error('找不到可删除的实体文件。');
-  validateEntityFile(path, parseWorkingJson(path, workingFileText(copy, file)), copy.entityFileMod);
+  validateEntityFile(path, parseAuthorJsonForRewrite(workingJsonRewriteText(copy, file), path), copy.entityFileMod);
   return copies.writeFrom(copy, [{ path, text: null }]);
 }
 
@@ -113,6 +114,12 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
   const touched = new Map<string, Record<string, unknown>>();
   const normalized = edits.map(operation => operation.kind === 'add' && copy.entityFileMod && (!scoped || !operation.path)
     ? { ...operation, path: entityFilePath(operation.table, operation.id, copy.entityFileMod) } : operation);
+  for (const path of new Set(normalized.map(edit => edit.path))) {
+    const file = copy.baseline.find(entry => entry.path === path);
+    if (file) {
+      assertAuthorJsonRewrite(workingJsonRewriteText(copy, file), path);
+    }
+  }
   const identity = (edit: Pick<WorkingDefinitionChange, 'id' | 'table'>) => JSON.stringify([edit.table, edit.id]);
   const leaves = new Set<string>();
   const actionsByEntity = new Map<string, typeof normalized>();
@@ -207,8 +214,11 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
           continue;
         }
         let value: unknown = edit.raw;
-        try { if (!edit.asText) value = JSON.parse(edit.raw); }
-        catch { value = undefined; }
+        try { if (!edit.asText) value = parseAuthorJsonForRewrite(edit.raw, edit.path); }
+        catch (error) {
+          if (error instanceof AuthorJsonRewriteError && error.code !== 'syntax') throw error;
+          value = undefined;
+        }
         if (edit.unresolved) value = undefined;
         const invalidId = edit.field === 'id' && (typeof value !== 'string' || !value.trim() || inputs.some(entityInput)
           || allFiles.some(item => (Array.isArray(item.document[edit.table]) ? item.document[edit.table] as unknown[] : [])

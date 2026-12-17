@@ -73,7 +73,7 @@ it('shares a signed cross-file move across views, and publishes undo only after 
   const destinationPath = 'story/part2.json';
   const query = await open();
   const witness = workingDeclarationWitness(base);
-  const moved = applyContentChange(working, planContentChange(query, {kind:'move-declaration', occurrence:site(query,id), destinationPath}));
+  const moved = applyContentChange(working, planContentChange(working, query, {kind:'move-declaration', occurrence:site(query,id), destinationPath}));
   await working.saveAction(working.actionTicket(moved)!);
   const durable = (await store.readAuthorPack(id))!;
   const commit = store.commitAuthorAction.bind(store);
@@ -133,7 +133,7 @@ it('retains an old tab input through a same-ID replacement, atomic move+ref rewr
   const destinationPath = 'story/second-part.json';
   const renamedKey = 'scene:story:arrival-changed';
   const query = await open();
-  const plan = planContentChange(query, { kind:'rename-story', occurrence:site(query,id), newKey:renamedKey, destinationPath });
+  const plan = planContentChange(working, query, { kind:'rename-story', occurrence:site(query,id), newKey:renamedKey, destinationPath });
   expect(plan.status).toBe('ready');
   if (plan.status !== 'ready') throw new Error(plan.status === 'blocked' ? plan.reasons.join('\n') : 'Empty plan');
   expect(plan.rewrites.map(change => change.path).sort()).toEqual([sourcePath,entryPath].sort());
@@ -212,7 +212,7 @@ it('keeps the durable move atomic on rejected undo, then retries the same propos
   const otherBefore = await store.readAuthorPack(otherId);
   const destinationPath = 'story/part2.json';
   const query = await open();
-  let current = applyContentChange(working,planContentChange(query,{kind:'move-declaration',occurrence:site(query,id),destinationPath}));
+  let current = applyContentChange(working,planContentChange(working, query,{kind:'move-declaration',occurrence:site(query,id),destinationPath}));
   await working.flush(current);
   const moved = (await store.readAuthorPack(id))!;
   const commit = store.commitAuthorAction.bind(store);
@@ -251,7 +251,7 @@ it('keeps the very declaration being moved from inheriting an unfinished input, 
   const nextPath = 'items/other.json';
   try {
     const query = await open();
-    const moved = applyContentChange(working, planContentChange(query, { kind:'move-declaration',
+    const moved = applyContentChange(working, planContentChange(working, query, { kind:'move-declaration',
       occurrence:site(query,id,{table:'items',key:sample.id}), destinationPath:nextPath }));
     expect(traceWorkingDeclaration(moved,workingDeclarationWitness(base),{path:itemPath,table:'items',key:sample.id}))
       .toEqual({status:'continuous',path:nextPath});

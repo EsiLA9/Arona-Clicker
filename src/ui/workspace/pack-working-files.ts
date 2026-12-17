@@ -1,4 +1,4 @@
-import { jsonSourceRange } from './json-source-range';
+import { jsonSourceRange } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';

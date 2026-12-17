@@ -1,6 +1,7 @@
+import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import {serializeArchiveJson} from '../archive/archive-writer';
 import {entityFilePath,validateEntityFile} from './entity-file-layout';
-import {editableWorkingFile,workingFileText,type PackWorkingCopies,type PackWorkingCopy} from './working-copy';
+import {editableWorkingFile,workingFileText,workingJsonRewriteText,type PackWorkingCopies,type PackWorkingCopy} from './working-copy';
 import {isAuthorControl} from './author-organization';
 
 export function writeResourceDisplay(copies:Pick<PackWorkingCopies, 'writeFrom'>, copy:PackWorkingCopy, value:Record<string,unknown>,
@@ -13,13 +14,14 @@ export function writeResourceDisplay(copies:Pick<PackWorkingCopies, 'writeFrom'>
     const document = JSON.parse(workingFileText(copy,file));
     const rows: unknown[] = Array.isArray(document?.resourceDisplays) ? document.resourceDisplays : [];
     return rows.flatMap((row,i) => (row as {resourceId?:unknown} | null)?.resourceId === key
-      ? [{path:file.path,document,i,row}] : []);
+      ? [{path:file.path,file,document,i,row}] : []);
   });
   if (previous) {
     const current = matches[0];
     if (matches.length !== 1 || current.path !== previous.path || JSON.stringify(current.row) !== JSON.stringify(previous.value)) {
       throw new Error('资源显示已变化或重复。');
     }
+    assertAuthorJsonRewrite(workingJsonRewriteText(copy, current.file), current.path);
     current.document.resourceDisplays[current.i] = value;
     if (copy.entityFileMod) validateEntityFile(current.path,current.document,copy.entityFileMod);
     return copies.writeFrom(copy,[{path:current.path,text:serializeArchiveJson(current.document)}], undefined, undefined,

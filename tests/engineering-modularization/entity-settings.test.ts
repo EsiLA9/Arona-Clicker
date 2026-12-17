@@ -1,7 +1,7 @@
 import {it,expect} from 'vitest';
 import {PackWorkingCopies,workingFileText} from '../../src/data-services/datapack/working-copy';
 import {configPaths} from '../../src/data-services/datapack/entity-file-layout';
-import {readSetting,writeSetting} from '../../src/ui/workspace/entity-settings';
+import {readSetting,writeSetting} from '../../src/data-services/datapack/entity-setting-working';
 
 it.each(Object.keys(configPaths) as (keyof typeof configPaths)[])('updates only %s and rejects stale edits',async key=>{
   const copies=new PackWorkingCopies();

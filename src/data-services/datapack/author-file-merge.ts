@@ -1,3 +1,4 @@
+import { parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { serializeArchiveJson } from '../archive/archive-writer';
 
 export const authorConflict = Symbol('author-file-conflict');
@@ -8,13 +9,13 @@ export function mergeAuthorText<T>(base: T, local: T, saved: T, keepLocal?: bool
   return keepLocal === undefined ? authorConflict : keepLocal ? local : saved;
 }
 
-export function mergeAuthorFile(base: string | undefined, local: string | undefined, saved: string | undefined, keepLocal?: boolean) {
+export function mergeAuthorFile(base: string | undefined, local: string | undefined, saved: string | undefined, keepLocal?: boolean, path = '作者文件') {
   const merged = mergeAuthorText(base, local, saved);
   if (merged !== authorConflict) return merged;
   const conflict = () => keepLocal === undefined ? authorConflict : keepLocal ? local : saved;
   if (base === undefined || local === undefined || saved === undefined) return conflict();
   try {
-    const value = mergeValue(JSON.parse(base), JSON.parse(local), JSON.parse(saved), keepLocal);
+    const value = mergeValue(parseAuthorJsonForRewrite(base, path), parseAuthorJsonForRewrite(local, path), parseAuthorJsonForRewrite(saved, path), keepLocal);
     return value === authorConflict ? authorConflict : serializeArchiveJson(value);
   } catch { return conflict(); }
 }

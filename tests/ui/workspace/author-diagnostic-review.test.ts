@@ -9,7 +9,7 @@ import { PackageLibrary } from '../../../src/data-services/datapack/package-libr
 import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../../src/data-services/datapack/working-copy';
 import { openAuthorDiagnosticReview } from '../../../src/ui/workspace/author-diagnostic-review';
-import { jsonSourceRange } from '../../../src/ui/workspace/json-source-range';
+import { assertAuthorJsonRewrite, jsonSourceRange } from '../../../src/data-services/authoring/json-source';
 import { UIController } from '../../../src/ui/controller/controller';
 
 beforeEach(() => vi.stubGlobal("Blob", NodeBlob));
@@ -23,7 +23,7 @@ const entry = { id: 'scene:activestory:origin', storyId: absent, availableInits:
 const storyText = JSON.stringify({ stories: [{ id: story, name: 'Arrival', startContext: { type: 'area', areaId: 'scene:area:arrival' }, stages: {}, nodes: [] }] });
 
 async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime['openAuthoringWorkingView']>>; game: AronaClickerRuntime;
-  ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad = false, inspect?: (game: AronaClickerRuntime) => void) {
+  ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad: boolean | string = false, inspect?: (game: AronaClickerRuntime) => void) {
   const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
   const game = new AronaClickerRuntime({ packageLibrary: library });
   const store = new IndexedDbPackSnapshotStore('ui-diagnostics', undefined, undefined, new IDBFactory());
@@ -34,7 +34,7 @@ async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime[
   const id = created.packRecordId;
   const base = await game.openAuthoringWorkingView(id);
   const copy = game.workingCopies.writeFrom(base, [
-    { path, create: true, text: bad ? '{"activeStories": [' : JSON.stringify({ activeStories: [entry] }) },
+    { path, create: true, text: typeof bad === 'string' ? bad : bad ? '{"activeStories": [' : JSON.stringify({ activeStories: [entry] }) },
     { path: 'stories/arrival.json', create: true, text: storyText },
   ]);
   await game.workingCopies.flush(copy);
@@ -148,4 +148,59 @@ it('selects only the exact JSON Pointer, including escaped names; invalid or dup
   expect(jsonSourceRange('{"a":{"x":1},"a":{}}', '/a/x')).toBeUndefined();
   expect(jsonSourceRange('{"a":[1,]}', '/a/0')).toBeUndefined();
   expect(jsonSourceRange(text, '/a~2')).toBeUndefined();
+  expect(() => assertAuthorJsonRewrite('[{"a":1},{"a":2,"b":{"a":"x"}}]', 'normal.json')).not.toThrow();
+  expect(() => assertAuthorJsonRewrite('{"nest":[{"a/b":1,"\\u0061/b":2}]}','edited.json'))
+    .toThrow('[edited.json]#/nest/0/a~1b 重复属性');
+  expect(() => assertAuthorJsonRewrite('{"a":1e1,"b":0.1000,"c":-200}','normal.json')).not.toThrow();
+  for (const number of ['9007199254740993','1e9999','0.10000000000000001','-0']) {
+    expect(() => assertAuthorJsonRewrite('{"precise":'+number+'}','edited.json')).toThrow('#/precise 数字');
+  }
 });
+
+it.each([
+  ['the selected field', JSON.stringify({ activeStories: [entry] }).replace('"storyId":', '"storyId":"scene:story:original","storyId":')],
+  ['an unrelated nested escaped key', JSON.stringify({ activeStories: [entry] }).replace(
+    '"kind":"active"', '"ki\\u006ed":"active","kind":"active"')],
+])('refuses a lossy repair when %s is ambiguous, preserving the exact original bytes', async (_case, authored) => fixture(async ({ copy, game, ctrl, open, id }) => {
+  open(); // Mount the real review in the selected synthetic package composition.
+  await vi.waitFor(() => expect(select('[data-diagnostic-repair]')).not.toBeNull());
+  click('[data-diagnostic-repair]');
+  field(story);
+  click('[data-diagnostic-preview]');
+  // Exercise the real acceptance button if it was mistakenly offered.
+  if (select('[data-modal-action="accept-plan"]:not(:disabled)')) {
+    click('[data-modal-action="accept-plan"]');
+    await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('已保存'));
+  }
+  expect(content(game, id)).toBe(authored);
+  expect(game.workingCopies.get(id)).toBe(copy);
+  expect(select('[data-modal-action="accept-plan"]:not(:disabled)')).toBeNull();
+  expect(select('[data-diagnostic-plan]')?.textContent).toContain(path);
+  expect(select('[data-diagnostic-plan]')?.textContent).toContain('重复');
+  const originalHead = (await game.previewAuthorFilePack(id)).root!.head;
+  const disk = async () => (await game.previewAuthorFilePack(id)).files.find(file => file.path === path)!.bytes.text();
+  expect(await disk()).toBe(authored);
+  const original = select('[data-diagnostic-repair]')!.closest('li')!.querySelector<HTMLButtonElement>('[data-diagnostic-location]')!;
+  original.click();
+  const raw = select<HTMLTextAreaElement>('[data-working-text]')!;
+  expect(raw.readOnly).toBe(false);
+  expect(raw.value).toBe(authored);
+  const replace = async (value: string) => {
+    raw.value = value;
+    raw.dispatchEvent(new Event('input', { bubbles:true }));
+    click('[data-modal-action="save"]');
+    await vi.waitFor(async () => expect(await disk()).toBe(value));
+  };
+  await replace(authored + '\n');
+  expect((await game.previewAuthorFilePack(id)).root!.head).toBe(originalHead + 1);
+  await replace(JSON.stringify({ activeStories: [entry] }));
+  ctrl.modal.close();
+  open();
+  await vi.waitFor(() => expect(select('[data-diagnostic-repair]')).not.toBeNull());
+  click('[data-diagnostic-repair]');
+  field(story);
+  click('[data-diagnostic-preview]');
+  click('[data-modal-action="accept-plan"]');
+  await vi.waitFor(async () => expect(await disk()).toContain(story));
+  expect((await game.previewAuthorFilePack(id)).root!.head).toBe(originalHead + 3);
+}, authored));

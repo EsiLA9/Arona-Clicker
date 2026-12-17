@@ -1,7 +1,6 @@
 import type { EditorExplorerNode } from './editor-explorer-nodes';
-import {configPaths,validateEntityFile} from '../../data-services/datapack/entity-file-layout';
-import {editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy} from '../../data-services/datapack/working-copy';
-import {isAuthorControl} from '../../data-services/datapack/author-organization';
+import {configPaths} from '../../data-services/datapack/entity-file-layout';
+import {readSetting, writeSetting, type Setting} from '../../data-services/datapack/entity-setting-working';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type {UIController} from '../controller/controller';
 import type {UIContext} from '../runtime/context';
@@ -9,31 +8,6 @@ import type {WorkbenchToolProvider} from './editor-workbench';
 import {createEditorWorkspaceColumn} from './editor-workspace-frame';
 import {entityRoute} from './entity-routes';
 import type {documentSeed} from './entity-document';
-
-type Setting = keyof typeof configPaths;
-export function readSetting(copy:PackWorkingCopy,key:Setting) {
-  const found = copy.baseline.flatMap(file => {
-    if (!editableWorkingFile(file.path) || isAuthorControl(file.path)
-      || copy.entityFileMod && file.path !== configPaths[key]) return [];
-    const doc = JSON.parse(workingFileText(copy,file));
-    return doc && Object.prototype.hasOwnProperty.call(doc,key) ? [{path:file.path,doc,value:doc[key]}] : [];
-  });
-  if (found.length > 1) throw new Error('配置存在多个来源。');
-  return found[0] ?? {path:configPaths[key],doc:{},value:undefined};
-}
-
-export function writeSetting(copies:Pick<PackWorkingCopies, 'flush' | 'get' | 'writeFrom'>,id:string,key:Setting,path:string,original:unknown,text:string) {
-  const copy = copies.get(id);
-  if (!copy) throw new Error('工作副本不可用。');
-  const current = readSetting(copy,key);
-  if (current.path !== path || JSON.stringify(current.value) !== JSON.stringify(original)) throw new Error('配置已经变化，请重新核对。');
-  const value = JSON.parse(text);
-  if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('配置必须为对象。');
-  const doc = {...current.doc,[key]:value};
-  if (copy.entityFileMod) validateEntityFile(path,doc,copy.entityFileMod);
-  if (original === undefined && (!copy.entityFileMod || copy.baseline.some(f=>f.path===path))) throw new Error('无法安全创建，请从源文件添加配置。');
-  return copies.writeFrom(copy,[{path,text:JSON.stringify(doc,null,2)+'\n',...(original===undefined?{create:true as const}:{})}]);
-}
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
 function enabled(ctrl:UIController,id:string) {

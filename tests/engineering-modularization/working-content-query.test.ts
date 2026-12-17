@@ -1,3 +1,4 @@
+import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
@@ -64,7 +65,7 @@ describe('0561 working report through the runtime', () => {
   it('previews then atomically rewrites a Story key and its bound Entry, without touching the running game', () => fixture(async ({ runtime, store, id, working, open }) => {
     const query = await open();
     const destination = 'scene:story:new_name';
-    const plan = planContentChange(query, { kind: 'rename-story', occurrence: site(query, id), newKey: destination });
+    const plan = planContentChange(working, query, { kind: 'rename-story', occurrence: site(query, id), newKey: destination });
     expect(plan).toMatchObject({ status: 'ready', expected: { recordId: id },
       rewrites: [{ path: entryPath, pointer: '/activeStories/0/storyId' }, { path: sourcePath, pointer: '/stories/0/id' }] });
     const before = await store.readAuthorPack(id);
@@ -88,7 +89,7 @@ describe('0561 working report through the runtime', () => {
     const witness = workingDeclarationWitness(base);
     const address = { ...subject, path: sourcePath };
     const destinationPath = 'story/part2.json';
-    const plan = planContentChange(query, { kind: 'move-declaration', occurrence: site(query, id), destinationPath });
+    const plan = planContentChange(working, query, { kind: 'move-declaration', occurrence: site(query, id), destinationPath });
     const copy = applyContentChange(working, plan);
     expect(() => applyContentChange(working, plan)).toThrow('过期');
     expect(traceWorkingDeclaration(copy,witness,address)).toEqual({status:'continuous',path:destinationPath});
@@ -107,7 +108,7 @@ describe('0561 working report through the runtime', () => {
     expect(traceWorkingDeclaration(redone.copy,witness,address)).toEqual({status:'continuous',path:destinationPath});
   }));
 
-  it('does not let an author query use a read-only second pack as a mutation target', () => fixture(async ({ runtime, store, id, open }) => {
+  it('does not let an author query use a read-only second pack as a mutation target', () => fixture(async ({ runtime, store, id, open, working }) => {
     const foreignId = 'guest@1';
     runtime.registerParsedPack({
       manifest: { modName: 'guest', name: 'Guest', version: '1', dependencies: ['scene'], formatVersion: 2, definitions: ['content.json'], order: {} },
@@ -119,11 +120,41 @@ describe('0561 working report through the runtime', () => {
     const query = await open([id, foreignId]);
     const at = site(query, id);
     const old = await store.readAuthorPack(id);
-    const plan = planContentChange(query, { kind: 'rename-story', occurrence: at, newKey: 'scene:story:renamed' });
+    const plan = planContentChange(working, query, { kind: 'rename-story', occurrence: at, newKey: 'scene:story:renamed' });
     expect(plan.status).toBe('blocked');
     if (plan.status === 'blocked') expect(plan.reasons.join(' ')).toContain('跨包引用');
     expect(() => applyContentChange(runtime.workingCopies, plan)).toThrow('只有通过核对');
     expect(await store.readAuthorPack(id)).toEqual(old);
+  }));
+
+  it('refuses both multi-file rewrites and direct definition writes before changing any copy, manifest, or history', () => fixture(async ({ store, id, working, open, base }) => {
+    const duplicateEntry = serializeArchiveJson({ activeStories: [entryDef] }).replace('"storyId":', '"storyId":"scene:story:hidden","storyId":');
+    const destinationPath = 'stories/try-move.json';
+    const duplicateDestination = '{"stories":[],"stories":[]}';
+    const copy = working.writeFrom(base, [
+      {path:entryPath,text:duplicateEntry},
+      {path:destinationPath,text:duplicateDestination,create:true},
+    ]);
+    await working.flush(copy);
+    const head = await store.readAuthorPack(id);
+    const query = await open();
+    const occurrence = site(query, id);
+    const rename = planContentChange(working, query, {kind:'rename-story',occurrence,newKey:'scene:story:after'});
+    expect(rename).toMatchObject({ status:'blocked', reasons: [expect.stringContaining('['+entryPath+']#/activeStories/0/storyId')] });
+    const move = planContentChange(working, query, {kind:'move-declaration',occurrence,destinationPath});
+    expect(move).toMatchObject({ status:'blocked', reasons: [expect.stringContaining('['+destinationPath+']#/stories')] });
+    expect(() => changeWorkingDefinitions(working,id,copy.revision,[
+      { kind:'field', table:'stories', path:sourcePath, id:story, field:'name', raw:'changed', asText:true },
+      { kind:'field', table:'activeStories', path:entryPath, id:entryDef.id, field:'storyId', raw:'scene:story:other', asText:true },
+    ])).toThrow(entryPath);
+    expect(working.get(id)).toBe(copy);
+    expect(await store.readAuthorPack(id)).toEqual(head);
+    expect(workingFileText(copy,copy.baseline.find(row=>row.path===destinationPath)!)).toBe(duplicateDestination);
+    // The first Undo still undoes the previous real raw edit, not any refused plan.
+    const undo = working.undo(id)!.copy;
+    expect(undo.baseline.some(row => row.path === destinationPath)).toBe(false);
+    expect(workingFileText(undo, undo.baseline.find(row => row.path === entryPath)!)).toBe(
+      workingFileText(base, base.baseline.find(row => row.path === entryPath)!));
   }));
 
   it('published project is independent from stored state; late read slots never retarget an older query', () => fixture(async ({ runtime, library, id, base, working, open }) => {

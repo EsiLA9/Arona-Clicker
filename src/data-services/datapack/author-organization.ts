@@ -1,3 +1,4 @@
+import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorPackPreview } from './pack-authoring-source';
 import { validateAuthorPaths, type AuthorFile, type AuthorFileChange } from './pack-file-storage';
@@ -75,10 +76,11 @@ async function readControl<T>(files: readonly AuthorFile[], path: string,
   try {
     if (variants.length !== 1 || variants[0].path !== path) throw new Error('保留路径发生大小写冲突。');
     const bytes = await variants[0].bytes.arrayBuffer();
-    const raw = projectRecord(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)));
+    const raw = projectRecord(parseAuthorJsonForRewrite(new TextDecoder('utf-8', { fatal: true }).decode(bytes), path));
     if (!raw || raw.formatVersion !== undefined) throw new Error('作者文件格式不受支持。');
     return decode(raw);
   } catch (error) {
+    if (error instanceof AuthorJsonRewriteError) throw error;
     throw new Error(`[${path}] ${error instanceof Error ? error.message : String(error)}`);
   }
 }

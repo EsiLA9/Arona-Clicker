@@ -1,8 +1,9 @@
+import { parseAuthorJsonForRewrite } from './json-source';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import { isOrganizationControl } from '../datapack/author-organization';
 import { sameAuthorRecord, type WorkingStamp } from '../datapack/author-save-contract';
 import { projectRecord } from '../datapack/project-source';
-import { editableWorkingFile, workingFileText, type PackWorkingCopies, type PackWorkingCopy, type WorkingDeclarationChanges } from '../datapack/working-copy';
+import { editableWorkingFile, workingJsonRewriteText, type PackWorkingCopies, type PackWorkingCopy, type WorkingDeclarationChanges } from '../datapack/working-copy';
 import type { ContentMention, ContentQuery, ContentRead, ContentReference, ContentRow, Occurrence, QueryPage } from './content-query';
 import { validStoryId } from './story-identity';
 
@@ -35,8 +36,11 @@ function all<T>(read: (cursor?: string) => ContentRead<QueryPage<T>>): readonly 
   return rows;
 }
 
-/** This does not read source bytes or write state. Only a workbench report can issue a plan. */
-export function planContentChange(query: ContentQuery, intent: ContentChangeIntent): ContentChangePlan {
+type ChangeReads = Pick<PackWorkingCopies, 'get' | 'workingStamp' | 'workingFileVector'>;
+type ReadyPlan = Extract<ContentChangePlan, { status: 'ready' }>;
+
+/** An issued preview already passed the same source/bytes checks as the actual structure write. */
+export function planContentChange(copies: ChangeReads, query: ContentQuery, intent: ContentChangeIntent): ContentChangePlan {
   if (query.scope.kind !== 'working') return blocked('运行视角只能查询，不能更改作者文件。');
   const position = query.at(intent.occurrence);
   if (position.status !== 'ok') return blocked(position.reason);
@@ -126,6 +130,8 @@ export function planContentChange(query: ContentQuery, intent: ContentChangeInte
   const plan = Object.freeze({ status: 'ready' as const, reportId: query.scope.reportId, target, expected,
     intent: Object.freeze({ ...intent }), rewrites: Object.freeze(rewrites.map(row => Object.freeze(row))),
     advisories: Object.freeze(['弱文本命中没有计入，不会自动替换。']) });
+  try { prepareContentChange(copies, plan); }
+  catch (error) { return blocked(error instanceof Error ? error.message : String(error)); }
   issued.set(plan, query);
   return plan;
 }
@@ -151,11 +157,7 @@ function pointerParent(raw: unknown, pointer: string) {
   return { parent: container(parent), key };
 }
 
-/** 0562 owns the resulting batch. Verify all guards first; no file changes are committed individually. */
-export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'workingStamp' | 'workingFileVector' | 'writeFrom'>, plan: ContentChangePlan): PackWorkingCopy {
-  if (plan.status !== 'ready') throw new Error('只有通过核对的内容变更计划可以执行。');
-  const query = issued.get(plan);
-  if (!query || query.at(plan.target.at).status !== 'ok') throw new Error('变更计划已过期，请重新预览。');
+function prepareContentChange(copies: ChangeReads, plan: ReadyPlan) {
   const { target } = plan;
   const copy = copies.get(target.recordId);
   const stamp = copy && copies.workingStamp(copy);
@@ -167,6 +169,9 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
   if (copy.baseline.some(file => isOrganizationControl(file.path))) {
     throw new Error('此包有独立组织记录，需要一起核对组织锚点；本次没有改写任何文件。');
   }
+  // A structured operation also depends on authoritative file scope and may update its order.
+  const manifest = copy.baseline.find(file => file.path === 'datapack.json');
+  if (manifest) parseAuthorJsonForRewrite(workingJsonRewriteText(copy, manifest), manifest.path);
   const paths = new Map(copies.workingFileVector(copy)?.files.map(row => [row.path, row.fileRevision]));
   const prepared = new Map<string, { document: Record<string, unknown>; create?: true }>();
   const load = (path: string, expected?: number | string, canCreate = false) => {
@@ -175,8 +180,7 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     if (current) return current.document;
     const file = copy.baseline.find(row => row.path === path);
     if (!file && !canCreate) throw new Error(`文件已移除：${path}`);
-    if (file?.blob) throw new Error(`文件无法按 JSON 读取：${path}`);
-    const document = file ? projectRecord(JSON.parse(workingFileText(copy, file))) : {};
+    const document = file ? projectRecord(parseAuthorJsonForRewrite(workingJsonRewriteText(copy, file), path)) : {};
     if (!document) throw new Error(`文件不是 JSON 对象：${path}`);
     prepared.set(path, { document, ...(file ? {} : { create: true }) });
     return document;
@@ -208,6 +212,14 @@ export function applyContentChange(copies: Pick<PackWorkingCopies, 'get' | 'work
     (to[target.table] as unknown[]).push(parent.splice(Number(key), 1)[0]);
     if (plan.intent.kind === 'move-declaration') effects.push({ kind: 'move', address, toPath: destination });
   }
-  const declarations = { coveredPaths: [...prepared.keys()], effects };
+  return { copy, prepared, declarations: { coveredPaths: [...prepared.keys()], effects } };
+}
+
+/** Revalidate the complete input set before writing the one existing author batch. */
+export function applyContentChange(copies: ChangeReads & Pick<PackWorkingCopies, 'writeFrom'>, plan: ContentChangePlan): PackWorkingCopy {
+  if (plan.status !== 'ready') throw new Error('只有通过核对的内容变更计划可以执行。');
+  const query = issued.get(plan);
+  if (!query || query.at(plan.target.at).status !== 'ok') throw new Error('变更计划已过期，请重新预览。');
+  const { copy, prepared, declarations } = prepareContentChange(copies, plan);
   return copies.writeFrom(copy, [...prepared].map(([path, row]) => ({ path, text: serializeArchiveJson(row.document), create: row.create })), undefined, undefined, declarations);
 }
