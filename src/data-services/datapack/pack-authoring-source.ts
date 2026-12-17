@@ -1,4 +1,7 @@
 import { declarationOrder } from './declarations';
+import { isAuthorControl } from './author-organization';
+import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS, isListField, isSingletonField, parseFragmentValue } from './fragment-parser';
+import { normalizeProjectPath } from './source-snapshot';
 import { serializeArchiveJson } from '../archive/archive-writer';
 import type { AuthorFile, AuthorPackRoot, AuthorPackSource, AuthorRecoveryInput } from './pack-file-storage';
 import type { StoredPack } from './pack-manager';
@@ -75,15 +78,53 @@ function jsonFile(path: string, value: unknown): AuthorFile {
   return { path, kind: 'json', bytes: new Blob([serializeArchiveJson(value)]) };
 }
 
+/** A provenance claim is not disproved by a missing file. Never replace it with inferred JSON. */
+export function expectsAuthorSource(pack: StoredPack): boolean {
+  return Boolean(pack.authorFiles || pack.authorRecordEpoch || pack.sourcePath || pack.sourcePackRecordId
+    || pack.sourceKind === 'zip' || pack.sourceKind === 'folder' || pack.sourceKind === 'file');
+}
+
+/** One ordinary fragment per populated table, without pretending to recover names/comments. */
+export function planGeneratedAuthorFiles(pack: StoredPack): AuthorFile[] {
+  if (expectsAuthorSource(pack)) throw new Error(`记录 ${pack.id} 的原始源文件不可读取；不会生成替代文件。`);
+  const { datapack, manifest } = pack;
+  const unsupported = Object.entries(datapack).filter(([field, value]) => value !== undefined
+    && !['name', 'version', 'modName', 'extras'].includes(field) && !isListField(field) && !isSingletonField(field));
+  if (unsupported.length) throw new Error(`解析记录含无法分册的字段：${unsupported.map(([field]) => field).sort().join('、')}。`);
+  const definitions: AuthorFile[] = [];
+  for (const table of [...DATAPACK_LIST_FIELDS, ...DATAPACK_SINGLETON_FIELDS]) {
+    const value: unknown = datapack[table];
+    if (value === undefined || Array.isArray(value) && value.length === 0) continue;
+    const path = `${table}/${table}.json`;
+    const fragment = { [table]: value };
+    parseFragmentValue(path, fragment);
+    definitions.push(jsonFile(path, fragment));
+  }
+  if (datapack.extras !== undefined && Object.keys(datapack.extras).length) {
+    definitions.push(jsonFile('metadata/extras.json', { extras: datapack.extras }));
+  }
+  const paths = ['datapack.json', ...definitions.map(file => file.path)];
+  for (const { path } of pack.images) {
+    if (isAuthorControl(path) || !isPackImagePath(path)) throw new Error(`资产路径非法或为保留名称：${path}`);
+    paths.push(path);
+  }
+  validateAuthorPaths(paths.map(path => normalizeProjectPath(path).normalize('NFC').toLowerCase()));
+  const order = declarationOrder(datapack);
+  return [jsonFile('datapack.json', { ...manifest, formatVersion: 2, definitions: definitions.map(file => file.path), order }), ...definitions];
+}
+
 export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[]> {
-  const assets = await Promise.all(pack.images.map(async ({ path, url }): Promise<AuthorFile> => {
+  const files = planGeneratedAuthorFiles(pack);
+  for (const { path, url } of [...pack.images].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) {
     const response = await fetch(url);
     if (!response.ok) throw new Error(`无法读取包记录中的资产：${path}`);
-    return { path, kind: 'asset', bytes: await response.blob() };
-  }));
-  const path = 'content.json';
-  const manifest = { ...pack.manifest, formatVersion: 2, definitions: [path], order: declarationOrder(pack.datapack) };
-  return [jsonFile('datapack.json', manifest), jsonFile(path, pack.datapack), ...assets];
+    files.push({ path, kind: 'asset', bytes: await response.blob() });
+  }
+  // Use the same scope, ordering and asset references as ordinary ZIP loading.
+  await parsePack(new FolderPackSource(files.map(file => ({
+    path: file.path, read: async () => new Uint8Array(await file.bytes.arrayBuffer()),
+  })), true));
+  return files;
 }
 
 export async function forkAuthorFiles(files: readonly AuthorFile[], target: Pick<StoredPack, 'manifest'>): Promise<AuthorFile[]> {

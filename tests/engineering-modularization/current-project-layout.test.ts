@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -117,3 +118,55 @@ it('0561 / 0575 CLI uses the same read-only occurrences: show missing coverage, 
     });
   } finally { await rm(directory,{recursive:true,force:true}); }
 },35000);
+
+it('0602 plans only genuinely sourceless records, preserving pinned single files and rejecting lost sources', async()=>{
+  const [{PackageLibrary}, {IndexedDbPackSnapshotStore}, {IDBFactory}, {preparePackImport,planGeneratedAuthorFiles}] = await Promise.all([
+    import('../../src/data-services/datapack/package-library'), import('../../src/data-services/datapack/pack-storage'),
+    import('fake-indexeddb'), import('../../src/data-services/datapack/pack-authoring-source'),
+  ]);
+  const parsed = await parsePackFromZipBuffer(await readFile(canonical));
+  const source = { ...parsed, id:'parsed-only', sourceKind:'bundle' as const, importedAt:0 };
+  const bytesOf = (files:ReturnType<typeof planGeneratedAuthorFiles>) =>
+    Promise.all(files.map(async file=>[file.path,await file.bytes.text()]));
+  expect(await bytesOf(planGeneratedAuthorFiles(source))).toEqual(await bytesOf(planGeneratedAuthorFiles(source)));
+  const empty = { ...source, images:[], datapack:{name:'empty',version:'1'} as typeof source.datapack };
+  expect(planGeneratedAuthorFiles(empty).map(file=>file.path)).toEqual(['datapack.json']);
+  expect(()=>planGeneratedAuthorFiles({...empty,datapack:{...empty.datapack, anotherTable:[], missingTable:{}}}))
+    .toThrow(/anotherTable、missingTable/);
+  expect(()=>planGeneratedAuthorFiles({...source,images:[...source.images,{path:'ASSETS/ADDITION-TEST.SVG',url:'ignored'}]}))
+    .toThrow(/重复/);
+  expect(()=>planGeneratedAuthorFiles({...source,images:[{path:'assets/NUL.svg',url:'ignored'}]}))
+    .toThrow(/不可移植/);
+  const missing = { ...source,id:'missing',sourceKind:'zip' as const,
+    manifest:{...source.manifest,modName:'missing'}, datapack:{...source.datapack,modName:'missing'} };
+  const library = new PackageLibrary({bundled:[source,missing],enabledBundleIds:[],retiredBundleIds:[]});
+  const store = new IndexedDbPackSnapshotStore('0602-layout',undefined,undefined,new IDBFactory());
+  await library.restore(store);
+  try {
+    const generated = await library.createFileEditingPack(source.id);
+    const fileSet = (await store.pinAuthorFiles([generated.pack.id])).get(generated.pack.id)!;
+    expect(fileSet.files.map(row=>row.path)).toContain('spots/spots.json');
+    expect(fileSet.files.map(row=>row.path)).not.toContain('content.json');
+    const manifest = JSON.parse(await fileSet.files.find(row=>row.path==='datapack.json')!.bytes.text());
+    expect(manifest.definitions).toContain('stories/stories.json');
+    expect(manifest.dependencies).toEqual(parsed.manifest.dependencies);
+    expect(manifest.order.spots).toEqual(parsed.manifest.order?.spots);
+    const roundtrip = await parsePack(new FolderPackSource(fileSet.files.map(({path,bytes})=>({
+      path, read:async()=>new Uint8Array(await bytes.arrayBuffer()),
+    }))));
+    expect(roundtrip.datapack.spots).toEqual(parsed.datapack.spots);
+    expect(roundtrip.datapack.extras).toEqual(parsed.datapack.extras);
+    // A missing required original is an error before publication.
+    await expect(library.createFileEditingPack(missing.id)).rejects.toThrow(/源文件/);
+    const hex = new Uint8Array([239,187,191,...new TextEncoder().encode('{"items":[]}\r\n')]);
+    const zip = await writeZipArchive({entries:[
+      {path:'datapack.json',content:JSON.stringify({formatVersion:2,modName:'single',name:'单体',version:'1',definitions:['content.json']})},
+      {path:'content.json',content:hex},
+    ]});
+    const fixed = await library.importZipSource(await preparePackImport(new Blob([new Uint8Array(zip)])));
+    const fork = await library.createFileEditingPack(fixed.id);
+    const pinned = (await store.pinAuthorFiles([fork.pack.id])).get(fork.pack.id)!;
+    expect(pinned.files.map(f=>f.path).sort()).toEqual(['content.json','datapack.json']);
+    expect(new Uint8Array(await pinned.files.find(f=>f.path==='content.json')!.bytes.arrayBuffer())).toEqual(hex);
+  } finally { await store.close(); }
+});
