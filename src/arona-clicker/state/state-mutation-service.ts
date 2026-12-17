@@ -1106,7 +1106,6 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const idx = state.unlockedEnhancements.indexOf(enhancementId);
     if (idx < 0) return false;
     state.unlockedEnhancements.splice(idx, 1);
-    if (state.enhancementAttachments) delete state.enhancementAttachments[enhancementId];
     this.emit({ type: 'enhancementRemoved', enhancementId });
     return true;
   }

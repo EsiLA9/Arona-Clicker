@@ -1,3 +1,4 @@
+import { ACCOUNT_FACT_KEYS as accountKeys, CUSTOMIZATION_KEYS as customizationKeys } from '../state/progress-owner';
 import type { Registry } from '../../data-services/registry/registry';
 import { extra } from '../../engine/extra/index';
 import type {
@@ -89,17 +90,8 @@ export function captureGlobalFacts(state: Readonly<PlayerState>, definitions: Sc
     unlockedInits: Object.freeze([...state.unlockedInits]), visitedInits: Object.freeze([...(state.visitedInits ?? [])]),
     informationRevealProgress: capturedObject(state.informationRevealProgress ?? { revealed: [] }, 'informationRevealProgress'),
     milestoneProgress: capturedObject(state.milestoneProgress ?? { completed: [] }, 'milestoneProgress'),
-    customizations: capturedObject({
-      activeTheme: state.activeTheme, themeLayerOrder: state.themeLayerOrder, entityThemeSlots: state.entityThemeSlots,
-      charaCustom: state.charaCustom, userTheme: state.userTheme, customThemes: state.customThemes,
-      themeAttachments: state.themeAttachments, entityPresentationSelections: state.entityPresentationSelections,
-    }, 'customizations'),
-    accountFacts: capturedObject({
-      worldPool: state.worldPool, protoStats: state.protoStats, characterMemory: state.characterMemory,
-      accountLevelCap: state.accountLevelCap, groupsOwned: state.groupsOwned,
-      entityThemeDesignsOwned: state.entityThemeDesignsOwned,
-      spotTagOverrides: state.spotTagOverrides,
-    }, 'accountFacts'),
+    customizations: capturedObject(Object.fromEntries(customizationKeys.map(key => [key, state[key]])), 'customizations'),
+    accountFacts: capturedObject(Object.fromEntries(accountKeys.map(key => [key, state[key]])), 'accountFacts'),
   });
 }
 
@@ -143,14 +135,6 @@ export function captureParkedWorldFacts(
 ): WorldFacts {
   return worldRecordFacts(snapshot, definitions, snapshot.extras, timing, true);
 }
-
-const customizationKeys = [
-  'activeTheme', 'themeLayerOrder', 'entityThemeSlots', 'charaCustom', 'userTheme', 'customThemes',
-  'themeAttachments', 'entityPresentationSelections',
-] as const satisfies readonly (keyof PlayerState)[];
-const accountKeys = [
-  'worldPool', 'protoStats', 'characterMemory', 'accountLevelCap', 'groupsOwned', 'entityThemeDesignsOwned', 'spotTagOverrides',
-] as const satisfies readonly (keyof PlayerState)[];
 
 function cloneFields<K extends keyof PlayerState>(input: JsonObject, keys: readonly K[]): Partial<Pick<PlayerState, K>> {
   const result = {} as Partial<Pick<PlayerState, K>>;

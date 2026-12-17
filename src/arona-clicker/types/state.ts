@@ -1,4 +1,3 @@
-import type { EnhancementAttachment } from '../../data-services/contracts/enhancement';
 import type { AreaId, EnhancementId, InitId, ItemId, SpotId, StoryId } from '../../engine/types/ids';
 import type { ExtraCompound } from '../../engine/types/extra';
 import type { CharaCustomOverride } from './chara-profile';
@@ -62,7 +61,6 @@ export interface PlayerState {
   spotLevels: Record<SpotId, number>;
   spotManagers: Record<SpotId, Character>;
   unlockedEnhancements: EnhancementId[];
-  enhancementAttachments?: Record<EnhancementId, EnhancementAttachment>;
   activeInit: InitId;
   currentAreaId?: AreaId;
   visitedAreas?: AreaId[];

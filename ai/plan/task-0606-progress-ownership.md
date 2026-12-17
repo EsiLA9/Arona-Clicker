@@ -1,6 +1,6 @@
 # Task 0606 · 统一玩家归属和世界轮次身份
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -48,10 +48,14 @@ npm test -- tests/engineering-modularization/formal-init-transaction.test.ts tes
 
 ## 7. 工作项
 
-- [ ] 建立字段归属及覆盖检查。
-- [ ] 统一轮次身份与快照搬运。
-- [ ] 记录「统一玩家归属和世界轮次身份」的实际入口、对照结果、失败处理和未覆盖项。
+- [x] 建立字段归属及覆盖检查。
+- [x] 统一轮次身份与快照搬运。
+- [x] 记录「统一玩家归属和世界轮次身份」的实际入口、对照结果、失败处理和未覆盖项。
 
 ## 8. 施工记录
 
-待施工。
+两个真实 GameInstance 的 A→B→A 新反例在原版返回时看到活动 A 在 initSnapshots 中仍有可写的第二份（2 绿、1 红）。InitSavepoint 现在在恢复所有字段后消费停放记录，正式 checkpoint 拒绝双持而非过滤掩盖；A1、B1 身份分别保留，另一档案不共享自然键。正式候选世界仍在暂存区预检，错误不替换活实例。
+
+归属入口是 src/arona-clicker/state/progress-owner.ts：Global=(progressId)，Init=(progressId,initId)，InitRun 再加 worldProgressId；仅按档案、选择和真实快照寻址，无 Area、会话或采用修订维度。活动/停放搬运仍由 per-init-fields 的完整键表驱动；类型守卫对新增 PlayerState 或 InitSnapshot 未归类字段报错。普通钱包和当地设施由 mutation/InitSavepoint 写入；全局及混合设施、角色字段由现有 Registry 拆分；选区是宿主选择，效果缓存从 Affector 恢复。Global 的可选自定义/账户字段捕获和还原现在共用同一键表。既有被保留的剧情目录记录随档案按 Init 分键保存；退役无读取且无写入者的 enhancementAttachments 残留（定义仍属 Registry）。
+
+2 GiB npm test -- tests/engineering-modularization/engine-0567-player-facts.test.ts tests/engineering-modularization/formal-init-transaction.test.ts tests/engineering-modularization/engine-0567-product-checkpoint.test.ts，13/13。原本的正式切线失败、冷开与还原验证一并通过；TypeScript 通过。真实浏览器与批次最终回归仍待联合复验。

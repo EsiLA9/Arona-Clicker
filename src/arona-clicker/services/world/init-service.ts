@@ -661,7 +661,7 @@ export class InitService {
     const snapshot = snapshots[initId];
 
     if (snapshot) {
-      this.savepoint.restore(snapshot);
+      this.savepoint.restore(initId, snapshot);
       this.opts.devLog.record(`回到世界线：${init.name}（恢复进度）`, { source: 'init', level: 'success' });
     } else {
       this.savepoint.clear();

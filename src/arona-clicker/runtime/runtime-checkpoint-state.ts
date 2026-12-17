@@ -78,7 +78,10 @@ export function captureRuntimeCheckpoint(
     readFacts: () => {
       const state = source.readState();
       const selected = state.activeInit;
-      const worlds = Object.entries(state.initSnapshots ?? {}).filter(([id]) => id !== selected).map(([id, snapshot]) => {
+      if (selected && Object.prototype.hasOwnProperty.call(state.initSnapshots ?? {}, selected)) {
+        return rejectInput('duplicate-run-owner', '$.worlds', 'The selected InitRun also has a parked writable image.');
+      }
+      const worlds = Object.entries(state.initSnapshots ?? {}).map(([id, snapshot]) => {
         const domain = source.parked(id, snapshot);
         return worldCheckpoint(id, snapshot.worldProgressId, snapshot.totalFrames,
           captureParkedWorldFacts(snapshot, source.definitions, domain.timing), domain, state.gachaSeed, snapshot.passiveDrawCursor);

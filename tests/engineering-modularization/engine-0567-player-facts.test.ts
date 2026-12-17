@@ -1,3 +1,4 @@
+import { progressOwner } from '../../src/arona-clicker/state/progress-owner';
 import { describe, expect, it } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
@@ -73,4 +74,34 @@ describe('0567 product fact ownership', () => {
       game.dispose();
     }
   });
+});
+
+it('0606 gives an active run one owner, not a second writable parked image', () => {
+  const a = new GameInstance(), b = new GameInstance();
+  try {
+    for (const game of [a, b]) {
+      game.init([structuredClone(defaultDatapack)]);
+      expect(game.inits.startNewGame(OFFICE)).toBe(true);
+    }
+    expect(a.state.progressId).not.toBe(b.state.progressId);
+    const idA = a.state.worldProgressId!, idBFile = b.state.worldProgressId!;
+    const ownerA = { scope: 'InitRun', progressId: a.state.progressId, initId: OFFICE, worldProgressId: idA };
+    expect(progressOwner(a.state, 'Global')).toEqual({ scope: 'Global', progressId: a.state.progressId });
+    expect(progressOwner(a.state, 'Init', OFFICE)).toEqual({ scope: 'Init', progressId: a.state.progressId, initId: OFFICE });
+    expect(progressOwner(a.state, 'InitRun')).toEqual(ownerA);
+    expect(progressOwner(b.state, 'InitRun')).not.toEqual(ownerA);
+    a.mutations.changeResource(CREDIT, 37);
+    expect(a.inits.resumeInit(MILLENNIUM)).toBe(true);
+    const idB = a.state.worldProgressId!;
+    expect(progressOwner(a.state, 'InitRun', OFFICE)).toEqual(ownerA);
+    expect(a.state.initSnapshots?.[OFFICE]?.worldProgressId).toBe(idA);
+    expect(idB).not.toBe(idA);
+    expect(a.inits.resumeInit(OFFICE)).toBe(true);
+    expect(a.state.worldProgressId).toBe(idA);
+    expect(a.state.initSnapshots?.[OFFICE]).toBeUndefined();
+    expect(a.state.initSnapshots?.[MILLENNIUM]?.worldProgressId).toBe(idB);
+    expect(a.state.resources[CREDIT]).toBe(37);
+    expect(b.state.worldProgressId).toBe(idBFile);
+    expect(b.state.resources[CREDIT] ?? 0).toBe(0);
+  } finally { a.dispose(); b.dispose(); }
 });
