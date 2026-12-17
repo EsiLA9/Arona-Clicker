@@ -4,6 +4,38 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0632-loop-review]] | 给出这套预设能否供作者独立制作游戏的可复核结论。 |
+| [[ai/plan/task-0631-counter-proof]] | 证明无需角色、岗位、Base 专名或专用地图代码也能独立游玩。 |
+| [[ai/plan/task-0630-station-proof]] | 让真实作者用普通定义完成一条两线经营路线。 |
+| [[ai/plan/task-0629-player-wave]] | 普通生产不重建无关页面，达到解锁阈值时又能马上看见新内容。 |
+| [[ai/plan/task-0628-area-chat]] | 玩家在当前位置发起一次合法闲聊，仍沿用现有普通剧情体验。 |
+| [[ai/plan/task-0627-area-hero]] | 进入地点可以看清此地可做什么，空地点也有可用导航。 |
+| [[ai/plan/task-0626-area-author]] | 作者导入图片后能放置点位并检查玩家最终看到的位置。 |
+| [[ai/plan/task-0625-area-use]] | 让地图可用于导览和移动，图片变化不改变世界事实。 |
+| [[ai/plan/task-0624-area-art]] | 作者可用普通美术文件对齐热点，不必修改 TypeScript。 |
+| [[ai/plan/task-0623-atlas-motion]] | 增强原星图的镜头方向感，保留快速操作。 |
+| [[ai/plan/task-0622-atlas-relations]] | 玩家能区分真实条件、装饰连线及当前选中路径。 |
+| [[ai/plan/task-0621-atlas-layout]] | 保留已有轴测构图，让新增世界有位置且可点击。 |
+| [[ai/plan/task-0620-collection-view]] | 让角色查询与资源统计使用相近的选择、查看、切换和返回方式。 |
+| [[ai/plan/task-0619-character-totals]] | 用和普通统计一致的接口查询角色原型及各形态的历史事实。 |
+| [[ai/plan/task-0618-retire-manager]] | 让生产、剧情与作者表单不再依赖未经定义的岗位概念。 |
+| [[ai/plan/task-0617-growth-view]] | 玩家不用打开作者检查器就能判断能买什么、离下一次升级还有多远。 |
+| [[ai/plan/task-0616-spot-growth]] | 让自定义包从第一次点击走到购买、自动生产、升级与地点解锁。 |
+| [[ai/plan/task-0615-offline-feedback]] | 玩家能解释为什么本次获得这些收益，或为何没有补算。 |
+| [[ai/plan/task-0614-offline-settle]] | 让切回与冷启动使用同一结算，崩溃重试不重领。 |
+| [[ai/plan/task-0613-offline-compress]] | 长离线一次算完，避免按离线时长逐帧跑世界。 |
+| [[ai/plan/task-0612-offline-window]] | 所有已开始、允许生产的世界离开后都能独立累计时间。 |
+| [[ai/plan/task-0611-run-retire]] | 玩家清楚知道离开世界和重开一轮各会失去什么。 |
+| [[ai/plan/task-0610-resource-flows]] | 让作者和玩家分别查询余额、总流入、生产、点击、奖励和支出。 |
+| [[ai/plan/task-0609-resource-payment]] | 让第三种资源可以真正生产、购买、解锁并重新读档。 |
+| [[ai/plan/task-0608-resource-scope]] | 作者能声明真正可用的自定义资源，不必给引擎添加 ID 常量。 |
+| [[ai/plan/task-0607-run-stats]] | 让当轮条件和统计在切线、冷开和继续测试后保持正确。 |
+| [[ai/plan/task-0606-progress-ownership]] | 让同一档案里的长期、分线和当轮数据在切换时有唯一归属。 |
+| [[ai/plan/task-0605-author-preset]] | 让作者用现有字段建一台可购买、产出和升级的普通设备。 |
+| [[ai/plan/task-0604-author-required]] | 作者在新建窗口就能修正 Init 等结构缺项。 |
+| [[ai/plan/task-0603-source-export]] | 让用户从管理页转编辑后马上获得分册，导出再导入仍可编辑。 |
+| [[ai/plan/task-0602-source-layout]] | 给只有解析内容的包一个稳定、可读的文件结构。 |
+| [[ai/plan/task-0601-source-bytes]] | 取回原版、历史版或采用版时不丢失 BOM、坏字节或换行。 |
 | [[ai/plan/task-0600-ui-accept]] | 用同一份内容证明编辑、发行、采用与玩家实际体验一致 |
 | [[ai/plan/task-0599-ui-extension]] | 用一次新增和一次撤出检验工作台是否真正可扩展 |
 | [[ai/plan/task-0598-ui-profile]] | 量出作者与玩家实际等待，以及反复切换后保留的资源 |

@@ -2,8 +2,15 @@
 
 Initiative 记录一项持续推进的工作为什么开始、希望谁最终能做什么，以及怎样判断达到了目的。玩法原型、作者体验、架构调查和工程重构共用此入口。
 
+[玩法闭环 · 总裁定与批次](gameplay-loop.md) · [Dot 首批施工交接](gameplay-handoff.md)
+
 | Initiative | 入口 |
 | --- | --- |
+| 作者原文、无源分册与普通定义预设 | [范围与任务](author-output/README.md) |
+| 世界轮次、资源经济与离线结算 | [范围与任务](world-economy/README.md) |
+| 角色全局统计与设施 Manager 退出 | [范围与任务](character-progress/README.md) |
+| 统一星图、AreaMap 美术与区域剧情 | [范围与任务](places-atlas/README.md) |
+| 玩家刷新、异构样包与玩法验收 | [范围与任务](gameplay-proof/README.md) |
 | 引擎修复、内容管线与运行接口成熟化及性能提升 | [目标、接口与交付顺序](engine-pipeline/README.md) |
 | 前端服务整改、编辑工作台与玩家反馈 | [目标、接口与交付顺序](frontend-services/README.md) |
 | 模块与文件关系、运行效率及职责统一性审查 | [范围、分工与判据](module-health/README.md) |
