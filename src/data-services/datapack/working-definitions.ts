@@ -97,7 +97,7 @@ function deviceReferences(copies: DeviceReads, copy: PackWorkingCopy, query: Con
     throw new Error('目标包不在当前编辑范围，请重新选择。');
   }
   const rows: ContentRow[] = [];
-  const read = (field: 'areaId' | 'resourceId' | 'priceResourceId', table: 'areas' | 'resourceDisplays') => {
+  const read = (field: 'areaId' | 'resourceId' | 'priceResourceId', table: 'areas' | 'resourceDefinitions') => {
     const answer = query.effective({table,key:input[field]});
     if (answer.status !== 'ok' || answer.value.status !== 'one' || answer.value.row.source.kind === 'unproven') {
       throw new WorkingDefinitionCreationError('shape',field,`当前工作修订无法唯一核对 ${input[field] || '空值'}，请重新选择。`);
@@ -105,8 +105,8 @@ function deviceReferences(copies: DeviceReads, copy: PackWorkingCopy, query: Con
     rows.push(answer.value.row);
   };
   read('areaId','areas');
-  read('resourceId','resourceDisplays');
-  if (input.purchasePrice || input.maxLevel > 1 && input.upgradePrice) read('priceResourceId','resourceDisplays');
+  read('resourceId','resourceDefinitions');
+  if (input.purchasePrice || input.maxLevel > 1 && input.upgradePrice) read('priceResourceId','resourceDefinitions');
   return JSON.stringify(rows.map(row=>[row.recordId,row.recordEpoch,row.key,row.source]));
 }
 

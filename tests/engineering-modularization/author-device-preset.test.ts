@@ -23,8 +23,8 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     const r0 = await runtime.openAuthoringWorkingView(record);
     const r1 = createWorkingDefinitionFile(copies,r0,'inits',{id:initId,name:'南站',description:'始发',defaultAreas:[areaId]});
     const r2 = createWorkingDefinitionFile(copies,r1,'areas',{id:areaId,initId,name:'候车厅',description:'等候',defaultSpots:[]});
-    const r3 = copies.writeFrom(r2,[{path:'resourceDisplays/test.json',create:true,text:JSON.stringify({
-      resourceDisplays:[{resourceId,label:'信用'},{resourceId:yieldId,label:'宝石'}],
+    const r3 = copies.writeFrom(r2,[{path:'resourceDefinitions/test.json',create:true,text:JSON.stringify({
+      resourceDefinitions:[{resourceId,label:'信用'},{resourceId:yieldId,label:'宝石'}],
     })}]);
     await copies.flush(r3);
     const query = async () => {
