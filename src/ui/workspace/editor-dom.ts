@@ -14,7 +14,7 @@ function compatible(current: Node, next: Node): boolean {
   return current.nodeType === next.nodeType && (!(current instanceof Element) || current.tagName === (next as Element).tagName);
 }
 const editorDisclosure = 'details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-story-pack';
-export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void): void {
+export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
   for (const attribute of [...current.attributes]) {
     // Disclosure state belongs to the mounted item.
     if (attribute.name === 'open' && current.matches(editorDisclosure) && next.matches(editorDisclosure)) continue;
@@ -30,7 +30,13 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     return;
   }
   if (current instanceof HTMLInputElement && next instanceof HTMLInputElement && current.value !== next.value) current.value = next.value;
+  const ownedTree = consumeDirectoryTemplate && current.matches('ul.editor-directory-tree')
+    && next.matches('ul.editor-directory-tree') && !next.isConnected;
+  // Reuse detached template rows only for non-growing lists; retain the
+  // original cloning policy during large additions.
+  const directory = ownedTree && next.childNodes.length <= current.childNodes.length;
   const children = [...current.childNodes];
+  const expectedChildren = [...next.childNodes];
   const used = new Set<Node>();
   // Wide groups such as a flat Datapack have hundreds of keyed siblings.
   const keyed = children.length > 16 && current.matches('ul.editor-directory-tree, [data-achievement-groups], [data-achievement-group]') ? new Map<string, Node[]>() : undefined;
@@ -41,20 +47,45 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     if (bucket) bucket.push(child);
     else keyed.set(childKey, [child]);
   }
-  for (const [index, expected] of [...next.childNodes].entries()) {
+  // Folder search commonly removes preceding siblings while keeping a focused
+  // row. Drop disappearing keyed rows first so retained runs do not move.
+  const removed = directory ? new Set<Node>() : undefined;
+  if (removed) {
+    const expectedKeys = new Set(expectedChildren.map(key));
+    for (const child of children) {
+      const childKey = key(child);
+      if (!(child instanceof HTMLElement) || childKey === null || expectedKeys.has(childKey)) continue;
+      beforeRemove(child); child.remove(); removed.add(child);
+    }
+  }
+  let cursor = ownedTree ? current.firstChild : null;
+  for (const [index, expected] of expectedChildren.entries()) {
     const expectedKey = key(expected);
     const candidates = keyed && expectedKey !== null ? keyed.get(expectedKey) ?? [] : children;
-    const actual = candidates.find(node => !used.has(node) && compatible(node, expected) && key(node) === expectedKey);
-    const child = actual ?? expected.cloneNode(true);
-    if (current.childNodes[index] !== child) current.insertBefore(child, current.childNodes[index] ?? null);
+    const actual = candidates.find(node => !used.has(node) && !removed?.has(node) && compatible(node, expected) && key(node) === expectedKey);
+    const isDirectoryRow = directory && expected instanceof HTMLLIElement && expected.hasAttribute('data-editor-placement-key');
+    // Explorer owns a fresh parsed template, so newly inserted tree rows do
+    // not need a second deep allocation. Other callers keep copy semantics.
+    const child = actual ?? (isDirectoryRow ? expected : expected.cloneNode(true));
+    // Avoid resolving a live child collection by index after each tree mutation.
+    const anchor = ownedTree ? cursor : current.childNodes[index] ?? null;
+    if (anchor !== child) current.insertBefore(child, anchor);
+    if (ownedTree) cursor = child.nextSibling;
     if (actual) {
       used.add(actual);
-      if (actual instanceof HTMLElement && expected instanceof HTMLElement) patchEditorDOM(actual, expected, beforeRemove);
+      if (actual instanceof HTMLElement && expected instanceof HTMLElement) {
+        // Directory rows are rendered controls, not editable forms. Preserve
+        // their identity, focus and listener ownership when the subtree is equal.
+        if (!isDirectoryRow || !actual.isEqualNode(expected)
+          || actual.querySelector('input, textarea, select, [contenteditable]')) {
+          patchEditorDOM(actual, expected, beforeRemove, consumeDirectoryTemplate);
+        }
+      }
       else if (actual.nodeValue !== expected.nodeValue) actual.nodeValue = expected.nodeValue;
     }
   }
   for (const child of children) {
-    if (used.has(child)) continue;
+    if (used.has(child) || removed?.has(child)) continue;
     if (child instanceof HTMLElement) beforeRemove(child);
     child.remove();
   }

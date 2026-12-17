@@ -5,6 +5,7 @@ import { EditorExplorerService } from '../../../src/ui/workspace/editor-explorer
 import type { UIContext } from '../../../src/ui/runtime/context';
 import { projectEditorExplorerTree, renderEditorExplorerTree } from '../../../src/ui/workspace/editor-directory';
 import { EditorExplorerStructureCache, type EditorExplorerNode } from '../../../src/ui/workspace/editor-explorer-nodes';
+import { patchEditorDOM } from "../../../src/ui/workspace/editor-dom";
 
 const node = (placementKey: string, parentKey?: string, folder = false): EditorExplorerNode =>
   ({ placementKey, parentKey, folder: folder ? {} : undefined, label: placementKey, searchableText: [placementKey] });
@@ -277,4 +278,49 @@ it('renders canonical hit counts, normal all-mode expansion, and scoped aggregat
   expect(dom.querySelector('li[data-editor-key="a"] > ul')?.hasAttribute('hidden')).toBe(true);
   expect(dom.querySelector('li[data-editor-key="a-unmatched"]')).not.toBeNull();
   expect(cache.structureBuilds).toBe(1);
+});
+
+it('consumes only new detached Explorer rows, preserving focused rows across a narrowing projection', () => {
+  const row = (key: string) => `<li data-editor-key="${key}" data-editor-placement-key="${key}"><button type="button">${key}</button></li>`;
+  const tree = (keys: string[]) => {
+    const element=document.createElement('ul');
+    element.className='editor-directory-tree';
+    element.innerHTML=keys.map(row).join('');
+    return element;
+  };
+  const mounted=tree(['removed','kept']);
+  document.body.append(mounted);
+  try {
+    const kept=mounted.querySelector('li[data-editor-key=kept]')!;
+    const control=kept.querySelector('button')!;
+    control.focus();
+    const next=tree(['kept','new']);
+    const fresh=next.lastElementChild;
+    const beforeRemove=vi.fn();
+    patchEditorDOM(mounted,next,beforeRemove,true);
+    expect(mounted.firstElementChild).toBe(kept);
+    expect(document.activeElement).toBe(control);
+    expect(mounted.lastElementChild).toBe(fresh);
+    expect(beforeRemove).toHaveBeenCalledTimes(1);
+    expect(beforeRemove).toHaveBeenCalledWith(expect.objectContaining({ textContent:'removed' }));
+    const expanded=tree(['first','kept','middle','new','last']);
+    const notOwned=expanded.firstElementChild;
+    patchEditorDOM(mounted,expanded,beforeRemove,true);
+    expect([...mounted.children].map(x=>x.textContent)).toEqual(['first','kept','middle','new','last']);
+    expect(mounted.children[1]).toBe(kept);
+    expect(document.activeElement).toBe(control);
+    expect(expanded.firstElementChild).toBe(notOwned);
+    expect(beforeRemove).toHaveBeenCalledTimes(1);
+    const live=new DOMParser().parseFromString('<ul class="editor-directory-tree"><li data-editor-key="kept" data-editor-placement-key="kept"><input value="expected"></li></ul>','text/html').body.firstElementChild! as HTMLElement;
+    const original=live.cloneNode(true) as HTMLElement;
+    const input=live.querySelector('input')!;
+    input.value='changed without changing markup';
+    patchEditorDOM(live,original,()=>{},true);
+    expect(input.value).toBe('expected');
+    const readOnly=tree(['later']);
+    const later=readOnly.firstElementChild;
+    patchEditorDOM(mounted,readOnly,()=>{});
+    expect(readOnly.firstElementChild).toBe(later);
+    expect(mounted.firstElementChild).not.toBe(later);
+  } finally {mounted.remove();}
 });

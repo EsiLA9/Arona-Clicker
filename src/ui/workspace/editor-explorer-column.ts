@@ -317,7 +317,7 @@ export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
         painted.delete(selector);
         const template = current.cloneNode(false) as HTMLElement;
         template.innerHTML = markup;
-        patchEditorDOM(current, template, provider.beforeRemove ?? (() => {}));
+        patchEditorDOM(current, template, provider.beforeRemove ?? (() => {}), true);
         painted.set(selector, { node: current, markup });
       }
       restore();
