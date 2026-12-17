@@ -5,7 +5,7 @@ import { workingFileText, type PackWorkingCopy } from '../../src/data-services/d
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
-import { declareFixtureFiles, loadEditingPack } from './r1-regressions-fixture';
+import { declareFixtureFiles, loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('edits Area and Entry conditions through the same tree and source-specific file fields', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -18,7 +18,7 @@ it('edits Area and Entry conditions through the same tree and source-specific fi
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'condition-working-file').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['areas', 'activeStories']).find(item => item.rows.length)!;
   const area = file.rows.find(row => row.table === 'areas')!;
   const entry = file.rows.find(row => row.table === 'activeStories')!;
@@ -88,7 +88,7 @@ it('writes Entry activation, replay and identity commands to the owned declarati
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-entry-activation').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const generated = await game.openPackWorkingCopy(edit.id);
+  const generated = await openSingleFileFixture(game, edit.id, base);
   const source = generated.baseline.find(file => file.path === 'content.json')!;
   const content = JSON.parse(workingCopyModule.workingFileText(generated, source));
   const story = content.stories[0];
@@ -238,7 +238,7 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'entry-outcomes').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['activeStories', 'areas']).find(item => item.rows.length)!;
   const entry = file.rows.find(row => row.table === 'activeStories')!;
   const area = file.rows.find(row => row.table === 'areas')!;
@@ -350,8 +350,8 @@ it('updates only the selected pool declaration and retains its attachment while 
   library.importPack({ ...base, id: secondOriginalId, packRecordId: secondOriginalId, contentDigest: undefined,
     manifest: { ...base.manifest, version: secondOriginalId }, datapack: { ...base.datapack, version: secondOriginalId } });
   const sibling = library.createEditingPack(secondOriginalId, undefined, 'pool-b').pack;
-  const original = await game.openPackWorkingCopy(edit.id);
-  const other = await game.openPackWorkingCopy(sibling.id);
+  const original = await openSingleFileFixture(game, edit.id, base);
+  const other = await openSingleFileFixture(game, sibling.id, library.getPack(secondOriginalId)!);
   const file = original.baseline.find(file => file.path === 'content.json')!;
   const main = JSON.parse(workingCopyModule.workingFileText(original, file));
   const prototype = main.passiveStories.find((entry: { activation: { kind: string } }) => entry.activation.kind === 'random');

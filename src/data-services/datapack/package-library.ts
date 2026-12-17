@@ -5,7 +5,7 @@ import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
 import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
-import { forkAuthorFiles, generateAuthorFiles, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
+import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
 import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
 import { AuthorWriteConflict, type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
@@ -34,6 +34,7 @@ export class PackageLibrary {
   private directoryRevision = 0;
   private tail?: Promise<void>;
   private runtimeHasUsedLibrary = false;
+  private readonly developmentSources = new Map<string, () => Promise<AuthorFile[]>>();
   private lastApplied?: AppliedPackSnapshot;
   private readonly pendingMetadata = new Set<string>();
   private readonly generatedOwners = new WeakMap<AuthorPackPreview, StoredPack>();
@@ -140,7 +141,7 @@ export class PackageLibrary {
   createFileEditingPack(sourceId: string, versionId?: string): Promise<{ kind: 'created' | 'existing'; pack: StoredPack }> {
     return this.enqueue(async () => {
       const stage = new PackManager(this.manager.snapshot());
-      const source = stage.getPack(sourceId);
+      const source = this.manager.getPack(sourceId);
       if (!source || packEditingMode(source) === 'editing' && !source.authorFiles) throw new Error('编辑态源包须先保存到作者文件。');
       const version = versionId?.trim() ?? source.manifest.version;
       if (!version || /\s/.test(version) || (versionId !== undefined && version === source.manifest.version)) {
@@ -148,12 +149,11 @@ export class PackageLibrary {
       }
       const result = stage.cloneAsEditing(sourceId, { modId: source.manifest.modName, versionId: version }, `editing:${crypto.randomUUID()}`);
       if (result.kind === 'existing') return result;
-      const pinned = source.authorFiles ? (await this.pinAuthorFiles([sourceId])).get(sourceId) : undefined;
-      const files = pinned?.files ?? await generateAuthorFiles(source);
+      const material = await this.readAuthorMaterial(source);
       const pack = await this.publishFiles({ ...result.pack, contentDigest: undefined }, {
         kind: 'create', recordId: result.pack.id, mode: 'editing',
-        source: { kind: pinned ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: pinned?.root?.head },
-        files: await forkAuthorFiles(files, result.pack),
+        source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: material.revision },
+        files: await forkAuthorFiles(material.files, result.pack),
       });
       return { kind: 'created', pack };
     });
@@ -201,10 +201,10 @@ export class PackageLibrary {
     });
   }
 
-  async exportEditableArchive(recordId: string): Promise<Uint8Array> {
+  async exportEditableArchive(recordId: string) {
     const snapshot = (await this.pinAuthorFiles([recordId], true)).get(recordId)!;
     if (snapshot.root?.mode !== 'editing' || !snapshot.baselineFiles) throw new Error('请选择已保存的编辑态包。');
-    return archiveAuthorRevision(snapshot, snapshot.baselineFiles);
+    return { bytes: await archiveAuthorRevision(snapshot, snapshot.baselineFiles), snapshot };
   }
 
   removeFilePack(recordId: string): Promise<void> {
@@ -233,13 +233,55 @@ export class PackageLibrary {
       return attestAuthorPin(pinned, pack);
     }
     if (await store.readAuthorPack(recordId)) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开包库。');
-    const originalRecordId = pack.sourcePackRecordId;
-    const files = (await generateAuthorFiles(pack)).map(file => ({ ...file, fileRevision: 0 }));
-    if (this.manager.getPack(recordId) !== pack) throw new AuthorWriteConflict('record-replaced', '包记录已变化，请重新打开。');
+    const material = await this.readAuthorMaterial(pack);
     const preview: AuthorPackPreview = { recordId, proposedRecordEpoch: crypto.randomUUID(), recordDigest: pack.contentDigest ?? storedPackContentDigest(pack),
-      source: { kind: 'generated-from-record', originalRecordId }, files };
+      source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record',
+        originalRecordId: pack.sourcePackRecordId, sourceRevision: material.revision },
+      files: material.files.map(file => ({...file, fileRevision: 0})) };
     this.generatedOwners.set(preview, pack);
     return preview;
+  }
+
+  private async readAuthorMaterial(pack: StoredPack, trail = new Set<string>()): Promise<{
+    kind: 'original' | 'generated'; files: readonly AuthorFile[]; revision?: number;
+  }> {
+    const requireOwner = () => {
+      if (pack !== this.manager.getPack(pack.id)) throw new Error('读取期间包记录已变化，请重新打开。');
+    };
+    requireOwner();
+    if (trail.has(pack.id)) throw new Error('作者包来源记录包含循环。');
+    trail.add(pack.id);
+    if (pack.authorFiles) {
+      const pinned = (await this.pinAuthorFiles([pack.id])).get(pack.id)!;
+      return { kind:'original', files:pinned.files, revision:pinned.root?.head };
+    }
+    if (pack.sourcePackRecordId) {
+      const origin = this.manager.getPack(pack.sourcePackRecordId);
+      if (!origin) throw new Error(`记录 ${pack.id} 的原始源文件记录已丢失。`);
+      const input = await this.readAuthorMaterial(origin, trail);
+      const files = await forkAuthorFiles(input.files, pack);
+      requireOwner();
+      if (origin !== this.manager.getPack(origin.id)) throw new Error('读取期间源包记录已变化，请重新打开。');
+      return { ...input, files };
+    }
+    const development = this.developmentSources.get(pack.id);
+    if (development) {
+      const files = await development();
+      const { parsed } = await prepareRuntimeImport(new Blob(), files);
+      if (this.developmentSources.get(pack.id) !== development
+        || storedPackContentDigest(parsed) !== storedPackContentDigest(pack)) throw new Error('开发包的原始源文件已变化，请重新扫描。');
+      requireOwner();
+      return { kind:'original', files };
+    }
+    const files = await generateAuthorFiles(pack);
+    requireOwner();
+    return { kind:'generated', files };
+  }
+
+  async workCopyAuthorMaterial(recordId: string) {
+    const record = this.manager.getPack(recordId);
+    if (!record) throw new Error('作者包记录不存在。');
+    return this.readAuthorMaterial(record);
   }
 
   async readAuthorWorkStates(recordIds: readonly string[]) {
@@ -672,8 +714,18 @@ export class PackageLibrary {
     return this.manager.panes(...args);
   }
 
-  reconcileDevelopmentPacks(...args: Parameters<PackManager['reconcileDevelopmentPacks']>) {
-    return this.recordChange(this.manager.reconcileDevelopmentPacks(...args));
+  reconcileDevelopmentPacks(discovered: readonly StoredPack[], scan?: Parameters<PackManager['reconcileDevelopmentPacks']>[1]
+    & { readonly sources?: ReadonlyMap<string, () => Promise<AuthorFile[]>> }) {
+    const result = this.manager.reconcileDevelopmentPacks(discovered, scan);
+    for (const [id] of this.developmentSources) {
+      if (!this.manager.getPack(id)) this.developmentSources.delete(id);
+    }
+    for (const record of discovered) {
+      const read = scan?.sources?.get(record.id);
+      if (read) this.developmentSources.set(record.id, read);
+      else this.developmentSources.delete(record.id);
+    }
+    return this.recordChange(result);
   }
 
   removePack(...args: Parameters<PackManager['removePack']>) {

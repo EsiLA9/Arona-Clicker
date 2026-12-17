@@ -24,8 +24,7 @@ import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
 import { buildWorkingInput, PackWorkingCopies, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import { openZipPackSource } from '../../data-services/datapack/source';
-import { preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
+import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
 import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
 import { writeZipArchive } from '../../data-services/archive/archive-writer';
@@ -998,32 +997,32 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new Error(`编辑态包「${prefix}」尚未建立作者文件记录。请在数据包管理打开「编辑文件」，保存实际修改后再导出。`);
     }
     if (format === 'editing') {
-      return { bytes: await this.packageLibrary.exportEditableArchive(recordId), filename: `${prefix}.editing.zip` };
+      const { bytes, snapshot } = await this.packageLibrary.exportEditableArchive(recordId);
+      if (input) this.requireAuthorExportStamp(snapshot, input);
+      return { bytes, filename: `${prefix}.editing.zip`, savedRevision: snapshot.root!.head,
+        report: { targetRecordId: recordId, inputs: [releasePackReport(pack, snapshot)] } };
     }
     const reportInputs: ReleasePackReport[] = [];
     try {
       const inputs = this.publicationInputs(pack);
-      const pinned = await this.pinCandidateAuthors(inputs);
+      const pinned = await this.packageLibrary.pinAuthorFiles(inputs.filter(record => record.authorFiles).map(record => record.id));
       const snapshot = pinned.get(recordId);
       if (!snapshot?.root) throw new Error('未取得已保存作者文件的快照。请重新打开数据包管理后重试。');
       reportInputs.push(...inputs.map(record => releasePackReport(record, pinned.get(record.id))));
-      if (input) {
-        const { root } = snapshot;
-        const current = { recordId, recordEpoch: root.recordEpoch, head: root.head, auxiliaryVersion: root.auxiliaryVersion,
-          files: snapshot.files.map(({ path, fileRevision }) => ({ path, fileRevision })) };
-        if (input.savedRevision !== root.head || !input.savedStamp || !sameSavedStamp(input.savedStamp, current)) {
-          throw new Error('已保存作者修订已变化，请重新核对后导出。');
-        }
-      }
+      if (input) this.requireAuthorExportStamp(snapshot, input);
       const projected = [];
       for (const [index, record] of inputs.entries()) {
         let info = reportInputs[index];
         try {
-          const author = pinned.get(record.id);
+          const author = pinned.get(record.id) ?? (record.sourcePath ? {
+            recordId: record.id, source: {kind:'copied' as const},
+            files: (await this.packageLibrary.workCopyAuthorMaterial(record.id)).files.map(file => ({...file,fileRevision:0})),
+          } : undefined);
           const selection = author && await selectReleaseFiles(author);
           if (selection) reportInputs[index] = info = { ...info, decisions: selection.decisions };
           if (packEditingMode(record) === 'editing' && !author) throw new Error('编辑态依赖缺少已保存作者文件。');
           const output = await buildReleasePack(record, selection);
+          reportInputs[index] = info = { ...info, paths: output.files.map(file => file.path) };
           projected.push({ ...output, info });
         } catch (error) {
           throw new Error(`${info.label}${info.savedRevision === undefined ? '' : ` r${info.savedRevision}`} · ${error instanceof Error ? error.message : String(error)}`);
@@ -1039,6 +1038,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new PackReleaseError({ targetRecordId: recordId, inputs: reportInputs,
         diagnostic: error instanceof Error ? error.message : String(error) });
     }
+  }
+
+  private requireAuthorExportStamp(snapshot: AuthorPackPreview, input: AuthorReleaseInput): void {
+    const { root, recordId } = snapshot;
+    if (!root || input.savedRevision !== root.head || !input.savedStamp || !sameSavedStamp(input.savedStamp, {
+      recordId, recordEpoch: root.recordEpoch, head: root.head, auxiliaryVersion: root.auxiliaryVersion,
+      files: snapshot.files.map(({ path, fileRevision }) => ({ path, fileRevision })),
+    })) throw new Error('已保存作者修订已变化，请重新核对后导出。');
   }
 
   private publicationInputs(target: StoredPack): readonly StoredPack[] {
@@ -1457,8 +1464,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (this.fileOnlyAuthoring) throw new Error('请从包库打开作者文件。');
     const pack = this.requireEditingPack(id);
     if (pack.authorFiles) throw new Error('该包已有作者文件，请通过文件入口打开。');
-    const source = pack.sourcePackRecordId ? this.packageLibrary.getPack(pack.sourcePackRecordId) : undefined;
-    return this.workingCopies.create(pack, zip && await openZipPackSource(zip), source?.manifest.version);
+    const material = zip ? { kind: 'original' as const, files: await forkAuthorFiles(await extractPackFiles(zip), pack) }
+      : await this.packageLibrary.workCopyAuthorMaterial(id);
+    return this.workingCopies.create(pack, material);
   }
 
   previewAuthorFilePack(id: string): Promise<AuthorPackPreview> {

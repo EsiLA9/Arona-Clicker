@@ -24,7 +24,7 @@ it('reports candidate resume failure without reloading the old runtime', async (
   await configured.persistence;
   const copy = await game.openPackWorkingCopy(edit.id);
   const spot = workingDefinitionFiles(copy, ['spots'])[0].rows[0];
-  changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'content.json', table: 'spots',
+  changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [{ kind: 'field', path: 'spots/spots.json', table: 'spots',
     id: spot.id, field: 'name', raw: 'candidate', asText: true }]);
   const oldRegistry = game.registry;
   const oldState = game.state;
@@ -69,7 +69,7 @@ it('pins both enabled packs before saving and boots the last whole combination a
     const spot = workingDefinitionFiles(baseCopy, ['spots'])[0].rows[0];
     const gameplaySpot = workingDefinitionFiles(gameplayCopy, ['spots'])[0].rows[0];
     const changeSpot = (recordId: string, spotId: string, name: string) => changeWorkingDefinitions(game.workingCopies, recordId,
-      game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: 'content.json',
+      game.workingCopies.get(recordId)!.revision, [{ kind: 'field', table: 'spots', path: 'spots/spots.json',
         id: spotId, field: 'name', raw: JSON.stringify(name) }]);
     const frozen = changeSpot(baseEdit.id, spot.id, '本次固定的版本');
     const gameplayRevision = changeSpot(gameplayEdit.id, gameplaySpot.id, '本次组合的依赖包');
@@ -152,7 +152,7 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     const author = controller.workbenchContentRuntime!.workingCopies;
     expect(author.available).toBe(true);
     expect(author.hasUnsavedWork).toBe(false);
-    game.workingCopies.edit(edit.id, 'content.json', '{');
+    game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
     expect(author.hasUnsavedWork).toBe(true);
     expect(Reflect.set(author, 'hasUnsavedWork', false)).toBe(false);
     store.saveWorkingCopy.mockRejectedValue(new Error('存储暂不可用'));
@@ -173,7 +173,7 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     expect(revisions).toContain('下次启动：无正式采用存储');
     expect(controller.workbench.isOpen).toBe(true);
     const originalConfirm = document.querySelector<HTMLButtonElement>(button)!;
-    const latest = game.workingCopies.edit(edit.id, 'content.json', '{{');
+    const latest = game.workingCopies.edit(edit.id, 'spots/spots.json', '{{');
     originalConfirm.click();
     await vi.waitFor(() => {
       expect(document.querySelector(button)).not.toBeNull();

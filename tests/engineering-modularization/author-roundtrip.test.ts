@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto';
 import {readFileSync} from 'node:fs';
 import {it,expect} from 'vitest';
 import {archiveAuthorRevision,prepareLibraryImport} from '../../src/data-services/datapack/pack-editable-archive';
@@ -70,3 +71,80 @@ it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary 
     expect(await file.bytes.text()).not.toContain('local-only');
   }
 });
+
+it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimports both', async()=>{
+  const {IDBFactory}=await import('fake-indexeddb');
+  const {IndexedDbPackSnapshotStore}=await import('../../src/data-services/datapack/pack-storage');
+  const {PackageLibrary}=await import('../../src/data-services/datapack/package-library');
+  const {AronaClickerRuntime}=await import('../../src/arona-clicker/runtime/runtime');
+  const {readWorkingProject}=await import('../../src/data-services/datapack/working-copy');
+  const sample = {id:'volumes:item:ticket',name:'车票',description:'头版',type:'material' as const,rarity:'common' as const,maxStack:9,useEffects:[]};
+  const manifest = {formatVersion:2 as const,definitions:['content.json'],modName:'volumes',name:'Volume sample',version:'1',dependencies:[]};
+  const datapack = {name:manifest.name,version:'1',inits:[],areas:[],spots:[],enhancements:[],activeStories:[],passiveStories:[],
+    stories:[],items:[sample],funcletDefs:[],characters:[]};
+  const logo = Uint8Array.from([137,80,78,71,0,255]);
+  const images = [{path:'assets/logo.png',url:'data:image/png;base64,'+Buffer.from(logo).toString('base64')}];
+  const library = new PackageLibrary({bundled:[{id:'volumes@1',manifest,datapack,images,sourceKind:'bundle',importedAt:0}],
+    enabledBundleIds:[],retiredBundleIds:[]});
+  const store = new IndexedDbPackSnapshotStore('authorVolumes',undefined,undefined,new IDBFactory());
+  const runtime = new AronaClickerRuntime({packageLibrary:library});
+  try {
+    await runtime.restorePackManager(store);
+    await runtime.workingCopies.restore(store);
+    const old = runtime.createEditingPack('volumes@1','preview');
+    expect(old.ok).toBe(true);
+    const legacy = await runtime.openPackWorkingCopy(old.packRecordId!);
+    expect(legacy.baseline.map(file=>file.path)).toContain('items/items.json');
+    expect(await store.readAuthorPack(old.packRecordId!)).toBeUndefined();
+    await library.persist();
+    const created = await runtime.createAuthorEditingPack('volumes@1','2');
+    expect(created.ok,created.message).toBe(true);
+    const id = created.packRecordId!;
+    const r0 = await runtime.openAuthoringWorkingView(id);
+    const copy = runtime.workingCopies;
+    const path = 'items/items.json';
+    const r1 = copy.writeFrom(r0,[{path:'notes/private.md',create:true,text:'draft note'}]);
+    await copy.flush(r1);
+    const edit = (current:typeof r0, description:string) => copy.writeFrom(current,
+      [{path,text:JSON.stringify({items:[{...sample,description}]})}]);
+    const r2 = edit(r1,'保存二版');
+    await copy.flush(r2);
+    const stamp2 = copy.savedStamp(id)!;
+    const r3 = edit(r2,'未存三版');
+    const external = await runtime.exportAuthorArchive(id,'runtime',{savedRevision:2,savedStamp:stamp2});
+    const editing = await runtime.exportAuthorArchive(id,'editing');
+    expect(external.savedRevision).toBe(2);
+    expect(editing.savedRevision).toBe(2);
+    expect(editing.report?.inputs[0].paths).toContain(path);
+    expect(external.report?.inputs[0].paths).toContain(path);
+    const immutable = (bytes:Uint8Array) => prepareLibraryImport(new Blob([new Uint8Array(bytes)]));
+    const normal = await immutable(external.bytes);
+    const editZip = await immutable(editing.bytes);
+    if(normal.kind!=='runtime'||editZip.kind!=='editable')throw new Error('wrong ZIP type');
+    expect(normal.prepared.parsed.datapack.items[0].description).toBe('保存二版');
+    expect(normal.prepared.files.map(f=>f.path).sort()).toEqual(['assets/logo.png','datapack.json',path]);
+    expect(editZip.prepared.files.map(f=>f.path)).toContain('notes/private.md');
+    expect(editZip.prepared.baseline.map(f=>f.path)).not.toContain('notes/private.md');
+    for(const files of [normal.prepared.files,editZip.prepared.files,editZip.prepared.baseline]){
+      expect(new Uint8Array(await files.find(f=>f.path==='assets/logo.png')!.bytes.arrayBuffer())).toEqual(logo);
+    }
+    const fixed = await runtime.registerZipSource(normal.prepared);
+    const fork = await runtime.createAuthorEditingPack(fixed,'3');
+    expect(fork.ok,fork.message).toBe(true);
+    const imported = await runtime.registerEditableArchive(editZip.prepared,'4');
+    for(const id of [fork.packRecordId!,imported]) {
+      const reopened = await runtime.openAuthoringWorkingView(id);
+      const read = await readWorkingProject(reopened);
+      expect(read.status).toBe('complete');
+      if(read.status!=='complete')throw new Error('bad reimport');
+      expect(read.datapack.items[0].description).toBe('保存二版');
+      const saved=edit(reopened,'再次编辑');
+      await copy.flush(saved);
+      expect((await runtime.exportAuthorArchive(id,'runtime')).savedRevision).toBe(copy.savedStamp(id)!.head);
+    }
+    await copy.flush(r3);
+    const final = await immutable((await runtime.exportAuthorArchive(id,'runtime')).bytes);
+    if(final.kind!=='runtime')throw new Error('wrong final ZIP type');
+    expect(final.prepared.parsed.datapack.items[0].description).toBe('未存三版');
+  } finally { runtime.dispose(); await store.close(); }
+},30000);

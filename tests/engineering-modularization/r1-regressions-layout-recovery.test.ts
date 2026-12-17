@@ -5,7 +5,7 @@ import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
-import { app } from './r1-regressions-fixture';
+import { app, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
@@ -17,7 +17,7 @@ it('persists unfinished definition fields, guards revisions and does not overwri
     await game.workingCopies.restore(store);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
-    const original = await game.openPackWorkingCopy(edit.id);
+    const original = await openSingleFileFixture(game, edit.id, base);
     const file = workingDefinitionFiles(original, ['inits', 'areas', 'spots', 'stories', 'storyDirectories', 'activeStories', 'passiveStories'])[0];
     const spot = file.rows.find(row => row.table === 'spots')!;
     const field = { kind: 'field' as const, table: 'spots' as const, path: file.path, id: spot.id, field: 'maxLevel' };

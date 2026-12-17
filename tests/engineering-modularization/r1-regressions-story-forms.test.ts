@@ -4,7 +4,7 @@ import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
-import { loadEditingPack } from './r1-regressions-fixture';
+import { loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -16,7 +16,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'shared-working-lists').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['inits', 'spots', 'activeStories']).find(item => item.rows.length)!;
   const init = file.rows.find(row => row.table === 'inits' && row.id === 'base:init:schale_office')!;
   const spot = file.rows.find(row => row.table === 'spots')!;
@@ -121,7 +121,7 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'click-working-file').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['stories', 'activeStories', 'areas']).find(item => item.rows.length)!;
   const story = file.rows.find(row => row.table === 'stories')!;
   const area = file.rows.find(row => row.table === 'areas')!;
@@ -282,7 +282,7 @@ it('edits Story presentation in working files and pins the sandbox to the launch
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'story-presentation').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants', 'characters']).find(file => file.rows.length)!;
   const area = file.rows.find(row => row.table === 'areas')!;
   const variant = { ...file.rows.find(row => row.table === 'characterVariants')!.value,
@@ -431,7 +431,7 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'travel-working-file').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const content = workingDefinitionFiles(copy, ['stories', 'areas', 'characterVariants']).find(file => file.rows.length)!;
   const story = content.rows.find(row => row.table === 'stories')!;
   const area = content.rows.find(row => row.table === 'areas')!;

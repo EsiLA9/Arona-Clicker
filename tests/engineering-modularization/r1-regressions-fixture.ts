@@ -1,3 +1,7 @@
+import { declarationOrder } from '../../src/data-services/datapack/declarations';
+import { writeZipArchive } from '../../src/data-services/archive/archive-writer';
+import type { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import type { StoredPack } from '../../src/data-services/datapack/pack-manager';
 // Shared setup for the split happy-dom authoring regression suites.
 import { updateScope } from '../../src/data-services/datapack/manifest-scope';
 import { afterEach, expect, vi } from 'vitest';
@@ -7,6 +11,15 @@ import { workingFileText, type PackWorkingCopy } from '../../src/data-services/d
 import { UIController } from '../../src/ui/controller/controller';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import '../../src/ui/runtime/service-definitions';
+
+/** For scenarios explicitly exercising multi-table source files, provide that authored layout. */
+export async function openSingleFileFixture(game: AronaClickerRuntime, recordId:string, source:StoredPack) {
+  const zip = await writeZipArchive({entries:[
+    {path:'datapack.json',content:JSON.stringify({...source.manifest,formatVersion:2,definitions:['content.json'],order:declarationOrder(source.datapack)})},
+    {path:'content.json',content:JSON.stringify(source.datapack)},
+  ]});
+  return game.openPackWorkingCopy(recordId,new Blob([new Uint8Array(zip)]));
+}
 
 export function declareFixtureFiles(copy: PackWorkingCopy): void {
   const root = copy.baseline.find(file => file.path === 'datapack.json')!;

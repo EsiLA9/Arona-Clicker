@@ -5,7 +5,7 @@ import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
-import { declareFixtureFiles, loadEditingPack } from './r1-regressions-fixture';
+import { declareFixtureFiles, loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('authors Init launch, reveal rules, defaults and definition identity through working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -17,7 +17,7 @@ it('authors Init launch, reveal rules, defaults and definition identity through 
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-init-business').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const file = workingDefinitionFiles(copy, ['inits', 'areas', 'activeStories']).find(file => file.rows.length)!;
   const init = file.rows.find(row => row.id === 'base:init:schale_office')!;
   const worldAreas = file.rows.filter(row => row.table === 'areas' && row.value.initId === init.id).slice(0, 2).map(row => row.id);
@@ -111,7 +111,7 @@ it('commits both Area edges across source files and keeps access and reveal fiel
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'working-area-topology').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const generated = await game.openPackWorkingCopy(edit.id);
+  const generated = await openSingleFileFixture(game, edit.id, base);
   const rootFile = generated.baseline.find(file => file.path === 'content.json')!;
   const content = JSON.parse(workingCopyModule.workingFileText(generated, rootFile));
   const initId = 'base:init:schale_office';

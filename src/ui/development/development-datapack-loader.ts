@@ -1,3 +1,5 @@
+import { extractPackFiles, readPackSourceFiles } from '../../data-services/datapack/pack-authoring-source';
+import type { AuthorFile } from '../../data-services/datapack/pack-file-storage';
 import { FolderPackSource, parsePack, parsePackFromZipBuffer, type PackEntry, type StoredPack } from '../../data-services/index';
 
 const DEVELOPMENT_ROOT = '../../../datapack-dev/';
@@ -16,6 +18,7 @@ export interface DevelopmentPackDiscovery {
   readonly complete: boolean;
   readonly packs: readonly StoredPack[];
   readonly issues: readonly DevelopmentPackIssue[];
+  readonly sources: ReadonlyMap<string, () => Promise<AuthorFile[]>>;
 }
 
 export interface DevelopmentPackDiscoveryProgress {
@@ -88,6 +91,7 @@ export async function discoverDevelopmentDatapacks(
   }
 
   const packs: StoredPack[] = [];
+  const sources = new Map<string, () => Promise<AuthorFile[]>>();
   const issues: DevelopmentPackIssue[] = [];
   const archivePaths = [...byPath.keys()]
     .filter(path => !path.includes('/') && path.toLowerCase().endsWith('.zip'))
@@ -123,7 +127,9 @@ export async function discoverDevelopmentDatapacks(
         const bytes = await readAsset(byPath.get(item.sourcePath)!);
         report({ stage: 'parsing', currentFile: item.sourcePath });
         const parsed = await parsePackFromZipBuffer(bytes);
-        packs.push(toStoredPack(item.sourcePath, parsed, 'zip', 'normal'));
+        const record = toStoredPack(item.sourcePath, parsed, 'zip', 'normal');
+        packs.push(record);
+        sources.set(record.id, async () => extractPackFiles(new Blob([new Uint8Array(await readAsset(byPath.get(item.sourcePath)!))])));
       } else {
         const directory = item.sourcePath.slice(0, -1);
         const identity = parseDevelopmentPackFolderName(directory)!;
@@ -144,7 +150,11 @@ export async function discoverDevelopmentDatapacks(
         if (parsed.manifest.modName !== identity.modName || parsed.manifest.version !== identity.version) {
           throw new Error(`目录身份 ${identity.modName}@${identity.version} 与 manifest ${parsed.manifest.modName}@${parsed.manifest.version} 不一致。`);
         }
-        packs.push(toStoredPack(item.sourcePath, parsed, 'folder', identity.editingMode));
+        const record = toStoredPack(item.sourcePath, parsed, 'folder', identity.editingMode);
+        packs.push(record);
+        sources.set(record.id, () => readPackSourceFiles(new FolderPackSource(files.map(([path, url]) => ({
+          path: path.slice(item.sourcePath.length), read: () => readAsset(url),
+        })))));
       }
     } catch (error) {
       issues.push({ sourcePath: item.sourcePath, message: error instanceof Error ? error.message : String(error) });
@@ -154,7 +164,7 @@ export async function discoverDevelopmentDatapacks(
   onProgress?.({ completed, total: workItems.length, currentPackage: null });
 
   issues.sort((left, right) => left.sourcePath.localeCompare(right.sourcePath));
-  return { packs, issues, complete };
+  return { packs, issues, complete, sources };
 }
 
 export function discoverBundledDevelopmentDatapacks(

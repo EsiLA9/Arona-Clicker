@@ -1,5 +1,4 @@
 import { assertAuthorJsonRewrite, parseAuthorJsonForRewrite } from '../authoring/json-source';
-import { declarationOrder } from './declarations';
 import { updateScope } from './manifest-scope';
 import type { PackManifest } from './manifest';
 import { freezeDocument, snapshotSource } from './source-snapshot';
@@ -887,29 +886,17 @@ export class PackWorkingCopies {
     return [...this.copies.keys()].some(id => this.isDirty(id));
   }
 
-  async create(record: StoredPack, source?: PackSource, sourceVersion?: string): Promise<PackWorkingCopy> {
+  async create(record: StoredPack, material: { kind: 'original' | 'generated'; files: readonly AuthorFile[] }): Promise<PackWorkingCopy> {
     const originalId = record.sourcePackRecordId ?? record.id;
     const existing = this.copies.get(record.id);
     if (existing) { await this.flush(existing); return existing; }
     if (!this.store) throw new Error('工作文件存储不可用。');
-    const snapshot = source && await snapshotSource(source);
-    const baseline: WorkingFile[] = snapshot
-      ? await Promise.all(snapshot.entries.map(async entry => ({
-        path: normalizeArchivePath(entry.originalPath ?? entry.path), content: await entry.read(),
-      })))
-      : [
-        { path: 'datapack.json', content: serializeArchiveJson({ ...record.manifest, formatVersion: 2,
-          definitions: ['content.json'], order: declarationOrder(record.datapack) }) },
-        { path: 'content.json', content: serializeArchiveJson(record.datapack) },
-        ...record.images.map(image => ({
-          path: image.path,
-          content: Uint8Array.from(atob(image.url.split(',')[1] ?? ''), char => char.charCodeAt(0)),
-        })),
-      ];
-    await snapshot?.verify();
-    if (baseline.length !== new Set(baseline.map(file => file.path)).size) throw new Error('源包含有重复文件路径。');
-    const copy: PackWorkingCopy = { originalId, recordId: record.id, source: source ? 'zip' : 'generated',
-      sourceVersion: source ? sourceVersion : undefined, baseline, changes: {}, revision: 0 };
+    const baseline: WorkingFile[] = await Promise.all(material.files.map(async file => ({
+      path: file.path, kind: file.kind, content: new Uint8Array(await file.bytes.arrayBuffer()),
+    })));
+    validateAuthorPaths(baseline.map(file => file.path.toLowerCase()));
+    const copy: PackWorkingCopy = { originalId, recordId: record.id, source: material.kind === 'original' ? 'zip' : 'generated',
+      baseline, changes: {}, revision: 0 };
     await buildWorkingPack(copy, record);
     if ([...this.copies.values()].some(item => item.originalId === originalId)) {
       throw new Error('该原始包已有工作副本，请打开原来绑定的编辑态记录。');

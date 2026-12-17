@@ -131,7 +131,7 @@ it('0602 plans only genuinely sourceless records, preserving pinned single files
   expect(await bytesOf(planGeneratedAuthorFiles(source))).toEqual(await bytesOf(planGeneratedAuthorFiles(source)));
   const empty = { ...source, images:[], datapack:{name:'empty',version:'1'} as typeof source.datapack };
   expect(planGeneratedAuthorFiles(empty).map(file=>file.path)).toEqual(['datapack.json']);
-  expect(()=>planGeneratedAuthorFiles({...empty,datapack:{...empty.datapack, anotherTable:[], missingTable:{}}}))
+  expect(()=>planGeneratedAuthorFiles({...empty,datapack:{...empty.datapack, anotherTable:[], missingTable:{}} as typeof empty.datapack}))
     .toThrow(/anotherTable、missingTable/);
   expect(()=>planGeneratedAuthorFiles({...source,images:[...source.images,{path:'ASSETS/ADDITION-TEST.SVG',url:'ignored'}]}))
     .toThrow(/重复/);

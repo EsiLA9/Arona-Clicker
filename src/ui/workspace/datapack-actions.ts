@@ -44,6 +44,8 @@ function renderReleaseReport(report: PackReleaseReport): string {
     const identity = input.savedRevision === undefined ? input.contentDigest ?? '' : `r${input.savedRevision}`;
     const role = input.recordId === report.targetRecordId ? '目标' : '依赖';
     return `<li><strong>${role} · ${escapeHtml(input.label)}</strong> · <code>${escapeHtml(identity)}</code>`
+      + (input.paths.length ? `<details><summary>文件结构 · ${input.paths.length}</summary><ul>`
+        + input.paths.map(path => `<li><code>${escapeHtml(path)}</code></li>`).join('') + '</ul></details>' : '')
       + (input.decisions.length ? `<details><summary>文件决策 · ${input.decisions.length}</summary><ul>`
         + input.decisions.map(decision => `<li><code>${escapeHtml(decision.path)}</code> · ${actionLabels[decision.action]} · ${reasons[decision.reason]}</li>`).join('')
         + '</ul></details>' : '') + '</li>';
@@ -371,7 +373,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
     });
   });
   const confirmRelease = async (button: HTMLButtonElement, id: string, title: string,
-    release: (input?: AuthorReleaseInput) => Promise<PackReleaseReport | undefined>) => {
+    release: (input?: AuthorReleaseInput) => Promise<PackReleaseReport | undefined>, format: 'editing' | 'runtime' = 'runtime') => {
     if (button.disabled) return;
     button.disabled = true;
     try {
@@ -386,15 +388,19 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         render();
         return;
       }
+      const archive = format === 'editing' ? '编辑 ZIP' : '运行 ZIP';
+      const paths = savedStamp?.files.map(file => file.path) ?? [];
       let busy = false;
       const dialog = openModal({
         title,
         body: `<p><strong>${escapeHtml(state.name)}</strong></p><p>${escapeHtml(describePackWorkState(state))}</p>
           <p>${savedRevision === undefined ? '先保存所选工作副本以取得发行输入；发行不会改游戏当前采用版本。'
             : `发行可使用已提交的 r${savedRevision}。${state.pendingInputCount || state.savedPendingInputCount ? '待修正输入仍保留在编辑器中。' : ''}`}</p>
+          ${paths.length ? `<details data-pack-release-layout><summary>r${savedRevision} 源文件结构 · ${paths.length}</summary><ul>${paths.map(path =>
+            `<li><code>${escapeHtml(path)}</code></li>`).join('')}</ul>${format === 'runtime' ? '<p>运行 ZIP 会排除作者控制文件和未标注的私稿。</p>' : ''}</details>` : ''}
           <p role="alert" data-pack-release-error hidden></p><div data-pack-release-details></div>`,
         footer: '<button class="modal-close">取消</button>'
-          + (savedRevision === undefined ? '' : '<button class="mini-action" data-modal-action="release-saved">发行已保存版本</button>')
+          + (savedRevision === undefined ? '' : `<button class="mini-action" data-modal-action="release-saved">${format === 'editing' ? '导出已保存版本' : '发行已保存版本'}</button>`)
           + (canSave ? '<button class="primary-button" data-modal-action="release-save">保存后继续</button>' : ''),
         onAction: async action => {
           if (busy || !ctrl.isCurrent() || (action !== 'release-saved' && action !== 'release-save')) return;
@@ -412,7 +418,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
             if (!dialog.isConnected || !ctrl.isCurrent()) return;
             const report = await release(input);
             if (dialog.isConnected && ctrl.isCurrent()) {
-              if (report) openModal({ title: '发行报告', body: renderReleaseReport(report) });
+              if (report) openModal({ title: `${archive} 文件报告`, body: renderReleaseReport(report) });
               else ctrl.modal.close();
             }
             render();
@@ -460,19 +466,10 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           const { bytes, filename, savedRevision, report } = await host.exportAuthorArchive!(id, format, input);
           if (!ctrl.isCurrent()) return;
           downloadBytes(bytes, filename, 'application/zip');
-          if (savedRevision !== undefined) session.report({ ok: true, message: `已从已保存修订 r${savedRevision} 导出运行 ZIP。` });
+          if (savedRevision !== undefined) session.report({ ok: true, message: `已从已保存修订 r${savedRevision} 导出${format === 'editing' ? '编辑' : '运行'} ZIP。` });
           return report;
         };
-        if (format === 'runtime') {
-          await confirmRelease(button, id, '导出运行 ZIP', release);
-          return;
-        }
-        button.disabled = true;
-        try { await release(); }
-        catch (error) {
-          session.report({ ok: false, message: error instanceof Error ? error.message : String(error) });
-          render();
-        } finally { button.disabled = false; }
+        await confirmRelease(button, id, format === 'editing' ? '导出编辑 ZIP' : '导出运行 ZIP', release, format);
       });
     });
   }

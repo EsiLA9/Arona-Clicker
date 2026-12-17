@@ -23,6 +23,7 @@ export interface ReleasePackReport {
   readonly label: string;
   readonly savedRevision?: number;
   readonly contentDigest?: string;
+  readonly paths: readonly string[];
   readonly decisions: readonly ReleaseFileDecision[];
 }
 
@@ -63,6 +64,7 @@ export function releasePackReport(record: StoredPack, snapshot?: AuthorPackPrevi
     recordId: record.id, label: `${modName}@${version}`,
     ...(snapshot?.root ? { savedRevision: snapshot.root.head }
       : { contentDigest: record.contentDigest ?? storedPackContentDigest(record) }),
+    paths: snapshot?.files.map(file => file.path) ?? [],
     decisions: [],
   };
 }

@@ -114,13 +114,16 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     click('[data-pack-working-files]');
     await vi.waitFor(() => expect(document.querySelector('[data-working-text]')).not.toBeNull());
     const text = document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
+    const selectedFile = document.querySelector<HTMLSelectElement>('[data-working-file]')!;
+    selectedFile.value = 'spots/spots.json';
+    selectedFile.dispatchEvent(new Event('change',{bubbles:true}));
     const content = JSON.parse(text.value);
     expect(content.spots.find((row: { id: string }) => row.id === spot.id).name).toBe(name);
     ctrl.modal.close();
     ctrl.closeEditorWorkspace();
     expect(game.getRunningPackRevision()).toBe(unchanged);
 
-    const second = game.workingCopies.edit(edit.id, 'content.json', JSON.stringify({
+    const second = game.workingCopies.edit(edit.id, 'spots/spots.json', JSON.stringify({
       ...content, spots: content.spots.map((row: { id: string; name: string }) => row.id === spot.id
         ? { ...row, name: '应用落盘失败时不生效' } : row),
     }));
@@ -131,7 +134,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
 
-    const invalid = game.workingCopies.edit(edit.id, 'content.json', '{');
+    const invalid = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
     await game.workingCopies.flush(invalid);
     ctrl.openWorldBrowser(true);
     ctrl.closeEditorWorkspace();
@@ -146,7 +149,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     loadDefaultDatapack(restarted.game);
     expect(restarted.game.getRunningPackId('base')).toBe(edit.id);
     expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
-    expect(restarted.game.workingCopies.get(edit.id)?.changes['content.json']).toBe('{');
+    expect(restarted.game.workingCopies.get(edit.id)?.changes['spots/spots.json']).toBe('{');
     expect(restarted.game.getAppliedWorkingRevision(edit.id)).toBe(2);
     expect(restarted.game.registry.stories.get(story.id)?.name).toBe(storyName.value);
     const pinned = restarted.library.getLastApplied()!;
@@ -155,12 +158,12 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(() => loadDefaultDatapack(restarted!.game)).toThrow('无法恢复上次应用的数据包');
     expect(restarted.game.registry.spots.get(spot.id)?.name).toBe(name);
     corrupt.mockRestore();
-    restarted.game.workingCopies.edit(edit.id, 'content.json', '{{');
+    restarted.game.workingCopies.edit(edit.id, 'spots/spots.json', '{{');
     const undone = restarted.game.workingCopies.undo(edit.id)!;
     await restarted.game.workingCopies.flush(undone.copy);
-    expect(undone.copy.changes['content.json']).toBe('{');
+    expect(undone.copy.changes['spots/spots.json']).toBe('{');
 
-    const newTestCopy = game.workingCopies.edit(edit.id, 'content.json', second.changes['content.json']);
+    const newTestCopy = game.workingCopies.edit(edit.id, 'spots/spots.json', second.changes['spots/spots.json']);
     await game.workingCopies.flush(newTestCopy);
     const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.openWorldBrowser(true);

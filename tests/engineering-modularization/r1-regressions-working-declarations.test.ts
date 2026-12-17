@@ -12,7 +12,7 @@ import * as workingCopyModule from '../../src/data-services/datapack/working-cop
 import { openPackWorkingDefinitions } from '../../src/ui/workspace/pack-working-definitions';
 import { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
-import { declareFixtureFiles, loadEditingPack } from './r1-regressions-fixture';
+import { declareFixtureFiles, loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
 
 it('reads physical definitions from a damaged multi-file working revision and reports exact addresses', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -255,7 +255,7 @@ it('auto-saves edits from the working-file text editor without waiting for blur'
     order: library.configuration().order });
   expect(configured.ok).toBe(true);
   await configured.persistence;
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
   try {
@@ -311,7 +311,7 @@ it('opens working files only for the running pack record without changing the ru
   const secondEdit = library.createEditingPack(gameplay.id, undefined, 'dev').pack;
   const unopened = library.createEditingPack(base.id, undefined, 'unopened').pack;
   loadEditingPack(game, library, base.id, edit.id);
-  const copy = await game.openPackWorkingCopy(edit.id);
+  const copy = await openSingleFileFixture(game, edit.id, base);
   const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.length)!;
   const fileOnlySpot = { ...spotFile.rows[0].value, id: 'base:spot:author_file_only', name: '只在作者文件中的 Spot' };
   changeWorkingDefinitions(game.workingCopies, edit.id, copy.revision, [

@@ -290,7 +290,9 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const forkPreview = await runtime.previewAuthorFilePack(forkId);
   check(forkPreview.root?.head === 0 && forkPreview.source.originalRecordId === sourceId, 'fork r0 missing its source');
   check(await forkPreview.files.find(file => file.path === 'world/spot.json')?.bytes.text() === fragment, 'unchanged shard was rewritten');
-  check(JSON.parse(await forkPreview.files.find(file => file.path === 'identity.json')!.bytes.text()).version === '1-dev', 'fork identity not aligned');
+  check(JSON.parse(await forkPreview.files.find(file => file.path === 'datapack.json')!.bytes.text()).version === '1-dev'
+    && JSON.parse(await forkPreview.files.find(file => file.path === 'identity.json')!.bytes.text()).version === '1',
+    'fork did not isolate identity changes to the current manifest');
   const review = await runtime.createAuthorEditingPack(sourceId, '1-review');
   check(review.ok && review.packRecordId && review.packRecordId !== forkId
     && (await store.readAuthorPack(review.packRecordId))?.head === 0, 'same ModId editing variants share a root');
@@ -336,9 +338,10 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     && (await store.load())?.directoryRevision === before, 'opening and closing preview initialized storage');
   const sibling = await open();
   const stale = await sibling.runtime.previewAuthorFilePack(legacyId);
-  const target = preview.files.find(file => file.path === 'content.json')!;
+  check(preview.files.map(file => file.path).join() === 'datapack.json', 'empty preview invented a definition file');
+  const target = { path:'items/new.json',kind:'json' as const };
   const commit = { expected: { head: 0, auxiliaryVersion: 0 }, files: [{
-    path: target.path, expectedFileRevision: target.fileRevision, file: { ...target, bytes: new Blob(['{first edit']) },
+    path: target.path, expectedFileRevision: null, file: { ...target, bytes: new Blob(['{first edit']) },
   }] };
   const add = IDBObjectStore.prototype.add;
   IDBObjectStore.prototype.add = function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
@@ -422,7 +425,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   const loaded = await restarted.runtime.previewAuthorFilePack(legacyId);
   check(loaded.root?.head === 1 && loaded.source.kind === 'generated-from-record'
     && await loaded.files.find(file => file.path === target.path)?.bytes.text() === '{first edit', 'generated pack did not reopen at r1');
-  check((await restarted.store.readAuthorRevision(legacyId, 0))?.files.some(file => file.path === target.path && file.fileRevision === 0),
+  check((await restarted.store.readAuthorRevision(legacyId, 0))?.files.map(file => file.path).join() === 'datapack.json',
     'generated baseline r0 missing after restart');
   const asset = await restarted.store.readAuthorFile(forkId, 'media/sample.ogg', 0);
   check(asset && String(new Uint8Array(await asset.bytes.arrayBuffer())) === String(media), 'fork binary changed on restart');

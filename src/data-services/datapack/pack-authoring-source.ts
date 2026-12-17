@@ -1,3 +1,4 @@
+import { assertAuthorJsonRewrite } from '../authoring/json-source';
 import { declarationOrder } from './declarations';
 import { isAuthorControl } from './author-organization';
 import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS, isListField, isSingletonField, parseFragmentValue } from './fragment-parser';
@@ -8,7 +9,7 @@ import type { StoredPack } from './pack-manager';
 import { isPackImagePath, parsePack, type ParsedPack } from './pack-parser';
 import { validateAuthorPaths } from './pack-file-storage';
 import { snapshotSource } from './source-snapshot';
-import { FolderPackSource, openZipPackSource } from './source';
+import { FolderPackSource, openZipPackSource, type PackSource } from './source';
 
 export interface PreparedPackImport {
   readonly archive: Blob;
@@ -56,14 +57,21 @@ export async function extractPackFiles(archive: Blob): Promise<AuthorFile[]> {
   const count = zipEntryCount(bytes);
   const source = await openZipPackSource(bytes, true);
   if (source.entryCount !== count) throw new Error('ZIP 包含重复或冲突的文件路径。');
-  const { entries } = await snapshotSource(source);
+  return readPackSourceFiles(source);
+}
+
+export async function readPackSourceFiles(source: PackSource): Promise<AuthorFile[]> {
+  const snapshot = await snapshotSource(source);
+  const { entries } = snapshot;
   const paths = entries.map(entry => entry.path);
   validateAuthorPaths(paths);
-  return Promise.all(entries.map(async (entry, index): Promise<AuthorFile> => {
+  const files = await Promise.all(entries.map(async (entry, index): Promise<AuthorFile> => {
     const path = paths[index];
     const kind = /\.json$/i.test(path) ? 'json' : isPackImagePath(path) ? 'asset' : 'other';
     return { path, kind, bytes: new Blob([new Uint8Array(await entry.read())]) };
   }));
+  await snapshot.verify();
+  return files;
 }
 
 export async function prepareRuntimeImport(archive: Blob, files: readonly AuthorFile[],
@@ -128,23 +136,14 @@ export async function generateAuthorFiles(pack: StoredPack): Promise<AuthorFile[
 }
 
 export async function forkAuthorFiles(files: readonly AuthorFile[], target: Pick<StoredPack, 'manifest'>): Promise<AuthorFile[]> {
-  return Promise.all(files.map(async file => {
-    if (file.path === 'datapack.json') {
-      const raw = JSON.parse(await file.bytes.text());
-      return raw.name === target.manifest.name && raw.version === target.manifest.version
-        ? file
-        : jsonFile(file.path, { ...raw, name: target.manifest.name, version: target.manifest.version });
-    }
-    if (file.kind !== 'json') return file;
-    let raw;
-    const text = await file.bytes.text();
-    try { raw = JSON.parse(text); }
-    catch { return file; }
-    const nameChanged = typeof raw?.name === 'string' && raw.name !== target.manifest.name;
-    const versionChanged = typeof raw?.version === 'string' && raw.version !== target.manifest.version;
-    return nameChanged || versionChanged
-      ? jsonFile(file.path, { ...raw, ...(nameChanged && { name: target.manifest.name }),
-        ...(versionChanged && { version: target.manifest.version }) })
-      : file;
-  }));
+  const manifest = files.find(file => file.path === 'datapack.json');
+  if (!manifest) throw new Error('原始源文件缺少 datapack.json。');
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await manifest.bytes.arrayBuffer());
+  const raw = JSON.parse(text.replace(/^\uFEFF/, ''));
+  if (raw.name === target.manifest.name && raw.version === target.manifest.version) return [...files];
+  // Current fragments derive identity from the manifest. Even private JSON may
+  // contain a name/version unrelated to pack identity; never rewrite it during a fork.
+  assertAuthorJsonRewrite(text.replace(/^\uFEFF/, ''), manifest.path);
+  return files.map(file => file === manifest ? jsonFile(file.path,
+    { ...raw, name: target.manifest.name, version: target.manifest.version }) : file);
 }

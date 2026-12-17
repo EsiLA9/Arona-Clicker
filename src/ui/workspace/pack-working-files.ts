@@ -45,8 +45,8 @@ export function openPackWorkingFiles(ctrl: UIController, runtime: WorkbenchConte
   }
   const dialog = ctrl.modal.open({
     title: '建立工作副本', appearance: 'editor',
-    body: '<label>原始包 ZIP <input data-working-zip type="file" accept=".zip"></label><p role="status" data-working-status>可读取源 ZIP，或从包库现有定义和资产生成兼容基线。</p>',
-    footer: '<button class="mini-action" data-modal-action="zip">导入 ZIP</button><button class="mini-action" data-modal-action="generated">生成兼容基线</button>',
+    body: '<label>原始包 ZIP <input data-working-zip type="file" accept=".zip"></label><p role="status" data-working-status>提供源 ZIP 可还原原文件。包库有源时读取原文件，确实无源时才按类型生成文件。</p>',
+    footer: '<button class="mini-action" data-modal-action="zip">导入 ZIP</button><button class="mini-action" data-modal-action="generated">从包库建立</button>',
     onAction: action => {
       const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
       const zip = action === 'zip' ? dialog.querySelector<HTMLInputElement>('[data-working-zip]')?.files?.[0] : undefined;
