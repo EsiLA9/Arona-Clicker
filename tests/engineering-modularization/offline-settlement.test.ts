@@ -136,9 +136,9 @@ it('applies distinct local and global credits on return without exposing online 
   const local = 'area-map-demo:resource:permit', global = 'area-map-demo:resource:shared';
   const device = spot('area-map-demo:spot:tower', area).name('Tower').desc('Fixture production tower').cost(0)
     .flow('area-map-demo:flow:permit', local, 2).flow('area-map-demo:flow:shared', global, 3).build();
+  expect(parsed.datapack.resourceDefinitions?.filter(row => row.resourceId === 'area-map-demo:resource:mall_guide')).toHaveLength(1);
   const datapack = { ...parsed.datapack, spots: [device],
-    resourceDefinitions: [...(parsed.datapack.resourceDefinitions ?? []), { resourceId: global, label: 'Shared', wallet: 'Global' as const },
-      { resourceId: 'area-map-demo:resource:mall_guide', label: 'Guide' }],
+    resourceDefinitions: [...(parsed.datapack.resourceDefinitions ?? []), { resourceId: global, label: 'Shared', wallet: 'Global' as const }],
     areas: parsed.datapack.areas.map(item => item.id === area ? { ...item, defaultSpots: [device.id] } : item),
   };
   expect(live.library.importFixed({ ...parsed, datapack, id: packId, packRecordId: packId, sourceKind: 'zip', importedAt: now }).kind).toBe('added');
