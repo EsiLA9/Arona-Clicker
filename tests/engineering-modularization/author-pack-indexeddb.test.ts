@@ -652,14 +652,15 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   check(untouched?.fileRevision === 2, 'changing the story identity rewrote the referencing Entry');
   const id = 'new-files:spot:beacon';
   const path = 'world/spots/beacon.json';
-  const first = createFile(runtime.workingCopies, renamed, 'spots', { id, name: 'Beacon', description:'灯塔设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] });
+  const beacon = { id, name: 'Beacon', description:'灯塔设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] };
+  const first = createFile(runtime.workingCopies, renamed, 'spots', beacon);
   await runtime.workingCopies.flush(first);
   const copied = await runtime.createAuthorEditingPack(example.packRecordId, '2');
   check(copied.ok && copied.packRecordId, copied.message);
   const baseline = await runtime.openAuthoringWorkingView(copied.packRecordId);
   const second = createFile(runtime.workingCopies, baseline, 'spots', { id: 'new-files:spot:dock', name: 'Dock', description:'码头设备', areaId:'new-files:area:harbor', purchaseOptions:[], tags:[] });
   await runtime.workingCopies.flush(second);
-  const changed = runtime.workingCopies.write(second.recordId, second.revision, [{ path, text: '{"spots":[{"id":"new-files:spot:beacon","name":"Moved"}]}' }]);
+  const changed = runtime.workingCopies.write(second.recordId, second.revision, [{ path, text: JSON.stringify({spots:[{...beacon,name:'Moved'}]}) }]);
   await runtime.workingCopies.flush(changed);
   await runtime.workingCopies.restoreBaselineFile(changed, path);
   const restored = await store.readAuthorFile(second.recordId, path, 3);
@@ -676,7 +677,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     const peer = await runtimeFor(peerStore);
     await peer.openAuthoringWorkingView(second.recordId);
     const edit = (owner: AronaClickerRuntime, name: string, description?: string) => owner.workingCopies.edit(second.recordId, path,
-      JSON.stringify({ spots: [{ id, name, ...(description === undefined ? {} : { description }) }] }));
+      JSON.stringify({ spots: [{ ...beacon, name, description:description ?? beacon.description }] }));
     const remote = edit(runtime, 'Beacon', 'Published description');
     const local = edit(peer, 'Local name');
     await runtime.workingCopies.flush(remote);
