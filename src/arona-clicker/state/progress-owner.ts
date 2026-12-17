@@ -21,7 +21,7 @@ export function progressOwner(state: Readonly<OwnerState>, scope: ProgressOwner[
 
 /** Drives the account projector in both directions: adding a fact cannot update only the writer. */
 export const ACCOUNT_FACT_KEYS = [
-  'worldPool', 'protoStats', 'characterMemory', 'accountLevelCap', 'groupsOwned', 'entityThemeDesignsOwned', 'spotTagOverrides',
+  'worldPool', 'characterHistory', 'accountLevelCap', 'groupsOwned', 'entityThemeDesignsOwned', 'spotTagOverrides',
   'retainedStoryDirectoryProgress',
 ] as const satisfies readonly (keyof PlayerState)[];
 export const CUSTOMIZATION_KEYS = [

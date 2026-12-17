@@ -28,9 +28,6 @@ interface ConditionLeafEditor {
 }
 
 const AREA_RELATIONS: [string, string][] = [['in', '位于'], ['out', '不在']];
-const COUNT_COMPARATORS: readonly [Comparator, string][] = [
-  ['==', '恰好'], ['!=', '不等于'], ['>=', '至少'], ['<=', '至多'], ['>', '多于'], ['<', '少于'],
-];
 
 function areaRelation(comparator: string, value: string): string | undefined {
   if (!comparator && !value) return '';
@@ -41,13 +38,6 @@ function areaRelation(comparator: string, value: string): string | undefined {
 const SPECIAL_EDITORS: Partial<Record<string, ConditionLeafEditor>> = {
   alwaysTrue: {
     describe: condition => `固定值 1 ${condition.comparator} ${condition.value}`,
-  },
-  protoStat: {
-    comparators: COUNT_COMPARATORS,
-    describe: (condition, view) => {
-      const relation = COUNT_COMPARATORS.find(([id]) => id === condition.comparator)?.[1];
-      return `${view.labelOf('character', condition.key)}累计获得次数 ${relation} ${condition.value}`;
-    },
   },
   area: {
     render: (node, view) => {

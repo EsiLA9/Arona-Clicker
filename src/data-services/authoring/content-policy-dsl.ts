@@ -37,7 +37,7 @@ const COMPARATORS: readonly Comparator[] = ['==', '!=', '>=', '<=', '>', '<'];
 const CONDITION_TARGETS: readonly ConditionTarget[] = [
   'alwaysTrue',
   'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat',
-  'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area',
+  'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'affectionLevel', 'area',
 ];
 
 const REVEAL_TARGETS: readonly RevealTarget[] = ['existence', 'name', 'condition', 'utility', 'unlock'];

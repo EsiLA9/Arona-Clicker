@@ -1,3 +1,4 @@
+import { queryCharacterStatistics, type CharacterHistoryReader } from '../state/character-history';
 import type { RuntimeEffectResult } from '../../engine/contracts/effect-runtime';
 import { decodeTimedAffectorTemplate } from '../../engine/effect/timed-affector';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
@@ -79,7 +80,7 @@ export interface WiringHooks {
   refreshVisibility(): void;
   recheckStudentBlocks(): void;
   assertUnpublishedOwner(): void;
-  storyOrigin(table: import('../../data-services/datapack/content-build').StorySourceTable, id: string): string | undefined;
+  definitionOrigin(table: import('../../data-services/datapack/content-build').BoundDeclarationTable, id: string): string | undefined;
 }
 
 /** 组装全部子系统并接线；调用方随后即可使用 GameInstance。 */
@@ -102,6 +103,15 @@ export function wireGameInstance(
   g.mutations = new StateMutationService(g.eventBus, g.registry, g.statsService, null, () => g.assertWriteAuthorized());
   g.mutations.commandCommit.setWitness(g.engineWitness);
   const getRuleState = () => g.mutations.stateForRules();
+  const historyIdentity: CharacterHistoryReader = variantId => {
+    const variant = g.registry.characterVariants.get(variantId);
+    if (!variant) return undefined;
+    const characterOrigin = hooks.definitionOrigin('characters', variant.proto);
+    const variantOrigin = hooks.definitionOrigin('characterVariants', variantId);
+    if (!characterOrigin || !variantOrigin) return undefined;
+    return { protoId: variant.proto, variantId, characterOrigin, variantOrigin };
+  };
+  g.statsService.setCharacterReader(subject => queryCharacterStatistics(getRuleState(), g.registry, historyIdentity, subject));
   const commerce = new CommerceDecisionWindow(g.mutations.commandCommit, () => ({
     generation: g.initService.getRuntimeGeneration(),
     initId: getRuleState().activeInit || null,
@@ -253,6 +263,7 @@ export function wireGameInstance(
   // 差分目录接线：acquireCharacter/培养/色彩装备解析经 registry 解析原型与曲线（与 extraReader 同模式）
   g.mutations.setCharacterCatalog({
     rosterScope: () => g.registry.characterScopeOf('roster'),
+    historyIdentity,
     getVariant: id => g.registry.characterVariants.get(id),
     getCurve: id => g.registry.cultivateCurves.get(id),
     getColorGroup: id => g.registry.colorGroups.get(id),
@@ -337,7 +348,7 @@ export function wireGameInstance(
     passivePools: g.passivePoolSystem,
     presentation: g.storyPresentation,
     getState: getRuleState,
-    storyOrigin: hooks.storyOrigin,
+    storyOrigin: hooks.definitionOrigin,
     captureStartPermit: () => g.captureWritePermit(),
     assertWriteAuthorized: () => g.assertWriteAuthorized(),
     prepareStartArea: (context, areaId) => g.initService.prepareTravel(context, areaId, {}),

@@ -19,6 +19,8 @@ export const STAT_DEP_EVENTS: readonly GameEvent['type'][] = [
   'enhancementRemoved',
   'itemCollected',
   'spotLevelChanged',
+  'characterAcquired',
+  'characterProgressChanged',
   'initUnlocked',
 ];
 

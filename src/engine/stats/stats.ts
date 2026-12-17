@@ -2,11 +2,21 @@ import type { ItemId, StoryId } from '../types/ids';
 import type { InitStatCounters, ResourceFlowOrigin, PersistedRunStats, PersistedStats, StatCounters, StatsContext, StatsSnapshot } from '../contracts/stats';
 import type { StatsState } from '../contracts/state-query';
 import { parseStatCall } from '../expression/stat-dsl';
-import type { StatsQueryContext } from '../contracts/stats';
+import type { StatsQueryContext, CharacterStatistics, CharacterStatSubject } from '../contracts/stats';
 import { bump, emptyCounters, emptyInitCounters, copyCounters, copyInitMap, freshSnapshot } from './stats-counters';
 
 /** Statistics have one owner per scope; the selected run view is projected, never persisted as a session. */
 export class StatsService implements StatsQueryContext {
+  private characterReader: (subject: CharacterStatSubject) => CharacterStatistics | null = () => null;
+
+  setCharacterReader(read: (subject: CharacterStatSubject) => CharacterStatistics | null): void {
+    this.characterReader = read;
+  }
+
+  characterStatistics(scope: 'global', subject: CharacterStatSubject): CharacterStatistics | null {
+    return scope === 'global' ? this.characterReader(subject) : null;
+  }
+
   private state: StatsState | null = null;
   private stats: PersistedStats = freshSnapshot();
 
@@ -70,6 +80,9 @@ export class StatsService implements StatsQueryContext {
   evaluate(dsl: string): number | null {
     const query = parseStatCall(dsl);
     if (!query) return null;
+    if ('subject' in query.def) {
+      return query.key ? this.characterStatistics(query.def.scope, { kind: query.def.subject, id: query.key })?.[query.def.metric] ?? null : null;
+    }
     const counters = this.selectCounters(query);
     if (!counters) return null;
     const value = (counters as unknown as Record<string, number | Record<string, number>>)[query.def.metric];

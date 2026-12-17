@@ -153,7 +153,6 @@ const TARGET_RULES: Readonly<Record<string, readonly [string, string]>> = {
   hasReadStory: ['已读剧情', 'stories'],
   hasReadStoryInRun: ['本 Run 已读剧情', 'stories'],
   visitedStoryInChain: ['剧情链访问', 'stories'],
-  protoStat: ['原型角色统计', 'characters'],
   affectionLevel: ['好感等级', 'characterVariants'],
   area: ['当前 Area', 'areas'],
   hasAreaMap: ['已收录地图', 'areaMaps'],

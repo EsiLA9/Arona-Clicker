@@ -45,3 +45,10 @@
 好感也会逐级累积，但采用自己的配置和上限；`tests/engine/character/affection-system.test.ts` 覆盖跨级、星级锁及存档恢复。装备示例见 `tests/engine/progression/gear-system.test.ts`：材料不足或已装配时拒绝装配，满级并具备图纸时才可升 tier。
 
 修改培养规则时，应同时核对计算结果、写入端口、`characterProgressChanged` 事件和 Roster 视图；只看面板数值不足以证明存档或下游反应正确。
+
+
+## 全局收藏不是当前持有
+
+全局角色历史由正式获得和培养提交更新。查 `StatsService.characterStatistics('global', { kind: 'character' | 'variant', id })` 或同一服务的条件 DSL，例如 `$GlobalCharacterAcquisitions hoshino`、`$GlobalVariantPeakLevel HoshinoSwimsuit`。按形态分别计实际获得次数、等级/星级/好感峰值、曲线实际接收的经验、突破碎片和每种 Gear 材料；原型形态数为曾获身份数，其余按单位求和或取最大，不把不同材料合成一个值。当前持有及当前进度仍从该角色所配置的 Roster 作用域读。
+
+历史沿已采用的实际原型与差分来源分开，以包记录及世代区分同 ID 换源。失效来源的旧事实保留但不显示为新来源的经历；同源回到有效选择时此前的事实仍可查询。恢复整档时以该档当时的事实为准；切线与开新世界轮次不会重记招募。查询不创建记忆，首次获得时间没有依据则不提供。

@@ -13,10 +13,6 @@ export interface StoryCompletionState {
 }
 
 /** Condition 只读取原型统计中的累计获得数。 */
-export interface ProtoStatState {
-  readonly acquiredTotal: number;
-}
-
 /** 动态标签机制的运行时增撤覆盖。 */
 export interface SpotTagOverrideState {
   added: TagPath[];
@@ -31,7 +27,6 @@ export interface ConditionState {
   flags: Record<string, string>;
   storyLog: readonly StoryCompletionState[];
   collectedAreaMapIds?: readonly string[];
-  protoStats?: Record<string, ProtoStatState>;
   currentAreaId?: AreaId;
 }
 

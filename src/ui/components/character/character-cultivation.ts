@@ -27,7 +27,7 @@ function fields(view: CharacterCultivationView, acquired: number): Record<string
 export function renderCharacterCultivation(ctx: UIContext, variantId: string): string {
   const view = ctx.game.rosterSystem.cultivationOf(ctx.game.state, variantId);
   if (!view) return '';
-  const values = fields(view, ctx.game.rosterSystem.acquiredCountOf(ctx.game.state, variantId));
+  const values = fields(view, ctx.game.statsService.characterStatistics('global', { kind:'variant', id:variantId })?.acquisitions ?? 0);
   const value = (key: string) => `<dd data-cultivation-field="${key}">${ctx.escapeHtml(values[key])}</dd>`;
   const id = ctx.escapeHtml(variantId);
   return `<section class="character-cultivation" data-character-cultivation="${id}" aria-label="简易培养">

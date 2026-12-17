@@ -38,7 +38,6 @@ export const CONDITION_TARGET_OPTIONS: readonly ConditionTargetOption[] = [
   { value: 'hasReadStoryInRun', label: '本世界线完成剧情' },
   { value: 'visitedStoryInChain', label: '当前剧情链经过' },
   { value: 'extra', label: 'Extra 数值' },
-  { value: 'protoStat', label: '原型统计' },
   { value: 'affectionLevel', label: '好感等级' },
   { value: 'area', label: '当前所在区域' },
 ];

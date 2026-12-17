@@ -10,11 +10,11 @@
 // 编辑者只能用本库预定义函数，新增统计模式 = 注册新函数名，语法不变。
 // ============================================================
 
-import { FLOW_COUNTERS, type FlowCounter, type StatCounters } from '../contracts/stats';
+import { FLOW_COUNTERS, type CharacterStatMetric, type CharacterStatSubject, type FlowCounter, type StatCounters } from '../contracts/stats';
 
 export type StatScope = 'global' | 'currentRun' | 'init';
 
-export interface StatFnDef {
+interface CounterFnDef {
   scope: StatScope;
   /** StatCounters 字段名（produced/consumed/... 为 Record，其余为 number）；framesInInit 仅 init 层。 */
   metric: keyof StatCounters | 'framesInInit';
@@ -22,9 +22,17 @@ export interface StatFnDef {
   keyed: boolean;
 }
 
+type CharacterFnDef = { scope: 'global'; metric: CharacterStatMetric; keyed: true; subject: CharacterStatSubject['kind'] };
+export type StatFnDef = CounterFnDef | CharacterFnDef;
 export function isFlowMetric(metric: StatFnDef['metric']): metric is FlowCounter {
   return (FLOW_COUNTERS as readonly string[]).includes(metric);
 }
+
+const CHARACTER_SUFFIXES = {
+  acquisitions: 'Acquisitions', variantsAcquired: 'VariantsAcquired', peakLevel: 'PeakLevel',
+  peakStars: 'PeakStars', peakAffection: 'PeakAffection', appliedExp: 'AppliedExp',
+  appliedAffectionExp: 'AppliedAffectionExp', spentFragments: 'SpentFragments',
+} as const satisfies Record<CharacterStatMetric, string>;
 
 const FLOW_FN_NAMES = {
   inflow: 'InflowAmount', produced: 'ProducedAmount', clicked: 'ClickedAmount', rewarded: 'RewardedAmount',
@@ -35,6 +43,13 @@ export const STAT_FNS: Record<string, StatFnDef> = {
   ...Object.fromEntries(Object.entries(FLOW_FN_NAMES).flatMap(([metric, name]) =>
     Object.entries(FLOW_SCOPES).map(([prefix, scope]) =>
       ['$' + prefix + name, { scope, metric: metric as FlowCounter, keyed: true } satisfies StatFnDef]))),
+
+  ...Object.fromEntries(Object.entries(CHARACTER_SUFFIXES).flatMap(([metric, suffix]) =>
+    (['character','variant'] as const).filter(subject => subject === 'character' || metric !== 'variantsAcquired')
+      .map(subject => [
+        '$Global' + (subject === 'character' ? 'Character' : 'Variant') + suffix,
+        { scope:'global', metric:metric as CharacterStatMetric, keyed:true, subject } satisfies CharacterFnDef,
+      ]))),
 
   // itemsCollected / itemsUsed（key = itemId）
   $GlobalCollectedAmount: { scope: 'global', metric: 'itemsCollected', keyed: true },
@@ -79,7 +94,7 @@ export function parseStatCall(dsl: string): StatQuery | null {
   const tokens = dsl.trim().split(/\s+/);
   const fn = tokens[0];
   const def = STAT_FNS[fn];
-  if (!def) return null;
+  if (!Object.prototype.hasOwnProperty.call(STAT_FNS, fn)) return null;
   const args = tokens.slice(1);
 
   let initId: string | undefined;

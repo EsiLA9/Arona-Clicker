@@ -6,13 +6,12 @@ export const STORY_CONDITION_TARGETS: readonly [ConditionTarget, string][] = [
   ['flag', '存档标记'], ['hasEnh', '拥有强化'], ['hasTag', '拥有标签'], ['countTags', '标签数量'],
   ['tagCount', '分类统计'], ['stat', '统计函数'], ['hasReadStory', '完成 Story'],
   ['hasReadStoryInRun', '本次 Run 完成 Story'], ['visitedStoryInChain', '链路经过 Story'],
-  ['extra', 'Extra'], ['protoStat', '原型统计'], ['affectionLevel', '好感等级'], ['area', '当前区域'],
+  ['extra', 'Extra'], ['affectionLevel', '好感等级'], ['area', '当前区域'],
 ];
 
 export const STORY_CONDITION_REFERENCES: Partial<Record<ConditionTarget, StoryReferenceKind>> = {
   resource: 'resource', spotLevel: 'spot', hasEnh: 'enhancement',
   hasReadStory: 'story', hasReadStoryInRun: 'story', visitedStoryInChain: 'story',
-  protoStat: 'character', affectionLevel: 'variant', area: 'area', hasAreaMap: 'areaMap',
 };
 
 export const STORY_CONDITION_COMPARATORS: readonly [Comparator, string][] = [
@@ -34,7 +33,6 @@ const FIELD_LABELS: Partial<Record<ConditionTarget, Partial<ConditionFieldLabels
   hasReadStoryInRun: { key: 'Story', value: '本次游玩的完成状态值' },
   visitedStoryInChain: { key: 'Story', value: '本次剧情链的经过状态值' },
   extra: { key: 'Extra 路径', value: '转换后的数值' },
-  protoStat: { key: '角色原型', comparator: '次数关系', value: '累计获得次数' },
   affectionLevel: { key: '角色版本', value: '好感等级' },
   area: { key: '区域', value: '位置状态值' },
   hasAreaMap: { key: '区域地图', value: '已收录状态值' },
@@ -57,7 +55,6 @@ export const STORY_CONDITION_HINTS: Partial<Record<ConditionTarget, string>> = {
   hasReadStoryInRun: '本次游玩完成过该 Story 时为 1，否则为 0。',
   visitedStoryInChain: '本次剧情链经过该 Story 时为 1，否则为 0。',
   extra: '填写 ExtraPath，读取合并视图数值。',
-  protoStat: '选择角色原型。获得次数按该原型汇总。',
   area: '当前位置与所选区域相同时，位置状态值为 1，否则为 0。',
 };
 export function entryConditionField(path: readonly (string | number)[]): { label: string; optional?: boolean; absent?: string } | undefined {

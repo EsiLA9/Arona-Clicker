@@ -28,5 +28,5 @@ it('charges only the confirmed variant and cannot advance a second star on old i
   expect(commands.breakthroughStar({ accepted: quote.terms })).toMatchObject({ status:'committed',replayed:true });
   expect(game.state.roster?.[variant.id]?.stars).toBe(1);
   expect(game.state.fragments?.[variant.id] ?? 0).toBe(0);
-  expect(game.state.protoStats?.[variant.proto].cultTotal).toBe(cost);
+  expect(game.statsService.characterStatistics('global', { kind:'variant',id:variant.id })?.spentFragments).toBe(cost);
 });

@@ -12,7 +12,7 @@ import type { Account, AccountSettlement, PaymentAuthorization, PaymentRow } fro
 import { accountKey, authorizePayment, itemAccount, numericAmount } from '../services/economy/payment-authorization';
 import { bindPaymentAccount, readPaymentAccount, type PaymentAddress } from '../services/economy/payment-accounts';
 import type { CommandPreparation } from '../contracts/runtime/command-outcome';
-import { CommandCommit, detachReceipt } from '../runtime/command-commit';
+import { CommandCommit, detachReceipt, ready } from '../runtime/command-commit';
 import { prepareCommandState } from './command-state-draft';
 import { readResourceAt, readResourceAmount, resolveResourceAddress, sameWalletOwner, type ResourceAddress, type ResourceWalletDefinitions } from './resource-balances';
 // ============================================================
@@ -54,7 +54,7 @@ import type { SpotTransactionCommit } from '../contracts/runtime/mutation';
 import type { EffectMutationPort } from '../contracts/runtime/effect-mutation';
 import type { WorldInformationTargetRef } from '../../engine/contracts/world-information';
 import { deleteAtPath, extra, getAtPath, isFloat, setAtPath, toNumber } from '../../engine/extra/index';
-import { addLifetime, memoryOf, recordGearProgress, recordVariantOwned, recordVariantProgress } from './character-memory';
+import { readVariantHistory, recordCharacterHistory, type CharacterHistoryReader, type CharacterHistoryIdentity } from './character-history';
 import type { GearActionReason } from '../contracts/progression/gear-query';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
 import type { GachaPoolState, GearCostDef, GearDef, VariantProgress } from '../types/character';
@@ -260,6 +260,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** 差分目录读取器（由 GameInstance 注入 registry 视图，供 acquireCharacter/培养/色彩/好感解析定义）。 */
   private characterCatalog: {
     rosterScope(): Account['scope'];
+    historyIdentity: CharacterHistoryReader;
     getVariant(id: VariantId): import('../types/character').CharacterVariantDef | undefined;
     getCurve(id: string): import('../types/character').CultivateCurveDef | undefined;
     getColorGroup(id: string): import('../../data-services/contracts/color').ColorGroupDef | undefined;
@@ -271,6 +272,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
 
   setCharacterCatalog(reader: {
     rosterScope(): Account['scope'];
+    historyIdentity: CharacterHistoryReader;
     getVariant(id: VariantId): import('../types/character').CharacterVariantDef | undefined;
     getCurve(id: string): import('../types/character').CultivateCurveDef | undefined;
     getColorGroup(id: string): import('../../data-services/contracts/color').ColorGroupDef | undefined;
@@ -294,14 +296,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return this.progression.resolveAffectionConfig(this.characterCatalog?.getAffectionConfig());
   }
 
-  /** 重算并刷新某原型的「历史最高总好感」（只增不减；Memory 永远 global）。 */
-  private refreshAffectionTotalEver(state: AronaClickerState, character: Character): void {
-    let sum = 0;
-    for (const [vid, e] of Object.entries(state.roster ?? {})) {
-      if (this.characterCatalog?.getVariant(vid)?.proto === character) sum += e.affectionLevel ?? 1;
-    }
-    const mem = memoryOf(state, character);
-    if (sum > mem.affectionTotalEver) mem.affectionTotalEver = sum;
+  private historyIdentity(variantId: VariantId): CharacterHistoryIdentity {
+    const identity = this.characterCatalog?.historyIdentity(variantId);
+    if (!identity) throw new Error('CharacterHistorySourceUnavailable:' + variantId);
+    return identity;
   }
 
   /** Written by the payment owner inside the same synchronous business draft. */
@@ -623,6 +621,7 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const variant = this.characterCatalog?.getVariant(variantId);
     if (!variant) throw new Error(`[acquireCharacter] 未知差分: ${variantId}`);
     const state = this.current;
+    const historyIdentity = this.historyIdentity(variantId);
     state.roster ??= {};
     state.fragments ??= {};
 
@@ -638,7 +637,6 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
         exp: 0,
         stars: 0,
         colorEquipment: null,
-        acquiredCount: 1,
         affectionLevel: 1,
         affectionExp: 0,
       };
@@ -646,7 +644,6 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       duplicate = true;
       shards = rewards?.shards ?? 1;
       bonusResources = rewards?.bonusResources ?? {};
-      existing.acquiredCount += 1;
       if (!accountedRewards) {
         this.writeFragmentBalance(variantId,(state.fragments[variantId] ?? 0) + shards,true);
         for (const [resource, amount] of Object.entries(bonusResources)) {
@@ -655,16 +652,9 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       }
     }
 
-    const mem = memoryOf(state, variant.proto);
-    if (!duplicate) {
-      recordVariantOwned(mem, variantId);
-      recordVariantProgress(mem, state.roster[variantId]);
-    }
-    this.refreshAffectionTotalEver(state, variant.proto);
-
-    const stats = (state.protoStats ??= {});
-    const ps = (stats[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 });
-    ps.acquiredTotal += 1;
+    // An acquisition is evidence of an acquisition, not of an existing
+    // roster level, which may have been earned under a different winner.
+    recordCharacterHistory(state, historyIdentity, { acquisitions: 1, peakLevel: 1, peakAffection: 1 });
 
     this.commitEffectReceipt('grantCharacter');
     this.emit({ type: 'characterAcquired', variantId, via, duplicate, shards, bonusResources });
@@ -695,11 +685,10 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const result = this.progression!.applyAffectionExp(config, entry, cap, variant, delta);
     if (!result.ok) return { ok: false, newLevel: entry.affectionLevel ?? 1, newExp: entry.affectionExp ?? 0 };
 
+    const identity = this.historyIdentity(variantId);
     this.current.roster![variantId] = result.entry;
-    const mem = memoryOf(this.current, variant.proto);
-    recordVariantProgress(mem, result.entry);
-    addLifetime(mem, { affectionGained: delta });
-    this.refreshAffectionTotalEver(this.current, variant.proto);
+    recordCharacterHistory(this.current, identity, { appliedAffectionExp: result.applied,
+      ...(result.leveledUp ? { peakAffection: result.entry.affectionLevel } : {}) });
     this.commitEffectReceipt('addAffectionExp');
     this.emit({
       type: 'characterProgressChanged',
@@ -808,36 +797,41 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return { gear, entry };
   }
 
-  private gearCostsPayable(costs?: GearCostDef[]): boolean {
-    for (const cost of costs ?? []) {
-      if ((this.current.inventory[cost.itemId] ?? 0) < cost.amount) return false;
-    }
-    return true;
+  private gearCosts(costs: readonly GearCostDef[] = []): Record<string, number> {
+    const counts: Record<string, number> = Object.create(null);
+    for (const { itemId, amount } of costs) counts[itemId] = (counts[itemId] ?? 0) + amount;
+    return counts;
   }
 
-  private payGearCosts(costs?: GearCostDef[]): void {
-    for (const cost of costs ?? []) this.removeItem(cost.itemId, cost.amount);
+  private gearCostsPayable(costs: Record<string, number>): boolean {
+    return Object.entries(costs).every(([id, count]) => Number.isSafeInteger(count) && count >= 0
+      && (this.current.inventory[id] ?? 0) >= count);
   }
 
-  private recordGearMemory(variantId: VariantId, entry: VariantProgress): void {
-    const variant = this.characterCatalog?.getVariant(variantId);
-    if (!variant) return;
-    recordGearProgress(memoryOf(this.current, variant.proto), variantId, entry.gear ?? []);
+  private payGearCosts(costs: Record<string, number>): void {
+    for (const [id, count] of Object.entries(costs)) if (count && !this.removeItem(id,count)) throw new Error('GearCostChanged');
+  }
+
+  private commitGear<T extends { ok: boolean; reason?: GearActionReason }>(name: string, write: () => T): T | { ok: false; reason: 'unknown' } {
+    const result = this.commandCommit.execute(name, () => ready(this.writeThenReact(write)));
+    return result.status === 'committed' ? result.result : { ok: false, reason: 'unknown' };
   }
 
   /** 装配装备到空槽：消耗 T1 图纸 ×N 写入 tier 1 / level 1 / exp 0。不提供卸下。 */
   equipGear(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: GearActionReason } {
+    if (!this.workState) return this.commitGear('character.equipGear', () => this.equipGear(variantId, slotIndex));
     const ctx = this.gearContext(variantId, slotIndex);
     if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
     const { gear, entry } = ctx;
-    entry.gear ??= [];
-    if (entry.gear[slotIndex]) return { ok: false, reason: 'already-equipped' };
+    if (entry.gear?.[slotIndex]) return { ok: false, reason: 'already-equipped' };
     const tier1 = gear.tiers.find(t => t.tier === 1);
     if (!tier1) return { ok: false, reason: 'no-tier' };
-    if (!this.gearCostsPayable(tier1.upgradeCost)) return { ok: false, reason: 'insufficient-material' };
-    this.payGearCosts(tier1.upgradeCost);
-    entry.gear[slotIndex] = { tier: 1, level: 1, exp: 0 };
-    this.recordGearMemory(variantId, entry);
+    const spentMaterials = this.gearCosts(tier1.upgradeCost);
+    if (!this.gearCostsPayable(spentMaterials)) return { ok: false, reason: 'insufficient-material' };
+    const identity = this.historyIdentity(variantId);
+    this.payGearCosts(spentMaterials);
+    (entry.gear ??= [])[slotIndex] = { tier: 1, level: 1, exp: 0 };
+    recordCharacterHistory(this.current, identity, { spentMaterials });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: 1, source: 'equipGear' });
     return { ok: true };
   }
@@ -849,7 +843,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     itemId: string,
     count: number,
   ): { ok: boolean; reason?: GearActionReason } {
-    if (!Number.isInteger(count) || count <= 0) return { ok: false, reason: 'unknown' };
+    if (!this.workState) return this.commitGear('character.feedGearExp', () => this.feedGearExp(variantId,slotIndex,itemId,count));
+    if (!Number.isSafeInteger(count) || count <= 0) return { ok: false, reason: 'unknown' };
     const ctx = this.gearContext(variantId, slotIndex);
     if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
     const progress = ctx.entry.gear?.[slotIndex];
@@ -860,20 +855,22 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const material = this.characterCatalog?.getGearConfig()?.expItems.find(m => m.itemId === itemId);
     if (!material) return { ok: false, reason: 'invalid-material' };
     if ((this.current.inventory[itemId] ?? 0) < count) return { ok: false, reason: 'insufficient-material' };
-    this.removeItem(itemId, count);
+    const identity = this.historyIdentity(variantId);
+    this.payGearCosts({ [itemId]:count });
     progress.exp += material.exp * count;
     while (progress.level < tierDef.levelCap && progress.exp >= tierDef.expPerLevel) {
       progress.exp -= tierDef.expPerLevel;
       progress.level += 1;
     }
     if (progress.level >= tierDef.levelCap) progress.exp = 0;
-    this.recordGearMemory(variantId, ctx.entry);
+    recordCharacterHistory(this.current, identity, { spentMaterials: { [itemId]: count } });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: progress.level, source: 'feedGearExp' });
     return { ok: true };
   }
 
   /** 当前 tier 满级后，消耗下一 tier 图纸升级 tier（等级/经验保留）。 */
   upgradeGearTier(variantId: VariantId, slotIndex: number): { ok: boolean; reason?: GearActionReason } {
+    if (!this.workState) return this.commitGear('character.upgradeGearTier', () => this.upgradeGearTier(variantId,slotIndex));
     const ctx = this.gearContext(variantId, slotIndex);
     if (!ctx.gear || !ctx.entry) return { ok: false, reason: ctx.reason ?? 'unknown' };
     const progress = ctx.entry.gear?.[slotIndex];
@@ -883,10 +880,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (progress.level < tierDef.levelCap) return { ok: false, reason: 'not-max-level' };
     const nextTier = ctx.gear.tiers.find(t => t.tier === progress.tier + 1);
     if (!nextTier) return { ok: false, reason: 'max-tier' };
-    if (!this.gearCostsPayable(nextTier.upgradeCost)) return { ok: false, reason: 'insufficient-material' };
-    this.payGearCosts(nextTier.upgradeCost);
+    const spentMaterials = this.gearCosts(nextTier.upgradeCost);
+    if (!this.gearCostsPayable(spentMaterials)) return { ok: false, reason: 'insufficient-material' };
+    const identity = this.historyIdentity(variantId);
+    this.payGearCosts(spentMaterials);
     progress.tier = nextTier.tier;
-    this.recordGearMemory(variantId, ctx.entry);
+    recordCharacterHistory(this.current, identity, { spentMaterials });
     this.emit({ type: 'characterProgressChanged', variantId, domain: 'gear', after: progress.tier, source: 'upgradeGearTier' });
     return { ok: true };
   }
@@ -1112,21 +1111,18 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     if (!result.ok) return { ok: false, newLevel: entry.level, newExp: entry.exp };
 
     const state = this.current;
+    const identity = this.historyIdentity(variantId);
     state.roster![variantId] = result.entry;
-    const mem = memoryOf(state, variant.proto);
-    recordVariantProgress(mem, result.entry);
-    addLifetime(mem, { expGained: amount });
-    const ps = (state.protoStats ??= {})[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 };
-    ps.cultTotal += amount;
-    if (result.leveledUp) {
-      this.emit({
-        type: 'characterProgressChanged',
-        variantId,
-        domain: 'level',
-        after: result.entry.level,
-        source: 'addExp',
-      });
-    }
+    recordCharacterHistory(state, identity, { appliedExp: result.applied,
+      ...(result.leveledUp ? { peakLevel: result.entry.level } : {}) });
+    this.emit({
+      type: 'characterProgressChanged',
+      variantId,
+      domain: result.leveledUp ? 'level' : 'experience',
+      before: entry.level,
+      after: result.entry.level,
+      source: 'addExp',
+    });
     return { ok: true, newLevel: result.entry.level, newExp: result.entry.exp };
   }
 
@@ -1137,15 +1133,12 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const state = this.current;
     const entry = state.roster?.[variantId];
     if (!variant || !entry || entry.stars !== expectedStars || !this.workState) throw new Error('StarSettlementConflict');
+    const identity = this.historyIdentity(variantId);
     return this.settleCommerce(payment, () => {
       this.applyAuthorizedPayment(payment);
       entry.stars++;
       const starsAfter = entry.stars;
-      const mem = memoryOf(state, variant.proto);
-      recordVariantProgress(mem, entry);
-      addLifetime(mem, { cultivateSpent: spent });
-      (state.protoStats ??= {})[variant.proto] ??= { acquiredTotal: 0, cultTotal: 0 };
-      state.protoStats[variant.proto].cultTotal += spent;
+      recordCharacterHistory(state, identity, { spentFragments: spent, peakStars: starsAfter });
       this.emit({
         type: 'characterProgressChanged', variantId, domain: 'star', before: expectedStars,
         after: starsAfter, source: 'breakthroughStar',
@@ -1504,7 +1497,9 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
       }
       case 'grantCharacter': {
         const entry = state.roster?.[effect.target];
-        return { owned: Boolean(entry), acquiredCount: entry?.acquiredCount ?? 0, fragments: state.fragments?.[effect.target] ?? 0 };
+        const identity = this.characterCatalog?.historyIdentity(effect.target);
+        const acquisitions = identity ? readVariantHistory(state, identity)?.acquisitions ?? 0 : 0;
+        return { owned: Boolean(entry), acquiredCount: acquisitions, fragments: state.fragments?.[effect.target] ?? 0 };
       }
       case 'addAffectionExp': {
         const entry = state.roster?.[effect.target];

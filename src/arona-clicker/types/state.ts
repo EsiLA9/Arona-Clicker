@@ -1,4 +1,5 @@
 import type { OfflineWindow } from '../contracts/runtime/save-checkpoint';
+import type { CharacterHistory } from '../state/character-history';
 import type { AreaId, EnhancementId, InitId, ItemId, SpotId, StoryId } from '../../engine/types/ids';
 import type { ExtraCompound } from '../../engine/types/extra';
 import type { CharaCustomOverride } from './chara-profile';
@@ -17,7 +18,7 @@ import type { Character } from './ids';
 import type { StoredCustomTheme, ThemeAttachment, UserThemeState } from './user-theme';
 import type { EntityPresentationKey } from '../../data-services/contracts/entity-presentation';
 import type { AreaStoryDelivery, CompletedStory, StoryEffectStart, StoryEntryReadProgress, StoryReadLog } from './story-state';
-import type { CharacterMemory, GachaPoolState, ProtoStat, VariantProgress } from './character';
+import type { GachaPoolState, VariantProgress } from './character';
 import type { ShopPurchaseRecord } from '../../data-services/contracts/shop';
 import type { SavedTimedAffectorEffects } from '../../engine/contracts/timed-affector';
 import type { StoryCursorCollection } from '../../engine/contracts/story-cursor';
@@ -109,9 +110,8 @@ export interface PlayerState {
   /** Global 表现偏好：只保存实体附加内容 ID，不保存最终文本或主题。 */
   entityPresentationSelections?: Record<EntityPresentationKey, string>;
   worldPool?: VariantId[];
-  protoStats?: Record<string, ProtoStat>;
-  /** 跨世界线角色记忆（永远 global，不随 Init 重置；不进 PER_INIT_FIELD_SPECS）。 */
-  characterMemory?: Record<Character, CharacterMemory>;
+  /** Global actual acquisition and cultivation facts. */
+  characterHistory?: CharacterHistory;
   /** 账号级角色等级开放上限（缺省 = 无上限）；提升机制后续接入。 */
   accountLevelCap?: number;
   /** 跨世界线的 Shop 购买事实（key 经 ShopPurchaseRecord resolver 生成）。 */

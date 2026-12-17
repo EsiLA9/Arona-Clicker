@@ -31,10 +31,26 @@ export interface StatsContext {
   global: StatCounters; currentInit: InitId | null; currentInitStats: InitStatCounters | null; currentRun: RunStatsView | null;
 }
 
+export type CharacterStatSubject = Readonly<{ kind: 'character' | 'variant'; id: string }>;
+export interface CharacterStatistics {
+  readonly scope: 'global';
+  readonly acquisitions: number;
+  readonly variantsAcquired: number;
+  readonly peakLevel: number;
+  readonly peakStars: number;
+  readonly peakAffection: number;
+  readonly appliedExp: number;
+  readonly appliedAffectionExp: number;
+  readonly spentFragments: number;
+  readonly spentMaterials: Readonly<Record<string, number>>;
+}
+export type CharacterStatMetric = Exclude<keyof CharacterStatistics, 'scope' | 'spentMaterials'>;
+
 /** 统计消费者（Condition / Runtime / UI）所需的只读查询端口。 */
 export interface StatsQueryContext {
   getSnapshot(): StatsSnapshot;
   getContext(): StatsContext;
+  characterStatistics(scope: 'global', subject: CharacterStatSubject): CharacterStatistics | null;
   evaluate(dsl: string): number | null;
   hasCompletedStoryThisRun(storyId: StoryId): boolean;
 }

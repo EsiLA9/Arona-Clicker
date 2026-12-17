@@ -48,12 +48,12 @@ export function affectionLevelCapOf(config: AffectionConfigView, variant: Charac
   return Math.min(table[idx] ?? config.maxLevel, config.maxLevel);
 }
 
-export interface AffectionApplyResult { ok: boolean; entry: VariantProgress; leveledUp: boolean; }
+export interface AffectionApplyResult { ok: boolean; entry: VariantProgress; leveledUp: boolean; applied: number; }
 
 export function applyAffectionExp(config: AffectionConfigView, entry: VariantProgress, cap: number, _variant: CharacterVariantDef | undefined, delta: number): AffectionApplyResult {
   let level = entry.affectionLevel ?? 1;
   let exp = entry.affectionExp ?? 0;
-  if (delta <= 0 || level >= cap) return { ok: false, entry, leveledUp: false };
+  if (!Number.isFinite(delta) || !Number.isFinite(exp + delta) || delta <= 0 || level >= cap) return { ok: false, entry, leveledUp: false, applied: 0 };
   let leveledUp = false;
   let remaining = exp + delta;
   while (level < cap) {
@@ -64,5 +64,5 @@ export function applyAffectionExp(config: AffectionConfigView, entry: VariantPro
     leveledUp = true;
   }
   exp = level >= cap ? 0 : remaining;
-  return { ok: true, entry: { ...entry, affectionLevel: level, affectionExp: exp }, leveledUp };
+  return { ok: true, entry: { ...entry, affectionLevel: level, affectionExp: exp }, leveledUp, applied: level >= cap ? Math.max(0, delta - remaining) : delta };
 }

@@ -44,11 +44,6 @@ export type ConditionTarget =
   | 'visitedStoryInChain'
   /** Extra 三层合并视图数值比较。key = ExtraPath，actual = toNumber(合并视图)，缺失 → 0（见 docs/13 §6.2）。 */
   | 'extra'
-  /**
-   * 原型聚合统计（Character 重构，docs-818/12-character-rework.md §3）。
-   * key = 原型角色 id，actual = protoStats[key].acquiredTotal，缺失 → 0。
-   */
-  | 'protoStat'
   /** 好感等级（key = VariantId，actual = 该角色当前好感等级，未拥有/缺失 → 0）。 */
   | 'affectionLevel'
   /** 当前所在 Area 是否为指定 Area（key = AreaId，actual = currentAreaId === key ? 1 : 0）。 */

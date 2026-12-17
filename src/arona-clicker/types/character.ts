@@ -45,7 +45,6 @@ import type { CharacterAcquireVia, EquipmentId, SkillId, TraitId, VariantId } fr
 export interface VariantProgress {
   variantId: VariantId;
   acquiredVia: CharacterAcquireVia;
-  acquiredCount: number;
   level: number;
   exp: number;
   stars: number;
@@ -80,31 +79,6 @@ export interface TraitProgress {
   state: 'active' | 'inactive' | 'abandoned';
   learnedAt?: number;
   proficiency?: number;
-}
-
-/** 跨世界线角色记忆：永远 global（不进 PER_INIT_FIELD_SPECS），只存历史最大值与历史事实。 */
-export interface CharacterMemory {
-  variants: Record<VariantId, VariantMemory>;
-  affectionTotalEver: number;
-  variantsEverOwned: VariantId[];
-  lifetime: { expGained: number; cultivateSpent: number; affectionGained: number };
-}
-
-/** 单差分的记忆（只增不减的历史最大值 / 事实）。 */
-export interface VariantMemory {
-  maxLevel: number;
-  maxStars: number;
-  maxAffection: number;
-  maxSkillLevels?: Record<SkillId, number>;
-  maxGearTier?: [number, number, number];
-  maxFavoriteTier?: number;
-  maxUniqueWeaponStars?: number;
-  traitsEverLearned?: TraitId[];
-}
-
-export interface ProtoStat {
-  acquiredTotal: number;
-  cultTotal: number;
 }
 
 export interface GachaPoolState {

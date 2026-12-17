@@ -45,7 +45,13 @@ const STAT_TEXT: Record<string, string> = {
 export function statText(dsl: string, nameOf: NonNullable<ConditionPresentationOptions['nameOf']>): string {
   const parsed = parseStatCall(dsl);
   const template = parsed && STAT_TEXT[parsed.fn];
-  if (!parsed || !template) return dsl;
+  if (!parsed) return dsl;
+  if ('subject' in parsed.def && parsed.key) {
+    const labels = { acquisitions:'获得次数',variantsAcquired:'已获形态数',peakLevel:'等级峰值',peakStars:'星级峰值',
+      peakAffection:'好感峰值',appliedExp:'实际培养经验',appliedAffectionExp:'实际好感经验',spentFragments:'突破碎片支出' };
+    return `全局 · ${nameOf(parsed.def.subject, parsed.key)} ${labels[parsed.def.metric]}`;
+  }
+  if (!template) return dsl;
   const key = parsed.key === undefined ? '' : nameOf(parsed.def.metric === 'itemsCollected' || parsed.def.metric === 'itemsUsed' ? 'item' : 'resource', parsed.key);
   return template.replace('{key}', key).replace('{init}', parsed.initId ? nameOf('init', parsed.initId) : '');
 }
@@ -77,7 +83,6 @@ export function describeConditionLeaf(condition: Condition, options: ConditionPr
     case 'visitedStoryInChain': return booleanConditionText(`当前剧情链经过 ${nameOf('story', condition.key)}`, condition, value);
     case 'tagCount': return `「${condition.key}」标签收集数 ${comparator} ${value}`;
     case 'extra': return `数据 ${condition.key} ${comparator} ${value}`;
-    case 'protoStat': return `${nameOf('character', condition.key)} 获得次数 ${comparator} ${value}`;
     case 'affectionLevel': return `${nameOf('character', condition.key)} 好感等级 ${comparator} ${value}`;
     case 'area': return `当前所在区域 ${comparator} ${nameOf('area', condition.key)}`;
     default: return `${condition.target} ${condition.key} ${comparator} ${value}`;

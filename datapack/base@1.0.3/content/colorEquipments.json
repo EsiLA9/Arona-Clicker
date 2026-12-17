@@ -43,8 +43,8 @@
       "colorGroupId": "base:colorgroup:hoshino-gradient",
       "description": "夏日泳池的清凉套装，穿戴期间每帧信用点 +2。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 1
       },
@@ -80,8 +80,8 @@
       "colorGroupId": "base:colorgroup:abydos-duotone",
       "description": "阿比多斯学园的古老传承，穿戴期间每帧信用点 +3。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 2
       },
@@ -117,8 +117,8 @@
       "colorGroupId": "base:colorgroup:prism-pie",
       "description": "多彩棱镜的抽象集合，穿戴期间每帧信用点 +1。",
       "unlock": {
-        "target": "protoStat",
-        "key": "mika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
         "comparator": ">=",
         "value": 1
       },
@@ -154,8 +154,8 @@
       "colorGroupId": "base:colorgroup:radial-dawn",
       "description": "破晓时分的暖色光晕，穿戴期间每帧信用点 +2。",
       "unlock": {
-        "target": "protoStat",
-        "key": "shiroko",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
         "comparator": ">=",
         "value": 1
       },

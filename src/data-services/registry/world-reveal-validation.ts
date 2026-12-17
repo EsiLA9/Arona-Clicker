@@ -4,7 +4,7 @@ const targets = new Set(['existence', 'name', 'utility', 'condition']);
 const comparators = new Set(['==', '!=', '>=', '<=', '>', '<']);
 const conditionTargets = new Set([
   'alwaysTrue', 'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat',
-  'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area', 'hasAreaMap',
+  'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'affectionLevel', 'area', 'hasAreaMap',
 ]);
 
 export function isWorldCondition(value: unknown): boolean {

@@ -11,7 +11,7 @@ import { storyEntryType, type StoryEntryDef } from '../../data-services/contract
 import { emptyStoryAuthoring, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import type { Datapack } from '../../data-services/contracts/datapack';
-import { bindPreparedContent, prepareCompiledDatapacks, preparedStoryOrigin, type PreparedContent } from '../../data-services/datapack/content-build';
+import { bindPreparedContent, prepareCompiledDatapacks, preparedDefinitionOrigin, type BoundDeclarationTable, type PreparedContent } from '../../data-services/datapack/content-build';
 // ============================================================
 // arona-clicker/runtime-game-instance.ts — AronaClicker Runtime（组合根 + 门面）
 //
@@ -267,7 +267,7 @@ export class GameInstance {
   }, () => this.mutations.stateForRules().totalFrames, (table, key) => this.resolveWitnessSource?.(table, key));
 
 
-  private readonly boundStoryRows = new Map<string, Map<string, unknown>>();
+  private readonly boundDefinitionRows = new Map<BoundDeclarationTable, Map<string, unknown>>();
   private disposed = false;
   readonly #writeGate: GameWriteGate;
   private readonly saveCodec: (ctx: SaveBuildContext) => SaveData;
@@ -281,10 +281,10 @@ export class GameInstance {
       refreshVisibility: () => this.refreshVisibility(),
       recheckStudentBlocks: () => this.recheckStudentBlocks(),
       assertUnpublishedOwner: () => this.#writeGate.assertPreparing(),
-      storyOrigin: (table, id) => {
+      definitionOrigin: (table, id) => {
         const content = this.boundContent;
-        if (!content || this.boundStoryRows.get(table)?.get(id) !== this.registry[table].get(id)) return undefined;
-        return preparedStoryOrigin(content, table, id);
+        if (!content || this.boundDefinitionRows.get(table)?.get(id) !== this.registry[table].get(id)) return undefined;
+        return preparedDefinitionOrigin(content, table, id);
       },
     }, options);
     const variantTranslation = new VariantTranslationService({
@@ -1152,8 +1152,8 @@ export class GameInstance {
     validateOwnedAffectorContent(this.registry, plan.affectors);
     validateAuthoredTimedTriggerGrants(this.registry, plan.affectors, plan.triggers);
     this.boundContent = content;
-    for (const table of ['stories', 'activeStories', 'passiveStories'] as const) {
-      this.boundStoryRows.set(table, new Map<string, unknown>(this.registry[table].entries()));
+    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants'] as const) {
+      this.boundDefinitionRows.set(table, new Map<string, unknown>(this.registry[table].entries()));
     }
     this.sessionService.invalidateTimerLease();
     this.affectorEngine.load(plan.affectors);

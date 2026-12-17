@@ -22,7 +22,7 @@ export class ColorGroupBuilder {
   primary(color: string): this { return this.slot('primary', color); }
   theme(tokens: Partial<Record<ThemeToken, string>>): this { this._theme = { ...this._theme, ...tokens }; return this; }
   unlock(condition: Condition | ConditionGroup): this { this._unlock = condition; return this; }
-  unlockProtoStat(character: Character, minAcquired = 1): this { this._unlock = cond('protoStat', String(character), '>=', minAcquired); return this; }
+  unlockCharacterAcquisitions(character: Character, minAcquired = 1): this { this._unlock = cond('stat', '$GlobalCharacterAcquisitions ' + character, '>=', minAcquired); return this; }
   unlockFlag(flag: string): this { this._unlock = cond('flag', flag, '>=', 1); return this; }
 
   build(): ColorGroupDef {

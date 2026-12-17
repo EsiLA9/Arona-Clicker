@@ -17,7 +17,7 @@ export * from './game-num-query';
 export * from './chat-flow';
 export * from './chat-presentation';
 export type { EffectRuntimeHandler } from './effect-runtime';
-export type { AffectorRuntimeState, ConditionState, EffectRuntimeState, FunctionalityState, GameNumState, ProtoStatState, SpotTagOverrideState, StatsState, StoryCompletionState, TickState, TriggerState, ValueState } from './state-query';
+export type { AffectorRuntimeState, ConditionState, EffectRuntimeState, FunctionalityState, GameNumState, SpotTagOverrideState, StatsState, StoryCompletionState, TickState, TriggerState, ValueState } from './state-query';
 export type { InitStatCounters, InitStatsMap, ResourceAmounts, RunStatsView, StatCounters, StatsContext, StatsQueryContext, StatsSnapshot } from './stats';
 export type { ResourceAmount } from './resource';
 export type { EngineEventShape, EventOf } from './event';

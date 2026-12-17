@@ -53,13 +53,13 @@ export function expToNext(curve: CurveView, level: number): number {
 export interface ExpApplyResult {
   ok: boolean;
   entry: VariantProgress;
-  leveledUp: boolean;
+  leveledUp: boolean; applied: number;
 }
 
 /** 经验推演：跨级逐级扣减，达到有效上限后溢出截断。 */
 export function applyExp(curve: CurveView, entry: VariantProgress, amount: number, cap: number): ExpApplyResult {
   let { level } = entry;
-  if (amount <= 0 || level >= cap) return { ok: false, entry, leveledUp: false };
+  if (!Number.isFinite(amount) || !Number.isFinite(entry.exp + amount) || amount <= 0 || level >= cap) return { ok: false, entry, leveledUp: false, applied: 0 };
 
   let leveledUp = false;
   let remaining = entry.exp + amount;
@@ -71,7 +71,7 @@ export function applyExp(curve: CurveView, entry: VariantProgress, amount: numbe
     leveledUp = true;
   }
   const exp = level >= cap ? 0 : remaining;
-  return { ok: true, entry: { ...entry, level, exp }, leveledUp };
+  return { ok: true, entry: { ...entry, level, exp }, leveledUp, applied: level >= cap ? Math.max(0, amount - remaining) : amount };
 }
 
 export interface StarCheckResult {

@@ -22,7 +22,7 @@ export function refreshCultivation(ctrl: UIController, variantId: string, feedba
     return;
   }
   for (const host of hosts) {
-    patchCharacterCultivation(host, view, ctrl.game.rosterSystem.acquiredCountOf(ctrl.game.state, variantId));
+    patchCharacterCultivation(host, view, ctrl.game.statsService.characterStatistics('global', { kind:'variant', id:variantId })?.acquisitions ?? 0);
     const status = host.querySelector<HTMLElement>('[data-cultivation-feedback]');
     if (status && feedback !== undefined) status.textContent = feedback;
   }

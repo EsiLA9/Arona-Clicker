@@ -1586,7 +1586,6 @@
   - `'hasReadStoryInRun'`
   - `'visitedStoryInChain'`
   - `'extra'`
-  - `'protoStat'`
   - `'affectionLevel'`
   - `'area'`
   - `'hasAreaMap'`

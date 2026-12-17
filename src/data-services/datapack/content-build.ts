@@ -61,6 +61,7 @@ export interface PreparedContent {
 }
 
 export type StorySourceTable = 'activeStories' | 'passiveStories' | 'stories';
+export type BoundDeclarationTable = StorySourceTable | 'characters' | 'characterVariants';
 
 type AffectorRow = NonNullable<Datapack['affectorPacks']>[number];
 type TriggerRow = NonNullable<Datapack['triggerDefs']>[number];
@@ -70,7 +71,7 @@ type PreparedImage = {
   triggers: readonly TriggerRow[];
   facts: () => unknown;
   mergedDefinition: (table: string, key: string) => unknown;
-  storyOrigins: ReadonlyMap<string, string>;
+  definitionOrigins: ReadonlyMap<string, string>;
 };
 
 const images = new WeakMap<PreparedContent, PreparedImage>();
@@ -78,10 +79,10 @@ const images = new WeakMap<PreparedContent, PreparedImage>();
 /** Only a successful strict build receives a token that an instance can consume. */
 function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order: readonly string[],
   origins: readonly string[]): PreparedContent {
-  const storyOrigins = new Map<string, string>();
+  const definitionOrigins = new Map<string, string>();
   for (const [index, datapack] of datapacks.entries()) {
-    for (const table of ['stories', 'activeStories', 'passiveStories'] as const) {
-      for (const value of datapack[table]) storyOrigins.set(JSON.stringify([table, value.id]), origins[index]!);
+    for (const table of ['stories', 'activeStories', 'passiveStories', 'characters', 'characterVariants'] as const) {
+      for (const value of datapack[table] ?? []) definitionOrigins.set(JSON.stringify([table, value.id]), origins[index]!);
     }
   }
   const affectors = new Map<string, AffectorRow>();
@@ -107,7 +108,7 @@ function sealPrepared(registry: Registry, datapacks: readonly Datapack[], order:
     triggers: structuredClone([...triggers.values()]),
     facts: installation.facts,
     mergedDefinition: installation.mergedDefinition,
-    storyOrigins,
+    definitionOrigins,
   });
   return content;
 }
@@ -120,9 +121,9 @@ export function bindPreparedContent(content: PreparedContent, registry: Registry
   return { affectors: structuredClone([...image.affectors]), triggers: structuredClone([...image.triggers]) };
 }
 
-/** Logical winner identity follows the same keyed merge order as the installed Story tables. */
-export function preparedStoryOrigin(content: PreparedContent, table: StorySourceTable, id: string): string | undefined {
-  return images.get(content)?.storyOrigins.get(JSON.stringify([table, id]));
+/** Logical winner identity follows the same keyed merge order as the installed declaration tables. */
+export function preparedDefinitionOrigin(content: PreparedContent, table: BoundDeclarationTable, id: string): string | undefined {
+  return images.get(content)?.definitionOrigins.get(JSON.stringify([table, id]));
 }
 
 /** No mutable Registry escapes from this read. Used to attest the installed material, not recompile it. */

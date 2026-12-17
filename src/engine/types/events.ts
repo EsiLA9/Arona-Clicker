@@ -59,7 +59,7 @@ export type GameEvent =
   | { type: 'affectorRuntimeChanged'; instanceIds: string[] }
   | { type: 'userThemeChanged'; enabled: boolean }
   | { type: 'characterAcquired'; variantId: string; via: 'gacha' | 'story' | 'event'; duplicate: boolean; shards: number; bonusResources: Record<string, number> }
-  | { type: 'characterProgressChanged'; variantId: string; domain: 'level' | 'star' | 'skill' | 'gear' | 'favorite' | 'uniqueWeapon' | 'affection' | 'trait' | 'colorEquipment'; before?: number; after?: number; source: string }
+  | { type: 'characterProgressChanged'; variantId: string; domain: 'level' | 'experience' | 'star' | 'skill' | 'gear' | 'favorite' | 'uniqueWeapon' | 'affection' | 'trait' | 'colorEquipment'; before?: number; after?: number; source: string }
   | { type: 'groupUnlocked'; groupId: string }
   | { type: 'equipmentCollected'; equipmentId: string }
   | { type: 'equipmentEquipped'; variantId: string; equipmentId: string }

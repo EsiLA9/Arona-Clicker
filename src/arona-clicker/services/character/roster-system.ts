@@ -2,7 +2,7 @@ import type { StarConfirmation } from '../../contracts/character/star-settlement
 import type { StarSettlementService } from './star-settlement';
 import type { VariantId } from '../../../engine/types/index';
 import type { PlayerState } from '../../types/state';
-import type { CharacterVariantDef, ProtoStat, VariantProgress } from '../../types/character';
+import type { CharacterVariantDef, VariantProgress } from '../../types/character';
 import { Character, CharacterRarity, CharacterSchool } from '../../types/ids';
 import type { Registry } from '../../../data-services/registry/registry';
 import { affectionExpToNext, affectionLevelCapOf as resolveAffectionLevelCap, resolveAffectionConfig } from './affection-system';
@@ -74,8 +74,6 @@ export class RosterSystem implements RosterQueryPort {
   getOwned(state: PlayerState, variantId: VariantId): VariantProgress | undefined { return state.roster?.[variantId]; }
   isOwned(state: PlayerState, variantId: VariantId): boolean { return this.getOwned(state, variantId) !== undefined; }
   shardsOf(state: PlayerState, variantId: VariantId): number { return state.fragments?.[variantId] ?? 0; }
-  acquiredCountOf(state: PlayerState, variantId: VariantId): number { return this.getOwned(state, variantId)?.acquiredCount ?? 0; }
-  protoStatOf(state: PlayerState, proto: Character): ProtoStat | undefined { return state.protoStats?.[proto]; }
   contactGroups(state: PlayerState): ContactGroup[] {
     const bySchool = new Map<CharacterSchool, ContactEntry[]>();
     for (const variant of this.getAllVariants()) {

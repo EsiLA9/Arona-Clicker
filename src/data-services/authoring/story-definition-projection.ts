@@ -232,14 +232,14 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
       return done({ type: v.type, conditions: arr(v.conditions, `${path}.conditions`).map((c, i) => condition(c, `${path}.conditions[${i}]`, depth + 1)) });
     }
     object(v, path, ['target', 'key', 'comparator', 'value']);
-    if (!enums(v.target, ['alwaysTrue', 'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat', 'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area'])) fail(`${path}.target`, '未知条件目标');
+    if (!enums(v.target, ['alwaysTrue', 'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat', 'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'affectionLevel', 'area'])) fail(`${path}.target`, '未知条件目标');
     if (!enums(v.comparator, ['==', '!=', '>=', '<=', '>', '<'])) fail(`${path}.comparator`, '未知比较符');
     const key = string(v.key, `${path}.key`);
     if (typeof v.target === 'string') {
       const targets: Partial<Record<string, keyof StoryDefinitionReferences>> = {
         resource: 'resources', spotLevel: 'spots', hasEnh: 'enhancements',
         hasReadStory: 'stories', hasReadStoryInRun: 'stories', visitedStoryInChain: 'stories',
-        protoStat: 'characters', affectionLevel: 'characterVariants', area: 'areas',
+        affectionLevel: 'characterVariants', area: 'areas',
       };
       const table = targets[v.target];
       if (table) ref(table, key, `${path}.key`, ['hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain'].includes(v.target));

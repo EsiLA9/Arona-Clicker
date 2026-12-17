@@ -1,3 +1,5 @@
+import { ACCOUNT_FACT_KEYS } from '../state/progress-owner';
+import { characterHistoryKey } from '../state/character-history';
 import {
   CHECKPOINT_VERSION,
   type Json,
@@ -256,10 +258,34 @@ const recentCommerce: ReadField = (value, path) => {
     }
   });
 };
+const roleUnits: ReadField = (value, path) => {
+  number(value, path);
+  if ((value as number) < 0) rejectInput('character-history', path, 'Expected nonnegative applied training units.');
+};
+
+const accountFacts: ReadField = (value, path) => {
+  const account = fields(value,path,{},Object.fromEntries(ACCOUNT_FACT_KEYS.map(key => [key, () => undefined])));
+  if (account.characterHistory === undefined) return;
+  const collection = object(account.characterHistory, at(path,'characterHistory'));
+  for (const [key, row] of Object.entries(collection)) {
+    const rp = at(at(path,'characterHistory'),key);
+    const shape = fields(row,rp, {
+      protoId:id, variantId:id, characterOrigin:string, variantOrigin:string, acquisitions:positive,
+      peakLevel:positive, peakStars:count, peakAffection:positive, appliedExp:roleUnits,
+      appliedAffectionExp:roleUnits, spentFragments:count, spentMaterials:dictionary(count),
+    });
+    const identity = { protoId:shape.protoId as string, variantId:shape.variantId as string,
+      characterOrigin:shape.characterOrigin as string, variantOrigin:shape.variantOrigin as string };
+    if (!identity.characterOrigin || !identity.variantOrigin || key !== characterHistoryKey(identity)) {
+      rejectInput('character-history',rp,'Role history key and selected declaration identities disagree.');
+    }
+  }
+};
+
 const globalFacts: ReadField = (value, path) => {
   fields(value, path, {
     ...holdingFields, unlockedInits: ids, visitedInits: ids, gachaSeed: uint32, recentCommerce,
-    informationRevealProgress: object, milestoneProgress: object, customizations: object, accountFacts: object,
+    informationRevealProgress: object, milestoneProgress: object, customizations: object, accountFacts,
   });
 };
 const worldFacts: ReadField = (value, path) => {

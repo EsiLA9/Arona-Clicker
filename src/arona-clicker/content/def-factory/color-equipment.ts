@@ -22,7 +22,7 @@ export class ColorEquipmentBuilder {
   whileEquipped(grantKey: string, rule: AffectorPackRef): this { this._whileEquipped.push({ grantKey, rule }); return this; }
   category(value: 'common' | 'rare' | 'epic'): this { this._category = value; return this; }
   unlock(condition: Condition | ConditionGroup): this { this._unlock = condition; return this; }
-  unlockProtoStat(character: Character, minAcquired = 1): this { this._unlock = cond('protoStat', String(character), '>=', minAcquired); return this; }
+  unlockCharacterAcquisitions(character: Character, minAcquired = 1): this { this._unlock = cond('stat', '$GlobalCharacterAcquisitions ' + character, '>=', minAcquired); return this; }
   unlockFlag(flag: string): this { this._unlock = cond('flag', flag, '>=', 1); return this; }
 
   build(): ColorEquipmentDef {

@@ -35,8 +35,6 @@ const TARGET_EVALUATORS: Record<ConditionTarget, TargetEvaluator> = {
   extra: (sys, cond) => toNumber(sys.extraReader(cond.key)),
   // 按 tag 聚合的收集数（TagStatService，key = `<kind>:<tagDisplay>`）
   tagCount: (sys, cond) => sys.tagCountReader(cond.key),
-  // 原型聚合统计（获得次数；docs-818/12-character-rework.md §3）
-  protoStat: (_sys, cond, state) => state.protoStats?.[cond.key]?.acquiredTotal ?? 0,
   // 好感等级（key = VariantId；未拥有/缺失 → 0，已拥有缺字段 ??= 1）
   affectionLevel: (sys, cond, state) => sys.affectionLevelReader(cond.key, state),
   // 当前所在区域是否等于指定 Area（key = AreaId）

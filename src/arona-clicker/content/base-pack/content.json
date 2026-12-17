@@ -10201,8 +10201,8 @@
       ],
       "description": "什亭之匣的标准配色。获得阿罗娜后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "arona",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions arona",
         "comparator": ">=",
         "value": 1
       }
@@ -10219,8 +10219,8 @@
       ],
       "description": "被沙漠侵蚀的学园配色。拥有星野（任一差分）后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 1
       }
@@ -10255,8 +10255,8 @@
       ],
       "description": "夏日泳池的清凉蓝调。拥有星野（任一差分）后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 1
       }
@@ -10273,8 +10273,8 @@
       ],
       "description": "获得白子后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "shiroko",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
         "comparator": ">=",
         "value": 1
       }
@@ -10291,8 +10291,8 @@
       ],
       "description": "获得芹香后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "serika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions serika",
         "comparator": ">=",
         "value": 1
       }
@@ -10309,8 +10309,8 @@
       ],
       "description": "获得优香后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "yuuka",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions yuuka",
         "comparator": ">=",
         "value": 1
       }
@@ -10327,8 +10327,8 @@
       ],
       "description": "获得未花后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "mika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
         "comparator": ">=",
         "value": 1
       }
@@ -10345,8 +10345,8 @@
       ],
       "description": "获得伊织后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "iori",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions iori",
         "comparator": ">=",
         "value": 1
       }
@@ -10363,8 +10363,8 @@
       ],
       "description": "获得都子后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "miyako",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions miyako",
         "comparator": ">=",
         "value": 1
       }
@@ -10381,8 +10381,8 @@
       ],
       "description": "获得纱织后解锁。",
       "unlock": {
-        "target": "protoStat",
-        "key": "saori",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions saori",
         "comparator": ">=",
         "value": 1
       }
@@ -10399,8 +10399,8 @@
       ],
       "description": "获得阿罗娜后解锁（浅蓝变体）。",
       "unlock": {
-        "target": "protoStat",
-        "key": "arona",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions arona",
         "comparator": ">=",
         "value": 1
       }
@@ -10438,8 +10438,8 @@
         "panel": "#101828"
       },
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 1
       }
@@ -10563,8 +10563,8 @@
       ],
       "description": "白子的玫瑰主色叠墨蓝阴影。",
       "unlock": {
-        "target": "protoStat",
-        "key": "shiroko",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
         "comparator": ">=",
         "value": 1
       }
@@ -10585,8 +10585,8 @@
       ],
       "description": "芹香的翡翠色滑向青柠色。",
       "unlock": {
-        "target": "protoStat",
-        "key": "serika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions serika",
         "comparator": ">=",
         "value": 1
       }
@@ -10607,8 +10607,8 @@
       ],
       "description": "优香的紫罗兰色中心向晴空色散射。",
       "unlock": {
-        "target": "protoStat",
-        "key": "yuuka",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions yuuka",
         "comparator": ">=",
         "value": 1
       }
@@ -10637,8 +10637,8 @@
       ],
       "description": "未花的多彩扇形分区。",
       "unlock": {
-        "target": "protoStat",
-        "key": "mika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
         "comparator": ">=",
         "value": 1
       }
@@ -10659,8 +10659,8 @@
       ],
       "description": "伊织的绯红向墨蓝渐沉。",
       "unlock": {
-        "target": "protoStat",
-        "key": "iori",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions iori",
         "comparator": ">=",
         "value": 1
       }
@@ -10681,8 +10681,8 @@
       ],
       "description": "都子的青碧主色叠墨蓝阴影。",
       "unlock": {
-        "target": "protoStat",
-        "key": "miyako",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions miyako",
         "comparator": ">=",
         "value": 1
       }
@@ -10703,8 +10703,8 @@
       ],
       "description": "纱织的靛蓝中心向晴空色散射。",
       "unlock": {
-        "target": "protoStat",
-        "key": "saori",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions saori",
         "comparator": ">=",
         "value": 1
       }
@@ -10754,8 +10754,8 @@
       "colorGroupId": "base:colorgroup:hoshino-gradient",
       "description": "夏日泳池的清凉套装，穿戴期间每帧信用点 +2。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 1
       },
@@ -10791,8 +10791,8 @@
       "colorGroupId": "base:colorgroup:abydos-duotone",
       "description": "阿比多斯学园的古老传承，穿戴期间每帧信用点 +3。",
       "unlock": {
-        "target": "protoStat",
-        "key": "hoshino",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions hoshino",
         "comparator": ">=",
         "value": 2
       },
@@ -10828,8 +10828,8 @@
       "colorGroupId": "base:colorgroup:prism-pie",
       "description": "多彩棱镜的抽象集合，穿戴期间每帧信用点 +1。",
       "unlock": {
-        "target": "protoStat",
-        "key": "mika",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions mika",
         "comparator": ">=",
         "value": 1
       },
@@ -10865,8 +10865,8 @@
       "colorGroupId": "base:colorgroup:radial-dawn",
       "description": "破晓时分的暖色光晕，穿戴期间每帧信用点 +2。",
       "unlock": {
-        "target": "protoStat",
-        "key": "shiroko",
+        "target": "stat",
+        "key": "$GlobalCharacterAcquisitions shiroko",
         "comparator": ">=",
         "value": 1
       },
