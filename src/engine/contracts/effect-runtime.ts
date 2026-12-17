@@ -25,7 +25,7 @@ const declaration: EffectSpec = Object.freeze({ dispatch: 'affector-declaration'
 export const EFFECT_EXECUTION: Readonly<Record<EffectOp, EffectSpec>> = Object.freeze({
   setResource: m('finite'), addResource: m('finite'),
   setSpotLevel: m('nonnegative-integer'), addSpotLevel: m('integer'),
-  setManager: m(), addEnhancement: m(), addItem: m('nonnegative-integer'),
+  addEnhancement: m(), addItem: m('nonnegative-integer'),
   // Legacy spelling remains reserved in the schema; only the typed item domain can roll a table.
   loot: { dispatch: 'unavailable', editor: false, milestone: false },
   unlockInit: m(),

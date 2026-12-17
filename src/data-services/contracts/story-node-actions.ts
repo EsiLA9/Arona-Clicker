@@ -1,7 +1,6 @@
 import type { ChatTextKind, ChatTextStyle } from '../../engine/contracts/chat-presentation';
 import type { ExtraPath, ExtraValue } from '../../engine/types/extra';
 import type {
-  Character,
   EnhancementId,
   InitId,
   ItemId,
@@ -49,8 +48,6 @@ export type StoryStateAction =
   | { readonly op: 'setSpotLevel'; readonly spotId: SpotId; readonly amount: StoryNumericValue }
   /** 增加指定设施等级。 */
   | { readonly op: 'addSpotLevel'; readonly spotId: SpotId; readonly amount: StoryNumericValue }
-  /** 为指定设施设定经理角色。 */
-  | { readonly op: 'setManager'; readonly spotId: SpotId; readonly managerId: Character }
   /** 获得指定强化。 */
   | { readonly op: 'addEnhancement'; readonly enhancementId: EnhancementId }
   /** 获得指定数量物品。 */

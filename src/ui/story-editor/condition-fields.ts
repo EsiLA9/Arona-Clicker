@@ -2,7 +2,7 @@ import type { Comparator, ConditionTarget } from '../../engine/types/expression'
 import type { StoryReferenceKind } from './property-options';
 
 export const STORY_CONDITION_TARGETS: readonly [ConditionTarget, string][] = [
-  ['alwaysTrue', '恒定数值 1'], ['resource', '资源'], ['spotLevel', '设施等级'], ['manager', '管理者'],
+  ['alwaysTrue', '恒定数值 1'], ['resource', '资源'], ['spotLevel', '设施等级'],
   ['flag', '存档标记'], ['hasEnh', '拥有强化'], ['hasTag', '拥有标签'], ['countTags', '标签数量'],
   ['tagCount', '分类统计'], ['stat', '统计函数'], ['hasReadStory', '完成 Story'],
   ['hasReadStoryInRun', '本次 Run 完成 Story'], ['visitedStoryInChain', '链路经过 Story'],
@@ -10,7 +10,7 @@ export const STORY_CONDITION_TARGETS: readonly [ConditionTarget, string][] = [
 ];
 
 export const STORY_CONDITION_REFERENCES: Partial<Record<ConditionTarget, StoryReferenceKind>> = {
-  resource: 'resource', spotLevel: 'spot', manager: 'spot', hasEnh: 'enhancement',
+  resource: 'resource', spotLevel: 'spot', hasEnh: 'enhancement',
   hasReadStory: 'story', hasReadStoryInRun: 'story', visitedStoryInChain: 'story',
   protoStat: 'character', affectionLevel: 'variant', area: 'area', hasAreaMap: 'areaMap',
 };
@@ -24,7 +24,6 @@ export interface ConditionFieldLabels { key: string; comparator: string; value: 
 const FIELD_LABELS: Partial<Record<ConditionTarget, Partial<ConditionFieldLabels>>> = {
   resource: { key: '资源', value: '资源数量' },
   spotLevel: { key: '设施', value: '设施等级' },
-  manager: { key: '设施', value: '管理者分配状态值' },
   flag: { key: '存档标记名称', value: '标记比较值' },
   hasEnh: { key: '强化', value: '持有状态值' },
   hasTag: { key: '设施标签路径', value: '标签存在状态值' },
@@ -48,7 +47,6 @@ export function conditionFieldLabels(target: string): ConditionFieldLabels {
 
 export const STORY_CONDITION_HINTS: Partial<Record<ConditionTarget, string>> = {
   alwaysTrue: '判断对象的值固定为 1，无需条件键。',
-  manager: '设施已分配管理者时为 1，否则为 0。',
   flag: '按存档标记是否为空求值，常用「等于 1」检查标记是否有内容。',
   hasEnh: '已持有该强化时为 1，否则为 0。',
   hasTag: '拥有带此层级标签的设施时为 1，否则为 0。',

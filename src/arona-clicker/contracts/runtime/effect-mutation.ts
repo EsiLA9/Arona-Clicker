@@ -8,7 +8,6 @@ export interface EffectMutationPort extends StateMutationPort {
   setResource(resource: string, value: number): number;
   setSpotLevel(spotId: string, level: number): void;
   addSpotLevel(spotId: string, delta: number): number;
-  setManager(spotId: string, character: Character): void;
   addEnhancement(enhancementId: string): boolean;
   addItem(itemId: string, count: number, maxStack?: number): number;
   unlockInit(initId: string): boolean;

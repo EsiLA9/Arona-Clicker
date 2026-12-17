@@ -13,7 +13,7 @@ function runtime() {
   const bus = new EventBus();
   const state: AffectorRuntimeState & { activeInit: string } = {
     inventory: {}, resources: { credit: 0, other: 0, input: 10 },
-    spotLevels: { S: 1, T: 1 }, spotManagers: {}, unlockedEnhancements: [],
+    spotLevels: { S: 1, T: 1 }, unlockedEnhancements: [],
     flags: {}, storyLog: [], activeInit: 'I',
   };
   const registry = {

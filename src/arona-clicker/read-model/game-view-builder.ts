@@ -27,7 +27,6 @@ export function buildGameView(ctx: ViewBuildContext): GameView {
       .filter(id => ctx.resourceDefinitions.resourceWalletOf(id) !== undefined)
       .map(id => [id, readResourceAmount(ctx.resourceDefinitions, id, state)])),
     spotLevels: { ...state.spotLevels },
-    spotManagers: { ...state.spotManagers },
     unlockedEnhancements: [...state.unlockedEnhancements],
     inventory: { ...state.inventory },
     unlockedInits: [...state.unlockedInits],

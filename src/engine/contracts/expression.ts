@@ -3,7 +3,6 @@ export type ValueSource =
   | 'res'
   | 'spotLevel'
   | 'areaSpotCount'
-  | 'managerCount'
   | 'funclet'
   | 'data';
 

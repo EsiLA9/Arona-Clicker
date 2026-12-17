@@ -158,14 +158,13 @@ export function materializeRuntimeProgress(
   const current = selectedWorld && worldPlayerFacts(selectedWorld.facts);
   const story = selectedWorld && structuredClone(storyOf(selectedWorld));
   const {
-    extras: initExtras, storyCursors: _notAPlayerField, spotLevels, spotManagers, unlockedEnhancements,
+    extras: initExtras, storyCursors: _notAPlayerField, spotLevels, unlockedEnhancements,
     ...local
   } = { ...current, ...story };
   const state: PlayerState = {
     resources: {}, visitedAreas: [], inventory: {}, flags: {}, storyLog: [],
     ...global, ...local, ...(selectedWorld && restoreWorldTiming(selectedWorld.facts)), initExtras,
     spotLevels: { ...global.spotLevels, ...spotLevels },
-    spotManagers: { ...global.spotManagers, ...spotManagers },
     unlockedEnhancements: [...global.unlockedEnhancements, ...(unlockedEnhancements ?? [])],
     activeInit: selectedWorld?.initId ?? '', totalFrames: selectedWorld?.totalFrames ?? 0,
     progressId: checkpoint.progressId, worldProgressId: selectedWorld?.worldProgressId,

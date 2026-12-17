@@ -27,7 +27,7 @@ function request(overrides: Partial<TimedAffectorRequest> = {}): TimedAffectorRe
 function harness() {
   const state: AffectorRuntimeState & { totalFrames: number } = {
     totalFrames: 0, activeInit: 'I', inventory: { coupon: 1 },
-    resources: { credit: 0 }, spotLevels: {}, spotManagers: {}, unlockedEnhancements: [], flags: {}, storyLog: [],
+    resources: { credit: 0 }, spotLevels: {}, unlockedEnhancements: [], flags: {}, storyLog: [],
   };
   const bus = new EventBus();
   let changes = 0;

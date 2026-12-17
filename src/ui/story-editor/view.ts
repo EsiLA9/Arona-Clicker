@@ -97,11 +97,6 @@ function stateEffectSummary(ctx: UIContext, effect: StoryStateAction): string {
       const spot = referenceLabel(registry.spots.values(), effect.spotId, item => item.id, item => item.name);
       return `${effect.op === 'setSpotLevel' ? '设置' : '提升'}${spot}等级至 ${amountLabel(ctx, effect.amount)}`;
     }
-    case 'setManager': {
-      const spot = referenceLabel(registry.spots.values(), effect.spotId, item => item.id, item => item.name);
-      const manager = referenceLabel(registry.characters.values(), effect.managerId, item => item.id, item => item.displayName);
-      return `将${spot}经理设为${manager}`;
-    }
     case 'addEnhancement':
       return `获得强化：${referenceLabel(registry.enhancements.values(), effect.enhancementId, item => item.id, item => item.name)}`;
     case 'addItem':

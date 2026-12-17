@@ -25,7 +25,6 @@ export const EFFECT_OP_LABELS: ReadonlyArray<{ value: EffectOp; label: string }>
   { value: 'setResource', label: '设置资源' },
   { value: 'addSpotLevel', label: '提升设施等级' },
   { value: 'setSpotLevel', label: '设置设施等级' },
-  { value: 'setManager', label: '指派管理' },
   { value: 'addEnhancement', label: '获得强化' },
   { value: 'addItem', label: '获得物品' },
   { value: 'unlockInit', label: '解锁世界线' },

@@ -13,7 +13,7 @@ function harness(write?: (effect: Effect, bus: EventBus) => void) {
   const bus = new EventBus();
   const visits: string[] = [];
   const state: TriggerState = {
-    activeInit: 'I', resources: {}, flags: {}, spotLevels: {}, spotManagers: {}, unlockedEnhancements: [], storyLog: [],
+    activeInit: 'I', resources: {}, flags: {}, spotLevels: {}, unlockedEnhancements: [], storyLog: [],
   };
   const effects = new EffectEngine({
     applyEffects(batch) {

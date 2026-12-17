@@ -57,7 +57,6 @@ export type CharacterFacts = Readonly<{
 export type HoldingFacts = Readonly<{
   resources: Readonly<Record<string, number>>;
   spotLevels: Readonly<Record<string, number>>;
-  spotManagers: Readonly<Record<string, string>>;
   unlockedEnhancements: readonly string[];
   characters: CharacterFacts;
   shopPurchaseRecords: Readonly<Record<string, Readonly<{ purchasedQuantity: number }>>>;

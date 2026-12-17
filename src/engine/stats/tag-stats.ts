@@ -272,7 +272,6 @@ export interface TagStatRegistry {
 
 export interface PlayerStateLike {
   readonly spotLevels: Record<string, number>;
-  readonly spotManagers: Record<string, string>;
   readonly flags: Record<string, string>;
   /** F-04：通讯录（差分 id → 持有实例），角色收集的唯一来源。 */
   readonly roster?: Readonly<Record<string, unknown>>;

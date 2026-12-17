@@ -67,7 +67,6 @@ export function describeValue(val: Value, nameOf: NameResolver): string {
     case 'res': return nameOf('resource', String(p.resource ?? ''));
     case 'spotLevel': return `${nameOf('spot', String(p.spot ?? ''))}等级`;
     case 'areaSpotCount': return `${nameOf('area', String(p.area ?? ''))}设施数`;
-    case 'managerCount': return `${nameOf('init', String(p.init ?? ''))}经理数`;
     case 'funclet': return `函数 ${String(p.funclet ?? '')}(...)`;
     case 'data': return `数据 ${String(p.path ?? '')}`;
     default: return '?';
@@ -109,7 +108,6 @@ export function describeEffect(effect: Effect, nameOf: NameResolver): string {
     case 'addResource': return `获得 ${nameOf('resource', target)} +${valueText}`;
     case 'setSpotLevel': return `${nameOf('spot', target)} 等级设为 ${valueText}`;
     case 'addSpotLevel': return `${nameOf('spot', target)} 等级 +${valueText}`;
-    case 'setManager': return `指派 ${nameOf('character', valueText)} 至 ${nameOf('spot', target)}`;
     case 'addEnhancement': return `获得强化「${nameOf('enh', valueText)}」`;
     case 'addItem': return `获得物品 ${nameOf('item', target)} ×${valueText}`;
     case 'loot': return `掉落表 ${target}（当前未接入执行）`;

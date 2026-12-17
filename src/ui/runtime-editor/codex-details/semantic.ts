@@ -128,20 +128,6 @@ function effectSummary(effect: Effect, options: SemanticOptions): string {
   return `${effect.op} → ${effect.target} = ${inlineValue(effect.value, options)}`;
 }
 
-function isRemovedManagerSemantic(value: unknown): boolean {
-  if (isConditionGroup(value)) return value.conditions.some(condition => isRemovedManagerSemantic(condition));
-  if (isCondition(value)) return value.target === 'manager';
-  if (isEffect(value)) return value.op === 'setManager';
-  if (!isValueExpression(value)) return false;
-  if (value.type === 'value') return value.value.source === 'managerCount';
-  if (value.type === 'const') return false;
-  if (value.type === 'floor' || value.type === 'ceil' || value.type === 'round') return isRemovedManagerSemantic(value.expr);
-  if (value.type === 'clamp') return [value.expr, value.min, value.max].some(child => isRemovedManagerSemantic(child));
-  return 'left' in value && 'right' in value
-    ? isRemovedManagerSemantic(value.left) || isRemovedManagerSemantic(value.right)
-    : false;
-}
-
 function paymentSummary(option: { id?: string; label?: string; costs: readonly unknown[]; condition?: unknown }, options: SemanticOptions): string {
   const nameOf = nameResolver(options);
   const costs = option.costs.map(cost => {
@@ -176,7 +162,6 @@ export interface SemanticOptions {
 }
 
 export function summarizeSemanticValue(value: unknown, options: SemanticOptions = {}): Omit<InspectorSemanticSummary, 'path' | 'label'> | undefined {
-  if (isRemovedManagerSemantic(value)) return undefined;
   if (isConditionGroup(value) || isCondition(value)) {
     return { kind: 'condition', text: conditionSummary(value, options) };
   }

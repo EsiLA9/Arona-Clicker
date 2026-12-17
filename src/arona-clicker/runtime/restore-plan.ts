@@ -97,7 +97,7 @@ function ownsDefinitions(
 ): void {
   const scope: SaveScope = world === null ? 'global' : 'init';
   verifyCheckpointWallet(holdings.resources, world === null ? 'Global' : 'InitRun', definitions, at(path, 'resources'));
-  for (const spotId of new Set([...Object.keys(holdings.spotLevels), ...Object.keys(holdings.spotManagers)])) {
+  for (const spotId of Object.keys(holdings.spotLevels)) {
     const spot = definitions.spots.get(spotId);
     const area = spot ? definitions.areas.get(spot.areaId) : undefined;
     if (!spot || Boolean(spot.global) !== (scope === 'global') || world !== null && area?.initId !== world.initId) {

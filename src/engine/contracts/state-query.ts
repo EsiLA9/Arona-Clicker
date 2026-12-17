@@ -27,7 +27,6 @@ export interface SpotTagOverrideState {
 export interface ConditionState {
   resources: Record<string, number>;
   spotLevels: Record<SpotId, number>;
-  spotManagers: Record<SpotId, Character>;
   unlockedEnhancements: EnhancementId[];
   flags: Record<string, string>;
   storyLog: readonly StoryCompletionState[];
@@ -67,7 +66,6 @@ export interface StatsState {
 export interface ValueState extends ResourceBalanceView {
   resources: Record<string, number>;
   spotLevels: Record<string, number>;
-  spotManagers: Record<string, string>;
   flags: Record<string, string>;
 }
 

@@ -52,18 +52,6 @@ const SOURCE_EVALUATORS: Record<ValueSource, SourceEvaluator> = {
     return count;
   },
 
-  managerCount: (_sys, val, state) => {
-    // 计算某 Init 下所有 Spot 中已被分配的 Manager 数量
-    const initId = String(val.params.init ?? '');
-    const managerSet = new Set<string>();
-    for (const [spotId, char] of Object.entries(state.spotManagers)) {
-      if (spotId.startsWith(initId) && char !== 'none') {
-        managerSet.add(char);
-      }
-    }
-    return managerSet.size;
-  },
-
   data: (sys, val) => {
     // 读 Extra 三层合并视图并转数值（缺失 → 0）
     return toNumber(sys.extraReader(String(val.params.path ?? '')));

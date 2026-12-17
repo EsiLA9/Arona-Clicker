@@ -23,10 +23,6 @@ const TARGET_EVALUATORS: Record<ConditionTarget, TargetEvaluator> = {
   alwaysTrue: () => 1,
   resource: (sys, cond, state) => sys.readResourceAmount(cond.key, state),
   spotLevel: (_sys, cond, state) => state.spotLevels[cond.key] ?? 0,
-  manager: (_sys, cond, state) => {
-    const manager = state.spotManagers[cond.key];
-    return manager && manager !== 'none' ? 1 : 0;
-  },
   flag: (_sys, cond, state) => Object.prototype.hasOwnProperty.call(state.flags, cond.key) ? 1 : 0,
   hasEnh: (_sys, cond, state) => state.unlockedEnhancements.includes(cond.key) ? 1 : 0,
   hasTag: (sys, cond, state) => (sys.countOwnedTagSpots(parseTagId(cond.key), state) > 0 ? 1 : 0),

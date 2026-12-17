@@ -180,7 +180,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
       object(v, path, ['type', 'value']);
       const x = object(v.value, `${path}.value`, ['type', 'source', 'params']);
       if (!x) return done({ type, value: { type: 'value', source: '', params: {} } });
-      if (x.type !== 'value' || !enums(x.source, ['const', 'res', 'spotLevel', 'areaSpotCount', 'managerCount', 'funclet', 'data'])) fail(`${path}.value.source`, '未知数值来源');
+      if (x.type !== 'value' || !enums(x.source, ['const', 'res', 'spotLevel', 'areaSpotCount', 'funclet', 'data'])) fail(`${path}.value.source`, '未知数值来源');
       const rawParams = dictionary(x.params, `${path}.value.params`);
       if (!rawParams) return done({ type, value: { type: 'value', source: x.source, params: {} } });
       const params: Record<string, string | number> = {};
@@ -198,7 +198,6 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
         case 'res': paramString('resource', 'resources'); break;
         case 'spotLevel': paramString('spot', 'spots'); break;
         case 'areaSpotCount': paramString('area', 'areas'); break;
-        case 'managerCount': paramString('init', 'inits'); break;
         case 'funclet': paramString('funclet', 'funclets'); break;
         case 'data': {
           const p = paramString('path');
@@ -233,12 +232,12 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
       return done({ type: v.type, conditions: arr(v.conditions, `${path}.conditions`).map((c, i) => condition(c, `${path}.conditions[${i}]`, depth + 1)) });
     }
     object(v, path, ['target', 'key', 'comparator', 'value']);
-    if (!enums(v.target, ['alwaysTrue', 'resource', 'spotLevel', 'manager', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat', 'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area'])) fail(`${path}.target`, '未知条件目标');
+    if (!enums(v.target, ['alwaysTrue', 'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat', 'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area'])) fail(`${path}.target`, '未知条件目标');
     if (!enums(v.comparator, ['==', '!=', '>=', '<=', '>', '<'])) fail(`${path}.comparator`, '未知比较符');
     const key = string(v.key, `${path}.key`);
     if (typeof v.target === 'string') {
       const targets: Partial<Record<string, keyof StoryDefinitionReferences>> = {
-        resource: 'resources', spotLevel: 'spots', manager: 'spots', hasEnh: 'enhancements',
+        resource: 'resources', spotLevel: 'spots', hasEnh: 'enhancements',
         hasReadStory: 'stories', hasReadStoryInRun: 'stories', visitedStoryInChain: 'stories',
         protoStat: 'characters', affectionLevel: 'characterVariants', area: 'areas',
       };
@@ -458,7 +457,7 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     const fields: Record<string, string[]> = {
       setResource: ['op', 'resourceId', 'amount'], addResource: ['op', 'resourceId', 'amount'],
       setSpotLevel: ['op', 'spotId', 'amount'], addSpotLevel: ['op', 'spotId', 'amount'],
-      setManager: ['op', 'spotId', 'managerId'], addEnhancement: ['op', 'enhancementId'], addItem: ['op', 'itemId', 'amount'],
+      addEnhancement: ['op', 'enhancementId'], addItem: ['op', 'itemId', 'amount'],
       unlockInit: ['op', 'initId'], acquireAreaMap: ['op', 'mapId'], revealInformation: ['op', 'target'],
       setFlag: ['op', 'flagId', 'value'], setExtra: ['op', 'path', 'value'],
       addExtra: ['op', 'path', 'amount'], removeExtra: ['op', 'path'], grantCharacter: ['op', 'variantId'], addAffectionExp: ['op', 'variantId', 'amount'],
@@ -473,7 +472,6 @@ export function projectStoryDefinition(value: unknown, refs?: StoryDefinitionRef
     switch (op) {
       case 'setResource': case 'addResource': stringField('resourceId', 'resources'); out.amount = numeric(x.amount, `${path}.amount`); break;
       case 'setSpotLevel': case 'addSpotLevel': stringField('spotId', 'spots'); out.amount = numeric(x.amount, `${path}.amount`); break;
-      case 'setManager': stringField('spotId', 'spots'); stringField('managerId', 'characters'); break;
       case 'addEnhancement': stringField('enhancementId', 'enhancements'); break;
       case 'addItem': stringField('itemId', 'items'); out.amount = numeric(x.amount, `${path}.amount`); break;
       case 'unlockInit': stringField('initId', 'inits'); break;

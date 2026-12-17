@@ -12,7 +12,6 @@ export function applyEffect(this: EffectMutationPort, effect: Effect): void {
     case 'addResource': this.changeResource(effect.target, Number(effect.value)); break;
     case 'setSpotLevel': this.setSpotLevel(effect.target, Number(effect.value)); break;
     case 'addSpotLevel': this.addSpotLevel(effect.target, Number(effect.value)); break;
-    case 'setManager': this.setManager(effect.target, effect.value as import('../types/ids').Character); break;
     case 'addEnhancement': this.addEnhancement(String(effect.value)); break;
     case 'addItem': this.addItem(effect.target, Number(effect.value)); break;
     case 'unlockInit': this.unlockInit(String(effect.value)); break;

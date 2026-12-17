@@ -19,7 +19,7 @@ import { displayName } from '../../../engine/core/display-name';
 
 /** 只读访问适配器可静态核验的领域引用表。 */
 export type StoryNodeActionRegistry = Pick<Registry,
-  'storyEntries' | 'stories' | 'inits' | 'areas' | 'areaMaps' | 'spots' | 'enhancements' | 'items' | 'characters' | 'characterVariants' | 'colorGroups' | 'spotsOfInit'>;
+  'storyEntries' | 'stories' | 'inits' | 'areas' | 'areaMaps' | 'spots' | 'enhancements' | 'items' | 'characterVariants' | 'colorGroups' | 'spotsOfInit'>;
 
 /** 产品组合根提供的既有端口；不持有或反向依赖 GameInstance。 */
 export interface StoryNodeActionHostOptions {
@@ -61,7 +61,6 @@ export function formatStoryEffectReceipt(receipt: EffectReceipt, registry: Regis
       return typeof receipt.delta === 'number' && receipt.delta !== 0 ? `${name('item')} ${signed(receipt.delta)}` : undefined;
     case 'setSpotLevel': case 'addSpotLevel':
       return typeof receipt.before === 'number' && typeof receipt.after === 'number' ? `${name('spot')}等级 ${number(receipt.before)} → ${number(receipt.after)}` : undefined;
-    case 'setManager': return `${name('spot')}的经理变更为${typeof receipt.after === 'string' && receipt.after !== 'none' ? name('character', receipt.after) : '未指派'}`;
     case 'addEnhancement': return `获得强化 ${name('enhancement')}`;
     case 'unlockInit': return `解锁世界线 ${name('init')}`;
     case 'acquireAreaMap': return `获得区域地图 ${registry.areaMaps.get(receipt.target)?.name ?? receipt.target}`;
@@ -135,9 +134,6 @@ function stateError(registry: StoryNodeActionRegistry, action: StoryStateAction)
   switch (action.op) {
     case 'setResource': case 'addResource': return nonEmpty(action.resourceId) ? undefined : 'EmptyResourceId';
     case 'setSpotLevel': case 'addSpotLevel': return registry.spots.has(action.spotId) ? undefined : 'SpotNotFound';
-    case 'setManager':
-      if (!registry.spots.has(action.spotId)) return 'SpotNotFound';
-      return action.managerId === 'none' || registry.characters.has(action.managerId) ? undefined : 'CharacterNotFound';
     case 'addEnhancement': return registry.enhancements.has(action.enhancementId) ? undefined : 'EnhancementNotFound';
     case 'addItem': return registry.items.has(action.itemId) ? undefined : 'ItemNotFound';
     case 'unlockInit': return registry.inits.has(action.initId) ? undefined : 'InitNotFound';
@@ -160,6 +156,7 @@ function stateError(registry: StoryNodeActionRegistry, action: StoryStateAction)
     case 'setFlag': return nonEmpty(action.flagId) ? undefined : 'EmptyFlagId';
     case 'setExtra': case 'addExtra': case 'removeExtra': return nonEmpty(action.path) ? undefined : 'EmptyExtraPath';
     case 'grantCharacter': case 'addAffectionExp': return registry.characterVariants.has(action.variantId) ? undefined : 'CharacterVariantNotFound';
+    default: return 'UnknownStoryStateOperation';
   }
 }
 
@@ -216,7 +213,6 @@ function toEffect(action: StoryStateAction): Effect {
   switch (action.op) {
     case 'setResource': case 'addResource': target = action.resourceId; value = action.amount; break;
     case 'setSpotLevel': case 'addSpotLevel': target = action.spotId; value = action.amount; break;
-    case 'setManager': target = action.spotId; value = action.managerId; break;
     case 'addEnhancement': target = ''; value = action.enhancementId; break;
     case 'addItem': target = action.itemId; value = action.amount; break;
     case 'unlockInit': target = ''; value = action.initId; break;
@@ -361,7 +357,7 @@ function stateBatchGateError(options: StoryNodeActionHostOptions, effects: reado
   const state = options.getState();
   const ownedVariants = new Set(Object.keys(state.roster ?? {}));
   for (const action of effects) {
-    if (action.op === 'setSpotLevel' || action.op === 'addSpotLevel' || action.op === 'setManager') {
+    if (action.op === 'setSpotLevel' || action.op === 'addSpotLevel') {
       const spot = options.registry.spots.get(action.spotId);
       if (spot && !spot.global
         && (!state.activeInit || !options.registry.spotsOfInit(state.activeInit).includes(action.spotId))) {

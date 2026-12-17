@@ -17,7 +17,7 @@ export function completionEffectKind(effect: Effect, registry: Registry): 'state
       case 'setResource': case 'addResource': case 'setFlag': case 'setExtra': case 'addExtra': case 'removeExtra':
         return typeof effect.target === 'string' && effect.target !== '' && effect.target !== '__proto__'
           && effect.target !== 'constructor' && effect.target !== 'prototype';
-      case 'setSpotLevel': case 'addSpotLevel': case 'setManager': return registry.spots.has(effect.target);
+      case 'setSpotLevel': case 'addSpotLevel': return registry.spots.has(effect.target);
       case 'addEnhancement': return registry.enhancements.has(String(effect.value));
       case 'unlockInit': return registry.inits.has(String(effect.value));
       case 'addItem': return registry.items.has(effect.target);

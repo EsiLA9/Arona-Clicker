@@ -27,7 +27,6 @@ export type GameEvent =
   | { type: 'areaDefinitionChanged'; areaId: string }
   | { type: 'areaMapDefinitionChanged'; areaMapId: string }
   | { type: 'areaTopologyChanged'; areaIds: string[] }
-  | { type: 'managerChanged'; spotId: string; newManager: Character }
   | { type: 'enhancementAdded'; enhancementId: string }
   | { type: 'enhancementRemoved'; enhancementId: string }
   | { type: 'itemCollected'; itemId: string; count: number; newTotal: number }

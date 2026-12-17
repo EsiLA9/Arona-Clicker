@@ -58,7 +58,7 @@ function enhancementPartition(definitions: ScopeRegistry, values: readonly strin
     (definitions.enhancements.get(key)?.attachment?.kind === 'global') === (scope === 'global')));
 }
 
-type ScopedRuntimeFacts = Pick<PlayerState, 'spotLevels' | 'spotManagers' | 'unlockedEnhancements'> & CharacterProjection;
+type ScopedRuntimeFacts = Pick<PlayerState, 'spotLevels' | 'unlockedEnhancements'> & CharacterProjection;
 function holdings(
   state: Readonly<ScopedRuntimeFacts>, definitions: ScopeRegistry, scope: SaveScope,
   additional: Pick<HoldingFacts, 'resources' | 'shopPurchaseRecords' | 'extras'>, alreadyPartitioned = false,
@@ -66,7 +66,6 @@ function holdings(
   return {
     resources: Object.freeze({ ...additional.resources }),
     spotLevels: alreadyPartitioned ? Object.freeze({ ...state.spotLevels }) : spotPartition(definitions, state.spotLevels, scope),
-    spotManagers: alreadyPartitioned ? Object.freeze({ ...state.spotManagers }) : spotPartition(definitions, state.spotManagers, scope),
     unlockedEnhancements: alreadyPartitioned ? Object.freeze([...state.unlockedEnhancements]) : enhancementPartition(definitions, state.unlockedEnhancements, scope),
     characters: splitCharacters(state, definitions, scope, alreadyPartitioned),
     shopPurchaseRecords: Object.freeze(Object.fromEntries(Object.entries(additional.shopPurchaseRecords)
@@ -156,14 +155,14 @@ function materializeCharacters(facts: CharacterFacts): CharacterProjection {
   return value;
 }
 
-export type WorldPlayerFacts = Pick<InitSnapshot, 'resources' | 'spotLevels' | 'spotManagers' | 'visitedAreas'
+export type WorldPlayerFacts = Pick<InitSnapshot, 'resources' | 'spotLevels' | 'visitedAreas'
   | 'inventory' | 'unlockedEnhancements' | 'flags' | 'triggersCompleted'
   | 'currentAreaId' | 'collectedAreaMapIds' | 'extras' | 'shopPurchaseRecords'> & CharacterProjection;
 
 /** Applies only owned data; a validated domain owner still installs Story, RNG and effects. */
 export function worldPlayerFacts(facts: WorldFacts): WorldPlayerFacts {
   return {
-    resources: { ...facts.resources }, spotLevels: { ...facts.spotLevels }, spotManagers: { ...facts.spotManagers },
+    resources: { ...facts.resources }, spotLevels: { ...facts.spotLevels },
     visitedAreas: [...facts.visitedAreas], currentAreaId: facts.currentAreaId ?? undefined,
     collectedAreaMapIds: [...facts.collectedAreaMapIds], inventory: { ...facts.inventory },
     unlockedEnhancements: [...facts.unlockedEnhancements], flags: { ...facts.flags },
@@ -173,7 +172,7 @@ export function worldPlayerFacts(facts: WorldFacts): WorldPlayerFacts {
     ...materializeCharacters(facts.characters),
   };
 }
-export type GlobalPlayerFacts = Pick<PlayerState, 'globalResources' | 'spotLevels' | 'spotManagers' | 'unlockedEnhancements'
+export type GlobalPlayerFacts = Pick<PlayerState, 'globalResources' | 'spotLevels' | 'unlockedEnhancements'
   | 'globalShopPurchaseRecords' | 'extras' | 'unlockedInits' | 'visitedInits' | 'informationRevealProgress' | 'milestoneProgress'>
   & Partial<Pick<PlayerState, (typeof customizationKeys)[number] | (typeof accountKeys)[number]>>
   & CharacterProjection & Pick<PlayerState, 'gachaSeed' | 'recentCommerce'>;
@@ -184,7 +183,7 @@ export function globalPlayerFacts(facts: GlobalFacts): GlobalPlayerFacts {
     ...cloneFields(facts.accountFacts, accountKeys),
     ...materializeCharacters(facts.characters),
     gachaSeed: facts.gachaSeed, recentCommerce: structuredClone(facts.recentCommerce), globalResources: { ...facts.resources }, spotLevels: { ...facts.spotLevels },
-    spotManagers: { ...facts.spotManagers }, unlockedEnhancements: [...facts.unlockedEnhancements],
+    unlockedEnhancements: [...facts.unlockedEnhancements],
     globalShopPurchaseRecords: structuredClone(facts.shopPurchaseRecords) as PlayerState['globalShopPurchaseRecords'],
     extras: structuredClone(facts.extras) as unknown as PlayerState['extras'],
     unlockedInits: [...facts.unlockedInits], visitedInits: [...facts.visitedInits],

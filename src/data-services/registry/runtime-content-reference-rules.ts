@@ -149,7 +149,6 @@ function rulesFor<T>(rules: Readonly<Record<string, readonly T[]>>, kind: string
 const TARGET_RULES: Readonly<Record<string, readonly [string, string]>> = {
   resource: ['资源', 'resourceDefinitions'],
   spotLevel: ['Spot 等级', 'spots'],
-  manager: ['Spot 管理者状态', 'spots'],
   hasEnh: ['强化状态', 'enhancements'],
   hasReadStory: ['已读剧情', 'stories'],
   hasReadStoryInRun: ['本 Run 已读剧情', 'stories'],
@@ -167,7 +166,6 @@ const EFFECT_TARGETS: Readonly<Record<string, readonly [string, string, 'target'
   addSpotLevel: ['增加 Spot 等级', 'spots', 'target'],
   setSpotMaxLevel: ['设置 Spot 等级上限', 'spots', 'target'],
   removeSpotMaxLevel: ['移除 Spot 等级上限', 'spots', 'target'],
-  setManager: ['分配管理者的 Spot', 'spots', 'target'],
   addItem: ['增加物品', 'items', 'target'],
   loot: ['掉落表', 'dropTables', 'target'],
   applyAffector: ['定时附着规则', 'affectorPacks', 'target'],
@@ -206,7 +204,6 @@ const STORY_STATE_REFERENCE_RULES: Readonly<Record<string, readonly [string, str
   addResource: ['resourceId', '增加资源', 'resourceDefinitions'],
   setSpotLevel: ['spotId', '设置Spot等级', 'spots'],
   addSpotLevel: ['spotId', '增加Spot等级', 'spots'],
-  setManager: ['spotId', '分配管理者的Spot', 'spots'],
   addEnhancement: ['enhancementId', '获得强化', 'enhancements'],
   addItem: ['itemId', '增加物品', 'items'],
   unlockInit: ['initId', '解锁Init', 'inits'],
@@ -382,7 +379,6 @@ export function collectDefinitionReferences(
               add(`${path}.effects[${index}].target.mapId`, target.mapId, '告知 AreaMap 节点信息', ['areaMaps']);
             }
           }
-          if (state.op === 'setManager') add(`${path}.effects[${index}].managerId`, state.managerId, '管理者角色', ['characters']);
         }
       } else if (action.kind === 'travel') {
         add(`${path}.areaId`, action.areaId, '剧情移动Area', ['areas']);
@@ -479,7 +475,6 @@ export function collectDefinitionReferences(
         const [relation, targetKind, field] = effectRule;
         const targetKinds = node.op === 'triggerStory' ? ['activeStories', 'passiveStories'] : [targetKind];
         add(`${path}.${field}`, node[field], relation, targetKinds);
-        if (node.op === 'setManager') add(`${path}.value`, node.value, '管理者角色', ['characters']);
         if (node.op === 'triggerStory' && typeof node.owner === 'string' && node.owner) add(`${path}.owner`, node.owner, '剧情沙盒角色', ['characterVariants']);
       }
       if (node.op === 'clearAllChatFlow' && typeof node.target === 'string' && node.target) {
@@ -529,7 +524,6 @@ export function collectDefinitionReferences(
       if (expression.source === 'res') add(`${path}.value.params.resource`, params.resource, '表达式资源', ['resourceDefinitions']);
       if (expression.source === 'spotLevel') add(`${path}.value.params.spot`, params.spot, '表达式 Spot', ['spots']);
       if (expression.source === 'areaSpotCount') add(`${path}.value.params.area`, params.area, '表达式 Area', ['areas']);
-      if (expression.source === 'managerCount') add(`${path}.value.params.init`, params.init, '表达式 Init', ['inits']);
     }
 
     const segments = path.split(/[.\[\]]/).filter(Boolean);

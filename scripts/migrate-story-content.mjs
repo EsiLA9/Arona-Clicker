@@ -9,7 +9,6 @@ const STATE_OPS = new Map([
   ['addResource', ['resourceId', 'target', 'amount', true]],
   ['setSpotLevel', ['spotId', 'target', 'amount', true]],
   ['addSpotLevel', ['spotId', 'target', 'amount', true]],
-  ['setManager', ['spotId', 'target', 'managerId', false]],
   ['addEnhancement', ['enhancementId', 'value', null, false]],
   ['addItem', ['itemId', 'target', 'amount', true]],
   ['unlockInit', ['initId', 'value', null, false]],

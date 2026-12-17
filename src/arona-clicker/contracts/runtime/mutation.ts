@@ -29,7 +29,6 @@ export interface SpotMutationPort extends StateMutationHostPort, PaymentMutation
   setSpotLevel(spotId: string, level: number): void;
   commitSpotTransaction(commit: SpotTransactionCommit): void;
   canMutateSpot(spotId: string): boolean;
-  setManager(spotId: string, character: import('../../../engine/types/index').Character): void;
   applySpotTagChange(spotId: string, tag: import('../../../engine/core/tag').TagPath, added: boolean): void;
 }
 

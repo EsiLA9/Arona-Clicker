@@ -22,7 +22,6 @@ export type ConditionTarget =
   | 'alwaysTrue'
   | 'resource'
   | 'spotLevel'
-  | 'manager'
   | 'flag'
   | 'hasEnh'
   /** 存在拥有指定 tag 的已拥有 Spot（value 语义同 flag：0=不存在，1=存在）。 */
@@ -73,7 +72,6 @@ export type EffectOp =
   | 'addResource'
   | 'setSpotLevel'
   | 'addSpotLevel'
-  | 'setManager'
   | 'addEnhancement'
   | 'addItem'
   | 'loot'

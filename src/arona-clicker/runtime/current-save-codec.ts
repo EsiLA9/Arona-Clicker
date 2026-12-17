@@ -111,7 +111,7 @@ const purchaseRecord: ReadField = (value, path) => {
   fields(value, path, { purchasedQuantity: count });
 };
 const holdingFields = {
-  resources: dictionary(number), spotLevels: dictionary(count), spotManagers: dictionary(id),
+  resources: dictionary(number), spotLevels: dictionary(count),
   unlockedEnhancements: ids, characters: characterFacts, shopPurchaseRecords: dictionary(purchaseRecord),
   extras: object,
 };

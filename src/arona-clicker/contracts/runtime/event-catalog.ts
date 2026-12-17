@@ -13,7 +13,6 @@ export const EVENT_CATALOG: Record<GameEvent['type'], EventCatalogEntry> = {
   initDefinitionChanged: { purpose: 'Init 内容定义局部热变更', emit: ['runtime-world-content-coordinator'], subscribe: ['init-service', 'visibility', 'trigger-system'] },
   areaDefinitionChanged: { purpose: 'Area 内容定义局部热变更', emit: ['runtime-world-content-coordinator'], subscribe: ['init-service', 'visibility', 'game-num', 'ui-controller-events'] },
   areaTopologyChanged: { purpose: 'Area Runtime 拓扑 Overlay 变化', emit: ['runtime-world-content-coordinator'], subscribe: ['ui-controller-events'] },
-  managerChanged: { purpose: '设施经理变更', emit: ['state-mutation-service'], subscribe: ['condition-deps', 'game-num'] },
   enhancementAdded: { purpose: '强化获得（Affector 挂载 + 区表失效）', emit: ['state-mutation-service'], subscribe: ['affector-engine', 'condition-deps', 'game-num', 'tag-stats'] },
   enhancementRemoved: { purpose: '强化移除（Affector 卸载 + 区表失效）', emit: ['state-mutation-service'], subscribe: ['affector-engine', 'condition-deps', 'game-num', 'tag-stats'] },
   itemCollected: { purpose: '物品收集（Affector 挂载 + Trigger）', emit: ['state-mutation-service'], subscribe: ['affector-engine', 'condition-deps', 'trigger-system'] },

@@ -594,10 +594,8 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
   /** 清理一个已删除临时 Spot 的状态与各 Init 快照；不重载 Registry。 */
   purgeSpotData(spotId: string): void {
     delete this.current.spotLevels[spotId];
-    delete this.current.spotManagers[spotId];
     for (const snapshot of Object.values(this.current.initSnapshots ?? {})) {
       delete snapshot.spotLevels[spotId];
-      delete snapshot.spotManagers[spotId];
     }
     if (this.current.spotTagOverrides) delete this.current.spotTagOverrides[spotId];
   }
@@ -607,13 +605,6 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     const next = (this.current.spotLevels[spotId] ?? 0) + delta;
     this.setSpotLevel(spotId, next);
     return next;
-  }
-
-  setManager(spotId: string, character: Character): void {
-    if (!this.canMutateSpot(spotId)) return;
-    this.current.spotManagers[spotId] = character;
-    this.commitEffectReceipt('setManager');
-    this.emit({ type: 'managerChanged', spotId, newManager: character });
   }
 
   /**
@@ -1498,7 +1489,6 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     switch (effect.op) {
       case 'setResource': case 'addResource': return readResourceAmount(this.resourceDefinitions, effect.target, state);
       case 'setSpotLevel': case 'addSpotLevel': return state.spotLevels[effect.target] ?? 0;
-      case 'setManager': return state.spotManagers[effect.target];
       case 'addEnhancement': return state.unlockedEnhancements.includes(String(effect.value));
       case 'addItem': return state.inventory[effect.target] ?? 0;
       case 'unlockInit': return state.unlockedInits.includes(String(effect.value));

@@ -46,20 +46,17 @@ function field<K extends keyof AronaClickerInitSnapshot & string>(key: K, fresh:
   };
 }
 
-function spotField<K extends 'spotLevels' | 'spotManagers'>(key: K): FieldSpec<K> {
-  type AnySpotMap = Record<string, number | Character>;
-  return {
-    key,
-    clear: (registry, state) => { patch(state)[key] = globalSpotEntries(registry, state[key] as unknown as AnySpotMap); },
-    capture: (registry, state, into) => { into[key] = localSpotEntries(registry, state[key] as unknown as AnySpotMap) as AronaClickerInitSnapshot[K]; },
-    restore: (registry, state, snapshot) => {
-      patch(state)[key] = {
-        ...globalSpotEntries(registry, state[key] as unknown as AnySpotMap),
-        ...localSpotEntries(registry, (snapshot[key] ?? {}) as unknown as AnySpotMap),
-      };
-    },
-  };
-}
+const spotLevelField: FieldSpec<'spotLevels'> = {
+  key: 'spotLevels',
+  clear: (registry, state) => { state.spotLevels = globalSpotEntries(registry, state.spotLevels); },
+  capture: (registry, state, into) => { into.spotLevels = localSpotEntries(registry, state.spotLevels); },
+  restore: (registry, state, snapshot) => {
+    state.spotLevels = {
+      ...globalSpotEntries(registry, state.spotLevels),
+      ...localSpotEntries(registry, snapshot.spotLevels ?? {}),
+    };
+  },
+};
 
 const enhancementField: FieldSpec<'unlockedEnhancements'> = {
   key: 'unlockedEnhancements',
@@ -125,7 +122,7 @@ const timedEffects: FieldSpec<'timedEffects'> = {
 
 export const PER_INIT_FIELD_SPECS = [
   field('offline', () => null),
-  field('worldProgressId', () => undefined), field('resources', () => ({})), spotField('spotLevels'), spotField('spotManagers'),
+  field('worldProgressId', () => undefined), field('resources', () => ({})), spotLevelField,
   field('visitedAreas', () => []), field('collectedAreaMapIds', () => []), field('totalFrames', () => 0), field('inventory', () => ({})),
   enhancementField, field('storyLog', () => []), field('storyEffectStarts', () => []),
   field('passiveDrawCursor', () => 0), field('passiveCooldowns', () => ({})), field('studentBlocks', () => ({})), field('areaStoryDeliveries', () => []), field('storyReadLogs', () => ({})),

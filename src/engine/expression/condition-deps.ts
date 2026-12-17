@@ -19,7 +19,6 @@ export const STAT_DEP_EVENTS: readonly GameEvent['type'][] = [
   'enhancementRemoved',
   'itemCollected',
   'spotLevelChanged',
-  'managerChanged',
   'initUnlocked',
 ];
 
@@ -52,7 +51,6 @@ export function eventEntityKeyOf(e: GameEvent): string | undefined {
     case 'resourceChanged': return e.resource;
     case 'characterProgressChanged': return e.domain === 'affection' ? e.variantId : undefined;
     case 'spotLevelChanged': return e.spotId;
-    case 'managerChanged': return e.spotId;
     case 'flagChanged': return e.flag;
     case 'enhancementAdded':
     case 'enhancementRemoved': return e.enhancementId;
@@ -165,9 +163,6 @@ export class ConditionDepIndex<K> {
         return false;
       case 'spotLevel':
         this.indexAdd('spotLevelChanged', leaf.key, key);
-        return false;
-      case 'manager':
-        this.indexAdd('managerChanged', leaf.key, key);
         return false;
       case 'flag':
         this.indexAdd('flagChanged', leaf.key, key);

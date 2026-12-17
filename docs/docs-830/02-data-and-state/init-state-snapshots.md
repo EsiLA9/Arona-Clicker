@@ -22,7 +22,7 @@
 
 ## 有些字段不能整表归类
 
-- `spotLevels` 和 `spotManagers` 可能同时包含全局及局部 Spot：捕获取局部条目，清理保留全局条目，恢复时合并保留的全局条目与目标快照的局部条目。
+- `spotLevels` 可能同时包含全局及局部 Spot：捕获取局部条目，清理保留全局条目，恢复时合并保留的全局条目与目标快照的局部条目。
 - `unlockedEnhancements` 也按全局和局部条目处理，而非简单清空整个列表。
 - `roster`、`fragments`、`gachaState`、`chatRead` 和 `equipmentsOwned` 是否参与 Init 快照，依 `registry.characterScopeOf(...)` 返回的对应 scope 而定。
 - `storyCursors` 通过可选的上下文接口捕获、清理与恢复；`extras` 对应当前 Init 的 Extra 数据。

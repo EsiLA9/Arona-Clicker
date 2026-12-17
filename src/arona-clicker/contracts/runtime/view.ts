@@ -11,7 +11,6 @@ export interface GameView {
   totalFrames: number;
   resources: Record<string, number>;
   spotLevels: Record<SpotId, number>;
-  spotManagers: Record<SpotId, Character>;
   unlockedEnhancements: EnhancementId[];
   inventory: Record<ItemId, number>;
   unlockedInits: InitId[];

@@ -65,7 +65,6 @@ export function describeConditionLeaf(condition: Condition, options: ConditionPr
     case 'alwaysTrue': return 'True';
     case 'resource': return `${nameOf('resource', condition.key)} ${comparator} ${value}`;
     case 'spotLevel': return `${nameOf('spot', condition.key)} 等级 ${comparator} ${value}`;
-    case 'manager': return booleanConditionText(`${nameOf('spot', condition.key)} 已分配管理者`, condition, value);
     case 'flag': return options.style === 'ui'
       ? `标记「${condition.key}」${comparator}${value}`
       : `标记 ${condition.key}`;

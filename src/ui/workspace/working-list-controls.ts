@@ -20,7 +20,7 @@ type WorkingListOptions = {
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
-  setResource: 'resource', addResource: 'resource', setSpotLevel: 'spot', addSpotLevel: 'spot', setManager: 'spot',
+  setResource: 'resource', addResource: 'resource', setSpotLevel: 'spot', addSpotLevel: 'spot',
   setSpotMaxLevel: 'spot', removeSpotMaxLevel: 'spot', addEnhancement: 'enhancement', addItem: 'item', unlockInit: 'init',
   grantCharacter: 'variant', addAffectionExp: 'variant', travelToArea: 'area', triggerStory: 'entry',
 };

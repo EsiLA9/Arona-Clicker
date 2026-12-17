@@ -220,12 +220,11 @@ function actionEditor(ctx: UIContext, state: StoryEditorState, path: Path, actio
   return out.join('');
 }
 function stateActionRow(ctx: UIContext, state: StoryEditorState, path: Path, index: number, rows: unknown[], row: Obj | null, draft: StoryDraft, nodeId: string): string {
-  const opValues: [string,string][] = [['setResource','设置资源'],['addResource','增加资源'],['setSpotLevel','设置设施等级'],['addSpotLevel','增加设施等级'],['setManager','设置经理'],['addEnhancement','获得强化'],['addItem','获得物品'],['unlockInit','解锁世界线'],['acquireAreaMap','收录区域地图'],['revealInformation','告知世界信息'],['setFlag','写持久标记'],['setExtra','设置 Extra'],['addExtra','增加 Extra'],['removeExtra','移除 Extra'],['grantCharacter','获得角色'],['addAffectionExp','增加好感经验']];
+  const opValues: [string,string][] = [['setResource','设置资源'],['addResource','增加资源'],['setSpotLevel','设置设施等级'],['addSpotLevel','增加设施等级'],['addEnhancement','获得强化'],['addItem','获得物品'],['unlockInit','解锁世界线'],['acquireAreaMap','收录区域地图'],['revealInformation','告知世界信息'],['setFlag','写持久标记'],['setExtra','设置 Extra'],['addExtra','增加 Extra'],['removeExtra','移除 Extra'],['grantCharacter','获得角色'],['addAffectionExp','增加好感经验']];
   const op=val(row,'op'); const p=[...path,index]; const fields: string[]=[];
   fields.push(branch(ctx,'状态动作',[...p,'op'],op,opValues,state));
   if (op==='setResource'||op==='addResource') fields.push(scalar(ctx,'资源',[...p,'resourceId'],val(row,'resourceId'),state,'ref','resource'),numericValueEditor(ctx,'数值',[...p,'amount'],val(row,'amount'),state));
   if (op==='setSpotLevel'||op==='addSpotLevel') fields.push(scalar(ctx,'设施',[...p,'spotId'],val(row,'spotId'),state,'ref','spot'),numericValueEditor(ctx,'数值',[...p,'amount'],val(row,'amount'),state));
-  if (op==='setManager') fields.push(scalar(ctx,'设施',[...p,'spotId'],val(row,'spotId'),state,'ref','spot'),scalar(ctx,'经理角色',[...p,'managerId'],val(row,'managerId'),state,'ref','character'));
   if (op==='addEnhancement') fields.push(scalar(ctx,'强化',[...p,'enhancementId'],val(row,'enhancementId'),state,'ref','enhancement'));
   if (op==='addItem') fields.push(scalar(ctx,'物品',[...p,'itemId'],val(row,'itemId'),state,'ref','item'),numericValueEditor(ctx,'数量',[...p,'amount'],val(row,'amount'),state));
   if (op==='unlockInit') fields.push(scalar(ctx,'世界线',[...p,'initId'],val(row,'initId'),state,'ref','init'));

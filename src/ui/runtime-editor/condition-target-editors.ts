@@ -28,7 +28,6 @@ export const CONDITION_TARGET_OPTIONS: readonly ConditionTargetOption[] = [
   { value: 'alwaysTrue', label: '恒真条件' },
   { value: 'resource', label: '资源数量' },
   { value: 'spotLevel', label: '设施等级' },
-  { value: 'manager', label: '已指派管理' },
   { value: 'flag', label: '标记' },
   { value: 'hasEnh', label: '拥有强化' },
   { value: 'hasTag', label: '存在标签' },
@@ -141,8 +140,7 @@ function referenceOptions(ctx: UIContext, target: ConditionTarget): readonly { v
   const kind: RuntimeEditorReferenceKind | undefined = (() => {
     switch (target) {
       case 'resource': return 'resource';
-      case 'spotLevel':
-      case 'manager': return 'spot';
+      case 'spotLevel': return 'spot';
       case 'area': return 'area';
       case 'hasEnh': return 'enhancement';
       case 'hasReadStory':

@@ -2804,10 +2804,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const saved = this.save();
       delete saved.playerState.spotLevels[spotId];
-      delete saved.playerState.spotManagers[spotId];
       for (const snapshot of Object.values(saved.playerState.initSnapshots ?? {})) {
         delete snapshot.spotLevels[spotId];
-        delete snapshot.spotManagers[spotId];
       }
       if (saved.playerState.spotTagOverrides) delete saved.playerState.spotTagOverrides[spotId];
       this.load(saved);
@@ -2831,10 +2829,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         for (const draftSpot of this.runtimeMod.spots) {
           const spotId = `${modName}:spot:${draftSpot.idName}`;
           delete saved.playerState.spotLevels[spotId];
-          delete saved.playerState.spotManagers[spotId];
           for (const snapshot of Object.values(saved.playerState.initSnapshots ?? {})) {
             delete snapshot.spotLevels[spotId];
-            delete snapshot.spotManagers[spotId];
           }
           if (saved.playerState.spotTagOverrides) delete saved.playerState.spotTagOverrides[spotId];
         }

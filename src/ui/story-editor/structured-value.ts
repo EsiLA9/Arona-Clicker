@@ -32,7 +32,7 @@ export const VALUE_PRESETS = {
   'pool-child': { label: '被动池子项', value: {id:'',weight:1} },
   const: { label: '表达式：常量', value: { type: 'const', value: 0 } },
   value: { label: '表达式：读取数值', value: { type: 'value', value: { type: 'value', source: 'res', params: { resource: '' } } } },
-  ...Object.fromEntries([['res','资源','resource'],['spotLevel','设施等级','spot'],['areaSpotCount','区域设施数','area'],['managerCount','经理数量','init'],['funclet','函数','funclet'],['data','Extra 数值','path']].map(([source,label,key]) => [`read-${source}`, { label: `表达式：读取${label}`, value: {type:'value',value:{type:'value',source,params:{[key]:''}}} }])),
+  ...Object.fromEntries([['res','资源','resource'],['spotLevel','设施等级','spot'],['areaSpotCount','区域设施数','area'],['funclet','函数','funclet'],['data','Extra 数值','path']].map(([source,label,key]) => [`read-${source}`, { label: `表达式：读取${label}`, value: {type:'value',value:{type:'value',source,params:{[key]:''}}} }])),
   ...Object.fromEntries(['add', 'sub', 'mul', 'div', 'min', 'max', 'pow'].map((type, i) => [type, { label: `表达式：${['加', '减', '乘', '除', '较小值', '较大值', '乘方'][i]}`, value: { type, left: { type: 'const', value: 0 }, right: { type: 'const', value: 0 } } }])),
   ...Object.fromEntries(['floor', 'ceil', 'round'].map((type, i) => [type, { label: `表达式：${['向下取整', '向上取整', '四舍五入'][i]}`, value: { type, expr: { type: 'const', value: 0 } } }])),
   clamp: { label: '表达式：范围限制', value: { type: 'clamp', expr: { type: 'const', value: 0 }, min: { type: 'const', value: 0 }, max: { type: 'const', value: 1 } } },
@@ -89,7 +89,7 @@ export function renderStructuredValue(ctx: UIContext, scope: string, path: Value
   else if (mode === 'boolean') content = `<label class="editor-author-property">值<select data-editor-key="value:${e(key)}" data-value-input="boolean" ${attrs}${locked}><option value="false"${value === false ? ' selected' : ''}>false</option><option value="true"${value === true ? ' selected' : ''}>true</option></select></label>`;
   else {
     const field = String(path[path.length-1]);
-    const kinds: Record<string,StoryReferenceKind> = {storyId:'story',entryId:'entry',storyEntryId:'entry',areaId:'area',owner:'variant',variantId:'variant',characterId:'variant',resource:'resource',resourceId:'resource',spot:'spot',spotId:'spot',area:'area',init:'init',initId:'init',itemId:'item',colorGroupId:'colorGroup',funclet:'funclet',managerId:'character',enhancementId:'enhancement',pushAfterStory:'story',avatar:'image',image:'image'};
+    const kinds: Record<string,StoryReferenceKind> = {storyId:'story',entryId:'entry',storyEntryId:'entry',areaId:'area',owner:'variant',variantId:'variant',characterId:'variant',resource:'resource',resourceId:'resource',spot:'spot',spotId:'spot',area:'area',init:'init',initId:'init',itemId:'item',colorGroupId:'colorGroup',funclet:'funclet',enhancementId:'enhancement',pushAfterStory:'story',avatar:'image',image:'image'};
     const kind = path.at(-2) === 'availableInits' ? 'init' : kinds[field];
     const candidates = references?.[field] ?? (kind ? storyReferenceOptions(ctx,kind) : []);
     const localFlagField = references?.$localFlags !== undefined && references[field] === references.$localFlags;

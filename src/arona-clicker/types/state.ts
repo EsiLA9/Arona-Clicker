@@ -61,7 +61,6 @@ export interface PlayerState {
   resources: Record<string, number>;
   globalResources?: Record<string, number>;
   spotLevels: Record<SpotId, number>;
-  spotManagers: Record<SpotId, Character>;
   unlockedEnhancements: EnhancementId[];
   activeInit: InitId;
   currentAreaId?: AreaId;
@@ -132,7 +131,6 @@ export interface InitSnapshot {
   offline?: OfflineWindow | null;
   resources: Record<string, number>;
   spotLevels: Record<SpotId, number>;
-  spotManagers: Record<SpotId, Character>;
   visitedAreas: AreaId[];
   totalFrames: number;
   inventory: Record<ItemId, number>;

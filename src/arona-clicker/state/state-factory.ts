@@ -8,7 +8,6 @@ export function createDefaultState(): AronaClickerState {
     resources: {},
     globalResources: {},
     spotLevels: {},
-    spotManagers: {},
     unlockedEnhancements: [],
     activeInit: '',
     totalFrames: 0,

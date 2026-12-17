@@ -311,7 +311,7 @@ export class InitService {
     }
     this.withdrawInformationRevealWatches();
 
-    // 世界线隔离：清理不属于当前 Init 的 Spot 持有状态与 Manager。
+    // 世界线隔离：清理不属于当前 Init 的 Spot 持有状态。
     // global Spot（SpotDef.global=true）是跨世界线共享设施，等级/管理角色不随世界线隔离。
     const ownedInThisInit = new Set(this.opts.registry.spotsOfInit(initId));
     for (const spotId of Object.keys(state.spotLevels)) {
@@ -319,7 +319,6 @@ export class InitService {
       const spotDef = this.opts.registry.spots.get(spotId);
       if (spotDef?.global) continue;
       delete state.spotLevels[spotId];
-      delete state.spotManagers[spotId];
     }
 
     if (!state.worldProgressId || (state.activeInit && state.activeInit !== initId)) {

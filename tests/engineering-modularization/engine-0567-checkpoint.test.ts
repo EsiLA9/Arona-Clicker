@@ -18,7 +18,7 @@ function fixture() {
   const init = [...definitions.inits.values()].find(candidate => candidate.defaultAreas.length > 0)!;
   const foreignArea = [...definitions.areas.values()].find(candidate => candidate.initId !== init.id)!;
   const holding = () => ({
-    resources: {}, spotLevels: {}, spotManagers: {}, unlockedEnhancements: [],
+    resources: {}, spotLevels: {}, unlockedEnhancements: [],
     characters: {}, shopPurchaseRecords: {}, extras: {},
   });
   const save = {

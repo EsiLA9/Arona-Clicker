@@ -3,7 +3,7 @@
 //
 // 职责（门面层）：
 // - 构造：子系统注入 + 事件订阅（enhancementAdded/Removed、spotTag/Level 变更、
-//   manager/extra/resource 变更 → 失效重建）。
+//   extra/resource 变更 → 失效重建）。
 // - 状态字段：价值树（gains）、spot 子树、zone 节点、
 //   parents / allNodes / zoneNodes 等索引（供 build/tag 模块读写）。
 // - 求值入口：evaluate / getGainNode / getResources /
@@ -131,7 +131,6 @@ export class GameNumSystem {
         }),
         this.bus.on('spotLevelChanged', invalidate),
         this.bus.on('spotDefinitionChanged', event => this.onSpotDefinitionChanged(event)),
-        this.bus.on('managerChanged', invalidate),
         this.bus.on('extraChanged', invalidate),
         this.bus.on('initEntered', invalidate),
       );

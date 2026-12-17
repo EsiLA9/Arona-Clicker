@@ -3,7 +3,7 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const targets = new Set(['existence', 'name', 'utility', 'condition']);
 const comparators = new Set(['==', '!=', '>=', '<=', '>', '<']);
 const conditionTargets = new Set([
-  'alwaysTrue', 'resource', 'spotLevel', 'manager', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat',
+  'alwaysTrue', 'resource', 'spotLevel', 'flag', 'hasEnh', 'hasTag', 'countTags', 'tagCount', 'stat',
   'hasReadStory', 'hasReadStoryInRun', 'visitedStoryInChain', 'extra', 'protoStat', 'affectionLevel', 'area', 'hasAreaMap',
 ]);
 

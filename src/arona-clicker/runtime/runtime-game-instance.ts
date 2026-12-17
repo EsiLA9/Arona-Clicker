@@ -825,7 +825,7 @@ export class GameInstance {
 
   /** 剧情门面：story flow 统一入口（startStory / advanceStory / clickSend 等）。 */
   get story(): StoryService { return this.storyService; }
-  /** 设施门面：升级 / 经理 / 产出 / tag 增撤。 */
+  /** 设施门面：升级 / 产出 / tag 增撤。 */
   get spot(): SpotService { return this.spotService; }
   /** 世界线门面：进入 / 购买 / 三种重启路径。 */
   get inits(): InitService { return this.initService; }
@@ -1720,7 +1720,6 @@ export class GameInstance {
       ...global, ...facts, initExtras, activeInit: world.initId, totalFrames: world.totalFrames,
       worldProgressId: world.worldProgressId, progressId: 'proposed-world', storyLog: [], passiveDrawCursor: world.random.passivePool.cursor,
       spotLevels: { ...global.spotLevels, ...facts.spotLevels },
-      spotManagers: { ...global.spotManagers, ...facts.spotManagers },
       unlockedEnhancements: [...global.unlockedEnhancements, ...facts.unlockedEnhancements],
     };
   }
