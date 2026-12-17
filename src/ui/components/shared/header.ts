@@ -84,7 +84,7 @@ function layerOrderMeta(ctx: UIContext, scope: ThemeOrderScope, studentVariantId
   const declaredTheme = variant?.theme ?? (variant?.colorGroupId ? { colorGroupId: variant.colorGroupId } : undefined);
   return {
     themeName: activeEntityThemeName(ctx, variant ? entityKeyOf('variant', variant.id) : undefined, declaredTheme, equippedEquipmentId),
-    region: variant ? `${LAYER_REGIONS.student} · ${variant.displayName}` : `${LAYER_REGIONS.student} · 未打开`,
+    region: variant ? `${LAYER_REGIONS.student} · ${ctx.nameOf('variant', variant.id)}` : `${LAYER_REGIONS.student} · 未打开`,
   };
 }
 

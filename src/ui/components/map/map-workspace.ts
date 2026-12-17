@@ -1,3 +1,4 @@
+import { characterFacts } from '../../presentation/character-facts';
 import { mapEncounterChoiceKey } from '../../../arona-clicker/services/map/map-encounter-confirmation';
 import type {
   MapRunActiveWorkspaceView,
@@ -386,8 +387,7 @@ function characterAvatarUrl(
   variantId: Parameters<UIContext['game']['rosterSystem']['getVariant']>[0] | undefined,
 ): string | undefined {
   if (!variantId) return undefined;
-  const avatar = ctx.game.rosterSystem.getVariant(variantId)?.avatar;
-  return avatar ? ctx.game.pics.urlOf(avatar) : undefined;
+  return characterFacts(ctx.game, { kind: 'variant', id: variantId }, 'scene')?.avatarUrl;
 }
 
 

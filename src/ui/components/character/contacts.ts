@@ -1,3 +1,4 @@
+import { characterFacts } from '../../presentation/character-facts';
 // ============================================================
 // ui/components/contacts.ts — 通讯录 / 角色培养面板 / 角色聊天流 / 招募补给
 //
@@ -19,7 +20,7 @@ import { describeWearableBenefits } from '../inventory/wearable-benefits';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
 import { entityKeyOf, renderEntityThemeOptions } from '../presentation/entity-theme-options';
 import { buildConditionView, renderConditionTree } from '../../presentation/condition-presentation';
-import { resolveEntityPresentation, renderEntityPresentationOptions } from '../presentation/entity-presentation';
+import { renderEntityPresentationOptions } from '../presentation/entity-presentation';
 import { renderCharacterCultivation } from './character-cultivation';
 
 /** 未读消息计数接口：后续接入未读系统时由调用方提供。 */
@@ -154,26 +155,14 @@ function renderContactRow(
 ): string {
   const entry = ctx.game.rosterSystem.getOwned(ctx.game.state, variant.id)!;
   const active = selected === variant.id;
-  const resolvedPresentation = resolveEntityPresentation(ctx, 'variant', variant.id);
-  const displayName = resolvedPresentation?.name ?? variant.displayName;
-  const glyph = variant.name.slice(0, 1);
-  // 头像优先级：装备的 ColorGroup > 差分声明的 colorGroupId > 图片/URL > 首字母占位
-  const equipmentId = entry.colorEquipment;
-  const equippedColors = equipmentId ? ctx.game.colorEquipmentSystem.avatarColors(equipmentId) : undefined;
-  const equippedGroup = equipmentId ? ctx.game.colorEquipmentSystem.groupOf(equipmentId) : undefined;
-  const declaredGroup = variant.colorGroupId ? ctx.game.registry.colorGroups.get(variant.colorGroupId) : undefined;
-  const group = equippedGroup ?? declaredGroup;
-  const palette = equippedColors ?? (variant.colorGroupId ? ctx.game.colorEquipmentSystem.avatarColorsForGroup(variant.colorGroupId) : undefined);
-  let avatar: string;
-  if (group && palette?.length) {
-    avatar = renderAvatarSvg(group.compositionType, palette, 40);
-  } else {
-    // avatar 可为直连 URL 或 `mod:type(pic):id` 三段式图片索引；解析失败回退首字母占位
-    const avatarUrl = variant.avatar ? ctx.game.pics.urlOf(variant.avatar) : undefined;
-    avatar = avatarUrl
-      ? `<img class="contact-avatar" src="${ctx.escapeHtml(avatarUrl)}" alt="${ctx.escapeHtml(displayName)}">`
+  const facts = characterFacts(ctx.game, { kind: 'variant', id: variant.id }, 'owned');
+  if (!facts || !entry) return renderLockedRow(ctx, variant);
+  const displayName = facts.name;
+  const glyph = facts.baseName.slice(0, 1);
+  const { avatarColors, avatarUrl } = facts;
+  const avatar = avatarColors ? renderAvatarSvg(avatarColors.composition, avatarColors.colors, 40)
+    : avatarUrl ? `<img class="contact-avatar" src="${ctx.escapeHtml(avatarUrl)}" alt="${ctx.escapeHtml(displayName)}">`
       : `<span class="contact-avatar">${ctx.escapeHtml(glyph)}</span>`;
-  }
   const unreadBadge = unread > 0
     ? `<span class="contact-unread" title="未读消息">${unread > 99 ? '99+' : unread}</span>`
     : '';
@@ -242,10 +231,10 @@ export function renderConversationView(
 
 /** Shared conversation title and return action; the host supplies the actual Panel surface. */
 export function renderConversationColumnHeader(ctx: UIContext, variantId: string): string {
-  const variant = ctx.game.rosterSystem.getVariant(variantId);
-  if (!variant) return '';
+  const facts = characterFacts(ctx.game, { kind: 'variant', id: variantId }, 'owned');
+  if (!facts) return '';
   const unreadCount = ctx.game.story.readyStepCount(variantId);
-  const displayName = resolveEntityPresentation(ctx, 'variant', variant.id)?.name ?? variant.displayName;
+  const displayName = facts.name;
   const header = `
     <div class="conversation-heading">
       <button class="conversation-back" data-conversation-back aria-label="返回一般聊天" title="返回一般聊天">‹</button>
@@ -348,7 +337,9 @@ export function renderCharacterPanel(ctx: UIContext, variantId: string | null): 
   }
   const { game } = ctx;
   const variant = game.rosterSystem.getVariant(variantId)!;
-  const displayName = resolveEntityPresentation(ctx, 'variant', variant.id)?.name ?? variant.displayName;
+  const facts = characterFacts(game, { kind: 'variant', id: variantId }, 'owned');
+  if (!facts || !variant) return '<div class="char-panel-empty"><p>未选择学生。</p></div>';
+  const displayName = facts.name;
   const entry = game.rosterSystem.getOwned(game.state, variantId)!;
 
   const gearView = game.gearSystem.viewOf(game.state, variantId);
@@ -372,9 +363,8 @@ export function renderCharacterPanel(ctx: UIContext, variantId: string | null): 
       <h3>${ctx.escapeHtml(displayName)}</h3>
       <small class="char-proto">${ctx.escapeHtml(variant.school)} · ${RARITY_LABEL[variant.rarity] ?? ''}</small>
       ${(() => {
-        const presentation = resolveEntityPresentation(ctx, 'variant', variant.id);
-        return presentation?.description
-          ? `<p class="char-description">${ctx.escapeHtml(presentation.description)}</p>`
+        return facts.description
+          ? `<p class="char-description">${ctx.escapeHtml(facts.description)}</p>`
           : '';
       })()}
       ${renderEntityPresentationOptions(ctx, 'variant', variant.id)}

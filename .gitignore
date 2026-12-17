@@ -140,6 +140,9 @@ pnpm-debug.log*
 !/tests/engine/theme/
 /tests/engine/theme/*
 !/tests/engine/theme/user-theme-service.test.ts
+!/tests/ui/character/
+/tests/ui/character/*
+!/tests/ui/character/player-character-facts.test.ts
 !/tests/ui/components/
 /tests/ui/components/*
 !/tests/ui/components/global-enhancement-select.test.ts

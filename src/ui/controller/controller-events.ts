@@ -1,3 +1,4 @@
+import { characterFacts } from '../presentation/character-facts';
 // ============================================================
 // ui/controller-events.ts — UI 控制器：EventBus 订阅
 // 从 controller.ts 拆出：mount 内事件驱动订阅（揭示刷新 / 奖励排队 /
@@ -26,7 +27,7 @@ export function routeToStoryContext(ctrl: UIController, context: StoryStartConte
 function storyContextLabel(ctrl: UIController, context: StoryStartContext): string {
   return context.type === 'area'
     ? `Area · ${ctrl.game.registry.areas.get(context.areaId)?.name ?? context.areaId}`
-    : `通讯录 · ${ctrl.game.rosterSystem.getVariant(context.characterId)?.displayName ?? context.characterId}`;
+    : `通讯录 · ${characterFacts(ctrl.game, { kind: 'variant', id: context.characterId }, 'scene')?.name ?? '学生'}`;
 }
 
 /** EventBus 订阅实现；经 UIController.bindEvents() 持有对应释放函数。 */

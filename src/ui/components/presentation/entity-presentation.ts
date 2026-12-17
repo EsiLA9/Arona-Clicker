@@ -46,14 +46,15 @@ export function renderEntityPresentationOptions(
       </button>`
     : '';
   const additionButtons = options.map(option => {
+    if (!option.available) return '<button type="button" class="entity-presentation-option locked" disabled title="尚未满足使用条件"><span class="entity-presentation-swatch"></span><span class="entity-presentation-label">???</span></button>';
     const active = current.optionId === option.id;
-    const label = option.available ? option.label : '???';
-    const description = option.available ? option.value?.description : undefined;
-    const disabled = !option.available || runtimeLocked;
-    return `<button type="button" class="entity-presentation-option ${active ? 'active' : ''}${!option.available ? ' locked' : ''}${runtimeLocked ? ' blocked' : ''}"
+    const label = option.label;
+    const description = option.value?.description;
+    const disabled = runtimeLocked;
+    return `<button type="button" class="entity-presentation-option ${active ? 'active' : ''}${runtimeLocked ? ' blocked' : ''}"
         data-entity-presentation-select="${encode(option.id)}" ${disabled ? 'disabled' : ''}
         style="${option.value?.swatch ? `--swatch:${option.value.swatch}` : ''}"
-        aria-pressed="${active}" title="${!option.available ? '尚未满足使用条件' : runtimeLocked ? '当前由运行时演出覆盖' : ''}">
+        aria-pressed="${active}" title="${runtimeLocked ? '当前由运行时演出覆盖' : ''}">
         <span class="entity-presentation-swatch"></span><span class="entity-presentation-label">${ctx.escapeHtml(label)}</span>
         ${renderValue(description)}
       </button>`;

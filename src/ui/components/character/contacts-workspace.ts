@@ -1,3 +1,4 @@
+import { characterFacts } from '../../presentation/character-facts';
 import { createChatColumn, createContactsColumn, createCharacterColumn } from '../../columns';
 import type { UIContext } from '../../runtime/context';
 import type { ContactsWorkspaceState, PanelState } from '../shared/app-shell';
@@ -17,10 +18,10 @@ export function createContactsWorkspaceFrame(
 ): WorkspaceFrameSpec {
   const selected = workspace.selectedVariantId;
   const conversation = workspace.conversationVariantId;
-  const variant = selected ? ctx.game.rosterSystem.getVariant(selected) : undefined;
+  const variant = selected ? characterFacts(ctx.game, { kind: 'variant', id: selected }, 'owned') : undefined;
   const centerContent = placeholder(
         variant
-          ? '已选择 ' + variant.displayName + '。故事内容将在通讯录 Workspace 中继续展开。'
+          ? '已选择 ' + ctx.escapeHtml(variant.name) + '。故事内容将在通讯录 Workspace 中继续展开。'
           : '选择一名学生后，这里将显示她的故事内容。',
       );
   return { id: 'contacts',

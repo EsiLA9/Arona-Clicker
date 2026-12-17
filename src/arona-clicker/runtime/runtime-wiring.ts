@@ -303,7 +303,7 @@ export function wireGameInstance(
       ?? g.registry.stories.get(source.rootStoryId)?.name,
   });
   g.mutations.setEntityPresentationSelectionValidator((state, entityKey, optionId) =>
-    g.entityPresentation.options(state, entityKey as EntityPresentationKey).some(option => option.id === optionId && option.available));
+    g.entityPresentation.options(state, entityKey as EntityPresentationKey).some(option => option.available && option.id === optionId));
   g.tagStatService = new TagStatService(
     g.registry,
     g.eventBus,

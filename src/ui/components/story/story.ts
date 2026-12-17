@@ -1,3 +1,4 @@
+import { characterFacts } from '../../presentation/character-facts';
 import type { StoryView } from '../../../arona-clicker/contracts/runtime/results';
 import type { GameReadModel } from '../../../arona-clicker/contracts/runtime/runtime';
 import { UIContext } from '../../runtime/context';
@@ -104,17 +105,18 @@ export interface ChatTextEntry {
   timestamp: number;
 }
 
-/** 临时显示名不参与角色匹配，兼容旧 speaker 内容。 */
+/** Typed IDs establish identity; an authored speaker or temporary name is only a displayed label.
+ * Legacy speaker values that are exact IDs remain resolvable; human names never select a character.
+ */
 export function resolveStorySpeaker(game: GameReadModel, entry: { characterId?: string; speaker?: string; displayName?: string; side?: string; isPlayer?: boolean }) {
-  const variants = [...game.registry.characterVariants.values()];
-  const legacy = entry.characterId === undefined ? variants.find(v => v.displayName === entry.speaker || v.name === entry.speaker || v.id === entry.speaker) : undefined;
-  const character = entry.characterId === undefined
-    ? game.registry.characters.get(legacy?.proto ?? '') ?? [...game.registry.characters.values()].find(c => c.displayName === entry.speaker || c.id === entry.speaker)
-    : game.registry.characters.get(entry.characterId);
-  const candidates = variants.filter(v => v.proto === character?.id);
-  const variant = entry.characterId === undefined && legacy ? legacy : candidates.find(v => v.isDefault) ?? candidates[0];
-  const baseName = character?.displayName || variant?.displayName || entry.characterId || (entry.side === 'right' || entry.isPlayer ? '老师' : entry.speaker?.trim() || 'SYSTEM');
-  return { characterId: character?.id, variant, baseName, name: entry.displayName?.trim() ? entry.displayName : entry.speaker?.trim() ? entry.speaker : baseName };
+  const id = entry.characterId ?? entry.speaker;
+  const identity = id && (entry.characterId !== undefined && game.registry.characters.has(id)
+    ? { kind: 'character' as const, id } : game.registry.characterVariants.has(id)
+      ? { kind: 'variant' as const, id } : game.registry.characters.has(id) ? { kind: 'character' as const, id } : undefined);
+  const facts = identity ? characterFacts(game, identity, 'scene') : undefined;
+  const label = !identity || entry.characterId !== undefined ? entry.speaker?.trim() : undefined;
+  const baseName = facts?.baseName ?? (entry.side === 'right' || entry.isPlayer ? '老师' : label || 'SYSTEM');
+  return { ...facts, baseName, name: entry.displayName?.trim() || label || facts?.name || baseName };
 }
 
 function renderAvatar(ctx: UIContext, avatar: string | undefined, identity: ReturnType<typeof resolveStorySpeaker>): string {
@@ -125,22 +127,10 @@ function renderAvatar(ctx: UIContext, avatar: string | undefined, identity: Retu
   if (src) {
     return `<span class="chat-avatar"><img src="${ctx.escapeHtml(src)}" alt="${initial}" loading="lazy" onerror="this.remove()">${fallback}</span>`;
   }
-  // 角色身份决定默认头像；临时显示名不参与匹配。
-  const variant = identity.variant;
-  if (variant) {
-    const equip = ctx.game.rosterSystem.getOwned(ctx.game.state, variant.id)?.colorEquipment;
-    const group = equip
-      ? ctx.game.colorEquipmentSystem.groupOf(equip)
-      : (variant.colorGroupId ? ctx.game.registry.colorGroups.get(variant.colorGroupId) : undefined);
-    const colors = equip
-      ? ctx.game.colorEquipmentSystem.avatarColors(equip)
-      : (variant.colorGroupId ? ctx.game.colorEquipmentSystem.avatarColorsForGroup(variant.colorGroupId) : []);
-    if (group && colors.length) {
-      return `<span class="chat-avatar">${renderAvatarSvg(group.compositionType, colors, 40)}</span>`;
-    }
-    const defaultSrc = variant.avatar ? ctx.game.pics.urlOf(variant.avatar) : undefined;
-    if (defaultSrc) return `<span class="chat-avatar"><img src="${ctx.escapeHtml(defaultSrc)}" alt="${initial}" loading="lazy" onerror="this.remove()">${fallback}</span>`;
+  if (identity.avatarColors) {
+    return `<span class="chat-avatar">${renderAvatarSvg(identity.avatarColors.composition, identity.avatarColors.colors, 40)}</span>`;
   }
+  if (identity.avatarUrl) return `<span class="chat-avatar"><img src="${ctx.escapeHtml(identity.avatarUrl)}" alt="${initial}" loading="lazy" onerror="this.remove()">${fallback}</span>`;
   return `<span class="chat-avatar">${fallback}</span>`;
 }
 
@@ -221,7 +211,7 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
     : hideIdentity
       ? '<span class="chat-avatar chat-avatar-ghost" aria-hidden="true"></span>'
       : renderAvatar(ctx, entry.avatar, identity);
-  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
+  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
 }
 
 /** 聊天气泡内嵌图片：pic ref / 直连 URL 经 getPicUrl 解析；解析失败返回空串（不渲染）。 */
@@ -325,7 +315,7 @@ function renderTyping(ctx: UIContext, entry: FlowContent, options: RenderChatEnt
     : hideIdentity
       ? '<span class="chat-avatar chat-avatar-ghost" aria-hidden="true"></span>'
       : renderAvatar(ctx, entry.avatar, identity);
-  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
+  return `<div class="chat-talk chat-talk-${isRight ? 'player' : 'npc'}"${identity.variantId ? ` data-story-speaker-variant="${ctx.escapeHtml(identity.variantId)}"` : ''}${entryAttributes(ctx, entry, instanceKey)}>${avatar}${main}</div>`;
 }
 
 /** 连发分组判定（§4）：相邻两条均为简单 chat（talk/typing）且同人同侧——

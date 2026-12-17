@@ -1,3 +1,4 @@
+import { characterFacts } from '../../presentation/character-facts';
 // ============================================================
 // ui/components/story-gate.ts — 剧情入口确认浮层 + 开幕标题横幅
 // 两者均为 .chat-pane 内的覆盖元素（renderChatTexts 同层）。
@@ -38,19 +39,11 @@ function rewardLines(ctx: UIContext, entryId: string): string[] {
 
 /** 圆形头像（VariantId 直查，优先级同通讯录行）：装备 ColorGroup > 差分 colorGroupId > 差分头像图；都无则 null。 */
 function variantAvatar(ctx: UIContext, variantId: string, size = 96): string | null {
-  const variant = ctx.game.rosterSystem.getVariant(variantId);
-  if (!variant) return null;
-  const equip = ctx.game.rosterSystem.getOwned(ctx.game.state, variantId)?.colorEquipment;
-  const group = equip
-    ? ctx.game.colorEquipmentSystem.groupOf(equip)
-    : (variant.colorGroupId ? ctx.game.registry.colorGroups.get(variant.colorGroupId) : undefined);
-  const colors = equip
-    ? ctx.game.colorEquipmentSystem.avatarColors(equip)
-    : (variant.colorGroupId ? ctx.game.colorEquipmentSystem.avatarColorsForGroup(variant.colorGroupId) : []);
-  if (group && colors.length) return renderAvatarSvg(group.compositionType, colors, size);
-  const avatarUrl = variant.avatar ? ctx.game.pics.urlOf(variant.avatar) : undefined;
-  if (!avatarUrl) return null;
-  return `<img src="${ctx.escapeHtml(avatarUrl)}" alt="${ctx.escapeHtml(variant.displayName)}" loading="lazy">`;
+  const facts = characterFacts(ctx.game, { kind: 'variant', id: variantId }, 'scene');
+  if (!facts) return null;
+  const { avatarColors, avatarUrl } = facts;
+  if (avatarColors) return renderAvatarSvg(avatarColors.composition, avatarColors.colors, size);
+  return avatarUrl ? `<img src="${ctx.escapeHtml(avatarUrl)}" alt="${ctx.escapeHtml(facts.name)}" loading="lazy">` : null;
 }
 
 /** 入口确认浮层：标题栏（X / 遮罩空白 / 取消均可关闭）+ 头像 + 名字 + 标题横带 + 奖励 + 进入。 */
@@ -65,10 +58,10 @@ export function renderStoryGate(ctx: UIContext, gate: StoryGateState): string {
   const completed = ctx.game.story.hasCompletedStory(gateEntry?.storyId ?? gate.storyId);
   const confirmText = gate.mode === 'replay' ? '重新观看' : gate.sourceToken && completed ? '继续故事' : completed ? '重新开始' : '进入';
 
-  const variant = gate.owner ? ctx.game.rosterSystem.getVariant(gate.owner) : undefined;
+  const facts = gate.owner ? characterFacts(ctx.game, { kind: 'variant', id: gate.owner }, 'scene') : undefined;
   const owned = gate.owner ? ctx.game.rosterSystem.getOwned(ctx.game.state, gate.owner) : undefined;
   const avatarSvg = gate.owner ? variantAvatar(ctx, gate.owner) : null;
-  const ownerName = variant?.displayName ?? gate.owner ?? '';
+  const ownerName = facts?.name ?? (gate.owner ? '学生' : '');
   const avatarBlock = gate.owner ? `
         <div class="story-gate-avatar">
           ${avatarSvg ?? `<span class="story-gate-avatar-fallback">${ctx.escapeHtml(ownerName.charAt(0))}</span>`}

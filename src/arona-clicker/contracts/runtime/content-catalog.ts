@@ -30,6 +30,7 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   initOwnerOf?(id: string): string | undefined;
   areaOwnerOf?(id: string): string | undefined;
   spotOwnerOf?(id: string): string | undefined;
+  characterVariantOwnerOf?(id: string): string | undefined;
   readonly enhancements: ReadonlyMap<string, EnhancementDef>;
   readonly funcletDefs: ReadonlyMap<string,FuncletDef>;
   readonly stories: ReadonlyMap<string, StoryDef>;

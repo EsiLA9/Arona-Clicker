@@ -1134,9 +1134,21 @@ export class UIController {
       }
       return applied;
     }
-    if (kind === 'variant') {
-      if (this.panelState.conversationVariantId === id) {
+    if (kind === 'variant' && !visibleWorkspaceVariant) {
+      const route = this.panelState.workspaceNavigation?.current;
+      if (route?.kind === 'map' || route?.kind === 'map-entry') {
+        if (route.kind === 'map') this.requestMapWorkspaceRefresh(route.runId, true);
+        else this.requestMapEntryWorkspaceRefresh(reason);
+      } else if (this.panelState.conversationVariantId === id
+        || [...this.root.querySelectorAll<HTMLElement>('[data-story-speaker-variant]')]
+          .some(row => row.dataset.storySpeakerVariant === id)) {
         this.refreshChatPanel();
+      }
+      const contact = [...this.root.querySelectorAll<HTMLElement>('.contact-row[data-select-variant]')]
+        .find(row => row.dataset.selectVariant === id);
+      if (contact) {
+        const column = contact.closest<HTMLElement>('[data-column-instance]')?.dataset.columnInstance;
+        if (column) this.refreshSemanticColumn(column, createThemedUIContext(this));
       }
       if (!this.refreshCharacterColumns(id) && this.panelState.rightTab === 'character' && this.panelState.selectedVariantId === id) this.refreshPanels(['right']);
     }

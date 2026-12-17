@@ -13,13 +13,13 @@ export interface EntityPresentationResolution {
   readonly fallbackReason?: 'unknown-option' | 'unavailable-option';
 }
 
-export interface EntityPresentationOptionView {
+export type EntityPresentationOptionView = Readonly<{ available: false }> | Readonly<{
   readonly id: string;
   readonly label: string;
-  readonly available: boolean;
+  readonly available: true;
   readonly active: boolean;
   readonly value?: Pick<EntityPresentationResolution, 'name' | 'description' | 'theme' | 'swatch'>;
-}
+}>;
 
 export interface EntityPresentationResolveOptions {
   readonly selectedOptionId?: string | null;

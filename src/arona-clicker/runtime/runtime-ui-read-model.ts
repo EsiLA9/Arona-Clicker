@@ -155,7 +155,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
             'activeStories', 'passiveStories', 'passivePools', 'items', 'characters', 'characterVariants', 'pics', 'gachaPools',
             'shops', 'operationEvents', 'studentOperationProfiles', 'colorGroups', 'themeDesigns', 'colorEquipments',
             'storyEntries', 'resourceDisplays', 'storyDirectories');
-        const withMethods = Object.assign(entries, methods(() => live, 'initOwnerOf', 'areaOwnerOf', 'spotOwnerOf',
+        const withMethods = Object.assign(entries, methods(() => live, 'initOwnerOf', 'areaOwnerOf', 'spotOwnerOf', 'characterVariantOwnerOf',
           'spotsOfArea', 'storyDirectoryCharacterOwner', 'storyDirectoryContentOwner'));
         Object.defineProperty(withMethods, 'loadedModNames', { enumerable: true, get: () => new Set(live.loadedModNames) });
         catalog = Object.freeze(withMethods) as unknown as RuntimeUiReadModel['registry'];

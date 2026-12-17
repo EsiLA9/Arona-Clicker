@@ -104,15 +104,14 @@ export class EntityPresentationService implements EntityPresentationQueryPort {
     const target = this.targetOf(key);
     if (!target?.presentation || !this.entityVisible(key, state)) return [];
     return (target.presentation.additions ?? []).map(option => {
-      const available = this.isAvailable(option, state);
+      if (!this.isAvailable(option, state)) return { available: false };
       const selected = { ...resolveOptions, selectedOptionId: option.id };
-      const resolved = available ? this.resolve(state, key, selected) : undefined;
+      const resolved = this.resolve(state, key, selected);
       return {
         id: option.id,
         label: option.label,
-        available,
-        active: available
-          && (resolveOptions.selectedOptionId === undefined
+        available: true,
+        active: (resolveOptions.selectedOptionId === undefined
             ? this.runtimeOverrideOf(key)?.optionId ?? state.entityPresentationSelections?.[key]
             : resolveOptions.selectedOptionId) === option.id,
         ...(resolved ? {

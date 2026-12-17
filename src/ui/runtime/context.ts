@@ -1,3 +1,4 @@
+import { characterFacts } from '../presentation/character-facts';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
 import { displayName } from '../../engine/core/display-name';
@@ -165,7 +166,9 @@ export function createUIContext(
     formatNumber,
     escapeHtml,
     formatTime,
-    nameOf: (type, id) => displayName(game.registry, type, id),
+    nameOf: (type, id) => type === 'character' || type === 'variant'
+      ? characterFacts(game, { kind: type, id }, 'scene')?.name ?? displayName(game.registry, type, id)
+      : displayName(game.registry, type, id),
     background: background ?? { layers: [] },
     presentation: presentation ?? emptyPresentation,
     selectorThemePolicy,

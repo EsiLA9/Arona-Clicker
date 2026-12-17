@@ -1,6 +1,6 @@
 # Task 0593 · 角色事实与来源上下文投影
 
-状态：待处理
+状态：已施工，待第四批整体验收
 
 ## 1. 任务目标与范围
 
@@ -34,14 +34,17 @@ character-workspace 组合聊天和详情，routeToStoryContext 又按来源选�
 
 双宿主显示同角色，切主题、撤销别名、世界变化和卸载一路后另一处正确。隐藏事实不进入 DOM 或提示，返回原聊天位置。
 
-定向回归从 `npm test -- tests/ui/story/contacts-story-workspace.test.ts tests/ui/theme/presentation-service.test.ts` 开始。
+定向回归使用 `npm test -- tests/ui/character/player-character-facts.test.ts tests/ui/controller/ui-host-lifetime.test.ts tests/engineering-modularization/r1-regressions-story-forms.test.ts tests/engineering-modularization/story-completion.test.ts tests/engineering-modularization/map-step.test.ts --maxWorkers=1`；旧文档所列的两个文件在施工基线不存在。
 
 ## 7. 工作项
 
-- [ ] 接通共享角色事实和受限视图。
-- [ ] 验证跨宿主隔离与来源返回。
-- [ ] 记录实际改动、退出入口、回归证据与未验范围。
+- [x] 接通共享角色事实和受限视图。
+- [ ] 第四批联合路径复验：从来源宿主进出后恢复实际焦点与回看位置。
+- [x] 记录实际改动、退出入口、回归证据与未验范围。
 
 ## 8. 施工记录
 
-待施工。
+- 角色事实投影位于 `src/ui/presentation/character-facts.ts`。它对当前运行读口解析明确 ID，区分原型与具体差分，并通过现行 Registry 的差分赢家读取来源。它每次读取当前世界，不持有跨世界内容缓存；装备颜色、差分颜色和基础头像由同一条只读路径决定，纯名称读取不解析图片。作者仍经原来源限定的声明目录访问完整数据，不把原始作者快照当成游戏视图。
+- 联系人、对话标题及培养详情只接受已拥有角色；场景中明确出现的身份可读名字及基础头像，但不会因此读出私人描述。剧情自由题署和临时显示名不再被用作搜索键，不会给同名文字配上其他人的头像；显式 ID 和精确旧 ID 仍可定位。地图角色标签经通用名称投影，头像沿已授权地图成员读取。Story 开场确认及位置提示读取同一事实，而已有会话/返回路由不被替换。
+- 未解锁表现选项的玩家查询只发布 `{ available: false }`，不是带隐藏 ID/原始标签的完整选项。模板绘制无命令目标的锁定占位；作者可明确发起临时表现，退出仍由原剧情/区域/Init 的生命周期释放。
+- 真实双宿主和独立实例由新增 DOM 回归按当前 UI 入口挂载，复验自由署名、未持有、隐藏 ID/名称/描述、临时别名与撤销、一处销毁后另一处更新、另一世界始终隔离。原生浏览器跨工具返回和实际焦点留待第四批联合验收。本任务未增加人物揭示规则、旧格式适配层或公共表现引擎。

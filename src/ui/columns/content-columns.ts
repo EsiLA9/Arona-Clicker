@@ -52,13 +52,14 @@ export interface ContactsColumnBinding extends ColumnAppearance {
   getUnread?: UnreadResolver;
   onSelect?: (variantId: string) => void;
 }
-export function createContactsColumn(ctx: UIContext, binding: ContactsColumnBinding): WorkspaceColumnSpec {
+export function createContactsColumn(ctx: UIContext, binding: ContactsColumnBinding): SemanticColumnSpec {
   const callbacks: ColumnActions = { ...binding.actions,
     ...(binding.onSelect ? { '[data-select-variant]': (node: HTMLElement) => binding.onSelect!(node.dataset.selectVariant!) } : {}),
   };
   return { key: binding.key ?? 'contacts', definitionId: 'contacts', slot: 'left', hostId: 'leftPanel.contacts', themeScope: 'left.contacts', surface: 'panel', scroll: 'content',
     ...binding.appearance, onBack: binding.onBack,
     actions: callbacks,
+    semanticRefresh: nextCtx => createContactsColumn(nextCtx, binding),
     header: heading(ctx, binding, 'left'),
     content: `<div class="${ctx.escapeHtml(binding.bodyClassName ?? 'contacts-workspace__list')}" data-scroll-owner="content-region">` + renderContactsTab(ctx, binding.selectedVariantId, binding.chats, binding.getUnread) + '</div>' };
 }
