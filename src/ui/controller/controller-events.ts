@@ -1,3 +1,5 @@
+import { collectedCharacterCount } from '../components/character/character-history';
+import { refreshCharacterCollection } from '../components/inventory/collection-modal';
 import { characterFacts } from '../presentation/character-facts';
 // ============================================================
 // ui/controller-events.ts — UI 控制器：EventBus 订阅
@@ -61,6 +63,26 @@ export function bindEvents(ctrl: UIController): () => void {
   };
   const on: typeof ctrl.host.events.observe = (type, handler) =>
     subscribe(() => ctrl.host.events.observe(type, event => { if (!disposed) handler(event); }));
+  let characterCollectionQueued = false;
+  const refreshCharacterCollectionOnce = () => {
+    if (characterCollectionQueued) return;
+    characterCollectionQueued = true;
+    queueMicrotask(() => {
+      characterCollectionQueued = false;
+      if (disposed) return;
+      const liveCount = ctrl.root.querySelector('[data-records-character-count]');
+      if (liveCount) {
+        const count = String(collectedCharacterCount(ctrl.game));
+        if (liveCount.textContent !== count) liveCount.textContent = count;
+      }
+      refreshCharacterCollection(ctrl.modal);
+    });
+  };
+  on('characterAcquired', event => {
+    refreshCultivation(ctrl,event.variantId);
+    refreshCharacterCollectionOnce();
+  });
+  on('initEntered', refreshCharacterCollectionOnce);
   // Presentation navigation that can call back into StoryService must not run
   // while notifying a just-committed domain mutation.
   const activateStorySpace = (owner: string | null, channel: string): void => {
@@ -272,6 +294,7 @@ export function bindEvents(ctrl: UIController): () => void {
   on('entityPresentationChanged', event => {
     if (event.type !== 'entityPresentationChanged') return;
     ctrl.refreshEntityPresentation(event.entityKey);
+    if (event.entityKey.startsWith('variant:')) refreshCharacterCollectionOnce();
   });
   on('userThemeChanged', () => ctrl.scheduleRender());
   // 当前 Area 的拓扑热更新后，左侧「可前往区域」必须立即重新读取最新邻接关系。
@@ -306,6 +329,7 @@ export function bindEvents(ctrl: UIController): () => void {
   on('characterProgressChanged', event => {
     if (event.type !== 'characterProgressChanged') return;
     refreshCultivation(ctrl, event.variantId);
+    refreshCharacterCollectionOnce();
     if (event.domain !== 'affection') return;
     if (!((event.after ?? 0) > (event.before ?? 0))) return;
     const name = ctrl.game.rosterSystem.getVariant(event.variantId)?.displayName ?? event.variantId;

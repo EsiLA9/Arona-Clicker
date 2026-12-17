@@ -2,7 +2,11 @@ import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtim
 import type { CharacterVariantDef } from '../../data-services/contracts/character-variant';
 
 type Identity = { kind: 'character' | 'variant'; id: string };
-type Audience = 'owned' | 'scene';
+type Audience = 'owned' | 'scene' | 'collected';
+
+export function hasPlayerCharacterDisclosure(game: GameReadModel, variantId: string): boolean {
+  return Boolean(game.statsService.characterStatistics('global',{kind:'variant',id:variantId})?.acquisitions);
+}
 
 /** Current effective catalog only. Callers supply an owned contact or an identity disclosed by the scene.
  * No process cache: the game supplies the current world, winning source and presentation on every read.
@@ -21,6 +25,8 @@ export function characterFacts(game: GameReadModel, identity: Identity, audience
   }
   const owned = variant ? game.rosterSystem.getOwned(game.state, variant.id) : undefined;
   if (audience === 'owned' && !owned) return;
+  if (audience !== 'scene' && (identity.kind !== 'variant' || !variant
+    || !hasPlayerCharacterDisclosure(game,variant.id))) return;
   const presentation = variant ? game.entityPresentation?.resolve(game.state, `variant:${variant.id}`) : undefined;
   const baseName = (identity.kind === 'character' ? character?.displayName : variant?.displayName) || variant?.displayName || '学生';
   return {

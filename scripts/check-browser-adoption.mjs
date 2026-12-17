@@ -4,6 +4,7 @@
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
  * Use --playground for the developer-only memory session and real grant button.
+ * Use --characters for the real Records collection and Character UI in a disposable developer game.
  * Use --area-demo for actual pointer clicks through the original authored AreaMap Demo.
  * This script launches its own localhost server and a fresh browser profile.
  */
@@ -19,8 +20,9 @@ if (!browser) throw new Error('Set ARONA_TEST_CHROME to Chrome or Chromium.');
 if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Invalid ARONA_TEST_PORT.');
 const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
-const dev = playground || areaDemo;
-if ([playground, areaDemo, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const characters = process.argv.includes('--characters');
+const dev = playground || areaDemo || characters;
+if ([playground, areaDemo, characters, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -136,7 +138,7 @@ try {
       });
     })()`);
   }
-  const url = '/game' + (playground ? '?devConsole=gameplay-b' : areaDemo ? '?areaMapDemo=1' : '');
+  const url = '/game' + (playground || characters ? '?devConsole=gameplay-b' : areaDemo ? '?areaMapDemo=1' : '');
   await send('Page.navigate',{url:origin + url});
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
@@ -155,11 +157,11 @@ try {
         const x = r.x + r.width / 2, y = r.y + r.height / 2;
         const hit = document.elementFromPoint(x, y);
         return hit === el || el.contains(hit) ? { x, y } : null;
-      })()`), 'No clickable control ' + selector);
+      })()`), 'No visible, hit-testable control: ' + selector);
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
-    };
+  };
   if (areaDemo) {
     const travel = async (from, node) => {
       await clickVisible('[data-area-map-open="area-map-demo:area:' + from + '"]');
@@ -207,6 +209,48 @@ try {
     const uncaughtExceptions = watched.filter(x => x.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     console.log(JSON.stringify({ entry: url, first: texts, clickedRevisit: true, replayedFirstVisit: false, formalDatabase: false, uncaughtExceptions }, null, 2));
+  } else if (characters) {
+    // Only the setup grants use the explicit isolated development console.
+    // Training, navigating and switching variants all use real pointer hit tests.
+    await clickVisible('.gameplay-b-test-console-toggle');
+    await clickVisible('[data-training-office]');
+    await wait(() => evaluate("__ui.game.state.activeInit === 'base:init:schale_office'"), 'training office did not start');
+    await evaluate('__ui.commands.stop()');
+    if (!await evaluate("!!document.querySelector('.gameplay-b-test-console[open]')")) {
+      await clickVisible('.gameplay-b-test-console-toggle');
+    }
+    for (const variant of ['Hoshino','HoshinoSwimsuit','Hoshino']) {
+      await evaluate(`document.querySelector('#gameplay-b-test-console-command').value = ${JSON.stringify('getValue base:chara:' + variant)}`);
+      await clickVisible('[data-test-console-run]');
+    }
+    assert.equal(await evaluate(`__ui.game.statsService.evaluate('$GlobalCharacterAcquisitions hoshino')`),3);
+    await clickVisible('[data-test-console-close]');
+    await clickVisible('[data-workspace-navigation="contacts"]');
+    await clickVisible('[data-select-variant="Hoshino"]');
+    const detailLevel = () => evaluate("document.querySelector('.char-panel [data-character-peak-level]')?.textContent");
+    assert.equal(await detailLevel(),'Lv.1');
+    await clickVisible('[data-add-exp="Hoshino"]');
+    const trained = await wait(async () => {
+      const result = await detailLevel();
+      return result !== 'Lv.1' && result;
+    }, 'actual training button did not refresh the mounted history');
+    await clickVisible('[data-service="settings"]');
+    await clickVisible('[data-service="records"]');
+    await clickVisible('#collection-modal');
+    await clickVisible('[data-collection-tab="characters"]');
+    await clickVisible('[data-collection-character="hoshino"]');
+    await clickVisible('[data-collection-variant="Hoshino"]');
+    const levelValues = () => evaluate(`['current-level','peak-level'].map(kind => document.querySelector('.app-modal.is-open [data-character-'+kind+']')?.textContent)`);
+    assert.deepEqual(await levelValues(),[trained,trained]);
+    await clickVisible('[data-collection-variant="HoshinoSwimsuit"]');
+    assert.deepEqual(await levelValues(),['Lv.1','Lv.1']);
+    await clickVisible('[data-collection-back]');
+    await clickVisible('[data-collection-character="hoshino"]');
+    assert.equal(await evaluate(`document.querySelector('.app-modal.is-open [data-collection-variant][aria-pressed=true]')?.dataset.collectionVariant`),'HoshinoSwimsuit');
+    const uncaughtExceptions = watched.filter(x=>x.exceptionDetails).length;
+    assert.equal(uncaughtExceptions,0);
+    console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:'HoshinoSwimsuit',
+      switchedLevel:'Lv.1', rememberedAfterBack:true, uncaughtExceptions },null,2));
   } else if (playground) {
     const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');
     const hasFormalDb = names => names.includes('arona-clicker-engine') || names.includes('arona-clicker');

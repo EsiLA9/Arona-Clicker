@@ -1,3 +1,4 @@
+import { collectedCharacterCount } from '../character/character-history';
 import { displayName } from '../../../engine/core/display-name';
 import type { UIContext } from '../../runtime/context';
 import type { PackCatalogEntry } from '../../../arona-clicker/contracts/index';
@@ -204,11 +205,11 @@ function renderRecordsHeader(ctx: UIContext): string {
 function renderRecordsMain(ctx: UIContext): string {
   const registry = ctx.game.registry;
   const counts = [
-    ['学生', registry.characters.size], ['故事', registry.stories.size], ['设施', registry.spots.size], ['物品', registry.items.size], ['标签来源', registry.characters.size],
+    ['故事', registry.stories.size], ['设施', registry.spots.size], ['物品', registry.items.size],
   ];
   return `
     <div class="service-actions"><button class="primary-button" id="collection-modal">打开完整图鉴</button></div>
-    <section class="service-card"><div class="panel-heading"><h3>内容总览</h3><span class="index">当前 Registry</span></div><div class="service-stat-grid">${counts.map(([label, count]) => `<div><strong>${count}</strong><span>${label}</span></div>`).join('')}</div></section>
+    <section class="service-card"><div class="panel-heading"><h3>内容总览</h3><span class="index">当前 Registry</span></div><div class="service-stat-grid"><div><strong data-records-character-count>${collectedCharacterCount(ctx.game)}</strong><span>已收录学生</span></div>${counts.map(([label, count]) => `<div><strong>${count}</strong><span>${label}</span></div>`).join('')}</div></section>
     ${renderAchievementGroups(ctx)}
     <section class="service-card"><h3>统计口径</h3><p>区域成就仅展示已发现目标；简单累计条件显示当前值与目标，组合条件保留线索。更完整的本世界线和全局统计将在分类页展示。</p></section>`;
 }

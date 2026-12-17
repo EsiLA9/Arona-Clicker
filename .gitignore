@@ -144,6 +144,7 @@ pnpm-debug.log*
 !/tests/ui/character/
 /tests/ui/character/*
 !/tests/ui/character/player-character-facts.test.ts
+!/tests/ui/character/player-character-collection.test.ts
 !/tests/ui/components/
 /tests/ui/components/*
 !/tests/ui/components/global-enhancement-select.test.ts

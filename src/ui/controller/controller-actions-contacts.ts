@@ -21,8 +21,9 @@ export function refreshCultivation(ctrl: UIController, variantId: string, feedba
     if (feedback !== undefined) ctrl.refreshPanels(['right']);
     return;
   }
+  const ctx = createUIContext(ctrl.game);
   for (const host of hosts) {
-    patchCharacterCultivation(host, view, ctrl.game.statsService.characterStatistics('global', { kind:'variant', id:variantId })?.acquisitions ?? 0);
+    patchCharacterCultivation(ctx, host, variantId, view);
     const status = host.querySelector<HTMLElement>('[data-cultivation-feedback]');
     if (status && feedback !== undefined) status.textContent = feedback;
   }

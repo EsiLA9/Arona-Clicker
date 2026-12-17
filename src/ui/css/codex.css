@@ -278,3 +278,10 @@
    color: var(--muted-on-panel-light);
    letter-spacing: .04em;
 }
+
+.coll-character-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+  margin-block: .6rem;
+}

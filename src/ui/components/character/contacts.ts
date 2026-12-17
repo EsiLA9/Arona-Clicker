@@ -1,4 +1,4 @@
-import { characterFacts } from '../../presentation/character-facts';
+import { characterFacts, hasPlayerCharacterDisclosure } from '../../presentation/character-facts';
 // ============================================================
 // ui/components/contacts.ts — 通讯录 / 角色培养面板 / 角色聊天流 / 招募补给
 //
@@ -65,9 +65,10 @@ export function renderContactsTab(
   getUnread?: UnreadResolver,
 ): string {
   const { game } = ctx;
-  const groups = game.rosterSystem.contactGroups(game.state);
-  const codex = game.rosterSystem.codex(game.state);
-  const unowned = codex.filter(e => !e.entry);
+  const groups = game.rosterSystem.contactGroups(game.state)
+    .map(group => ({ ...group, entries:group.entries.filter(({variant}) =>
+      hasPlayerCharacterDisclosure(game,variant.id)) }))
+    .filter(group => group.entries.length > 0);
 
   const groupHtml = groups.length
     ? groups.map(g => `
@@ -77,20 +78,12 @@ export function renderContactsTab(
       </div>`).join('')
     : '';
 
-  const emptyHtml = groups.length === 0 && unowned.length === 0
+  const emptyHtml = groups.length === 0
     ? `
       <div class="contacts-empty">
         <div class="contacts-empty-icon">✉</div>
         <p class="contacts-empty-title">还没有获得任何学生</p>
         <p class="contacts-empty-hint">名单空空如也，去 Spot 招募来扩充你的联系人吧。</p>
-      </div>`
-    : '';
-
-  const placeholderHtml = unowned.length
-    ? `
-      <div class="contact-group">
-        <h4 class="contact-school">未获得</h4>
-        ${unowned.map(({ variant }) => renderLockedRow(ctx, variant)).join('')}
       </div>`
     : '';
 
@@ -126,25 +119,14 @@ export function renderContactsTab(
     <div class="contacts-pane">
       ${emptyHtml}
       ${groupHtml}
-      ${placeholderHtml}
+
       ${themeRow}
       ${userTheme}
     </div>`;
 }
 
 /** 未获得学生的锁定行（IM 式占位：头像 ? / 名 ??? / 预览提示）。 */
-function renderLockedRow(ctx: UIContext, variant: CharacterVariantDef): string {
-  return `
-    <div class="nav-item contact-row is-locked">
-      <span class="contact-avatar-wrap">
-        <span class="contact-avatar placeholder">?</span>
-      </span>
-      <span class="contact-info">
-        <span class="contact-line1"><span class="contact-name">???</span></span>
-        <span class="contact-line2">尚未加入对话</span>
-      </span>
-    </div>`;
-}
+
 
 function renderContactRow(
   ctx: UIContext,
@@ -156,7 +138,7 @@ function renderContactRow(
   const entry = ctx.game.rosterSystem.getOwned(ctx.game.state, variant.id)!;
   const active = selected === variant.id;
   const facts = characterFacts(ctx.game, { kind: 'variant', id: variant.id }, 'owned');
-  if (!facts || !entry) return renderLockedRow(ctx, variant);
+  if (!facts || !entry) return '';
   const displayName = facts.name;
   const glyph = facts.baseName.slice(0, 1);
   const { avatarColors, avatarUrl } = facts;
@@ -166,7 +148,7 @@ function renderContactRow(
   const unreadBadge = unread > 0
     ? `<span class="contact-unread" title="未读消息">${unread > 99 ? '99+' : unread}</span>`
     : '';
-  const preview = lastPreview(chats, true);
+  const preview = lastPreview(chats);
 
   return `
     <button class="nav-item contact-row ${active ? 'active' : ''}${unread > 0 ? ' has-unread' : ''}" data-select-variant="${ctx.escapeHtml(variant.id)}">
@@ -182,8 +164,7 @@ function renderContactRow(
 }
 
 /** 取聊天流最后一条可读文本作为列表预览（"收发人"感）。 */
-function lastPreview(chats: ChatEntry[], owned: boolean): string {
-  if (!owned) return '尚未加入对话';
+function lastPreview(chats: ChatEntry[]): string {
   for (let i = chats.length - 1; i >= 0; i--) {
     const e = chats[i];
     if (e.kind === 'talk' || e.kind === 'narration') {
@@ -211,8 +192,7 @@ export function renderConversationView(
   openingBanner: import('../shared/app-shell').ActiveBanner | null = null,
 ): string {
   const { game } = ctx;
-  const variant = game.rosterSystem.getVariant(variantId);
-  if (!variant || !game.rosterSystem.isOwned(game.state, variantId)) {
+  if (!game.rosterSystem.isOwned(game.state, variantId) || !hasPlayerCharacterDisclosure(game,variantId)) {
     return '<div class="char-chat-empty"><p>该学生尚未加入通讯录。</p></div>';
   }
 
@@ -260,8 +240,7 @@ export function renderConversationBody(
   replayId?: string,
 ): string {
   const { game } = ctx;
-  const variant = game.rosterSystem.getVariant(variantId);
-  if (!variant || !game.rosterSystem.isOwned(game.state, variantId)) {
+  if (!game.rosterSystem.isOwned(game.state, variantId) || !hasPlayerCharacterDisclosure(game,variantId)) {
     return '<div class="char-chat-empty"><p>该学生尚未加入通讯录。</p></div>';
   }
 
