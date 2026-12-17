@@ -15,7 +15,7 @@ import { entityFields, entityRoute, entityRoutes, type EntitySection } from './e
 import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
-import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult } from './author-view-save';
+import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
 function splitRows(text: string): string[] {
   try { return JSON.parse(text).map((item: unknown) => JSON.stringify(item,null,2)); }
@@ -332,6 +332,22 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (!signal.aborted && element?.isConnected) element.textContent = message;
             else ctrl.refreshEntityDocument(state);
           };
+          const showSaveState = (receipt: AuthorViewSaveState) => {
+            status(authorViewSaveLabel(receipt));
+            const button = root.querySelector<HTMLButtonElement>('[data-entity-save]');
+            if (!signal.aborted && button?.isConnected) button.textContent = receipt.kind === 'failed' ? '重试保存'
+              : receipt.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
+          };
+          const pendingCopy = owner?.accepted;
+          if (owner && pendingCopy && !draft.inputs.size) {
+            const epoch = draft.editEpoch;
+            const active = ctrl.captureActiveWorkbenchView();
+            const detach = owner.save.watchPending(pendingCopy, {
+              current: () => !signal.aborted && active() && draft.editEpoch === epoch && !draft.inputs.size,
+              publish: showSaveState,
+            });
+            if (detach) signal.addEventListener('abort', detach, { once: true });
+          }
           root.addEventListener('input',event => {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
@@ -377,10 +393,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               // additionally require that no later input is waiting, even across a column rebind.
               await submit(draft, runtime.workingCopies, { current:owned, publish: state => {
                 if (!current()) return;
-                status(authorViewSaveLabel(state));
-                const button = root.querySelector<HTMLButtonElement>('[data-entity-save]');
-                if (button?.isConnected) button.textContent = state.kind === 'failed' ? '重试保存'
-                  : state.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
+                showSaveState(state);
               } }, editEpoch);
             } catch (error) {
               if (owned()) status(String(error));

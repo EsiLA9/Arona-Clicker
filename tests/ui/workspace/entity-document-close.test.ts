@@ -23,7 +23,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   const beforeLayout = editorLayout.state;
-  const r2 = gate(), r3 = gate(), reattach = gate();
+  const r2 = gate(), r3 = gate(), reattach = gate(), remount = gate();
   let ui: UIController | undefined;
   try {
     await game.restorePackManager(store);
@@ -150,8 +150,27 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     await vi.waitFor(() => expect(ctrl.browseInstances.get(fourth.id)).toBeUndefined());
     expect((await row()).name).toBe('取消等待后仍是同一次提交');
     expect(calls).toHaveBeenCalledTimes(3);
+
+    // No second save is required just to display the outcome of the existing work.
+    click('[data-editor-workspace-action="duplicate"]');
+    const fifth = ctrl.browseInstances.active!;
+    calls.mockImplementationOnce(async (id, batch) => { await remount.waiting; return realCommit(id, batch); });
+    type('name', '换回原标签后显示正式回执');
+    click('[data-entity-save]');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
+    await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
+    click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
+    expect(ctrl.browseInstances.activeId).toBe(first.id);
+    click(`[data-editor-workspace-action="activate"][data-editor-instance="${fifth.id}"]`);
+    expect(ctrl.browseInstances.activeId).toBe(fifth.id);
+    await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
+    expect((await row()).name).toBe('取消等待后仍是同一次提交');
+    remount.release();
+    await vi.waitFor(async () => expect((await row()).name).toBe('换回原标签后显示正式回执'));
+    await vi.waitFor(() => expect(status('[data-entity-status]')).toMatch(/^已保存 r[0-9]+$/));
+    expect(calls).toHaveBeenCalledTimes(4);
   } finally {
-    r2.release(); r3.release(); reattach.release();
+    r2.release(); r3.release(); reattach.release(); remount.release();
     ui?.destroy(); game.dispose();
     await store.close(); await peer.close();
     root.remove();

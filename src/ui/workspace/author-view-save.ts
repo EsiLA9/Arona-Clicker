@@ -60,6 +60,16 @@ export class AuthorViewSave {
     return this.start(copy, observer, true);
   }
 
+  /** An already mounted view can recover observation, never a write or a modal's live wait. */
+  watchPending(copy: PackWorkingCopy, observer: AuthorViewSaveObserver): (() => void) | undefined {
+    if (!this.issued.has(copy) || !this.canPublish(copy, observer)
+      || (this.publication?.copy === copy && this.canPublish(copy, this.publication.observer))) return;
+    this.observe(copy, observer);
+    return () => {
+      if (this.publication?.copy === copy && this.publication.observer === observer) this.invalidate();
+    };
+  }
+
   private start(copy: PackWorkingCopy, observer: AuthorViewSaveObserver, retry: boolean): Promise<AuthorViewSaveResult> {
     if (this.disposed || !observer.current() || this.writes.get(copy.recordId) !== copy) {
       return Promise.resolve(this.fenced(copy));
