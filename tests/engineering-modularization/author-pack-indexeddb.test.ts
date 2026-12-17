@@ -326,29 +326,6 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
     'editable import failed to rebind pending data to a new record');
   const empty = await runtime.createEmptyAuthorEditingPack({ modId: 'empty-p02', versionId: '1' });
   check(empty.ok && empty.packRecordId && (await store.readAuthorPack(empty.packRecordId))?.head === 0, 'empty editor has no r0');
-  const formPack = await runtime.createEmptyAuthorEditingPack({ modId: 'required-ui-station', versionId: '1' });
-  check(formPack.ok && formPack.packRecordId, formPack.message);
-  const createModal = new Modal();
-  try {
-    const createControls = { modal:createModal, render() {}, toast:{show(message:string) { throw new Error(message); }} };
-    openFiles(createControls as unknown as Parameters<typeof openFiles>[0], runtime, formPack.packRecordId);
-    for (let i=0; i<30 && !document.querySelector('[data-author-init-description]'); i++) await new Promise(resolve=>setTimeout(resolve,10));
-    const input = document.querySelector<HTMLInputElement>('[data-author-init-id]')!;
-    input.closest('details')!.open = true;
-    const name = document.querySelector<HTMLInputElement>('[data-author-init-name]')!;
-    const description = document.querySelector<HTMLTextAreaElement>('[data-author-init-description]')!;
-    const create = document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!;
-    input.value = 'south'; name.value = '南站';
-    create.click();
-    check(document.activeElement === description && description.matches('[aria-invalid="true"]')
-      && name.value === '南站' && /description/.test(document.querySelector('[data-author-init-error]')?.textContent ?? '')
-      && (await store.readAuthorPack(formPack.packRecordId))?.head === 0, 'missing Init description changed state or lost focus');
-    description.value = '从这里出发';
-    create.click();
-    await runtime.workingCopies.flush(runtime.workingCopies.get(formPack.packRecordId)!);
-    const verified = await store.readAuthorFile(formPack.packRecordId,'world/inits/south.json',1);
-    check(verified && JSON.parse(await verified.bytes.text()).inits[0]?.description === '从这里出发', 'corrected Init did not commit');
-  } finally { createModal.dispose(); }
   const existing = runtime.createEmptyEditingPack({ modId: 'p02-legacy', versionId: '1' });
   check(existing.ok && existing.packRecordId, existing.message);
   const legacyId = existing.packRecordId;
@@ -621,12 +598,24 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   await runtime.openAuthoringWorkingView(seed.packRecordId);
   openFiles(controls as unknown as Parameters<typeof openFiles>[0], runtime, seed.packRecordId);
   await new Promise(resolve => setTimeout(resolve, 0));
-  document.querySelector<HTMLInputElement>('[data-author-init-id]')!.value = 'start';
-  document.querySelector<HTMLInputElement>('[data-author-init-name]')!.value = 'Start';
-  document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!.click();
+  const initIdField = document.querySelector<HTMLInputElement>('[data-author-init-id]')!;
+  initIdField.closest('details')!.open = true;
+  const initName = document.querySelector<HTMLInputElement>('[data-author-init-name]')!;
+  const initDescription = document.querySelector<HTMLTextAreaElement>('[data-author-init-description]')!;
+  const addInit = document.querySelector<HTMLButtonElement>('[data-modal-action="create-init"]')!;
+  initIdField.value = 'start';
+  initName.value = '南站';
+  addInit.click();
+  check(document.activeElement === initDescription && initDescription.matches('[aria-invalid="true"]')
+    && initName.value === '南站' && /description/.test(document.querySelector('[data-author-init-error]')?.textContent ?? '')
+    && (await store.readAuthorPack(seed.packRecordId))?.head === 0, 'missing Init description changed state or lost focus');
+  initDescription.value = '从这里出发';
+  addInit.click();
   await runtime.workingCopies.flush(runtime.workingCopies.get(seed.packRecordId)!);
+  const verifiedInit = await store.readAuthorFile(seed.packRecordId,'world/inits/start.json',1);
   check((await store.readAuthorRevision(seed.packRecordId, 1))?.changedPaths.slice().sort().join() === 'datapack.json,world/inits/start.json'
-    && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/start.json',
+    && document.querySelector<HTMLSelectElement>('[data-working-file]')?.value === 'world/inits/start.json'
+    && verifiedInit && JSON.parse(await verifiedInit.bytes.text()).inits[0]?.description === '从这里出发',
   'new Init was not saved and selected by the normal file dialog');
   modal.close();
   modal.dispose();
