@@ -5,7 +5,8 @@
 // ============================================================
 
 import { enhPurchaseErrorText } from '../components/shared/errors';
-import { createUIContext } from '../runtime/context';
+import { actualCharges, commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
+import { createUIContext, escapeHtml } from '../runtime/context';
 import { selectorBaseBackgroundView, selectorBasePresentationView } from './controller-theme';
 import { renderSelectorPage as renderSelectorPageView } from '../components/navigation/selector-page';
 import type { InitSelectMode } from '../components/world/init-select';
@@ -103,30 +104,37 @@ export function bindDetailActions(ctrl: UIController): void {
     const initId = button.dataset.initPurchase!;
     // The button confirms the terms that were actually shown, not the price at click time.
     const quote = ctrl.commands.quoteInit(initId);
+    const surface = ctrl.getCurrentSurfaceToken();
+    const ctx = createUIContext(ctrl.game);
+    let submitted = false;
     button.addEventListener('click', () => {
+      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)) return;
       if (quote.status === 'blocked') {
-        ctrl.toast.show(quote.reason === 'InsufficientFunds' ? '资源不足，未付款。刷新报价后可重试。' : `未解锁：${quote.reason}`, 'error');
+        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '解锁', quote.reason, quote.payment)), 'error');
         ctrl.selectorPage.refreshInitNode(initId);
         ctrl.selectorPage.refreshWorkbench();
         return;
       }
+      submitted = true;
       const result = ctrl.commands.purchaseInit({ accepted: quote.terms });
+      if (!ctrl.isSurfaceCurrent(surface)) return;
       if (result.status !== 'committed') {
-        if (result.status === 'indeterminate') {
-          ctrl.toast.show(`解锁状态待确认，请勿重试（${result.operationId}）`, 'error');
-        } else if (result.reason === 'AlreadyUnlocked') {
-          ctrl.toast.show('该世界线已解锁，可进入', 'info');
+        const message = result.status === 'indeterminate' ? commerceUnknown(result)
+          : result.reason === 'AlreadyUnlocked' ? '该世界线已解锁，可进入'
+          : commerceRejected(ctx, '解锁', result.reason, result.detail?.quote.payment);
+        ctrl.toast.show(escapeHtml(message), result.status === 'indeterminate' ? 'info' : 'error');
+        if (result.status === 'indeterminate') button.disabled = true;
+        else {
           ctrl.selectorPage.refreshInitNode(initId);
-        } else {
-          const errMap: Record<string, string> = {
-            NotFound: '世界线不存在', InsufficientFunds: '资源不足，无法购买', TermsChanged: '价格已变化，请重新确认',
-          };
-          ctrl.toast.show(`未解锁：${errMap[result.reason] ?? result.reason}`, 'error');
+          ctrl.selectorPage.refreshWorkbench();
         }
         return;
       }
+      if (result.replayed) return;
       const init = ctrl.game.world.inits.get(result.result.initId);
-      ctrl.toast.show(`已解锁世界线 <b>${init?.name ?? initId}</b>`, 'success');
+      const warning = result.notificationWarnings.length ? ' · 部分表现未送达，交易已入账' : '';
+      ctrl.toast.show(escapeHtml(`已解锁世界线 ${init?.name ?? result.result.initId} · `
+        + commerceLedgerFeedback(ctx, result.result.ledger) + warning), 'success');
       // 解锁后局部刷新：仅同步该节点；若它正被选中则同步刷新工作台 CTA
       ctrl.selectorPage.refreshInitNode(initId);
       if (ctrl.selectorPage.selectedNode?.kind === 'init' && ctrl.selectorPage.selectedNode.entityId === initId) {
@@ -141,15 +149,21 @@ export function bindGlobalEnhancementDetailActions(ctrl: UIController): void {
   // 购买全局强化
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-purchase]').forEach(button => {
     button.addEventListener('click', () => {
+      if (button.disabled || !button.isConnected) return;
       const enhId = button.dataset.globalEnhPurchase!;
+      const surface = ctrl.getCurrentSurfaceToken();
       const result = ctrl.commands.purchaseEnhancement(enhId);
+      if (!ctrl.isSurfaceCurrent(surface)) return;
       if (result.status !== 'committed') {
         ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'
           : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : result.reason}`, 'error');
         return;
       }
-      const enh = ctrl.game.registry.enhancements.get(enhId);
-      ctrl.toast.show(`已获得全局强化 <b>${enh?.name ?? enhId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
+      if (result.replayed) return;
+      const enh = ctrl.game.registry.enhancements.get(result.result.enhancementId);
+      ctrl.toast.show(escapeHtml(`已获得全局强化 ${enh?.name ?? result.result.enhancementId} · 实付 `
+        + actualCharges(createUIContext(ctrl.game), result.result.payment)
+        + (result.notificationWarnings.length ? '；部分表现未显示' : '')), 'success');
       ctrl.selectorPage.refreshEnhNode(enhId);
       if (ctrl.selectorPage.selectedNode?.kind === 'global-enh' && ctrl.selectorPage.selectedNode.entityId === enhId) {
         ctrl.selectorPage.refreshWorkbench();

@@ -1,6 +1,7 @@
 import type { Amount } from '../../../arona-clicker/contracts/economy/payment';
 import type { UIContext } from '../../runtime/context';
 import type { ShopWorkspaceState } from '../shared/app-shell';
+import { commerceReason } from '../../controller/commerce-feedback';
 import { renderResourceStrip } from '../shared/header';
 import { renderWorkspaceFrame, type WorkspaceFrameSpec } from '../shared/workspace-frame';
 import { renderUIHost } from '../../presentation/presentation-service';
@@ -60,7 +61,7 @@ function buildView(ctx: UIContext, workspace: ShopWorkspaceState): ShopWorkspace
         row.missing.units !== '0' ? `缺 ${exactPrice(row.missing)} ${label}` : '',
         row.capacityExceeded ? `${label} 超过背包容量` : '',
       ].filter(Boolean).join(' · ');
-    }).filter(Boolean).join('，') || (preview?.status === 'blocked' ? ctx.escapeHtml(preview.reason) : '无');
+    }).filter(Boolean).join('，') || (preview?.status === 'blocked' ? ctx.escapeHtml(commerceReason(preview.reason)) : '无');
   const cartRows = cart.map(line => `<li><span>${ctx.escapeHtml(shop.entries.find(entry => entry.id === line.entryId)?.name ?? line.entryId)}</span><span>× ${line.quantity}</span></li>`).join('') || '<li>购物车为空</li>';
   const feed = workspace.feed.slice(-8).map(item => `<li class="shop-feed-${item.kind}">${ctx.escapeHtml(item.text)}</li>`).join('') || '<li>欢迎光临。</li>';
   return { shop, entries, feed, cart: cartRows, costs, canCheckout: preview?.status === 'ready' };
@@ -74,7 +75,7 @@ export function createShopWorkspaceFrame(ctx: UIContext, workspace: ShopWorkspac
   const rightHeader = shopTabs('right', '<span class="shop-workspace__title">持有与结算</span>');
   const left = view ? `<div class="shop-workspace__feed"><h3>店内消息</h3><ul>${view.feed}</ul></div>` : '<p class="modal-empty">商店不存在。</p>';
   const center = view ? `<div class="shop-workspace__catalog"><header><p>${ctx.escapeHtml(view.shop.description ?? '')}</p></header>${view.entries}</div>` : '<p class="modal-empty">无法加载商店。</p>';
-  const right = view ? `<section class="shop-workspace__settlement">${renderResourceStrip(ctx)}<div class="shop-workspace__holdings">${renderHoldings(ctx)}</div><h4>已购买小项</h4><ul>${view.cart}</ul><p>预计消耗：${view.costs}</p></section>` : '<p class="modal-empty">无法加载商店。</p>';
+  const right = view ? `<section class="shop-workspace__settlement">${renderResourceStrip(ctx)}<div class="shop-workspace__holdings">${renderHoldings(ctx)}</div><h4>待结算清单</h4><ul>${view.cart}</ul><p>预计消耗：${view.costs}</p></section>` : '<p class="modal-empty">无法加载商店。</p>';
   const actions = view
     ? `<div class="shop-workspace__actions"><button data-shop-cancel ${workspace.session.lines().length ? '' : 'disabled'}>撤销</button><button class="primary-button" data-shop-checkout ${view.canCheckout ? '' : 'disabled'}>结算</button></div>`
     : '<div class="shop-workspace__actions"><button data-shop-leave>返回 Spot</button></div>';

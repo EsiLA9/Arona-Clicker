@@ -4,6 +4,7 @@
 //   enh-manager / global-enh-select / upgrade / restart-init / hard-reset-init
 // ============================================================
 
+import { actualCharges, commerceUnknown } from './commerce-feedback';
 import { enhPurchaseErrorText, travelErrorText, itemUseErrorText } from '../components/shared/errors';
 import { storyErrorText } from '../components/story/story';
 import type { UIController } from './controller';
@@ -68,7 +69,8 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
     .filter(option => optionIds.includes(option.id));
   const ctx = createUIContext(ctrl.game);
   const actionText = action === 'unlock' ? '解锁' : '升级';
-  ctrl.modal.open({
+  const surface = ctrl.getCurrentSurfaceToken();
+  const dialog = ctrl.modal.open({
     title: `选择支付方式 · ${spot?.name ?? spotId}`,
     body: `<p>该操作有多种可用支付方式，请选择一种进行${actionText}。</p><div class="spot-payment-options">${options.map(option => `
       <button type="button" class="spot-payment-option" data-spot-payment-option="${escapeHtml(option.id)}" ${option.status === 'available' ? '' : 'disabled'}>
@@ -77,10 +79,10 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
       </button>`).join('')}</div>`,
     footer: '<button class="modal-close">取消</button>',
   });
-  document.querySelectorAll<HTMLButtonElement>('[data-spot-payment-option]').forEach(button => {
+  dialog.querySelectorAll<HTMLButtonElement>('[data-spot-payment-option]').forEach(button => {
     button.addEventListener('click', () => {
       const optionId = button.dataset.spotPaymentOption;
-      if (!optionId) return;
+      if (!optionId || !button.isConnected || !ctrl.modal.owns(button) || !ctrl.isSurfaceCurrent(surface)) return;
       ctrl.modal.close();
       executeSpotPayment(ctrl, spotId, action, optionId);
     });
@@ -88,16 +90,21 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
 }
 
 function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaymentAction, paymentOptionId?: string): void {
-  const spotName = ctrl.game.world.spots.get(spotId)?.name ?? spotId;
+  const spotName = escapeHtml(ctrl.game.world.spots.get(spotId)?.name ?? spotId);
+  const surface = ctrl.getCurrentSurfaceToken();
   const outcome = action === 'unlock'
     ? ctrl.commands.unlockSpot(spotId, paymentOptionId)
     : ctrl.commands.upgradeSpot(spotId, paymentOptionId);
+  if (!ctrl.isSurfaceCurrent(surface)) return;
   const name = action === 'unlock' ? '解锁' : '升级';
   if (outcome.status === 'committed') {
+    if (outcome.replayed) return;
     const result = outcome.result;
-    ctrl.toast.show('newLevel' in result ? `<b>${spotName}</b> 已升级至 Lv.${result.newLevel}` : `已解锁 <b>${spotName}</b>`, 'success');
+    const summary = 'newLevel' in result ? `<b>${spotName}</b> 已升级至 Lv.${result.newLevel}` : `已解锁 <b>${spotName}</b>`;
+    // This receipt proves the facility state, not an amount or a full commerce ledger.
+    ctrl.toast.show(summary + (outcome.notificationWarnings.length ? ' · 部分表现未送达，设施已更新' : ''), 'success');
   } else if (outcome.status === 'indeterminate') {
-    ctrl.toast.show(`${name}状态不明，先别重试。重新载入并核对设施与余额。`, 'error');
+    ctrl.toast.show(escapeHtml(commerceUnknown(outcome)), 'info');
   } else {
     const denied = outcome.detail;
     if (denied?.error === 'PaymentOptionRequired' && denied.paymentOptionIds?.length) {
@@ -374,14 +381,21 @@ export function bindInventoryActions(ctrl: UIController, scope: ParentNode = ctr
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-purchase-enh]').forEach(button => {
     button.addEventListener('click', () => {
+      if (button.disabled || !button.isConnected) return;
       const enhId = button.dataset.purchaseEnh!;
+      const surface = ctrl.getCurrentSurfaceToken();
       const result = ctrl.commands.purchaseEnhancement(enhId);
+      if (!ctrl.isSurfaceCurrent(surface)) return;
       if (result.status === 'committed') {
-        const enh = ctrl.game.registry.enhancements.get(enhId);
-        ctrl.toast.show(`已获得强化 <b>${enh?.name ?? enhId}</b>${result.notificationWarnings.length ? '；部分表现未显示' : ''}`, 'success');
+        if (result.replayed) return;
+        const enh = ctrl.game.registry.enhancements.get(result.result.enhancementId);
+        ctrl.toast.show(escapeHtml(`已获得强化 ${enh?.name ?? result.result.enhancementId} · 实付 `
+          + actualCharges(createUIContext(ctrl.game), result.result.payment)
+          + (result.notificationWarnings.length ? '；部分表现未显示' : '')), 'success');
       } else {
-        ctrl.toast.show(result.status === 'indeterminate' ? '无法确认购买结果，请重新打开游戏核对。'
-          : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : result.reason}`, 'error');
+        ctrl.toast.show(result.status === 'indeterminate' ? escapeHtml(commerceUnknown(result))
+          : `购买失败：${result.detail ? enhPurchaseErrorText[result.detail] : '请核对是否仍可购买'}`,
+        result.status === 'indeterminate' ? 'info' : 'error');
       }
       if (!ctrl.refreshCurrentEnhancementCards('enhancement-purchase') && !ctrl.refreshColumnContaining(button)) ctrl.refreshPanels(['right']);
     });

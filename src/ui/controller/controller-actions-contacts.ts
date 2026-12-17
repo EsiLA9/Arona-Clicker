@@ -6,6 +6,8 @@
 
 import type { UIController } from './controller';
 import { GEAR_REASON_TEXT } from '../components/character/contacts';
+import { createUIContext, escapeHtml } from '../runtime/context';
+import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
 import { patchCharacterCultivation } from '../components/character/character-cultivation';
 
 /** An ordinary cultivation click updates its existing values and the matching contact level only. */
@@ -185,32 +187,46 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
   scope.querySelectorAll<HTMLButtonElement>('[data-breakthrough]').forEach(button => {
     const variantId = button.dataset.breakthrough!;
     const quote = ctrl.commands.quoteStar(variantId);
+    const surface = ctrl.getCurrentSurfaceToken();
+    const ctx = createUIContext(ctrl.game);
+    let submitted = false;
     button.addEventListener('click', () => {
+      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)) return;
       if (quote.status !== 'ready') {
-        ctrl.toast.show(quote.reason === 'InsufficientFragments' ? '本差分碎片不足' : `无法突破：${quote.reason}`, 'error');
+        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '突破', quote.reason, quote.payment)), 'error');
         return;
       }
+      submitted = true;
       const r = ctrl.commands.breakthroughStar({ accepted: quote.terms });
-      if (r.status === 'rejected') ctrl.toast.show(`未突破：${r.reason}`, 'error');
-      else if (r.status === 'indeterminate') ctrl.toast.show(`待确认，请勿重试（${r.operationId}）`, 'error');
-      else if (!r.replayed) ctrl.toast.show(`突破成功 ★${r.result.starsAfter}，消耗 ${r.result.spentFragments} 碎片`, 'success');
+      if (!ctrl.isSurfaceCurrent(surface)) return;
+      if (r.status === 'rejected') {
+        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '突破', r.reason)), 'error');
+        if (!ctrl.refreshCharacterColumns(variantId)) ctrl.refreshPanels(['right']);
+        return;
+      }
+      else if (r.status === 'indeterminate') ctrl.toast.show(escapeHtml(commerceUnknown(r)), 'info');
+      else if (!r.replayed) ctrl.toast.show(escapeHtml(`突破成功 ★${r.result.starsAfter} · ` + commerceLedgerFeedback(ctx, r.result.ledger)
+        + (r.notificationWarnings.length ? ' · 部分表现未送达，突破已入账' : '')), 'success');
       refreshCultivation(ctrl, variantId);
     });
   });
   if (ctrl.panelState.workspace?.type === 'shop') {
     const workspace = ctrl.panelState.workspace;
+    const surface = ctrl.getCurrentSurfaceToken();
+    const owned = () => ctrl.panelState.workspace === workspace && ctrl.isSurfaceCurrent(surface);
+    const ctx = createUIContext(ctrl.game);
     scope.querySelectorAll<HTMLButtonElement>('[data-shop-select]').forEach(button => button.addEventListener('click', () => {
       const id = button.dataset.shopSelect;
-      if (!id) return;
+      if (!id || !button.isConnected || !owned()) return;
       const entry = ctrl.game.shopService.getShop(workspace.shopId)?.entries.find(item => item.id === id);
       if (!entry) return;
-      ctrl.modal.open({
+      const dialog = ctrl.modal.open({
         title: entry.name,
         body: `<label class="shop-quantity-field">购买数量 <input id="shop-quantity" type="number" min="1" max="999" value="1" inputmode="numeric"></label>`,
         footer: '<button class="modal-close">取消</button><button class="primary-button" data-modal-action="shop-add">加入清单</button>',
         onAction: action => {
-          if (action !== 'shop-add') return;
-          const amount = Number(document.querySelector<HTMLInputElement>('#shop-quantity')?.value);
+          if (action !== 'shop-add' || !dialog.isConnected || !owned()) return;
+          const amount = Number(dialog.querySelector<HTMLInputElement>('#shop-quantity')?.value);
           const line = workspace.session.lines().find(item => item.entryId === id);
           if (!Number.isSafeInteger(amount) || amount < 1 || !workspace.session.setQuantity(id, (line?.quantity ?? 0) + amount)) {
             ctrl.toast.show('请输入 1 到 999 的整数件数', 'error');
@@ -227,7 +243,9 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
         },
       });
     }));
-    scope.querySelector('[data-shop-cancel]')?.addEventListener('click', () => {
+    const cancel = scope.querySelector('[data-shop-cancel]');
+    cancel?.addEventListener('click', () => {
+      if (!cancel.isConnected || !owned()) return;
       workspace.session.clear();
       workspace.feed.push({ kind: 'cancel', text: '已撤销当前选择。' });
       ctrl.requestShopWorkspaceRefresh([
@@ -237,31 +255,38 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
       ], 'shop.cancel');
       ctrl.flushUIUpdates();
     });
-    scope.querySelector('[data-shop-checkout]')?.addEventListener('click', () => {
-      const shown = workspace.displayedOffer;
-      if (!shown || shown.revision !== workspace.session.revision) return;
+    const checkout = scope.querySelector<HTMLButtonElement>('[data-shop-checkout]');
+    // The rendered control owns this quote even if another region calculates a newer one.
+    const shown = workspace.displayedOffer;
+    let issued = false;
+    checkout?.addEventListener('click', () => {
+      if (issued || checkout.disabled || !checkout.isConnected || !owned()
+        || !shown || shown.revision !== workspace.session.revision) return;
+      issued = true;
       const result = ctrl.commands.checkoutShop(shown.confirmation);
+      if (!owned()) return;
       if (result.status !== 'committed') {
-        const message = result.status === 'indeterminate'
-          ? `结算状态待确认，请勿重试（${result.operationId}）` : `未结算：${result.reason}`;
+        if (shown.revision !== workspace.session.revision) return;
+        const message = result.status === 'indeterminate' ? commerceUnknown(result)
+          : commerceRejected(ctx, '结算', result.reason, result.detail?.quote.payment);
         workspace.feed.push({ kind: 'error', text: message });
-        ctrl.toast.show(message, 'error');
-        ctrl.requestShopWorkspaceRefresh([
-          'leftPanel.shop.feed',
-          'rightPanel.shop.settlement',
-        ], 'shop.checkout-failed');
+        ctrl.toast.show(escapeHtml(message), result.status === 'indeterminate' ? 'info' : 'error');
+        if (result.status === 'indeterminate') checkout.disabled = true;
+        ctrl.requestShopWorkspaceRefresh(result.status === 'indeterminate' ? ['leftPanel.shop.feed']
+          : ['leftPanel.shop.feed', 'centerPanel.shop.catalog', 'rightPanel.shop.settlement'], 'shop.checkout-failed');
         ctrl.flushUIUpdates();
         return;
       }
-      if (workspace.session.revision === shown.revision) workspace.session.clear();
       if (result.replayed) return;
-      workspace.feed.push({ kind: 'checkout', text: result.result.lines.map(line => `${line.entryId} ×${line.quantity}`).join('、') });
-      ctrl.toast.show(result.notificationWarnings.length ? '购买完成；正在刷新显示' : '购买完成', 'success');
-      ctrl.requestShopWorkspaceRefresh([
-        'leftPanel.shop.feed',
-        'centerPanel.shop.catalog',
-        'rightPanel.shop.settlement',
-      ], 'shop.checkout');
+      if (workspace.session.revision === shown.revision) workspace.session.clear();
+      const entries = ctrl.game.shopService.getShop(result.result.shopId)?.entries;
+      const lines = result.result.lines.map(line => `${entries?.find(entry => entry.id === line.entryId)?.name ?? line.entryId} ×${line.quantity}`
+        + (line.remaining === null ? '' : `（余量 ${line.remaining}）`));
+      const warning = result.notificationWarnings.length ? ' · 部分表现未送达，交易已入账' : '';
+      const message = ['购买完成', ...lines, commerceLedgerFeedback(ctx, result.result.ledger)].join(' · ') + warning;
+      workspace.feed.push({ kind: 'checkout', text: message });
+      ctrl.toast.show(escapeHtml(message), 'success');
+      ctrl.requestShopWorkspaceRefresh(['leftPanel.shop.feed', 'centerPanel.shop.catalog', 'rightPanel.shop.settlement'], 'shop.checkout');
       ctrl.flushUIUpdates();
     });
     scope.querySelectorAll('[data-shop-leave]').forEach(button => button.addEventListener('click', () => ctrl.disposeShopWorkspace()));

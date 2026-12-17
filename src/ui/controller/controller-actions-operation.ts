@@ -9,7 +9,7 @@ import type { UIController } from './controller';
 import { clearOperationSceneDraft, closeOperationWorkspaceMap, moveOperationWorkspaceMap, readOperationSceneDraft, saveOperationSceneDraft, setOperationWorkspaceTab, toggleOperationWorkspaceMap, type OperationSceneDraft } from '../components/operation/operation-workspace';
 import { operationRelationAnchors, operationRelationPath } from '../presentation/operation-card-relation';
 import { bindOperationCardHoverOverlay, disposeOperationCardHoverOverlay, resumeOperationCardHoverOverlay, suspendOperationCardHoverOverlay } from '../presentation/operation-card-hover-overlay';
-import { createUIContext } from '../runtime/context';
+import { createUIContext, escapeHtml } from '../runtime/context';
 import { getSpotReveal } from '../components/tooltip/tooltip';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 
@@ -1728,7 +1728,17 @@ function handleLoadedMapClick(ctrl: UIController, target: HTMLElement): boolean 
       const draft = readMapShopDraftToken(target);
       const offerId = target.dataset.offerId;
       if (!draft || !offerId) return true;
-      ctrl.commands.purchaseMapShopOffer(runId, offerId, globalThis.crypto.randomUUID(), draft);
+      const requestId = globalThis.crypto.randomUUID();
+      const surface = ctrl.getCurrentSurfaceToken();
+      const run = ctrl.commands.purchaseMapShopOffer(runId, offerId, requestId, draft);
+      if (!ctrl.isSurfaceCurrent(surface)) return true;
+      const receipt = run.activeActivity?.lastPurchase;
+      if (receipt?.requestId === requestId && receipt.offerId === offerId) {
+        const ctx = createUIContext(ctrl.game);
+        const names = (rows: typeof receipt.costs) => rows.map(row => row.amount + ' ' + ctx.nameOf('resource', row.resourceId)).join('、') || '无';
+        const healed = receipt.heal ? ' · 实际恢复 ' + receipt.heal.restored + ' HP' : '';
+        ctrl.toast.show(escapeHtml('购买完成 · 实付 ' + names(receipt.costs) + ' · 资源变化 ' + names(receipt.effects) + healed), 'success');
+      }
       refreshMapWorkspacePreservingActionFocus(ctrl, runId, target);
     } else if (target.hasAttribute('data-map-shop-leave')) {
       const draft = readMapShopDraftToken(target);

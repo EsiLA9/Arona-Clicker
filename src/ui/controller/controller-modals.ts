@@ -4,7 +4,8 @@
 //   bindGachaButtons / openEnhancementManager
 // ============================================================
 
-import { createUIContext } from '../runtime/context';
+import { actualCharges, commerceReason, commerceRejected, commerceUnknown } from './commerce-feedback';
+import { createUIContext, escapeHtml } from '../runtime/context';
 import { renderGachaBody, renderSpotGachaBody } from '../components/character/contacts';
 import { ShopSession } from './shop-session';
 import type { ShopWorkspaceState } from '../components/shared/app-shell';
@@ -57,28 +58,27 @@ import {
 
 /** 招募补给弹窗：卡池列表 + 抽取按钮（结果经 chat/toast 反馈）。 */
 export function openGachaModal(ctrl: UIController): void {
-  ctrl.modal.open({
+  const modal = ctrl.modal.open({
     title: '招募补给 · Gacha',
     body: renderGachaBody(createUIContext(ctrl.game)),
     width: 560,
   });
   // 弹窗挂在 body 级 .app-modal，不在 #app 内——bindActions 覆盖不到，
   // 需在每次 open 后对弹窗 DOM 单独绑定抽取按钮
-  bindGachaButtons(ctrl, document.querySelectorAll('.app-modal [data-gacha]'));
+  bindGachaButtons(ctrl, modal.querySelectorAll('[data-gacha]'));
 }
 
 /** Spot 招募弹窗：专有卡池 / 通用卡池 经 Switch 切换。 */
-export function openSpotGachaModal(ctrl: UIController, spotId: string): void {
+export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'own' | 'global' = 'own'): void {
   const spot = ctrl.game.world.spots.get(spotId);
   if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
-  ctrl.modal.open({
+  const modalEl = ctrl.modal.open({
     title: `招募 · ${spot.name}`,
     body: renderSpotGachaBody(createUIContext(ctrl.game), spotId),
     width: 560,
   });
   // 弹窗位于 body 级 .app-modal，单独绑定 Switch 与抽取按钮
-  const modalEl = document.querySelector('.app-modal');
-  modalEl?.querySelectorAll<HTMLButtonElement>('[data-gacha-scope-switch] .switch-tab').forEach(tab => {
+  modalEl.querySelectorAll<HTMLButtonElement>('[data-gacha-scope-switch] .switch-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       const scope = tab.dataset.scope!;
       modalEl.querySelectorAll('[data-gacha-scope-switch] .switch-tab').forEach(t => t.classList.toggle('active', t === tab));
@@ -87,12 +87,18 @@ export function openSpotGachaModal(ctrl: UIController, spotId: string): void {
       });
     });
   });
-  bindGachaButtons(ctrl, modalEl?.querySelectorAll<HTMLButtonElement>('[data-gacha]') ?? document.querySelectorAll('.app-modal [data-gacha]'), spotId);
+  if (scope === 'global') modalEl.querySelector<HTMLButtonElement>('[data-gacha-scope-switch] [data-scope="global"]')?.click();
+  bindGachaButtons(ctrl, modalEl.querySelectorAll<HTMLButtonElement>('[data-gacha]'), spotId);
 }
 
 /** 绑定抽取按钮（root 内与弹窗内共用）。 */
 export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLButtonElement>, spotId?: string): void {
+  if (!buttons.length) return;
+  const surface = ctrl.getCurrentSurfaceToken();
+  const ctx = createUIContext(ctrl.game);
   buttons.forEach(button => {
+    const host = button.closest('.app-modal');
+    const current = () => ctrl.isSurfaceCurrent(surface) && (host ? ctrl.modal.owns(button) : ctrl.root.contains(button));
     const poolId = button.dataset.gacha!;
     const count = Number(button.dataset.gachaCount);
     const own = !!button.closest('[data-scope-panel="own"]');
@@ -100,39 +106,51 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
       ? { kind:'spot', spotId, tab: own ? 'own' : 'global' }
       : { kind:'general' },
     });
+    const actionLabel = count === 1 ? '单抽' : count + ' 连';
+    if (offered.status === 'ready') button.textContent = actionLabel + '（每抽实时报价 ' + actualCharges(ctx, offered.payment.accounts) + '）';
+    let submitted = false;
     button.addEventListener('click', () => {
+      if (!button.isConnected || !current() || button.disabled || submitted) return;
       if (spotId) {
         const spot = ctrl.game.world.spots.get(spotId);
         if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
       }
       if (offered.status !== 'ready') {
-        ctrl.toast.show(offered.reason === 'InsufficientFunds' ? '资源不足，未抽取' : `未抽取：${offered.reason}`, 'error');
+        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '抽取', offered.reason, offered.payment)), 'error');
         return;
       }
+      submitted = true;
       const outcome = ctrl.commands.pullGacha({ accepted: offered.terms });
+      if (!current()) return;
       if (outcome.status === 'rejected') {
-        ctrl.toast.show(outcome.reason === 'InsufficientFunds' ? '资源不足，未抽取' : `未抽取：${outcome.reason}`, 'error');
+        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '抽取', outcome.reason, outcome.detail?.quote.payment)), 'error');
+        if (host) {
+          if (spotId) openSpotGachaModal(ctrl, spotId, own ? 'own' : 'global');
+          else openGachaModal(ctrl);
+        } else ctrl.refreshPanels(['right']);
         return;
       }
+      if (outcome.status === 'committed' && outcome.replayed) return;
       const summary = outcome.status === 'committed' ? outcome.result : outcome.knownPrefix;
-      for (const r of outcome.status === 'committed' && outcome.replayed ? [] : summary?.results ?? []) {
+      for (const r of summary?.results ?? []) {
         const v = ctrl.game.rosterSystem.getVariant(r.variantId);
-        ctrl.pushChat({
-          kind: 'reward',
-          text: r.duplicate
-            ? `招募重复 · ${v?.displayName ?? r.variantId} → 碎片 +${r.shards}`
-            : `招募成功 · ${v?.displayName ?? r.variantId} 加入通讯录！`,
-        });
+        const member = r.duplicate ? `招募重复 · ${v?.displayName ?? r.variantId} → 碎片 +${r.shards}`
+          : `招募成功 · ${v?.displayName ?? r.variantId} 加入通讯录！`;
+        const bonuses = Object.entries(r.bonusResources).filter(([, amount]) => amount !== 0)
+          .map(([resource, amount]) => ctx.nameOf('resource', resource) + ' ' + (amount > 0 ? '+' : '') + amount);
+        ctrl.pushChat({ kind: 'reward', text: member + (bonuses.length ? ' · ' + bonuses.join('、') : '') });
       }
-      if (outcome.status === 'indeterminate') {
-        ctrl.toast.show(`抽取状态待确认，请勿重试（${outcome.operationId}）`, 'error');
-      } else if (summary?.stop) {
-        ctrl.toast.show(`已完成 ${summary.results.length}/${summary.requested} 抽，后续未执行`, 'info');
-      } else if (outcome.notificationWarnings.length) {
-        ctrl.toast.show('招募已完成；部分显示正在刷新', 'info');
-      }
-      ctrl.modal.close();
-      ctrl.render();
+      const spent = actualCharges(ctx, summary?.results.flatMap(pull =>
+        pull.ledger.map(row => ({ account:row.account, debit:row.charged }))) ?? []);
+      const countLabel = `已确认 ${summary?.completed ?? 0}/${summary?.requested ?? count} 抽 · 实付 ${spent}`;
+      const stop = summary?.stop;
+      const message = outcome.status === 'indeterminate' ? countLabel + ' · ' + commerceUnknown(outcome)
+        : stop ? countLabel + ` · 第 ${stop.at} 抽停止：` + commerceReason(stop.reason)
+        : countLabel + (outcome.notificationWarnings.length ? ' · 部分表现未送达，招募已入账' : '');
+      ctrl.toast.show(escapeHtml(message), outcome.status === 'indeterminate' || stop ? 'info' : 'success');
+      if (host && ctrl.modal.owns(button)) ctrl.modal.close();
+      ctrl.refreshPanels(['left', 'center', 'right']);
+      ctrl.refreshLight();
     });
   });
 }

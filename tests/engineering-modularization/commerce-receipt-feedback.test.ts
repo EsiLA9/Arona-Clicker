@@ -1,0 +1,140 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it, vi } from 'vitest';
+import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
+import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
+import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
+import { Resource } from '../../src/arona-clicker/types/ids';
+import { Expr, value } from '../../src/engine/types';
+import { UIController } from '../../src/ui/controller/controller';
+import { renderShopWorkspace } from '../../src/ui/components/inventory/shop';
+import { ShopSession } from '../../src/ui/controller/shop-session';
+import { createUIContext } from '../../src/ui/runtime/context';
+
+const controllers: { game: GameInstance; ui: UIController }[] = [];
+afterEach(() => {
+  for (const { ui, game } of controllers.splice(0)) { ui.destroy(); game.dispose(); }
+  document.body.replaceChildren();
+  vi.restoreAllMocks();
+});
+const spot = 'base:spot:abydos_cafe';
+const shop = 'base:shop:abydos-cafe';
+const dynamic = 'receipt-proof';
+function mount(random?: NonNullable<ConstructorParameters<typeof GameInstance>[0]>['gachaRandomUnit']) {
+  const pack = structuredClone(defaultDatapack);
+  pack.shops![0].entries.push({
+    id: dynamic, name: '结算证据', price: { unitCosts: [
+      { type: 'resource', resourceId: Resource.Credit, amount: Expr.val(value('res', { resource: 'test:price' })) },
+    ] }, offer: { type: 'resource', resourceId: Resource.Credit, amount: Expr.const(2) },
+  });
+  (pack.triggerDefs ??= []).push({ id:'base:trigger:feedback-proof', once:false,
+    on:{kind:'shop',shopId:shop,entryId:dynamic}, effects:[{ op:'addResource',target:Resource.Credit,value:1 }] });
+  const game = new GameInstance({ gachaRandomUnit: random });
+  game.init([pack]);
+  const commands = createGameCommands(game);
+  commands.unlockInit('base:init:abydos');
+  expect(commands.startNewGame(random ? 'base:init:schale_office' : 'base:init:abydos')).toBe(true);
+  game.mutations.setSpotLevel(spot, 1);
+  game.mutations.setResource(Resource.Credit, 25);
+  game.mutations.setResource('test:price', 5);
+  const root = document.body.appendChild(document.createElement('main'));
+  const ui = new UIController(game, root);
+  controllers.push({ ui, game });
+  ui.started = true;
+  ui.render();
+  const find = (selector: string, from: ParentNode = root) => {
+    const node = from.querySelector<HTMLButtonElement>(selector);
+    expect(node, selector).not.toBeNull();
+    return node!;
+  };
+  return { ui, game, root, find };
+}
+function add(ui: UIController, find: ReturnType<typeof mount>['find']) {
+  ui.openSpotShopModal(spot);
+  find(`[data-shop-select="${dynamic}"]`).click();
+  find('[data-modal-action="shop-add"]',document).click();
+  const shown = ui.panelState.workspace;
+  if (shown?.type !== 'shop') throw Error('No actual shop mounted');
+  return shown;
+}
+
+it('rejects an unseen re-quote, keeps selection and shows the actual charge, grant and rule write once', () => {
+  const { ui, game, root, find } = mount();
+  const workspace = add(ui, find);
+  const old = find('[data-shop-checkout]');
+  game.mutations.setResource('test:price', 9);
+  // Build a fresh non-mounted frame. It is not the terms signed by old.
+  renderShopWorkspace(createUIContext(game), workspace);
+  expect(old.isConnected).toBe(true);
+  old.click();
+  expect(game.state.resources[Resource.Credit]).toBe(25);
+  expect(game.getRecentCommerce()).toHaveLength(0);
+  expect(workspace.session.lines()).toEqual([{entryId:dynamic,quantity:1}]);
+  expect(root.textContent).toContain('报价已变化');
+  const observer = vi.fn(() => { throw Error('optional observation failed'); });
+  game.eventBus.observe('shopPurchased', observer);
+  const fresh = find('[data-shop-checkout]');
+  fresh.click(); fresh.click();
+  expect(game.state.resources[Resource.Credit]).toBe(19);
+  expect(observer).toHaveBeenCalledTimes(1);
+  expect(workspace.session.lines()).toEqual([]);
+  expect(root.querySelectorAll('.shop-feed-checkout')).toHaveLength(1);
+  expect(root.querySelector('.shop-feed-checkout')?.textContent).toMatch(/实付 9.*获得 2.*规则结算 \+1.*交易已入账/);
+  expect(game.getRecentCommerce()).toMatchObject([{display:{kind:'shop.checkout',ledger:[{
+    charged:{units:'9000000'}, delivered:{units:'2000000'}, after:{units:'19000000'},
+  }]}}]);
+});
+
+it('reports the actual missing balance without granting anything or dropping the cart', () => {
+  const { ui, game, root, find } = mount();
+  const workspace = add(ui, find);
+  const checkout = find('[data-shop-checkout]');
+  game.mutations.setResource(Resource.Credit, 3);
+  checkout.click();
+  expect(root.textContent).toMatch(/余额不足.*缺 2/);
+  expect(game.state.resources[Resource.Credit]).toBe(3);
+  expect(game.getRecentCommerce()).toHaveLength(0);
+  expect(workspace.session.lines()).toEqual([{entryId:dynamic,quantity:1}]);
+});
+
+it('does not clear or notify a replacement shop opened during receipt delivery', () => {
+  const { ui, game, root, find } = mount();
+  const old = add(ui, find);
+  const replacement = { ...old, session:new ShopSession(), feed:[] };
+  replacement.session.setQuantity(dynamic, 1);
+  const replace = vi.fn(() => {
+    // Deterministic insertion of a new presentation owner after the actual business commit.
+    // No second modal/theme command is allowed to re-enter the ongoing business notification.
+    ui.panelState.workspace = replacement;
+  });
+  game.eventBus.observe('shopPurchased', replace);
+  find('[data-shop-checkout]').click();
+  expect(replace).toHaveBeenCalledTimes(1);
+  expect(ui.panelState.workspace === replacement).toBe(true);
+  expect(replacement.session.lines()).toEqual([{ entryId:dynamic, quantity:1 }]);
+  expect(replacement.feed).toHaveLength(0);
+  expect(root.querySelector('.shop-feed-checkout')).toBeNull();
+  expect(game.state.resources[Resource.Credit]).toBe(23);
+  expect(game.getRecentCommerce()).toHaveLength(1);
+});
+
+it('reports only two completed pulls and their real spend when the third draw faults', () => {
+  const { ui, game, find } = mount((_seed, cursor) => {
+    if (cursor === 4) throw Error('controlled third pull rule fault');
+    return 0;
+  });
+  const pool = defaultDatapack.gachaPools![0];
+  game.mutations.setResource(pool.currency, pool.costPerPull * 20);
+  const before = game.state.globalResources?.[pool.currency] ?? game.state.resources[pool.currency];
+  ui.openGachaModal();
+  const ten = find(`[data-gacha="${pool.id}"][data-gacha-count="10"]`, document);
+  ten.click(); ten.click();
+  expect(game.gachaService.countersOf(pool.id).pulls).toBe(2);
+  const after = game.state.globalResources?.[pool.currency] ?? game.state.resources[pool.currency];
+  expect(after).toBe(before - 2 * pool.costPerPull);
+  expect(game.getRecentCommerce()).toMatchObject([{display:{
+    kind:'gacha.pull', requested:10, pulls:[expect.objectContaining({cursorAfter:2}), expect.objectContaining({cursorAfter:4})],
+  }}]);
+  expect(document.body.textContent).toContain('已确认 2/10 抽');
+  expect(document.body.textContent).toContain('第 3 抽停止');
+  expect(document.body.textContent).toContain('实付 ' + 2 * pool.costPerPull);
+});
