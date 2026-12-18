@@ -161,6 +161,14 @@ export async function runContentVersionsProof(harness) {
       await copies.flush(copies.writeFrom(current, ${JSON.stringify(changes)}));
     })()`);
   };
+  if (harness.conflictOnly) {
+    await edit(3, 1);
+    const { runContentVersionsConflict } = await import('./content-versions-conflict.mjs');
+    await runContentVersionsConflict(harness, {
+      recordId, shared: file.shared, role: file.character, initialHead: await savedHead(),
+    });
+    return;
+  }
   const first = await read();
   assert.deepEqual(await registry(), { a: a(1).openingTitle, b: b(1).nodes[0].content.text,
     c: c(1).displayName, d: d(1).name });
@@ -184,6 +192,10 @@ export async function runContentVersionsProof(harness) {
   await edit(3, 2);
   // Open through the actual left directory after the entry/story/item relocated, not by physical address or JS tab dispatch.
   await treeOpen(a(3).openingTitle, a(3).openingTitle, id.a);
+  const cssEntry = () => evaluate(`JSON.stringify(['.story-editor-entry-id code', '[data-linked-story-query]']
+    .map(selector => { const element = document.querySelector(selector); if (!element) return undefined;
+      const css = getComputedStyle(element); return [css.fontFamily, css.fontSize, css.lineHeight, css.padding, css.borderRadius]; }))`);
+  const currentCss = await cssEntry();
   const beforeHistoricalHead = await savedHead();
   const baselineDisabled = await inspect(version('baseline'), 'disabled');
   if (baselineOnly) {
@@ -195,6 +207,10 @@ export async function runContentVersionsProof(harness) {
   await visibleText(title, a(1).openingTitle);
   assert.equal(await inspect(entryTitle, 'value'), a(1).openingTitle);
   assert.equal(await inspect(entryTitle, 'readOnly'), true);
+  await clickVisible(entryTitle);
+  await send('Input.insertText',{text:'SHOULD-NOT-WRITE'});
+  assert.equal(await inspect(entryTitle, 'value'), a(1).openingTitle, 'historical form accepted user input');
+  assert.equal(await cssEntry(), currentCss, 'current and historical Entry fields use different styles');
   assert.equal(await savedHead(), beforeHistoricalHead);
   assert.equal((await read()).adoptionId, first.adoptionId);
   if (baselineOnly) throw new Error('Baseline red assertion did not fail; verify checked-out revision before calling it red.');
@@ -241,9 +257,6 @@ export async function runContentVersionsProof(harness) {
     return rows.c?.value?.displayName === c(2).displayName && rows;
   }, 'native R2 preparation did not capture role C2');
   const draft3 = await inspectWorking();
-  const cssEntry = () => evaluate(`JSON.stringify(['.story-editor-entry-id code', '.linked-story-field input']
-    .map(selector => { const element = document.querySelector(selector); if (!element) return undefined;
-      const css = getComputedStyle(element); return [css.fontFamily, css.fontSize, css.lineHeight, css.padding, css.borderRadius]; }))`);
   const historicCss = await cssEntry();
   const goTab = tab => clickVisible('[data-editor-workspace-action="activate"][data-editor-instance=' + JSON.stringify(tab) + ']');
   const closeTab = tab => clickVisible('[data-editor-workspace-action="close"][data-editor-instance=' + JSON.stringify(tab) + ']');
@@ -268,6 +281,23 @@ export async function runContentVersionsProof(harness) {
   assert.equal(await tabId(), storyTab);
   await clickVisible(version('current'));
   await visibleText(title, b(3).name);
+  if (process.argv.includes('--proof-story-only')) {
+    await goTab(currentEntryTab);
+    await visibleText(title, a(1).openingTitle);
+    await clickVisible(preview);
+    await visibleText('[data-preview-check]', a(1).openingTitle, 'preview used A3 rather than A1');
+    await clickVisible('[data-preview-confirm]');
+    await visibleText('.story-preview-footer [role="status"]', '入口资格未通过');
+    const organized = await wait(async () => {
+      const rows = await receipts();
+      return rows.b?.value?.nodes[0].content.text === 'ENGINE-PROOF-B3' && rows;
+    }, 'selected history Entry trial did not organize current Story B3');
+    assert.deepEqual(organized.a, marked.a);
+    assert.equal((await read()).adoptionId, first.adoptionId);
+    assert.equal(watched.filter(event=>event.exceptionDetails).length,0);
+    console.log('0645 STORY PATH: moved A1 -> existing B2 tab -> current B3 -> isolated trial used A1/B3 and kept adopted instance');
+    return;
+  }
   await clickVisible(rail('characters'));
   await select(explorer + ' [data-editor-explorer-control="category"]', 'characters');
   await treeOpen(c(3).name, c(3).name, id.c);
@@ -280,7 +310,8 @@ export async function runContentVersionsProof(harness) {
   assert.equal(await cssEntry(), historicCss, 'source switches changed the native Entry field layout');
   assert.equal((await inspectWorking()).accepted, draft3.accepted);
   const choices = '.editor-workspace__ribbon [data-author-version-choices]';
-  await visibleText(choices, id.c, 'closing C hid a selected source that will affect preparation');
+  await visibleText(choices, c(2).name, 'closing C hid a selected source that will affect preparation');
+  assert.ok(await inspect(choices + ' [data-author-version-clear=' + JSON.stringify(JSON.stringify([mod,'characters',id.c])) + ']', 'isConnected'));
 
   await clickVisible(preview);
   const eligibility = '[data-preview-check]';
@@ -330,7 +361,12 @@ export async function runContentVersionsProof(harness) {
   const beforeRestore = await receipts();
   await clickVisible(version('use'));
   await wait(async () => await inspect(version('current'), "getAttribute('aria-pressed')") === 'true',
-    'confirmed declaration did not return to current editing');
+    'confirmed declaration did not return to current editing').catch(async error => {
+      console.error('RESTORE TRACE', JSON.stringify({ work: await inspectWorking(), flags: await evaluate(
+        "[...document.querySelectorAll('.editor-workspace__ribbon [data-author-version]')].map(b => [b.dataset.authorVersion,b.disabled,b.title,b.innerText,b.getAttribute('aria-pressed')])"),
+        active: await tabId(), notice: await inspect('[data-author-version-status]') }));
+      throw error;
+    });
   const afterRestore = await inspectWorking();
   assert.deepEqual({ ...afterRestore, accepted: draft3.accepted }, { ...draft3, entry: a(1).openingTitle });
   assert.deepEqual(await receipts(), beforeRestore, 'confirmation alone advanced last runnable');
