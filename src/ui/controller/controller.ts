@@ -2439,13 +2439,6 @@ export class UIController {
     for (const event of ['initDefinitionChanged', 'areaDefinitionChanged', 'spotDefinitionChanged'] as const) {
       abort.signal.addEventListener('abort', this.host.events.observe(event, refreshWorldResources), { once: true });
     }
-    const logoDoubleClickWindowMs = 500;
-    let pendingLogo: { instanceId: string; timer: number } | undefined;
-    const cancelLogo = () => {
-      if (pendingLogo) window.clearTimeout(pendingLogo.timer);
-      pendingLogo = undefined;
-    };
-    abort.signal.addEventListener('abort', cancelLogo, { once: true });
     const locateInstance = (id: string, destination: 'type' | 'path') => {
       if (!this.workbench.isOpen) return;
       if (!this.locateWorkbenchInstance(id as BrowseInstanceId, destination)) this.toast.show('当前资源在该导航中没有可定位的位置。', 'error');
@@ -2485,7 +2478,6 @@ export class UIController {
       if (!id) return;
       event.preventDefault();
       event.stopPropagation();
-      cancelLogo();
       this.closeEditorBrowseInstance(id);
     }, { signal: abort.signal });
     shell.addEventListener('click', event => {
@@ -2496,23 +2488,10 @@ export class UIController {
       const instanceId = button?.dataset.editorInstance;
       if (action === 'locate-instance' && instanceId) {
         event.preventDefault(); event.stopPropagation();
-        const sameLogo = pendingLogo?.instanceId === instanceId;
-        cancelLogo();
-        if (event.detail >= 2 && sameLogo) locateInstance(instanceId, 'path');
-        else if (event.detail <= 1) {
-          if (event.detail === 0) locateInstance(instanceId, 'type');
-          else {
-            const intent = this.workbenchIntent;
-            const revision = packQuery.getRunningPackRevision?.();
-            pendingLogo = { instanceId, timer: window.setTimeout(() => {
-              pendingLogo = undefined;
-              if (this.workbenchIntent === intent && packQuery.getRunningPackRevision?.() === revision) locateInstance(instanceId, 'type');
-            }, logoDoubleClickWindowMs) };
-          }
-        }
+        button?.closest<HTMLElement>('[popover]')?.hidePopover?.();
+        locateInstance(instanceId, button?.dataset.editorLocation === 'path' ? 'path' : 'type');
         return;
       }
-      cancelLogo();
       const definitionEditor = element?.closest<HTMLButtonElement>('[data-working-definitions]');
       if (definitionEditor?.dataset.workingDefinitions) {
         event.preventDefault(); event.stopPropagation();
@@ -2613,7 +2592,8 @@ export class UIController {
           resourceNode.dataset.editorResourceOrigin === 'instance-link' ? 'instance-link' : 'explorer-placement');
         if (request) {
           event.preventDefault(); event.stopPropagation();
-          this.dispatchEditorResource(request);
+          if (resourceNode.hasAttribute('data-editor-resource-locate')) this.navigateEditorResource(request);
+          else this.dispatchEditorResource(request);
         }
       }
     }, { signal: abort.signal });
@@ -2701,11 +2681,7 @@ export class UIController {
         return false;
       }
       const moved = this.revealWorkbenchLocation(location);
-      if (moved && origin && (origin.activeId !== this.browseInstances.activeId || origin.type !== this.workbench.activeExplorerType
-        || origin.explorer.reveal?.placementKey !== location.key && origin.explorer.selectedPlacementKey !== location.key)) {
-        this.workbenchNavigation.remember(origin);
-        this.reflectNavigationBack();
-      }
+      if (moved) this.rememberWorkbenchMove(origin, location.key);
       return moved;
     } finally { this.locating = undefined; }
   }
@@ -3157,9 +3133,21 @@ hasUnsubmittedAuthorInput(): boolean {
       scroll: new Map(this.workbenchScroll.get(active.id)), focus: frame && captureFocusWithin(frame) || this.workbenchFocus.get(active.id) };
   }
 
+  private rememberWorkbenchMove(origin: EditorLocation | undefined, key: string | undefined): void {
+    if (!origin || !key) return;
+    const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+    const moved = origin.activeId !== this.browseInstances.activeId || origin.type !== this.workbench.activeExplorerType
+      || (origin.explorer.reveal?.placementKey ?? origin.explorer.selectedPlacementKey) !== key
+      || shell && (shell.dataset.editorWorkspaceView !== origin.view
+        || editorWorkspaceFoldedEdges(shell).has('left') !== origin.folded.includes('left'));
+    if (!moved) return;
+    this.workbenchNavigation.remember(origin);
+    this.reflectNavigationBack();
+  }
+
   private reflectNavigationBack(): void {
     const control = this.root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="return-location"]');
-    if (control) control.hidden = !this.workbenchNavigation.current();
+    if (control) control.disabled = !this.workbenchNavigation.current();
   }
 
   returnWorkbenchLocation(): boolean {
@@ -3710,7 +3698,7 @@ hasUnsubmittedAuthorInput(): boolean {
       else if (!this.workbench.backActive()) this.closeEditorWorkspace();
     } };
     return { ...projection, frame, chrome: { ...projection.chrome,
-      commands: `<button type="button" class="mini-action" data-editor-key="return-location" data-editor-workspace-action="return-location"${this.workbenchNavigation.current() ? '' : ' hidden'}>返回上一位置</button>${projection.chrome.commands ?? ''}`,
+      canReturn: Boolean(this.workbenchNavigation.current()),
       exitLabel: '返回游戏' } };
   }
 
@@ -4112,7 +4100,8 @@ hasUnsubmittedAuthorInput(): boolean {
 
   private locateWorkbenchInstance(id: BrowseInstanceId, destination: 'type' | 'path'): boolean {
     const switching = this.browseInstances.activeId !== id;
-    return this.commitEditorPlacement(switching ? id : undefined, () => this.activeEditorPlacement(destination));
+    const origin = this.captureWorkbenchNavigation();
+    return this.commitEditorPlacement(switching ? id : undefined, () => this.activeEditorPlacement(destination), origin);
   }
 
   private prepareWorkbenchLocation(target: EditorWorkbenchPlacement | undefined, location: WorkbenchLocation,
@@ -4137,7 +4126,8 @@ hasUnsubmittedAuthorInput(): boolean {
     throw new Error('当前资源在该导航中没有可定位的位置。');
   }
 
-  private commitEditorPlacement(activate: BrowseInstanceId | undefined, resolve: () => EditorWorkbenchPlacement | undefined): boolean {
+  private commitEditorPlacement(activate: BrowseInstanceId | undefined, resolve: () => EditorWorkbenchPlacement | undefined,
+    origin: EditorLocation | undefined): boolean {
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     if (!shell || shell.dataset.editorWorkspaceTemporary === 'true' || this.packInteractionBlocked()) return false;
     const location: WorkbenchLocation = {};
@@ -4153,7 +4143,9 @@ hasUnsubmittedAuthorInput(): boolean {
       }
       this.prepareWorkbenchLocation(resolve(), location, rollback);
     }, !activate, undefined, location);
-    return committed && this.revealWorkbenchLocation(location);
+    const moved = committed && this.revealWorkbenchLocation(location);
+    if (moved) this.rememberWorkbenchMove(origin, location.key);
+    return moved;
   }
 
   private revealWorkbenchLocation({ target, key }: WorkbenchLocation): boolean {

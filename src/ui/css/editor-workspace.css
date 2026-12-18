@@ -1,4 +1,34 @@
 /* Shared editor chrome and tracks for Story, StoryEntry and World. */
+.editor-reference-peek { min-width: 0; text-align: start; }
+.editor-reference-peek > summary { width: max-content; cursor: pointer; }
+.editor-reference-peek__card {
+  min-width: 0;
+  padding: 6px 9px;
+  border-inline-start: 2px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.editor-reference-peek__card p { margin-block: 1px 4px; }
+.editor-workspace__position-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 3px;
+  padding-inline: 4px;
+}
+.editor-workspace__position-tools button { white-space: nowrap; }
+.editor-workspace__locate-menu {
+  inset: auto;
+  position-area: bottom span-right;
+  position-try-fallbacks: flip-inline;
+  padding: 4px;
+  margin: 2px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel-light);
+  color: var(--ink-on-panel-light, var(--ink));
+}
+.editor-workspace__locate-menu:popover-open { display: grid; gap: 3px; }
+.editor-workspace__locate-menu button { text-align: start; white-space: nowrap; }
 .editor-workspace {
   display: grid;
   flex: 1 1 0;

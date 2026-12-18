@@ -93,7 +93,7 @@ it('returns across World, Story, and Entry with exact original label, query, unf
   expect(await nav.navigate({ page: 'story-editor', target: { kind: 'entry', id: entry.id }, source: '' })).toMatchObject({ ok: true });
   expect(controller.browseInstances.active?.id).not.toBe(storyTab.id);
   const back = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action=return-location]')!;
-  expect(back().hidden).toBe(false);
+  expect(back().disabled).toBe(false);
   back().click();
   expect(controller.browseInstances.active?.id).toBe(storyTab.id);
   expect(explorer.query('story', 'stories')).toBe('must not matter to explicit reveal');
@@ -104,7 +104,7 @@ it('returns across World, Story, and Entry with exact original label, query, unf
   expect(explorer.query('world', 'world')).toBe('unrelated filter');
   expect(explorer.isExpanded('world', 'existing-open')).toBe(true);
   expect(root.querySelector<HTMLElement>('[data-editor-workspace]')?.dataset.editorWorkspaceView).toBe('focus');
-  expect(back().hidden).toBe(true);
+  expect(back().disabled).toBe(true);
   expect(controller.returnWorkbenchLocation()).toBe(false);
 });
 
