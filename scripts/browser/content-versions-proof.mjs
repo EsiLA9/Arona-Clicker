@@ -321,6 +321,22 @@ export async function runContentVersionsProof(harness) {
     await clickVisible(linked);
   };
 
+  const pressed = async mode => {
+    await wait(async () => await inspect(version(mode), "getAttribute('aria-pressed')") === 'true', 'wrong remembered mode: ' + mode);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.editor-workspace__ribbon [data-author-version][aria-pressed=true]')].map(el=>el.dataset.authorVersion)"), [mode]);
+  };
+  const lookForA = async expected => {
+    await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
+    await treeOpen(a(3).openingTitle, expected, id.a);
+  };
+  const returnWithoutApplying = async () => {
+    await clickVisible(back);
+    await wait(async () => await inspect(action('return-current-workspace'), 'isConnected')
+      || !await inspect(back, 'isConnected'), 'plain return had neither a confirmation nor a game surface');
+    if (await inspect(action('return-current-workspace'), 'isConnected')) await clickVisible(action('return-current-workspace'));
+    await wait(async () => !await inspect(back, 'isConnected'), 'plain return did not leave the workbench');
+  };
+
   await followStory();
   await visibleText(title, b(3).name);
   const storyTab = await tabId();
@@ -334,6 +350,19 @@ export async function runContentVersionsProof(harness) {
   await followStory();
   await visibleText(title, b(2).name, 'following the same ID reset its chosen Story B2');
   assert.equal(await tabId(), storyTab);
+  if (!process.argv.includes('--proof-story-only') && !process.argv.includes('--proof-entry-parity')) {
+    // A (baseline), B (last runnable) and D (current) share the same physical file.
+    // The links and project are reopened, not held by the previous author session.
+    await returnWithoutApplying();
+    assert.equal((await read()).adoptionId, first.adoptionId);
+    await openStoryWorkbench();
+    await lookForA(a(1).openingTitle);
+    await pressed('baseline');
+    await followStory();
+    await visibleText(title, b(2).name, 'B lost its remembered source after leaving the editor');
+    await pressed('trial');
+    assert.deepEqual(await inspectWorking(), draft3);
+  }
   await clickVisible(version('current'));
   await visibleText(title, b(3).name);
   if (process.argv.includes('--proof-story-only')) {
@@ -360,8 +389,7 @@ export async function runContentVersionsProof(harness) {
   await visibleText(title, c(2).name);
   const roleTab = await tabId();
   await closeTab(roleTab);
-  await goTab(currentEntryTab);
-  await visibleText(title, a(1).openingTitle);
+  await lookForA(a(1).openingTitle);
   assert.equal(await cssEntry(), historicCss, 'source switches changed the native Entry field layout');
   assert.equal((await inspectWorking()).accepted, draft3.accepted);
   const choices = '.editor-workspace__ribbon [data-author-version-choices]';
@@ -389,18 +417,8 @@ export async function runContentVersionsProof(harness) {
 
   // Return without adoption. The native controls have saved A and C's preferences,
   // not A/B/C/D's values. Reentry must restore even the unopened C selection.
-  const pressed = async mode => {
-    await wait(async () => await inspect(version(mode), "getAttribute('aria-pressed')") === 'true', 'wrong remembered mode: ' + mode);
-    assert.deepEqual(await evaluate("[...document.querySelectorAll('.editor-workspace__ribbon [data-author-version][aria-pressed=true]')].map(el=>el.dataset.authorVersion)"), [mode]);
-  };
-  const lookForA = async expected => {
-    await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
-    await treeOpen(a(3).openingTitle, expected, id.a);
-  };
   const keptHead = await savedHead();
-  await clickVisible(back);
-  if (await inspect(action('return-current-workspace'), 'isConnected')) await clickVisible(action('return-current-workspace'));
-  await wait(async () => !await inspect(back, 'isConnected'), 'plain return did not leave the workbench');
+  await returnWithoutApplying();
   assert.equal((await read()).adoptionId, first.adoptionId);
   await openStoryWorkbench();
   await lookForA(a(1).openingTitle);
