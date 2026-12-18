@@ -1,3 +1,4 @@
+import { prepareAuthorDeclarationRestore } from '../../src/data-services/authoring/author-declaration-restore';
 import { createAuthorEditorHistory } from '../../src/ui/workspace/author-editor-history';
 import 'fake-indexeddb/auto';
 import { expect, it, vi } from 'vitest';
@@ -360,4 +361,167 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
   working.forgetAuthorView(cloneId);
 
+}));
+
+it('restores precisely one declaration, retaining neighbor bytes and input across two observers, undo, redo and reopen',
+  () => fixture(async ({ runtime, id, base, working, store }) => {
+  const neighborId = 'scene:item:ticket';
+  const neighbor = { ...sample, id: neighborId, name: 'B3' };
+  const initial = '\uFEFF{\r\n  "items": [\r\n    ' + JSON.stringify(sample)
+    + ',\r\n    ' + JSON.stringify(neighbor) + '\r\n  ],\r\n  "futureField": {"preserve_literally": 3.50}\r\n}\r\n';
+  const current = { ...sample, name: 'A3', description: 'only in A3' };
+  const a3 = working.writeFrom(base, [{ path:itemPath, text:initial.replace(JSON.stringify(sample), JSON.stringify(current)) }], [
+    { path:itemPath, table:'items', id:sample.id, field:'maxStack', original:'10', raw:'{unclosed', baseRevision:base.revision },
+    { path:itemPath, table:'items', id:neighborId, field:'description', original:'"old"', raw:'pending neighbor', baseRevision:base.revision },
+  ]);
+  await working.flush(a3);
+  const stamp = working.workingStamp(a3)!;
+  const key = { mod:'scene', type:'items', id:sample.id } as const;
+  const { description: _, ...a1 } = current;
+  const old = { ...a1, name:'A1', maxStack:2, futureTargetField:true };
+  const choice = { key, mode:'baseline' as const, value:old,
+    source:{ ...stamp, label:'上一大版本 r0', path:'historical/a.json' } };
+  const prepare = () => prepareAuthorDeclarationRestore(working, choice, { isCurrent:() => true });
+  const commit = vi.spyOn(store, 'commitAuthorAction');
+  const cancelled = await prepare();
+  expect(cancelled).toMatchObject({name:'A3',sourceLabel:'上一大版本 r0',
+    changedFields:expect.arrayContaining(['name','description','maxStack','futureTargetField']),
+    pendingInputs:[{field:'maxStack', raw:'{unclosed'}]});
+  expect(working.get(id)).toBe(a3);
+  cancelled.cancel();
+  await expect(cancelled.confirm()).rejects.toThrow(/重新核对/);
+  expect(commit).not.toHaveBeenCalled();
+  const plan = await prepare();
+  const b4 = working.writeFrom(a3, [{ path:itemPath,
+    text:a3.changes[itemPath].replace('"B3"', '"B4"') }], undefined, undefined, { coveredPaths:[itemPath], effects:[] });
+  const listenerA = vi.fn(), listenerB = vi.fn();
+  const offA = working.subscribe(id,listenerA), offB = working.subscribe(id,listenerB);
+  try {
+    const restored = await plan.confirm();
+    expect(restored.changed).toBe(true);
+    expect(restored.copy.revision).toBe(b4.revision + 1);
+    const expected = b4.changes[itemPath].replace(JSON.stringify(current),JSON.stringify(old));
+    expect(restored.copy.changes[itemPath]).toBe(expected);
+    expect(restored.copy.fieldInputs).toEqual([b4.fieldInputs![1]]);
+    expect(listenerA.mock.calls).toEqual([[restored.copy]]);
+    expect(listenerB.mock.calls).toEqual([[restored.copy]]);
+    expect(commit).not.toHaveBeenCalled(); // accepted once but not forcibly persisted
+    await expect(plan.confirm()).rejects.toThrow(/重新核对/);
+    await working.flush(restored.copy);
+    const inverse = working.undo(id)!;
+    expect(inverse.path).toBe(itemPath);
+    expect(inverse.copy.changes[itemPath]).toBe(b4.changes[itemPath]);
+    expect(inverse.copy.fieldInputs).toHaveLength(b4.fieldInputs!.length);
+    expect(inverse.copy.fieldInputs).toEqual(expect.arrayContaining([...b4.fieldInputs!]));
+    await working.flush(inverse.copy);
+    const redo = working.redo(id)!;
+    expect(redo.copy.changes[itemPath]).toBe(expected);
+    expect(redo.copy.fieldInputs).toEqual([b4.fieldInputs![1]]);
+    await working.flush(redo.copy);
+    const persisted = (await store.pinAuthorFiles([id])).get(id)!;
+    const file = persisted.files.find(file=>file.path===itemPath)!;
+    expect(new TextDecoder('utf-8', {ignoreBOM:true}).decode(await file.bytes.arrayBuffer())).toBe(expected);
+    expect(persisted.recovery?.map(input => [input.declarationId,input.rawInput])).toEqual([[neighborId,'pending neighbor']]);
+    expect(persisted.files.some(file=>file.path==='historical/a.json')).toBe(false);
+    const priorSession = await prepare();
+    working.forgetAuthorView(id);
+    const reopened = await runtime.openAuthoringWorkingView(id);
+    expect(workingFileText(reopened,reopened.baseline.find(file=>file.path===itemPath)!)).toBe(expected);
+    expect(reopened.fieldInputs?.map(input=>[input.id,input.raw])).toEqual([[neighborId,'pending neighbor']]);
+    await expect(priorSession.confirm()).rejects.toThrow(/重新核对/);
+  } finally { offA(); offB(); commit.mockRestore(); }
+}));
+
+it('rejects changed IDs, newer content or pending inputs, stale selections, and ambiguous targets without another write',
+  () => fixture(async ({ id, base, working }) => {
+  const stamp = working.workingStamp(base)!;
+  const key = {mod:'scene',type:'items',id:sample.id} as const;
+  const choice = {key,mode:'lastRunnable' as const,value:{...sample,name:'old'},
+    source:{...stamp,label:'上次可运行'}};
+  let active = true, composing = false;
+  const guard = {isCurrent:()=>active, blocked:()=>composing?'先完成当前输入法组字':undefined};
+  const prepare = () => prepareAuthorDeclarationRestore(working,choice,guard);
+  await expect(prepareAuthorDeclarationRestore(working,{...choice,value:{...sample,id:'scene:item:another'}},guard))
+    .rejects.toThrow(/ID/);
+  const staleChoice = await prepare();
+  active = false;
+  await expect(staleChoice.confirm()).rejects.toThrow(/重新核对/);
+  active = true;
+  const staleValue = await prepare();
+  const newer = working.writeFrom(base,[{path:itemPath,text:JSON.stringify({items:[{...sample,name:'A4'}]})}]);
+  await expect(staleValue.confirm()).rejects.toThrow(/重新核对/);
+  const staleInput = await prepare();
+  const draft = working.writeFrom(newer,[],[{path:itemPath,table:'items',id:sample.id,
+    field:'name',raw:'later tab input',original:'"A4"',baseRevision:newer.revision}]);
+  await expect(staleInput.confirm()).rejects.toThrow(/重新核对/);
+  const blocked = await prepare();
+  composing = true;
+  await expect(blocked.confirm()).rejects.toThrow(/组字/);
+  expect(working.get(id)).toBe(draft);
+  composing = false;
+  const ambiguous = await prepare();
+  const duplicates = working.writeFrom(draft,[{path:itemPath,text:JSON.stringify({items:[sample,sample]})}]);
+  await expect(ambiguous.confirm()).rejects.toThrow(/不唯一/);
+  expect(working.get(id)).toBe(duplicates);
+}));
+
+it('updates resourceId, singleton and escaped extras positions without copying the historical location',
+  () => fixture(async ({ id, base, working }) => {
+  const path = 'current/mixed.json';
+  const res = 'scene:resource:points';
+  const a = {resourceId:res,label:'R3',wallet:'Global'};
+  const alt = {resourceId:'scene:resource:else',label:'Neighbor',wallet:'Global'};
+  const a3 = working.writeFrom(base,[{path,create:true,text:JSON.stringify({resourceDefinitions:[alt,a],
+    affectionConfig:{enabled:true},extras:{'a/~':{t:'str',v:'X3'},adjacent:{t:'str',v:'unchanged'}}})}]);
+  const stamp = working.workingStamp(a3)!;
+  const choose = (type:'resourceDefinitions'|'affectionConfig'|'extras', id:string, value:unknown) =>
+    prepareAuthorDeclarationRestore(working,{key:{mod:'scene',type,id},mode:'baseline',value,
+      source:{...stamp,label:'上一大版本'}},
+    {isCurrent:()=>true});
+  const r = await choose('resourceDefinitions',res,{resourceId:res,label:'R1',wallet:'InitRun'});
+  const s = await choose('affectionConfig','affectionConfig',{enabled:false});
+  const x = await choose('extras','a/~',{t:'str',v:'X1'});
+  await r.confirm();
+  await s.confirm();
+  const result = await x.confirm();
+  expect(JSON.parse(result.copy.changes[path])).toEqual({
+    resourceDefinitions:[alt,{resourceId:res,label:'R1',wallet:'InitRun'}],
+    affectionConfig:{enabled:false}, extras:{'a/~':{t:'str',v:'X1'},adjacent:{t:'str',v:'unchanged'}},
+  });
+  const same = await choose('extras','a/~',{v:'X1',t:'str'});
+  expect(await same.confirm()).toEqual({path,changed:false,copy:result.copy});
+}));
+
+it('relocates a reviewed declaration by key and rejects an ambiguous raw rewrite or failed acceptance',
+  () => fixture(async ({ id, base, working }) => {
+  const stamp = working.workingStamp(base)!;
+  const target = {mod:'scene',type:'stories',id:story} as const;
+  const old = {...arrival,name:'Version 1'};
+  const source = {mode:'baseline' as const,key:target,value:old,source:{...stamp,label:'上一大版本'}};
+  const guard = {isCurrent:()=>true};
+  const plan = await prepareAuthorDeclarationRestore(working,source,guard);
+  const movedPath = 'story/destination.json';
+  const moved = working.writeFrom(base, [
+    {path:sourcePath,text:null},
+    {path:movedPath,create:true,text:JSON.stringify({stories:[{...arrival,id:'scene:story:neighbor'},arrival]})},
+  ], undefined, undefined, {coveredPaths:[sourcePath,movedPath],
+    effects:[{kind:'move',address:{path:sourcePath,table:'stories',key:story},toPath:movedPath}]});
+  const restored = await plan.confirm();
+  expect(restored.path).toBe(movedPath);
+  expect(restored.copy.revision).toBe(moved.revision+1);
+  expect(JSON.parse(restored.copy.changes[movedPath]).stories).toEqual([{...arrival,id:'scene:story:neighbor'},old]);
+  const revert = {...source,value:arrival};
+  const reviewed = await prepareAuthorDeclarationRestore(working,revert,guard);
+  const raw = working.writeFrom(restored.copy,[{path:movedPath,text:restored.copy.changes[movedPath].replace('"stories"', '"extra":1,"extra":2,"stories"')}]);
+  await expect(reviewed.confirm()).rejects.toThrow(/重复属性/);
+  expect(working.get(id)).toBe(raw);
+  const fixed = working.writeFrom(raw,[{path:movedPath,text:restored.copy.changes[movedPath]}]);
+  const failing = await prepareAuthorDeclarationRestore(working,revert,guard);
+  const reject = vi.spyOn(working,'writeFrom').mockImplementationOnce(() => { throw new Error('模拟工作副本拒绝'); });
+  try {
+    await expect(failing.confirm()).rejects.toThrow(/模拟工作副本拒绝/);
+    expect(working.get(id)).toBe(fixed);
+    // A failed local acceptance did not partially apply the file or consume this confirmation.
+    expect(JSON.parse((await failing.confirm()).copy.changes[movedPath]).stories[1]).toEqual(arrival);
+  } finally { reject.mockRestore(); }
 }));

@@ -975,7 +975,7 @@ export class PackWorkingCopies {
     const leaves = !changedFields && !scopeChanged && files.every(file => !file.create && file.text !== null) ? scope : undefined;
     if (scopeChanged) changedPaths.add('datapack.json');
     this.recordHistory(id, copy, next, changedPath ?? declarations?.effects[0]?.address.path
-      ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves, declarations);
+      ?? declarations?.coveredPaths[0] ?? fieldInputs?.[0]?.path ?? copy.fieldInputs![0].path, leaves, declarations);
     const previous = fileRevisions.get(copy);
     const changed = new Map(previous?.changed);
     for (const file of files) changed.set(file.path, next.revision);
