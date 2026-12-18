@@ -1,3 +1,4 @@
+import type { UIContext } from '../runtime/context';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { collectDefinitionReferences } from '../../data-services/registry/runtime-content-reference-rules';
@@ -63,6 +64,16 @@ export function buildStoryRelations(state: StoryEditorState, sourceStories: Read
     }
   }
   return { stories, entries, calls };
+}
+
+/** Use the same relation collector for a declaration preview without substituting current values. */
+export function storyRelationsForView(ctx: UIContext, state: StoryEditorState): StoryRelations {
+  if (!state.historical) return buildStoryRelations(state, ctx.game.registry.stories, ctx.game.registry.storyEntries);
+  const { target } = state;
+  const selected = ctx.historicalAuthorFile?.declaration?.value;
+  return buildStoryRelations(state,
+    target?.kind === 'story' && selected ? new Map([[target.id, selected as StoryDef]]) : new Map(),
+    target?.kind === 'entry' && selected ? new Map([[target.id, selected as StoryEntryDef]]) : new Map());
 }
 
 /** Entry requests start separate sessions. Only Story transfers connect a Story's Entry contexts. */

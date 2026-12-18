@@ -1,7 +1,7 @@
 import { renderEditorReviewSection } from '../workspace/editor-review';
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget } from './model';
-import { buildStoryRelations, potentialStoryCalls, storyTransferContext, type StoryCall } from './relations-model';
+import { storyRelationsForView, potentialStoryCalls, storyTransferContext, type StoryCall } from './relations-model';
 import { renderStoryEditorTarget } from './target-view';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 
@@ -9,7 +9,7 @@ export function renderStoryRelations(ctx: UIContext, state: StoryEditorState): s
   const target = state.target;
   if (!target) return '';
   const e = ctx.escapeHtml;
-  const relations = buildStoryRelations(state, ctx.game.registry.stories, ctx.game.registry.storyEntries);
+  const relations = storyRelationsForView(ctx, state);
   const same = (other: StoryEditorTarget) => other.kind === target.kind && other.id === target.id;
   const name = (ref: StoryEditorTarget): string => ref.kind === 'story' ? relations.stories.get(ref.id)?.name || ref.id
     : relations.entries.get(ref.id)?.openingTitle || relations.stories.get(relations.entries.get(ref.id)?.storyId ?? '')?.name || ref.id;

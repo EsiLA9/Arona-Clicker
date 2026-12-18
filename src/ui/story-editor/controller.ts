@@ -1,3 +1,4 @@
+import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveResult } from '../workspace/author-view-save';
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
@@ -11,8 +12,7 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
-import { authorVersionRow, type AuthorFileVersionTarget, type AuthorFileView } from '../workspace/author-file-versions';
-import { historicalStoryProjection } from './historical-view';
+import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
@@ -388,67 +388,45 @@ export class StoryEditorController {
     return createStoryDirectoryBrowseSeed({ management }, title);
   }
   private readonly historicalDirectoryViews = new WeakMap<StoryDirectoryBrowseState, {
-    generation: number; document?: NonNullable<AuthorFileView['historical']>['document']; state: StoryDirectoryManagementState;
+    generation: number; state: StoryDirectoryManagementState;
   }>();
 
-  directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
-    fileView?: AuthorFileView): EditorWorkbenchBusinessProjection {
+  prepareDirectoryProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>) {
     const state = instance.state.management;
     const management = this.buildDirectoryManagement(state);
-    const bindingKey = `${instance.id}:${state.writeBinding?.packRecordId ?? ''}`;
-    const fileVersions = this.directoryFileVersionTarget(instance, management) ?? null;
-    const history = fileView?.historical;
-    if (history) {
-      const definitionId = management.selectedOwnedDefinition()?.id;
-      let view = this.historicalDirectoryViews.get(instance.state);
-      if (!view || view.generation !== fileView.generation || view.document !== history.document) {
-        let origin: Record<string, unknown> | undefined;
-        try { if (history.document && definitionId) origin = authorVersionRow(history.document, 'storyDirectories', definitionId); }
-        catch { /* Do not substitute a current directory for an absent historical declaration. */ }
-        const logicalDirectoryKey = typeof origin?.hierarchyString === 'string' ? storyHierarchyNodeId(origin.hierarchyString)
-          : definitionId ?? state.resource.logicalDirectoryKey;
-        view = { generation: fileView.generation, document: history.document, state: createStoryDirectoryManagementState({
-          resource: { ...state.resource, initId: typeof origin?.initId === 'string' ? origin.initId : state.resource.initId, logicalDirectoryKey },
-          navigation: { selectedDesignId: typeof origin?.hierarchyString === 'string' ? definitionId : undefined, tab: view?.state.navigation.tab ?? state.navigation.tab },
+    const target = this.directoryFileVersionTarget(instance, management) ?? null;
+    return { target, project: (view?: AuthorFileView) => this.directoryBusinessProjection(ctx, instance, management, target, view) };
+  }
+
+  private directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
+    management: ReturnType<StoryEditorController['buildDirectoryManagement']>, fileVersions: AuthorFileVersionTarget | null,
+    fileView?: AuthorFileView): EditorWorkbenchBusinessProjection {
+    const state = instance.state.management;
+    const bindingKey = [instance.id,state.writeBinding?.packRecordId ?? ''].join(':');
+    const declaration = fileView?.declaration;
+    const historical = fileView && declaration && declaration.mode !== 'current' ? {
+      view:fileView, definition:declaration.value as StoryDirectoryDef | undefined, definitionId:declaration.key.id, modName:declaration.key.mod,
+    } : undefined;
+    let read = management;
+    if (historical) {
+      let display = this.historicalDirectoryViews.get(instance.state);
+      if (!display || display.generation !== historical.view.generation) {
+        const origin = historical.definition;
+        const key = origin?.hierarchyString ? storyHierarchyNodeId(origin.hierarchyString) : historical.definitionId;
+        display = { generation:historical.view.generation, state:createStoryDirectoryManagementState({
+          resource:{ ...state.resource, initId:origin?.initId ?? state.resource.initId, logicalDirectoryKey:key },
+          navigation:{ tab:state.navigation.tab, selectedDesignId:historical.definitionId },
         }) };
-        this.historicalDirectoryViews.set(instance.state, view);
+        this.historicalDirectoryViews.set(instance.state, display);
       }
-      const directory = createStoryDirectoryManagement(ctx, {
-        state: view.state, stories: new Map(), entries: new Map(), initIds: [], contentOwner: () => undefined,
-        appliedCatalog: () => storyPackCatalog([]), canCreateWorkingDirectory: false, setupPacks: [], references: () => [], place: () => undefined,
-        sourceLabel: '同一历史文件 · 只读',
-      }, { document: history.document, modName: state.writeBinding?.modName ?? '', definitionId });
-      return { ...createStoryDirectoryBusinessProjection(ctx, directory, bindingKey, root => {
-        const abort = new AbortController();
-        root.addEventListener('click', event => {
-          const current = this.ctrl.workbench.authorFileView();
-          if (current.generation !== fileView.generation || !current.historical || !root.isConnected) return;
-          const element = event.target instanceof Element ? event.target : null;
-          const button = element?.closest<HTMLButtonElement>('[data-directory-action], [data-column-action^="directory-tab:"]');
-          const action = button?.dataset.directoryAction ?? button?.dataset.columnAction?.slice('directory-'.length);
-          if (button && !button.disabled && action && (/^tab:|^candidate:/.test(action) || action === 'view-design')) {
-            event.preventDefault(); event.stopPropagation();
-            directory.action(action, this.ctrl.root);
-            this.ctrl.refreshWorkbenchFileView();
-            directory.restoreTabScroll(this.ctrl.root.querySelector<HTMLElement>('.workspace-column--center .workspace-column__body'));
-            return;
-          }
-          const tree = element?.closest<HTMLElement>('[data-directory-explorer="contents"]');
-          if (tree) editorDirectoryClick(tree, event, row => directory.treePositions('contents').find(
-            position => position.placementKey === row.dataset.editorPlacementKey), {
-            expand: (key, toggle, open) => { directory.fold(key, open); setEditorDirectoryExpanded(toggle, open); },
-            select: () => {},
-            open: () => false,
-          });
-        }, { signal: abort.signal });
-        return () => abort.abort();
-      }), fileVersions };
-    }
-    this.historicalDirectoryViews.delete(instance.state);
+      read = this.buildDirectoryManagement(display.state, historical);
+    } else this.historicalDirectoryViews.delete(instance.state);
     const projection = {
-      ...createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance, fileView)),
+      ...createStoryDirectoryBusinessProjection(ctx, read, bindingKey,
+        root => this.bindDirectoryInstance(root, instance, fileView, historical ? read : undefined)),
       fileVersions,
     };
+    if (historical) return projection;
     const packId = state.writeBinding?.packRecordId;
     const edit = packId && runtimePackAvailable(this.packQuery, packId)
       ? workingDefinitionButton(ctx, packId, 'storyDirectories', management.selectedOwnedDefinition()?.id) : '';
@@ -471,9 +449,13 @@ export class StoryEditorController {
         && management.navigation.selectedDirectoryKey === selectedDirectoryKey && management.navigation.selectedDesignId === selectedDesignId
         && runtimePackAvailable(this.packQuery, copy.recordId, revision);
       const matches = workingEntityFiles(copy, ['storyDirectories'], selected)
-        .flatMap(file => file.rows.filter(row => row.id === selected).map(() => file.path));
+        .flatMap(file => file.rows.filter(row => row.id === selected).map(row => ({path:file.path, value:row.value})));
       if (matches.length !== 1) return;
-      return { runtime, copy, path: matches[0], isCurrent: same,
+      const mod = this.packQuery.getRunningPackSources?.().find(pack => pack.packRecordId === copy.recordId)?.modName;
+      const contentId = contentIdForDeclaration(mod, { table:'storyDirectories', key:selected, value:matches[0].value });
+      if (!contentId) return;
+      return { runtime, copy, path:matches[0].path, contentId, contentValue:matches[0].value, isCurrent:same,
+        declarationRestoreBlocked: () => directoryBrowseStateIsDirty(management) ? '请先处理目录页尚未提交的输入或预览。' : undefined,
         replacementBlocked: () => directoryBrowseStateIsDirty(management) ? '请先处理目录页未提交的输入或预览。' : undefined,
         // Directory saves normally persist immediately after their accepted working-file mutation.
         onChanged: next => { void runtime.workingCopies.flush(next).catch(error =>
@@ -482,7 +464,7 @@ export class StoryEditorController {
   }
 
   private bindDirectoryInstance(root: HTMLElement, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
-    fileView?: AuthorFileView): () => void {
+    fileView?: AuthorFileView, readOnlyDirectory?: ReturnType<StoryEditorController['buildDirectoryManagement']>): () => void {
     const abort = new AbortController();
     const options = { signal: abort.signal };
     const managementState = instance.state.management;
@@ -491,7 +473,7 @@ export class StoryEditorController {
       && !this.packQuery.isPackInteractionBlocked?.() && this.packQuery.getRunningPackRevision?.() === revision
       && (!managementState.resource.sourceKey.startsWith('pack:')
         || runtimePackAvailable(this.packQuery, managementState.resource.sourceKey.slice(5), revision));
-    const currentDirectory = () => this.buildDirectoryManagement(managementState);
+    const currentDirectory = () => readOnlyDirectory ?? this.buildDirectoryManagement(managementState);
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const previewPackIds = new Set([managementState.writeBinding?.packRecordId, managementState.archiveTarget?.targetPackId]);
     const unsubscribers = copies ? [...previewPackIds].flatMap(packId => packId ? [copies.subscribe(packId, () => {
@@ -506,14 +488,9 @@ export class StoryEditorController {
         if (this.browseInstances.activeId === instance.id) { after(); this.ctrl.render(); }
       }, () => current() && runtimePackAvailable(this.packQuery, packId, revision));
     };
-    for (const name of ['click', 'change', 'input']) {
-      root.addEventListener(name, event => {
-        if (current()) return;
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }, { ...options, capture: true });
-    }
     root.addEventListener('click', event => {
+      if (!root.isConnected || this.browseInstances.activeId !== instance.id
+        || fileView && this.ctrl.workbench.authorFileView().generation !== fileView.generation) return;
       const element = event.target instanceof Element ? event.target : null;
       const treeRoot = element?.closest<HTMLElement>('[data-directory-explorer]');
       if (treeRoot && root.contains(treeRoot)) {
@@ -553,6 +530,15 @@ export class StoryEditorController {
       }
       const action = element?.closest<HTMLButtonElement>('[data-directory-setup-pack], [data-directory-create], [data-directory-action], [data-column-action^="directory-tab:"]');
       if (!action || !root.contains(action) || action.disabled) return;
+      if (readOnlyDirectory) {
+        const browse = action.dataset.directoryAction ?? action.dataset.columnAction?.slice('directory-'.length);
+        if (!browse || !(/^tab:|^candidate:/.test(browse) || browse === 'view-design')) return;
+        event.preventDefault(); event.stopPropagation();
+        readOnlyDirectory.action(browse, root);
+        this.ctrl.refreshWorkbenchFileView();
+        return;
+      }
+      if (!current()) return;
       event.preventDefault();
       event.stopPropagation();
       const focusSnapshot = captureFocusWithin(this.ctrl.root);
@@ -616,6 +602,7 @@ export class StoryEditorController {
       }
     }, options);
     root.addEventListener('input', event => {
+      if (!current()) return;
       const field = event.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
         || !field.hasAttribute('data-directory-field')) return;
@@ -643,6 +630,7 @@ export class StoryEditorController {
       }
     }, options);
     root.addEventListener('change', event => {
+      if (!current()) return;
       const field = event.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)
         || !field.hasAttribute('data-directory-field')) return;
@@ -741,17 +729,34 @@ export class StoryEditorController {
 
   businessProjection(ctx: UIContext, versionView?: AuthorFileView): EditorWorkbenchBusinessProjection {
     this.authorFileView = versionView;
-    if (versionView?.historical) {
+    const declaration = versionView?.declaration;
+    const historical = !this.state.preview && declaration && declaration.mode !== 'current' ? declaration : undefined;
+    let rendered = this.state;
+    if (historical && versionView) {
       this.inlineText.park();
-      return this.historicalBusinessProjection(ctx, versionView, versionView.historical);
-    }
-    this.historicalBrowse = undefined;
-    ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex };
+      if (this.historicalBrowse?.generation !== versionView.generation) {
+        const state = createStoryEditorState();
+        state.historical = state.storageBlocked = true;
+        state.readOnlyReason = '历史版本只读';
+        state.target = this.state.target;
+        state.sourceSelection = this.state.sourceSelection;
+        state.entryEditorTab = this.state.entryEditorTab;
+        state.storyInspectorTab = this.state.storyInspectorTab;
+        state.inspectorView = this.state.inspectorView;
+        state.selectedNodeId = this.state.selectedNodeId;
+        this.historicalBrowse = { generation: versionView.generation, state };
+      }
+      rendered = this.historicalBrowse.state;
+      rendered.error = declaration?.unavailable?.message ?? this.state.error;
+    } else if (!this.state.preview) this.historicalBrowse = undefined;
+    ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex, historicalAuthorFile: historical ? versionView : undefined };
     const instances = this.browseInstances.snapshot();
     const sourceCopy = this.workingTargetSource();
     const working = this.readWorkingTarget(sourceCopy);
-    const workingSave = sourceCopy && this.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
-    const fields = working?.row.value;
+    const workingSave = !historical && sourceCopy && this.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
+    const selected = historical?.value;
+    const fields = historical ? selected && typeof selected === 'object' && !Array.isArray(selected)
+      ? selected as Record<string, unknown> : undefined : working?.row.value;
     const draft = currentAuthoringDraft(this.state);
     const projection = sourceCopy?.kind === 'story' && fields
       ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
@@ -767,31 +772,39 @@ export class StoryEditorController {
     const poolContext = working?.kind === 'entry'
       ? this.state.entryPoolContext?.entryId === working.id ? this.state.entryPoolContext : this.state.entryPoolContext = { entryId: working.id, poolKeys: [] }
       : undefined;
-    const pools = working && poolContext
+    const pools = !historical && working && poolContext
       ? workingPoolLinks(this.authoringProjectIndex, working.copies, working.id, poolContext.poolKeys, this.state.storageBlocked) : [];
     const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
-      saveLabel: workingSave && authorViewSaveLabel(workingSave),
+      saveLabel: workingSave ? authorViewSaveLabel(workingSave) : undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
       entry: sourceCopy.kind === 'entry' ? fields : undefined,
-      entryInputs: working?.kind === 'entry' ? working.copy.fieldInputs?.filter(input => input.table === working.row.table
+      entryInputs: !historical && working?.kind === 'entry' ? working.copy.fieldInputs?.filter(input => input.table === working.row.table
         && input.path === working.path && input.id === working.row.id) : undefined,
       issues: workingIssues,
       // Authoring must retain incomplete physical nodes that runtime projection intentionally omits.
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
         : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
-      located: Boolean(working), entityFile: Boolean(working?.copy.entityFileMod),
-      fileVersions: Boolean(working?.copies.isAuthorView(working.copy.recordId)),
-      bodyLocked: Boolean(working?.hasPending('nodes')),
-      startContextLocked: Boolean(working?.hasPending('startContext')),
-      deleteLocked: Boolean(working?.hasPending('stages')) };
-    const projectedColumns = createStoryEditorBusinessColumns(ctx, this.state, view).map(column => ({ ...column,
+      located: Boolean(historical ? fields : working), entityFile: Boolean(working?.copy.entityFileMod),
+      bodyLocked: Boolean(historical || working?.hasPending('nodes')),
+      startContextLocked: Boolean(historical || working?.hasPending('startContext')),
+      deleteLocked: Boolean(historical || working?.hasPending('stages')) };
+    if (historical && rendered.selectedNodeId && !view?.document?.nodes.some(node => node.id === rendered.selectedNodeId)) {
+      rendered.selectedNodeId = null;
+      rendered.inspectorView = 'story';
+    }
+    const projectedColumns = createStoryEditorBusinessColumns(ctx, rendered, view).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
-      onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
+      onBack: column.key === 'editor-inspector' ? () => {
+        if (historical) rendered.inspectorView = 'story'; else this.action('info');
+        this.requestRefresh();
+      } : column.onBack,
       bind: (root: HTMLElement) => {
-        const dispose = this.bind(root, this.authorViewGuard());
+        if (historical && versionView) return this.bindReadOnlyDocument(root, versionView, rendered, view?.document);
+        const dispose = this.bind(root, this.state.preview && declaration?.mode !== 'current'
+          ? () => Boolean(this.state.preview) : this.authorViewGuard());
         const fileBinding = sourceCopy?.copy.entityFileMod && column.slot === 'center' ? new AbortController() : undefined;
         if (fileBinding && sourceCopy) {
           const revision = this.packQuery.getRunningPackRevision?.();
@@ -808,14 +821,14 @@ export class StoryEditorController {
     }));
     const previewLeft = this.state.preview ? projectedColumns.find(column => column.slot === 'left') : undefined;
     const cursor = this.isOpen() ? this.activeBrowseInstance.state.storySearch : undefined;
-    const visibleHit = !this.state.preview && cursor && this.explorer.query('story', cursor.channel).trim() === cursor.query
+    const visibleHit = !historical && !this.state.preview && cursor && this.explorer.query('story', cursor.channel).trim() === cursor.query
       && this.storySearchScope() === cursor.scope ? cursor : undefined;
     const target = this.state.target;
     const source = this.state.sourceSelection;
     const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
-    const edit = target && packId ? workingDefinitionButton(ctx, packId,
+    const edit = !historical && target && packId ? workingDefinitionButton(ctx, packId,
       target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';
-    const organization = target?.kind === 'story' && packId && runtimePackAvailable(this.packQuery, packId)
+    const organization = !historical && target?.kind === 'story' && packId && runtimePackAvailable(this.packQuery, packId)
       && this.ctrl.workbenchContentRuntime?.workingCopies.isAuthorView(packId)
       ? '<button type="button" class="mini-action" data-editor-action="open-story-materials">资料关联</button>' : '';
     return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && !previewLeft
@@ -824,74 +837,47 @@ export class StoryEditorController {
           ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
           · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
-      ...storyEditorBusinessChrome(ctx, this.state, instances, view) };
+      ...storyEditorBusinessChrome(ctx, rendered, instances, view) };
   }
 
-  private historicalBusinessProjection(ctx: UIContext, view: AuthorFileView, history: NonNullable<AuthorFileView['historical']>): EditorWorkbenchBusinessProjection {
-    let browse = this.historicalBrowse;
-    if (browse?.generation !== view.generation) {
-      const state = createStoryEditorState();
-      state.historical = state.storageBlocked = true;
-      state.readOnlyReason = '历史版本只读';
-      state.entryEditorTab = this.state.entryEditorTab;
-      state.storyInspectorTab = this.state.storyInspectorTab;
-      browse = { generation: view.generation, state };
-      this.historicalBrowse = browse;
-    }
-    const { state } = browse;
-    const open = this.readWorkingTarget();
-    const owns = open?.copy.recordId === history.recordId && open.path === history.path;
-    const target = this.state.target ?? { kind: 'story', id: history.path } as const;
-    const { ctx: scope, working, diagnostic } = historicalStoryProjection({ ...ctx, historicalAuthorFile: view }, state, target, owns ? history.document : undefined);
-    const active = () => this.historicalBrowse === browse && this.authorFileView?.generation === view.generation
-      && this.authorFileView?.historical?.path === history.path && this.isOpen();
-    const node = (id: string) => working.document?.nodes.some(row => row.id === id);
-    const info = () => {
-      if (!active()) return;
-      state.inspectorView = 'story';
-      this.requestRefresh();
+  private bindReadOnlyDocument(root: HTMLElement, view: AuthorFileView, state: StoryEditorState,
+    document: StoryDraft['document'] | undefined) {
+    const active = () => this.historicalBrowse?.state === state && this.authorFileView?.generation === view.generation
+      && this.authorFileView.declaration?.choice === view.declaration?.choice && this.isOpen() && !this.state.preview;
+    const node = (id: string) => document?.nodes.some(row => row.id === id);
+    const abort = new AbortController();
+    const browseOnly = (event: Event) => {
+      if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
+      if (event.target.closest('[data-author-semantic-reference]')) return;
+      const control = event.target.closest<HTMLElement>('[data-column-action],[data-editor-node],[data-editor-action="info"],[data-authoring-action="preview"]');
+      if (!control || control.matches(':disabled,[aria-disabled="true"]')) return;
+      if (event instanceof KeyboardEvent && (event.target !== control || !control.hasAttribute('data-editor-node')
+        || event.key !== 'Enter' && event.key !== ' ')) return;
+      let changed = true;
+      const action = control.dataset.columnAction;
+      if (control.dataset.authoringAction === 'preview') {
+        event.preventDefault(); event.stopPropagation(); this.authoringClick(control); return;
+      }
+      if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
+        || action === 'story-editor-designer:performance') {
+        state.nodeDesignerTab = action.split(':')[1] as StoryEditorState['nodeDesignerTab'];
+      } else if (action === 'story-editor-entry-tab:basic' || action === 'story-editor-entry-tab:rewards' || action === 'story-editor-entry-tab:gates') {
+        state.entryEditorTab = action.split(':')[1] as StoryEditorState['entryEditorTab'];
+      } else if (action === 'story-editor-inspector-tab:overview' || action === 'story-editor-inspector-tab:relations'
+        || action === 'story-editor-inspector-tab:flags' || action === 'story-editor-inspector-tab:tools') {
+        state.storyInspectorTab = action.split(':')[1] as StoryEditorState['storyInspectorTab'];
+      } else if (control.dataset.editorAction === 'info') state.inspectorView = 'story';
+      else if (control.dataset.editorNode && node(control.dataset.editorNode)) {
+        state.selectedNodeId = control.dataset.editorNode;
+        state.inspectorView = 'node';
+      } else changed = false;
+      if (changed) { event.preventDefault(); event.stopPropagation(); this.requestRefresh(); }
     };
-    const columns = createStoryEditorBusinessColumns(scope, state, working).map(column => ({
-      ...column,
-      bindingKey: `${column.bindingKey ?? column.key}:${target.kind}:${target.id}`,
-      onBack: column.slot === 'right' ? info : column.onBack,
-      bind: (root: HTMLElement) => {
-        const abort = new AbortController();
-        const browseOnly = (event: Event) => {
-          if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
-          if (event.target.closest('[data-author-semantic-reference]')) return;
-          const control = event.target.closest<HTMLElement>('[data-column-action],[data-editor-node],[data-editor-action="info"]');
-          if (!control || control.matches(':disabled,[aria-disabled="true"]')) return;
-          if (event instanceof KeyboardEvent && (event.target !== control || !control.hasAttribute('data-editor-node')
-            || event.key !== 'Enter' && event.key !== ' ')) return;
-          let changed = true;
-          const action = control.dataset.columnAction;
-          if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
-            || action === 'story-editor-designer:performance') {
-            state.nodeDesignerTab = action.split(':')[1] as StoryEditorState['nodeDesignerTab'];
-          } else if (action === 'story-editor-entry-tab:basic' || action === 'story-editor-entry-tab:rewards' || action === 'story-editor-entry-tab:gates') {
-            state.entryEditorTab = action.split(':')[1] as StoryEditorState['entryEditorTab'];
-          } else if (action === 'story-editor-inspector-tab:overview' || action === 'story-editor-inspector-tab:relations'
-            || action === 'story-editor-inspector-tab:flags' || action === 'story-editor-inspector-tab:tools') {
-            state.storyInspectorTab = action.split(':')[1] as StoryEditorState['storyInspectorTab'];
-          } else if (control.dataset.editorAction === 'info') state.inspectorView = 'story';
-          else if (control.dataset.editorNode && node(control.dataset.editorNode)) {
-            state.selectedNodeId = control.dataset.editorNode;
-            state.inspectorView = 'node';
-          } else changed = false;
-          if (changed) { event.preventDefault(); event.stopPropagation(); this.requestRefresh(); }
-        };
-        root.addEventListener('click', browseOnly, { signal: abort.signal });
-        root.addEventListener('keydown', browseOnly, { signal: abort.signal });
-        const prepare = () => prepareHistoricalEntryReference(root);
-        prepare();
-        return { afterContentUpdate: prepare, dispose: () => abort.abort() };
-      },
-      ...(column.slot === 'center' && (!owns || diagnostic) ? {
-        content: '<p role="status" data-story-historical-unavailable>' + ctx.escapeHtml(diagnostic ?? '历史文件已不属于当前作者地址。请重新选择版本。') + '</p>',
-      } : {}),
-    }));
-    return { columns, commands: '', status: '历史版本只读', canDuplicate: false };
+    root.addEventListener('click', browseOnly, { signal: abort.signal });
+    root.addEventListener('keydown', browseOnly, { signal: abort.signal });
+    const prepare = () => prepareHistoricalEntryReference(root);
+    prepare();
+    return { afterContentUpdate: prepare, dispose: () => abort.abort() };
   }
 
   private workingTargetSource() {
@@ -1036,7 +1022,10 @@ export class StoryEditorController {
       && !this.state.storageBlocked && !this.state.preview && this.state.target?.id === working.id
       && this.state.target.kind === working.kind && this.state.sourceSelection === selection
       && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
-    return { runtime, copy: working.copy, path: working.path, isCurrent: same,
+    const mod = this.packQuery.getRunningPackSources?.().find(pack => pack.packRecordId === working.copy.recordId)?.modName;
+    const contentId = contentIdForDeclaration(mod, { table:working.row.table, key:working.id, value:working.row.value });
+    if (!contentId) return;
+    return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.row.value,
       historyBlocked: () => this.inlineText.composing ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
       replacementBlocked: () => this.inlineText.editing || this.workingInputGeneration.get(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
       onChanged: next => {
@@ -3833,7 +3822,11 @@ export class StoryEditorController {
 
   private async startWorkingAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget, trigger?: HTMLElement): Promise<void> {
     const canWrite = this.authorViewGuard();
-    if (!canWrite()) return;
+    const version = this.authorFileView;
+    const canPreview = () => canWrite() || Boolean(version?.declaration?.choice
+      && version.generation === this.authorFileView?.generation
+      && version.declaration.choice === this.authorFileView.declaration?.choice);
+    if (!canPreview()) return;
     const runtime = this.ctrl.workbenchContentRuntime;
     if (!runtime || this.pendingWorkingPreview) return;
     const browse = this.activeBrowseInstance;
@@ -3842,7 +3835,7 @@ export class StoryEditorController {
     const launch = { copy, target };
     const pending = this.pendingWorkingPreview = Symbol();
     const current = () => {
-      if (!canWrite() || !this.isOpen() || this.activeBrowseInstance !== browse
+      if (!canPreview() || !this.isOpen() || this.activeBrowseInstance !== browse
         || this.pendingWorkingPreview !== pending && this.previewLaunch !== launch
         || this.workingInputGeneration.get(browse.state) !== inputGeneration) return false;
       const live = this.workingTargetSource();
@@ -3850,7 +3843,7 @@ export class StoryEditorController {
     };
     const result = await runtime.createWorkingStoryAuthoringPreview(copy, target, source && {
       path: source.path, kind: source.kind, id: source.id, current,
-      onRecordError: () => this.updateAuthoringPreview('引擎已组织此稿，但无法记录可运行版本。'),
+      onRecordError: () => this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。', 'error'),
     });
     if (this.pendingWorkingPreview !== pending) {
       if (result.ok) result.preview.close();
@@ -3858,7 +3851,7 @@ export class StoryEditorController {
     }
     this.pendingWorkingPreview = undefined;
     const live = this.workingTargetSource();
-    if (!canWrite() || !this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
+    if (!canPreview() || !this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
       || live?.id !== source?.id || live?.kind !== source?.kind) {
       if (result.ok) result.preview.close();
       return;
@@ -3883,7 +3876,7 @@ export class StoryEditorController {
     }
     this.previewLaunch = launch;
     this.preview = result.preview;
-    this.updateAuthoringPreview();
+    this.updateAuthoringPreview(result.preparationNotice);
     this.previewTimer = setInterval(() => this.updateAuthoringPreview(), 200);
   }
   private updateAuthoringPreview(error = this.state.preview?.error): void {
@@ -4002,8 +3995,7 @@ export class StoryEditorController {
     if (target.dataset.authoringAction === 'preview') {
       if (this.preview) return;
       const draft = currentAuthoringDraft(this.state);
-      if (!draft) return;
-      this.inlineText.finish();
+      if (this.authorViewWritable) this.inlineText.finish();
       this.state.error = null;
       const working = this.workingTargetSource();
       if (working?.kind === 'entry') {
@@ -4011,10 +4003,12 @@ export class StoryEditorController {
         return;
       }
       if (working?.kind === 'story') {
-        const { entryId } = storyPreviewEntries(this.state, draft, this.registry.storyEntries);
+        const entryId = this.authorViewWritable && draft
+          ? storyPreviewEntries(this.state, draft, this.registry.storyEntries).entryId : undefined;
         void this.startWorkingAuthoringPreview(working.copy, entryId || { storyId: working.id }, target);
         return;
       }
+      if (!draft || !this.authorViewWritable) return;
       hydrateStoryAuthoring(draft, this.registry);
       const compiled = compileStoryAuthoring(this.state.suspendedDraftId ? { ...this.state, drafts: [draft] } : this.state);
       if (!compiled.ok) { this.state.error = compiled.message; return; }
@@ -4984,7 +4978,7 @@ export class StoryEditorController {
     } catch (error) { return error instanceof Error ? error.message : String(error); }
   }
 
-  private buildDirectoryManagement(state: StoryDirectoryManagementState) {
+  private buildDirectoryManagement(state: StoryDirectoryManagementState, historical?: Parameters<typeof createStoryDirectoryManagement>[2]) {
     const resource = state.resource;
     const source = parseStoryExplorerSource(resource.sourceKey) ?? { kind: 'runtime' as const };
     const sourceProjection = this.syncStoryExplorerSource(source);
@@ -5090,7 +5084,7 @@ export class StoryEditorController {
         if (!id || !targetRef?.targetPackId || !copies?.owns(targetRef.targetPackId)) return '请先建立归档目标的工作副本。';
         return this.placeWorkingDocument(copies, targetRef.targetPackId, targetRef.kind, id, initId, placement);
       },
-    });
+    }, historical);
   }
 
   private editEntryCatalog(trigger: HTMLElement, draft: StoryDraft): void {

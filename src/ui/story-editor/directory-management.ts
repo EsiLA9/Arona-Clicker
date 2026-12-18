@@ -13,9 +13,8 @@ import type { EditorEntryIconType } from '../components/shared/editor-entity-ico
 import type { StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
 import type { UIContext } from '../runtime/context';
 import { storyEditingMod } from './identity';
-import { mergeFragments } from '../../data-services/datapack/fragment-parser';
-import { storyPackCatalog, storySourceGame } from './pack-source';
-import type { AuthorVersionDocument } from '../workspace/author-file-versions';
+import type { AuthorFileView } from '../workspace/author-file-versions';
+import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import { buildEditorStoryDirectories } from './sidebar-tree';
 import { renderStoryDirectoryDetails } from '../components/story/story-directory-details';
 import { renderTabs } from '../components/shared/tabs';
@@ -52,72 +51,17 @@ interface DirectoryManagementOptions {
 }
 
 export interface HistoricalStoryDirectory {
-  readonly document?: AuthorVersionDocument;
+  readonly view: AuthorFileView;
+  readonly definition?: StoryDirectoryDef;
   readonly modName: string;
-  readonly definitionId?: string;
-}
-
-function historicalDirectoryCatalog(history: HistoricalStoryDirectory) {
-  const data = { ...mergeFragments([]), modName: history.modName };
-  const fields = ['storyDirectories', 'stories', 'activeStories', 'passiveStories', 'inits',
-    'characters', 'themeDesigns', 'colorGroups', 'pics'] as const;
-  const rows = (field: typeof fields[number]) => {
-    const list = history.document?.value?.[field];
-    return Array.isArray(list) ? list.filter((row): row is Record<string, unknown> =>
-      row && typeof row === 'object' && !Array.isArray(row) && typeof row.id === 'string' && Boolean(row.id)) : [];
-  };
-  const duplicateEntries = new Set<string>();
-  {
-    const ids = new Set<string>();
-    for (const row of [...rows('activeStories'), ...rows('passiveStories')]) {
-      const id = String(row.id);
-      if (ids.has(id)) duplicateEntries.add(id);
-      ids.add(id);
-    }
-  }
-  for (const field of fields) {
-    const list = rows(field), counts = new Map<unknown, number>();
-    for (const row of list) counts.set(row.id, (counts.get(row.id) ?? 0) + 1);
-    const valid = list.filter(row => {
-      if (counts.get(row.id) !== 1) return false;
-      if (field === 'activeStories' || field === 'passiveStories') return !duplicateEntries.has(String(row.id))
-        && Array.isArray(row.availableInits) && row.availableInits.every(id => typeof id === 'string')
-        && (row.directoryPlacements === undefined || Array.isArray(row.directoryPlacements)
-          && row.directoryPlacements.every(place => place && typeof place === 'object'))
-        && (row.catalog === undefined || Boolean(row.catalog && typeof row.catalog === 'object'
-          && typeof (row.catalog as { category?: unknown }).category === 'string'
-          && typeof (row.catalog as { part?: unknown }).part === 'string'))
-        && Boolean(row.activation && typeof row.activation === 'object');
-      if (field === 'storyDirectories') return typeof row.initId === 'string'
-        && (row.parentId === undefined || typeof row.parentId === 'string')
-        && (row.title === undefined || typeof row.title === 'string')
-        && (row.description === undefined || typeof row.description === 'string')
-        && (row.hierarchyString === undefined || isStoryHierarchy(row.hierarchyString));
-      if (field === 'stories' || field === 'inits') return typeof row.name === 'string';
-      if (field === 'characters') return typeof row.displayName === 'string';
-      if (field === 'themeDesigns') return Boolean(row.theme && typeof row.theme === 'object' && !Array.isArray(row.theme));
-      return true;
-    });
-    // Keep proven rows only. The catalog is for display and is never adopted.
-    Object.assign(data, { [field]: valid });
-  }
-  return storyPackCatalog([data]);
+  readonly definitionId: string;
 }
 
 export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: DirectoryManagementOptions, historical?: HistoricalStoryDirectory) {
-  const historicalCatalog = historical && historicalDirectoryCatalog(historical);
-  const options: DirectoryManagementOptions = historicalCatalog ? {
-    ...liveOptions, stories: historicalCatalog.stories, entries: historicalCatalog.storyEntries, initIds: [...historicalCatalog.inits.keys()],
-    appliedCatalog: () => historicalCatalog, contentOwner: (id, kind) => historicalCatalog.storyDirectoryContentOwner(id, kind),
-    canCreateWorkingDirectory: false, setupPacks: [], previewRevision: undefined, archivePreviewRevision: undefined,
-    workingDirectories: undefined, writeField: undefined, save: undefined, references: () => [], place: () => undefined,
+  const options = historical ? { ...liveOptions, canCreateWorkingDirectory:false, setupPacks:[],
+    previewRevision:undefined, archivePreviewRevision:undefined, writeField:undefined, save:undefined,
+    references:() => [], place:() => undefined,
   } : liveOptions;
-  if (historicalCatalog) {
-    const sourceRegistry = historicalCatalog;
-    const sourcePics = { urlOf: () => undefined, defOf: () => undefined, list: () => [] };
-    ctx = { ...ctx, game: storySourceGame(ctx.game, { sourceRegistry, sourcePics, authoringProjectIndex: undefined }),
-      authoringProjectIndex: undefined, nameOf: (_kind, id) => id };
-  }
   const e = ctx.escapeHtml;
   const registry = ctx.game.registry;
   const state = options.state;
@@ -142,10 +86,14 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
   };
   let editing = readPack();
   const directoryDefinitions = () => {
-    const modName = editing?.manifest.modName;
+    const modName = editing?.manifest.modName ?? historical?.modName;
     const definitions = new Map([...registry.storyDirectories].filter(([, row]) => row.modName !== modName));
     for (const definition of options.workingDirectories?.() ?? editing?.datapack.storyDirectories ?? []) {
       if (modName) definitions.set(definition.id, { definition, modName });
+    }
+    if (historical) {
+      definitions.delete(historical.definitionId);
+      if (historical.definition) definitions.set(historical.definitionId, { definition:historical.definition, modName:historical.modName });
     }
     return definitions;
   };
@@ -162,7 +110,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
       : buildEditorStoryDirectories(catalog, options.initIds, historical ? '' : ctx.view.activeInit).trees.get('')!;
   };
   const hierarchyPrefix = storyHierarchyNodeId('');
-  const capturedDefinition = historical?.definitionId ? historicalCatalog?.storyDirectories.get(historical.definitionId)?.definition : undefined;
+  const capturedDefinition = historical?.definition;
   if (capturedDefinition) navigation.selectedDirectoryKey = capturedDefinition.hierarchyString
     ? storyHierarchyNodeId(capturedDefinition.hierarchyString) : capturedDefinition.id;
   const requestedDirectoryKey = navigation.selectedDirectoryKey;
@@ -189,8 +137,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
     `<label class="editor-author-property">${label}<input data-directory-field="${key}" type="${type}" value="${e(value(key, fallback))}"></label>`;
   const checked = (key: string, fallback?: boolean) => value(key, fallback ? 'true' : '') === 'true' ? ' checked' : '';
   const initTitle = initId ? registry.inits.get(initId)?.name || initId : '其他';
-  const historicDefinition = () => historicalCatalog?.storyDirectories.get(
-    navigation.selectedDesignId || historical?.definitionId || navigation.selectedDirectoryKey)?.definition;
+  const historicDefinition = () => historical && navigation.selectedDesignId !== '' ? historical.definition : undefined;
   const title = () => tree.nodes.get(navigation.selectedDirectoryKey)?.title ?? historicDefinition()?.title ?? initTitle;
   const path = (id?: string): string => {
     const parts = [];
@@ -272,13 +219,6 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
     const sourceKey = state.resource.sourceKey;
     const packCatalog = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
     const leaf = (kind: 'story' | 'entry', id: string, label: string, parentKey?: string, entryType?: EditorEntryIconType) => {
-      if (historical) {
-        positions.push({ placementKey: JSON.stringify([parentKey, kind, id]), parentKey,
-          label: label === id ? id : label + ' · ' + id, searchableText: [label, id],
-          selectDisabledReason: '仅显示此文件中的历史声明，不打开当前同名资源。',
-          presentation: { entryType, auxiliaryLabel: kind === 'story' ? '正文' : '入口' } });
-        return;
-      }
       const target = { kind, id };
       const owner = options.contentOwner(id, kind) ?? id.split(':')[0];
       const resourceKey = storyBrowseIdentity(target, sourceKey, !sourceKey ? packCatalog.getRunningStoryPackId?.(owner) : undefined).resourceKey;
@@ -306,7 +246,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
         { id: 'down', label: '下移', disabledReason: index === sorting.length - 1 ? '已在最后一项' : undefined,
           run: (root: HTMLElement) => action('down:' + child.id, root) },
       ] : undefined;
-      positions.push({ placementKey: child.id, parentKey, folder: {}, sourceKey, resource: historical ? undefined : resource,
+      positions.push({ placementKey: child.id, parentKey, folder: {}, sourceKey, resource,
         label: child.title, searchableText: [child.title, child.id], actions, resourceActionLabel: '管理目录 · ' + child.title,
         selectDisabledReason: sorting ? '正在调整同级顺序' : undefined,
         openDisabledReason: sorting ? '正在调整同级顺序' : undefined,
@@ -330,8 +270,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
       : !targetStory && !targetEntry && !working.create && !working.moving && !working.removing && editableChildren().length > 1 ? button('sort', '调整同级顺序') : '';
     const projection = projectEditorExplorerTree(contentsPositions(), { query: '', defaultExpanded: row => expanded.has(row.placementKey) });
     return `${toolbar ? `<div class="editor-author-actions story-editor-actions--tools" data-editor-key="directory-order-tools">${toolbar}</div>` : ''}
-      ${historical ? '<p class="editor-author-hint">只列出同一份历史文件能够确认的内容；不会用当前目录或其他版本补齐。</p>' : ''}
-      <div data-directory-explorer="contents" data-editor-key="directory-contents">${renderEditorExplorerTree(ctx, projection, historical ? '此文件没有可确认的目录内容。' : '此目录暂无内容。')}</div>`;
+      ${historical ? '<p class="editor-author-hint">只有选中目录的声明切换了版本；周围目录与内容仍用于浏览当前工程。</p>' : ''}
+      <div data-directory-explorer="contents" data-editor-key="directory-contents">${renderEditorExplorerTree(ctx, projection, '此目录暂无内容。')}</div>`;
   };
 
   const movePositions = (node: StoryDirectoryNode): EditorExplorerNode[] => {
@@ -387,7 +327,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
       : working.create === 'legacy' ? '新建目录' : node?.source === 'Path' ? node.hierarchyString.split('/').at(-1)! : title();
     const themeId = editable ? value('theme', definition?.themeDesignId) : definition?.themeDesignId;
     if (historical && !definition && !(node?.source === 'Path' && navigation.selectedDesignId === '')) {
-      return '<p role="status">此文件没有可确认的历史目录资料。</p>';
+      return '<p role="status">此版本没有可显示的目录声明。</p>';
     }
     if (node?.source === 'Path' && !definition && !working.create) {
       return '<p class="editor-author-hint">默认使用路径末级作为目录名称。</p>';
@@ -401,11 +341,11 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
       })}
       ${definition || editable ? `<small class="editor-author-hint">${publicDirectory ? '提前公开目录资料' : '目录可见后展示资料'}</small>` : ''}
       ${historical && definition ? renderEditorReviewFields(ctx, '历史资料来源', [
-        { label: '目录 ID', content: `<code>${e(definition.id)}</code>` },
-        ...(definition.parentId ? [{ label: '上级目录', content: `<code>${e(definition.parentId)}</code>${historicalCatalog?.storyDirectories.has(definition.parentId) ? '' : ' · 此文件无法确认历史目标'}` }] : []),
-        ...(definition.characterId ? [{ label: '角色', content: `<code>${e(definition.characterId)}</code>${registry.characters.has(definition.characterId) ? '' : ' · 此文件无法确认历史目标'}` }] : []),
-        ...(definition.coverPicId ? [{ label: '封面', content: `<code>${e(definition.coverPicId)}</code> · ${registry.pics.has(definition.coverPicId) ? '历史图片字节未加载' : '此文件无法确认历史目标'}` }] : []),
-        ...(definition.themeDesignId ? [{ label: '主题', content: `<code>${e(definition.themeDesignId)}</code>${registry.themeDesigns.has(definition.themeDesignId) ? '' : ' · 此文件无法确认历史目标'}` }] : []),
+        { label: '目录 ID', content: '<code>' + e(definition.id) + '</code>' },
+        ...(definition.parentId ? [{ label: '上级目录', content: renderAuthorSemanticReference(ctx, historical.view, ['storyDirectories'], definition.parentId) }] : []),
+        ...(definition.characterId ? [{ label: '角色', content: renderAuthorSemanticReference(ctx, historical.view, ['characters'], definition.characterId) }] : []),
+        ...(definition.coverPicId ? [{ label: '封面', content: renderAuthorSemanticReference(ctx, historical.view, ['pics'], definition.coverPicId) }] : []),
+        ...(definition.themeDesignId ? [{ label: '主题', content: renderAuthorSemanticReference(ctx, historical.view, ['themeDesigns'], definition.themeDesignId) }] : []),
       ]) : ''}`;
   };
 

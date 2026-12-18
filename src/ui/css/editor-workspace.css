@@ -228,23 +228,6 @@ button.editor-workspace__tool { cursor: pointer; }
 }
 [data-author-version-content] pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-author-version-content] :is(input, textarea, select) { max-inline-size: 100%; }
-.author-version-dialog {
-  box-sizing: border-box;
-  width: min(720px, calc(100vw - 32px));
-  max-height: min(720px, calc(100vh - 32px));
-  overflow: auto;
-}
-.author-version-dialog::backdrop { background: var(--overlay, rgb(0 0 0 / 55%)); }
-.author-version-dialog [data-author-version-path] { overflow-wrap: anywhere; }
-.author-version-dialog [aria-pressed='true'] { border-color: var(--cyan); }
-.author-version-dialog pre {
-  max-height: 45vh;
-  overflow: auto;
-  margin: 0;
-  padding: 8px;
-  white-space: pre;
-  border: 1px solid var(--line);
-}
 .editor-workspace__documents:not([hidden]) {
   --editor-tab-outline: var(--editor-frame-radius) var(--editor-frame-radius) 0 0;
   display: flex;

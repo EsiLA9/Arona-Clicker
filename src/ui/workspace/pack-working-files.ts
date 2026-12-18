@@ -1,5 +1,5 @@
 import { markdownProviderKey, markdownRequest } from './author-markdown-workbench';
-import { AuthorFileVersionSelection, authorVersionAction, authorVersionButtons, type AuthorVersionDocument } from './author-file-versions';
+import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionButtons, type AuthorVersionDocument } from './author-file-versions';
 import { jsonSourceRange } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
@@ -101,7 +101,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<div class="editor-author-actions"><label>文件 <select data-working-file></select></label>'
-      + (authorFiles ? '<span class="editor-author-actions" data-working-file-version-controls>' + authorVersionButtons(false) + '</span>' : '')
+      + (authorFiles ? '<span class="editor-author-actions" data-working-file-version-controls>' + authorVersionButtons(false, undefined, { baselineOnly:true }) + '</span>' : '')
       + '</div><section data-working-version-preview hidden><div data-working-version-notice></div>'
       + '<textarea data-working-version-text readonly hidden aria-label="历史文件内容（只读）" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea>'
       + '<p data-working-version-text-status></p></section><div data-working-file-live>'
@@ -235,7 +235,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   };
   versionControls?.addEventListener('click', event => {
     const control = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-author-version]') : null;
-    const action = control && !control.disabled ? authorVersionAction(control) : undefined;
+    const action = control && !control.disabled ? authorRawFileVersionAction(control) : undefined;
     if (!action) return;
     if (action === 'use') { void versions.use(reflectVersions); return; }
     if (action === 'cancel') { versions.cancel(reflectVersions); return; }

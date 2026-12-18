@@ -35,6 +35,7 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
     await game.workingCopies.restore(store);
     game.applyEnabledPacks();
     const base = game.getRunningPackId('base')!;
+    const initialSettings = structuredClone(game.registry.gearConfig);
     const fork = await game.createAuthorEditingPack(base, 'review-'+kind);
     expect(fork.ok, fork.message).toBe(true);
     const record = fork.packRecordId!;
@@ -88,13 +89,36 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
         expect(directory).toHaveBeenCalledTimes(1);
       } finally { directory.mockRestore(); }
     }
-    for (const version of ['baseline', 'applied', 'current', 'use', 'cancel']) {
+    await has(ribbon);
+    for (const version of ['baseline', 'trial', 'current', 'use', 'cancel']) {
       expect(root.querySelectorAll('[data-author-version="' + version + '"]')).toHaveLength(1);
     }
-    const original = await has(ribbon) as HTMLButtonElement;
-    expect(original.disabled).toBe(true);
-    expect(original.title).toContain('没有可读取的同路径原版');
-    expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
+    if (kind === 'settings') {
+      const original = await vi.waitFor(() => {
+        controller.flushUIUpdates();
+        const baseline = root.querySelector<HTMLButtonElement>(ribbon);
+        expect(baseline?.disabled, baseline?.title).toBe(false);
+        return baseline!;
+      });
+      original.click();
+      await vi.waitFor(() => {
+        controller.flushUIUpdates();
+        const field = root.querySelector<HTMLTextAreaElement>('[data-setting-value]');
+        expect(field?.readOnly).toBe(true);
+        expect(JSON.parse(field!.value)).toEqual(initialSettings);
+      });
+      expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(false);
+    } else {
+      // A freshly created directory has no predecessor row; a neighboring row must not qualify it.
+      await vi.waitFor(() => {
+        controller.flushUIUpdates();
+        const baseline = root.querySelector<HTMLButtonElement>(ribbon);
+        expect(baseline?.disabled).toBe(true);
+        expect(baseline?.hasAttribute('data-author-version-unavailable')).toBe(true);
+        expect(baseline?.title).toMatch(/此版本中没有这条声明/);
+      });
+      expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
+    }
     expect(root.querySelector('dialog.author-version-dialog[open]')).toBeNull();
     await click('[data-author-version="current"]');
     if (kind === 'path-directory') {

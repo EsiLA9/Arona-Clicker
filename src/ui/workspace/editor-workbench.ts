@@ -4,7 +4,7 @@ import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type Au
 import { resolveAuthorSemanticReference } from './author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { entityRoutes } from './entity-routes';
-import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, openAuthorFileVersions, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
+import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
@@ -62,6 +62,11 @@ export interface WorkbenchDocumentProvider {
     fileView?: AuthorFileView): EditorWorkbenchBusinessProjection | undefined;
   back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
   fileVersions?(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): AuthorFileVersionTarget | undefined;
+  /** A current model already needed to locate the version may also serve the subsequent projection. */
+  prepareVersionProjection?(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): {
+    target: AuthorFileVersionTarget | null;
+    project(view: AuthorFileView): EditorWorkbenchBusinessProjection;
+  };
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
   closePlan?(instance: BrowseInstance<EditorBrowseInstanceState>): AuthorWorkbenchClosePlan | undefined;
@@ -162,6 +167,7 @@ export class EditorWorkbench {
   private choiceRibbonGeneration = 0;
   private fileViewGeneration = 0;
   private lastFileViewGeneration = 0;
+  needsAuthorVersionSession = false;
   private transitioning = false;
   private readonly ribbonOwner = ++nextRibbonOwner;
   private readonly documents = new Map<string, WorkbenchDocumentProvider>();
@@ -191,6 +197,7 @@ export class EditorWorkbench {
     const previousGeneration = this.activationGeneration;
     const previousFileView = { selection: this.fileVersionSelection, owner: this.fileVersionOwner, generation: this.fileViewGeneration };
     const previousDeclarationControls = this.declarationControls;
+    const previousNeedsAuthorVersionSession = this.needsAuthorVersionSession;
     const previousChoiceRibbon = this.choiceRibbon;
     this.transitionDeclarationControls = previousDeclarationControls;
     this.transitioning = true;
@@ -214,6 +221,7 @@ export class EditorWorkbench {
         this.fileVersionOwner = previousFileView.owner;
         this.fileViewGeneration = previousFileView.generation;
         this.replaceDeclarationControls(previousDeclarationControls);
+        this.needsAuthorVersionSession = previousNeedsAuthorVersionSession;
         this.choiceRibbon = previousChoiceRibbon;
         for (const instance of discarded) {
           try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
@@ -309,10 +317,11 @@ export class EditorWorkbench {
     const active = this.browseInstances.active;
     if (!active) { this.replaceDeclarationControls(undefined); return; }
     if (active.kind === 'tool') return this.projectTool(ctx, active, slots);
-    this.prepareFileVersionSelection(ctx, active);
-    const view = this.authorFileView(active);
     const provider = this.document(active.providerKey);
-    return this.withAuthorFileView(ctx, view, provider?.project(ctx, active, slots, view), Boolean(provider?.fileVersions));
+    const prepared = provider?.prepareVersionProjection?.(ctx, active);
+    this.prepareFileVersionSelection(ctx, active, prepared?.target);
+    const view = this.authorFileView(active);
+    return this.withAuthorFileView(ctx, view, prepared?.project(view) ?? provider?.project(ctx, active, slots, view), Boolean(provider?.fileVersions));
   }
 
   authorFileView(instance = this.browseInstances.active): AuthorFileView {
@@ -369,17 +378,7 @@ export class EditorWorkbench {
       : this.document(active.providerKey)?.fileVersions?.(ctx, active);
   }
 
-  reviewActiveFileVersions(ctx: UIContext, trigger: HTMLElement, isActive: () => boolean): void {
-    const owner = this.activeRibbonToken();
-    if (!owner || !isActive() || this.transitioning
-      || (trigger.closest('.editor-workspace__ribbon') && !this.guardRibbonCommand(trigger))) return;
-    const target = this.activeFileVersions(ctx);
-    if (!hasAuthorFileVersionTarget(target) || target.contentId) return;
-    openAuthorFileVersions({ ...target,
-      isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, trigger);
-  }
-
-  private prepareFileVersionSelection(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): void {
+  private prepareFileVersionSelection(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, prepared?: AuthorFileVersionTarget | null): void {
     if (instance !== this.browseInstances.active) return;
     if (this.fileVersionOwner !== instance.id) {
       this.fileVersionOwner = instance.id;
@@ -387,8 +386,9 @@ export class EditorWorkbench {
       this.replaceDeclarationControls(undefined);
       this.fileViewGeneration = ++this.lastFileViewGeneration;
     }
-    const target = this.activeFileVersions(ctx);
+    const target = prepared === undefined ? this.activeFileVersions(ctx) : prepared;
     const session = this.getContentSession?.();
+    this.needsAuthorVersionSession = editorLayout.state.mode === 'advanced' && Boolean(target?.contentId) && !session;
     if (editorLayout.state.mode !== 'advanced' || !target?.contentId || !session) {
       if (this.declarationControls) this.fileViewGeneration = ++this.lastFileViewGeneration;
       this.replaceDeclarationControls(undefined);

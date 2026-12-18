@@ -196,12 +196,15 @@ export class AuthorDeclarationControls {
     this.update(false);
     try {
       const next = await plan.confirm();
-      if (current()) {
+      // Accepting a working revision may synchronously replace the bound view.
+      // The confirmed write was already authorized; only clear the exact consumed choice.
+      const bound = current();
+      if (bound) {
         this.waiting = undefined;
         this.restore = undefined;
-        this.session.clear(this.key);
-        if (next.changed) this.target.onChanged?.(next.copy);
       }
+      if (this.session.choice(this.key) === choice) this.session.clear(this.key);
+      if (bound && next.changed) this.target.onChanged?.(next.copy);
     } catch (error) {
       if (current()) this.notice = '未替换当前编辑：' + message(error);
     } finally {
@@ -235,7 +238,7 @@ export class AuthorDeclarationControls {
         const available = this.availability?.find(item => item.mode === next);
         const unavailable = next !== 'current' && next !== mode && available?.available === false ? available.message : '';
         button.setAttribute('aria-pressed', String(next === mode));
-        button.disabled = restoring || Boolean(unavailable);
+        button.disabled = restoring || (next !== 'current' && next !== mode && (!available || Boolean(unavailable)));
         button.toggleAttribute('data-author-version-unavailable', Boolean(unavailable));
         button.title = unavailable || (available?.available ? available.label : contentModeLabel[next]);
         button.setAttribute('aria-label', contentModeLabel[next] + (unavailable ? '：' + unavailable : ''));

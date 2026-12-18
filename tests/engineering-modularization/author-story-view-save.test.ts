@@ -102,22 +102,32 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="baseline"]');
     expect(ribbon).not.toBeNull();
     expect(root.querySelector('[data-editor-action="restore-working-file"], [data-editor-action="restore-source"]')).toBeNull();
-    const original = document.querySelector<HTMLButtonElement>('[data-author-version="baseline"]')!;
-    await vi.waitFor(() => expect(original.disabled).toBe(false));
-    original.click();
+    const chooseVersion = async (mode: string) => {
+      const button = await vi.waitFor(() => {
+        controller.flushUIUpdates();
+        const node = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="'+mode+'"]');
+        expect(node?.disabled, node?.title).toBe(false);
+        return node!;
+      });
+      button.click();
+    };
+    await chooseVersion('baseline');
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本 · r0 · 只读');
+      expect(document.querySelector('[data-author-version-status]')?.textContent).toMatch(/上一大版本.*只读/);
     }, { timeout: 4000 });
     expect(document.querySelector('.workspace-column--center .workspace-column__header')?.textContent).toContain(originalStoryName);
-    expect(document.querySelector('[data-author-version-content]')?.textContent).not.toContain('后输入 Story 内容');
-    const applied = document.querySelector<HTMLButtonElement>('[data-author-version="trial"]')!;
-    applied.click();
+    expect(document.querySelector('[data-author-version-content]')).toBeNull();
+    const nameField = () => root.querySelector<HTMLInputElement>('.workspace-column--right input[data-editor-key="name"]');
+    expect(nameField()?.value).toBe(originalStoryName);
+    expect(nameField()?.readOnly).toBe(true);
+    await chooseVersion('trial'); // Workspace adoption prepared the fixture's current declarations.
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('还没有经引擎成功组织');
+      expect(document.querySelector('[data-author-version-status]')?.textContent).toMatch(/上次可运行.*只读/);
     });
-    expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
+    expect(nameField()?.value).toBe(originalStoryName);
+    expect(nameField()?.readOnly).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
     expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     await vi.waitFor(() => expect(document.querySelector('[data-author-version-content]')).toBeNull());
@@ -131,11 +141,11 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     set('openingTitle', 'Entry 最新开幕标题');
     const finalCopy = game.workingCopies.get(record)!;
     const finalTicket = game.workingCopies.actionTicket(finalCopy)!;
-    root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="baseline"]')!.click();
+    await chooseVersion('baseline');
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      const historical = root.querySelector('.workspace-column--center [data-author-version-content]');
-      expect(historical?.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本 · r0 · 只读');
+      const historical = root.querySelector('.workspace-column--center');
+      expect(root.querySelector('[data-author-version-status]')?.textContent).toMatch(/上一大版本.*只读/);
       const title = [...(historical?.querySelectorAll<HTMLLabelElement>('label') ?? [])]
         .find(label => label.firstChild?.textContent?.trim() === '开幕标题')?.querySelector('input');
       expect(title?.value).toBe(originalEntryTitle);

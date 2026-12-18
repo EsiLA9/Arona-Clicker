@@ -164,7 +164,7 @@ import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 import { restoreRuntimeEditorDraft } from '../runtime-editor/debug';
 import { RuntimeEditorDraftPersistence } from '../runtime-editor/persistence';
 import { StoryEditorController, STORY_EDITOR_REGION } from '../story-editor/controller';
-import { settingsPane, settingsTool } from '../workspace/entity-settings';
+import { settingsPane, settingsTool, settingDocumentSeed } from '../workspace/entity-settings';
 import { documentFields, documentSeed, duplicateEntitySeed, entityRows, type EntityDraft } from '../workspace/entity-document';
 import { entityRoute } from '../workspace/entity-routes';
 import { authorMarkdownTool } from '../workspace/author-markdown-workbench';
@@ -485,7 +485,8 @@ export class UIController {
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
       ...entityExplorers(() => this, seed => this.openWorkbenchToolRecord(seed)).map(type => ({
         ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
-      }))], () => this.authoringProjectIndex(), () => this.refreshWorkbenchFileView());
+       }))], () => this.authoringProjectIndex(), () => this.refreshWorkbenchFileView(),
+    () => this.workbenchContentRuntime?.getAuthorContentSession?.());
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, {
     copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void;
@@ -2578,7 +2579,8 @@ export class UIController {
         const view = this.workbench.authorFileView();
         let target: unknown;
         try { target = JSON.parse(currentReference.dataset.authorSemanticReference ?? ''); } catch { return; }
-        if (!view.historical || !Array.isArray(target) || target.length !== 3 || target[0] !== view.generation
+        if (!(view.declaration ? view.declaration.mode === 'current' || view.declaration.choice : view.historical)
+          || !Array.isArray(target) || target.length !== 3 || target[0] !== view.generation
           || !Array.isArray(target[1]) || target[1].some(table => typeof table !== 'string')
           || typeof target[2] !== 'string') return;
         const [tables, id] = [target[1] as string[], target[2]];
@@ -2593,11 +2595,6 @@ export class UIController {
         const blocked = this.workbench.changeActiveFileVersion(this.createPanelUIContext(), button,
           this.captureActiveWorkbenchView(true), () => this.refreshWorkbenchFileView());
         if (blocked) this.toast.show(blocked, 'error');
-        return;
-      }
-      if (action === 'review-author-file-versions' && button) {
-        event.preventDefault(); event.stopPropagation();
-        this.workbench.reviewActiveFileVersions(this.createPanelUIContext(), button, this.captureActiveWorkbenchView());
         return;
       }
       if (action === 'return-location') {
@@ -2655,6 +2652,10 @@ export class UIController {
     // A writeable project is the authoritative source, even while some files are unreadable.
     if ((!declaration && this.workbenchContentRuntime?.workingCopies.owns(record))
       || (path && declaration?.record.source.path !== path)) return false;
+    if (table === 'gearConfig' || table === 'characterPersistConfig' || table === 'affectionConfig') {
+      const seed = id === table && settingDocumentSeed(this, record, table);
+      return Boolean(seed && this.openWorkbenchToolRecord(seed));
+    }
     const sourceKey = 'pack:' + record;
     const open = (request: EditorResourceOpenRequest) => locate ? this.navigateEditorResource(request) : this.dispatchEditorResource(request);
     if (table === 'storyDirectories') {
@@ -2871,10 +2872,9 @@ export class UIController {
 
   private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
     if (this.packInteractionBlocked()) return;
-    if (this.root.querySelector('[data-author-file-history]')) {
-      if (!this.workbench.authorFileView().historical) this.refreshWorkbenchFileView();
-      return;
-    }
+    const version = this.workbench.authorFileView();
+    if (version.historical || version.declaration && version.declaration.mode !== 'current') return;
+    if (this.root.querySelector('[data-author-file-history]')) { this.refreshWorkbenchFileView(); return; }
     const detail = this.root.querySelector<HTMLElement>('[data-world-detail]');
     if (!detail) return;
     const source = session.state.provider.packRecordId
@@ -3620,6 +3620,7 @@ hasUnsubmittedAuthorInput(): boolean {
       }
       this.reportWorkbenchCleanup(error);
     }
+    if (!previousSession && installed && this.workbench.needsAuthorVersionSession) this.refreshWorkbenchFileView();
     this.restoreActiveWorkbenchScroll();
     editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
     const id = this.browseInstances.activeId;
@@ -3696,7 +3697,8 @@ hasUnsubmittedAuthorInput(): boolean {
         const directory = (target as BrowseInstance<StoryDirectoryBrowseState>).state;
         if (directory.unavailable || !directory.management.resource.initId) throw unavailable();
       },
-      project: (ctx, target, _slots, view) => this.storyEditor.directoryBusinessProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>, view),
+      prepareVersionProjection: (ctx, target) => this.storyEditor.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
+      project: (ctx, target, _slots, view) => this.storyEditor.prepareDirectoryProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>).project(view),
       fileVersions: (_ctx, target) => this.storyEditor.directoryFileVersionTarget(target as BrowseInstance<StoryDirectoryBrowseState>),
       back: target => { this.closeEditorBrowseInstance(target.id); },
       locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
@@ -3780,12 +3782,13 @@ hasUnsubmittedAuthorInput(): boolean {
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
     const activeId = this.browseInstances.activeId;
-    if (!shell || !host || !activeId) return;
+    if (!shell || !host) return;
+    if (!activeId) { this.render(); return; }
     const wasHistorical = shell.hasAttribute('data-author-file-history');
-    const { generation, historical } = this.workbench.authorFileView();
-    const entering = !wasHistorical && Boolean(historical);
-    const returning = wasHistorical && !historical;
-    const newHistory = historical && Number(shell.dataset.authorFileViewGeneration) !== generation;
+    const { generation, historical, declaration } = this.workbench.authorFileView();
+    const inHistory = Boolean(historical || declaration && declaration.mode !== 'current');
+    const entering = !wasHistorical && inHistory;
+    const returning = wasHistorical && !inHistory;
     if (entering) this.captureActiveWorkbenchScroll();
     const ribbonFocus = shell.querySelector('.editor-workspace__ribbon')?.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.authorVersion : undefined;
@@ -3801,10 +3804,6 @@ hasUnsubmittedAuthorInput(): boolean {
       this.reflectWorkbenchChrome(ctx, shell, chrome);
     }
     shell.dataset.authorFileViewGeneration = String(generation);
-    if (newHistory) for (const [, node] of this.workbenchScrollTargets()) {
-      node.scrollTop = 0;
-      node.scrollLeft = 0;
-    }
     if (returning) {
       this.restoreActiveWorkbenchScroll();
       const frame = host.querySelector('[data-workspace-instance="editor-workbench"]');

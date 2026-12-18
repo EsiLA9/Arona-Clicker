@@ -1,16 +1,16 @@
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState } from './model';
-import { buildStoryRelations } from './relations-model';
+import { storyRelationsForView } from './relations-model';
 import { buildStoryFlagCatalog, storyFlagNames, type StoryFlagUse } from './flag-catalog';
 import { renderStoryEditorTarget, storyEditorTargetColor } from './target-view';
 import { renderStoryIdentityInline, resolveStoryIdentity } from '../components/story/story-identity';
 
 export function currentStoryFlagCatalog(ctx: UIContext, state: StoryEditorState) {
-  return state.target ? buildStoryFlagCatalog(state, buildStoryRelations(state, ctx.game.registry.stories, ctx.game.registry.storyEntries), state.target) : { uses: [], boundaries: [], missing: [] };
+  return state.target ? buildStoryFlagCatalog(state, storyRelationsForView(ctx, state), state.target) : { uses: [], boundaries: [], missing: [] };
 }
 
 export function currentRelatedFlagCatalog(ctx: UIContext, state: StoryEditorState) {
-  return state.target ? buildStoryFlagCatalog(state,buildStoryRelations(state,ctx.game.registry.stories,ctx.game.registry.storyEntries),state.target,true) : {uses:[],boundaries:[],missing:[]};
+  return state.target ? buildStoryFlagCatalog(state,storyRelationsForView(ctx, state),state.target,true) : {uses:[],boundaries:[],missing:[]};
 }
 
 function flagRole(uses: readonly StoryFlagUse[]): string {
@@ -23,7 +23,7 @@ export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState):
   if (!state.target) return '';
   const isStory = state.target.kind === 'story';
   const target = state.target;
-  const relations = buildStoryRelations(state, ctx.game.registry.stories, ctx.game.registry.storyEntries);
+  const relations = storyRelationsForView(ctx, state);
   const catalog = buildStoryFlagCatalog(state, relations, state.target, true), e = ctx.escapeHtml;
   const title = (target: NonNullable<StoryEditorState['target']>) => resolveStoryIdentity(target, relations.stories, relations.entries)?.title ?? target.id;
   const groups = new Map<string, StoryFlagUse[]>();
@@ -72,8 +72,8 @@ export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState):
       ${canRename ? '<div class="story-editor-flag-rename-slot" data-editor-key="rename" data-story-flag-rename-slot><button type="button" class="story-editor-flag-rename" data-story-flag-rename>重命名</button></div>' : ''}
     </div>`;
   }).join('');
-  const boundaries = catalog.boundaries.map(boundary => `<div data-editor-key="flag-import:${e(boundary.key)}">${renderStoryIdentityInline(ctx, boundary.call.to.kind, title(boundary.call.to), boundary.call.to.id)}<span> · ${e(boundary.call.label)} · ${boundary.missing ? '目标不存在' : boundary.included === undefined ? '尚未获取' : boundary.included ? '已纳入 flag 信息' : '未纳入 flag 信息'}</span><button type="button" class="mini-action" data-story-flag-import="${e(boundary.key)}"${(state.storageBlocked || Boolean(state.readOnlyReason)) || boundary.missing ? ' disabled' : ''}>${boundary.included === undefined ? '获取 Entry flag 信息' : '更改获取选择'}</button></div>`).join('');
-  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="editor-author-error">${e(target.id)}：无法获取 flag，目标不存在。</p>`).join('')}</section>`;
+  const boundaries = catalog.boundaries.map(boundary => `<div data-editor-key="flag-import:${e(boundary.key)}">${renderStoryIdentityInline(ctx, boundary.call.to.kind, title(boundary.call.to), boundary.call.to.id)}<span> · ${e(boundary.call.label)} · ${boundary.missing ? state.historical ? '此声明未包含目标的 Flag 内容' : '目标不存在' : boundary.included === undefined ? '尚未获取' : boundary.included ? '已纳入 flag 信息' : '未纳入 flag 信息'}</span><button type="button" class="mini-action" data-story-flag-import="${e(boundary.key)}"${(state.storageBlocked || Boolean(state.readOnlyReason)) || boundary.missing ? ' disabled' : ''}>${boundary.included === undefined ? '获取 Entry flag 信息' : '更改获取选择'}</button></div>`).join('');
+  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="editor-author-error">${e(target.id)}：${state.historical ? '当前看到的是这一条历史声明，未读取目标自身的 Flag。' : '无法获取 flag，目标不存在。'}</p>`).join('')}</section>`;
 }
 
 export function renderStoryFlagSuggestions(ctx: UIContext, state: StoryEditorState): string {

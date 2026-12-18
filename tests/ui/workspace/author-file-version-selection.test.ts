@@ -32,7 +32,7 @@ it('resolves historical navigation by same project, type and ID and uses one pla
   expect(resolve(['areas'], id)).toEqual({ kind:'ambiguous' });
 });
 
-import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionAction, authorVersionButtons, authorVersionRow, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
+import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionAction, authorVersionButtons, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import type { PackWorkingCopy } from '../../../src/data-services/datapack/working-copy';
 
 const path = 'items/multiple.json';
@@ -79,7 +79,7 @@ describe('author file versions shown inline', () => {
     expect(state.current()?.source).toBe('baseline');
     resolveOld(historic('较早原版'));
     await tick();
-    expect(authorVersionRow(state.current()!.document!, 'items', 'item:a').name).toBe('重开的原版');
+    expect(state.current()?.document?.text).toBe(JSON.stringify({ items: [{ id: 'item:a', name: '重开的原版' }] }));
     leave();
     expect(state.current()).toBeUndefined();
     expect(replace).not.toHaveBeenCalled();

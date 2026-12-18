@@ -83,7 +83,7 @@ export function entityPane(ctrl: UIController, ctx: UIContext, section: EntitySe
       presentation: {entityAddress:address, tooltip:[row.label,row.key,row.source].join(' · '),
         auxiliaryLabel: duplicate ? '重复' : packages.size > 1 ? row.record : undefined},
       select: () => {
-        if (!ctrl.openAuthorDeclaration(row.record,row.table,row.key,row.path)) {
+        if (!ctrl.openAuthorDeclaration(row.record,row.table,row.key)) {
           ctrl.toast.show('目标不可用或重复，请刷新来源。','error');
         }
       },

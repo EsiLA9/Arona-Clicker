@@ -245,7 +245,8 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
   const query = ctx.game as Partial<PackCatalogReadModel>;
   const revision = query.getRunningPackRevision?.();
   const same = () => session.state.provider === owner && runtimePackAvailable(query, working.copy.recordId, revision);
-  const mod = query.getPackRecord?.(working.copy.recordId)?.manifest.modName ?? working.copy.entityFileMod;
+  const mod = query.getRunningPackSources?.().find(pack => pack.packRecordId === working.copy.recordId)?.modName
+    ?? query.getPackRecord?.(working.copy.recordId)?.manifest.modName ?? working.copy.entityFileMod;
   const contentId = contentIdForDeclaration(mod, { table: working.table, key: owner.target?.id, value: working.value });
   if (!contentId) return;
   return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.value,
@@ -268,9 +269,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + renderWorldDeclarationFields(ctx, session.id, working, `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
       ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
-      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
-    + (copies.isAuthorView(packRecordId) && editorLayout.state.mode === 'classic'
-      ? '<button type="button" class="mini-action" data-editor-workspace-action="review-author-file-versions">版本…</button>' : ''));
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`);
 }
 
 function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working: WorldFields, editingTools = '',

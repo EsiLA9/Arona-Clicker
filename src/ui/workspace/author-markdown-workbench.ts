@@ -133,10 +133,6 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       return { runtime, copy: next.copy, path: next.file.path,
         isCurrent: () => port.current() && port.active(state) && port.runtime() === runtime
           && Boolean(source(draft)),
-        renderReadOnly: (ctx, history) => {
-          if (history.text === undefined) throw new Error('此版不是可读取的 Markdown 文本。');
-          return markdownField(ctx, history.text, true);
-        },
         replacementBlocked: () => draft.input === undefined ? undefined : '此标签有未提交的 Markdown 输入。请先保存或处理输入。',
         onChanged: copy => {
           draft.copy = draft.accepted = copy;
