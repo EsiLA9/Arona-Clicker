@@ -388,7 +388,12 @@ export async function runContentVersionsProof(harness) {
     if (!await evaluate(`[...document.querySelector(${JSON.stringify(explorer + ' [data-editor-explorer-control="category"]')})?.options ?? []]
       .some(option => option.value === 'entries')`)) await clickVisible(rail('story'));
     await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
+    if (!await inspect(sourceSelector, 'getBoundingClientRect().width')) {
+      await clickVisible(explorer + ' [data-editor-explorer-control="filters"]');
+    }
+    if (await inspect(sourceSelector, 'isConnected')) await select(sourceSelector, 'pack:' + recordId);
     await treeOpen(a(3).openingTitle, expected, id.a);
+    assert.equal(await inspect(entryTitle, 'value'), expected);
   };
   const returnWithoutApplying = async () => {
     await clickVisible(back);
