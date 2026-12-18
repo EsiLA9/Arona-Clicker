@@ -69,7 +69,7 @@ function resultButton(row: NaviRow, select: () => void): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'story-editor-list-item';
-  button.textContent = [row.label, row.value, row.source, row.path, row.stage].filter(Boolean).join(' · ');
+  button.textContent = [row.label, row.value, row.sourceLabel ?? row.source, row.path, row.stage].filter(Boolean).join(' · ');
   button.onclick = select;
   return button;
 }
@@ -138,9 +138,15 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
   const filter = document.createElement('select');
   filter.hidden = kind !== 'group';
   filter.setAttribute('aria-label', '阶段筛选');
-  filter.add(new Option('全部阶段', ''));
-  filter.add(new Option('未设阶段', 'null'));
-  for (const name of new Set(rows.flatMap(r => r.stage ? [r.stage] : []))) filter.add(new Option(name, JSON.stringify(name)));
+  if (kind === 'group') {
+    const option = (label: string, value: string) => {
+      const entry = document.createElement('option');
+      entry.textContent = label; entry.value = value; filter.append(entry);
+    };
+    option('全部阶段', '');
+    option('未设阶段', 'null');
+    for (const name of new Set(rows.flatMap(r => r.stage ? [r.stage] : []))) option(name, JSON.stringify(name));
+  }
   filter.value = JSON.stringify(stage) ?? '';
   const list = document.createElement('div');
   const message = document.createElement('p');
@@ -150,8 +156,11 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
   cancel.onclick = () => panel.close();
   panel.append(input, filter, cancel, message, list);
   const render = () => {
-    const results = naviResults(rows, kind, input.value, filter.value ? JSON.parse(filter.value) : undefined);
-    message.textContent = results.length ? '' : '无匹配结果';
+    const matches = kind === 'story' ? linkedStoryNaviResults(rows, input.value)
+      : naviResults(rows, kind, input.value, filter.value ? JSON.parse(filter.value) : undefined);
+    const results = kind === 'story' ? matches.slice(0, 40) : matches;
+    message.textContent = !results.length ? '无匹配结果' : matches.length > results.length
+      ? '先显示前 40 项；可继续输入名称或 ID 缩小范围。' : '';
     list.replaceChildren(...results.map(row => {
       const line = document.createElement('div');
       const button = resultButton(row, () => {

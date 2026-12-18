@@ -53,21 +53,25 @@ const click = (selector: string) => {
   expect(element?.disabled, selector).toBe(false);
   element!.click();
 };
-function field(text: string) {
-  const input = select<HTMLInputElement>('[data-diagnostic-new-id]')!;
-  input.value = text; input.dispatchEvent(new Event('input', { bubbles: true }));
+function chooseStory() {
+  click('[data-diagnostic-repair]');
+  const modal = select<HTMLDialogElement>('dialog[data-author-navi-dialog][open]')!;
+  expect(modal).not.toBeNull();
+  const choices = [...modal.querySelectorAll<HTMLButtonElement>('.story-editor-list-item')];
+  choices.find(button => button.textContent?.includes(story))!.click();
 }
 const content = (game: AronaClickerRuntime, id: string, file = path) => {
   const copy = game.workingCopies.get(id)!;
   return workingFileText(copy, copy.baseline.find(row => row.path === file)!);
 };
 
-it('opens the exact malformed author source with no rebind to a readable sibling', async () => fixture(async ({ copy, game, id, ctrl }) => {
-  ctrl.openStoryEditor(true);
-  click('[data-editor-work-type="pack-management"]');
-  click(`[data-pack-select="${id}"]`);
-  click(`[data-pack-diagnostic-review="${id}"]`);
+it('opens the exact malformed author source with no rebind to a readable sibling', async () => fixture(async ({ copy, game, id, open }) => {
+  open();
   await vi.waitFor(() => expect(select('[data-diagnostic-location]')).not.toBeNull());
+  const row = select('[data-diagnostic-location]')!.closest('li')!;
+  expect(row.textContent).toContain('影响：');
+  expect(row.textContent).toContain('下一步：');
+  expect(row.querySelector('details')?.open).toBe(false);
   const button = [...document.querySelectorAll<HTMLButtonElement>('[data-diagnostic-location]')]
     .find(node => node.parentElement?.textContent?.includes(path))!;
   expect(button).toBeDefined();
@@ -84,14 +88,15 @@ it('previews exact unresolved Entry reference, cancels without writes, refuses s
   position.click();
   const raw = select<HTMLTextAreaElement>('[data-working-text]')!;
   expect(raw.value.slice(raw.selectionStart, raw.selectionEnd)).toBe(JSON.stringify(absent));
+  expect(select('[data-diagnostic-new-id]')).toBeNull();
   ctrl.modal.close();
   const prepare = async () => {
     open();
     await vi.waitFor(() => expect(select('[data-diagnostic-repair]')).not.toBeNull());
-    click('[data-diagnostic-repair]');
-    field(story);
-    click('[data-diagnostic-preview]');
-    expect(select('[data-diagnostic-plan]')?.textContent).toContain(path + '#/activeStories/0/storyId');
+    chooseStory();
+    expect(select('[data-diagnostic-plan]')?.textContent).toContain(path);
+    expect(select('[data-diagnostic-plan]')?.textContent).toContain(story);
+    expect(select('[data-diagnostic-plan]')?.textContent).not.toContain('/activeStories/0/storyId');
   };
   await prepare();
   ctrl.modal.close();
@@ -99,13 +104,13 @@ it('previews exact unresolved Entry reference, cancels without writes, refuses s
   await prepare();
   const edited = game.workingCopies.writeFrom(copy, [{ path: 'stories/arrival.json', text: storyText + '\n' }]);
   await game.workingCopies.flush(edited);
-  click('[data-modal-action="accept-plan"]');
+  click('[data-diagnostic-action="accept-plan"]');
   expect(select('[data-diagnostic-review-status]')?.textContent).toContain('过期');
   expect(content(game, id)).toContain(absent);
   expect(game.workingCopies.get(id)).toBe(edited);
   ctrl.modal.close();
   await prepare();
-  click('[data-modal-action="accept-plan"]');
+  click('[data-diagnostic-action="accept-plan"]');
   await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('已保存'));
   expect(content(game, id)).toContain(story);
   expect(game.workingCopies.get(id)!.revision).toBe(edited.revision + 1);
@@ -123,8 +128,8 @@ it('discards an older completed report that returns after an explicit reread', a
     open();
     try {
       await vi.waitFor(() => expect(firstReady).toBe(true));
-      click('[data-modal-action="reload-report"]');
-      await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('报告 working:'));
+      click('[data-diagnostic-action="reload-report"]');
+      await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toMatch(/这次检查发现|没有发现/));
       const newest = select('[data-diagnostic-review-status]')!.textContent;
       release(); await setImmediate();
       expect(select('[data-diagnostic-review-status]')!.textContent).toBe(newest);
@@ -164,17 +169,15 @@ it.each([
 ])('refuses a lossy repair when %s is ambiguous, preserving the exact original bytes', async (_case, authored) => fixture(async ({ copy, game, ctrl, open, id }) => {
   open(); // Mount the real review in the selected synthetic package composition.
   await vi.waitFor(() => expect(select('[data-diagnostic-repair]')).not.toBeNull());
-  click('[data-diagnostic-repair]');
-  field(story);
-  click('[data-diagnostic-preview]');
+  chooseStory();
   // Exercise the real acceptance button if it was mistakenly offered.
-  if (select('[data-modal-action="accept-plan"]:not(:disabled)')) {
-    click('[data-modal-action="accept-plan"]');
+  if (select('[data-diagnostic-action="accept-plan"]:not(:disabled)')) {
+    click('[data-diagnostic-action="accept-plan"]');
     await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('已保存'));
   }
   expect(content(game, id)).toBe(authored);
   expect(game.workingCopies.get(id)).toBe(copy);
-  expect(select('[data-modal-action="accept-plan"]:not(:disabled)')).toBeNull();
+  expect(select('[data-diagnostic-action="accept-plan"]:not(:disabled)')).toBeNull();
   expect(select('[data-diagnostic-plan]')?.textContent).toContain(path);
   expect(select('[data-diagnostic-plan]')?.textContent).toContain('重复');
   const originalHead = (await game.previewAuthorFilePack(id)).root!.head;
@@ -197,10 +200,36 @@ it.each([
   ctrl.modal.close();
   open();
   await vi.waitFor(() => expect(select('[data-diagnostic-repair]')).not.toBeNull());
-  click('[data-diagnostic-repair]');
-  field(story);
-  click('[data-diagnostic-preview]');
-  click('[data-modal-action="accept-plan"]');
+  chooseStory();
+  click('[data-diagnostic-action="accept-plan"]');
   await vi.waitFor(async () => expect(await disk()).toContain(story));
   expect((await game.previewAuthorFilePack(id)).root!.head).toBe(originalHead + 3);
 }, authored));
+
+
+it('moves one exact declaration only after confirming the preview, then allows one undo', async () => fixture(async ({ copy, game, open, id }) => {
+  open();
+  await vi.waitFor(() => expect(select('[data-diagnostic-ready]')).not.toBeNull());
+  click('[data-diagnostic-mode="move"]');
+  const query = select<HTMLInputElement>('[data-diagnostic-move-query]')!;
+  query.value = 'arrival';
+  query.dispatchEvent(new Event('input', { bubbles: true }));
+  expect(document.querySelectorAll('[data-diagnostic-move-row]')).toHaveLength(1);
+  click('[data-diagnostic-move-row="0"]');
+  const destination = select<HTMLInputElement>('[data-diagnostic-move-path]')!;
+  destination.value = 'stories/moved.json';
+  destination.dispatchEvent(new Event('input', { bubbles: true }));
+  click('[data-diagnostic-action="preview-move"]');
+  expect(select('[data-diagnostic-plan]')?.textContent).toMatch(/stories\/arrival.json.*stories\/moved.json/);
+  expect(game.workingCopies.get(id)).toBe(copy);
+  click('[data-diagnostic-action="clear-plan"]');
+  expect(select<HTMLButtonElement>('[data-diagnostic-action="accept-plan"]')!.disabled).toBe(true);
+  click('[data-diagnostic-action="preview-move"]');
+  click('[data-diagnostic-action="accept-plan"]');
+  await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('更改已保存'));
+  expect(JSON.parse(content(game, id, 'stories/moved.json')).stories[0].id).toBe(story);
+  expect(JSON.parse(content(game, id, 'stories/arrival.json')).stories).toEqual([]);
+  expect(game.workingCopies.get(id)?.revision).toBe(copy.revision + 1);
+  const undone = game.workingCopies.undo(id)!.copy;
+  expect(workingFileText(undone, undone.baseline.find(file => file.path === 'stories/arrival.json')!)).toBe(storyText);
+}));
