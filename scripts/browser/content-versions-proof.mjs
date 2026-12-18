@@ -1,0 +1,364 @@
+/** Native /game editor-version proof. Only the fixture relocation uses a scripted author-file write. */
+import assert from 'node:assert/strict';
+import { writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import JSZip from 'jszip';
+
+const mod = 'version-proof';
+const init = 'base:init:schale_office';
+const id = {
+  a: mod + ':activestory:a', b: mod + ':story:b', padding: mod + ':story:padding',
+  c: mod + ':character:c', d: mod + ':item:d',
+};
+const file = {
+  entry: 'entries/before.json', story: 'story/before.json', shared: 'data/current.json',
+  character: 'roles/c.json', item: 'items/d.json',
+};
+const node = text => ({ id: 'evidence-line', type: 'talklet', stageId: 'proof', content: { kind: 'narration', text } });
+const story = (key, title, text) => ({
+  id: key, name: title, startContext: { type: 'area', areaId: 'base:area:schale_main' }, stages: { proof: { advance: 'auto' } }, nodes: [node(text)],
+});
+const padding = () => ({ ...story(id.padding, 'Padding for full baseline parsing', 'Not selected'), publicDescription: '字'.repeat(90_000) });
+const a = revision => ({
+  id: id.a, storyId: id.b, openingTitle: 'Proof Entry A' + revision, availableInits: [init], activation: { kind: 'active' },
+  triggerCondition: { type: 'AND', conditions: revision === 1 ? [
+    { target: 'resource', key: 'base:resource:credit', comparator: '>=', value: 999999999 },
+  ] : [] },
+});
+const b = revision => story(id.b, 'Proof Story B' + revision, 'ENGINE-PROOF-B' + revision);
+const c = revision => ({
+  id: id.c, name: 'Proof Role C' + revision, displayName: 'Proof Role C' + revision,
+  school: '夏莱', rarity: 'common', description: 'ROLE-PROOF-C' + revision,
+});
+const d = revision => ({ id: id.d, name: 'Proof Item D' + revision, description: 'ITEM-PROOF-D' + revision,
+  type: 'material', rarity: 'common', maxStack: 9 });
+const parts = revision => revision === 1 ? {
+  [file.entry]: { activeStories: [a(1)] }, [file.story]: { stories: [padding(), b(1)] },
+  [file.character]: { characters: [c(1)] }, [file.item]: { items: [d(1)] },
+} : revision === 2 ? {
+  [file.entry]: { activeStories: [a(2)] }, [file.story]: { stories: [padding(), b(2)] },
+  [file.character]: { characters: [c(2)] }, [file.item]: { items: [d(2)] },
+} : {
+  [file.story]: { stories: [padding()] }, [file.shared]: { items: [d(revision)], stories: [b(revision)], activeStories: [a(revision)] },
+  [file.character]: { characters: [c(revision)] },
+};
+const relevant = { a: 'activeStories', b: 'stories', c: 'characters', d: 'items' };
+const action = name => '[data-modal-action=' + JSON.stringify(name) + ']';
+const version = mode => '.editor-workspace__ribbon [data-author-version=' + JSON.stringify(mode) + ']';
+const title = '.workspace-column--center .workspace-column__header';
+const right = '.workspace-column--right';
+const explorer = '[data-column-instance="editor-workbench/editor-explorer"]';
+const query = explorer + ' input[data-editor-explorer-query]';
+const resultRows = explorer + ' [data-editor-placement-select]';
+
+export async function runContentVersionsProof(harness) {
+  const { send, evaluate, wait, clickVisible, ready, read, profile, receiveFileChooser, watched, baselineOnly } = harness;
+  const inspect = (selector, field = 'textContent') => evaluate(
+    'document.querySelector(' + JSON.stringify(selector) + ')?.' + field);
+  const type = async (selector, text) => {
+    await clickVisible(selector);
+    for (const event of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {
+      type: event, modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65,
+    });
+    await send('Input.insertText', { text });
+  };
+  const press = async (key, virtual) => {
+    for (const type of ['rawKeyDown', 'keyUp']) {
+      await send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: virtual });
+    }
+  };
+  const select = async (selector, expected) => {
+    const found = await wait(() => evaluate(`Array.from(document.querySelector(${JSON.stringify(selector)})?.options ?? [])
+      .map(option => option.value).indexOf(${JSON.stringify(expected)}) + 1`), 'missing option ' + expected + ' in ' + selector);
+    await clickVisible(selector);
+    await press('Home', 36);
+    for (let i = 1; i < found; i++) await press('ArrowDown', 40);
+    await press('Enter', 13);
+    await wait(async () => await inspect(selector, 'value') === expected, 'selection did not apply: ' + expected);
+  };
+  const tabId = () => evaluate('__ui.browseInstances.activeId');
+  const visibleText = (selector, text, failure) => wait(async () => (await inspect(selector))?.includes(text), failure ?? 'missing ' + text);
+  const entryTitle = '[data-editor-key="working-entry-title"]';
+  const openStoryWorkbench = () => clickVisible('#story-editor-launch');
+  const rail = type => '[data-editor-workspace-rail] [data-editor-work-type=' + JSON.stringify(type) + ']';
+  const treeOpen = async (label, expectedTitle = label, needle = label) => {
+    await type(query, needle);
+    const hit = await wait(() => evaluate(`[...document.querySelectorAll(${JSON.stringify(resultRows)})]
+      .find(row => row.textContent.includes(${JSON.stringify(label)}))?.dataset.editorPlacementKey`), 'search missed ' + label);
+    await clickVisible(resultRows + '[data-editor-placement-key=' + JSON.stringify(hit) + ']');
+    await visibleText(title, expectedTitle, 'document did not open through the left search row ' + label);
+  };
+  const replay = '[data-preview-stream]';
+  const preview = '.editor-workspace__ribbon [data-authoring-action="preview"]';
+  const closePreview = '.editor-workspace__ribbon [data-authoring-action="close-preview"]';
+  const back = '[data-editor-workspace-action="back"]';
+
+  // Provision the actual previous project via the product file chooser. CDP only hands a real ZIP to the selected input.
+  const previous = parts(1);
+  const zip = new JSZip();
+  zip.file('datapack.json', JSON.stringify({ formatVersion: 2, modName: mod, name: 'Editor Versions Proof', version: '1',
+    dependencies: ['base'], definitions: Object.keys(previous), order: {
+      activeStories: [id.a], characters: [id.c], items: [id.d],
+    } }));
+  for (const [path, value] of Object.entries(previous)) zip.file(path, JSON.stringify(value));
+  const upload = resolve(profile, 'editor-content-versions-proof.zip');
+  await writeFile(upload, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
+  assert.ok(Buffer.byteLength(JSON.stringify(previous[file.story])) > 256 * 1024);
+
+  await clickVisible('[data-init-select="' + init + '"]');
+  await clickVisible('[data-init-purchase="' + init + '"]');
+  await clickVisible('[data-init="' + init + '"]:not([data-init-confirm])');
+  await clickVisible('[data-init="' + init + '"][data-init-confirm]');
+  await wait(() => evaluate('__ui.game.state.activeInit === ' + JSON.stringify(init)), 'first native office entry failed');
+  // Stop the clock in setup so elapsed autosaves cannot mask the adoption comparisons.
+  await evaluate('(async () => { __ui.commands.stop(); await __ui.host.progress.persistProgress(); })()');
+  await clickVisible('#world-editor-launch');
+  if (!await inspect(back, 'isConnected')) await clickVisible('[data-editor-workspace-action="mode"]');
+  await clickVisible(rail('pack-management'));
+  await send('Page.setInterceptFileChooserDialog', { enabled: true });
+  const chooser = receiveFileChooser();
+  await clickVisible('[data-pack-import]');
+  const backendNodeId = await chooser;
+  await send('DOM.setFileInputFiles', { backendNodeId, files: [upload] });
+  await send('Page.setInterceptFileChooserDialog', { enabled: false });
+  await clickVisible(action('confirm-import'));
+  await clickVisible('[data-pack-select="' + mod + '@1"]');
+  await clickVisible('[data-pack-create-editing="' + mod + '@1"]');
+  await type('[data-pack-editing-version]', '2-work');
+  await clickVisible(action('create-versioned-editing-pack'));
+  const recordId = await wait(() => evaluate(`__ui.host.packs.getPackCatalog().entries.find(row =>
+      row.modName === ${JSON.stringify(mod)} && row.version === '2-work' && row.editingMode === 'editing')?.id`),
+    'cloning the preceding project did not produce an editable project');
+  const quotedRecord = JSON.stringify(recordId);
+  await clickVisible('[data-pack-select=' + quotedRecord + ']');
+  await clickVisible('[data-pack-enabled-toggle=' + quotedRecord + ']');
+  await clickVisible('[data-pack-apply]');
+  await clickVisible(action('apply-datapack-saved'));
+  await wait(() => evaluate(`__ui.host.packs.getRunningPackId(${JSON.stringify(mod)}) === ${quotedRecord}`), 'fixture adoption did not load');
+  if (await inspect(back, 'isConnected')) {
+    await clickVisible(back);
+    if (await inspect(action('return-current-workspace'), 'isConnected')) await clickVisible(action('return-current-workspace'));
+    await wait(async () => !await inspect(back, 'isConnected'), 'did not leave the pack workbench');
+  }
+
+  const registry = () => evaluate(`(() => {
+    const r = __ui.game.registry, ids = ${JSON.stringify(id)};
+    return { a: r.activeStories.get(ids.a)?.openingTitle, b: r.stories.get(ids.b)?.nodes[0].content.text,
+      c: r.characters.get(ids.c)?.displayName, d: r.items.get(ids.d)?.name };
+  })()`);
+  const savedHead = () => evaluate('__ui.host.author.workingCopies.savedStamp(' + quotedRecord + ')?.head');
+  const edit = async (revision, previousRevision) => {
+    // Fixture preparation only: go through production acceptance and save for repeatable file relocations.
+    // Neither the version reader, success store, candidate overlay, nor player progress is mutated by a test double.
+    const old = parts(previousRevision), next = parts(revision);
+    const changes = [
+      ...Object.keys(old).filter(path => !Object.hasOwn(next, path)).map(path => ({ path, text: null })),
+      ...Object.entries(next).map(([path, rows]) => ({ path, text: JSON.stringify(rows), ...(old[path] ? {} : { create: true }) })),
+    ];
+    await evaluate(`(async () => {
+      const copies = __ui.host.author.workingCopies;
+      const current = await __ui.host.author.openAuthoringWorkingView(${quotedRecord});
+      await copies.flush(copies.writeFrom(current, ${JSON.stringify(changes)}));
+    })()`);
+  };
+  const first = await read();
+  assert.deepEqual(await registry(), { a: a(1).openingTitle, b: b(1).nodes[0].content.text,
+    c: c(1).displayName, d: d(1).name });
+  await edit(2, 1);
+  await openStoryWorkbench();
+  await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
+  const sourceSelector = explorer + ' select[data-editor-source]';
+  if (!await inspect(sourceSelector, 'getBoundingClientRect().width')) {
+    await clickVisible(explorer + ' [data-editor-explorer-control="filters"]');
+  }
+  if (await inspect(sourceSelector, 'isConnected')) await select(sourceSelector, 'pack:' + recordId);
+  await treeOpen(a(2).openingTitle, a(2).openingTitle, id.a);
+  const entryTab = await tabId();
+  await clickVisible(preview);
+  await clickVisible("[data-preview-confirm]");
+  await visibleText(replay, 'ENGINE-PROOF-B2', 'actual R2 preview did not play the B2 engine node');
+  await clickVisible(closePreview);
+  assert.equal((await read()).adoptionId, first.adoptionId, 'preview adopted the candidate');
+  assert.equal((await registry()).b, 'ENGINE-PROOF-B1');
+
+  await edit(3, 2);
+  // Open through the actual left directory after the entry/story/item relocated, not by physical address or JS tab dispatch.
+  await treeOpen(a(3).openingTitle, a(3).openingTitle, id.a);
+  const beforeHistoricalHead = await savedHead();
+  const baselineDisabled = await inspect(version('baseline'), 'disabled');
+  if (baselineOnly) {
+    console.log('Task 0645 baseline: ' + JSON.stringify({ loadedWorld: init, entryTab, afterMoveTab: await tabId(),
+      beforeHistoricalHead, baselineDisabled, firstActualPreview: 'ENGINE-PROOF-B2', running: await registry() }));
+  }
+  assert.equal(baselineDisabled, false, 'the moved Entry still could not select its original declaration');
+  await clickVisible(version('baseline'));
+  await visibleText(title, a(1).openingTitle);
+  assert.equal(await inspect(entryTitle, 'value'), a(1).openingTitle);
+  assert.equal(await inspect(entryTitle, 'readOnly'), true);
+  assert.equal(await savedHead(), beforeHistoricalHead);
+  assert.equal((await read()).adoptionId, first.adoptionId);
+  if (baselineOnly) throw new Error('Baseline red assertion did not fail; verify checked-out revision before calling it red.');
+  const currentEntryTab = await tabId();
+  assert.equal(currentEntryTab, entryTab, 'moving a declaration created a different logical Entry tab');
+  const inspectWorking = () => evaluate(`(() => {
+    const copies = __ui.host.author.workingCopies;
+    const view = copies.get(${quotedRecord});
+    const file = view.baseline.find(file => file.path === ${JSON.stringify(file.shared)});
+    const raw = JSON.parse(view.changes[file.path] ?? file.content);
+    return { entry: raw.activeStories[0].openingTitle, story: raw.stories[0].nodes[0].content.text,
+      item: raw.items[0].name, path: file.path, accepted: view.revision };
+  })()`);
+  const receipts = () => evaluate(`(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('arona-clicker-engine');
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => resolve(request.result);
+    });
+    try {
+      const result = await new Promise((resolve, reject) => {
+        const tx = db.transaction(['author-pack', 'author-receipts'], 'readonly');
+        const record = tx.objectStore('author-pack').get(${quotedRecord});
+        tx.onabort = () => reject(tx.error);
+        record.onsuccess = () => {
+          const epoch = record.result.recordEpoch;
+          const declarations = ${JSON.stringify(Object.entries(relevant).map(([label, table]) => [label, table, id[label]]))};
+          Promise.all(declarations.map(([label, table, key]) => new Promise((yes, no)=>{
+            const get = tx.objectStore('author-receipts').get([['last-runnable'], ${quotedRecord}, epoch,
+              ${JSON.stringify(mod)}, table, key]);
+            get.onerror = () => no(get.error);
+            get.onsuccess = () => {
+              const r = get.result;
+              yes([label, r ? { value: r.value, path: r.path, at: r.preparedAt } : null]);
+            };
+          }))).then(entries => resolve(Object.fromEntries(entries)), reject);
+        };
+      });
+      return result;
+    } finally { db.close(); }
+  })()`);
+  const marked = await wait(async () => {
+    const rows = await receipts();
+    return rows.c?.value?.displayName === c(2).displayName && rows;
+  }, 'native R2 preparation did not capture role C2');
+  const draft3 = await inspectWorking();
+  const cssEntry = () => evaluate(`JSON.stringify(['.story-editor-entry-id code', '.linked-story-field input']
+    .map(selector => { const element = document.querySelector(selector); if (!element) return undefined;
+      const css = getComputedStyle(element); return [css.fontFamily, css.fontSize, css.lineHeight, css.padding, css.borderRadius]; }))`);
+  const historicCss = await cssEntry();
+  const goTab = tab => clickVisible('[data-editor-workspace-action="activate"][data-editor-instance=' + JSON.stringify(tab) + ']');
+  const closeTab = tab => clickVisible('[data-editor-workspace-action="close"][data-editor-instance=' + JSON.stringify(tab) + ']');
+  const linked = '[data-linked-story-attachment] button';
+  const followStory = async () => {
+    assert.match(await inspect('[data-linked-story-attachment]'), new RegExp(id.b));
+    await clickVisible(linked);
+  };
+
+  await followStory();
+  await visibleText(title, b(3).name);
+  const storyTab = await tabId();
+  assert.notEqual(storyTab, currentEntryTab);
+  await clickVisible(version('baseline'));
+  await visibleText(title, b(1).name, 'large-file tail Story B1 not displayed');
+  await clickVisible(version('trial'));
+  await visibleText(title, b(2).name);
+  await goTab(currentEntryTab);
+  await visibleText(title, a(1).openingTitle, 'returning lost Entry A1');
+  await followStory();
+  await visibleText(title, b(2).name, 'following the same ID reset its chosen Story B2');
+  assert.equal(await tabId(), storyTab);
+  await clickVisible(version('current'));
+  await visibleText(title, b(3).name);
+  await clickVisible(rail('characters'));
+  await select(explorer + ' [data-editor-explorer-control="category"]', 'characters');
+  await treeOpen(c(3).name, c(3).name, id.c);
+  await clickVisible(version('trial'));
+  await visibleText(title, c(2).name);
+  const roleTab = await tabId();
+  await closeTab(roleTab);
+  await goTab(currentEntryTab);
+  await visibleText(title, a(1).openingTitle);
+  assert.equal(await cssEntry(), historicCss, 'source switches changed the native Entry field layout');
+  assert.equal((await inspectWorking()).accepted, draft3.accepted);
+  const choices = '.editor-workspace__ribbon [data-author-version-choices]';
+  await visibleText(choices, id.c, 'closing C hid a selected source that will affect preparation');
+
+  await clickVisible(preview);
+  const eligibility = '[data-preview-check]';
+  await visibleText(eligibility, a(1).openingTitle, 'preview used current Entry A3 instead of selected A1');
+  await visibleText(eligibility, '真实未满足', 'the exact A1 gate did not reject');
+  assert.equal((await inspect(replay) ?? '').includes('ENGINE-PROOF'), false, 'playback leaked before user confirmation');
+  await clickVisible('[data-preview-confirm]');
+  await visibleText('.story-preview-footer [role="status"]', '入口资格未通过', 'rejected gate produced no explanation');
+  const organized = await wait(async () => {
+    const rows = await receipts();
+    return rows.b?.value?.nodes[0].content.text === 'ENGINE-PROOF-B3' && rows.d?.value?.name === d(3).name && rows;
+  }, 'successful preparation did not publish current declarations B3/D3');
+  assert.deepEqual(organized.a, marked.a, 'historical A1 prompted a current success record');
+  assert.deepEqual(organized.c, marked.c, 'historical C2 was overwritten by current C3 or reread');
+  assert.equal(organized.b.path, file.shared);
+  assert.equal(organized.d.path, file.shared);
+  await clickVisible(closePreview);
+  assert.equal((await read()).adoptionId, first.adoptionId);
+  assert.deepEqual(await inspectWorking(), draft3);
+
+  // The same frozen mix must be the explicitly adopted / cold-restored data, not the current work file.
+  await clickVisible(back);
+  await clickVisible(action('review-and-return-workspace'));
+  await clickVisible(action('preflight-datapack'));
+  await visibleText('[data-pack-preflight-status]', '通过预检', 'review of the frozen mixture did not pass');
+  assert.equal((await read()).adoptionId, first.adoptionId, 'dry run changed the adopted game');
+  await clickVisible(action('apply-datapack-saved'));
+  await wait(async () => !await inspect(back, 'isConnected'), 'explicit apply did not return from the editor');
+  const applied = await read();
+  assert.notEqual(applied.adoptionId, first.adoptionId);
+  const mixedValues = { a: a(1).openingTitle, b: 'ENGINE-PROOF-B3', c: c(2).displayName, d: d(3).name };
+  assert.deepEqual(await registry(), mixedValues);
+  assert.deepEqual(await inspectWorking(), draft3);
+
+  await openStoryWorkbench();
+  await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
+  await treeOpen(a(3).openingTitle, a(3).openingTitle, id.a);
+  await clickVisible(version('baseline'));
+  await visibleText(title, a(1).openingTitle);
+  await clickVisible(version('use'));
+  const warning = '.editor-workspace__ribbon [data-author-version-warning]';
+  await visibleText(warning, '其他声明不变');
+  await clickVisible(version('cancel'));
+  assert.deepEqual(await inspectWorking(), draft3);
+  await clickVisible(version('use'));
+  await visibleText(warning, '其他声明不变');
+  const beforeRestore = await receipts();
+  await clickVisible(version('use'));
+  await wait(async () => await inspect(version('current'), "getAttribute('aria-pressed')") === 'true',
+    'confirmed declaration did not return to current editing');
+  const afterRestore = await inspectWorking();
+  assert.deepEqual({ ...afterRestore, accepted: draft3.accepted }, { ...draft3, entry: a(1).openingTitle });
+  assert.deepEqual(await receipts(), beforeRestore, 'confirmation alone advanced last runnable');
+  assert.equal((await read()).adoptionId, applied.adoptionId);
+
+  await clickVisible(rail('pack-management'));
+  await clickVisible('[data-pack-select=' + quotedRecord + ']');
+  await clickVisible('[data-pack-working-files=' + quotedRecord + ']');
+  await clickVisible(action('undo'));
+  await wait(async () => (await inspectWorking()).entry === draft3.entry, 'author undo did not restore A3');
+  assert.equal((await inspectWorking()).story, draft3.story);
+  assert.equal((await inspectWorking()).item, draft3.item);
+  await clickVisible(action('redo'));
+  await wait(async () => (await inspectWorking()).entry === afterRestore.entry, 'author redo did not restore A1');
+  await clickVisible(action('undo'));
+  await wait(async () => (await inspectWorking()).entry === draft3.entry, 'second author undo did not restore A3');
+  await clickVisible(action('save'));
+  await wait(async () => !!await savedHead() && await evaluate('!__ui.host.author.workingCopies.hasUnsavedWork'), 'undo not durable');
+  await clickVisible('.app-modal.is-open .modal-close');
+
+  const page = await evaluate('performance.timeOrigin');
+  await send('Page.reload', { ignoreCache: true });
+  await ready(page);
+  const cold = await read();
+  assert.equal(cold.adoptionId, applied.adoptionId);
+  assert.deepEqual(await registry(), mixedValues, 'cold startup reread the mutable working records');
+  assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+  console.log('Task 0645 mix: ' + JSON.stringify({ first, shown: { a: a(1).openingTitle, b: b(3).name, c: c(2).name },
+    marked: { a: organized.a?.value.openingTitle, b: organized.b.value.name, c: organized.c.value.name, d: organized.d.value.name },
+    work: draft3, restore: afterRestore, applied, cold, coldValues: mixedValues, uncaught: 0 }));
+}

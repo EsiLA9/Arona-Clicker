@@ -24,11 +24,13 @@ const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const officeDev = process.argv.includes('--office-dev');
+const versionProofDev = process.argv.includes('--content-versions-proof-dev');
+const versionProof = versionProofDev || process.argv.includes('--content-versions-proof');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = playground || areaDemo || characters || officeDev || authorDev;
-if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = playground || areaDemo || characters || officeDev || authorDev || versionProofDev;
+if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -73,6 +75,7 @@ try {
   await new Promise((done,fail) => { ws.addEventListener('open',done,{once:true});ws.addEventListener('error',fail,{once:true}); });
   const pending = new Map();
   let call = 0;
+  let fileChooser;
   ws.addEventListener('message', ({data}) => {
     const message = JSON.parse(data);
     if (message.id) {
@@ -81,6 +84,9 @@ try {
       if (message.error) entry.reject(Error(JSON.stringify(message.error))); else entry.ok(message.result);
     } else {
       if (message.method === 'Runtime.exceptionThrown' || message.method === 'Log.entryAdded') watched.push(message.params);
+      if (message.method === 'Page.fileChooserOpened' && fileChooser) {
+        fileChooser(message.params.backendNodeId); fileChooser = undefined;
+      }
       if (message.method === 'Page.javascriptDialogOpening') {
         dialogs++;
         assert.match(message.params.message,/旧版数据/);
@@ -168,7 +174,19 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (author) {
+  if (versionProof) {
+    const { runContentVersionsProof } = await import('./browser/content-versions-proof.mjs');
+    const receiveFileChooser = () => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('The real file chooser did not open')), 10000);
+      fileChooser = node => { clearTimeout(timer); resolve(node); };
+    });
+    await runContentVersionsProof({ send, evaluate, wait, clickVisible, ready, read, profile, receiveFileChooser, watched,
+      baselineOnly: process.argv.includes('--proof-baseline') }).catch(async error => {
+      console.error('CONTENT PROOF PAGE:', await evaluate('document.body.innerText.slice(-6000)').catch(String));
+      console.error('CONTENT PROOF EXCEPTIONS:', watched.filter(row => row.exceptionDetails));
+      throw error;
+    });
+  } else if (author) {
     const office = 'base:init:schale_office';
     await clickVisible('[data-init-select="' + office + '"]');
     await clickVisible('[data-init-purchase="' + office + '"]');
