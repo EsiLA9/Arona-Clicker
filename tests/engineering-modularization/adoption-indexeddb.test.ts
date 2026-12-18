@@ -121,7 +121,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
             return request;
           };
           try {
-            const aborted = await a.game.applyWorkspaceConfiguration(a.library.configuration(), false, undefined, 'saved');
+            const aborted = await a.game.applyWorkspaceConfiguration(a.library.configuration(), false, { source: 'saved' });
             check(induced && !aborted.ok && aborted.phase === 'record-applied-version', 'write abort was not classified');
             check(a.game.registry === oldRegistry && !a.game.isPackInteractionBlocked(), 'active game was replaced or left locked on abort');
           } finally { IDBObjectStore.prototype.put = rawPut; }
@@ -131,7 +131,7 @@ it.skipIf(!chrome)('commits adopted content and checkpoint through native Indexe
           const plan = a.library.configuration();
           const next = { ...plan, enabledIds: plan.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
           a.game.activateGame = () => { throw Error('simulated stop after completed disk transaction'); };
-          const result = await a.game.applyWorkspaceConfiguration(next, false, undefined, 'saved');
+          const result = await a.game.applyWorkspaceConfiguration(next, false, { source: 'saved' });
           check(result.committed && !result.ok && a.game.registry === oldRegistry && a.game.isPackInteractionBlocked(),
             'committed interruption was neither reported nor isolated');
           const saved = await peer.authority.read();
@@ -300,7 +300,7 @@ it.skipIf(!chrome).each([
           };
           let result;
           try {
-            result = await a.game.applyWorkspaceConfiguration(next, false, undefined, 'saved');
+            result = await a.game.applyWorkspaceConfiguration(next, false, { source: 'saved' });
             check(!result.ok && result.phase === 'record-applied-version', 'result loss not classified at adoption');
             check(a.game.getAppliedContent()?.adoptionId === old.head.adoptionId
               && a.game.state.totalFrames === 2 && !a.game.running, 'old runtime replaced or changed before proof');
@@ -310,7 +310,7 @@ it.skipIf(!chrome).each([
               check(a.game.isPackInteractionBlocked() && await stopped(() => commands.tick())
                 && await stopped(() => a.game.persistProgress()), 'unknown authority permitted tick/save');
               check(a.game.state.totalFrames === 2, 'unknown authority mutated runtime progress');
-              check(await stopped(() => a.game.applyWorkspaceConfiguration(next, false, undefined, 'saved')),
+              check(await stopped(() => a.game.applyWorkspaceConfiguration(next, false, { source: 'saved' })),
                 'unknown attempt was submitted as a new adoption');
             } else if (written) {
               check(result.committed && result.recoverable === false && !result.pendingOperationId

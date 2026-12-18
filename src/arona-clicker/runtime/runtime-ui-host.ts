@@ -33,7 +33,7 @@ export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunning
  & { readonly workingCopies: RuntimeWorkingCopyPort };
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
-type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration';
+type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration' | 'preflightSavedConfiguration';
 type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession';
 type HostSource = {
   readonly eventBus: Pick<GameInstance['eventBus'], 'observe' | 'observeAny'>;
@@ -80,6 +80,7 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     ? Object.freeze({
       mode: source.hasPersistentSession ? 'formal' as const : 'session-only' as const,
       applySaved: source.applySavedConfiguration.bind(source),
+      preflight: source.preflightSavedConfiguration?.bind(source),
       saveAndApply: source.applyWorkspaceConfiguration.bind(source),
     }) : undefined;
   const progress = Object.freeze({

@@ -145,7 +145,7 @@ it('applies distinct local and global credits on return without exposing online 
   await live.library.persist();
   const config = live.library.configuration();
   const result = await live.game.applyWorkspaceConfiguration({ ...config, enabledIds: [...new Set([...config.enabledIds, packId])] },
-    false, undefined, 'saved');
+    false, { source: 'saved' });
   expect(result.ok, result.message).toBe(true);
   expect(await live.commands.enterInit(line)).toBe(true);
   expect(live.commands.travelToArea(visited)).toMatchObject({ status: 'committed' });

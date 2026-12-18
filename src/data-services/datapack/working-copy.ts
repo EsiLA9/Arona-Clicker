@@ -563,10 +563,10 @@ export class PackWorkingCopies {
   }
 
   /** Fix the action prefix synchronously. Later input cannot extend this target. */
-  async saveAuthorTarget(copy: PackWorkingCopy): Promise<AuthorSaveTarget> {
+  async saveAuthorTarget(copy: PackWorkingCopy, stopOnUnconfirmed = false): Promise<AuthorSaveTarget> {
     const author = this.authorOwners.get(copy);
     if (!author || this.authors.get(copy.recordId) !== author) throw new Error('该文件会话已关闭或所属包已移除。');
-    const outcome = await author.queue.saveCopy(copy);
+    const outcome = await author.queue.saveCopy(copy, stopOnUnconfirmed);
     if (outcome) return { copy, outcome, ...(outcome.status === 'saved' && { saved: outcome.receipt.saved }) };
     if (this.copies.get(copy.recordId) !== copy) throw new Error('浏览中的作者版本已变化，请重新读取。');
     return { copy, saved: this.savedStamp(copy.recordId) };

@@ -1,5 +1,5 @@
 import { AuthorStorageAbort, AuthorWriteConflict, sameBatch, type ActionTicket, type AuthorBatch, type AuthorRecordRef,
-  type AuthorSaveOutcome, type AuthorSaveReceipt } from './author-save-contract';
+  AuthorSaveUnconfirmed, type AuthorSaveOutcome, type AuthorSaveReceipt } from './author-save-contract';
 
 /** These are source edits, not UI dirty hints; a missing scope means the action is indivisible. */
 export interface AuthorLeafScope {
@@ -49,6 +49,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   private readonly byCopy = new WeakMap<Copy, Entry<Copy>>();
   private readonly byTicket = new WeakMap<ActionTicket, Entry<Copy>>();
   private readonly pending: Entry<Copy>[] = [];
+  private readonly unconfirmedWaiters = new Set<() => void>();
   private flight?: Flight<Copy>;
   private timer?: ReturnType<typeof setTimeout>;
   private firstPendingTime = 0;
@@ -121,14 +122,20 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   }
 
   /** An explicit save on the current copy may retry; an already-issued ticket never changes its result. */
-  saveCopy(copy: Copy): Promise<AuthorSaveOutcome> | undefined {
+  saveCopy(copy: Copy, stopOnUnconfirmed = false): Promise<AuthorSaveOutcome> | undefined {
     const entry = this.byCopy.get(copy);
     if (!entry) return;
     const attempt = entry.attempt;
-    if (this.pending.includes(entry) && attempt.outcome?.status === 'failed' && attempt.outcome.retryable) {
-      return this.retry(attempt.ticket).result;
-    }
-    return this.save(attempt.ticket);
+    const result = this.pending.includes(entry) && attempt.outcome?.status === 'failed' && attempt.outcome.retryable
+      ? this.retry(attempt.ticket).result : this.save(attempt.ticket);
+    if (!stopOnUnconfirmed) return result;
+    // An adoption may stop waiting. The accepted action and exact original ticket remain owned by the queue.
+    return new Promise((resolve, reject) => {
+      const close = () => this.unconfirmedWaiters.delete(unconfirmed);
+      const unconfirmed = () => { close(); reject(new AuthorSaveUnconfirmed()); };
+      this.unconfirmedWaiters.add(unconfirmed);
+      void result.then(outcome => { close(); resolve(outcome); }, error => { close(); reject(error); });
+    });
   }
 
   /** The accepted action keeps its identity when an unrelated committed leaf changes its working base. */
@@ -253,9 +260,10 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
     if (flight.verifying) return flight.verifying;
     const check = async () => {
       let receipt: AuthorSaveReceipt | undefined;
+      const unconfirmed = () => { for (const notify of this.unconfirmedWaiters) notify(); };
       try { receipt = await flight.write.inspect(); }
-      catch { return; } // A failed inspection is not evidence of rollback.
-      if (receipt && !sameBatch(flight.batch, receipt)) return;
+      catch { unconfirmed(); return; } // A failed inspection is not evidence of rollback.
+      if (receipt && !sameBatch(flight.batch, receipt)) { unconfirmed(); return; }
       if (receipt) this.succeed(flight, receipt);
       else {
         this.flight = undefined;

@@ -53,7 +53,7 @@ it('keeps the authorized old world, cursor and resources on rejected staged Init
   await live.game.bootAdoptedSession();
   const selection = live.library.configuration();
   const chosen = { ...selection, enabledIds: [...new Set([...selection.enabledIds, 'area-map-demo@1.0.0'])] };
-  const applied = await live.game.applyWorkspaceConfiguration(chosen, true, undefined, 'saved');
+  const applied = await live.game.applyWorkspaceConfiguration(chosen, true, { source: 'saved' });
   expect(applied, applied.message).toMatchObject({ ok: true });
   const commands = createGameCommands(live.game);
   expect(commands.enterInit(DEFAULT_INIT_ID)).toBe(true);

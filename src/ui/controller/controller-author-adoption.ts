@@ -31,12 +31,13 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   const observed = basis();
   const showLocal = ctrl.hasUnsubmittedAuthorInput();
   let states: readonly PackWorkState[] | undefined;
+  let inspecting = false;
   const notifyStale = () => {
     ctrl.modal.close();
     ctrl.toast.show('采用前的选择或工作稿已变化，请重新核对后再采用。', 'info');
   };
   const run = async (save: boolean, newTest: boolean): Promise<void> => {
-    if (!states || !nav.confirmCurrent()) return;
+    if (!states || inspecting || !nav.confirmCurrent()) return;
     if (save && (ctrl.hasUnsubmittedAuthorInput() || [...copies].some(([id, copy]) => working?.get(id) !== copy))) {
       notifyStale();
       return;
@@ -56,26 +57,27 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     let result: WorkspaceApplyResult;
     try {
       result = await configuration.apply(ticket, () => save
-        ? port.saveAndApply(ticket.draft, newTest)
+        ? port.saveAndApply(ticket.draft, newTest, { source: 'save', selected: stamps })
         : port.applySaved(ticket.draft, stamps, newTest));
     } catch (error) {
       result = { ok: false, message: error instanceof Error ? error.message : String(error) };
     } finally {
       release();
     }
-    const warning = Boolean(result.committed && !result.ok || result.pendingOperationId || result.observationWarning);
+    const unconfirmedSave = result.saveFailure?.failed.some(row => row.code === 'unconfirmed') ?? false;
+    const warning = Boolean(result.committed && !result.ok || result.pendingOperationId || result.observationWarning || unconfirmedSave);
     const currentSelection = configuration.read()?.revision === ticket.revision;
     configuration.finish(ticket, { ...result, validation: { ok: result.ok || warning,
       errors: result.ok || warning ? [] : [result.message], warnings: warning ? [result.message] : [] } },
     packs.getPackCatalog?.().entries ?? [], packs.getPackConfiguration?.());
     if (!nav.current()) return;
-    if (!currentSelection) {
+    if (!currentSelection && !result.committed && !result.pendingOperationId) {
       notice.finish('先前的采用已结束；未替换现在的启用草案。', 'info');
       if (result.ok && newTest) nav.finish(true);
       return;
     }
     const message = result.phase ? phases[result.phase] + ' · ' + result.message : result.message;
-    notice.finish(message, packApplyNotice(result));
+    notice.finish(message, unconfirmedSave ? 'info' : packApplyNotice(result));
     if (result.ok) {
       if (newTest || nav.returnOnSuccess) nav.finish(newTest);
       else { ctrl.reconcileOpenedPackSources(); ctrl.render(); }
@@ -95,9 +97,11 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     const canRetry = !durable && !ctrl.packInteractionBlocked();
     const trouble = ctrl.modal.open({
       title: result.committed ? '采用已提交，需重新打开' : result.pendingOperationId ? '采用结果尚未核定'
-        : ctrl.packInteractionBlocked() ? '当前游戏已失去写入授权' : '未采用新版本',
+        : ctrl.packInteractionBlocked() ? '当前游戏已失去写入授权'
+          : unconfirmedSave ? '作者保存结果待核对，尚未采用' : '未采用新版本',
       appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
       body: '<p role="alert" data-workbench-apply-failure></p>'
+        + (unconfirmedSave ? '<p>继续等候或重试会核查原保存动作，不会重复提交不确定的写入。</p>' : '')
         + (canRetry ? '<p>已保存的作者文件不会回退。可以继续编辑，或重新核对后再采用。</p>' : '')
         + '<details data-workbench-revisions><summary>本次确认时的工作、保存与运行修订</summary>' + revisions + '</details>',
       footer: '<button type="button" class="modal-close">' + (durable ? '知道了' : '继续编辑') + '</button>'
@@ -117,14 +121,24 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     body: '<p>只采用下列启用包。作者文件保存与游戏采用是两步；校验失败不改写当前运行版本。</p>'
       + (port.mode === 'session-only' ? '<p>当前为临时会话，不写正式采用及玩家进度。</p>' : '')
       + (showLocal ? '<p>还有未提交的标签输入。可继续编辑，或只采用已保存的文件。未提交输入只留在本页面。</p>' : '')
-      + '<ul data-pack-application-states></ul>',
+      + '<ul data-pack-application-states></ul><p data-pack-preflight-status role="status"></p>',
     footer: '<button type="button" class="modal-close">继续编辑</button>'
+      + (port.preflight ? '<button type="button" class="mini-action" data-modal-action="preflight-datapack" disabled>检查已保存版本</button>' : '')
       + '<button type="button" class="mini-action" data-modal-action="apply-datapack-saved" disabled>只采用已保存版本</button>'
       + '<button type="button" class="primary-button" data-modal-action="apply-datapack" disabled>保存并采用' + (nav.returnOnSuccess ? '后返回' : '') + '</button>'
-      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-new" disabled>用已保存版本开始新测试</button>',
+      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-new" disabled>用已保存版本开新局，不续接</button>',
     onAction: action => {
       if (!dialog.isConnected) return;
-      if (action === 'apply-datapack-saved') void run(false, false);
+      if (action === 'preflight-datapack' && port.preflight && states && !inspecting && nav.confirmCurrent()) {
+        if (basis() !== observed || configuration.read()?.revision !== selection.revision) { notifyStale(); return; }
+        const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="preflight-datapack"]')!;
+        const status = dialog.querySelector('[data-pack-preflight-status]')!;
+        inspecting = button.disabled = true;
+        status.textContent = '正在检查已保存版本；本检查不写入文件或进度。';
+        void port.preflight(draft, states.flatMap(row => row.savedStamp ? [row.savedStamp] : [])).then(result => {
+          if (dialog.isConnected && nav.confirmCurrent()) status.textContent = result.message;
+        }).finally(() => { inspecting = false; button.disabled = false; });
+      } else if (action === 'apply-datapack-saved') void run(false, false);
       else if (action === 'apply-datapack' && !showLocal) void run(true, false);
       else if (action === 'apply-datapack-new') void run(false, true);
     },

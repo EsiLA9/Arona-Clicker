@@ -56,7 +56,7 @@ it('boots from the one adopted image and the checkpoint at the handover barrier,
   expect(latest).toBeGreaterThan(checkpointFrame(previousSave.progress.checkpoint));
   const selection = a.library.configuration();
   const baseOnly = { ...selection, enabledIds: selection.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
-  expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, undefined, 'saved')).toMatchObject({ ok: true });
+  expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, { source: 'saved' })).toMatchObject({ ok: true });
   const adopted = (await a.adoption.read())!;
   expect(adopted.head.adoptionId).not.toBe(boot.head.adoptionId);
   expect(adopted.head.ordered).toEqual(baseOnly.enabledIds);
@@ -85,7 +85,7 @@ it('aborts all adopted parts at the last request success and leaves the old game
     return request;
   });
   try {
-    const report = await a.game.applyWorkspaceConfiguration(a.library.configuration(), true, undefined, 'saved');
+    const report = await a.game.applyWorkspaceConfiguration(a.library.configuration(), true, { source: 'saved' });
     expect(injected).toBe(true);
     expect(report).toMatchObject({ ok: false, phase: 'record-applied-version' });
   } finally { blocker.mockRestore(); }
@@ -105,7 +105,7 @@ it('recovers the committed frozen material after a post-write handover failure',
   try {
     const selection = a.library.configuration();
     const next = { ...selection, enabledIds: selection.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
-    const report = await a.game.applyWorkspaceConfiguration(next, true, undefined, 'saved');
+    const report = await a.game.applyWorkspaceConfiguration(next, true, { source: 'saved' });
     expect(report).toMatchObject({ ok: false, committed: true, recoverable: false });
     expect(a.game.registry).toBe(oldObj);
     expect(a.game.isPackInteractionBlocked()).toBe(true);
@@ -127,7 +127,7 @@ it('rejects the stale writer in another independent connection and leaves a diff
   expect(a.game.inits.enterInit(DEFAULT_INIT_ID)).toBe(true);
   a.game.tick();
   await a.game.persistProgress();
-  expect(await peer.game.applyWorkspaceConfiguration(peer.library.configuration(), true, undefined, 'saved'))
+  expect(await peer.game.applyWorkspaceConfiguration(peer.library.configuration(), true, { source: 'saved' }))
     .toMatchObject({ ok: false, phase: 'record-applied-version' });
   expect(peer.game.isPackInteractionBlocked()).toBe(true);
   await expect(peer.game.persistProgress()).rejects.toThrow('过期');
@@ -491,7 +491,7 @@ it('A0 / R2: authorized checkpoint, direct and captured mutation references cann
   });
   const config = a.library.configuration();
   const changed = { ...config, enabledIds: config.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
-  const switched = a.game.applyWorkspaceConfiguration(changed, false, undefined, 'saved');
+  const switched = a.game.applyWorkspaceConfiguration(changed, false, { source: 'saved' });
   const rejected = (command: () => unknown) => { try { command(); return false; } catch { return true; } };
   let actual;
   try {
@@ -547,7 +547,7 @@ it('fencing aborts old async work but the same authorized game accepts new work;
     const before = await old.adoption.read();
     const config = old.library.configuration();
     const changed = { ...config, enabledIds: config.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
-    expect(await old.game.applyWorkspaceConfiguration(changed, false, undefined, 'saved'))
+    expect(await old.game.applyWorkspaceConfiguration(changed, false, { source: 'saved' }))
       .toMatchObject({ ok: false, phase: 'record-applied-version', message: 'confirmed no write' });
     expect(during).toEqual({ mut: true, init: true, credit: creditAtBarrier, peerTick: 'committed' });
     expect(await old.adoption.read()).toEqual(before);

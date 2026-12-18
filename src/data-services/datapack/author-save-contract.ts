@@ -66,6 +66,13 @@ export class AuthorStorageAbort extends Error {
   }
 }
 
+export class AuthorSaveUnconfirmed extends Error {
+  constructor() {
+    super('原保存结果尚未核定。请保留工作稿并重新检查原保存凭据。');
+    this.name = 'AuthorSaveUnconfirmed';
+  }
+}
+
 export class AuthorActionNotSaved extends Error {
   constructor(readonly outcome: Exclude<AuthorSaveOutcome, { status: 'saved' }>) {
     super(outcome.status === 'superseded' ? '此编辑已被后续输入替代。' : outcome.message);

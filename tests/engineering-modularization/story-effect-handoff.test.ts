@@ -127,7 +127,7 @@ it('product boot from independent IDB connections restores a pending arrival and
   await live.game.bootAdoptedSession();
   const selection = live.library.configuration();
   const chosen = { ...selection, enabledIds: [...new Set([...selection.enabledIds, 'area-map-demo@1.0.0'])] };
-  const applied = await live.game.applyWorkspaceConfiguration(chosen, true, undefined, 'saved');
+  const applied = await live.game.applyWorkspaceConfiguration(chosen, true, { source: 'saved' });
   expect(applied, applied.message).toMatchObject({ ok: true });
   expect(live.game.inits.enterInit(init)).toBe(true);
   const hold = vi.spyOn(StoryService.prototype, 'processCommittedStarts').mockReturnValueOnce(undefined);

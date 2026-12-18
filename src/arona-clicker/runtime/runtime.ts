@@ -8,7 +8,7 @@ import { createRuntimeContentBrowser } from '../../data-services/registry/runtim
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
 import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
-import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
+import { AuthorActionNotSaved, AuthorSaveUnconfirmed, AuthorWriteConflict, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -69,9 +69,11 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 }
 
 export interface WorkspaceSaveFailure {
-  readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string }[];
-  readonly canContinue: boolean;
+  readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string;
+    readonly code: 'unconfirmed' | 'superseded' | 'conflict' | 'failed' }[];
 }
+
+type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
 
 export type WorkspaceApplyResult = {
   ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
@@ -451,14 +453,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
       }
       const previous = durableHead(saved)!;
-      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, undefined, 'saved', undefined, previous);
+      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, { source: 'saved' }, previous);
       if (!result.ok) throw new Error(result.message);
       this.devLog.record('已用当前数据包建立新局，v4 原进度及采用材料已归档。',
         { source: 'save', level: 'info', details: previous.adoptionId + ' · r' + previous.saveRevision });
       return { kind: 'rebuilt-retired', previous };
     }
     if (!saved) {
-      const result = await this.applyWorkspaceConfiguration(this.packageLibrary.configuration(), true, undefined, 'saved');
+      const result = await this.applyWorkspaceConfiguration(this.packageLibrary.configuration(), true, { source: 'saved' });
       if (!result.ok) {
         saved = await store.read();
         if (!saved || this.adoptedHead) throw new Error(result.message);
@@ -689,13 +691,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private applyingWorkspace = false;
   private authoringCheckpoint?: { revision: number; instanceId: number };
   private workspaceEditors?: { owner: OwnedGame; borrowers: number; release: () => void };
-  private pendingWorkspaceSave?: {
-    failure: WorkspaceSaveFailure;
-    plan: string;
-    runningRevision: number;
-    inputs: readonly StoredPack[];
-    copies: ReadonlyMap<string, PackWorkingCopy>;
-  };
   private readonly runningPackRecords = new WeakMap<Datapack, string | undefined>();
   private readonly storyOverlaySources = new WeakMap<Datapack, string | undefined>();
   private readonly loadedStoryPackMetadata = new WeakMap<Datapack, Pick<StoredPack, 'manifest' | 'images'>>();
@@ -982,7 +977,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (this.workspaceEditors?.owner === old) {
       this.workspaceEditors = undefined;
       this.authoringCheckpoint = undefined;
-      this.pendingWorkspaceSave = undefined;
     }
     if (this.activeContent !== candidate.content) {
       this.activeBuildReport = undefined;
@@ -1178,9 +1172,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private async buildPackageCandidate(inputs: readonly StoredPack[], copies: Map<string, PackWorkingCopy>, beforeValidate?: () => void,
-    savedOnly = false, expected = new Map<string, SavedStamp>()) {
+    savedOnly = false, expected = new Map<string, SavedStamp>(), beforeLane?: () => void) {
     const owner = this.active;
     const pinned = await this.pinCandidateAuthors(inputs);
+    beforeLane?.();
     for (const [id, snapshot] of pinned) {
       const requested = expected.get(id);
       if (!requested) continue;
@@ -1727,7 +1722,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       group = { owner, borrowers: 0, release: this.holdAuthoringOwner(owner, owner.game.running) };
       this.workspaceEditors = group;
       this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: owner.id };
-      this.pendingWorkspaceSave = undefined;
     }
     const acquired = group;
     acquired.borrowers++;
@@ -1750,21 +1744,54 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!group || group.borrowers !== 0) return;
     this.workspaceEditors = undefined;
     this.authoringCheckpoint = undefined;
-    this.pendingWorkspaceSave = undefined;
     group.release();
   }
 
+  /** Inspect the same fixed sources and assets as adoption without creating a game or writing storage. */
+  async preflightSavedConfiguration(draft: PackConfigurationDraft, selected: readonly SavedStamp[]): Promise<WorkspaceApplyResult> {
+    if (this.destroyed || this.authorityLost || this.writeBarrier || this.applyingWorkspace) {
+      return { ok: false, message: '当前运行环境不能预检。' };
+    }
+    const owner = this.active;
+    const revision = this.packageLibrary.currentDirectoryRevision;
+    try {
+      const inputs = this.packageLibrary.recordsForConfiguration(draft);
+      const expected = this.expectedWorkspaceSources(inputs, selected);
+      const check = () => {
+        if (this.destroyed || this.authorityLost || this.active !== owner || this.applyingWorkspace
+          || revision !== this.packageLibrary.currentDirectoryRevision
+          || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
+          throw new Error('准备期间运行版本或包目录已变化，请重新预检。');
+        }
+      };
+      const { report, frozen } = await this.buildPackageCandidate(inputs, new Map(), check, true, expected, check);
+      if (this.adoption) await captureAdoptedPictures(frozen, report, this.readAdoptedPicture);
+      check();
+      return { ok: true, message: '已保存材料通过预检。正式采用仍需重新核对来源和续局进度。' };
+    } catch (error) {
+      return { ok: false, phase: 'validate-candidate', message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  private expectedWorkspaceSources(inputs: readonly StoredPack[], selected?: readonly SavedStamp[]): Map<string, SavedStamp> {
+    const expected = new Map(selected?.map(stamp => [stamp.recordId, stamp]));
+    if (selected && inputs.some(record => record.authorFiles && packEditingMode(record) === 'editing' && !expected.has(record.id))) {
+      throw new Error('缺少所选作者文件的已保存凭据，请重新核对采用范围。');
+    }
+    return expected;
+  }
+
   async applySavedConfiguration(draft: PackConfigurationDraft, selected: readonly SavedStamp[], startNewTest = false) {
-    return this.applyWorkspaceConfiguration(draft, startNewTest, undefined, 'saved', selected);
+    return this.applyWorkspaceConfiguration(draft, startNewTest, { source: 'saved', selected });
   }
 
-  applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
-    source: 'save' | 'saved' = 'save', selected?: readonly SavedStamp[]): Promise<WorkspaceApplyResult> {
-    return this.applyWorkspaceConfigurationInternal(draft, startNewTest, approvedSave, source, selected);
+  applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false,
+    options: WorkspaceApplySource = { source: 'save' }): Promise<WorkspaceApplyResult> {
+    return this.applyWorkspaceConfigurationInternal(draft, startNewTest, options);
   }
 
-  private async applyWorkspaceConfigurationInternal(draft: PackConfigurationDraft, startNewTest: boolean, approvedSave: WorkspaceSaveFailure | undefined,
-    source: 'save' | 'saved', selected: readonly SavedStamp[] | undefined, retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
+  private async applyWorkspaceConfigurationInternal(draft: PackConfigurationDraft, startNewTest: boolean,
+    { source, selected }: WorkspaceApplySource, retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
     if (this.applyingWorkspace || this.writeBarrier || this.observing || this.destroyed) {
       return { ok: false, message: '正在应用工作版本或游戏已退出。' };
     }
@@ -1781,8 +1808,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     let restoreHolds: readonly RestoreHold[] = [];
     let phase: WorkspaceApplyPhase = 'resolve-inputs';
     const startedAt = performance.now();
-    const pendingSave = this.pendingWorkspaceSave;
-    this.pendingWorkspaceSave = undefined;
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
       let inputs = this.packageLibrary.recordsForConfiguration(plan);
@@ -1793,53 +1818,49 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
       const copies = this.workingCopies.capture();
       const enabled = new Set(inputs.map(record => record.id));
-      const saving = source === 'saved' ? [] : [...copies.values()].filter(copy => !authorFiles || enabled.has(copy.recordId));
+      const buildCopies = new Map(source === 'saved' ? [] : [...copies].filter(([id]) =>
+        enabled.has(id) && !this.workingCopies.isAuthorView(id)));
+      const saving = source === 'saved' ? [] : [...copies.values()].filter(copy => enabled.has(copy.recordId)
+        && this.workingCopies.isDirty(copy.recordId));
+      const expectedSaved = this.expectedWorkspaceSources(inputs, selected);
       phase = 'save-working-files';
-      const expectedSaved = new Map(selected?.map(stamp => [stamp.recordId, stamp]));
-      if (selected && inputs.some(record => record.authorFiles && packEditingMode(record) === 'editing'
-        && !expectedSaved.has(record.id))) {
-        throw new Error('缺少所选作者文件的已保存凭据，请重新核对采用范围。');
-      }
       const outcomes = await Promise.allSettled(saving.map(async copy => {
         if (!this.workingCopies.isAuthorView(copy.recordId)) {
           await this.workingCopies.flush(copy);
           return;
         }
-        const { outcome, saved } = await this.workingCopies.saveAuthorTarget(copy);
+        const confirmed = expectedSaved.get(copy.recordId);
+        const { outcome, saved } = await this.workingCopies.saveAuthorTarget(copy, true);
         if (outcome && outcome.status !== 'saved') throw new AuthorActionNotSaved(outcome);
         if (!saved) throw new Error('无法确定本次已保存的作者版本。');
+        if (confirmed && !sameSavedStamp(confirmed, saved)
+          && (!outcome || !sameSavedStamp(confirmed, outcome.receipt.before))) {
+          throw new AuthorWriteConflict('head-moved', '作者底本已变化；已完成的保存保留，但本次不采用，请重新核对。');
+        }
         expectedSaved.set(copy.recordId, saved);
       }));
       const failed = outcomes.flatMap((outcome, index) => outcome.status === 'rejected'
         ? [{ recordId: saving[index].recordId, revision: saving[index].revision,
+          code: outcome.reason instanceof AuthorSaveUnconfirmed ? 'unconfirmed' as const
+            : outcome.reason instanceof AuthorActionNotSaved && outcome.reason.outcome.status === 'superseded' ? 'superseded' as const
+            : outcome.reason instanceof AuthorWriteConflict
+              || outcome.reason instanceof AuthorActionNotSaved && outcome.reason.outcome.status === 'conflict' ? 'conflict' as const : 'failed' as const,
           reason: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason) }] : []);
-      if (failed.length) {
-        const currentCopies = this.workingCopies.capture();
-        const canContinue = failed.every(row => !plan.enabledIds.includes(row.recordId));
-        const planKey = JSON.stringify({ plan, startNewTest });
-        const approved = canContinue && approvedSave && pendingSave?.failure === approvedSave
-          && pendingSave.plan === planKey && pendingSave.runningRevision === revision && inputs.length === pendingSave.inputs.length
-          && inputs.every((record, index) => record === pendingSave.inputs[index])
-          && copies.size === pendingSave.copies.size && copies.size === currentCopies.size
-          && saving.every(copy => pendingSave.copies.get(copy.recordId) === copy && currentCopies.get(copy.recordId) === copy)
-          && JSON.stringify(failed) === JSON.stringify(approvedSave.failed);
-        if (!approved) {
-          const saveFailure = { failed, canContinue };
-          if (canContinue) this.pendingWorkspaceSave = { failure: saveFailure, plan: planKey, runningRevision: revision, inputs, copies };
-          return { ok: false, phase, saveFailure, message: `工作文件保存失败：${failed.map(row => `${row.recordId}（${row.reason}）`).join('、')}` };
-        }
-      }
+      if (failed.length) return { ok: false, phase, saveFailure: { failed },
+        message: '未完成作者保存，未开始采用：' + failed.map(row => row.recordId + '（' + row.reason + '）').join('、') };
       phase = 'protect-working-drafts';
       const capturedDrafts = this.adoption ? [...this.workingCopies.capture()]
         .filter(([id]) => this.workingCopies.isAuthorView(id)) : [];
       const protectedDrafts = (await Promise.all(capturedDrafts.map(([id]) =>
         this.workingCopies.protectSwitchDraft(id))))
         .flatMap(result => result.kind === 'protected' ? [result.stamp] : []);
+      const capturedIds = new Set(capturedDrafts.map(([id]) => id));
       const draftsStillCurrent = () => capturedDrafts.every(([id, copy]) => this.workingCopies.get(id) === copy)
-        && protectedDrafts.every(stamp => this.workingCopies.switchDraftStillCurrent(stamp));
+        && protectedDrafts.every(stamp => this.workingCopies.switchDraftStillCurrent(stamp))
+        && (!this.adoption || [...this.workingCopies.capture().keys()].every(id => capturedIds.has(id)
+          || !this.workingCopies.isAuthorView(id) || !this.workingCopies.isDirty(id)));
 
       phase = 'build-candidate';
-      const buildCopies = new Map(saving.filter(copy => !this.workingCopies.isAuthorView(copy.recordId)).map(copy => [copy.recordId, copy]));
       if (authorFiles) {
         const current = this.packageLibrary.recordsForConfiguration(plan);
         // The first save of a generated preview may add its owner marker without changing the catalog content.
@@ -1848,7 +1869,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         }
         inputs = current;
       }
-      for (const copy of saving) {
+      for (const copy of source === 'saved' ? [] : copies.values()) {
         const input = copy.fieldInputs?.[0];
         if (enabled.has(copy.recordId) && input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
       }
@@ -2150,7 +2171,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     this.destroyed = true;
     this.workspaceEditors = undefined;
     this.authoringCheckpoint = undefined;
-    this.pendingWorkspaceSave = undefined;
     this.active.write.revoke();
     try { releaseUi?.(); }
     catch (error) { console.warn('[AronaClicker] 界面退出清理失败：', error); }

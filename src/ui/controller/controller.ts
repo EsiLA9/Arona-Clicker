@@ -3089,11 +3089,14 @@ hasUnsubmittedAuthorInput(): boolean {
     const selection = this.packConfiguration.read();
     const formal = this.host.packs.getPackConfiguration?.();
     if (selection?.busy) return;
-    const saves = Boolean(author?.workingCopies.hasUnsavedWork);
-    const local = this.hasUnsubmittedAuthorInput();
-    const pendingSelection = Boolean(selection && hasDatapackWorkspaceChanges(selection, formal));
+    const pending = () => {
+      const latest = this.packConfiguration.read();
+      return { saves: Boolean(author?.workingCopies.hasUnsavedWork), local: this.hasUnsubmittedAuthorInput(),
+        pendingSelection: Boolean(latest && hasDatapackWorkspaceChanges(latest, this.host.packs.getPackConfiguration?.())) };
+    };
     const decide = (pendingFiles: boolean, couldNotRead = false) => {
       if (!current()) return;
+      const { saves, local, pendingSelection } = pending();
       if (!saves && !local && !pendingSelection && !pendingFiles && !couldNotRead) {
         this.finishAuthoringNavigation(false);
         return;
@@ -3119,6 +3122,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const enabled = selection?.draftEnabledIds ?? formal?.enabledIds ?? [];
     const files = enabled.filter(id => author?.hasStoredAuthorFilePack(id));
     const read = this.host.packs.readPackWorkStates;
+    const { saves, local, pendingSelection } = pending();
     if (saves || local || pendingSelection || !files.length || !read) {
       decide(false);
       return;
