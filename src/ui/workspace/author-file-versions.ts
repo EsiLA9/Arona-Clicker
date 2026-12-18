@@ -24,7 +24,7 @@ export interface AuthorFileVersionTarget {
 }
 
 export function renderAuthorFileVersionCommand(ctx: UIContext): string {
-  return renderEditorTool(ctx, 'restart', '版本…', authorFileVersionAction);
+  return renderEditorTool(ctx, 'restart', '文件版本', authorFileVersionAction);
 }
 
 export function hasAuthorFileVersionTarget(target: AuthorFileVersionTarget | undefined): target is AuthorFileVersionTarget {

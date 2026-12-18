@@ -197,6 +197,11 @@ try {
     const layout = () => evaluate("document.querySelector('[data-editor-workspace]')?.dataset.editorWorkspaceView");
     const initialLayout = await layout();
     assert.equal(await evaluate("Boolean(document.querySelector('[data-editor-workspace-action=toggle-focus]'))"), false);
+    const ribbon = '.editor-workspace__ribbon';
+    const ribbonControls = () => evaluate(`[...document.querySelectorAll('${ribbon} button, ${ribbon} select')].map(el =>
+      el.dataset.editorWorkspaceAction || el.dataset.authoringAction || el.dataset.editorAction || 'view')`);
+    const coreControls = ['view','mode','back'];
+    assert.deepEqual(await ribbonControls(), coreControls, 'World should no longer duplicate the left tree commands in Ribbon');
     const backToLocation = '[data-editor-workspace-action="return-location"]';
     const locateMenu = '[data-editor-tab][data-current="true"] [data-editor-locate-menu]';
     const menu = '[popover]:popover-open';
@@ -411,6 +416,15 @@ try {
       key:${JSON.stringify(navi.b)} }).row`), 'the exact author index has not settled');
     await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)}, 'activeStories', ${JSON.stringify(navi.id)},
       'story/native-linked-navi.json')`), 'the actual author Entry fixture did not open');
+    const docTools = '.story-editor-document-controls';
+    const more = docTools + ' .story-editor-document-tools';
+    const normalRibbon = ['preview','review-author-file-versions', ...coreControls];
+    assert.deepEqual(await ribbonControls(), normalRibbon, 'Entry Ribbon should only have switches/versions');
+    await clickVisible(more + ' > summary');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll('${more} button[data-authoring-action]')].map(el => el.dataset.authoringAction)`),
+      ['check', 'pack', 'apply']);
+    assert.equal(await evaluate(`document.querySelectorAll('${docTools} [data-editor-action="save"]').length`), 1);
+    await clickVisible(more + ' > summary');
     const entryField = '[data-working-entry-field="storyId"]';
     const controls = '[data-reference-control]:has(' + entryField + ')';
     const chooseStory = controls + ' [data-reference-navi]';
@@ -629,6 +643,101 @@ try {
     assert.equal(await savedHead(), versionHead);
     assert.equal((await read()).adoptionId, healed.adoptionId);
     const entityVersions = { provider:'entity-document', currentHead:versionHead, scopeIncludesSibling:true, cancelledWithoutWrite:true };
+    assert.deepEqual(await ribbonControls(), ['review-author-file-versions', ...coreControls]);
+    await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="author-maintenance"]');
+    await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot)}))`),
+      'The standalone maintenance left rail no longer enters the tool');
+    assert.deepEqual(await ribbonControls(), coreControls);
+    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)},'stories',${JSON.stringify(navi.a)},'story/native-linked-navi.json')`),
+      'the actual authored Story did not open');
+    assert.deepEqual(await ribbonControls(), normalRibbon, 'Story Ribbon should only have switches/versions');
+    const mode = ribbon + ' [data-editor-workspace-action="mode"]';
+    await clickVisible(mode);
+    await wait(() => evaluate("document.querySelector('[data-editor-workspace]').dataset.editorWorkspaceMode === 'classic'"),
+      'the unchanged Classic mode switch did not work');
+    await clickVisible('[data-editor-workspace-header] [data-editor-workspace-action="mode"]');
+    assert.deepEqual(await ribbonControls(), normalRibbon);
+
+    const grip = '[data-editor-workspace-ribbon-grip]';
+    const key = async (key, windowsVirtualKeyCode) => {
+      for (const type of ['rawKeyDown','keyUp']) await send('Input.dispatchKeyEvent',{type, key, windowsVirtualKeyCode});
+    };
+    const narrowRibbon = [];
+    for (const width of [1100, 680, 390]) {
+      await send('Emulation.setDeviceMetricsOverride', { width, height:760, deviceScaleFactor:1, mobile:false });
+      for (const [density, arrow, code] of [['compact','ArrowUp',38],['expanded','ArrowDown',40]]) {
+        const gripHit = await evaluate(`(() => {
+          const node=document.querySelector('[data-editor-workspace-ribbon-grip]');
+          const r=node.getBoundingClientRect();
+          const hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
+          return { left:r.left, top:r.top, gripWidth:r.width, height:r.height, viewport:innerWidth, hit:hit?.className,
+            visible: hit===node };
+        })()`);
+        assert.ok(gripHit.visible, JSON.stringify({ width, density, ...gripHit }));
+        await clickVisible(grip);
+        await key(arrow, code);
+        await wait(() => evaluate(`document.querySelector('[data-editor-workspace-header]').dataset.editorWorkspaceRibbon === '${density}'`),
+          'Ribbon density grip did not switch to ' + density);
+        const fit = await evaluate(`(() => {
+          const ribbon = document.querySelector('.editor-workspace__ribbon');
+          const rect = ribbon.getBoundingClientRect();
+          const controls = [...ribbon.querySelectorAll('.editor-workspace__tool')];
+          const band = controls.map(el => { const r=el.getBoundingClientRect(); return (r.top+r.bottom)/2; });
+          return { width:${width}, density:${JSON.stringify(density)}, height:rect.height, inside:rect.right <= innerWidth + 1, scroll:ribbon.scrollWidth-ribbon.clientWidth,
+            oneRow: Math.max(...band)-Math.min(...band) <= 3, reachable:controls.every(el => {
+              const r=el.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2, (r.top+r.bottom)/2);
+              return hit === el || el.contains(hit);
+            }) };
+        })()`);
+        assert.ok(fit.inside && fit.oneRow && fit.reachable, JSON.stringify(fit));
+        assert.equal(fit.scroll, 0, JSON.stringify(fit));
+        narrowRibbon.push(fit);
+      }
+    }
+    await send('Emulation.clearDeviceMetricsOverride');
+    const viewSelect = ribbon + ' [data-editor-workspace-view-select]';
+    await clickVisible(viewSelect);
+    await key('End',35); await key('Enter',13);
+    await wait(async () => (await layout()) === 'focus', 'Ribbon view selector did not switch to center-only view');
+    await clickVisible(viewSelect);
+    await key('Home',36); await key('Enter',13);
+    await wait(async () => (await layout()) === 'three', 'Ribbon view selector did not return the left and right panes');
+
+    const newStory = '.story-editor-left [data-editor-action="new"]';
+    await clickVisible(newStory);
+    await wait(() => evaluate("Boolean(document.querySelector('.app-modal.is-open [data-story-new-mod]'))"),
+      'New Story was not available from the left directory');
+    await clickVisible('.app-modal.is-open .modal-close');
+    await clickVisible(docTools + ' [data-editor-action="save"]');
+    await wait(() => evaluate("document.querySelector('[data-story-author-save-status]')?.textContent.includes('已保存')"),
+      'The relocated Story Save control did not reach the working-file save');
+    assert.equal(await savedHead(), versionHead);
+    await clickVisible(more + ' > summary');
+    const previewSelection = more + ' [data-authoring-preview-entry]';
+    await clickVisible(previewSelection);
+    await key('Home',36); await key('Enter',13);
+    assert.equal(await evaluate(`document.querySelector('${previewSelection}').value`), '');
+    await clickVisible(previewSelection);
+    await key('End',35); await key('Enter',13);
+    const chosenEntry = await evaluate(`document.querySelector('${previewSelection}').value`);
+    assert.ok(chosenEntry, 'The relocated Story trial-entry selector failed to choose an actual entry');
+    assert.equal(await evaluate(`document.querySelector('${more}').open`), true);
+    await clickVisible(ribbon + ' [data-authoring-action="preview"]');
+    await wait(() => evaluate(`__ui.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
+      'The Story Ribbon did not start preview from the locally selected entry');
+    assert.deepEqual(await ribbonControls(), ['close-preview', 'mode']);
+    await evaluate('window.previewBeforeRestart = __ui.storyEditor.preview');
+    await clickVisible('.story-preview-route-actions [data-authoring-action="restart-preview"]');
+    await wait(() => evaluate(`__ui.storyEditor.preview !== window.previewBeforeRestart
+      && __ui.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
+      'Restarting inside the preview pane did not open a new session for the chosen entry');
+    await evaluate('delete window.previewBeforeRestart');
+    await clickVisible(ribbon + ' [data-authoring-action="close-preview"]');
+    await wait(() => evaluate('!__ui.storyEditor.state.preview'), 'The simplified Ribbon did not leave Story playback');
+    assert.deepEqual(await ribbonControls(), normalRibbon);
+    assert.equal(await savedHead(), versionHead);
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     assert.equal(dialogs, 0);
@@ -636,7 +745,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance, entityVersions,
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance, entityVersions, ribbon: { narrowRibbon, chosenEntry, oldPackShortcut: false },
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {

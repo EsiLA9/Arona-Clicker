@@ -2323,20 +2323,14 @@ export class StoryEditorController {
     root.addEventListener('click', event => {
       const shell = owner(event);
       const element = event.target instanceof Element
-        ? event.target.closest<HTMLButtonElement>('button[data-editor-workspace-action], [data-editor-workspace-header] button[data-editor-action], [data-editor-workspace-header] button[data-authoring-action]') : null;
+        ? event.target.closest<HTMLButtonElement>('button[data-editor-workspace-action], [data-editor-workspace-header] button[data-authoring-action]') : null;
       if (!shell || !element || element.disabled) return;
       const intent = element.dataset.editorWorkspaceAction;
-      const action = element.dataset.editorAction;
       if (intent === 'mode' || intent === 'back') return;
       if (this.state.preview) {
-        if (element.dataset.authoringAction === 'restart-preview' || element.dataset.authoringAction === 'close-preview') this.authoringClick(element);
+        if (element.dataset.authoringAction === 'close-preview') this.authoringClick(element);
       } else if (editorLayout.state.mode === 'advanced') {
-        if (intent === 'open') {
-          const previous = this.explorerState.auxiliaryTool;
-          this.explorerState.auxiliaryTool = undefined;
-          if (this.ctrl.setActiveEditorExplorer('story', { pane: 'sidebar-stories', channel: this.queryChannel() })) this.revealWorkspaceLeft();
-          else this.explorerState.auxiliaryTool = previous;
-        } else if (intent === 'issue') {
+        if (intent === 'issue') {
           const draft = currentDraft(this.state);
           const issue = draft?.editorIssues?.find(item => item.nodeId);
           if (draft && issue) {
@@ -2344,21 +2338,7 @@ export class StoryEditorController {
             this.locateIssue(draft, issue.path);
             this.revealNodeId = this.state.selectedNodeId;
           }
-        } else if (action === 'open-pack-manager') {
-          if (this.beforeLeave()) { this.ctrl.navigateToService('datapack'); this.ctrl.render(); }
-          return;
-        } else if (action) this.action(action, element);
-        else if (element.dataset.authoringAction) this.authoringClick(element);
-      }
-      this.requestRefresh();
-    }, options);
-    root.addEventListener('change', event => {
-      const field = event.target;
-      if (!owner(event) || !(field instanceof HTMLSelectElement) || !field.closest('[data-editor-workspace-header]')) return;
-      if (field.hasAttribute('data-editor-workspace-view-select')) return;
-      if (field.hasAttribute('data-authoring-preview-entry')) {
-        const draft = currentDraft(this.state);
-        if (draft) (this.state.previewEntryByDraft ??= new Map()).set(draft.draftId, field.value);
+        } else if (element.dataset.authoringAction) this.authoringClick(element);
       }
       this.requestRefresh();
     }, options);

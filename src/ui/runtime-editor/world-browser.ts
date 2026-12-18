@@ -17,7 +17,7 @@ import { renderEditorReviewFields, renderEditorReviewSection } from '../workspac
 import type { UIContext } from '../runtime/context';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
 import type { WorkspaceColumnSpec } from '../components/shared/workspace-frame';
-import { editorLayout, renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
+import { editorLayout } from '../workspace/editor-workspace';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { renderWorkingListButton, type openWorkingListDialog } from '../workspace/working-list-controls';
 import { setValueAt, valueAt, type ValuePath } from '../story-editor/structured-value';
@@ -31,7 +31,7 @@ import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-c
 import type { AuthorFileVersionTarget } from '../workspace/author-file-versions';
 import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
-import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
+import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { resolveWorldSummary, worldBrowseProviderKey, worldEntityKey, worldExplorerNodes, type WorldBrowseInstance, type WorldEntityRef, type WorldSummary } from './world-browser-provider';
 import { runtimeEditorFieldViews } from './form';
 import { renderTagList } from './collections';
@@ -1169,16 +1169,8 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
   ];
 }
 
-function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusinessChrome {
-  return {
-    canDuplicate: true,
-    commands: renderEditorToolGroup('世界内容', renderEditorTool(ctx, 'locate', '显示目录', 'locate-world')),
-    status: '当前运行内容',
-  };
-}
-
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated, openDeviceQuery), ...worldEditorBusinessChrome(ctx) };
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated, openDeviceQuery), canDuplicate: true, commands: '', status: '当前运行内容' };
 }

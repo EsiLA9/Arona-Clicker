@@ -142,7 +142,6 @@ export interface EditorWorkspaceChrome {
 const toolPaths = {
   open: 'M2.5 7V5h7l2 2h8v3M2.5 7v12h16l3-9H7l-3 9',
   new: 'M13 3H5v18h14V9l-6-6v6h6M8 14h8m-4-4v8',
-  save: 'M4 3h13l3 3v15H4zM7 3v6h9V3M8 21v-8h8v8',
   play: 'M8 4v16l13-8z',
   check: 'M14 3H5v18h14V8l-5-5v5h5M8 14l2.5 2.5L16 11',
   pack: 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9m-5-16 9 5',
@@ -151,8 +150,6 @@ const toolPaths = {
   mode: 'M4 4h16v12H4zM8 20h8m-4-4v4',
   locate: 'M12 3v4m0 10v4M3 12h4m10 0h4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   edit: 'm4 20 1-5L16 4l4 4L9 19l-5 1M14 6l4 4',
-  trash: 'M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7',
-  back: 'm10 5-7 7 7 7M3 12h17',
   exit: 'M10 20H4V4h6m-1 8h12m-5-5 5 5-5 5',
   restart: 'M4 11a8 8 0 1 1 2 7M4 5v6h6',
   stop: 'M6 6h12v12H6z',
@@ -163,10 +160,10 @@ export function editorToolIcon(icon: keyof typeof toolPaths): string {
 }
 
 export function renderEditorTool(ctx: UIContext, icon: keyof typeof toolPaths, label: string, action: string,
-  options: { kind?: 'editor' | 'authoring' | 'workspace'; large?: boolean; reason?: string; key?: string } = {}): string {
+  options: { kind?: 'authoring'; reason?: string; key?: string } = {}): string {
   const e = ctx.escapeHtml;
-  return `<button type="button" class="editor-workspace__tool${options.large ? ' editor-workspace__tool--large' : ''}"
-    data-${options.kind === 'authoring' ? 'authoring' : options.kind === 'editor' ? 'editor' : 'editor-workspace'}-action="${e(action)}"
+  return `<button type="button" class="editor-workspace__tool"
+    data-${options.kind ?? 'editor-workspace'}-action="${e(action)}"
     data-editor-key="${e(options.key ?? `ribbon:${action}`)}"${options.reason ? ` disabled title="${e(options.reason)}"` : ''}>${editorToolIcon(icon)}<span>${e(label)}</span></button>`;
 }
 
@@ -609,7 +606,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const packStatus = status ? e(editorPackOrganizationLabel(status)) : undefined;
   return {
     header: `<header class="editor-workspace__header" data-editor-workspace-header${advanced ? ` data-editor-workspace-ribbon="${ribbon}"` : ''}>
-      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', `<div class="editor-workspace__tool-stack">${view}${mode}${exit}</div>`)}</div>
+      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', view + mode + exit)}</div>
         <div class="editor-workspace__ribbon-grip" data-editor-workspace-ribbon-grip data-editor-key="ribbon-grip"
           role="separator" tabindex="0" aria-orientation="horizontal" aria-label="工具栏高度" aria-valuemin="0" aria-valuemax="1"
           aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="拖动或双击切换工具栏密度"></div>`

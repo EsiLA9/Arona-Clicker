@@ -399,6 +399,11 @@
 .story-preview-checkpoint .mini-action { min-height: 34px; padding: 6px 10px; font-size: 13px; }
 .story-editor-composer { gap: 6px; }
 .story-editor-composer > .story-editor-actions--tools { gap: 4px; }
+.story-editor-document-controls { align-items: flex-start; }
+.story-editor-document-tools { min-inline-size: 0; }
+.story-editor-document-tools > summary { cursor: pointer; padding: 3px 8px; min-height: 26px; font-size: 12px; line-height: 1.25; }
+.story-editor-document-tools > div { margin-block-start: 4px; }
+.story-editor-document-tools select { max-inline-size: 100%; }
 .story-editor-composer > .story-editor-actions--tools > .mini-action {
   min-height: 26px;
   padding: 3px 8px;

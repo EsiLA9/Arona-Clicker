@@ -45,6 +45,9 @@
   width: 100%;
   max-width: none;
   padding: 0;
+  /* The game's narrow auto-height shell clips this flex workbench to zero. */
+  height: 100vh;
+  height: 100dvh;
 }
 .console-shell:has(> .workspace-page-content > .editor-workspace[data-editor-workspace-mode='advanced']) > :is(.topbar, footer) { display: none; }
 .editor-workspace__body { display: flex; min-width: 0; min-height: 0; }
@@ -63,8 +66,16 @@
 .editor-workspace__ribbon {
   display: flex;
   align-items: stretch;
+  gap: 10px;
   padding-inline: 5px;
   overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, currentColor 40%, transparent) transparent;
+}
+@media (max-width: 460px) {
+  .editor-workspace__ribbon { gap: 5px; }
+  .editor-workspace__view > svg,
+  .editor-workspace__ribbon :is([data-editor-workspace-action='mode'], [data-editor-workspace-action='back']) > svg { display: none; }
 }
 .editor-workspace__header[data-editor-workspace-ribbon] {
   position: relative;
@@ -94,18 +105,9 @@
 }
 .editor-workspace__splitter:is(:hover, [data-dragging]) { color: var(--cyan); }
 .editor-workspace__splitter:is(:hover, [data-dragging])::before { opacity: 1; }
-.editor-workspace__group {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  margin-block: 3px;
-  padding-inline: 8px;
-}
-.editor-workspace__group + .editor-workspace__group { border-inline-start: 1px solid var(--editor-ribbon-line); }
-.editor-workspace__group-body { display: flex; align-items: center; gap: 4px; }
-.editor-workspace__group-label { order: -1; opacity: .72; font-size: 11px; white-space: nowrap; }
-.editor-workspace__tool-stack { display: flex; align-items: center; gap: 2px; }
+.editor-workspace__group { flex: 0 0 auto; margin-block: 3px; }
+.editor-workspace__group-body { display: flex; align-items: center; gap: 2px; }
+.editor-workspace__group-label { display: none; }
 .editor-workspace__tool {
   display: inline-flex;
   align-items: center;
@@ -121,7 +123,6 @@
   white-space: nowrap;
 }
 button.editor-workspace__tool { cursor: pointer; }
-.editor-workspace__tool--large { font-weight: 600; }
 .editor-workspace__tool svg { width: 16px; height: 16px; flex: 0 0 auto; }
 .editor-workspace__tool:disabled { opacity: .48; cursor: not-allowed; }
 .editor-workspace__tool:not(:disabled):hover,
@@ -140,25 +141,16 @@ button.editor-workspace__tool { cursor: pointer; }
 }
 [data-editor-workspace-ribbon='expanded'] .editor-workspace__group {
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: 3px;
-  margin-block: 5px;
-  padding-inline: 10px;
+  gap: 1px;
+  margin-block: 4px;
 }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__group-body { gap: 6px; }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__group-label { order: 0; text-align: center; }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__tool-stack { display: grid; gap: 0; }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__tool { min-height: 21px; }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__tool--large {
-  min-height: 54px;
-  min-width: 56px;
-  flex-direction: column;
-  justify-content: center;
-  padding-inline: 7px;
-  font-weight: inherit;
+[data-editor-workspace-ribbon='expanded'] .editor-workspace__group-label {
+  display: block;
+  text-align: center;
+  opacity: .72;
+  font-size: 11px;
+  white-space: nowrap;
 }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__tool--large svg { width: 23px; height: 23px; }
 .author-version-dialog {
   box-sizing: border-box;
   width: min(720px, calc(100vw - 32px));
@@ -499,6 +491,4 @@ button.editor-workspace__tool { cursor: pointer; }
   border-radius: 8px;
   background: var(--panel-light);
 }
-.editor-workspace__group-body > .editor-author-property { display: flex; flex-direction: row; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
-[data-editor-workspace-ribbon='expanded'] .editor-workspace__group-body > .editor-author-property { display: grid; gap: 3px; }
 .editor-author-error .mini-action { margin-inline-start: 8px; }

@@ -2574,14 +2574,11 @@ export class UIController {
         if (!this.returnWorkbenchLocation()) this.toast.show('上一工作台位置已不可返回；当前窗口未改变。', 'error');
         return;
       }
-      if (action === 'duplicate' || action === 'locate' || action === 'locate-world') {
+      if (action === 'duplicate' || action === 'locate-world') {
         event.preventDefault(); event.stopPropagation();
-        const activeProvider = this.browseInstances.active?.providerKey;
         const handled = action === 'duplicate'
           ? this.workbench.duplicateActive()
-          : action === 'locate'
-            ? this.locateActiveEditorResource('type')
-            : activeProvider === worldBrowseProviderKey && this.locateActiveEditorResource('type');
+          : this.browseInstances.active?.providerKey === worldBrowseProviderKey && this.locateActiveEditorResource('type');
         if (!handled) this.toast.show('当前资源无法执行此操作。', 'error');
         else if (action === 'duplicate') this.flushUIUpdates();
         return;
