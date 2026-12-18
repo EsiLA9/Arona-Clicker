@@ -208,6 +208,13 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const previewStatus = dialog.querySelector<HTMLElement>('[data-working-version-text-status]')!;
   const notice = dialog.querySelector<HTMLElement>('[data-working-version-notice]')!;
   let shownVersion: AuthorVersionDocument | undefined;
+  const reflectHistory = () => {
+    const holding = history.blocked();
+    for (const button of liveActions.querySelectorAll<HTMLButtonElement>('button[data-modal-action="undo"],button[data-modal-action="redo"]')) {
+      button.disabled = Boolean(versions.current()) || holding;
+      button.title = holding ? '等上一次撤销或重做保存；若保存失败，请点立即保存重试。' : '';
+    }
+  };
   const reflectVersions = () => {
     if (!dialog.isConnected || !versionControls) return;
     const item = versions.current();
@@ -215,6 +222,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     liveActions.inert = Boolean(item);
     liveActions.style.display = item ? 'none' : 'contents';
     for (const button of liveActions.querySelectorAll<HTMLButtonElement>('button')) button.disabled = Boolean(item);
+    reflectHistory();
     preview.hidden = !item;
     versions.reflect(versionControls);
     notice.innerHTML = versions.notice({ escapeHtml });
@@ -431,7 +439,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
       if (pathsChanged) showPaths(next.baseline.some(file => file.path === selectedPath) ? selectedPath : path);
       showFile();
     },
-    announce: message => { statusRequest++; status.textContent = message; },
+    announce: message => { statusRequest++; status.textContent = message; reflectHistory(); },
   });
   const unsubscribe = copies.subscribe(id, next => {
     if (writing || !dialog.isConnected) return;

@@ -10,11 +10,17 @@ export function createAuthorEditorHistory(writes: Port, id: string, view: {
 }) {
   const save = new AuthorViewSave(writes);
   let pending: PackWorkingCopy | undefined;
+  const blocked = () => {
+    if (!pending || !view.current(pending)) return false;
+    const phase = save.state(pending).kind;
+    return phase === 'saving' || phase === 'checking' || phase === 'failed' || phase === 'conflict';
+  };
   const observe = (copy: PackWorkingCopy) => ({
     current: () => view.current(copy),
     publish: (state: Parameters<typeof authorViewSaveLabel>[0]) => view.announce(authorViewSaveLabel(state)),
   });
   return {
+    blocked,
     owns: (copy: PackWorkingCopy) => pending === copy,
     retry(copy: PackWorkingCopy): boolean {
       if (pending !== copy) return false;
@@ -23,7 +29,7 @@ export function createAuthorEditorHistory(writes: Port, id: string, view: {
     },
     dispose: () => save.dispose(),
     move(direction: 'undo' | 'redo') {
-      if (!view.current()) return;
+      if (!view.current() || blocked()) return;
       try {
         const next = writes[direction](id);
         if (!next) return;

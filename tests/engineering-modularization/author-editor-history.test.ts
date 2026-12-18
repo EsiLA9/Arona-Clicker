@@ -95,12 +95,14 @@ it('shares a signed cross-file move across views, and publishes undo only after 
     const inverse = current;
     expect(inverse.revision).toBeGreaterThan(moved.revision);
     expect(notices.at(-1)).toBe('正在保存');
+    expect(history.blocked()).toBe(true);
     expect(traceWorkingDeclaration(inverse,witness,{...subject,path:sourcePath})).toMatchObject({status:'continuous',path:sourcePath});
     expect((await store.readAuthorPack(id))?.head).toBe(durable.head);
     history.move('redo');
     expect(current).toBe(inverse);
     release();
     await vi.waitFor(() => expect(notices.at(-1)).toMatch(/^已保存/));
+    expect(history.blocked()).toBe(false);
     expect((await store.readAuthorRevision(id,durable.head+1))?.changedPaths.slice().sort()).toEqual(['datapack.json',sourcePath,destinationPath].sort());
     expect(result((await open()).declaration(id,subject)).rows[0].source).toMatchObject({path:sourcePath});
     history.move('redo');
