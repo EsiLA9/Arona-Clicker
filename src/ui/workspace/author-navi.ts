@@ -10,6 +10,9 @@ export interface NaviRow {
   source: string;
   path: string;
   stage?: string;
+  sourceLabel?: string;
+  occurrence?: string;
+  inScope?: boolean;
   disabled?: boolean;
   storySearch?: StorySearchSubject;
 }
@@ -31,24 +34,25 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
   const rows = packs.flatMap(pack => {
     const declarations = index?.declarationsForRecord(pack.packRecordId);
     const source = pack.packRecordId;
+    const sourceLabel = [pack.name, pack.version && 'v' + pack.version].filter(Boolean).join(' · ');
     const subject = (id: string, label: string, path: string, definition?: StoryDef): StorySearchSubject => ({
       kind: 'story', id, label, definition, sourceKey: source, resourceKey: JSON.stringify([source, 'story', id]),
-      metadata: [source, path],
+      metadata: [sourceLabel, source, path],
     });
     if (declarations?.length) return declarations.flatMap(({ declaration }) =>
       declaration.record.table !== 'stories' || !declaration.key ? [] : [{
-        kind: 'story', source, value: declaration.key, label: declaration.name || declaration.key,
+        kind: 'story', source, sourceLabel, occurrence: declaration.record.occurrenceId, value: declaration.key, label: declaration.name || declaration.key,
         path: declaration.record.source.path, disabled: declaration.state === 'duplicate',
         storySearch: subject(declaration.key, declaration.name || declaration.key, declaration.record.source.path, declaration.record.value as StoryDef),
       }]);
     const released = new Map(readReleased?.(source)?.map(story => [story.id, story]));
-    return pack.stories.map(story => ({ kind: 'story', source, value: story.id, label: story.label, path: '', disabled: false,
+    return pack.stories.map(story => ({ kind: 'story', source, sourceLabel, value: story.id, label: story.label, path: '', disabled: false,
       storySearch: subject(story.id, story.label, '', released.get(story.id)) }));
   });
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.value, (counts.get(row.value) ?? 0) + 1);
   return rows.map(row => ({
-    ...row,
+    ...row, inScope: allowed.has(row.source),
     disabled: row.disabled || !allowed.has(row.source) || counts.get(row.value) !== 1,
   }));
 }
@@ -80,68 +84,6 @@ function bindResultKeys(input: HTMLInputElement, results: HTMLElement): void {
   results.addEventListener('keydown', navigate);
 }
 
-export function openAuthorNaviDropdown(anchor: HTMLElement, rows: NaviRow[], kind: string, select: NaviSelect,
-  more: (query: string) => void): () => void {
-  const panel = document.createElement('span');
-  panel.className = 'story-editor-required-flag-options';
-  panel.dataset.authorNaviDropdown = '';
-  const input = document.createElement('input');
-  input.type = 'search';
-  input.setAttribute('aria-label', '搜索关联剧情');
-  const results = document.createElement('span');
-  const message = document.createElement('span');
-  message.setAttribute('role', 'status');
-  const browse = document.createElement('button');
-  browse.type = 'button';
-  browse.className = 'mini-action';
-  browse.textContent = '查看全部结果';
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    panel.remove();
-    anchor.setAttribute('aria-expanded', 'false');
-  };
-  browse.onclick = event => {
-    event.stopPropagation();
-    const query = input.value;
-    close();
-    more(query);
-  };
-  function render() {
-    const matches = naviResults(rows, kind, input.value).filter(row => !row.disabled).slice(0, 8);
-    message.textContent = matches.length ? '' : '无可回填的结果';
-    results.replaceChildren(...matches.map(row => resultButton(row, () => {
-      if (!select(row)) {
-        message.textContent = '目标已失效，请重新搜索。';
-        return;
-      }
-      close();
-      anchor.focus({ preventScroll: true });
-    })));
-  }
-  panel.addEventListener('input', event => event.stopPropagation());
-  panel.addEventListener('click', event => event.stopPropagation());
-  input.oninput = render;
-  panel.addEventListener('focusout', event => {
-    if (!(event.relatedTarget instanceof Node && panel.contains(event.relatedTarget))) close();
-  });
-  panel.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing) return;
-    event.preventDefault();
-    event.stopPropagation();
-    close();
-    anchor.focus({ preventScroll: true });
-  });
-  bindResultKeys(input, results);
-  panel.append(input, results, message, browse);
-  anchor.after(panel);
-  anchor.setAttribute('aria-expanded', 'true');
-  render();
-  input.focus();
-  return close;
-}
-
 export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string, text: string, stage?: string | null) {
   const needle = text.trim().toLowerCase();
   const rank = (row: T) => Number(row.value.toLowerCase() !== needle);
@@ -155,7 +97,7 @@ export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string,
 
 // A synchronous snapshot binds both result views. Validate again at the caller's write boundary.
 export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect,
-  stage?: string | null, initial = '', openSource?: NaviSelect, onClose?: () => void): () => void {
+  stage?: string | null): () => void {
   const panel = document.createElement('dialog');
   panel.dataset.authorNaviDialog = '';
   panel.className = 'editor-modal-panel';
@@ -167,7 +109,6 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
   input.type = 'search';
   input.setAttribute('aria-label', '名称、ID、来源或路径');
   input.placeholder = '名称、ID、来源或路径';
-  input.value = initial;
   const filter = document.createElement('select');
   filter.hidden = kind !== 'group';
   filter.setAttribute('aria-label', '阶段筛选');
@@ -193,23 +134,12 @@ export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect
       });
       button.disabled = Boolean(row.disabled);
       line.append(button);
-      if (openSource) {
-        const open = document.createElement('button');
-        open.type = 'button';
-        open.className = 'mini-action';
-        open.textContent = '查看来源';
-        open.onclick = () => {
-          if (openSource(row)) panel.close();
-          else message.textContent = '该来源当前不可用。';
-        };
-        line.append(open);
-      }
       return line;
     }));
   };
   input.oninput = filter.onchange = render;
   bindResultKeys(input, list);
-  panel.onclose = () => { panel.remove(); onClose?.(); };
+  panel.onclose = () => panel.remove();
   document.body.append(panel);
   render();
   panel.showModal();

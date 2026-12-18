@@ -14,7 +14,8 @@ function referenceTargetKind(kind?: string): StoryEditorTarget['kind'] | undefin
 
 /** Decorate the next render before keyed reconciliation, keeping the original field as the write entry. */
 export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: StoryEditorTarget) => boolean,
-  cards?: { ctx: UIContext; resolve(target: StoryEditorTarget): StoryIdentity | undefined }): void {
+  cards?: { ctx: UIContext; resolve(target: StoryEditorTarget): StoryIdentity | undefined;
+    linkedStoryTitle?(id: string): string | undefined }): void {
   for (const field of root.querySelectorAll<ReferenceField>('[data-story-reference]')) {
     if (field.closest('[data-reference-control]')) continue;
     const label = field.dataset.referenceLabel || field.closest('label')?.firstChild?.textContent?.trim() || '内容';
@@ -23,9 +24,11 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-action';
     button.dataset.referenceNavi = ''; button.textContent = '选择…'; button.title = `打开${label} Navi`;
     button.setAttribute('aria-label', `选择${label}`); button.disabled = field.disabled || field instanceof HTMLInputElement && field.readOnly;
-    if (field.dataset.storyReference === 'story' && field.dataset.workingEntryField === 'storyId') {
-      row.classList.add('story-editor-required-flag');
-      button.setAttribute('aria-expanded', 'false');
+    const linkedStory = field.dataset.storyReference === 'story' && field.dataset.workingEntryField === 'storyId';
+    if (linkedStory && cards) {
+      field.hidden = true;
+      button.setAttribute('aria-haspopup', 'dialog');
+      row.classList.add('linked-story-field');
     }
     field.before(row); row.append(field, button);
     const kind = referenceTargetKind(field.dataset.storyReference);
@@ -36,9 +39,15 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
         const id = field instanceof HTMLSelectElement ? field.querySelector<HTMLOptionElement>('option[selected]')?.value ?? field.value : field.value;
         const target = { kind, id };
         const identity = cards.resolve(target);
-        row.insertAdjacentHTML('afterend', renderStoryEditorTarget(cards.ctx, kind, id, identity?.title ?? '',
-          Boolean(id) && hasTarget(target), { gradient: identity?.gradient, entryType: identity?.entryType }));
-        (row.nextElementSibling as HTMLElement).dataset.editorKey = `${row.dataset.editorKey}:target`;
+        const option = field instanceof HTMLSelectElement ? field.selectedOptions[0] : undefined;
+        const valid = !!id && hasTarget(target) && (!linkedStory || !option?.disabled && !option?.hasAttribute('data-reference-missing'));
+        const fallbackTitle = linkedStory && !valid && id && !option?.disabled ? cards.linkedStoryTitle?.(id) : undefined;
+        row.insertAdjacentHTML(linkedStory ? 'afterbegin' : 'afterend', fallbackTitle
+          ? `<span class="linked-story-field__title" title="${cards.ctx.escapeHtml(id)}">${cards.ctx.escapeHtml(fallbackTitle)}</span>`
+          : renderStoryEditorTarget(cards.ctx, kind, id, identity?.title ?? '',
+            valid, { gradient: identity?.gradient, entryType: identity?.entryType }));
+        (linkedStory ? row.firstElementChild as HTMLElement : row.nextElementSibling as HTMLElement)
+          .dataset.editorKey = `${row.dataset.editorKey}:target`;
       }
     }
   }

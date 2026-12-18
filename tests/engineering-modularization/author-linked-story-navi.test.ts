@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
+import { workingEntityFiles } from '../../src/data-services/datapack/working-definitions';
+import { editorLayout } from '../../src/ui/workspace/editor-workspace';
+import { UIController } from '../../src/ui/controller/controller';
+
+it('uses Entry’s single Story chooser without changing its left directory or writing on browse, cancel or stale confirmation', async () => {
+  vi.stubGlobal('Blob', NodeBlob);
+  const store = new IndexedDbPackSnapshotStore('linked-story-navi', undefined, undefined, new IDBFactory());
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  const old = editorLayout.state;
+  let controller: UIController | undefined;
+  try {
+    await game.restorePackManager(store);
+    await game.workingCopies.restore(store);
+    game.applyEnabledPacks();
+    const base = game.getRunningPackId('base')!;
+    const fork = await game.createAuthorEditingPack(base, 'linked-story-navi');
+    expect(fork.ok, fork.message).toBe(true);
+    const record = fork.packRecordId!;
+    const applied = await game.applyWorkspaceConfiguration({
+      enabledIds: library.configuration().enabledIds.map(id => id === base ? record : id),
+      order: library.configuration().order,
+    }, true);
+    expect(applied.ok, applied.message).toBe(true);
+    const initial = await game.openAuthoringWorkingView(record);
+    const source = await readWorkingProject(initial);
+    const entry = source.definitions.find(row => row.table === 'activeStories')!;
+    const original = entry.value as { id: string; storyId: string };
+    const example = source.definitions.find(row => row.table === 'stories')!.value as object;
+    const ids = ['base:story:navi_first', 'base:story:navi_second'];
+    const documents = [
+      { ...example, id: ids[0], name: '同名剧情', publicDescription: '甲的梗概（不是首句）' },
+      { ...example, id: ids[1], name: '同名剧情', publicDescription: '乙的独立梗概' },
+    ];
+    const path = 'story/navi-proof.json';
+    const seeded = game.workingCopies.writeFrom(initial, [{ path, text: JSON.stringify({ stories: documents }), create: true }]);
+    await game.workingCopies.flush(seeded);
+    game.retireLegacyAuthoring();
+    const ctrl = controller = new UIController(game, root, undefined, configuration);
+    ctrl.openStoryEditor(true);
+    await vi.waitFor(() => expect(ctrl.openAuthorDeclaration(record, 'stories', original.storyId)).toBe(true), { timeout: 3000 });
+    const explorer = ctrl.workbench.explorer;
+    const originalLeft = ctrl.columns.node('editor-workbench/editor-explorer')!;
+    const leftSearch = await vi.waitFor(() => {
+      const input = originalLeft.querySelector<HTMLInputElement>('[data-editor-explorer-query]');
+      expect(input).not.toBeNull();
+      return input!;
+    }, { timeout: 3000 });
+    leftSearch.value = '应该保持的左栏搜索';
+    leftSearch.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    await vi.waitFor(() => expect(ctrl.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] }).kind).toBe('unique'), { timeout: 3000 });
+    const session = ctrl.storyEditor as unknown as { readWorkingTarget(): { kind:string; id:string } | undefined };
+    await vi.waitFor(() => {
+      if (session.readWorkingTarget()?.id !== original.id) expect(ctrl.openAuthorDeclaration(record, 'activeStories', original.id)).toBe(true);
+      ctrl.flushUIUpdates();
+      expect(session.readWorkingTarget()).toMatchObject({ kind:'entry', id:original.id });
+    }, { timeout: 3000 });
+    const left = ctrl.columns.node('editor-workbench/editor-explorer')!;
+    const layout = root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView;
+    const side = () => { const state = explorer.snapshot('story'); return [state.queries, state.expandedOverrides, state.searchExpandedOverrides, state.selectedPlacementKey]; };
+    const leftBefore = side();
+    const active = ctrl.browseInstances.activeId;
+    const field = () => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!;
+    const trigger = () => field().closest('[data-reference-control]')!.querySelector<HTMLButtonElement>('[data-reference-navi]')!;
+    const open = () => {
+      expect(trigger().disabled, field().outerHTML.slice(0, 240)).toBe(false);
+      trigger().click();
+      const modal = document.querySelector<HTMLDialogElement>('dialog[data-linked-story-navi][open]')!;
+      expect(modal).not.toBeNull();
+      return modal;
+    };
+    const search = (modal: HTMLDialogElement, value: string) => {
+      const input = modal.querySelector<HTMLInputElement>('input[type=search]')!;
+      input.value = value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const pick = (modal: HTMLDialogElement, id: string) => [...modal.querySelectorAll<HTMLButtonElement>('[data-editor-explorer-action="open"]')]
+      .find(element => element.title.includes(id))!;
+    const confirm = (modal: HTMLDialogElement) => modal.querySelector<HTMLButtonElement>('[data-navi-confirm]')!;
+    const cancel = (modal: HTMLDialogElement) => modal.querySelector<HTMLButtonElement>('[data-navi-cancel]')!.click();
+    const summary = (modal: HTMLDialogElement) => modal.querySelector('[data-navi-summary]')?.textContent;
+
+    const first = open();
+    search(first, '同名剧情');
+    expect([...first.querySelectorAll('[data-editor-explorer-action="open"]')]).toHaveLength(2);
+    pick(first, ids[0]).click();
+    expect(summary(first)).toContain('甲的梗概（不是首句）');
+    pick(first, ids[1]).click();
+    expect(summary(first)).toContain('乙的独立梗概');
+    expect(summary(first)).not.toContain('甲的梗概');
+    expect(game.workingCopies.get(record)).toBe(seeded);
+    expect(field().value).toBe(original.storyId);
+    cancel(first);
+    expect(document.activeElement).toBe(trigger());
+    expect(side()).toEqual(leftBefore);
+
+    const stale = open();
+    search(stale, ids[1]); pick(stale, ids[1]).click();
+    const changed = game.workingCopies.writeFrom(seeded, [{ path, text: JSON.stringify({ stories: documents.map(row =>
+      row.id === ids[1] ? { ...row, publicDescription: '来源后来修改' } : row) }) }]);
+    confirm(stale).click();
+    expect(stale.querySelector('[data-navi-status]')?.textContent).toMatch(/已变化/);
+    expect(game.workingCopies.get(record)).toBe(changed);
+    cancel(stale);
+    await readWorkingProject(changed);
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      const result = ctrl.authoringProjectIndex()?.resolve({ recordId: record, table: 'stories', key: ids[1] });
+      expect(result?.kind === 'unique' && result.row.declaration.record.value).toMatchObject({ publicDescription: '来源后来修改' });
+    });
+
+    const modal = open();
+    expect(modal.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('');
+    search(modal, ids[1]); pick(modal, ids[1]).click();
+    expect(summary(modal)).toContain('来源后来修改');
+    expect(confirm(modal).disabled).toBe(false);
+    confirm(modal).click();
+    const final = game.workingCopies.get(record)!;
+    expect(final.revision).toBe(changed.revision + 1);
+    expect(workingEntityFiles(final, ['activeStories'], original.id)[0].rows.find(row => row.id === original.id)?.value.storyId).toBe(ids[1]);
+    expect(ctrl.browseInstances.activeId).toBe(active);
+    expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
+    expect(root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView).toBe(layout);
+    expect(side()).toEqual(leftBefore);
+    expect(document.querySelector('[data-linked-story-navi]')).toBeNull();
+    await game.workingCopies.flush(final);
+  } finally {
+    controller?.destroy(); game.dispose(); root.remove();
+    editorLayout.setMode(old.mode); editorLayout.setView(old.view); localStorage.clear();
+    await store.close(); vi.unstubAllGlobals();
+  }
+}, 30_000);

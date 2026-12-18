@@ -20,10 +20,12 @@ export function renderWorkingEntrySelect(ctx: UIContext, field: string, label: s
   options: readonly { value: string; label: string; disabled?: boolean }[], ref?: StoryReferenceKind): string {
   const e = ctx.escapeHtml;
   const current = value === undefined ? '' : String(value);
-  return `<label class="editor-author-property">${e(label)}<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}"` : ''}${disabled}>
+  // The Story reference row contains two independent buttons; a label would activate one from the other.
+  const tag = field === 'storyId' && ref === 'story' ? 'div' : 'label';
+  return `<${tag} class="editor-author-property">${e(label)}<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}" data-reference-label="${e(label)}"` : ''}${disabled}>
     ${options.some(option => option.value === current) ? '' : `<option value="${e(current)}" selected${current ? ' data-reference-missing' : ''}>${e(current ? `${current}（原值）` : '请选择')}</option>`}
     ${options.map(option => `<option value="${e(option.value)}"${option.value === current ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}
-  </select></label>`;
+  </select></${tag}>`;
 }
 
 export function renderWorkingEntryActivation(ctx: UIContext, row: Record<string, unknown>, pending: readonly WorkingFieldInput[] | undefined, disabled: string): string {

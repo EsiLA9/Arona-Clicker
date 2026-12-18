@@ -2,7 +2,8 @@ import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveResult } from '
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentQuery } from '../../data-services/authoring/content-query';
-import { openAuthorNavi, openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
@@ -81,7 +82,7 @@ import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStor
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import { type EditorResourceOpenRequest } from '../workspace/editor-resource-request';
-import { editorDirectoryContentOwner, sidebarInitIds } from './sidebar-tree';
+import { buildStoryExplorerNodes, editorDirectoryContentOwner, sidebarInitIds } from './sidebar-tree';
 import { refreshEditorDirectoryScrollbars } from '../workspace/editor-directory-scroll';
 import { editorExplorerScroll, refreshEditorExplorerColumn, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { storyEditorSceneTarget } from './scene-view';
@@ -4148,6 +4149,11 @@ export class StoryEditorController {
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
     prepareReferenceNavi(root, target => this.hasTarget(target), {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
+      linkedStoryTitle: id => {
+        const candidates = this.authoringProjectIndex?.candidates('stories', id) ?? [];
+        if (candidates.length === 1 && candidates[0].declaration.state !== 'duplicate') return candidates[0].declaration.name;
+        if (!candidates.length) return this.ctrl.game.registry.stories.get(id)?.name;
+      },
     });
   }
 
@@ -4165,36 +4171,58 @@ export class StoryEditorController {
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const kind = field.dataset.storyReference;
     if (kind === 'story' && field.dataset.workingEntryField === 'storyId') {
-      const generation = this.packQuery.getRunningPackRevision?.();
+      const viewCurrent = this.ctrl.captureActiveWorkbenchView();
       const index = this.ctrl.authoringProjectIndex();
       const origin = this.readWorkingTarget();
       if (origin?.kind !== 'entry') return;
-      const active = () => {
-        const current = this.readWorkingTarget();
-        return live() && !this.packQuery.isPackInteractionBlocked?.() && generation === this.packQuery.getRunningPackRevision?.()
-          && this.ctrl.authoringProjectIndex() === index && current?.kind === 'entry'
-          && origin.copy === current.copy && origin.path === current.path;
-      };
-      const rows = storyNaviRows(this.packQuery.getRunningPackSources?.() ?? [], origin.copy.recordId, index,
-        record => this.packQuery.getPackRecord?.(record)?.datapack.stories);
-      const select = (row: NaviRow) => {
-        if (!active() || row.disabled
-          || !referenceChoices(field).some(option => option.value === row.value && !option.disabled)
-          || this.workingEntryReference('story', row.value)) return false;
-        field.value = row.value;
-        field.dispatchEvent(new Event('change', { bubbles: true }));
-        return true;
-      };
-      this.closeAuthorNavi = openAuthorNaviDropdown(anchor, rows, kind, select, query => {
-        const close = openAuthorNavi(rows, kind, select, undefined, query,
-          row => active() && this.ctrl.openAuthorDeclaration(row.source, 'stories', row.value, row.path || undefined, true),
-          () => {
-            if (this.closeAuthorNavi !== close) return;
-            this.closeAuthorNavi = undefined;
-            if (live()) field.focus({ preventScroll: true });
+      const currentValue = field.value;
+      const rows = this.linkedStoryRows(origin.copy.recordId, index) ?? [];
+      const sourceCopies = new Map(rows.filter(row => row.inScope).map(row => [row.source, origin.copies.get(row.source)]));
+      const runtime = createUIContext(this.ctrl.game);
+      const projections: StoryExplorerProjection[] = [{
+        source: { kind: 'runtime' }, drafts: [], sourceOptions: [], runtimeScope: 'linked-story:runtime', available: true,
+      }];
+      for (const record of new Set(rows.filter(row => row.inScope && row.path).map(row => row.source))) {
+        const copy = sourceCopies.get(record);
+        const pack = this.packSource(record);
+        const project = copy && cachedWorkingProject(copy);
+        if (pack && project) projections.push({
+          source: { kind: 'pack', packId: record }, drafts: [], sourceOptions: [], runtimeScope: '', available: true,
+          sourceRegistry: storyPackCatalog([storyDatapackFromProject(project, pack.modName)]),
+        });
+      }
+      const directory = projections.flatMap(projection => {
+        const registry = projection.sourceRegistry ?? runtime.game.registry;
+        const authorPack = projection.source.kind === 'pack' ? projection.source.packId : undefined;
+        return buildStoryExplorerNodes(runtime, projection, sidebarInitIds(runtime, projection), registry.storyDirectories, 'stories')
+          .positions.map(node => {
+            if (node.resource?.kind !== 'story') return node;
+            const owner = registry.storyDirectoryContentOwner(node.resource.id, 'story');
+            const record = authorPack ?? (owner && this.packQuery.getRunningStoryPackId?.(owner));
+            // Runtime directory positions aren't evidence for an author's current file placement.
+            return { ...node, sourceKey: record && (authorPack || !sourceCopies.get(record)) ? record : undefined };
           });
-        this.closeAuthorNavi = close;
       });
+      const close = openLinkedStoryNavi(runtime, anchor, rows, directory, {
+        select: candidate => {
+          const current = this.readWorkingTarget();
+          if (!live() || !viewCurrent() || this.state.storageBlocked || current?.kind !== 'entry'
+            || current.copy !== origin.copy || current.path !== origin.path || current.row.id !== origin.row.id
+            || field.value !== currentValue || this.ctrl.authoringProjectIndex() !== index
+            || current.copies.get(candidate.source) !== sourceCopies.get(candidate.source)) {
+            return '来源或编辑位置已变化，请关闭后重新选择。';
+          }
+          try {
+            this.writeWorkingEntryStory(current, candidate.value, candidate);
+          } catch (error) { return error instanceof Error ? error.message : String(error); }
+        },
+        close: () => {
+          if (this.closeAuthorNavi !== close) return;
+          this.closeAuthorNavi = undefined;
+          if (anchor.isConnected && live()) anchor.focus({ preventScroll: true });
+        },
+      });
+      this.closeAuthorNavi = close;
       return;
     }
     this.selectionNaviOpen = true;
@@ -4988,13 +5016,9 @@ export class StoryEditorController {
         if (!['', 'false', 'true'].includes(target.value)) return;
         put(field, target.value === '' ? undefined : target.value === 'true');
       } else if (field === 'storyId') {
-        const packs = this.packQuery.getRunningPackSources?.();
-        if (this.workingEntryReference('story', target.value) || packs && !storyNaviRows(packs, copy.recordId,
-          this.ctrl.authoringProjectIndex()).some(row => row.value === target.value && !row.disabled)) {
-          target.value = String(current.storyId ?? '');
-          throw new Error('请选择当前包或已装载依赖中的唯一关联剧情。');
-        }
-        put(field, target.value);
+        try { this.writeWorkingEntryStory(working, target.value); }
+        catch (error) { target.value = String(current.storyId ?? ''); throw error; }
+        return;
       } else if (field === 'availableInits' && target instanceof HTMLInputElement) {
         const previous = Array.isArray(current.availableInits) ? current.availableInits : [];
         if (target.checked && this.workingEntryReference('init', target.value)) throw new Error('请选择有效的世界线。');
@@ -5012,6 +5036,28 @@ export class StoryEditorController {
       } else return;
       if (edits.length) this.commitWorkingEntryEdits(working, edits);
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
+  }
+
+  private linkedStoryRows(record: string, index = this.ctrl.authoringProjectIndex()) {
+    const packs = this.packQuery.getRunningPackSources?.();
+    if (!packs) return;
+    const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
+    return storyNaviRows(packs, record, index, id => this.packQuery.getPackRecord?.(id)?.datapack.stories)
+      .filter(row => row.path || !copies?.isAuthorView(row.source));
+  }
+
+  private writeWorkingEntryStory(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
+    storyId: string, expected?: NaviRow): void {
+    const { copy, row } = working;
+    const rows = this.linkedStoryRows(copy.recordId);
+    const valid = rows ? rows.some(candidate => !candidate.disabled
+      && candidate.value === storyId && (!expected || (candidate.source === expected.source
+        && candidate.path === expected.path && candidate.occurrence === expected.occurrence)))
+      : !expected && !this.workingEntryReference('story', storyId);
+    if (!valid) throw new Error('请选择当前包或已装载依赖中的唯一关联剧情。');
+    if (working.row.value.storyId === storyId && !working.hasPending('storyId')) return;
+    this.commitWorkingEntryEdits(working, [{ kind: 'field', path: working.path, table: row.table, id: row.id,
+      pointer: row.pointer, field: 'storyId', raw: JSON.stringify(storyId) }]);
   }
 
   private workingEntryReference(ref: Parameters<typeof storyReferenceOptions>[1], value: unknown): boolean {

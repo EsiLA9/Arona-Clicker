@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { linkedStoryNaviTree } from '../../src/ui/story-editor/linked-story-navi';
 import { naviResults, storyNaviRows } from '../../src/ui/workspace/author-navi';
 
 it('shares exact-first ordering and limits stage selection to groups', () => {
@@ -27,4 +28,26 @@ it('limits Story writeback to the loaded dependency closure and leaves distinct 
   expect(naviResults(rows, 'story', 'ambiguous').map(row => [row.source, row.disabled]))
     .toEqual([['record-author', true], ['record-other', true]]);
   expect(storyNaviRows(packs, 'unloaded-author', undefined).every(row => row.disabled)).toBe(true);
+});
+
+it('builds only exact and scoped Story placements, preserves conflict rows, and gives unplaced stories a fallback', () => {
+  const work = { kind: 'story', source: 'owned', path: 'story/work.json', inScope: true };
+  const rows = [
+    { ...work, value:'known', label:'同名' }, { ...work, value:'unplaced', label:'同名' },
+    { ...work, value:'duplicate', label:'重号甲', occurrence:'one', disabled:true },
+    { ...work, value:'duplicate', label:'重号乙', occurrence:'two', disabled:true },
+    { ...work, source:'unrelated', value:'foreign', label:'外包', inScope:false, disabled:true },
+  ];
+  const root = { placementKey:'directory', label:'已知目录', searchableText:[], folder:{} };
+  const placement = (id: string, sourceKey: string) => ({
+    placementKey:id, parentKey:root.placementKey, sourceKey, label:id, searchableText:[],
+    resource:{ providerKey:'story', kind:'story', resourceKey:id, id },
+  });
+  const { candidates, positions } = linkedStoryNaviTree(rows, [root, placement('known','owned'), placement('unplaced','other')]);
+  expect(candidates.size).toBe(4);
+  expect([...candidates.values()].filter(row => row.disabled).map(row => row.occurrence)).toEqual(['one','two']);
+  expect(positions.find(row => row.resource?.id === 'known')?.parentKey).toBe('directory');
+  expect(positions.find(row => row.resource?.id === 'unplaced')?.parentKey).toBe('linked-story:without-placement');
+  expect(positions.filter(row => row.resource?.id === 'duplicate')).toHaveLength(2);
+  expect(positions.some(row => row.resource?.id === 'foreign')).toBe(false);
 });

@@ -388,6 +388,73 @@ try {
     const healed = await read();
     assert.equal(healed.save, r1.save + 1);
     assert.equal(await name(), '原生作者 r3');
+    const repairedHead = await savedHead();
+    // Seed one real author Entry and two same-named Stories, but select only through the product UI.
+    const navi = await evaluate(`(async () => {
+      const copies = __ui.host.author.workingCopies;
+      const record = ${JSON.stringify(seeded.id)};
+      const copy = await __ui.host.author.openAuthoringWorkingView(record);
+      const story = [...__ui.game.registry.stories.values()][0];
+      const entry = [...__ui.game.registry.activeStories.values()][0];
+      const a = 'native-author:story:navi_a', b = 'native-author:story:navi_b', id = 'native-author:activestory:navi';
+      const files = JSON.stringify({ stories: [
+        { ...story, id:a, name:'同名真实剧情', publicDescription:'甲来自作者文件的公开梗概' },
+        { ...story, id:b, name:'同名真实剧情', publicDescription:'乙来自作者文件的公开梗概' },
+      ], activeStories: [{ ...entry, id, storyId:a }] });
+      const next = copies.writeFrom(copy, [{ path:'story/native-linked-navi.json', text:files, create:true }]);
+      await copies.flush(next);
+      return { id, a, b, fixed:story.id, fixedName:story.name, saved:copies.savedStamp(record).head };
+    })()`);
+    await clickVisible('#story-editor-launch');
+    await wait(() => evaluate(`!!__ui.authoringProjectIndex()?.resolve({ recordId:${JSON.stringify(seeded.id)}, table:'stories',
+      key:${JSON.stringify(navi.b)} }).row`), 'the exact author index has not settled');
+    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)}, 'activeStories', ${JSON.stringify(navi.id)},
+      'story/native-linked-navi.json')`), 'the actual author Entry fixture did not open');
+    const entryField = '[data-working-entry-field="storyId"]';
+    const chooseStory = '[data-reference-control]:has(' + entryField + ') [data-reference-navi]';
+    const dialog = 'dialog[data-linked-story-navi][open]';
+    const sideMemory = () => evaluate(`JSON.stringify((() => {
+      const side=__ui.workbench.explorer.snapshot('story');
+      return [side.queries,side.expandedOverrides,side.searchExpandedOverrides,document.querySelector('[data-editor-workspace]').dataset.editorWorkspaceView];
+    })())`);
+    const leftBefore = await sideMemory();
+    for (const width of [680,390]) {
+      await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
+      await clickVisible(chooseStory);
+      await send('Emulation.setDeviceMetricsOverride', { width, height:800, deviceScaleFactor:1, mobile:false });
+      assert.equal(await evaluate(`(() => {
+        const modal=document.querySelector(${JSON.stringify(dialog)});
+        const box=modal.getBoundingClientRect();
+        return box.left >= 0 && box.right <= innerWidth && modal.scrollWidth <= modal.clientWidth+1
+          && modal.querySelectorAll('.editor-directory-scroll').length === 1 && !modal.querySelector('[data-editor-workspace]');
+      })()`), true);
+      await clickVisible(dialog + ' input[type="search"]');
+      await send('Input.insertText', { text:'同名真实剧情' });
+      const row = dialog + ' [data-editor-explorer-action="open"][title*="' + navi.b + '"]';
+      await clickVisible(row);
+      assert.match(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' [data-navi-summary]')}).textContent`), /乙来自作者文件的公开梗概/);
+      assert.equal(await savedHead(), navi.saved);
+      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(entryField)}).value`), navi.a);
+      if (width === 680) {
+        await send('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+        await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+      } else {
+        await clickVisible(dialog + ' input[type="search"]');
+        await send('Input.dispatchKeyEvent', { type:'rawKeyDown', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
+        await send('Input.dispatchKeyEvent', { type:'keyUp', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
+        await send('Input.insertText', { text:navi.fixed });
+        await clickVisible(dialog + ' [data-editor-explorer-action="open"][title*="' + navi.fixed + '"]');
+        await clickVisible(dialog + ' [data-navi-confirm]');
+      }
+      await wait(() => evaluate(`!document.querySelector(${JSON.stringify(dialog)})`), 'linked Story chooser did not close');
+      assert.equal(await sideMemory(), leftBefore);
+    }
+    await send('Emulation.clearDeviceMetricsOverride');
+    await wait(async () => (await savedHead()) === navi.saved + 1, 'choosing Story did not write exactly one author revision');
+    await wait(() => evaluate(`document.querySelector(${JSON.stringify(entryField)})?.value === ${JSON.stringify(navi.fixed)}
+      && document.querySelector(${JSON.stringify(entryField)})?.closest('[data-reference-control]').textContent.includes(${JSON.stringify(navi.fixedName)})`),
+      'the dependent Story did not appear in the saved reference field');
+    assert.equal((await read()).adoptionId, healed.adoptionId);
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     assert.equal(dialogs, 0);
@@ -395,7 +462,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead: await savedHead(),
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { widths:[680,390], selected:navi.fixed, saved:await savedHead() },
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {
@@ -614,5 +681,13 @@ try {
       first,saved,cold, offlineCredit:36, afterOfflineSave:credited.save, parkedAndRetired:true, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
   }
 } finally {
+  if (ws?.readyState === WebSocket.OPEN) {
+    // Close the actual browser, including an Edge child relaunched by its Windows compatibility launcher.
+    try {
+      const closed = new Promise(resolve => ws.addEventListener('close', resolve, {once:true}));
+      ws.send(JSON.stringify({ id:2147483647, method:'Browser.close' }));
+      await Promise.race([closed, sleep(1000)]);
+    } catch { /* The fallback only owns the spawned test browser. */ }
+  }
   ws?.close(); chrome.kill(); preview.kill();
 }
