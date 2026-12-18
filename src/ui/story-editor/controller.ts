@@ -2,7 +2,8 @@ import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveResult } from '
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentQuery } from '../../data-services/authoring/content-query';
-import { openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { openLinkedStoryCombobox } from './linked-story-combobox';
 import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -255,6 +256,7 @@ export class StoryEditorController {
   private pendingDirectoryReveal = false;
   private selectionNaviOpen = false;
   private closeAuthorNavi?: () => void;
+  private linkedStoryInput?: ReturnType<typeof openLinkedStoryCombobox> & { field: ReferenceField; current(): boolean };
   private editorDialog?: HTMLElement;
   private readonly requiredFlagDropdown: RequiredFlagDropdown;
   private readonly inlineText: StoryInlineTextEditor;
@@ -2426,6 +2428,7 @@ export class StoryEditorController {
     }
     refreshEditorDirectoryScrollbars(host);
     this.requiredFlagDropdown.refresh();
+    if (this.linkedStoryInput && !this.linkedStoryInput.current()) this.linkedStoryInput.close();
     return true;
   }
   private focusIssueField(raw: string | null): void {
@@ -2551,7 +2554,7 @@ export class StoryEditorController {
         }
         return;
       }
-      const referenceNavi = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-reference-navi], [data-reference-navi-quick]') : null;
+      const referenceNavi = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-reference-navi]') : null;
       if (referenceNavi && root.contains(referenceNavi)) {
         event.preventDefault();
         const field = referenceNavi.closest('[data-reference-control]')?.querySelector<ReferenceField>('[data-story-reference]');
@@ -2830,6 +2833,10 @@ export class StoryEditorController {
     const input = (event: Event): void => {
       const target = event.target;
       if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement)) return;
+      if (target instanceof HTMLInputElement && target.hasAttribute('data-linked-story-query')) {
+        if (event.type === 'input' && !(event instanceof InputEvent && event.isComposing)) this.updateLinkedStoryInput(target);
+        return;
+      }
       if (target instanceof HTMLSelectElement && target.hasAttribute('data-story-working-sender')) {
         composer(this.state).sender = target.value;
         return;
@@ -3221,6 +3228,17 @@ export class StoryEditorController {
       this.ctrl.activeEditorTheme()?.applyEditorTheme({ kind: 'scene', theme: target.theme ?? {}, label: target.name });
       this.ctrl.refreshTheme();
     };
+    const linkedStoryComposition = (event: CompositionEvent) => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement && field.hasAttribute('data-linked-story-query')) this.updateLinkedStoryInput(field);
+    };
+    const linkedStoryFocus = (event: FocusEvent) => {
+      const field = event.target;
+      if (field instanceof HTMLInputElement && field.hasAttribute('data-linked-story-query')
+        && this.linkedStoryInput?.input !== field) field.select();
+    };
+    root.addEventListener('compositionend', linkedStoryComposition);
+    root.addEventListener('focusin', linkedStoryFocus);
     root.addEventListener('dblclick', doubleClick);
     root.addEventListener('click', click);
     root.addEventListener('contextmenu', contextMenu);
@@ -3237,6 +3255,8 @@ export class StoryEditorController {
     root.addEventListener('pointercancel', overlayPointerEnd);
     root.addEventListener('keydown', nodeKeydown);
     return () => {
+      root.removeEventListener('compositionend', linkedStoryComposition);
+      root.removeEventListener('focusin', linkedStoryFocus);
       root.removeEventListener('dblclick', doubleClick);
       root.removeEventListener('click', click); root.removeEventListener('contextmenu', contextMenu);
       this.nodeMenu.close();
@@ -4138,6 +4158,7 @@ export class StoryEditorController {
     this.pendingFocus=parsed.path.length?JSON.stringify(parsed.path):null;
   }
   private closeSelectionNavi(): void {
+    this.linkedStoryInput?.close();
     const close = this.closeAuthorNavi;
     this.closeAuthorNavi = undefined;
     close?.();
@@ -4149,6 +4170,7 @@ export class StoryEditorController {
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
     prepareReferenceNavi(root, target => this.hasTarget(target), {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
+      linkedStoryDraft: this.linkedStoryInput?.current() ? this.linkedStoryInput.input : undefined,
       linkedStoryTitle: id => {
         const candidates = this.authoringProjectIndex?.candidates('stories', id) ?? [];
         if (candidates.length === 1 && candidates[0].declaration.state !== 'duplicate') return candidates[0].declaration.name;
@@ -4157,23 +4179,28 @@ export class StoryEditorController {
     });
   }
 
-  private openContentNavi(field: ReferenceField, anchor: HTMLButtonElement): void {
+  private referenceNaviLive(field: ReferenceField): () => boolean {
     const target = this.state.target, nodeId = this.state.selectedNodeId;
-    const live = () => this.isOpen() && field.isConnected && !field.disabled
+    return () => Boolean(target) && this.isOpen() && field.isConnected && !field.disabled
       && !(field instanceof HTMLInputElement && field.readOnly)
       && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field))
         || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext())
         || (field.hasAttribute('data-working-entry-field') || field.dataset.valueScope === '$working-entry') && this.readWorkingTarget()?.kind === 'entry')
       && this.state.target?.kind === target?.kind && this.state.target?.id === target?.id && this.state.selectedNodeId === nodeId;
-    if (!target || !live()) return;
+  }
+
+  private openContentNavi(field: ReferenceField, anchor: HTMLButtonElement): void {
+    const live = this.referenceNaviLive(field);
+    if (!live()) return;
+    const query = this.linkedStoryInput?.field === field ? this.linkedStoryInput.input.value : '';
     this.requiredFlagDropdown.close();
     this.closeSelectionNavi();
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const kind = field.dataset.storyReference;
     if (kind === 'story' && field.dataset.workingEntryField === 'storyId') {
-      this.openWorkingEntryStoryNavi(field, anchor, live);
+      this.openWorkingEntryStoryNavi(field, anchor, live, query);
       return;
     }
+    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     this.selectionNaviOpen = true;
     const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
     const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
@@ -4195,7 +4222,7 @@ export class StoryEditorController {
       },
     });
   }
-  private openWorkingEntryStoryNavi(field: ReferenceField, anchor: HTMLButtonElement, live: () => boolean): void {
+  private captureLinkedStoryNavi(field: ReferenceField, live: () => boolean) {
     const viewCurrent = this.ctrl.captureActiveWorkbenchView();
     const index = this.ctrl.authoringProjectIndex();
     const origin = this.readWorkingTarget();
@@ -4203,57 +4230,78 @@ export class StoryEditorController {
     const currentValue = field.value;
     const rows = this.linkedStoryRows(origin.copy.recordId, index) ?? [];
     const sourceCopies = new Map(rows.filter(row => row.inScope).map(row => [row.source, origin.copies.get(row.source)]));
+    const current = () => {
+      const working = this.readWorkingTarget();
+      if (live() && viewCurrent() && !this.state.storageBlocked && working?.kind === 'entry'
+        && working.copy === origin.copy && working.path === origin.path && working.row.id === origin.row.id
+        && field.value === currentValue && this.ctrl.authoringProjectIndex() === index) return working;
+    };
     const select = (candidate: NaviRow) => {
-      const current = this.readWorkingTarget();
-      if (!live() || !viewCurrent() || this.state.storageBlocked || current?.kind !== 'entry'
-        || current.copy !== origin.copy || current.path !== origin.path || current.row.id !== origin.row.id
-        || field.value !== currentValue || this.ctrl.authoringProjectIndex() !== index
-        || current.copies.get(candidate.source) !== sourceCopies.get(candidate.source)) {
+      const working = current();
+      if (!working || working.copies.get(candidate.source) !== sourceCopies.get(candidate.source)) {
         return '来源或编辑位置已变化，请关闭后重新选择。';
       }
       try {
-        this.writeWorkingEntryStory(current, candidate.value, candidate);
+        this.writeWorkingEntryStory(working, candidate.value, candidate);
       } catch (error) { return error instanceof Error ? error.message : String(error); }
     };
-    const full = (query = '') => {
-      const runtime = createUIContext(this.ctrl.game);
-      const projections: StoryExplorerProjection[] = [{
-        source: { kind: 'runtime' }, drafts: [], sourceOptions: [], runtimeScope: 'linked-story:runtime', available: true,
-      }];
-      for (const record of new Set(rows.filter(row => row.inScope && row.path).map(row => row.source))) {
-        const copy = sourceCopies.get(record);
-        const pack = this.packSource(record);
-        const project = copy && cachedWorkingProject(copy);
-        if (pack && project) projections.push({
-          source: { kind: 'pack', packId: record }, drafts: [], sourceOptions: [], runtimeScope: '', available: true,
-          sourceRegistry: storyPackCatalog([storyDatapackFromProject(project, pack.modName)]),
+    return { rows, sourceCopies, current, select };
+  }
+
+  private updateLinkedStoryInput(input: HTMLInputElement): void {
+    if (this.linkedStoryInput?.input === input) { this.linkedStoryInput.update(); return; }
+    const field = input.closest('[data-reference-control]')?.querySelector<ReferenceField>('[data-working-entry-field="storyId"]');
+    if (!field) return;
+    const live = this.referenceNaviLive(field);
+    if (!live()) { input.value = input.defaultValue; return; }
+    const snapshot = this.captureLinkedStoryNavi(field, live);
+    if (!snapshot) { input.value = input.defaultValue; return; }
+    this.requiredFlagDropdown.close();
+    this.closeSelectionNavi();
+    const combo = openLinkedStoryCombobox(input, snapshot.rows, snapshot.select, () => {
+      if (this.linkedStoryInput?.input === input) this.linkedStoryInput = undefined;
+    });
+    this.linkedStoryInput = { ...combo, field, current: () => Boolean(snapshot.current()) };
+  }
+
+  private openWorkingEntryStoryNavi(field: ReferenceField, anchor: HTMLButtonElement, live: () => boolean, query: string): void {
+    const snapshot = this.captureLinkedStoryNavi(field, live);
+    if (!snapshot) return;
+    const { rows, sourceCopies, select } = snapshot;
+    const runtime = createUIContext(this.ctrl.game);
+    const projections: StoryExplorerProjection[] = [{
+      source: { kind: 'runtime' }, drafts: [], sourceOptions: [], runtimeScope: 'linked-story:runtime', available: true,
+    }];
+    for (const record of new Set(rows.filter(row => row.inScope && row.path).map(row => row.source))) {
+      const copy = sourceCopies.get(record);
+      const pack = this.packSource(record);
+      const project = copy && cachedWorkingProject(copy);
+      if (pack && project) projections.push({
+        source: { kind: 'pack', packId: record }, drafts: [], sourceOptions: [], runtimeScope: '', available: true,
+        sourceRegistry: storyPackCatalog([storyDatapackFromProject(project, pack.modName)]),
+      });
+    }
+    const directory = projections.flatMap(projection => {
+      const registry = projection.sourceRegistry ?? runtime.game.registry;
+      const authorPack = projection.source.kind === 'pack' ? projection.source.packId : undefined;
+      return buildStoryExplorerNodes(runtime, projection, sidebarInitIds(runtime, projection), registry.storyDirectories, 'stories')
+        .positions.map(node => {
+          if (node.resource?.kind !== 'story') return node;
+          const owner = registry.storyDirectoryContentOwner(node.resource.id, 'story');
+          const record = authorPack ?? (owner && this.packQuery.getRunningStoryPackId?.(owner));
+          // Runtime directory positions aren't evidence for an author's current file placement.
+          return { ...node, sourceKey: record && (authorPack || !sourceCopies.get(record)) ? record : undefined };
         });
-      }
-      const directory = projections.flatMap(projection => {
-        const registry = projection.sourceRegistry ?? runtime.game.registry;
-        const authorPack = projection.source.kind === 'pack' ? projection.source.packId : undefined;
-        return buildStoryExplorerNodes(runtime, projection, sidebarInitIds(runtime, projection), registry.storyDirectories, 'stories')
-          .positions.map(node => {
-            if (node.resource?.kind !== 'story') return node;
-            const owner = registry.storyDirectoryContentOwner(node.resource.id, 'story');
-            const record = authorPack ?? (owner && this.packQuery.getRunningStoryPackId?.(owner));
-            // Runtime directory positions aren't evidence for an author's current file placement.
-            return { ...node, sourceKey: record && (authorPack || !sourceCopies.get(record)) ? record : undefined };
-          });
-      });
-      const close = openLinkedStoryNavi(runtime, anchor, rows, directory, {
-        query, select,
-        close: () => {
-          if (this.closeAuthorNavi !== close) return;
-          this.closeAuthorNavi = undefined;
-          if (anchor.isConnected && live()) anchor.focus({ preventScroll: true });
-        },
-      });
-      this.closeAuthorNavi = close;
-    };
-    if (anchor.hasAttribute('data-reference-navi-quick')) {
-      this.closeAuthorNavi = openAuthorNaviDropdown(anchor, rows, select, full);
-    } else full();
+    });
+    const close = openLinkedStoryNavi(runtime, anchor, rows, directory, {
+      query, select,
+      close: () => {
+        if (this.closeAuthorNavi !== close) return;
+        this.closeAuthorNavi = undefined;
+        if (anchor.isConnected && live()) anchor.focus({ preventScroll: true });
+      },
+    });
+    this.closeAuthorNavi = close;
   }
 
   private openFlagNavi(input: HTMLInputElement, includeInternal: boolean): void {

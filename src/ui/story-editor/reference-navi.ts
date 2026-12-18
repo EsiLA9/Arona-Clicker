@@ -15,7 +15,7 @@ function referenceTargetKind(kind?: string): StoryEditorTarget['kind'] | undefin
 /** Decorate the next render before keyed reconciliation, keeping the original field as the write entry. */
 export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: StoryEditorTarget) => boolean,
   cards?: { ctx: UIContext; resolve(target: StoryEditorTarget): StoryIdentity | undefined;
-    linkedStoryTitle?(id: string): string | undefined }): void {
+    linkedStoryTitle?(id: string): string | undefined; linkedStoryDraft?: HTMLInputElement }): void {
   for (const field of root.querySelectorAll<ReferenceField>('[data-story-reference]')) {
     if (field.closest('[data-reference-control]')) continue;
     const label = field.dataset.referenceLabel || field.closest('label')?.firstChild?.textContent?.trim() || '内容';
@@ -28,18 +28,8 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
     if (linkedStory && cards) {
       field.hidden = true;
       button.setAttribute('aria-haspopup', 'dialog');
-      row.classList.add('linked-story-field', 'story-editor-required-flag');
       button.dataset.editorKey = row.dataset.editorKey + ':choose';
-      const quick = button.cloneNode(false) as HTMLButtonElement;
-      quick.dataset.editorKey = row.dataset.editorKey + ':quick';
-      delete quick.dataset.referenceNavi;
-      quick.dataset.referenceNaviQuick = '';
-      quick.textContent = '快选';
-      quick.title = '输入名称或 ID 快选剧情';
-      quick.setAttribute('aria-label', '快选关联剧情');
-      quick.setAttribute('aria-expanded', 'false');
-      quick.removeAttribute('aria-haspopup');
-      row.append(quick);
+      row.classList.add('linked-story-field');
     }
     field.before(row); row.prepend(field); row.append(button);
     const kind = referenceTargetKind(field.dataset.storyReference);
@@ -52,13 +42,39 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
         const identity = cards.resolve(target);
         const option = field instanceof HTMLSelectElement ? field.selectedOptions[0] : undefined;
         const valid = !!id && hasTarget(target) && (!linkedStory || !option?.disabled && !option?.hasAttribute('data-reference-missing'));
-        const fallbackTitle = linkedStory && !valid && id && !option?.disabled ? cards.linkedStoryTitle?.(id) : undefined;
-        row.insertAdjacentHTML(linkedStory ? 'afterbegin' : 'afterend', fallbackTitle
-          ? `<span class="linked-story-field__title" title="${cards.ctx.escapeHtml(id)}">${cards.ctx.escapeHtml(fallbackTitle)}</span>`
-          : renderStoryEditorTarget(cards.ctx, kind, id, identity?.title ?? '',
+        if (linkedStory) {
+          const doc = field.ownerDocument;
+          const input = doc.createElement('input');
+          input.type = 'text'; input.autocomplete = 'off'; input.disabled = field.disabled;
+          input.placeholder = '输入剧情名称或 ID';
+          input.dataset.linkedStoryQuery = '';
+          input.dataset.editorKey = row.dataset.editorKey + ':query';
+          input.setAttribute('aria-label', label);
+          input.setAttribute('role', 'combobox');
+          input.setAttribute('aria-autocomplete', 'list');
+          input.setAttribute('aria-expanded', 'false');
+          input.defaultValue = (valid ? identity?.title : id && !option?.disabled ? cards.linkedStoryTitle?.(id) : undefined) || id;
+          if (cards.linkedStoryDraft && !input.disabled) {
+            input.value = cards.linkedStoryDraft.value;
+            for (const name of ['aria-expanded', 'aria-controls', 'aria-activedescendant']) {
+              const value = cards.linkedStoryDraft.getAttribute(name);
+              if (value !== null) input.setAttribute(name, value);
+            }
+          }
+          button.before(input);
+          if (valid) {
+            const open = doc.createElement('button');
+            open.type = 'button'; open.className = 'mini-action';
+            open.textContent = '打开'; open.title = '打开当前关联剧情';
+            open.dataset.editorStoryTarget = id;
+            open.dataset.editorKey = row.dataset.editorKey + ':open';
+            button.before(open);
+          }
+        } else {
+          row.insertAdjacentHTML('afterend', renderStoryEditorTarget(cards.ctx, kind, id, identity?.title ?? '',
             valid, { gradient: identity?.gradient, entryType: identity?.entryType }));
-        (linkedStory ? row.firstElementChild as HTMLElement : row.nextElementSibling as HTMLElement)
-          .dataset.editorKey = `${row.dataset.editorKey}:target`;
+          (row.nextElementSibling as HTMLElement).dataset.editorKey = row.dataset.editorKey + ':target';
+        }
       }
     }
   }

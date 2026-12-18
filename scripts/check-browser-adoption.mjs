@@ -413,7 +413,7 @@ try {
     const entryField = '[data-working-entry-field="storyId"]';
     const controls = '[data-reference-control]:has(' + entryField + ')';
     const chooseStory = controls + ' [data-reference-navi]';
-    const quickStory = controls + ' [data-reference-navi-quick]';
+    const quickInput = controls + ' [data-linked-story-query]';
     const quick = '[data-author-navi-dropdown]';
     const dialog = 'dialog[data-linked-story-navi][open]';
     const sideMemory = () => evaluate(`JSON.stringify((() => {
@@ -433,16 +433,22 @@ try {
     };
     const fieldValue = () => evaluate(`document.querySelector(${JSON.stringify(entryField)}).value`);
     await send('Emulation.setDeviceMetricsOverride', { width:1100, height:800, deviceScaleFactor:1, mobile:false });
-    await clickVisible(quickStory);
-    await typeLookup(quick + ' input', '同名真实剧情');
-    assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' .story-editor-list-item')}).length`), 2);
+    const quickValue = () => evaluate(`document.querySelector(${JSON.stringify(quickInput)}).value`);
+    const initialStoryTitle = await quickValue();
+    await typeLookup(quickInput, '同名 剧情');
+    assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' [role="option"]')}).length`), 2);
     await escapePicker();
     await wait(() => evaluate(`!document.querySelector(${JSON.stringify(quick)})`), 'quick lookup did not close on Escape');
+    assert.equal(await quickValue(), initialStoryTitle);
+    await typeLookup(quickInput, '从未存在的剧情 ID');
+    assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' [role="option"]')}).length`), 0);
+    await clickVisible('[data-story-working-field="openingTitle"]');
+    assert.equal(await quickValue(), initialStoryTitle);
     assert.equal(await savedHead(), navi.saved);
     assert.equal(await fieldValue(), navi.a);
-    await clickVisible(quickStory);
-    await typeLookup(quick + ' input', navi.b);
-    await clickVisible(quick + ' .story-editor-list-item[title*="' + navi.b + '"]');
+    await typeLookup(quickInput, '真实   navi_b');
+    assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' [role="option"]')}).length`), 1);
+    await clickVisible(quick + ' [role="option"][title*="' + navi.b + '"]');
     await wait(async () => (await savedHead()) === navi.saved + 1 && (await fieldValue()) === navi.b,
       'quick lookup did not save exactly one working revision');
 
@@ -450,10 +456,9 @@ try {
     for (const [width,height] of [[1100,800],[680,800],[390,560]]) {
       await send('Emulation.setDeviceMetricsOverride', { width:width === 390 ? 680 : width, height, deviceScaleFactor:1, mobile:false });
       if (width === 680) {
-        await clickVisible(quickStory);
-        await typeLookup(quick + ' input', '同名真实剧情');
-        await clickVisible(quick + ' .mini-action');
-        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' input[type="search"]')}).value`), '同名真实剧情');
+        await typeLookup(quickInput, '同名 navi_b');
+        await clickVisible(chooseStory);
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' input[type="search"]')}).value`), '同名 navi_b');
       } else {
         await clickVisible(chooseStory);
       }
@@ -497,7 +502,7 @@ try {
     await send('Emulation.clearDeviceMetricsOverride');
     await wait(async () => (await savedHead()) === navi.saved + 2, 'full chooser did not save exactly one further working revision');
     await wait(() => evaluate(`document.querySelector(${JSON.stringify(entryField)})?.value === ${JSON.stringify(navi.fixed)}
-      && document.querySelector(${JSON.stringify(entryField)})?.closest('[data-reference-control]').textContent.includes(${JSON.stringify(navi.fixedName)})`),
+      && document.querySelector(${JSON.stringify(quickInput)})?.value === ${JSON.stringify(navi.fixedName)}`),
       'the dependent Story did not appear in the saved reference field');
     assert.equal((await read()).adoptionId, healed.adoptionId);
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;

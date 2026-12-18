@@ -84,69 +84,6 @@ function bindResultKeys(input: HTMLInputElement, results: HTMLElement): void {
   results.addEventListener('keydown', navigate);
 }
 
-export function openAuthorNaviDropdown(anchor: HTMLButtonElement, rows: readonly NaviRow[],
-  select: (row: NaviRow) => string | undefined, more: (query: string) => void): () => void {
-  const doc = anchor.ownerDocument;
-  const panel = doc.createElement('span');
-  panel.className = 'story-editor-required-flag-options linked-story-quick';
-  panel.dataset.authorNaviDropdown = '';
-  const input = doc.createElement('input');
-  input.type = 'search'; input.autocomplete = 'off';
-  input.placeholder = '剧情名称或 ID';
-  input.setAttribute('aria-label', '快选关联剧情');
-  const results = doc.createElement('span');
-  const message = doc.createElement('span');
-  message.setAttribute('role', 'status');
-  const browse = doc.createElement('button');
-  browse.type = 'button'; browse.className = 'mini-action'; browse.textContent = '查看全部结果';
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true; panel.remove(); anchor.setAttribute('aria-expanded', 'false');
-  };
-  const restoreFocus = () => {
-    // Focus restoration must not reopen or mutate the field.
-    if (anchor.isConnected && !anchor.disabled) anchor.focus({ preventScroll: true });
-  };
-  browse.onclick = () => {
-    if (closed) return;
-    const query = input.value; close(); more(query);
-  };
-  const render = () => {
-    const matches = naviResults(rows, 'story', input.value).filter(row => !row.disabled).slice(0, 8);
-    message.textContent = matches.length ? '' : '没有可选用的剧情。';
-    results.replaceChildren(...matches.map(row => {
-      const button = resultButton(row, () => {
-        if (closed || !panel.isConnected) return;
-        const error = select(row);
-        if (error) { message.textContent = error; return; }
-        close(); restoreFocus();
-      });
-      button.textContent = row.label;
-      const identity = doc.createElement('small');
-      identity.textContent = [row.sourceLabel, row.value].filter(Boolean).join(' · ');
-      button.append(identity);
-      button.title = [row.label, row.sourceLabel, row.value].filter(Boolean).join(' · ');
-      return button;
-    }));
-  };
-  panel.addEventListener('input', event => event.stopPropagation());
-  panel.addEventListener('click', event => event.stopPropagation());
-  input.oninput = event => { if (!(event instanceof InputEvent && event.isComposing)) render(); };
-  panel.addEventListener('focusout', event => {
-    if (!(event.relatedTarget instanceof Node && panel.contains(event.relatedTarget))) close();
-  });
-  panel.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || event.isComposing) return;
-    event.preventDefault(); event.stopPropagation(); close(); restoreFocus();
-  });
-  bindResultKeys(input, results);
-  panel.append(input, results, message, browse);
-  anchor.after(panel); anchor.setAttribute('aria-expanded', 'true');
-  render(); input.focus();
-  return close;
-}
-
 export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string, text: string, stage?: string | null) {
   const needle = text.trim().toLowerCase();
   const rank = (row: T) => Number(row.value.toLowerCase() !== needle);
@@ -156,6 +93,26 @@ export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string,
       : (kind !== 'story' || token.mode === 'text') && [row.value, row.label, row.source, row.path].some(key => key.toLowerCase().includes(needle)))))
     .sort((a,b) => rank(a) - rank(b) || a.label.localeCompare(b.label, 'zh') || a.value.localeCompare(b.value)
       || a.source.localeCompare(b.source) || a.path.localeCompare(b.path));
+}
+
+/** Field lookup accepts independent fragments across the Story name, ID and source. */
+export function linkedStoryNaviResults(rows: readonly NaviRow[], text: string): NaviRow[] {
+  const token = storySearchToken(text);
+  if (token.mode === 'reference' || !token.query) return naviResults(rows, 'story', text);
+  const fold = (value: string) => value.normalize('NFKC').toLocaleLowerCase();
+  const query = fold(token.query);
+  const words = query.split(/\s+/u).filter(Boolean);
+  const matches = rows.flatMap(row => {
+    const identity = [fold(row.value), fold(row.label)];
+    const haystack = identity.concat(fold(row.sourceLabel ?? ''), fold(row.path), fold(row.source));
+    const rank = identity.includes(query) ? 0
+      : identity.some(str => str.startsWith(query)) ? 1
+      : words.every(word => haystack.some(str => str.includes(word))) ? 2
+      : row.storySearch && searchStorySubject(row.storySearch, token).length ? 3 : undefined;
+    return rank === undefined ? [] : [{ row, rank }];
+  });
+  return matches.sort((a,b) => a.rank - b.rank || a.row.label.localeCompare(b.row.label, 'zh')
+    || a.row.value.localeCompare(b.row.value) || a.row.source.localeCompare(b.row.source)).map(hit => hit.row);
 }
 
 // A synchronous snapshot binds both result views. Validate again at the caller's write boundary.

@@ -1,5 +1,5 @@
 import type { UIContext } from '../runtime/context';
-import { naviResults, type NaviRow } from '../workspace/author-navi';
+import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi';
 import { editorDirectoryClick, projectEditorExplorerTree, renderEditorExplorerSearch, renderEditorExplorerTree } from '../workspace/editor-directory';
 import { bindEditorDirectoryScrollbars, refreshEditorDirectoryScrollbars, renderEditorDirectoryScroll } from '../workspace/editor-directory-scroll';
 import { EditorExplorerStructureCache, type EditorExplorerNode } from '../workspace/editor-explorer-nodes';
@@ -90,7 +90,7 @@ export function openLinkedStoryNavi(ctx: UIContext, anchor: HTMLElement, rows: r
   const feedback = (text = '') => { status.textContent = text; status.hidden = !text; };
   const browse = () => {
     const query = input.value.trim();
-    const hits = query ? new Set(naviResults([...candidates.values()], 'story', query).map(keyOf)) : undefined;
+    const hits = query ? new Set(linkedStoryNaviResults([...candidates.values()], query).map(keyOf)) : undefined;
     const matchesSource = (node: EditorExplorerNode) => !sources.value || node.sourceKey === sources.value;
     if (selected && (!matchesSource(selected) || hits && !hits.has(selected.resource!.resourceKey))) selected = undefined;
     const tree = projectEditorExplorerTree(positions, {

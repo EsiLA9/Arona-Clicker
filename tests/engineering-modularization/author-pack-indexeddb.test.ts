@@ -1480,31 +1480,34 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
         'Group member did not reuse the same Story tab');
       check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Entry could not open from its record');
-      const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi-quick]';
-      await wait(() => Boolean(root.querySelector(navi)), 'Entry lacked its Story picker');
+      const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi]';
+      await wait(() => Boolean(root.querySelector(navi) && get('[data-linked-story-query]')), 'Entry lacked its Story picker');
       const naviButton = root.querySelector<HTMLButtonElement>(navi)!;
-      naviButton.click();
-      const cancelQuery = get<HTMLInputElement>('[data-author-navi-dropdown] input');
+      const input = get<HTMLInputElement>('[data-linked-story-query]')!;
       const originalReference = root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!.value;
+      const originalLabel = input.value;
+      const typeStory = (value: string) => {
+        const field = get<HTMLInputElement>('[data-linked-story-query]')!;
+        field.focus(); field.value = value; field.dispatchEvent(new InputEvent('input', { bubbles: true }));
+        return field;
+      };
+      const cancelQuery = typeStory('无法匹配的内容');
+      check(get('[data-author-navi-dropdown]'), 'Typing did not open the quick dropdown');
       key(cancelQuery, 'Escape');
-      check(!get('[data-author-navi-dropdown]') && document.activeElement === naviButton
+      check(!get('[data-author-navi-dropdown]') && document.activeElement === input && input.value === originalLabel
         && root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!.value === originalReference,
       'Cancelling the dropdown lost focus or changed the current reference');
+      const lookup = typeStory('备选 航线');
+      key(lookup, 'ArrowDown');
+      const chosen = get<HTMLElement>('[data-author-navi-dropdown] [aria-selected="true"]');
+      check(chosen && chosen.textContent?.includes(alternativeId) && lookup.getAttribute('aria-activedescendant') === chosen.id,
+        'The combobox did not highlight its first available result');
+      key(lookup, 'ArrowUp');
+      check(!lookup.hasAttribute('aria-activedescendant') && document.activeElement === lookup,
+        'ArrowUp from the first result did not return to the search input');
       naviButton.click();
-      const query = get<HTMLInputElement>('[data-author-navi-dropdown] input');
-      check(query, 'Story picker did not open a search dropdown');
-      query.value = '备选航线';
-      query.dispatchEvent(new Event('input', { bubbles: true }));
-      key(query, 'ArrowDown');
-      check(document.activeElement?.textContent?.includes(alternativeId), 'The dropdown did not focus the first available result');
-      key(document.activeElement as HTMLElement, 'ArrowUp');
-      check(document.activeElement === query, 'ArrowUp from the first result did not return to the search input');
-      const more = [...document.querySelectorAll<HTMLButtonElement>('[data-author-navi-dropdown] button')]
-        .find(button => button.textContent === '查看全部结果');
-      check(more, 'Story picker did not offer comprehensive search');
-      more.click();
       const full = get<HTMLDialogElement>('[data-linked-story-navi][open]');
-      check(full?.querySelector('input')?.value === '备选航线', 'Comprehensive search did not retain the query');
+      check(full?.querySelector('input')?.value === '备选 航线', 'Comprehensive search did not retain the query');
       const result = [...full.querySelectorAll<HTMLButtonElement>('[data-editor-explorer-action="open"]')].find(button => button.title.includes(alternativeId));
       check(result && !result.disabled, 'Same-record Story could not be selected');
       const previousRevision = owner.runtime.workingCopies.get(importedId)!.revision;
@@ -1677,8 +1680,8 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       } finally { window.confirm = confirmClose; }
       check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Could not reopen Entry before scope change');
       await wait(() => Boolean(root.querySelector(navi)), 'Entry did not restore its Story picker');
-      root.querySelector<HTMLButtonElement>(navi)!.click();
-      const stale = [...document.querySelectorAll<HTMLButtonElement>('[data-author-navi-dropdown] .story-editor-list-item')]
+      typeStory(storyId);
+      const stale = [...document.querySelectorAll<HTMLButtonElement>('[data-author-navi-dropdown] [role=option]')]
         .find(button => button.textContent?.includes(storyId));
       check(stale, 'No original Story choice to test after unload');
       const unloaded = await owner.runtime.applyWorkspaceConfiguration({
