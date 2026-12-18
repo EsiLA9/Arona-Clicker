@@ -408,6 +408,10 @@ export async function runContentVersionsProof(harness) {
   await visibleText(title, b(2).name);
   await goTab(currentEntryTab);
   await visibleText(title, a(1).openingTitle, 'returning lost Entry A1');
+  await visibleText(linked, b(2).name, 'the Entry attachment ignored the target’s effective source');
+  await visibleText('[data-editor-key="outgoing"] .story-editor-target-card', b(2).name,
+    'the native right relation card did not use the same effective Story');
+
   await followStory();
   await visibleText(title, b(2).name, 'following the same ID reset its chosen Story B2');
   assert.equal(await tabId(), storyTab);
