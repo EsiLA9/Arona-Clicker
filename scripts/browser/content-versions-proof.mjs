@@ -7,6 +7,7 @@ import JSZip from 'jszip';
 const mod = 'version-proof';
 const init = 'base:init:schale_office';
 const id = {
+  passive: mod + ':passivestory:passive_' + 'n'.repeat(55),
   a: mod + ':activestory:a', b: mod + ':story:b', padding: mod + ':story:padding',
   c: mod + ':character:c', d: mod + ':item:d',
 };
@@ -25,6 +26,9 @@ const a = revision => ({
     { target: 'resource', key: 'base:resource:credit', comparator: '>=', value: 999999999 },
   ] : [] },
 });
+const parity = process.argv.includes('--proof-entry-parity');
+const passiveParts = parity ? { passiveStories: [{ id: id.passive, storyId: id.b, availableInits: [init],
+  publicDescription: '可复制的被动 Entry 说明', triggerCondition: {type:'AND', conditions:[]}, activation: { kind:'random', repeatable:true, weight:2 } }] } : {};
 const b = revision => story(id.b, 'Proof Story B' + revision, 'ENGINE-PROOF-B' + revision);
 const c = revision => ({
   id: id.c, name: 'Proof Role C' + revision, displayName: 'Proof Role C' + revision,
@@ -33,13 +37,13 @@ const c = revision => ({
 const d = revision => ({ id: id.d, name: 'Proof Item D' + revision, description: 'ITEM-PROOF-D' + revision,
   type: 'material', rarity: 'common', maxStack: 9 });
 const parts = revision => revision === 1 ? {
-  [file.entry]: { activeStories: [a(1)] }, [file.story]: { stories: [padding(), b(1)] },
+  [file.entry]: { activeStories: [a(1)], ...passiveParts }, [file.story]: { stories: [padding(), b(1)] },
   [file.character]: { characters: [c(1)] }, [file.item]: { items: [d(1)] },
 } : revision === 2 ? {
-  [file.entry]: { activeStories: [a(2)] }, [file.story]: { stories: [padding(), b(2)] },
+  [file.entry]: { activeStories: [a(2)], ...passiveParts }, [file.story]: { stories: [padding(), b(2)] },
   [file.character]: { characters: [c(2)] }, [file.item]: { items: [d(2)] },
 } : {
-  [file.story]: { stories: [padding()] }, [file.shared]: { items: [d(revision)], stories: [b(revision)], activeStories: [a(revision)] },
+  [file.story]: { stories: [padding()] }, [file.shared]: { items: [d(revision)], stories: [b(revision)], activeStories: [a(revision)], ...passiveParts },
   [file.character]: { characters: [c(revision)] },
 };
 const relevant = { a: 'activeStories', b: 'stories', c: 'characters', d: 'items' };
@@ -98,7 +102,7 @@ export async function runContentVersionsProof(harness) {
   const zip = new JSZip();
   zip.file('datapack.json', JSON.stringify({ formatVersion: 2, modName: mod, name: 'Editor Versions Proof', version: '1',
     dependencies: ['base'], definitions: Object.keys(previous), order: {
-      activeStories: [id.a], characters: [id.c], items: [id.d],
+      activeStories: [id.a], ...(parity ? { passiveStories:[id.passive] } : {}), characters: [id.c], items: [id.d],
     } }));
   for (const [path, value] of Object.entries(previous)) zip.file(path, JSON.stringify(value));
   const upload = resolve(profile, 'editor-content-versions-proof.zip');
@@ -247,6 +251,61 @@ export async function runContentVersionsProof(harness) {
   await edit(3, 2);
   // Open through the actual left directory after the entry/story/item relocated, not by physical address or JS tab dispatch.
   await treeOpen(a(3).openingTitle, a(3).openingTitle, id.a);
+  if (parity) {
+    const metrics = () => evaluate(`(() => {
+      const positions = ['.story-editor-entry-id code', '.story-editor-entry-id span', '[data-linked-story-query]',
+        '.story-editor-card-overview', '[data-linked-story-attachment] .story-identity-card', '[data-editor-key="working-entry-title"]',
+        '[data-editor-key="working-entry-description"]'];
+      const body = document.querySelector('[data-editor-entry-page]').getBoundingClientRect();
+      return positions.map(selector => {
+        const element = document.querySelector(selector);
+        if (!element) return [selector, null];
+        const r = element.getBoundingClientRect(), css = getComputedStyle(element);
+        return [selector, element.tagName,
+          ['fontFamily','fontSize','lineHeight','padding','margin','borderRadius','display','alignItems','boxSizing']
+            .map(key => css[key]), [r.x - body.x, r.y - body.y, r.width, r.height].map(value => Math.round(value * 2) / 2)];
+      });
+    })()`);
+    const save = await savedHead();
+    const runs = {};
+    for (const [kind, tag] of [['active', id.a], ['passive', id.passive]]) {
+      if (kind === 'passive') {
+        await type(query, tag);
+        const hit = await wait(() => evaluate(`[...document.querySelectorAll(${JSON.stringify(resultRows)})]
+          .find(row => row.textContent.includes('Proof Story B3') || row.title?.includes(${JSON.stringify(tag)}))?.dataset.editorPlacementKey`),
+          'passive Entry absent from the directory');
+        await clickVisible(resultRows + '[data-editor-placement-key=' + JSON.stringify(hit) + ']');
+        await visibleText('.story-editor-entry-id code', tag);
+      }
+      runs[kind] = {};
+      for (const choice of ['current', 'baseline', 'trial']) {
+        await clickVisible(version(choice));
+        await wait(async () => await inspect(version(choice), "getAttribute('aria-pressed')") === 'true'
+          && await inspect(entryTitle, 'readOnly') === (choice !== 'current'), 'wrong Entry choice in parity fixture: ' + choice);
+        const attachment = '[data-linked-story-attachment] .story-identity-card';
+        await wait(() => inspect(attachment, 'isConnected'), 'normal live Story card missing: ' + kind + '/' + choice);
+        const capture = await send('Page.captureScreenshot', { format:'png', captureBeyondViewport:false });
+        await writeFile(resolve(profile, `entry-parity-${kind}-${choice}.png`), Buffer.from(capture.data, 'base64'));
+        runs[kind][choice] = await metrics();
+        assert.ok(runs[kind][choice].every(row => row[1]), 'parity requires actual controls/cards');
+        if (choice !== 'current') {
+          const text = await inspect(entryTitle, 'value');
+          await clickVisible(entryTitle);
+          await send('Input.insertText', {text:'READONLY MUST NOT WRITE'});
+          assert.equal(await inspect(entryTitle, 'value'), text);
+          assert.equal(await inspect('[data-linked-story-attachment] button','disabled'), false);
+        }
+      }
+      // Source cannot change form geometry when comparable fields and localized labels have equal lengths.
+      assert.deepEqual(runs[kind].baseline, runs[kind].current);
+      assert.deepEqual(runs[kind].trial, runs[kind].current);
+    }
+    assert.equal(await savedHead(), save, 'Entry browsing changed the durable author revision');
+    assert.equal((await read()).adoptionId, first.adoptionId, 'Entry browsing changed adopted content');
+    assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+    console.log('0649 ENTRY PARITY: ' + JSON.stringify({runs, profile, adopted:first.adoptionId, savedHead:save}));
+    return;
+  }
   const cssEntry = () => evaluate(`JSON.stringify(['.story-editor-entry-id code', '[data-linked-story-query]']
     .map(selector => { const element = document.querySelector(selector); if (!element) return undefined;
       const css = getComputedStyle(element); return [css.fontFamily, css.fontSize, css.lineHeight, css.padding, css.borderRadius]; }))`);
