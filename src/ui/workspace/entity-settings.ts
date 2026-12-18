@@ -11,6 +11,8 @@ import type {documentSeed} from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
+const settingField = (ctx: UIContext, key: Setting, text: string, readOnly = false) =>
+  `<label class="editor-author-property">${key}<textarea rows="18" data-setting-value${readOnly ? ' readonly' : ''}>${ctx.escapeHtml(text)}</textarea></label>`;
 const pending = (draft: SettingDraft) => draft.text !== (draft.savedText ?? JSON.stringify(draft.original ?? {}, null, 2));
 function enabled(ctrl:UIController,id:string) {
   const query = ctrl.host.packs;
@@ -67,6 +69,11 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
         const source = readSetting(copy,draft.key);
         if (source.value === undefined || source.path !== draft.path) return;
         return { runtime, copy, path: source.path, isCurrent: same,
+          renderReadOnly: (ctx, history) => {
+            const value = history.value?.[draft.key];
+            if (value === undefined) throw new Error('这份历史文件没有该配置。');
+            return settingField(ctx, draft.key, JSON.stringify(value, null, 2), true);
+          },
           replacementBlocked: () => pending(draft) ? '此页有未提交的包级设置输入。请先保存或处理输入。' : undefined,
           onChanged: next => {
             try {
@@ -92,7 +99,7 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
         slot,key:'settings-'+slot,hostId:'settings-'+slot,bindingKey:JSON.stringify([slot,draft.id,draft.key]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',title:slot==='center'?entityRoute(draft.key)!.label:'设置来源',
         content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(draft.path)}</code>`:
-          `<label class="editor-author-property">${draft.key}<textarea rows="18" data-setting-value>${e(draft.text)}</textarea></label>
+          `${settingField(ctx, draft.key, draft.text)}
           <button class="mini-action" data-setting-file>打开源文件</button>
           <button class="mini-action" data-save-setting>${draft.original===undefined?'未声明 · 创建配置':'保存配置'}</button>
           <p role="status">${e(draft.message)}</p>`,

@@ -28,7 +28,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
-import type { AuthorFileVersionTarget } from '../workspace/author-file-versions';
+import { authorVersionRow, type AuthorFileVersionTarget } from '../workspace/author-file-versions';
 import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
@@ -228,6 +228,11 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
   const revision = query.getRunningPackRevision?.();
   const same = () => session.state.provider === owner && runtimePackAvailable(query, working.copy.recordId, revision);
   return { runtime, copy: working.copy, path: working.path, isCurrent: same,
+    renderReadOnly: (ctx, history) => {
+      const value = authorVersionRow(history, working.table, working.value.id) as typeof working.value;
+      return `<h3>${ctx.escapeHtml(String(value.name ?? value.id))}</h3>${renderWorldDeclarationFields(ctx, session.id,
+        { ...working, value, children: [], hasPending: () => undefined })}`;
+    },
     onChanged: next => { if (same()) acceptedWorldViewEdits.set(session.state, next); } };
 }
 
@@ -242,13 +247,24 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
   if (!working) return '<p role="status">无法定位工作文件中的定义，请在文件编辑器中检查。</p>';
   const e = ctx.escapeHtml;
   const save = mountedWorldSaves.get(session.state)?.state(working.copy) ?? readAuthorViewSaveState(copies, working.copy);
+  return `<p role="status" data-ias-save-status>${e(authorViewSaveLabel(save))}</p>
+    <button type="button" class="mini-action" data-ias-save-action${save.kind === 'conflict' ? ' disabled' : ''}>${worldSaveButtonLabel(save)}</button>`
+    + renderWorldDeclarationFields(ctx, session.id, working, `<div class="editor-author-actions">
+      <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
+      ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
+      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
+    + (copies.isAuthorView(packRecordId) && editorLayout.state.mode === 'classic'
+      ? '<button type="button" class="mini-action" data-editor-workspace-action="review-author-file-versions">版本…</button>' : ''));
+}
+
+function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working: NonNullable<ReturnType<typeof worldWorkingFields>>, editingTools = ''): string {
+  const e = ctx.escapeHtml;
   const policy = requireContentPolicy(working.table);
   const tags = worldTagInputs(working);
   const tagForm = tags ? renderTagList(ctx, tags) + (working.hasPending('tags')
     ? '<p role="status">工作稿已保留标签原文，请补齐每一级路径或移除未完成的标签。</p>' : '')
     : '<p role="status">标签无法读取，请在「编辑定义字段」检查标签数组。</p>';
-  return `<p role="status" data-ias-save-status>${e(authorViewSaveLabel(save))}</p>
-    <button type="button" class="mini-action" data-ias-save-action${save.kind === 'conflict' ? ' disabled' : ''}>${worldSaveButtonLabel(save)}</button>` + runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
+  return runtimeEditorFieldViews(ctx, policy, working.value).filter(view => view.key !== 'idName').map(view => {
     const retained = working.hasPending(view.key);
     const key = e(view.key);
     const value = retained?.raw ?? view.value;
@@ -265,7 +281,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     } else if (view.key === 'description') {
       control = `<textarea ${attr}>${e(value)}</textarea>`;
     } else {
-      const listId = `ias-${session.id.replace(/[^a-z0-9_-]/gi, '-')}-${key}`;
+      const listId = `ias-${sessionId.replace(/[^a-z0-9_-]/gi, '-')}-${key}`;
       const list = view.options.length ? ` list="${e(listId)}"` : '';
       control = `<input ${attr}${list}${view.control === 'number' ? ' inputmode="numeric"' : ''} value="${e(value)}">`;
       if (list) control += `<datalist id="${e(listId)}">${view.options.map(option =>
@@ -282,12 +298,7 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
     + (working.table === 'inits' || working.table === 'spots' ? renderWorkingRevealList(ctx, worldFieldValue(working, 'revealTriggers'), Boolean(working.hasPending('revealTriggers'))) : '')
     + (working.table === 'spots' ? renderWorkingSpotFunctions(ctx, worldFieldValue(working, 'functionalities'),
       worldFieldValue(working, 'gachaPools'), Boolean(working.hasPending('functionalities'))) : '')
-    + `<div class="editor-author-actions">
-      <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
-      ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
-      <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
-    + (copies.isAuthorView(packRecordId) && editorLayout.state.mode === 'classic'
-      ? '<button type="button" class="mini-action" data-editor-workspace-action="review-author-file-versions">版本…</button>' : '')
+    + editingTools
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value)
       + renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal'))) : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,

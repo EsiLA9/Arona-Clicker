@@ -80,15 +80,18 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           body.value=draft;
           body.dispatchEvent(new Event('input',{bubbles:true}));
           const current=runtime.workingCopies.get(id);
-          const readonly=()=>popup('[data-author-version-preview]');
+          const readonly=()=>popup('[data-working-version-text]');
           const status=()=>popup('[data-author-version-status]')?.textContent;
-          const openReview=()=>popup('[data-working-file-versions]').click();
-          const inReview=()=>popup('dialog.author-version-dialog[open]');
+          const inReview=()=>Boolean(status());
           const choose=async source=>(await wait(()=> {
             const button=popup('[data-author-version="'+source+'"]');
             return button&&!button.disabled&&button;
           },source+' not selectable')).click();
-          const use=()=>popup('[data-author-version-use]').click();
+          const use=()=>popup('[data-author-version="use"]').click();
+          const confirm=async()=> (await wait(()=>{
+            const button=popup('[data-author-version="use"]');
+            return button&&!button.disabled&&button.textContent==='确认替换整份文件'&&button;
+          },'ready whole-file confirmation was not shown')).click();
           const currentBytes=[...new TextEncoder().encode(draft)];
           const saved=async()=> {
             const root=await db.readAuthorPack(id);
@@ -101,28 +104,25 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
             // An autosave started by text input can finish while the version panel is open.
             check(same(bytes,r2)||same(bytes,currentBytes),'read-only version was saved over the draft');
           };
-          openReview();
-          await wait(()=>status()?.includes('当前编辑版')&&readonly()?.textContent===draft,'opening did not show the current draft first');
           await choose('baseline');
-          await wait(()=>!readonly()?.hidden&&readonly()?.textContent.includes('重复键'),'original not shown as text');
-          check(!inReview().querySelector('textarea, [contenteditable="true"]'),'preview is editable');
+          await wait(()=>!readonly()?.hidden&&readonly()?.value.includes('重复键'),'original not shown as text');
+          check(readonly()?.readOnly&&!popup('dialog.author-version-dialog[open]'),'preview is editable or nested');
           await unchanged();
           await choose('applied');
           await wait(()=>status()?.includes('r1 · 只读'),'adopted exact version not shown: '+status());
-          check(readonly().hidden&&status().includes('不能作为 UTF-8'),'invalid bytes rendered as writable replacement chars');
+          check(readonly()?.hidden&&popup('[data-working-version-text-status]')?.textContent.includes('UTF-8'),'invalid bytes rendered as text or lost their explanation');
           await unchanged();
-          popup('[data-author-version-close]').click();
+          popup('[data-author-version="current"]').click();
           await wait(()=>!inReview(),'return to current failed');
           check(body.isConnected&&modal.isOpen(),'read-only preview closed the authoring dialog');
           await unchanged();
 
-          openReview();
           await choose('baseline');
           await wait(()=>status()?.includes('r0 · 只读'),'original not ready: '+status());
           use();
-          check(!popup('[data-author-version-warning]').hidden,'replacement lacks explicit confirmation');
+          await wait(()=>popup('[data-author-version-warning]'),'replacement lacks explicit confirmation');
           await unchanged();
-          use();
+          await confirm();
           await wait(()=>!inReview()&&runtime.workingCopies.get(id)!==current,'confirmed replacement did not stage');
           check(body.value.includes('重复键'),'the original was not copied into the editable draft');
           popup('[data-modal-action="save"]').click();
@@ -131,10 +131,11 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           history.value='2';
           popup('[data-modal-action="restore-history"]').click();
           await wait(async()=>same(await saved(),r2),'numbered history bytes changed or did not persist');
-          openReview();
           await choose('applied');
           await wait(()=>status()?.includes('r1 · 只读'),'the current author revision was mistaken for the running version');
-          use(); use();
+          use();
+          await wait(()=>popup('[data-author-version-warning]'),'applied replacement lacks explicit confirmation');
+          await confirm();
           await wait(()=>!inReview()&&!popup('[data-working-text-error]')?.hidden,'confirmed applied replacement did not restore invalid UTF-8');
           popup('[data-modal-action="save"]').click();
           await wait(async()=>same(await saved(),r1),'adopted bytes were decoded before replacement');
@@ -182,19 +183,16 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
             const node=popup(selector);
             return condition(node)&&node;
           },'missing '+selector+': '+popup('[data-working-init-error]')?.textContent);
-          const worldVersions=await find('.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]');
+          const worldVersions=await find('.editor-workspace__ribbon [data-author-version="baseline"]');
           check(!popup('[data-ias-restore]'),'old embedded restore remained');
           worldVersions.click();
-          await wait(()=>popup('[data-author-version-preview]')?.textContent.includes('credit_printer'),'World Ribbon cannot show original');
-          await wait(()=>popup('[data-author-version-availability]')?.textContent.includes('上次成功运行的版本不可用'),'temporary demo falsely had a formal adoption');
-          check(popup('[data-author-version="applied"]').disabled,'invalid source remains selectable');
-          (await wait(()=>{
-            const button=popup('[data-author-version="baseline"]');
-            return button&&!button.disabled&&button;
-          },'World baseline not selectable')).click();
-          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('原版 · r0 · 只读'),'World baseline not reviewed');
-          popup('[data-author-version-close]').click();
-          await wait(()=>!popup('dialog.author-version-dialog[open]'),'cannot return from World preview');
+          await wait(()=>popup('[data-author-version-content]')?.textContent.includes('credit_printer'),'World Ribbon cannot show original');
+          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('上一大版本 · r0 · 只读'),'World baseline not reviewed');
+          popup('[data-author-version="applied"]').click();
+          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('没有记录这份文件的确切作者版本'),'temporary demo falsely had a formal adoption');
+          check(popup('[data-author-version="use"]').disabled,'invalid source allows replacement');
+          popup('[data-author-version="current"]').click();
+          await wait(()=>!popup('[data-author-version-content]'),'cannot return from World preview');
           const set=async(selector,value)=>{
             const field=await find(selector,node=>node && (node.tagName!=='SELECT'
               || [...node.options].some(option=>option.value===value)&&!node.disabled));
@@ -278,13 +276,12 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
             const node=popup(selector);
             return ready(node)&&node;
           },'missing '+selector);
-          const ribbon='.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]';
           const selectVersion=async mode=>(await find('[data-author-version="'+mode+'"]',n=>n&&!n.disabled)).click();
           const versionStatus=()=>popup('[data-author-version-status]')?.textContent;
-          const preview=()=>popup('[data-author-version-preview]')?.textContent;
+          const preview=()=>popup('[data-author-version-content]')?.textContent;
           const close=async()=>{
-            popup('[data-author-version-close]').click();
-            await wait(()=>!popup('dialog.author-version-dialog[open]'),'cannot close versions');
+            popup('[data-author-version="current"]').click();
+            await wait(()=>!popup('[data-author-version-content]'),'cannot close versions');
           };
           await wait(()=>controller.authoringProjectIndex()?.resolve({recordId:id,table:'items',key:b})?.kind==='unique','shared file not indexed');
           check(controller.openAuthorDeclaration(id,'items',b,path),'second entity did not open');
@@ -292,29 +289,29 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           const peer=await find('[data-entity-field="name"]', n=>n?.value==='Second current');
           peer.value='Second unsubmitted';
           peer.dispatchEvent(new Event('input',{bubbles:true}));
-          (await find(ribbon)).click();
           await selectVersion('baseline');
-          await wait(()=>versionStatus()?.includes('原版 · r0 · 只读')&&popup('[data-author-version-blocked]')?.textContent.includes('未提交'),'Entity input did not block replacement');
-          check(popup('[data-author-version-use]').disabled,'dirty Entity allowed confirmation');
+          await wait(()=>versionStatus()?.includes('上一大版本 · r0 · 只读')&&popup('[data-author-version-status]')?.textContent.includes('未提交'),'Entity input did not block replacement');
+          check(popup('[data-author-version="use"]').disabled,'dirty Entity allowed confirmation');
           await close();
 
           check(controller.openAuthorDeclaration(id,'items',a,path),'first entity did not open');
-          (await find(ribbon)).click();
-          await wait(()=>preview()?.includes('Second current'),'Entity current view is not the complete shared file');
-          check(!popup('[data-author-version-raw]').open && popup('[data-author-version-scope]').textContent.includes(a)
-            && popup('[data-author-version-scope]').textContent.includes(b),'JSON should lead with declaration scope and keep the original collapsed');
-          popup('[data-author-version-raw] summary').click();
-          check(popup('[data-author-version-raw]').open,'raw file could not be expanded');
           await selectVersion('baseline');
           await wait(()=>preview()?.includes('Second original'),'Entity original is not the exact authored file');
-          const replace=popup('[data-author-version-use]');
+          const replace=popup('[data-author-version="use"]');
           replace.click();
-          check(popup('[data-author-version-warning]').textContent.includes('整份文件')
-            && popup('[data-author-version-impact]').textContent.includes(a)
-            && popup('[data-author-version-impact]').textContent.includes(b),'shared-file preview did not name both declarations');
+          await wait(()=>popup('[data-author-version-warning]')?.textContent.includes('整份文件')
+            && popup('[data-author-version-warning]').textContent.includes(a)
+            && popup('[data-author-version-warning]').textContent.includes(b),'shared-file preview did not name both declarations');
           check(runtime.workingCopies.get(id)===edited,'first confirmation already wrote');
-          replace.click();
-          await wait(()=>!popup('dialog.author-version-dialog[open]'),'Entity replacement did not finish');
+          popup('[data-author-version="cancel"]').click();
+          await wait(()=>!popup('[data-author-version-warning]')&&preview()?.includes('Second original'),'Cancel did not keep the historical view');
+          check(runtime.workingCopies.get(id)===edited,'cancelling confirmation wrote');
+          popup('[data-author-version="use"]').click();
+          await wait(()=>popup('[data-author-version-warning]'),'second preview was not shown');
+          const confirmReplace = await find('[data-author-version="use"]',
+            node=>node&&!node.disabled&&node.textContent==='确认替换整份文件');
+          confirmReplace.click();
+          await wait(()=>!popup('[data-author-version-content]'),'Entity replacement did not finish');
           const reverted=runtime.workingCopies.get(id);
           check(workingFileText(reverted,reverted.baseline.find(file=>file.path===path))===sourceText,'confirmation rewrote instead of using exact source bytes');
           (await find('[data-entity-save]',n=>n&&!n.disabled)).click();
@@ -331,10 +328,9 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           const md=await find('[data-author-markdown]',n=>n?.value==='# Original Markdown');
           md.value='# Unsubmitted Markdown';
           md.dispatchEvent(new Event('input',{bubbles:true}));
-          (await find(ribbon)).click();
           await selectVersion('baseline');
-          await wait(()=>preview()==='# Original Markdown'&&popup('[data-author-version-blocked]')?.textContent.includes('未提交'),'Markdown preview or input protection missing');
-          check(popup('[data-author-version-use]').disabled,'unsubmitted Markdown was eligible for replacement');
+          await wait(()=>preview()?.includes('# Original Markdown')&&popup('[data-author-version-status]')?.textContent.includes('未提交'),'Markdown preview or input protection missing');
+          check(popup('[data-author-version="use"]').disabled,'unsubmitted Markdown was eligible for replacement');
           await close();
           await find('[data-author-markdown]',n=>n?.value==='# Unsubmitted Markdown');
           return 'provider UI: shared Entity file lists both declarations, whole-file confirmation saves exact bytes, peer keeps conflicted input; Markdown browse preserves its unsubmitted buffer';

@@ -1481,6 +1481,10 @@ export class UIController {
       }
       if (!this.columns.update(id, column, this.columns.token(id), ctx, frame.onBack ?? null)) return false;
     }
+    if (ids.some(id => id.startsWith('editor-workbench/'))) {
+      const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+      if (shell) this.workbench.reflectFileVersionView(ctx, shell);
+    }
     this.scroll.restoreChat(this.root, { centerTab: this.panelState.centerTab, conversationVariantId: this.panelState.conversationVariantId, activeStreamLength: this.activeStream().length });
     this.scroll.observeChatStream(this.root);
     if (!this.surfaceRuntime.isCurrent(this.surfaceRuntime.current())) this.surfaceRuntime.markMounted();
@@ -2414,6 +2418,7 @@ export class UIController {
     this.editorWorkbenchBinding?.abort();
     this.editorWorkbenchBinding = undefined;
     if (!shell) return;
+    this.workbench.reflectFileVersionView(this.createPanelUIContext(), shell);
     const abort = new AbortController();
     this.editorWorkbenchBinding = abort;
     const guardCommand = (event: Event) => {
@@ -2424,6 +2429,11 @@ export class UIController {
       event.stopImmediatePropagation();
     };
     for (const type of ['click', 'change']) shell.addEventListener(type, guardCommand, { capture: true, signal: abort.signal });
+    for (const type of ['click', 'dblclick', 'change', 'input', 'keydown']) shell.addEventListener(type, event => {
+      if (!(event.target instanceof Element) || !event.target.closest('[data-author-version-live]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true, signal: abort.signal });
     const frame = shell.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
     frame?.addEventListener('focusin', () => {
       const id = this.browseInstances.activeId;
@@ -2562,6 +2572,15 @@ export class UIController {
         event.preventDefault(); event.stopPropagation();
         if (action === 'activate') this.activateEditorBrowseInstance(button.dataset.editorInstance);
         else this.closeEditorBrowseInstance(button.dataset.editorInstance);
+        return;
+      }
+      if (action === 'author-file-version' && button) {
+        event.preventDefault(); event.stopPropagation();
+        const refresh = () => {
+          const current = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+          if (current) this.workbench.reflectFileVersionView(this.createPanelUIContext(), current);
+        };
+        this.workbench.changeActiveFileVersion(this.createPanelUIContext(), button, this.captureActiveWorkbenchView(), refresh);
         return;
       }
       if (action === 'review-author-file-versions' && button) {
@@ -3310,6 +3329,7 @@ hasUnsubmittedAuthorInput(): boolean {
   reflectWorkbenchChrome(ctx: UIContext, shell: HTMLElement, chrome: EditorWorkspaceChrome): boolean {
     if (!reflectEditorWorkspaceChrome(ctx, shell, chrome, node => this.popovers.dismissBeforeRootMutation(node))) return false;
     this.appliedWorkbenchChrome = chrome;
+    this.workbench.reflectFileVersionView(ctx, shell);
     return true;
   }
 
@@ -3329,6 +3349,7 @@ hasUnsubmittedAuthorInput(): boolean {
       const chrome = createEditorWorkbenchChrome(this.workbench.composition(), this.appliedWorkbenchChrome);
       reflectEditorWorkspaceChrome(ctx, shell, chrome, beforeRemove, ['documents']);
       commit();
+      this.workbench.reflectFileVersionView(ctx, shell);
       return true;
     }
 
@@ -3413,7 +3434,10 @@ hasUnsubmittedAuthorInput(): boolean {
     if (!preserveMounts && chrome) {
       this.reflectWorkbenchChrome(ctx, shell, chrome);
       this.bindEditorWorkbench();
-    } else reflectEditorWorkspaceRail(shell, this.workbench.rail());
+    } else {
+      reflectEditorWorkspaceRail(shell, this.workbench.rail());
+      this.workbench.reflectFileVersionView(ctx, shell);
+    }
     if (keepExplorer && !preserveMounts) {
       const type = this.workbench.activeExplorerType;
       if (type === 'world') markMountedExplorerResource(previousExplorer, this.activeWorldTarget(ctx));
@@ -3687,6 +3711,8 @@ hasUnsubmittedAuthorInput(): boolean {
       const id = columnInstanceId('editor-workbench', column);
       if (!this.columns.update(id, column, this.columns.token(id), ctx)) { this.render(); return; }
     }
+    const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+    if (shell) this.workbench.reflectFileVersionView(ctx, shell);
   }
 
   private projectWorldDocument(ctx: UIContext, world: WorldBrowserSession) {

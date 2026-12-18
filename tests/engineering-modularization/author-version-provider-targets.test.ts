@@ -53,7 +53,7 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
       el.value = value;
       el.dispatchEvent(new Event('input',{bubbles:true}));
     };
-    const ribbon = '.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]';
+    const ribbon = '.editor-workspace__ribbon [data-author-version="baseline"]';
     if (kind === 'settings') {
       expect(controller.setActiveEditorExplorer('datapacks')).toBe(true);
       await click('[data-config-name="gearConfig"][data-config-pack="'+record+'"]');
@@ -76,14 +76,14 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
         expect(directory).toHaveBeenCalledTimes(1);
       } finally { directory.mockRestore(); }
     }
+    for (const version of ['baseline', 'applied', 'current', 'use', 'cancel']) {
+      expect(root.querySelectorAll('[data-author-version="' + version + '"]')).toHaveLength(1);
+    }
     await click(ribbon);
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('文件预览'));
-    expect(document.querySelector('[data-author-version-path]')?.textContent)
-      .toBe(kind === 'settings' ? 'config/gear.json' : 'story/directories/review_directory.json');
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-availability]')?.textContent).toContain('原版不可用'));
-    const labels = [...document.querySelectorAll('[data-author-version]')].map(button => button.textContent);
-    expect(labels).toEqual(['当前编辑版','原版','上次成功运行的版本']);
-    await click('[data-author-version-close]');
+    await vi.waitFor(() => expect(root.querySelector('[data-author-version-status]')?.textContent).toContain('没有可读取的同路径原版'));
+    expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
+    expect(root.querySelector('dialog.author-version-dialog[open]')).toBeNull();
+    await click('[data-author-version="current"]');
     if (kind === 'path-directory') {
       await click('[data-directory-action="candidate:"]');
       expect(root.querySelector(ribbon)).toBeNull(); // Explicit default metadata is not an author declaration.

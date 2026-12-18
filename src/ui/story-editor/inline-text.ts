@@ -31,6 +31,8 @@ export class StoryInlineTextEditor {
     document.addEventListener('pointerdown', this.outside, true);
   }
 
+  get editing(): boolean { return Boolean(this.active); }
+
   /** Decorate the existing text nodes, including the detached next render before reconciliation. */
   prepare(root: ParentNode): void {
     if (this.active && (!this.active.element.isConnected || !this.liveField())) this.finish();
@@ -142,6 +144,7 @@ export class StoryInlineTextEditor {
     this.write(); this.refresh();
   }
   private readonly outside = (event: Event): void => {
+    if (event.target instanceof Element && (event.target.closest('[data-author-version]') || this.active?.element.closest('[data-author-version-live]'))) return;
     if (this.active && event.target instanceof Node && !this.active.element.contains(event.target)) {
       if (this.active.composing) this.active.finishRequested = true;
       else this.finish();
@@ -179,7 +182,11 @@ export class StoryInlineTextEditor {
       event.preventDefault(); event.stopPropagation(); this.finish();
     } else if (event.type === 'keydown' && (event as KeyboardEvent).key === 'Escape' && !edit.composing && !(event as KeyboardEvent).isComposing) {
       event.preventDefault(); event.stopPropagation(); this.finish(true);
-    } else if (event.type === 'focusout' && !edit.element.contains((event as FocusEvent).relatedTarget as Node | null)) this.finish();
+    } else if (event.type === 'focusout') {
+      const next = (event as FocusEvent).relatedTarget;
+      if (edit.element.closest('[data-author-version-live]') || next instanceof Element && next.closest('[data-author-version]')) return;
+      if (!edit.element.contains(next as Node | null)) this.finish();
+    }
   };
   dispose(): void {
     this.finish();

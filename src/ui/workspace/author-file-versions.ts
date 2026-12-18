@@ -2,14 +2,18 @@ import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-u
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
-import { renderEditorTool } from './editor-workspace';
 import { entityRoute } from './entity-routes';
 
 type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
 type Mode = 'current' | Source;
 type Historical = Awaited<ReturnType<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>>;
 const labels = { current: '当前编辑版', baseline: '原版', applied: '上次成功运行的版本' } as const;
-const authorFileVersionAction = 'review-author-file-versions';
+const versionTabs = {
+  baseline: { label: '上一大版本', title: '原版：此作者工程的原始同路径文件，不是任意上一发行版。' },
+  applied: { label: '上次可运行', title: '当前游戏上次成功采用的确切同路径作者文件。' },
+  current: { label: '当前编辑', title: '继续查看和编辑当前工作稿。' },
+} as const;
+
 const useLabel = '将此版本设为当前编辑版';
 const limit = 256 * 1024;
 
@@ -21,10 +25,7 @@ export interface AuthorFileVersionTarget {
   /** Some views still own form input that has not been submitted to the working copy. */
   readonly replacementBlocked?: () => string | undefined;
   readonly onChanged?: (next: PackWorkingCopy) => void;
-}
-
-export function renderAuthorFileVersionCommand(ctx: UIContext): string {
-  return renderEditorTool(ctx, 'restart', '文件版本', authorFileVersionAction);
+  readonly renderReadOnly?: (ctx: UIContext, document: AuthorVersionDocument) => string;
 }
 
 export function hasAuthorFileVersionTarget(target: AuthorFileVersionTarget | undefined): target is AuthorFileVersionTarget {
@@ -39,8 +40,8 @@ function currentBytes(copy: PackWorkingCopy, path: string): Blob {
   return file.blob ?? new Blob([typeof file.content === 'string' ? file.content : new Uint8Array(file.content)]);
 }
 
-type Preview = { text?: string; truncated: boolean; scope?: string };
-async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(path)): Promise<Preview> {
+export type AuthorVersionDocument = { path: string; text?: string; truncated: boolean; scope?: string; value?: Record<string, unknown> };
+async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(path)): Promise<AuthorVersionDocument> {
   const truncated = bytes.size > limit;
   let text: string | undefined;
   if (json || /\.(md|txt|csv|svg|xml|ya?ml)$/i.test(path)) {
@@ -49,10 +50,10 @@ async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(pa
         .decode(await bytes.slice(0, limit).arrayBuffer(), { stream: truncated });
     } catch { /* Invalid UTF-8 remains exact bytes; replacement never uses the preview. */ }
   }
-  if (!json || truncated || text === undefined) return { text, truncated };
+  if (!json || truncated || text === undefined) return { path, text, truncated };
   try {
     const raw = parseAuthorJsonForRewrite(text.replace(/^\uFEFF/, ''), path);
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { text, truncated };
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { path, text, truncated };
     const identifiers: string[] = [];
     let count = 0;
     for (const [table, value] of Object.entries(raw)) {
@@ -74,10 +75,173 @@ async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(pa
         if (identifiers.length < 8) identifiers.push(label + '（配置）');
       }
     }
-    return { text, truncated, scope: identifiers.length ? identifiers.join('、')
+    return { path, text, truncated, value: raw as Record<string, unknown>, scope: identifiers.length ? identifiers.join('、')
       + (count > identifiers.length ? ' 等 ' + count + ' 项' : '') : '没有识别到带 ID 的声明或对象配置' };
   } catch {
-    return { text, truncated }; // Duplicate keys or invalid JSON prevent a complete, trustworthy inventory.
+    return { path, text, truncated }; // Duplicate keys or invalid JSON prevent a complete, trustworthy inventory.
+  }
+}
+
+export function authorVersionRow(document: AuthorVersionDocument, table: string, key: string): Record<string, unknown> {
+  if (!document.value) throw new Error(document.truncated
+    ? '这份历史文件过大，未投影它的结构化字段。可查看文件原文片段。'
+    : '这份历史文件不能判定为有效 JSON 声明。');
+  const rows = document.value[table];
+  const matches = Array.isArray(rows) ? rows.filter(row => row && typeof row === 'object'
+    && (row.id ?? row.resourceId) === key) : [];
+  if (matches.length !== 1) throw new Error(matches.length ? '此版同一文件内有多个同标识声明，不能选用其中一项。'
+    : '这份历史文件中没有当前声明。不会借用其他文件或来源的同名内容。');
+  return matches[0];
+}
+
+function replacementReason(target: AuthorFileVersionTarget): string | undefined {
+  const { runtime, copy, path } = target;
+  if (!target.isCurrent() || runtime.workingCopies.get(copy.recordId) !== copy) return '当前文件已变化，请重新选择版本。';
+  if (runtime.workingCopies.authorSaveState(copy.recordId) === 'conflict') return '工作文件有保存冲突。请先处理冲突。';
+  if (copy.fieldInputs?.some(input => input.path === path)) return '此文件有未完成的输入。处理后才能替换整份文件。';
+  return target.replacementBlocked?.();
+}
+
+type VersionSelection = {
+  source: Source; target: AuthorFileVersionTarget; version?: Historical['version']; document?: AuthorVersionDocument;
+  scope?: string; status: string; confirming: boolean; waiting: boolean; scopePending?: boolean; content?: string;
+};
+
+export function authorVersionAction(control: HTMLElement): Mode | 'use' | 'cancel' | undefined {
+  const id = control.dataset.authorVersion;
+  return id === 'baseline' || id === 'applied' || id === 'current' || id === 'use' || id === 'cancel' ? id : undefined;
+}
+
+export function authorVersionButtons(ribbon: boolean): string {
+  const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
+  const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
+  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][]).map(([key, option]) =>
+    `<button type="button" class="${klass}" data-author-version="${key}" data-editor-key="author-version:${key}"${action} aria-pressed="${key === 'current'}" title="${option.title}">${option.label}</button>`).join('')
+    + `<button type="button" class="${klass}" data-author-version="use" data-editor-key="author-version:use"${action} disabled>设为当前编辑版</button>
+      <button type="button" class="${klass}" data-author-version="cancel" data-editor-key="author-version:cancel"${action} hidden>取消替换</button>`;
+}
+
+export class AuthorFileVersionSelection {
+  private selected?: VersionSelection;
+
+  current(): VersionSelection | undefined {
+    if (this.selected && !this.selected.target.isCurrent()) this.clear();
+    return this.selected;
+  }
+
+  clear(): void { this.selected = undefined; }
+
+  /** Reading a historical file never changes the working copy or its accepted revision. */
+  choose(source: Mode, target: AuthorFileVersionTarget, refresh: () => void): void {
+    if (this.current()?.waiting) return;
+    if (source === 'current') { this.clear(); refresh(); return; }
+    if (!hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
+    const item: VersionSelection = { source, target, status: '正在读取这份历史文件…', confirming: false, waiting: false };
+    this.selected = item;
+    refresh();
+    const stillReading = () => this.selected === item && target.isCurrent();
+    const { runtime, copy, path } = target;
+    void runtime.readAuthorEditorFileVersion(copy.recordId, path, source).then(async result => {
+      if (!stillReading()) return;
+      const document = await previewBytes(path, result.file.bytes, result.file.kind === 'json' || /\.json$/i.test(path));
+      if (!stillReading()) return;
+      item.version = result.version; item.document = document;
+      item.status = versionTabs[source].label + ' · r' + result.version.revision + ' · 只读';
+      refresh();
+    }).catch(() => {
+      if (!stillReading()) return;
+      item.status = source === 'baseline' ? '这份文件没有可读取的同路径原版。'
+        : '当前游戏没有记录这份文件的确切作者版本，或该版本不可读取。';
+      refresh();
+    });
+  }
+
+  cancel(refresh: () => void): void {
+    const item = this.current();
+    if (item && !item.waiting) { item.confirming = false; item.scopePending = false; refresh(); }
+  }
+
+  async use(refresh: () => void): Promise<void> {
+    const item = this.current();
+    if (!item?.version || item.waiting || item.scopePending) return;
+    const { target, version } = item;
+    if (replacementReason(target)) { item.confirming = false; refresh(); return; }
+    if (!item.confirming) {
+      item.confirming = true;
+      item.scopePending = true;
+      refresh();
+      const { copy, path } = target;
+      try {
+        const working = await previewBytes(path, currentBytes(copy, path));
+        if (this.selected !== item || !target.isCurrent() || !item.confirming) return;
+        item.scope = working.scope;
+      } catch { /* Unknown scope must remain visibly unknown. */ }
+      item.scopePending = false;
+      refresh();
+      return;
+    }
+    item.waiting = true;
+    refresh();
+    try {
+      const next = await target.runtime.makeAuthorEditorFileVersionCurrent(version, target.copy, () =>
+        this.selected === item && !replacementReason(target));
+      if (this.selected === item) this.clear();
+      if (next !== target.copy) target.onChanged?.(next);
+    } catch (error) {
+      if (this.selected === item) item.status = '未替换工作稿：' + (error instanceof Error ? error.message : String(error));
+    } finally {
+      item.waiting = false; item.confirming = false;
+      refresh();
+    }
+  }
+
+  reflect(root: ParentNode): void {
+    const item = this.current();
+    const reason = item ? replacementReason(item.target) : undefined;
+    if (item?.confirming && reason && !item.waiting) { item.confirming = false; item.scopePending = false; }
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-author-version]')) {
+      const action = authorVersionAction(button);
+      if (action === 'use') {
+        button.disabled = !item?.version || Boolean(reason) || Boolean(item.waiting || item.scopePending);
+        button.textContent = item?.waiting ? '正在替换…' : item?.scopePending ? '核对影响范围…' : item?.confirming ? '确认替换整份文件' : '设为当前编辑版';
+        button.classList.toggle('mini-action--danger', Boolean(item?.confirming));
+        button.title = reason ?? '用所选历史版更换工作稿；不会采用到游戏。';
+      } else if (action === 'cancel') {
+        button.hidden = !item?.confirming;
+        button.disabled = Boolean(item?.waiting);
+      } else {
+        button.setAttribute('aria-pressed', String(action === (item?.source ?? 'current')));
+        button.disabled = Boolean(item?.waiting);
+      }
+    }
+  }
+
+  notice(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const item = this.current();
+    if (!item) return '';
+    const e = ctx.escapeHtml;
+    const blocked = item.version ? replacementReason(item.target) : undefined;
+    const unknown = '无法完整列出（可能文件过大、格式无效或不是可识别的 JSON 声明）';
+    return `<p role="status" data-author-version-status>${e(item.status)}${blocked ? ' · ' + e(blocked) : ''}</p>
+      ${item.confirming ? `<div role="alert" data-author-version-warning><p>将以所选历史版替换整份文件，覆盖当前工作稿里的同文件声明与配置，不是只替换当前这一个对象。可以从作者文件历史撤销，不会采用到游戏或改动存档。</p>
+        <p>${e(/\.json$/i.test(item.target.path) ? '当前文件：' + (item.scope ?? unknown) + '。所选版本：'
+          + (item.document?.scope ?? unknown) + '。' : '替换范围：' + item.target.path + ' 的全部内容（包括未显示的部分）。')}</p></div>` : ''}`;
+  }
+
+  content(ctx: UIContext): string {
+    const item = this.current();
+    if (!item?.document) return '';
+    if (item.content !== undefined) return item.content;
+    const doc = item.document;
+    const e = ctx.escapeHtml;
+    let view;
+    let diagnostic = '';
+    try { view = item.target.renderReadOnly?.(ctx, doc); }
+    catch (error) { diagnostic = error instanceof Error ? error.message : String(error); }
+    const raw = doc.text === undefined ? '<p>此文件没有可显示的 UTF-8 文本；原始字节不变。</p>'
+      : `<details><summary>${doc.truncated ? '文件原文（开头 256 KiB）' : '文件原文'}</summary><pre>${e(doc.text)}</pre></details>`;
+    const path = `<p class="editor-author-hint">文件：<code>${e(doc.path)}</code></p>`;
+    return item.content = path + (view || (diagnostic ? '<p>' + e(diagnostic) + '</p>' : '')) + raw;
   }
 }
 
@@ -115,10 +279,10 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
   const sources = [...dialog.querySelectorAll<HTMLButtonElement>('[data-author-version]')];
   const available = new Map<Source, Historical>();
   const unavailable = new Map<Source, string>();
-  let currentPreview: Preview | undefined;
+  let currentPreview: AuthorVersionDocument | undefined;
   const current = previewBytes(path, currentBytes(copy, path)).then(shown => currentPreview = shown);
   let selected: Historical | undefined;
-  let selectedPreview: Preview | undefined;
+  let selectedPreview: AuthorVersionDocument | undefined;
   let request = 0;
   let committing = false;
   const active = () => dialog.open && isCurrent();

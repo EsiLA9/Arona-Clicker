@@ -11,13 +11,14 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
-import type { AuthorFileVersionTarget } from '../workspace/author-file-versions';
+import { authorVersionRow, type AuthorFileVersionTarget, type AuthorVersionDocument } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
 import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catalog-view';
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
-import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
+import { storyEntryType, type ActiveStoryEntry, type PassiveStoryEntry, type StoryEntryDef } from '../../data-services/contracts/story-entry';
+import { renderStoryEntryFields } from './authoring-view';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
@@ -68,7 +69,7 @@ import type { UIController } from '../controller/controller';
 import type { PanelState } from '../components/shared/app-shell';
 import type { UIContext } from '../runtime/context';
 import { createUIContext } from '../runtime/context';
-import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftNode } from './model';
+import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftDocument, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
 import { PicService } from '../../data-services/assets/pic-service';
@@ -78,7 +79,7 @@ import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPa
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { createStoryExplorerState, parseStoryExplorerSource, runningStoryPacks, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
   type StoryPackEntry, type StoryExplorerProjection } from './pack-source';
-import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
+import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, createStoryEditorFlowColumn, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
 import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStoryBrowseInstanceState, restoreStoryInstanceState, createEmptyStoryBrowseInstance, createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, storyBrowseInstancePresentation, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -418,6 +419,13 @@ export class StoryEditorController {
         .flatMap(file => file.rows.filter(row => row.id === selected).map(() => file.path));
       if (matches.length !== 1) return;
       return { runtime, copy, path: matches[0], isCurrent: same,
+        renderReadOnly: (ctx, history) => {
+          const row = authorVersionRow(history, 'storyDirectories', selected);
+          const e = ctx.escapeHtml;
+          const title = e(String(row.title ?? row.id));
+          return `<h3>${title}</h3><p>${e(String(row.hierarchyString ?? row.parentId ?? ''))}</p>
+            ${typeof row.description === 'string' ? '<p>' + e(row.description) + '</p>' : ''}`;
+        },
         replacementBlocked: () => directoryBrowseStateIsDirty(management) ? '请先处理目录页未提交的输入或预览。' : undefined,
         // Directory saves normally persist immediately after their accepted working-file mutation.
         onChanged: next => { void runtime.workingCopies.flush(next).catch(error =>
@@ -874,11 +882,40 @@ export class StoryEditorController {
       && this.state.target.kind === working.kind && this.state.sourceSelection === selection
       && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
     return { runtime, copy: working.copy, path: working.path, isCurrent: same,
-      replacementBlocked: () => this.workingInputGeneration.get(owner) !== generation ? '此页有更新的输入，请先处理。' : undefined,
+      renderReadOnly: (ctx, history) => this.renderHistoricalStory(ctx, history, working.row.table, working.row.id),
+      replacementBlocked: () => this.inlineText.editing || this.workingInputGeneration.get(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
       onChanged: next => {
         if (same()) this.workingActions.set(owner, { key, copy: next });
         this.requestRefresh();
       } };
+  }
+
+  private renderHistoricalStory(ctx: UIContext, version: AuthorVersionDocument, table: string, id: string): string {
+    const fields = authorVersionRow(version, table, id);
+    const isStory = table === 'stories';
+    const state = createStoryEditorState();
+    state.target = { kind: isStory ? 'story' : 'entry', id };
+    state.entryEditorTab = this.state.entryEditorTab;
+    state.storageBlocked = true;
+    state.readOnlyReason = '历史版本只读';
+    const name = typeof fields.name === 'string' ? fields.name : typeof fields.openingTitle === 'string' ? fields.openingTitle : id;
+    const publicDescription = typeof fields.publicDescription === 'string' ? fields.publicDescription : undefined;
+    const authoring = emptyStoryAuthoring();
+    if (table === 'activeStories') authoring.activeStories = [fields as unknown as ActiveStoryEntry];
+    if (table === 'passiveStories') authoring.passiveStories = [fields as unknown as PassiveStoryEntry];
+    const projection = isStory ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
+    if (isStory && !Array.isArray(fields.nodes)) throw new Error('此版没有可呈现的 Story 正文。');
+    const document: StoryDraftDocument = isStory ? { ...(projection?.ok ? projection.story : fields), id, name,
+      stages: fields.stages && typeof fields.stages === 'object' && !Array.isArray(fields.stages) ? fields.stages as StoryDraftDocument['stages'] : {},
+      nodes: fields.nodes as StoryDraftNode[] } : { id: String(fields.storyId ?? id), name, stages: {}, nodes: [] };
+    state.drafts = [{ draftId: 'historical:' + id, sourceId: null, document, savedAt: null,
+      dirty: false, persisted: false, authoring, entryOnly: isStory ? undefined : id }];
+    const visibility = { located: false, bodyLocked: true, startContextLocked: true, deleteLocked: true };
+    const view = isStory
+      ? createStoryEditorFlowColumn(ctx, state, { ...visibility, name, publicDescription, document }).content
+      : renderStoryEntryFields(ctx, state, { located: false, entry: fields, openingTitle: typeof fields.openingTitle === 'string' ? fields.openingTitle : undefined,
+        publicDescription, triggerCondition: fields.triggerCondition, triggerConditionLocked: true, pools: [] });
+    return `<h3>${ctx.escapeHtml(name)}</h3>${publicDescription ? '<p>' + ctx.escapeHtml(publicDescription) + '</p>' : ''}${view}`;
   }
 
   private readWorkingTarget(source = this.workingTargetSource()) {

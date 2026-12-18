@@ -1,5 +1,5 @@
 import { markdownProviderKey, markdownRequest } from './author-markdown-workbench';
-import { openAuthorFileVersions } from './author-file-versions';
+import { AuthorFileVersionSelection, authorVersionAction, authorVersionButtons, type AuthorVersionDocument } from './author-file-versions';
 import { jsonSourceRange } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import { downloadBytes } from '../utilities/file-download';
@@ -91,6 +91,9 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   let changed = false;
   let composing = false;
   let unaccepted = false;
+  let deferredFile = false;
+  const versions = new AuthorFileVersionSelection();
+  const editable = () => !versions.current() && canEdit();
   const save = (): void => {
     if (history.owns(copy)) return;
     void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
@@ -98,19 +101,28 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<div class="editor-author-actions"><label>文件 <select data-working-file></select></label>'
-      + (authorFiles ? '<button type="button" class="mini-action" data-working-file-versions>版本…</button>' : '')
-      + '</div><textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
+      + (authorFiles ? '<span class="editor-author-actions" data-working-file-version-controls>' + authorVersionButtons(false) + '</span>' : '')
+      + '</div><section data-working-version-preview hidden><div data-working-version-notice></div>'
+      + '<textarea data-working-version-text readonly hidden aria-label="历史文件内容（只读）" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea>'
+      + '<p data-working-version-text-status></p></section><div data-working-file-live>'
+      + '<textarea data-working-text aria-label="文件内容" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea><p role="alert" data-working-text-error hidden></p><p role="status" data-working-status></p>'
       + (authorFiles && ctrl.workbench?.isOpen && ctrl.workbench.tool(markdownProviderKey) ? '<button type="button" class="mini-action" data-workbench-open-markdown disabled>在工作台打开 Markdown</button>' : '')
       + (authorFiles ? '<details><summary>新建 Markdown</summary><label>包内路径<input type="text" data-working-markdown-path placeholder="notes/创作笔记.md" spellcheck="false"></label><button class="mini-action" data-modal-action="create-markdown">新建空文件</button></details>' : '')
       + (authorFiles && runtime.listAuthorSwitchRecovery ? '<details data-author-switch-drafts hidden><summary>切换前保留的草稿</summary><div data-author-switch-rows></div><p role="status" data-author-switch-status></p></details>' : '')
       + (authorFiles ? '<details data-author-groups hidden><summary>意群</summary><div data-author-group-fields></div><p role="status" data-author-group-status></p></details>' : '')
       + (authorFiles ? '<details data-author-organization hidden><summary>资料关联与发行</summary><div data-author-organization-fields></div><p role="status" data-author-organization-status></p></details>' : '')
       + (initial.entityFileMod ? '<details><summary>新建 Init</summary><label>ID 名称 <input data-author-init-id data-creation-field="id" required></label><label>显示名称 <input data-author-init-name data-creation-field="name" required></label><label>说明 <textarea data-author-init-description data-creation-field="description" required></textarea></label><p role="alert" data-author-init-error hidden></p><button class="mini-action" data-modal-action="create-init">新建 Init</button></details>' : '')
-      + (authorFiles ? '<details><summary>历史修订、原件与冲突</summary><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + '<button class="mini-action" data-modal-action="download-raw">下载当前文件原件</button>' + authorConflictControls + '</details>' : ''),
-    footer: (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
-      + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
-    onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); if (!source || changed) save(); },
+      + (authorFiles ? '<details><summary>历史修订、原件与冲突</summary><label>历史修订 <input type="number" min="0" step="1" data-author-history></label><button class="mini-action" data-modal-action="restore-history">取回此版</button>' + '<button class="mini-action" data-modal-action="download-raw">下载当前文件原件</button>' + authorConflictControls + '</details>' : '') + '</div>',
+    footer: '<span data-working-file-live-actions style="display:contents">' + (authorFiles ? '<button class="mini-action mini-action--danger" data-modal-action="delete-markdown" hidden>删除 Markdown</button>' : '')
+      + '<button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button></span><button class="modal-close">完成</button>',
+    onClose: () => {
+      const reviewing = Boolean(versions.current());
+      versions.clear();
+      history.dispose(); unsubscribe(); unsubscribePersistence();
+      if (changed || !reviewing && !source) save();
+    },
     onAction: action => {
+      if (versions.current()) return;
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'create-markdown' || action === 'delete-markdown') {
         if (!authorFiles) return;
@@ -160,18 +172,19 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
           : Promise.resolve(typeof selected.content === 'string' || Object.prototype.hasOwnProperty.call(copy.changes, selected.path)
             ? new TextEncoder().encode(workingFileText(copy, selected)) : selected.content);
         void bytes.then(value => {
-          if (dialog.isConnected && canEdit()) downloadBytes(value, selected.path.split('/').at(-1)!, 'application/octet-stream');
+          if (dialog.isConnected && editable() && select.value === selected.path) downloadBytes(value, selected.path.split('/').at(-1)!, 'application/octet-stream');
         }).catch(error => { status.textContent = String(error); });
         return;
       }
       if (action === 'restore-history') {
+        if (composing || unaccepted || deferredFile) { status.textContent = '请先处理当前文件输入，再取回指定修订。'; return; }
         const source = dialog.querySelector<HTMLInputElement>('[data-author-history]')?.valueAsNumber;
         const path = select.value;
         if (source === undefined || !path) {
           status.textContent = '当前文件没有可取回的指定修订。';
           return;
         }
-        void runtime.restoreAuthorEditorFile(id, path, source, () => dialog.isConnected && canEdit() && select.value === path)
+        void runtime.restoreAuthorEditorFile(id, path, source, () => dialog.isConnected && editable() && select.value === path && !composing && !unaccepted && !deferredFile)
           .then(showRevision, error => { status.textContent = error instanceof Error ? error.message : String(error); });
         return;
       }
@@ -187,25 +200,70 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const select = dialog.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = dialog.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
-  const versionButton = dialog.querySelector<HTMLButtonElement>('[data-working-file-versions]');
-  versionButton?.addEventListener('click', () => {
+  const versionControls = dialog.querySelector<HTMLElement>('[data-working-file-version-controls]');
+  const live = dialog.querySelector<HTMLElement>('[data-working-file-live]')!;
+  const liveActions = dialog.querySelector<HTMLElement>('[data-working-file-live-actions]')!;
+  const preview = dialog.querySelector<HTMLElement>('[data-working-version-preview]')!;
+  const previewText = dialog.querySelector<HTMLTextAreaElement>('[data-working-version-text]')!;
+  const previewStatus = dialog.querySelector<HTMLElement>('[data-working-version-text-status]')!;
+  const notice = dialog.querySelector<HTMLElement>('[data-working-version-notice]')!;
+  let shownVersion: AuthorVersionDocument | undefined;
+  const reflectVersions = () => {
+    if (!dialog.isConnected || !versionControls) return;
+    const item = versions.current();
+    live.hidden = live.inert = select.disabled = Boolean(item);
+    liveActions.inert = Boolean(item);
+    liveActions.style.display = item ? 'none' : 'contents';
+    for (const button of liveActions.querySelectorAll<HTMLButtonElement>('button')) button.disabled = Boolean(item);
+    preview.hidden = !item;
+    versions.reflect(versionControls);
+    notice.innerHTML = versions.notice({ escapeHtml });
+    const doc = item?.document;
+    previewText.hidden = doc?.text === undefined;
+    if (shownVersion !== doc) {
+      shownVersion = doc;
+      previewText.value = doc?.text ?? '';
+      previewText.scrollTop = 0;
+      previewText.setSelectionRange(0, 0);
+    }
+    previewStatus.textContent = !doc ? '' : doc.text === undefined ? '此文件没有可显示的 UTF-8 文本；原始字节不变。'
+      : doc.truncated ? '仅显示文件开头 256 KiB。替换仍影响整份文件。' : '';
+    if (!item && deferredFile) {
+      if (unaccepted || composing) status.textContent = '文件已更新；原输入仍保留。请复制所需内容，再重新选择文件。';
+      else { showPaths(select.value); showFile(); showRevision(); }
+    }
+  };
+  versionControls?.addEventListener('click', event => {
+    const control = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-author-version]') : null;
+    const action = control && !control.disabled ? authorVersionAction(control) : undefined;
+    if (!action) return;
+    if (action === 'use') { void versions.use(reflectVersions); return; }
+    if (action === 'cancel') { versions.cancel(reflectVersions); return; }
+    if (action === 'current') { versions.clear(); reflectVersions(); return; }
     const path = select.value;
-    if (path) openAuthorFileVersions({ runtime, copy, path,
-      isCurrent: () => dialog.isConnected && canEdit() && select.value === path,
+    if (!path || !canEdit() || copies.get(id) !== copy) return;
+    if (composing) { status.textContent = '请先完成当前输入，再查看历史版本。'; return; }
+    const epoch = copies.authorSnapshot(id)?.root?.recordEpoch;
+    const same = () => dialog.isConnected && canEdit() && select.value === path && copies.authorSnapshot(id)?.root?.recordEpoch === epoch;
+    versions.choose(action, { runtime, copy, path, isCurrent: same,
       replacementBlocked: () => composing || unaccepted ? '请先处理此文件编辑框中尚未提交的输入。' : undefined,
-      onChanged: () => { changed = true; } }, versionButton);
+      onChanged: next => {
+        changed = true;
+        if (same() && copies.get(id) === next) { copy = next; deferredFile = true; }
+      } }, reflectVersions);
   });
   const openMarkdown = dialog.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]');
   const markdownProvider = ctrl.workbench?.tool(markdownProviderKey);
   const openInWorkbench = (record: string, path: string) => {
     const epoch = copies.authorSnapshot(record)?.root?.recordEpoch;
-    if (!canEdit() || !dialog.isConnected || !epoch || !markdownProvider
+    if (!editable() || !dialog.isConnected || !epoch || !markdownProvider
       || ctrl.workbench?.tool(markdownProviderKey) !== markdownProvider
       || !ctrl.workbench.openResource(markdownRequest(record, epoch, path))) return false;
     if (dialog.isConnected) ctrl.modal.close();
     return true;
   };
   openMarkdown?.addEventListener('click', () => {
+    if (!editable()) return;
     const stamp = copies.savedStamp(id);
     if (!stamp?.files.some(file => file.path === select.value)) {
       status.textContent = '请先保存新建的 Markdown 文件再打开工作台标签。';
@@ -234,7 +292,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
           button.className = 'mini-action';
           button.textContent = name;
           button.addEventListener('click', () => {
-            if (!canEdit()) return;
+            if (!editable()) return;
             button.disabled = true;
             void run().catch(error => { if (dialog.isConnected) notice.textContent = error instanceof Error ? error.message : String(error); })
               .finally(() => { button.disabled = false; });
@@ -274,7 +332,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const textError = dialog.querySelector<HTMLElement>('[data-working-text-error]')!;
   const markdownPath = dialog.querySelector<HTMLInputElement>('[data-working-markdown-path]');
   const deleteMarkdown = dialog.querySelector<HTMLButtonElement>('[data-modal-action="delete-markdown"]');
-  bindAuthorConflictControls(dialog, copies, id, undefined, canEdit);
+  bindAuthorConflictControls(dialog, copies, id, undefined, editable);
   const openFile = (path: string): boolean => {
     if (!copy.baseline.some(file => file.path === path)) return false;
     select.value = path;
@@ -288,7 +346,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     const request = ++memberRequest;
     const currentNavigation = ctrl.prepareWorkbenchNavigation?.() ?? (() => true);
     const originPath = select.value;
-    const current = () => currentNavigation() && request === memberRequest && select.value === originPath && dialog.isConnected && canEdit() && loaded(record);
+    const current = () => currentNavigation() && request === memberRequest && select.value === originPath && dialog.isConnected && editable() && loaded(record);
     if (!current()) return false;
     if (!copies.authorSnapshot(record) && runtime.canOpenAuthorFilePack(record)) {
       await runtime.openAuthoringWorkingView(record, current);
@@ -315,7 +373,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     return true;
   };
   const refreshOrganization = authorFiles
-    ? bindAuthorOrganization(dialog, copies, id, select, openFile, openMember, canEdit, escapeHtml, loaded,
+    ? bindAuthorOrganization(dialog, copies, id, select, openFile, openMember, editable, escapeHtml, loaded,
       (record, path, from, through) => runtime.authorPathContinues(record, path, from, through))
     : undefined;
   let writing = false;
@@ -326,8 +384,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
   };
   const showFile = (): void => {
-    composing = unaccepted = false;
-    if (versionButton) versionButton.disabled = !select.value;
+    composing = unaccepted = deferredFile = false;
     if (openMarkdown) openMarkdown.disabled = !isWorkingMarkdown(select.value);
     refreshOrganization?.();
     const file = copy.baseline.find(entry => entry.path === select.value)!;
@@ -348,7 +405,9 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (file.blob && textual) {
       const shown = copy;
       void file.blob.text().then(value => {
-        if (dialog.isConnected && select.value === file.path && copy === shown) text.value = value;
+        if (!dialog.isConnected || select.value !== file.path || copy !== shown || unaccepted || composing) return;
+        if (versions.current()) { deferredFile = true; return; }
+        text.value = value;
       });
     }
   };
@@ -377,9 +436,15 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (writing || !dialog.isConnected) return;
     const pathsChanged = copy.baseline !== next.baseline;
     copy = next;
+    if (versions.current() || unaccepted || composing) {
+      deferredFile = true;
+      reflectVersions();
+      return;
+    }
     if (pathsChanged) showPaths(select.value);
     showFile();
     showRevision();
+    reflectVersions();
   });
   const unsubscribePersistence = copies.subscribePersistence(id, (saved, error) => {
     if (history.owns(copy) || copy !== saved) return;
@@ -389,9 +454,10 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     } else { showRevision(); refreshOrganization?.(); }
   });
   showPaths(initialPath);
-  select.addEventListener('change', showFile);
+  select.addEventListener('change', () => { versions.clear(); showFile(); reflectVersions(); });
   const recordInput = () => {
-    if (text.readOnly) return;
+    if (text.readOnly || versions.current()) return;
+    if (deferredFile) { status.textContent = '文件已更新；你的输入仍保留。请复制所需内容，再重新选择文件。'; return; }
     if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     writing = true;
     try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); changed = true; unaccepted = false; }
@@ -406,6 +472,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   text.addEventListener('compositionend', () => { composing = false; recordInput(); });
   showFile();
   showRevision();
+  reflectVersions();
   if (source) {
     text.focus();
     const range = source.pointer && jsonSourceRange(text.value, source.pointer);

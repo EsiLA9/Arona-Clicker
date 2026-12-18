@@ -349,21 +349,13 @@ try {
       await send('Input.insertText',{text});
       assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
       if (revision === 2) {
-        await clickVisible('[data-working-file-versions]');
-        await wait(() => evaluate("document.querySelector('[data-author-version-availability]')?.textContent.includes('原版不可用')"),
-          'new file incorrectly appeared in the author baseline');
-        await wait(() => evaluate("document.querySelector('[data-author-version=applied]')?.disabled === false"), 'running author version is not selectable');
-        await clickVisible('[data-author-version="applied"]');
-        await wait(() => evaluate("document.querySelector('[data-author-version-preview]')?.textContent.includes('原生作者 r1')"),
-          'the running author file was not loaded in the read-only version panel');
-        const backgroundEditorBlocked = await evaluate(`(() => {
-          const field = document.querySelector('[data-working-text]');
-          const box = field.getBoundingClientRect();
-          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== field;
-        })()`);
-        assert.equal(backgroundEditorBlocked, true);
-        await clickVisible('[data-author-version-close]');
-        await wait(() => evaluate("!document.querySelector('dialog.author-version-dialog[open]')"), 'version review did not close');
+        const rv = '[data-working-file-version-controls] ';
+        await clickVisible(rv + '[data-author-version="baseline"]');
+        await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('没有可读取的同路径原版')"), 'new file has no baseline');
+        await clickVisible(rv + '[data-author-version="applied"]');
+        await wait(() => evaluate("document.querySelector('[data-working-version-text]')?.value.includes('原生作者 r1')"), 'applied bytes not shown');
+        assert.equal(await evaluate("document.querySelector('[data-working-version-text]')?.readOnly"), true);
+        await clickVisible(rv + '[data-author-version="current"]');
         assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
         assert.ok([1, 2].includes(await savedHead()), 'version preview must not create a new author revision');
         assert.equal((await read()).save, r1.save);
@@ -418,7 +410,8 @@ try {
       'story/native-linked-navi.json')`), 'the actual author Entry fixture did not open');
     const docTools = '.story-editor-document-controls';
     const more = docTools + ' .story-editor-document-tools';
-    const normalRibbon = ['preview','review-author-file-versions', ...coreControls];
+    const versionControls = Array(5).fill('author-file-version');
+    const normalRibbon = ['preview', ...versionControls, ...coreControls];
     assert.deepEqual(await ribbonControls(), normalRibbon, 'Entry Ribbon should only have switches/versions');
     await clickVisible(more + ' > summary');
     assert.deepEqual(await evaluate(`[...document.querySelectorAll('${more} button[data-authoring-action]')].map(el => el.dataset.authoringAction)`),
@@ -618,32 +611,40 @@ try {
     })()`);
     await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)},'items','native-author:item:material',${JSON.stringify(seeded.path)})`),
       'the actual authored Item did not open');
-    await clickVisible('.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]');
-    const versions = 'dialog.author-version-dialog[open]';
-    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-preview]')})?.textContent.includes(${JSON.stringify(editingName)})`),
-      'the common Ribbon did not display current authored Item data');
-    assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(versions + ' [data-author-version]')})].map(node=>node.textContent)`),
-      ['当前编辑版','原版','上次成功运行的版本']);
-    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-path]')})?.textContent`), seeded.path);
-    assert.equal(await evaluate("document.querySelector('dialog.author-version-dialog [data-author-version-raw]')?.open"), false);
-    assert.match(await evaluate("document.querySelector('dialog.author-version-dialog [data-author-version-scope]')?.textContent"), /Ribbon 当前材料/);
-    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-availability]')})?.textContent.includes('原版不可用')`),
-      'a new Item file was incorrectly presented as having original bytes');
-    await clickVisible(versions + ' [data-author-version="applied"]');
-    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-preview]')})?.textContent.includes('原生作者 r3')`),
-      'the Item ribbon did not read the exact previously applied Item file');
+    const versions = '.workspace-column--center';
+    const version = mode => ribbon + ' [data-author-version="' + mode + '"]';
+    const inspect = (selector, prop) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.' + prop);
+    for (const mode of ['current','baseline','applied','use','cancel']) {
+      assert.equal(await evaluate('document.querySelectorAll(' + JSON.stringify(version(mode)) + ').length'), 1);
+    }
+    await clickVisible(version('baseline'));
+    await wait(async () => (await inspect(versions + ' [data-author-version-status]', 'textContent'))?.includes('没有可读取的同路径原版'), 'new Item file has no baseline');
+    assert.equal(await inspect(version('use'), 'disabled'), true);
+    await clickVisible(version('applied'));
+    const historical = versions + ' [data-author-version-content]';
+    await wait(async () => (await inspect(historical, 'textContent'))?.includes('原生作者 r3'), 'did not read exact applied Item');
+    assert.equal(await evaluate("Boolean(document.querySelector('dialog.author-version-dialog[open]'))"), false);
+    assert.equal(await inspect(historical + ' code', 'textContent'), seeded.path);
     assert.equal(await savedHead(), versionHead);
-    await clickVisible(versions + ' [data-author-version-use]');
-    const affected = await evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-warning]:not([hidden])')})?.textContent`);
+    await clickVisible(version('use'));
+    const warning = versions + ' [data-author-version-warning]';
+    const affected = await wait(async () => {
+      const detail = await inspect(warning, 'textContent');
+      return detail?.includes(secondItem) && detail;
+    }, 'explicit full-file review did not list the current sibling');
     assert.match(affected, /整份文件/);
-    assert.ok(affected.includes(secondItem), affected);
+    assert.match(affected, /当前文件：.*所选版本：/s);
     assert.equal(await savedHead(), versionHead);
-    await clickVisible(versions + ' [data-author-version-close]');
+    await clickVisible(version('cancel'));
+    await wait(async () => (await inspect(warning, 'textContent')) === undefined, 'cancel did not dismiss warning');
+    assert.equal(await inspect(version('applied'), "getAttribute('aria-pressed')"), 'true');
+    await clickVisible(version('current'));
+    await wait(async () => (await inspect(historical, 'textContent')) === undefined, 'current edit did not return');
     assert.equal((await readAuthor(seeded.path)).items[1].id, secondItem);
     assert.equal(await savedHead(), versionHead);
     assert.equal((await read()).adoptionId, healed.adoptionId);
     const entityVersions = { provider:'entity-document', currentHead:versionHead, scopeIncludesSibling:true, cancelledWithoutWrite:true };
-    assert.deepEqual(await ribbonControls(), ['review-author-file-versions', ...coreControls]);
+    assert.deepEqual(await ribbonControls(), [...versionControls, ...coreControls]);
     await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="author-maintenance"]');
     await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot)}))`),
       'The standalone maintenance left rail no longer enters the tool');
@@ -681,16 +682,22 @@ try {
         const fit = await evaluate(`(() => {
           const ribbon = document.querySelector('.editor-workspace__ribbon');
           const rect = ribbon.getBoundingClientRect();
-          const controls = [...ribbon.querySelectorAll('.editor-workspace__tool')];
-          const band = controls.map(el => { const r=el.getBoundingClientRect(); return (r.top+r.bottom)/2; });
-          return { width:${width}, density:${JSON.stringify(density)}, height:rect.height, inside:rect.right <= innerWidth + 1, scroll:ribbon.scrollWidth-ribbon.clientWidth,
-            oneRow: Math.max(...band)-Math.min(...band) <= 3, reachable:controls.every(el => {
+          const controls = [...ribbon.querySelectorAll('.editor-workspace__tool:not([hidden])')];
+          const sameRow = group => {
+            const band = group.map(el => { const r=el.getBoundingClientRect(); return (r.top+r.bottom)/2; });
+            return band.length < 2 || Math.max(...band)-Math.min(...band) <= 3;
+          };
+          const selectors = controls.filter(el => ['current','baseline','applied'].includes(el.dataset.authorVersion));
+          const workspace = controls.filter(el => !el.hasAttribute('data-author-version'));
+          return { width:${width}, density:${JSON.stringify(density)}, height:rect.height, clientHeight:ribbon.clientHeight, inside:rect.right <= innerWidth + 1, scroll:ribbon.scrollWidth-ribbon.clientWidth,
+            oneRow: ${JSON.stringify(density)} === 'compact' ? sameRow(controls) : sameRow(selectors) && sameRow(workspace), reachable:controls.filter(el => !el.disabled).every(el => {
+              el.scrollIntoView({block:'nearest',inline:'nearest'});
               const r=el.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2, (r.top+r.bottom)/2);
               return hit === el || el.contains(hit);
             }) };
         })()`);
         assert.ok(fit.inside && fit.oneRow && fit.reachable, JSON.stringify(fit));
-        assert.equal(fit.scroll, 0, JSON.stringify(fit));
+        if (density === 'expanded') assert.equal(fit.clientHeight, 100, JSON.stringify(fit));
         narrowRibbon.push(fit);
       }
     }
@@ -737,6 +744,23 @@ try {
     assert.deepEqual(await ribbonControls(), normalRibbon);
     assert.equal(await savedHead(), versionHead);
     assert.equal((await read()).adoptionId, healed.adoptionId);
+
+    await wait(() => evaluate('__ui.openAuthorDeclaration(' + JSON.stringify(seeded.id) + ', "items", "native-author:item:material", ' + JSON.stringify(seeded.path) + ')'),
+      'the authored Item did not reopen for the restore proof');
+    await clickVisible(version('applied'));
+    await wait(async () => (await inspect(historical, 'textContent'))?.includes('原生作者 r3'), 'applied snapshot could not reopen');
+    await clickVisible(version('use'));
+    await wait(async () => (await inspect(warning, 'textContent'))?.includes(secondItem), 'restore scope did not settle');
+    assert.equal(await savedHead(), versionHead);
+    await clickVisible(version('use'));
+    await wait(async () => (await inspect(historical, 'textContent')) === undefined, 'confirmed restore did not return to editable view');
+    await clickVisible('[data-entity-save]');
+    await wait(async () => (await savedHead()) === versionHead + 1, 'ordinary Item Save did not persist one restored revision');
+    const restoredItem = await readAuthor(seeded.path);
+    assert.equal(restoredItem.items[0].name, '原生作者 r3');
+    assert.ok(!restoredItem.items.some(item => item.id === secondItem), 'whole-file replacement retained a current-only sibling');
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+    entityVersions.explicitRestoreSaved = versionHead + 1;
 
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);

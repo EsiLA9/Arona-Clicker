@@ -1,3 +1,4 @@
+import { authorVersionRow } from './author-file-versions';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
@@ -12,7 +13,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from './entity-document';
+import { documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
@@ -140,6 +141,36 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
+function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
+  const e = ctx.escapeHtml;
+  const order = documentFields[row.table]?.split(' ') ?? [];
+  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
+  return fields.map(field => {
+    const value = row.value[field];
+    const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
+    const locked = !editable || field === 'id' || field === 'resourceId';
+    const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
+    if (choices) return `<label class="editor-author-property">${e(field)}
+      <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
+        ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}
+        ${choices.map(choice => `<option value="${choice}"${choice === text ? ' selected' : ''}>${choice}</option>`).join('')}
+      </select></label>`;
+    if (row.table === 'items' && field === 'maxStack') return `<label class="editor-author-property">${e(field)}
+      <input data-entity-field="maxStack" inputmode="numeric" value="${e(text)}"${locked ? ' readonly' : ''}></label>`;
+    if (Array.isArray(value) && value.length) {
+      const lines: string[] = inputs?.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
+      if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
+        const section = field === 'entries' && row.table === 'shops' && Array.isArray(row.value.sections)
+          ? row.value.sections.find(s => s.id === value[i]?.sectionId)?.name ?? '未归组' : '';
+        return `<label class="editor-author-property">${i+1} ${e(section)}
+          <textarea rows="${line.includes('\n') ? 5 : 1}" data-entity-field="${e(field)}" data-entity-index="${i}"${locked?' readonly':''}>${e(line)}</textarea></label>`;
+      }).join('')}</details>`;
+    }
+    return `<label class="editor-author-property">${e(field)}
+      <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
+  }).join('');
+}
+
 export function entityTool(host: Host): WorkbenchToolProvider {
   const savedViews = new WeakMap<EntityDraft, { writes: AuthorViewSavePort; save: AuthorViewSave; accepted?: PackWorkingCopy }>();
   const view = (draft: EntityDraft, writes: AuthorViewSavePort) => {
@@ -182,6 +213,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const same = () => ctrl.workbenchContentRuntime === runtime && !ctrl.host.packs.isPackInteractionBlocked?.()
         && ctrl.host.packs.getRunningPackRevision?.() === revision;
       return { runtime, copy, path: row.path, isCurrent: same,
+        renderReadOnly: (ctx, history) => {
+          const value = authorVersionRow(history, row.table, row.key);
+          const title = value.displayName ?? value.name ?? row.key;
+          return `<h3>${ctx.escapeHtml(String(title))}</h3>${renderEntityFields(ctx, { table: row.table, value }, false)}`;
+        },
         replacementBlocked: () => draft.inputs.size ? '请先保存或处理此标签未提交的实体字段。' : undefined,
         onChanged: next => {
           view(draft, runtime.workingCopies).accepted = next;
@@ -257,32 +293,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
-      const order = documentFields[row.table]?.split(' ') ?? [];
-      const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f));
-      const form = fields.map(field => {
-        const value = row.value[field];
-        const text = draft.inputs.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2));
-        const locked = !editable || field === 'id' || field === 'resourceId';
-        const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
-        if (choices) return `<label class="editor-author-property">${e(field)}
-          <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
-            ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}
-            ${choices.map(choice => `<option value="${choice}"${choice === text ? ' selected' : ''}>${choice}</option>`).join('')}
-          </select></label>`;
-        if (row.table === 'items' && field === 'maxStack') return `<label class="editor-author-property">${e(field)}
-          <input data-entity-field="maxStack" inputmode="numeric" value="${e(text)}"${locked ? ' readonly' : ''}></label>`;
-        if (Array.isArray(value) && value.length) {
-          const lines: string[] = draft.inputs.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
-          if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
-            const section = field === 'entries' && row.table === 'shops' && Array.isArray(row.value.sections)
-              ? row.value.sections.find(s => s.id === value[i]?.sectionId)?.name ?? '未归组' : '';
-            return `<label class="editor-author-property">${i+1} ${e(section)}
-              <textarea rows="${line.includes('\n') ? 5 : 1}" data-entity-field="${e(field)}" data-entity-index="${i}"${locked?' readonly':''}>${e(line)}</textarea></label>`;
-          }).join('')}</details>`;
-        }
-        return `<label class="editor-author-property">${e(field)}
-          <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
-      }).join('');
+      const form = renderEntityFields(ctx, row, editable, draft.inputs);
       const index = ctrl.authoringProjectIndex();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const declaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;

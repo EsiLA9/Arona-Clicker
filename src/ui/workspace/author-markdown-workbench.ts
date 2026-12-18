@@ -1,3 +1,4 @@
+import type { UIContext } from '../runtime/context';
 import { isWorkingMarkdown, matchesWorkingFile, workingJsonRewriteText, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { normalizeProjectPath } from '../../data-services/datapack/project-source';
 import type { BrowseInstanceSeed } from './browse-instance-manager';
@@ -34,6 +35,11 @@ type Port = {
   current(): boolean;
   active(state: WorkbenchToolState): boolean;
 };
+
+function markdownField(ctx: UIContext, text: string, readonly: boolean): string {
+  return '<label>Markdown 原文<textarea rows="18" data-author-markdown spellcheck="false"'
+    + (readonly ? ' readonly' : '') + '>\n' + ctx.escapeHtml(text) + '</textarea></label>';
+}
 
 export function markdownRequest(record: string, epoch: string, path: string): EditorResourceOpenRequest {
   const id = JSON.stringify([record, epoch, path]);
@@ -130,6 +136,10 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       return { runtime, copy: next.copy, path: next.file.path,
         isCurrent: () => port.current() && port.active(state) && port.runtime() === runtime
           && Boolean(source(draft)),
+        renderReadOnly: (ctx, history) => {
+          if (history.text === undefined) throw new Error('此版不是可读取的 Markdown 文本。');
+          return markdownField(ctx, history.text, true);
+        },
         replacementBlocked: () => draft.input === undefined ? undefined : '此标签有未提交的 Markdown 输入。请先保存或处理输入。',
         onChanged: copy => {
           draft.copy = draft.accepted = copy;
@@ -166,8 +176,7 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
         columns: [createEditorWorkspaceColumn(ctx, {
           slot: 'center', key: 'author-markdown', hostId: 'author-markdown', workspaceOwner: 'editor-workbench',
           bindingKey: 'author-markdown:' + draft.view + ':' + (draft.restoreHead === undefined ? 'current' : 'restore'), themeScope: 'center.editor', title: draft.address[2],
-          content: '<label>Markdown 原文<textarea rows="18" data-author-markdown spellcheck="false"'
-            + (reason ? ' readonly' : '') + '>\n' + ctx.escapeHtml(draft.input ?? text) + '</textarea></label>'
+          content: markdownField(ctx, draft.input ?? text, Boolean(reason))
             + '<p role="status" data-markdown-status>' + ctx.escapeHtml(reason || (draft.input !== undefined ? '未提交输入' : draft.accepted && draft.save
               ? authorViewSaveLabel(draft.save.state(draft.accepted)) : '')) + '</p>'
             + '<button class="mini-action" data-markdown-save' + (reason ? ' disabled' : '') + '>保存 Markdown</button>'

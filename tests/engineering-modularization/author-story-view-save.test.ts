@@ -70,6 +70,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     };
 
     await vi.waitFor(() => expect(field('name')).not.toBeNull());
+    const originalStoryName = field('name').value;
     const prior = game.getAppliedWorkingRevision(record);
     const actual = store.commitAuthorAction.bind(store);
     const commit = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async () => {
@@ -98,31 +99,48 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     expect(status()).not.toContain('已保存');
     const r3 = game.workingCopies.get(record)!;
     expect(r3.revision).toBeGreaterThan(r2.revision);
-    const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]');
+    const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="baseline"]');
     expect(ribbon).not.toBeNull();
     expect(root.querySelector('[data-editor-action="restore-working-file"], [data-editor-action="restore-source"]')).toBeNull();
-    ribbon!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-preview]')?.textContent).toContain('后输入 Story 内容'));
-    expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('当前编辑版');
     const original = document.querySelector<HTMLButtonElement>('[data-author-version="baseline"]')!;
     await vi.waitFor(() => expect(original.disabled).toBe(false));
     original.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('原版 · r0 · 只读'));
-    expect(document.querySelector('[data-author-version-preview]')?.textContent).toContain(sid);
-    expect(document.querySelector('[data-author-version-preview]')?.textContent).not.toContain('后输入 Story 内容');
-    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>('[data-author-version="applied"]')?.disabled).toBe(true));
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-availability]')?.textContent).toContain('上次成功运行的版本不可用'));
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本 · r0 · 只读');
+    }, { timeout: 4000 });
+    expect(document.querySelector('.workspace-column--center [data-author-version-content] h3')?.textContent).toBe(originalStoryName);
+    expect(document.querySelector('[data-author-version-content]')?.textContent).not.toContain('后输入 Story 内容');
+    document.querySelector<HTMLButtonElement>('[data-author-version="applied"]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('没有记录这份文件的确切作者版本'));
+    expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-preview]')?.textContent).toContain('后输入 Story 内容'));
-    document.querySelector<HTMLButtonElement>('[data-author-version-close]')!.click();
+    await vi.waitFor(() => expect(document.querySelector('[data-author-version-content]')).toBeNull());
     expect(commit).toHaveBeenCalledTimes(1);
     expect(game.workingCopies.get(record)).toBe(r3);
     expect(field('name').value).toBe('后输入 Story 内容');
     await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'activeStories', eid)).toBe(true));
     await vi.waitFor(() => expect(field('openingTitle')).not.toBeNull());
+    const originalEntryTitle = field('openingTitle').value;
+    expect(originalEntryTitle).not.toBe('Entry 最新开幕标题');
     set('openingTitle', 'Entry 最新开幕标题');
     const finalCopy = game.workingCopies.get(record)!;
     const finalTicket = game.workingCopies.actionTicket(finalCopy)!;
+    root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="baseline"]')!.click();
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      const historical = root.querySelector('.workspace-column--center [data-author-version-content]');
+      expect(historical?.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本 · r0 · 只读');
+      const title = [...(historical?.querySelectorAll<HTMLLabelElement>('label') ?? [])]
+        .find(label => label.firstChild?.textContent?.trim() === '开幕标题')?.querySelector('input');
+      expect(title?.value).toBe(originalEntryTitle);
+      expect(title?.readOnly).toBe(true);
+    }, { timeout: 4000 });
+    root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="current"]')!.click();
+    expect(root.querySelector('[data-author-version-content]')).toBeNull();
+    expect(field('openingTitle').value).toBe('Entry 最新开幕标题');
+    expect(game.workingCopies.get(record)).toBe(finalCopy);
+    expect(commit).toHaveBeenCalledTimes(1);
     save();
     block.release();
     expect(await firstTicket.result).toMatchObject({ status: 'failed' });

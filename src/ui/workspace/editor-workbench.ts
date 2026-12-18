@@ -1,5 +1,5 @@
 import { entityRoutes } from './entity-routes';
-import { hasAuthorFileVersionTarget, openAuthorFileVersions, renderAuthorFileVersionCommand, type AuthorFileVersionTarget } from './author-file-versions';
+import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, openAuthorFileVersions, type AuthorFileVersionTarget } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
@@ -147,6 +147,8 @@ export class EditorWorkbench {
   readonly explorer = new EditorExplorerService();
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
+  private readonly fileVersionSelection = new AuthorFileVersionSelection();
+  private readonly historyPanelMarkup = new WeakMap<HTMLElement, string>();
   private transitioning = false;
   private readonly ribbonOwner = ++nextRibbonOwner;
   private readonly documents = new Map<string, WorkbenchDocumentProvider>();
@@ -302,6 +304,86 @@ export class EditorWorkbench {
       isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, trigger);
   }
 
+  changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): void {
+    const owner = this.activeRibbonToken();
+    if (!owner || !isActive() || !this.guardRibbonCommand(trigger)) return;
+    const action = authorVersionAction(trigger);
+    if (action === 'use') { void this.fileVersionSelection.use(refresh); return; }
+    if (action === 'cancel') { this.fileVersionSelection.cancel(refresh); return; }
+    if (action === 'current') { this.fileVersionSelection.clear(); refresh(); return; }
+    if (!action) return;
+    const target = this.activeFileVersions(ctx);
+    if (hasAuthorFileVersionTarget(target)) this.fileVersionSelection.choose(action, { ...target,
+      isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, refresh);
+  }
+
+  /** The existing editor stays mounted; only the working columns are covered while viewing history. */
+  reflectFileVersionView(ctx: UIContext, shell: HTMLElement): void {
+    const ribbon = shell.querySelector<HTMLElement>('.editor-workspace__ribbon');
+    if (!ribbon || !ribbon.querySelector('[data-author-version="current"]')) this.fileVersionSelection.clear();
+    if (ribbon) this.fileVersionSelection.reflect(ribbon);
+    const selection = this.fileVersionSelection.current();
+    const preview = ribbon?.querySelector<HTMLButtonElement>('[data-authoring-action="preview"]');
+    if (preview) {
+      if (selection && !preview.disabled) {
+        preview.setAttribute('data-author-version-preview-hold', '');
+        preview.disabled = true;
+      } else if (!selection && preview.hasAttribute('data-author-version-preview-hold')) {
+        preview.removeAttribute('data-author-version-preview-hold');
+        preview.disabled = false;
+      }
+    }
+    const frame = shell.querySelector('[data-workspace-instance="editor-workbench"]');
+    for (const column of frame?.querySelectorAll<HTMLElement>(':scope > :is(.workspace-column--center,.workspace-column--right)') ?? []) {
+      const slot = column.querySelector<HTMLElement>('[data-workspace-column]');
+      if (!slot) continue;
+      let panel = slot.querySelector<HTMLElement>(':scope > [data-author-version-content]');
+      if (!selection) {
+        panel?.remove();
+        for (const node of slot.querySelectorAll<HTMLElement>(':scope > [data-author-version-live]')) {
+          node.inert = node.getAttribute('data-author-version-live') === 'already-inert';
+          node.removeAttribute('data-author-version-live');
+        }
+        continue;
+      }
+      if (!panel) {
+        panel = document.createElement('section');
+        panel.className = 'author-version-inline';
+        panel.setAttribute('data-author-version-content', '');
+        panel.setAttribute('aria-label', '历史版本，只读');
+        panel.addEventListener('submit', event => event.preventDefault());
+        slot.append(panel);
+      }
+      for (const node of slot.children) {
+        if (node === panel || !(node instanceof HTMLElement) || node.hasAttribute('data-author-version-live')) continue;
+        node.setAttribute('data-author-version-live', node.inert ? 'already-inert' : '');
+        node.inert = true;
+      }
+      const markup = slot.dataset.workspaceColumn === 'center'
+        ? this.fileVersionSelection.notice(ctx) + this.fileVersionSelection.content(ctx)
+        : '<p>历史版本仅供查看。右栏的当前编辑内容已保留；切回「当前编辑」即可继续使用。</p>';
+      if (this.historyPanelMarkup.get(panel) === markup) continue;
+      const template = panel.ownerDocument.createElement('template');
+      template.innerHTML = markup;
+      // Provider renderers carry editor bindings in their normal markup. The historical
+      // lane displays that content but never exposes those bindings to the live column.
+      for (const element of template.content.querySelectorAll<HTMLElement>('*')) {
+        for (const attr of [...element.attributes]) if ((attr.name.startsWith('data-')
+          && !attr.name.startsWith('data-author-version-')) || ['id', 'name', 'for', 'contenteditable', 'draggable', 'tabindex', 'popovertarget'].includes(attr.name)) {
+          element.removeAttribute(attr.name);
+        }
+        if (element instanceof HTMLButtonElement || element instanceof HTMLSelectElement) element.disabled = true;
+        else if (element instanceof HTMLInputElement) {
+          if (['text', 'number', 'search', 'url', 'email', 'tel'].includes(element.type)) element.readOnly = true;
+          else element.disabled = true;
+        } else if (element instanceof HTMLTextAreaElement) element.readOnly = true;
+        else if (element instanceof HTMLAnchorElement) element.removeAttribute('href');
+      }
+      this.historyPanelMarkup.set(panel, markup);
+      panel.replaceChildren(template.content);
+    }
+  }
+
   backActive(): boolean {
     const active = this.browseInstances.active;
     if (!active || active.kind === 'tool') return false;
@@ -452,7 +534,7 @@ export class EditorWorkbench {
     const token = this.activeRibbonToken();
     const commands = (business?.commands ?? '') + (business && !business.temporaryView
       && hasAuthorFileVersionTarget(business.fileVersions === undefined ? this.activeFileVersions(ctx) : business.fileVersions ?? undefined)
-      ? renderEditorToolGroup('文件', renderAuthorFileVersionCommand(ctx)) : '');
+      ? renderEditorToolGroup('文件版本', authorVersionButtons(true)) : '');
     const owned = business && { ...business, commands: token && commands
       // A keyed boundary prevents the reconciler from silently repurposing a retained control
       // (e.g. the Save button for a different Story tab) by mutating its ownership attribute.
@@ -474,6 +556,7 @@ export class EditorWorkbench {
     const session = this.current;
     this.current = undefined;
     this.projectedActive = undefined;
+    this.fileVersionSelection.clear();
     this.activationGeneration = ++this.issuedGeneration;
     return session;
   }
