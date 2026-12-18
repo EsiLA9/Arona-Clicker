@@ -8,6 +8,16 @@ export function datapackSourceLabel(pack: PackCatalogEntry): string {
   return pack.sourceKind === 'builtin' || pack.sourceKind === 'bundle' ? '应用发布包' : '包库记录';
 }
 
+/** The digest identifies a library record (or the source of a fork), not the live working files. */
+export function renderDatapackIntegrity(ctx: UIContext, pack: PackCatalogEntry): string {
+  const rows = [['包记录内容摘要', pack.contentDigest], ['副本来源摘要', pack.sourceDigest]];
+  const fields = rows.flatMap(([label, value]) => value
+    ? [`<div><dt>${label}</dt><dd><code>${ctx.escapeHtml(value)}</code></dd></div>`] : []).join('');
+  return fields
+    ? `<details data-pack-integrity><summary>校验信息</summary><dl class="pack-detail-list">${fields}</dl></details>`
+    : '';
+}
+
 export function datapackRecordIcon(pack: PackCatalogEntry): string | undefined {
   return pack.iconUrl && /^(?:data:image\/(?:svg\+xml|png|webp|jpeg|gif|avif);|blob:)/i.test(pack.iconUrl)
     ? pack.iconUrl : undefined;

@@ -1931,6 +1931,19 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           if (!inspector?.textContent.includes('历史最近成功运行 r0') || !inspector.textContent.includes('当前未装载')) {
             throw new Error('The inspector omitted the stopped pack’s persisted run');
           }
+          const record = scopeRuntime.getPackCatalog().entries.find(entry => entry.id === id);
+          const digests = [record?.contentDigest, record?.sourceDigest];
+          const integrity = root.querySelector('[data-pack-integrity]');
+          if (digests.some(value => !value) || !integrity || integrity.open
+            || digests.some(value => root.innerText.includes(value))) {
+            throw new Error('Data pack digests must be absent from the ordinary editor view');
+          }
+          integrity.querySelector('summary').click();
+          const fullDigests = [...integrity.querySelectorAll('code')].map(code => code.textContent);
+          if (!integrity.open || digests.some((value, index) => fullDigests[index] !== value)) {
+            throw new Error('Explicit verification omitted the record or fork-source digest');
+          }
+          integrity.querySelector('summary').click();
           root.querySelector('[data-pack-working-files]')?.click();
           for (let i = 0; i < 30 && !document.querySelector('[data-working-text]'); i++) {
             await new Promise(resolve => setTimeout(resolve, 20));
@@ -2023,6 +2036,11 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
             const report = await find('[data-pack-release-report]');
             if (!report.textContent.includes('gameplay-b@scope-test') || !report.textContent.includes('r2')) {
               throw new Error('The release modal omitted the fixed target identity');
+            }
+            const fixedInputs = exported.report.inputs.filter(row => row.contentDigest);
+            if (!fixedInputs.length || !report.textContent.includes('固定来源')
+              || fixedInputs.some(row => report.textContent.includes(row.contentDigest))) {
+              throw new Error('The release report must retain fixed inputs without printing any digest');
             }
             const zip = await JSZip.loadAsync(exported.bytes);
             const bytes = await zip.file(path)?.async('string');

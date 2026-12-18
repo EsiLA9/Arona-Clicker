@@ -314,6 +314,18 @@ try {
       await clickVisible('[data-pack-select="' + seeded.id + '"]');
       await wait(() => evaluate('Boolean(__ui.host.author.workingCopies.get(' + JSON.stringify(seeded.id) + '))'), 'author view is not ready');
       await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      if (revision === 2) {
+        const details = '.editor-pack-inspector [data-pack-integrity]';
+        const digest = await evaluate('__ui.host.packs.getPackCatalog().entries.find(row => row.id === ' + JSON.stringify(seeded.id) + ')?.contentDigest');
+        assert.ok(digest, 'The actual library record has no digest');
+        const displays = text => evaluate('document.body.innerText.includes(' + JSON.stringify(text) + ')');
+        assert.equal(await displays(digest), false);
+        assert.equal(await displays(cold.adoptionId), false);
+        await clickVisible(details + ' > summary');
+        assert.equal(await displays(digest), true);
+        await clickVisible(details + ' > summary');
+        assert.equal(await displays(digest), false);
+      }
       await clickVisible('[data-pack-open-editing="' + seeded.id + '"]');
       const selector = '[data-working-file]';
       await wait(() => evaluate(`[...(document.querySelector(` + JSON.stringify(selector) + `)?.options ?? [])].some(option => option.value === `

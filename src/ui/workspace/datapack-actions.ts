@@ -40,7 +40,7 @@ function renderReleaseReport(report: PackReleaseReport): string {
   const actionLabels = { include: '保留', exclude: '排除' };
   const reasons = { fixed: '作者控制文件，固定排除', marked: '作者标注', documentation: '创作资料默认排除' };
   const rows = report.inputs.map(input => {
-    const identity = input.savedRevision === undefined ? input.contentDigest ?? '' : `r${input.savedRevision}`;
+    const identity = input.savedRevision === undefined ? '固定来源' : `已保存 r${input.savedRevision}`;
     const role = input.recordId === report.targetRecordId ? '目标' : '依赖';
     return `<li><strong>${role} · ${escapeHtml(input.label)}</strong> · <code>${escapeHtml(identity)}</code>`
       + (input.paths.length ? `<details><summary>文件结构 · ${input.paths.length}</summary><ul>`

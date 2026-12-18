@@ -1,7 +1,7 @@
 import type { PackCatalogEntry } from '../../arona-clicker/contracts';
 import { packEntryColorStyle } from '../components/shared/pack-entry-color';
 import type { UIContext } from '../runtime/context';
-import { canDragDatapack, createDatapackManagementView, datapackRecordIcon, datapackSourceLabel, type DatapackManagementView } from './datapack-management-view';
+import { canDragDatapack, createDatapackManagementView, datapackRecordIcon, datapackSourceLabel, renderDatapackIntegrity, type DatapackManagementView } from './datapack-management-view';
 import type { DatapackWorkspaceState } from './datapack-workspace-state';
 import { renderEditorReviewFields, renderEditorReviewSection } from './editor-review';
 import { editorToolIcon } from './editor-workspace';
@@ -174,6 +174,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     <h3 class="editor-pack-identity">${renderPackIcon(ctx, selected)}<span>${e(selected.name)}</span></h3>
     ${fixedRecordId ? '' : `<button type="button" class="mini-action" data-editor-pack-record="${e(selected.packRecordId ?? selected.id)}">固定为标签</button>`}
     ${properties}
+    ${renderDatapackIntegrity(ctx, selected)}
     <p data-pack-work-state="${e(selected.id)}" role="status"></p>
     ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button><button type="button" class="mini-action" data-pack-diagnostic-review="${e(selected.id)}">内容诊断</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
     ${form}

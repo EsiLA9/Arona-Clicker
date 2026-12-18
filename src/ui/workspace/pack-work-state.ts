@@ -11,7 +11,7 @@ function describeRestart(state?: PackRestartTarget): string {
   if (state.kind === 'unavailable') return '下次启动：无法核对 · ' + state.message;
   const label = !state.included ? '不包含此包' : state.authorRevision === undefined ? '包含固定来源'
     : '作者文件 r' + state.authorRevision;
-  return `下次启动：${label}（采用 ${state.adoptionId} · 进度 r${state.saveRevision}）`;
+  return `下次启动：${label}（进度 r${state.saveRevision}）`;
 }
 
 export function describePackWorkState(state: PackWorkState, options: { localInput?: boolean } = {}): string {
