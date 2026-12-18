@@ -135,3 +135,19 @@ it('rejects detached, wrong-area and quit modal actions without a debit', () => 
   expect(closing.funds()).toBe(16);
   expect(closing.level()).toBe(1);
 });
+
+it('does not spend a past Spot confirmation when navigation leaves and returns to the same page', () => {
+  const f = setup();
+  f.open();
+  const shown = f.button();
+  const page = f.ui.getCurrentSurfaceToken().key;
+  f.ui.navigateToService('settings');
+  f.ui.render();
+  f.ui.navigateToService('game');
+  f.ui.render();
+  expect(f.ui.getCurrentSurfaceToken().key).toBe(page);
+  expect(shown.isConnected).toBe(true);
+  shown.click();
+  expect(f.level()).toBe(1);
+  expect(f.funds()).toBe(16);
+});

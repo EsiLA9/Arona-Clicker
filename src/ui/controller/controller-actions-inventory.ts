@@ -79,6 +79,7 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
   const quoted = new Map(options.map(option => [option.id, option]));
   const ctx = createUIContext(ctrl.game);
   const actionText = action === 'unlock' ? '解锁' : '升级';
+  const navigation = ctrl.panelState.workspaceNavigation;
   const page = ctrl.getCurrentSurfaceToken().key;
   const world = ctrl.game.getWorldGeneration();
   const { progressId, worldProgressId, currentAreaId } = ctrl.game.state;
@@ -100,7 +101,8 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
       if (!old || button.disabled || !button.isConnected || !ctrl.modal.owns(button)) return;
       const surface = ctrl.getCurrentSurfaceToken();
       const state = ctrl.game.state;
-      if (!ctrl.isSurfaceCurrent(surface, false) || surface.key !== page || ctrl.game.getWorldGeneration() !== world
+      if (!ctrl.isSurfaceCurrent(surface, false) || ctrl.panelState.workspaceNavigation !== navigation
+        || surface.key !== page || ctrl.game.getWorldGeneration() !== world
         || state.progressId !== progressId || state.worldProgressId !== worldProgressId || state.currentAreaId !== currentAreaId) {
         ctrl.modal.close();
         return;
