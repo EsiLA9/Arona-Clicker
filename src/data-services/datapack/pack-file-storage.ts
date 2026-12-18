@@ -12,10 +12,18 @@ export const authorStores = {
   switchDraft: 'author-switch-draft',
 } as const;
 
+/** The name/version of the identified prior project before its immutable copy is renamed. */
+export interface AuthorPackPredecessor {
+  readonly modName: string;
+  readonly name: string;
+  readonly version: string;
+}
+
 export interface AuthorPackSource {
   readonly kind: 'imported-archive' | 'generated-from-record' | 'copied' | 'imported-editing';
   readonly originalRecordId?: string;
   readonly sourceRevision?: number;
+  readonly predecessor?: AuthorPackPredecessor;
 }
 
 export interface AuthorPackRoot {

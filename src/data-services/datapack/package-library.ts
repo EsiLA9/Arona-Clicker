@@ -1,3 +1,5 @@
+import type { ContentId } from '../authoring/content-id';
+import type { AuthorLastRunnable } from './author-last-runnable';
 import type { AdoptReceipt } from './adoption-store';
 import { attestAuthorPin } from './author-source-proof';
 import type { AuthorSwitchDraftRequest, AuthorSwitchDraftStamp } from './author-switch-draft';
@@ -152,7 +154,8 @@ export class PackageLibrary {
       const material = await this.readAuthorMaterial(source);
       const pack = await this.publishFiles({ ...result.pack, contentDigest: undefined }, {
         kind: 'create', recordId: result.pack.id, mode: 'editing',
-        source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record', originalRecordId: sourceId, sourceRevision: material.revision },
+        source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record',
+          originalRecordId: sourceId, sourceRevision: material.revision, predecessor: authorPredecessor(source.manifest) },
         files: await forkAuthorFiles(material.files, result.pack),
       });
       return { kind: 'created', pack };
@@ -196,7 +199,9 @@ export class PackageLibrary {
       const recovery = archive.recovery.map(input => ({ kind: 'set' as const, input: { ...input,
         baseRevision: Number(files.length > 0), baseFileRevision: Number(changed.has(input.path)) } }));
       return this.publishFiles(record, { kind: 'create', recordId: record.id, mode: 'editing',
-        source: { kind: 'imported-editing', originalRecordId: archive.sourceRecordId, sourceRevision: archive.sourceRevision },
+        source: { kind: 'imported-editing', originalRecordId: archive.sourceRecordId, sourceRevision: archive.sourceRevision,
+          predecessor: archive.predecessor ?? (archive.baselineManifest.version !== archive.manifest.version
+            ? authorPredecessor(archive.baselineManifest) : undefined) },
         files: baseline, firstCommit: files.length || recovery.length ? { expected: { head: 0, auxiliaryVersion: 0 }, files, recovery } : undefined });
     });
   }
@@ -234,9 +239,11 @@ export class PackageLibrary {
     }
     if (await store.readAuthorPack(recordId)) throw new AuthorWriteConflict('record-replaced', '作者文件已建立，请重新打开包库。');
     const material = await this.readAuthorMaterial(pack);
+    const predecessor = pack.sourcePackRecordId ? this.manager.getPack(pack.sourcePackRecordId)?.manifest : undefined;
     const preview: AuthorPackPreview = { recordId, proposedRecordEpoch: crypto.randomUUID(), recordDigest: pack.contentDigest ?? storedPackContentDigest(pack),
       source: { kind: material.kind === 'original' ? 'copied' : 'generated-from-record',
-        originalRecordId: pack.sourcePackRecordId, sourceRevision: material.revision },
+        originalRecordId: pack.sourcePackRecordId, sourceRevision: material.revision,
+        predecessor: predecessor?.modName === pack.manifest.modName ? authorPredecessor(predecessor) : undefined },
       files: material.files.map(file => ({...file, fileRevision: 0})) };
     this.generatedOwners.set(preview, pack);
     return preview;
@@ -331,6 +338,29 @@ export class PackageLibrary {
     const store = this.authorStore();
     const same = () => store === this.asyncStore && this.manager.getPack(recordId) === owner && isCurrent();
     return same() && store.recordAuthorPreviewRun(run, same);
+  }
+
+  async readAuthorLastRunnable(recordId: string, key: ContentId): Promise<AuthorLastRunnable | undefined> {
+    const owner = this.manager.getPack(recordId);
+    if (!owner?.authorFiles || owner.manifest.modName !== key.mod || !this.hasAuthorFileStorage) return;
+    const store = this.authorStore();
+    const result = await store.readAuthorLastRunnable(recordId, key);
+    return this.manager.getPack(recordId) === owner && store === this.asyncStore && result?.recordEpoch === owner.authorRecordEpoch
+      ? result : undefined;
+  }
+
+  async recordAuthorLastRunnable(rows: readonly AuthorLastRunnable[], isCurrent: () => boolean): Promise<boolean> {
+    if (!rows.length) return isCurrent();
+    if (!this.hasAuthorFileStorage) return false;
+    const store = this.authorStore();
+    const vector = rows.map(({ recordId, recordEpoch, key }) => ({ recordId, recordEpoch, mod: key.mod }));
+    const owners = new Map(vector.map(row => [row.recordId, this.manager.getPack(row.recordId)]));
+    const same = () => store === this.asyncStore && isCurrent() && vector.every(({ recordId, recordEpoch, mod }) => {
+      const owner = owners.get(recordId);
+      return Boolean(owner?.authorFiles && packEditingMode(owner) === 'editing' && owner.authorRecordEpoch === recordEpoch
+        && owner.manifest.modName === mod && owner === this.manager.getPack(recordId));
+    });
+    return same() && store.recordAuthorLastRunnable(rows, same);
   }
 
   authorPathContinues(recordId: string, path: string, from: number, through?: number): Promise<boolean> {
@@ -784,4 +814,8 @@ export class PackageLibrary {
   snapshot(...args: Parameters<PackManager['snapshot']>) {
     return this.manager.snapshot(...args);
   }
+}
+
+function authorPredecessor({ modName, name, version }: StoredPack['manifest']) {
+  return { modName, name, version };
 }

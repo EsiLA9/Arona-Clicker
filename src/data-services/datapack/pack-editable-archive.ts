@@ -1,5 +1,5 @@
 import { jsonArchiveEntry, writeZipArchive, type ArchiveEntry } from '../archive/archive-writer';
-import type { AuthorFile, AuthorRecoveryInput } from './pack-file-storage';
+import type { AuthorFile, AuthorPackPredecessor, AuthorRecoveryInput } from './pack-file-storage';
 import { parsePackManifest, type PackManifest } from './manifest';
 import { extractPackFiles, prepareRuntimeImport, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
 import { validateAuthorPaths } from './pack-file-storage';
@@ -15,6 +15,7 @@ export interface PreparedEditableArchive {
   readonly recovery: readonly AuthorRecoveryInput[];
   readonly sourceRecordId: string;
   readonly sourceRevision: number;
+  readonly predecessor?: AuthorPackPredecessor;
 }
 
 function validRecovery(value: unknown): value is AuthorRecoveryInput {
@@ -61,7 +62,11 @@ Promise<{ kind: 'runtime'; prepared: PreparedPackImport } | { kind: 'editable'; 
   if (!Array.isArray(recovery) || !recovery.every(item => validRecovery(item) && files.some(file => file.path === item.path))) {
     throw new Error('编辑归档包含无效的待修正字段地址。');
   }
-  return { kind: 'editable', prepared: { manifest, baselineManifest, files, baseline, recovery,
+  const prior = metadata.source?.predecessor;
+  const predecessor = prior?.modName === baselineManifest.modName
+    && typeof prior.name === 'string' && prior.name.trim() && typeof prior.version === 'string' && prior.version.trim()
+    ? { modName: prior.modName, name: prior.name, version: prior.version } : undefined;
+  return { kind: 'editable', prepared: { manifest, baselineManifest, files, baseline, recovery, predecessor,
     sourceRecordId: metadata.recordId, sourceRevision: metadata.savedRevision } };
 }
 

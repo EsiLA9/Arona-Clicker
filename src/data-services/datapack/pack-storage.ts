@@ -1,3 +1,6 @@
+import type { ContentId } from '../authoring/content-id';
+import { authorLastRunnableRange, captureAuthorLastRunnable, readAuthorLastRunnable, recordAuthorLastRunnable,
+  type AuthorLastRunnable } from './author-last-runnable';
 import { AdoptionConflict, AdoptionStore, adoptionStores } from './adoption-store';
 import { authorSwitchDraftKey, sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraft,
   type AuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from './author-switch-draft';
@@ -298,6 +301,7 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       const root = requireAuthorVersion(await requestResult(packs.get(change.recordId)), change.expected);
       packs.delete(change.recordId);
       tx.objectStore(authorStores.receipt).delete(authorPreviewRunRange(change.recordId, root.recordEpoch));
+      tx.objectStore(authorStores.receipt).delete(authorLastRunnableRange(change.recordId, root.recordEpoch));
       tx.objectStore(authorStores.archive).delete(change.recordId);
       const range = authorRecordRange(change.recordId);
       for (const store of [authorStores.revision, authorStores.file, authorStores.recovery]) tx.objectStore(store).delete(range);
@@ -379,6 +383,18 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
     const path = normalizeArchivePath(run.path);
     return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.receipt], 'readwrite',
       tx => recordAuthorPreviewRun(tx, { recordId, recordEpoch, path, revision, fileRevision }, isCurrent));
+  }
+
+  readAuthorLastRunnable(recordId: string, key: ContentId): Promise<AuthorLastRunnable | undefined> {
+    const requested = { ...key };
+    return this.transaction([authorStores.pack, authorStores.receipt], 'readonly',
+      tx => readAuthorLastRunnable(tx, recordId, requested));
+  }
+
+  recordAuthorLastRunnable(rows: readonly AuthorLastRunnable[], isCurrent: () => boolean): Promise<boolean> {
+    const frozen = captureAuthorLastRunnable(rows);
+    return this.transaction([authorStores.pack, authorStores.receipt], 'readwrite',
+      tx => recordAuthorLastRunnable(tx, frozen, isCurrent));
   }
 
   readAuthorRecovery(recordId: string): Promise<AuthorRecoveryInput[]> {
