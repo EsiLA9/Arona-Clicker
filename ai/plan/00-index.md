@@ -4,6 +4,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0646-intent-validation]] | 修复重开跨 Tick 误拦，清理各领域无关状态校验并验证真实冲突仍受保护。 |
 | [[ai/plan/task-0645-content-proof]] | 在正式 /game 证明从纯 ID 导航、混合预备到单声明回退及保存冲突的真实结果。 |
 | [[ai/plan/task-0644-author-conflict-choice]] | 把不同浏览器窗口的作者保存冲突缩成一次明确选择，消除自动抢写、自动合并和重复重试。 |
 | [[ai/plan/task-0643-content-providers]] | 把所有提供版本切换的业务组件接到同一文档服务，删除单独构造的历史编辑器。 |
