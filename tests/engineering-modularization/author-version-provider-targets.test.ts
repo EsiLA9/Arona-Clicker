@@ -37,7 +37,7 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
       const declared = writeSetting(game.workingCopies, record, 'gearConfig', path, value, '{"expItems":[]}');
       await game.workingCopies.flush(declared);
     }
-    editorLayout.setMode('advanced',false);
+    editorLayout.setMode('advanced');
     const controller = ctrl = new UIController(game, root, undefined, configuration);
     controller.openWorldBrowser(true);
     const has = (selector: string) => vi.waitFor(() => {
