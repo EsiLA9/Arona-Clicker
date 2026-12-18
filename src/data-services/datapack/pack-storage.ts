@@ -1,4 +1,4 @@
-import type { ContentId } from '../authoring/content-id';
+import { contentIdKey, type ContentId } from '../authoring/content-id';
 import { authorLastRunnableRange, captureAuthorLastRunnable, readAuthorLastRunnable, recordAuthorLastRunnable,
   type AuthorLastRunnable } from './author-last-runnable';
 import { AdoptionConflict, AdoptionStore, adoptionStores } from './adoption-store';
@@ -370,6 +370,33 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
         throw new Error('采用记录与作者文件版本不符。');
       }
       return file && requestResult<AuthorFile | undefined>(tx.objectStore(authorStores.file).get([recordId, normalized, file.fileRevision]));
+    });
+  }
+
+  async readAuthorContentModes(recordId: string, recordEpoch: string) {
+    const root = await this.readAuthorPack(recordId);
+    if (root?.recordEpoch !== recordEpoch || root.mode !== 'editing') {
+      throw new AuthorWriteConflict('record-replaced', '编辑包已删除或重建。');
+    }
+    return root.contentModes ?? [];
+  }
+
+  saveAuthorContentMode(recordId: string, recordEpoch: string, key: ContentId, mode: 'baseline' | 'lastRunnable' | 'current') {
+    const requested = Object.freeze({ ...key });
+    const encoded = contentIdKey(requested);
+    return this.transaction([authorStores.pack], 'readwrite', async tx => {
+      const packs = tx.objectStore(authorStores.pack);
+      const root: AuthorPackRoot | undefined = await requestResult(packs.get(recordId));
+      if (root?.recordEpoch !== recordEpoch || root.mode !== 'editing') {
+        throw new AuthorWriteConflict('record-replaced', '编辑包已删除或重建。');
+      }
+      const before = root.contentModes ?? [];
+      const remembered = before.find(row => contentIdKey(row.key) === encoded);
+      if ((remembered?.mode ?? 'current') === mode) return;
+      const next = before.filter(row => contentIdKey(row.key) !== encoded);
+      if (mode !== 'current') next.push({ key: requested, mode });
+      const { contentModes: _previous, ...unchanged } = root;
+      packs.put(next.length ? { ...unchanged, contentModes: next } : unchanged, recordId);
     });
   }
 

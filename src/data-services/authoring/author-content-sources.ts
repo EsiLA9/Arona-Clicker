@@ -62,14 +62,16 @@ export class AuthorContentSources {
     }));
   }
 
-  async read(key: ContentId, mode: AuthorContentMode): Promise<AuthorContentRead> {
+  async read(key: ContentId, mode: AuthorContentMode,
+    pinnedOwner?: Pick<AuthorContentSource, 'recordId' | 'recordEpoch'>): Promise<AuthorContentRead> {
     const requested = Object.freeze({ ...key });
     const { owner: resolveOwner, library, workingCopies } = this.options;
-    const owner = resolveOwner(requested);
+    const owner = pinnedOwner ? library.getPack(pinnedOwner.recordId) : resolveOwner(requested);
     if (!owner || owner.manifest.modName !== key.mod || !owner.authorFiles || !owner.authorRecordEpoch || packEditingMode(owner) !== 'editing') {
       return unavailable('missing', '当前工程没有该 Mod 的作者声明来源。');
     }
-    const currentOwner = () => resolveOwner(requested) === owner && library.getPack(owner.id) === owner;
+    if (pinnedOwner && pinnedOwner.recordEpoch !== owner.authorRecordEpoch) return stale();
+    const currentOwner = () => (pinnedOwner || resolveOwner(requested) === owner) && library.getPack(owner.id) === owner;
     try {
       if (mode === 'lastRunnable') {
         const saved = await library.readAuthorLastRunnable(owner.id, requested);

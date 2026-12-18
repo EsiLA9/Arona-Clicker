@@ -387,6 +387,28 @@ export async function runContentVersionsProof(harness) {
   assert.equal((await read()).adoptionId, first.adoptionId);
   assert.deepEqual(await inspectWorking(), draft3);
 
+  // Return without adoption. The native controls have saved A and C's preferences,
+  // not A/B/C/D's values. Reentry must restore even the unopened C selection.
+  const pressed = async mode => {
+    await wait(async () => await inspect(version(mode), "getAttribute('aria-pressed')") === 'true', 'wrong remembered mode: ' + mode);
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.editor-workspace__ribbon [data-author-version][aria-pressed=true]')].map(el=>el.dataset.authorVersion)"), [mode]);
+  };
+  const lookForA = async expected => {
+    await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
+    await treeOpen(a(3).openingTitle, expected, id.a);
+  };
+  const keptHead = await savedHead();
+  await clickVisible(back);
+  if (await inspect(action('return-current-workspace'), 'isConnected')) await clickVisible(action('return-current-workspace'));
+  await wait(async () => !await inspect(back, 'isConnected'), 'plain return did not leave the workbench');
+  assert.equal((await read()).adoptionId, first.adoptionId);
+  await openStoryWorkbench();
+  await lookForA(a(1).openingTitle);
+  await pressed('baseline');
+  await visibleText(choices, c(2).name, 'C choice disappeared on plain return without opening its tab');
+  assert.equal(await savedHead(), keptHead);
+  assert.deepEqual(await inspectWorking(), draft3);
+
   // The same frozen mix must be the explicitly adopted / cold-restored data, not the current work file.
   await clickVisible(back);
   await clickVisible(action('review-and-return-workspace'));
@@ -402,14 +424,14 @@ export async function runContentVersionsProof(harness) {
   assert.deepEqual(await inspectWorking(), draft3);
 
   await openStoryWorkbench();
-  await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
-  await treeOpen(a(3).openingTitle, a(3).openingTitle, id.a);
-  await clickVisible(version('baseline'));
-  await visibleText(title, a(1).openingTitle);
+  await lookForA(a(1).openingTitle);
+  await pressed('baseline');
+  await visibleText(choices, c(2).name, 'C choice disappeared after explicit adoption');
   await clickVisible(version('use'));
   const warning = '.editor-workspace__ribbon [data-author-version-warning]';
   await visibleText(warning, '其他声明不变');
   await clickVisible(version('cancel'));
+  await pressed('baseline');
   assert.deepEqual(await inspectWorking(), draft3);
   await clickVisible(version('use'));
   await visibleText(warning, '其他声明不变');
@@ -455,6 +477,13 @@ export async function runContentVersionsProof(harness) {
   const cold = await read();
   assert.equal(cold.adoptionId, applied.adoptionId);
   assert.deepEqual(await registry(), mixedValues, 'cold startup reread the mutable working records');
+  await openStoryWorkbench();
+  await lookForA(a(3).openingTitle);
+  await pressed('current');
+  await visibleText(choices, c(2).name, 'reloading after clearing A also lost unopened C');
+  assert.deepEqual(await registry(), mixedValues, 'restore of editor preferences altered cold live content');
+  console.log('0647 mode memory: ' + JSON.stringify({ plainReturn: 'A1/C2', afterAdopt: 'A1/C2',
+    coldReopenAfterRestoreAndUndo: 'A3/C2', selectionWritesDraft: false, adoptionId: cold.adoptionId }));
   assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
   console.log('Task 0645 mix: ' + JSON.stringify({ first, shown: { a: a(1).openingTitle, b: b(3).name, c: c(2).name },
     marked: { a: organized.a?.value.openingTitle, b: organized.b.value.name, c: organized.c.value.name, d: organized.d.value.name },

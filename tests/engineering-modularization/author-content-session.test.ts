@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AuthorContentSession, freezeCurrentAuthorCandidate, overlayAuthorFile, type AuthorCandidateProject, type FrozenAuthorDeclaration } from '../../src/data-services/authoring/author-content-session';
+import { AuthorContentSession, freezeCurrentAuthorCandidate, overlayAuthorFile, type AuthorCandidateProject, type AuthorContentPreferenceOwner, type FrozenAuthorDeclaration } from '../../src/data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead } from '../../src/data-services/authoring/author-content-sources';
 import type { ContentId, ContentType } from '../../src/data-services/authoring/content-id';
 import { readProject } from '../../src/data-services/datapack/project-source';
@@ -218,5 +218,117 @@ describe('author content session', () => {
     session.clear(A);
     expect(session.capture().freeze([await project({ items:[item(B, 'Other')] })]))
       .toMatchObject({ kind:'ready', declarations:[{ key:B, mode:'current' }] });
+  });
+});
+
+describe('editor-pack version memory', () => {
+  const origin = { ...owner, mod:'m', label:'Editing' } satisfies AuthorContentPreferenceOwner;
+  const other = { ...origin, recordId:'author:m-2', recordEpoch:'other' };
+  const recreated = { ...origin, recordEpoch:'new-epoch' };
+  type ModeRow = {key: ContentId; mode: 'baseline' | 'lastRunnable'};
+  const address = ({recordId, recordEpoch}:typeof owner) => recordId + '/' + recordEpoch;
+
+  function memory() {
+    const saved = new Map<string, readonly ModeRow[]>();
+    let originNow = origin;
+    const getModes = vi.fn(async (own:typeof owner) => saved.get(address(own)) ?? []);
+    const save = vi.fn(async (own:typeof owner, key:ContentId, mode:AuthorContentMode) => {
+      const rows = (saved.get(address(own)) ?? []).filter(row => row.key.id !== key.id);
+      saved.set(address(own), mode === 'current' ? rows : [...rows, {key,mode}]);
+    });
+    const read = vi.fn(async (key: ContentId, mode: AuthorContentMode, scoped?: typeof owner): Promise<AuthorContentRead> => {
+      const value=ready(key,mode);
+      if (value.kind !== 'ready') return value;
+      return { ...value, source:{...value.source,...(scoped ?? originNow)} };
+    });
+    const create = () => new AuthorContentSession({ sources:{ read, listSources:async()=>[] },
+      owner:() => originNow, validOwner: () => true, preferences:{ read:getModes, save } });
+    return { create, read, getModes, save, saved, setOwner:(next:typeof origin)=>{ originNow=next; } };
+  }
+
+  it('only stores non-current modes, re-pins on entry, and restores unopened selections for the candidate', async () => {
+    const f = memory();
+    let session=f.create();
+    await session.restore([origin]);
+    await session.choose(A,'baseline');
+    await session.choose(B,'lastRunnable');
+    expect(f.saved.get(address(origin))).toEqual([{key:A,mode:'baseline'},{key:B,mode:'lastRunnable'}]);
+    const old = session.capture();
+    session.dispose();
+    expect(old.isActive()).toBe(false);
+    session=f.create();
+    const restoring=session.restore([origin]);
+    expect(session.restoration(origin.recordId)?.kind).toBe('loading');
+    await restoring;
+    expect(session.restoration(origin.recordId)).toBeUndefined();
+    expect(f.read).toHaveBeenCalledWith(B, 'lastRunnable', origin);
+    const candidate = session.capture().freeze([await project({items:[item(A,'3'),item(B,'3'),item(C,'3')]})]);
+    expect(candidate).toMatchObject({kind:'ready',declarations:[
+      {key:A,mode:'baseline'}, {key:B,mode:'lastRunnable'}, {key:C,mode:'current'},
+    ]});
+    await session.clear(A);
+    expect(f.saved.get(address(origin))).toEqual([{key:B,mode:'lastRunnable'}]);
+    f.setOwner(other);
+    await session.restore([other]);
+    expect(await session.read(B)).toMatchObject({kind:'ready',mode:'current'});
+    f.setOwner(recreated);
+    await session.restore([recreated]);
+    expect(await session.read(B)).toMatchObject({kind:'ready',mode:'current'});
+  });
+
+  it('preserves an unavailable remembered choice; does not prepare the current declaration instead', async () => {
+    const f=memory(), session=f.create();
+    f.saved.set(address(origin), [{key:A,mode:'baseline'}]);
+    f.read.mockResolvedValueOnce(error);
+    await session.restore([origin]);
+    expect(await session.read(A)).toMatchObject({kind:'unavailable',mode:'baseline',message:'No source'});
+    expect(session.selections()).toMatchObject([{key:A,mode:'baseline',kind:'unavailable'}]);
+    expect(session.capture().freeze([await project({items:[item(A,'3')]})]))
+      .toMatchObject({kind:'blocked',issues:[{key:A,reason:'missing'}]});
+    await session.clear(A);
+    expect(await session.read(A)).toMatchObject({kind:'ready',mode:'current'});
+    expect(f.saved.get(address(origin))).toEqual([]);
+  });
+
+  it('never writes an obsolete lookup or claims a failed preference was remembered', async () => {
+    const f=memory(), session=f.create();
+    await session.restore([origin]);
+    const prior=defer<AuthorContentRead>();
+    f.read.mockReturnValueOnce(prior.promise);
+    const obsolete=session.choose(A,'baseline');
+    await session.choose(A,'lastRunnable');
+    prior.resolve(ready(A,'baseline'));
+    expect(await obsolete).toMatchObject({kind:'unavailable',reason:'stale'});
+    expect(f.save).toHaveBeenCalledTimes(1);
+    f.save.mockRejectedValueOnce(new Error('quota'));
+    expect(await session.choose(A,'baseline')).toMatchObject({kind:'unavailable',message:expect.stringContaining('未记住')});
+    expect(session.choice(A)?.mode).toBe('lastRunnable');
+    expect(f.saved.get(address(origin))).toEqual([{key:A,mode:'lastRunnable'}]);
+    f.save.mockRejectedValueOnce(new Error('quota'));
+    expect(await session.clear(A)).toContain('未记住');
+    expect(await session.clear(A)).toBeUndefined();
+    expect(session.choice(A)).toBeUndefined();
+  });
+
+  it('retries a failed metadata read explicitly and keeps a committed choice separate from its disposed UI', async () => {
+    const f=memory(), session=f.create();
+    f.getModes.mockRejectedValueOnce(new Error('cannot read'));
+    await session.restore([origin]);
+    expect(session.restoration(origin.recordId)).toMatchObject({kind:'unavailable',message:expect.stringContaining('cannot read')});
+    const committed = defer<void>();
+    const accept = f.save.getMockImplementation()!;
+    f.save.mockImplementationOnce(async (...args)=>{ await committed.promise; await accept(...args); });
+    const notified = vi.fn();
+    session.subscribeChanges(notified);
+    const selecting = session.choose(A,'baseline');
+    await vi.waitFor(()=>expect(f.save).toHaveBeenCalledTimes(1));
+    notified.mockClear();
+    session.dispose();
+    committed.resolve();
+    await selecting;
+    expect(notified).not.toHaveBeenCalled();
+    const reopened=f.create();
+    await reopened.restore([origin]);
+    expect(reopened.choice(A)).toMatchObject({mode:'baseline'});
   });
 });

@@ -1,4 +1,5 @@
 import { normalizeArchivePath } from '../archive/archive-writer';
+import type { ContentId } from '../authoring/content-id';
 import { assertAuthorBatch, authorActionKey, authorBatchKey, AuthorWriteConflict,
   type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
 
@@ -33,7 +34,15 @@ export interface AuthorPackRoot {
   readonly head: number;
   readonly baseline: number;
   readonly auxiliaryVersion: number;
+  /** Local author metadata, independent of file revisions, recovery and player progress. */
+  readonly contentModes?: readonly RememberedAuthorContentMode[];
   readonly source: AuthorPackSource & { readonly archiveAvailable: boolean };
+}
+
+export type AuthorHistoryMode = 'baseline' | 'lastRunnable';
+export interface RememberedAuthorContentMode {
+  readonly key: ContentId;
+  readonly mode: AuthorHistoryMode;
 }
 
 export interface AuthorFile {

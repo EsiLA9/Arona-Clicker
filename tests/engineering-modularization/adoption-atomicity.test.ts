@@ -771,9 +771,13 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     } finally { late.mockRestore(); }
     exit = a.game.acquireWorkspaceAuthoring();
     const reopened = a.game.getAuthorContentSession()!;
-    expect(reopened.choices()).toEqual([]);
-    await expect(reopened.choose(entry,'baseline')).resolves.toMatchObject({kind:'ready'});
-    await expect(reopened.choose(character,'lastRunnable')).resolves.toMatchObject({kind:'ready'});
+    // New author session, no Entry/character tabs. Both remembered choices already
+    // participate in the first candidate; current working input remains separate.
+    await expect(reopened.read(entry)).resolves.toMatchObject({kind:'ready',mode:'baseline',value:one.value});
+    await expect(reopened.read(character)).resolves.toMatchObject({kind:'ready',mode:'lastRunnable',value:c2.value});
+    expect(reopened.choices().map(({key, mode}) => [key.id, mode])).toEqual(expect.arrayContaining([
+      [entry.id,'baseline'],[character.id,'lastRunnable'],
+    ]));
     expect(workingFileText(restoredDraft, restoredDraft.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
     expect(restoredDraft.fieldInputs).toMatchObject([{id:story.id,raw:'unaccepted input'}]);
     a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}], []);
@@ -790,7 +794,21 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     expect(cold.game.registry.items.get(item)?.name).toBe('D3-current');
     expect(cold.game.registry.characters.get(character.id)).not.toMatchObject({name:'C3-to-ignore'});
     expect(cold.game.registry.activeStories.get(entry.id)?.openingTitle).toBe((one.value as {openingTitle:string}).openingTitle);
+    expect(cold.game.getAuthorContentSession()).toBeUndefined();
     const saved = await cold.game.openAuthoringWorkingView(id);
+    const coldExit = cold.game.acquireWorkspaceAuthoring();
+    const coldAuthor = cold.game.getAuthorContentSession()!;
+    await expect(coldAuthor.read(entry)).resolves.toMatchObject({kind:'ready',mode:'baseline'});
+    await expect(coldAuthor.clear(entry)).resolves.toBeUndefined();
+    coldExit();
+    const again = await startup('0640-mixed');
+    expect(again.game.registry.activeStories.get(entry.id)?.openingTitle).toBe((one.value as {openingTitle:string}).openingTitle);
+    const finalExit = again.game.acquireWorkspaceAuthoring();
+    try {
+      const remembered = again.game.getAuthorContentSession()!;
+      await expect(remembered.read(entry)).resolves.toMatchObject({kind:'ready',mode:'current'});
+      await expect(remembered.read(character)).resolves.toMatchObject({kind:'ready',mode:'lastRunnable'});
+    } finally { finalExit(); }
     const disk = JSON.parse(workingFileText(saved, saved.baseline.find(file=>file.path===one.source.path)!));
     expect(disk.activeStories.find((row:{id:string})=>row.id===entry.id).openingTitle).toBe('A3-not-preparable');
   } finally { exit(); }

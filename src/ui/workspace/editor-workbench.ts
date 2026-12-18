@@ -1,5 +1,5 @@
 import { contentIdKey } from '../../data-services/authoring/content-id';
-import type { AuthorContentChoice } from '../../data-services/authoring/author-content-session';
+import type { AuthorContentSelection } from '../../data-services/authoring/author-content-session';
 import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type AuthorContentVersionPort } from './author-declaration-controls';
 import { resolveAuthorSemanticReference } from './author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
@@ -162,8 +162,10 @@ export class EditorWorkbench {
   private fileVersionOwner?: BrowseInstanceId;
   private declarationControls?: AuthorDeclarationControls;
   private transitionDeclarationControls?: AuthorDeclarationControls;
+  private choiceNotice = '';
+  private observeChoices?: { session: AuthorContentVersionPort; release: () => void };
   /** A DOM owner receipt, not another source of chosen versions. */
-  private choiceRibbon?: { readonly session: AuthorContentVersionPort; readonly choices: readonly AuthorContentChoice[]; readonly token: string };
+  private choiceRibbon?: { readonly session: AuthorContentVersionPort; readonly choices: readonly AuthorContentSelection[]; readonly token: string };
   private choiceRibbonGeneration = 0;
   private fileViewGeneration = 0;
   private lastFileViewGeneration = 0;
@@ -343,8 +345,8 @@ export class EditorWorkbench {
       return resolveAuthorSemanticReference(authorIndex, referenceOwner, tables, id);
     } } || undefined;
     return { generation, declaration, historical, semanticReference, canWrite: () => !historical
-      && (!binding || (declaration?.mode === 'current' && this.declarationControls === binding
-        && this.getContentSession?.() === binding.session && !binding.session.choice(binding.key)))
+      && (!binding || (declaration?.mode === 'current' && !declaration.blocked && this.declarationControls === binding
+        && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key) && !binding.session.restoration(binding.referenceOwner())))
       && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
       && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout };
@@ -353,6 +355,11 @@ export class EditorWorkbench {
   private withAuthorFileView(ctx: UIContext, view: AuthorFileView, business: EditorWorkbenchBusinessProjection | undefined,
     authorDocument: boolean) {
     if (!business || !authorDocument) return business;
+    if (view.declaration?.blocked) return { ...business, columns: business.columns.map(column => column.slot === 'left' ? column : {
+      ...column, bindingKey: 'author-mode-metadata:' + view.generation, actions: undefined, bind: undefined,
+      header: undefined, footer: undefined, bodyOverlay: undefined,
+      content: '<p role="status">' + ctx.escapeHtml(view.declaration?.unavailable?.message ?? '正在加载…') + '</p>',
+    }) };
     if (!view.historical) return { ...business, columns: business.columns.map(column => column.slot === 'left' ? column : {
       ...column, bindingKey: `${column.bindingKey ?? column.key}:working-source:${this.activationGeneration}:${view.generation}`,
     }) };
@@ -465,8 +472,9 @@ export class EditorWorkbench {
       if (this.declarationControls) this.declarationControls.reflect(ribbon);
       else this.fileVersionSelection.reflect(ribbon);
     }
-    const modern = this.declarationControls?.view().mode;
-    shell.toggleAttribute('data-author-file-history', Boolean(modern ? modern !== 'current' : this.fileVersionSelection.current()));
+    const modern = this.declarationControls?.view();
+    shell.toggleAttribute('data-author-file-history', Boolean(modern
+      ? modern.mode !== 'current' || modern.blocked : this.fileVersionSelection.current()));
   }
 
   private clearRibbonChoice(trigger: HTMLButtonElement, encoded: string, refresh: () => void): string | undefined {
@@ -475,14 +483,28 @@ export class EditorWorkbench {
     const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
     if (!choice) return;
     if (this.declarationControls?.encoded === encoded) return this.declarationControls.clear();
-    receipt.session.clear(choice.key);
-    refresh();
+    void receipt.session.clear(choice.key).then(problem => {
+      if (this.getContentSession?.() !== receipt.session) return;
+      this.choiceNotice = problem ?? '';
+      refresh();
+    });
   }
 
   private renderRibbonChoices(ctx: UIContext): string {
     const session = this.getContentSession?.();
-    const choices = session?.choices();
-    if (!session || !choices?.length) { this.choiceRibbon = undefined; return ''; }
+    if (this.observeChoices?.session !== session) {
+      this.observeChoices?.release();
+      this.observeChoices = session && { session, release: session.subscribeChanges(() => {
+        const choices = session.selections();
+        const rendered = this.choiceRibbon?.choices ?? [];
+        if (this.getContentSession?.() === session
+          && (choices.length !== rendered.length || choices.some((choice, i) => choice !== rendered[i]))) {
+          this.refreshVersionView?.();
+        }
+      }) };
+    }
+    const choices = session?.selections();
+    if (!session || !choices?.length) { this.choiceRibbon = undefined; this.choiceNotice = ''; return ''; }
     const before = this.choiceRibbon;
     if (!before || before.session !== session || choices.length !== before.choices.length
       || choices.some((choice, i) => choice !== before.choices[i])) {
@@ -491,10 +513,11 @@ export class EditorWorkbench {
     const { token } = this.choiceRibbon!;
     const e = ctx.escapeHtml;
     return renderEditorToolGroup('已选版本', '<div class="editor-author-choice-list" data-author-version-choices data-editor-key="ribbon:' + token + '">'
+      + (this.choiceNotice ? '<p role="alert">' + e(this.choiceNotice) + '</p>' : '')
       + choices.map(choice => {
         const address = contentIdKey(choice.key);
         const name = authorChoiceTitle(choice);
-        const label = contentModeLabel[choice.mode];
+        const label = contentModeLabel[choice.mode] + (choice.kind === 'unavailable' ? ' · 读取失败' : '');
         return '<div class="editor-author-choice-row"><span title="' + e(choice.key.mod + ' · ' + choice.key.id + ' · ' + choice.source.label) + '">'
           + e(name + ' · ' + label) + '</span><button type="button" class="mini-action" data-editor-workspace-action="author-file-version"'
           + ' data-author-version-clear="' + e(address) + '" ' + ribbonOwnerAttribute + '="' + token
@@ -520,7 +543,7 @@ export class EditorWorkbench {
       const receipt = this.choiceRibbon;
       if (!this.current || !receipt || receipt.token !== receiptToken || receipt.session !== this.getContentSession?.()) return false;
       const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
-      return !!choice && receipt.session.choice(choice.key) === choice;
+      return !!choice && receipt.session.selection(choice.key) === choice;
     }
     const token = this.activeRibbonToken();
     return !!token && receiptToken === token;
@@ -693,6 +716,9 @@ export class EditorWorkbench {
     this.fileVersionSelection.clear();
     this.replaceDeclarationControls(undefined);
     this.choiceRibbon = undefined;
+    this.observeChoices?.release();
+    this.observeChoices = undefined;
+    this.choiceNotice = '';
     this.fileVersionOwner = undefined;
     this.activationGeneration = ++this.issuedGeneration;
     return session;

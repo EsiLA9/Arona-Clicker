@@ -1,5 +1,5 @@
 import { contentIdKey, type ContentId } from '../../data-services/authoring/content-id';
-import type { AuthorContentChoice, AuthorContentSession } from '../../data-services/authoring/author-content-session';
+import type { AuthorContentChoice, AuthorContentSelection, AuthorContentSession } from '../../data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead, AuthorContentSource } from '../../data-services/authoring/author-content-sources';
 import { prepareAuthorDeclarationRestore, type AuthorDeclarationRestorePlan } from '../../data-services/authoring/author-declaration-restore';
 import type { UIContext } from '../runtime/context';
@@ -11,20 +11,23 @@ export interface AuthorDeclarationView {
   readonly choice?: AuthorContentChoice;
   readonly value?: unknown;
   readonly source?: AuthorContentSource;
+  /** No mode is safe to show until package metadata has been read. */
+  readonly blocked?: boolean;
   readonly unavailable?: { readonly message: string };
   readonly sources?: Availability;
 }
 type Ready = Extract<AuthorContentRead, { kind: 'ready' }>;
 type ModeAction = ReturnType<typeof authorVersionAction>;
 export type AuthorContentVersionPort =
-  Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'clear' | 'subscribe'>;
+  Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'>;
 type Availability = Awaited<ReturnType<AuthorContentVersionPort['listSources']>>;
 
 export const contentModeLabel = { baseline: '上一大版本', lastRunnable: '上次可运行', current: '当前编辑' } as const;
 
 const message = (error: unknown) => error instanceof Error ? error.message : String(error);
 
-export function authorChoiceTitle(choice: AuthorContentChoice): string {
+export function authorChoiceTitle(choice: AuthorContentSelection): string {
+  if (choice.kind === 'unavailable') return choice.key.id;
   const value = choice.value as Record<string, unknown> | null;
   const name = value && ['displayName', 'name', 'title', 'openingTitle', 'label']
     .map(key => value[key]).find(field => typeof field === 'string' && field.trim());
@@ -39,7 +42,8 @@ export class AuthorDeclarationControls {
   private current?: Ready;
   private waiting?: 'read' | 'review' | 'restore';
   private notice = '';
-  private selection?: AuthorContentChoice;
+  private selection?: AuthorContentSelection;
+  private wasBlocked: boolean;
   private restore?: AuthorDeclarationRestorePlan;
   private revision = 0;
   private action = 0;
@@ -52,15 +56,18 @@ export class AuthorDeclarationControls {
     private readonly update: (sourceChanged: boolean) => void) {
     this.key = Object.freeze({ ...target.contentId });
     this.encoded = contentIdKey(this.key);
-    this.selection = session.choice(this.key);
+    this.selection = session.selection(this.key);
+    this.wasBlocked = !!session.restoration(target.copy.recordId);
   }
 
   attach(): void {
     this.release = this.session.subscribe(this.key, () => {
       if (!this.active()) return;
-      const next = this.session.choice(this.key);
-      const changed = this.selection !== next;
+      const next = this.session.selection(this.key);
+      const blocked = !!this.session.restoration(this.target.copy.recordId);
+      const changed = this.selection !== next || this.wasBlocked !== blocked;
       this.selection = next;
+      this.wasBlocked = blocked;
       if (changed) {
         this.cancelRestore();
         if (this.waiting !== 'read') this.waiting = undefined;
@@ -84,13 +91,18 @@ export class AuthorDeclarationControls {
 
   view(): AuthorDeclarationView {
     const key = this.key;
-    const choice = this.session.choice(key);
+    const preference = this.session.restoration(this.target.copy.recordId);
+    if (preference) return { key, mode: 'current', blocked: true, sources: this.availability,
+      unavailable: { message: preference.kind === 'loading' ? '正在恢复编辑包的版本选择…' : preference.message } };
+    const choice = this.session.selection(key);
     if (choice) {
       const { copy, runtime } = this.target;
       const epoch = runtime.workingCopies.authorSnapshot(copy.recordId)?.root?.recordEpoch;
       if (choice.source.recordId !== copy.recordId || choice.source.recordEpoch !== epoch) {
         return { key, mode: choice.mode, sources: this.availability, unavailable: { message: '这条历史选择不属于当前作者工程，可切回当前编辑。' } };
       }
+      if (choice.kind === 'unavailable') return { key, mode: choice.mode, sources: this.availability,
+        unavailable: { message: choice.message } };
       return { key, mode: choice.mode, choice, value: choice.value, source: choice.source, sources: this.availability };
     }
     return { key, mode: 'current', value: this.target.contentValue !== undefined ? this.target.contentValue : this.current?.value,
@@ -112,7 +124,7 @@ export class AuthorDeclarationControls {
     try {
       const [availability, read] = await Promise.all([
         this.session.listSources(this.key),
-        !this.session.choice(this.key) && target.contentValue === undefined ? this.session.read(this.key) : undefined,
+        !this.session.selection(this.key) && target.contentValue === undefined ? this.session.read(this.key) : undefined,
       ]);
       if (!stillCurrent()) return;
       this.availability = availability;
@@ -161,7 +173,12 @@ export class AuthorDeclarationControls {
     this.cancelRestore();
     this.waiting = undefined;
     this.notice = '';
-    this.session.clear(this.key);
+    const serial = this.action;
+    void this.session.clear(this.key).then(problem => {
+      if (!this.active() || this.action !== serial) return;
+      if (problem) this.notice = problem;
+      this.update(false);
+    });
     this.update(false);
   }
 
@@ -203,8 +220,11 @@ export class AuthorDeclarationControls {
         this.waiting = undefined;
         this.restore = undefined;
       }
-      if (this.session.choice(this.key) === choice) this.session.clear(this.key);
-      if (bound && next.changed) this.target.onChanged?.(next.copy);
+      if (this.session.choice(this.key) === choice) {
+        const problem = await this.session.clear(this.key);
+        if (problem && this.active()) this.notice = '已替换当前工作稿，但' + problem;
+      }
+      if (bound && this.active() && serial === this.action && next.changed) this.target.onChanged?.(next.copy);
     } catch (error) {
       if (current()) this.notice = '未替换当前编辑：' + message(error);
     } finally {
@@ -217,7 +237,7 @@ export class AuthorDeclarationControls {
   }
 
   reflect(root: ParentNode): void {
-    const { mode, choice } = this.view();
+    const { mode, choice, blocked: loading, unavailable: sourceIssue } = this.view();
     const restoring = this.waiting === 'restore';
     const blocked = this.target.historyBlocked?.() ?? this.target.declarationRestoreBlocked?.();
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-author-version]')) {
@@ -240,8 +260,10 @@ export class AuthorDeclarationControls {
         button.setAttribute('aria-pressed', String(next === mode));
         button.disabled = restoring || (next !== 'current' && next !== mode && (!available || Boolean(unavailable)));
         button.toggleAttribute('data-author-version-unavailable', Boolean(unavailable));
-        button.title = unavailable || (available?.available ? available.label : contentModeLabel[next]);
+        button.title = unavailable || (next === mode ? sourceIssue?.message : undefined) || (available?.available ? available.label : contentModeLabel[next]);
         button.setAttribute('aria-label', contentModeLabel[next] + (unavailable ? '：' + unavailable : ''));
+        // Keep exactly one selected mode; retry a failed preference read explicitly via 当前编辑.
+        if (loading && next !== 'current') button.disabled = true;
       }
     }
   }

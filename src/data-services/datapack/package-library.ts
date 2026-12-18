@@ -1,4 +1,4 @@
-import type { ContentId } from '../authoring/content-id';
+import { isContentType, type ContentId } from '../authoring/content-id';
 import type { AuthorLastRunnable } from './author-last-runnable';
 import type { AdoptReceipt } from './adoption-store';
 import { attestAuthorPin } from './author-source-proof';
@@ -321,6 +321,34 @@ export class PackageLibrary {
     if (owner !== this.manager.getPack(recordId)) throw new Error('读取期间作者文件记录已变化。');
     if (!file) throw new Error(`修订 r${revision} 中没有文件：${path}`);
     return file;
+  }
+
+  async readAuthorContentModes(recordId: string, recordEpoch: string, mod: string) {
+    const owner = this.packForContentMode(recordId, recordEpoch, mod);
+    const store = this.authorStore();
+    const rows = await store.readAuthorContentModes(recordId, recordEpoch);
+    if (owner !== this.manager.getPack(recordId) || store !== this.asyncStore) {
+      throw new AuthorWriteConflict('record-replaced', '读取期间编辑包已变化。');
+    }
+    if (rows.some(({ key, mode }) => key.mod !== mod || !key.id || !isContentType(key.type)
+      || (mode !== 'baseline' && mode !== 'lastRunnable'))) {
+      throw new Error('编辑包的版本选择记录无效。');
+    }
+    return rows;
+  }
+
+  saveAuthorContentMode(recordId: string, recordEpoch: string, key: ContentId, mode: 'baseline' | 'lastRunnable' | 'current') {
+    this.packForContentMode(recordId, recordEpoch, key.mod);
+    return this.authorStore().saveAuthorContentMode(recordId, recordEpoch, key, mode);
+  }
+
+  private packForContentMode(recordId: string, recordEpoch: string, mod: string) {
+    const owner = this.manager.getPack(recordId);
+    if (!owner?.authorFiles || owner.authorRecordEpoch !== recordEpoch
+      || owner.manifest.modName !== mod || packEditingMode(owner) !== 'editing') {
+      throw new AuthorWriteConflict('record-replaced', '编辑包已删除或重建。');
+    }
+    return owner;
   }
 
   async readAuthorLastRunnable(recordId: string, key: ContentId): Promise<AuthorLastRunnable | undefined> {

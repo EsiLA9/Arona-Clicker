@@ -6,7 +6,7 @@ import type { WorldTransitionMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
-import { AuthorContentSession } from '../../data-services/authoring/author-content-session';
+import { AuthorContentSession, type AuthorContentPreferenceOwner } from '../../data-services/authoring/author-content-session';
 import { AuthorContentSources } from '../../data-services/authoring/author-content-sources';
 import type { ContentId } from '../../data-services/authoring/content-id';
 import { authorCandidateSelections, authorLastRunnable, compileAuthorCandidate, effectiveAuthorCandidate,
@@ -700,7 +700,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private preparationSerial = 0;
   private authorContentSources?: AuthorContentSources;
 
-  getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'clear' | 'subscribe'> | undefined {
+  getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'> | undefined {
     const group = this.workspaceEditors;
     if (!group) return;
     for (const record of this.activeRecords) {
@@ -709,16 +709,28 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       }
     }
     const { versions } = group;
+    void versions.restore(this.authorVersionOwners(this.activeRecords));
     return group.port ??= Object.freeze({
       read: versions.read.bind(versions), choose: versions.choose.bind(versions), choices: versions.choices.bind(versions),
       choice: versions.choice.bind(versions), clear: versions.clear.bind(versions), listSources: versions.listSources.bind(versions),
-      subscribe: versions.subscribe.bind(versions),
+      subscribe: versions.subscribe.bind(versions), subscribeChanges: versions.subscribeChanges.bind(versions),
+      selection: versions.selection.bind(versions), selections: versions.selections.bind(versions),
+      restoration: versions.restoration.bind(versions),
     });
   }
 
   private authorVersionOwner(key: ContentId): StoredPack | undefined {
     const id = this.getRunningPackId(key.mod);
     return id && this.packageLibrary.getPack(id) || undefined;
+  }
+
+  private authorVersionOwners(records: readonly StoredPack[]): AuthorContentPreferenceOwner[] {
+    return records.flatMap(({ id }) => {
+      const record = this.packageLibrary.getPack(id);
+      if (!record?.authorFiles || !record.authorRecordEpoch || packEditingMode(record) !== 'editing') return [];
+      const { modName: mod, name, version } = record.manifest;
+      return [{ recordId: id, recordEpoch: record.authorRecordEpoch, mod, label: name + ' · ' + version }];
+    });
   }
 
   private createAuthorContentSession() {
@@ -730,7 +742,28 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const record = owner(key);
       return record?.authorRecordEpoch && packEditingMode(record) === 'editing'
         ? { recordId: record.id, recordEpoch: record.authorRecordEpoch } : undefined;
+    }, validOwner: (source, mod) => {
+      const record = this.packageLibrary.getPack(source.recordId);
+      return !!record?.authorFiles && record.authorRecordEpoch === source.recordEpoch
+        && record.manifest.modName === mod && packEditingMode(record) === 'editing';
+    }, preferences: {
+      read: ({ recordId, recordEpoch, mod }) => this.packageLibrary.readAuthorContentModes(recordId, recordEpoch, mod),
+      save: ({ recordId, recordEpoch }, key, mode) => this.packageLibrary.saveAuthorContentMode(recordId, recordEpoch, key, mode),
     } });
+  }
+
+  private async captureAuthorVersions(inputs: readonly StoredPack[], session = this.workspaceEditors?.versions) {
+    const owners = this.authorVersionOwners(inputs);
+    if (!owners.length) return;
+    const versions = session ?? this.createAuthorContentSession();
+    const ready = versions.restore(owners, true);
+    if (ready) await ready;
+    for (const owner of owners) {
+      const status = versions.restoration(owner.recordId);
+      if (status) throw new Error(owner.label + '：' + (status.kind === 'unavailable' ? status.message : '仍在加载版本选择。'));
+    }
+    const byId = new Map(owners.map(owner => [owner.recordId, owner.recordEpoch]));
+    return versions.capture({ include: choice => byId.get(choice.source.recordId) === choice.source.recordEpoch });
   }
 
   private disposeAuthorContentSession(group: NonNullable<AronaClickerRuntime['workspaceEditors']>): void {
@@ -1811,6 +1844,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       group = { owner, borrowers: 0, release: this.holdAuthoringOwner(owner, owner.game.running),
         versions: this.createAuthorContentSession(), sources: new Map() };
       this.workspaceEditors = group;
+      void group.versions.restore(this.authorVersionOwners(this.activeRecords));
       this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: owner.id };
     }
     const acquired = group;
@@ -1855,8 +1889,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           throw new Error('准备期间运行版本或包目录已变化，请重新预检。');
         }
       };
-      const selectedMods = new Set(inputs.map(record => record.manifest.modName));
-      const versions = this.workspaceEditors?.versions.capture({ include: choice => selectedMods.has(choice.key.mod) });
+      const versions = await this.captureAuthorVersions(inputs);
       const { report, frozen, selections } = await this.buildPackageCandidate(inputs, new Map(), check, true, expected, check, versions);
       if (this.adoption) await captureAdoptedPictures(frozen, report, this.readAdoptedPicture);
       check();
@@ -1906,8 +1939,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
       let inputs = this.packageLibrary.recordsForConfiguration(plan);
-      const selectedMods = new Set(inputs.map(record => record.manifest.modName));
-      const versions = this.workspaceEditors?.versions.capture({ include: choice => selectedMods.has(choice.key.mod) });
+      const versions = retainPrevious ? undefined : await this.captureAuthorVersions(inputs);
       const authorFiles = this.packageLibrary.hasAuthorFileStorage;
       if (this.authoringCheckpoint &&
         (this.authoringCheckpoint.revision !== revision || this.authoringCheckpoint.instanceId !== old.id)) {
@@ -2701,8 +2733,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const revision = this.getRunningPackRevision();
       const inputs = this.trialPackRecords(root);
       const projects = new Map(inputs.map(record => [record.id, this.packageLibrary.getPack(record.id)]));
-      const mods = new Set(inputs.map(record => record.manifest.modName));
-      const versions = this.workspaceEditors?.versions.capture({ include: choice => mods.has(choice.key.mod) });
+      const versions = await this.captureAuthorVersions(inputs);
       const current = () => !this.destroyed && !this.authorityLost && !this.applyingWorkspace && !this.isPackInteractionBlocked()
         && serial === this.preparationSerial && this.active === owner && revision === this.getRunningPackRevision()
         && this.getRunningPackId(root.manifest.modName) === root.id
