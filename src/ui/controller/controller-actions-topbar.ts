@@ -4,7 +4,7 @@
 //   帮助 / 彻底重置 / 日志 / Tab 切换（存读档见 controller-save）
 // ============================================================
 
-import { resetSavedGame } from './controller-save';
+import { handleResetSavedGame } from './controller-save';
 import { openCollectionModal } from '../components/inventory/collection-modal';
 import { hasDatapackWorkspaceChanges } from '../workspace/datapack-workspace-state';
 import { bindDatapackActions } from './controller-actions-datapack';
@@ -153,14 +153,8 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
       footer: `<button class="primary-button modal-close">知道了</button>`,
     });
   });
-  scope.querySelector('#new-game')?.addEventListener('click', async () => {
-    if (!await resetSavedGame(ctrl)) return;
-    if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
-    ctrl.started = false;
-    ctrl.navigateToService('game');
-    ctrl.toast.show('已彻底重置，回到世界线选择', 'info');
-    ctrl.themeFloatOpen = false;
-    ctrl.renderInitSelect();
+  scope.querySelector('#new-game')?.addEventListener('click', event => {
+    if (event.currentTarget instanceof Node && ctrl.root.contains(event.currentTarget)) void handleResetSavedGame(ctrl);
   });
   syncRuntimeEditorCreateActions(ctrl);
 }

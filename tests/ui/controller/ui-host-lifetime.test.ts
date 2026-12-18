@@ -73,6 +73,50 @@ it('mounts each host once, drops queued work after destroy, and lets a fresh hos
   expect(rightRefresh).toHaveBeenCalledTimes(3);
 });
 
+it.each(['destroy', 'leave', 'leave-and-return', 'repaint'] as const)('owns the delayed new-game result through %s', async change => {
+  const game = await fixture(false);
+  let settled!: () => void;
+  vi.spyOn(game, 'hasPersistentSession', 'get').mockReturnValue(true);
+  const reset = vi.spyOn(game, 'resetSavedProgress').mockImplementation(() => new Promise<void>(resolve => { settled = resolve; }));
+  const ctrl = controllerFor(game);
+  ctrl.mount();
+  ctrl.navigateToService('saves');
+  ctrl.render();
+  const renderLobby = vi.spyOn(ctrl, 'renderInitSelect');
+  const notice = vi.spyOn(ctrl.toast, 'show');
+  const resetButton = () => ctrl.root.querySelector<HTMLButtonElement>('#new-game')!;
+  expect(resetButton()).not.toBeNull();
+  resetButton().click();
+  expect(reset).toHaveBeenCalledTimes(1);
+
+  if (change === 'destroy') ctrl.destroy();
+  else if (change === 'leave' || change === 'leave-and-return') {
+    ctrl.navigateToService('settings');
+    ctrl.render();
+    if (change === 'leave-and-return') {
+      ctrl.navigateToService('saves');
+      ctrl.render();
+    }
+  } else {
+    // A redraw does not disown the action or let a fresh button issue a duplicate.
+    ctrl.render();
+    resetButton().click();
+  }
+
+  settled();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(reset).toHaveBeenCalledTimes(1);
+  if (change === 'repaint') {
+    expect(renderLobby).toHaveBeenCalledTimes(1);
+    expect(notice).toHaveBeenCalledWith('已彻底重置，回到世界线选择', 'info');
+    return;
+  }
+  expect(renderLobby).not.toHaveBeenCalled();
+  expect(notice).not.toHaveBeenCalledWith('已彻底重置，回到世界线选择', 'info');
+  if (change === 'destroy') expect(ctrl.root.childElementCount).toBe(0);
+  else expect(ctrl.panelState.service).toBe(change === 'leave' ? 'settings' : 'saves');
+});
+
 it('releases subscriptions and bootstrap handles when mount throws, even if a cleanup fails', async () => {
   const game = await fixture();
   const broken = controllerFor(game), good = controllerFor(game);

@@ -2,13 +2,13 @@ import type { UIController } from './controller';
 
 const pending = new WeakMap<UIController, object>();
 
-function begin(ctrl: UIController) {
+function begin(ctrl: UIController, owns?: () => boolean) {
   if (pending.has(ctrl)) return;
   const action = {};
   const surface = ctrl.getCurrentSurfaceToken();
   pending.set(ctrl, action);
   return {
-    current: () => pending.get(ctrl) === action && ctrl.isSurfaceCurrent(surface, false),
+    current: () => pending.get(ctrl) === action && (owns?.() ?? ctrl.isSurfaceCurrent(surface, false)),
     finish: () => { if (pending.get(ctrl) === action) pending.delete(ctrl); },
   };
 }
@@ -63,16 +63,33 @@ export async function handleLoad(ctrl: UIController): Promise<void> {
   }
 }
 
-export async function resetSavedGame(ctrl: UIController): Promise<boolean> {
-  const port = ctrl.host.progress;
+export async function handleResetSavedGame(ctrl: UIController): Promise<void> {
+  const { workspaceNavigation, service } = ctrl.panelState;
+  const route = workspaceNavigation?.current;
+  // The save page can rebuild its DOM while the formal reset is pending. Only leaving that navigation loses ownership.
+  const action = begin(ctrl, () => ctrl.panelState.service === service
+    && ctrl.panelState.workspaceNavigation === workspaceNavigation && workspaceNavigation?.current === route
+    && ctrl.isSurfaceCurrent(ctrl.getCurrentSurfaceToken(), false));
+  if (!action) return;
   try {
-    if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress();
-    else ctrl.commands.reset();
-    return true;
-  } catch (error) {
-    ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
-    return false;
-  }
+    if (!action.current()) return;
+    const port = ctrl.host.progress;
+    try {
+      if (port.hasPersistentSession && port.resetSavedProgress) await port.resetSavedProgress();
+      else ctrl.commands.reset();
+    } catch (error) {
+      if (action.current()) ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error');
+      return;
+    }
+    // The accepted reset can finish after this view closes. Only its feedback and navigation are scoped here.
+    if (!action.current()) return;
+    if (ctrl.panelState.workspace) ctrl.disposeWorkspace();
+    ctrl.started = false;
+    ctrl.navigateToService('game');
+    ctrl.toast.show('已彻底重置，回到世界线选择', 'info');
+    ctrl.themeFloatOpen = false;
+    ctrl.renderInitSelect();
+  } finally { action.finish(); }
 }
 
 export function bindSaveActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
