@@ -40,14 +40,15 @@ const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
 function fixture() {
   const before: PackWorkingCopy = { recordId: 'pack', originalId: 'pack', source: 'zip', revision: 8,
-    baseline: [{ path, content: '{"items":[{"id":"item:a","name":"尚在工作稿"},{"id":"item:sibling","name":"同文件受影响"}]}' }], changes: {} };
+    baseline: [{ path, content: '{"items":[{"id":"item:a","name":"尚在工作稿"},{"id":"item:sibling","name":"同文件受影响"}]}' },
+      { path:'another.json', content:'{}' }], changes: {} };
   let copy = before;
   let live = true;
   let blocked: string | undefined;
   const read = vi.fn();
   const replace = vi.fn(async (_version: unknown, _copy: PackWorkingCopy, current: () => boolean) => {
     if (!current()) throw new Error('stale');
-    return { ...copy, revision: copy.revision + 1 };
+    return { ...copy, revision: copy.revision + 1, changes: { ...copy.changes, [path]: '{}' } };
   });
   const onChanged = vi.fn();
   const target: AuthorFileVersionTarget = { path, copy: before, isCurrent: () => live,
@@ -59,7 +60,8 @@ function fixture() {
     file: { path, kind: 'json', bytes: new Blob([JSON.stringify({items:[{id:'item:a',name}]})]) },
   });
   return { before, target, read, replace, onChanged, historic, leave: () => { live = false; },
-    bump: () => { copy = { ...before, revision: before.revision + 1 }; },
+    bump: () => { copy = { ...before, revision: before.revision + 1, changes:{[path]:'{"changed":true}'} }; },
+    unrelated: () => { copy = { ...before, revision: before.revision + 1, changes:{'another.json':'{"keep":true}'} }; },
     pending: () => { blocked = '还有未提交的文本'; } };
 }
 
@@ -99,6 +101,19 @@ describe('author file versions shown inline', () => {
     await state.use(() => {});
     expect(state.notice(ctx)).toContain('当前文件已变化');
     expect(replace).not.toHaveBeenCalled();
+  });
+
+  it('keeps the exact file review valid after an unrelated file was accepted', async () => {
+    const { target, read, replace, historic, unrelated } = fixture();
+    read.mockResolvedValue(historic('原版'));
+    const state = new AuthorFileVersionSelection();
+    state.choose('baseline', target, () => {});
+    await tick();
+    await state.use(() => {});
+    expect(state.notice(ctx)).toContain('整份文件');
+    unrelated();
+    await state.use(() => {});
+    expect(replace).toHaveBeenCalledOnce();
   });
 
   it('uses only the confirmed exact historical receipt and returns to current after acceptance', async () => {

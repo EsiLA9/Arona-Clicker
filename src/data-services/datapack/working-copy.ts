@@ -211,6 +211,23 @@ export function workingFileText(copy: PackWorkingCopy, file: WorkingFile): strin
     : typeof file.content === 'string' ? file.content : decoder.decode(file.content);
 }
 
+/** This explicit operation owns only the reviewed file, not the whole working revision. */
+export function sameWorkingFileInput(before: PackWorkingCopy, latest: PackWorkingCopy, path: string): boolean {
+  if (before === latest) return true;
+  if (before.recordId !== latest.recordId) return false;
+  const prior = before.baseline.find(file => file.path === path);
+  const item = latest.baseline.find(file => file.path === path);
+  if (!prior || !item) return prior === item;
+  const kind = (file: WorkingFile) => file.kind ?? (isWorkingMarkdown(path) ? 'other' : 'json');
+  if (kind(prior) !== kind(item)) return false;
+  const input = (copy: PackWorkingCopy, file: WorkingFile) =>
+    Object.hasOwnProperty.call(copy.changes, path) ? copy.changes[path] : file.blob ?? file.content;
+  const a = input(before, prior);
+  const b = input(latest, item);
+  return a === b || a instanceof Uint8Array && b instanceof Uint8Array
+    && a.length === b.length && a.every((byte, index) => byte === b[index]);
+}
+
 export function workingJsonRewriteText(copy: PackWorkingCopy, file: WorkingFile): string {
   try {
     if (Object.hasOwnProperty.call(copy.changes, file.path)) return copy.changes[file.path];
@@ -623,31 +640,33 @@ export class PackWorkingCopies {
   }
 
   /** The history/restore action owns a whole file, not a parsed leaf or a lossy text buffer. */
-  async restoreAuthorBytes(copy: PackWorkingCopy, path: string, read: () => Promise<AuthorFile>,
+  async restoreAuthorBytes(expected: PackWorkingCopy, path: string, read: () => Promise<AuthorFile>,
     isCurrent: () => boolean = () => true, options?: { readonly stageOnly: true }): Promise<PackWorkingCopy> {
-    const id = copy.recordId;
+    const id = expected.recordId;
     const author = this.authors.get(id);
-    const fieldInputs = copy.fieldInputs;
-    const requireCurrent = () => {
-      if (!author || this.authors.get(id) !== author || this.get(id) !== copy || !isCurrent()) {
+    const requireCurrent = (): PackWorkingCopy => {
+      const latest = this.get(id);
+      if (!author || this.authors.get(id) !== author || this.authorOwners.get(expected) !== author
+        || !latest || !sameWorkingFileInput(expected, latest, path) || !isCurrent()) {
         throw new Error('读取期间作者文件或来源已变化。');
       }
       if (this.pendingHistory.has(id) || this.authorTransactions.has(id) || this.authorSaveState(id) === 'conflict') {
         throw new Error('请先处理正在提交或冲突的作者文件操作。');
       }
-      if (fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+      if (latest.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+      return latest;
     };
     normalizeArchivePath(path);
     requireCurrent();
     const file = await read();
     if (file.path !== path || !(file.bytes instanceof Blob)) throw new Error(`无法读取此文件的原始字节：${path}`);
-    const prior = copy.baseline.find(entry => entry.path === path);
+    const prior = expected.baseline.find(entry => entry.path === path);
     let content: string | undefined;
     if (file.kind === 'json' || isWorkingMarkdown(path)) {
       try { content = await readWorkingUtf8(file.bytes); } catch { /* Preserve the Blob, never U+FFFD. */ }
     }
     if (path === 'datapack.json') {
-      const previous = workingScope(copy);
+      const previous = workingScope(expected);
       const restored = content === undefined ? undefined : JSON.parse(content.replace(/^\uFEFF/, '')) as PackManifest;
       if (!previous || !restored || previous.formatVersion !== restored.formatVersion
         || previous.modName !== restored.modName || previous.name !== restored.name || previous.version !== restored.version) {
@@ -657,23 +676,23 @@ export class PackWorkingCopies {
     const priorKind = prior && (prior.kind ?? (isWorkingMarkdown(path) ? 'other' : 'json'));
     let unchanged = false;
     if (prior && priorKind === file.kind) {
-      const changedText = Object.prototype.hasOwnProperty.call(copy.changes, path);
-      if (content !== undefined && (!prior.blob || changedText)) unchanged = workingFileText(copy, prior) === content;
+      const changedText = Object.prototype.hasOwnProperty.call(expected.changes, path);
+      if (content !== undefined && (!prior.blob || changedText)) unchanged = workingFileText(expected, prior) === content;
       else if (!changedText && prior.blob && prior.blob.size === file.bytes.size) {
         const [a, b] = await Promise.all([prior.blob.arrayBuffer(), file.bytes.arrayBuffer()]);
         const bytes = new Uint8Array(b);
         unchanged = new Uint8Array(a).every((byte, index) => byte === bytes[index]);
       }
     }
-    requireCurrent();
-    if (unchanged && fieldInputs?.length === copy.fieldInputs?.length) return copy;
+    const copy = requireCurrent();
+    if (unchanged) return copy;
     const restored: WorkingFile = content === undefined ? { path, content: '', blob: file.bytes, kind: file.kind }
       : { path, content, kind: file.kind };
-    const baseline = prior ? copy.baseline.map(entry => entry === prior ? restored : entry) : [...copy.baseline, restored];
+    const baseline = prior ? copy.baseline.map(entry => entry.path === path ? restored : entry) : [...copy.baseline, restored];
     validateAuthorPaths(baseline.map(entry => entry.path.toLowerCase()));
     const changes = { ...copy.changes };
     delete changes[path];
-    const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs, revision: copy.revision + 1 }, [path]);
+    const next = syncScope(copy, { ...copy, baseline, changes, revision: copy.revision + 1 }, [path]);
     const paths = [path];
     if (next.changes['datapack.json'] !== copy.changes['datapack.json']) paths.push('datapack.json');
     const previous = fileRevisions.get(copy);

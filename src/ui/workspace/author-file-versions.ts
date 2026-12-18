@@ -3,7 +3,7 @@ import type { AuthorDeclarationView } from './author-declaration-controls';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { declarationKey } from '../../data-services/datapack/declarations';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
-import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { sameWorkingFileInput, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
 import { entityRoute } from './entity-routes';
 import type { AuthorSemanticReferenceResolution } from './author-semantic-reference';
@@ -110,9 +110,10 @@ async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(pa
 
 function replacementReason(target: AuthorFileVersionTarget): string | undefined {
   const { runtime, copy, path } = target;
-  if (!target.isCurrent() || runtime.workingCopies.get(copy.recordId) !== copy) return '当前文件已变化，请重新选择版本。';
+  const latest = runtime.workingCopies.get(copy.recordId);
+  if (!target.isCurrent() || !latest || !sameWorkingFileInput(copy, latest, path)) return '当前文件已变化，请重新选择版本。';
   if (runtime.workingCopies.authorSaveState(copy.recordId) === 'conflict') return '工作文件有保存冲突。请先处理冲突。';
-  if (copy.fieldInputs?.some(input => input.path === path)) return '此文件有未完成的输入。处理后才能替换整份文件。';
+  if (latest.fieldInputs?.some(input => input.path === path)) return '此文件有未完成的输入。处理后才能替换整份文件。';
   return target.replacementBlocked?.();
 }
 
@@ -221,7 +222,7 @@ export class AuthorFileVersionSelection {
         this.clear();
         onUsed?.();
       }
-      if (next !== target.copy) target.onChanged?.(next);
+      if (!sameWorkingFileInput(target.copy, next, target.path)) target.onChanged?.(next);
     } catch (error) {
       if (this.selected === item) item.status = '未替换工作稿：' + (error instanceof Error ? error.message : String(error));
     } finally {

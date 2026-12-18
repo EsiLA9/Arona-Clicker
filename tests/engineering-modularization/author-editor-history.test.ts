@@ -272,6 +272,7 @@ it('keeps the very declaration being moved from inheriting an unfinished input, 
 it('restores exact historical, baseline and binary bytes without overwriting a concurrent edit', () => fixture(async ({ runtime, store, library, id, working, base }) => {
   const rawPath = 'notes/raw.json';
   const binPath = 'assets/raw.png';
+  const siblingPath = 'notes/other.json';
   const raw = Uint8Array.from([239,187,191, ...new TextEncoder().encode('{\r\n"x":"中文","x":"重复"}\r\n')]);
   const invalid = Uint8Array.from([123, 255, 125, 13, 10]);
   const binary = Uint8Array.from([137, 80, 0, 255]);
@@ -282,6 +283,7 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   const seed = await store.commitAuthorFiles(id, {expected:root, files:[
     {path:rawPath,expectedFileRevision:null,file:{path:rawPath,kind:'json',bytes:new Blob([raw])}},
     {path:binPath,expectedFileRevision:null,file:{path:binPath,kind:'asset',bytes:new Blob([binary])}},
+    {path:siblingPath,expectedFileRevision:null,file:{path:siblingPath,kind:'json',bytes:new Blob(['{}'])}},
   ]});
   const corrupt = await store.commitAuthorFiles(id, {expected:seed, files:[
     {path:rawPath,expectedFileRevision:seed.head,file:{path:rawPath,kind:'json',bytes:new Blob([invalid])}},
@@ -312,8 +314,11 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   await expect(restore).rejects.toThrow(/变化/);
   await working.flush(edit);
   expect(await read(rawPath)).toEqual(encoder.encode('{"corrected":"中文"}\r\n'));
-  await runtime.restoreAuthorEditorFile(id,rawPath,corrupt.head);
+  const restoreWithNeighbor = runtime.restoreAuthorEditorFile(id,rawPath,corrupt.head);
+  working.writeFrom(working.get(id)!, [{path:siblingPath,text:'{"keep":"neighbor"}'}]);
+  await restoreWithNeighbor;
   expect(await read(rawPath)).toEqual(invalid);
+  expect(await read(siblingPath)).toEqual(encoder.encode('{"keep":"neighbor"}'));
   working.forgetAuthorView(id);
   const opened = await runtime.openAuthoringWorkingView(id);
   expect(new Uint8Array(await opened.baseline.find(f=>f.path===rawPath)!.blob!.arrayBuffer())).toEqual(invalid);
@@ -340,10 +345,9 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   expect(runtime.hasAuthorEditorFileVersion(cloneId, rawPath, 'trial' as never)).toBe(false);
   await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial' as never)).rejects.toThrow(/只按声明记录/);
   const other = working.writeFrom(edited,[{path:itemPath,text:'{"other":"a different draft"}'}]);
-  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true)).rejects.toThrow(/变化/);
-  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>false)).rejects.toThrow(/变化/);
+  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>false)).rejects.toThrow(/变化/);
   expect(working.get(cloneId)).toBe(other);
-  const next=await runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>true);
+  const next=await runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true);
   expect(next.changes[itemPath]).toBe(other.changes[itemPath]);
   expect((await store.readAuthorPack(cloneId))!.head).toBe(disk.head);
   expect(working.get(cloneId)).toBe(next);
