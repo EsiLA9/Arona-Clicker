@@ -20,7 +20,7 @@ import { renderStoryDirectoryDetails } from '../components/story/story-directory
 import { renderTabs } from '../components/shared/tabs';
 import { directoryStatus, mergeDirectoryDesigns } from './directory-status';
 import { preferStoryDirectoryDescription, type RegisteredStoryDirectory } from '../../data-services/registry/story-directory-validation';
-import { saveDirectoryPreview, type DirectoryPreview, type StoryDirectoryManagementState } from './directory-management-state';
+import { saveDirectoryPreview, type DirectoryPreviewIntent, type StoryDirectoryManagementState } from './directory-management-state';
 
 const directoryDesignFields = {
   title: 'title', description: 'description', cover: 'coverPicId', theme: 'themeDesignId',
@@ -41,8 +41,8 @@ interface DirectoryManagementOptions {
   defaultEntityFiles?: boolean;
   canCreateWorkingDirectory: boolean;
   setupPacks: readonly string[];
-  previewRevision?: string;
-  archivePreviewRevision?: string;
+  directoryOwner?: string;
+  archiveOwner?: string;
   workingDirectories?: () => readonly StoryDirectoryDef[];
   writeField?: (id: string, field: DirectoryDesignField, value: string | boolean | undefined) => StoryAuthoringResult;
   save?: (packId: string, directory: StoryDirectoryDef | readonly StoryDirectoryDef[], remove?: boolean, creationPath?: string) => StoryAuthoringResult;
@@ -59,7 +59,7 @@ export interface HistoricalStoryDirectory {
 
 export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: DirectoryManagementOptions, historical?: HistoricalStoryDirectory) {
   const options = historical ? { ...liveOptions, canCreateWorkingDirectory:false, setupPacks:[],
-    previewRevision:undefined, archivePreviewRevision:undefined, writeField:undefined, save:undefined,
+    directoryOwner:undefined, archiveOwner:undefined, writeField:undefined, save:undefined,
     references:() => [], place:() => undefined,
   } : liveOptions;
   const e = ctx.escapeHtml;
@@ -124,7 +124,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
   const tabScroll = navigation.tabScroll;
   const expanded = navigation.expandedPlacementKeys;
   const values = working.values;
-  const canSetPath = () => Boolean(options.archivePreviewRevision && state.archiveTarget && (targetStory || targetEntry) && (initId || targetStory)
+  const canSetPath = () => Boolean(options.archiveOwner && state.archiveTarget && (targetStory || targetEntry) && (initId || targetStory)
     && (!targetModName || !state.archiveTarget.modName || state.archiveTarget.modName === targetModName)
     && (!applicable?.length || applicable.includes(initId)));
   const canPlace = (node?: StoryDirectoryNode) => Boolean(canSetPath() && node && (node.source === 'Path'
@@ -172,17 +172,6 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
   const themes = () => new Map([...registry.themeDesigns, ...(editing?.datapack.themeDesigns ?? []).map(row => [row.id, row] as const)]);
   const movable = (node?: StoryDirectoryNode): node is StoryDirectoryNode & { definition: StoryDirectoryDef } =>
     Boolean(owns(node) && node?.source === 'Manual' && node.definition);
-  const currentRevision = (kind: DirectoryPreview['kind']) => kind === 'archive' ? options.archivePreviewRevision : options.previewRevision;
-  const stalePreview = () => Boolean(working.preview && working.preview.revision !== currentRevision(working.preview.kind));
-  const previewChanges = (kind: DirectoryPreview['kind']) => {
-    if (stalePreview()) return false;
-    const revision = currentRevision(kind);
-    if (!revision) return true;
-    if (kind === 'move') saveDirectoryPreview(state, { kind, revision, parent: working.moveParent });
-    if (kind === 'remove') saveDirectoryPreview(state, { kind, revision, design: navigation.selectedDesignId });
-    if (kind === 'sort' && working.sorting) saveDirectoryPreview(state, { kind, revision, order: [...working.sorting] });
-    return true;
-  };
   const cancelPreview = () => {
     saveDirectoryPreview(state);
     working.status = '';
@@ -194,6 +183,44 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
   const children = () => tree.nodes.get(navigation.selectedDirectoryKey)?.children
     ?? (historical && navigation.selectedDirectoryKey ? [] : tree.roots);
   const editableChildren = () => children().filter(movable);
+  // Compare only the facts the user is confirming. Commands below read the
+  // latest actual declarations, so titles/descriptions and unrelated files stay intact.
+  const nodeTerms = (node?: StoryDirectoryNode) => node
+    ? [node.id, node.initId, node.modName, node.source, node.parentId, node.hierarchyString] : null;
+  const previewTerms = (intent: DirectoryPreviewIntent) => {
+    const node = tree.nodes.get(navigation.selectedDirectoryKey);
+    if (intent.kind === 'archive') {
+      if (!options.archiveOwner || !canSetPath()) return;
+      const placement = targetEntry?.directoryPlacements?.find(row => row.initId === initId);
+      return JSON.stringify([options.archiveOwner, state.archiveTarget?.id, targetModName, initId,
+        targetStory ? [targetStory.initId, targetStory.directoryId, targetStory.hierarchyString]
+          : [placement?.directoryId, placement?.hierarchyString, placement?.order],
+        intent.mode === 'place' ? [canPlace(node), nodeTerms(node)] : null]);
+    }
+    if (!options.directoryOwner) return;
+    if (intent.kind === 'sort') {
+      return JSON.stringify([options.directoryOwner, initId, nodeTerms(node),
+        editableChildren().map(child => [child.id, child.order])]);
+    }
+    if (intent.kind === 'move') {
+      return JSON.stringify([options.directoryOwner, nodeTerms(node),
+        intent.parent ? nodeTerms(tree.nodes.get(intent.parent)) : null]);
+    }
+    return JSON.stringify([options.directoryOwner, nodeTerms(node), selectedDefinition(node)?.id, node
+      ? options.references(packId, node).map(reference => JSON.stringify([reference.source, reference.kind, reference.id])).sort() : []]);
+  };
+  const stalePreview = () => Boolean(working.preview && working.preview.terms !== previewTerms(working.preview));
+  const recordPreview = (intent: DirectoryPreviewIntent) => {
+    const terms = previewTerms(intent);
+    if (terms !== undefined) saveDirectoryPreview(state, { ...intent, terms });
+  };
+  const previewChanges = (kind: 'move' | 'remove' | 'sort') => {
+    if (stalePreview()) return false;
+    if (kind === 'move') recordPreview({ kind, parent: working.moveParent });
+    else if (kind === 'remove') recordPreview({ kind, design: navigation.selectedDesignId });
+    else if (working.sorting) recordPreview({ kind, order: [...working.sorting] });
+    return true;
+  };
   const pendingOrder = () => {
     const current = editableChildren();
     if (!working.sorting || working.sorting.length !== current.length
@@ -390,7 +417,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
 
   const renderDetails = () => {
     const node = tree.nodes.get(navigation.selectedDirectoryKey);
-    if (stalePreview()) return `<p role="status">预览来源修订已变化。请取消旧预览，从最新工作文件重新核对。</p>${button('cancel-stale-preview', '取消旧预览')}`;
+    if (stalePreview()) return `<p role="status">预览的目标、位置或受影响目录已变化。请取消后重新核对。</p>${button('cancel-stale-preview', '取消旧预览')}`;
     const preview = working.preview;
     if (preview?.kind === 'archive') {
       const existing = targetEntry?.directoryPlacements?.find(row => row.initId === initId);
@@ -560,7 +587,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
       values.delete('placement-hierarchy');
       return true;
     }
-    if ((name === 'place' || name === 'place-path' || name === 'clear') && options.archivePreviewRevision) {
+    if ((name === 'place' || name === 'place-path' || name === 'clear') && options.archiveOwner) {
       if (!canSetPath() || name === 'place' && !canPlace(node)) return false;
       const order = read('placement-order', targetEntry?.directoryPlacements?.find(row => row.initId === initId)?.order);
       const hierarchyString = name === 'place-path'
@@ -572,7 +599,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, liveOptions: Dire
         ...(order === undefined ? {} : { order: Number(order) }),
       };
       if (position?.order !== undefined && !Number.isFinite(position.order)) { working.status = '请填写有效的顺序。'; return false; }
-      saveDirectoryPreview(state, { kind: 'archive', revision: options.archivePreviewRevision, mode: name, ...position });
+      recordPreview({ kind: 'archive', mode: name, ...position });
       working.status = '';
       return false;
     }

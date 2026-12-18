@@ -5012,9 +5012,10 @@ export class StoryEditorController {
     };
     const directoryCopy = workingCopyId && copies?.get(workingCopyId);
     const archiveCopy = targetRef?.targetPackId && this.packSource(targetRef.targetPackId) && copies?.get(targetRef.targetPackId);
-    const previewRevision = directoryCopy ? JSON.stringify([directoryCopy.recordId, directoryCopy.sourceVersion, directoryCopy.revision]) : undefined;
-    const archivePreviewRevision = archiveCopy
-      ? JSON.stringify([archiveCopy.recordId, archiveCopy.sourceVersion, archiveCopy.revision, previewRevision, sourceProjection.sourceMod]) : undefined;
+    const ownerOf = (copy: PackWorkingCopy) => JSON.stringify([copy.recordId, copy.sourceVersion,
+      copies?.authorSnapshot(copy.recordId)?.root?.recordEpoch]);
+    const directoryOwner = directoryCopy ? ownerOf(directoryCopy) : undefined;
+    const archiveOwner = archiveCopy ? ownerOf(archiveCopy) : undefined;
     let workingIssue: string | undefined;
     if (workingCopyId) {
       try { directoryFiles(); } catch (error) { workingIssue = error instanceof Error ? error.message : String(error); }
@@ -5041,7 +5042,7 @@ export class StoryEditorController {
       ? `${packSource.label}${creatingPackDirectory || !selection ? ' · 目录资料保存后需应用到当前游戏' : ''}`
       : sourceProjection.sourceOptions.find(item => item.value === selection)?.label ?? '当前游戏';
     return createStoryDirectoryManagement(ctx, {
-      state, stories, entries, previewRevision, archivePreviewRevision,
+      state, stories, entries, directoryOwner, archiveOwner,
       canCreateWorkingDirectory: Boolean(copies),
       setupPacks: copies ? [...new Set([binding?.packRecordId, targetRef?.targetPackId])]
         .filter((id): id is string => Boolean(id && this.packSource(id) && !copies.owns(id))) : [],

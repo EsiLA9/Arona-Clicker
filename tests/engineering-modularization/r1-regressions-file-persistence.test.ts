@@ -362,10 +362,37 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     click('[data-directory-action="place-path"]');
     expect(game.workingCopies.get(edit.id)!.revision).toBe(archiveRevision);
     expect(root.textContent).toContain('新位置：工作目录/归档测试');
+    const itemFile = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['items']).find(file => file.rows.length)!;
+    const item = itemFile.rows[0];
+    changeWorkingDefinitions(game.workingCopies, edit.id, archiveRevision, [{
+      kind:'field', path:itemFile.path, table:'items', id:item.id, field:'name', raw:'不影响归档的物品改动', asText:true,
+    }]);
+    ctrl.flushUIUpdates();
     click('[data-directory-action="confirm-archive"]');
+    expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['items']).flatMap(file => file.rows))
+      .toContainEqual(expect.objectContaining({ id: item.id, value: expect.objectContaining({ name: '不影响归档的物品改动' }) }));
     expect(workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows))
       .toContainEqual(expect.objectContaining({ id: story.id, value: expect.objectContaining({ hierarchyString: '工作目录/归档测试' }) }));
     expect(game.registry.stories.get(story.id)?.hierarchyString).not.toBe('工作目录/归档测试');
+    const secondPlacement = root.querySelector<HTMLInputElement>('[data-directory-field="placement-hierarchy"]')!;
+    secondPlacement.value = '不应确认/旧位置';
+    secondPlacement.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-directory-action="place-path"]');
+    const afterPlacement = game.workingCopies.get(edit.id)!;
+    const movedStoryFile = workingDefinitionFiles(afterPlacement, ['stories']).find(file => file.rows.some(row => row.id === story.id))!;
+    changeWorkingDefinitions(game.workingCopies, edit.id, afterPlacement.revision, [{
+      kind:'field', path:movedStoryFile.path, table:'stories', id:story.id, field:'hierarchyString', raw:'同一故事/刚被移动', asText:true,
+    }]);
+    ctrl.flushUIUpdates();
+    expect(root.querySelector('[data-directory-action="confirm-archive"]')).toBeNull();
+    click('[data-directory-action="cancel-stale-preview"]');
+    expect(workingStory().hierarchyString).toBe('同一故事/刚被移动');
+    const revisedPlacement = root.querySelector<HTMLInputElement>('[data-directory-field="placement-hierarchy"]')!;
+    expect(revisedPlacement.value).toBe('不应确认/旧位置');
+    revisedPlacement.value = '工作目录/归档测试';
+    revisedPlacement.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-directory-action="place-path"]');
+    click('[data-directory-action="confirm-archive"]');
     const entry = [...game.registry.storyEntries.values()].find(row => row.storyId.startsWith('base:'))!;
     expect(ctrl.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
@@ -570,7 +597,7 @@ it('saves the Directory sibling order across two source files as one revision an
     await click(sort);
     await click(moveSecondUp);
     changeWorkingDefinitions(game.workingCopies, edit.id, 0, [
-      { kind: 'field', table: 'storyDirectories', path: 'story/directories-a.json', id: first.id, field: 'description', raw: '另一标签修改', asText: true },
+      { kind: 'field', table: 'storyDirectories', path: 'story/directories-a.json', id: first.id, field: 'order', raw: '5' },
     ]);
     ctrl.flushUIUpdates();
     await click('[data-directory-action="cancel-stale-preview"]');
@@ -579,17 +606,23 @@ it('saves the Directory sibling order across two source files as one revision an
     ctrl.flushUIUpdates();
     await click(sort);
     await click(moveSecondUp);
+    const before = game.workingCopies.get(edit.id)!;
+    changeWorkingDefinitions(game.workingCopies, edit.id, before.revision, [
+      { kind: 'field', table: 'storyDirectories', path: 'story/directories-a.json', id: first.id, field: 'description', raw: '保留另一标签描述', asText: true },
+    ]);
+    ctrl.flushUIUpdates();
     await click('[data-directory-action="save-order"]');
     const updated = game.workingCopies.get(edit.id)!;
-    expect(updated.revision).toBe(3);
+    expect(updated.revision).toBe(4);
     expect(JSON.parse(updated.changes['story/directories-a.json']).storyDirectories[0].order).toBe(100);
     expect(JSON.parse(updated.changes['story/directories-b.json']).storyDirectories[0].order).toBe(0);
+    expect(JSON.parse(updated.changes['story/directories-a.json']).storyDirectories[0].description).toBe('保留另一标签描述');
     expect(game.registry.storyDirectories.has(first.id)).toBe(false);
-    await vi.waitFor(() => expect(snapshots.at(-1)?.revision).toBe(3));
-    expect(snapshots.filter(snapshot => snapshot.revision === 3)).toHaveLength(1);
+    await vi.waitFor(() => expect(snapshots.at(-1)?.revision).toBe(4));
+    expect(snapshots.filter(snapshot => snapshot.revision === 4)).toHaveLength(1);
     const undone = game.workingCopies.undo(edit.id)!.copy;
-    expect(undone.revision).toBe(4);
-    expect(undone.changes).toEqual({});
+    expect(undone.revision).toBe(5);
+    expect(JSON.parse(undone.changes['story/directories-a.json']).storyDirectories[0].description).toBe('保留另一标签描述');
     expect(workingDefinitionFiles(undone, ['storyDirectories']).flatMap(file => file.rows)
       .find(row => row.id === first.id)?.value.order).toBe(0);
     expect(workingDefinitionFiles(undone, ['storyDirectories']).flatMap(file => file.rows)

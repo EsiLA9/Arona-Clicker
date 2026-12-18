@@ -40,11 +40,13 @@ export interface StoryDirectoryNavigationState {
   pendingScrollTop?: number;
 }
 
-export type DirectoryPreview =
-  | { kind: 'move'; revision: string; parent?: string }
-  | { kind: 'remove'; revision: string; design?: string }
-  | { kind: 'sort'; revision: string; order: string[] }
-  | { kind: 'archive'; revision: string; mode: 'place' | 'place-path' | 'clear'; directoryId?: string; hierarchyString?: string; order?: number };
+export type DirectoryPreviewIntent =
+  | { kind: 'move'; parent?: string }
+  | { kind: 'remove'; design?: string }
+  | { kind: 'sort'; order: string[] }
+  | { kind: 'archive'; mode: 'place' | 'place-path' | 'clear'; directoryId?: string; hierarchyString?: string; order?: number };
+
+export type DirectoryPreview = DirectoryPreviewIntent & { readonly terms: string };
 
 export interface StoryDirectoryWorkingState {
   preview?: DirectoryPreview;
@@ -132,7 +134,7 @@ export function restoreDirectoryPreview(state: StoryDirectoryManagementState): v
     const raw = window.localStorage.getItem(directoryPreviewKey(state));
     if (!raw || raw.length > 32768) return;
     const preview = JSON.parse(raw) as DirectoryPreview;
-    if (!preview || typeof preview.revision !== 'string') return;
+    if (!preview || typeof preview.terms !== 'string') return;
     if (preview.kind === 'move' && (preview.parent === undefined || typeof preview.parent === 'string')) {
       state.working.moving = true;
       state.working.moveParent = preview.parent;
