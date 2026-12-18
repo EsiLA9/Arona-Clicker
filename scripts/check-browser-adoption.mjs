@@ -396,8 +396,8 @@ try {
         const rv = '[data-working-file-version-controls] ';
         await clickVisible(rv + '[data-author-version="baseline"]');
         await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('没有可读取的同路径原版')"), 'new file has no baseline');
-        await clickVisible(rv + '[data-author-version="trial"]');
-        await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('还没有经引擎成功组织')"), 'formal adoption was incorrectly treated as a trial');
+        assert.equal(await evaluate("Boolean(document.querySelector('[data-working-file-version-controls] [data-author-version=trial]'))"),
+          false, 'raw file tools must not suggest declaration-level runnable history');
         await clickVisible(rv + '[data-author-version="current"]');
         assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
         assert.ok([1, 2].includes(await savedHead()), 'version preview must not create a new author revision');

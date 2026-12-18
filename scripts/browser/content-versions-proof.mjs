@@ -169,6 +169,61 @@ export async function runContentVersionsProof(harness) {
     });
     return;
   }
+  if (process.argv.includes('--proof-rejected')) {
+    await edit(3, 1);
+    const formal = await read();
+    const rc = JSON.stringify(recordId);
+    const itemKey = JSON.stringify(id.d);
+    const readStamp = () => evaluate(`(async () => {
+      const db = await new Promise((yes,no) => {
+        const r = indexedDB.open('arona-clicker-engine'); r.onsuccess = () => yes(r.result); r.onerror = () => no(r.error);
+      });
+      try { return await new Promise((yes,no) => {
+        const tx = db.transaction(['author-pack','author-receipts']);
+        const author = tx.objectStore('author-pack').get(${rc});
+        author.onerror = () => no(author.error);
+        author.onsuccess = () => {
+          const row = tx.objectStore('author-receipts').get([['last-runnable'], ${rc}, author.result.recordEpoch,
+            ${JSON.stringify(mod)}, 'items', ${itemKey}]);
+          row.onerror = () => no(row.error);
+          row.onsuccess = () => yes(row.result?.value?.name ?? null);
+        };
+      }); } finally { db.close(); }
+    })()`);
+    const originalStamp = await readStamp();
+    assert.equal(originalStamp, d(1).name, 'the setup did not produce a real prior success record');
+    const syntax = parts(3)[file.shared];
+    const malformed = { ...syntax, items: [d(3), { ...d(3), name:'Duplicate current item' }] };
+    await evaluate(`(async () => {
+      const copies = __ui.host.author.workingCopies;
+      const copy = copies.get(${rc});
+      await copies.flush(copies.writeFrom(copy, [{ path:${JSON.stringify(file.shared)},
+        text:${JSON.stringify(JSON.stringify(malformed))} }]));
+    })()`);
+    const priorHead = await savedHead();
+    await openStoryWorkbench();
+    await clickVisible(back);
+    await clickVisible(action('review-and-return-workspace'));
+    await clickVisible(action('preflight-datapack'));
+    await wait(async () => {
+      const text = await inspect('[data-pack-preflight-status]');
+      return text?.includes(id.d) && /重复|不唯一|duplicate/i.test(text);
+    }, 'duplicate declaration not visibly rejected');
+    assert.equal(await readStamp(), originalStamp);
+    assert.equal(await savedHead(), priorHead);
+    assert.deepEqual(await read(), formal);
+    await clickVisible(action('apply-datapack-saved'));
+    await visibleText('[data-workbench-apply-failure]', id.d, 'confirmed adoption did not report the duplicate identity');
+    assert.equal(await readStamp(), originalStamp);
+    assert.equal(await savedHead(), priorHead);
+    assert.deepEqual(await read(), formal);
+    assert.equal((await registry()).d, d(1).name);
+    assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+    console.log('Task 0645 rejected duplicate: ' + JSON.stringify({
+      id:id.d, saved:priorHead, lastRunnable:originalStamp, unchangedAdoption:formal.adoptionId, uncaught:0,
+    }));
+    return;
+  }
   const first = await read();
   assert.deepEqual(await registry(), { a: a(1).openingTitle, b: b(1).nodes[0].content.text,
     c: c(1).displayName, d: d(1).name });
