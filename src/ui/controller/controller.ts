@@ -2,6 +2,7 @@ import { offlineFeedbackToast } from '../components/world/offline-report';
 import { singleTree } from '../workspace/single-tree';
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
 import type { EditorBrowseInstanceState, WorkbenchToolState } from '../workspace/editor-browse-instances';
+import { authorMaintenanceSeed, createAuthorMaintenanceTool } from '../workspace/author-maintenance-tool';
 import { createPackManagementTool, findPackManagementRecord, packManagementRecordSeed, packManagementWorkType, packToolSelection, reconcilePackToolSelection } from '../workspace/editor-datapack-management';
 import { bindDatapackActions } from './controller-actions-datapack';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
@@ -461,7 +462,7 @@ export class UIController {
   }, editor => !editor.packRecordId || !this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),
   () => !this.legacyAuthoringRetired);
   /** Workbench owns the shared Manager and the one external editor-session lifecycle. */
-  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), {
+  readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this), createAuthorMaintenanceTool(() => this), {
     ...entityTool(() => this),
     open: request => this.openEntityResource(request),
     duplicate: () => this.duplicateEntityDocument(),
@@ -3278,6 +3279,12 @@ hasUnsubmittedAuthorInput(): boolean {
       });
       if (!opened.ok) throw new Error(opened.message);
     });
+  }
+
+  openAuthorMaintenance(recordId: string): boolean {
+    const entry = findPackManagementRecord(this.packManagementEntries(), recordId);
+    return entry?.editingMode === 'editing'
+      && this.openWorkbenchToolRecord(authorMaintenanceSeed(entry.packRecordId ?? entry.id));
   }
 
   private openWorkbenchToolRecord(seed: BrowseInstanceSeed<EditorBrowseInstanceState>, duplicate?: true): boolean {

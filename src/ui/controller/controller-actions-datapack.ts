@@ -59,6 +59,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       const id = review.dataset.packDiagnosticReview!;
       const draft = ctrl.packConfiguration.read();
       if (!isCurrent() || !draft) return;
+      if (ctrl.workbench.isOpen) { ctrl.openAuthorMaintenance(id); return; }
       openAuthorDiagnosticReview(ctrl, runtime, id, { enabledIds: draft.draftEnabledIds, order: draft.draftOrder },
         () => !tool?.signal.aborted && !ctrl.packInteractionBlocked()
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id
