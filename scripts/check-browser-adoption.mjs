@@ -7,6 +7,7 @@
  * Use --characters for the real Records collection and Character UI in a disposable developer game.
  * Use --area-demo for actual pointer clicks through the original authored AreaMap Demo.
  * Use --office-dev to run the normal office flow through the development catalog.
+ * Use --author-dev or --author-production for the formal workbench and adoption flow.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -23,8 +24,11 @@ const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const officeDev = process.argv.includes('--office-dev');
-const dev = playground || areaDemo || characters || officeDev;
-if ([playground, areaDemo, characters, officeDev, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const authorDev = process.argv.includes('--author-dev');
+const authorProduction = process.argv.includes('--author-production');
+const author = authorDev || authorProduction;
+const dev = playground || areaDemo || characters || officeDev || authorDev;
+if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -164,7 +168,161 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (areaDemo) {
+  if (author) {
+    const office = 'base:init:schale_office';
+    await clickVisible('[data-init-select="' + office + '"]');
+    await clickVisible('[data-init-purchase="' + office + '"]');
+    await wait(() => evaluate("__ui.game.state.unlockedInits.includes('base:init:schale_office')"), 'the first lobby click did not work');
+    await clickVisible('[data-init="' + office + '"]:not([data-init-confirm])');
+    await clickVisible('[data-init="' + office + '"][data-init-confirm]');
+    await wait(() => evaluate("__ui.game.state.activeInit === 'base:init:schale_office'"), 'the office did not start');
+    await evaluate('(async () => { __ui.commands.stop(); await __ui.host.progress.persistProgress(); })()');
+    const published = await evaluate("[...__ui.host.packs.getRunningPackSources()].map(row => [row.modName,row.version])");
+    assert.deepEqual(published,
+      [['base','1.0.3'],['gameplay-b','1.0.0'],['addition-test','0.1.0'],['area-achievement-demo','1.0.0']]);
+    assert.equal(await evaluate('Boolean(__ui.workbenchContentRuntime && __ui.host.adoption?.mode === "formal")'), true,
+      'The actual product startup did not attach authorship to the formal application.');
+
+    const back = '[data-editor-workspace-action="back"]';
+    const enter = async () => {
+      await clickVisible('#world-editor-launch');
+      await wait(() => evaluate("!!document.querySelector('[data-editor-workspace]')"), 'World did not enter the workbench');
+      if (!await evaluate("Boolean(document.querySelector('[data-editor-workspace-action=back]'))")) {
+        await clickVisible('[data-editor-workspace-action="mode"]');
+      }
+    };
+    const leave = () => wait(() => evaluate("!document.querySelector('[data-editor-workspace]')"), 'the actual workbench did not return');
+    const initial = await read();
+    await enter();
+    await clickVisible(back);
+    await leave();
+    const plain = await read();
+    assert.equal(plain.adoptionId, initial.adoptionId);
+    assert.equal(plain.save, initial.save);
+
+    // Set up author r0/r1 in the fresh profile. No page objects or dependencies
+    // are replaced. Buttons below execute the actual /game action paths.
+    const seeded = await evaluate(`(async () => {
+      const { host } = __ui;
+      const result = await host.packs.createEmptyAuthorEditingPack({ modId: 'native-author', versionId: '1' });
+      if (!result.ok) throw Error(result.message);
+      const id = result.packRecordId;
+      const root = host.packs.getPackConfiguration();
+      const view = await host.author.openAuthoringWorkingView(id);
+      const stamp = host.author.workingCopies.savedStamp(id);
+      const applied = await host.adoption.applySaved({ ...root, enabledIds: [...root.enabledIds, id] }, [stamp]);
+      if (!applied.ok) throw Error(applied.message);
+      const path = 'items/material.json';
+      const text = JSON.stringify({ items: [{ id: 'native-author:item:material', name:'原生作者 r1', description:'',
+        maxStack:99, rarity:'common', type:'material' }] });
+      const next = host.author.workingCopies.writeFrom(view, [{ path, text, create:true }]);
+      await host.author.workingCopies.flush(next);
+      return { id, path, head: host.author.workingCopies.savedStamp(id).head, running: host.author.getAppliedWorkingRevision(id) };
+    })()`);
+    assert.equal(seeded.head, 1);
+    assert.equal(seeded.running, 0);
+    const r0 = await read();
+    const name = () => evaluate("__ui.game.registry.items.get('native-author:item:material')?.name ?? null");
+    assert.equal(await name(), null);
+
+    await enter();
+    await clickVisible(back);
+    await clickVisible('[data-modal-action="return-current-workspace"]');
+    await leave();
+    const kept = await read();
+    assert.equal(kept.adoptionId, r0.adoptionId);
+    assert.equal(kept.save, r0.save);
+    assert.equal(await name(), null);
+
+    const review = async () => {
+      await clickVisible(back);
+      await clickVisible('[data-modal-action="review-and-return-workspace"]');
+    };
+    await enter();
+    await review();
+    await clickVisible('[data-modal-action="preflight-datapack"]');
+    await wait(() => evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent.includes('通过预检')"),
+      'the fixed saved version did not preflight');
+    const inspected = await read();
+    assert.equal(inspected.adoptionId, r0.adoptionId);
+    assert.equal(inspected.save, r0.save);
+    await clickVisible('[data-modal-action="apply-datapack-saved"]');
+    await leave();
+    const r1 = await read();
+    assert.equal(r1.save, r0.save + 1);
+    assert.notEqual(r1.adoptionId, r0.adoptionId);
+    assert.equal(await name(), '原生作者 r1');
+
+    const previous = await evaluate('performance.timeOrigin');
+    await send('Page.reload',{ignoreCache:true});
+    await ready(previous);
+    const cold = await read();
+    assert.equal(cold.adoptionId, r1.adoptionId);
+    assert.equal(cold.save, r1.save);
+    assert.equal(cold.active, 'base:init:schale_office');
+    assert.equal(await name(), '原生作者 r1');
+
+    const savedHead = () => evaluate(`__ui.host.author.workingCopies.savedStamp(` + JSON.stringify(seeded.id) + `)?.head`);
+    const edit = async (text, revision) => {
+      await enter();
+      await clickVisible('[data-editor-work-type="pack-management"]');
+      await clickVisible('[data-pack-select="' + seeded.id + '"]');
+      await wait(() => evaluate('Boolean(__ui.host.author.workingCopies.get(' + JSON.stringify(seeded.id) + '))'), 'author view is not ready');
+      await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))');
+      await clickVisible('[data-pack-open-editing="' + seeded.id + '"]');
+      const selector = '[data-working-file]';
+      await wait(() => evaluate(`[...(document.querySelector(` + JSON.stringify(selector) + `)?.options ?? [])].some(option => option.value === `
+        + JSON.stringify(seeded.path) + ')'), 'author file did not appear in the actual file dialog', 7000).catch(async error => {
+          console.error('AUTHOR FILES', await evaluate("document.querySelector('.app-modal.is-open')?.innerText"));
+          console.error('AUTHOR PAGE', (await evaluate('document.body.innerText')).slice(-3800));
+          console.error('SEEDED', seeded, 'WATCHED', watched.filter(x=>x.exceptionDetails));
+          throw error;
+        });
+      // Select the fixture path; typing and saving are browser interactions.
+      await evaluate(`(() => { const select = document.querySelector('[data-working-file]');
+        select.value = ` + JSON.stringify(seeded.path) + `; select.dispatchEvent(new Event('change', {bubbles:true})); })()`);
+      await clickVisible('[data-working-text]');
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
+      await send('Input.insertText',{text});
+      assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
+      await clickVisible('[data-modal-action="save"]');
+      await wait(async () => (await savedHead()) === revision, 'the real file Save did not produce author r' + revision);
+      await clickVisible('.app-modal.is-open button.modal-close');
+    };
+
+    await edit('{', 2);
+    assert.equal(await name(), '原生作者 r1');
+    await review();
+    await clickVisible('[data-modal-action="apply-datapack"]');
+    const invalid = await wait(() => evaluate("document.querySelector('[data-workbench-apply-failure]')?.textContent"), 'bad candidate did not report its blocked stage');
+    assert.match(invalid, /构建候选版本|校验候选内容/);
+    const rejected = await read();
+    assert.equal(rejected.adoptionId, r1.adoptionId);
+    assert.equal(rejected.save, r1.save);
+    assert.equal(await savedHead(), 2);
+    await clickVisible('[data-modal-action="use-previous"]');
+    await leave();
+
+    const item = { id: 'native-author:item:material', name: '原生作者 r3', description: '', maxStack: 99, rarity: 'common', type: 'material' };
+    await edit(JSON.stringify({items:[item]}), 3);
+    await review();
+    await clickVisible('[data-modal-action="apply-datapack"]');
+    await leave();
+    const healed = await read();
+    assert.equal(healed.save, r1.save + 1);
+    assert.equal(await name(), '原生作者 r3');
+    const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
+    assert.equal(uncaughtExceptions, 0);
+    assert.equal(dialogs, 0);
+    console.log(JSON.stringify({ entry: '/game', authorDev, published, saved: seeded.head,
+      plainReturn: {before: initial.save, after: plain.save},
+      returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
+      preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead: await savedHead(),
+      repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
+      chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
+  } else if (areaDemo) {
     const travel = async (from, node) => {
       await clickVisible('[data-area-map-open="area-map-demo:area:' + from + '"]');
       await clickVisible('[data-area-map-node="' + node + '"] .area-map-node__point');
@@ -264,6 +422,16 @@ try {
       __ui.commands.stop();
       return __ui.game.state.activeInit;
     })()`), 'base:init:schale_office');
+    assert.equal(await evaluate('Boolean(__ui.host.adoption)'), false);
+    if (await evaluate("Boolean(document.querySelector('.gameplay-b-test-console[open]'))")) await clickVisible('[data-test-console-close]');
+    await clickVisible('#world-editor-launch');
+    await wait(() => evaluate("!!document.querySelector('[data-editor-workspace]')"), 'temporary workbench did not open');
+    if (!await evaluate("Boolean(document.querySelector('[data-editor-workspace-action=back]'))")) {
+      await clickVisible('[data-editor-workspace-action="mode"]');
+    }
+    await clickVisible('[data-editor-workspace-action="back"]');
+    await wait(() => evaluate("!document.querySelector('[data-editor-workspace]')"), 'temporary workbench could not return');
+    if (!await evaluate("Boolean(document.querySelector('.gameplay-b-test-console[open]'))")) await clickVisible('.gameplay-b-test-console-toggle');
     const credit = "__ui.game.state.resources['base:resource:credit'] ?? 0";
     const balance = await evaluate(credit);
     const runGrant = command => evaluate(`(() => {
