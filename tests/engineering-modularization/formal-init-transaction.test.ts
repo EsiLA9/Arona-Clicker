@@ -205,7 +205,7 @@ it('clears parked A rather than active B, preserving the latest B and existing g
   live.game.mutations.changeResource('base:resource:pyroxene', 5);
   for (let i = 0; i < 5; i++) expect(live.game.tick()).toMatchObject({ status: 'committed' });
   const latest = structuredClone(live.game.state);
-  expect(latest.globalResources['base:resource:pyroxene']).toBeGreaterThan(0);
+  expect(latest.globalResources?.['base:resource:pyroxene'] ?? 0).toBeGreaterThan(0);
   expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'retired', owner: { worldProgressId: run } });
   expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
   expect(live.game.state).toMatchObject({ activeInit: b, worldProgressId: originalB, totalFrames: latest.totalFrames,
