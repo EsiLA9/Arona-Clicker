@@ -204,9 +204,17 @@ export async function runRetireIntentProof(harness) {
     await click('[data-retire-init-run]');
   }
   const confirm = action('retire-run');
+  const trace = () => evaluate(`JSON.stringify({
+    route: __ui.getCurrentSurfaceToken().key, selector: Boolean(document.querySelector('.selector-shell')),
+    modal: Boolean(document.querySelector('[data-modal-action="retire-run"]')),
+    overview: __ui.selectorPage.previewedInitId,
+    active: __ui.game.state.activeInit, running: __ui.game.running,
+    toasts: Array.from(document.querySelectorAll('.toast-message')).map(row => row.textContent),
+  })`).then(JSON.parse);
   await see(confirm, '重开');
   const at = performance.now();
   const before = await live();
+  const routeOpened = await trace();
   assert.ok(before.running, 'opening the retirement confirmation paused the timer');
   await sleep(3150);
   const after = await wait(async () => {
@@ -218,7 +226,10 @@ export async function runRetireIntentProof(harness) {
   const beforeConfirm = await checkpoint();
   assert.ok(waitedMs >= 3000);
   assert.ok(beforeConfirm.worlds.includes(started.run), 'the round under confirmation was never durably present');
+  const routeRead = await trace();
   await click(confirm); // Exactly one native activation after reading the consequences.
+  await sleep(120);
+  const routeClicked = await trace();
   if (expectStale) {
     await see('body', '预览已过期');
     assert.equal((await live()).run, started.run);
@@ -227,7 +238,12 @@ export async function runRetireIntentProof(harness) {
       schema: (await read()).version, uncaught: watched.filter(row => row.exceptionDetails).length }));
     return;
   }
-  await wait(async () => (await live()).init === '', 'one native click did not retire the old run');
+  await wait(async () => (await live()).init === '', 'one native click did not retire the old run', 6000)
+    .catch(async error => {
+      console.error('RETIRE TRACE: ' + JSON.stringify({ editor, before, after, routeOpened, routeRead, routeClicked,
+        routeLatest: await trace(), beforeConfirm, durableNow: await checkpoint() }));
+      throw error;
+    });
   const retired = await wait(async () => {
     const saved = await checkpoint();
     return !saved.worlds.includes(started.run) && saved;
@@ -249,5 +265,5 @@ export async function runRetireIntentProof(harness) {
   assert.ok(!newRound.worlds.includes(started.run));
   assert.equal(restarted.title, edited ? original : null, 'cold/new game changed the adopted marker');
   assert.equal(watched.filter(row => row.exceptionDetails).length, 0);
-  console.log('Task 0646 native outcome: ' + JSON.stringify({ edited, editor, waitedMs, before, after, beforeConfirm, retired, cold, restarted, newRound, clicks: 1, uncaught: 0 }));
+  console.log('Task 0646 native outcome: ' + JSON.stringify({ edited, editor, waitedMs, before, after, beforeConfirm, routeOpened, routeRead, routeClicked, retired, cold, restarted, newRound, clicks: 1, uncaught: 0 }));
 }
