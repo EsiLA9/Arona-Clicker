@@ -15,6 +15,11 @@ export interface EditorLocation {
   readonly folded: readonly ('left' | 'right')[];
   readonly scroll?: ReadonlyMap<string, WorkspaceScrollPosition>;
   readonly focus?: FocusSnapshot;
+  readonly destinationReveal?: {
+    readonly type: EditorExplorerType;
+    readonly placementKey: string;
+    readonly previous: Pick<EditorExplorerStateSnapshot, 'reveal' | 'selectedPlacementKey'>;
+  };
 }
 
 /** Session-local navigation state, unrelated to game return or authored undo. */

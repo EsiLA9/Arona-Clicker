@@ -156,7 +156,7 @@ export class EditorExplorerService {
     layer: EditorExplorerExpansionLayer = 'normal'): boolean {
     const row = findPlacementControl(root, placementKey);
     if (!row || row.closest('[data-editor-explorer-pane][hidden]')) return false;
-    const expansionLayer = this.state(type).reveal ? 'search' : layer;
+    const transient = row.closest('li')?.hasAttribute('data-editor-reveal-target');
     this.selectPlacementInColumn(root, type, placementKey, row);
     let list = row.closest<HTMLUListElement>('ul');
     while (list && root.contains(list)) {
@@ -167,7 +167,7 @@ export class EditorExplorerService {
         const toggle = parent.querySelector<HTMLElement>(':scope > .editor-directory-heading > [data-editor-expand]');
         if (toggle) {
           const key = toggle.dataset.editorPlacementKey;
-          if (key) this.setExpanded(type, key, true, expansionLayer);
+          if (key && !transient) this.setExpanded(type, key, true, layer);
           setEditorDirectoryExpanded(toggle, true);
         } else list.hidden = false;
       }
@@ -237,10 +237,12 @@ export class EditorExplorerService {
           const searching = mode !== 'all'
             && (pane.hasAttribute('data-editor-filter-active') || Boolean(channel && this.query(type, channel).trim()));
           this.setExpanded(type, placementKey, open, searching ? 'search' : 'normal');
-          if (!searching && this.state(type).reveal) this.setExpanded(type, placementKey, open, 'search');
+          // Closing an ancestor explicitly dismisses the temporary locate, not the other layer's expansion.
+          const dismissReveal = !open && toggle.closest('li')?.querySelector(':scope > ul [data-editor-reveal-target]');
+          if (dismissReveal) this.clearReveal(type);
           invalidate?.();
           setEditorDirectoryExpanded(toggle, open);
-          refresh ||= toggle.hasAttribute('data-editor-expand-deferred');
+          refresh ||= Boolean(dismissReveal) || toggle.hasAttribute('data-editor-expand-deferred');
         },
         select: (placementKey, control) => this.selectPlacementInColumn(root, type, placementKey, control),
         open: (request, control) => {

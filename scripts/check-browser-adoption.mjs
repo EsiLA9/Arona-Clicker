@@ -196,22 +196,49 @@ try {
     await enter();
     const layout = () => evaluate("document.querySelector('[data-editor-workspace]')?.dataset.editorWorkspaceView");
     const initialLayout = await layout();
-    await clickVisible('[data-editor-workspace-action="toggle-focus"]');
-    assert.equal(await layout(), 'focus');
+    assert.equal(await evaluate("Boolean(document.querySelector('[data-editor-workspace-action=toggle-focus]'))"), false);
     const backToLocation = '[data-editor-workspace-action="return-location"]';
-    await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
-    await clickVisible('[data-editor-tab][data-current="true"] [data-editor-locate-menu]');
+    const locateMenu = '[data-editor-tab][data-current="true"] [data-editor-locate-menu]';
     const menu = '[popover]:popover-open';
+    // Open one actual nested World entity, then collapse its parent by pointer.
+    const opener = '[data-world-tree] li:has(> ul > li > .editor-directory-heading [data-editor-explorer-action="open"])';
+    const toggle = ' > .editor-directory-heading > [data-editor-expand]';
+    if (!await evaluate(`document.querySelector(${JSON.stringify(opener + toggle)})?.getAttribute('aria-expanded') === 'true'`)) {
+      await clickVisible(opener + toggle);
+    }
+    await clickVisible(opener + ' > ul:not([hidden]) > li > .editor-directory-heading [data-editor-explorer-action="open"]');
+    const parent = '[data-world-tree] li:has(> ul > li[data-active-resource="true"])' + toggle;
+    const readExpansion = () => evaluate(`document.querySelector(${JSON.stringify(parent)})?.getAttribute('aria-expanded')`);
+    if (await readExpansion() === 'false') await clickVisible(parent);
+    await clickVisible(parent);
+    assert.equal(await readExpansion(), 'false');
+    const memory = () => evaluate(`(() => { const { expandedOverrides, searchExpandedOverrides } =
+      __ui.workbench.explorer.snapshot('world'); return { expandedOverrides, searchExpandedOverrides }; })()`);
+    const beforeLocate = await memory();
+    await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
+    await clickVisible(locateMenu);
     assert.equal(await evaluate("document.querySelectorAll('[popover]:popover-open [data-editor-location]').length"), 2);
     assert.equal(await evaluate(`(() => { const box = document.querySelector('[popover]:popover-open').getBoundingClientRect();
       return box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; })()`), true);
     await clickVisible(menu + ' [data-editor-location="type"]');
-    assert.equal(await layout(), 'browse');
-    await clickVisible(backToLocation);
-    assert.equal(await layout(), 'focus');
-    await send('Emulation.clearDeviceMetricsOverride');
-    await clickVisible('[data-editor-workspace-action="toggle-focus"]');
+    assert.equal(await readExpansion(), 'true');
+    assert.equal(await evaluate("Boolean(document.activeElement.closest('[data-editor-reveal-target]'))"), true);
+    assert.deepEqual(await memory(), beforeLocate);
     assert.equal(await layout(), initialLayout);
+    await clickVisible(backToLocation);
+    assert.equal(await readExpansion(), 'false');
+    assert.equal(await layout(), initialLayout);
+    await send('Emulation.clearDeviceMetricsOverride');
+
+    await clickVisible(locateMenu);
+    await clickVisible(menu + ' [data-editor-location="path"]');
+    assert.equal(await evaluate('__ui.workbench.activeExplorerType'), 'datapacks');
+    assert.equal(await evaluate("Boolean(document.activeElement.closest('[data-editor-reveal-target]'))"), true);
+    await clickVisible(backToLocation);
+    assert.equal(await evaluate('__ui.workbench.activeExplorerType'), 'world');
+    assert.equal(await readExpansion(), 'false');
+    assert.deepEqual(await memory(), beforeLocate);
+    assert.equal(await evaluate("Boolean(__ui.workbench.explorer.snapshot('datapacks').reveal)"), false);
     await clickVisible(back);
     await leave();
     const plain = await read();

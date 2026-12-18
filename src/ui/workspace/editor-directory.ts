@@ -167,9 +167,11 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
     const containsSelected = isSelected || children.some(child => child.containsSelected);
     const containsReveal = isRevealTarget || children.some(child => child.containsReveal);
     const previewExpansion = search ? !showingAll : searching;
-    const overrides = previewExpansion || (!search && containsReveal) ? options.searchExpandedOverrides : options.expandedOverrides;
-    const effectiveExpanded = aggregated || (overrides?.[node.placementKey]
-      ?? (previewExpansion || containsSelected || containsReveal || Boolean(options.defaultExpanded?.(node))));
+    const overrides = previewExpansion ? options.searchExpandedOverrides : options.expandedOverrides;
+    // A locate temporarily shows the target's ancestors. It is not a change to either expansion memory.
+    const onRevealPath = children.some(child => child.containsReveal);
+    const effectiveExpanded = aggregated || onRevealPath || (overrides?.[node.placementKey]
+      ?? (previewExpansion || containsSelected || Boolean(options.defaultExpanded?.(node))));
     return { tally, row: {
       ...node, children, totalChildren: actualChildren.length, selfMatches, isRevealTarget, isSelected, isActiveResource, isVisible,
       effectiveExpanded, containsSelected, containsReveal,

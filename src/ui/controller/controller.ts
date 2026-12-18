@@ -35,6 +35,7 @@ interface WorkbenchLocation {
   missing?: boolean;
   target?: EditorWorkbenchPlacement;
   key?: string;
+  destinationReveal?: EditorLocation['destinationReveal'];
 }
 
 // ============================================================
@@ -2592,8 +2593,7 @@ export class UIController {
           resourceNode.dataset.editorResourceOrigin === 'instance-link' ? 'instance-link' : 'explorer-placement');
         if (request) {
           event.preventDefault(); event.stopPropagation();
-          if (resourceNode.hasAttribute('data-editor-resource-locate')) this.navigateEditorResource(request);
-          else this.dispatchEditorResource(request);
+          this.dispatchEditorResource(request);
         }
       }
     }, { signal: abort.signal });
@@ -2681,7 +2681,7 @@ export class UIController {
         return false;
       }
       const moved = this.revealWorkbenchLocation(location);
-      if (moved) this.rememberWorkbenchMove(origin, location.key);
+      if (moved) this.rememberWorkbenchMove(origin, location);
       return moved;
     } finally { this.locating = undefined; }
   }
@@ -3133,15 +3133,15 @@ hasUnsubmittedAuthorInput(): boolean {
       scroll: new Map(this.workbenchScroll.get(active.id)), focus: frame && captureFocusWithin(frame) || this.workbenchFocus.get(active.id) };
   }
 
-  private rememberWorkbenchMove(origin: EditorLocation | undefined, key: string | undefined): void {
+  private rememberWorkbenchMove(origin: EditorLocation | undefined, { key, destinationReveal }: WorkbenchLocation): void {
     if (!origin || !key) return;
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
     const moved = origin.activeId !== this.browseInstances.activeId || origin.type !== this.workbench.activeExplorerType
-      || (origin.explorer.reveal?.placementKey ?? origin.explorer.selectedPlacementKey) !== key
+      || origin.explorer.reveal?.placementKey !== key
       || shell && (shell.dataset.editorWorkspaceView !== origin.view
         || editorWorkspaceFoldedEdges(shell).has('left') !== origin.folded.includes('left'));
     if (!moved) return;
-    this.workbenchNavigation.remember(origin);
+    this.workbenchNavigation.remember({ ...origin, destinationReveal });
     this.reflectNavigationBack();
   }
 
@@ -3172,9 +3172,24 @@ hasUnsubmittedAuthorInput(): boolean {
         return leaving;
       });
       if (!opened.ok) throw new Error(opened.message);
-      const previous = this.workbench.explorer.snapshot(snapshot.type);
-      this.workbench.explorer.restore(snapshot.type, snapshot.explorer);
-      rollback(() => this.workbench.explorer.restore(snapshot.type, previous));
+      const explorer = this.workbench.explorer;
+      const destination = snapshot.destinationReveal;
+      if (destination && destination.type !== snapshot.type) {
+        const current = explorer.snapshot(destination.type);
+        // Restore only the locate's temporary destination markers, not later tree choices.
+        if (current.reveal?.placementKey === destination.placementKey) {
+          const old = destination.previous.reveal;
+          if (old) explorer.reveal(destination.type, old.resourceKey, old.placementKey, old.sourceKey);
+          else explorer.clearReveal(destination.type);
+          if (current.selectedPlacementKey === destination.placementKey) {
+            explorer.selectPlacement(destination.type, destination.previous.selectedPlacementKey);
+          }
+          rollback(() => explorer.restore(destination.type, current));
+        }
+      }
+      const previous = explorer.snapshot(snapshot.type);
+      explorer.restore(snapshot.type, snapshot.explorer);
+      rollback(() => explorer.restore(snapshot.type, previous));
       this.workbench.activeExplorerType = snapshot.type;
       located.column = this.workbench.explorerColumn(this.createPanelUIContext(), snapshot.type);
     }, false, undefined, located);
@@ -4118,6 +4133,8 @@ hasUnsubmittedAuthorInput(): boolean {
         location.column = column;
         location.target = target;
         location.key = column.revealedPlacement;
+        location.destinationReveal = { type, placementKey: location.key,
+          previous: { reveal: previous.reveal, selectedPlacementKey: previous.selectedPlacementKey } };
         explorer.reveal(type, resourceKey, column.revealedPlacement, sourceKey);
         return;
       }
@@ -4144,7 +4161,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.prepareWorkbenchLocation(resolve(), location, rollback);
     }, !activate, undefined, location);
     const moved = committed && this.revealWorkbenchLocation(location);
-    if (moved) this.rememberWorkbenchMove(origin, location.key);
+    if (moved) this.rememberWorkbenchMove(origin, location);
     return moved;
   }
 

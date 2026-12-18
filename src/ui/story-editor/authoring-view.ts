@@ -18,7 +18,6 @@ import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, re
 import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
 import { renderStoryEditorTarget } from './target-view';
-import { renderEditorReferencePeek } from '../workspace/editor-reference-peek';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
 import { storyEditingMods } from './identity';
 import type { Condition, ConditionGroup } from '../../engine/types/expression';
@@ -180,8 +179,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       <div class="story-editor-entry-grid story-editor-entry-identity">${fileEntry
         ? `<div><span>入口 ID</span> <code>${e(id)}</code> <button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
             ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}`
-        : textField('id', '入口 ID') + textField('storyId', '关联剧情')}
-          ${fileEntry?.storyId || row.storyId ? renderEditorReferencePeek(ctx, `entry:${id}:${fileEntry?.storyId ?? row.storyId}`) : ''}</div>
+        : textField('id', '入口 ID') + textField('storyId', '关联剧情')}</div>
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
     </section>
     ${renderEntryConfiguration(ctx, state, draft, table, index, row, working, fileDisabled)}

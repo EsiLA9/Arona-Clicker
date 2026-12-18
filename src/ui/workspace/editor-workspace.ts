@@ -253,8 +253,6 @@ export interface EditorWorkspaceBinding {
   onExit?: () => void;
 }
 
-const workspaceFocusReturn = new WeakMap<HTMLElement, EditorWorkspaceView>();
-
 export function setEditorWorkspaceView(
   shell: HTMLElement,
   edges: readonly EditorWorkspaceEdge[],
@@ -271,11 +269,6 @@ export function setEditorWorkspaceView(
   if (rail) rail.hidden = next === 'focus';
   const select = shell.querySelector<HTMLSelectElement>('[data-editor-workspace-view-select]');
   if (select) select.value = next;
-  const focus = shell.querySelector<HTMLButtonElement>('[data-editor-workspace-action="toggle-focus"]');
-  if (focus) {
-    focus.textContent = next === 'focus' ? '还原栏位' : '专注正文';
-    focus.setAttribute('aria-pressed', String(next === 'focus'));
-  }
   applyEditorWorkspaceWidths(shell, editorLayout.state, next);
   binding.onViewChange?.(next);
 }
@@ -299,20 +292,12 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   root.addEventListener('click', event => {
     const shell = shellFor(event.target);
     const button = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"], [data-editor-workspace-action="toggle-focus"]') : null;
+      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"]') : null;
     if (!shell || !button || button.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     if (button.dataset.editorWorkspaceAction === 'back') {
       binding.onExit?.();
-      return;
-    }
-    if (button.dataset.editorWorkspaceAction === 'toggle-focus') {
-      cancelResize();
-      const current = editorWorkspaceView(binding.edges, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
-      const next = current === 'focus' ? workspaceFocusReturn.get(shell) ?? 'three' : 'focus';
-      if (next === 'focus') workspaceFocusReturn.set(shell, current);
-      setEditorWorkspaceView(shell, binding.edges, next, binding);
       return;
     }
     const mode = editorLayout.state.mode === 'advanced' ? 'classic' : 'advanced';
@@ -329,8 +314,6 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
     if (!shell || !select || !editorWorkspaceViews(binding.edges).includes(select.value as EditorWorkspaceView)) return;
     event.stopImmediatePropagation();
     cancelResize();
-    const current = editorWorkspaceView(binding.edges, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
-    if (select.value === 'focus' && current !== 'focus') workspaceFocusReturn.set(shell, current);
     setEditorWorkspaceView(shell, binding.edges, select.value as EditorWorkspaceView, binding);
   }, options);
 }
@@ -620,7 +603,6 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
     ${editorToolIcon('layout')}<select data-editor-workspace-view-select aria-label="浏览视图">${editorWorkspaceViews(spec.edges).map(value => `<option value="${value}"${value === editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) ? ' selected' : ''}>${workspaceViews[value]}</option>`).join('')}</select></label>`;
   const mode = renderEditorTool(ctx, 'mode', '经典模式', 'mode', { key: 'editor-workspace-mode' });
   const exit = spec.temporaryView ? '' : renderEditorTool(ctx, 'exit', spec.exitLabel ?? '退出编辑器', 'back');
-  const focus = editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) === 'focus';
   const ribbon = spec.layout.ribbon;
   const grip = ribbonGripValue(ribbon);
   const status = (ctx.game as Partial<PackCatalogReadModel>).getPackOrganizationStatus?.();
@@ -637,7 +619,6 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
         ${advanced && (!spec.temporaryView || spec.instancesVisible) ? `
           ${spec.temporaryView ? '' : `<div class="editor-workspace__position-tools" role="group" aria-label="工作位置" data-editor-key="position-tools">
             <button type="button" class="mini-action" data-editor-workspace-action="return-location"${spec.canReturn ? '' : ' disabled'}>← 返回上一位置</button>
-            <button type="button" class="mini-action" data-editor-workspace-action="toggle-focus" aria-pressed="${focus}">${focus ? '还原栏位' : '专注正文'}</button>
           </div>`}
           ${spec.instances.map(item => {
             const name = e([item.typeLabel, item.title, item.status].filter(Boolean).join(' · '));

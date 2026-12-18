@@ -108,6 +108,76 @@ it('commits tab location with its Explorer and keeps the mounted workbench on a 
   }
 });
 
+it('locates a child behind a folded World branch without turning that path into an expansion preference', async () => {
+  const { game, controller, root, click } = app();
+  const selector = '[data-editor-explorer-pane]';
+  const explorer = controller.workbench.explorer;
+  const layout = '[data-editor-workspace-view-select]';
+  const locate = '[data-current="true"] [data-editor-location="type"]';
+  const back = '[data-editor-workspace-action="return-location"]';
+  const world = 'world';
+  try {
+    game.registerParsedPack(await parsePackFromZipBuffer(await readFile('datapack-dev/addition-test-0.1.0.zip')),
+      'workbench-locate-acceptance');
+    game.setPackEnabled('workbench-locate-acceptance', true);
+    game.applyEnabledPacks();
+    controller.render();
+    expect(controller.openWorldResource({ kind: 'spot', id: 'addition-test:spot:scanner' }, true)).toBe(true);
+    const pane = root.querySelector<HTMLElement>(selector)!;
+    const child = pane.querySelector<HTMLElement>('[data-active-resource="true"]')!;
+    const parent = child.parentElement!.closest('li')!;
+    const key = (parent as HTMLElement).dataset.editorPlacementKey!;
+    const expand = () => [...root.querySelectorAll<HTMLButtonElement>(selector + ' [data-editor-expand]')]
+      .find(element => element.dataset.editorPlacementKey === key)!;
+    if (expand().getAttribute('aria-expanded') !== 'true') expand().click();
+    expand().click();
+    expect(expand().getAttribute('aria-expanded')).toBe('false');
+    expect(explorer.snapshot(world).expandedOverrides[key]).toBe(false);
+    const search = pane.querySelector<HTMLInputElement>('[data-editor-explorer-query]')!;
+    search.value = 'scanner';
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+    if (expand().getAttribute('aria-expanded') === 'true') expand().click();
+    expect(explorer.snapshot(world).searchExpandedOverrides[key]).toBe(false);
+    const prior = explorer.snapshot(world);
+    const port = root.querySelector<HTMLElement>(selector + ' [data-scroll-key]')!;
+    port.scrollTop = 42;
+
+    const change = (value: string) => {
+      const select = root.querySelector<HTMLSelectElement>(layout)!;
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    change('focus');
+    change('three');
+    expect(root.querySelector(selector)).toBe(pane);
+    expect(explorer.query(world, search.dataset.editorExplorerQuery!)).toBe('scanner');
+    expect(port.scrollTop).toBe(42);
+    expect(expand().getAttribute('aria-expanded')).toBe('false');
+
+    click(locate);
+    expect(expand().getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement?.closest('[data-editor-reveal-target]')).not.toBeNull();
+    expect(explorer.snapshot(world).expandedOverrides).toEqual(prior.expandedOverrides);
+    expect(explorer.snapshot(world).searchExpandedOverrides).toEqual(prior.searchExpandedOverrides);
+    click(back);
+    expect(expand().getAttribute('aria-expanded')).toBe('false');
+    expect(explorer.query(world, search.dataset.editorExplorerQuery!)).toBe('scanner');
+    expect(explorer.snapshot(world).reveal).toBeUndefined();
+    expect(root.querySelector<HTMLElement>(selector + ' [data-scroll-key]')!.scrollTop).toBe(42);
+
+    // Explicitly closing a temporarily exposed ancestor affects only the live search layer.
+    click(locate);
+    expand().click();
+    expect(expand().getAttribute('aria-expanded')).toBe('false');
+    expect(explorer.snapshot(world).reveal).toBeUndefined();
+    expect(explorer.snapshot(world).expandedOverrides).toEqual(prior.expandedOverrides);
+    expect(root.querySelector('[data-editor-workspace-action="toggle-focus"]')).toBeNull();
+  } finally {
+    controller.destroy();
+    game.dispose();
+  }
+});
+
 it('restores the previous successor order after a reused tool fails to mount', () => {
   const { game, controller, click, root } = app();
   const management = '[data-editor-work-type="pack-management"]';

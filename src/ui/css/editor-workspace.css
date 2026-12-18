@@ -1,13 +1,4 @@
 /* Shared editor chrome and tracks for Story, StoryEntry and World. */
-.editor-reference-peek { min-width: 0; text-align: start; }
-.editor-reference-peek > summary { width: max-content; cursor: pointer; }
-.editor-reference-peek__card {
-  min-width: 0;
-  padding: 6px 9px;
-  border-inline-start: 2px solid var(--line);
-  overflow-wrap: anywhere;
-}
-.editor-reference-peek__card p { margin-block: 1px 4px; }
 .editor-workspace__position-tools {
   display: flex;
   flex: 0 0 auto;

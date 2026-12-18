@@ -29,7 +29,6 @@ import { isNumericAuthoringKind, requireContentPolicy } from '../../data-service
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { openAuthorFileVersions } from '../workspace/author-file-versions';
-import { renderEditorReferencePeek, renderEditorReferenceSummary } from '../workspace/editor-reference-peek';
 import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
@@ -53,24 +52,17 @@ export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef, packRecordId
   return packId ? `pack:${packId}` : undefined;
 }
 
-export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string,
-  areaPeek?: { title: string; id: string; sourceKey: string; sourceLabel: string; description?: string; init?: string }): string {
+export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string): string {
   const e = ctx.escapeHtml;
   if (!summary) return '<p>从左侧目录选择世界内容。</p>';
   const link = (ref: WorldEntityRef, name: string) => {
     const source = sourceKey ?? worldSourceKey(ctx, ref);
     return `<button type="button" class="mini-action" data-editor-resource-origin="instance-link" data-editor-resource-provider="world" data-editor-resource-kind="${ref.kind}" data-editor-resource-id="${e(ref.id)}" data-editor-resource-key="${e(worldEntityKey(ref))}"${source ? ` data-editor-resource-source="${e(source)}"` : ''}>${e(name)}</button>`;
   };
-  const areaReference = areaPeek ? renderEditorReferencePeek(ctx, `spot-area:${areaPeek.sourceKey}:${areaPeek.id}`,
-    renderEditorReferenceSummary(ctx, { name: areaPeek.title, id: areaPeek.id, source: areaPeek.sourceLabel,
-      context: areaPeek.init, description: areaPeek.description },
-      `<button type="button" class="mini-action" data-editor-resource-origin="instance-link" data-editor-resource-locate data-editor-resource-provider="world"
-        data-editor-resource-kind="area" data-editor-resource-id="${e(areaPeek.id)}" data-editor-resource-source="${e(areaPeek.sourceKey)}"
-        data-editor-resource-key="${e(worldEntityKey({kind:'area',id:areaPeek.id}))}">打开 Area</button>`)) : '';
   const fields = [
     { label: '类型', content: summary.kindLabel },
     { label: 'ID', content: `<code>${e(summary.ref.id)}</code>` },
-    ...(summary.parent ? [{ label: summary.ref.kind === 'area' ? '所属 Init' : '所属 Area', content: link(summary.parent.ref, summary.parent.label) + areaReference }] : []),
+    ...(summary.parent ? [{ label: summary.ref.kind === 'area' ? '所属 Init' : '所属 Area', content: link(summary.parent.ref, summary.parent.label) }] : []),
   ];
   return `<h3>${e(summary.title)}</h3>${renderEditorReviewFields(ctx, '内容摘要', fields)}
     <p>${e(summary.description)}</p>
@@ -321,17 +313,6 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   const catalog = hasWorkingCopy ? authoringSource?.catalog : ctx.game.registry;
   const summary = target && catalog && (hasWorkingCopy || !packRecordId || runtimeWorldPack(ctx, target) === packRecordId)
     ? resolveWorldSummary(catalog, target) : undefined;
-  const parent = summary?.ref.kind === 'spot' && summary.parent ? catalog?.areas.get(summary.parent.ref.id) : undefined;
-  const parentRef = parent ? { kind: 'area' as const, id: parent.id } : undefined;
-  const parentSource = parentRef ? hasWorkingCopy ? authoringSource?.sourceKey : worldSourceKey(ctx, parentRef) : undefined;
-  const resolved = parent && parentSource && (!hasWorkingCopy || authoringSource?.authoringIndex?.resolve({
-    recordId: authoringSource.packRecordId, table: 'areas', key: parent.id,
-  }).kind === 'unique' && summary && authoringSource.authoringIndex.resolve({
-    recordId: authoringSource.packRecordId, table: 'spots', key: summary.ref.id,
-  }).kind === 'unique');
-  const areaPeek = resolved && parent && parentSource ? { title: parent.name, id: parent.id, sourceKey: parentSource,
-    sourceLabel: hasWorkingCopy ? authoringSource!.label : parentSource.slice(5), description: parent.description,
-    init: catalog?.inits.get(parent.initId)?.name || parent.initId } : undefined;
   const readIssue = authoringSource?.diagnostics[0];
   const authoringDiagnostics = hasWorkingCopy && authoringSource?.authoringDiagnostics?.length
     ? `<details class="editor-author-hint"><summary>${authoringSource.authoringDiagnostics.length} 条作者来源诊断</summary><ul>${authoringSource.authoringDiagnostics.map(item => `<li>${e(item)}</li>`).join('')}</ul></details>` : '';
@@ -340,7 +321,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
       : authoringSource ? '该资源已从当前工作文件删除；其他来源仍可独立打开。' : '正在读取此包的工作文件，或当前声明无法定位。'
       : '原世界内容当前不可用。重新启用其数据包后，可返回此实例。'}</p>`
       + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>${workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id)}` : '')
-    : `${renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined, areaPeek)}${authoringDiagnostics}`
+    : `${renderWorldDetail(ctx, summary, packRecordId ? `pack:${packRecordId}` : undefined)}${authoringDiagnostics}`
       + (target && packRecordId ? `<section data-ias-working-fields aria-label="工作文件字段">${renderWorldWorkingFields(ctx, session, copies)}</section>` : '')
       + (target ? workingDefinitionButton(ctx, packRecordId, worldTables[target.kind], target.id) : '');
 }

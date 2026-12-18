@@ -9,7 +9,6 @@ import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
 import { openAuthorFileVersions } from '../workspace/author-file-versions';
-import { renderEditorReferenceSummary } from '../workspace/editor-reference-peek';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
@@ -2551,28 +2550,6 @@ export class StoryEditorController {
         }
         return;
       }
-      const entryPeek = event.target instanceof Element
-        ? event.target.closest<HTMLElement>('[data-editor-peek-lazy], [data-entry-story-peek-open]') : null;
-      if (entryPeek) {
-        const disclosure = entryPeek.closest('details');
-        const target = this.peekEntryStory();
-        if (entryPeek.hasAttribute('data-entry-story-peek-open')) {
-          if (target && entryPeek.dataset.entryStoryPeekOpen === this.peekStoryKey(target)) {
-            this.ctrl.openAuthorDeclaration(target.source, 'stories', target.value, target.path || undefined, true);
-          } else this.ctrl.toast.show('引用来源已变化，请重新查看。', 'error');
-        } else {
-          const panel = disclosure?.querySelector<HTMLElement>('[data-editor-peek-card]');
-          const ctx = createUIContext(this.editorGame);
-          const story = target?.storySearch?.definition;
-          if (panel) panel.innerHTML = target ? renderEditorReferenceSummary(ctx, {
-            name: target.label, id: target.value, source: this.packSource(target.source)?.label ?? target.source,
-            context: story && 'nodes' in story && Array.isArray(story.nodes) ? `${story.nodes.length} 个节点` : undefined,
-            description: story?.publicDescription,
-          }, `<button type="button" class="mini-action" data-entry-story-peek-open="${ctx.escapeHtml(this.peekStoryKey(target))}">打开 Story</button>`)
-            : '<p role="status">当前来源找不到唯一的 Story。</p>';
-        }
-        return;
-      }
       const referenceNavi = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-reference-navi]') : null;
       if (referenceNavi && root.contains(referenceNavi)) {
         event.preventDefault();
@@ -4165,46 +4142,6 @@ export class StoryEditorController {
     close?.();
     if (this.selectionNaviOpen) this.ctrl.modal.close();
   }
-  private peekStoryKey(row: NaviRow): string { return JSON.stringify([row.source, row.value, row.path]); }
-
-  private peekEntryStory(): NaviRow | undefined {
-    if (!this.isOpen() || this.state.preview || this.state.target?.kind !== 'entry'
-      || this.state.suspendedDraftId || this.state.sourceSelection?.startsWith('draft:') || this.packQuery.isPackInteractionBlocked?.()) return;
-    const workingSource = this.workingTargetSource();
-    const working = this.readWorkingTarget(workingSource);
-    if (workingSource && (!working || working.hasPending('storyId'))) return;
-    const entry = working ? working.row.value : storyEntries(this.state, this.registry.storyEntries).get(this.state.target.id);
-    if (typeof entry?.storyId !== 'string' || !entry.storyId) return;
-    const owner = this.ctrl.game.registry.storyDirectoryContentOwner(this.state.target.id, 'entry');
-    const selection = this.state.sourceSelection;
-    const origin = working?.copy.recordId ?? (selection?.startsWith('pack:') ? selection.slice(5)
-      : owner ? runtimePackId(this.packQuery, owner) : undefined);
-    if (!origin) return;
-    // A same-module reference in an author view addresses its own physical source,
-    // not a same-ID released copy or an overridden runtime projection.
-    if (working && entry.storyId.split(':')[0] === (this.packSource(origin)?.modName ?? working.copy.entityFileMod)) {
-      try {
-        const id = entry.storyId;
-        const matches = workingDefinitionFiles(working.copy, ['stories']).flatMap(file =>
-          file.rows.filter(row => row.table === 'stories' && row.id === id).map(row => ({ file, row })));
-        if (matches.length !== 1) return;
-        const { file, row } = matches[0];
-        const label = typeof row.value.name === 'string' ? row.value.name : id;
-        return { kind: 'story', value: id, label, source: origin, path: file.path,
-          storySearch: { kind: 'story', id, label, definition: row.value as unknown as StoryDef,
-            sourceKey: origin, resourceKey: JSON.stringify([origin, 'story', id]), metadata: [origin, file.path] } };
-      } catch { return; }
-    }
-    const index = this.ctrl.authoringProjectIndex();
-    const candidates = storyNaviRows(this.packQuery.getRunningPackSources?.() ?? [], origin, index,
-      record => this.packQuery.getPackRecord?.(record)?.datapack.stories).filter(row => row.value === entry.storyId && !row.disabled);
-    if (candidates.length !== 1) return;
-    const found = candidates[0];
-    if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(found.source)
-      && index?.resolve({ recordId: found.source, table: 'stories', key: found.value }).kind !== 'unique') return;
-    return found;
-  }
-
   private prepareReferenceControls(root: ParentNode): void {
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);

@@ -175,14 +175,6 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
             const node=popup(selector);
             return condition(node)&&node;
           },'missing '+selector+': '+popup('[data-working-init-error]')?.textContent);
-          const activeSpot=controller.browseInstances.activeId;
-          const currentCopy=copies.get(id);
-          const worldPeek=await find('[data-world-detail] .editor-reference-peek > summary');
-          worldPeek.click();
-          const wp=worldPeek.closest('details');
-          check(wp.open&&wp.textContent.includes('只读')&&wp.querySelector('[data-editor-resource-locate]'), 'World peek did not resolve to one Area');
-          check(controller.browseInstances.activeId===activeSpot&&copies.get(id)===currentCopy,'World peek changed the active document or working copy');
-          worldPeek.click();
           const worldVersions=await find('.editor-workspace__ribbon [data-editor-workspace-action="review-world-file-versions"]');
           check(!popup('[data-ias-restore]'),'old embedded restore remained');
           worldVersions.click();

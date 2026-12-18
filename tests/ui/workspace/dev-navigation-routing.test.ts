@@ -103,6 +103,7 @@ it('returns across World, Story, and Entry with exact original label, query, unf
   expect(controller.workbench.activeExplorerType).toBe('world');
   expect(explorer.query('world', 'world')).toBe('unrelated filter');
   expect(explorer.isExpanded('world', 'existing-open')).toBe(true);
+  expect(explorer.snapshot('story').reveal).toBeUndefined();
   expect(root.querySelector<HTMLElement>('[data-editor-workspace]')?.dataset.editorWorkspaceView).toBe('focus');
   expect(back().disabled).toBe(true);
   expect(controller.returnWorkbenchLocation()).toBe(false);
