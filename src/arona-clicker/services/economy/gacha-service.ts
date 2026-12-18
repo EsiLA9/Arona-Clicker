@@ -75,11 +75,8 @@ export class GachaService implements GachaQueryPort {
       }, pool.costPerPull);
       const payment = this.mutations.authorizePayment([cost], this.getState());
       if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
-      return detachReceipt({ status:'ready', terms: {
-        stamp: this.decisions.stamp(), intent, price: {
-          cost, drawable, ruleBinding: binding, pity: before.pity, pulls: before.pulls, cursor: before.random.cursor,
-        },
-      }, payment });
+      const price = { cost, drawable, ruleBinding: binding, pity: before.pity, pulls: before.pulls, cursor: before.random.cursor };
+      return detachReceipt({ status:'ready', terms:{ stamp:this.decisions.stamp(KIND, intent, price), intent, price }, payment });
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
       throw error;
@@ -170,11 +167,11 @@ export class GachaService implements GachaQueryPort {
       operationId ??= unit.operationId;
       results.push(unit.result);
       warnings.push(...unit.notificationWarnings.map(warning => Object.freeze({ ...warning, observer: `pull ${i + 1}/${warning.observer}` })));
-      this.decisions.updateBatch(operationId, currentBatch());
+      this.decisions.updateBatch(terms.stamp.decisionId, operationId, currentBatch());
     }
     if (!operationId) return rejected('rule-fault', 'EmptyPullBatch');
     const result = currentBatch();
-    this.decisions.updateBatch(operationId, result);
+    this.decisions.updateBatch(terms.stamp.decisionId, operationId, result);
     const deliveryWarnings = this.eventBus.publishObservation({ type: 'gachaResolved', poolId, count: results.length, ...(stop ? { stop: stop.reason } : {}) });
     warnings.push(...deliveryWarnings);
     this.commandCommit.recordCompositeResult(operationId, KIND, result, warnings);

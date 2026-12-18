@@ -8,6 +8,8 @@ import type { CommerceDecisionWindow } from '../economy/commerce-decision-window
 import { numericAmount, paymentRow, PaymentFault } from '../economy/payment-authorization';
 import { checkBreakthrough, resolveCurve } from '../progression/cultivate-system';
 
+const KIND = 'character.breakthrough';
+
 export class StarSettlementService {
   constructor(
     private readonly registry: Registry,
@@ -34,10 +36,9 @@ export class StarSettlementService {
       }, checked.cost);
       const payment = this.mutations.authorizePayment([debit], state);
       if (!payment.payable) return detachReceipt({ status:'blocked', reason:'InsufficientFragments', payment });
-      return { status:'ready', terms:{
-        stamp:this.decisions.stamp(), intent:{variantId,fromStars:entry.stars},
-        price:{debit, maximum:curve.starMax, curveId:variant.curve ?? null},
-      }, payment };
+      const intent = { variantId, fromStars: entry.stars };
+      const price = { debit, maximum: curve.starMax, curveId: variant.curve ?? null };
+      return { status:'ready', terms:{ stamp:this.decisions.stamp(KIND, intent, price), intent, price }, payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status:'blocked', reason:error.code };
       throw error;
@@ -45,11 +46,10 @@ export class StarSettlementService {
   }
 
   breakthrough(confirmation: StarConfirmation): CommandOutcome<StarSettlement, { quote: StarQuote }> {
-    const kind = 'character.breakthrough';
     const accepted = confirmation?.accepted;
-    const old = this.decisions.compare<StarSettlement>(kind, accepted);
+    const old = this.decisions.compare<StarSettlement>(KIND, accepted);
     if (old) return old;
-    return this.mutations.commandCommit.execute<StarSettlement, { quote: StarQuote }>(kind, ctx => {
+    return this.mutations.commandCommit.execute<StarSettlement, { quote: StarQuote }>(KIND, ctx => {
       const { variantId, fromStars } = accepted.intent;
       const quote = this.quoteForState(variantId);
       if (quote.status !== 'ready') return rejected('denied', quote.reason, { quote });
@@ -57,9 +57,9 @@ export class StarSettlementService {
       const spent = numericAmount(quote.terms.price.debit.unit);
       const {value:starsAfter,ledger} = this.mutations.commitStarSettlement(variantId, fromStars, spent, quote.payment);
       const receipt = { variantId, starsBefore: fromStars, starsAfter, spentFragments: spent, payment: quote.payment, ledger };
-      this.decisions.prepare(kind, accepted, ctx.operationId, receipt);
+      this.decisions.prepare(KIND, accepted, ctx.operationId, receipt);
       this.decisions.remember(ctx.operationId, {
-        kind, variantId, starsBefore: fromStars, starsAfter, spentFragments: spent, ledger,
+        kind:KIND, variantId, starsBefore: fromStars, starsAfter, spentFragments: spent, ledger,
       });
       return ready(receipt);
     });

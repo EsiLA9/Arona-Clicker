@@ -98,7 +98,7 @@ export class ShopService implements ShopQueryPort {
       }
       const payment = this.mutations.authorizePayment(price.rows, state, itemId => this.registry.items.get(itemId)?.maxStack);
       if (!payment.payable) return detachReceipt({ status: 'blocked', reason: paymentBlocker(payment.accounts), payment });
-      return { status: 'ready', terms: { stamp: this.decisions.stamp(), intent, price }, payment };
+      return { status: 'ready', terms: { stamp: this.decisions.stamp(KIND, intent, price), intent, price }, payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
       throw error;

@@ -45,7 +45,7 @@ export type QuoteStamp = Readonly<{
   initId: string | null;
   progressId: string;
   worldProgressId: string | null;
-  baseDecision: number;
+  decisionId: number;
 }>;
 
 export type QuoteTerms<I, P> = Readonly<{ stamp: QuoteStamp; intent: I; price: P }>;

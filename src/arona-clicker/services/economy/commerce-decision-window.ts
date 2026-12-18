@@ -2,11 +2,17 @@ import type { CommerceDisplay, CommerceHistoryEntry } from '../../contracts/econ
 import type { QuoteStamp, QuoteTerms } from '../../contracts/economy/payment';
 import { rejected, type CommandOutcome } from '../../contracts/runtime/command-outcome';
 import { detachReceipt, type CommandCommit } from '../../runtime/command-commit';
+import { PaymentFault } from './payment-authorization';
 
-type Scope = Omit<QuoteStamp, 'instance' | 'baseDecision'>;
+type Scope = Omit<QuoteStamp, 'instance' | 'decisionId'>;
 type Record = Readonly<{
-  kind: string; base: number; signature: string; operationId: string; result: unknown;
+  decisionId: number; signature: string; operationId: string; result: unknown;
 }>;
+
+// A rendered quote owns one decision. Quote rereads with identical terms reuse it;
+// neither the clock nor another settlement consumes that decision.
+const MAX_PENDING_OFFERS = 256;
+const MAX_RECENT_RECEIPTS = 32;
 
 function canonical(input: unknown): string {
   let count = 0;
@@ -26,7 +32,8 @@ function canonical(input: unknown): string {
 export class CommerceDecisionWindow {
   private readonly instance = globalThis.crypto.randomUUID();
   private next = 0;
-  private last?: Record;
+  private readonly pending = new Map<string, number>();
+  private readonly receipts = new Map<number, Record>();
   private prepared?: Record;
 
   constructor(
@@ -38,8 +45,10 @@ export class CommerceDecisionWindow {
       return {
         install: () => {
           if (!this.prepared) return;
-          this.last = this.prepared;
-          this.next++;
+          const receipt = this.prepared;
+          this.pending.delete(receipt.signature);
+          this.receipts.set(receipt.decisionId, receipt);
+          if (this.receipts.size > MAX_RECENT_RECEIPTS) this.receipts.delete(this.receipts.keys().next().value!);
           this.prepared = undefined;
         },
         discard: () => { this.prepared = undefined; },
@@ -47,45 +56,59 @@ export class CommerceDecisionWindow {
     });
   }
 
-  stamp(): QuoteStamp { return { ...this.scope(), instance: this.instance, baseDecision: this.next }; }
+  stamp(kind: string, intent: unknown, price: unknown): QuoteStamp {
+    const scope = this.scope();
+    let signature: string;
+    try { signature = this.offeredSignature(scope, kind, intent, price); }
+    catch { throw new PaymentFault('InvalidCommerceTerms'); }
+    let decisionId = this.pending.get(signature);
+    if (decisionId === undefined) {
+      if (this.next >= Number.MAX_SAFE_INTEGER) throw new PaymentFault('CommerceDecisionSequenceExhausted');
+      decisionId = ++this.next;
+      this.pending.set(signature, decisionId);
+      if (this.pending.size > MAX_PENDING_OFFERS) this.pending.delete(this.pending.keys().next().value!);
+    }
+    return { ...scope, instance: this.instance, decisionId };
+  }
 
   compare<T>(kind: string, terms: QuoteTerms<unknown, unknown>): CommandOutcome<T, never> | undefined {
     if (this.commits.isQuarantined) return rejected('unavailable', 'CommandStateQuarantined');
     if (this.commits.isBusy) return rejected('unavailable', 'Busy');
-    const current = this.stamp();
+    const current = this.scope();
     const accepted = terms?.stamp;
-    if (accepted?.instance !== current.instance || accepted.generation !== current.generation || accepted.initId !== current.initId
+    if (accepted?.instance !== this.instance || accepted.generation !== current.generation || accepted.initId !== current.initId
       || accepted.progressId !== current.progressId || accepted.worldProgressId !== current.worldProgressId) {
       return rejected('conflict', 'StaleCommerceBinding');
     }
-    const base = accepted.baseDecision;
-    if (!Number.isSafeInteger(base) || base < 0 || base > this.next || this.next >= Number.MAX_SAFE_INTEGER) {
+    const { decisionId } = accepted;
+    if (!Number.isSafeInteger(decisionId) || decisionId <= 0 || decisionId > this.next) {
       return rejected('conflict', 'InvalidCommerceDecision');
     }
     let signature: string;
-    try { signature = this.signature(terms); }
+    try { signature = this.offeredSignature(current, kind, terms.intent, terms.price); }
     catch { return rejected('denied', 'InvalidCommerceTerms'); }
-    if (base === this.next) return undefined;
-    if (base !== this.last?.base) return rejected('conflict', 'CommerceDecisionExpired');
-    if (kind !== this.last.kind || signature !== this.last.signature) return rejected('conflict', 'CommerceDecisionConflict');
-    const original = this.commits.lookup(this.last.operationId);
+    const receipt = this.receipts.get(decisionId);
+    if (!receipt) {
+      return this.pending.get(signature) === decisionId ? undefined : rejected('conflict', 'CommerceDecisionExpired');
+    }
+    if (signature !== receipt.signature) return rejected('conflict', 'CommerceDecisionConflict');
+    const original = this.commits.lookup(receipt.operationId);
     return Object.freeze({
-      status: 'committed', operationId: this.last.operationId,
-      replayed: true, result: this.last.result as T,
+      status: 'committed', operationId: receipt.operationId,
+      replayed: true, result: receipt.result as T,
       notificationWarnings: original.state === 'committed' ? original.warnings : [],
     });
   }
 
   samePrice<I,P>(accepted: QuoteTerms<I,P>, effective: QuoteTerms<I,P>): boolean {
-    return this.signature(accepted) === this.signature(effective);
+    return canonical([accepted.intent, accepted.price]) === canonical([effective.intent, effective.price]);
   }
 
   prepare<T>(kind: string, terms: QuoteTerms<unknown, unknown>, operationId: string, result: T): void {
-    if (this.prepared || terms.stamp.baseDecision !== this.next) throw new Error('CommerceDecisionConflict');
-    this.prepared = Object.freeze({
-      kind, base: terms.stamp.baseDecision, signature: this.signature(terms), operationId,
-      result: detachReceipt(result),
-    });
+    const signature = this.offeredSignature(this.scope(), kind, terms.intent, terms.price);
+    const { decisionId } = terms.stamp;
+    if (this.prepared || this.pending.get(signature) !== decisionId) throw new Error('CommerceDecisionConflict');
+    this.prepared = Object.freeze({ decisionId, signature, operationId, result: detachReceipt(result) });
   }
 
   /** Presentation-only record travels with PlayerState; it is never read by compare(). */
@@ -94,10 +117,13 @@ export class CommerceDecisionWindow {
   }
 
   /** The batch owner may extend its already committed prefix, never spend again. */
-  updateBatch<T>(operationId: string, result: T): void {
-    if (this.last?.operationId !== operationId) throw new Error('UnknownCommerceBatch');
-    this.last = Object.freeze({ ...this.last, result: detachReceipt(result) });
+  updateBatch<T>(decisionId: number, operationId: string, result: T): void {
+    const receipt = this.receipts.get(decisionId);
+    if (receipt?.operationId !== operationId) throw new Error('UnknownCommerceBatch');
+    this.receipts.set(decisionId, Object.freeze({ ...receipt, result: detachReceipt(result) }));
   }
 
-  private signature(terms: QuoteTerms<unknown, unknown>): string { return canonical([terms.intent, terms.price]); }
+  private offeredSignature(scope: Scope, kind: string, intent: unknown, price: unknown): string {
+    return canonical([scope.generation, scope.initId, scope.progressId, scope.worldProgressId, kind, intent, price]);
+  }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
+import { createRuntimeUiReadModel } from '../../src/arona-clicker/runtime/runtime-ui-read-model';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { Expr, value } from '../../src/engine/types';
@@ -21,6 +22,8 @@ const order = (...lines: [string, number][]) => ({
 beforeEach(() => {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const pack = structuredClone(defaultDatapack);
+  pack.inits.push({id:'test:init:commerce-intents',name:'Another Init',description:'',defaultAreas:[],
+    purchaseCost:[{resourceId:Resource.Credit, amount:2}]});
   (pack.resourceDefinitions ??= []).push({ resourceId: "test:resource:price", label: "Price source" });
   pack.shops![0].entries.push({
     id: 'test-offer', name: 'dynamic', price: { unitCosts: [
@@ -106,15 +109,24 @@ it('compares dynamic unit terms rather than current funds, and tracks mixed cost
   expect(game.statsService.getSnapshot().global.consumed[Resource.Credit]).toBeGreaterThanOrEqual(9);
 });
 
-it('rejects negative raw lines and a second different order at the same commerce base', () => {
+it('keeps each independently displayed checkout actionable and does not replay either purchase twice', () => {
   const commands = createGameCommands(game);
-  expect(game.shopService.quote(order(['energy-drink', -1], ['energy-drink', 2]))).toMatchObject({ status: 'blocked', reason: 'InvalidQuantity' });
+  const read = createRuntimeUiReadModel(game);
+  expect(read.shopService.quote(order(['energy-drink', -1], ['energy-drink', 2]))).toMatchObject({status:'blocked',reason:'InvalidQuantity'});
   game.mutations.addItem(drink, 1, 5);
-  const a = confirm(['energy-drink', 1]), b = confirm(['field-note-exchange', 1]);
-  expect(commands.checkoutShop(a).status).toBe('committed');
-  expect(commands.checkoutShop(b)).toMatchObject({ status: 'rejected', reason: 'CommerceDecisionConflict' });
-  expect(game.state.inventory['base:item:field_note']).toBeUndefined();
-  expect(game.state.inventory[drink]).toBe(2);
+  const first = read.shopService.quote(order(['energy-drink', 1]));
+  const second = read.shopService.quote(order(['field-note-exchange', 1]));
+  if (first.status !== 'ready' || second.status !== 'ready') throw Error('Missing offers');
+  const a = {accepted:first.terms};
+  const b = {accepted:second.terms};
+  expect(commands.checkoutShop(a)).toMatchObject({status:'committed',replayed:false});
+  expect(commands.checkoutShop(b)).toMatchObject({status:'committed',replayed:false});
+  expect(game.state.inventory['base:item:field_note']).toBe(1);
+  expect(game.state.inventory[drink]).toBe(1);
+  expect(commands.checkoutShop(a)).toMatchObject({status:'committed',replayed:true});
+  expect(commands.checkoutShop(b)).toMatchObject({status:'committed',replayed:true});
+  expect(game.state.inventory['base:item:field_note']).toBe(1);
+  expect(game.state.inventory[drink]).toBe(1);
 });
 
 it('preflights both accounts, installs both direct flows before rules, and rolls back a late required fault', () => {
@@ -230,4 +242,64 @@ it('0610 records the debit and credit of a real checkout separately; grants are 
   expect(amount('Consumed')).toBe(20);
   expect(createGameCommands(game).checkoutShop(offer)).toMatchObject({ status:'committed', replayed:true });
   expect(amount('Inflow')).toBe(7);
+});
+
+it('does not retry a settled card after its response is evicted', () => {
+  const commands = createGameCommands(game);
+  game.mutations.setResource(Resource.Credit, 10_000);
+  const first = confirm(['test-reactive-checkout', 1]);
+  expect(commands.checkoutShop(first)).toMatchObject({status:'committed',replayed:false});
+  for (let i = 0; i < 40; i++) {
+    expect(commands.checkoutShop(confirm(['test-reactive-checkout', 1]))).toMatchObject({status:'committed',replayed:false});
+  }
+  const balance = game.state.resources[Resource.Credit];
+  expect(commands.checkoutShop(first)).toMatchObject({status:'rejected',reason:'CommerceDecisionExpired'});
+  expect(game.state.resources[Resource.Credit]).toBe(balance);
+});
+
+it('a shop checkout, a world unlock, a recruitment and other variants do not invalidate each other', () => {
+  const commands = createGameCommands(game);
+  const read = createRuntimeUiReadModel(game);
+  const initId = 'test:init:commerce-intents';
+  const pool = defaultDatapack.gachaPools![0];
+  const variants = defaultDatapack.characterVariants!.filter(variant=>variant.curve).slice(0,2);
+  expect(variants).toHaveLength(2);
+  for (const variant of variants) {
+    game.mutations.acquireCharacter(variant.id,'event');
+    game.mutations.acquireCharacter(variant.id,'event',{shards:1000});
+  }
+  game.mutations.setResource(Resource.Credit,1000);
+  game.mutations.setResource(Resource.Pyroxene,1000);
+  const cart = confirm(['energy-drink',1]);
+  const initOffer = commands.quoteInit(initId);
+  const gachaOffer = read.gachaService.quotePull({poolId:pool.id,count:1,via:{kind:'general'}});
+  const starA = commands.quoteStar(variants[0].id), starB = commands.quoteStar(variants[1].id);
+  if (initOffer.status !== 'ready' || gachaOffer.status !== 'ready' || starA.status !== 'ready' || starB.status !== 'ready') {
+    throw Error('Missing one of the concurrent offers');
+  }
+  expect(commands.checkoutShop(cart)).toMatchObject({status:'committed',replayed:false});
+  expect(commands.purchaseInit({accepted:initOffer.terms})).toMatchObject({status:'committed',replayed:false});
+  expect(commands.breakthroughStar({accepted:starA.terms})).toMatchObject({status:'committed',replayed:false});
+  expect(commands.pullGacha({accepted:gachaOffer.terms})).toMatchObject({status:'committed',replayed:false,result:{completed:1}});
+  expect(commands.breakthroughStar({accepted:starB.terms})).toMatchObject({status:'committed',replayed:false});
+  expect(game.state.unlockedInits.filter(id=>id===initId)).toEqual([initId]);
+  expect(game.state.gachaState?.[pool.id]?.pulls).toBe(1);
+  expect(variants.map(variant=>game.state.roster?.[variant.id]?.stars)).toEqual([1,1]);
+  expect(game.state.globalResources?.[Resource.Pyroxene]).toBe(1000-pool.costPerPull);
+});
+
+it('a changed consent or invented decision ID cannot consume the actually displayed quote', () => {
+  const commands = createGameCommands(game);
+  const offer = confirm(['test-reactive-checkout',1]);
+  const fake = structuredClone(offer);
+  const wrong = {accepted:{...fake.accepted,stamp:{...fake.accepted.stamp,decisionId:fake.accepted.stamp.decisionId+1}}};
+  expect(commands.checkoutShop(wrong)).toMatchObject({status:'rejected',reason:'InvalidCommerceDecision'});
+  const another = confirm(['energy-drink',1]);
+  expect(commands.checkoutShop({accepted:{...another.accepted,stamp:fake.accepted.stamp}})).toMatchObject({
+    status:'rejected',reason:'CommerceDecisionExpired',
+  });
+  expect(game.state.resources[Resource.Credit]).toBe(25);
+  expect(commands.checkoutShop(fake)).toMatchObject({status:'committed',replayed:false});
+  expect(commands.checkoutShop(offer)).toMatchObject({status:'committed',replayed:true});
+  expect(game.state.resources[Resource.Credit]).toBe(12);
 });

@@ -536,7 +536,7 @@ export class InitService {
       }, amount));
       const payment = this.opts.mutations.authorizePayment(price, this.state);
       return payment.payable
-        ? { status: 'ready', terms: { stamp: this.opts.commerce.stamp(), intent: { initId }, price }, payment }
+        ? { status: 'ready', terms: { stamp:this.opts.commerce.stamp('init.purchase', { initId }, price), intent: { initId }, price }, payment }
         : { status: 'blocked', reason: paymentBlocker(payment.accounts), payment };
     } catch (error) {
       if (error instanceof PaymentFault) return { status: 'blocked', reason: error.code };
