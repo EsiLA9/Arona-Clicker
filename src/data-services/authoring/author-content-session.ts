@@ -135,6 +135,11 @@ export class AuthorContentSession {
     }
   }
 
+  /** New successful history can refresh availability without reselecting a pinned value. */
+  sourcesChanged(keys: readonly ContentId[]): void {
+    for (const encoded of new Set(keys.map(contentIdKey))) this.publish(encoded);
+  }
+
   dispose(): void {
     this.disposed = true;
     this.selected.clear();
