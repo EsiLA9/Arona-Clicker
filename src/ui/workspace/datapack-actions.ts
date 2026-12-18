@@ -1,6 +1,6 @@
 import type { ModalManager, ModalOptions } from '../interaction/modal';
 import type { PackCatalogCommands, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts';
-import type { AuthorReleaseInput, PackApplyResult, PackCatalogCommands as RuntimePackCommands } from '../../arona-clicker/contracts/runtime/runtime';
+import type { AuthorReleaseInput } from '../../arona-clicker/contracts/runtime/runtime';
 import {
   hasDatapackWorkspaceChanges,
   type DatapackWorkspaceSelection,
@@ -10,9 +10,9 @@ import {
 import type { PackConfigurationSession } from './datapack-workspace-state';
 import type { ImportExportService } from '../utilities/import-export';
 import type { ToastService } from '../components/shared/toast';
+import { describePackWorkState } from './pack-work-state';
 import { downloadBytes } from '../utilities/file-download';
 import { PackReleaseError, type PackReleaseReport } from '../../data-services/datapack/pack-release';
-import { describePackWorkState, packApplyNotice } from './pack-work-state';
 
 interface DatapackActionPorts {
   readonly packs: Partial<PackCatalogReadModel & PackCatalogCommands>;
@@ -28,8 +28,7 @@ interface DatapackActionPorts {
   reconcileOpenedPackSources(id?: string, previousDigest?: string): void;
   withDatapackSurface(trigger: Element, action: () => void): void;
   openPackRecordEditor(id: string): boolean;
-  applyOnReturn?: (startNewTest: boolean) => void;
-  applyConfiguration?: (draft: Parameters<NonNullable<RuntimePackCommands['applyPackConfiguration']>>[0], startNewTest: boolean) => Promise<PackApplyResult>;
+  openAdoption?(): void;
   render(): void;
 }
 
@@ -66,24 +65,6 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
   const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, workbench ? ['center', 'right'] : ['left', 'right']);
-  const applyWithProgress = async (apply: () => Promise<PackApplyResult>, owns: () => boolean): Promise<PackApplyResult> => {
-    const loading = ctrl.toast.showProgress('正在加载数据包…');
-    ctrl.modal.close();
-    try {
-      // Paint the notification before synchronous Registry and Runtime work begins.
-      await new Promise<void>(resolve => {
-        if (document.visibilityState === 'visible') requestAnimationFrame(() => setTimeout(resolve, 0));
-        else setTimeout(resolve, 0);
-      });
-      const result = await apply();
-      loading.finish(owns() ? result.message : '先前的采用请求已结束；请以当前版本状态为准。', owns() ? packApplyNotice(result) : 'info');
-      return result;
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      loading.finish(owns() ? message : '先前的采用请求已结束；请以当前版本状态为准。', owns() ? 'error' : 'info');
-      return { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } };
-    }
-  };
   const resetDraft = () => ctrl.resetDatapackDraft();
   listen(scope, 'click', event => {
     if (!draftView().busy) return;
@@ -533,80 +514,5 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       },
     });
   });
-  listen(scope.querySelector('[data-pack-apply]'), 'click', () => {
-    if ((!ctrl.applyOnReturn && !ctrl.applyConfiguration && !host.applyPackConfiguration) || draftView().busy || draftView().conflicts?.length) return;
-    const { revision, draftEnabledIds, draftOrder } = draftView();
-    const draft = { enabledIds: draftEnabledIds, order: draftOrder };
-    const signature = () => JSON.stringify([
-      host.getPackConfiguration?.(),
-      host.getPackCatalog?.().entries.map(entry => [entry.id, entry.contentDigest]),
-      host.getRunningPackRevision?.(),
-    ]);
-    const confirmed = signature();
-    const staleMessage = '数据包草案或包库已变化，请重新核对后应用。';
-    const report = host.validatePackConfiguration?.(draft);
-    if (!ctrl.applyOnReturn && !ctrl.applyConfiguration && report && !report.ok) {
-      session.validate({ ok: false, errors: report.errors, warnings: report.warnings });
-      session.report({ ok: false, message: report.errors[0] ?? '启用集校验失败。' });
-      refreshDraft();
-      return;
-    }
-    const dialog = openModal({
-      title: '确认应用启用集',
-      body: '<p>应用会先保存启用包的工作文件，再固定本次运行输入。校验失败时继续使用上次成功运行的版本。</p>'
-        + '<ul data-pack-application-states></ul>',
-      footer: '<button class="modal-close">取消</button>'
-        + '<button class="primary-button" data-modal-action="apply-datapack">保存并采用，续接当前局</button>'
-        + (ctrl.applyOnReturn || ctrl.applyConfiguration ? '<button class="mini-action" data-modal-action="apply-datapack-new">保存并采用，开始新测试</button>' : ''),
-      onAction: async action => {
-        if ((action !== 'apply-datapack' && action !== 'apply-datapack-new') || !ctrl.isCurrent() || draftView().busy) return;
-        const startNewTest = action === 'apply-datapack-new';
-        if (ctrl.applyOnReturn && signature() === confirmed && draftView().revision === revision) {
-          ctrl.modal.close();
-          ctrl.applyOnReturn(startNewTest);
-          return;
-        }
-        const ticket = !ctrl.applyOnReturn && signature() === confirmed ? session.begin(revision, confirmed) : undefined;
-        if (!ticket) {
-          session.report({ ok: false, message: staleMessage });
-          ctrl.modal.close();
-          refreshDraft();
-          return;
-        }
-        const ownsSelection = () => draftView().revision === ticket.revision;
-        const result = await applyWithProgress(() => {
-          if (!session.isCurrent(ticket, signature())) throw new Error(staleMessage);
-          return session.apply(ticket, () => ctrl.applyConfiguration ? ctrl.applyConfiguration(ticket.draft, startNewTest) : host.applyPackConfiguration!(ticket.draft));
-        }, ownsSelection);
-        const nowCurrent = ownsSelection();
-        session.finish(ticket, result,
-          host.getPackCatalog?.().entries ?? [], host.getPackConfiguration?.());
-        if (!nowCurrent) { refreshDraft(); return; }
-        if (result.ok && result.persistence) {
-          const refreshPersistence = () => {
-            if (ctrl.root.querySelector('[data-pack-workspace-part]')) ctrl.render();
-          };
-          void result.persistence.then(refreshPersistence, refreshPersistence);
-        }
-        if (result.ok) {
-          ctrl.reconcileOpenedPackSources();
-          ctrl.render();
-        } else refreshDraft();
-      },
-    });
-    const list = dialog.querySelector<HTMLElement>('[data-pack-application-states]')!;
-    if (host.readPackWorkStates) {
-      list.textContent = '正在读取数据包工作状态…';
-      void host.readPackWorkStates(draft.enabledIds).then(states => {
-        if (!dialog.isConnected || !ctrl.isCurrent() || draftView().revision !== revision || signature() !== confirmed) return;
-        list.replaceChildren(...states.map(state => {
-          const item = document.createElement('li');
-          item.textContent = `${state.name} · ${describePackWorkState(state)}`;
-          return item;
-        }));
-      }, error => {
-        if (dialog.isConnected) list.textContent = error instanceof Error ? error.message : String(error);
-      });
-    }
-  });
+  if (ctrl.openAdoption) listen(scope.querySelector('[data-pack-apply]'), 'click', ctrl.openAdoption);
 }

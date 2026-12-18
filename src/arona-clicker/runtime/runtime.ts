@@ -73,7 +73,7 @@ export interface WorkspaceSaveFailure {
   readonly canContinue: boolean;
 }
 
-type WorkspaceApplyResult = {
+export type WorkspaceApplyResult = {
   ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
   unchanged?: true; observationWarning?: true;
   resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
@@ -451,7 +451,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
       }
       const previous = durableHead(saved)!;
-      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, undefined, 'saved', [], previous);
+      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, undefined, 'saved', undefined, previous);
       if (!result.ok) throw new Error(result.message);
       this.devLog.record('已用当前数据包建立新局，v4 原进度及采用材料已归档。',
         { source: 'save', level: 'info', details: previous.adoptionId + ' · r' + previous.saveRevision });
@@ -1759,12 +1759,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
-    source: 'save' | 'saved' = 'save', selected: readonly SavedStamp[] = []): Promise<WorkspaceApplyResult> {
+    source: 'save' | 'saved' = 'save', selected?: readonly SavedStamp[]): Promise<WorkspaceApplyResult> {
     return this.applyWorkspaceConfigurationInternal(draft, startNewTest, approvedSave, source, selected);
   }
 
   private async applyWorkspaceConfigurationInternal(draft: PackConfigurationDraft, startNewTest: boolean, approvedSave: WorkspaceSaveFailure | undefined,
-    source: 'save' | 'saved', selected: readonly SavedStamp[], retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
+    source: 'save' | 'saved', selected: readonly SavedStamp[] | undefined, retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
     if (this.applyingWorkspace || this.writeBarrier || this.observing || this.destroyed) {
       return { ok: false, message: '正在应用工作版本或游戏已退出。' };
     }
@@ -1795,7 +1795,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const enabled = new Set(inputs.map(record => record.id));
       const saving = source === 'saved' ? [] : [...copies.values()].filter(copy => !authorFiles || enabled.has(copy.recordId));
       phase = 'save-working-files';
-      const expectedSaved = new Map(selected.map(stamp => [stamp.recordId, stamp]));
+      const expectedSaved = new Map(selected?.map(stamp => [stamp.recordId, stamp]));
+      if (selected && inputs.some(record => record.authorFiles && packEditingMode(record) === 'editing'
+        && !expectedSaved.has(record.id))) {
+        throw new Error('缺少所选作者文件的已保存凭据，请重新核对采用范围。');
+      }
       const outcomes = await Promise.allSettled(saving.map(async copy => {
         if (!this.workingCopies.isAuthorView(copy.recordId)) {
           await this.workingCopies.flush(copy);

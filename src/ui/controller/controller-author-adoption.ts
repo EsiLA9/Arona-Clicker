@@ -1,0 +1,152 @@
+import type { WorkspaceApplyPhase, WorkspaceApplyResult } from '../../arona-clicker/runtime/runtime';
+import type { PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
+import { describePackWorkState, packApplyNotice } from '../workspace/pack-work-state';
+import type { UIController } from './controller';
+
+type AdoptionNavigation = {
+  readonly current: () => boolean;
+  readonly confirmCurrent: () => boolean;
+  readonly finish: (newTest: boolean) => void;
+  readonly returnOnSuccess: boolean;
+};
+
+const phases: Record<WorkspaceApplyPhase, string> = {
+  'resolve-inputs': '固定采用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
+  'validate-candidate': '校验候选内容', 'protect-working-drafts': '封存工作稿', 'install-candidate': '准备候选运行内容',
+  'resume-current-test': '续接当前局', 'record-applied-version': '提交采用记录',
+};
+
+export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation): void {
+  const port = ctrl.host.adoption, packs = ctrl.host.packs, configuration = ctrl.packConfiguration;
+  const selection = configuration.read();
+  if (!port || !packs.readPackWorkStates || !selection || selection.busy || selection.conflicts?.length
+    || !nav.confirmCurrent() || ctrl.packInteractionBlocked()) return;
+  const draft = { enabledIds: selection.draftEnabledIds, order: selection.draftOrder };
+  const working = ctrl.host.author?.workingCopies;
+  const copies = new Map(draft.enabledIds.map(id => [id, working?.get(id)]));
+  const basis = () => JSON.stringify([
+    packs.getRunningPackRevision?.(), packs.getPackConfiguration?.(), packs.getPackConfigurationPersistence?.()?.acceptedRevision,
+    packs.getPackCatalog?.().entries.map(entry => [entry.id, entry.contentDigest]),
+  ]);
+  const observed = basis();
+  const showLocal = ctrl.hasUnsubmittedAuthorInput();
+  let states: readonly PackWorkState[] | undefined;
+  const notifyStale = () => {
+    ctrl.modal.close();
+    ctrl.toast.show('采用前的选择或工作稿已变化，请重新核对后再采用。', 'info');
+  };
+  const run = async (save: boolean, newTest: boolean): Promise<void> => {
+    if (!states || !nav.confirmCurrent()) return;
+    if (save && (ctrl.hasUnsubmittedAuthorInput() || [...copies].some(([id, copy]) => working?.get(id) !== copy))) {
+      notifyStale();
+      return;
+    }
+    const ticket = basis() === observed ? configuration.begin(selection.revision, observed) : undefined;
+    if (!ticket) { notifyStale(); return; }
+    const release = ctrl.lockWorkspaceAdoption();
+    if (!release) {
+      const message = '当前游戏不能开始采用。';
+      configuration.finish(ticket, { ok: false, message, validation: { ok: false, errors: [message], warnings: [] } },
+        packs.getPackCatalog?.().entries ?? [], packs.getPackConfiguration?.());
+      notifyStale();
+      return;
+    }
+    const notice = ctrl.toast.showProgress(save ? '正在保存并采用工作版本…' : '正在采用已保存的版本…');
+    const stamps = states.flatMap(row => row.savedStamp ? [row.savedStamp] : []);
+    let result: WorkspaceApplyResult;
+    try {
+      result = await configuration.apply(ticket, () => save
+        ? port.saveAndApply(ticket.draft, newTest)
+        : port.applySaved(ticket.draft, stamps, newTest));
+    } catch (error) {
+      result = { ok: false, message: error instanceof Error ? error.message : String(error) };
+    } finally {
+      release();
+    }
+    const warning = Boolean(result.committed && !result.ok || result.pendingOperationId || result.observationWarning);
+    const currentSelection = configuration.read()?.revision === ticket.revision;
+    configuration.finish(ticket, { ...result, validation: { ok: result.ok || warning,
+      errors: result.ok || warning ? [] : [result.message], warnings: warning ? [result.message] : [] } },
+    packs.getPackCatalog?.().entries ?? [], packs.getPackConfiguration?.());
+    if (!nav.current()) return;
+    if (!currentSelection) {
+      notice.finish('先前的采用已结束；未替换现在的启用草案。', 'info');
+      if (result.ok && newTest) nav.finish(true);
+      return;
+    }
+    const message = result.phase ? phases[result.phase] + ' · ' + result.message : result.message;
+    notice.finish(message, packApplyNotice(result));
+    if (result.ok) {
+      if (newTest || nav.returnOnSuccess) nav.finish(newTest);
+      else { ctrl.reconcileOpenedPackSources(); ctrl.render(); }
+      return;
+    }
+    const revisions = (() => {
+      const ul = document.createElement('ul');
+      for (const row of states) {
+        const item = document.createElement('li');
+        item.textContent = row.name + ' · ' + describePackWorkState(row, { localInput: ctrl.packHasLocalInput(row.recordId) });
+        ul.append(item);
+      }
+      return ul.outerHTML;
+    })();
+    const durable = Boolean(result.committed || result.pendingOperationId);
+    const canReturn = !durable && nav.returnOnSuccess && !ctrl.packInteractionBlocked();
+    const canRetry = !durable && !ctrl.packInteractionBlocked();
+    const trouble = ctrl.modal.open({
+      title: result.committed ? '采用已提交，需重新打开' : result.pendingOperationId ? '采用结果尚未核定'
+        : ctrl.packInteractionBlocked() ? '当前游戏已失去写入授权' : '未采用新版本',
+      appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
+      body: '<p role="alert" data-workbench-apply-failure></p>'
+        + (canRetry ? '<p>已保存的作者文件不会回退。可以继续编辑，或重新核对后再采用。</p>' : '')
+        + '<details data-workbench-revisions><summary>本次确认时的工作、保存与运行修订</summary>' + revisions + '</details>',
+      footer: '<button type="button" class="modal-close">' + (durable ? '知道了' : '继续编辑') + '</button>'
+        + (canReturn ? '<button type="button" class="mini-action" data-modal-action="use-previous">用当前运行版本返回</button>' : '')
+        + (canRetry ? '<button type="button" class="mini-action" data-modal-action="review-adoption">重新核对采用</button>' : ''),
+      onAction: action => {
+        if (!nav.current()) return;
+        if (action === 'use-previous' && canReturn && !ctrl.packInteractionBlocked()) nav.finish(false);
+        else if (action === 'review-adoption' && canRetry) ctrl.openWorkspaceAdoption(nav.returnOnSuccess);
+      },
+    });
+    trouble.querySelector('[data-workbench-apply-failure]')!.textContent = message;
+  };
+  const dialog = ctrl.modal.open({
+    title: nav.returnOnSuccess ? '采用工作版本并返回' : '确认采用版本',
+    appearance: ctrl.workbench.isOpen ? 'editor' : undefined,
+    body: '<p>只采用下列启用包。作者文件保存与游戏采用是两步；校验失败不改写当前运行版本。</p>'
+      + (port.mode === 'session-only' ? '<p>当前为临时会话，不写正式采用及玩家进度。</p>' : '')
+      + (showLocal ? '<p>还有未提交的标签输入。可继续编辑，或只采用已保存的文件。未提交输入只留在本页面。</p>' : '')
+      + '<ul data-pack-application-states></ul>',
+    footer: '<button type="button" class="modal-close">继续编辑</button>'
+      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-saved" disabled>只采用已保存版本</button>'
+      + '<button type="button" class="primary-button" data-modal-action="apply-datapack" disabled>保存并采用' + (nav.returnOnSuccess ? '后返回' : '') + '</button>'
+      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-new" disabled>用已保存版本开始新测试</button>',
+    onAction: action => {
+      if (!dialog.isConnected) return;
+      if (action === 'apply-datapack-saved') void run(false, false);
+      else if (action === 'apply-datapack' && !showLocal) void run(true, false);
+      else if (action === 'apply-datapack-new') void run(false, true);
+    },
+  });
+  const list = dialog.querySelector<HTMLUListElement>('[data-pack-application-states]')!;
+  list.textContent = '正在核对将采用的已保存修订…';
+  void packs.readPackWorkStates(draft.enabledIds).then(rows => {
+    if (!dialog.isConnected || !nav.confirmCurrent()) return;
+    if (basis() !== observed || configuration.read()?.revision !== selection.revision || rows.length !== draft.enabledIds.length) {
+      list.textContent = '来源选择或目录已改变，请关闭后重新核对。';
+      return;
+    }
+    states = rows;
+    list.replaceChildren(...rows.map(row => {
+      const li = document.createElement('li');
+      li.textContent = row.name + ' · ' + describePackWorkState(row, { localInput: ctrl.packHasLocalInput(row.recordId) });
+      return li;
+    }));
+    for (const button of dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')) {
+      button.disabled = button.dataset.modalAction === 'apply-datapack' && showLocal;
+    }
+  }, error => {
+    if (dialog.isConnected && nav.confirmCurrent()) list.textContent = '不能核定已保存修订：' + String(error);
+  });
+}

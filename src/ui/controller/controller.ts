@@ -48,7 +48,7 @@ interface WorkbenchLocation {
 
 import { createRuntimeUiReadModel, type RuntimeUiReadModel, type RuntimeUiReadSource } from '../../arona-clicker/runtime/runtime-ui-read-model';
 import { createRuntimeUiHost, type RuntimeUiHostSource } from '../../arona-clicker/runtime/runtime-ui-host';
-import type { WorkspaceApplyPhase, WorkspaceSaveFailure } from '../../arona-clicker/runtime/runtime';
+import { openAuthorAdoption } from './controller-author-adoption';
 import type { SaveData } from '../../arona-clicker/contracts/runtime/save-data';
 import { createUIContext, type UIContext } from '../runtime/context';
 import { createGameCommands, type GameCommandSource } from '../../arona-clicker/runtime/runtime-commands';
@@ -73,7 +73,7 @@ import { WorkspaceColumns, type ColumnToken } from '../workspace/workspace-colum
 import type { BrowseInstance, BrowseInstanceId, BrowseInstancePreparation, BrowseInstanceTarget } from '../workspace/browse-instance-manager';
 import { renderWorkspaceFrame, workspaceColumns, workspaceScope, columnInstanceId, type WorkspaceColumnSpec, type WorkspaceFrameSpec } from '../components/shared/workspace-frame';
 import { captureFocusWithin, restoreFocusWithin, type FocusSnapshot } from '../interaction/focus';
-import { describePackWorkState, packWorkNeedsApply } from '../workspace/pack-work-state';
+import { packWorkNeedsApply } from '../workspace/pack-work-state';
 import { openPackWorkingFiles, type WorkbenchContentRuntime } from '../workspace/pack-working-files';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { openWorkingListDialog } from '../workspace/working-list-controls';
@@ -2943,6 +2943,7 @@ export class UIController {
   private releaseAuthoringLease?: () => void;
   private finishWorkbenchExit?: () => void;
   private applyingWorkbenchExit = false;
+  private checkingWorkbenchReturn?: UIController['workbench']['session'];
 
   private releaseWorkbenchSources(): void {
     const binding = this.editorWorkbenchBinding;
@@ -3024,140 +3025,108 @@ export class UIController {
     });
   }
 
-  private async workspaceRevisionSummary(runtime: WorkbenchContentRuntime, configuration: { enabledIds: readonly string[] }): Promise<string[]> {
-    const ids = new Set([...runtime.workingCopies.capture().keys(), ...configuration.enabledIds]);
-    try {
-      return (await runtime.readPackWorkStates([...ids])).map(state =>
-        `${state.name} · ${describePackWorkState(state, { localInput: this.packHasLocalInput(state.recordId) })}`);
-    } catch (error) {
-      return [`无法读取工作状态 · ${error instanceof Error ? error.message : String(error)}`];
-    }
+hasUnsubmittedAuthorInput(): boolean {
+    return this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingToolInput(instance)
+      || (instance.providerKey === storyDirectoryBrowseProviderKey
+        && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management)));
   }
 
-  closeEditorWorkspace(startNewTest = false, approvedSave?: WorkspaceSaveFailure): void {
-    const session = this.workbench.session;
-    if (this.destroyed || !session || this.workbench.transitionInProgress || this.applyingWorkbenchExit) return;
-    const current = () => !this.destroyed && this.workbench.session === session;
-    const active = this.browseInstances.active;
-    const storyActive = active?.providerKey === 'story';
-    if (storyActive && !this.storyEditor.beforeLeave(false)) return;
-    const dirtyDirectories = this.browseInstances.snapshot().instances.filter(instance => instance.providerKey === storyDirectoryBrowseProviderKey
-      && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management));
-    if (dirtyDirectories.length && !window.confirm(`有 ${dirtyDirectories.length} 个目录实例含未完成的修改。退出编辑器会保留它们在当前页面会话中；刷新页面会丢失。仍要退出吗？`)) return;
-    if (!approvedSave && this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingToolInput(instance))
-      && !window.confirm('实体或包级设置有尚未提交的输入。退出后可在当前页面重新进入工作台继续编辑；刷新页面会丢失。仍要退出吗？')) return;
-    const finish = (newTest = false): void => {
-      if (!current()) return;
-      if (storyActive) this.storyEditor.commitWorkbenchLeave();
+  private finishAuthoringNavigation(newTest: boolean): void {
+    if (this.destroyed || this.packInteractionBlocked()) return;
+    if (this.workbench.isOpen) {
+      if (this.browseInstances.active?.providerKey === 'story') {
+        if (!this.storyEditor.beforeLeave(false)) return;
+        this.storyEditor.commitWorkbenchLeave();
+      }
       this.modal.close();
       this.endEditorSession(!newTest);
-      if (newTest) {
-        this.started = false;
-        this.navigateToService('game', false);
-        resetSessionPanelImpl(this);
-        this.selectorPage.restoreInitSelection(null);
-      }
-      this.render();
-    };
-    const runtime = this.workbenchContentRuntime;
-    const selection = this.packConfiguration.read();
-    const formal = runtime?.getPackConfiguration();
-    if (!runtime || !formal) {
-      this.toast.show('当前运行环境缺少工作文件应用能力；编辑会话已保留，请继续处理或重试。', 'error');
-      return;
     }
-    const configuration = selection ? { enabledIds: selection.draftEnabledIds, order: selection.draftOrder } : formal;
-    const needsApply = startNewTest || Boolean(selection && hasDatapackWorkspaceChanges(selection, formal)) || configuration.enabledIds.some(id => {
-      const copy = runtime.workingCopies.get(id);
-      if (runtime.hasStoredAuthorFilePack?.(id)) {
-        return copy && (Boolean(copy.fieldInputs?.length) || runtime.workingCopies.isDirty(id)
-          || runtime.workingCopies.authorHead(id) !== runtime.getAppliedWorkingRevision(id));
-      }
-      return copy && copy.revision !== runtime.getAppliedWorkingRevision(id);
-    });
-    const verifyStoredFiles = !needsApply && configuration.enabledIds.some(id => runtime.hasStoredAuthorFilePack?.(id));
-    if (!verifyStoredFiles && !needsApply && !runtime.workingCopies.hasUnsavedWork) {
-      finish();
-      return;
+    if (newTest) {
+      this.started = false;
+      this.navigateToService('game', false);
+      resetSessionPanelImpl(this);
+      this.selectorPage.restoreInitSelection(null);
     }
-    if (selection?.busy) return;
+    this.render();
+  }
+
+  openWorkspaceAdoption(returnOnSuccess = false, triggerCurrent: () => boolean = () => true): void {
+    if (this.destroyed || this.workbench.transitionInProgress || this.applyingWorkbenchExit || this.packInteractionBlocked()) return;
+    const session = this.workbench.session;
+    const service = this.panelState.service;
+    const current = () => !this.destroyed && this.workbench.session === session
+      && (Boolean(session) || this.panelState.service === service);
+    openAuthorAdoption(this, { current, confirmCurrent: () => current() && triggerCurrent(),
+      finish: newTest => this.finishAuthoringNavigation(newTest), returnOnSuccess });
+  }
+
+  lockWorkspaceAdoption(): (() => void) | undefined {
+    if (this.destroyed || this.workbench.transitionInProgress || this.applyingWorkbenchExit || this.packInteractionBlocked()) return;
     this.applyingWorkbenchExit = true;
     this.modal.close();
     const wasInert = this.root.inert;
     this.root.inert = true;
-    const restoreInteraction = () => {
-      if (this.finishWorkbenchExit !== restoreInteraction) return;
+    const release = () => {
+      if (this.finishWorkbenchExit !== release) return;
       this.finishWorkbenchExit = undefined;
       this.applyingWorkbenchExit = false;
       this.root.inert = wasInert || this.packInteractionBlocked();
     };
-    this.finishWorkbenchExit = restoreInteraction;
-    const notice = this.toast.showProgress(verifyStoredFiles ? '正在核对作者修订…' : '正在保存并应用工作版本…');
-    const phaseLabels: Record<WorkspaceApplyPhase, string> = {
-      'resolve-inputs': '读取并固定应用输入', 'save-working-files': '保存工作文件', 'build-candidate': '构建候选版本',
-      'validate-candidate': '校验候选内容', 'protect-working-drafts': '封存未保存工作稿', 'install-candidate': '安装候选运行内容',
-      'resume-current-test': '续接当前测试', 'record-applied-version': '写入应用记录',
-    };
-    const escape = createUIContext(this.game).escapeHtml;
-    const reportFailure = async (message: string, recoverable = true, resumeIncompatible = false,
-      saveFailure?: WorkspaceSaveFailure, phase?: WorkspaceApplyPhase,
-      durable?: 'committed' | 'unknown'): Promise<void> => {
+    this.finishWorkbenchExit = release;
+    return release;
+  }
+
+  closeEditorWorkspace(): void {
+    const session = this.workbench.session;
+    if (this.destroyed || !session || this.workbench.transitionInProgress || this.applyingWorkbenchExit
+      || this.checkingWorkbenchReturn === session) return;
+    if (this.packInteractionBlocked()) {
+      this.toast.show('当前窗口不能继续这份运行版本。请保留输入并重新打开正式游戏。', 'error');
+      return;
+    }
+    const current = () => !this.destroyed && this.workbench.session === session && !this.applyingWorkbenchExit;
+    const author = this.workbenchContentRuntime;
+    const selection = this.packConfiguration.read();
+    const formal = this.host.packs.getPackConfiguration?.();
+    if (selection?.busy) return;
+    const saves = Boolean(author?.workingCopies.hasUnsavedWork);
+    const local = this.hasUnsubmittedAuthorInput();
+    const pendingSelection = Boolean(selection && hasDatapackWorkspaceChanges(selection, formal));
+    const decide = (pendingFiles: boolean, couldNotRead = false) => {
       if (!current()) return;
-      const stage = phase ? phaseLabels[phase] : '未知阶段';
-      notice.finish(`${stage} · ${message}`, durable ? 'info' : 'error');
-      if (durable) {
-        const revisions = await this.workspaceRevisionSummary(runtime, configuration);
-        if (current()) this.modal.open({
-          title: durable === 'committed' ? '采用已提交，需重新打开' : '采用结果尚未核定',
-          appearance: 'editor',
-          body: `<p role="status">${escape(stage)} · ${escape(message)}</p>` +
-            '<ul>' + revisions.map(row => '<li>' + escape(row) + '</li>').join('') + '</ul>',
-          footer: '<button class="modal-close">知道了</button>',
-        });
+      if (!saves && !local && !pendingSelection && !pendingFiles && !couldNotRead) {
+        this.finishAuthoringNavigation(false);
         return;
       }
-      if (!recoverable) return;
-      const revisionSummary = await this.workspaceRevisionSummary(runtime, configuration);
-      if (!current()) return;
       this.modal.open({
-        title: '仍在使用上一运行版本', appearance: 'editor',
-        body: `<p role="alert" data-workbench-apply-failure>失败阶段：${escape(stage)} · ${escape(message)}</p>`
-          + (resumeIncompatible ? '<p>新版本无法续接当前测试。可以保留现有存档，应用新版本后重新选择世界线。</p>'
-          : saveFailure?.canContinue
-            ? '<p>只有未启用的包保存失败。可以应用启用的包并返回游戏。未保存的工作文件会留在当前页面，重新进入编辑器后可重试保存。</p>'
-            : '<p>当前编辑仍可继续处理，也可以先按上一次成功应用的版本返回游戏。</p>')
-          + `<details data-workbench-revisions open><summary>工作、已保存和已应用修订</summary><ul>${revisionSummary
-            .map(row => `<li>${escape(row)}</li>`).join('')}</ul></details>`,
-        footer: '<button class="modal-close">继续编辑</button><button class="mini-action" data-modal-action="use-previous">用旧版返回游戏</button>'
-          + (saveFailure?.canContinue ? '<button class="mini-action" data-modal-action="continue-with-unsaved-packs">应用启用包并返回</button>' : '')
-          + (resumeIncompatible ? '<button class="mini-action" data-modal-action="start-new-test">用新版本开始测试</button>' : ''),
+        title: '返回当前游戏版本？',
+        appearance: 'editor',
+        body: '<p>返回不会保存作者文件，也不会采用任何工作版本或启用草案。</p>'
+          + (local || saves ? '<p>未保存输入留在本页面，可以回来继续编辑；刷新可能丢失。</p>' : '')
+          + (pendingFiles ? '<p>部分已保存文件或恢复项尚未用于当前游戏。</p>' : '')
+          + (pendingSelection ? '<p>数据包启用顺序的草案也会保留在本页面。</p>' : '')
+          + (couldNotRead ? '<p>未能核对已保存修订，可返回原运行版本，但不会代你应用文件。</p>' : ''),
+        footer: '<button type="button" class="modal-close">继续编辑</button>'
+          + '<button type="button" class="primary-button" data-modal-action="return-current-workspace">返回当前运行版本</button>'
+          + (this.host.adoption ? '<button type="button" class="mini-action" data-modal-action="review-and-return-workspace">核对采用后返回…</button>' : ''),
         onAction: action => {
-          if (action === 'use-previous') finish();
-          else if (action === 'continue-with-unsaved-packs' && saveFailure) this.closeEditorWorkspace(startNewTest, saveFailure);
-          else if (action === 'start-new-test') this.closeEditorWorkspace(true);
+          if (!current()) return;
+          if (action === 'return-current-workspace') this.finishAuthoringNavigation(false);
+          else if (action === 'review-and-return-workspace') this.openWorkspaceAdoption(true);
         },
       });
     };
-    const applyAndFinish = async () => {
-      if (verifyStoredFiles) {
-        const states = await runtime.readPackWorkStates(configuration.enabledIds);
-        if (!current()) return;
-        if (!states.some(packWorkNeedsApply) && !runtime.workingCopies.hasUnsavedWork) {
-          notice.finish('已核对作者修订。', 'success');
-          finish();
-          return;
-        }
-      }
-      const result = await runtime.applyWorkspaceConfiguration(configuration, startNewTest, approvedSave);
-      if (!current()) return;
-      if (!result.ok) return reportFailure(result.message, result.recoverable, result.resumeIncompatible, result.saveFailure, result.phase,
-        result.committed ? 'committed' : result.pendingOperationId ? 'unknown' : undefined);
-      const rows = result.appliedRevisions ? await this.workspaceRevisionSummary(runtime, configuration) : [];
-      if (!current()) return;
-      notice.finish([result.message, ...rows].join(' / '), result.observationWarning ? 'info' : 'success');
-      finish(startNewTest);
-    };
-    void applyAndFinish().catch(error => reportFailure(error instanceof Error ? error.message : String(error))).finally(restoreInteraction);
+    const enabled = selection?.draftEnabledIds ?? formal?.enabledIds ?? [];
+    const files = enabled.filter(id => author?.hasStoredAuthorFilePack(id));
+    const read = this.host.packs.readPackWorkStates;
+    if (saves || local || pendingSelection || !files.length || !read) {
+      decide(false);
+      return;
+    }
+    this.checkingWorkbenchReturn = session;
+    void read(files).then(states => decide(states.some(packWorkNeedsApply)), () => decide(false, true)).finally(() => {
+      if (this.checkingWorkbenchReturn === session) this.checkingWorkbenchReturn = undefined;
+    });
   }
 
   private readonly workbenchScroll = new Map<BrowseInstanceId, Map<string, WorkspaceScrollPosition>>();
@@ -3731,7 +3700,7 @@ export class UIController {
     } };
     return { ...projection, frame, chrome: { ...projection.chrome,
       commands: `<button type="button" class="mini-action" data-editor-key="return-location" data-editor-workspace-action="return-location"${this.workbenchNavigation.current() ? '' : ' hidden'}>返回上一位置</button>${projection.chrome.commands ?? ''}`,
-      exitLabel: this.workbenchContentRuntime ? '返回游戏' : undefined } };
+      exitLabel: '返回游戏' } };
   }
 
   private readonly explorerProviders = {

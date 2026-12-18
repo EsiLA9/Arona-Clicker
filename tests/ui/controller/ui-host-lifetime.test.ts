@@ -117,15 +117,16 @@ it('keeps another editor session and the runtime checkpoint when one host exits,
   expect(right.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
 });
 
-it('retains the visible editor and explains the failure when the runtime has no writable authoring port', async () => {
+it('returns to a read-only session without requiring an adoption port', async () => {
   const game = await fixture(false);
   const ctrl = controllerFor(game);
   ctrl.mount(); ctrl.openWorldBrowser(true);
-  const shell = ctrl.root.querySelector('[data-editor-workspace]');
+  expect(ctrl.host.adoption).toBeUndefined();
+  const adopt = vi.spyOn(game, 'applyWorkspaceConfiguration');
   returnToGame(ctrl);
-  expect(ctrl.workbench.isOpen).toBe(true);
-  expect(ctrl.root.querySelector('[data-editor-workspace]')).toBe(shell);
-  expect(document.body.textContent).toContain('当前运行环境缺少工作文件应用能力');
+  expect(ctrl.workbench.isOpen).toBe(false);
+  expect(adopt).not.toHaveBeenCalled();
+  expect(ctrl.root.querySelector('[data-workspace-frame="game"]')).not.toBeNull();
 });
 
 it('does not restore a modal, notice, shell or inert flag from an exit result after the host was disposed', async () => {
@@ -135,7 +136,10 @@ it('does not restore a modal, notice, shell or inert flag from an exit result af
   const left = controllerFor(game), right = controllerFor(game);
   left.mount(); right.mount();
   left.openWorldBrowser(true); right.openWorldBrowser(true);
-  left.closeEditorWorkspace(true);
+  left.openWorkspaceAdoption(true);
+  const button = () => document.querySelector<HTMLButtonElement>('[data-modal-action="apply-datapack"]')!;
+  await vi.waitFor(() => expect(button()?.disabled).toBe(false));
+  button().click();
   expect(apply).toHaveBeenCalledTimes(1);
   expect(left.root.inert).toBe(true);
   left.destroy();

@@ -10,7 +10,7 @@ import { UIController } from '../../src/ui/controller/controller';
 import { openPackWorkingDefinitions } from '../../src/ui/workspace/pack-working-definitions';
 import './r1-regressions-fixture';
 
-it('auto-saves real World and Story fields, applies on Workbench exit and boots the exact applied version', async () => {
+it('auto-saves real World and Story fields, explicitly adopts and returns and boots the exact applied version', async () => {
   let snapshot: PackManagerSnapshot | null = null;
   let failNextSnapshot = false;
   let failWorkingSave = false;
@@ -49,6 +49,13 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(button, selector).not.toBeNull();
     button!.click();
   };
+  const adoptAndReturn = async (action = 'apply-datapack') => {
+    ctrl.openWorkspaceAdoption(true);
+    const selector = '[data-modal-action="' + action + '"]';
+    await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>(selector)?.disabled,
+      document.body.textContent?.slice(-2500)).toBe(false));
+    click(selector, document);
+  };
   const spot = [...game.registry.spots.values()][0];
   const story = [...game.registry.stories.values()].find(row => row.nodes.some(node => node.type === 'talklet')
     && row.nodes.some(node => node.type === 'click' && node.interaction.kind === 'button'))!;
@@ -85,9 +92,8 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     storyName.focus();
     storyName.dispatchEvent(new Event('input', { bubbles: true }));
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
-    const noDraftSelection = vi.spyOn(configuration, 'read').mockReturnValue(undefined);
     failWorkingSave = true;
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
     expect(ctrl.workbench.isOpen).toBe(true);
@@ -95,11 +101,9 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
     failWorkingSave = false;
     const beforeApply = game.getRunningPackRevision();
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
-    expect([...document.querySelectorAll('.toast-progress-result.toast-success')].at(-1)?.textContent)
-      .toContain('已保存文件 r2 · 当前采用作者文件 r2 · 已保存文件与运行修订一致');
-    noDraftSelection.mockRestore();
+    expect((await game.readPackWorkStates([edit.id]))[0]).toMatchObject({ savedRevision: 2, runningRevision: 2 });
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);
     expect(game.registry.stories.get(story.id)?.name).toBe(storyName.value);
@@ -137,7 +141,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     const invalid = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
     await game.workingCopies.flush(invalid);
     ctrl.openWorldBrowser(true);
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('构建候选版本');
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
@@ -167,20 +171,19 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     await game.workingCopies.flush(newTestCopy);
     const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.openWorldBrowser(true);
-    ctrl.closeEditorWorkspace();
-    await vi.waitFor(() => expect(document.querySelector('[data-modal-action="start-new-test"]'), document.body.textContent?.slice(-2500)).not.toBeNull());
+    await adoptAndReturn();
+    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('续接当前局'));
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.state.activeInit).toBe('base:init:schale_office');
     const priorLoads = load.mock.calls.length;
-    click('[data-modal-action="start-new-test"]', document);
+    expect(await game.applyWorkspaceConfiguration(library.configuration(), true)).toMatchObject({ ok: true });
+    ctrl.closeEditorWorkspace();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(load).toHaveBeenCalledTimes(priorLoads);
     load.mockRestore();
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(newTestCopy.revision);
     expect(game.registry.spots.get(spot.id)?.name).toBe('应用落盘失败时不生效');
     expect(game.state.activeInit).toBeFalsy();
-    expect(ctrl.started).toBe(false);
-    expect(root.querySelector('.selector-shell')).not.toBeNull();
     const resultWithGameplay = game.devLog.getEntries().find(entry => entry.message.includes('准备及校验'))?.message;
     expect(resultWithGameplay).toContain('2 个包');
     ctrl.enterInit('base:init:schale_office');
@@ -362,7 +365,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     title.value = '入口工作版本验收';
     title.dispatchEvent(new Event('input', { bubbles: true }));
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(entry.openingTitle);
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
@@ -387,7 +390,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     expect(working.get(base.id)?.fieldInputs).toContainEqual(expect.objectContaining({ id: spot.id, field: 'maxLevel', raw: '-' }));
     const retainedTags = working.get(base.id)?.fieldInputs?.find(input => input.field === 'tags');
     expect(JSON.parse(retainedTags?.raw ?? '[]')).toContain('editor/');
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(ctrl.workbench.isOpen).toBe(true);
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(originalLevel);
@@ -401,7 +404,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     restoredTag.dispatchEvent(new Event('input', { bubbles: true }));
     restoredLevel.value = '99';
     restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
     expect(game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
@@ -419,7 +422,7 @@ it('auto-saves real World and Story fields, applies on Workbench exit and boots 
     addDefault.dispatchEvent(new Event('change', { bubbles: true }));
     expect(workingArea().defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual(area.defaultSpots);
-    ctrl.closeEditorWorkspace();
+    await adoptAndReturn();
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(storedPackContentDigest(library.getPack(base.id)!)).toBe(baseFileInput);

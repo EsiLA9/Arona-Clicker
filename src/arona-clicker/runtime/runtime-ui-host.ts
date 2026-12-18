@@ -18,7 +18,7 @@ const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'remove
   'removeRuntimeSpotData', 'removeRuntimeMod'] as const satisfies readonly MethodKeys<PackCatalogCommands>[];
 const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
   'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
-  'authorPathContinues', 'getAppliedWorkingRevision', 'applyWorkspaceConfiguration', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
+  'authorPathContinues', 'getAppliedWorkingRevision', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
 const workingKeys = ['actionTicket', 'retryAction', 'saveAction', 'savedStamp', 'authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
   'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
   'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'workingFileVector', 'workingStamp'] as const satisfies readonly MethodKeys<PackWorkingCopies>[];
@@ -33,13 +33,14 @@ export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunning
  & { readonly workingCopies: RuntimeWorkingCopyPort };
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';
+type AdoptionKeys = 'applySavedConfiguration' | 'applyWorkspaceConfiguration';
 type SaveKeys = 'persistProgress' | 'restoreProgress' | 'resetSavedProgress' | 'hasPersistentSession';
 type HostSource = {
   readonly eventBus: Pick<GameInstance['eventBus'], 'observe' | 'observeAny'>;
   readonly devLog: Pick<GameInstance['devLog'], 'record' | 'export'>;
 };
 type OptionalHost = Partial<Pick<AronaClickerRuntime, typeof catalogKeys[number] | typeof packKeys[number]
-  | WorkbenchKeys | IoKeys | SaveKeys | 'workingCopies'>>;
+  | WorkbenchKeys | IoKeys | SaveKeys | AdoptionKeys | 'workingCopies'>>;
 export type RuntimeUiHostSource = HostSource & OptionalHost;
 
 function bindings<T extends object, K extends MethodKeys<T>>(source: T, keys: readonly K[],
@@ -63,7 +64,7 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     ...bindings(source, packKeys),
     ...(source.getRunningPackSources ? { getRunningPackSources: runningPackSourceReader(() => source.getRunningPackSources!()) } : {}),
   });
-  const author = source.workingCopies && source.applyWorkspaceConfiguration && source.getPackCatalog
+  const author = source.workingCopies && source.getPackCatalog
     ? Object.freeze({
       ...bindings(source, [...authorKeys, 'getRunningPackSources', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),
       get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); },
@@ -74,6 +75,13 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
       }),
     }) as RuntimeWorkbenchPort
     : undefined;
+  const adoption = source.applySavedConfiguration && source.applyWorkspaceConfiguration
+    && (source.hasPersistentSession || !source.legacyAuthoringRetired && source.workingCopies?.available)
+    ? Object.freeze({
+      mode: source.hasPersistentSession ? 'formal' as const : 'session-only' as const,
+      applySaved: source.applySavedConfiguration.bind(source),
+      saveAndApply: source.applyWorkspaceConfiguration.bind(source),
+    }) : undefined;
   const progress = Object.freeze({
     ...bindings(source, ['persistProgress', 'restoreProgress', 'resetSavedProgress']),
     get hasPersistentSession() { return Boolean(source.hasPersistentSession); },
@@ -86,5 +94,5 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     observe: (type, handler, options) => source.eventBus.observe(type, handler, options),
     observeAny: (handler, options) => source.eventBus.observeAny(handler, options),
   });
-  return Object.freeze({ packs, author, progress, files, events, get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); } });
+  return Object.freeze({ packs, author, adoption, progress, files, events, get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); } });
 }

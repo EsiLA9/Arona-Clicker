@@ -2,7 +2,7 @@ import { runtimeEditorHasUnsavedChanges } from '../runtime-editor/state';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clicker/contracts';
 import { bindDatapackPart } from '../workspace/datapack-actions';
 import type { UIController } from './controller';
-import { describePackWorkState, packWorkNeedsApply, showPackWorkState } from '../workspace/pack-work-state';
+import { packWorkNeedsApply, showPackWorkState } from '../workspace/pack-work-state';
 import { openAuthorDiagnosticReview } from '../workspace/author-diagnostic-review';
 import { openPackWorkingFiles } from '../workspace/pack-working-files';
 import type { DatapackWorkspaceSelection } from '../workspace/datapack-workspace-state';
@@ -65,11 +65,15 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
           && ctrl.packConfiguration.read()?.revision === draft.revision);
     }, { signal: tool?.signal });
     const apply = part.querySelector<HTMLButtonElement>('[data-pack-apply]');
-    if (apply && runtime) {
-      if (workbench) apply.textContent = '应用并返回游戏';
+    const adopt = ctrl.host.adoption;
+    if (apply && !adopt) {
+      apply.textContent = '此会话不支持采用';
+      apply.disabled = true;
+    } else if (apply && adopt) {
+      apply.textContent = '采用版本…';
       const initial = ctrl.packConfiguration.read()!;
-      if (apply.disabled && !initial.busy && !initial.conflicts?.length) {
-        void runtime.readPackWorkStates(initial.draftEnabledIds).then(states => {
+      if (apply.disabled && !initial.busy && !initial.conflicts?.length && packs.readPackWorkStates) {
+        void packs.readPackWorkStates(initial.draftEnabledIds).then(states => {
           if (isCurrent() && ctrl.packConfiguration.read()?.revision === initial.revision && states.some(packWorkNeedsApply)) {
             apply.disabled = false;
           }
@@ -95,33 +99,7 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
       withDatapackSurface: (trigger, open) => ctrl.withDatapackSurface('runtime', trigger, open),
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
-      applyOnReturn: apply && runtime && workbench ? startNewTest => ctrl.closeEditorWorkspace(startNewTest) : undefined,
-      applyConfiguration: runtime && !workbench ? async (draft, startNewTest) => {
-        const wasInert = ctrl.root.inert;
-        ctrl.root.inert = true;
-        try {
-          const result = await runtime.applyWorkspaceConfiguration(draft, startNewTest);
-          let message = result.message;
-          try {
-            const states = await runtime.readPackWorkStates(draft.enabledIds);
-            const rows = states.filter(state => state.editing).map(state =>
-              `${state.name} · ${describePackWorkState(state, { localInput: ctrl.packHasLocalInput(state.recordId) })}`);
-            if (rows.length) message += ` ${rows.join(' / ')}`;
-          } catch {
-            // State lookup is supplemental to the application result.
-          }
-          if (result.ok && startNewTest && part.isConnected) {
-            ctrl.started = false;
-            ctrl.resetSessionPanel();
-            ctrl.navigateToService('game', false);
-          }
-          const warning = result.committed || result.pendingOperationId || result.observationWarning;
-          return { ...result, message, validation: { ok: result.ok || Boolean(warning),
-            errors: result.ok || warning ? [] : [result.message], warnings: warning ? [result.message] : [] } };
-        } finally {
-          ctrl.root.inert = wasInert || ctrl.packInteractionBlocked();
-        }
-      } : undefined,
+      openAdoption: adopt ? () => ctrl.openWorkspaceAdoption(false, isCurrent) : undefined,
       render: () => ctrl.render(),
     }, part, selection, workbench, tool?.signal);
   });

@@ -6,7 +6,6 @@ import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/dat
 import { type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
-import { app } from './r1-regressions-fixture';
 
 it('reports candidate resume failure without reloading the old runtime', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
@@ -135,7 +134,8 @@ it('pins both enabled packs before saving and boots the last whole combination a
   }
 }, 20_000);
 
-it('requires fresh confirmation for a disabled pack save failure and retains its unsaved file after returning', async () => {
+
+it('leaves an unselected working draft available without opening a save or adoption transaction on return', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('div'));
   const controller = new UIController(game, root, undefined, configuration);
@@ -149,59 +149,22 @@ it('requires fresh confirmation for a disabled pack save failure and retains its
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
     await game.openPackWorkingCopy(edit.id);
     controller.openWorldBrowser(true);
-    const author = controller.workbenchContentRuntime!.workingCopies;
-    expect(author.available).toBe(true);
-    expect(author.hasUnsavedWork).toBe(false);
-    game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
-    expect(author.hasUnsavedWork).toBe(true);
-    expect(Reflect.set(author, 'hasUnsavedWork', false)).toBe(false);
+    store.saveWorkingCopy.mockClear();
     store.saveWorkingCopy.mockRejectedValue(new Error('存储暂不可用'));
-    const button = '[data-modal-action="continue-with-unsaved-packs"]';
+    const latest = game.workingCopies.edit(edit.id, 'spots/spots.json', '{');
+    const adopt = vi.spyOn(game, 'applyWorkspaceConfiguration');
     controller.closeEditorWorkspace();
-    await vi.waitFor(() => expect(document.querySelector(button), JSON.stringify({
-      saveInvocations: store.saveWorkingCopy.mock.calls.map(([copy]) => ({ id: copy.recordId, revision: copy.revision })),
-      dirty: game.workingCopies.hasUnsavedWork,
-      open: controller.workbench.isOpen,
-      inert: root.inert,
-      failure: document.querySelector('[data-workbench-apply-failure]')?.textContent,
-      footer: document.querySelector('app-modal footer')?.textContent,
-      alerts: [...document.querySelectorAll('[role="alert"],[role="status"]')].map(el => el.textContent?.slice(0,300)),
-    })).not.toBeNull());
-    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
-    const revisions = document.querySelector('[data-workbench-revisions]')?.textContent ?? '';
-    expect(revisions).toContain('工作稿尚未落盘 · 已保存文件 r0 · 此包未参与当前运行');
-    expect(revisions).toContain('下次启动：无正式采用存储');
     expect(controller.workbench.isOpen).toBe(true);
-    const originalConfirm = document.querySelector<HTMLButtonElement>(button)!;
-    const latest = game.workingCopies.edit(edit.id, 'spots/spots.json', '{{');
-    originalConfirm.click();
-    await vi.waitFor(() => {
-      expect(document.querySelector(button)).not.toBeNull();
-      expect(document.querySelector(button)).not.toBe(originalConfirm);
-    });
-    expect(controller.workbench.isOpen).toBe(true);
-    document.querySelector<HTMLButtonElement>(button)!.click();
-    await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="return-current-workspace"]')!.click();
+    expect(controller.workbench.isOpen).toBe(false);
+    expect(adopt).not.toHaveBeenCalled();
+    expect(store.saveWorkingCopy).not.toHaveBeenCalled();
     expect(game.getRunningPackId('base')).toBe(base.id);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(0);
-    expect(author.hasUnsavedWork).toBe(true);
     controller.openWorldBrowser(true);
     expect(game.workingCopies.get(edit.id)).toBe(latest);
     store.saveWorkingCopy.mockResolvedValue(undefined);
-    controller.closeEditorWorkspace();
-    await vi.waitFor(() => expect(controller.workbench.isOpen).toBe(false));
+    await game.workingCopies.flush(latest);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(latest.revision);
-    expect(author.hasUnsavedWork).toBe(false);
-  } finally { controller.destroy(); game.dispose(); }
+  } finally { controller.destroy(); game.dispose(); root.remove(); }
 }, 20_000);
-
-it('keeps the authoring session open when the workspace apply capability is unavailable', () => {
-  const { game, controller } = app();
-  try {
-    controller.openWorldBrowser(true);
-    vi.spyOn(controller, 'workbenchContentRuntime', 'get').mockReturnValue(undefined);
-    controller.closeEditorWorkspace();
-    expect(controller.workbench.isOpen).toBe(true);
-    expect(document.body.textContent).toContain('当前运行环境缺少工作文件应用能力');
-  } finally { controller.destroy(); game.dispose(); }
-});
