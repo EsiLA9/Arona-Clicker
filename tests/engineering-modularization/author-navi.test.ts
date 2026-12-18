@@ -18,17 +18,20 @@ it('limits Story writeback to the loaded dependency closure and leaves distinct 
   });
   const packs = [
     pack('base', [], ['base-story']),
-    pack('author', ['direct'], ['own', 'ambiguous']),
-    pack('direct', ['nested'], ['dependency-story']),
-    pack('nested', ['direct'], ['nested-story']),
-    pack('other', [], ['unrelated', 'ambiguous']),
+    pack('author', ['direct'], ['own', 'shared', 'duplicate', 'duplicate']),
+    pack('direct', ['nested'], ['dependency-story', 'ambiguous', 'shared']),
+    pack('nested', ['direct'], ['nested-story', 'ambiguous']),
+    pack('other', [], ['unrelated', 'shared']),
   ];
   const rows = storyNaviRows(packs, 'record-author', undefined);
-  expect(rows.filter(row => !row.disabled).map(row => row.value)).toEqual(['base-story', 'own', 'dependency-story', 'nested-story']);
+  expect(rows.filter(row => !row.disabled).map(row => row.value)).toEqual(['base-story', 'own', 'shared', 'dependency-story', 'nested-story']);
   expect(naviResults(rows, 'story', 'ambiguous').map(row => [row.source, row.disabled]))
-    .toEqual([['record-author', true], ['record-other', true]]);
+    .toEqual([['record-direct', true], ['record-nested', true]]);
+  expect(naviResults(rows, 'story', 'shared').map(row => [row.source, row.disabled]))
+    .toEqual([['record-author', false], ['record-direct', true], ['record-other', true]]);
+  expect(naviResults(rows, 'story', 'duplicate').every(row => row.disabled)).toBe(true);
   expect(storyNaviRows(packs, 'unloaded-author', undefined).every(row => row.disabled)).toBe(true);
-  for (const id of ['base-story', 'own', 'nested-story', 'unrelated', 'ambiguous', 'missing']) {
+  for (const id of ['base-story', 'own', 'nested-story', 'unrelated', 'shared', 'ambiguous', 'duplicate', 'missing']) {
     expect(storyNaviRows(packs, 'record-author', undefined, undefined, id)).toEqual(rows.filter(row => row.value === id));
   }
 });
