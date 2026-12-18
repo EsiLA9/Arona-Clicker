@@ -188,11 +188,13 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           worldVersions.click();
           await wait(()=>popup('[data-author-version-content]')?.textContent.includes('credit_printer'),'World Ribbon cannot show original');
           await wait(()=>popup('[data-author-version-status]')?.textContent.includes('上一大版本 · r0 · 只读'),'World baseline not reviewed');
-          popup('[data-author-version="applied"]').click();
-          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('没有记录这份文件的确切作者版本'),'temporary demo falsely had a formal adoption');
-          check(popup('[data-author-version="use"]').disabled,'invalid source allows replacement');
+          const appliedVersion = popup('[data-author-version="applied"]');
+          check(appliedVersion.disabled && appliedVersion.title.includes('没有采用这份文件'),'temporary demo falsely had a formal adoption');
+          check(popup('[data-author-version-status]')?.textContent.includes('上一大版本'),
+            'missing applied version displaced the available original');
           popup('[data-author-version="current"]').click();
           await wait(()=>!popup('[data-author-version-content]'),'cannot return from World preview');
+          check(popup('[data-author-version="use"]').disabled,'current edit allows historical replacement');
           const set=async(selector,value)=>{
             const field=await find(selector,node=>node && (node.tagName!=='SELECT'
               || [...node.options].some(option=>option.value===value)&&!node.disabled));

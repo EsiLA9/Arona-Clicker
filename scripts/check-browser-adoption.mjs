@@ -265,7 +265,13 @@ try {
       const path = 'items/material.json';
       const text = JSON.stringify({ items: [{ id: 'native-author:item:material', name:'原生作者 r1', description:'',
         maxStack:99, rarity:'common', type:'material' }] });
-      const next = host.author.workingCopies.writeFrom(view, [{ path, text, create:true }]);
+      const coverage = JSON.stringify({
+        resourceDefinitions: [{ resourceId:'native-author:resource:version_token', label:'已采用的版本徽章', wallet:'Global' }],
+        passivePools: [{ id:'native-author:passivepool:version_pool', name:'已采用的版本池', children:[] }],
+      });
+      const next = host.author.workingCopies.writeFrom(view, [
+        { path, text, create:true }, { path:'content/version-coverage.json', text:coverage, create:true },
+      ]);
       await host.author.workingCopies.flush(next);
       return { id, path, head: host.author.workingCopies.savedStamp(id).head, running: host.author.getAppliedWorkingRevision(id) };
     })()`);
@@ -627,8 +633,8 @@ try {
     for (const mode of ['current','baseline','applied','use','cancel']) {
       assert.equal(await evaluate('document.querySelectorAll(' + JSON.stringify(version(mode)) + ').length'), 1);
     }
-    await clickVisible(version('baseline'));
-    await wait(async () => (await inspect(versions + ' [data-author-version-status]', 'textContent'))?.includes('没有可读取的同路径原版'), 'new Item file has no baseline');
+    assert.equal(await inspect(version('baseline'), 'disabled'), true);
+    assert.match(await inspect(version('baseline'), 'title'), /没有可读取的同路径原版/);
     assert.equal(await inspect(version('use'), 'disabled'), true);
     await clickVisible(version('applied'));
     const historical = versions + ' [data-author-version-content]';
@@ -717,6 +723,10 @@ try {
             large:action.left > sources[0].right && action.top === sources[0].top && action.bottom === sources.at(-1).bottom
               && action.width >= 116 && action.height >= 64,
             actionWidth:action.width, actionHeight:action.height,
+            commandGroup:selectors[0].closest('[role="group"]').getAttribute('aria-label') === '文件版本',
+            separator:getComputedStyle(use.closest('[role="group"]')).borderInlineEndWidth === '1px',
+            iconScale:use.querySelector('svg').getBoundingClientRect().width > selectors[0].querySelector('svg').getBoundingClientRect().width,
+            neutral:getComputedStyle(use).backgroundColor === 'rgba(0, 0, 0, 0)',
             rounded:corners.every(row => row[0] !== '0px' && new Set(row).size === 1),
             sameWorkspaceRow:sameRow(workspace), reachable:controls.filter(el => !el.disabled).every(el => {
               el.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -724,7 +734,8 @@ try {
               return hit === el || el.contains(hit);
             }) };
         })()`);
-        assert.ok(fit.inside && fit.column && fit.large && fit.rounded && fit.sameWorkspaceRow && fit.reachable, JSON.stringify(fit));
+        assert.ok(fit.inside && fit.column && fit.large && fit.commandGroup && fit.separator && fit.iconScale && fit.neutral
+          && fit.rounded && fit.sameWorkspaceRow && fit.reachable, JSON.stringify(fit));
         if (density === 'expanded') assert.equal(fit.clientHeight, 100, JSON.stringify(fit));
         narrowRibbon.push(fit);
       }
@@ -790,6 +801,54 @@ try {
     assert.equal((await read()).adoptionId, healed.adoptionId);
     entityVersions.explicitRestoreSaved = versionHead + 1;
 
+    const rail = type => '[data-editor-workspace-rail] [data-editor-work-type=' + JSON.stringify(type) + ']';
+    const placement = (action, value) => '[' + action + '][data-editor-placement-key=' + JSON.stringify(value) + ']';
+    const selectCategory = async category => {
+      const chooser = '[data-editor-explorer-control="category"]';
+      const index = await wait(() => evaluate(`(() => {
+        const options = document.querySelector(${JSON.stringify(chooser)})?.options;
+        const found = options && [...options].findIndex(option => option.value === ${JSON.stringify(category)});
+        return found >= 0 ? { found } : null;
+      })()`), 'The directory does not offer ' + category);
+      await clickVisible(chooser);
+      await key('Home',36);
+      for (let i=0; i<index.found; i++) await key('ArrowDown',40);
+      await key('Enter',13);
+      await wait(async () => (await inspect(chooser, 'value')) === category, 'The category did not select ' + category);
+    };
+    const covered = [];
+    for (const [type, table, id, text] of [
+      ['presentation','resourceDefinitions','native-author:resource:version_token','已采用的版本徽章'],
+      ['story','passivePools','native-author:passivepool:version_pool','已采用的版本池'],
+    ]) {
+      await clickVisible(rail(type));
+      await selectCategory(table);
+      await clickVisible(placement('data-editor-placement-select', JSON.stringify([seeded.id, table, id])));
+      await clickVisible(version('applied'));
+      await wait(async () => (await inspect(historical, 'textContent'))?.includes(text), 'real leaf did not show history for ' + table);
+      assert.equal(await inspect(historical + ' code', 'textContent'), 'content/version-coverage.json');
+      assert.equal(await evaluate(`[...document.querySelectorAll(${JSON.stringify(historical + ' textarea')})].every(el => el.readOnly)`), true);
+      await clickVisible(version('current'));
+      assert.equal(await inspect(historical, 'textContent'), undefined);
+      covered.push(table);
+    }
+    assert.equal(await savedHead(), versionHead + 1);
+    await clickVisible(rail('datapacks'));
+    await selectCategory('settings');
+    await clickVisible(placement('data-editor-placement-select', JSON.stringify(['setting', seeded.id, 'extras'])));
+    assert.equal(await inspect(version('current'), 'isConnected'), undefined);
+    await typeLookup('[data-setting-value]', JSON.stringify({ versionRibbonTest:'首次创建后留在原页' }));
+    await clickVisible('[data-save-setting]');
+    await wait(async () => (await savedHead()) === versionHead + 2 && await inspect(version('current'), 'isConnected'),
+      'the first saved configuration did not reveal File Versions on the same page');
+    assert.equal(await inspect(version('baseline'), 'disabled'), true);
+    assert.equal(await inspect(version('applied'), 'disabled'), true);
+    assert.match(await inspect(version('applied'), 'title'), /没有采用这份文件/);
+    assert.equal(await inspect(version('use'), 'disabled'), true);
+    assert.equal(await inspect('[data-setting-value]', 'readOnly'), false);
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+    covered.push('extras (newly created)');
+
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     assert.equal(dialogs, 0);
@@ -797,7 +856,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance, entityVersions, ribbon: { narrowRibbon, chosenEntry, oldPackShortcut: false },
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance, entityVersions, covered, ribbon: { narrowRibbon, chosenEntry, oldPackShortcut: false },
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {

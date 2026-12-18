@@ -1693,6 +1693,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       adoptionId: adoption.adoptionId, fileRevision: file.fileRevision };
   }
 
+  /** Metadata proves a missing source without loading historical bytes; the read still verifies the record. */
+  hasAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): boolean | undefined {
+    const snapshot = this.workingCopies.authorSnapshot(recordId);
+    if (!snapshot?.root) return false;
+    if (source === 'baseline') {
+      const files = snapshot.baselineFiles ?? (snapshot.root.baseline === snapshot.root.head ? snapshot.files : undefined);
+      return files?.some(file => file.path === path);
+    }
+    try { this.authorEditorFileVersion(recordId, path, source); return true; }
+    catch { return false; }
+  }
+
   async readAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource):
   Promise<{ version: AuthorEditorFileVersion; file: AuthorFile }> {
     const version = this.authorEditorFileVersion(recordId, path, source);

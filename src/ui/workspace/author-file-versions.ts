@@ -3,6 +3,7 @@ import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-so
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
 import { entityRoute } from './entity-routes';
+import { editorToolIcon } from './editor-workspace';
 
 type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
 type Mode = 'current' | Source;
@@ -112,12 +113,25 @@ export function authorVersionAction(control: HTMLElement): Mode | 'use' | 'cance
   return id === 'baseline' || id === 'applied' || id === 'current' || id === 'use' || id === 'cancel' ? id : undefined;
 }
 
-export function authorVersionButtons(ribbon: boolean): string {
+const unavailableVersion = {
+  baseline: '这份文件没有可读取的同路径原版。',
+  applied: '当前游戏没有采用这份文件的确切作者版本。',
+} as const;
+
+export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget): string {
   const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
   const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
-  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][]).map(([key, option]) =>
-    `<button type="button" class="${klass}" data-author-version="${key}" data-editor-key="author-version:${key}"${action} aria-pressed="${key === 'current'}" title="${option.title}">${option.label}</button>`).join('')
-    + `<button type="button" class="${klass}" data-author-version="use" data-editor-key="author-version:use"${action} disabled>设为当前编辑版</button>
+  const icons = { baseline: 'pack', applied: 'restart', current: 'edit' } as const;
+  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][]).map(([key, option]) => {
+    const unavailable = key !== 'current' && target
+      && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, key) === false
+      ? unavailableVersion[key] : undefined;
+    const hint = unavailable ? ` disabled data-author-version-unavailable aria-label="${option.label}：${unavailable}"` : '';
+    return `<button type="button" class="${klass}" data-author-version="${key}" data-editor-key="author-version:${key}"${action}
+      aria-pressed="${key === 'current'}" title="${unavailable ?? option.title}"${hint}>${ribbon ? editorToolIcon(icons[key]) : ''}<span>${option.label}</span></button>`;
+  }).join('')
+    + `<button type="button" class="${klass}" data-author-version="use" data-editor-key="author-version:use"${action}
+      disabled>${ribbon ? editorToolIcon('check') : ''}<span data-author-version-label>设为当前编辑版</span></button>
       <button type="button" class="${klass}" data-author-version="cancel" data-editor-key="author-version:cancel"${action} hidden>取消替换</button>`;
 }
 
@@ -203,7 +217,9 @@ export class AuthorFileVersionSelection {
       const action = authorVersionAction(button);
       if (action === 'use') {
         button.disabled = !item?.version || Boolean(reason) || Boolean(item.waiting || item.scopePending);
-        button.textContent = item?.waiting ? '正在替换…' : item?.scopePending ? '核对影响范围…' : item?.confirming ? '确认替换整份文件' : '设为当前编辑版';
+        const label = button.querySelector('[data-author-version-label]') ?? button;
+        const text = item?.waiting ? '正在替换…' : item?.scopePending ? '核对影响范围…' : item?.confirming ? '确认替换整份文件' : '设为当前编辑版';
+        if (label.textContent !== text) label.textContent = text;
         button.classList.toggle('mini-action--danger', Boolean(item?.confirming));
         button.title = reason ?? '用所选历史版更换工作稿；不会采用到游戏。';
       } else if (action === 'cancel') {
@@ -211,7 +227,7 @@ export class AuthorFileVersionSelection {
         button.disabled = Boolean(item?.waiting);
       } else {
         button.setAttribute('aria-pressed', String(action === (item?.source ?? 'current')));
-        button.disabled = Boolean(item?.waiting);
+        button.disabled = Boolean(item?.waiting) || button.hasAttribute('data-author-version-unavailable');
       }
     }
   }

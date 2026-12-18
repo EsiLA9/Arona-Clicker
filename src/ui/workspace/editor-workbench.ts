@@ -306,7 +306,7 @@ export class EditorWorkbench {
 
   changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): void {
     const owner = this.activeRibbonToken();
-    if (!owner || !isActive() || !this.guardRibbonCommand(trigger)) return;
+    if (!owner || !isActive() || trigger.disabled || !this.guardRibbonCommand(trigger)) return;
     const action = authorVersionAction(trigger);
     if (action === 'use') { void this.fileVersionSelection.use(refresh); return; }
     if (action === 'cancel') { this.fileVersionSelection.cancel(refresh); return; }
@@ -532,9 +532,10 @@ export class EditorWorkbench {
         workspaceOwner: 'editor-workbench', hostId: 'editor-inspector', themeScope: 'right.editor', title: '属性',
         visible: editorLayout.state.mode === 'advanced', content: '' })];
     const token = this.activeRibbonToken();
-    const commands = (business?.commands ?? '') + (business && !business.temporaryView
-      && hasAuthorFileVersionTarget(business.fileVersions === undefined ? this.activeFileVersions(ctx) : business.fileVersions ?? undefined)
-      ? renderEditorToolGroup('文件版本', authorVersionButtons(true)) : '');
+    const versions = business && !business.temporaryView
+      ? business.fileVersions === undefined ? this.activeFileVersions(ctx) : business.fileVersions ?? undefined : undefined;
+    const commands = (business?.commands ?? '') + (hasAuthorFileVersionTarget(versions)
+      ? renderEditorToolGroup('文件版本', authorVersionButtons(true, versions)) : '');
     const owned = business && { ...business, commands: token && commands
       // A keyed boundary prevents the reconciler from silently repurposing a retained control
       // (e.g. the Save button for a different Story tab) by mutating its ownership attribute.

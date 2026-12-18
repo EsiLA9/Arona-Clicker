@@ -7,9 +7,21 @@ import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
 import { readSetting, writeSetting } from '../../src/data-services/datapack/entity-setting-working';
+import { DATAPACK_LIST_FIELDS } from '../../src/data-services/datapack/fragment-parser';
+import { configPaths } from '../../src/data-services/datapack/entity-file-layout';
+import { documentFields } from '../../src/ui/workspace/entity-document';
+import { entityRoute } from '../../src/ui/workspace/entity-routes';
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
+
+it('keeps each declaration type on an existing entity, Story, IAS or settings surface', () => {
+  // These seven declarations are handled by the specialized Story/Entry/Directory and IAS providers.
+  expect(DATAPACK_LIST_FIELDS.filter(field => !documentFields[field]).sort()).toEqual(
+    ['activeStories','areas','inits','passiveStories','spots','stories','storyDirectories']);
+  expect(DATAPACK_LIST_FIELDS.filter(field => !entityRoute(field))).toEqual([]);
+  expect(Object.keys(configPaths).every(field => entityRoute(field)?.section === 'datapacks')).toBe(true);
+});
 
 it.each(['settings','manual-directory','path-directory'])('opens a three-source review through %s', async kind => {
   vi.stubGlobal('Blob', NodeBlob);
@@ -79,8 +91,9 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
     for (const version of ['baseline', 'applied', 'current', 'use', 'cancel']) {
       expect(root.querySelectorAll('[data-author-version="' + version + '"]')).toHaveLength(1);
     }
-    await click(ribbon);
-    await vi.waitFor(() => expect(root.querySelector('[data-author-version-status]')?.textContent).toContain('没有可读取的同路径原版'));
+    const original = await has(ribbon) as HTMLButtonElement;
+    expect(original.disabled).toBe(true);
+    expect(original.title).toContain('没有可读取的同路径原版');
     expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     expect(root.querySelector('dialog.author-version-dialog[open]')).toBeNull();
     await click('[data-author-version="current"]');

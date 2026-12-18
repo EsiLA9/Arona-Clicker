@@ -121,14 +121,19 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
               return;
             }
             if(!event.target.closest('[data-save-setting]'))return;
+            const ctrl = host();
+            const current = ctrl.captureActiveWorkbenchView();
+            const created = draft.original === undefined;
             try {
-              const copies=host().workbenchContentRuntime?.workingCopies;
-              if(!copies||!enabled(host(),draft.id))throw new Error('来源已停用。');
+              const copies=ctrl.workbenchContentRuntime?.workingCopies;
+              if(!copies||!enabled(ctrl,draft.id))throw new Error('来源已停用。');
               const next=writeSetting(copies,draft.id,draft.key,draft.path,draft.original,draft.text);
               draft.original=JSON.parse(draft.text);
               draft.savedText = draft.text;
               await copies.flush(next);
               draft.message='已保存 r'+next.revision;
+              // The first real source makes the version group part of this document's chrome.
+              if (created && !signal.aborted && current()) { ctrl.render(); return; }
             }catch(error){draft.message=String(error);}
             if(!signal.aborted)root.querySelector('[role=status]')!.textContent=draft.message;
           },{signal});
