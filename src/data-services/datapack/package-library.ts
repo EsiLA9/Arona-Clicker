@@ -304,10 +304,13 @@ export class PackageLibrary {
     return pinned;
   }
 
-  async readAuthorFileAt(recordId: string, path: string, revision: number): Promise<AuthorFile> {
+  async readAuthorFileAt(recordId: string, path: string, revision: number,
+    expected?: { readonly recordEpoch: string; readonly fileRevision?: number }): Promise<AuthorFile> {
     const owner = this.manager.getPack(recordId);
-    if (!owner?.authorRecordEpoch) throw new Error('作者文件记录不可用。');
-    const file = await this.authorStore().readAuthorFileAt(recordId, path, revision, owner.authorRecordEpoch);
+    if (!owner?.authorRecordEpoch || expected && owner.authorRecordEpoch !== expected.recordEpoch) {
+      throw new Error('作者文件记录不可用或已经变化。');
+    }
+    const file = await this.authorStore().readAuthorFileAt(recordId, path, revision, owner.authorRecordEpoch, expected?.fileRevision);
     if (owner !== this.manager.getPack(recordId)) throw new Error('读取期间作者文件记录已变化。');
     if (!file) throw new Error(`修订 r${revision} 中没有文件：${path}`);
     return file;

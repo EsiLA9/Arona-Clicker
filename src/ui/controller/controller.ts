@@ -7,7 +7,7 @@ import { bindDatapackActions } from './controller-actions-datapack';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
-import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldEditorBusinessChrome, worldWorkingClosePlan, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
+import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, reviewWorldFileVersions, worldWorkingClosePlan, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { EditorLocationHistory, type EditorLocation } from '../workspace/editor-location-history';
@@ -2581,6 +2581,13 @@ export class UIController {
         event.preventDefault(); event.stopPropagation();
         if (action === 'activate') this.activateEditorBrowseInstance(button.dataset.editorInstance);
         else this.closeEditorBrowseInstance(button.dataset.editorInstance);
+        return;
+      }
+      if (action === 'review-world-file-versions' && button) {
+        const world = this.activeWorldBrowseInstance();
+        const runtime = this.workbenchContentRuntime;
+        if (world && runtime) reviewWorldFileVersions(this.createPanelUIContext(), world, runtime, button,
+          () => this.workbench.isOpen && this.activeWorldBrowseInstance()?.state === world.state);
         return;
       }
       if (action === 'return-location') {

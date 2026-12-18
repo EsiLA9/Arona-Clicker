@@ -1,6 +1,6 @@
 import { currentAuthoringDraft, type StoryEditorState } from './model';
 
-export type StoryDocumentAction = 'new' | 'save' | 'preview' | 'check' | 'pack' | 'apply' | 'restore' | 'rename' | 'delete';
+export type StoryDocumentAction = 'new' | 'save' | 'preview' | 'check' | 'pack' | 'apply' | 'rename' | 'delete';
 export type StoryDocumentActions = Record<StoryDocumentAction, { visible: boolean; disabledReason?: string }>;
 
 export function storyDocumentActions(state: StoryEditorState, facts: { entryExists: boolean; hasEditingMod: boolean }): StoryDocumentActions {
@@ -20,7 +20,6 @@ export function storyDocumentActions(state: StoryEditorState, facts: { entryExis
     check: { visible: hasDocument, disabledReason: editReason },
     pack: { visible: hasDocument && Boolean(state.sourceOptions), disabledReason: editReason },
     apply: { visible: hasDocument, disabledReason: applyReason },
-    restore: { visible: hasDocument && !entry, disabledReason: applyReason },
     rename: { visible: Boolean(draft) && !entry, disabledReason: editReason },
     delete: { visible: Boolean(draft) && !entry, disabledReason: editReason
       ?? (draft && !draft.persisted && !draft.dirty ? '当前没有需要删除的草稿。' : undefined) },

@@ -330,7 +330,24 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
     const file = (await store.pinAuthorFiles([cloneId])).get(cloneId)!.files.find(f=>f.path===rawPath)!;
     return new Uint8Array(await file.bytes.arrayBuffer());
   };
-  await runtime.restoreAuthorEditorFile(cloneId,rawPath,'baseline');
+  const original = await runtime.readAuthorEditorFileVersion(cloneId,rawPath,'baseline');
+  expect(new Uint8Array(await original.file.bytes.arrayBuffer())).toEqual(invalid);
+  expect(working.get(cloneId)).toBe(edited);
+  expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
+  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'applied')).rejects.toThrow(/确切作者版本/);
+  const other = working.writeFrom(edited,[{path:itemPath,text:'{"other":"a different draft"}'}]);
+  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true)).rejects.toThrow(/变化/);
+  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>false)).rejects.toThrow(/变化/);
+  expect(working.get(cloneId)).toBe(other);
+  const next=await runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>true);
+  expect(next.changes[itemPath]).toBe(other.changes[itemPath]);
+  expect((await store.readAuthorPack(cloneId))!.head).toBe(disk.head);
+  expect(working.get(cloneId)).toBe(next);
+  const undone=working.undo(cloneId)!.copy;
+  expect(workingFileText(undone,undone.baseline.find(file=>file.path===rawPath)!)).toBe('{"new":"说明"}');
+  await working.flush(undone);
+  const redone=working.redo(cloneId)!.copy;
+  await working.flush(redone);
   expect(await cloneBytes()).toEqual(invalid);
   const currentPack = library.getPack(cloneId)!;
   await library.publishConfiguration(library.configuration(), [], {

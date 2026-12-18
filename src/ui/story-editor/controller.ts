@@ -8,6 +8,7 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
+import { openAuthorFileVersions } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
@@ -696,7 +697,7 @@ export class StoryEditorController {
           ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
           · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),
       ...(previewLeft ? { temporaryLeftColumn: { column: previewLeft } } : {}),
-      ...storyEditorBusinessChrome(ctx, this.state, instances, view?.saveLabel) };
+      ...storyEditorBusinessChrome(ctx, this.state, instances, view) };
   }
 
   private workingTargetSource() {
@@ -5695,19 +5696,22 @@ export class StoryEditorController {
       return;
     }
     if (action === 'remove-working-story') { this.reviewWorkingStoryFile(false, trigger); return; }
-    if (action === 'restore-working-file') {
+    if (action === 'review-author-versions') {
+      const runtime = this.ctrl.workbenchContentRuntime;
       const working = this.readWorkingTarget();
-      if (!working?.copy.entityFileMod || this.state.storageBlocked) return;
-      this.ctrl.modal.open({ appearance: 'editor', title: '恢复到原版',
-        body: `<p>恢复 ${createUIContext(this.editorGame).escapeHtml(working.id)} 的初始声明？</p>`,
-        footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="restore">恢复</button>',
-        onAction: choice => {
-          if (choice !== 'restore') return;
-          void working.copies.restoreBaselineFile(working.copy, working.path).then(() => {
-            this.ctrl.modal.close();
-            this.requestRefresh();
-          }, error => this.ctrl.toast.show(createUIContext(this.editorGame).escapeHtml(String(error)), 'error'));
-        },
+      if (!trigger || !runtime || !working?.copy.entityFileMod || this.state.storageBlocked || !this.isOpen()) return;
+      const owner = this.activeBrowseInstance.state;
+      const session = this.ctrl.workbench.session;
+      const key = this.workingSaveKey(working);
+      const selection = this.state.sourceSelection;
+      const revision = this.packQuery.getRunningPackRevision?.();
+      const same = () => this.ctrl.workbench.session === session && this.isOpen() && this.activeBrowseInstance.state === owner
+        && !this.state.storageBlocked && this.state.target?.id === working.id
+        && this.state.target.kind === working.kind && this.state.sourceSelection === selection
+        && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
+      openAuthorFileVersions(runtime, working.copy, working.path, trigger, same, next => {
+        if (same()) this.workingActions.set(owner, { key, copy: next });
+        this.requestRefresh();
       });
       return;
     }
@@ -5725,7 +5729,6 @@ export class StoryEditorController {
     if ((action === 'up' || action === 'down' || action === 'delete-node') && this.editWorkingNodeOrder(action)) return;
     if (this.writeBlocked && !['info', 'new', 'save', 'rename-id'].includes(action)) return;
     if (action === 'save-to-runtime') { this.saveToRuntime(); return; }
-    if (action === 'restore-source') { this.confirmRestoreSource(); return; }
     if (['new', 'delete-node', 'up', 'down', 'send', 'click', 'operation', 'transfer', 'moveToArea', 'moveToCharaspace'].includes(action)) this.state.notice = null;
     if (action === 'new') {
       this.createStoryInMod();
@@ -5875,60 +5878,6 @@ export class StoryEditorController {
         this.state.selectedNodeId = null;
         this.state.insertionBeforeNodeId = null;
         if (draft.sourceId) this.selectDocument(`source:${draft.sourceId}`);
-        this.ctrl.modal.close();
-        this.requestRefresh();
-      } });
-  }
-
-  private confirmRestoreSource(): void {
-    const draft = currentDraft(this.state);
-    if (!draft || this.writeBlocked) return;
-    const storyId = draft.document.id;
-    const escapedName = storyId.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    this.ctrl.modal.open({ appearance: 'editor', title: '还原来源版本', body: `<p>丢弃“${escapedName}”的本地草稿，并将当前运行中的 Story 还原到本次加载的数据包版本吗？没有来源版本的新建 Story 会从当前 Registry 移除。其他草稿和玩家存档不受影响。</p>`,
-      footer: '<button type="button" class="modal-close">取消</button><button type="button" class="mini-action mini-action--danger" data-modal-action="restore-story-source">还原来源版本</button>',
-      onAction: action => {
-        if (action !== 'restore-story-source' || this.writeBlocked || currentDraft(this.state) !== draft) return;
-        const previousDrafts = this.state.drafts;
-        const previousTarget = this.state.target;
-        const previousSelectedNodeId = this.state.selectedNodeId;
-        const previousInsertionBeforeNodeId = this.state.insertionBeforeNodeId;
-        const previousComposer = this.state.composers[draft.draftId];
-        this.state.drafts = previousDrafts.filter(item => item !== draft);
-        this.state.target = null;
-        this.state.selectedNodeId = null;
-        this.state.insertionBeforeNodeId = null;
-        delete this.state.composers[draft.draftId];
-        if (!this.persist(this.state, true)) {
-          this.state.drafts = previousDrafts;
-          this.state.target = previousTarget;
-          this.state.selectedNodeId = previousSelectedNodeId;
-          this.state.insertionBeforeNodeId = previousInsertionBeforeNodeId;
-          if (previousComposer) this.state.composers[draft.draftId] = previousComposer;
-          this.ctrl.modal.close();
-          this.requestRefresh();
-          return;
-        }
-        const result = draft.targetPackId
-          ? this.ctrl.commands.restoreStoryDefinition(storyId, draft.targetPackId)
-          : this.ctrl.commands.restoreStoryDefinition(storyId);
-        if (!result.ok) {
-          this.state.drafts = previousDrafts;
-          this.state.target = previousTarget;
-          this.state.selectedNodeId = previousSelectedNodeId;
-          this.state.insertionBeforeNodeId = previousInsertionBeforeNodeId;
-          if (previousComposer) this.state.composers[draft.draftId] = previousComposer;
-          this.persist(this.state, true);
-          this.state.error = result.message;
-          this.ctrl.modal.close();
-          this.requestRefresh();
-          return;
-        }
-        if (result.operation === 'restore') this.selectDocument(`source:${storyId}`);
-        this.state.error = null;
-        this.state.notice = result.operation === 'restore'
-          ? '已读取当前加载的数据包版本；本地草稿已丢弃。'
-          : '本地草稿已丢弃；该 Story 已从当前运行 Registry 移除。';
         this.ctrl.modal.close();
         this.requestRefresh();
       } });

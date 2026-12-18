@@ -622,9 +622,10 @@ export class PackWorkingCopies {
 
   /** The history/restore action owns a whole file, not a parsed leaf or a lossy text buffer. */
   async restoreAuthorBytes(copy: PackWorkingCopy, path: string, read: () => Promise<AuthorFile>,
-    isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
+    isCurrent: () => boolean = () => true, options?: { readonly replaceEdit: true }): Promise<PackWorkingCopy> {
     const id = copy.recordId;
     const author = this.authors.get(id);
+    const fieldInputs = options?.replaceEdit ? copy.fieldInputs?.filter(input => input.path !== path) : copy.fieldInputs;
     const requireCurrent = () => {
       if (!author || this.authors.get(id) !== author || this.get(id) !== copy || !isCurrent()) {
         throw new Error('读取期间作者文件或来源已变化。');
@@ -632,7 +633,7 @@ export class PackWorkingCopies {
       if (this.pendingHistory.has(id) || this.authorTransactions.has(id) || this.authorSaveState(id) === 'conflict') {
         throw new Error('请先处理正在提交或冲突的作者文件操作。');
       }
-      if (copy.fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
+      if (fieldInputs?.some(input => input.path === path)) throw new Error('请先处理此文件的待修正输入。');
     };
     normalizeArchivePath(path);
     requireCurrent();
@@ -654,22 +655,23 @@ export class PackWorkingCopies {
     const priorKind = prior && (prior.kind ?? (isWorkingMarkdown(path) ? 'other' : 'json'));
     let unchanged = false;
     if (prior && priorKind === file.kind) {
-      if (content !== undefined && !prior.blob) unchanged = workingFileText(copy, prior) === content;
-      else if (prior.blob && prior.blob.size === file.bytes.size) {
+      const changedText = Object.prototype.hasOwnProperty.call(copy.changes, path);
+      if (content !== undefined && (!prior.blob || changedText)) unchanged = workingFileText(copy, prior) === content;
+      else if (!changedText && prior.blob && prior.blob.size === file.bytes.size) {
         const [a, b] = await Promise.all([prior.blob.arrayBuffer(), file.bytes.arrayBuffer()]);
         const bytes = new Uint8Array(b);
         unchanged = new Uint8Array(a).every((byte, index) => byte === bytes[index]);
       }
     }
     requireCurrent();
-    if (unchanged) return copy;
+    if (unchanged && fieldInputs?.length === copy.fieldInputs?.length) return copy;
     const restored: WorkingFile = content === undefined ? { path, content: '', blob: file.bytes, kind: file.kind }
       : { path, content, kind: file.kind };
     const baseline = prior ? copy.baseline.map(entry => entry === prior ? restored : entry) : [...copy.baseline, restored];
     validateAuthorPaths(baseline.map(entry => entry.path.toLowerCase()));
     const changes = { ...copy.changes };
     delete changes[path];
-    const next = syncScope(copy, { ...copy, baseline, changes, revision: copy.revision + 1 }, [path]);
+    const next = syncScope(copy, { ...copy, baseline, changes, fieldInputs, revision: copy.revision + 1 }, [path]);
     const paths = [path];
     if (next.changes['datapack.json'] !== copy.changes['datapack.json']) paths.push('datapack.json');
     const previous = fileRevisions.get(copy);
@@ -678,7 +680,7 @@ export class PackWorkingCopies {
     fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
     this.recordHistory(id, copy, next, path);
     this.replace(next, undefined, undefined, paths);
-    await this.flush(next);
+    if (!options?.replaceEdit) await this.flush(next);
     return next;
   }
 

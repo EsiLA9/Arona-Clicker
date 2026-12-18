@@ -347,7 +347,6 @@ export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorStat
       <div class="editor-author-actions story-editor-actions--tools">
         ${advanced ? '' : `<button type="button" class="mini-action" data-authoring-action="check"${locked}>检查内容</button>`}
         <button type="button" class="mini-action" data-authoring-action="apply"${locked || (state.canApplySource === false ? ' disabled' : '')}>应用正文与关联内容</button>
-        ${advanced ? `<button type="button" class="mini-action mini-action--danger" data-editor-action="restore-source"${locked || (state.canApplySource === false ? ' disabled' : '')}>还原来源版本</button>` : ''}
       </div>
     </section>
     <section class="story-editor-tool-section">

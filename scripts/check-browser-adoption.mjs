@@ -34,7 +34,7 @@ await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve('.test-artifacts/product-v5-browser-'));
 const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
-  { stdio: ['ignore','pipe','inherit'] });
+  { stdio: ['ignore','pipe','inherit'], env: { ...process.env, BROWSER: 'none' } });
 let previewLog = '';
 let launchError;
 preview.stdout.on('data', raw => {
@@ -286,6 +286,25 @@ try {
       await send('Input.dispatchKeyEvent', { type: 'keyUp', modifiers: 2, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65 });
       await send('Input.insertText',{text});
       assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
+      if (revision === 2) {
+        await clickVisible('[data-working-file-versions]');
+        await wait(() => evaluate("document.querySelector('[data-author-version-status]')?.textContent.includes('原版不可用')"),
+          'new file incorrectly appeared in the author baseline');
+        await clickVisible('[data-author-version="applied"]');
+        await wait(() => evaluate("document.querySelector('[data-author-version-preview]')?.textContent.includes('原生作者 r1')"),
+          'the running author file was not loaded in the read-only version panel');
+        const backgroundEditorBlocked = await evaluate(`(() => {
+          const field = document.querySelector('[data-working-text]');
+          const box = field.getBoundingClientRect();
+          return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) !== field;
+        })()`);
+        assert.equal(backgroundEditorBlocked, true);
+        await clickVisible('[data-author-version-close]');
+        await wait(() => evaluate("!document.querySelector('dialog.author-version-dialog[open]')"), 'version review did not close');
+        assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
+        assert.ok([1, 2].includes(await savedHead()), 'version preview must not create a new author revision');
+        assert.equal((await read()).save, r1.save);
+      }
       await clickVisible('[data-modal-action="save"]');
       await wait(async () => (await savedHead()) === revision, 'the real file Save did not produce author r' + revision);
       await clickVisible('.app-modal.is-open button.modal-close');

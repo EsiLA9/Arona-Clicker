@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createServer } from 'node:http';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -6,7 +8,7 @@ import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 
 const chrome = process.env.ARONA_TEST_CHROME;
-it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and authors a device using two unadopted custom resource definitions', async () => {
+it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted bytes without writes; explicitly stages a replacement and authors an unrelated device', async () => {
   const bundle = await build({
     stdin: {contents: `
       import { IndexedDbPackSnapshotStore } from './src/data-services/datapack/pack-storage';
@@ -18,6 +20,7 @@ it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and au
       import { openPackWorkingFiles } from './src/ui/workspace/pack-working-files';
       import { ModalManager } from './src/ui/interaction/modal';
       import { UIController } from './src/ui/controller/controller';
+      import { editorLayout } from './src/ui/workspace/editor-workspace';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
 
       function check(value,message) { if(!value) throw Error(message); }
@@ -71,22 +74,70 @@ it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and au
           popup('[data-modal-action="restore-history"]').click();
           await wait(()=>popup('[data-working-status]')?.textContent.includes('r999'),'wrong revision did not report an error');
           check((await db.readAuthorPack(id)).head===2,'invalid restore changed the saved head');
-          async function clickAndVerify(action, head, expected) {
-            popup('[data-modal-action="restore-'+action+'"]').click();
-            await wait(async()=> (await db.readAuthorPack(id)).head===head,action+' did not persist: '+popup('[data-working-status]')?.textContent);
-            check(same(await byteValues(await db.readAuthorFile(id,path,head)),expected),action+' changed bytes in r'+head);
-          }
-          await clickAndVerify('baseline',3,r0);
+          const body=popup('[data-working-text]');
+          const draft='{"draft":"不要丢弃"}';
+          body.value=draft;
+          body.dispatchEvent(new Event('input',{bubbles:true}));
+          const current=runtime.workingCopies.get(id);
+          const readonly=()=>popup('[data-author-version-preview]');
+          const status=()=>popup('[data-author-version-status]')?.textContent;
+          const openReview=()=>popup('[data-working-file-versions]').click();
+          const inReview=()=>popup('dialog.author-version-dialog[open]');
+          const choose=source=>popup('[data-author-version="'+source+'"]').click();
+          const use=()=>popup('[data-author-version-use]').click();
+          const currentBytes=[...new TextEncoder().encode(draft)];
+          const saved=async()=> {
+            const root=await db.readAuthorPack(id);
+            return byteValues(await db.readAuthorFileAt(id,path,root.head,root.recordEpoch));
+          };
+          const unchanged=async()=> {
+            const bytes=await saved();
+            check(runtime.workingCopies.get(id)===current&&body.value===draft&&same(await db.openAdoption().readHead(),adoptionHead),
+              'read-only version changed current work or running adoption');
+            // An autosave started by text input can finish while the version panel is open.
+            check(same(bytes,r2)||same(bytes,currentBytes),'read-only version was saved over the draft');
+          };
+          openReview();
+          await wait(()=>!readonly()?.hidden&&readonly()?.textContent.includes('重复键'),'original not shown as text');
+          check(!inReview().querySelector('textarea, [contenteditable="true"]'),'preview is editable');
+          await unchanged();
+          choose('applied');
+          await wait(()=>status()?.includes('r1 · 只读'),'adopted exact version not shown: '+status());
+          check(readonly().hidden&&status().includes('不能作为 UTF-8'),'invalid bytes rendered as writable replacement chars');
+          await unchanged();
+          popup('[data-author-version-close]').click();
+          await wait(()=>!inReview(),'return to current failed');
+          check(body.isConnected&&modal.isOpen(),'read-only preview closed the authoring dialog');
+          await unchanged();
+
+          openReview();
+          await wait(()=>status()?.includes('r0 · 只读'),'original not ready');
+          use();
+          check(!popup('[data-author-version-warning]').hidden,'replacement lacks explicit confirmation');
+          await unchanged();
+          use();
+          await wait(()=>!inReview()&&runtime.workingCopies.get(id)!==current,'confirmed replacement did not stage');
+          check(body.value.includes('重复键'),'the original was not copied into the editable draft');
+          popup('[data-modal-action="save"]').click();
+          await wait(async()=>same(await saved(),r0),'saving the original did not preserve BOM/CRLF/Unicode');
+
           history.value='2';
-          await clickAndVerify('history',4,r2);
-          await clickAndVerify('applied',5,r1);
+          popup('[data-modal-action="restore-history"]').click();
+          await wait(async()=>same(await saved(),r2),'numbered history bytes changed or did not persist');
+          openReview();
+          choose('applied');
+          await wait(()=>status()?.includes('r1 · 只读'),'the current author revision was mistaken for the running version');
+          use(); use();
+          await wait(()=>!inReview()&&!popup('[data-working-text-error]')?.hidden,'confirmed applied replacement did not restore invalid UTF-8');
+          popup('[data-modal-action="save"]').click();
+          await wait(async()=>same(await saved(),r1),'adopted bytes were decoded before replacement');
           check(runtime.getAppliedWorkingRevision(id)===1 && same(await db.openAdoption().readHead(),adoptionHead),'restore moved the running head');
           modal.close();
           runtime.workingCopies.forgetAuthorView(id);
           const reopened=await runtime.openAuthoringWorkingView(id);
           const live=reopened.baseline.find(file=>file.path===path);
           check(same(await byteValues({bytes:live.blob}),r1),'cold reopen did not keep bad UTF-8');
-          return 'restore UI: invalid r999 no write; baseline r3 exact BOM/CRLF/中文/duplicate; history r4 exact; adopted r5 invalid UTF-8 exact; adopted head remained r1';
+          return 'readonly version switches and cancel preserve the draft; explicit replacement saves exact BOM/CRLF/中文/duplicate and bad UTF-8; running head remains r1';
         } finally { modal.dispose(); runtime.dispose(); await db.close(); }
       }
 
@@ -116,6 +167,7 @@ it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and au
           const raw=await Promise.all(snapshot.files.filter(file=>/resourceDefinitions/.test(file.path)).map(file=>file.bytes.text()));
           check(raw.some(text=>text.includes(bonus.resourceId)) && raw.some(text=>text.includes(fee.resourceId)),'physical resource definitions missing');
           check(!runtime.registry.resourceDefinitions.has(bonus.resourceId)&&!runtime.registry.resourceDefinitions.has(fee.resourceId),'fixture inadvertently adopted its new resources');
+          editorLayout.setMode('advanced',false);
           controller=new UIController(runtime,root);
           check(controller.openWorldResource({kind:'spot',id:'base:spot:credit_printer'},true,'pack:'+id),'failed to open World author source');
           const find=(selector,condition=Boolean)=>wait(()=>{
@@ -123,6 +175,14 @@ it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and au
             const node=popup(selector);
             return condition(node)&&node;
           },'missing '+selector+': '+popup('[data-working-init-error]')?.textContent);
+          const worldVersions=await find('.editor-workspace__ribbon [data-editor-workspace-action="review-world-file-versions"]');
+          check(!popup('[data-ias-restore]'),'old embedded restore remained');
+          worldVersions.click();
+          await wait(()=>popup('[data-author-version-preview]')?.textContent.includes('credit_printer'),'World Ribbon cannot show original');
+          popup('[data-author-version="applied"]').click();
+          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('上个可运行版本不可用'),'temporary demo falsely had a formal adoption');
+          popup('[data-author-version-close]').click();
+          await wait(()=>!popup('dialog.author-version-dialog[open]'),'cannot return from World preview');
           const set=async(selector,value)=>{
             const field=await find(selector,node=>node && (node.tagName!=='SELECT'
               || [...node.options].some(option=>option.value===value)&&!node.disabled));
@@ -192,20 +252,24 @@ it.skipIf(!chrome || chrome==='manual')('clicks the three restore sources and au
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));
   const address=server.address();
   if(!address||typeof address==='string')throw Error('Missing test server');
-  const child=spawn(chrome!,['--headless','--disable-gpu','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,
+  const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,
     `http://127.0.0.1:${address.port}/`],{stdio:'ignore'});
   child.on('error',error=>report(String(error)));
   const timeout=setTimeout(()=>report('Chromium did not report'),30000);
   try {
     const evidence=await result;
     console.info(evidence);
-    expect(evidence).toMatch(/^restore UI: invalid r999/);
+    expect(evidence).toMatch(/^readonly version switches and cancel/);
     expect(evidence).toContain('preset UI: custom, not-yet-adopted');
   } finally {
     clearTimeout(timeout);
-    child.kill();
     server.closeAllConnections();
     server.close();
-    await rm(profile,{recursive:true,force:true,maxRetries:3,retryDelay:100});
+    if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
+      const exited = once(child,'exit');
+      child.kill();
+      await Promise.race([exited, sleep(2500)]);
+    }
+    await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});
   }
 },40000);

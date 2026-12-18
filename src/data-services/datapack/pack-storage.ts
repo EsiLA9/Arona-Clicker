@@ -352,13 +352,16 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       tx => requestResult(tx.objectStore(authorStores.file).get([recordId, normalizeArchivePath(path), fileRevision])));
   }
 
-  readAuthorFileAt(recordId: string, path: string, revision: number, recordEpoch: string): Promise<AuthorFile | undefined> {
+  readAuthorFileAt(recordId: string, path: string, revision: number, recordEpoch: string, fileRevision?: number): Promise<AuthorFile | undefined> {
     const normalized = normalizeArchivePath(path);
     return this.transaction([authorStores.pack, authorStores.revision, authorStores.file], 'readonly', async tx => {
       const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId));
       if (!root || root.recordEpoch !== recordEpoch) throw new AuthorWriteConflict('record-replaced', '作者文件记录已变化。');
       const manifest = await requestResult<AuthorPackRevision | undefined>(tx.objectStore(authorStores.revision).get([recordId, revision]));
       const file = manifest?.files.find(row => row.path === normalized);
+      if (fileRevision !== undefined && file?.fileRevision !== fileRevision) {
+        throw new Error('采用记录与作者文件版本不符。');
+      }
       return file && requestResult<AuthorFile | undefined>(tx.objectStore(authorStores.file).get([recordId, normalized, file.fileRevision]));
     });
   }

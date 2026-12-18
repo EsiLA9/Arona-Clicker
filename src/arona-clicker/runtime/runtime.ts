@@ -29,7 +29,7 @@ import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDige
 import { buildWorkingInput, PackWorkingCopies, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
-import type { AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
+import type { AuthorFile, AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
 import { writeZipArchive } from '../../data-services/archive/archive-writer';
 import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, buildReleaseContent,
   type PackReleaseReport, type ReleasePackReport } from '../../data-services/datapack/pack-release';
@@ -69,6 +69,22 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 }
 
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
+
+export type AuthorEditorFileSource = 'baseline' | 'applied';
+export interface AuthorEditorFileVersion {
+  readonly source: AuthorEditorFileSource;
+  readonly recordId: string;
+  readonly path: string;
+  readonly revision: number;
+  readonly recordEpoch: string;
+  readonly adoptionId?: string;
+  readonly fileRevision?: number;
+}
+
+function sameAuthorFileVersion(a: AuthorEditorFileVersion, b: AuthorEditorFileVersion): boolean {
+  return a.source === b.source && a.recordId === b.recordId && a.path === b.path && a.revision === b.revision
+    && a.recordEpoch === b.recordEpoch && a.adoptionId === b.adoptionId && a.fileRevision === b.fileRevision;
+}
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
   const replacedModNames = new Set([...previousModNames, replacement.modName ?? 'base']);
@@ -1659,6 +1675,42 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async discardAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
     return this.packageLibrary.discardAuthorSwitchDraft(stamp);
+  }
+
+  private authorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): AuthorEditorFileVersion {
+    const root = this.workingCopies.authorSnapshot(recordId)?.root;
+    if (this.destroyed || !root) throw new Error('当前工作文件还没有可核对的作者基线。');
+    if (source === 'baseline') return { source, recordId, path, recordEpoch: root.recordEpoch, revision: root.baseline };
+
+    // The formal adoption keeps source revision identifiers, not a second writable project.
+    const adoption = this.adoptedInstanceId === this.active.id ? this.adoptedHead : undefined;
+    const selected = adoption?.sources.find(row => row.recordId === recordId);
+    const file = selected?.kind === 'saved' && selected.files.find(item => item.path === path);
+    if (!adoption || selected?.kind !== 'saved' || selected.recordEpoch !== root.recordEpoch || !file) {
+      throw new Error('当前运行记录没有这份文件的确切作者版本。');
+    }
+    return { source, recordId, path, recordEpoch: root.recordEpoch, revision: selected.head,
+      adoptionId: adoption.adoptionId, fileRevision: file.fileRevision };
+  }
+
+  async readAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource):
+  Promise<{ version: AuthorEditorFileVersion; file: AuthorFile }> {
+    const version = this.authorEditorFileVersion(recordId, path, source);
+    const file = await this.packageLibrary.readAuthorFileAt(recordId, path, version.revision, version);
+    if (!sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source))) {
+      throw new Error('读取期间版本已变化，请重新查看。');
+    }
+    return { version, file };
+  }
+
+  async makeAuthorEditorFileVersionCurrent(version: AuthorEditorFileVersion, copy: PackWorkingCopy, isCurrent: () => boolean) {
+    const { recordId, path, source, revision } = version;
+    const same = () => isCurrent() && sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source));
+    if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !same()) {
+      throw new Error('当前文档或所选版本已变化，未替换工作稿。');
+    }
+    return this.workingCopies.restoreAuthorBytes(copy, path,
+      () => this.packageLibrary.readAuthorFileAt(recordId, path, revision, version), same, { replaceEdit: true });
   }
 
   async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline' | 'applied',
