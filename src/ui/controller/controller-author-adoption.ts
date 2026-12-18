@@ -28,6 +28,14 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     packs.getPackCatalog?.().entries.map(entry => [entry.id, entry.contentDigest]),
   ]);
   const observed = basis();
+  const enabled = new Set(draft.enabledIds);
+  const modules = new Set((packs.getPackCatalog?.().entries ?? []).filter(entry => enabled.has(entry.id)).map(entry => entry.modName));
+  const getChoices = () => (ctrl.host.author?.getAuthorContentSession?.()?.choices() ?? []).filter(choice => modules.has(choice.key.mod));
+  const versions = getChoices();
+  const versionsUnchanged = () => {
+    const latest = getChoices();
+    return latest.length === versions.length && versions.every((choice, i) => choice === latest[i]);
+  };
   const showLocal = ctrl.hasUnsubmittedAuthorInput();
   let states: readonly PackWorkState[] | undefined;
   let inspecting = false;
@@ -41,7 +49,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       notifyStale();
       return;
     }
-    const ticket = basis() === observed ? configuration.begin(selection.revision, observed) : undefined;
+    const ticket = basis() === observed && versionsUnchanged() ? configuration.begin(selection.revision, observed) : undefined;
     if (!ticket) { notifyStale(); return; }
     const release = ctrl.lockWorkspaceAdoption();
     if (!release) {
@@ -120,7 +128,9 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     body: '<p>只采用下列启用包。作者文件保存与游戏采用是两步；校验失败不改写当前运行版本。</p>'
       + (port.mode === 'session-only' ? '<p>当前为临时会话，不写正式采用及玩家进度。</p>' : '')
       + (showLocal ? '<p>还有未提交的标签输入。可继续编辑，或只采用已保存的文件。未提交输入只留在本页面。</p>' : '')
-      + '<ul data-pack-application-states></ul><p data-pack-preflight-status role="status"></p>',
+      + '<ul data-pack-application-states></ul>'
+      + (versions.length ? '<p>这次采用会使用下列历史内容，其它声明仍取本次选定的文件。</p><ul data-adoption-author-versions></ul>' : '')
+      + '<p data-pack-preflight-status role="status"></p>',
     footer: '<button type="button" class="modal-close">继续编辑</button>'
       + (port.preflight ? '<button type="button" class="mini-action" data-modal-action="preflight-datapack" disabled>检查已保存版本</button>' : '')
       + '<button type="button" class="mini-action" data-modal-action="apply-datapack-saved" disabled>只采用已保存版本</button>'
@@ -129,7 +139,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     onAction: action => {
       if (!dialog.isConnected) return;
       if (action === 'preflight-datapack' && port.preflight && states && !inspecting && nav.confirmCurrent()) {
-        if (basis() !== observed || configuration.read()?.revision !== selection.revision) { notifyStale(); return; }
+        if (basis() !== observed || !versionsUnchanged() || configuration.read()?.revision !== selection.revision) { notifyStale(); return; }
         const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="preflight-datapack"]')!;
         const status = dialog.querySelector('[data-pack-preflight-status]')!;
         inspecting = button.disabled = true;
@@ -142,6 +152,13 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       else if (action === 'apply-datapack-new') void run(false, true);
     },
   });
+  dialog.querySelector('[data-adoption-author-versions]')?.replaceChildren(...versions.map(choice => {
+    const item = document.createElement('li');
+    const row = choice.value as { name?: unknown; openingTitle?: unknown; title?: unknown } | null;
+    const name = [row?.name, row?.openingTitle, row?.title].find(value => typeof value === 'string' && value.trim());
+    item.textContent = (name ?? choice.key.id) + ' · ' + (choice.mode === 'baseline' ? '上一大版本' : '上次可运行') + ' · ' + choice.source.label;
+    return item;
+  }));
   const list = dialog.querySelector<HTMLUListElement>('[data-pack-application-states]')!;
   list.textContent = '正在核对将采用的已保存修订…';
   void packs.readPackWorkStates(draft.enabledIds).then(rows => {

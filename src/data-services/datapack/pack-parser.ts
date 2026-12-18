@@ -1,4 +1,4 @@
-import { readDeclaredProject } from './declared-project';
+import { readDeclaredProject, type DeclaredProjectOverlay } from './declared-project';
 import { formatProjectDiagnostic, type ProjectDiagnostic } from './project-source';
 import type { Datapack } from '../contracts/datapack';
 import type { PackManifest } from './manifest';
@@ -54,7 +54,8 @@ export async function parsePack(source: PackSource | SourceSnapshot, onProgress?
   return (await parsePackWithProject(source, onProgress)).parsed;
 }
 
-export async function parsePackWithProject(source: PackSource | SourceSnapshot, onProgress?: PackProgressReporter) {
+export async function parsePackWithProject(source: PackSource | SourceSnapshot, onProgress?: PackProgressReporter,
+  overlay?: DeclaredProjectOverlay) {
   const snapshot = await snapshotSource(source);
   const { entries } = snapshot;
   if (snapshot.kind === 'file') throw new PackParseError('单文件仅供编辑。');
@@ -72,7 +73,7 @@ export async function parsePackWithProject(source: PackSource | SourceSnapshot, 
   const advance = () => onProgress?.(++completed, total);
   onProgress?.(completed, total);
   advance();
-  const project = await readDeclaredProject(snapshot, rawManifest, 'images', advance);
+  const project = await readDeclaredProject(snapshot, rawManifest, 'images', advance, overlay);
   if (project.status !== 'complete' || !project.manifest) {
     const first = project.diagnostics[0];
     throw new PackParseError(first.message, first.path, project.diagnostics);

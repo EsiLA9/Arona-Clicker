@@ -4,16 +4,26 @@ import { declaredDocumentFacts } from './declared-document';
 import { isListField, isSingletonField, mergeFragments, type DatapackFragment } from './fragment-parser';
 import { parsePackManifest, type PackManifest } from './manifest';
 import type { DefinitionRecord, ProjectDiagnostic, ProjectRead, SourceFile, SourcePoint } from './project-source';
-import { isPackImagePath, normalizeProjectPath, type SourceSnapshot } from './source-snapshot';
+import { SourceError, isPackImagePath, normalizeProjectPath, type SourceSnapshot } from './source-snapshot';
 
 const root = 'datapack.json';
 const compare = (a = '', b = '') => a < b ? -1 : a > b ? 1 : 0;
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
+/** Only fixed candidate inputs may transform a decoded declaration file, before local facts. */
+export type DeclaredProjectOverlay = ReadonlyMap<string, (raw: Record<string, unknown>) => Record<string, unknown>>;
+
 let request = 0;
 
-export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest: unknown, bytes: boolean | 'images', advance?: () => void): Promise<ProjectRead> {
+/** Resolve places for an overlay, without treating any draft declaration as validated content. */
+export async function readDeclaredLocations(snapshot: SourceSnapshot): Promise<ProjectRead> {
+  const manifest = snapshot.entries.find(entry => entry.path === root);
+  if (!manifest) throw new SourceError('manifest', root, '缺少根目录 datapack.json。');
+  return readDeclaredProject(snapshot, await manifest.decode(), false, undefined, undefined, true);
+}
+
+export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest: unknown, bytes: boolean | 'images', advance?: () => void, overlay?: DeclaredProjectOverlay, locationsOnly = false): Promise<ProjectRead> {
   const project = 'declared-' + ++request;
   const definitions: DefinitionRecord[] = [];
   const files: SourceFile[] = [];
@@ -48,7 +58,7 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
   }
 
   function collect(path: string, raw: Record<string, unknown>) {
-    const facts = declaredDocumentFacts(raw);
+    const facts = declaredDocumentFacts(raw, locationsOnly);
     partial ||= facts.partial;
     for (const { name: table, rows: localRows } of facts.tables) {
       const rows = groups.get(table) ?? [];
@@ -91,7 +101,24 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
     report({ path: '.' }, 'source.changed', message(error), 'decode');
     return { ...result, counts: snapshot.counts, files: [], status: 'incomplete' };
   }
-  for (const file of files) if (file.raw) collect(file.path, file.raw);
+  const pending = new Map(overlay);
+  for (const file of files) if (file.raw) {
+    const transform = pending.get(file.path);
+    if (transform) {
+      pending.delete(file.path);
+      try { file.raw = transform(file.raw); }
+      catch (error) { report({ path: file.path }, 'selection.changed', message(error)); continue; }
+    }
+    collect(file.path, file.raw);
+  }
+  for (const path of pending.keys()) {
+    report({ path }, 'selection.missing', '选定声明的当前文件已缺失或无法解析。');
+  }
+
+  if (locationsOnly) {
+    for (const rows of groups.values()) definitions.push(...rows);
+    return { ...result, counts: snapshot.counts, manifest, status: 'incomplete' };
+  }
 
   const fragment: DatapackFragment = { lists: {}, singletons: {} };
   const order = manifest.order ?? {};

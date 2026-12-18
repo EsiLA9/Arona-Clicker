@@ -1,3 +1,4 @@
+import type { DeclaredProjectOverlay } from './declared-project';
 import { versionedBuildInput, type BuildLaneInput } from './content-build-lane';
 import { isAuthorPinFor } from './author-source-proof';
 import type { ContentInput } from './content-build';
@@ -26,8 +27,8 @@ export function inspectWorkingProject(snapshot: SourceSnapshot): Promise<Project
   return readProject(snapshot, false);
 }
 
-type SavedAuthorProjectInput = BuildLaneInput & {
-  compile(snapshot: SourceSnapshot): Promise<ContentInput>;
+type AuthorProjectInput = BuildLaneInput & {
+  compile(snapshot: SourceSnapshot, overlay?: DeclaredProjectOverlay): Promise<ContentInput>;
 };
 
 /**
@@ -39,7 +40,7 @@ export function savedAuthorProjectInput(
   record: StoredPack,
   preview: AuthorPackPreview,
   options: { readonly savedOnly?: boolean } = {},
-): SavedAuthorProjectInput {
+): AuthorProjectInput {
   const { root } = preview;
   if (!root || !isAuthorPinFor(preview, record)) {
     throw new Error('未取得与包记录对应的已保存作者文件。');
@@ -55,13 +56,13 @@ export function savedAuthorProjectInput(
   });
   return Object.freeze({
     ...input,
-    async compile(snapshot: SourceSnapshot) {
+    async compile(snapshot: SourceSnapshot, overlay?: DeclaredProjectOverlay) {
       try {
         if (!isSnapshotOf(snapshot, source)) throw new Error('构建读取的快照不属于当前的固定作者来源。');
         if (firstPending) {
           throw new Error(`[${firstPending.path}] ${firstPending.declarationId}.${firstPending.fieldPath} 有尚未修正的字段输入。`);
         }
-        const { parsed, project } = await parsePackWithProject(snapshot);
+        const { parsed, project } = await parsePackWithProject(snapshot, undefined, overlay);
         return { record: storedPackFromParsed(parsed, record), revision: root.head, project };
       } catch (error) {
         const message = `${record.manifest.modName}@${record.manifest.version}：`
@@ -71,4 +72,20 @@ export function savedAuthorProjectInput(
       }
     },
   });
+}
+
+/** Trial consumes the accepted work in memory; no flush or generation of a saved author revision. */
+export function workingAuthorCandidateInput(copies: Pick<PackWorkingCopies, 'workingFileVector'>,
+  copy: PackWorkingCopy, record: StoredPack): AuthorProjectInput {
+  const input = workingProjectInput(copies, copy);
+  return {
+    ...input,
+    async compile(snapshot: SourceSnapshot, overlay?: DeclaredProjectOverlay) {
+      if (!isSnapshotOf(snapshot, input.source)) throw new Error('构建读取的快照不属于当前工作稿。');
+      const pending = copy.fieldInputs?.[0];
+      if (pending) throw new Error(`[${pending.path}] ${pending.id}.${pending.field} 有尚未修正的字段输入。`);
+      const { parsed, project } = await parsePackWithProject(snapshot, undefined, overlay);
+      return { record: storedPackFromParsed(parsed, record, copy.sourceVersion), revision: copy.revision, project };
+    },
+  };
 }

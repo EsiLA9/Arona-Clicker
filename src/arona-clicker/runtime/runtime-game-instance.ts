@@ -911,7 +911,7 @@ export class GameInstance {
   }
 
   previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent,
-    onPrepared?: (entryId: string, storyId: string) => void): StoryAuthoringPreviewResult {
+    onPrepared?: (entryId: string, storyId: string) => void, prepared?: PreparedContent): StoryAuthoringPreviewResult {
     // The sandbox uses the runtime's enabled packs, while a draft may target an unapplied directory.
     patch = { ...patch,
       stories: patch.stories.map(({ directoryId, hierarchyString, ...story }) => story),
@@ -929,7 +929,7 @@ export class GameInstance {
       sandbox.dispose();
     };
     try {
-      const content = source ? prepareCompiledDatapacks(source.datapacks) : this.boundContent;
+      const content = prepared ?? (source ? prepareCompiledDatapacks(source.datapacks) : this.boundContent);
       if (!content) throw new Error('当前没有可试播的内容。');
       sandbox.bindContent(content, { enterDefaultInit: false });
       for (const pack of source?.images ?? []) sandbox.pics.register(pack.manifest.modName, pack.images);

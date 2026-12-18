@@ -19,7 +19,7 @@ const packKeys = ['setPackEnabled', 'reorderPacks', 'applyEnabledPacks', 'remove
 const authorKeys = ['listAuthorSwitchRecovery', 'restoreAuthorSwitchRecovery', 'discardAuthorSwitchRecovery', 'exportAuthorSwitchRecovery',
   'openWorkingContentQuery', 'openPackWorkingCopy', 'canOpenAuthorFilePack', 'hasStoredAuthorFilePack', 'openAuthoringWorkingView', 'restoreAuthorEditorFile',
   'hasAuthorEditorFileVersion', 'readAuthorEditorFileVersion', 'makeAuthorEditorFileVersionCurrent',
-  'authorPathContinues', 'getAppliedWorkingRevision', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
+  'authorPathContinues', 'getAuthorContentSession', 'getAppliedWorkingRevision', 'createWorkingStoryAuthoringPreview'] as const satisfies readonly MethodKeys<AronaClickerRuntime>[];
 const workingKeys = ['actionTicket', 'retryAction', 'saveAction', 'savedStamp', 'authorBaseline', 'authorHead', 'authorSaveState', 'authorSnapshot', 'commitAuthorOrganization', 'flush', 'freeze',
   'get', 'isAuthorView', 'isDirty', 'owns', 'reconcileAuthorView', 'redo', 'restoreBaselineFile', 'savedRevision', 'subscribe',
   'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'workingFileVector', 'workingStamp'] as const satisfies readonly MethodKeys<PackWorkingCopies>[];
@@ -28,9 +28,9 @@ type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
   | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
 export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available' | 'hasUnsavedWork'>;
 export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
-  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion'>>
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
  & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
-  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion'>>
+  | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
  & { readonly workingCopies: RuntimeWorkingCopyPort };
 
 type IoKeys = 'registerParsedPack' | 'registerZipSource' | 'registerEditableArchive';

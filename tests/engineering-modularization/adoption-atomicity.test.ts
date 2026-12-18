@@ -634,3 +634,133 @@ it.each([false, true])('does not reopen a clear-progress attempt whose durable o
   const cold = await startup('0559-clear-indeterminate');
   expect(cold.game.state.activeInit).toBe(written ? '' : DEFAULT_INIT_ID);
 });
+
+it('organizes chosen declarations before schema and links, stamps the actual current rows, and cold boots the exact adopted mix', async () => {
+  const a = await startup('0640-mixed');
+  const fork = await a.game.createAuthorEditingPack(a.game.getRunningPackId('base')!, 'mixed-0640');
+  expect(fork.ok, fork.message).toBe(true);
+  const id = fork.packRecordId!;
+  const copy = await a.game.openAuthoringWorkingView(id);
+  const selected = { ...a.library.configuration(), enabledIds: a.library.configuration().enabledIds
+    .map(record => record === a.game.getRunningPackId('base') ? id : record) };
+  const originalSaved = a.game.workingCopies.savedStamp(id)!;
+  const mounted = await a.game.applySavedConfiguration(selected, [originalSaved], true);
+  expect(mounted, mounted.message).toMatchObject({ ok: true });
+  const exit = a.game.acquireWorkspaceAuthoring();
+  try {
+    const session = a.game.getAuthorContentSession()!;
+    const entry={mod:'base', type:'activeStories', id:'base:activestory:shiroko_drink'} as const;
+    const story={mod:'base', type:'stories', id:'base:story:shiroko_drink'} as const;
+    const one = await session.read(entry);
+    const two = await session.read(story);
+    if (one.kind !== 'ready' || two.kind !== 'ready') throw new Error(JSON.stringify([one,two]));
+    const current = a.game.workingCopies.get(id)!;
+    const documents = new Map([one.source.path, two.source.path].map(path => [path,
+      JSON.parse(workingFileText(current, current.baseline.find(file => file.path === path)!)) as Record<string, any>]));
+    const firstStory = documents.get(two.source.path)!;
+    const firstEntry = documents.get(one.source.path)!;
+    const character = { mod:'base', type:'characters', id:'shiroko' } as const;
+    const c2 = await session.choose(character, 'lastRunnable');
+    if (c2.kind !== 'ready') throw new Error(JSON.stringify(c2));
+    const characterFile = documents.get(c2.source.path) ?? JSON.parse(workingFileText(current, current.baseline.find(file=>file.path===c2.source.path)!));
+    documents.set(c2.source.path, characterFile);
+    characterFile.characters.find((row: {id:string})=>row.id===character.id).name = 'C3-to-ignore';
+    const item = a.game.registry.items.keys().next().value!;
+    const itemKey={mod:'base',type:'items',id:item} as const;
+    const d2 = await session.read(itemKey);
+    if (d2.kind !== 'ready') throw new Error(JSON.stringify(d2));
+    const itemFile = documents.get(d2.source.path) ?? JSON.parse(workingFileText(current, current.baseline.find(file=>file.path===d2.source.path)!));
+    documents.set(d2.source.path, itemFile);
+    itemFile.items.find((row:{id:string})=>row.id===item).name = 'D3-current';
+    firstStory.stories.find((row:{id:string})=>row.id===story.id).name = 'B3-fat-frozen';
+    const a3 = firstEntry.activeStories.find((row:{id:string})=>row.id===entry.id);
+    a3.openingTitle='A3-not-preparable';
+    a3.activation={kind:'random',weight:1}; // local Entry schema will reject it before any link can rescue it
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // no unrelated idle autosave while inspecting trial
+    const draft = a.game.workingCopies.writeFrom(current, [...documents].map(([path, data]) => ({path,text:JSON.stringify(data)})));
+    const oldPlayer = (await a.adoption.read())!.head.adoptionId;
+    const oldAuthorHead = (await a.store.readAuthorPack(id))!.head;
+    const priorEntry = await a.store.readAuthorLastRunnable(id, entry);
+    const priorCharacter = await a.store.readAuthorLastRunnable(id, character);
+    const priorThing = await a.store.readAuthorLastRunnable(id, itemKey);
+
+    const invalid = await a.game.createWorkingStoryAuthoringPreview(draft, entry.id);
+    expect(invalid.ok).toBe(false);
+    expect(await a.store.readAuthorLastRunnable(id,itemKey)).toEqual(priorThing);
+    const choice = await session.choose(entry, 'baseline');
+    expect(choice).toMatchObject({kind:'ready',mode:'baseline'});
+    const expired = await a.game.createWorkingStoryAuthoringPreview(draft, entry.id,
+      {path:one.source.path,kind:'entry',id:entry.id,current:()=>false});
+    expect(expired.ok).toBe(false);
+    expect(await a.store.readAuthorLastRunnable(id,itemKey)).toEqual(priorThing);
+    const actual = { story:'', character:undefined as unknown, item:'' };
+    const bind = GameInstance.prototype.bindContent;
+    const observer = vi.spyOn(GameInstance.prototype, 'bindContent').mockImplementation(function(this:GameInstance, ...args) {
+      bind.apply(this, args);
+      actual.story=this.registry.stories.get(story.id)?.name ?? '';
+      actual.character=this.registry.characters.get(character.id);
+      actual.item=this.registry.items.get(item)?.name ?? '';
+    });
+    const publish = a.library.recordAuthorLastRunnable.bind(a.library);
+    let reached!: () => void, resume!: () => void;
+    const frozen = new Promise<void>(resolve => { reached = resolve; });
+    const barrier = new Promise<void>(resolve => { resume = resolve; });
+    const publication = vi.spyOn(a.library, 'recordAuthorLastRunnable').mockImplementationOnce(async (rows, current) => {
+      reached();
+      await barrier;
+      return publish(rows, current);
+    });
+    const preparing = a.game.createWorkingStoryAuthoringPreview(draft, entry.id);
+    try {
+      // Do not wait indefinitely if the actual engine rejects before reaching the prepared event.
+      expect(await Promise.race([frozen.then(() => true), preparing.then(() => false)])).toBe(true);
+      const future = structuredClone(firstStory);
+      future.stories.find((row:{id:string})=>row.id===story.id).name = 'B4-entered-after-freeze';
+      const b4 = a.game.workingCopies.writeFrom(draft,[{path:two.source.path,text:JSON.stringify(future)}]);
+      expect(workingFileText(b4,b4.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
+    } finally {
+      resume();
+    }
+    const preview = await preparing;
+    publication.mockRestore();
+    observer.mockRestore();
+    expect(preview, preview.ok ? '' : preview.message).toMatchObject({ok:true});
+    if (!preview.ok) return;
+    const decisions = preview.preview.getDecisions();
+    expect(decisions).toMatchObject({entryTitle:(one.value as {openingTitle:string}).openingTitle,
+      pending:{kind:'entry',items:[{requirement:{met:false}}]}});
+    expect(preview.preview.decide(decisions.pending!.id,{[entry.id]:'fail'})).toMatchObject({ok:true});
+    expect(preview.preview.getView()).toBeNull();
+    preview.preview.close();
+    expect(actual.story).toBe('B3-fat-frozen');
+    expect(actual.item).toBe('D3-current');
+    expect(actual.character).not.toMatchObject({name:'C3-to-ignore'});
+    expect(await a.store.readAuthorLastRunnable(id, entry)).toEqual(priorEntry);
+    expect(await a.store.readAuthorLastRunnable(id, character)).toEqual(priorCharacter);
+    expect(await a.store.readAuthorLastRunnable(id, story)).toMatchObject({value:{name:'B3-fat-frozen'}});
+    expect(await a.store.readAuthorLastRunnable(id, itemKey)).toMatchObject({value:{name:'D3-current'}});
+    expect((await a.store.readAuthorPack(id))?.head).toBe(oldAuthorHead);
+    expect((await a.adoption.read())!.head.adoptionId).toBe(oldPlayer);
+    expect(a.game.registry.items.get(item)?.name).not.toBe('D3-current');
+
+    const restoredDraft = a.game.workingCopies.get(id)!;
+    expect(workingFileText(restoredDraft, restoredDraft.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
+    a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}]);
+    const preflight = await a.game.preflightSavedConfiguration(selected, [originalSaved]);
+    expect(preflight, preflight.message).toMatchObject({ok:true});
+    expect(preflight.message).toContain(entry.id);
+    expect(preflight.message).toContain(character.id);
+    expect(await a.store.readAuthorLastRunnable(id, story)).toMatchObject({value:{name:'B3-fat-frozen'}});
+    expect((await a.adoption.read())!.head.adoptionId).toBe(oldPlayer);
+    const adopted = await a.game.applyWorkspaceConfiguration(selected);
+    expect(adopted, adopted.message).toMatchObject({ok:true});
+    const cold = await startup('0640-mixed');
+    expect(cold.game.registry.stories.get(story.id)?.name).toBe('B3-fat-frozen');
+    expect(cold.game.registry.items.get(item)?.name).toBe('D3-current');
+    expect(cold.game.registry.characters.get(character.id)).not.toMatchObject({name:'C3-to-ignore'});
+    expect(cold.game.registry.activeStories.get(entry.id)?.openingTitle).toBe((one.value as {openingTitle:string}).openingTitle);
+    const saved = await cold.game.openAuthoringWorkingView(id);
+    const disk = JSON.parse(workingFileText(saved, saved.baseline.find(file=>file.path===one.source.path)!));
+    expect(disk.activeStories.find((row:{id:string})=>row.id===entry.id).openingTitle).toBe('A3-not-preparable');
+  } finally { exit(); }
+}, 60_000);

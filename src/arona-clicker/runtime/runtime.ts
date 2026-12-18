@@ -6,6 +6,11 @@ import type { WorldTransitionMode } from '../services/world/init-service';
 import type { RestoreHold } from './restore-plan';
 import { createRuntimeContentBrowser } from '../../data-services/registry/runtime-content-browser';
 import { createContentQueryProjection, type ContentQuery, type ContentQueryScope } from '../../data-services/authoring/content-query';
+import { AuthorContentSession } from '../../data-services/authoring/author-content-session';
+import { AuthorContentSources } from '../../data-services/authoring/author-content-sources';
+import type { ContentId } from '../../data-services/authoring/content-id';
+import { authorCandidateSelections, authorLastRunnable, compileAuthorCandidate, effectiveAuthorCandidate,
+  type AuthorCandidateCapture, type CandidateSource } from './runtime-author-candidate';
 import { WorkingContentQueries, type WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { sameAuthorSwitchDraft, sealAuthorSwitchDraftRequest, type AuthorSwitchDraftStamp } from '../../data-services/datapack/author-switch-draft';
 import { AuthorActionNotSaved, AuthorSaveUnconfirmed, AuthorWriteConflict, sameAuthorRecord, sameSavedStamp, type SavedStamp, type WorkingStamp } from '../../data-services/datapack/author-save-contract';
@@ -26,10 +31,10 @@ import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
 import type { GameInstanceOptions } from './runtime-options';
 import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDigest, type AppliedPackSnapshot, type DatapackSelectionSlot, type PackConfigurationDraft, type StoredPack } from '../../data-services/datapack/pack-manager';
-import { buildWorkingInput, PackWorkingCopies, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { PackWorkingCopies, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
-import type { AuthorFile, AuthorFileCommit, AuthorPreviewRun } from '../../data-services/datapack/pack-file-storage';
+import type { AuthorFile, AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
 import { writeZipArchive } from '../../data-services/archive/archive-writer';
 import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, buildReleaseContent,
   type PackReleaseReport, type ReleasePackReport } from '../../data-services/datapack/pack-release';
@@ -51,10 +56,10 @@ import { ThemeContentEditorService } from '../services/presentation/theme-conten
 import { RuntimeDefinitionEditor, SpotContentService } from '../services/world/spot-content-service';
 import type { RuntimeModStateSnapshot, RuntimeSpotMutation, RuntimeSpotMutationResult, RuntimeSpotRevealTriggerDraft, RuntimeWorldApplyResult, RuntimeWorldDraft, RuntimeWorldStateSnapshot } from '../contracts/runtime/runtime-content';
 import { decodeSpotContent } from '../../data-services/authoring/content-policy-dsl';
-import { buildContent, prepareCompiledDatapacks, preparedMergedDefinition, validateDatapacks, validateStoryValue, type ContentInput, type PreparedContent } from '../../data-services/datapack/content-build';
+import { buildContent, prepareCompiledDatapacks, preparedMergedDefinition, validateDatapacks, validateStoryValue, type PreparedContent } from '../../data-services/datapack/content-build';
 
 import { ContentBuildLane } from '../../data-services/datapack/content-build-lane';
-import { savedAuthorProjectInput } from '../../data-services/datapack/content-project-input';
+import { savedAuthorProjectInput, workingAuthorCandidateInput } from '../../data-services/datapack/content-project-input';
 import { AdoptionConflict, durableHead, sameDurableHead, type AdoptionHead,
   type AdoptionIdentity, type AdoptionSource, type AdoptionStore, type DurableHead, type ProgressSlot } from '../../data-services/datapack/adoption-store';
 import { adoptionDigest, canonicalAdoptionJson } from '../../data-services/datapack/adoption-digest';
@@ -123,7 +128,8 @@ interface CandidateGame {
  */
 export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatalogReadModel, PackCatalogCommands {
   private readonly packageLibrary: PackageLibrary;
-  private readonly adoptedBuildLane = new ContentBuildLane<ContentInput[]>();
+  private readonly adoptedBuildLane = new ContentBuildLane<Awaited<ReturnType<typeof compileAuthorCandidate>>>();
+  private readonly trialBuildLane = new ContentBuildLane<Awaited<ReturnType<typeof compileAuthorCandidate>>>();
   private readonly gameOptions: AronaClickerRuntimeOptions;
   private active: OwnedGame;
   private nextInstanceId = 1;
@@ -690,7 +696,50 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   retireLegacyAuthoring(): void { this.fileOnlyAuthoring = true; }
   private applyingWorkspace = false;
   private authoringCheckpoint?: { revision: number; instanceId: number };
-  private workspaceEditors?: { owner: OwnedGame; borrowers: number; release: () => void };
+  private workspaceEditors?: { owner: OwnedGame; borrowers: number; release: () => void; versions: AuthorContentSession;
+    sources: Map<string, () => void>; port?: ReturnType<AronaClickerRuntime['getAuthorContentSession']> };
+  private preparationSerial = 0;
+  private authorContentSources?: AuthorContentSources;
+
+  getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'clear' | 'subscribe'> | undefined {
+    const group = this.workspaceEditors;
+    if (!group) return;
+    for (const record of this.activeRecords) {
+      if (!group.sources.has(record.id) && this.workingCopies.isAuthorView(record.id)) {
+        group.sources.set(record.id, this.workingCopies.subscribe(record.id, () => group.versions.currentChanged(record.id)));
+      }
+    }
+    const { versions } = group;
+    return group.port ??= Object.freeze({
+      read: versions.read.bind(versions), choose: versions.choose.bind(versions), choices: versions.choices.bind(versions),
+      choice: versions.choice.bind(versions), clear: versions.clear.bind(versions), listSources: versions.listSources.bind(versions),
+      subscribe: versions.subscribe.bind(versions),
+    });
+  }
+
+  private authorVersionOwner(key: ContentId): StoredPack | undefined {
+    const id = this.getRunningPackId(key.mod);
+    return id && this.packageLibrary.getPack(id) || undefined;
+  }
+
+  private createAuthorContentSession() {
+    const owner = (key: ContentId) => this.authorVersionOwner(key);
+    const sources = this.authorContentSources ??= new AuthorContentSources({
+      owner, library: this.packageLibrary, workingCopies: this.workingCopies,
+    });
+    return new AuthorContentSession({ sources, owner: key => {
+      const record = owner(key);
+      return record?.authorRecordEpoch && packEditingMode(record) === 'editing'
+        ? { recordId: record.id, recordEpoch: record.authorRecordEpoch } : undefined;
+    } });
+  }
+
+  private disposeAuthorContentSession(group: NonNullable<AronaClickerRuntime['workspaceEditors']>): void {
+    for (const unsubscribe of group.sources.values()) unsubscribe();
+    group.sources.clear();
+    group.versions.dispose();
+  }
+
   private readonly runningPackRecords = new WeakMap<Datapack, string | undefined>();
   private readonly storyOverlaySources = new WeakMap<Datapack, string | undefined>();
   private readonly loadedStoryPackMetadata = new WeakMap<Datapack, Pick<StoredPack, 'manifest' | 'images'>>();
@@ -966,7 +1015,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     candidate.owner.game.dispose();
   }
 
-  private activateGame(candidate: CandidateGame): void {
+  private activateGame(candidate: CandidateGame, keepAuthorSession = false): void {
     if (candidate.consumed || this.destroyed || candidate.expected !== this.active) throw new Error('候选游戏已失效。');
     const old = this.active;
     if (this.observing || old.game.mutations.commandCommit.isBusy) throw new Error('当前操作尚未稳定，不能接管游戏。');
@@ -975,6 +1024,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     candidate.consumed = true;
     this.active = candidate.owner;
     if (this.workspaceEditors?.owner === old) {
+      if (!keepAuthorSession) this.disposeAuthorContentSession(this.workspaceEditors);
       this.workspaceEditors = undefined;
       this.authoringCheckpoint = undefined;
     }
@@ -1172,7 +1222,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   private async buildPackageCandidate(inputs: readonly StoredPack[], copies: Map<string, PackWorkingCopy>, beforeValidate?: () => void,
-    savedOnly = false, expected = new Map<string, SavedStamp>(), beforeLane?: () => void) {
+    savedOnly = false, expected = new Map<string, SavedStamp>(), beforeLane?: () => void,
+    versions?: AuthorCandidateCapture) {
     const owner = this.active;
     const pinned = await this.pinCandidateAuthors(inputs);
     beforeLane?.();
@@ -1188,25 +1239,28 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       expected.delete(id);
     }
     if (expected.size) throw new Error('选择中的作者版本已不存在。');
-    const sources = inputs.flatMap(record => {
+    const sources = inputs.flatMap<CandidateSource>(record => {
       const snapshot = pinned.get(record.id);
-      return snapshot ? [[record.id, savedAuthorProjectInput(record, snapshot, { savedOnly })] as const] : [];
+      const copy = copies.get(record.id);
+      if (snapshot?.root) {
+        const input = savedAuthorProjectInput(record, snapshot, { savedOnly });
+        return [{ record, input, epoch: snapshot.root.recordEpoch, revision: snapshot.root.head, compile: input.compile }];
+      }
+      if (copy) {
+        const input = workingAuthorCandidateInput(this.workingCopies, copy, record);
+        return [{ record, input, revision: copy.revision, epoch: undefined, compile: input.compile }];
+      }
+      return [];
     });
-    const sourcePositions = new Map(sources.map(([id, input], i) => [id, { input, i }]));
-    const preparation = await this.adoptedBuildLane.run({
-      inputs: sources.map(([, input]) => input),
-      stillCurrent: () => !this.destroyed && this.active === owner,
-      build: snapshots => Promise.all(inputs.map(async record => {
-        const source = sourcePositions.get(record.id);
-        if (source) return source.input.compile(snapshots[source.i]);
-        const copy = copies.get(record.id);
-        if (copy) return buildWorkingInput(copy, record);
-        return { record: record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) } };
-      })),
+    const fixed = inputs.map(record => record.contentDigest ? record : { ...record, contentDigest: storedPackContentDigest(record) });
+    const compiled = await this.adoptedBuildLane.run({
+      inputs: sources.map(source => source.input),
+      stillCurrent: () => !this.destroyed && this.active === owner && versions?.isActive() !== false,
+      build: snapshots => compileAuthorCandidate(fixed, sources, snapshots, versions),
     });
-    if (preparation.kind === 'failed') throw preparation.error;
-    if (preparation.kind !== 'published') throw new Error('准备过程中游戏实例已变化。');
-    const selected = preparation.value;
+    if (compiled.kind === 'failed') throw compiled.error;
+    if (compiled.kind !== 'published') throw new Error('准备过程中作者会话或游戏实例已变化。');
+    const { input: selected, declarations } = compiled.value;
     beforeValidate?.();
     const build = buildContent(selected, 'prepare');
     if (build.kind !== 'prepared') throw new Error(build.report.problems[0]);
@@ -1226,7 +1280,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         auxiliaryVersion: author.root.auxiliaryVersion,
         files: author.files.map(({ path, fileRevision }) => ({ path, fileRevision })) };
     });
-    return { applied, content: build.content, report: build.report, frozen, sourceVector };
+    return { applied, content: build.content, report: build.report, frozen, sourceVector,
+      declarations: effectiveAuthorCandidate(build.report, declarations), selections: authorCandidateSelections(declarations) };
   }
 
   async convertAuthorPackToNormal(recordId: string, input?: AuthorReleaseInput): Promise<{ ok: boolean; packRecordId?: string; message: string; report?: PackReleaseReport }> {
@@ -1765,7 +1820,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     let group = this.workspaceEditors;
     if (!group || group.owner !== this.active) {
       const owner = this.active;
-      group = { owner, borrowers: 0, release: this.holdAuthoringOwner(owner, owner.game.running) };
+      group = { owner, borrowers: 0, release: this.holdAuthoringOwner(owner, owner.game.running),
+        versions: this.createAuthorContentSession(), sources: new Map() };
       this.workspaceEditors = group;
       this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: owner.id };
     }
@@ -1790,6 +1846,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!group || group.borrowers !== 0) return;
     this.workspaceEditors = undefined;
     this.authoringCheckpoint = undefined;
+    this.disposeAuthorContentSession(group);
     group.release();
   }
 
@@ -1810,10 +1867,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           throw new Error('准备期间运行版本或包目录已变化，请重新预检。');
         }
       };
-      const { report, frozen } = await this.buildPackageCandidate(inputs, new Map(), check, true, expected, check);
+      const selectedMods = new Set(inputs.map(record => record.manifest.modName));
+      const versions = this.workspaceEditors?.versions.capture({ include: choice => selectedMods.has(choice.key.mod) });
+      const { report, frozen, selections } = await this.buildPackageCandidate(inputs, new Map(), check, true, expected, check, versions);
       if (this.adoption) await captureAdoptedPictures(frozen, report, this.readAdoptedPicture);
       check();
-      return { ok: true, message: '已保存材料通过预检。正式采用仍需重新核对来源和续局进度。' };
+      return { ok: true, message: '已保存材料通过预检。正式采用仍需重新核对来源和续局进度。'
+        + (selections.length ? ' 本次候选使用历史内容：' + selections.join('、') : '') };
     } catch (error) {
       return { ok: false, phase: 'validate-candidate', message: error instanceof Error ? error.message : String(error) };
     }
@@ -1842,6 +1902,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       return { ok: false, message: '正在应用工作版本或游戏已退出。' };
     }
     this.applyingWorkspace = true;
+    const serial = ++this.preparationSerial;
     const old = this.active;
     const revision = this.runningPackRevision;
     let candidate: CandidateGame | undefined;
@@ -1857,6 +1918,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
       let inputs = this.packageLibrary.recordsForConfiguration(plan);
+      const selectedMods = new Set(inputs.map(record => record.manifest.modName));
+      const versions = this.workspaceEditors?.versions.capture({ include: choice => selectedMods.has(choice.key.mod) });
       const authorFiles = this.packageLibrary.hasAuthorFileStorage;
       if (this.authoringCheckpoint &&
         (this.authoringCheckpoint.revision !== revision || this.authoringCheckpoint.instanceId !== old.id)) {
@@ -1926,13 +1989,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         if (enabled.has(copy.recordId) && input) throw new Error(`[${input.path}] ${input.id}.${input.field} 有尚未修正的字段输入。`);
       }
       const directoryRevision = this.packageLibrary.currentDirectoryRevision;
-      const { applied: inspection, content, report, frozen: material, sourceVector } = await this.buildPackageCandidate(inputs, buildCopies, () => {
+      const { applied: inspection, content, report, frozen: material, sourceVector, declarations, selections } = await this.buildPackageCandidate(inputs, buildCopies, () => {
         if (this.destroyed || this.active !== old || revision !== this.runningPackRevision
           || inputs.some(record => this.packageLibrary.getPack(record.id) !== record)) {
           throw new Error('运行版本或包记录已发生变化，请重试。');
         }
         phase = 'validate-candidate';
-      }, source === 'saved', expectedSaved);
+      }, source === 'saved', expectedSaved, undefined, versions);
+      const versionNote = selections.length ? ' 使用历史内容：' + selections.join('、') + '。' : '';
       const frozen = this.adoption ? await captureAdoptedPictures(material, report, this.readAdoptedPicture) : material;
       const applied = this.adoption ? { ...inspection, packs: frozen.map(input => input.record) } : inspection;
       const identity: AdoptionIdentity | undefined = this.adoption ? await adoptionIdentity(content, frozen) : undefined;
@@ -1945,7 +2009,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           && this.packageLibrary.currentDirectoryRevision === directoryRevision
           && inputs.every(record => this.packageLibrary.getPack(record.id) === record));
         if (unchanged) return { ok: true, unchanged: true, appliedRevisions: applied.workingRevisions,
-          message: '内容与当前进度已采用，本次未改写记录或切换游戏。' };
+          message: '内容与当前进度已采用，本次未改写记录或切换游戏。' + versionNote };
       }
       phase = 'install-candidate';
       this.setPackOrganizationStage('loading');
@@ -1956,6 +2020,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const candidateProof = identity
         ? await bindSaveProof(candidate.owner.game, identity, report, sourceVector) : undefined;
       const boundAt = performance.now();
+      const recordWarning = await this.recordPreparedAuthorDeclarations(declarations, () => !this.destroyed && !this.authorityLost
+        && this.preparationSerial === serial && this.active === old && this.runningPackRevision === revision
+        && versions?.isActive() !== false && this.packageLibrary.currentDirectoryRevision === directoryRevision);
       this.beginWriteBarrier(old);
       barrierEntered = true;
       wasPresenting = old.game.storyService.suspendPlayback();
@@ -1986,7 +2053,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const takeover = () => {
         committed = true;
         const editors = this.workspaceEditors;
-        this.activateGame(candidate!);
+        this.activateGame(candidate!, !startNewTest && editors?.owner === old);
         // Only this explicit continue-test operation authorizes transferring the
         // hold. Other swaps and a deliberate restart retire the prior game.
         if (!startNewTest && editors?.owner === old) {
@@ -2074,8 +2141,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const ms = (end: number, from: number) => Math.round(end - from);
       this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · 准备及校验 ${ms(builtAt, startedAt)} ms · 绑定 ${ms(boundAt, builtAt)} ms · 恢复 ${ms(restoredAt, boundAt)} ms · 提交 ${ms(performance.now(), restoredAt)} ms`,
         { source: 'datapack', level: 'info' });
-      return { ok: true, appliedRevisions: applied.workingRevisions, message: startNewTest
-        ? '已应用工作版本，可以选择世界线开始新测试。' : '已应用工作版本。' };
+      return { ok: true, appliedRevisions: applied.workingRevisions, message: (startNewTest
+        ? '已应用工作版本，可以选择世界线开始新测试。' : '已应用工作版本。') + versionNote + (recordWarning ?? '') };
     } catch (error) {
       if (handedOver) return { ok: true, committed: true, observationWarning: true, message: '工作版本已采用，部分界面更新失败。' };
       if (pendingOperationId) return { ok: false, phase, pendingOperationId, recoverable: false,
@@ -2222,6 +2289,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   dispose(releaseUi?: () => void): void {
     if (this.destroyed) { releaseUi?.(); return; }
     this.destroyed = true;
+    if (this.workspaceEditors) this.disposeAuthorContentSession(this.workspaceEditors);
     this.workspaceEditors = undefined;
     this.authoringCheckpoint = undefined;
     this.active.write.revoke();
@@ -2233,6 +2301,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     for (const disconnect of this.packSubscriptions) disconnect();
     this.packOrganizationListeners.clear();
     this.adoptedBuildLane.close();
+    this.trialBuildLane.close();
     this.active.disconnect();
     this.peerUpdates?.close();
     this.currentGame.dispose();
@@ -2587,65 +2656,113 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return packRecordId ? this.saveStoryAuthoringToPack(packRecordId, patch, true) : this.currentGame.validateStoryAuthoring(patch);
   }
 
+  private async recordPreparedAuthorDeclarations(
+    declarations: Parameters<typeof authorLastRunnable>[0], current: () => boolean,
+  ): Promise<string | undefined> {
+    const records = authorLastRunnable(declarations, performance.timeOrigin + performance.now());
+    if (!records.length || !current()) return;
+    try {
+      const accepted = await this.packageLibrary.recordAuthorLastRunnable(records, current);
+      if (accepted) {
+        if (current()) {
+          try { this.workspaceEditors?.versions.sourcesChanged(records.map(record => record.key)); }
+          catch (error) { this.devLog.record('上次可运行记录已保存，但编辑器通知失败。', { source: 'datapack', level: 'warning',
+            details: error instanceof Error ? error.message : String(error) }); }
+        }
+        return;
+      }
+      if (!current()) return;
+      throw new Error('作者来源或既有成功凭据已变化。');
+    } catch (error) {
+      if (!current()) return;
+      this.devLog.record('引擎已组织此候选，但未保存上次可运行记录。', { source: 'datapack', level: 'warning',
+        details: error instanceof Error ? error.message : String(error) });
+      return '引擎预备成功，但上次可运行记录未更新。';
+    }
+  }
+
+  private trialPackRecords(root: StoredPack): readonly StoredPack[] {
+    const reached = new Set([root.manifest.modName]);
+    const selected = new Map(this.activeRecords.map(record => [record.manifest.modName, record]));
+    const records: StoredPack[] = [];
+    const visit = (mod: string) => {
+      if (reached.has(mod)) return;
+      reached.add(mod);
+      const record = selected.get(mod);
+      if (!record) throw new Error(`依赖 Mod「${mod}」当前未载入，请先在数据包管理中应用。`);
+      for (const dependency of record.manifest.dependencies) visit(dependency);
+      records.push(record);
+    };
+    visit('base');
+    for (const dependency of root.manifest.dependencies) visit(dependency);
+    records.push(root);
+    return records;
+  }
+
   async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget,
     tracked?: { readonly path: string; readonly kind: 'story' | 'entry'; readonly id: string; readonly current: () => boolean;
       readonly onRecordError?: (error: unknown) => void }) {
+    if (this.applyingWorkspace || this.isPackInteractionBlocked()) {
+      return { ok: false as const, message: '另一个内容采用正在进行，请结束后重新试播。' };
+    }
+    const serial = ++this.preparationSerial;
     try {
-      const working = copy;
-      let evidence: AuthorPreviewRun | undefined;
-      const record = this.packageLibrary.getPack(copy.recordId);
-      if (!record) throw new Error('找不到工作文件所属的数据包。');
+      const root = this.packageLibrary.getPack(copy.recordId);
+      if (!root) throw new Error('找不到工作文件所属的数据包。');
+      const owner = this.active;
       const revision = this.getRunningPackRevision();
-      const checkSource = () => {
-        if (this.destroyed || this.isPackInteractionBlocked() || revision !== this.getRunningPackRevision()
-          || this.getRunningPackId(record.manifest.modName) !== record.id) {
-          throw new Error('试播的数据包来源已变化，请重新打开试播。');
+      const inputs = this.trialPackRecords(root);
+      const projects = new Map(inputs.map(record => [record.id, this.packageLibrary.getPack(record.id)]));
+      const mods = new Set(inputs.map(record => record.manifest.modName));
+      const versions = this.workspaceEditors?.versions.capture({ include: choice => mods.has(choice.key.mod) });
+      const current = () => !this.destroyed && !this.authorityLost && !this.applyingWorkspace && !this.isPackInteractionBlocked()
+        && serial === this.preparationSerial && this.active === owner && revision === this.getRunningPackRevision()
+        && this.getRunningPackId(root.manifest.modName) === root.id
+        && versions?.isActive() !== false && tracked?.current() !== false
+        && [...projects].every(([id, source]) => this.packageLibrary.getPack(id) === source);
+      if (!current() || this.workingCopies.get(root.id) !== copy) throw new Error('试播文件或来源已变化，请重新打开试播。');
+
+      // Take each accepted work copy before awaiting an unopened dependency's persisted files.
+      const work = this.workingCopies.capture();
+      const unopened = inputs.filter(record => !work.has(record.id) && projects.get(record.id)?.authorFiles);
+      const pinned = await this.pinCandidateAuthors(unopened.map(record => projects.get(record.id)!));
+      const sources: CandidateSource[] = inputs.flatMap(inputRecord => {
+        const record = projects.get(inputRecord.id);
+        if (!record || packEditingMode(record) !== 'editing') return [];
+        const authored = work.get(record.id);
+        if (authored) {
+          const input = workingAuthorCandidateInput(this.workingCopies, authored, record);
+          return [{ record, input, epoch: this.workingCopies.authorSnapshot(record.id)?.root?.recordEpoch,
+            revision: authored.revision, compile: input.compile }];
         }
-      };
-      checkSource();
-      if (this.workingCopies.isAuthorView(copy.recordId)) {
-        const buffer = copy;
-        await this.workingCopies.flush(buffer);
-        const head = this.workingCopies.authorHead(buffer.recordId);
-        if (this.workingCopies.get(buffer.recordId) !== buffer) throw new Error('试播文件修订已变化，请重新打开试播。');
-        if (head !== undefined) {
-          const pinned = (await this.packageLibrary.pinAuthorFiles([buffer.recordId])).get(buffer.recordId);
-          if (pinned?.root?.head !== head) throw new Error('试播文件修订已变化，请重新打开试播。');
-          copy = await workingViewFromAuthor(pinned);
-          const file = tracked && pinned.files.find(row => row.path === tracked.path);
-          if (file) evidence = { recordId: buffer.recordId, recordEpoch: pinned.root.recordEpoch, path: file.path,
-            revision: head, fileRevision: file.fileRevision };
+        const snapshot = pinned.get(record.id);
+        if (snapshot?.root) {
+          // Unopened dependencies have no local editor-session input to override their saved files.
+          const input = savedAuthorProjectInput(record, snapshot);
+          return [{ record, input, epoch: snapshot.root.recordEpoch, revision: snapshot.root.head, compile: input.compile }];
         }
+        if (record.authorFiles) throw new Error('无法固定试播的作者依赖：' + record.manifest.name);
+        return [];
+      });
+      const result = await this.trialBuildLane.run({ inputs: sources.map(source => source.input), stillCurrent: current,
+        build: snapshots => compileAuthorCandidate(inputs, sources, snapshots, versions) });
+      if (result.kind === 'failed') throw result.error;
+      if (result.kind !== 'published') throw new Error('试播已经失效，请重新打开。');
+      const candidate = buildContent(result.value.input, 'prepare');
+      if (candidate.kind !== 'prepared') throw new Error(candidate.report.problems[0] ?? '内容不能组织为试播。');
+      if (!current()) throw new Error('试播已经失效，请重新打开。');
+      const content = { datapacks: candidate.ordered.map(pack => pack.datapack), issues: [], images: candidate.ordered };
+      const declarations = effectiveAuthorCandidate(candidate.report, result.value.declarations);
+      let publication: Promise<string | undefined> | undefined;
+      const preview = owner.game.previewStoryWithContent(emptyStoryAuthoring(), target, content,
+        () => { publication = this.recordPreparedAuthorDeclarations(declarations, current); }, candidate.content);
+      const warning = await publication;
+      if (warning && current()) tracked?.onRecordError?.(new Error(warning));
+      if (!current() && preview.ok) {
+        preview.preview.close();
+        throw new Error('试播已经失效，请重新打开。');
       }
-      checkSource();
-      const content = this.resolveLoadedStoryDependencies(record.manifest.modName, record.manifest.dependencies);
-      if (content.issues.length) throw new Error(content.issues.join(' '));
-      const { record: pack, project } = await buildWorkingInput(copy, record);
-      for (const row of project.definitions) {
-        if (row.table === 'stories') validateStoryValue(row.value,
-          `工作文件 ${record.id} · ${row.source.path}#${row.source.documentPointer}`);
-      }
-      checkSource();
-      if (tracked && !tracked.current()) throw new Error('试播面板或文件已变化，请重新试播。');
-      content.datapacks.push(pack.datapack);
-      content.images.push(pack);
-      const stamp = evidence;
-      return this.currentGame.previewStoryWithContent(emptyStoryAuthoring(), target, content,
-        tracked && stamp ? (entryId, storyId) => {
-          const tables = tracked.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'];
-          const preparedTarget = tracked.kind === 'story' ? storyId : entryId;
-          if (preparedTarget !== tracked.id || !project.definitions.some(row => row.key === preparedTarget
-            && row.source.path === stamp.path && tables.includes(row.table))) return;
-          const current = () => {
-            if (!tracked.current() || this.workingCopies.get(stamp.recordId) !== working
-              || this.workingCopies.authorHead(stamp.recordId) !== stamp.revision
-              || this.packageLibrary.getPack(stamp.recordId) !== record) return false;
-            try { checkSource(); return true; } catch { return false; }
-          };
-          if (current()) void this.packageLibrary.recordAuthorPreviewRun(stamp, current).catch(error => {
-            if (current()) tracked.onRecordError?.(error);
-          });
-        } : undefined);
+      return preview;
     } catch (error) {
       return { ok: false as const, message: error instanceof Error ? error.message : String(error) };
     }

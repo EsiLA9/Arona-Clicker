@@ -23,8 +23,8 @@ const factsByDocument = new WeakMap<object, DocumentFacts>();
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Local, path-free facts. Binding, scope, order and cross-file conflicts are never cached here. */
-export function declaredDocumentFacts(raw: Record<string, unknown>): DocumentFacts {
-  const immutable = isFrozenDocument(raw);
+export function declaredDocumentFacts(raw: Record<string, unknown>, locationsOnly = false): DocumentFacts {
+  const immutable = !locationsOnly && isFrozenDocument(raw);
   const cached = immutable ? factsByDocument.get(raw) : undefined;
   if (cached) return cached;
 
@@ -37,6 +37,7 @@ export function declaredDocumentFacts(raw: Record<string, unknown>): DocumentFac
     const rows: RelativeRow[] = [];
     function add(value: unknown, pointer: string, key = declarationKey(table, value)) {
       rows.push(Object.freeze({ key, value, pointer }));
+      if (locationsOnly) return;
       const issue = localIssue({ table, value, key });
       if (!issue) return;
       const suffix = issue.field.split('.').map(pointerToken).join('/');
@@ -58,7 +59,7 @@ export function declaredDocumentFacts(raw: Record<string, unknown>): DocumentFac
   // One structural pass over the already-decoded bytes, stored with path-free local facts.
   // Existing key/Entry diagnostics own the same pointer when they can give a better domain explanation.
   const diagnosed = new Set(diagnostics.map(issue=>issue.pointer));
-  for (const issue of checkCurrentFragment(raw)) {
+  for (const issue of locationsOnly ? [] : checkCurrentFragment(raw)) {
     if (diagnosed.has(issue.pointer)) continue;
     diagnostics.push(Object.freeze({ ...issue,stage:'analyze' }));
     partial = true;
