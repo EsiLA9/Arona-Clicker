@@ -374,7 +374,12 @@ function sourceStatus(ctx: UIContext, state: StoryEditorState): string {
     + (tools ? `<div class="editor-author-actions story-editor-actions--tools">${tools}</div>` : '');
 }
 function entryName(ctx: UIContext, state: StoryEditorState, entry: StoryEntryDef): string {
-  return entry.openingTitle || state.drafts.find(draft => draft.document.id === entry.storyId)?.document.name
+  if (entry.openingTitle) return entry.openingTitle;
+  if (state.authorRelations) {
+    const selected = state.authorRelations.resolve({ kind: 'story', id: entry.storyId }).definition;
+    return selected && 'name' in selected ? selected.name || entry.id : entry.id;
+  }
+  return state.drafts.find(draft => draft.document.id === entry.storyId)?.document.name
     || ctx.game.registry.stories.get(entry.storyId)?.name || entry.id;
 }
 export function storyEditorDocumentName(ctx: UIContext, state: StoryEditorState): string | undefined {

@@ -168,7 +168,10 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const storyOptions = storyReferenceOptions(ctx, 'story', state);
   const openingTitle = working ? working.openingTitle : row.openingTitle;
   const linkedStory = typeof fileEntry?.storyId === 'string' ? fileEntry.storyId : row.storyId;
-  const effectiveTitle = openingTitle || storyOptions.find(option => option.value === linkedStory)?.label || linkedStory;
+  const effectiveStory = state.authorRelations?.resolve({ kind: 'story', id: linkedStory }).definition;
+  const effectiveTitle = openingTitle || (state.authorRelations
+    ? effectiveStory && 'name' in effectiveStory ? effectiveStory.name : linkedStory
+    : storyOptions.find(option => option.value === linkedStory)?.label) || linkedStory;
   const workingAttribute = (field: 'openingTitle' | 'publicDescription') =>
     ` data-story-working-field="${field}"${working?.located && !state.storageBlocked ? '' : ' readonly'}`;
   const resetTitle = working ? working.located && openingTitle !== undefined

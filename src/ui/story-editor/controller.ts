@@ -4518,7 +4518,7 @@ export class StoryEditorController {
     prepareReferenceNavi(root, target => this.hasTarget(target), {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
       linkedStoryDraft: this.linkedStoryInput?.current() ? this.linkedStoryInput.input : undefined,
-      linkedStoryLabel: linked?.status === 'ready' ? linked.story.label : undefined,
+      linkedStoryLabel: linked?.status === 'ready' ? linked.title : undefined,
       readOnly,
     });
     if (linked) prepareLinkedStoryAttachment(root, ctx, linked);
@@ -4534,6 +4534,18 @@ export class StoryEditorController {
     const id = typeof raw === 'string' ? raw : '';
     if (!id) return { status: 'empty', id };
     if ((!historical && working.hasPending('storyId')) || !cachedWorkingProject(working.copy)) return { status: 'pending', id };
+    const analysis = this.state.authorRelations;
+    if (analysis) {
+      const resolved = analysis.resolve({ kind: 'story', id }, working.copy.recordId);
+      const recordId = resolved.target?.recordId;
+      const definition = resolved.definition;
+      if (!recordId || !definition || !('name' in definition)) return {
+        status: resolved.issue === 'loading' ? 'pending' : resolved.issue ?? 'missing', id,
+      };
+      return { status: 'ready', id, recordId, title: definition.name, gradient: definition.cardGradient,
+        token: JSON.stringify([this.activeBrowseInstance.id, this.authorFileView?.generation,
+          working.copy.recordId, working.row.id, id, recordId]) };
+    }
     const rows = this.linkedStoryRows(working.copy.recordId, index, id) ?? [];
     const scoped = rows.filter(row => row.inScope);
     if (!scoped.length) return { status: rows.length ? 'outside' : 'missing', id };
@@ -4543,7 +4555,8 @@ export class StoryEditorController {
     if (story.path && (!copy || !cachedWorkingProject(copy))) return { status: 'pending', id };
     const token = JSON.stringify([this.activeBrowseInstance.id, working.copy.recordId, working.row.id, working.path,
       working.copy.revision, id, story.source, story.path, story.occurrence, copy?.revision, this.packQuery.getRunningPackRevision?.()]);
-    return { status: 'ready', id, story, token };
+    return { status: 'ready', id, recordId: story.source, title: story.label,
+      gradient: story.storySearch?.definition?.cardGradient, token };
   }
 
   private openSelectedStoryAttachment(button: HTMLButtonElement): void {
@@ -4554,9 +4567,9 @@ export class StoryEditorController {
       return;
     }
     const target = { kind: 'story' as const, id: selection.id };
-    const source = storyExplorerSourceValue({ kind:'pack', packId:selection.story.source });
+    const source = storyExplorerSourceValue({ kind:'pack', packId:selection.recordId });
     if (!this.advanced && this.state.sourceSelection === source && this.hasTarget(target)) this.browseTarget(target);
-    else if (!(this.advanced ? this.ctrl.openAuthorDeclaration(selection.story.source, 'stories', selection.id)
+    else if (!(this.advanced ? this.ctrl.openAuthorDeclaration(selection.recordId, 'stories', selection.id)
       : this.openFromExplorer(target, source))) {
       this.ctrl.toast.show('当前无法打开已关联的剧情来源。', 'error');
     }
