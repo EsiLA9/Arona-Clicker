@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import { UIController } from '../../src/ui/controller/controller';
+import type { AsyncPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { controlledStore, app } from './r1-regressions-fixture';
 
 it('compensates inherited metadata without overwriting a newer content save', async () => {
@@ -44,7 +45,7 @@ it.each([false, true])('reports the outcome of a superseded metadata write (succ
   expect(storage.snapshots[storage.snapshots.length - 1].packs.find(pack => pack.id === original.id)).toEqual(replacement);
 });
 
-async function writableWorkspace(storage: ReturnType<typeof controlledStore>['store'], modules: string[]) {
+async function writableWorkspace(storage: AsyncPackSnapshotStore, modules: string[]) {
   const product = createAppRuntimeWithLibrary();
   const ids = modules.map(modId => product.library.createEmptyEditing({ modId, versionId: '1' }).pack.id);
   product.game.applyEnabledPacks();

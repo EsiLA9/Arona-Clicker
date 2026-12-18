@@ -1,6 +1,6 @@
 # Task 0636 · 用真实入口验收作者保存与采用
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,11 +28,13 @@
 
 ## 7. 工作项
 
-- [ ] 运行原生联验及适用回归
-- [ ] 归档结果和安全回写
+- [x] 运行原生联验及适用回归
+- [x] 归档结果和安全回写
 
 ## 8. 施工记录
 
-原生 Chromium 证据已通过。执行 scripts/check-browser-adoption.mjs 的 --author-dev、--author-production、--playground，各用新浏览器配置和隔离端口。正式 dev/prod 都以默认四包启动，用真实指针完成两种返回；在作者文件 UI 键入、点击保存坏 JSON r2，候选拒绝，正式头与 Registry 保持在已采用 r1；修正为 r3 后明确保存并采用，提交进度 r5、Registry 读到 r3。临时入口不建立正式数据库。三组均 0 uncaught。首轮全量揭示两条旧同步入口夹具，迁移后定向 8/8；最终全量正在执行。
+原生 Chromium 证据已通过。执行 scripts/check-browser-adoption.mjs 的 --author-dev、--author-production、--playground，各用新浏览器配置和隔离端口。正式 dev/prod 都以默认四包启动，用真实指针完成两种返回；在作者文件 UI 键入、点击保存坏 JSON r2，候选拒绝，正式头与 Registry 保持在已采用 r1；修正为 r3 后明确保存并采用，提交进度 r5、Registry 读到 r3。临时入口不建立正式数据库。三组均 0 uncaught。首轮全量揭示两条旧同步入口夹具，迁移后定向 8/8；最终全量在 Windows、启用真实 Chrome、Node 2 GiB 单 worker 下，134 套件 / 682 通过 / 0 失败 / 2 跳过。跳过两项是 Base 的 POSIX/Linux 区分同级路径大小写，及 Windows 文件符号链接需要当前环境未有的系统权限；Windows junction 分支照常运行。
 
 TypeScript、架构、Schema、开发包、Base 同步、Task、生产构建通过。文档检查与本机归档基线逐行对照无新增，仍有既存诊断。未引入新缓存；以省掉纯导航的构建、实例接管与存储写入作为本轮结构收益。
+
+另以 Windows Edge 159.0.4402.55 运行正式生产构建同一原生流程，也得到进度 2→2、3→3、预检 0 写、采用 r1 及冷开均为 4、坏文件拒绝后仍为 4、修好 r3 采用为 5，未捕获异常为 0。不把 Windows 宽屏证据当作移动端验收。
