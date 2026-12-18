@@ -2,7 +2,7 @@ import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveResult } from '
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentQuery } from '../../data-services/authoring/content-query';
-import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { openAuthorNaviDropdown, storyNaviRows, type NaviRow } from '../workspace/author-navi';
 import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -2551,7 +2551,7 @@ export class StoryEditorController {
         }
         return;
       }
-      const referenceNavi = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-reference-navi]') : null;
+      const referenceNavi = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-reference-navi], [data-reference-navi-quick]') : null;
       if (referenceNavi && root.contains(referenceNavi)) {
         event.preventDefault();
         const field = referenceNavi.closest('[data-reference-control]')?.querySelector<ReferenceField>('[data-story-reference]');
@@ -4157,7 +4157,7 @@ export class StoryEditorController {
     });
   }
 
-  private openContentNavi(field: ReferenceField, anchor: HTMLElement): void {
+  private openContentNavi(field: ReferenceField, anchor: HTMLButtonElement): void {
     const target = this.state.target, nodeId = this.state.selectedNodeId;
     const live = () => this.isOpen() && field.isConnected && !field.disabled
       && !(field instanceof HTMLInputElement && field.readOnly)
@@ -4171,13 +4171,51 @@ export class StoryEditorController {
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const kind = field.dataset.storyReference;
     if (kind === 'story' && field.dataset.workingEntryField === 'storyId') {
-      const viewCurrent = this.ctrl.captureActiveWorkbenchView();
-      const index = this.ctrl.authoringProjectIndex();
-      const origin = this.readWorkingTarget();
-      if (origin?.kind !== 'entry') return;
-      const currentValue = field.value;
-      const rows = this.linkedStoryRows(origin.copy.recordId, index) ?? [];
-      const sourceCopies = new Map(rows.filter(row => row.inScope).map(row => [row.source, origin.copies.get(row.source)]));
+      this.openWorkingEntryStoryNavi(field, anchor, live);
+      return;
+    }
+    this.selectionNaviOpen = true;
+    const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
+    const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
+      : kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry'
+        ? conditionReferenceChoices(ctx, this.state, kind, []).filter(row => fieldChoices.has(row.value)) : undefined;
+    openReferenceNavi(this.ctrl.modal, ctx, field, {
+      storyRows,
+      close: () => { this.selectionNaviOpen = false; if (field.isConnected) field.focus({ preventScroll: true }); },
+      select: value => {
+        if (!live()) { this.ctrl.modal.close(); return; }
+        const fitsField = referenceChoices(field).some(row => row.value === value && !row.disabled);
+        if (!fitsField && !(kind === 'story' && field instanceof HTMLInputElement && this.storyKey(value))) return;
+        this.ctrl.modal.close(); field.value = value;
+        field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+      },
+      navigate: source => {
+        if (!live()) { this.ctrl.modal.close(); return; }
+        this.ctrl.modal.close(); this.browseTarget(source); this.requestRefresh();
+      },
+    });
+  }
+  private openWorkingEntryStoryNavi(field: ReferenceField, anchor: HTMLButtonElement, live: () => boolean): void {
+    const viewCurrent = this.ctrl.captureActiveWorkbenchView();
+    const index = this.ctrl.authoringProjectIndex();
+    const origin = this.readWorkingTarget();
+    if (origin?.kind !== 'entry') return;
+    const currentValue = field.value;
+    const rows = this.linkedStoryRows(origin.copy.recordId, index) ?? [];
+    const sourceCopies = new Map(rows.filter(row => row.inScope).map(row => [row.source, origin.copies.get(row.source)]));
+    const select = (candidate: NaviRow) => {
+      const current = this.readWorkingTarget();
+      if (!live() || !viewCurrent() || this.state.storageBlocked || current?.kind !== 'entry'
+        || current.copy !== origin.copy || current.path !== origin.path || current.row.id !== origin.row.id
+        || field.value !== currentValue || this.ctrl.authoringProjectIndex() !== index
+        || current.copies.get(candidate.source) !== sourceCopies.get(candidate.source)) {
+        return '来源或编辑位置已变化，请关闭后重新选择。';
+      }
+      try {
+        this.writeWorkingEntryStory(current, candidate.value, candidate);
+      } catch (error) { return error instanceof Error ? error.message : String(error); }
+    };
+    const full = (query = '') => {
       const runtime = createUIContext(this.ctrl.game);
       const projections: StoryExplorerProjection[] = [{
         source: { kind: 'runtime' }, drafts: [], sourceOptions: [], runtimeScope: 'linked-story:runtime', available: true,
@@ -4204,18 +4242,7 @@ export class StoryEditorController {
           });
       });
       const close = openLinkedStoryNavi(runtime, anchor, rows, directory, {
-        select: candidate => {
-          const current = this.readWorkingTarget();
-          if (!live() || !viewCurrent() || this.state.storageBlocked || current?.kind !== 'entry'
-            || current.copy !== origin.copy || current.path !== origin.path || current.row.id !== origin.row.id
-            || field.value !== currentValue || this.ctrl.authoringProjectIndex() !== index
-            || current.copies.get(candidate.source) !== sourceCopies.get(candidate.source)) {
-            return '来源或编辑位置已变化，请关闭后重新选择。';
-          }
-          try {
-            this.writeWorkingEntryStory(current, candidate.value, candidate);
-          } catch (error) { return error instanceof Error ? error.message : String(error); }
-        },
+        query, select,
         close: () => {
           if (this.closeAuthorNavi !== close) return;
           this.closeAuthorNavi = undefined;
@@ -4223,29 +4250,12 @@ export class StoryEditorController {
         },
       });
       this.closeAuthorNavi = close;
-      return;
-    }
-    this.selectionNaviOpen = true;
-    const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
-    const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
-      : kind === 'entry' || kind === 'activeEntry' || kind === 'passiveEntry'
-        ? conditionReferenceChoices(ctx, this.state, kind, []).filter(row => fieldChoices.has(row.value)) : undefined;
-    openReferenceNavi(this.ctrl.modal, ctx, field, {
-      storyRows,
-      close: () => { this.selectionNaviOpen = false; if (field.isConnected) field.focus({ preventScroll: true }); },
-      select: value => {
-        if (!live()) { this.ctrl.modal.close(); return; }
-        const fitsField = referenceChoices(field).some(row => row.value === value && !row.disabled);
-        if (!fitsField && !(kind === 'story' && field instanceof HTMLInputElement && this.storyKey(value))) return;
-        this.ctrl.modal.close(); field.value = value;
-        field.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
-      },
-      navigate: source => {
-        if (!live()) { this.ctrl.modal.close(); return; }
-        this.ctrl.modal.close(); this.browseTarget(source); this.requestRefresh();
-      },
-    });
+    };
+    if (anchor.hasAttribute('data-reference-navi-quick')) {
+      this.closeAuthorNavi = openAuthorNaviDropdown(anchor, rows, select, full);
+    } else full();
   }
+
   private openFlagNavi(input: HTMLInputElement, includeInternal: boolean): void {
     this.requiredFlagDropdown.close();
     const target = this.state.target;

@@ -10,7 +10,7 @@ import { workingEntityFiles } from '../../src/data-services/datapack/working-def
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import { UIController } from '../../src/ui/controller/controller';
 
-it('uses Entry’s single Story chooser without changing its left directory or writing on browse, cancel or stale confirmation', async () => {
+it('uses Entry’s single Story chooser and quick search without changing its left directory or writing on browse, cancel or stale confirmation', async () => {
   vi.stubGlobal('Blob', NodeBlob);
   const store = new IndexedDbPackSnapshotStore('linked-story-navi', undefined, undefined, new IDBFactory());
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -89,6 +89,33 @@ it('uses Entry’s single Story chooser without changing its left directory or w
     const cancel = (modal: HTMLDialogElement) => modal.querySelector<HTMLButtonElement>('[data-navi-cancel]')!.click();
     const summary = (modal: HTMLDialogElement) => modal.querySelector('[data-navi-summary]')?.textContent;
 
+    const quick = () => field().closest('[data-reference-control]')!.querySelector<HTMLButtonElement>('[data-reference-navi-quick]')!;
+    const openQuick = (value: string) => {
+      expect(quick().disabled).toBe(false);
+      quick().click();
+      const panel = root.querySelector<HTMLElement>('[data-author-navi-dropdown]')!;
+      const input = panel.querySelector<HTMLInputElement>('input[type=search]')!;
+      input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
+      return { panel, input };
+    };
+    const aborted = openQuick('同名剧情');
+    expect(aborted.panel.querySelectorAll('.story-editor-list-item')).toHaveLength(2);
+    aborted.input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(quick());
+    expect(root.querySelector('[data-author-navi-dropdown]')).toBeNull();
+    expect(game.workingCopies.get(record)).toBe(seeded);
+
+    const promoted = openQuick('同名剧情');
+    promoted.panel.querySelector<HTMLButtonElement>('.mini-action')!.click();
+    const fromQuick = document.querySelector<HTMLDialogElement>('dialog[data-linked-story-navi][open]')!;
+    expect(fromQuick.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('同名剧情');
+    expect(root.querySelector('[data-author-navi-dropdown]')).toBeNull();
+    expect(fromQuick.querySelector('.linked-story-navi__browse .editor-directory-tree')).not.toBeNull();
+    expect(fromQuick.querySelector('.linked-story-navi__detail [data-navi-summary]')).not.toBeNull();
+    cancel(fromQuick);
+    expect(document.activeElement).toBe(quick());
+    expect(game.workingCopies.get(record)).toBe(seeded);
+
     const first = open();
     search(first, '同名剧情');
     expect([...first.querySelectorAll('[data-editor-explorer-action="open"]')]).toHaveLength(2);
@@ -133,6 +160,23 @@ it('uses Entry’s single Story chooser without changing its left directory or w
     expect(side()).toEqual(leftBefore);
     expect(document.querySelector('[data-linked-story-navi]')).toBeNull();
     await game.workingCopies.flush(final);
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(field().value).toBe(ids[1]);
+    });
+    const fast = openQuick(ids[0]);
+    const chosen = fast.panel.querySelector<HTMLButtonElement>('.story-editor-list-item')!;
+    expect(chosen.textContent).toContain(ids[0]);
+    expect(fast.panel.querySelectorAll('.story-editor-list-item')).toHaveLength(1);
+    chosen.click();
+    // A previously rendered result cannot commit a second time.
+    chosen.click();
+    const fastResult = game.workingCopies.get(record)!;
+    expect(fastResult.revision).toBe(final.revision + 1);
+    expect(workingEntityFiles(fastResult, ['activeStories'], original.id)[0].rows.find(row => row.id === original.id)?.value.storyId).toBe(ids[0]);
+    expect(root.querySelector('[data-author-navi-dropdown]')).toBeNull();
+    expect(side()).toEqual(leftBefore);
+    await game.workingCopies.flush(fastResult);
   } finally {
     controller?.destroy(); game.dispose(); root.remove();
     editorLayout.setMode(old.mode); editorLayout.setView(old.view); localStorage.clear();

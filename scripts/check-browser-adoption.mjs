@@ -399,7 +399,7 @@ try {
       const a = 'native-author:story:navi_a', b = 'native-author:story:navi_b', id = 'native-author:activestory:navi';
       const files = JSON.stringify({ stories: [
         { ...story, id:a, name:'同名真实剧情', publicDescription:'甲来自作者文件的公开梗概' },
-        { ...story, id:b, name:'同名真实剧情', publicDescription:'乙来自作者文件的公开梗概' },
+        { ...story, id:b, name:'同名真实剧情', publicDescription:'乙来自作者文件的公开梗概' + ' 这是一段需要右栏自己滚动的说明。'.repeat(70) },
       ], activeStories: [{ ...entry, id, storyId:a }] });
       const next = copies.writeFrom(copy, [{ path:'story/native-linked-navi.json', text:files, create:true }]);
       await copies.flush(next);
@@ -411,38 +411,83 @@ try {
     await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)}, 'activeStories', ${JSON.stringify(navi.id)},
       'story/native-linked-navi.json')`), 'the actual author Entry fixture did not open');
     const entryField = '[data-working-entry-field="storyId"]';
-    const chooseStory = '[data-reference-control]:has(' + entryField + ') [data-reference-navi]';
+    const controls = '[data-reference-control]:has(' + entryField + ')';
+    const chooseStory = controls + ' [data-reference-navi]';
+    const quickStory = controls + ' [data-reference-navi-quick]';
+    const quick = '[data-author-navi-dropdown]';
     const dialog = 'dialog[data-linked-story-navi][open]';
     const sideMemory = () => evaluate(`JSON.stringify((() => {
       const side=__ui.workbench.explorer.snapshot('story');
       return [side.queries,side.expandedOverrides,side.searchExpandedOverrides,document.querySelector('[data-editor-workspace]').dataset.editorWorkspaceView];
     })())`);
     const leftBefore = await sideMemory();
-    for (const width of [680,390]) {
-      await send('Emulation.setDeviceMetricsOverride', { width:680, height:800, deviceScaleFactor:1, mobile:false });
-      await clickVisible(chooseStory);
-      await send('Emulation.setDeviceMetricsOverride', { width, height:800, deviceScaleFactor:1, mobile:false });
-      assert.equal(await evaluate(`(() => {
-        const modal=document.querySelector(${JSON.stringify(dialog)});
-        const box=modal.getBoundingClientRect();
-        return box.left >= 0 && box.right <= innerWidth && modal.scrollWidth <= modal.clientWidth+1
-          && modal.querySelectorAll('.editor-directory-scroll').length === 1 && !modal.querySelector('[data-editor-workspace]');
-      })()`), true);
-      await clickVisible(dialog + ' input[type="search"]');
-      await send('Input.insertText', { text:'同名真实剧情' });
-      const row = dialog + ' [data-editor-explorer-action="open"][title*="' + navi.b + '"]';
-      await clickVisible(row);
-      assert.match(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' [data-navi-summary]')}).textContent`), /乙来自作者文件的公开梗概/);
-      assert.equal(await savedHead(), navi.saved);
-      assert.equal(await evaluate(`document.querySelector(${JSON.stringify(entryField)}).value`), navi.a);
+    const escapePicker = async () => {
+      await send('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+      await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+    };
+    const typeLookup = async (selector, text) => {
+      await clickVisible(selector);
+      await send('Input.dispatchKeyEvent', { type:'rawKeyDown', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
+      await send('Input.dispatchKeyEvent', { type:'keyUp', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
+      await send('Input.insertText', { text });
+    };
+    const fieldValue = () => evaluate(`document.querySelector(${JSON.stringify(entryField)}).value`);
+    await send('Emulation.setDeviceMetricsOverride', { width:1100, height:800, deviceScaleFactor:1, mobile:false });
+    await clickVisible(quickStory);
+    await typeLookup(quick + ' input', '同名真实剧情');
+    assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' .story-editor-list-item')}).length`), 2);
+    await escapePicker();
+    await wait(() => evaluate(`!document.querySelector(${JSON.stringify(quick)})`), 'quick lookup did not close on Escape');
+    assert.equal(await savedHead(), navi.saved);
+    assert.equal(await fieldValue(), navi.a);
+    await clickVisible(quickStory);
+    await typeLookup(quick + ' input', navi.b);
+    await clickVisible(quick + ' .story-editor-list-item[title*="' + navi.b + '"]');
+    await wait(async () => (await savedHead()) === navi.saved + 1 && (await fieldValue()) === navi.b,
+      'quick lookup did not save exactly one working revision');
+
+    const modalSizes = [];
+    for (const [width,height] of [[1100,800],[680,800],[390,560]]) {
+      await send('Emulation.setDeviceMetricsOverride', { width:width === 390 ? 680 : width, height, deviceScaleFactor:1, mobile:false });
       if (width === 680) {
-        await send('Input.dispatchKeyEvent', { type:'rawKeyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
-        await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 });
+        await clickVisible(quickStory);
+        await typeLookup(quick + ' input', '同名真实剧情');
+        await clickVisible(quick + ' .mini-action');
+        assert.equal(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' input[type="search"]')}).value`), '同名真实剧情');
       } else {
-        await clickVisible(dialog + ' input[type="search"]');
-        await send('Input.dispatchKeyEvent', { type:'rawKeyDown', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
-        await send('Input.dispatchKeyEvent', { type:'keyUp', modifiers:2, key:'a', code:'KeyA', windowsVirtualKeyCode:65 });
-        await send('Input.insertText', { text:navi.fixed });
+        await clickVisible(chooseStory);
+      }
+      if (width === 390) await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor:1, mobile:false });
+      const dims = await evaluate(`(() => {
+        const modal=document.querySelector(${JSON.stringify(dialog)});
+        const box=modal.getBoundingClientRect(), footer=modal.querySelector('footer').getBoundingClientRect();
+        const tree=modal.querySelector('.linked-story-navi__browse').getBoundingClientRect();
+        const detail=modal.querySelector('.linked-story-navi__detail').getBoundingClientRect();
+        return { width:box.width,height:box.height,tree:tree.width,detail:detail.width,
+          fits:box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight
+            && footer.bottom <= box.bottom && modal.scrollWidth <= modal.clientWidth+1
+            && tree.right <= detail.left + 1 && tree.top === detail.top
+            && modal.querySelectorAll('.editor-directory-scroll').length === 1 && !modal.querySelector('[data-editor-workspace]') };
+      })()`);
+      assert.equal(dims.fits, true, JSON.stringify(dims));
+      assert.ok(dims.detail > 135 && dims.tree > 180, JSON.stringify(dims));
+      modalSizes.push(dims);
+      const search = dialog + ' input[type="search"]';
+      if (width !== 680) await typeLookup(search, '同名真实剧情');
+      await clickVisible(dialog + ' [data-editor-explorer-action="open"][title*="' + navi.b + '"]');
+      assert.match(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' .linked-story-navi__detail [data-navi-summary]')}).textContent`),
+        /乙来自作者文件的公开梗概/);
+      assert.equal(await evaluate(`(() => {
+        const right=document.querySelector(${JSON.stringify(dialog + ' .linked-story-navi__detail')});
+        const confirm=document.querySelector(${JSON.stringify(dialog + ' [data-navi-confirm]')}).getBoundingClientRect();
+        return right.scrollHeight > right.clientHeight && right.scrollWidth <= right.clientWidth+1
+          && confirm.bottom <= innerHeight;
+      })()`), true);
+      assert.equal(await savedHead(), navi.saved + 1);
+      assert.equal(await fieldValue(), navi.b);
+      if (width !== 390) await escapePicker();
+      else {
+        await typeLookup(search, navi.fixed);
         await clickVisible(dialog + ' [data-editor-explorer-action="open"][title*="' + navi.fixed + '"]');
         await clickVisible(dialog + ' [data-navi-confirm]');
       }
@@ -450,7 +495,7 @@ try {
       assert.equal(await sideMemory(), leftBefore);
     }
     await send('Emulation.clearDeviceMetricsOverride');
-    await wait(async () => (await savedHead()) === navi.saved + 1, 'choosing Story did not write exactly one author revision');
+    await wait(async () => (await savedHead()) === navi.saved + 2, 'full chooser did not save exactly one further working revision');
     await wait(() => evaluate(`document.querySelector(${JSON.stringify(entryField)})?.value === ${JSON.stringify(navi.fixed)}
       && document.querySelector(${JSON.stringify(entryField)})?.closest('[data-reference-control]').textContent.includes(${JSON.stringify(navi.fixedName)})`),
       'the dependent Story did not appear in the saved reference field');
@@ -462,7 +507,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { widths:[680,390], selected:navi.fixed, saved:await savedHead() },
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:await savedHead() },
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {

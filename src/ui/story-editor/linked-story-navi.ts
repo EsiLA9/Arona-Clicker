@@ -54,7 +54,7 @@ export function linkedStoryNaviTree(rows: readonly NaviRow[], directory: readonl
 }
 
 export function openLinkedStoryNavi(ctx: UIContext, anchor: HTMLElement, rows: readonly NaviRow[], directory: readonly EditorExplorerNode[],
-  options: { select(row: NaviRow): string | undefined; close(): void }): () => void {
+  options: { query: string; select(row: NaviRow): string | undefined; close(): void }): () => void {
   const { candidates, positions } = linkedStoryNaviTree(rows, directory);
   const structure = new EditorExplorerStructureCache();
   const dialog = anchor.ownerDocument.createElement('dialog');
@@ -62,11 +62,13 @@ export function openLinkedStoryNavi(ctx: UIContext, anchor: HTMLElement, rows: r
   dialog.dataset.linkedStoryNavi = '';
   dialog.setAttribute('aria-label', '选择关联剧情');
   dialog.innerHTML = '<header class="editor-modal-head"><strong>选择关联剧情</strong></header><div class="editor-modal-body">'
-    + '<div class="linked-story-navi__filters">' + renderEditorExplorerSearch(ctx, { query: '', channel: 'linked-story', label: '搜索剧情' })
+    + '<section class="linked-story-navi__browse" aria-label="剧情目录"><div class="linked-story-navi__filters">'
+    + renderEditorExplorerSearch(ctx, { query: options.query, channel: 'linked-story', label: '搜索剧情' })
     + '<select data-navi-source aria-label="筛选来源"><option value="">全部可用来源</option></select></div>'
-    + renderEditorDirectoryScroll(ctx, 'linked-story', 'linked-story-tree', '', '')
-    + '<div class="linked-story-navi__summary" data-navi-summary aria-live="polite" hidden></div>'
-    + '<p data-navi-status role="status" hidden></p></div><footer class="editor-modal-foot editor-author-actions">'
+    + renderEditorDirectoryScroll(ctx, 'linked-story', 'linked-story-tree', '', '') + '</section>'
+    + '<section class="linked-story-navi__detail" aria-label="剧情简介"><h3>剧情简介</h3>'
+    + '<div class="linked-story-navi__summary" data-navi-summary aria-live="polite"></div>'
+    + '<p data-navi-status role="status" hidden></p></section></div><footer class="editor-modal-foot editor-author-actions">'
     + '<button type="button" class="mini-action" data-navi-cancel>取消</button>'
     + '<button type="button" class="mini-action" data-navi-confirm disabled>选用这条剧情</button></footer>';
   const input = dialog.querySelector<HTMLInputElement>('input[type="search"]')!;
@@ -104,16 +106,18 @@ export function openLinkedStoryNavi(ctx: UIContext, anchor: HTMLElement, rows: r
     refreshEditorDirectoryScrollbars(dialog);
     const row = selected?.resource && candidates.get(selected.resource.resourceKey);
     confirm.disabled = !row || Boolean(row.disabled);
-    summary.hidden = !row;
-    if (!row) { summary.replaceChildren(); return; }
+    if (!row) { summary.textContent = '从左侧选择一条剧情，查看它的梗概。'; return; }
     const title = dialog.ownerDocument.createElement('strong');
     title.textContent = row.label;
     const source = dialog.ownerDocument.createElement('small');
-    source.textContent = [row.sourceLabel, row.disabled ? row.value + ' · ID 冲突，不能选用' : undefined].filter(Boolean).join(' · ');
+    source.textContent = row.sourceLabel ?? '';
+    const identity = dialog.ownerDocument.createElement('small');
+    identity.textContent = [row.value, row.path].filter(Boolean).join(' · ');
     const description = dialog.ownerDocument.createElement('p');
     const text = row.storySearch?.definition?.publicDescription;
     description.textContent = typeof text === 'string' && text.trim() ? text.trim() : '未填写剧情梗概。';
-    summary.replaceChildren(title, source, description);
+    summary.replaceChildren(title, source, identity, description);
+    if (row.disabled) feedback('剧情 ID 冲突，不能选用。');
   };
   input.addEventListener('input', event => { if (!(event instanceof InputEvent && event.isComposing)) { feedback(); browse(); } });
   sources.addEventListener('change', () => { feedback(); browse(); });

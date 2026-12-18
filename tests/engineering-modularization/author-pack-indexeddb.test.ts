@@ -1480,7 +1480,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       await wait(() => !controller.modal.isOpen() && controller.browseInstances.active?.id === storyTab,
         'Group member did not reuse the same Story tab');
       check(controller.openAuthorDeclaration(importedId, 'activeStories', entryId), 'Entry could not open from its record');
-      const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi]';
+      const navi = '[data-reference-control]:has([data-working-entry-field="storyId"]) [data-reference-navi-quick]';
       await wait(() => Boolean(root.querySelector(navi)), 'Entry lacked its Story picker');
       const naviButton = root.querySelector<HTMLButtonElement>(navi)!;
       naviButton.click();
@@ -1503,14 +1503,14 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
         .find(button => button.textContent === '查看全部结果');
       check(more, 'Story picker did not offer comprehensive search');
       more.click();
-      const full = get<HTMLDialogElement>('[data-author-navi-dialog][open]');
+      const full = get<HTMLDialogElement>('[data-linked-story-navi][open]');
       check(full?.querySelector('input')?.value === '备选航线', 'Comprehensive search did not retain the query');
-      const result = [...full.querySelectorAll<HTMLButtonElement>('.story-editor-list-item')].find(button => button.textContent?.includes(alternativeId));
+      const result = [...full.querySelectorAll<HTMLButtonElement>('[data-editor-explorer-action="open"]')].find(button => button.title.includes(alternativeId));
       check(result && !result.disabled, 'Same-record Story could not be selected');
-      key(full.querySelector('input')!, 'ArrowDown');
-      check(document.activeElement === result, 'The full picker did not focus the same first result');
       const previousRevision = owner.runtime.workingCopies.get(importedId)!.revision;
       result.click();
+      check(owner.runtime.workingCopies.get(importedId)!.revision === previousRevision, 'Browsing a Story unexpectedly saved the Entry');
+      full.querySelector<HTMLButtonElement>('[data-navi-confirm]')!.click();
       await wait(() => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')?.value === alternativeId,
         'Story picker did not write through the Entry field');
       const entryPath = 'story/entries/arrival.json';

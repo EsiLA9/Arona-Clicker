@@ -28,9 +28,20 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
     if (linkedStory && cards) {
       field.hidden = true;
       button.setAttribute('aria-haspopup', 'dialog');
-      row.classList.add('linked-story-field');
+      row.classList.add('linked-story-field', 'story-editor-required-flag');
+      button.dataset.editorKey = row.dataset.editorKey + ':choose';
+      const quick = button.cloneNode(false) as HTMLButtonElement;
+      quick.dataset.editorKey = row.dataset.editorKey + ':quick';
+      delete quick.dataset.referenceNavi;
+      quick.dataset.referenceNaviQuick = '';
+      quick.textContent = '快选';
+      quick.title = '输入名称或 ID 快选剧情';
+      quick.setAttribute('aria-label', '快选关联剧情');
+      quick.setAttribute('aria-expanded', 'false');
+      quick.removeAttribute('aria-haspopup');
+      row.append(quick);
     }
-    field.before(row); row.append(field, button);
+    field.before(row); row.prepend(field); row.append(button);
     const kind = referenceTargetKind(field.dataset.storyReference);
     if (kind) {
       if (!field.hasAttribute('aria-label') && !field.hasAttribute('aria-labelledby')) field.setAttribute('aria-label', label);

@@ -84,6 +84,69 @@ function bindResultKeys(input: HTMLInputElement, results: HTMLElement): void {
   results.addEventListener('keydown', navigate);
 }
 
+export function openAuthorNaviDropdown(anchor: HTMLButtonElement, rows: readonly NaviRow[],
+  select: (row: NaviRow) => string | undefined, more: (query: string) => void): () => void {
+  const doc = anchor.ownerDocument;
+  const panel = doc.createElement('span');
+  panel.className = 'story-editor-required-flag-options linked-story-quick';
+  panel.dataset.authorNaviDropdown = '';
+  const input = doc.createElement('input');
+  input.type = 'search'; input.autocomplete = 'off';
+  input.placeholder = '剧情名称或 ID';
+  input.setAttribute('aria-label', '快选关联剧情');
+  const results = doc.createElement('span');
+  const message = doc.createElement('span');
+  message.setAttribute('role', 'status');
+  const browse = doc.createElement('button');
+  browse.type = 'button'; browse.className = 'mini-action'; browse.textContent = '查看全部结果';
+  let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true; panel.remove(); anchor.setAttribute('aria-expanded', 'false');
+  };
+  const restoreFocus = () => {
+    // Focus restoration must not reopen or mutate the field.
+    if (anchor.isConnected && !anchor.disabled) anchor.focus({ preventScroll: true });
+  };
+  browse.onclick = () => {
+    if (closed) return;
+    const query = input.value; close(); more(query);
+  };
+  const render = () => {
+    const matches = naviResults(rows, 'story', input.value).filter(row => !row.disabled).slice(0, 8);
+    message.textContent = matches.length ? '' : '没有可选用的剧情。';
+    results.replaceChildren(...matches.map(row => {
+      const button = resultButton(row, () => {
+        if (closed || !panel.isConnected) return;
+        const error = select(row);
+        if (error) { message.textContent = error; return; }
+        close(); restoreFocus();
+      });
+      button.textContent = row.label;
+      const identity = doc.createElement('small');
+      identity.textContent = [row.sourceLabel, row.value].filter(Boolean).join(' · ');
+      button.append(identity);
+      button.title = [row.label, row.sourceLabel, row.value].filter(Boolean).join(' · ');
+      return button;
+    }));
+  };
+  panel.addEventListener('input', event => event.stopPropagation());
+  panel.addEventListener('click', event => event.stopPropagation());
+  input.oninput = event => { if (!(event instanceof InputEvent && event.isComposing)) render(); };
+  panel.addEventListener('focusout', event => {
+    if (!(event.relatedTarget instanceof Node && panel.contains(event.relatedTarget))) close();
+  });
+  panel.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.isComposing) return;
+    event.preventDefault(); event.stopPropagation(); close(); restoreFocus();
+  });
+  bindResultKeys(input, results);
+  panel.append(input, results, message, browse);
+  anchor.after(panel); anchor.setAttribute('aria-expanded', 'true');
+  render(); input.focus();
+  return close;
+}
+
 export function naviResults<T extends NaviRow>(rows: readonly T[], kind: string, text: string, stage?: string | null) {
   const needle = text.trim().toLowerCase();
   const rank = (row: T) => Number(row.value.toLowerCase() !== needle);
