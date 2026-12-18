@@ -1,6 +1,6 @@
 import type { StoryDraft, StoryEditorState, StoryEditorTarget } from './model';
 import { renameStoryLocalFlag } from './model';
-import { storyTransferContext, type StoryCall, type StoryRelations } from './relations-model';
+import { storyTransferContext, relationStory, relationEntry, storyRelationKey, type StoryCall, type StoryRelations } from './relations-model';
 import { editProperty, propertyKey, readProperty } from './property-model';
 
 export interface StoryFlagUse {
@@ -17,12 +17,12 @@ export interface StoryFlagBoundary { key: string; call: StoryCall; included?: bo
 export interface StoryFlagCatalog { uses: StoryFlagUse[]; boundaries: StoryFlagBoundary[]; missing: StoryEditorTarget[] }
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
 const rows = (value: unknown): unknown[] => Array.isArray(value) ? value : [];
-const targetKey = (target: StoryEditorTarget): string => `${target.kind}:${target.id}`;
+const targetKey = storyRelationKey;
 
 /** Stable node/option/action row identities keep a decision attached to its call after reordering. */
 export function flagImportKey(state: StoryEditorState, relations: StoryRelations, call: StoryCall): string {
   const index = call.path.match(/^\$\.nodes\[(\d+)\]/)?.[1];
-  const node = index === undefined ? undefined : relations.stories.get(call.from.id)?.nodes[Number(index)];
+  const node = index === undefined ? undefined : relationStory(relations, call.from)?.nodes[Number(index)];
   const draft = state.drafts.find(draft => draft.document.id === call.from.id);
   const path = [...call.path.slice(call.path.indexOf(']') + 1).matchAll(/\.([^.[\]]+)|\[(\d+)\]/g)].map(match => match[1] ?? Number(match[2]));
   const location = node && draft ? propertyKey(draft, node.id, path) : node ? `${node.id}:${JSON.stringify(path)}` : call.path;
@@ -32,7 +32,7 @@ export function flagImportKey(state: StoryEditorState, relations: StoryRelations
 /** Static author information: follow possible calls, never execute conditions or copy runtime flags. */
 export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryRelations, start: StoryEditorTarget, related = false): StoryFlagCatalog {
   const result: StoryFlagCatalog = { uses: [], boundaries: [], missing: [] };
-  const choices = state.drafts.find(draft => draft.document.id === start.id)?.flagImports ?? {};
+  const choices = (state.historical ? undefined : state.drafts.find(draft => draft.document.id === start.id)?.flagImports) ?? {};
   const outgoing = new Map<string, StoryCall[]>();
   for (const call of relations.calls) { const key = targetKey(call.from); outgoing.set(key, [...(outgoing.get(key) ?? []), call]); }
   const incoming = new Map<string, StoryCall[]>();
@@ -43,15 +43,15 @@ export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryR
   const seenUses = new Set<string>();
   const pending = [{ target: start, scope: targetKey(start), available: true }];
   if (related && start.kind === 'story') {
-    const { entries } = storyTransferContext(relations, start.id, 'both');
-    if (entries.length) pending.splice(0,1,...entries.map(entry => ({target:{kind:'entry' as const,id:entry.id},scope:`entry:${entry.id}`,available:true})));
+    const { entryRows } = storyTransferContext(relations, start, 'both');
+    if (entryRows.length) pending.splice(0,1,...entryRows.map(([target]) => ({target, scope: targetKey(target), available:true})));
   }
   for (let i = 0; i < pending.length; i++) {
     const { target, scope, available } = pending[i];
     const visit = JSON.stringify([targetKey(target), scope]);
     if (visited.has(visit)) continue;
     visited.add(visit);
-    const content = target.kind === 'story' ? relations.stories.get(target.id) : relations.entries.get(target.id);
+    const content = target.kind === 'story' ? relationStory(relations, target) : relationEntry(relations, target);
     if (!content) { if (!result.missing.some(item => targetKey(item) === targetKey(target))) result.missing.push(target); continue; }
     let nodeId: string | undefined;
     const add = (name: unknown, kind: StoryFlagUse['kind'], usage: StoryFlagUse['usage'], path: string) => {
@@ -107,7 +107,7 @@ export function buildStoryFlagCatalog(state: StoryEditorState, relations: StoryR
     for (const call of outgoing.get(targetKey(target)) ?? []) {
       if (call.to.kind === 'entry' && start.kind === 'story') {
         const key = flagImportKey(state, relations, call);
-        const boundary = { key, call, included: choices[key], missing: !relations.entries.has(call.to.id) };
+        const boundary = { key, call, included: choices[key], missing: !relationEntry(relations, call.to) };
         if (!result.boundaries.some(item => item.key === key)) result.boundaries.push(boundary);
         if (!boundary.included) continue;
       }

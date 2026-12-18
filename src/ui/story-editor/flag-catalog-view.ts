@@ -1,16 +1,18 @@
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState } from './model';
-import { storyRelationsForView } from './relations-model';
+import { storyRelationsForView, storyRelationTarget, relationEntry, relationStory, sameStoryRelationTarget, storyRelationKey } from './relations-model';
 import { buildStoryFlagCatalog, storyFlagNames, type StoryFlagUse } from './flag-catalog';
 import { renderStoryEditorTarget, storyEditorTargetColor } from './target-view';
-import { renderStoryIdentityInline, resolveStoryIdentity } from '../components/story/story-identity';
+import { renderStoryIdentityInline } from '../components/story/story-identity';
+import { authorStoryIssue } from './author-story-analysis';
+import { storyEntryType } from '../../data-services/contracts/story-entry';
 
 export function currentStoryFlagCatalog(ctx: UIContext, state: StoryEditorState) {
-  return state.target ? buildStoryFlagCatalog(state, storyRelationsForView(ctx, state), state.target) : { uses: [], boundaries: [], missing: [] };
+  return state.target ? buildStoryFlagCatalog(state, storyRelationsForView(ctx, state), storyRelationTarget(state,state.target)) : { uses: [], boundaries: [], missing: [] };
 }
 
 export function currentRelatedFlagCatalog(ctx: UIContext, state: StoryEditorState) {
-  return state.target ? buildStoryFlagCatalog(state,storyRelationsForView(ctx, state),state.target,true) : {uses:[],boundaries:[],missing:[]};
+  return state.target ? buildStoryFlagCatalog(state,storyRelationsForView(ctx, state),storyRelationTarget(state,state.target),true) : {uses:[],boundaries:[],missing:[]};
 }
 
 function flagRole(uses: readonly StoryFlagUse[]): string {
@@ -22,12 +24,18 @@ function flagRole(uses: readonly StoryFlagUse[]): string {
 export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState): string {
   if (!state.target) return '';
   const isStory = state.target.kind === 'story';
-  const target = state.target;
+  const target = storyRelationTarget(state, state.target);
   const relations = storyRelationsForView(ctx, state);
-  const catalog = buildStoryFlagCatalog(state, relations, state.target, true), e = ctx.escapeHtml;
-  const title = (target: NonNullable<StoryEditorState['target']>) => resolveStoryIdentity(target, relations.stories, relations.entries)?.title ?? target.id;
+  const catalog = buildStoryFlagCatalog(state, relations, target, true), e = ctx.escapeHtml;
+  const identity = (item: NonNullable<StoryEditorState['target']>) => item.kind === 'story' ? relationStory(relations, item) : relationEntry(relations, item);
+  const title = (item: NonNullable<StoryEditorState['target']>) => {
+    const def = identity(item);
+    return (def && ('nodes' in def ? def.name : def.openingTitle)) || item.id;
+  };
+  const issue = (item: NonNullable<StoryEditorState['target']>) =>
+    authorStoryIssue(state.authorRelations?.resolve(item).issue ?? 'missing');
   const groups = new Map<string, StoryFlagUse[]>();
-  const own = (use: StoryFlagUse) => use.source.kind === target.kind && use.source.id === target.id;
+  const own = (use: StoryFlagUse) => sameStoryRelationTarget(use.source, target);
   const editable = isStory && !state.storageBlocked && !state.readOnlyReason;
   for (const use of catalog.uses) {
     if (isStory && use.source.kind === 'entry') continue;
@@ -45,18 +53,19 @@ export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState):
       .filter(([, role]) => role).map(([source, role]) => `<span>${source} <b>${role}</b></span>`).join('');
     const sources = new Map<string, StoryFlagUse[]>();
     for (const use of uses) {
-      const sourceKey = JSON.stringify([use.source.kind, use.source.id]);
+      const sourceKey = storyRelationKey(use.source);
       const group = sources.get(sourceKey);
       if (group) group.push(use);
       else sources.set(sourceKey, [use]);
     }
     const cards = [...sources].sort(([, a], [, b]) => Number(own(b[0])) - Number(own(a[0]))).map(([sourceKey, refs]) => {
       const source = refs[0].source;
-      const identity = resolveStoryIdentity(source, relations.stories, relations.entries);
+      const def = identity(source);
       const node = refs.find(ref => ref.nodeId)?.nodeId;
       const detail = flagRole(refs) || '清除';
-      return `<div data-editor-key="${e(sourceKey)}"${node ? ` data-story-flag-node="${e(node)}"` : ''}>${renderStoryEditorTarget(ctx, source.kind, source.id, identity?.title ?? source.id, Boolean(identity), {
-        gradient: identity?.gradient, entryType: identity?.entryType,
+      return `<div data-editor-key="${e(sourceKey)}"${node ? ` data-story-flag-node="${e(node)}"` : ''}>${renderStoryEditorTarget(ctx, source.kind, source.id, title(source), Boolean(def), {
+        gradient: def?.cardGradient, entryType: storyEntryType(relationEntry(relations, source)),
+        sourceKey: source.recordId && 'pack:' + source.recordId,
         relation: { key: sourceKey, detail, showType: false },
       })}</div>`;
     }).join('');
@@ -72,8 +81,8 @@ export function renderStoryFlagCatalog(ctx: UIContext, state: StoryEditorState):
       ${canRename ? '<div class="story-editor-flag-rename-slot" data-editor-key="rename" data-story-flag-rename-slot><button type="button" class="story-editor-flag-rename" data-story-flag-rename>重命名</button></div>' : ''}
     </div>`;
   }).join('');
-  const boundaries = catalog.boundaries.map(boundary => `<div data-editor-key="flag-import:${e(boundary.key)}">${renderStoryIdentityInline(ctx, boundary.call.to.kind, title(boundary.call.to), boundary.call.to.id)}<span> · ${e(boundary.call.label)} · ${boundary.missing ? state.historical ? '此声明未包含目标的 Flag 内容' : '目标不存在' : boundary.included === undefined ? '尚未获取' : boundary.included ? '已纳入 flag 信息' : '未纳入 flag 信息'}</span><button type="button" class="mini-action" data-story-flag-import="${e(boundary.key)}"${(state.storageBlocked || Boolean(state.readOnlyReason)) || boundary.missing ? ' disabled' : ''}>${boundary.included === undefined ? '获取 Entry flag 信息' : '更改获取选择'}</button></div>`).join('');
-  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="editor-author-error">${e(target.id)}：${state.historical ? '当前看到的是这一条历史声明，未读取目标自身的 Flag。' : '无法获取 flag，目标不存在。'}</p>`).join('')}</section>`;
+  const boundaries = catalog.boundaries.map(boundary => `<div data-editor-key="flag-import:${e(boundary.key)}">${renderStoryIdentityInline(ctx, boundary.call.to.kind, title(boundary.call.to), boundary.call.to.id)}<span> · ${e(boundary.call.label)} · ${boundary.missing ? issue(boundary.call.to) : boundary.included === undefined ? '尚未获取' : boundary.included ? '已纳入 flag 信息' : '未纳入 flag 信息'}</span><button type="button" class="mini-action" data-story-flag-import="${e(boundary.key)}"${(state.storageBlocked || Boolean(state.readOnlyReason)) || boundary.missing ? ' disabled' : ''}>${boundary.included === undefined ? '获取 Entry flag 信息' : '更改获取选择'}</button></div>`).join('');
+  return `<section class="story-editor-flag-catalog" data-editor-key="flag-catalog"><h3 title="包含潜在分支，不能保证到达节点时标记已经存在。获取信息不会更改回传白名单。">Flag 表</h3>${state.authorRelations?.issue ? `<p class="editor-author-hint">${e(authorStoryIssue(state.authorRelations.issue))}</p>` : ''}${flags || '<p class="story-editor-empty">暂无涉及的 flag。</p>'}${boundaries}${catalog.missing.map(target => `<p class="editor-author-error">${e(target.id)}：${issue(target)}</p>`).join('')}</section>`;
 }
 
 export function renderStoryFlagSuggestions(ctx: UIContext, state: StoryEditorState): string {

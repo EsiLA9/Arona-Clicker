@@ -1,26 +1,26 @@
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState } from './model';
-import { buildStoryRelations, storyTransferContext, type StoryRelations } from './relations-model';
+import { storyRelationsForView, storyRelationTarget, storyTransferContext, type StoryRelations } from './relations-model';
 import { buildStoryFlagCatalog } from './flag-catalog';
 import { renderLocalFlagNaviButton } from './local-flag-navi';
 
 /** Transfers share an Entry's flags; crossing into another Entry does not inherit its private names. */
 export function requiredFlagOptions(state: StoryEditorState, relations: StoryRelations): string[] {
   if (state.target?.kind !== 'story') return [];
-  const { storyIds, entries } = storyTransferContext(relations, state.target.id);
+  const { storyTargets, entryRows } = storyTransferContext(relations, storyRelationTarget(state,state.target));
   const names = new Set<string>();
-  const collect = (target: {kind:'story'|'entry';id:string}) => {
+  const collect = (target: NonNullable<StoryEditorState['target']>) => {
     for (const use of buildStoryFlagCatalog(state,relations,target).uses) {
       if (use.kind==='local' && use.available && (use.usage==='write' || use.usage==='return')) names.add(use.name);
     }
   };
-  for (const id of storyIds) collect({kind:'story',id});
-  for (const entry of entries) collect({kind:'entry',id:entry.id});
+  for (const target of storyTargets) collect(target);
+  for (const [entry] of entryRows) collect(entry);
   return [...names].sort((a,b)=>a.localeCompare(b));
 }
 
 export function renderRequiredFlagControl(ctx:UIContext,state:StoryEditorState,input:string):string {
-  const names = requiredFlagOptions(state,buildStoryRelations(state,ctx.game.registry.stories,ctx.game.registry.storyEntries));
+  const names = requiredFlagOptions(state,storyRelationsForView(ctx,state));
   const id = `required-flag-options-${state.selectedNodeId ?? 'node'}`;
   input = input.replace(/ list="[^"]*"/g,'').replace('<input ',`<input role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="${ctx.escapeHtml(id)}" `);
   return `<span class="story-editor-flag-control story-editor-required-flag" data-required-flag-control>${input}${renderLocalFlagNaviButton(state.storageBlocked)}<span class="story-editor-required-flag-options" data-required-flag-options data-editor-key="required-flag-options" id="${ctx.escapeHtml(id)}" role="listbox" aria-label="可用局部标记" hidden>${names.map(name=>`<button type="button" role="option" class="story-editor-required-flag-option" data-editor-key="required-flag:${ctx.escapeHtml(name)}" data-required-flag-option="${ctx.escapeHtml(name)}" aria-selected="false">${ctx.escapeHtml(name)}</button>`).join('') || '<span class="story-editor-empty">暂无可用局部标记</span>'}</span></span>`;

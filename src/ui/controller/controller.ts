@@ -3004,6 +3004,7 @@ export class UIController {
       () => this.captureActiveWorkbenchScroll(),
       () => this.workbench.leave(),
       () => this.storyEditor.releaseWorkingSource(),
+      () => this.storyEditor.releaseAuthorAnalysis(),
       () => this.releaseWorkbenchSources(),
       () => this.workbench.explorer.clearTransientState(),
       () => restore ? restoreEditorReturn(this, session.returnTo) : discardEditorReturn(this, session.returnTo),
@@ -4033,6 +4034,12 @@ hasUnsubmittedAuthorInput(): boolean {
     });
   }
 
+  /** Reuse exact immutable reads already maintained by the explorer; do not parse sources again for Story panels. */
+  authorStoryWorkingProjects() {
+    this.worldAuthoringSources(this.createPanelUIContext(), true);
+    return this.worldProjectCache;
+  }
+
   authoringProjectIndex() {
     return this.worldAuthoringSources(this.createPanelUIContext(), true)[0]?.authoringIndex;
   }
@@ -4223,6 +4230,10 @@ hasUnsubmittedAuthorInput(): boolean {
 
   private refreshWorkbenchData(packChanged: boolean, workingRecordId?: string): void {
     if (this.destroyed || !this.workbench.isOpen || this.packInteractionBlocked()) return;
+    if (workingRecordId && this.storyEditor.refreshAuthorAnalysis(workingRecordId)) {
+      this.refreshMountedEditorExplorer();
+      return;
+    }
     const historical = this.workbench.authorFileView().historical;
     if (historical && (!workingRecordId || historical.recordId === workingRecordId)) {
       // Re-resolve only navigation to current references while the historical document remains pinned.

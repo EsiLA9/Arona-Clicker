@@ -59,8 +59,8 @@ export interface StoryDraft {
   flagImports?: Record<string, boolean>;
 }
 export interface StoryComposer { sender: string; text: string }
-export type StoryEditorTarget = { kind: 'story'; id: string }
-  | { kind: 'entry'; id: string; table?: 'activeStories' | 'passiveStories' };
+export type StoryEditorTarget = { kind: 'story'; id: string; recordId?: string }
+  | { kind: 'entry'; id: string; recordId?: string; table?: 'activeStories' | 'passiveStories' };
 export interface StoryEditorVisit {
   target: StoryEditorTarget;
   selectedNodeId: string | null;
@@ -87,6 +87,7 @@ export interface StoryBrowseViewState {
 }
 export interface StoryEditorState extends StoryBrowseViewState {
   historical?: true;
+  authorRelations?: import('./author-story-analysis').AuthorStoryAnalysis;
   /** Transient read-only projection of the original, outside the draft bank. */
   prototypeDocument?: StoryDraft;
   sourceRegistry?: import('../../arona-clicker/contracts/runtime/content-catalog').ContentCatalogQueryPort;

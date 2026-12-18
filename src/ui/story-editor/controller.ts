@@ -43,7 +43,8 @@ import { entryConditionField, STORY_CONDITION_TARGETS } from './condition-fields
 import { openReferenceNavi, prepareHistoricalEntryReference, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
 import { hydrateStoryAuthoring, storyEntryDigest, structuredKey, structuredRoot, editStructuredValue, writeStructuredValue, constructStructuredValue, compileStoryAuthoring, copyStoryIdentity, addStoryAuthoringRow } from './authoring-model';
 import { ENTRY_FIELD_SEEDS } from './authoring-view';
-import { buildStoryRelations } from './relations-model';
+import { storyRelationsForView, relationEntry, storyRelationTarget } from './relations-model';
+import { buildAuthorStoryAnalysis, type AuthorStoryAnalysis, type AuthorStorySource, type AuthorStorySelection } from './author-story-analysis';
 import { buildStoryFlagCatalog, flagImportKey, renameStoryCatalogFlag, storyFlagNames, storyFlagRenameUses } from './flag-catalog';
 import { openLocalFlagNavi } from './local-flag-navi';
 import { RequiredFlagDropdown, requiredFlagOptions } from './required-flag-dropdown';
@@ -277,7 +278,7 @@ export class StoryEditorController {
       }, () => this.requestRefresh());
     this.requiredFlagDropdown = new RequiredFlagDropdown(ctrl.root,
       () => this.isOpen() ? JSON.stringify([this.state.target,this.state.selectedNodeId]) : '',
-      () => requiredFlagOptions(this.state,buildStoryRelations(this.state,this.registry.stories,this.registry.storyEntries)));
+      () => requiredFlagOptions(this.state,storyRelationsForView(createUIContext(this.editorGame), this.state)));
   }
 
   private get packQuery() { return this.ctrl.host.packs; }
@@ -717,6 +718,97 @@ export class StoryEditorController {
     if (this.state.target) this.syncBrowseInstanceIdentity();
   }
 
+  private authorAnalysis?: { recordId: string; generation?: number; inputs: readonly AuthorStorySource[];
+    selections: readonly AuthorStorySelection[]; value: AuthorStoryAnalysis };
+  private analysisWatch?: { session: object; dispose: () => void };
+
+  authorRelations(recordId: string): AuthorStoryAnalysis | undefined {
+    const runtime = this.ctrl.workbenchContentRuntime;
+    const session = runtime?.getAuthorContentSession?.() as (NonNullable<ReturnType<NonNullable<NonNullable<typeof runtime>['getAuthorContentSession']>>> & {
+      selections?: () => readonly AuthorStorySelection[];
+      subscribeChanges?: (callback: () => void) => () => void;
+      restoration?: (id: string) => {kind: 'loading' | 'unavailable'} | undefined;
+    }) | undefined;
+    if (!runtime || !session || !runtime.workingCopies.isAuthorView(recordId)) return;
+    const pack = this.packSource(recordId);
+    if (!pack) return;
+    if (this.analysisWatch?.session !== session) {
+      this.analysisWatch?.dispose();
+      this.analysisWatch = { session, dispose: session.subscribeChanges?.(() => this.refreshAuthorAnalysis()) ?? (() => {}) };
+    }
+    const selections = session.selections?.() ?? session.choices();
+    const generation = this.packQuery.getRunningPackRevision?.();
+    const previous = this.authorAnalysis;
+    const working = this.ctrl.authorStoryWorkingProjects();
+    const running = this.packQuery.getRunningPackSources?.() ?? [];
+    const catalog = this.packQuery.getPackCatalog?.();
+    const sources = new Map<string, typeof running[number]>();
+    const visit = (id?: string) => {
+      const row = running.find(pack => pack.packRecordId === id);
+      if (!row || sources.has(row.packRecordId)) return;
+      sources.set(row.packRecordId, row);
+      for (const mod of row.dependencies ?? []) visit(running.find(item => item.modName === mod)?.packRecordId);
+    };
+    // Observe all editable project sources for reverse references, plus their legal dependencies.
+    visit(recordId);
+    for (const item of running) if (runtime.workingCopies.isAuthorView(item.packRecordId)) visit(item.packRecordId);
+    visit(running.find(item => item.modName === 'base')?.packRecordId);
+    const inputs: AuthorStorySource[] = [...sources.values()].map(row => {
+      const { packRecordId: id, modName: mod, name: label, dependencies = [] } = row;
+      const base = { recordId: id, mod, label, dependencies, revision: 0 };
+      const editable = runtime.workingCopies.isAuthorView(id) || catalog?.entries.some(entry =>
+        (entry.packRecordId ?? entry.id) === id && entry.editingMode === 'editing');
+      if (editable) {
+        const cache = working.get(id);
+        const restoring = session.restoration?.(id);
+        return { ...base, revision: cache?.copy.revision ?? 0, project: cache?.project,
+          issue: restoring?.kind === 'loading' ? 'loading' : restoring?.kind === 'unavailable' || cache?.error
+            || cache?.project?.status === 'incomplete' ? 'invalid' : !cache?.project ? 'loading' : undefined };
+      }
+      const cached = previous?.generation === generation ? previous?.inputs.find(input => input.recordId === id) : undefined;
+      if (cached?.project) return cached;
+      const fixed = this.packQuery.getStoryPackSources?.(this.packSource(id) ?? { packRecordId: id, modName: mod, label, dependencies }, 'prototype')
+        .datapacks.find(data => (data.modName ?? 'base') === mod);
+      if (!fixed) return { ...base, issue: 'invalid' };
+      // Immutable non-author packs have no working files. Adapt just their declared Story/Entry rows to the shared resolver.
+      const definitions = (['stories', 'activeStories', 'passiveStories'] as const).flatMap(table =>
+        fixed[table].map((value, ordinal) => ({ table, key: value.id, value, ordinal,
+          occurrenceId: `${table}/${ordinal}`, source: { path: 'content.json', documentPointer: `/${table}/${ordinal}` } })));
+      return { ...base, project: { status: 'complete', project: id, packageRef: 'published:' + id, datapack: fixed,
+        definitions, diagnostics: [], files: [], manifest: { modName: mod, name: label, version: row.version, dependencies: [...dependencies] } } };
+    });
+    if (previous?.recordId === recordId && previous.generation === generation && previous.inputs.length === inputs.length
+      && previous.selections.length === selections.length && previous.selections.every((value, i) => value === selections[i])
+      && previous.inputs.every((old, i) => old.recordId === inputs[i].recordId && old.project === inputs[i].project
+        && old.revision === inputs[i].revision && old.issue === inputs[i].issue)) return previous.value;
+    const value = buildAuthorStoryAnalysis(recordId, inputs, selections);
+    this.authorAnalysis = { recordId, generation, inputs, selections, value };
+    return value;
+  }
+
+  releaseAuthorAnalysis(): void {
+    this.analysisWatch?.dispose();
+    this.analysisWatch = undefined;
+    this.authorAnalysis = undefined;
+    this.state.authorRelations = undefined;
+  }
+
+  private queuedAuthorAnalysis = false;
+  refreshAuthorAnalysis(recordId?: string): boolean {
+    if (!this.isOpen() || !this.authorAnalysis || recordId && !this.authorAnalysis.inputs.some(row => row.recordId === recordId)) return false;
+    if (!this.queuedAuthorAnalysis) {
+      this.queuedAuthorAnalysis = true;
+      const watch = this.analysisWatch;
+      queueMicrotask(() => {
+        this.queuedAuthorAnalysis = false;
+        if (!this.isOpen() || this.disposed || !this.authorAnalysis || watch !== this.analysisWatch) return;
+        const before = this.authorAnalysis.value;
+        if (this.authorRelations(this.authorAnalysis.recordId) !== before) this.ctrl.refreshWorkbenchFileView();
+      });
+    }
+    return true;
+  }
+
   private authorFileView?: AuthorFileView;
   private historicalBrowse?: { generation: number; state: StoryEditorState };
 
@@ -753,6 +845,8 @@ export class StoryEditorController {
     const instances = this.browseInstances.snapshot();
     const sourceCopy = this.workingTargetSource();
     const working = this.readWorkingTarget(sourceCopy);
+    rendered.authorRelations = this.state.authorRelations = sourceCopy && !this.state.preview
+      ? this.authorRelations(sourceCopy.copy.recordId) : undefined;
     const workingSave = !historical && sourceCopy && this.saveLease(sourceCopy)?.lease.state(sourceCopy.copy);
     const selected = historical?.value;
     const fields = historical ? selected && typeof selected === 'object' && !Array.isArray(selected)
@@ -2117,6 +2211,7 @@ export class StoryEditorController {
     const releases = [
       this.unbindWorkspace,
       () => this.releaseWorkingSave(),
+      () => this.releaseAuthorAnalysis(),
       () => this.releaseWorkingSource(),
       () => this.inlineText.dispose(),
       () => this.requiredFlagDropdown.dispose(),
@@ -4581,7 +4676,7 @@ export class StoryEditorController {
       const projected = draft && working ? { ...draft, document: working.row.value as StoryDraft['document'] } : undefined;
       const state = projected ? { ...this.state, drafts: this.state.drafts.map(item => item === draft ? projected : item),
         prototypeDocument: this.state.prototypeDocument === draft ? projected : this.state.prototypeDocument } : this.state;
-      return buildStoryFlagCatalog(state, buildStoryRelations(state, this.registry.stories, this.registry.storyEntries), target);
+      return buildStoryFlagCatalog(state, storyRelationsForView(createUIContext(this.editorGame), state), storyRelationTarget(state, target));
     };
     const live = () => this.isOpen() && input.isConnected && !input.disabled && !input.readOnly && (!this.writeBlocked || fileNode())
       && this.state.target?.kind === target.kind && this.state.target.id === target.id && this.state.selectedNodeId === nodeId;
@@ -4600,7 +4695,8 @@ export class StoryEditorController {
         } else input.dispatchEvent(new Event('input',{bubbles:true}));
       },
       navigate:(source,sourceNode)=>{
-        this.ctrl.modal.close(); this.browseTarget(source);
+        this.ctrl.modal.close();
+        if (source.recordId) this.openFromExplorer(source, 'pack:' + source.recordId); else this.browseTarget(source);
         if (source.kind==='story' && currentDraft(this.state)?.document.id===source.id && sourceNode && currentDraft(this.state)!.document.nodes.some(node=>node.id===sourceNode)) {
           this.state.inspectorView='node'; this.state.selectedNodeId=sourceNode; this.revealNodeId=sourceNode;
         }
@@ -4611,10 +4707,10 @@ export class StoryEditorController {
   private confirmFlagImport(key: string): void {
     const owner = currentDraft(this.state);
     if (!owner || this.writeBlocked) return;
-    const relations = buildStoryRelations(this.state, this.registry.stories, this.registry.storyEntries);
-    const boundary = buildStoryFlagCatalog(this.state, relations, { kind: 'story', id: owner.document.id },true).boundaries.find(item => item.key === key);
+    const relations = storyRelationsForView(createUIContext(this.editorGame), this.state);
+    const boundary = buildStoryFlagCatalog(this.state, relations, storyRelationTarget(this.state, { kind: 'story', id: owner.document.id }),true).boundaries.find(item => item.key === key);
     if (!boundary || boundary.missing) return;
-    const entry = relations.entries.get(boundary.call.to.id)!;
+    const entry = relationEntry(relations, boundary.call.to)!;
     const name = entry.openingTitle || entry.id;
     this.ctrl.modal.open({ appearance: 'editor', title: '获取 Entry 的 flag 信息', body: `<p>是否将“${createUIContext(this.editorGame).escapeHtml(name)}”涉及的 flag 纳入当前故事的清单？内部局部标记仍属于该 Entry，不会自动添加到回传白名单。</p>`,
       footer: '<button type="button" class="mini-action" data-modal-action="flag-import-no">不获取</button><button type="button" class="mini-action" data-modal-action="flag-import-yes">获取信息</button>',
