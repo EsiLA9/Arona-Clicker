@@ -208,6 +208,18 @@ button.editor-workspace__tool { cursor: pointer; }
   background: color-mix(in srgb, var(--cyan) 16%, transparent);
   box-shadow: inset 0 -2px var(--cyan);
 }
+.editor-author-choice-list {
+  align-self: center;
+  max-block-size: 58px;
+  max-inline-size: 300px;
+  overflow: auto;
+  font-size: 12px;
+  padding: 2px 4px;
+}
+.editor-author-choice-list p { margin: 3px 0 0; }
+.editor-author-choice-row { display: flex; align-items: center; gap: 6px; }
+.editor-author-choice-row > span { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.editor-author-choice-row > button { flex: none; }
 .editor-workspace__tool[data-author-version][hidden] { display: none; }
 [data-author-version-content] { min-inline-size: 0; }
 .author-version-notice [data-author-version-warning] {

@@ -1,3 +1,5 @@
+import type { ContentId } from '../../data-services/authoring/content-id';
+import type { AuthorDeclarationView } from './author-declaration-controls';
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { declarationKey } from '../../data-services/datapack/declarations';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
@@ -24,6 +26,11 @@ export interface AuthorFileVersionTarget {
   readonly runtime: RuntimeWorkbenchPort;
   readonly copy: PackWorkingCopy;
   readonly path: string;
+  /** A real author declaration, distinct from explicit raw-file tools. */
+  readonly contentId?: ContentId;
+  /** Existing provider's accepted projected value; never the uncommitted form text. */
+  readonly contentValue?: unknown;
+  readonly declarationRestoreBlocked?: () => string | undefined;
   readonly isCurrent: () => boolean;
   /** A still-composing field cannot be safely switched to another source. */
   readonly historyBlocked?: () => string | undefined;
@@ -49,6 +56,7 @@ export type AuthorVersionDocument = { path: string; text?: string; truncated: bo
 
 export interface AuthorFileView {
   readonly generation: number;
+  readonly declaration?: AuthorDeclarationView;
   readonly historical?: {
     readonly source: Source;
     readonly recordId: string;
@@ -135,11 +143,13 @@ const unavailableVersion = {
   trial: '这份文件还没有经引擎成功组织的版本。',
 } as const;
 
-export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget): string {
+export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget,
+  options: { readonly baselineOnly?: boolean } = {}): string {
   const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
   const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
   const icons = { baseline: 'pack', trial: 'restart', current: 'edit' } as const;
-  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][]).map(([key, option]) => {
+  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][])
+    .filter(([key]) => !options.baselineOnly || key !== 'trial').map(([key, option]) => {
     const unavailable = key !== 'current' && target
       && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, key) === false
       ? unavailableVersion[key] : undefined;
@@ -295,12 +305,13 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
   if (!hasAuthorFileVersionTarget(target) || !isCurrent()
     || trigger.ownerDocument.querySelector('dialog.author-version-dialog[open]')) return;
   const isJson = /\.json$/i.test(path);
+  const fileModes = ['current', 'baseline'] as const;
   const dialog = trigger.ownerDocument.createElement('dialog');
   dialog.className = 'author-version-dialog editor-modal-panel';
   dialog.setAttribute('aria-label', '作者文件版本');
   dialog.innerHTML = '<header class="editor-modal-head"><strong>作者文件版本</strong><code data-author-version-path></code></header>'
     + '<div class="editor-modal-body"><div class="editor-author-actions" role="group" aria-label="文件版本">'
-    + (Object.keys(labels) as Mode[]).map(source => '<button type="button" class="mini-action" data-author-version="' + source
+    + fileModes.map(source => '<button type="button" class="mini-action" data-author-version="' + source
       + '" aria-pressed="false"' + (source === 'current' ? '' : ' disabled') + '>' + labels[source] + '</button>').join('')
     + '</div><p role="status" data-author-version-availability></p><p role="status" data-author-version-status></p>'
     + (isJson ? '<p data-author-version-scope></p><details data-author-version-raw hidden><summary>查看文件原文</summary>'
@@ -357,7 +368,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
       if (why) button.title = why;
       else button.removeAttribute('title');
     }
-    availability.textContent = (['baseline', 'trial'] as const).filter(source => !available.has(source))
+    availability.textContent = fileModes.filter(source => source !== 'current' && !available.has(source))
       .map(source => unavailable.has(source) ? labels[source] + '不可用：' + unavailable.get(source) : '正在核对' + labels[source] + '…').join(' ');
   }
   async function load(source: Mode): Promise<void> {
@@ -462,5 +473,4 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
   reflectSources();
   void load('current');
   void check('baseline');
-  void check('trial');
 }

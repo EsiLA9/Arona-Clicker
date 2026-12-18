@@ -1,0 +1,264 @@
+import { contentIdKey, type ContentId } from '../../data-services/authoring/content-id';
+import type { AuthorContentChoice, AuthorContentSession } from '../../data-services/authoring/author-content-session';
+import type { AuthorContentMode, AuthorContentRead, AuthorContentSource } from '../../data-services/authoring/author-content-sources';
+import { prepareAuthorDeclarationRestore, type AuthorDeclarationRestorePlan } from '../../data-services/authoring/author-declaration-restore';
+import type { UIContext } from '../runtime/context';
+import { authorVersionAction, type AuthorFileVersionTarget } from './author-file-versions';
+
+export interface AuthorDeclarationView {
+  readonly key: ContentId;
+  readonly mode: AuthorContentMode;
+  readonly choice?: AuthorContentChoice;
+  readonly value?: unknown;
+  readonly source?: AuthorContentSource;
+  readonly unavailable?: { readonly message: string };
+  readonly sources?: Availability;
+}
+type Ready = Extract<AuthorContentRead, { kind: 'ready' }>;
+type ModeAction = ReturnType<typeof authorVersionAction>;
+type Availability = Awaited<ReturnType<AuthorContentSession['listSources']>>;
+
+export const contentModeLabel = { baseline: '上一大版本', lastRunnable: '上次可运行', current: '当前编辑' } as const;
+
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+export function authorChoiceTitle(choice: AuthorContentChoice): string {
+  const value = choice.value as Record<string, unknown> | null;
+  const name = value && ['displayName', 'name', 'title', 'openingTitle', 'label']
+    .map(key => value[key]).find(field => typeof field === 'string' && field.trim());
+  return typeof name === 'string' ? name : choice.key.id;
+}
+
+/** Ephemeral Ribbon/UI controls only; the author session alone owns accepted choices. */
+export class AuthorDeclarationControls {
+  readonly key: ContentId;
+  readonly encoded: string;
+  private availability?: Availability;
+  private current?: Ready;
+  private waiting?: 'read' | 'review' | 'restore';
+  private notice = '';
+  private selection?: AuthorContentChoice;
+  private restore?: AuthorDeclarationRestorePlan;
+  private revision = 0;
+  private action = 0;
+  private dead = false;
+  private release?: () => void;
+
+  constructor(readonly session: AuthorContentSession,
+    private target: AuthorFileVersionTarget & { readonly contentId: ContentId },
+    private readonly live: () => boolean,
+    private readonly update: (sourceChanged: boolean) => void) {
+    this.key = Object.freeze({ ...target.contentId });
+    this.encoded = contentIdKey(this.key);
+    this.selection = session.choice(this.key);
+  }
+
+  attach(): void {
+    this.release = this.session.subscribe(this.key, () => {
+      if (!this.active()) return;
+      const next = this.session.choice(this.key);
+      const changed = this.selection !== next;
+      this.selection = next;
+      if (changed) {
+        this.cancelRestore();
+        if (this.waiting !== 'read') this.waiting = undefined;
+      }
+      void this.load();
+      this.update(changed);
+    });
+    void this.load();
+  }
+
+  updateTarget(target: AuthorFileVersionTarget & { readonly contentId: ContentId }): void {
+    const changed = this.target.copy !== target.copy;
+    this.target = target;
+    if (changed) {
+      this.current = undefined;
+      void this.load();
+    }
+  }
+
+  referenceOwner(): string { return this.target.copy.recordId; }
+
+  view(): AuthorDeclarationView {
+    const key = this.key;
+    const choice = this.session.choice(key);
+    if (choice) {
+      const { copy, runtime } = this.target;
+      const epoch = runtime.workingCopies.authorSnapshot(copy.recordId)?.root?.recordEpoch;
+      if (choice.source.recordId !== copy.recordId || choice.source.recordEpoch !== epoch) {
+        return { key, mode: choice.mode, sources: this.availability, unavailable: { message: '这条历史选择不属于当前作者工程，可切回当前编辑。' } };
+      }
+      return { key, mode: choice.mode, choice, value: choice.value, source: choice.source, sources: this.availability };
+    }
+    return { key, mode: 'current', value: this.target.contentValue !== undefined ? this.target.contentValue : this.current?.value,
+      source: this.current?.source, sources: this.availability };
+  }
+
+  dispose(): void {
+    this.dead = true;
+    this.release?.();
+    this.cancelRestore();
+  }
+
+  private active(): boolean { return !this.dead && this.live(); }
+
+  private async load(): Promise<void> {
+    const revision = ++this.revision;
+    const target = this.target;
+    const stillCurrent = () => this.active() && this.revision === revision && this.target.copy === target.copy;
+    try {
+      const [availability, read] = await Promise.all([
+        this.session.listSources(this.key),
+        !this.session.choice(this.key) && target.contentValue === undefined ? this.session.read(this.key) : undefined,
+      ]);
+      if (!stillCurrent()) return;
+      this.availability = availability;
+      this.current = read?.kind === 'ready' && read.mode === 'current' ? read : undefined;
+      this.update(false);
+    } catch (error) {
+      if (!stillCurrent()) return;
+      this.notice = '无法读取版本：' + message(error);
+      this.update(false);
+    }
+  }
+
+  change(action: ModeAction): string | undefined {
+    if (!action || !this.active() || this.waiting === 'restore') return;
+    if (action === 'cancel') {
+      this.action++;
+      this.cancelRestore();
+      this.waiting = undefined;
+      this.notice = '';
+      this.update(false);
+      return;
+    }
+    if (action === 'use') { void this.use(); return; }
+    if (action === 'current') return this.clear();
+    const blocked = this.target.historyBlocked?.();
+    if (blocked) return blocked;
+    const serial = ++this.action;
+    this.cancelRestore();
+    this.waiting = 'read';
+    this.notice = '';
+    this.update(false);
+    void this.session.choose(this.key, action === 'trial' ? 'lastRunnable' : 'baseline',
+      () => this.active() && serial === this.action).then(result => {
+      if (!this.active() || serial !== this.action) return;
+      this.waiting = undefined;
+      if (result.kind === 'unavailable') this.notice = result.message;
+      this.update(false);
+    });
+  }
+
+  clear(): string | undefined {
+    const blocked = this.target.historyBlocked?.();
+    if (blocked) return blocked;
+    if (!this.active() || this.waiting === 'restore') return;
+    this.action++;
+    this.cancelRestore();
+    this.waiting = undefined;
+    this.notice = '';
+    this.session.clear(this.key);
+    this.update(false);
+  }
+
+  private cancelRestore(): void {
+    this.restore?.cancel();
+    this.restore = undefined;
+  }
+
+  private async use(): Promise<void> {
+    const choice = this.view().choice;
+    if (!choice || this.waiting) return;
+    const serial = this.restore ? this.action : ++this.action;
+    const current = () => this.active() && serial === this.action && this.session.choice(this.key) === choice;
+    const blocked = () => this.target.historyBlocked?.() ?? this.target.declarationRestoreBlocked?.();
+    this.notice = '';
+    if (!this.restore) {
+      this.waiting = 'review';
+      this.update(false);
+      try {
+        const plan = await prepareAuthorDeclarationRestore(this.target.runtime.workingCopies, choice, { isCurrent: current, blocked });
+        if (current()) this.restore = plan;
+        else plan.cancel();
+      } catch (error) {
+        if (current()) this.notice = message(error);
+      } finally {
+        if (current()) { this.waiting = undefined; this.update(false); }
+      }
+      return;
+    }
+    const plan = this.restore;
+    this.waiting = 'restore';
+    this.update(false);
+    try {
+      const next = await plan.confirm();
+      if (current()) {
+        this.waiting = undefined;
+        this.restore = undefined;
+        this.session.clear(this.key);
+        if (next.changed) this.target.onChanged?.(next.copy);
+      }
+    } catch (error) {
+      if (current()) this.notice = '未替换当前编辑：' + message(error);
+    } finally {
+      if (this.active() && serial === this.action) {
+        this.cancelRestore();
+        this.waiting = undefined;
+        this.update(false);
+      }
+    }
+  }
+
+  reflect(root: ParentNode): void {
+    const { mode, choice } = this.view();
+    const restoring = this.waiting === 'restore';
+    const blocked = this.target.historyBlocked?.() ?? this.target.declarationRestoreBlocked?.();
+    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-author-version]')) {
+      const action = authorVersionAction(button);
+      if (action === 'use') {
+        const label = button.querySelector('[data-author-version-label]') ?? button;
+        const text = this.waiting === 'review' ? '正在核对…' : restoring ? '正在替换…'
+          : this.restore ? '确认替换此声明' : '设为当前编辑版';
+        if (label.textContent !== text) label.textContent = text;
+        button.disabled = !choice || !!this.waiting || !!blocked;
+        button.title = blocked ?? '仅替换这条声明，可撤销，不会采用到当前游戏。';
+        button.classList.toggle('mini-action--danger', !!this.restore);
+      } else if (action === 'cancel') {
+        button.hidden = !this.restore && this.waiting !== 'review';
+        button.disabled = restoring;
+      } else if (action) {
+        const next = action === 'trial' ? 'lastRunnable' : action;
+        const available = this.availability?.find(item => item.mode === next);
+        const unavailable = next !== 'current' && next !== mode && available?.available === false ? available.message : '';
+        button.setAttribute('aria-pressed', String(next === mode));
+        button.disabled = restoring || Boolean(unavailable);
+        button.toggleAttribute('data-author-version-unavailable', Boolean(unavailable));
+        button.title = unavailable || (available?.available ? available.label : contentModeLabel[next]);
+        button.setAttribute('aria-label', contentModeLabel[next] + (unavailable ? '：' + unavailable : ''));
+      }
+    }
+  }
+
+  status(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const view = this.view();
+    const message = this.notice || view.unavailable?.message || (this.waiting === 'read' ? '正在读取所选版本…' : undefined)
+      || (view.choice ? contentModeLabel[view.mode] + ' · ' + view.choice.source.label + ' · 只读；下次预备会使用此版本。' : undefined);
+    return message ? '<span data-author-version-status role="status" title="' + ctx.escapeHtml(message) + '">'
+      + ctx.escapeHtml(message) + '</span>' : '';
+  }
+
+  confirmation(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const plan = this.restore;
+    if (!plan) return '';
+    const e = ctx.escapeHtml;
+    const changed = plan.changedFields.join('、');
+    const pending = plan.pendingInputs.map(({ field }) => field).join('、');
+    return '<div class="editor-author-choice-list" data-author-version-warning role="alert">'
+      + '<strong>' + e('只替换“' + plan.name + '”（' + plan.key.id + '）') + '</strong>'
+      + '<p>' + e('所选来源：' + plan.sourceLabel + '。' + (changed ? '覆盖字段：' + changed + '。' : '声明内容相同。')
+        + (pending ? '丢弃此声明的待处理输入：' + pending + '。' : '')
+        + '其他声明不变，可以撤销，不会采用。') + '</p></div>';
+  }
+}

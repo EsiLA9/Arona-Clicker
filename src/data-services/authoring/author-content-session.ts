@@ -76,7 +76,7 @@ export class AuthorContentSession {
       : current.kind === 'ready' && !sameOwner(owner, current.source) ? stale() : current;
   }
 
-  async choose(key: ContentId, mode: AuthorContentMode): Promise<AuthorContentRead> {
+  async choose(key: ContentId, mode: AuthorContentMode, stillCurrent: () => boolean = () => true): Promise<AuthorContentRead> {
     const immutableKey = Object.freeze({ ...key });
     const encoded = contentIdKey(immutableKey);
     const liveOwner = this.options.owner(immutableKey);
@@ -86,7 +86,7 @@ export class AuthorContentSession {
     this.pending.set(encoded, token);
     try {
       const result = await this.readSource(immutableKey, mode);
-      if (this.disposed || this.pending.get(encoded) !== token
+      if (this.disposed || this.pending.get(encoded) !== token || !stillCurrent()
         || !sameOwner(owner, this.options.owner(immutableKey))) return stale();
       if (result.kind === 'unavailable') return result;
       if (!sameOwner(owner, result.source)) return stale();
