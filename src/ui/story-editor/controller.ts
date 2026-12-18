@@ -389,14 +389,18 @@ export class StoryEditorController {
     const state = instance.state.management;
     const management = this.buildDirectoryManagement(state);
     const bindingKey = `${instance.id}:${state.writeBinding?.packRecordId ?? ''}`;
-    const projection = createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance));
+    const projection = {
+      ...createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance)),
+      fileVersions: this.directoryFileVersionTarget(instance, management) ?? null,
+    };
     const packId = state.writeBinding?.packRecordId;
     const edit = packId && runtimePackAvailable(this.packQuery, packId)
       ? workingDefinitionButton(ctx, packId, 'storyDirectories', management.selectedOwnedDefinition()?.id) : '';
     return edit ? { ...projection, columns: projection.columns.map(column => column.slot === 'right'
       ? { ...column, content: `${edit}${column.content}` } : column) } : projection;
   }
-  directoryFileVersionTarget(instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): AuthorFileVersionTarget | undefined {
+  directoryFileVersionTarget(instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
+    projected?: ReturnType<StoryEditorController['buildDirectoryManagement']>): AuthorFileVersionTarget | undefined {
     const runtime = this.ctrl.workbenchContentRuntime;
     const { management, unavailable } = instance.state;
     const binding = management.writeBinding;
@@ -404,7 +408,7 @@ export class StoryEditorController {
     const revision = this.packQuery.getRunningPackRevision?.();
     if (!runtime || !copy || !binding || unavailable || !runtimePackAvailable(this.packQuery, copy.recordId, revision)) return;
     try {
-      const selected = this.buildDirectoryManagement(management).selectedOwnedDefinition()?.id;
+      const selected = (projected ?? this.buildDirectoryManagement(management)).selectedOwnedDefinition()?.id;
       if (!selected) return;
       const { selectedDirectoryKey, selectedDesignId } = management.navigation;
       const same = () => management.writeBinding === binding

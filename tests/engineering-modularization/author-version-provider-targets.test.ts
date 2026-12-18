@@ -9,6 +9,7 @@ import { readWorkingProject } from '../../src/data-services/datapack/working-cop
 import { readSetting, writeSetting } from '../../src/data-services/datapack/entity-setting-working';
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import { UIController } from '../../src/ui/controller/controller';
+import { createUIContext } from '../../src/ui/runtime/context';
 
 it.each(['settings','manual-directory','path-directory'])('opens a three-source review through %s', async kind => {
   vi.stubGlobal('Blob', NodeBlob);
@@ -68,6 +69,12 @@ it.each(['settings','manual-directory','path-directory'])('opens a three-source 
       await type('id', 'review_directory');
       if (kind === 'path-directory') await type('new-hierarchy','My QA Path');
       await click('[data-directory-action="save"]');
+      await has(ribbon);
+      const directory = vi.spyOn(controller.storyEditor as unknown as { buildDirectoryManagement: (state: unknown) => unknown }, 'buildDirectoryManagement');
+      try {
+        controller.createEditorWorkbenchProjection(createUIContext(controller.game));
+        expect(directory).toHaveBeenCalledTimes(1);
+      } finally { directory.mockRestore(); }
     }
     await click(ribbon);
     await vi.waitFor(() => expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('文件预览'));

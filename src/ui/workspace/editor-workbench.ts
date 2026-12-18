@@ -87,6 +87,8 @@ export interface EditorWorkbenchBusinessChrome {
 
 export interface EditorWorkbenchBusinessProjection extends EditorWorkbenchBusinessChrome {
   readonly columns: readonly WorkspaceColumnSpec[];
+  /** Reuse a file target from the rendered projection; null means the current content has no exact file. */
+  readonly fileVersions?: AuthorFileVersionTarget | null;
   /** Only a scoped temporary scene such as Story preview may replace the Explorer slot. */
   readonly leftColumnPolicy?: 'provider';
   readonly temporaryLeftColumn?: { readonly column: WorkspaceColumnSpec };
@@ -449,7 +451,7 @@ export class EditorWorkbench {
         visible: editorLayout.state.mode === 'advanced', content: '' })];
     const token = this.activeRibbonToken();
     const commands = (business?.commands ?? '') + (business && !business.temporaryView
-      && hasAuthorFileVersionTarget(this.activeFileVersions(ctx))
+      && hasAuthorFileVersionTarget(business.fileVersions === undefined ? this.activeFileVersions(ctx) : business.fileVersions ?? undefined)
       ? renderEditorToolGroup('文件', renderAuthorFileVersionCommand(ctx)) : '');
     const owned = business && { ...business, commands: token && commands
       // A keyed boundary prevents the reconciler from silently repurposing a retained control
