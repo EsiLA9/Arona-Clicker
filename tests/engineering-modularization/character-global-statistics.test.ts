@@ -69,7 +69,7 @@ it('aggregates the exact completed recruitment prefix, retaining separate acquir
   expect(game.statsService.evaluate('$InitCharacterAcquisitions '+A+' '+proto)).toBeNull();
 });
 
-it('keeps per-variant cultivation units and restores the older global slice independent of world roster', () => {
+it('keeps per-variant cultivation units and restores the older global slice independent of world roster', async () => {
   const pack = structuredClone(defaultDatapack);
   pack.characterPersistConfig = { roster:'init', gacha:'global',equips:'global',chatRead:'init' };
   const game = create(pack);
@@ -97,7 +97,7 @@ it('keeps per-variant cultivation units and restores the older global slice inde
   expect(stat(game,'CharacterAcquisitions',proto)).toBe(4);
   expect(commands.parkInit()).toBe(true);
   expect(commands.enterInit(A)).toBe(true);
-  expect(commands.confirmRetireInitRun(commands.previewRetireInitRun(A)).status).toBe('retired');
+  expect((await commands.confirmRetireInitRun(commands.previewRetireInitRun(A))).status).toBe('retired');
   expect(commands.enterInit(A)).toBe(true);
   expect(stat(game,'CharacterAcquisitions',proto)).toBe(4);
   const cold = create(pack,false);

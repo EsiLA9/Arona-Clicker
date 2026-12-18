@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary, DEFAULT_INIT_ID } from '../../src/app/runtime-bootstrap';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { StoryService } from '../../src/arona-clicker/services/story/story-service';
+import type { SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
+import { AdoptionStore } from '../../src/data-services/datapack/adoption-store';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { loadAreaMapDemoPack } from '../../src/ui/development/area-map-demo-pack';
 
@@ -155,7 +157,38 @@ it('a standalone Init requiring a durable start is refused before retiring the o
   } finally { game.dispose(); }
 });
 
-it('previews a particular parked run without writing and retires that run exactly once after confirmation', async () => {
+it.each([1, 5, 60])('retires the active run after %i committed ticks and keeps it retired on cold startup', async ticks => {
+  const startup = makeSetup();
+  const live = await startup();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID;
+  expect(commands.enterInit(a)).toBe(true);
+  await live.game.persistProgress();
+  const run = live.game.state.worldProgressId;
+  const before = structuredClone(live.game.state);
+  const disk = live.store.openAdoption<SaveCheckpoint>();
+  const saved = (await disk.read())!;
+  const intent = commands.previewRetireInitRun(a);
+  expect(intent).toMatchObject({ status: 'ready', owner: { worldProgressId: run }, location: 'active' });
+  expect(live.game.state).toEqual(before);
+  expect(await disk.read()).toEqual(saved); // Dismissal does not submit anything.
+  for (let i = 0; i < ticks; i++) expect(live.game.tick()).toMatchObject({ status: 'committed' });
+  expect(live.game.state.totalFrames).toBe(before.totalFrames + ticks);
+  expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'retired', owner: { worldProgressId: run } });
+  expect(live.game.state.activeInit).toBe('');
+  expect((await disk.read())?.progress.checkpoint.worlds.some(world => world.worldProgressId === run)).toBe(false);
+  live.game.dispose();
+
+  const cold = await startup();
+  expect(await cold.game.bootAdoptedSession()).toBe('restored');
+  expect(cold.game.state.activeInit).toBe('');
+  expect(cold.game.state.initSnapshots?.[a]).toBeUndefined();
+  expect(createGameCommands(cold.game).enterInit(a)).toBe(true);
+  expect(cold.game.state.worldProgressId).not.toBe(run);
+}, 30_000);
+
+it('clears parked A rather than active B, preserving the latest B and existing global assets on disk', async () => {
   const startup = makeSetup();
   const live = await startup();
   await live.game.bootAdoptedSession();
@@ -163,27 +196,118 @@ it('previews a particular parked run without writing and retires that run exactl
   const a = DEFAULT_INIT_ID, b = 'base:init:millennium';
   expect(commands.enterInit(a)).toBe(true);
   live.game.mutations.changeResource(credit, 17);
-  const originalA = live.game.state.worldProgressId;
-  expect(commands.enterInit(b)).toBe(true);
+  const run = live.game.state.worldProgressId;
+  expect(await commands.enterInit(b)).toBe(true);
   const originalB = live.game.state.worldProgressId;
-  const original = structuredClone(live.game.state);
-  const disk = live.store.openAdoption<import('../../src/arona-clicker/contracts/runtime/save-checkpoint').SaveCheckpoint>();
-  const before = await disk.read();
-  const cancelled = commands.previewRetireInitRun(a);
-  expect(cancelled).toMatchObject({ status: 'ready', owner: { worldProgressId: originalA }, location: 'parked' });
-  expect(live.game.state).toEqual(original);
-  expect(await disk.read()).toEqual(before);
-  expect(live.game.tick()).toMatchObject({ status: 'committed' });
-  expect(commands.confirmRetireInitRun(cancelled)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
-  const confirmed = commands.previewRetireInitRun(a);
-  expect(commands.confirmRetireInitRun(confirmed)).toMatchObject({ status: 'retired', owner: { worldProgressId: originalA } });
-  expect(commands.confirmRetireInitRun(confirmed)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
-  expect(live.game.state.worldProgressId).toBe(originalB);
-  expect(live.game.state.globalResources).toEqual(original.globalResources);
+  const intent = commands.previewRetireInitRun(a);
+  expect(intent).toMatchObject({ status: 'ready', owner: { worldProgressId: run }, location: 'parked' });
+  live.game.mutations.changeResource(credit, 29);
+  live.game.mutations.changeResource('base:resource:pyroxene', 5);
+  for (let i = 0; i < 5; i++) expect(live.game.tick()).toMatchObject({ status: 'committed' });
+  const latest = structuredClone(live.game.state);
+  expect(latest.globalResources['base:resource:pyroxene']).toBeGreaterThan(0);
+  expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'retired', owner: { worldProgressId: run } });
+  expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  expect(live.game.state).toMatchObject({ activeInit: b, worldProgressId: originalB, totalFrames: latest.totalFrames,
+    resources: latest.resources, globalResources: latest.globalResources });
   expect(live.game.state.initSnapshots?.[a]).toBeUndefined();
-  expect(commands.parkInit()).toBe(true);
-  expect(live.game.state.activeInit).toBe('');
-  expect(live.game.state.initSnapshots?.[b]?.worldProgressId).toBe(originalB);
+  live.game.dispose();
+
+  const cold = await startup();
+  expect(await cold.game.bootAdoptedSession()).toBe('restored');
+  expect(cold.game.state).toMatchObject({ activeInit: b, worldProgressId: originalB, totalFrames: latest.totalFrames,
+    resources: latest.resources, globalResources: latest.globalResources });
+  expect(cold.game.state.initSnapshots?.[a]).toBeUndefined();
+}, 30_000);
+
+it('can clear the same A after moving it to the parked slot, but never clears B', async () => {
+  const live = await makeSetup()();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID, b = 'base:init:millennium';
   expect(commands.enterInit(a)).toBe(true);
-  expect(live.game.state.worldProgressId).not.toBe(originalA);
+  const run = live.game.state.worldProgressId;
+  const intent = commands.previewRetireInitRun(a);
+  expect(intent).toMatchObject({ status: 'ready', location: 'active' });
+  expect(commands.parkInit()).toBe(true);
+  expect(await commands.enterInit(b)).toBe(true);
+  const originalB = live.game.state.worldProgressId;
+  expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'retired', owner: { worldProgressId: run } });
+  expect(live.game.state).toMatchObject({ activeInit: b, worldProgressId: originalB });
+  expect(live.game.state.initSnapshots?.[a]).toBeUndefined();
+}, 30_000);
+
+it('does not display success or install a partly retired run when its progress transaction aborts', async () => {
+  const live = await makeSetup()();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID;
+  expect(commands.enterInit(a)).toBe(true);
+  await live.game.persistProgress();
+  const disk = live.store.openAdoption<SaveCheckpoint>();
+  const saved = await disk.read(), before = structuredClone(live.game.state), instance = live.game.instanceId;
+  const attempt = commands.previewRetireInitRun(a);
+  const save = vi.spyOn(AdoptionStore.prototype, 'saveProgress').mockRejectedValueOnce(new Error('retirement progress write aborted'));
+  expect(await commands.confirmRetireInitRun(attempt)).toMatchObject({ status: 'rejected', reason: 'transition-rejected' });
+  expect(save).toHaveBeenCalledTimes(1);
+  expect(live.game.state).toEqual(before);
+  expect(live.game.instanceId).toBe(instance);
+  expect(await disk.read()).toEqual(saved);
+  expect(await commands.confirmRetireInitRun(attempt)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  expect(await commands.confirmRetireInitRun(commands.previewRetireInitRun(a))).toMatchObject({ status: 'retired' });
+}, 30_000);
+
+it('rejects a copy, a different opened instance, or a same-Init successor without touching the actual run', async () => {
+  const startup = makeSetup();
+  const live = await startup();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID;
+  expect(commands.enterInit(a)).toBe(true);
+  await live.game.persistProgress();
+  const run = live.game.state.worldProgressId;
+  const intent = commands.previewRetireInitRun(a);
+  expect(await commands.confirmRetireInitRun(structuredClone(intent))).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  const other = await startup();
+  expect(await other.game.bootAdoptedSession()).toBe('restored');
+  expect(other.game.state.worldProgressId).toBe(run);
+  expect(await createGameCommands(other.game).confirmRetireInitRun(intent)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  expect(other.game.state.worldProgressId).toBe(run);
+  other.game.dispose();
+
+  await live.game.restoreProgress(); // Same persisted run, explicitly replaced runtime owner.
+  expect(live.game.state.worldProgressId).toBe(run);
+  expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  const first = commands.previewRetireInitRun(a), second = commands.previewRetireInitRun(a);
+  expect(await commands.confirmRetireInitRun(first)).toMatchObject({ status: 'retired' });
+  expect(commands.enterInit(a)).toBe(true);
+  const successor = live.game.state.worldProgressId;
+  expect(successor).not.toBe(run);
+  expect(await commands.confirmRetireInitRun(second)).toMatchObject({ status: 'rejected', reason: 'stale-preview' });
+  expect(live.game.state.worldProgressId).toBe(successor);
+}, 30_000);
+
+it('does not retire while a previous real progress operation is awaiting its result', async () => {
+  const live = await makeSetup()();
+  await live.game.bootAdoptedSession();
+  const commands = createGameCommands(live.game);
+  const a = DEFAULT_INIT_ID;
+  expect(commands.enterInit(a)).toBe(true);
+  const intent = commands.previewRetireInitRun(a);
+  const run = live.game.state.worldProgressId;
+  const save = AdoptionStore.prototype.saveProgress;
+  let finishSave!: () => void;
+  const barrier = new Promise<void>(resolve => { finishSave = resolve; });
+  const writes = vi.spyOn(AdoptionStore.prototype, 'saveProgress').mockImplementationOnce(async function (this: AdoptionStore<unknown>, ...args) {
+    await barrier;
+    return save.apply(this, args);
+  });
+  const pending = live.game.persistProgress();
+  try {
+    await vi.waitFor(() => expect(writes).toHaveBeenCalledTimes(1));
+    expect(await commands.confirmRetireInitRun(intent)).toMatchObject({ status: 'rejected' });
+    expect(live.game.state.worldProgressId).toBe(run);
+    expect(writes).toHaveBeenCalledTimes(1);
+  } finally { finishSave(); await pending; }
+  expect(await commands.confirmRetireInitRun(commands.previewRetireInitRun(a))).toMatchObject({ status: 'retired' });
 }, 30_000);

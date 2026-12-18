@@ -984,6 +984,7 @@ try {
     assert.equal(await evaluate("[...document.querySelectorAll('.toast-message')].some(row=>row.textContent.includes('离线结算'))"), false);
     await clickVisible('[data-retire-init]');
     await clickVisible('[data-modal-action="retire-run"]');
+    await wait(() => evaluate('!__ui.game.state.initSnapshots?.["base:init:schale_office"]'), 'formal retirement did not commit');
     assert.equal(await evaluate('Boolean(__ui.game.state.initSnapshots?.["base:init:schale_office"])'),false);
     await clickVisible('[data-init-confirm]');
     await wait(() => evaluate('__ui.game.state.activeInit === "base:init:schale_office"'), 'new run did not start after confirmed retirement');

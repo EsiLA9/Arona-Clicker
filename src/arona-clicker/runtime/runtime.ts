@@ -854,8 +854,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   /**
    * A formal Init transition uses another unpublished instance with the same immutable adopted content.
    * No world transition lifecycle runs against the accepted owner; its old timer/Story/Map sessions
-   * remain valid if staged preparation is rejected. Only a confirmed offline frontier
-   * requires a durable write before publishing a world owner.
+   * remain valid if staged preparation is rejected. Retiring a run and accepting offline income
+   * write durably before publication so a cold start cannot resurrect a run or repay its income.
    */
   private changeOwnedWorld(game: GameInstance, mode: WorldTransitionMode, initId: string): boolean | Promise<boolean> {
     this.assertCommandAvailable();
@@ -887,6 +887,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const install = () => {
       const ready = candidate!;
       const preparedGame = ready.owner.game;
+      if (mode !== 'new') preparedGame.initService.continueRetirementPreviews(old.game.initService);
       this.activateGame(ready);
       exchanged = true;
       this.adoptedInstanceId = ready.owner.id;
@@ -914,6 +915,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         throw new Error('WorldTransitionIndeterminate: ' + detail);
       }
       if (error instanceof AdoptionConflict) this.loseAuthority();
+      if (mode === 'retire' && this.authorityLost) throw new Error('WorldTransitionIndeterminate: ' + detail);
       old.game.devLog.record(this.authorityLost ? '无法核定切线版本；请重新打开正式进度。' : '无法进入目标世界；原局仍可继续。',
         { source: 'init', level: 'error', details: detail });
       return false;
@@ -968,10 +970,10 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           preparedGame.devLog.record('离线收益未确认；原窗口保留。', { source: 'save', level: 'warning', details: offline.reason });
         }
       } finally { detach(); }
-      const settling = offline?.kind === 'settled';
-      const nextClock = this.clockFor(preparedGame, settling && wasRunning, sampledNow);
+      const persist = mode === 'retire' || offline?.kind === 'settled';
+      const nextClock = this.clockFor(preparedGame, persist && Boolean(nextSelection) && wasRunning, sampledNow);
       const next = currentCheckpoint(preparedGame, proof, nextClock);
-      if (!settling) return install();
+      if (!persist) return install();
 
       deferred = this.durableOperation = true;
       const presentation = this.currentPresentation;

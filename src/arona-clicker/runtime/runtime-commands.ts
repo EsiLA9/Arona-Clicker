@@ -266,7 +266,7 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     checkoutShop: confirmation => hostAvailable() ? game.shopService.checkout(confirmation) : rejected('unavailable', 'HostUnavailable'),
     lookupCommand: operationId => game.mutations.commandCommit.lookup(operationId),
     previewRetireInitRun: initId => hostAvailable() ? game.inits.previewRetireInitRun(initId) : { status: 'blocked', reason: 'pending-progress' },
-    confirmRetireInitRun: preview => hostAvailable() ? game.inits.confirmRetireInitRun(preview) : { status: 'rejected', reason: 'pending-progress' },
+    confirmRetireInitRun: async preview => hostAvailable() ? game.inits.confirmRetireInitRun(preview) : { status: 'rejected', reason: 'pending-progress' },
     pullGacha: confirmation => hostAvailable() ? game.gachaService.pull(confirmation) : rejected('unavailable', 'HostUnavailable'),
     markChatRead: messageId => game.mutations.markChatRead(messageId),
     equipEquipment: (variantId, equipmentId) => game.mutations.equipEquipment(variantId, equipmentId),

@@ -81,7 +81,7 @@ it('keeps A and B independent while C is running; a cold launch consumes only C 
   expect(stillPaused.state.initSnapshots?.[b]?.offline).toEqual(worlds.get(b)?.offline);
   const preview = resumed.previewRetireInitRun(a);
   expect(preview).toMatchObject({ status: 'ready', unclaimedOffline: true });
-  expect(resumed.confirmRetireInitRun(preview)).toMatchObject({ status: 'retired' });
+  expect(await resumed.confirmRetireInitRun(preview)).toMatchObject({ status: 'retired' });
   expect(resumed.enterInit(a)).toBe(true);
   expect(stillPaused.state.offline).toBeNull();
 }, 30_000);

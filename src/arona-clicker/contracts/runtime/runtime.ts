@@ -897,7 +897,7 @@ export interface GameCommands {
   checkoutShop(confirmation: ShopConfirmation): ShopCheckoutResult;
   lookupCommand(operationId: string): CommandLookup;
   previewRetireInitRun(initId: string): RunRetirementPreview;
-  confirmRetireInitRun(preview: RunRetirementPreview): RunRetirementResult;
+  confirmRetireInitRun(preview: RunRetirementPreview): Promise<RunRetirementResult>;
   pullGacha(confirmation: GachaConfirmation): CommandOutcome<PullBatch, { quote: GachaQuote }>;
   markChatRead(messageId: string): void;
   equipEquipment(variantId: VariantId, equipmentId: string): { ok: boolean; reason?: string };

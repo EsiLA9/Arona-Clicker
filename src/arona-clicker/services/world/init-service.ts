@@ -59,7 +59,7 @@ type RunOwner = Extract<ProgressOwner, { scope: 'InitRun' }>;
 type RetirementBlocker = 'no-run' | 'pending-progress' | 'stale-preview' | 'transition-rejected';
 export type RunRetirementPreview =
   | Readonly<{ status: 'blocked'; reason: RetirementBlocker }>
-  | Readonly<{ status: 'ready'; owner: RunOwner; revision: number; location: 'active' | 'parked';
+  | Readonly<{ status: 'ready'; owner: RunOwner; location: 'active' | 'parked';
       retain: readonly string[]; remove: readonly string[]; unclaimedOffline: boolean }>;
 export type RunRetirementResult = Readonly<{ status: 'retired'; owner: RunOwner }>
   | Readonly<{ status: 'rejected'; reason: RetirementBlocker }>;
@@ -103,7 +103,7 @@ export interface InitServiceOptions {
   refreshVisibility: () => void;
   recheckStudentBlocks: () => void;
   assertUnpublishedOwner: () => void;
-  readTransitionRevision: () => number | null | 'indeterminate';
+  hasSettledProgress: () => boolean;
   noteTransition: () => void;
   /** 停止 tick 循环。 */
   stop: () => void;
@@ -131,7 +131,7 @@ export class InitService {
   private runtimeGeneration = 0;
   private worldSessions?: WorldSessionRecovery;
   private routeWorldEntry?: (mode: WorldTransitionMode, initId: string) => boolean | Promise<boolean> | undefined;
-  private readonly retirementPreviews = new WeakSet<RunRetirementPreview>();
+  private retirementPreviews = new WeakSet<RunRetirementPreview>();
 
   /** Bound once by an owning host. Undefined means an explicitly temporary standalone session. */
   bindWorldEntryRoute(route: NonNullable<InitService['routeWorldEntry']>): void {
@@ -139,7 +139,13 @@ export class InitService {
     this.routeWorldEntry = route;
   }
 
-  private routeImmediateWorldTransition(mode: Exclude<WorldTransitionMode, 'enter'>, initId: string): boolean | undefined {
+  /** A staged world transfer continues the same formal session, not a new adoption or a load. */
+  continueRetirementPreviews(previous: InitService): void {
+    this.opts.assertUnpublishedOwner();
+    this.retirementPreviews = previous.retirementPreviews;
+  }
+
+  private routeImmediateWorldTransition(mode: 'new' | 'park', initId: string): boolean | undefined {
     const result = this.routeWorldEntry?.(mode, initId);
     if (result !== undefined && typeof result !== 'boolean') throw new Error('UnexpectedDeferredWorldTransition');
     return result;
@@ -621,7 +627,7 @@ export class InitService {
   parkInit(): boolean {
     this.opts.mutations.assertWriteAuthorized();
     const initId = this.state.activeInit;
-    if (!initId || typeof this.opts.readTransitionRevision() !== 'number') return false;
+    if (!initId || !this.opts.hasSettledProgress()) return false;
     try { return this.routeImmediateWorldTransition('park', initId) ?? this.parkActive(); }
     catch (error) {
       if (error instanceof Error && error.message.startsWith('WorldTransitionIndeterminate:')) throw error;
@@ -649,7 +655,7 @@ export class InitService {
 
   enterInit(initId: string): boolean | Promise<boolean> {
     this.opts.mutations.assertWriteAuthorized();
-    if (typeof this.opts.readTransitionRevision() !== 'number') return false;
+    if (!this.opts.hasSettledProgress()) return false;
     if (this.state.activeInit === initId) return true;
     const routed = this.routeWorldEntry?.('enter', initId);
     if (routed !== undefined) return routed;
@@ -739,11 +745,10 @@ export class InitService {
   previewRetireInitRun(initId: string): RunRetirementPreview {
     const owner = progressOwner(this.state, 'InitRun', initId);
     if (owner?.scope !== 'InitRun') return { status: 'blocked', reason: 'no-run' };
-    const revision = this.opts.readTransitionRevision();
-    if (typeof revision !== 'number') return { status: 'blocked', reason: 'pending-progress' };
+    if (!this.opts.hasSettledProgress()) return { status: 'blocked', reason: 'pending-progress' };
     const offline = (this.state.activeInit === initId ? this.state : this.state.initSnapshots?.[initId])?.offline;
     const preview = Object.freeze({
-      status: 'ready' as const, owner: Object.freeze(owner), revision,
+      status: 'ready' as const, owner: Object.freeze(owner),
       location: this.state.activeInit === initId ? 'active' as const : 'parked' as const,
       retain: Object.freeze(['全局资产和生涯统计', '世界线解锁和长期记录', '其他世界线及其轮次']),
       remove: Object.freeze(['本轮余额、设施及当前位置', '本轮统计、道具、剧情及活动会话']),
@@ -753,19 +758,17 @@ export class InitService {
     return preview;
   }
 
-  confirmRetireInitRun(preview: RunRetirementPreview): RunRetirementResult {
+  async confirmRetireInitRun(preview: RunRetirementPreview): Promise<RunRetirementResult> {
     this.opts.mutations.assertWriteAuthorized();
     if (preview.status !== 'ready') return { status: 'rejected', reason: preview.reason };
     if (!this.retirementPreviews.delete(preview)) return { status: 'rejected', reason: 'stale-preview' };
-    const revision = this.opts.readTransitionRevision();
-    if (typeof revision !== 'number') return { status: 'rejected', reason: 'pending-progress' };
+    if (!this.opts.hasSettledProgress()) return { status: 'rejected', reason: 'pending-progress' };
     const owner = progressOwner(this.state, 'InitRun', preview.owner.initId);
     if (owner?.scope !== 'InitRun' || owner.progressId !== preview.owner.progressId
-        || owner.worldProgressId !== preview.owner.worldProgressId || revision !== preview.revision
-        || (this.state.activeInit === owner.initId) !== (preview.location === 'active')) {
+        || owner.worldProgressId !== preview.owner.worldProgressId) {
       return { status: 'rejected', reason: 'stale-preview' };
     }
-    const retired = this.routeImmediateWorldTransition('retire', owner.initId) ?? this.retireSelectedRun(owner.initId);
+    const retired = await (this.routeWorldEntry?.('retire', owner.initId) ?? this.retireSelectedRun(owner.initId));
     return retired ? { status: 'retired', owner } : { status: 'rejected', reason: 'transition-rejected' };
   }
 

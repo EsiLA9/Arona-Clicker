@@ -2369,25 +2369,39 @@ export class UIController {
       this.toast.show(preview.reason === 'no-run' ? '这条世界线没有已开始的轮次' : '有未决进度，请先完成当前操作', 'error');
       return;
     }
-    const name = createUIContext(this.game).escapeHtml(this.game.world.inits.get(initId)?.name ?? initId);
+    const name = this.game.world.inits.get(initId)?.name ?? initId; // The modal escapes its title.
+    const route = this.getCurrentSurfaceToken().key;
+    const fromSelector = Boolean(this.root.querySelector('.selector-shell'));
+    const stillHere = () => !this.destroyed && this.root.isConnected && this.getCurrentSurfaceToken().key === route
+      && Boolean(this.root.querySelector('.selector-shell')) === fromSelector
+      && (!fromSelector || this.selectorPage.previewedInitId === initId);
     this.modal.open({
       title: `彻底重开：${name}`,
       body: `<p>保留：${preview.retain.join('、')}。</p><p>清除：${preview.remove.join('、')}。</p>
-        <p>${preview.unclaimedOffline ? '这一轮尚有未结算离线时间，也会清除。' : '这一轮没有待清除的离线区间。'}</p>
+        <p>以确认时为准：等待期间增加的收益和未结算的离线时间也会清除。${preview.unclaimedOffline ? '这轮当前已有未结算的离线时间。' : ''}</p>
         <p>此次操作不是删除档案。下次进入这条线时才会新建一轮。</p>`,
       footer: '<button class="toolbar-button modal-close">取消</button><button class="primary-button" data-modal-action="retire-run">确认彻底重开</button>',
-      onAction: action => {
+      onAction: async action => {
         if (action !== 'retire-run') return;
-        const result = this.commands.confirmRetireInitRun(preview);
         this.modal.close();
-        if (result.status !== 'retired') {
-          this.toast.show(result.reason === 'stale-preview' ? '预览已过期。可先停放当前轮，再重新确认。' : '未能重开，原进度仍保留。', 'error');
-          return;
+        if (!stillHere()) return;
+        try {
+          const result = await this.commands.confirmRetireInitRun(preview);
+          if (!stillHere()) return;
+          if (result.status !== 'retired') {
+            const message = result.reason === 'stale-preview' || result.reason === 'no-run'
+              ? '这份确认已失效，原轮次或当前游戏已变化。请重新选择。'
+              : result.reason === 'pending-progress' ? '当前有进度操作尚未完成，请稍后再试。' : '重开未完成，原进度仍保留。';
+            this.toast.show(message, 'error');
+            return;
+          }
+          this.started = Boolean(this.game.state.activeInit);
+          if (!this.started) resetSessionPanelImpl(this);
+          this.toast.show('已清除所选轮次；下次进入才会开启新轮', 'info');
+          this.renderInitOverview(initId);
+        } catch {
+          if (stillHere()) this.toast.show('暂未核定重开结果，请重新打开游戏确认存档。', 'error');
         }
-        this.started = Boolean(this.game.state.activeInit);
-        if (!this.started) resetSessionPanelImpl(this);
-        this.toast.show('已退役所选轮次；下次进入才会开启新轮', 'info');
-        this.renderInitOverview(initId);
       },
     });
   }
