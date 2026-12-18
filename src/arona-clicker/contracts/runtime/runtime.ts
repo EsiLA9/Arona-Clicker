@@ -251,6 +251,21 @@ export interface PackApplyResult {
   readonly persistence?: Promise<'persisted' | 'session-only' | 'superseded' | 'failed'>;
 }
 
+export interface WorkspaceSaveFailure {
+  readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string;
+    readonly code: 'unconfirmed' | 'superseded' | 'conflict' | 'failed' }[];
+}
+
+export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'build-candidate' | 'validate-candidate'
+  | 'protect-working-drafts' | 'install-candidate' | 'resume-current-test' | 'record-applied-version';
+
+export type WorkspaceApplyResult = {
+  ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
+  unchanged?: true; observationWarning?: true;
+  resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
+  appliedRevisions?: Readonly<Record<string, number>>;
+};
+
 export interface RuntimeModDraft {
   /** 新建/修改内容必须明确归属的编辑态数据包记录。 */
   readonly targetPackRecordId?: string;

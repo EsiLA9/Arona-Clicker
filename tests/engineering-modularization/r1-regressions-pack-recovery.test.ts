@@ -2,6 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
+import { UIController } from '../../src/ui/controller/controller';
 import { controlledStore, app } from './r1-regressions-fixture';
 
 it('compensates inherited metadata without overwriting a newer content save', async () => {
@@ -43,65 +44,80 @@ it.each([false, true])('reports the outcome of a superseded metadata write (succ
   expect(storage.snapshots[storage.snapshots.length - 1].packs.find(pack => pack.id === original.id)).toEqual(replacement);
 });
 
-it('keeps the accepted configuration failure available across a newer draft and both pack screens', async () => {
-  const { game, configuration, library, controller, root, click } = app();
-  const id = library.createEmptyEditing({ modId: 'applied-plan', versionId: '1.0.0' }).pack.id;
-  const otherId = library.createEmptyEditing({ modId: 'next-draft', versionId: '1.0.0' }).pack.id;
+async function writableWorkspace(storage: ReturnType<typeof controlledStore>['store'], modules: string[]) {
+  const product = createAppRuntimeWithLibrary();
+  const ids = modules.map(modId => product.library.createEmptyEditing({ modId, versionId: '1' }).pack.id);
+  product.game.applyEnabledPacks();
+  const store = { ...storage, loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
+  await product.library.restore(store);
+  await product.game.workingCopies.restore(store);
+  const root = document.body.appendChild(document.createElement('div'));
+  const controller = new UIController(product.game, root, undefined, product.configuration);
+  const click = async (selector: string) => {
+    const button = () => document.querySelector<HTMLButtonElement>(selector);
+    await vi.waitFor(() => expect(button()?.disabled, selector).toBe(false));
+    button()!.click();
+  };
+  return { ...product, ids, root, controller, click };
+}
+
+it('rejects the uncommitted configuration while retaining the newer draft and keeping an explicit failure visible across both pack screens', async () => {
   const storage = controlledStore();
-  await library.restore(storage.store);
+  const { game, configuration, ids: [id, otherId], controller, root, click } =
+    await writableWorkspace(storage.store, ['applied-plan', 'next-draft']);
   const entries = () => game.getPackCatalog().entries;
+  const old = game.getPackConfiguration();
   try {
     expect(configuration.move(configuration.read()!.revision, entries(), id, true, 2)).toBe('moved');
     controller.navigateToService('datapack');
     controller.render();
-    click('[data-pack-apply]');
-    click('[data-modal-action="apply-datapack"]');
+    await click('[data-pack-apply]');
+    await click('[data-modal-action="apply-datapack"]');
     await storage.writing;
-    await vi.waitFor(() => expect(configuration.read()?.busy).toBe(false));
-    const accepted = game.getPackConfigurationPersistence();
-    expect(accepted.status).toBe('pending');
-    expect(game.getPackConfiguration().enabledIds).toContain(id);
+    expect(configuration.read()?.busy).toBe(true);
+    expect(game.getPackConfiguration()).toEqual(old);
 
-    controller.navigateToService('settings');
-    controller.render();
     expect(configuration.move(configuration.read()!.revision, entries(), otherId, true, 2)).toBe('moved');
     configuration.report({ ok: true, message: '较新的草案反馈' });
     storage.fail();
-    await vi.waitFor(() => expect(game.getPackConfigurationPersistence()).toMatchObject({
-      acceptedRevision: accepted.acceptedRevision, persistedRevision: accepted.persistedRevision, status: 'failed', error: 'store unavailable',
-    }));
+    await vi.waitFor(() => expect(configuration.read()?.busy).toBe(false));
+    expect(game.getPackConfiguration()).toEqual(old);
     expect(configuration.read()).toMatchObject({
       draftEnabledIds: expect.arrayContaining([id, otherId]),
-      lastResult: { message: '较新的草案反馈' }, lastApplyResult: { ok: true },
+      lastResult: { message: '较新的草案反馈' },
     });
-    controller.navigateToService('datapack');
+    expect(configuration.read()?.lastApplyResult).toBeUndefined();
+    storage.save.mockRejectedValueOnce(new Error('第二次正式采用存储不可用'));
     controller.render();
-    expect(root.textContent).toContain('当前正式配置保存失败：store unavailable');
+    await click('[data-pack-apply]');
+    await click('[data-modal-action="apply-datapack"]');
+    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent)
+      .toContain('第二次正式采用存储不可用'));
+    controller.modal.close();
+    controller.render();
+    expect(root.textContent).toContain('第二次正式采用存储不可用');
     controller.openWorldBrowser(true);
-    click('[data-editor-work-type="pack-management"]');
-    expect(root.querySelector('.editor-pack-footer')?.textContent).toContain('当前正式配置保存失败：store unavailable');
+    await click('[data-editor-work-type="pack-management"]');
+    expect(root.querySelector('.editor-pack-footer')?.textContent).toContain('第二次正式采用存储不可用');
+    expect(game.getPackConfiguration()).toEqual(old);
   } finally {
     controller.destroy();
     game.dispose();
   }
 });
 
-
 it('uses the explicit new-test confirmation instead of resuming the current world', async () => {
-  const { game, library, controller, configuration, click } = app();
-  const store = { load:async () => null, save:async () => {}, clear:async () => {}, loadWorkingCopies:async () => [],
-    saveWorkingCopy:async () => {} };
+  const { game, controller, configuration, ids: [id], click } = await writableWorkspace({
+    load: async () => null, save: async () => {}, clear: async () => {},
+  }, ['fresh-test']);
   try {
-    await library.restore(store);
-    await game.workingCopies.restore(store);
     controller.enterInit('base:init:schale_office');
     expect(game.state.activeInit).toBe('base:init:schale_office');
-    const id = library.createEmptyEditing({ modId:'fresh-test', versionId:'1' }).pack.id;
     expect(configuration.move(configuration.read()!.revision, game.getPackCatalog().entries, id, true, 2)).toBe('moved');
     controller.navigateToService('datapack');
     controller.render();
-    click('[data-pack-apply]');
-    click('[data-modal-action="apply-datapack-new"]');
+    await click('[data-pack-apply]');
+    await click('[data-modal-action="apply-datapack-new"]');
     await vi.waitFor(() => expect(game.getRunningPackId('fresh-test')).toBe(id));
     expect(game.state.activeInit).toBe('');
     expect(controller.panelState.service).toBe('game');

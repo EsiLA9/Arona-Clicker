@@ -12,7 +12,7 @@ import { AuthorActionNotSaved, AuthorSaveUnconfirmed, AuthorWriteConflict, sameA
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
-import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput } from '../contracts/runtime/runtime';
+import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput, WorkspaceApplyPhase, WorkspaceApplyResult } from '../contracts/runtime/runtime';
 import type { StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import { packStoryIdentityReferences, planStoryIdentityChange, type StoryIdentityChange } from '../../data-services/authoring/story-identity';
 import { storyDirectoryReferences } from '../../data-services/authoring/story-directory-references';
@@ -68,22 +68,7 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
   offlinePolicy?: OfflinePolicy;
 }
 
-export interface WorkspaceSaveFailure {
-  readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string;
-    readonly code: 'unconfirmed' | 'superseded' | 'conflict' | 'failed' }[];
-}
-
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
-
-export type WorkspaceApplyResult = {
-  ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
-  unchanged?: true; observationWarning?: true;
-  resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
-  appliedRevisions?: AppliedPackSnapshot['workingRevisions'];
-};
-
-export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'build-candidate' | 'validate-candidate'
-  | 'protect-working-drafts' | 'install-candidate' | 'resume-current-test' | 'record-applied-version';
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
   const replacedModNames = new Set([...previousModNames, replacement.modName ?? 'base']);

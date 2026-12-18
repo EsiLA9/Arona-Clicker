@@ -1,5 +1,4 @@
-import type { WorkspaceApplyPhase, WorkspaceApplyResult } from '../../arona-clicker/runtime/runtime';
-import type { PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
+import type { WorkspaceApplyPhase, WorkspaceApplyResult, PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
 import { describePackWorkState, packApplyNotice } from '../workspace/pack-work-state';
 import type { UIController } from './controller';
 
