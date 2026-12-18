@@ -4,6 +4,10 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0636-author-pipeline-proof]] | 证明正式 `/game` 原生指针能真正区分工作文件与运行版本，并把性能检查聚焦在不该花成本的返回与重复操作上。 |
+| [[ai/plan/task-0635-author-apply-recovery]] | 明确未提交输入、保存失败/冲突、候选失败、持久提交后界面失败、结果未核定的不同去向。 |
+| [[ai/plan/task-0634-author-return-and-adopt]] | 普通返回继续上一次正式运行，而不是默认产生保存、构建、采用。 |
+| [[ai/plan/task-0633-author-startup-capability]] | 恢复正式 `‎/game` 的作者文件浏览与保存能力。 |
 | [[ai/plan/task-0632-loop-review]] | 给出这套预设能否供作者独立制作游戏的可复核结论。 |
 | [[ai/plan/task-0631-counter-proof]] | 证明无需角色、岗位、Base 专名或专用地图代码也能独立游玩。 |
 | [[ai/plan/task-0630-station-proof]] | 让真实作者用普通定义完成一条两线经营路线。 |
