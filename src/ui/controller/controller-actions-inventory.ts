@@ -10,6 +10,7 @@ import { storyErrorText } from '../components/story/story';
 import type { UIController } from './controller';
 import { createInventoryWorkspaceState, deriveInventoryRows, type InventoryWorkspaceState } from '../utilities/inventory-view';
 import { createUIContext } from '../runtime/context';
+import { formatEconomyAmount } from '../components/tooltip/economy-format';
 import type { PaymentOptionView } from '../../arona-clicker/services/economy/payment-service';
 import { getForegroundInteractionStatus } from '../workspace/foreground-interaction';
 
@@ -57,22 +58,35 @@ function escapeHtml(value: string): string {
 
 function renderPaymentCost(ctx: ReturnType<typeof createUIContext>, cost: PaymentOptionView['costs'][number]): string {
   const name = ctx.nameOf(cost.type, cost.id);
-  const owned = ctx.formatNumber(cost.owned);
-  const required = ctx.formatNumber(cost.required);
-  const shortage = cost.missing > 0 ? ` · 缺 ${ctx.formatNumber(cost.missing)}` : '';
+  const owned = formatEconomyAmount(cost.owned);
+  const required = formatEconomyAmount(cost.required);
+  const shortage = cost.missing > 0 ? ` · 缺 ${formatEconomyAmount(cost.missing)}` : '';
   return `${required} ${escapeHtml(name)} <small>（持有 ${owned}${shortage}）</small>`;
 }
 
-function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPaymentAction, optionIds: readonly string[]): void {
+function sameSpotPaymentCost(shown: PaymentOptionView, current: PaymentOptionView): boolean {
+  // PaymentService has already aggregated all lines for each account. Ownership and shortages
+  // affect eligibility, not the price this button represents.
+  const account = ({ type, id }: PaymentOptionView['costs'][number]) => JSON.stringify([type, id]);
+  const quoted = new Map(shown.costs.filter(cost => cost.required > 0).map(cost => [account(cost), cost.required]));
+  const actual = current.costs.filter(cost => cost.required > 0);
+  return quoted.size === actual.length && actual.every(cost => quoted.get(account(cost)) === cost.required);
+}
+
+function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPaymentAction,
+  options: readonly PaymentOptionView[], priceChanged = false): void {
   const spot = ctrl.game.world.spots.get(spotId);
-  const options = ctrl.game.spot.getPaymentOptions(spotId, action)
-    .filter(option => optionIds.includes(option.id));
+  const quoted = new Map(options.map(option => [option.id, option]));
   const ctx = createUIContext(ctrl.game);
   const actionText = action === 'unlock' ? '解锁' : '升级';
-  const surface = ctrl.getCurrentSurfaceToken();
+  const page = ctrl.getCurrentSurfaceToken().key;
+  const world = ctrl.game.getWorldGeneration();
+  const { progressId, worldProgressId, currentAreaId } = ctrl.game.state;
+  const level = ctrl.game.state.spotLevels[spotId] ?? 0;
+  const targetLevel = action === 'upgrade' ? `至 Lv.${level + 1}` : '';
   const dialog = ctrl.modal.open({
     title: `选择支付方式 · ${spot?.name ?? spotId}`,
-    body: `<p>该操作有多种可用支付方式，请选择一种进行${actionText}。</p><div class="spot-payment-options">${options.map(option => `
+    body: `<p>${priceChanged ? '所选方案的费用已变化，请核对新费用。' : '该操作有多种可用支付方式。'}请选择一种进行${actionText}${targetLevel}。</p><div class="spot-payment-options">${[...quoted.values()].map(option => `
       <button type="button" class="spot-payment-option" data-spot-payment-option="${escapeHtml(option.id)}" ${option.status === 'available' ? '' : 'disabled'}>
         <strong>${escapeHtml(option.label)}</strong>
         <span>${option.costs.length > 0 ? option.costs.map(cost => renderPaymentCost(ctx, cost)).join(' · ') : '免费'}</span>
@@ -82,9 +96,30 @@ function openSpotPaymentModal(ctrl: UIController, spotId: string, action: SpotPa
   dialog.querySelectorAll<HTMLButtonElement>('[data-spot-payment-option]').forEach(button => {
     button.addEventListener('click', () => {
       const optionId = button.dataset.spotPaymentOption;
-      if (!optionId || !button.isConnected || !ctrl.modal.owns(button) || !ctrl.isSurfaceCurrent(surface)) return;
+      const old = optionId === undefined ? undefined : quoted.get(optionId);
+      if (!old || button.disabled || !button.isConnected || !ctrl.modal.owns(button)) return;
+      const surface = ctrl.getCurrentSurfaceToken();
+      const state = ctrl.game.state;
+      if (!ctrl.isSurfaceCurrent(surface, false) || surface.key !== page || ctrl.game.getWorldGeneration() !== world
+        || state.progressId !== progressId || state.worldProgressId !== worldProgressId || state.currentAreaId !== currentAreaId) {
+        ctrl.modal.close();
+        return;
+      }
+      if ((state.spotLevels[spotId] ?? 0) !== level) {
+        ctrl.modal.close();
+        ctrl.toast.show('设施等级已变化，请重新选择要执行的操作。', 'info');
+        return;
+      }
+      const latestOptions = ctrl.game.spot.getPaymentOptions(spotId, action);
+      const latest = latestOptions.find(option => option.id === old.id);
+      if (latest && (latest.status === 'available' || latest.status === 'insufficient') && !sameSpotPaymentCost(old, latest)) {
+        openSpotPaymentModal(ctrl, spotId, action, latestOptions.filter(option => quoted.has(option.id)), true);
+        return;
+      }
       ctrl.modal.close();
-      executeSpotPayment(ctrl, spotId, action, optionId);
+      // Price recheck and the command are synchronous. The domain still owns target availability,
+      // eligibility and balance checks as well as the single transaction that deducts and applies.
+      executeSpotPayment(ctrl, spotId, action, old.id);
     });
   });
 }
@@ -111,7 +146,8 @@ function executeSpotPayment(ctrl: UIController, spotId: string, action: SpotPaym
   } else {
     const denied = outcome.detail;
     if (denied?.error === 'PaymentOptionRequired' && denied.paymentOptionIds?.length) {
-      openSpotPaymentModal(ctrl, spotId, action, denied.paymentOptionIds);
+      const options = ctrl.game.spot.getPaymentOptions(spotId, action).filter(option => denied.paymentOptionIds!.includes(option.id));
+      openSpotPaymentModal(ctrl, spotId, action, options);
       return;
     }
     ctrl.toast.show(`${name}失败：${denied ? spotPaymentErrorText(denied.error) : (outcome.category === 'rule-fault' ? '规则执行失败，未提交' : '暂时无法操作')}`, 'error');
