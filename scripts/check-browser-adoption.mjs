@@ -414,6 +414,9 @@ try {
     const controls = '[data-reference-control]:has(' + entryField + ')';
     const chooseStory = controls + ' [data-reference-navi]';
     const quickInput = controls + ' [data-linked-story-query]';
+    const attachment = '[data-linked-story-attachment]';
+    const card = attachment + ' .story-identity-card';
+    const shownStory = () => evaluate(`document.querySelector(${JSON.stringify(card)})?.dataset.editorStoryTarget`);
     const quick = '[data-author-navi-dropdown]';
     const dialog = 'dialog[data-linked-story-navi][open]';
     const sideMemory = () => evaluate(`JSON.stringify((() => {
@@ -435,11 +438,22 @@ try {
     await send('Emulation.setDeviceMetricsOverride', { width:1100, height:800, deviceScaleFactor:1, mobile:false });
     const quickValue = () => evaluate(`document.querySelector(${JSON.stringify(quickInput)}).value`);
     const initialStoryTitle = await quickValue();
+    await wait(async () => (await shownStory()) === navi.a
+      && (await evaluate(`document.querySelector(${JSON.stringify(attachment)})?.dataset.linkedStoryState`)) === 'ready',
+      'the committed Story attachment was not mounted');
+    assert.equal(await evaluate(`(() => {
+      const badge=document.querySelector(${JSON.stringify(card)});
+      const css=getComputedStyle(badge);
+      return !badge.disabled && !badge.closest('[data-reference-control]') && !document.querySelector(${JSON.stringify(controls + ' [data-editor-story-target]')})
+        && css.borderBottomRightRadius === '12px' && css.borderTopLeftRadius === '6px' && css.backgroundImage.includes('linear-gradient');
+    })()`), true);
     await typeLookup(quickInput, '同名 剧情');
+    assert.equal(await shownStory(), navi.a);
     assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' [role="option"]')}).length`), 2);
     await escapePicker();
     await wait(() => evaluate(`!document.querySelector(${JSON.stringify(quick)})`), 'quick lookup did not close on Escape');
     assert.equal(await quickValue(), initialStoryTitle);
+    assert.equal(await shownStory(), navi.a);
     await typeLookup(quickInput, '从未存在的剧情 ID');
     assert.equal(await evaluate(`document.querySelectorAll(${JSON.stringify(quick + ' [role="option"]')}).length`), 0);
     await clickVisible('[data-story-working-field="openingTitle"]');
@@ -451,6 +465,7 @@ try {
     await clickVisible(quick + ' [role="option"][title*="' + navi.b + '"]');
     await wait(async () => (await savedHead()) === navi.saved + 1 && (await fieldValue()) === navi.b,
       'quick lookup did not save exactly one working revision');
+    await wait(async () => (await shownStory()) === navi.b, 'the attachment did not project the newly committed selection');
 
     const modalSizes = [];
     for (const [width,height] of [[1100,800],[680,800],[390,560]]) {
@@ -504,6 +519,12 @@ try {
     await wait(() => evaluate(`document.querySelector(${JSON.stringify(entryField)})?.value === ${JSON.stringify(navi.fixed)}
       && document.querySelector(${JSON.stringify(quickInput)})?.value === ${JSON.stringify(navi.fixedName)}`),
       'the dependent Story did not appear in the saved reference field');
+    await wait(async () => (await shownStory()) === navi.fixed, 'the attachment did not show the confirmed Base dependency');
+    await clickVisible(card);
+    await wait(() => evaluate(`__ui.storyEditor.state.target?.id === ${JSON.stringify(navi.fixed)}
+      && __ui.storyEditor.state.sourceSelection === 'pack:' + __ui.host.packs.getRunningPackId('base')`),
+      'the Story attachment did not open the exact Base source');
+    assert.equal(await savedHead(), navi.saved + 2);
     assert.equal((await read()).adoptionId, healed.adoptionId);
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);

@@ -5,11 +5,12 @@ import type { EditorEntryIconType } from '../components/shared/editor-entity-ico
 export { storyCardPickerColors, storyCardStyle, storyEditorTargetColor } from '../components/story/story-identity';
 
 export function renderStoryEditorTarget(ctx: UIContext, kind: StoryIdentityKind, id: string, label: string, available: boolean,
-  options?: { relation?: { key: string; detail: string; path?: string; showType?: boolean }; gradient?: StoryCardGradient; entryType?: EditorEntryIconType; sourceKey?: string }): string {
+  options?: { relation?: { key: string; detail: string; path?: string; showType?: boolean }; gradient?: StoryCardGradient;
+    entryType?: EditorEntryIconType; sourceKey?: string; unavailableLabel?: string }): string {
   const e = ctx.escapeHtml;
   const relation = options?.relation;
   const type = kind === 'story' ? 'Story' : 'StoryEntry';
-  const name = available ? storyIdentityTitle(kind, label, id) : id ? '目标不存在' : `尚未选择 ${type}`;
+  const name = available ? storyIdentityTitle(kind, label, id) : options?.unavailableLabel ?? (id ? '目标不存在' : `尚未选择 ${type}`);
   const title = [available ? `打开 ${type}：${name}` : name, id, relation?.path].filter(Boolean).join(' · ');
   const colors = storyCardStyle(kind, id, available ? options?.gradient : undefined);
   const detail = relation && [relation.showType === false ? '' : type, relation.detail].filter(Boolean).join(' · ');

@@ -18,7 +18,8 @@ export interface NaviRow {
 }
 
 export function storyNaviRows(packs: readonly RunningPackSource[], record: string,
-  index: AuthoringProjectIndex | undefined, readReleased?: (recordId: string) => readonly StoryDef[] | undefined): NaviRow[] {
+  index: AuthoringProjectIndex | undefined, readReleased?: (recordId: string) => readonly StoryDef[] | undefined,
+  onlyId?: string): NaviRow[] {
   const byMod = new Map(packs.map(pack => [pack.modName, pack]));
   const owner = packs.find(pack => pack.packRecordId === record);
   const allowed = new Set<string>();
@@ -31,6 +32,7 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
     visit(owner);
     visit(byMod.get('base'));
   }
+  const exact = onlyId === undefined ? undefined : index?.candidates('stories', onlyId) ?? [];
   const rows = packs.flatMap(pack => {
     const declarations = index?.declarationsForRecord(pack.packRecordId);
     const source = pack.packRecordId;
@@ -39,15 +41,19 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
       kind: 'story', id, label, definition, sourceKey: source, resourceKey: JSON.stringify([source, 'story', id]),
       metadata: [sourceLabel, source, path],
     });
-    if (declarations?.length) return declarations.flatMap(({ declaration }) =>
+    if (declarations?.length) return (exact ? exact.filter(row => row.recordId === source) : declarations).flatMap(({ declaration }) =>
       declaration.record.table !== 'stories' || !declaration.key ? [] : [{
         kind: 'story', source, sourceLabel, occurrence: declaration.record.occurrenceId, value: declaration.key, label: declaration.name || declaration.key,
         path: declaration.record.source.path, disabled: declaration.state === 'duplicate',
         storySearch: subject(declaration.key, declaration.name || declaration.key, declaration.record.source.path, declaration.record.value as StoryDef),
       }]);
-    const released = new Map(readReleased?.(source)?.map(story => [story.id, story]));
-    return pack.stories.map(story => ({ kind: 'story', source, sourceLabel, value: story.id, label: story.label, path: '', disabled: false,
-      storySearch: subject(story.id, story.label, '', released.get(story.id)) }));
+    const listed = onlyId === undefined ? pack.stories : pack.stories.filter(story => story.id === onlyId);
+    if (!listed.length) return [];
+    const definitions = readReleased?.(source);
+    const released = onlyId === undefined ? new Map(definitions?.map(story => [story.id, story])) : undefined;
+    const definition = onlyId === undefined ? undefined : definitions?.find(story => story.id === onlyId);
+    return listed.map(story => ({ kind: 'story', source, sourceLabel, value: story.id, label: story.label, path: '', disabled: false,
+      storySearch: subject(story.id, story.label, '', released?.get(story.id) ?? definition) }));
   });
   const counts = new Map<string, number>();
   for (const row of rows) counts.set(row.value, (counts.get(row.value) ?? 0) + 1);

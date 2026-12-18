@@ -28,6 +28,9 @@
 .story-editor-flag-control { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .story-editor-flag-control > input, .story-editor-flag-control > select { flex: 1; min-width: 0; }
 .story-editor-flag-control > button { flex: 0 0 auto; }
+.linked-story-property { display: grid; gap: 4px; min-width: 0; }
+.linked-story-attachment { justify-self: start; min-width: 0; max-width: 100%; }
+.linked-story-attachment .story-identity-card { max-width: 100%; }
 .linked-story-field > select[hidden] { display: none; }
 .linked-story-field > .mini-action { white-space: nowrap; }
 .linked-story-quick {

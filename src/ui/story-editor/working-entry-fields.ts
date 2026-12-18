@@ -20,7 +20,7 @@ export function renderWorkingEntrySelect(ctx: UIContext, field: string, label: s
   options: readonly { value: string; label: string; disabled?: boolean }[], ref?: StoryReferenceKind): string {
   const e = ctx.escapeHtml;
   const current = value === undefined ? '' : String(value);
-  // The Story reference row contains two independent buttons; a label would activate one from the other.
+  // The Story selector contains its own independently labelled search and chooser.
   const tag = field === 'storyId' && ref === 'story' ? 'div' : 'label';
   return `<${tag} class="editor-author-property">${e(label)}<select data-editor-key="work-entry:${field}" data-working-entry-field="${field}"${ref ? ` data-story-reference="${ref}" data-reference-label="${e(label)}"` : ''}${disabled}>
     ${options.some(option => option.value === current) ? '' : `<option value="${e(current)}" selected${current ? ' data-reference-missing' : ''}>${e(current ? `${current}（原值）` : '请选择')}</option>`}

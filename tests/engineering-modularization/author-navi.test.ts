@@ -28,6 +28,9 @@ it('limits Story writeback to the loaded dependency closure and leaves distinct 
   expect(naviResults(rows, 'story', 'ambiguous').map(row => [row.source, row.disabled]))
     .toEqual([['record-author', true], ['record-other', true]]);
   expect(storyNaviRows(packs, 'unloaded-author', undefined).every(row => row.disabled)).toBe(true);
+  for (const id of ['base-story', 'own', 'nested-story', 'unrelated', 'ambiguous', 'missing']) {
+    expect(storyNaviRows(packs, 'record-author', undefined, undefined, id)).toEqual(rows.filter(row => row.value === id));
+  }
 });
 
 it('builds only exact and scoped Story placements, preserves conflict rows, and gives unplaced stories a fallback', () => {

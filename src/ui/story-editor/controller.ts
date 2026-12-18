@@ -4,6 +4,7 @@ import { applyContentChange, planContentChange, type ContentChangePlan } from '.
 import type { ContentQuery } from '../../data-services/authoring/content-query';
 import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
 import { openLinkedStoryCombobox } from './linked-story-combobox';
+import { prepareLinkedStoryAttachment, type SelectedStoryReference } from './linked-story-attachment';
 import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
@@ -2601,6 +2602,11 @@ export class StoryEditorController {
         this.openCardGradient(cardEditor);
         return;
       }
+      const attachment = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-linked-story-target]') : null;
+      if (attachment && root.contains(attachment)) {
+        if (!attachment.disabled) this.openSelectedStoryAttachment(attachment);
+        return;
+      }
       const storyLink = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-editor-story-target]') : null;
       if (storyLink && root.contains(storyLink)) {
         if (!storyLink.disabled) {
@@ -4168,15 +4174,48 @@ export class StoryEditorController {
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
+    const linked = root.querySelector('[data-linked-story-attachment]') ? this.readSelectedStoryReference(this.authoringProjectIndex) : undefined;
     prepareReferenceNavi(root, target => this.hasTarget(target), {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
       linkedStoryDraft: this.linkedStoryInput?.current() ? this.linkedStoryInput.input : undefined,
-      linkedStoryTitle: id => {
-        const candidates = this.authoringProjectIndex?.candidates('stories', id) ?? [];
-        if (candidates.length === 1 && candidates[0].declaration.state !== 'duplicate') return candidates[0].declaration.name;
-        if (!candidates.length) return this.ctrl.game.registry.stories.get(id)?.name;
-      },
+      linkedStoryLabel: linked?.status === 'ready' ? linked.story.label : undefined,
     });
+    if (linked) prepareLinkedStoryAttachment(root, ctx, linked);
+  }
+
+  private readSelectedStoryReference(index: StoryEditorController['authoringProjectIndex']): SelectedStoryReference {
+    const working = this.readWorkingTarget();
+    if (working?.kind !== 'entry') return { status: 'pending', id: '' };
+    const raw = working.row.value.storyId;
+    const id = typeof raw === 'string' ? raw : '';
+    if (!id) return { status: 'empty', id };
+    if (working.hasPending('storyId') || !cachedWorkingProject(working.copy)) return { status: 'pending', id };
+    const rows = this.linkedStoryRows(working.copy.recordId, index, id) ?? [];
+    const scoped = rows.filter(row => row.inScope);
+    if (!scoped.length) return { status: rows.length ? 'outside' : 'missing', id };
+    if (scoped.length !== 1 || scoped[0].disabled) return { status: 'ambiguous', id };
+    const story = scoped[0];
+    const copy = working.copies.get(story.source);
+    if (story.path && (!copy || !cachedWorkingProject(copy))) return { status: 'pending', id };
+    const token = JSON.stringify([this.activeBrowseInstance.id, working.copy.recordId, working.row.id, working.path,
+      working.copy.revision, id, story.source, story.path, story.occurrence, copy?.revision, this.packQuery.getRunningPackRevision?.()]);
+    return { status: 'ready', id, story, token };
+  }
+
+  private openSelectedStoryAttachment(button: HTMLButtonElement): void {
+    const selection = this.readSelectedStoryReference(this.ctrl.authoringProjectIndex());
+    if (selection.status !== 'ready' || selection.token !== button.dataset.linkedStoryTarget) {
+      this.ctrl.toast.show('关联剧情已变化，请核对当前卡片后重试。', 'error');
+      this.requestRefresh();
+      return;
+    }
+    const target = { kind: 'story' as const, id: selection.id };
+    const source = storyExplorerSourceValue({ kind:'pack', packId:selection.story.source });
+    if (this.state.sourceSelection === source && this.hasTarget(target)) this.browseTarget(target);
+    else if (!this.openFromExplorer(target, source)) {
+      this.ctrl.toast.show('当前无法打开已关联的剧情来源。', 'error');
+    }
+    this.requestRefresh();
   }
 
   private referenceNaviLive(field: ReferenceField): () => boolean {
@@ -5096,18 +5135,18 @@ export class StoryEditorController {
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
   }
 
-  private linkedStoryRows(record: string, index = this.ctrl.authoringProjectIndex()) {
+  private linkedStoryRows(record: string, index: StoryEditorController['authoringProjectIndex'], onlyId?: string) {
     const packs = this.packQuery.getRunningPackSources?.();
     if (!packs) return;
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
-    return storyNaviRows(packs, record, index, id => this.packQuery.getPackRecord?.(id)?.datapack.stories)
+    return storyNaviRows(packs, record, index, id => this.packQuery.getPackRecord?.(id)?.datapack.stories, onlyId)
       .filter(row => row.path || !copies?.isAuthorView(row.source));
   }
 
   private writeWorkingEntryStory(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
     storyId: string, expected?: NaviRow): void {
     const { copy, row } = working;
-    const rows = this.linkedStoryRows(copy.recordId);
+    const rows = this.linkedStoryRows(copy.recordId, this.ctrl.authoringProjectIndex(), storyId);
     const valid = rows ? rows.some(candidate => !candidate.disabled
       && candidate.value === storyId && (!expected || (candidate.source === expected.source
         && candidate.path === expected.path && candidate.occurrence === expected.occurrence)))

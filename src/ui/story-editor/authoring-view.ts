@@ -178,7 +178,10 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
       <h3>入口身份</h3>
       <div class="story-editor-entry-grid story-editor-entry-identity">${fileEntry
         ? `<div><span>入口 ID</span> <code>${e(id)}</code> <button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
-            ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}`
+            <div class="linked-story-property">
+              ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}
+              <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment"></div>
+            </div>`
         : textField('id', '入口 ID') + textField('storyId', '关联剧情')}</div>
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>
     </section>
