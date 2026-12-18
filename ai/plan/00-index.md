@@ -4,6 +4,15 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0645-content-proof]] | 在正式 /game 证明从纯 ID 导航、混合预备到单声明回退及保存冲突的真实结果。 |
+| [[ai/plan/task-0644-author-conflict-choice]] | 把不同浏览器窗口的作者保存冲突缩成一次明确选择，消除自动抢写、自动合并和重复重试。 |
+| [[ai/plan/task-0643-content-providers]] | 把所有提供版本切换的业务组件接到同一文档服务，删除单独构造的历史编辑器。 |
+| [[ai/plan/task-0642-content-workbench]] | 让同一编辑器在三种来源间原位切换，仅改变数据、可写权限与必要提示。 |
+| [[ai/plan/task-0641-content-restore]] | 把确认回退的写入单位缩到一个声明，并让撤销、保存、其他标签与后续预备读取一致。 |
+| [[ai/plan/task-0640-content-preparation]] | 让作者试播和显式采用预备使用管理器给出的实际内容，并在引擎组织成功时登记参与的当前声明。 |
+| [[ai/plan/task-0639-content-selection]] | 让编辑会话中的选择同时决定界面读取与下次预备的实际输入。 |
+| [[ai/plan/task-0638-content-sources]] | 让三种来源都能按同一声明键读取，跨文件移动和拆分后仍能找到内容。 |
+| [[ai/plan/task-0637-content-address]] | 让目录、搜索、收藏和引用以同一个 Mod、类型、ID 打开声明。 |
 | [[ai/plan/task-0636-author-pipeline-proof]] | 证明正式 `/game` 原生指针能真正区分工作文件与运行版本，并把性能检查聚焦在不该花成本的返回与重复操作上。 |
 | [[ai/plan/task-0635-author-apply-recovery]] | 明确未提交输入、保存失败/冲突、候选失败、持久提交后界面失败、结果未核定的不同去向。 |
 | [[ai/plan/task-0634-author-return-and-adopt]] | 普通返回继续上一次正式运行，而不是默认产生保存、构建、采用。 |
