@@ -385,6 +385,8 @@ export async function runContentVersionsProof(harness) {
     assert.deepEqual(await evaluate("[...document.querySelectorAll('.editor-workspace__ribbon [data-author-version][aria-pressed=true]')].map(el=>el.dataset.authorVersion)"), [mode]);
   };
   const lookForA = async expected => {
+    if (!await evaluate(`[...document.querySelector(${JSON.stringify(explorer + ' [data-editor-explorer-control="category"]')})?.options ?? []]
+      .some(option => option.value === 'entries')`)) await clickVisible(rail('story'));
     await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
     await treeOpen(a(3).openingTitle, expected, id.a);
   };
