@@ -27,7 +27,7 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
     project(ctx, state, slots) {
       const ctrl = controller();
       const { scope, tool } = state as MaintenanceState;
-      const entries = ctrl.host.packs.getPackCatalog().entries.filter(entry => entry.editingMode === 'editing');
+      const entries = (ctrl.host.packs.getPackCatalog?.().entries ?? []).filter(entry => entry.editingMode === 'editing');
       const e = ctx.escapeHtml;
       const options = entries.map(entry => {
         const id = entry.packRecordId ?? entry.id;

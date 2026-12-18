@@ -526,6 +526,63 @@ try {
       'the Story attachment did not open the exact Base source');
     assert.equal(await savedHead(), navi.saved + 2);
     assert.equal((await read()).adoptionId, healed.adoptionId);
+
+    const maintenanceEntry = 'native-author:activestory:native_move_entry';
+    const missingStory = 'native-author:story:missing_for_review';
+    const fromPath = 'story/maintenance-proof.json', toPath = 'story/maintenance-target.json';
+    // Seed only the fixture. All review, preview and acceptance actions use product controls.
+    const beforeReview = await evaluate(`(async () => {
+      const id = ${JSON.stringify(seeded.id)};
+      const copies = __ui.host.author.workingCopies;
+      const copy = copies.get(id);
+      const example = [...__ui.game.registry.activeStories.values()][0];
+      const text = JSON.stringify({ activeStories: [{ ...example, id:${JSON.stringify(maintenanceEntry)}, storyId:${JSON.stringify(missingStory)} }] });
+      const next = copies.writeFrom(copy, [{ path:${JSON.stringify(fromPath)}, text, create:true }]);
+      await copies.flush(next);
+      return copies.savedStamp(id).head;
+    })()`);
+    const reviewRoot = '[data-author-maintenance-review]';
+    await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
+    await clickVisible('[data-pack-select="' + seeded.id + '"]');
+    await clickVisible('[data-pack-diagnostic-review="' + seeded.id + '"]');
+    await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot + '[data-diagnostic-ready]')}))`),
+      'the author maintenance rail did not mount the selected pack report');
+    assert.equal(await evaluate(`(() => {
+      const workspace = document.querySelector('[data-editor-workspace]');
+      const root = document.querySelector(${JSON.stringify(reviewRoot)});
+      return workspace.dataset.editorWorkspaceView === 'browse'
+        && document.querySelector('[data-author-maintenance-pack]').value === ${JSON.stringify(seeded.id)}
+        && root.textContent.includes('影响：') && root.textContent.includes('下一步：')
+        && root.textContent.includes(${JSON.stringify(missingStory)})
+        && !root.querySelector('[data-diagnostic-new-id]') && !root.closest('[role=dialog]');
+    })()`), true);
+    await clickVisible(reviewRoot + ' [data-diagnostic-mode="move"]');
+    await typeLookup(reviewRoot + ' [data-diagnostic-move-query]', 'native_move_entry');
+    await clickVisible(reviewRoot + ' [data-diagnostic-move-row="0"]');
+    await typeLookup(reviewRoot + ' [data-diagnostic-move-path]', toPath);
+    await clickVisible(reviewRoot + ' [data-diagnostic-action="preview-move"]');
+    assert.equal(await savedHead(), beforeReview);
+    assert.match(await evaluate(`document.querySelector(${JSON.stringify(reviewRoot + ' [data-diagnostic-plan]')}).textContent`), /maintenance-proof.json.*maintenance-target.json/);
+    await clickVisible(reviewRoot + ' [data-diagnostic-action="clear-plan"]');
+    assert.equal(await savedHead(), beforeReview);
+    await clickVisible(reviewRoot + ' [data-diagnostic-action="preview-move"]');
+    await clickVisible(reviewRoot + ' [data-diagnostic-action="accept-plan"]');
+    await wait(async () => (await savedHead()) === beforeReview + 1, 'moving the declaration did not save one author revision');
+    const readAuthor = path => evaluate(`(async () => await __ui.host.author.workingCopies.authorSnapshot(${JSON.stringify(seeded.id)})
+      .files.find(file => file.path === ${JSON.stringify(path)}).bytes.text())()`).then(JSON.parse);
+    assert.deepEqual((await readAuthor(fromPath)).activeStories, []);
+    assert.equal((await readAuthor(toPath)).activeStories[0].id, maintenanceEntry);
+    await clickVisible(reviewRoot + ' [data-diagnostic-mode="issues"]');
+    await clickVisible(reviewRoot + ' [data-diagnostic-repair]');
+    const fixPicker = 'dialog[data-author-navi-dialog][open]';
+    await typeLookup(fixPicker + ' input[type="search"]', navi.a);
+    await clickVisible(fixPicker + ' .story-editor-list-item');
+    assert.equal(await savedHead(), beforeReview + 1);
+    await clickVisible(reviewRoot + ' [data-diagnostic-action="accept-plan"]');
+    await wait(async () => (await savedHead()) === beforeReview + 2, 'repairing the approved reference did not save one author revision');
+    assert.equal((await readAuthor(toPath)).activeStories[0].storyId, navi.a);
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+    const maintenance = { before:beforeReview, moved:beforeReview+1, repaired:await savedHead(), applied:false };
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     assert.equal(dialogs, 0);
@@ -533,7 +590,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:await savedHead() },
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance,
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {
