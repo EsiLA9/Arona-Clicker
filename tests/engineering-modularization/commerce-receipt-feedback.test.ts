@@ -139,3 +139,65 @@ it('reports only two completed pulls and their real spend when the third draw fa
   expect(document.body.textContent).toContain('第 3 抽停止');
   expect(document.body.textContent).toContain('实付 ' + 2 * pool.costPerPull);
 });
+
+it('uses exactly the star quote displayed by the same mounted button when fragments or the next tier update', () => {
+  const { ui, game, root, find } = mount();
+  const variant = defaultDatapack.characterVariants!.find(row=>row.curve)!;
+  const [first,second] = defaultDatapack.cultivateCurves!.find(row=>row.id===variant.curve)!.starCost!;
+  expect(first).toBeGreaterThan(0);
+  expect(second).toBeGreaterThan(0);
+  game.mutations.acquireCharacter(variant.id,'event');
+  ui.openCharacterWorkspace(variant.id);
+  ui.render();
+  ui.bindEvents();
+  const button = find('[data-breakthrough]');
+  const shown = () => root.querySelector('[data-cultivation-field="breakthrough"]')?.textContent;
+  expect(button.disabled).toBe(true);
+  expect(shown()).toContain('0 / ' + first);
+  game.mutations.acquireCharacter(variant.id,'event',{shards:first+second});
+  expect(find('[data-breakthrough]')).toBe(button);
+  expect(button.disabled).toBe(false);
+  expect(shown()).toContain((first+second) + ' / ' + first);
+  const steps: number[] = [];
+  game.eventBus.observe('characterProgressChanged',event=>{
+    if (event.domain !== 'star' || event.variantId !== variant.id) return;
+    steps.push(event.after!);
+    button.click(); // an observer cannot submit the next offer while this click is settling
+  });
+  button.click();
+  expect(game.state.roster?.[variant.id]?.stars).toBe(1);
+  expect(shown()).toContain(second + ' / ' + second);
+  expect(find('[data-breakthrough]')).toBe(button);
+  expect(button.disabled).toBe(false);
+  button.click();
+  expect(game.state.roster?.[variant.id]?.stars).toBe(2);
+  expect(game.state.fragments?.[variant.id] ?? 0).toBe(0);
+  expect(button.disabled).toBe(true);
+  button.click();
+  expect(steps).toEqual([1,2]);
+  expect(game.getRecentCommerce()).toMatchObject([{display:{kind:'character.breakthrough',starsBefore:1,starsAfter:2,spentFragments:second}}]);
+});
+
+it('refuses a changed star price that the mounted inspector has not shown', () => {
+  const { ui, game, find } = mount();
+  const variant = defaultDatapack.characterVariants!.find(row=>row.curve)!;
+  const curve = game.registry.cultivateCurves.get(variant.curve!)!;
+  const [first,...rest] = curve.starCost!;
+  const balance = first + 20;
+  game.mutations.acquireCharacter(variant.id,'event');
+  game.mutations.acquireCharacter(variant.id,'event',{shards:balance});
+  ui.openCharacterWorkspace(variant.id);
+  ui.render();
+  const oldButton = find('[data-breakthrough]');
+  const rules = new Map(game.registry.cultivateCurves);
+  rules.set(curve.id,{...curve, starCost:[first+1,...rest]});
+  vi.spyOn(game.registry,'cultivateCurves','get').mockReturnValue(rules);
+  oldButton.click();
+  expect(game.state.roster?.[variant.id]?.stars).toBe(0);
+  expect(game.state.fragments?.[variant.id]).toBe(balance);
+  expect(document.body.textContent).toContain('报价已变化');
+  expect(game.getRecentCommerce()).toHaveLength(0);
+  find('[data-breakthrough]').click();
+  expect(game.state.roster?.[variant.id]?.stars).toBe(1);
+  expect(game.state.fragments?.[variant.id]).toBe(balance-first-1);
+});

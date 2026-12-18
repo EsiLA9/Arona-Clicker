@@ -4,11 +4,18 @@
 //   输入中推送 / 装备 / Gacha 入口 / add-exp / breakthrough
 // ============================================================
 
+import type { StarQuote } from '../../arona-clicker/contracts/character/star-settlement';
 import type { UIController } from './controller';
 import { GEAR_REASON_TEXT } from '../components/character/contacts';
 import { createUIContext, escapeHtml } from '../runtime/context';
 import { commerceLedgerFeedback, commerceRejected, commerceUnknown } from './commerce-feedback';
 import { patchCharacterCultivation } from '../components/character/character-cultivation';
+
+const breakthroughBindings = new WeakMap<HTMLButtonElement, {
+  shown: StarQuote;
+  submitting: boolean;
+  indeterminate: boolean;
+}>();
 
 /** An ordinary cultivation click updates its existing values and the matching contact level only. */
 export function refreshCultivation(ctrl: UIController, variantId: string, feedback?: string): void {
@@ -22,8 +29,16 @@ export function refreshCultivation(ctrl: UIController, variantId: string, feedba
     return;
   }
   const ctx = createUIContext(ctrl.game);
+  let shown: StarQuote | undefined;
   for (const host of hosts) {
     patchCharacterCultivation(ctx, host, variantId, view);
+    const button = host.querySelector<HTMLButtonElement>('[data-breakthrough]');
+    const binding = button && breakthroughBindings.get(button);
+    if (button && binding) {
+      // This update also replaces the displayed cost and tier, without replacing the button.
+      binding.shown = shown ??= ctrl.commands.quoteStar(variantId);
+      if (binding.indeterminate) button.disabled = true;
+    }
     const status = host.querySelector<HTMLElement>('[data-cultivation-feedback]');
     if (status && feedback !== undefined) status.textContent = feedback;
   }
@@ -186,29 +201,38 @@ export function bindContactsActions(ctrl: UIController, scope: ParentNode = ctrl
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-breakthrough]').forEach(button => {
+    if (breakthroughBindings.has(button)) return;
     const variantId = button.dataset.breakthrough!;
-    const quote = ctrl.commands.quoteStar(variantId);
+    const bound = { shown: ctrl.commands.quoteStar(variantId), submitting: false, indeterminate: false };
+    breakthroughBindings.set(button, bound);
     const surface = ctrl.getCurrentSurfaceToken();
     const ctx = createUIContext(ctrl.game);
-    let submitted = false;
     button.addEventListener('click', () => {
-      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)) return;
+      if (bound.submitting || bound.indeterminate || button.disabled || !button.isConnected || !ctrl.isSurfaceCurrent(surface)) return;
+      const quote = bound.shown;
       if (quote.status !== 'ready') {
         ctrl.toast.show(escapeHtml(commerceRejected(ctx, '突破', quote.reason, quote.payment)), 'error');
         return;
       }
-      submitted = true;
-      const r = ctrl.commands.breakthroughStar({ accepted: quote.terms });
-      if (!ctrl.isSurfaceCurrent(surface)) return;
-      if (r.status === 'rejected') {
-        ctrl.toast.show(escapeHtml(commerceRejected(ctx, '突破', r.reason)), 'error');
-        if (!ctrl.refreshCharacterColumns(variantId)) ctrl.refreshPanels(['right']);
-        return;
-      }
-      else if (r.status === 'indeterminate') ctrl.toast.show(escapeHtml(commerceUnknown(r)), 'info');
-      else if (!r.replayed) ctrl.toast.show(escapeHtml(`突破成功 ★${r.result.starsAfter} · ` + commerceLedgerFeedback(ctx, r.result.ledger)
-        + (r.notificationWarnings.length ? ' · 部分表现未送达，突破已入账' : '')), 'success');
-      refreshCultivation(ctrl, variantId);
+      bound.submitting = true;
+      try {
+        const r = ctrl.commands.breakthroughStar({ accepted: quote.terms });
+        if (!ctrl.isSurfaceCurrent(surface)) return;
+        if (r.status === 'rejected') {
+          ctrl.toast.show(escapeHtml(commerceRejected(ctx, '突破', r.reason, r.detail?.quote.payment)), 'error');
+          if (!ctrl.refreshCharacterColumns(variantId)) ctrl.refreshPanels(['right']);
+          return;
+        }
+        if (r.status === 'indeterminate') {
+          bound.indeterminate = true;
+          button.disabled = true;
+          ctrl.toast.show(escapeHtml(commerceUnknown(r)), 'info');
+          return;
+        }
+        if (!r.replayed) ctrl.toast.show(escapeHtml(`突破成功 ★${r.result.starsAfter} · ` + commerceLedgerFeedback(ctx, r.result.ledger)
+          + (r.notificationWarnings.length ? ' · 部分表现未送达，突破已入账' : '')), 'success');
+        refreshCultivation(ctrl, variantId);
+      } finally { bound.submitting = false; }
     });
   });
   if (ctrl.panelState.workspace?.type === 'shop') {
