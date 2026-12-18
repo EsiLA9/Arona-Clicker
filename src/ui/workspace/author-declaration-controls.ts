@@ -40,7 +40,7 @@ export class AuthorDeclarationControls {
   readonly encoded: string;
   private availability?: Availability;
   private current?: Ready;
-  private waiting?: 'read' | 'review' | 'restore';
+  private waiting?: 'read' | 'clear' | 'review' | 'restore';
   private notice = '';
   private selection?: AuthorContentSelection;
   private wasBlocked: boolean;
@@ -168,14 +168,15 @@ export class AuthorDeclarationControls {
   clear(): string | undefined {
     const blocked = this.target.historyBlocked?.();
     if (blocked) return blocked;
-    if (!this.active() || this.waiting === 'restore') return;
+    if (!this.active() || this.waiting === 'restore' || this.waiting === 'clear') return;
     this.action++;
     this.cancelRestore();
-    this.waiting = undefined;
+    this.waiting = 'clear';
     this.notice = '';
     const serial = this.action;
     void this.session.clear(this.key).then(problem => {
       if (!this.active() || this.action !== serial) return;
+      this.waiting = undefined;
       if (problem) this.notice = problem;
       this.update(false);
     });
@@ -258,7 +259,8 @@ export class AuthorDeclarationControls {
         const available = this.availability?.find(item => item.mode === next);
         const unavailable = next !== 'current' && next !== mode && available?.available === false ? available.message : '';
         button.setAttribute('aria-pressed', String(next === mode));
-        button.disabled = restoring || (next !== 'current' && next !== mode && (!available || Boolean(unavailable)));
+        button.disabled = restoring || this.waiting === 'clear'
+          || (next !== 'current' && next !== mode && (!available || Boolean(unavailable)));
         button.toggleAttribute('data-author-version-unavailable', Boolean(unavailable));
         button.title = unavailable || (next === mode ? sourceIssue?.message : undefined) || (available?.available ? available.label : contentModeLabel[next]);
         button.setAttribute('aria-label', contentModeLabel[next] + (unavailable ? '：' + unavailable : ''));
@@ -270,7 +272,8 @@ export class AuthorDeclarationControls {
 
   status(ctx: Pick<UIContext, 'escapeHtml'>): string {
     const view = this.view();
-    const message = this.notice || view.unavailable?.message || (this.waiting === 'read' ? '正在读取所选版本…' : undefined)
+    const message = this.notice || (this.waiting === 'clear' ? '正在切回当前编辑…' : undefined)
+      || view.unavailable?.message || (this.waiting === 'read' ? '正在读取所选版本…' : undefined)
       || (view.choice ? contentModeLabel[view.mode] + ' · ' + view.choice.source.label + ' · 只读；下次预备会使用此版本。' : undefined);
     return message ? '<span data-author-version-status role="status" title="' + ctx.escapeHtml(message) + '">'
       + ctx.escapeHtml(message) + '</span>' : '';

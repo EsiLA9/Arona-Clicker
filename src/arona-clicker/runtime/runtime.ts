@@ -752,18 +752,21 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     } });
   }
 
-  private async captureAuthorVersions(inputs: readonly StoredPack[], session = this.workspaceEditors?.versions) {
+  private captureAuthorVersions(inputs: readonly StoredPack[], session = this.workspaceEditors?.versions):
+    AuthorCandidateCapture | Promise<AuthorCandidateCapture> | undefined {
     const owners = this.authorVersionOwners(inputs);
     if (!owners.length) return;
     const versions = session ?? this.createAuthorContentSession();
-    const ready = versions.restore(owners, true);
-    if (ready) await ready;
-    for (const owner of owners) {
-      const status = versions.restoration(owner.recordId);
-      if (status) throw new Error(owner.label + '：' + (status.kind === 'unavailable' ? status.message : '仍在加载版本选择。'));
-    }
     const byId = new Map(owners.map(owner => [owner.recordId, owner.recordEpoch]));
-    return versions.capture({ include: choice => byId.get(choice.source.recordId) === choice.source.recordEpoch });
+    const capture = () => {
+      for (const owner of owners) {
+        const status = versions.restoration(owner.recordId);
+        if (status) throw new Error(owner.label + '：' + (status.kind === 'unavailable' ? status.message : '仍在加载版本选择。'));
+      }
+      return versions.capture({ include: choice => byId.get(choice.source.recordId) === choice.source.recordEpoch });
+    };
+    const ready = versions.restore(owners, true);
+    return ready ? ready.then(capture) : capture();
   }
 
   private disposeAuthorContentSession(group: NonNullable<AronaClickerRuntime['workspaceEditors']>): void {
@@ -1889,7 +1892,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           throw new Error('准备期间运行版本或包目录已变化，请重新预检。');
         }
       };
-      const versions = await this.captureAuthorVersions(inputs);
+      const selection = this.captureAuthorVersions(inputs);
+      const versions = selection instanceof Promise ? await selection : selection;
       const { report, frozen, selections } = await this.buildPackageCandidate(inputs, new Map(), check, true, expected, check, versions);
       if (this.adoption) await captureAdoptedPictures(frozen, report, this.readAdoptedPicture);
       check();
@@ -1939,7 +1943,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     try {
       const plan = { enabledIds: [...draft.enabledIds], order: [...draft.order] };
       let inputs = this.packageLibrary.recordsForConfiguration(plan);
-      const versions = retainPrevious ? undefined : await this.captureAuthorVersions(inputs);
+      const selection = retainPrevious ? undefined : this.captureAuthorVersions(inputs);
+      const versions = selection instanceof Promise ? await selection : selection;
       const authorFiles = this.packageLibrary.hasAuthorFileStorage;
       if (this.authoringCheckpoint &&
         (this.authoringCheckpoint.revision !== revision || this.authoringCheckpoint.instanceId !== old.id)) {
@@ -2733,7 +2738,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const revision = this.getRunningPackRevision();
       const inputs = this.trialPackRecords(root);
       const projects = new Map(inputs.map(record => [record.id, this.packageLibrary.getPack(record.id)]));
-      const versions = await this.captureAuthorVersions(inputs);
+      let versions: AuthorCandidateCapture | undefined;
       const current = () => !this.destroyed && !this.authorityLost && !this.applyingWorkspace && !this.isPackInteractionBlocked()
         && serial === this.preparationSerial && this.active === owner && revision === this.getRunningPackRevision()
         && this.getRunningPackId(root.manifest.modName) === root.id
@@ -2741,8 +2746,12 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         && [...projects].every(([id, source]) => this.packageLibrary.getPack(id) === source);
       if (!current() || this.workingCopies.get(root.id) !== copy) throw new Error('试播文件或来源已变化，请重新打开试播。');
 
-      // Take each accepted work copy before awaiting an unopened dependency's persisted files.
+      // The click pins its accepted drafts now. Waiting for an unopened pack's
+      // remembered modes must not move the boundary to a later form edit.
       const work = this.workingCopies.capture();
+      const selection = this.captureAuthorVersions(inputs);
+      versions = selection instanceof Promise ? await selection : selection;
+      if (!current()) throw new Error('试播已经失效，请重新打开。');
       const unopened = inputs.filter(record => !work.has(record.id) && projects.get(record.id)?.authorFiles);
       const pinned = await this.pinCandidateAuthors(unopened.map(record => projects.get(record.id)!));
       const sources: CandidateSource[] = inputs.flatMap(inputRecord => {

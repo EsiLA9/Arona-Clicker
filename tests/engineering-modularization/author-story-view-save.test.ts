@@ -131,10 +131,13 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     expect(nameField()?.readOnly).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
     expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
-    await vi.waitFor(() => expect(document.querySelector('[data-author-version-content]')).toBeNull());
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(root.querySelector('[data-author-version="current"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(field('name').value).toBe('后输入 Story 内容');
+    });
     expect(commit).toHaveBeenCalledTimes(1);
     expect(game.workingCopies.get(record)).toBe(r3);
-    expect(field('name').value).toBe('后输入 Story 内容');
     await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'activeStories', eid)).toBe(true));
     await vi.waitFor(() => expect(field('openingTitle')).not.toBeNull());
     const originalEntryTitle = field('openingTitle').value;
@@ -153,8 +156,12 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
       expect(title?.readOnly).toBe(true);
     }, { timeout: 4000 });
     root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="current"]')!.click();
-    expect(root.querySelector('[data-author-version-content]')).toBeNull();
-    expect(field('openingTitle').value).toBe('Entry 最新开幕标题');
+    expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(root.querySelector('[data-author-version="current"]')?.getAttribute('aria-pressed')).toBe('true');
+      expect(field('openingTitle').value).toBe('Entry 最新开幕标题');
+    });
     expect(game.workingCopies.get(record)).toBe(finalCopy);
     expect(commit).toHaveBeenCalledTimes(1);
     save();
