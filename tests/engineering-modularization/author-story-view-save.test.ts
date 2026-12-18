@@ -51,7 +51,13 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     controller.storyEditor.preferAdvancedWorkspace();
     controller.openStoryEditor(true);
     await vi.waitFor(() => expect(controller.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
-    root.querySelector<HTMLButtonElement>('[data-editor-action="info"]')!.click();
+    const info = await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      const button = root.querySelector<HTMLButtonElement>('[data-editor-action="info"]');
+      expect(button).not.toBeNull();
+      return button!;
+    });
+    info.click();
     controller.flushUIUpdates();
     const field = (name: string) => root.querySelector<HTMLInputElement>('[data-story-working-field="' + name + '"]')!;
     const status = () => root.querySelector('[data-story-author-save-status]')?.textContent ?? '';
