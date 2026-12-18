@@ -207,7 +207,8 @@ it.each([
 }, authored));
 
 
-it('moves one exact declaration only after confirming the preview, then allows one undo', async () => fixture(async ({ copy, game, open, id }) => {
+const movedPath = 'stories/moved.json';
+async function previewStoryMove(open: () => void) {
   open();
   await vi.waitFor(() => expect(select('[data-diagnostic-ready]')).not.toBeNull());
   click('[data-diagnostic-mode="move"]');
@@ -217,19 +218,67 @@ it('moves one exact declaration only after confirming the preview, then allows o
   expect(document.querySelectorAll('[data-diagnostic-move-row]')).toHaveLength(1);
   click('[data-diagnostic-move-row="0"]');
   const destination = select<HTMLInputElement>('[data-diagnostic-move-path]')!;
-  destination.value = 'stories/moved.json';
+  destination.value = movedPath;
   destination.dispatchEvent(new Event('input', { bubbles: true }));
   click('[data-diagnostic-action="preview-move"]');
   expect(select('[data-diagnostic-plan]')?.textContent).toMatch(/stories\/arrival.json.*stories\/moved.json/);
+}
+
+it('moves one exact declaration when another file changes, then undoes only the move', async () => fixture(async ({ copy, game, open, id }) => {
+  await previewStoryMove(open);
   expect(game.workingCopies.get(id)).toBe(copy);
   click('[data-diagnostic-action="clear-plan"]');
   expect(select<HTMLButtonElement>('[data-diagnostic-action="accept-plan"]')!.disabled).toBe(true);
   click('[data-diagnostic-action="preview-move"]');
+  const unrelated = JSON.stringify({ activeStories:[{ ...entry, openingTitle:'另一个文件更新' }] });
+  const edited = game.workingCopies.writeFrom(copy, [{ path, text:unrelated }]);
+  await game.workingCopies.flush(edited);
   click('[data-diagnostic-action="accept-plan"]');
   await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('更改已保存'));
-  expect(JSON.parse(content(game, id, 'stories/moved.json')).stories[0].id).toBe(story);
+  expect(JSON.parse(content(game, id, movedPath)).stories[0].id).toBe(story);
   expect(JSON.parse(content(game, id, 'stories/arrival.json')).stories).toEqual([]);
-  expect(game.workingCopies.get(id)?.revision).toBe(copy.revision + 1);
+  expect(content(game, id)).toBe(unrelated);
+  expect(game.workingCopies.get(id)?.revision).toBe(edited.revision + 1);
   const undone = game.workingCopies.undo(id)!.copy;
   expect(workingFileText(undone, undone.baseline.find(file => file.path === 'stories/arrival.json')!)).toBe(storyText);
+  expect(content(game, id)).toBe(unrelated);
+}));
+
+it.each([
+  ['source file', { path:'stories/arrival.json', text:storyText.replace('Arrival', 'Already revised') }],
+  ['destination existence', { path:movedPath, create:true as const, text:'{"stories":[]}' }],
+  ['a new duplicate of the logical target', { path:'stories/duplicate.json', create:true as const, text:storyText }],
+])('requires a new move preview when %s changes', async (_name, change) => fixture(async ({ copy, game, open, id }) => {
+  await previewStoryMove(open);
+  const edited = game.workingCopies.writeFrom(copy, [change]);
+  await game.workingCopies.flush(edited);
+  click('[data-diagnostic-action="accept-plan"]');
+  await vi.waitFor(() => expect(select('[data-diagnostic-review-status]')?.textContent).toContain('未写入'));
+  expect(game.workingCopies.get(id)).toBe(edited);
+  expect(content(game, id, 'stories/arrival.json')).toContain(story);
+}));
+
+it('does not move a declaration if its review closes during a fresh check', async () => fixture(async ({ copy, ctrl, game, open, id }) => {
+  await previewStoryMove(open);
+  const edited = game.workingCopies.writeFrom(copy, [{ path, text:JSON.stringify({ activeStories:[{ ...entry, openingTitle:'Updated' }] }) }]);
+  await game.workingCopies.flush(edited);
+  const fresh = game.openWorkingContentQuery.bind(game);
+  let reached = false;
+  let release!: () => void;
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const read = vi.spyOn(game, 'openWorkingContentQuery').mockImplementationOnce(async (...args) => {
+    const opened = await fresh(...args);
+    reached = true;
+    await wait;
+    return opened;
+  });
+  try {
+    click('[data-diagnostic-action="accept-plan"]');
+    await vi.waitFor(() => expect(reached).toBe(true));
+    ctrl.modal.close();
+    release();
+    await setImmediate();
+    expect(game.workingCopies.get(id)).toBe(edited);
+    expect(content(game, id, 'stories/arrival.json')).toBe(storyText);
+  } finally { release(); read.mockRestore(); }
 }));

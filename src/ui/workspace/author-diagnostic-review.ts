@@ -1,4 +1,4 @@
-import { planContentChange, applyContentChange, type ContentChangeIntent, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
+import { planContentChange, applyContentChange, recheckContentMove, type ContentChangeIntent, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
 import type { ContentDiagnostic, ContentQuery, DiagnosticLocation, ContentRow, QueryPage } from '../../data-services/authoring/content-query';
 import { editableWorkingFile, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
@@ -291,10 +291,28 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
   }
   async function apply(): Promise<void> {
     if (!ready || busy || !live()) return;
-    const applyPlan = ready;
+    let applyPlan = ready;
+    const report = query;
+    const picked = move;
+    const intent = applyPlan.intent;
     resetPlan();
     busy = true;
+    let checked: ContentQuery | undefined;
     try {
+      if (intent.kind === 'move-declaration' && report && !report.closed && report.at(applyPlan.target.at).status !== 'ok') {
+        status.textContent = '正在核对同一声明和两个文件…';
+        const result = await runtime.openWorkingContentQuery!([recordId], selection);
+        if (result.kind === 'ready') checked = result.query;
+        if (!live() || query !== report) return;
+        if (move !== picked || destination.value.trim() !== intent.destinationPath) {
+          status.textContent = '移动目标已变更，没有写入文件。';
+          return;
+        }
+        if (!checked) throw new Error('这次没能重新核对原文件，请重新检查。');
+        const plan = recheckContentMove(runtime.workingCopies, applyPlan, checked);
+        if (plan.status !== 'ready') throw new Error(plan.status === 'blocked' ? plan.reasons.join('；') : '原位置已变化，请重新预览。');
+        applyPlan = plan;
+      }
       const next = applyContentChange(runtime.workingCopies, applyPlan);
       status.textContent = '更改已提交给存储，正在等保存结果…';
       try { await runtime.workingCopies.flush(next); }
@@ -307,7 +325,7 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
         if (live()) status.textContent += ' 更改已保存，可在工作文件中一次撤销。';
       }
     } catch (error) { if (live()) status.textContent = '未写入：' + message(error); }
-    finally { busy = false; }
+    finally { checked?.close(); busy = false; }
   }
   root.addEventListener('click', event => {
     if (!live() || busy || !(event.target instanceof Element)) return;

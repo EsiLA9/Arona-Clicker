@@ -20,7 +20,8 @@ export type ContentChangePlan =
   | Readonly<{ status: 'ready'; reportId: string; target: ContentRow; expected: WorkingStamp; intent: ContentChangeIntent;
     rewrites: readonly Rewrite[]; advisories: readonly string[] }>;
 
-const issued = new WeakMap<Extract<ContentChangePlan, { status: 'ready' }>, ContentQuery>();
+const issued = new WeakMap<ReadyPlan, { query: ContentQuery;
+  move?: { destinationVersion?: number | string; manifestVersion?: number | string } }>();
 const blocked = (...reasons: string[]): ContentChangePlan => Object.freeze({ status: 'blocked', reasons: Object.freeze(reasons) });
 const visit = (row: Occurrence) => JSON.stringify([row.reportId, row.sourceSlot, row.occurrenceId]);
 
@@ -130,10 +131,38 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
   const plan = Object.freeze({ status: 'ready' as const, reportId: query.scope.reportId, target, expected,
     intent: Object.freeze({ ...intent }), rewrites: Object.freeze(rewrites.map(row => Object.freeze(row))),
     advisories: Object.freeze(['弱文本命中没有计入，不会自动替换。']) });
-  try { prepareContentChange(copies, plan); }
-  catch (error) { return blocked(error instanceof Error ? error.message : String(error)); }
-  issued.set(plan, query);
+  try {
+    const prepared = prepareContentChange(copies, plan);
+    issued.set(plan, { query, move: prepared.move });
+  } catch (error) { return blocked(error instanceof Error ? error.message : String(error)); }
   return plan;
+}
+
+/**
+ * A stale report cannot be written. For a plain file move, a fresh report
+ * may prove the *same* already reviewed effect. Renames and repairs do not
+ * use this path: a changed report can change their binding and rewrite set.
+ */
+export function recheckContentMove(copies: ChangeReads, previous: ReadyPlan, fresh: ContentQuery): ContentChangePlan {
+  const old = issued.get(previous);
+  const { target, intent, expected } = previous;
+  if (!old?.move || old.query.closed || intent.kind !== 'move-declaration' || fresh.scope.kind !== 'working'
+    || target.source.kind !== 'file' || !target.key) return blocked('移动预览已关闭，请重新核对。');
+  const stamp = fresh.scope.workVector.find(row => sameAuthorRecord(row, expected));
+  if (!stamp || stamp.sessionId !== expected.sessionId) return blocked('作者会话已变化，请重新核对。');
+  const resolved = fresh.declaration(expected.recordId, { table: target.table, key: target.key });
+  if (resolved.status !== 'ok' || resolved.value.status !== 'unique') return blocked('原声明已消失或不再唯一，请重新核对。');
+  const row = resolved.value.rows[0];
+  if (row.source.kind !== 'file' || row.source.path !== target.source.path
+    || row.source.fileToken !== target.source.fileToken || row.source.pointer !== target.source.pointer) {
+    return blocked('原文件或声明位置已变化，请重新核对。');
+  }
+  const copy = copies.get(expected.recordId);
+  const files = copy && copies.workingFileVector(copy)?.files;
+  const fileVersion = (path: string) => files?.find(file => file.path === path)?.fileRevision;
+  if (!files || fileVersion(intent.destinationPath) !== old.move.destinationVersion
+    || fileVersion('datapack.json') !== old.move.manifestVersion) return blocked('目标文件或数据包清单已变化，请重新核对。');
+  return planContentChange(copies, fresh, { ...intent, occurrence: row.at });
 }
 
 function pointerTokens(pointer: string) {
@@ -212,13 +241,15 @@ function prepareContentChange(copies: ChangeReads, plan: ReadyPlan) {
     (to[target.table] as unknown[]).push(parent.splice(Number(key), 1)[0]);
     if (plan.intent.kind === 'move-declaration') effects.push({ kind: 'move', address, toPath: destination });
   }
-  return { copy, prepared, declarations: { coveredPaths: [...prepared.keys()], effects } };
+  const move = plan.intent.kind === 'move-declaration'
+    ? { destinationVersion: paths.get(destination), manifestVersion: paths.get('datapack.json') } : undefined;
+  return { copy, prepared, move, declarations: { coveredPaths: [...prepared.keys()], effects } };
 }
 
 /** Revalidate the complete input set before writing the one existing author batch. */
 export function applyContentChange(copies: ChangeReads & Pick<PackWorkingCopies, 'writeFrom'>, plan: ContentChangePlan): PackWorkingCopy {
   if (plan.status !== 'ready') throw new Error('只有通过核对的内容变更计划可以执行。');
-  const query = issued.get(plan);
+  const query = issued.get(plan)?.query;
   if (!query || query.at(plan.target.at).status !== 'ok') throw new Error('变更计划已过期，请重新预览。');
   const { copy, prepared, declarations } = prepareContentChange(copies, plan);
   return copies.writeFrom(copy, [...prepared].map(([path, row]) => ({ path, text: serializeArchiveJson(row.document), create: row.create })), undefined, undefined, declarations);
