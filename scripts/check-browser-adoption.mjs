@@ -9,7 +9,7 @@
  * Use --office-dev to run the normal office flow through the development catalog.
  * Use --author-dev or --author-production for the formal workbench and adoption flow.
  * Use --content-versions-proof[-dev] for the declaration version / mixed preparation proof.
- * Use --retire-intent-proof [--retire-editor] for live Tick retirement in production.
+ * Use --retire-intent-proof [--retire-editor | --retire-parked] for live Tick retirement in production.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -186,7 +186,7 @@ try {
       : (await import('./browser/content-versions-proof.mjs')).runContentVersionsProof;
     await run({ send, evaluate, wait, clickVisible, ready, read, profile, receiveFileChooser, watched,
       baselineOnly: process.argv.includes('--proof-baseline'), conflictOnly: process.argv.includes('--proof-conflict'),
-      edited: process.argv.includes('--retire-editor'), expectStale: process.argv.includes('--retire-expect-stale'),
+      edited: process.argv.includes('--retire-editor'), parked: process.argv.includes('--retire-parked'), expectStale: process.argv.includes('--retire-expect-stale'),
       origin, debugging }).catch(async error => {
       console.error('CONTENT PROOF PAGE:', await evaluate('document.body.innerText.slice(-6000)').catch(String));
       console.error('CONTENT PROOF EXCEPTIONS:', watched.filter(row => row.exceptionDetails).map(row=>({ ...row, exceptionDetails: row.exceptionDetails.exception?.description ?? row.exceptionDetails })));

@@ -6,6 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import JSZip from 'jszip';
 
 const init = 'base:init:schale_office';
+const theme = 'base:init:theme_showcase';
 const mod = 'retire-intent-proof';
 const entryId = mod + ':activestory:marker';
 const storyId = mod + ':story:marker';
@@ -14,13 +15,13 @@ const modified = '0646 改稿标记';
 const quote = JSON.stringify;
 const action = name => '[data-modal-action=' + quote(name) + ']';
 const overview = '[data-topbar-action="world-lines"]';
-const selection = '[data-init=' + quote(init) + '][data-init-confirm]';
+const selection = target => '[data-init=' + quote(target) + '][data-init-confirm]';
 const back = '[data-editor-workspace-action="back"]';
 const ribbon = '.editor-workspace__ribbon';
 const version = name => ribbon + ' [data-author-version=' + quote(name) + ']';
 
 export async function runRetireIntentProof(harness) {
-  const { send, evaluate, wait, clickVisible: click, ready, read, profile, receiveFileChooser, edited, expectStale, watched } = harness;
+  const { send, evaluate, wait, clickVisible: click, ready, read, profile, receiveFileChooser, edited, parked, expectStale, watched } = harness;
   const inspect = (selector, prop = 'textContent') => evaluate('document.querySelector(' + quote(selector) + ')?.' + prop);
   const live = () => evaluate(`(() => {
     const { state, running, registry } = __ui.game;
@@ -58,12 +59,17 @@ export async function runRetireIntentProof(harness) {
     await press('Enter', 13);
     await wait(async () => await inspect(selector, 'value') === value, 'failed to select ' + value);
   };
-  const enter = async () => {
-    if (!await inspect(selection, 'getBoundingClientRect().width')) await click('[data-init=' + quote(init) + ']:not([data-init-confirm])');
-    await click(selection);
+  const enter = async (target = init) => {
+    if (!await inspect(selection(target), 'getBoundingClientRect().width')) await click('[data-init=' + quote(target) + ']:not([data-init-confirm])');
+    await click(selection(target));
     return wait(async () => {
-      const state = await live(); return state.init === init && state.run && state;
-    }, 'native office entry did not establish its worldProgressId');
+      const state = await live(); return state.init === target && state.run && state;
+    }, 'native entry did not establish its worldProgressId for ' + target);
+  };
+  const unlock = async target => {
+    await click('[data-init-select=' + quote(target) + ']');
+    await click('[data-init-purchase=' + quote(target) + ']');
+    await wait(() => evaluate('__ui.game.state.unlockedInits.includes(' + quote(target) + ')'), target + ' was not unlocked');
   };
   const persistFromPlayerUi = async run => {
     await click('[data-service="settings"]');
@@ -76,10 +82,22 @@ export async function runRetireIntentProof(harness) {
     await click('[data-service="game"]');
     return save;
   };
-  await click('[data-init-select=' + quote(init) + ']');
-  await click('[data-init-purchase=' + quote(init) + ']');
-  await wait(() => evaluate('__ui.game.state.unlockedInits.includes(' + quote(init) + ')'), 'office was not unlocked');
+  let parkedRound;
+  if (parked) {
+    assert.equal(edited, false, 'Choose an independent editor or parked-round scenario.');
+    await unlock(theme);
+    const visited = await enter(theme);
+    await persistFromPlayerUi(visited.run);
+    await click(overview);
+    await click('[data-park-current-init]');
+    await wait(async () => (await live()).init === '', 'theme showcase did not park');
+    parkedRound = await wait(() => evaluate('__ui.game.state.initSnapshots[' + quote(theme) + ']?.worldProgressId'), 'parked run missing');
+    assert.equal(parkedRound, visited.run);
+    await click('[data-selector-init-overview-back]');
+  }
+  await unlock(init);
   const started = await enter();
+  const retiringRun = parkedRound ?? started.run;
   const originalHead = await persistFromPlayerUi(started.run);
   // Neither scenario pauses/ticks/sets the clock through the test harness. Observe real progress before opening the editor.
   await wait(async () => {
@@ -197,9 +215,14 @@ export async function runRetireIntentProof(harness) {
     const now = await live(); return now.running && now.init === init && now;
   }, 'retirement scenario had no running game');
   assert.equal(running.run, started.run);
-  if (edited) {
+  if (edited || parked) {
     await click(overview);
-    await click('[data-retire-init=' + quote(init) + ']');
+    if (parked) {
+      await click('[data-selector-init-overview-back]');
+      await click('[data-init-select=' + quote(theme) + ']');
+      await click('[data-init=' + quote(theme) + ']:not([data-init-confirm])');
+    }
+    await click('[data-retire-init=' + quote(parked ? theme : init) + ']');
   } else {
     await click('[data-retire-init-run]');
   }
@@ -225,7 +248,7 @@ export async function runRetireIntentProof(harness) {
   const waitedMs = Math.round(performance.now() - at);
   const beforeConfirm = await checkpoint();
   assert.ok(waitedMs >= 3000);
-  assert.ok(beforeConfirm.worlds.includes(started.run), 'the round under confirmation was never durably present');
+  assert.ok(beforeConfirm.worlds.includes(retiringRun), 'the round under confirmation was never durably present');
   const routeRead = await trace();
   await click(confirm); // Exactly one native activation after reading the consequences.
   await sleep(120);
@@ -238,16 +261,22 @@ export async function runRetireIntentProof(harness) {
       schema: (await read()).version, uncaught: watched.filter(row => row.exceptionDetails).length }));
     return;
   }
-  await wait(async () => (await live()).init === '', 'one native click did not retire the old run', 6000)
-    .catch(async error => {
-      console.error('RETIRE TRACE: ' + JSON.stringify({ editor, before, after, routeOpened, routeRead, routeClicked,
-        routeLatest: await trace(), beforeConfirm, durableNow: await checkpoint() }));
-      throw error;
-    });
   const retired = await wait(async () => {
     const saved = await checkpoint();
-    return !saved.worlds.includes(started.run) && saved;
-  }, 'old round remained reachable in durable state');
+    const state = await live();
+    return !saved.worlds.includes(retiringRun) && state.init === (parked ? init : '') && saved;
+  }, 'after one click, the old round was not durably retired', 6500).catch(async error => {
+    console.error('RETIRE TRACE: ' + JSON.stringify({ editor, before, after, routeOpened, routeRead, routeClicked,
+      routeLatest: await trace(), beforeConfirm, durableNow: await checkpoint() }));
+    throw error;
+  });
+  if (parked) {
+    const retained = await live();
+    assert.equal(retained.run, started.run, 'retiring a parked round changed the active one');
+    assert.ok(retained.running, 'the active round stopped');
+    assert.ok(retained.totalFrames >= after.totalFrames, 'active ticks were lost');
+    assert.ok(retained.balances['base:resource:credit'] >= after.balances['base:resource:credit'], 'active production was lost');
+  }
   assert.equal(retired.progress, originalHead.progress);
   assert.equal(retired.adoption, beforeConfirm.adoption);
 
@@ -256,8 +285,19 @@ export async function runRetireIntentProof(harness) {
   await ready(originalPage);
   const cold = await checkpoint();
   assert.equal(cold.adoption, beforeConfirm.adoption);
+  assert.ok(!cold.worlds.includes(retiringRun));
+  if (parked) {
+    const active = await live();
+    assert.equal(active.init, init);
+    assert.equal(active.run, started.run);
+    assert.ok(active.totalFrames >= after.totalFrames);
+    assert.ok(active.balances['base:resource:credit'] >= after.balances['base:resource:credit']);
+    assert.equal(watched.filter(row => row.exceptionDetails).length, 0);
+    console.log('Task 0646 parked isolation: ' + JSON.stringify({ retiringRun, waitedMs, before, after, beforeConfirm,
+      routeOpened, routeRead, routeClicked, retired, cold, active, clicks: 1, uncaught: 0 }));
+    return;
+  }
   assert.equal((await live()).init, '');
-  assert.ok(!cold.worlds.includes(started.run));
   const restarted = await enter();
   assert.notEqual(restarted.run, started.run);
   const newRound = await persistFromPlayerUi(restarted.run);
