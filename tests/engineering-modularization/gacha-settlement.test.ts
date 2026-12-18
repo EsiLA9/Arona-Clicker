@@ -131,7 +131,7 @@ it('reads the prepared persisted cursor after load and rejects the old UI offer'
   });
 });
 
-it('keeps world identities across parking, and gives an explicitly reset world a new identity', () => {
+it('keeps world identities across parking, and gives an explicitly reset world a new identity', async () => {
   const game = start();
   const commands = createGameCommands(game);
   const worldA = game.state.activeInit;
@@ -145,7 +145,7 @@ it('keeps world identities across parking, and gives an explicitly reset world a
   expect(idB).not.toEqual(idA);
   expect(commands.enterInit(worldA)).toBe(true);
   expect(game.state.worldProgressId).toBe(idA);
-  commands.confirmRetireInitRun(commands.previewRetireInitRun(worldA));
+  expect(await commands.confirmRetireInitRun(commands.previewRetireInitRun(worldA))).toMatchObject({ status: 'retired' });
   expect(game.state.worldProgressId).toBeUndefined();
   expect(commands.enterInit(worldA)).toBe(true);
   expect(game.state.worldProgressId).not.toBe(idA);

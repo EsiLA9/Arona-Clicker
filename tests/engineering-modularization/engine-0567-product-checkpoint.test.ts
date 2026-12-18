@@ -257,7 +257,7 @@ describe('0567 v5 actual isolated GameInstance', () => {
     expect(resumed.inits.getResourceAmount(Resource.Credit)).toBe(55);
   });
 
-  it('parks real Map work with its original Init and reinstalls exactly when returning', () => {
+  it('parks real Map work with its original Init and reinstalls exactly when returning', async () => {
     vi.spyOn(console, 'debug').mockImplementation(() => {});
     const other = 'base:init:millennium';
     const example = gameplayBShieldExampleMap;
@@ -295,7 +295,7 @@ describe('0567 v5 actual isolated GameInstance', () => {
     expect(target.mapRun.getSnapshot()).toEqual(moved);
     expect(target.inits.enterInit(worldId)).toBe(true);
     expect(target.mapRun.getSnapshot()).toEqual(moved);
-    target.inits.confirmRetireInitRun(target.inits.previewRetireInitRun(target.state.activeInit));
+    expect(await target.inits.confirmRetireInitRun(target.inits.previewRetireInitRun(target.state.activeInit))).toMatchObject({ status: 'retired' });
     expect(target.mapRun.getSnapshot()).toBeNull();
   });
 
@@ -460,7 +460,7 @@ describe('0567 v5 actual isolated GameInstance', () => {
 
 });
 
-it('0607 preserves the run, line and profile ledgers across park, cold start and hard reset', () => {
+it('0607 preserves the run, line and profile ledgers across park, cold start and hard reset', async () => {
   const live = fixture(), b = 'base:init:millennium', resource = Resource.Credit;
   live.inits.startNewGame(worldId);
   const a1 = live.state.worldProgressId!;
@@ -490,7 +490,7 @@ it('0607 preserves the run, line and profile ledgers across park, cold start and
   if (ready.status !== 'ready') throw Error(JSON.stringify(ready));
   cold.installCurrentRestore(ready.plan);
   expect(cold.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(37);
-  cold.inits.confirmRetireInitRun(cold.inits.previewRetireInitRun(cold.state.activeInit));
+  expect(await cold.inits.confirmRetireInitRun(cold.inits.previewRetireInitRun(cold.state.activeInit))).toMatchObject({ status: 'retired' });
   expect(cold.inits.enterInit(worldId)).toBe(true);
   expect(cold.state.worldProgressId).not.toBe(a1);
   expect(cold.statsService.evaluate('$CurrentRunInflowAmount ' + resource)).toBe(0);

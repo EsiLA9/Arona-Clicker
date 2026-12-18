@@ -29,7 +29,7 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     expect(game.state.unlockedEnhancements).not.toContain(FOUNDATION);
   });
 
-  test('新进入 Init、暂时离开和彻底 Init 都保留 GlobalEnh', () => {
+  test('新进入 Init、暂时离开和彻底 Init 都保留 GlobalEnh', async () => {
     const game = createGame();
     game.mutations.changeResource(PYROXENE, 300);
     expect(game.enhancements.purchaseEnhancement(FOUNDATION).status).toBe('committed');
@@ -43,7 +43,7 @@ describe('Init 生命周期：Global 数据与 per-Init 数据分离', () => {
     expect(game.inits.enterInit(OFFICE)).toBe(true);
     expect(game.state.unlockedEnhancements).toContain(FOUNDATION);
 
-    game.inits.confirmRetireInitRun(game.inits.previewRetireInitRun(game.state.activeInit));
+    expect(await game.inits.confirmRetireInitRun(game.inits.previewRetireInitRun(game.state.activeInit))).toMatchObject({ status: 'retired' });
     expect(game.state.unlockedEnhancements).toContain(FOUNDATION);
   });
 
