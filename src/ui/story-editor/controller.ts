@@ -392,7 +392,7 @@ export class StoryEditorController {
     const projection = createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance));
     const packId = state.writeBinding?.packRecordId;
     const edit = packId && runtimePackAvailable(this.packQuery, packId)
-      ? workingDefinitionButton(ctx, packId, 'storyDirectories', state.navigation.selectedDesignId) : '';
+      ? workingDefinitionButton(ctx, packId, 'storyDirectories', management.selectedOwnedDefinition()?.id) : '';
     return edit ? { ...projection, columns: projection.columns.map(column => column.slot === 'right'
       ? { ...column, content: `${edit}${column.content}` } : column) } : projection;
   }
@@ -400,14 +400,16 @@ export class StoryEditorController {
     const runtime = this.ctrl.workbenchContentRuntime;
     const { management, unavailable } = instance.state;
     const binding = management.writeBinding;
-    const selected = management.navigation.selectedDesignId;
     const copy = binding && runtime?.workingCopies.get(binding.packRecordId);
-    if (!runtime || !copy || !selected || !binding || unavailable) return;
     const revision = this.packQuery.getRunningPackRevision?.();
-    const same = () => management.writeBinding === binding && management.navigation.selectedDesignId === selected
-      && runtimePackAvailable(this.packQuery, copy.recordId, revision);
-    if (!same()) return;
+    if (!runtime || !copy || !binding || unavailable || !runtimePackAvailable(this.packQuery, copy.recordId, revision)) return;
     try {
+      const selected = this.buildDirectoryManagement(management).selectedOwnedDefinition()?.id;
+      if (!selected) return;
+      const { selectedDirectoryKey, selectedDesignId } = management.navigation;
+      const same = () => management.writeBinding === binding
+        && management.navigation.selectedDirectoryKey === selectedDirectoryKey && management.navigation.selectedDesignId === selectedDesignId
+        && runtimePackAvailable(this.packQuery, copy.recordId, revision);
       const matches = workingEntityFiles(copy, ['storyDirectories'], selected)
         .flatMap(file => file.rows.filter(row => row.id === selected).map(() => file.path));
       if (matches.length !== 1) return;

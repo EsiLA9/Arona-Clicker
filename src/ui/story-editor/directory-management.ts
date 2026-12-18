@@ -138,6 +138,8 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
   const candidate = (node: StoryDirectoryNode) => navigation.selectedDesignId === ''
     ? undefined : navigation.selectedDesignId ? candidates(node).find(row => row.definition.id === navigation.selectedDesignId)
       : node.hierarchyPrimary?.definition.primary === 'path' ? undefined : node.hierarchyPrimary;
+  const selectedDefinition = (node?: StoryDirectoryNode) => node?.source === 'Path'
+    ? candidate(node)?.definition : node?.definition;
   const ownsDesign = (node?: StoryDirectoryNode) => node?.source === 'Path'
     ? Boolean(editing && options.save && initId && candidate(node)?.modName === editing.manifest.modName) : owns(node);
   const canEditDesign = (node?: StoryDirectoryNode) => Boolean(editing && options.save && initId
@@ -376,7 +378,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       ? `${row.definition.title || row.definition.id} · ${row.modName}` : '路径默认显示';
     const ownsCurrent = ownsDesign(node);
     const busy = designDirty();
-    const definition = pathNode ? selected?.definition : node?.definition;
+    const definition = selectedDefinition(node);
     const creationActions = options.canCreateWorkingDirectory && initId && !busy && !working.sorting && !working.removing && !working.moving
       ? (pathNode ? createButton('new-design', '创建手动资料') : '')
         + (!navigation.selectedDirectoryKey || !pathNode && node?.modName ? createButton('new', '新建子目录', node?.modName) : '')
@@ -599,7 +601,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
       return false;
     }
     const pathNode = node?.source === 'Path';
-    const currentDefinition = pathNode ? candidate(node)?.definition : node?.definition;
+    const currentDefinition = selectedDefinition(node);
     if (name === 'remove' && currentDefinition && ownsDesign(node) && !designDirty()) {
       working.removing = true; working.status = '';
       previewChanges('remove');
@@ -620,7 +622,7 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     }
     if (name !== 'save' || !canEditDesign(node)) return false;
     const pathForm = working.create === 'path' || working.create === 'design' || !working.create && pathNode;
-    const definition = pathNode ? candidate(node!)?.definition : node?.definition;
+    const definition = currentDefinition;
     const shortId = read('id');
     const hierarchyString = working.create === 'path' ? read('new-hierarchy', pathNode ? `${node!.hierarchyString}/` : '') : pathForm ? node!.hierarchyString : undefined;
     if (pathForm && !isStoryHierarchy(hierarchyString)) { working.status = '请填写有效的层级路径，各级用 / 分隔。'; return false; }
@@ -650,6 +652,10 @@ export function createStoryDirectoryManagement(ctx: UIContext, options: Director
     return false;
   };
   return { title, renderDetails,
+    selectedOwnedDefinition: () => {
+      const node = tree.nodes.get(navigation.selectedDirectoryKey);
+      return ownsDesign(node) ? selectedDefinition(node) : undefined;
+    },
     treePositions: (scope?: string) => {
       if (scope === 'contents') return contentsPositions();
       const selected = tree.nodes.get(navigation.selectedDirectoryKey);
