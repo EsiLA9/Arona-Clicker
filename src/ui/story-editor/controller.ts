@@ -3831,16 +3831,20 @@ export class StoryEditorController {
     if (!runtime || this.pendingWorkingPreview) return;
     const browse = this.activeBrowseInstance;
     const source = this.readWorkingTarget();
-    const inputGeneration = this.workingInputGeneration.get(browse.state);
+    const authorSession = runtime.workingCopies.workingStamp(copy);
     const launch = { copy, target };
     const pending = this.pendingWorkingPreview = Symbol();
-    const current = () => {
-      if (!canPreview() || !this.isOpen() || this.activeBrowseInstance !== browse
-        || this.pendingWorkingPreview !== pending && this.previewLaunch !== launch
-        || this.workingInputGeneration.get(browse.state) !== inputGeneration) return false;
+    const sameView = () => {
+      if (!canPreview() || !this.isOpen() || this.activeBrowseInstance.id !== browse.id
+        || this.activeBrowseInstance.state !== browse.state) return false;
       const live = this.workingTargetSource();
-      return live?.copy === copy && live.id === source?.id && live.kind === source?.kind;
+      if (!live || live.copy.recordId !== copy.recordId || live.id !== source?.id || live.kind !== source?.kind) return false;
+      const session = runtime.workingCopies.workingStamp(live.copy);
+      return session?.recordEpoch === authorSession?.recordEpoch && session?.sessionId === authorSession?.sessionId;
     };
+    // The Runtime owns the frozen input. New edits to that same declaration do not
+    // invalidate the already requested sandbox, but another tab, source or session does.
+    const current = () => sameView() && (this.pendingWorkingPreview === pending || this.previewLaunch === launch);
     const result = await runtime.createWorkingStoryAuthoringPreview(copy, target, source && {
       path: source.path, kind: source.kind, id: source.id, current,
       onRecordError: () => this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。', 'error'),
@@ -3850,9 +3854,7 @@ export class StoryEditorController {
       return;
     }
     this.pendingWorkingPreview = undefined;
-    const live = this.workingTargetSource();
-    if (!canPreview() || !this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
-      || live?.id !== source?.id || live?.kind !== source?.kind) {
+    if (!sameView()) {
       if (result.ok) result.preview.close();
       return;
     }
