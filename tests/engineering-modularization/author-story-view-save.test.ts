@@ -106,9 +106,10 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
       const button = await vi.waitFor(() => {
         controller.flushUIUpdates();
         const node = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="'+mode+'"]');
+        expect(node?.hasAttribute('data-author-version-unavailable'), node?.title).toBe(false);
         expect(node?.disabled, node?.title).toBe(false);
         return node!;
-      });
+      }, { timeout: 5000 }); // The first open must really read the frozen Base source, even under parallel suites.
       button.click();
     };
     await chooseVersion('baseline');
