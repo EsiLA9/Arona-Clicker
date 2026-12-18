@@ -305,7 +305,8 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
   if (!hasAuthorFileVersionTarget(target) || !isCurrent()
     || trigger.ownerDocument.querySelector('dialog.author-version-dialog[open]')) return;
   const isJson = /\.json$/i.test(path);
-  const fileModes = ['current', 'baseline'] as const;
+  const fileHistorySources = ['baseline'] as const;
+  const fileModes = ['current', ...fileHistorySources] as const;
   const dialog = trigger.ownerDocument.createElement('dialog');
   dialog.className = 'author-version-dialog editor-modal-panel';
   dialog.setAttribute('aria-label', '作者文件版本');
@@ -368,7 +369,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
       if (why) button.title = why;
       else button.removeAttribute('title');
     }
-    availability.textContent = fileModes.filter(source => source !== 'current' && !available.has(source))
+    availability.textContent = fileHistorySources.filter(source => !available.has(source))
       .map(source => unavailable.has(source) ? labels[source] + '不可用：' + unavailable.get(source) : '正在核对' + labels[source] + '…').join(' ');
   }
   async function load(source: Mode): Promise<void> {

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { EditorWorkbench } from '../../../src/ui/workspace/editor-workbench';
+import { EditorWorkbench, type EditorWorkbenchExternalSession } from '../../../src/ui/workspace/editor-workbench';
 import type { AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
 import { AuthorContentSession } from '../../../src/data-services/authoring/author-content-session';
@@ -22,7 +22,11 @@ const copy = {
   baseline:[{ path:'current.json', content:'{}' }], changes:{},
 } as import('../../../src/data-services/datapack/working-copy').PackWorkingCopy;
 const ctx = { escapeHtml: (v: unknown) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') } as UIContext;
-const viewSession = { theme:'default', returnTo:{ kind:'game' } } as Parameters<EditorWorkbench['enter']>[0];
+const viewSession: EditorWorkbenchExternalSession = {
+  theme: {} as EditorWorkbenchExternalSession['theme'],
+  returnTo: { location: { route:'game', leftTab:'', centerTab:'', rightTab:'', selectedVariantId:null, conversationVariantId:null },
+    workspace:undefined, mapEntrySource:undefined, init:null, serviceTheme:undefined },
+};
 const tick = async () => new Promise(resolve => setTimeout(resolve, 0));
 let mode: typeof editorLayout.state.mode;
 beforeEach(() => { mode = editorLayout.state.mode; editorLayout.setMode('advanced'); });
@@ -84,6 +88,7 @@ function fixture() {
   function press(selector: string): string | undefined {
     const trigger = shell.querySelector<HTMLButtonElement>(selector);
     if (!trigger) throw new Error('Missing control: ' + selector);
+    expect(workbench.guardRibbonCommand(trigger), 'same gate used in Controller capture phase').toBe(true);
     return workbench.changeActiveFileVersion(ctx, trigger, () => !!workbench.browseInstances.activeId, refresh);
   }
 

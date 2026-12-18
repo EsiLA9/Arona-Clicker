@@ -16,7 +16,9 @@ export interface AuthorDeclarationView {
 }
 type Ready = Extract<AuthorContentRead, { kind: 'ready' }>;
 type ModeAction = ReturnType<typeof authorVersionAction>;
-type Availability = Awaited<ReturnType<AuthorContentSession['listSources']>>;
+export type AuthorContentVersionPort =
+  Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'clear' | 'subscribe'>;
+type Availability = Awaited<ReturnType<AuthorContentVersionPort['listSources']>>;
 
 export const contentModeLabel = { baseline: '上一大版本', lastRunnable: '上次可运行', current: '当前编辑' } as const;
 
@@ -44,7 +46,7 @@ export class AuthorDeclarationControls {
   private dead = false;
   private release?: () => void;
 
-  constructor(readonly session: AuthorContentSession,
+  constructor(readonly session: AuthorContentVersionPort,
     private target: AuthorFileVersionTarget & { readonly contentId: ContentId },
     private readonly live: () => boolean,
     private readonly update: (sourceChanged: boolean) => void) {

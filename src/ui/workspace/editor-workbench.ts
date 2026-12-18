@@ -1,6 +1,6 @@
 import { contentIdKey } from '../../data-services/authoring/content-id';
-import type { AuthorContentChoice, AuthorContentSession } from '../../data-services/authoring/author-content-session';
-import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel } from './author-declaration-controls';
+import type { AuthorContentChoice } from '../../data-services/authoring/author-content-session';
+import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type AuthorContentVersionPort } from './author-declaration-controls';
 import { resolveAuthorSemanticReference } from './author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { entityRoutes } from './entity-routes';
@@ -158,7 +158,7 @@ export class EditorWorkbench {
   private declarationControls?: AuthorDeclarationControls;
   private transitionDeclarationControls?: AuthorDeclarationControls;
   /** A DOM owner receipt, not another source of chosen versions. */
-  private choiceRibbon?: { readonly session: AuthorContentSession; readonly choices: readonly AuthorContentChoice[]; readonly token: string };
+  private choiceRibbon?: { readonly session: AuthorContentVersionPort; readonly choices: readonly AuthorContentChoice[]; readonly token: string };
   private choiceRibbonGeneration = 0;
   private fileViewGeneration = 0;
   private lastFileViewGeneration = 0;
@@ -175,7 +175,7 @@ export class EditorWorkbench {
   constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = [],
     private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined,
     private readonly refreshVersionView?: () => void,
-    private readonly getContentSession?: () => AuthorContentSession | undefined) {
+    private readonly getContentSession?: () => AuthorContentVersionPort | undefined) {
     for (const tool of tools) this.registerTool(tool);
     for (const explorer of explorers) this.registerExplorer(explorer);
   }
@@ -468,12 +468,10 @@ export class EditorWorkbench {
   }
 
   private clearRibbonChoice(trigger: HTMLButtonElement, encoded: string, refresh: () => void): string | undefined {
-    const receipt = this.choiceRibbon;
-    if (!this.current || this.transitioning || !receipt || !trigger.isConnected
-      || receipt.session !== this.getContentSession?.() || trigger.getAttribute(ribbonOwnerAttribute) !== receipt.token
-      || trigger.matches(':disabled, [aria-disabled="true"]') || !trigger.closest('.editor-workspace__ribbon')) return;
+    if (!this.guardRibbonCommand(trigger)) return;
+    const receipt = this.choiceRibbon!;
     const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
-    if (!choice || receipt.session.choice(choice.key) !== choice) return;
+    if (!choice) return;
     if (this.declarationControls?.encoded === encoded) return this.declarationControls.clear();
     receipt.session.clear(choice.key);
     refresh();
@@ -512,10 +510,18 @@ export class EditorWorkbench {
   }
 
   guardRibbonCommand(control: HTMLElement): boolean {
+    if (this.transitioning || !control.isConnected || !control.closest('.editor-workspace__ribbon')
+      || control.matches(':disabled, [aria-disabled="true"]')) return false;
+    const receiptToken = control.getAttribute(ribbonOwnerAttribute);
+    const encoded = control.dataset.authorVersionClear;
+    if (encoded !== undefined) {
+      const receipt = this.choiceRibbon;
+      if (!this.current || !receipt || receipt.token !== receiptToken || receipt.session !== this.getContentSession?.()) return false;
+      const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
+      return !!choice && receipt.session.choice(choice.key) === choice;
+    }
     const token = this.activeRibbonToken();
-    return Boolean(!this.transitioning && token && control.isConnected && control.closest('.editor-workspace__ribbon')
-      && control.getAttribute(ribbonOwnerAttribute) === token
-      && !control.matches(':disabled, [aria-disabled="true"]'));
+    return !!token && receiptToken === token;
   }
 
   private activeRibbonToken(): string | undefined {
