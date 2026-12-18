@@ -614,6 +614,16 @@ try {
     const versions = '.workspace-column--center';
     const version = mode => ribbon + ' [data-author-version="' + mode + '"]';
     const inspect = (selector, prop) => evaluate('document.querySelector(' + JSON.stringify(selector) + ')?.' + prop);
+    const grip = '[data-editor-workspace-ribbon-grip]';
+    const key = async (key, windowsVirtualKeyCode) => {
+      for (const type of ['rawKeyDown','keyUp']) await send('Input.dispatchKeyEvent',{type, key, windowsVirtualKeyCode});
+    };
+    const setDensity = async (density) => {
+      await clickVisible(grip);
+      await (density === 'compact' ? key('ArrowUp',38) : key('ArrowDown',40));
+      await wait(() => evaluate(`document.querySelector('[data-editor-workspace-header]').dataset.editorWorkspaceRibbon === '${density}'`),
+        'Ribbon density grip did not switch to ' + density);
+    };
     for (const mode of ['current','baseline','applied','use','cancel']) {
       assert.equal(await evaluate('document.querySelectorAll(' + JSON.stringify(version(mode)) + ').length'), 1);
     }
@@ -626,6 +636,8 @@ try {
     assert.equal(await evaluate("Boolean(document.querySelector('dialog.author-version-dialog[open]'))"), false);
     assert.equal(await inspect(historical + ' code', 'textContent'), seeded.path);
     assert.equal(await savedHead(), versionHead);
+    await send('Emulation.setDeviceMetricsOverride', { width:390, height:760, deviceScaleFactor:1, mobile:false });
+    await setDensity('compact');
     await clickVisible(version('use'));
     const warning = versions + ' [data-author-version-warning]';
     const affected = await wait(async () => {
@@ -635,6 +647,14 @@ try {
     assert.match(affected, /整份文件/);
     assert.match(affected, /当前文件：.*所选版本：/s);
     assert.equal(await savedHead(), versionHead);
+    const confirmationFit = await evaluate(`(() => {
+      const use = document.querySelector(${JSON.stringify(version('use'))}).getBoundingClientRect();
+      const cancel = document.querySelector(${JSON.stringify(version('cancel'))}).getBoundingClientRect();
+      return { aligned:use.left === cancel.left && use.right === cancel.right && use.bottom < cancel.top,
+        useHeight:use.height, cancelHeight:cancel.height };
+    })()`);
+    assert.ok(confirmationFit.aligned && confirmationFit.useHeight >= 40 && confirmationFit.cancelHeight >= 20,
+      JSON.stringify(confirmationFit));
     await clickVisible(version('cancel'));
     await wait(async () => (await inspect(warning, 'textContent')) === undefined, 'cancel did not dismiss warning');
     assert.equal(await inspect(version('applied'), "getAttribute('aria-pressed')"), 'true');
@@ -643,7 +663,9 @@ try {
     assert.equal((await readAuthor(seeded.path)).items[1].id, secondItem);
     assert.equal(await savedHead(), versionHead);
     assert.equal((await read()).adoptionId, healed.adoptionId);
-    const entityVersions = { provider:'entity-document', currentHead:versionHead, scopeIncludesSibling:true, cancelledWithoutWrite:true };
+    await setDensity('expanded');
+    await send('Emulation.clearDeviceMetricsOverride');
+    const entityVersions = { provider:'entity-document', currentHead:versionHead, scopeIncludesSibling:true, cancelledWithoutWrite:true, narrowConfirmation:confirmationFit };
     assert.deepEqual(await ribbonControls(), [...versionControls, ...coreControls]);
     await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="author-maintenance"]');
     await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot)}))`),
@@ -659,14 +681,10 @@ try {
     await clickVisible('[data-editor-workspace-header] [data-editor-workspace-action="mode"]');
     assert.deepEqual(await ribbonControls(), normalRibbon);
 
-    const grip = '[data-editor-workspace-ribbon-grip]';
-    const key = async (key, windowsVirtualKeyCode) => {
-      for (const type of ['rawKeyDown','keyUp']) await send('Input.dispatchKeyEvent',{type, key, windowsVirtualKeyCode});
-    };
     const narrowRibbon = [];
     for (const width of [1100, 680, 390]) {
       await send('Emulation.setDeviceMetricsOverride', { width, height:760, deviceScaleFactor:1, mobile:false });
-      for (const [density, arrow, code] of [['compact','ArrowUp',38],['expanded','ArrowDown',40]]) {
+      for (const density of ['compact','expanded']) {
         const gripHit = await evaluate(`(() => {
           const node=document.querySelector('[data-editor-workspace-ribbon-grip]');
           const r=node.getBoundingClientRect();
@@ -675,10 +693,7 @@ try {
             visible: hit===node };
         })()`);
         assert.ok(gripHit.visible, JSON.stringify({ width, density, ...gripHit }));
-        await clickVisible(grip);
-        await key(arrow, code);
-        await wait(() => evaluate(`document.querySelector('[data-editor-workspace-header]').dataset.editorWorkspaceRibbon === '${density}'`),
-          'Ribbon density grip did not switch to ' + density);
+        await setDensity(density);
         const fit = await evaluate(`(() => {
           const ribbon = document.querySelector('.editor-workspace__ribbon');
           const rect = ribbon.getBoundingClientRect();
@@ -688,15 +703,28 @@ try {
             return band.length < 2 || Math.max(...band)-Math.min(...band) <= 3;
           };
           const selectors = controls.filter(el => ['current','baseline','applied'].includes(el.dataset.authorVersion));
+          const sources = selectors.map(el => el.getBoundingClientRect());
+          const use = controls.find(el => el.dataset.authorVersion === 'use');
+          const action = use.getBoundingClientRect();
           const workspace = controls.filter(el => !el.hasAttribute('data-author-version'));
+          const corners = [use, ...selectors].map(el => {
+            const css = getComputedStyle(el);
+            return [css.borderTopLeftRadius,css.borderTopRightRadius,css.borderBottomLeftRadius,css.borderBottomRightRadius];
+          });
           return { width:${width}, density:${JSON.stringify(density)}, height:rect.height, clientHeight:ribbon.clientHeight, inside:rect.right <= innerWidth + 1, scroll:ribbon.scrollWidth-ribbon.clientWidth,
-            oneRow: ${JSON.stringify(density)} === 'compact' ? sameRow(controls) : sameRow(selectors) && sameRow(workspace), reachable:controls.filter(el => !el.disabled).every(el => {
+            column:sources.length === 3 && sources.every((r,i) => r.left === sources[0].left && r.right === sources[0].right
+              && r.height >= 20 && (!i || r.top > sources[i-1].bottom)),
+            large:action.left > sources[0].right && action.top === sources[0].top && action.bottom === sources.at(-1).bottom
+              && action.width >= 116 && action.height >= 64,
+            actionWidth:action.width, actionHeight:action.height,
+            rounded:corners.every(row => row[0] !== '0px' && new Set(row).size === 1),
+            sameWorkspaceRow:sameRow(workspace), reachable:controls.filter(el => !el.disabled).every(el => {
               el.scrollIntoView({block:'nearest',inline:'nearest'});
               const r=el.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2, (r.top+r.bottom)/2);
               return hit === el || el.contains(hit);
             }) };
         })()`);
-        assert.ok(fit.inside && fit.oneRow && fit.reachable, JSON.stringify(fit));
+        assert.ok(fit.inside && fit.column && fit.large && fit.rounded && fit.sameWorkspaceRow && fit.reachable, JSON.stringify(fit));
         if (density === 'expanded') assert.equal(fit.clientHeight, 100, JSON.stringify(fit));
         narrowRibbon.push(fit);
       }
