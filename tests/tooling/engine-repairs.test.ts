@@ -1,6 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
+import { VariantTranslationService } from '../../src/arona-clicker/services/character/variant-translation-service';
+import { variantTrainingContent, variantTrainingRequest } from '../../src/arona-clicker/content/gameplay-b/variant-training-content';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { Resource } from '../../src/arona-clicker/types/ids';
 import { Registry } from '../../src/data-services/registry/registry';
@@ -269,4 +271,56 @@ it('publishes complete inventory, stock and spending through the real shop comma
   expect(commands.checkoutShop(confirmation)).toMatchObject({ status: 'committed', replayed: true });
   expect(game.state.resources[Resource.Credit]).toBe(25);
   expect(later).toHaveBeenCalledTimes(1);
+});
+
+it('prepares each formal training source once while keeping the confirmed builds and the real Spot run', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const game = start();
+  const commands = createGameCommands(game);
+  expect(game.state.activeInit).toBe('base:init:schale_office');
+  game.mutations.acquireCharacter('Hoshino','event');
+  const spot = 'base:spot:variant_training', functionality = 'base:funclet:variant_training_entry';
+  game.mutations.setSpotLevel(spot,1);
+  const translation = new VariantTranslationService({
+    content:variantTrainingContent, getState:()=>game.state, getVariant:id=>game.registry.characterVariants.get(id),
+  });
+  const sources = ['owned','normal','enhanced'] as const;
+  const previouslyConfirmed = sources.map(source => {
+    const preview = translation.preview(variantTrainingRequest(source));
+    if (preview.status !== 'ready') throw Error(preview.issues[0]?.message);
+    const result = translation.confirm(preview.token);
+    if (result.status !== 'confirmed') throw Error(result.issues[0]?.message);
+    return result.snapshot;
+  });
+  const preparation = vi.spyOn(VariantTranslationService.prototype as unknown as {
+    prepare(request: ReturnType<typeof variantTrainingRequest>): typeof previouslyConfirmed[number];
+  },'prepare');
+  const run = commands.enterVariantTraining(spot,functionality);
+  expect(run.currentNodeId).toBe('battle-owned');
+  expect(run.activeEncounter).not.toBeNull();
+  expect(preparation.mock.calls.map(([request]) => request.members[0].source))
+    .toEqual(sources.map(source=>variantTrainingRequest(source).members[0].source));
+  expect(game.save().mapRun?.scenario?.stages.map(stage=>stage.translation)).toEqual(previouslyConfirmed);
+  expect(commands.enterVariantTraining(spot,functionality).runId).toBe(run.runId);
+  expect(preparation).toHaveBeenCalledTimes(3);
+});
+
+it('keeps interactive training tokens single use and only requires re-preview when the build actually changed', () => {
+  vi.spyOn(console,'debug').mockImplementation(() => {});
+  const game = start();
+  const commands = createGameCommands(game);
+  const training = commands.variantTraining;
+  game.mutations.acquireCharacter('Hoshino','event');
+  game.mutations.acquireCharacter('Hoshino','event',{shards:1000});
+  const unchanged = training.preview('normal');
+  if (unchanged.status !== 'ready') throw Error(unchanged.issues[0]?.message);
+  expect(commands.tick()).toMatchObject({status:'committed'});
+  expect(training.start(unchanged.token)).toMatchObject({phase:'battle'});
+  expect(() => training.start(unchanged.token)).toThrow(/missing|expired|consumed/);
+  const changed = training.preview('owned');
+  const star = commands.quoteStar('Hoshino');
+  if (changed.status !== 'ready' || star.status !== 'ready') throw Error('Missing owned build or star quote');
+  expect(commands.breakthroughStar({accepted:star.terms})).toMatchObject({status:'committed'});
+  expect(() => training.start(changed.token)).toThrow(/inputs or authorization changed/);
+  expect(training.getView().translation?.members).toEqual(unchanged.members);
 });

@@ -133,6 +133,13 @@ export class VariantTranslationService implements VariantTranslationPort {
     } catch (error) { return blocked(error, 'input-invalid'); }
   }
 
+  /** The engine already admitted a synchronous entry; no player-facing preview is pending. */
+  prepareCurrent(request: VariantTranslationRequest): VariantTranslationConfirmation {
+    try {
+      return immutable({ status:'confirmed', snapshot:this.prepare(readRequest(request)) });
+    } catch (error) { return blocked(error, 'input-invalid'); }
+  }
+
   confirm(token: string): VariantTranslationConfirmation {
     try {
       this.syncScope();

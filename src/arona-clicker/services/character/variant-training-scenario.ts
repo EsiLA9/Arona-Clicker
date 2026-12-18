@@ -1,3 +1,4 @@
+import type { VariantTranslationService } from './variant-translation-service';
 import type {
   VariantTranslationPort,
   VariantTranslationSnapshot,
@@ -20,7 +21,7 @@ import { canonical, exact, immutable } from './variant-translation-rules';
 
 export interface VariantTrainingScenarioContext {
   readonly activeInit: string;
-  readonly translation: VariantTranslationPort;
+  readonly translation: Pick<VariantTranslationService, 'prepareCurrent'>;
 }
 
 export interface VariantTrainingScenarioPrepared {
@@ -162,15 +163,13 @@ function validateRunAgainstBinding(snapshot: WireMapRun, binding: VariantTrainin
     'Scenario MapRun contains unexpected activity progress');
 }
 
-/** Fresh entry always consumes three one-shot preview/confirm pairs in the fixed source order. */
+/** Synchronous entry prepares each frozen build once, in the fixed source order. */
 export function prepareVariantTrainingScenario(context: VariantTrainingScenarioContext): VariantTrainingScenarioPrepared {
   requireActiveInit(context.activeInit);
   const snapshots: VariantTranslationSnapshot[] = [];
   for (const source of VARIANT_TRAINING_SCENARIO_SOURCE_ORDER) {
-    const preview = context.translation.preview(variantTrainingRequest(source));
-    if (preview.status !== 'ready') throw new Error(preview.issues[0]?.message ?? `Could not preview ${source} training build`);
-    const confirmed = context.translation.confirm(preview.token);
-    if (confirmed.status !== 'confirmed') throw new Error(confirmed.issues[0]?.message ?? `Could not confirm ${source} training build`);
+    const confirmed = context.translation.prepareCurrent(variantTrainingRequest(source));
+    if (confirmed.status !== 'confirmed') throw new Error(confirmed.issues[0]?.message ?? 'Could not prepare ' + source + ' training build');
     requireValue(confirmed.snapshot.activeInit === context.activeInit, 'Scenario translation belongs to another active Init');
     snapshots.push(confirmed.snapshot);
   }
