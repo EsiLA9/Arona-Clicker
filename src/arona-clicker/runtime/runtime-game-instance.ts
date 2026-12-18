@@ -910,7 +910,8 @@ export class GameInstance {
     return this.previewStoryWithContent(patch, target);
   }
 
-  previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent): StoryAuthoringPreviewResult {
+  previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent,
+    onRunStarted?: (entryId: string, storyId: string) => void): StoryAuthoringPreviewResult {
     // The sandbox uses the runtime's enabled packs, while a draft may target an unapplied directory.
     patch = { ...patch,
       stories: patch.stories.map(({ directoryId, hierarchyString, ...story }) => story),
@@ -1021,6 +1022,7 @@ export class GameInstance {
         const start = sandbox.storyService.replayStory(entryId);
         if (!start.success || !start.replayId) return { ok: false, message: start.success ? '试播未创建通道' : start.detail ?? start.error };
         rootChannel = start.replayId;
+        onRunStarted?.(entryId, entry.storyId);
         return { ok: true, message: '' };
       };
       const entryCheck = previewEntryCheck(entry, sandbox.conditionSystem, sandbox.state, entryTitle);

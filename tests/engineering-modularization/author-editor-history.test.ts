@@ -334,7 +334,7 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   expect(new Uint8Array(await original.file.bytes.arrayBuffer())).toEqual(invalid);
   expect(working.get(cloneId)).toBe(edited);
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
-  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'applied')).rejects.toThrow(/确切作者版本/);
+  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial')).rejects.toThrow(/确切作者版本/);
   const other = working.writeFrom(edited,[{path:itemPath,text:'{"other":"a different draft"}'}]);
   await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true)).rejects.toThrow(/变化/);
   await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>false)).rejects.toThrow(/变化/);

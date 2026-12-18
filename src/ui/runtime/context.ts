@@ -42,6 +42,8 @@ export interface UIContext {
   game: GameReadModel;
   /** Current revision-scoped authoring files; renderers use it for search and reference candidates. */
   authoringProjectIndex?: AuthoringProjectIndex;
+  /** History can navigate explicitly to a current reference; it never borrows that target's displayed data. */
+  historicalAuthorFile?: import('../workspace/author-file-versions').AuthorFileView;
   world: GameReadModel['world'];
   view: GameView;
   saveExists: boolean;

@@ -4,15 +4,16 @@ import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-so
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
 import { entityRoute } from './entity-routes';
+import type { AuthorSemanticReferenceResolution } from './author-semantic-reference';
 import { editorToolIcon } from './editor-workspace';
 
 type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
 type Mode = 'current' | Source;
 type Historical = Awaited<ReturnType<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>>;
-const labels = { current: '当前编辑版', baseline: '原版', applied: '上次成功运行的版本' } as const;
+const labels = { current: '当前编辑版', baseline: '原版', trial: '上次成功运行的版本' } as const;
 const versionTabs = {
   baseline: { label: '上一大版本', title: '原版：此作者工程的原始同路径文件，不是任意上一发行版。' },
-  applied: { label: '上次可运行', title: '当前游戏上次成功采用的确切同路径作者文件。' },
+  trial: { label: '上次可运行', title: '这份作者文件上次从当前编辑版成功开播时的内容。保存、还原或正式采用不会更新这一条。' },
   current: { label: '当前编辑', title: '继续查看和编辑当前工作稿。' },
 } as const;
 
@@ -54,6 +55,8 @@ export interface AuthorFileView {
     readonly path: string;
     readonly document?: AuthorVersionDocument;
   };
+  /** The current same-Mod project is a separate navigation target, never an input to historical projection. */
+  readonly semanticReference?: { resolve(tables: readonly string[], id: string): AuthorSemanticReferenceResolution };
   /** A working callback cannot outlive its active document and source mode. */
   readonly canWrite: () => boolean;
 }
@@ -124,18 +127,18 @@ type VersionSelection = {
 
 export function authorVersionAction(control: HTMLElement): Mode | 'use' | 'cancel' | undefined {
   const id = control.dataset.authorVersion;
-  return id === 'baseline' || id === 'applied' || id === 'current' || id === 'use' || id === 'cancel' ? id : undefined;
+  return id === 'baseline' || id === 'trial' || id === 'current' || id === 'use' || id === 'cancel' ? id : undefined;
 }
 
 const unavailableVersion = {
   baseline: '这份文件没有可读取的同路径原版。',
-  applied: '当前游戏没有采用这份文件的确切作者版本。',
+  trial: '这份文件还没有成功试播的版本。',
 } as const;
 
 export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget): string {
   const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
   const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
-  const icons = { baseline: 'pack', applied: 'restart', current: 'edit' } as const;
+  const icons = { baseline: 'pack', trial: 'restart', current: 'edit' } as const;
   return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][]).map(([key, option]) => {
     const unavailable = key !== 'current' && target
       && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, key) === false
@@ -179,7 +182,7 @@ export class AuthorFileVersionSelection {
     }).catch(() => {
       if (!stillReading()) return;
       item.status = source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '当前游戏没有记录这份文件的确切作者版本，或该版本不可读取。';
+        : '这份文件还没有成功试播的记录，或记录的版本无法读取。';
       refresh();
     });
   }
@@ -235,7 +238,7 @@ export class AuthorFileVersionSelection {
         const text = item?.waiting ? '正在替换…' : item?.scopePending ? '核对影响范围…' : item?.confirming ? '确认替换整份文件' : '设为当前编辑版';
         if (label.textContent !== text) label.textContent = text;
         button.classList.toggle('mini-action--danger', Boolean(item?.confirming));
-        button.title = reason ?? '用所选历史版更换工作稿；不会采用到游戏。';
+        button.title = reason ?? '把所选历史文件放回当前工作稿，即可编辑或试播。不会采用到正式游戏。';
       } else if (action === 'cancel') {
         button.hidden = !item?.confirming;
         button.disabled = Boolean(item?.waiting);
@@ -351,7 +354,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
       if (why) button.title = why;
       else button.removeAttribute('title');
     }
-    availability.textContent = (['baseline', 'applied'] as const).filter(source => !available.has(source))
+    availability.textContent = (['baseline', 'trial'] as const).filter(source => !available.has(source))
       .map(source => unavailable.has(source) ? labels[source] + '不可用：' + unavailable.get(source) : '正在核对' + labels[source] + '…').join(' ');
   }
   async function load(source: Mode): Promise<void> {
@@ -397,7 +400,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
     } catch {
       if (!active() || !sameCopy()) return;
       unavailable.set(source, source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '当前游戏没有记录这份文件的确切作者版本，或该版本已不可读取。');
+        : '这份文件还没有成功试播的记录，或记录的版本无法读取。');
     }
     reflectSources();
   }
@@ -456,5 +459,5 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
   reflectSources();
   void load('current');
   void check('baseline');
-  void check('applied');
+  void check('trial');
 }

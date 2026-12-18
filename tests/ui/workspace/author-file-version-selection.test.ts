@@ -1,4 +1,29 @@
 import { describe, expect, it, vi } from 'vitest';
+import { resolveAuthorSemanticReference, renderAuthorSemanticReference } from '../../../src/ui/workspace/author-semantic-reference';
+import type { AuthoringProjectIndex } from '../../../src/data-services/authoring/authoring-project-index';
+
+it('resolves historical navigation by same project, type and ID and separates current navigation from history', () => {
+  const id = 'mod:entry:meeting';
+  const rows = [{ recordId: 'other-project', table: 'areas', key: id, path: 'other.json' },
+    { recordId: 'current-project', table: 'areas', key: id, path: 'moved.json' }];
+  const index = { resolve: ({recordId, table, key}: {recordId:string; table:string; key:string}) => {
+    const matches = rows.filter(row => row.recordId === recordId && row.table === table && row.key === key);
+    return matches.length === 1 ? { kind:'unique' } : matches.length > 1 ? { kind:'ambiguous' } : { kind:'missing' };
+  } } as Pick<AuthoringProjectIndex, 'resolve'>;
+  const resolve = (tables: readonly string[], key: string) => resolveAuthorSemanticReference(index, 'current-project', tables, key);
+  const view = { generation:6, historical:{source:'baseline' as const, path:'old.json', recordId:'current-project'}, canWrite:() => false,
+    semanticReference:{resolve} };
+  const ctx = { escapeHtml:(raw:string) => raw.replace(/"/g, '&quot;') };
+  expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', table:'areas' });
+  expect(resolve(['inits'], id)).toEqual({ kind:'missing' });
+  expect(renderAuthorSemanticReference(ctx, view, ['areas'], id)).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;]');
+  rows.push({ recordId:'current-project', table:'spots', key:id, path:'other-folder.json' });
+  expect(resolve(['areas','spots'], id)).toEqual({ kind:'ambiguous' });
+  expect(renderAuthorSemanticReference(ctx, view, ['areas','spots'], id)).not.toContain('<button');
+  rows.push({ recordId:'current-project', table:'areas', key:id, path:'duplicate.json' });
+  expect(resolve(['areas'], id)).toEqual({ kind:'ambiguous' });
+});
+
 import { AuthorFileVersionSelection, authorVersionRow, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import type { PackWorkingCopy } from '../../../src/data-services/datapack/working-copy';
 
@@ -21,7 +46,7 @@ function fixture() {
     replacementBlocked: () => blocked, onChanged, runtime: { workingCopies: { get: () => copy,
       isAuthorView: () => true, authorSaveState: () => 'saved' },
     readAuthorEditorFileVersion: read, makeAuthorEditorFileVersionCurrent: replace } as unknown as AuthorFileVersionTarget['runtime'] };
-  const historic = (source: 'baseline' | 'applied', name: string) => ({
+  const historic = (source: 'baseline' | 'trial', name: string) => ({
     version: { source, recordId: 'pack', path, recordEpoch: 'epoch', revision: source === 'baseline' ? 0 : 4 },
     file: { path, kind: 'json', bytes: new Blob([JSON.stringify({items:[{id:'item:a',name}]})]) },
   });
@@ -36,12 +61,12 @@ describe('author file versions shown inline', () => {
     const { target, read, replace, historic, leave } = fixture();
     let resolveOld!: (value: unknown) => void;
     read.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve; }))
-      .mockResolvedValueOnce(historic('applied', '上次运行'));
+      .mockResolvedValueOnce(historic('trial', '上次运行'));
     const state = new AuthorFileVersionSelection();
     state.choose('baseline', target, () => {});
-    state.choose('applied', target, () => {});
+    state.choose('trial', target, () => {});
     await tick();
-    expect(state.current()?.source).toBe('applied');
+    expect(state.current()?.source).toBe('trial');
     resolveOld(historic('baseline', '作者原版'));
     await tick();
     expect(authorVersionRow(state.current()!.document!, 'items', 'item:a').name).toBe('上次运行');
@@ -68,14 +93,14 @@ describe('author file versions shown inline', () => {
 
   it('uses only the confirmed exact historical receipt and returns to current after acceptance', async () => {
     const { before, target, read, replace, historic, onChanged } = fixture();
-    const expected = historic('applied', '上次运行');
+    const expected = historic('trial', '上次运行');
     read.mockResolvedValue(expected);
     const state = new AuthorFileVersionSelection();
-    state.choose('applied', target, () => {});
+    state.choose('trial', target, () => {});
     await tick();
     await state.use(() => {});
     state.cancel(() => {});
-    expect(state.current()?.source).toBe('applied');
+    expect(state.current()?.source).toBe('trial');
     expect(state.notice(ctx)).not.toContain('data-author-version-warning');
     await state.use(() => {});
     expect(replace).not.toHaveBeenCalled();
@@ -94,8 +119,8 @@ describe('author file versions shown inline', () => {
     await tick();
     expect(state.notice(ctx)).toContain('没有可读取的同路径原版');
     await state.use(() => {});
-    read.mockResolvedValueOnce(historic('applied', '上次运行'));
-    state.choose('applied', target, () => {});
+    read.mockResolvedValueOnce(historic('trial', '上次运行'));
+    state.choose('trial', target, () => {});
     await tick();
     pending();
     await state.use(() => {});

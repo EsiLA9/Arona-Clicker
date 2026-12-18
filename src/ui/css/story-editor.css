@@ -609,6 +609,9 @@ button.story-editor-scene-card:focus-visible { outline: 2px solid var(--cyan); o
   min-width: 0;
 }
 .story-editor-entry-identity { --entry-grid-min: 280px; }
+.story-editor-entry-id { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.story-editor-entry-id > code { min-width: 0; overflow-wrap: anywhere; }
+.story-editor-entry-id > :is(span, button) { flex: none; }
 .story-editor-entry-title { align-items: end; }
 .story-editor-entry-title > label { flex: 1 1 200px; min-width: 0; }
 .story-editor-entry-page :is(.story-editor-list-heading, .story-editor-trigger-condition) { flex-wrap: wrap; }

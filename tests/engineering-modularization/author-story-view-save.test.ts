@@ -111,10 +111,13 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     }, { timeout: 4000 });
     expect(document.querySelector('.workspace-column--center .workspace-column__header')?.textContent).toContain(originalStoryName);
     expect(document.querySelector('[data-author-version-content]')?.textContent).not.toContain('后输入 Story 内容');
-    const applied = document.querySelector<HTMLButtonElement>('[data-author-version="applied"]')!;
-    expect(applied.disabled).toBe(true);
-    expect(applied.title).toContain('没有采用这份文件');
-    expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本');
+    const applied = document.querySelector<HTMLButtonElement>('[data-author-version="trial"]')!;
+    applied.click();
+    await vi.waitFor(() => {
+      controller.flushUIUpdates();
+      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('还没有成功试播');
+    });
+    expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
     expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     await vi.waitFor(() => expect(document.querySelector('[data-author-version-content]')).toBeNull());

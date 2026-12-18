@@ -15,17 +15,18 @@ function referenceTargetKind(kind?: string): StoryEditorTarget['kind'] | undefin
 /** Decorate the next render before keyed reconciliation, keeping the original field as the write entry. */
 export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: StoryEditorTarget) => boolean,
   cards?: { ctx: UIContext; resolve(target: StoryEditorTarget): StoryIdentity | undefined;
-    linkedStoryLabel?: string; linkedStoryDraft?: HTMLInputElement }): void {
-  for (const field of root.querySelectorAll<ReferenceField>('[data-story-reference]')) {
+    linkedStoryLabel?: string; linkedStoryDraft?: HTMLInputElement }, historical = false): void {
+  for (const field of root.querySelectorAll<ReferenceField>(historical
+    ? '[data-story-reference="story"][data-working-entry-field="storyId"]' : '[data-story-reference]')) {
     if (field.closest('[data-reference-control]')) continue;
     const label = field.dataset.referenceLabel || field.closest('label')?.firstChild?.textContent?.trim() || '内容';
     const row = document.createElement('span'); row.className = 'story-editor-flag-control';
     row.dataset.referenceControl = ''; row.dataset.editorKey = `reference:${field.dataset.editorKey ?? field.dataset.editorField}`;
     const button = document.createElement('button'); button.type = 'button'; button.className = 'mini-action';
     button.dataset.referenceNavi = ''; button.textContent = '选择…'; button.title = `打开${label} Navi`;
-    button.setAttribute('aria-label', `选择${label}`); button.disabled = field.disabled || field instanceof HTMLInputElement && field.readOnly;
+    button.setAttribute('aria-label', `选择${label}`); button.disabled = historical || field.disabled || field instanceof HTMLInputElement && field.readOnly;
     const linkedStory = field.dataset.storyReference === 'story' && field.dataset.workingEntryField === 'storyId';
-    if (linkedStory && cards) {
+    if (linkedStory && (cards || historical)) {
       field.hidden = true;
       button.setAttribute('aria-haspopup', 'dialog');
       button.dataset.editorKey = row.dataset.editorKey + ':choose';
@@ -36,21 +37,23 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
     if (kind) {
       if (!field.hasAttribute('aria-label') && !field.hasAttribute('aria-labelledby')) field.setAttribute('aria-label', label);
       // The Transfer inspector already renders the same target next to its fields.
-      if (cards && field.dataset.storyPropertyPath !== '["transfer","storyId"]') {
+      if ((cards || historical) && field.dataset.storyPropertyPath !== '["transfer","storyId"]') {
         const id = field instanceof HTMLSelectElement ? field.querySelector<HTMLOptionElement>('option[selected]')?.value ?? field.value : field.value;
         if (linkedStory) {
           const doc = field.ownerDocument;
           const input = doc.createElement('input');
-          input.type = 'text'; input.autocomplete = 'off'; input.disabled = field.disabled;
+          input.type = 'text'; input.autocomplete = 'off'; input.disabled = !historical && field.disabled; input.readOnly = historical;
           input.placeholder = '输入剧情名称或 ID';
           input.dataset.linkedStoryQuery = '';
           input.dataset.editorKey = row.dataset.editorKey + ':query';
           input.setAttribute('aria-label', label);
-          input.setAttribute('role', 'combobox');
-          input.setAttribute('aria-autocomplete', 'list');
-          input.setAttribute('aria-expanded', 'false');
-          input.defaultValue = cards.linkedStoryLabel || id;
-          if (cards.linkedStoryDraft && !input.disabled) {
+          if (!historical) {
+            input.setAttribute('role', 'combobox');
+            input.setAttribute('aria-autocomplete', 'list');
+            input.setAttribute('aria-expanded', 'false');
+          }
+          input.defaultValue = historical ? id : cards?.linkedStoryLabel || id;
+          if (cards?.linkedStoryDraft && !input.disabled) {
             input.value = cards.linkedStoryDraft.value;
             for (const name of ['aria-expanded', 'aria-controls', 'aria-activedescendant']) {
               const value = cards.linkedStoryDraft.getAttribute(name);
@@ -58,7 +61,7 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
             }
           }
           button.before(input);
-        } else {
+        } else if (cards) {
           const target = { kind, id };
           const identity = cards.resolve(target);
           const valid = Boolean(id) && hasTarget(target);
@@ -69,6 +72,10 @@ export function prepareReferenceNavi(root: ParentNode, hasTarget: (target: Story
       }
     }
   }
+}
+
+export function prepareHistoricalEntryReference(root: ParentNode): void {
+  prepareReferenceNavi(root, () => false, undefined, true);
 }
 
 export function referenceChoices(field: ReferenceField): Array<{ value: string; label: string; disabled: boolean }> {

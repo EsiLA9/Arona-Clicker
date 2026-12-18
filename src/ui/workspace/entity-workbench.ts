@@ -1,3 +1,4 @@
+import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { authorVersionRow, type AuthorVersionDocument } from './author-file-versions';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
@@ -343,7 +344,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         if (!historical) return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
         const value = findHistorical(table, key);
         return value ? '<details><summary>' + label + '</summary>' + renderEntityFields(ctx, {table,value},false) + '</details>'
-          : '<p>' + label + ' · 此历史文件中无法确认目标</p>';
+          : '<p>' + label + ' · 此历史文件中无法确认目标' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
       }).join('');
       const selected = historicalDocument ? historyPreview.get(historicalDocument) : historical ? undefined : draft.selected;
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>

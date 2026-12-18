@@ -1,3 +1,4 @@
+import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import type { StoryDef } from '../../data-services/contracts/story';
 import { readableOnColor } from '../../engine/core/color';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
@@ -38,8 +39,9 @@ export function renderStoryEditorScene(ctx: UIContext, scene: StoryDef['startCon
     style = '--hero-gradient:var(--panel-light);--ink-on-panel-light:var(--ink-on-panel)';
   }
   const label = name ? `${start ? '起始于' : '前往'}${name}${isChara ? '的通讯录' : ''}`
-    : id ? `未找到${isChara ? '角色' : '区域'}：${id}`
+    : id ? ctx.historicalAuthorFile ? id : `未找到${isChara ? '角色' : '区域'}：${id}`
       : start && !scene ? '尚未配置起始场景' : `尚未选择${isChara ? '通讯录' : '区域'}`;
   const tag = start ? 'button' : 'div';
-  return `<${tag} class="area-hero story-editor-scene-card"${start ? ' type="button" data-editor-key="start-context" data-editor-action="info" data-editor-start-context' : ''}${target ? ' title="双击应用此场景的编辑器主题"' : ''} style="${ctx.escapeHtml(style)}"><h2>${ctx.escapeHtml(label)}</h2></${tag}>`;
+  return `<${tag} class="area-hero story-editor-scene-card"${start ? ' type="button" data-editor-key="start-context" data-editor-action="info" data-editor-start-context' : ''}${target ? ' title="双击应用此场景的编辑器主题"' : ''} style="${ctx.escapeHtml(style)}"><h2>${ctx.escapeHtml(label)}</h2></${tag}>${id && !target ? renderAuthorSemanticReference(ctx, ctx.historicalAuthorFile,
+      [isChara ? 'characterVariants' : 'areas'], id) : ''}`;
 }

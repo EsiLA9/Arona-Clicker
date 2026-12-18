@@ -29,7 +29,7 @@ import { PackManagerError, packEditingMode, packLogicalId, storedPackContentDige
 import { buildWorkingInput, PackWorkingCopies, workingViewFromAuthor, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { extractPackFiles, forkAuthorFiles, preparePackImport, type AuthorPackPreview, type PreparedPackImport } from '../../data-services/datapack/pack-authoring-source';
 import type { PreparedEditableArchive } from '../../data-services/datapack/pack-editable-archive';
-import type { AuthorFile, AuthorFileCommit } from '../../data-services/datapack/pack-file-storage';
+import type { AuthorFile, AuthorFileCommit, AuthorPreviewRun } from '../../data-services/datapack/pack-file-storage';
 import { writeZipArchive } from '../../data-services/archive/archive-writer';
 import { buildReleasePack, PackReleaseError, releasePackReport, runtimeAuthorFiles, selectReleaseFiles, buildReleaseContent,
   type PackReleaseReport, type ReleasePackReport } from '../../data-services/datapack/pack-release';
@@ -70,20 +70,19 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
 
-export type AuthorEditorFileSource = 'baseline' | 'applied';
+export type AuthorEditorFileSource = 'baseline' | 'trial';
 export interface AuthorEditorFileVersion {
   readonly source: AuthorEditorFileSource;
   readonly recordId: string;
   readonly path: string;
   readonly revision: number;
   readonly recordEpoch: string;
-  readonly adoptionId?: string;
   readonly fileRevision?: number;
 }
 
 function sameAuthorFileVersion(a: AuthorEditorFileVersion, b: AuthorEditorFileVersion): boolean {
   return a.source === b.source && a.recordId === b.recordId && a.path === b.path && a.revision === b.revision
-    && a.recordEpoch === b.recordEpoch && a.adoptionId === b.adoptionId && a.fileRevision === b.fileRevision;
+    && a.recordEpoch === b.recordEpoch && a.fileRevision === b.fileRevision;
 }
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
@@ -1677,20 +1676,16 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.packageLibrary.discardAuthorSwitchDraft(stamp);
   }
 
-  private authorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): AuthorEditorFileVersion {
+  private async authorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): Promise<AuthorEditorFileVersion> {
     const root = this.workingCopies.authorSnapshot(recordId)?.root;
     if (this.destroyed || !root) throw new Error('当前工作文件还没有可核对的作者基线。');
     if (source === 'baseline') return { source, recordId, path, recordEpoch: root.recordEpoch, revision: root.baseline };
-
-    // The formal adoption keeps source revision identifiers, not a second writable project.
-    const adoption = this.adoptedInstanceId === this.active.id ? this.adoptedHead : undefined;
-    const selected = adoption?.sources.find(row => row.recordId === recordId);
-    const file = selected?.kind === 'saved' && selected.files.find(item => item.path === path);
-    if (!adoption || selected?.kind !== 'saved' || selected.recordEpoch !== root.recordEpoch || !file) {
-      throw new Error('当前运行记录没有这份文件的确切作者版本。');
+    const run = await this.packageLibrary.readAuthorPreviewRun(recordId, path);
+    if (!run || run.recordEpoch !== root.recordEpoch || this.destroyed
+      || this.workingCopies.authorSnapshot(recordId)?.root?.recordEpoch !== root.recordEpoch) {
+      throw new Error('还没有这份文件成功试播的确切作者版本。');
     }
-    return { source, recordId, path, recordEpoch: root.recordEpoch, revision: selected.head,
-      adoptionId: adoption.adoptionId, fileRevision: file.fileRevision };
+    return { source, ...run };
   }
 
   /** Metadata proves a missing source without loading historical bytes; the read still verifies the record. */
@@ -1701,15 +1696,15 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const files = snapshot.baselineFiles ?? (snapshot.root.baseline === snapshot.root.head ? snapshot.files : undefined);
       return files?.some(file => file.path === path);
     }
-    try { this.authorEditorFileVersion(recordId, path, source); return true; }
-    catch { return false; }
+    // Trial history lives in author storage, not in the formal adoption or a potentially stale working snapshot.
+    return undefined;
   }
 
   async readAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource):
   Promise<{ version: AuthorEditorFileVersion; file: AuthorFile }> {
-    const version = this.authorEditorFileVersion(recordId, path, source);
+    const version = await this.authorEditorFileVersion(recordId, path, source);
     const file = await this.packageLibrary.readAuthorFileAt(recordId, path, version.revision, version);
-    if (!sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source))) {
+    if (!sameAuthorFileVersion(version, await this.authorEditorFileVersion(recordId, path, source))) {
       throw new Error('读取期间版本已变化，请重新查看。');
     }
     return { version, file };
@@ -1717,12 +1712,15 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async makeAuthorEditorFileVersionCurrent(version: AuthorEditorFileVersion, copy: PackWorkingCopy, isCurrent: () => boolean) {
     const { recordId, path, source, revision } = version;
-    const same = () => isCurrent() && sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source));
-    if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !same()) {
+    const matches = async () => isCurrent() && sameAuthorFileVersion(version, await this.authorEditorFileVersion(recordId, path, source));
+    if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !await matches()) {
       throw new Error('当前文档或所选版本已变化，未替换工作稿。');
     }
-    return this.workingCopies.restoreAuthorBytes(copy, path,
-      () => this.packageLibrary.readAuthorFileAt(recordId, path, revision, version), same, { stageOnly: true });
+    return this.workingCopies.restoreAuthorBytes(copy, path, async () => {
+      const file = await this.packageLibrary.readAuthorFileAt(recordId, path, revision, version);
+      if (!await matches()) throw new Error('读取期间所选版本已变化，未替换工作稿。');
+      return file;
+    }, isCurrent, { stageOnly: true });
   }
 
   async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline' | 'applied',
@@ -2583,13 +2581,17 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return packRecordId ? this.saveStoryAuthoringToPack(packRecordId, patch, true) : this.currentGame.validateStoryAuthoring(patch);
   }
 
-  async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget) {
+  async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget,
+    tracked?: { readonly path: string; readonly kind: 'story' | 'entry'; readonly id: string; readonly current: () => boolean;
+      readonly onRecordError?: (error: unknown) => void }) {
     try {
+      const working = copy;
+      let evidence: AuthorPreviewRun | undefined;
       const record = this.packageLibrary.getPack(copy.recordId);
       if (!record) throw new Error('找不到工作文件所属的数据包。');
       const revision = this.getRunningPackRevision();
       const checkSource = () => {
-        if (this.isPackInteractionBlocked() || revision !== this.getRunningPackRevision()
+        if (this.destroyed || this.isPackInteractionBlocked() || revision !== this.getRunningPackRevision()
           || this.getRunningPackId(record.manifest.modName) !== record.id) {
           throw new Error('试播的数据包来源已变化，请重新打开试播。');
         }
@@ -2604,6 +2606,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           const pinned = (await this.packageLibrary.pinAuthorFiles([buffer.recordId])).get(buffer.recordId);
           if (pinned?.root?.head !== head) throw new Error('试播文件修订已变化，请重新打开试播。');
           copy = await workingViewFromAuthor(pinned);
+          const file = tracked && pinned.files.find(row => row.path === tracked.path);
+          if (file) evidence = { recordId: buffer.recordId, recordEpoch: pinned.root.recordEpoch, path: file.path,
+            revision: head, fileRevision: file.fileRevision };
         }
       }
       checkSource();
@@ -2615,9 +2620,26 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
           `工作文件 ${record.id} · ${row.source.path}#${row.source.documentPointer}`);
       }
       checkSource();
+      if (tracked && !tracked.current()) throw new Error('试播面板或文件已变化，请重新试播。');
       content.datapacks.push(pack.datapack);
       content.images.push(pack);
-      return this.currentGame.previewStoryWithContent(emptyStoryAuthoring(), target, content);
+      const stamp = evidence;
+      return this.currentGame.previewStoryWithContent(emptyStoryAuthoring(), target, content,
+        tracked && stamp ? (entryId, storyId) => {
+          const tables = tracked.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'];
+          const started = tracked.kind === 'story' ? storyId : entryId;
+          if (started !== tracked.id || !project.definitions.some(row => row.key === started
+            && row.source.path === stamp.path && tables.includes(row.table))) return;
+          const current = () => {
+            if (!tracked.current() || this.workingCopies.get(stamp.recordId) !== working
+              || this.workingCopies.authorHead(stamp.recordId) !== stamp.revision
+              || this.packageLibrary.getPack(stamp.recordId) !== record) return false;
+            try { checkSource(); return true; } catch { return false; }
+          };
+          if (current()) void this.packageLibrary.recordAuthorPreviewRun(stamp, current).catch(error => {
+            if (current()) tracked.onRecordError?.(error);
+          });
+        } : undefined);
     } catch (error) {
       return { ok: false as const, message: error instanceof Error ? error.message : String(error) };
     }

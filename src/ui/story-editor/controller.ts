@@ -40,7 +40,7 @@ import { conditionReferenceChoices } from './condition-reference-navi';
 import { isWorkingReferenceNamespace, storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 import { entryConditionField, STORY_CONDITION_TARGETS } from './condition-fields';
-import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
+import { openReferenceNavi, prepareHistoricalEntryReference, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
 import { hydrateStoryAuthoring, storyEntryDigest, structuredKey, structuredRoot, editStructuredValue, writeStructuredValue, constructStructuredValue, compileStoryAuthoring, copyStoryIdentity, addStoryAuthoringRow } from './authoring-model';
 import { ENTRY_FIELD_SEEDS } from './authoring-view';
 import { buildStoryRelations } from './relations-model';
@@ -828,7 +828,7 @@ export class StoryEditorController {
     const open = this.readWorkingTarget();
     const owns = open?.copy.recordId === history.recordId && open.path === history.path;
     const target = browse.target ?? { kind: 'story', id: history.path } as const;
-    const { ctx: scope, working, diagnostic } = historicalStoryProjection(ctx, state, target, owns ? history.document : undefined);
+    const { ctx: scope, working, diagnostic } = historicalStoryProjection({ ...ctx, historicalAuthorFile: view }, state, target, owns ? history.document : undefined);
     const active = () => this.historicalBrowse === browse && this.authorFileView?.generation === view.generation
       && this.authorFileView?.historical?.path === history.path && this.isOpen();
     const node = (id: string) => working.document?.nodes.some(row => row.id === id);
@@ -888,7 +888,9 @@ export class StoryEditorController {
         };
         root.addEventListener('click', browseOnly, { signal: abort.signal });
         root.addEventListener('keydown', browseOnly, { signal: abort.signal });
-        return () => abort.abort();
+        const prepare = () => prepareHistoricalEntryReference(root);
+        prepare();
+        return { afterContentUpdate: prepare, dispose: () => abort.abort() };
       },
       ...(column.slot === 'center' && (!owns || diagnostic) ? {
         content: '<p role="status" data-story-historical-unavailable>' + ctx.escapeHtml(diagnostic ?? '历史文件已不属于当前作者地址。请重新选择版本。') + '</p>',
@@ -3833,9 +3835,21 @@ export class StoryEditorController {
     const runtime = this.ctrl.workbenchContentRuntime;
     if (!runtime || this.pendingWorkingPreview) return;
     const browse = this.activeBrowseInstance;
-    const source = this.workingTargetSource();
+    const source = this.readWorkingTarget();
+    const inputGeneration = this.workingInputGeneration.get(browse.state);
+    const launch = { copy, target };
     const pending = this.pendingWorkingPreview = Symbol();
-    const result = await runtime.createWorkingStoryAuthoringPreview(copy, target);
+    const current = () => {
+      if (!canWrite() || !this.isOpen() || this.activeBrowseInstance !== browse
+        || this.pendingWorkingPreview !== pending && this.previewLaunch !== launch
+        || this.workingInputGeneration.get(browse.state) !== inputGeneration) return false;
+      const live = this.workingTargetSource();
+      return live?.copy === copy && live.id === source?.id && live.kind === source?.kind;
+    };
+    const result = await runtime.createWorkingStoryAuthoringPreview(copy, target, source && {
+      path: source.path, kind: source.kind, id: source.id, current,
+      onRecordError: () => this.updateAuthoringPreview('已开播，但无法记录这次试播的文件版本。'),
+    });
     if (this.pendingWorkingPreview !== pending) {
       if (result.ok) result.preview.close();
       return;
@@ -3847,7 +3861,7 @@ export class StoryEditorController {
       if (result.ok) result.preview.close();
       return;
     }
-    this.showAuthoringPreview(result, { copy, target }, trigger);
+    this.showAuthoringPreview(result, launch, trigger);
     this.requestRefresh();
   }
 

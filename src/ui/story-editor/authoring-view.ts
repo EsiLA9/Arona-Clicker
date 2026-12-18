@@ -177,7 +177,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
     <section class="story-editor-entry-section">
       <h3>入口身份</h3>
       <div class="story-editor-entry-grid story-editor-entry-identity">${fileEntry
-        ? `<div><span>入口 ID</span> <code>${e(id)}</code> <button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
+        ? `<div class="story-editor-entry-id" data-editor-key="entry-id"><span>入口 ID</span><code>${e(typeof fileEntry.id === 'string' ? fileEntry.id : id)}</code><button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
             <div class="linked-story-property">
               ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}
               <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment"${state.historical ? ' data-story-history-reference="' + (ctx.game.registry.stories.has(linkedStory) ? 'proven' : 'unavailable') + '"' : ''}>${state.historical

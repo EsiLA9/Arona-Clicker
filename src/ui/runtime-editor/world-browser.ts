@@ -28,6 +28,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
+import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import { authorVersionRow, type AuthorFileVersionTarget, type AuthorFileView, type AuthorVersionDocument } from '../workspace/author-file-versions';
 import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
@@ -145,14 +146,14 @@ function historicalWorldRows(document: AuthorVersionDocument, table: string) {
     row && typeof row === 'object' && !Array.isArray(row)) : [];
 }
 
-function historicalWorldReference(ctx: UIContext, document: AuthorVersionDocument): HistoricalWorldReference {
+function historicalWorldReference(ctx: UIContext, document: AuthorVersionDocument, view?: AuthorFileView): HistoricalWorldReference {
   return (tables, id) => {
     if (!id) return '未设置';
     const e = ctx.escapeHtml;
     const rows = tables.flatMap(table => historicalWorldRows(document, table))
       .filter(row => (row.id ?? row.resourceId) === id);
     const identity = `<code>${e(id)}</code>`;
-    if (rows.length !== 1) return `${identity} <small>${rows.length ? '此版本的目标不唯一' : '此文件无法确认历史目标'}</small>`;
+    if (rows.length !== 1) return `${identity}${rows.length ? ' <small>此版本的目标不唯一</small>' : ''}${renderAuthorSemanticReference(ctx, view, tables, id)}`;
     const row = rows[0];
     const name = [row.name, row.displayName, row.label, row.title].find(value => typeof value === 'string' && value && value !== id);
     return `<details><summary>${name ? e(String(name)) + ' · ' : ''}${identity}</summary>
@@ -347,7 +348,7 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
 }
 
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
-  authoringSource?: WorldAuthoringSource, history?: AuthorFileView['historical']): string {
+  authoringSource?: WorldAuthoringSource, history?: AuthorFileView['historical'], view?: AuthorFileView): string {
   const e = ctx.escapeHtml;
   const { target, packRecordId, recovery } = session.state.provider;
   if (history) {
@@ -356,7 +357,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     try {
       const table = worldTables[target.kind];
       const value = authorVersionRow(document, table, target.id) as WorldFields['value'];
-      const reference = historicalWorldReference(ctx, document);
+      const reference = historicalWorldReference(ctx, document, view);
       const defaults = table === 'spots' ? undefined : worldDefaults[table];
       const parentField = target.kind === 'area' ? 'initId' : target.kind === 'spot' ? 'areaId' : undefined;
       const parentId = parentField && value[parentField];
@@ -415,7 +416,7 @@ type OpenWorldCondition = (trigger: HTMLButtonElement, options: Parameters<typeo
 export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView): WorkspaceColumnSpec[] {
-  const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource, view?.historical);
+  const detail = renderWorldSessionDetail(ctx, session, copies, authoringSource, view?.historical, view);
   const binding = `${session.id}:${session.state.provider.recovery?.sourceKey ?? 'document'}:${view?.generation ?? 0}`;
   return [
     createEditorWorkspaceColumn(ctx, { ...worldColumns.detail, bindingKey: `world-detail:${binding}`, hostId: 'world-detail',

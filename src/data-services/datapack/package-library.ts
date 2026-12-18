@@ -4,7 +4,7 @@ import type { AuthorSwitchDraftRequest, AuthorSwitchDraftStamp } from './author-
 import { scopeCommit } from './manifest-scope';
 import { PackManager, packEditingMode, storedPackContentDigest, type AppliedPackSnapshot, type PackConfigurationDraft, type PackManagerSnapshot, type StoredPack } from './pack-manager';
 import { IndexedDbPackSnapshotStore, type AsyncPackSnapshotStore, type PackSnapshotStore } from './pack-storage';
-import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot } from './pack-file-storage';
+import type { AuthorDirectoryChange, AuthorFile, AuthorFileCommit, AuthorPackRoot, AuthorPreviewRun } from './pack-file-storage';
 import { forkAuthorFiles, generateAuthorFiles, prepareRuntimeImport, type AuthorPackPreview, type PreparedPackImport } from './pack-authoring-source';
 import { archiveAuthorRevision, type PreparedEditableArchive } from './pack-editable-archive';
 import { AuthorWriteConflict, type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
@@ -314,6 +314,23 @@ export class PackageLibrary {
     if (owner !== this.manager.getPack(recordId)) throw new Error('读取期间作者文件记录已变化。');
     if (!file) throw new Error(`修订 r${revision} 中没有文件：${path}`);
     return file;
+  }
+
+  async readAuthorPreviewRun(recordId: string, path: string): Promise<AuthorPreviewRun | undefined> {
+    const owner = this.manager.getPack(recordId);
+    if (!owner?.authorFiles || !owner.authorRecordEpoch || packEditingMode(owner) !== 'editing' || !this.hasAuthorFileStorage) return;
+    const store = this.authorStore();
+    const run = await store.readAuthorPreviewRun(recordId, path);
+    return store === this.asyncStore && owner === this.manager.getPack(recordId) && run?.recordEpoch === owner.authorRecordEpoch ? run : undefined;
+  }
+
+  async recordAuthorPreviewRun(run: AuthorPreviewRun, isCurrent: () => boolean): Promise<boolean> {
+    const { recordId, recordEpoch } = run;
+    const owner = this.manager.getPack(recordId);
+    if (!owner?.authorFiles || owner.authorRecordEpoch !== recordEpoch || packEditingMode(owner) !== 'editing' || !this.hasAuthorFileStorage) return false;
+    const store = this.authorStore();
+    const same = () => store === this.asyncStore && this.manager.getPack(recordId) === owner && isCurrent();
+    return same() && store.recordAuthorPreviewRun(run, same);
   }
 
   authorPathContinues(recordId: string, path: string, from: number, through?: number): Promise<boolean> {

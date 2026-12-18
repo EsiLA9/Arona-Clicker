@@ -148,7 +148,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     for (const button of liveActions.querySelectorAll<HTMLButtonElement>('button')) button.disabled = blocked;
     versions.reflect(versionControls);
     if (!versionSelectable || stale || awaitingProjection) {
-      for (const button of versionControls.querySelectorAll<HTMLButtonElement>('[data-author-version="baseline"],[data-author-version="applied"]')) button.disabled = true;
+      for (const button of versionControls.querySelectorAll<HTMLButtonElement>('[data-author-version="baseline"],[data-author-version="trial"]')) button.disabled = true;
     }
     versionNotice.innerHTML = versions.notice(ctx);
     const content = versions.content(ctx);

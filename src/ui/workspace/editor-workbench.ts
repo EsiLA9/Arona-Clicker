@@ -1,3 +1,5 @@
+import { resolveAuthorSemanticReference } from './author-semantic-reference';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { entityRoutes } from './entity-routes';
 import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, openAuthorFileVersions, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
@@ -160,7 +162,8 @@ export class EditorWorkbench {
   private issuedGeneration = 0;
   private loadedDescriptions = false;
 
-  constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = []) {
+  constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = [],
+    private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined) {
     for (const tool of tools) this.registerTool(tool);
     for (const explorer of explorers) this.registerExplorer(explorer);
   }
@@ -296,7 +299,13 @@ export class EditorWorkbench {
     if (editorLayout.state.mode !== 'advanced') this.fileVersionSelection.clear();
     const item = instance === this.browseInstances.active ? this.fileVersionSelection.current() : undefined;
     const historical = item && { source: item.source, recordId: item.target.copy.recordId, path: item.target.path, document: item.document };
-    return { generation, historical, canWrite: () => !historical && Boolean(owner && instance) && this.current === owner
+    let authorIndex: AuthoringProjectIndex | undefined;
+    let hasReadIndex = false;
+    const semanticReference = historical && this.currentAuthorIndex && { resolve: (tables: readonly string[], id: string) => {
+      if (!hasReadIndex) { hasReadIndex = true; authorIndex = this.currentAuthorIndex?.(); }
+      return resolveAuthorSemanticReference(authorIndex, historical.recordId, tables, id);
+    } };
+    return { generation, historical, semanticReference, canWrite: () => !historical && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
       && this.activationGeneration === activation && this.fileViewGeneration === generation };
   }

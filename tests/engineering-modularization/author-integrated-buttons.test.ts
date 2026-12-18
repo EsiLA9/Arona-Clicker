@@ -8,7 +8,7 @@ import { build } from 'esbuild';
 import { expect, it } from 'vitest';
 
 const chrome = process.env.ARONA_TEST_CHROME;
-it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted bytes without writes; explicitly stages a replacement and authors an unrelated device', async () => {
+it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps formal adoption separate from trial history; explicitly stages a replacement and authors an unrelated device', async () => {
   const bundle = await build({
     stdin: {contents: `
       import { IndexedDbPackSnapshotStore } from './src/data-services/datapack/pack-storage';
@@ -108,9 +108,9 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           await wait(()=>!readonly()?.hidden&&readonly()?.value.includes('重复键'),'original not shown as text');
           check(readonly()?.readOnly&&!popup('dialog.author-version-dialog[open]'),'preview is editable or nested');
           await unchanged();
-          await choose('applied');
-          await wait(()=>status()?.includes('r1 · 只读'),'adopted exact version not shown: '+status());
-          check(readonly()?.hidden&&popup('[data-working-version-text-status]')?.textContent.includes('UTF-8'),'invalid bytes rendered as text or lost their explanation');
+          await choose('trial');
+          await wait(()=>status()?.includes('还没有成功试播'),'formal adoption incorrectly appeared as a trial version');
+          check(readonly()?.hidden && popup('[data-author-version="use"]').disabled, 'missing trial allowed a replacement');
           await unchanged();
           popup('[data-author-version="current"]').click();
           await wait(()=>!inReview(),'return to current failed');
@@ -131,14 +131,14 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           history.value='2';
           popup('[data-modal-action="restore-history"]').click();
           await wait(async()=>same(await saved(),r2),'numbered history bytes changed or did not persist');
-          await choose('applied');
-          await wait(()=>status()?.includes('r1 · 只读'),'the current author revision was mistaken for the running version');
-          use();
-          await wait(()=>popup('[data-author-version-warning]'),'applied replacement lacks explicit confirmation');
-          await confirm();
-          await wait(()=>!inReview()&&!popup('[data-working-text-error]')?.hidden,'confirmed applied replacement did not restore invalid UTF-8');
-          popup('[data-modal-action="save"]').click();
-          await wait(async()=>same(await saved(),r1),'adopted bytes were decoded before replacement');
+          await choose('trial');
+          await wait(()=>status()?.includes('还没有成功试播'),'raw data falsely acquired a trial receipt');
+          popup('[data-author-version="current"]').click();
+          await wait(()=>!inReview(),'return from missing trial failed');
+          history.value='1';
+          popup('[data-modal-action="restore-history"]').click();
+          await wait(()=>!popup('[data-working-text-error]')?.hidden,'numbered history did not restore invalid UTF-8');
+          await wait(async()=>same(await saved(),r1),'numbered history lost the original invalid bytes');
           check(runtime.getAppliedWorkingRevision(id)===1 && same(await db.openAdoption().readHead(),adoptionHead),'restore moved the running head');
           modal.close();
           runtime.workingCopies.forgetAuthorView(id);
@@ -188,10 +188,11 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original and adopted byte
           worldVersions.click();
           await wait(()=>popup('[data-author-version-content]')?.textContent.includes('credit_printer'),'World Ribbon cannot show original');
           await wait(()=>popup('[data-author-version-status]')?.textContent.includes('上一大版本 · r0 · 只读'),'World baseline not reviewed');
-          const appliedVersion = popup('[data-author-version="applied"]');
-          check(appliedVersion.disabled && appliedVersion.title.includes('没有采用这份文件'),'temporary demo falsely had a formal adoption');
-          check(popup('[data-author-version-status]')?.textContent.includes('上一大版本'),
-            'missing applied version displaced the available original');
+          const appliedVersion = popup('[data-author-version="trial"]');
+          appliedVersion.click();
+          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('还没有成功试播'),
+            'temporary demo falsely had a prior trial');
+          check(popup('[data-author-version="use"]').disabled,'missing trial was allowed to replace the working file');
           popup('[data-author-version="current"]').click();
           await wait(()=>!popup('[data-author-version-content]'),'cannot return from World preview');
           check(popup('[data-author-version="use"]').disabled,'current edit allows historical replacement');

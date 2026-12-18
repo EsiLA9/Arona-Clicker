@@ -329,7 +329,7 @@ function renderStoryInspector(ctx: UIContext, state: StoryEditorState, draft: St
     <div class="editor-author-actions">${state.historical ? '<span>目录：' + e(draft.document.directoryId ?? draft.document.hierarchyString ?? '未声明') + '</span>' : `<button type="button" class="mini-action" data-editor-directory="story">${draft.document.directoryId || draft.document.hierarchyString ? '定位正文目录' : state.readOnlyReason ? '查看正文目录' : '选择正文目录'}</button>`}${!state.historical && draft.document.hierarchyString ? `<span>${e(draft.document.hierarchyString)}</span>` : ''}</div>
     <div class="story-editor-identity-field" role="group" aria-label="Story ID"><span>Story ID</span><div class="story-editor-readonly"><code>${e(draft.document.id)}</code><button type="button" class="mini-action" data-editor-action="rename-id"${(state.storageBlocked || Boolean(state.readOnlyReason && !(draft.targetPackId && storyEditingMods(ctx.game).some(pack => (pack.packRecordId ?? pack.id) === draft.targetPackId))))?' disabled':''}>更改 ID</button></div></div>
     ${draft.sourceId && draft.sourceId !== draft.document.id ? `<div class="story-editor-identity-field" role="group" aria-label="原 Story ID"><span>原 Story ID</span><div class="story-editor-readonly"><code>${e(draft.sourceId)}</code></div></div>` : ''}
-    <p class="editor-author-hint">${state.historical ? '来源仅限同一历史文件，未确认的引用保留原 ID。' : working ? '名称与公开简介自动保存到工作文件，返回游戏时应用。' : '草稿保存在本机；保存到运行内容会立即生效，仅当前运行有效。'}</p></div>`;
+    <p class="editor-author-hint">${state.historical ? '历史内容保留原 ID；若同 Mod 当前有对应目标，可以另开当前编辑版。' : working ? '名称与公开简介自动保存到工作文件，返回游戏时应用。' : '草稿保存在本机；保存到运行内容会立即生效，仅当前运行有效。'}</p></div>`;
   return `<div class="story-editor-story-inspector" data-editor-key="story-inspector:${e(draft.draftId)}"><div data-story-inspector-tabs>${tabs}</div>
     ${panel('overview', overview)}
     ${panel('relations', `${renderStoryRelations(ctx,state)}${renderStoryAuthoringEntryRelations(ctx, state, draft, working?.located)}`)}
@@ -546,6 +546,9 @@ export function describeStoryEditorExplorer(ctx: UIContext, state: StoryEditorSt
     }],
   };
 }
+function historicalPreviewFooter(): string {
+  return '<div class="editor-author-actions story-editor-actions--tools"><button type="button" class="mini-action" data-editor-key="quick-preview" disabled title="请先设为当前编辑版，再用当前内容试播">试播</button><span class="editor-author-hint">先设为当前编辑版，即可试播。</span></div>';
+}
 function editorHistoryHeader(ctx: UIContext, state: StoryEditorState, title: string): string {
   return renderWorkspaceTitlebar(ctx, 'center', title, undefined,
     `<div class="story-editor-history" role="group" aria-label="浏览历史"><button type="button" class="workspace-back" data-editor-action="history-back" aria-label="后退" title="后退"${state.visitIndex > 0 ? '' : ' disabled'}>←</button><button type="button" class="workspace-back" data-editor-action="history-forward" aria-label="前进" title="前进"${state.visitIndex >= 0 && state.visitIndex < state.visits.length - 1 ? '' : ' disabled'}>→</button></div>`);
@@ -587,7 +590,7 @@ export function createStoryEditorFlowColumn(ctx: UIContext, state: StoryEditorSt
     header: editorHistoryHeader(ctx, state, title),
     bodyOverlay: (document ? renderStoryPerformanceEditing(ctx, state, document) : '') + positionTools,
     content: `<div class="story-editor-flow" data-editor-key="flow"${workingOrder ? ' data-story-working-order' : ''}>${document ? renderStoryEditorScene(ctx, document.startContext, true) : ''}${flow}</div>`,
-  footer: state.historical ? '' : `<div class="story-editor-composer" data-editor-key="composer">${advanced ? (state.target ? advancedDocumentControls(ctx, state, commands, working) : '') : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}<span data-editor-status>${working ? '' : draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
+  footer: state.historical ? historicalPreviewFooter() : `<div class="story-editor-composer" data-editor-key="composer">${advanced ? (state.target ? advancedDocumentControls(ctx, state, commands, working) : '') : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="正文操作">${commands.info}${commands.preview}${commands.save}${commands.pack}${commands.apply}<span data-editor-status>${working ? '' : draft?.dirty ? state.readOnlyReason ? '已保留' : '未保存' : draft?.persisted ? '已保存' : ''}</span></div>`}
       ${sourceStatus(ctx, state)}
       ${workingSaveStatus(ctx, working)}
       ${advanced ? '' : authorFileActions(state, working)}
@@ -633,7 +636,7 @@ export function createStoryEditorBusinessColumns(ctx: UIContext, state: StoryEdi
       content: `<div data-editor-key="entry-page" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${entry && (state.entryEditorTab ?? 'basic') === 'basic'
         ? renderStoryCardOverview(ctx, 'entry', entry.id, name, entry.cardGradient, !state.storageBlocked && !state.readOnlyReason, storyEntryType(entry)) : ''}${entry ? renderStoryEntryFields(ctx, state, working) : empty(working ? '当前工作文件无法定位该 Entry。'
           : pendingRemoval ? '已从草稿移除此入口。保存到编辑态包后更新该包。' : '该 Entry 已不存在。')}</div>`,
-      footer: !state.historical && (entry || pendingRemoval || state.suspendedDraftId) ? `${editorLayout.state.mode === 'advanced' ? advancedDocumentControls(ctx, state, commands, working) : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${editorLayout.state.mode === 'classic' ? authorFileActions(state, working) : ''}<p class="editor-author-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="editor-author-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
+      footer: state.historical ? historicalPreviewFooter() : (entry || pendingRemoval || state.suspendedDraftId) ? `${editorLayout.state.mode === 'advanced' ? advancedDocumentControls(ctx, state, commands, working) : `<div class="editor-author-actions story-editor-actions--tools" role="group" aria-label="入口操作">${commands.preview}${commands.save}${commands.check}${commands.pack}${commands.apply}</div>`}${sourceStatus(ctx, state)}${workingSaveStatus(ctx, working)}${editorLayout.state.mode === 'classic' ? authorFileActions(state, working) : ''}<p class="editor-author-hint" role="status"${state.notice ? '' : ' hidden'}>${ctx.escapeHtml(state.notice ?? '')}</p><p class="editor-author-error" role="status"${state.error ? '' : ' hidden'}>${ctx.escapeHtml(state.error ?? '')}</p>` : '' },
     { ...baseColumn(ctx, state, 'story-editor-inspector', 'right', 'Entry 属性'),
       content: `<div data-editor-key="entry-inspector" data-editor-entry-page="${ctx.escapeHtml(state.target.id)}">${renderStoryRelations(ctx,state)}${renderStoryFlagCatalog(ctx,state)}</div>` });
   } else columns.push(createStoryEditorFlowColumn(ctx, state, working), createStoryEditorInspectorColumn(ctx, state, working));

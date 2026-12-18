@@ -484,7 +484,7 @@ export class UIController {
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
       ...entityExplorers(() => this, seed => this.openWorkbenchToolRecord(seed)).map(type => ({
         ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
-      }))]);
+      }))], () => this.authoringProjectIndex());
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, {
     copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void;
@@ -2571,6 +2571,22 @@ export class UIController {
         else this.closeEditorBrowseInstance(button.dataset.editorInstance);
         return;
       }
+      const currentReference = element?.closest<HTMLButtonElement>('button[data-author-semantic-reference]');
+      if (currentReference) {
+        event.preventDefault(); event.stopPropagation();
+        const view = this.workbench.authorFileView();
+        let target: unknown;
+        try { target = JSON.parse(currentReference.dataset.authorSemanticReference ?? ''); } catch { return; }
+        if (!view.historical || !Array.isArray(target) || target.length !== 3 || target[0] !== view.generation
+          || !Array.isArray(target[1]) || target[1].some(table => typeof table !== 'string')
+          || typeof target[2] !== 'string') return;
+        const [tables, id] = [target[1] as string[], target[2]];
+        const result = view.semanticReference?.resolve(tables, id);
+        if (result?.kind !== 'one' || !this.openAuthorDeclaration(view.historical.recordId, result.table, id)) {
+          this.toast.show('当前同 Mod 中的目标已变化或无法打开；历史版本未改变。', 'error');
+        }
+        return;
+      }
       if (action === 'author-file-version' && button) {
         event.preventDefault(); event.stopPropagation();
         const blocked = this.workbench.changeActiveFileVersion(this.createPanelUIContext(), button,
@@ -4152,6 +4168,13 @@ hasUnsubmittedAuthorInput(): boolean {
 
   private refreshWorkbenchData(packChanged: boolean, workingRecordId?: string): void {
     if (this.destroyed || !this.workbench.isOpen || this.packInteractionBlocked()) return;
+    const historical = this.workbench.authorFileView().historical;
+    if (historical && (!workingRecordId || historical.recordId === workingRecordId)) {
+      // Re-resolve only navigation to current references while the historical document remains pinned.
+      this.refreshWorkbenchFileView();
+      this.refreshMountedEditorExplorer();
+      return;
+    }
     if (this.storyEditor.isOpen() && (!workingRecordId || this.storyEditor.state.target?.kind === 'entry')) {
       this.storyEditor.requestRefresh();
       if (this.workbench.activeExplorerType !== 'story') this.refreshMountedEditorExplorer();
