@@ -122,6 +122,21 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       const head = saved?.files.some(file => file.path === old.address[2]) ? saved.head : undefined;
       return Boolean(next && head !== undefined && port.open(seed(old.address, head, next.copy), true));
     },
+    fileVersions(_ctx, state) {
+      const runtime = port.runtime();
+      const draft = state.tool as Draft;
+      const next = source(draft);
+      if (!runtime || !next) return;
+      return { runtime, copy: next.copy, path: next.file.path,
+        isCurrent: () => port.current() && port.active(state) && port.runtime() === runtime
+          && Boolean(source(draft)),
+        replacementBlocked: () => draft.input === undefined ? undefined : '此标签有未提交的 Markdown 输入。请先保存或处理输入。',
+        onChanged: copy => {
+          draft.copy = draft.accepted = copy;
+          saveFor(draft, next);
+          port.refresh(state);
+        } };
+    },
     hasPendingInput: state => (state.tool as Draft).input !== undefined,
     closePlan(state) {
       const draft = state.tool as Draft;

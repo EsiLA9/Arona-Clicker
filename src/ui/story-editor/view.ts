@@ -273,15 +273,17 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly document?: StoryDraft['document'];
   readonly located: boolean;
   readonly entityFile?: boolean;
+  readonly fileVersions?: boolean;
   readonly bodyLocked: boolean;
   readonly startContextLocked: boolean;
   readonly deleteLocked: boolean;
 }
 
 function authorFileActions(state: StoryEditorState, working?: StoryWorkingView): string {
-  if (!working?.entityFile) return '';
-  const versions = editorLayout.state.mode === 'classic'
-    ? button('review-author-versions', '版本…', state.storageBlocked) : '';
+  const versions = working?.fileVersions && editorLayout.state.mode === 'classic'
+    ? '<button type="button" class="mini-action" data-editor-workspace-action="review-author-file-versions"'
+      + (state.storageBlocked ? ' disabled' : '') + '>版本…</button>' : '';
+  if (!working?.entityFile) return versions;
   return versions + `<details data-editor-key="author-file-actions"><summary>更多</summary>${working.document ? '<button type="button" class="mini-action mini-action--danger" data-editor-action="remove-working-story">删除 Story</button>' : ''}${authorConflictControls}</details>`;
 }
 
@@ -426,8 +428,6 @@ function storyRibbonTools(ctx: UIContext, state: StoryEditorState, draft: StoryD
     + tool('trash', '删除草稿', 'delete-draft', { kind: 'editor', reason: actions.delete.disabledReason })) : '';
   return renderEditorToolGroup('文档',
     (hasDocument ? tool('save', fileSave ? '保存工作文件' : '保存草稿', 'save', { kind: 'editor', large: true, reason: fileSave && !state.storageBlocked ? undefined : actions.save.disabledReason }) : '')
-    + (working?.entityFile ? tool('restart', '版本…', 'review-author-versions',
-      { kind: 'editor', reason: state.storageBlocked ? '作者编辑不可用。' : undefined }) : '')
     + stack(tool('open', '打开…', 'open') + tool('new', '新建 Story', 'new', { kind: 'editor', reason: actions.new.disabledReason })
       + (hasDocument ? tool('locate', '在目录中定位', 'locate') : '')))
     + (hasDocument ? renderEditorToolGroup('试播', tool('play', '试播', 'preview',

@@ -171,6 +171,23 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   };
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
+    fileVersions(_ctx, state) {
+      const ctrl = host();
+      const runtime = ctrl.workbenchContentRuntime;
+      const draft = state.tool as EntityDraft;
+      const row = resolveEntityDocument(ctrl, draft.identity);
+      const copy = row && runtime?.workingCopies.get(row.record);
+      if (!runtime || !row?.path || !copy || row.revision !== copy.revision) return;
+      const revision = ctrl.host.packs.getRunningPackRevision?.();
+      const same = () => ctrl.workbenchContentRuntime === runtime && !ctrl.host.packs.isPackInteractionBlocked?.()
+        && ctrl.host.packs.getRunningPackRevision?.() === revision;
+      return { runtime, copy, path: row.path, isCurrent: same,
+        replacementBlocked: () => draft.inputs.size ? '请先保存或处理此标签未提交的实体字段。' : undefined,
+        onChanged: next => {
+          view(draft, runtime.workingCopies).accepted = next;
+          ctrl.refreshEntityDocument(state);
+        } };
+    },
     hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
     closePlan: state => {
       const draft = state.tool as EntityDraft;

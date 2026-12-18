@@ -1,4 +1,5 @@
 import { entityRoutes } from './entity-routes';
+import { hasAuthorFileVersionTarget, openAuthorFileVersions, renderAuthorFileVersionCommand, type AuthorFileVersionTarget } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
@@ -6,7 +7,7 @@ import type { PackWorkingCopy } from '../../data-services/datapack/working-copy'
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
-import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
+import { editorLayout, editorToolIcon, editorWorkspaceEdges, renderEditorToolGroup, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
 import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
 import type { AuthorWorkbenchClosePlan } from './author-workbench-close';
 import type { UIContext } from '../runtime/context';
@@ -42,6 +43,7 @@ export interface WorkbenchToolProvider {
   hasPendingInput?(state: WorkbenchToolState): boolean;
   closePlan?(state: WorkbenchToolState): AuthorWorkbenchClosePlan | undefined;
   observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
+  fileVersions?(ctx: UIContext, state: WorkbenchToolState): AuthorFileVersionTarget | undefined;
   locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
   dispose?(state: WorkbenchToolState): void;
 }
@@ -53,6 +55,7 @@ export interface WorkbenchDocumentProvider {
   prepare?(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable: boolean): void;
   project(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined;
   back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
+  fileVersions?(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): AuthorFileVersionTarget | undefined;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   locate?(instance: BrowseInstance<EditorBrowseInstanceState>, ctx: UIContext): EditorWorkbenchPlacement | undefined;
   closePlan?(instance: BrowseInstance<EditorBrowseInstanceState>): AuthorWorkbenchClosePlan | undefined;
@@ -279,6 +282,24 @@ export class EditorWorkbench {
       : this.document(active.providerKey)?.project(ctx, active, slots);
   }
 
+  private activeFileVersions(ctx: UIContext): AuthorFileVersionTarget | undefined {
+    const active = this.browseInstances.active;
+    if (!active) return;
+    return active.kind === 'tool' && 'tool' in active.state
+      ? this.tool(active.providerKey)?.fileVersions?.(ctx, active.state)
+      : this.document(active.providerKey)?.fileVersions?.(ctx, active);
+  }
+
+  reviewActiveFileVersions(ctx: UIContext, trigger: HTMLElement, isActive: () => boolean): void {
+    const owner = this.activeRibbonToken();
+    if (!owner || !isActive() || this.transitioning
+      || (trigger.closest('.editor-workspace__ribbon') && !this.guardRibbonCommand(trigger))) return;
+    const target = this.activeFileVersions(ctx);
+    if (!hasAuthorFileVersionTarget(target)) return;
+    openAuthorFileVersions({ ...target,
+      isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, trigger);
+  }
+
   backActive(): boolean {
     const active = this.browseInstances.active;
     if (!active || active.kind === 'tool') return false;
@@ -427,12 +448,15 @@ export class EditorWorkbench {
         workspaceOwner: 'editor-workbench', hostId: 'editor-inspector', themeScope: 'right.editor', title: '属性',
         visible: editorLayout.state.mode === 'advanced', content: '' })];
     const token = this.activeRibbonToken();
-    const owned = business && { ...business, commands: token && business.commands
+    const commands = (business?.commands ?? '') + (business && !business.temporaryView
+      && hasAuthorFileVersionTarget(this.activeFileVersions(ctx))
+      ? renderEditorToolGroup('文件', renderAuthorFileVersionCommand(ctx)) : '');
+    const owned = business && { ...business, commands: token && commands
       // A keyed boundary prevents the reconciler from silently repurposing a retained control
       // (e.g. the Save button for a different Story tab) by mutating its ownership attribute.
-      ? `<div data-editor-key="workbench-ribbon:${token}" style="display:contents">${business.commands.replace(
+      ? `<div data-editor-key="workbench-ribbon:${token}" style="display:contents">${commands.replace(
         /<(button|a|input|select)\b/gi, `<$1 ${ribbonOwnerAttribute}="${token}"`)} </div>`
-      : business.commands };
+      : commands };
     const chrome = createEditorWorkbenchChrome(composition, owned);
     return { context: composition, chrome, frame: createEditorWorkspaceFrame('editor-workbench', columns) };
   }

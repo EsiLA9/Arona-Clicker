@@ -345,8 +345,9 @@ try {
       assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
       if (revision === 2) {
         await clickVisible('[data-working-file-versions]');
-        await wait(() => evaluate("document.querySelector('[data-author-version-status]')?.textContent.includes('原版不可用')"),
+        await wait(() => evaluate("document.querySelector('[data-author-version-availability]')?.textContent.includes('原版不可用')"),
           'new file incorrectly appeared in the author baseline');
+        await wait(() => evaluate("document.querySelector('[data-author-version=applied]')?.disabled === false"), 'running author version is not selectable');
         await clickVisible('[data-author-version="applied"]');
         await wait(() => evaluate("document.querySelector('[data-author-version-preview]')?.textContent.includes('原生作者 r1')"),
           'the running author file was not loaded in the read-only version panel');

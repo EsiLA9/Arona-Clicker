@@ -1710,7 +1710,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       throw new Error('当前文档或所选版本已变化，未替换工作稿。');
     }
     return this.workingCopies.restoreAuthorBytes(copy, path,
-      () => this.packageLibrary.readAuthorFileAt(recordId, path, revision, version), same, { replaceEdit: true });
+      () => this.packageLibrary.readAuthorFileAt(recordId, path, revision, version), same, { stageOnly: true });
   }
 
   async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline' | 'applied',

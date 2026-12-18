@@ -8,7 +8,7 @@ import { bindDatapackActions } from './controller-actions-datapack';
 import { storyBrowseIdentity } from '../story-editor/workspace-session';
 import { EditorWorkspaceTheme } from '../workspace/editor-workspace-appearance';
 import type { EditorWorkspaceView } from '../workspace/editor-workspace';
-import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, reviewWorldFileVersions, worldWorkingClosePlan, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
+import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, worldFileVersionTarget, worldWorkingClosePlan, type WorldEntityRef, type WorldBrowserSession } from '../runtime-editor/world-browser';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { EditorLocationHistory, type EditorLocation } from '../workspace/editor-location-history';
@@ -2564,11 +2564,9 @@ export class UIController {
         else this.closeEditorBrowseInstance(button.dataset.editorInstance);
         return;
       }
-      if (action === 'review-world-file-versions' && button) {
-        const world = this.activeWorldBrowseInstance();
-        const runtime = this.workbenchContentRuntime;
-        if (world && runtime) reviewWorldFileVersions(this.createPanelUIContext(), world, runtime, button,
-          () => this.workbench.isOpen && this.activeWorldBrowseInstance()?.state === world.state);
+      if (action === 'review-author-file-versions' && button) {
+        event.preventDefault(); event.stopPropagation();
+        this.workbench.reviewActiveFileVersions(this.createPanelUIContext(), button, this.captureActiveWorkbenchView());
         return;
       }
       if (action === 'return-location') {
@@ -3570,6 +3568,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const unavailable = () => new Error('无法准备工作台目标。');
     this.workbench.registerDocument({
       id: 'story', open: request => this.openStoryResource(request),
+      fileVersions: () => this.storyEditor.workingFileVersionTarget(),
       restore: target => {
         if (target.view !== 'blank') return;
         const seed = createStoryBrowseInstanceSeed();
@@ -3601,6 +3600,7 @@ hasUnsubmittedAuthorInput(): boolean {
         if (!(world.target || world.recovery) || !this.enterEditorRoute('world-editor', true, true)) throw unavailable();
       },
       project: (ctx, target) => this.projectWorldDocument(ctx, target as WorldBrowserSession),
+      fileVersions: (ctx, target) => worldFileVersionTarget(ctx, target as WorldBrowserSession, this.workbenchContentRuntime),
       back: () => this.closeEditorWorkspace(),
       duplicate: () => this.duplicateWorldResource(),
       closePlan: instance => worldWorkingClosePlan(instance as WorldBrowserSession, this.workbenchContentRuntime?.workingCopies),
@@ -3616,6 +3616,7 @@ hasUnsubmittedAuthorInput(): boolean {
         if (directory.unavailable || !directory.management.resource.initId) throw unavailable();
       },
       project: (ctx, target) => this.storyEditor.directoryBusinessProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
+      fileVersions: (_ctx, target) => this.storyEditor.directoryFileVersionTarget(target as BrowseInstance<StoryDirectoryBrowseState>),
       back: target => { this.closeEditorBrowseInstance(target.id); },
       locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
         sourceKey: (active.state as StoryDirectoryBrowseState).management.resource.sourceKey } : undefined,

@@ -89,6 +89,8 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const authorFiles = copies.isAuthorView(id);
   const isWritable = (path: string) => editableWorkingFile(path) || (authorFiles && isWorkingMarkdown(path));
   let changed = false;
+  let composing = false;
+  let unaccepted = false;
   const save = (): void => {
     if (history.owns(copy)) return;
     void copies.flush(copy).catch(() => {}); // The persistence subscriber reports the result for the active copy.
@@ -188,8 +190,10 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const versionButton = dialog.querySelector<HTMLButtonElement>('[data-working-file-versions]');
   versionButton?.addEventListener('click', () => {
     const path = select.value;
-    if (path) openAuthorFileVersions(runtime, copy, path, versionButton,
-      () => dialog.isConnected && canEdit() && select.value === path, () => { changed = true; });
+    if (path) openAuthorFileVersions({ runtime, copy, path,
+      isCurrent: () => dialog.isConnected && canEdit() && select.value === path,
+      replacementBlocked: () => composing || unaccepted ? '请先处理此文件编辑框中尚未提交的输入。' : undefined,
+      onChanged: () => { changed = true; } }, versionButton);
   });
   const openMarkdown = dialog.querySelector<HTMLButtonElement>('[data-workbench-open-markdown]');
   const markdownProvider = ctrl.workbench?.tool(markdownProviderKey);
@@ -322,6 +326,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     void showPackWorkState(status, () => runtime.readPackWorkStates([id]), () => request === statusRequest);
   };
   const showFile = (): void => {
+    composing = unaccepted = false;
     if (versionButton) versionButton.disabled = !select.value;
     if (openMarkdown) openMarkdown.disabled = !isWorkingMarkdown(select.value);
     refreshOrganization?.();
@@ -389,15 +394,16 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (text.readOnly) return;
     if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     writing = true;
-    try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); changed = true; }
-    catch (error) { status.textContent = String(error instanceof Error ? error.message : error); return; }
+    try { copy = copies.writeFrom(copy, [{ path: select.value, text: text.value }]); changed = true; unaccepted = false; }
+    catch (error) { unaccepted = true; status.textContent = String(error instanceof Error ? error.message : error); return; }
     finally { writing = false; }
     showRevision();
   };
   text.addEventListener('input', event => {
     if (!(event instanceof InputEvent) || !event.isComposing) recordInput();
   });
-  text.addEventListener('compositionend', recordInput);
+  text.addEventListener('compositionstart', () => { composing = true; });
+  text.addEventListener('compositionend', () => { composing = false; recordInput(); });
   showFile();
   showRevision();
   if (source) {

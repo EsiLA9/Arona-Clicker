@@ -1,3 +1,4 @@
+import { openAuthorFileVersions } from './author-file-versions';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { createAuthorEditorHistory } from './author-editor-history';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
@@ -55,7 +56,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
   const dialog = ctrl.modal.open({
     title: '数据包定义字段', appearance: 'editor', width: 960,
     body: '<label>定义 <select data-working-definition-list></select></label><p data-working-definition-address></p><div data-working-definition-fields></div><p role="status" data-working-definition-status></p><p data-working-definition-diagnostics hidden></p>',
-    footer: '<button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
+    footer: '<button type="button" class="mini-action" data-working-definition-versions disabled>版本…</button><button class="mini-action" data-modal-action="open-file">打开当前文件</button><button class="mini-action" data-modal-action="reload">重新读取</button><button class="mini-action" data-modal-action="undo">撤销编辑</button><button class="mini-action" data-modal-action="redo">重做</button><button class="mini-action" data-modal-action="save">立即保存</button><button class="modal-close">完成</button>',
     onClose: () => { history.dispose(); unsubscribe(); unsubscribePersistence(); save(); },
     onAction: action => {
       if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
@@ -77,6 +78,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       save();
     },
   });
+  const versions = dialog.querySelector<HTMLButtonElement>('[data-working-definition-versions]')!;
   const list = dialog.querySelector<HTMLSelectElement>('[data-working-definition-list]')!;
   const fields = dialog.querySelector<HTMLElement>('[data-working-definition-fields]')!;
   const address = dialog.querySelector<HTMLElement>('[data-working-definition-address]')!;
@@ -91,6 +93,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     if (!dialog.isConnected) { unsubscribe(); return; }
     if (writing || next === copy) return;
     stale = true;
+    versions.disabled = true;
     status.textContent = '工作文件已变化，请重新读取后继续编辑。';
   });
   const message = (error: unknown) => error instanceof Error ? error.message : String(error);
@@ -106,6 +109,21 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
       statusRequest++;
       status.textContent = `保存失败：${message(error)}`;
     } else showStatus();
+  });
+  versions.hidden = !copies.isAuthorView(id);
+  versions.addEventListener('click', () => {
+    const owner = selected;
+    if (stale || !owner || owner.recordId !== copy.recordId || owner.revision !== copy.revision) return;
+    const same = () => dialog.isConnected && canEdit() && selected === owner;
+    openAuthorFileVersions({ runtime, copy, path: owner.path, isCurrent: same,
+      replacementBlocked: () => fields.querySelector<HTMLTextAreaElement>('[data-working-new-value]')?.value.trim()
+        ? '新增定义表单有未提交的输入，请先处理。' : undefined,
+      onChanged: next => {
+        if (!same()) return;
+        copy = next;
+        stale = false;
+        refresh();
+      } }, versions);
   });
   let options: Array<NonNullable<typeof selected>> = [];
   const refresh = () => {
@@ -145,6 +163,7 @@ function openDefinitions(ctrl: UIController, runtime: WorkbenchContentRuntime, i
     const conflicts = selected ? files.flatMap(item => item.rows.filter(candidate => candidate.table === selected!.table && candidate.id === selected!.id)
       .map(candidate => `${item.path}#${candidate.pointer}`)) : [];
     const ambiguous = conflicts.length > 1;
+    versions.disabled = stale || !row || ambiguous;
     address.textContent = selected ? `读取地址：${selected.recordId} · r${selected.revision} · ${selected.path} · ${selected.table} · ${selected.id} · ${selected.pointer}` : '';
     const pending = (copy.fieldInputs ?? []).map((input, i) => ({ input, i })).filter(({ input }) =>
       visibleTables.includes(input.table as WorkingTable));

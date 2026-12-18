@@ -622,10 +622,10 @@ export class PackWorkingCopies {
 
   /** The history/restore action owns a whole file, not a parsed leaf or a lossy text buffer. */
   async restoreAuthorBytes(copy: PackWorkingCopy, path: string, read: () => Promise<AuthorFile>,
-    isCurrent: () => boolean = () => true, options?: { readonly replaceEdit: true }): Promise<PackWorkingCopy> {
+    isCurrent: () => boolean = () => true, options?: { readonly stageOnly: true }): Promise<PackWorkingCopy> {
     const id = copy.recordId;
     const author = this.authors.get(id);
-    const fieldInputs = options?.replaceEdit ? copy.fieldInputs?.filter(input => input.path !== path) : copy.fieldInputs;
+    const fieldInputs = copy.fieldInputs;
     const requireCurrent = () => {
       if (!author || this.authors.get(id) !== author || this.get(id) !== copy || !isCurrent()) {
         throw new Error('读取期间作者文件或来源已变化。');
@@ -680,7 +680,7 @@ export class PackWorkingCopies {
     fileRevisions.set(next, { base: previous?.base ?? copy.revision, changed });
     this.recordHistory(id, copy, next, path);
     this.replace(next, undefined, undefined, paths);
-    if (!options?.replaceEdit) await this.flush(next);
+    if (!options?.stageOnly) await this.flush(next);
     return next;
   }
 

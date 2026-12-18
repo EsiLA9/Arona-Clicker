@@ -8,11 +8,13 @@ import type {WorkbenchToolProvider} from './editor-workbench';
 import {createEditorWorkspaceColumn} from './editor-workspace-frame';
 import {entityRoute} from './entity-routes';
 import type {documentSeed} from './entity-document';
+import { openPackWorkingFile } from './pack-working-files';
 
 interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
+const pending = (draft: SettingDraft) => draft.text !== (draft.savedText ?? JSON.stringify(draft.original ?? {}, null, 2));
 function enabled(ctrl:UIController,id:string) {
   const query = ctrl.host.packs;
-  return !query.isPackInteractionBlocked?.() && query.getRunningPackSources?.().some(p=>p.packRecordId===id);
+  return !query.isPackInteractionBlocked?.() && Boolean(query.getRunningPackSources?.().some(p=>p.packRecordId===id));
 }
 
 export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnType<typeof documentSeed>)=>boolean) {
@@ -50,7 +52,38 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
   return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
     hasPendingInput(state) {
       const draft = state.tool as SettingDraft;
-      return draft.text !== (draft.savedText ?? JSON.stringify(draft.original ?? {}, null, 2));
+      return pending(draft);
+    },
+    fileVersions(_ctx,state) {
+      const ctrl = host();
+      const draft = state.tool as SettingDraft;
+      const runtime = ctrl.workbenchContentRuntime;
+      const copy = runtime?.workingCopies.get(draft.id);
+      if (!runtime || !copy || !enabled(ctrl,draft.id)) return;
+      const revision = ctrl.host.packs.getRunningPackRevision?.();
+      const same = () => enabled(ctrl,draft.id) && ctrl.host.packs.getRunningPackRevision?.() === revision
+        && ctrl.workbenchContentRuntime === runtime;
+      try {
+        const source = readSetting(copy,draft.key);
+        if (source.value === undefined || source.path !== draft.path) return;
+        return { runtime, copy, path: source.path, isCurrent: same,
+          replacementBlocked: () => pending(draft) ? '此页有未提交的包级设置输入。请先保存或处理输入。' : undefined,
+          onChanged: next => {
+            try {
+              const updated = readSetting(next,draft.key);
+              draft.path = updated.path;
+              draft.original = updated.value;
+              draft.savedText = draft.text = JSON.stringify(updated.value ?? {},null,2);
+              draft.message = '已替换工作文件，正在保存。';
+            } catch { draft.message = '已替换工作文件，请在文件编辑器核对配置。'; }
+            ctrl.render();
+            void runtime.workingCopies.flush(next).then(() => {
+              if (!same() || pending(draft)) return;
+              draft.message = '已保存 r' + next.revision;
+              ctrl.render();
+            }, error => ctrl.toast.show('包级设置保存失败：' + String(error),'error'));
+          } };
+      } catch { return; }
     },
     project(ctx,state){
       const draft=state.tool as SettingDraft;
@@ -60,6 +93,7 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',title:slot==='center'?entityRoute(draft.key)!.label:'设置来源',
         content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(draft.path)}</code>`:
           `<label class="editor-author-property">${draft.key}<textarea rows="18" data-setting-value>${e(draft.text)}</textarea></label>
+          <button class="mini-action" data-setting-file>打开源文件</button>
           <button class="mini-action" data-save-setting>${draft.original===undefined?'未声明 · 创建配置':'保存配置'}</button>
           <p role="status">${e(draft.message)}</p>`,
         bind(root,signal){
@@ -68,7 +102,18 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
             if(event.target instanceof HTMLTextAreaElement)draft.text=event.target.value;
           },{signal});
           root.addEventListener('click',async event=>{
-            if(!(event.target instanceof Element)||!event.target.closest('[data-save-setting]'))return;
+            if(!(event.target instanceof Element))return;
+            if(event.target.closest('[data-setting-file]')) {
+              const ctrl = host();
+              const runtime = ctrl.workbenchContentRuntime;
+              const current = ctrl.captureActiveWorkbenchView();
+              const copy = runtime?.workingCopies.get(draft.id);
+              if (copy?.baseline.some(file => file.path === draft.path) && runtime) {
+                openPackWorkingFile(ctrl,runtime,draft.id,draft.path,() => current() && enabled(ctrl,draft.id));
+              } else ctrl.toast.show('当前设置还没有可打开的源文件。','error');
+              return;
+            }
+            if(!event.target.closest('[data-save-setting]'))return;
             try {
               const copies=host().workbenchContentRuntime?.workingCopies;
               if(!copies||!enabled(host(),draft.id))throw new Error('来源已停用。');

@@ -28,7 +28,7 @@ import { authorConflictControls, bindAuthorConflictControls } from '../workspace
 import { isNumericAuthoringKind, requireContentPolicy } from '../../data-services/authoring/content-policy';
 import { encodeTagList, validateTagList } from '../../data-services/authoring/content-policy-dsl';
 import type { RuntimeWorkbenchPort, RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
-import { openAuthorFileVersions } from '../workspace/author-file-versions';
+import type { AuthorFileVersionTarget } from '../workspace/author-file-versions';
 import { changeWorkingDefinitions, confirmDevicePreset, createWorkingDefinitionFile, devicePresetResourceOptions, previewDevicePreset, removeWorkingDefinitionFile, validateWorkingDefinitionCreation, WorkingDefinitionCreationError, type DevicePresetInput, type DevicePresetPreview, workingDefinitionFiles, workingEntityFiles, type WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
 import type { EditorExplorerStateSnapshot } from '../workspace/editor-explorer-service';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
@@ -218,16 +218,17 @@ function renderWorldDefaults(ctx: UIContext, working: NonNullable<ReturnType<typ
 
 const mountedWorldSaves = new WeakMap<WorldBrowserSession['state'], AuthorViewSave>();
 
-export function reviewWorldFileVersions(ctx: UIContext, session: WorldBrowserSession, runtime: RuntimeWorkbenchPort,
-  trigger: HTMLElement, isCurrent: () => boolean): void {
+export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSession,
+  runtime?: RuntimeWorkbenchPort): AuthorFileVersionTarget | undefined {
+  if (!runtime) return;
   const working = worldWorkingFields(session, runtime.workingCopies);
-  if (!working?.copy.entityFileMod) return;
+  if (!working) return;
   const owner = session.state.provider;
   const query = ctx.game as Partial<PackCatalogReadModel>;
   const revision = query.getRunningPackRevision?.();
-  const same = () => isCurrent() && session.state.provider === owner && runtimePackAvailable(query, working.copy.recordId, revision);
-  openAuthorFileVersions(runtime, working.copy, working.path, trigger, same,
-    next => { if (same()) acceptedWorldViewEdits.set(session.state, next); });
+  const same = () => session.state.provider === owner && runtimePackAvailable(query, working.copy.recordId, revision);
+  return { runtime, copy: working.copy, path: working.path, isCurrent: same,
+    onChanged: next => { if (same()) acceptedWorldViewEdits.set(session.state, next); } };
 }
 
 function worldSaveButtonLabel(state: AuthorViewSaveState): string {
@@ -285,8 +286,8 @@ function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, 
       <button type="button" class="mini-action" data-working-init-action="create">新增 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button>
       ${working.copy.entityFileMod && working.table !== 'spots' ? `<button type="button" class="mini-action" data-working-init-action="create-child">新增 ${working.table === 'inits' ? 'Area' : 'Spot'}</button>` : ''}
       <button type="button" class="mini-action mini-action--danger" data-working-init-action="remove">删除 ${working.table === 'inits' ? 'Init' : working.table === 'areas' ? 'Area' : 'Spot'}</button></div>`
-    + (working.copy.entityFileMod && editorLayout.state.mode === 'classic'
-      ? '<button type="button" class="mini-action" data-editor-workspace-action="review-world-file-versions">版本…</button>' : '')
+    + (copies.isAuthorView(packRecordId) && editorLayout.state.mode === 'classic'
+      ? '<button type="button" class="mini-action" data-editor-workspace-action="review-author-file-versions">版本…</button>' : '')
     + (working.table === 'areas' ? renderAreaTopology(ctx, working.value)
       + renderAreaInformation(ctx, worldFieldValue(working, 'reveal'), worldFieldValue(working, 'onVisitReveal'), Boolean(working.hasPending('reveal'))) : '')
     + (working.table === 'areas' ? renderWorkingConditionField(ctx, 'enterCondition', '进入条件', working.value.enterCondition,
@@ -1168,12 +1169,10 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
   ];
 }
 
-function worldEditorBusinessChrome(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): EditorWorkbenchBusinessChrome {
-  const working = worldWorkingFields(session, copies);
+function worldEditorBusinessChrome(ctx: UIContext): EditorWorkbenchBusinessChrome {
   return {
     canDuplicate: true,
-    commands: renderEditorToolGroup('世界内容', renderEditorTool(ctx, 'locate', '显示目录', 'locate-world')
-      + (working?.copy.entityFileMod ? renderEditorTool(ctx, 'restart', '版本…', 'review-world-file-versions') : '')),
+    commands: renderEditorToolGroup('世界内容', renderEditorTool(ctx, 'locate', '显示目录', 'locate-world')),
     status: '当前运行内容',
   };
 }
@@ -1181,5 +1180,5 @@ function worldEditorBusinessChrome(ctx: UIContext, session: WorldBrowserSession,
 export function createWorldEditorBusinessProjection(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery): EditorWorkbenchBusinessProjection {
-  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated, openDeviceQuery), ...worldEditorBusinessChrome(ctx, session, copies) };
+  return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction, onCreated, openDeviceQuery), ...worldEditorBusinessChrome(ctx) };
 }

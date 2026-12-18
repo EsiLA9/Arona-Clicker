@@ -11,7 +11,7 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
-import { openAuthorFileVersions } from '../workspace/author-file-versions';
+import type { AuthorFileVersionTarget } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
@@ -33,7 +33,7 @@ import { isActiveEditingPack, openActiveEditingPackPicker } from '../components/
 import { openStoryCatalogDialog, type CatalogDialogMemory } from './catalog-dialog';
 import { createStoryDirectoryManagement } from './directory-management';
 import { createStoryDirectoryManagementState, restoreDirectoryPreview, type StoryDirectoryArchiveTarget, type StoryDirectoryManagementState, type StoryDirectoryResourceRef } from './directory-management-state';
-import { createStoryDirectoryBrowseSeed, storyDirectoryBrowseProviderKey, storyDirectoryResourceKey, type StoryDirectoryBrowseState } from './directory-instance';
+import { createStoryDirectoryBrowseSeed, directoryBrowseStateIsDirty, storyDirectoryBrowseProviderKey, storyDirectoryResourceKey, type StoryDirectoryBrowseState } from './directory-instance';
 import { openConditionTreeDialog } from './condition-tree-dialog';
 import { conditionReferenceChoices } from './condition-reference-navi';
 import { isWorkingReferenceNamespace, storyReferenceDocuments } from './property-options';
@@ -396,6 +396,29 @@ export class StoryEditorController {
     return edit ? { ...projection, columns: projection.columns.map(column => column.slot === 'right'
       ? { ...column, content: `${edit}${column.content}` } : column) } : projection;
   }
+  directoryFileVersionTarget(instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): AuthorFileVersionTarget | undefined {
+    const runtime = this.ctrl.workbenchContentRuntime;
+    const { management, unavailable } = instance.state;
+    const binding = management.writeBinding;
+    const selected = management.navigation.selectedDesignId;
+    const copy = binding && runtime?.workingCopies.get(binding.packRecordId);
+    if (!runtime || !copy || !selected || !binding || unavailable) return;
+    const revision = this.packQuery.getRunningPackRevision?.();
+    const same = () => management.writeBinding === binding && management.navigation.selectedDesignId === selected
+      && runtimePackAvailable(this.packQuery, copy.recordId, revision);
+    if (!same()) return;
+    try {
+      const matches = workingEntityFiles(copy, ['storyDirectories'], selected)
+        .flatMap(file => file.rows.filter(row => row.id === selected).map(() => file.path));
+      if (matches.length !== 1) return;
+      return { runtime, copy, path: matches[0], isCurrent: same,
+        replacementBlocked: () => directoryBrowseStateIsDirty(management) ? '请先处理目录页未提交的输入或预览。' : undefined,
+        // Directory saves normally persist immediately after their accepted working-file mutation.
+        onChanged: next => { void runtime.workingCopies.flush(next).catch(error =>
+          this.ctrl.toast.show('目录工作文件保存失败：' + String(error), 'error')); } };
+    } catch { return; }
+  }
+
   private bindDirectoryInstance(root: HTMLElement, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): () => void {
     const abort = new AbortController();
     const options = { signal: abort.signal };
@@ -662,6 +685,7 @@ export class StoryEditorController {
       document: projection?.ok ? { ...projection.story, nodes: structuredClone(workingNodes) as StoryDraft['document']['nodes'] }
         : sourceCopy?.kind === 'story' && fields && Array.isArray(fields.nodes) ? structuredClone(fields) as StoryDraft['document'] : undefined,
       located: Boolean(working), entityFile: Boolean(working?.copy.entityFileMod),
+      fileVersions: Boolean(working?.copies.isAuthorView(working.copy.recordId)),
       bodyLocked: Boolean(working?.hasPending('nodes')),
       startContextLocked: Boolean(working?.hasPending('startContext')),
       deleteLocked: Boolean(working?.hasPending('stages')) };
@@ -826,6 +850,29 @@ export class StoryEditorController {
         return pending;
       },
     };
+  }
+
+  workingFileVersionTarget(): AuthorFileVersionTarget | undefined {
+    if (!this.isOpen() || this.state.storageBlocked || this.state.preview) return;
+    const runtime = this.ctrl.workbenchContentRuntime;
+    const working = this.readWorkingTarget();
+    if (!runtime || !working) return;
+    const owner = this.activeBrowseInstance.state;
+    const session = this.ctrl.workbench.session;
+    const key = this.workingSaveKey(working);
+    const selection = this.state.sourceSelection;
+    const revision = this.packQuery.getRunningPackRevision?.();
+    const generation = this.workingInputGeneration.get(owner);
+    const same = () => this.ctrl.workbench.session === session && this.isOpen() && this.activeBrowseInstance.state === owner
+      && !this.state.storageBlocked && !this.state.preview && this.state.target?.id === working.id
+      && this.state.target.kind === working.kind && this.state.sourceSelection === selection
+      && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
+    return { runtime, copy: working.copy, path: working.path, isCurrent: same,
+      replacementBlocked: () => this.workingInputGeneration.get(owner) !== generation ? '此页有更新的输入，请先处理。' : undefined,
+      onChanged: next => {
+        if (same()) this.workingActions.set(owner, { key, copy: next });
+        this.requestRefresh();
+      } };
   }
 
   private readWorkingTarget(source = this.workingTargetSource()) {
@@ -5839,25 +5886,6 @@ export class StoryEditorController {
       return;
     }
     if (action === 'remove-working-story') { this.reviewWorkingStoryFile(false, trigger); return; }
-    if (action === 'review-author-versions') {
-      const runtime = this.ctrl.workbenchContentRuntime;
-      const working = this.readWorkingTarget();
-      if (!trigger || !runtime || !working?.copy.entityFileMod || this.state.storageBlocked || !this.isOpen()) return;
-      const owner = this.activeBrowseInstance.state;
-      const session = this.ctrl.workbench.session;
-      const key = this.workingSaveKey(working);
-      const selection = this.state.sourceSelection;
-      const revision = this.packQuery.getRunningPackRevision?.();
-      const same = () => this.ctrl.workbench.session === session && this.isOpen() && this.activeBrowseInstance.state === owner
-        && !this.state.storageBlocked && this.state.target?.id === working.id
-        && this.state.target.kind === working.kind && this.state.sourceSelection === selection
-        && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
-      openAuthorFileVersions(runtime, working.copy, working.path, trigger, same, next => {
-        if (same()) this.workingActions.set(owner, { key, copy: next });
-        this.requestRefresh();
-      });
-      return;
-    }
     if (action === 'reset-draft') { this.confirmResetDraft(); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
