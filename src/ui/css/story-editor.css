@@ -432,11 +432,11 @@
 }
 .has-target-card > .story-editor-performance-toggle { grid-column: 1 / -1; justify-self: end; }
 button.story-editor-target-card { cursor: pointer; }
-button.story-editor-target-card:hover:not(:disabled) { outline: 1px solid currentColor; outline-offset: 1px; }
+button.story-editor-target-card:hover:not(:disabled,[aria-disabled="true"]) { outline: 1px solid currentColor; outline-offset: 1px; }
 .story-editor-target-card:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 .story-editor-target-card:disabled { border-color: #c9cdd4; background: #e8ebf0; color: #202836; cursor: default; }
 .story-editor-card-overview { width: 100%; }
-div.story-editor-card-overview { cursor: default; }
+.story-editor-card-overview[aria-disabled="true"] { cursor: default; }
 .story-editor-card-overview > code { padding-inline-end: var(--story-card-icon-size); }
 [data-editor-entry-page] > .story-editor-card-overview { margin-block-end: 8px; }
 .story-editor-card-gradient-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-block-start: 12px; }

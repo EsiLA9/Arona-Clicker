@@ -40,7 +40,7 @@ import { conditionReferenceChoices } from './condition-reference-navi';
 import { isWorkingReferenceNamespace, storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 import { entryConditionField, STORY_CONDITION_TARGETS } from './condition-fields';
-import { openReferenceNavi, prepareHistoricalEntryReference, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
+import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
 import { hydrateStoryAuthoring, storyEntryDigest, structuredKey, structuredRoot, editStructuredValue, writeStructuredValue, constructStructuredValue, compileStoryAuthoring, copyStoryIdentity, addStoryAuthoringRow } from './authoring-model';
 import { ENTRY_FIELD_SEEDS } from './authoring-view';
 import { storyRelationsForView, relationEntry, storyRelationTarget } from './relations-model';
@@ -934,44 +934,122 @@ export class StoryEditorController {
       ...storyEditorBusinessChrome(ctx, rendered, instances, view) };
   }
 
+  private browseDocumentClick(root: HTMLElement, event: Event, state: StoryEditorState): boolean {
+    if (!(event.target instanceof Element) || !root.contains(event.target)) return false;
+    const control = event.target.closest<HTMLElement>('button,[data-column-action]');
+    if (control?.matches(':disabled,[aria-disabled="true"]')) return false;
+    if (control?.dataset.authoringAction === 'preview') {
+      this.authoringClick(control);
+      return true;
+    }
+    const attachment = event.target.closest<HTMLButtonElement>('[data-linked-story-target]');
+    if (attachment && root.contains(attachment)) {
+      if (!attachment.disabled) this.openSelectedStoryAttachment(attachment);
+      return true;
+    }
+    const storyLink = event.target.closest<HTMLButtonElement>('[data-editor-story-target]');
+    if (storyLink && root.contains(storyLink)) {
+      if (!storyLink.disabled) {
+        const source = storyLink.dataset.editorTargetSource;
+        if (source && storyLink.dataset.editorStoryTarget) {
+          this.openFromExplorer({ kind: 'story', id: storyLink.dataset.editorStoryTarget }, source);
+          this.requestRefresh();
+          return true;
+        }
+        const key = this.storyKey(storyLink.dataset.editorStoryTarget ?? '');
+        if (key) {
+          this.browseStory(key, this.advanced);
+          const nodeId = storyLink.closest<HTMLElement>('[data-story-flag-node]')?.dataset.storyFlagNode;
+          if (nodeId && this.state.target?.id === storyLink.dataset.editorStoryTarget && currentDraft(this.state)?.document.nodes.some(node => node.id === nodeId)) {
+            if (!storyLink.closest('.story-editor-flag-catalog')) this.state.inspectorView = 'node';
+            this.state.selectedNodeId = nodeId; this.revealNodeId = nodeId;
+          }
+        }
+        this.requestRefresh();
+      }
+      return true;
+    }
+    const flowFlag = event.target.closest<HTMLElement>('[data-story-flow-flag]');
+    if (flowFlag && root.contains(flowFlag)) {
+      const nodeId = flowFlag.closest<HTMLElement>('[data-editor-node]')?.dataset.editorNode;
+      const name = flowFlag.dataset.storyFlagName;
+      if (nodeId && name && state.target?.kind === 'story') {
+        if (state === this.state) this.rememberInspectorScroll();
+        state.inspectorView = 'story';
+        state.storyInspectorTab = 'flags';
+        if (state === this.state) this.restoreInspectorScroll();
+        this.pendingFlagReveal = { storyId: state.target.id, name, kind: 'local' };
+      }
+      return true;
+    }
+    const element = event.target.closest<HTMLElement>('[data-editor-entry-target],[data-column-action]');
+    if (!element || !root.contains(element)) return false;
+    if (element.dataset.editorEntryTarget) {
+      const target = { kind: 'entry' as const, id: element.dataset.editorEntryTarget };
+      if (element.dataset.editorTargetSource) this.openFromExplorer(target, element.dataset.editorTargetSource);
+      else if (this.advanced || this.browseInstances.active?.target?.view === 'blank') this.openBrowseTarget(target);
+      else this.browseTarget(target);
+      return true;
+    }
+    const inspectorTab = element.dataset.columnAction?.startsWith('story-editor-inspector-tab:') ? element.dataset.columnAction.slice('story-editor-inspector-tab:'.length) : undefined;
+    const entryTab = element.dataset.columnAction?.startsWith('story-editor-entry-tab:') ? element.dataset.columnAction.slice('story-editor-entry-tab:'.length) : undefined;
+    if (entryTab && ['basic','rewards','gates'].includes(entryTab) && state.target?.kind==='entry') {
+      if (state !== this.state) {
+        state.entryEditorTab = entryTab as NonNullable<StoryEditorState['entryEditorTab']>;
+        return true;
+      }
+      if (entryTab !== state.entryEditorTab) this.closeEditorDialog();
+      const body=this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
+      const scrolls=this.entryTabScroll.get(state.target.id)??{};
+      scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
+      this.entryTabScroll.set(state.target.id,scrolls);
+      state.entryEditorTab=entryTab as NonNullable<StoryEditorState['entryEditorTab']>;
+      this.entryTabs.set(state.target.id,state.entryEditorTab);
+      this.pendingEntryScroll=scrolls[state.entryEditorTab]??0;
+    } else if (inspectorTab && ['overview','relations','flags','tools'].includes(inspectorTab)) {
+      if (state === this.state) this.rememberInspectorScroll();
+      state.inspectorView = 'story';
+      state.storyInspectorTab = inspectorTab as StoryEditorState['storyInspectorTab'];
+      if (state === this.state) this.restoreInspectorScroll();
+    } else return false;
+    return true;
+  }
+
+  // History owns a separate set of view coordinates, not an alternate implementation
+  // of a card or a command. Never install mutable editor listeners on this view.
   private bindReadOnlyDocument(root: HTMLElement, view: AuthorFileView, state: StoryEditorState,
     document: StoryDraft['document'] | undefined) {
     const active = () => this.historicalBrowse?.state === state && this.authorFileView?.generation === view.generation
       && this.authorFileView.declaration?.choice === view.declaration?.choice && this.isOpen() && !this.state.preview;
-    const node = (id: string) => document?.nodes.some(row => row.id === id);
     const abort = new AbortController();
     const browseOnly = (event: Event) => {
       if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
-      if (event.target.closest('[data-author-semantic-reference]')) return;
-      const control = event.target.closest<HTMLElement>('[data-column-action],[data-editor-node],[data-editor-action="info"],[data-authoring-action="preview"]');
-      if (!control || control.matches(':disabled,[aria-disabled="true"]')) return;
-      if (event instanceof KeyboardEvent && (event.target !== control || !control.hasAttribute('data-editor-node')
+      const element = event.target.closest<HTMLElement>('[data-editor-node],[data-editor-action="info"],[data-column-action^="story-editor-designer:"]');
+      if (event instanceof KeyboardEvent && (!element || event.target !== element || !element.hasAttribute('data-editor-node')
         || event.key !== 'Enter' && event.key !== ' ')) return;
-      let changed = true;
-      const action = control.dataset.columnAction;
-      if (control.dataset.authoringAction === 'preview') {
-        event.preventDefault(); event.stopPropagation(); this.authoringClick(control); return;
+      if (event.type === 'click' && this.browseDocumentClick(root, event, state)) {
+        event.preventDefault(); event.stopPropagation(); this.requestRefresh(); return;
       }
-      if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
-        || action === 'story-editor-designer:performance') {
-        state.nodeDesignerTab = action.split(':')[1] as StoryEditorState['nodeDesignerTab'];
-      } else if (action === 'story-editor-entry-tab:basic' || action === 'story-editor-entry-tab:rewards' || action === 'story-editor-entry-tab:gates') {
-        state.entryEditorTab = action.split(':')[1] as StoryEditorState['entryEditorTab'];
-      } else if (action === 'story-editor-inspector-tab:overview' || action === 'story-editor-inspector-tab:relations'
-        || action === 'story-editor-inspector-tab:flags' || action === 'story-editor-inspector-tab:tools') {
-        state.storyInspectorTab = action.split(':')[1] as StoryEditorState['storyInspectorTab'];
-      } else if (control.dataset.editorAction === 'info') state.inspectorView = 'story';
-      else if (control.dataset.editorNode && node(control.dataset.editorNode)) {
-        state.selectedNodeId = control.dataset.editorNode;
+      if (!element || element.matches(':disabled,[aria-disabled="true"]')
+        || event.target.closest('[data-author-semantic-reference],button:not([data-editor-action="info"],[data-column-action^="story-editor-designer:"])')) return;
+      const action = element.dataset.columnAction?.slice('story-editor-designer:'.length);
+      if (action === 'basic' || action === 'appearance' || action === 'performance') state.nodeDesignerTab = action;
+      else if (element.dataset.editorAction === 'info') state.inspectorView = 'story';
+      else if (element.dataset.editorNode && document?.nodes.some(row => row.id === element.dataset.editorNode)) {
+        state.selectedNodeId = element.dataset.editorNode;
         state.inspectorView = 'node';
-      } else changed = false;
-      if (changed) { event.preventDefault(); event.stopPropagation(); this.requestRefresh(); }
+      } else return;
+      event.preventDefault(); event.stopPropagation(); this.requestRefresh();
     };
     root.addEventListener('click', browseOnly, { signal: abort.signal });
     root.addEventListener('keydown', browseOnly, { signal: abort.signal });
-    const prepare = () => prepareHistoricalEntryReference(root);
-    prepare();
-    return { afterContentUpdate: prepare, dispose: () => abort.abort() };
+    // Browsing and native text selection are allowed; no mutation event can
+    // bubble to delegated write handlers from the read-only projection.
+    for (const type of ['input', 'change', 'dragstart', 'dragover', 'drop']) {
+      root.addEventListener(type, event => event.stopImmediatePropagation(), { capture: true, signal: abort.signal });
+    }
+    this.prepareReferenceControls(root);
+    return () => abort.abort();
   }
 
   private workingTargetSource() {
@@ -2801,9 +2879,12 @@ export class StoryEditorController {
       }
     };
     const click = (event: Event): void => {
+      if (this.browseDocumentClick(root, event, this.state)) {
+        this.requestRefresh(); return;
+      }
       if (event.target instanceof Element && event.target.closest('[data-story-working-entry-default]')) {
         const title = root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]');
-        if (title) {
+        if (title && !title.readOnly) {
           title.value = '';
           title.dispatchEvent(new Event('input', { bubbles: true }));
         }
@@ -2879,50 +2960,9 @@ export class StoryEditorController {
         } else if (slot) this.openFlagRename(slot);
         return;
       }
-      const flowFlag = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-story-flow-flag]') : null;
-      if (flowFlag && root.contains(flowFlag)) {
-        const nodeId = flowFlag.closest<HTMLElement>('[data-editor-node]')?.dataset.editorNode;
-        const name = flowFlag.dataset.storyFlagName;
-        if (nodeId && name && this.state.target?.kind === 'story') {
-          this.rememberInspectorScroll();
-          this.state.inspectorView = 'story';
-          this.state.storyInspectorTab = 'flags';
-          this.restoreInspectorScroll();
-          this.pendingFlagReveal = { storyId: this.state.target.id, name, kind: 'local' };
-          this.requestRefresh();
-        }
-        return;
-      }
       const cardEditor = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-story-card-edit]') : null;
       if (cardEditor && root.contains(cardEditor)) {
         this.openCardGradient(cardEditor);
-        return;
-      }
-      const attachment = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-linked-story-target]') : null;
-      if (attachment && root.contains(attachment)) {
-        if (!attachment.disabled) this.openSelectedStoryAttachment(attachment);
-        return;
-      }
-      const storyLink = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-editor-story-target]') : null;
-      if (storyLink && root.contains(storyLink)) {
-        if (!storyLink.disabled) {
-          const source = storyLink.dataset.editorTargetSource;
-          if (source && storyLink.dataset.editorStoryTarget) {
-            this.openFromExplorer({ kind: 'story', id: storyLink.dataset.editorStoryTarget }, source);
-            this.requestRefresh();
-            return;
-          }
-          const key = this.storyKey(storyLink.dataset.editorStoryTarget ?? '');
-          if (key) {
-            this.browseStory(key, this.advanced);
-            const nodeId = storyLink.closest<HTMLElement>('[data-story-flag-node]')?.dataset.storyFlagNode;
-            if (nodeId && this.state.target?.id === storyLink.dataset.editorStoryTarget && currentDraft(this.state)?.document.nodes.some(node => node.id === nodeId)) {
-              if (!storyLink.closest('.story-editor-flag-catalog')) this.state.inspectorView = 'node';
-              this.state.selectedNodeId = nodeId; this.revealNodeId = nodeId;
-            }
-          }
-          this.requestRefresh();
-        }
         return;
       }
       const designerTarget=event.target instanceof Element?event.target.closest<HTMLElement>('[data-column-action^="story-editor-designer:"], [data-story-reset-design], [data-story-display-target]'):null;
@@ -3057,21 +3097,7 @@ export class StoryEditorController {
       }
       const sender = element.dataset.editorSender;
       const nodeTypeTab = element.dataset.columnAction?.slice('story-editor-node-type:'.length);
-      const inspectorTab = element.dataset.columnAction?.startsWith('story-editor-inspector-tab:') ? element.dataset.columnAction.slice('story-editor-inspector-tab:'.length) : undefined;
-      const entryTab = element.dataset.columnAction?.startsWith('story-editor-entry-tab:') ? element.dataset.columnAction.slice('story-editor-entry-tab:'.length) : undefined;
-      if (entryTab && ['basic','rewards','gates'].includes(entryTab) && this.state.target?.kind==='entry') {
-        if (entryTab !== this.state.entryEditorTab) this.closeEditorDialog();
-        const body=this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
-        const scrolls=this.entryTabScroll.get(this.state.target.id)??{};
-        scrolls[this.state.entryEditorTab??'basic']=body?.scrollTop??0;
-        this.entryTabScroll.set(this.state.target.id,scrolls);
-        this.state.entryEditorTab=entryTab as NonNullable<StoryEditorState['entryEditorTab']>;
-        this.entryTabs.set(this.state.target.id,this.state.entryEditorTab);
-        this.pendingEntryScroll=scrolls[this.state.entryEditorTab]??0;
-      } else if (inspectorTab && ['overview','relations','flags','tools'].includes(inspectorTab)) {
-        this.rememberInspectorScroll(); this.state.inspectorView = 'story';
-        this.state.storyInspectorTab = inspectorTab as StoryEditorState['storyInspectorTab']; this.restoreInspectorScroll();
-      } else if (element.dataset.storyRenameNodeId) this.openNodeIdPrompt(element.dataset.storyRenameNodeId, element.dataset.storyRenameNodeId);
+      if (element.dataset.storyRenameNodeId) this.openNodeIdPrompt(element.dataset.storyRenameNodeId, element.dataset.storyRenameNodeId);
       else if (element.hasAttribute('data-story-rename-option-id')) this.openChoiceOptionIdPrompt(element);
       else if (element.hasAttribute('data-story-choice-flag-unbind')) {
         const draft=currentDraft(this.state); const optionIndex=Number(element.dataset.storyOptionIndex);
@@ -3119,11 +3145,6 @@ export class StoryEditorController {
       if (sender) {
         const draft = currentDraft(this.state);
         if (draft && storySenders(createUIContext(this.editorGame)).some(item => item.id === sender)) composer(this.state).sender = sender;
-      } else if (element.dataset.editorEntryTarget) {
-        const target = { kind: 'entry' as const, id: element.dataset.editorEntryTarget };
-        if (element.dataset.editorTargetSource) this.openFromExplorer(target, element.dataset.editorTargetSource);
-        else if (this.advanced || this.browseInstances.active?.target?.view === 'blank') this.openBrowseTarget(target);
-        else this.browseTarget(target);
       } else if (element.hasAttribute('data-story-remove-readonly')) this.removeReadonlyProperty(element);
       else if (element.dataset.storyRowAction || element.dataset.storyConditionAdd || element.dataset.storyInitBranch || element.dataset.storyInitCondition || element.dataset.storyInitObject !== undefined || element.dataset.storyInitValue) this.propertyAction(element);
       else {
@@ -4489,7 +4510,7 @@ export class StoryEditorController {
     if (this.selectionNaviOpen) this.ctrl.modal.close();
   }
   private prepareReferenceControls(root: ParentNode): void {
-    if (!this.authorViewWritable) return;
+    const readOnly = !this.authorViewWritable;
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
@@ -4498,6 +4519,7 @@ export class StoryEditorController {
       ctx, resolve: target => resolveStoryIdentity(target, stories, entries),
       linkedStoryDraft: this.linkedStoryInput?.current() ? this.linkedStoryInput.input : undefined,
       linkedStoryLabel: linked?.status === 'ready' ? linked.story.label : undefined,
+      readOnly,
     });
     if (linked) prepareLinkedStoryAttachment(root, ctx, linked);
   }
@@ -4505,10 +4527,13 @@ export class StoryEditorController {
   private readSelectedStoryReference(index: StoryEditorController['authoringProjectIndex']): SelectedStoryReference {
     const working = this.readWorkingTarget();
     if (working?.kind !== 'entry') return { status: 'pending', id: '' };
-    const raw = working.row.value.storyId;
+    const declaration = this.authorFileView?.declaration;
+    const historical = declaration?.mode !== 'current' && declaration;
+    const value = historical ? declaration.value as { storyId?: unknown } | undefined : working.row.value;
+    const raw = value?.storyId;
     const id = typeof raw === 'string' ? raw : '';
     if (!id) return { status: 'empty', id };
-    if (working.hasPending('storyId') || !cachedWorkingProject(working.copy)) return { status: 'pending', id };
+    if ((!historical && working.hasPending('storyId')) || !cachedWorkingProject(working.copy)) return { status: 'pending', id };
     const rows = this.linkedStoryRows(working.copy.recordId, index, id) ?? [];
     const scoped = rows.filter(row => row.inScope);
     if (!scoped.length) return { status: rows.length ? 'outside' : 'missing', id };

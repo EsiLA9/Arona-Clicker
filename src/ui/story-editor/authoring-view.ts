@@ -17,7 +17,6 @@ import { renderWorkingPoolLinks, type WorkingPoolView } from './working-pool-edi
 import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, renderEntryOutcomeValue } from './working-entry-outcomes';
 import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
-import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
 import { storyEditingMods } from './identity';
@@ -171,9 +170,9 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   const linkedStory = typeof fileEntry?.storyId === 'string' ? fileEntry.storyId : row.storyId;
   const effectiveTitle = openingTitle || storyOptions.find(option => option.value === linkedStory)?.label || linkedStory;
   const workingAttribute = (field: 'openingTitle' | 'publicDescription') =>
-    working?.located && !state.storageBlocked ? ` data-story-working-field="${field}"` : ' readonly';
-  const resetTitle = working ? working.located && !state.storageBlocked && openingTitle !== undefined
-    ? '<button type="button" class="mini-action" data-story-working-entry-default>恢复默认标题</button>' : ''
+    ` data-story-working-field="${field}"${working?.located && !state.storageBlocked ? '' : ' readonly'}`;
+  const resetTitle = working ? working.located && openingTitle !== undefined
+    ? `<button type="button" class="mini-action" data-story-working-entry-default${fileDisabled}>恢复默认标题</button>` : ''
     : row.openingTitle === undefined ? '' : `<button type="button" class="mini-action" data-value-action="remove" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, 'openingTitle']))}"${locked}>恢复默认标题</button>`;
   const binding = (field: string) => `data-editor-key="value:${e(keyFor([...base, field]))}" data-value-scope="$authoring" data-value-path="${e(JSON.stringify([...base, field]))}"`;
   const textField = (field: 'id' | 'storyId' | 'openingTitle', label: string) => {
@@ -190,8 +189,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
         ? `<div class="story-editor-entry-id" data-editor-key="entry-id"><span>入口 ID</span><code>${e(typeof fileEntry.id === 'string' ? fileEntry.id : id)}</code><button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
             <div class="linked-story-property">
               ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}
-              <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment">${state.historical
-                ? renderAuthorSemanticReference(ctx, ctx.historicalAuthorFile, ['stories'], linkedStory) : ''}</div>
+              <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment"></div>
             </div>`
         : textField('id', '入口 ID') + textField('storyId', '关联剧情')}</div>
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>

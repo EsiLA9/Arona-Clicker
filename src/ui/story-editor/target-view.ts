@@ -1,4 +1,3 @@
-import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import type { StoryCardGradient } from '../../data-services/contracts/story-card-gradient';
 import { renderStoryIdentityCardContent, storyCardStyle, storyIdentityTitle, type StoryIdentityKind } from '../components/story/story-identity';
@@ -11,9 +10,6 @@ export function renderStoryEditorTarget(ctx: UIContext, kind: StoryIdentityKind,
   const e = ctx.escapeHtml;
   const relation = options?.relation;
   const type = kind === 'story' ? 'Story' : 'StoryEntry';
-  const history = ctx.historicalAuthorFile;
-  if (history && id) return renderAuthorSemanticReference(ctx, history,
-    kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'], id);
   const name = available ? storyIdentityTitle(kind, label, id) : options?.unavailableLabel ?? (id ? '目标不存在' : `尚未选择 ${type}`);
   const title = [available ? `打开 ${type}：${name}` : name, id, relation?.path].filter(Boolean).join(' · ');
   const colors = storyCardStyle(kind, id, available ? options?.gradient : undefined);
@@ -26,10 +22,9 @@ export function renderStoryEditorTarget(ctx: UIContext, kind: StoryIdentityKind,
 export function renderStoryCardOverview(ctx: UIContext, kind: StoryIdentityKind, id: string, label: string, gradient?: StoryCardGradient,
   editable = false, entryType?: EditorEntryIconType): string {
   const e = ctx.escapeHtml;
-  const tag = editable ? 'button' : 'div';
   const title = storyIdentityTitle(kind, label, id);
-  return `<${tag} class="story-identity-card story-editor-target-card story-editor-card-overview" data-story-target-kind="${kind}" data-story-target-id="${e(id)}"
-    data-editor-key="card-overview:${e(id)}" style="${storyCardStyle(kind, id, gradient)}"${editable ? ' type="button" data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"' : ''}>
+  return `<button type="button" class="story-identity-card story-editor-target-card story-editor-card-overview" data-story-target-kind="${kind}" data-story-target-id="${e(id)}"
+    data-editor-key="card-overview:${e(id)}" style="${storyCardStyle(kind, id, gradient)}"${editable ? ' data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"' : ' aria-disabled="true"'}>
     ${renderStoryIdentityCardContent(ctx, { kind, id, title, entryType })}
-  </${tag}>`;
+  </button>`;
 }
