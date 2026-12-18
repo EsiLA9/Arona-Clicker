@@ -191,6 +191,7 @@ export class EditorWorkbench {
     const previousGeneration = this.activationGeneration;
     const previousFileView = { selection: this.fileVersionSelection, owner: this.fileVersionOwner, generation: this.fileViewGeneration };
     const previousDeclarationControls = this.declarationControls;
+    const previousChoiceRibbon = this.choiceRibbon;
     this.transitionDeclarationControls = previousDeclarationControls;
     this.transitioning = true;
     try {
@@ -213,6 +214,7 @@ export class EditorWorkbench {
         this.fileVersionOwner = previousFileView.owner;
         this.fileViewGeneration = previousFileView.generation;
         this.replaceDeclarationControls(previousDeclarationControls);
+        this.choiceRibbon = previousChoiceRibbon;
         for (const instance of discarded) {
           try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
         }

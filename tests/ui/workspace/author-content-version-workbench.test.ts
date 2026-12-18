@@ -165,6 +165,22 @@ describe('editor workbench declaration versions', () => {
     expect(f.writes).not.toHaveBeenCalled();
   });
 
+  it('preserves the mounted choice control when a workspace transition rolls back', async () => {
+    const f = fixture();
+    f.open(A);
+    await f.session.choose(A, 'baseline');
+    await tick();
+    const old = f.shell.querySelector<HTMLButtonElement>('[data-author-version-clear]')!;
+    expect(f.workbench.guardRibbonCommand(old)).toBe(true);
+    expect(() => f.workbench.transition(() => {
+      f.workbench.leave();
+      throw new Error('test rollback');
+    }, () => false, () => {}, () => {})).toThrow('test rollback');
+    expect(f.workbench.guardRibbonCommand(old)).toBe(true);
+    f.press('[data-author-version-clear]');
+    expect(f.session.choice(A)).toBeUndefined();
+  });
+
   it('checks composition before changing and does not publish a late historical read into a detached tab', async () => {
     const f = fixture();
     f.open(A);
