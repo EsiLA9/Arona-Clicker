@@ -415,12 +415,6 @@ export class PackageLibrary {
     return this.authorStore().discardAuthorSwitchDraft(stamp);
   }
 
-  async readAuthorLeafReplay(preview: AuthorPackPreview, expected: SavedStamp, leaves: readonly string[]) {
-    const owner = this.requireAuthorOwner(preview);
-    const current = await this.authorStore().readAuthorLeafReplay(expected, leaves);
-    return owner === this.manager.getPack(expected.recordId) ? current : undefined;
-  }
-
   readAuthorBatch(batch: Pick<AuthorBatch, 'recordId' | 'recordEpoch' | 'batchId'>) {
     return this.authorStore().readAuthorBatch(batch);
   }

@@ -135,6 +135,37 @@ it('rejects the stale writer in another independent connection and leaves a diff
   expect((await startup()).game.state.totalFrames).toBe(a.game.state.totalFrames);
 });
 
+it('blocks both explicit adoption modes only when the selected owner has a pending save conflict', async () => {
+  const a = await startup();
+  const created = await a.game.createEmptyAuthorEditingPack({ modId: 'conflicted', versionId: '1' });
+  expect(created.ok, created.message).toBe(true);
+  const id = created.packRecordId!;
+  const path = 'docs/conflicted.md';
+  const source = await a.game.openAuthoringWorkingView(id);
+  await a.game.workingCopies.flush(a.game.workingCopies.writeFrom(source, [{ path, text: 'base', create: true }]));
+  const current = a.game.workingCopies.get(id)!;
+  const peer = await startup();
+  const remote = await peer.game.openAuthoringWorkingView(id);
+  await peer.game.workingCopies.flush(peer.game.workingCopies.writeFrom(remote, [{ path, text: 'another author' }]));
+  const local = a.game.workingCopies.writeFrom(current, [{ path, text: 'my private text' }]);
+  await expect(a.game.workingCopies.flush(local)).rejects.toThrow();
+
+  const original = await a.adoption.read();
+  const baseline = a.library.configuration();
+  const selection = { ...baseline, enabledIds: [...baseline.enabledIds, id] };
+  for (const source of ['saved', 'save'] as const) {
+    const result = await a.game.applyWorkspaceConfiguration(selection, false, { source });
+    expect(result).toMatchObject({ ok: false, phase: 'save-working-files', saveFailure: {
+      failed: [{ recordId: id, code: 'conflict' }],
+    } });
+  }
+  expect(await a.adoption.read()).toEqual(original);
+  expect(a.game.workingCopies.get(id)).toBe(local);
+  const baseOnly = { ...baseline, enabledIds: baseline.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+  expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, { source: 'saved' })).toMatchObject({ ok: true });
+  expect(a.game.workingCopies.get(id)).toBe(local);
+});
+
 it('writes a new Lobby checkpoint on clear instead of deleting authority', async () => {
   const a = await startup();
   const before = (await a.adoption.read())!;

@@ -684,10 +684,10 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     check(stale[0].status === 'rejected', 'same-record revision check let a stale writer through');
     const rawConflict = await peer.workingCopies.reconcileAuthorView(second.recordId);
     check(rawConflict.conflicts[0]?.path === path, 'whole-file writing did not require explicit review');
-    const merged = await peer.workingCopies.reconcileAuthorView(second.recordId, { ...rawConflict, keepLocal: true });
-    const mergedFile = await store.readAuthorFile(second.recordId, path, 7);
-    check(!merged.conflicts.length && mergedFile && (await mergedFile.bytes.text()).includes('Published description')
-      && (await mergedFile.bytes.text()).includes('Local name'), 'independent fields did not rebase');
+    const kept = await peer.workingCopies.reconcileAuthorView(second.recordId, { ...rawConflict, keepLocal: true });
+    const decided = await store.readAuthorFile(second.recordId, path, 7);
+    check(!kept.conflicts.length && decided && !(await decided.bytes.text()).includes('Published description')
+      && (await decided.bytes.text()).includes('Local name'), 'explicit choice merged other fields instead of keeping the whole local file');
     await runtime.workingCopies.reconcileAuthorView(second.recordId);
     const savedName = edit(runtime, 'Published name', 'Published description');
     const unsavedName = edit(peer, 'Keep this input', 'Published description');
@@ -696,7 +696,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
     check(failed[0].status === 'rejected', 'same-field write was not rejected');
     const compared = await peer.workingCopies.reconcileAuthorView(second.recordId);
     check(compared.conflicts[0]?.path === path && compared.conflicts[0].local?.includes('Keep this input')
-      && compared.conflicts[0].saved?.includes('Published name'), 'rebase did not expose both values');
+      && compared.conflicts[0].saved?.includes('Published name'), 'read-only review did not expose both whole-file values');
     await peer.workingCopies.reconcileAuthorView(second.recordId, { ...compared, keepLocal: true });
     const reconciled = await store.readAuthorFile(second.recordId, path, 9);
     check(reconciled && (await reconciled.bytes.text()).includes('Keep this input'), 'explicit conflict choice did not save');
@@ -1011,6 +1011,13 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
       const conflict = document.querySelector('[data-author-conflict-results]')?.textContent ?? '';
       return conflict.includes(path) && conflict.includes('我的编辑') && conflict.includes('其他窗口');
     }, 'Conflict review did not show both whole-file versions');
+    const preDecision = (await first.runtime.previewAuthorFilePack(id)).root!.head;
+    document.querySelector<HTMLButtonElement>('[data-author-conflict-cancel]')!.click();
+    check((await first.runtime.previewAuthorFilePack(id)).root!.head === preDecision && String(text().value) === local,
+      'Cancelling review changed persisted or local text');
+    document.querySelector<HTMLButtonElement>('[data-author-reload]')!.click();
+    await wait(() => !document.querySelector<HTMLButtonElement>('[data-author-conflict-choice="local"]')!.hidden,
+      'Cancelled review did not allow another review without a write');
     document.querySelector<HTMLButtonElement>('[data-author-conflict-choice="local"]')!.click();
     await wait(() => document.querySelector('[data-author-conflict-results]')?.textContent?.includes('已读取最新版本') ?? false,
       'Explicit conflict choice did not save');

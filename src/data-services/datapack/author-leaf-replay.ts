@@ -46,28 +46,7 @@ function setFrom(document: Record<string, unknown>, source: Record<string, unkno
   else Object.defineProperty(row, field, { enumerable: true, writable: true, configurable: true, value: JSON.parse(value) });
 }
 
-function sameJson(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (Array.isArray(a) || Array.isArray(b)) {
-    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, i) => sameJson(item, b[i]));
-  }
-  const left = projectRecord(a);
-  const right = projectRecord(b);
-  if (!left || !right) return false;
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every(key =>
-    Object.prototype.hasOwnProperty.call(right, key) && sameJson(left[key], right[key]));
-}
-
-/** Prove that these source positions completely explain the declared byte change semantically. */
-export function verifyAuthorLeafDelta(before: string, after: string, addresses: readonly LeafAddress[]): void {
-  const old = recordFromText(before, addresses[0]?.[0]);
-  const next = recordFromText(after, addresses[0]?.[0]);
-  for (const address of addresses) setFrom(old, next, address);
-  if (!sameJson(old, next)) throw new Error('作者字段证据没有覆盖本次全部修改。');
-}
-
-/** Called only after the stored revision chain proves that none of the old-value guards were touched. */
+/** Used by local undo/redo to preserve an untouched value in the same working copy. */
 export function replayAuthorLeaves(before: string, after: string, fresh: string, addresses: readonly LeafAddress[]): string {
   const old = recordFromText(before, addresses[0]?.[0]);
   const next = recordFromText(after, addresses[0]?.[0]);

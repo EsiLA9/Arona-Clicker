@@ -321,32 +321,150 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(service.get(record.id)).toBe(stale);
   });
 
-  it('replays only a proven unrelated leaf from another connection and undo preserves that sibling', async () => {
-    const { service, addPack, field, connect, read } = await fixtures();
+  it('makes one stale attempt, never writes during review, and only explicitly keeps the whole listed file', async () => {
+    const { service, addPack, field, store, connect, read } = await fixtures();
     const base = await addPack();
+    const other = await addPack('other');
     const siblingStore = connect();
     const sibling = new AronaClickerRuntime();
     closers.push(async () => { sibling.dispose(); });
     await sibling.restorePackManager(siblingStore);
     const otherBase = await sibling.openAuthoringWorkingView(base.recordId);
+    const siblingPath = 'docs/other.md';
     const remote = changeWorkingDefinitions(sibling.workingCopies, base.recordId, otherBase.revision,
       [{ kind: 'field', path, table: 'items', id: target, field: 'description', raw: 'Remote text', asText: true }]);
-    await sibling.workingCopies.flush(remote);
+    const remoteBoth = sibling.workingCopies.writeFrom(remote, [{ path: siblingPath, text: 'Remote other file', create: true }]);
+    await sibling.workingCopies.flush(remoteBoth);
+    const attempts = vi.spyOn(store, 'commitAuthorAction');
     const local = field(base, 'name', 'Local name');
     const request = service.actionTicket(local)!;
-    const result = await service.saveAction(request);
-    if (result.status !== 'saved') throw new Error(JSON.stringify(result));
-    expect(result.receipt.before.head).toBe(2);
-    expect(result.requested.revision).toBe(local.revision);
-    expect(service.get(base.recordId)!.revision).toBe(local.revision + 1);
-    const address = {path, table:'items', key:target};
-    const witness = workingDeclarationWitness(base);
-    expect(traceWorkingDeclaration(service.get(base.recordId)!, witness, address)).toEqual({status:'continuous',path});
-    expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Local name', description: 'Remote text' });
+    expect(await service.saveAction(request)).toMatchObject({ status: 'conflict', reason: 'head-moved' });
+    await expect(service.flush(local)).rejects.toThrow();
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect(service.get(base.recordId)).toBe(local);
+    expect(service.authorSaveState(base.recordId)).toBe('conflict');
+
+    const review = await service.reconcileAuthorView(base.recordId);
+    expect(review.conflicts).toEqual([expect.objectContaining({ path, fileChange: 'replace', local: expect.stringContaining('Local name'),
+      saved: expect.stringContaining('Remote text') })]);
+    expect(service.get(base.recordId)).toBe(local);
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Before', description: 'Remote text' });
+
+    await service.flush(field(other, 'name', 'Other Mod stays writable'));
+    expect(attempts).toHaveBeenCalledTimes(2);
+    const resolved = await service.reconcileAuthorView(base.recordId, { ...review, keepLocal: true });
+    expect(resolved.conflicts).toEqual([]);
+    expect(attempts).toHaveBeenCalledTimes(3);
+    const committed = (await siblingStore.pinAuthorFiles([base.recordId])).get(base.recordId)!;
+    expect(await committed.files.find(file => file.path === siblingPath)!.bytes.text()).toBe('Remote other file');
+    expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Local name', description: 'A' });
     const undone = service.undo(base.recordId)!;
     await service.flush(undone.copy);
     expect((await read(siblingStore, base.recordId)).values[0]).toEqual({ id: target, name: 'Before', description: 'Remote text' });
-    expect(traceWorkingDeclaration(undone.copy, witness, address)).toEqual({status:'continuous',path});
+  });
+
+  it('reviews additions, deletion and unsaved recovery; changed heads and drafts need a second decision', async () => {
+    const { service, addPack, connect, read } = await fixtures();
+    const base = await addPack();
+    const remove = 'docs/remove.md';
+    await service.flush(service.writeFrom(base, [{ path: remove, text: 'Old file', create: true }]));
+    const r2 = service.get(base.recordId)!;
+    const peer = connect();
+    const remote = new AronaClickerRuntime();
+    closers.push(async () => { remote.dispose(); });
+    await remote.restorePackManager(peer);
+    const r2Remote = await remote.openAuthoringWorkingView(base.recordId);
+    const change = (copy: PackWorkingCopy) => remote.workingCopies.writeFrom(copy, [{ path: remove, text: 'Remote file ' + copy.revision }]);
+    await remote.workingCopies.flush(change(r2Remote));
+    const newPath = 'docs/add.md';
+    const local = service.writeFrom(r2, [{ path: remove, text: null }, { path: newPath, text: 'My new document', create: true }], [{
+      path, table: 'items', id: target, field: 'maxStack', raw: '-', original: undefined, baseRevision: r2.revision,
+    }]);
+    await expect(service.flush(local)).rejects.toThrow();
+    const review = await service.reconcileAuthorView(base.recordId);
+    expect(review.conflicts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ path: newPath, fileChange: 'add' }),
+      expect.objectContaining({ path: remove, fileChange: 'delete' }),
+      expect.objectContaining({ path, unfinished: expect.arrayContaining([expect.objectContaining({ raw: '-' })]) }),
+    ]));
+    await remote.workingCopies.flush(change(remote.workingCopies.get(base.recordId)!));
+    const refreshed = await service.reconcileAuthorView(base.recordId, { ...review, keepLocal: true });
+    expect(refreshed.outcome).toBe('review-updated');
+    expect(service.get(base.recordId)).toBe(local);
+    const editedAgain = service.writeFrom(local, [{ path: newPath, text: 'Newer local' }]);
+    const newer = await service.reconcileAuthorView(base.recordId, { ...refreshed, keepLocal: false });
+    expect(newer.outcome).toBe('review-updated');
+    expect(newer.conflicts.find(row => row.path === newPath)?.local).toBe('Newer local');
+    expect(service.get(base.recordId)).toBe(editedAgain);
+
+    const stillSaved = await read(peer, base.recordId);
+    const final = await service.reconcileAuthorView(base.recordId, { ...newer, keepLocal: false });
+    expect(final.conflicts).toEqual([]);
+    expect(service.authorSaveState(base.recordId)).toBe('saved');
+    expect(service.get(base.recordId)?.fieldInputs ?? []).toEqual([]);
+    expect((await read(peer, base.recordId)).root.head).toBe(stillSaved.root.head);
+    const current = service.get(base.recordId)!;
+    expect(current.baseline.find(file => file.path === newPath)).toBeUndefined();
+    expect(current.baseline.find(file => file.path === remove)).toBeDefined();
+    await service.flush(service.writeFrom(current, [{ path: newPath, text: 'New normal save', create: true }]));
+    expect((await read(peer, base.recordId)).root.head).toBe(stillSaved.root.head + 1);
+  });
+
+  it('does not retry a keep-local decision if another connection wins during that one commit', async () => {
+    const { service, addPack, field, connect, store, read } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const remote = new AronaClickerRuntime();
+    closers.push(async () => { remote.dispose(); });
+    await remote.restorePackManager(peer);
+    const opened = await remote.openAuthoringWorkingView(base.recordId);
+    const remoteName = (copy: PackWorkingCopy, name: string) => changeWorkingDefinitions(remote.workingCopies,
+      copy.recordId, copy.revision, [{ kind: 'field', path, table: 'items', id: target, field: 'name', raw: name, asText: true }]);
+    await remote.workingCopies.flush(remoteName(opened, 'Remote R2'));
+    const first = field(base, 'description', 'My unsaved text');
+    const draft = service.writeFrom(first, [], [{
+      path, table: 'items', id: target, field: 'maxStack', raw: '-', original: undefined, baseRevision: first.revision,
+    }]);
+    await expect(service.flush(draft)).rejects.toThrow();
+    const reviewed = await service.reconcileAuthorView(base.recordId);
+
+    const commit = store.commitAuthorAction.bind(store);
+    const attempts = vi.spyOn(store, 'commitAuthorAction').mockImplementationOnce(async (...args) => {
+      await remote.workingCopies.flush(remoteName(remote.workingCopies.get(base.recordId)!, 'Remote R3'));
+      return commit(...args);
+    });
+    await expect(service.reconcileAuthorView(base.recordId, { ...reviewed, keepLocal: true })).rejects.toThrow();
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect((await read(peer, base.recordId)).values[0]).toEqual({ id: target, name: 'Remote R3', description: 'A' });
+    expect(service.authorSaveState(base.recordId)).toBe('conflict');
+    expect(service.get(base.recordId)?.fieldInputs?.[0].raw).toBe('-');
+
+    const again = await service.reconcileAuthorView(base.recordId);
+    expect(again.conflicts[0]?.saved).toContain('Remote R3');
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect((await service.reconcileAuthorView(base.recordId, { ...again, keepLocal: true })).outcome).toBe('kept');
+    expect(attempts).toHaveBeenCalledTimes(2);
+    expect((await read(peer, base.recordId)).values[0]).toEqual({ id: target, name: 'Before', description: 'My unsaved text' });
+    expect((await peer.pinAuthorFiles([base.recordId])).get(base.recordId)?.recovery?.[0].rawInput).toBe('-');
+  });
+
+  it('does not use a stale draft to restore a project deleted in another connection', async () => {
+    const { service, addPack, field, connect, store } = await fixtures();
+    const base = await addPack();
+    const peer = connect();
+    const remote = new AronaClickerRuntime();
+    closers.push(async () => { remote.dispose(); });
+    await remote.restorePackManager(peer);
+    await remote.removePackFromDirectory(base.recordId);
+    const attempts = vi.spyOn(store, 'commitAuthorAction');
+    const draft = field(base, 'name', 'Copy me first');
+    expect(await service.saveAction(service.actionTicket(draft)!)).toMatchObject({ status: 'conflict', reason: 'record-replaced' });
+    await expect(service.reconcileAuthorView(base.recordId)).rejects.toThrow('你的输入仍在');
+    expect(service.get(base.recordId)).toBe(draft);
+    expect(workingFileText(draft, draft.baseline.find(file => file.path === path)!)).toContain('Copy me first');
+    expect(attempts).toHaveBeenCalledTimes(1);
+    expect(await peer.readAuthorPack(base.recordId)).toBeUndefined();
   });
 
   it('never silently replays over a raw same-file replacement or an ABA touch of the same field', async () => {

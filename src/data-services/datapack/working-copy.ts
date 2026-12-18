@@ -1,16 +1,16 @@
 import { assertAuthorJsonRewrite, parseAuthorJsonForRewrite } from '../authoring/json-source';
 import { updateScope } from './manifest-scope';
+import { declarationKey } from './declarations';
 import type { PackManifest } from './manifest';
 import { freezeDocument, snapshotSource } from './source-snapshot';
 import { normalizeArchivePath, serializeArchiveJson } from '../archive/archive-writer';
 import { PackParseError, parsePackWithProject, type ParsedPack } from './pack-parser';
 import { storedPackContentDigest, type StoredPack } from './pack-manager';
 import { FolderPackSource, type PackSource } from './source';
-import { normalizeProjectPath, readProject, type ProjectRead } from './project-source';
+import { normalizeProjectPath, projectRecord, readProject, type ProjectRead } from './project-source';
 import type { AuthorPackPreview } from './pack-authoring-source';
 import { nextRevision, validateAuthorPaths, type AuthorFile, type AuthorFileChange, type AuthorFileCommit, type AuthorPackRoot, type AuthorFieldAddress } from './pack-file-storage';
 import { isOrganizationControl } from './author-organization';
-import { authorConflict, mergeAuthorFile, mergeAuthorText } from './author-file-merge';
 import { AuthorSaveQueue, type AuthorLeafScope } from './author-save-queue';
 import { decodeLeafAddress, replayAuthorLeaves, type LeafAddress } from './author-leaf-replay';
 import type { AuthorSwitchDraft, AuthorSwitchDraftRequest, AuthorSwitchDraftStamp, AuthorUnfinishedInputs } from './author-switch-draft';
@@ -140,14 +140,17 @@ function fieldKey(input: WorkingFieldInput): string {
   return addressKey(fieldAddress(input));
 }
 
-function fieldValueAt(text: string | undefined, input: WorkingFieldInput): string | undefined | typeof authorConflict {
-  if (text === undefined) return authorConflict;
+const unreadableField = Symbol('unreadable-author-field');
+
+function fieldValueAt(text: string | undefined, input: WorkingFieldInput): string | undefined | typeof unreadableField {
+  if (text === undefined) return unreadableField;
   try {
     const rows = (parseAuthorJsonForRewrite(text, input.path) as Record<string, unknown> | null)?.[input.table];
-    const matches = Array.isArray(rows) ? rows.filter(row => row && row.id === input.id) : [];
-    if (matches.length !== 1) return authorConflict;
+    const matches = Array.isArray(rows) ? rows.filter(row => declarationKey(input.table, row) === input.id)
+      : declarationKey(input.table, rows) === input.id ? [projectRecord(rows)] : [];
+    if (matches.length !== 1) return unreadableField;
     return Object.prototype.hasOwnProperty.call(matches[0], input.field) ? JSON.stringify(matches[0][input.field]) : undefined;
-  } catch { return authorConflict; }
+  } catch { return unreadableField; }
 }
 
 /** Convert one fixed author revision to the existing declaration and project readers. */
@@ -336,7 +339,6 @@ export interface AuthorWorkingPort {
   save(preview: AuthorPackPreview, commit: AuthorFileCommit & { batch: AuthorBatch }): Promise<AuthorSaveReceipt>;
   readBatch(batch: AuthorBatch): Promise<AuthorSaveReceipt | undefined>;
   protectSwitchDraft?(input: AuthorSwitchDraftRequest): Promise<AuthorSwitchDraftStamp>;
-  readLeafReplay?(preview: AuthorPackPreview, before: SavedStamp, leaves: readonly string[]): Promise<AuthorPackPreview | undefined>;
   reload(): Promise<AuthorPackPreview>;
 }
 
@@ -720,7 +722,7 @@ export class PackWorkingCopies {
     if (!recordEpoch || preview.root?.mode === 'source') throw new Error('当前作者文件没有可写身份。');
     const record = Object.freeze({ recordId: preview.recordId, recordEpoch });
     const author: AuthorSession = { preview, disk: copy, port,
-      queue: new AuthorSaveQueue(record, crypto.randomUUID(), (saved, batch, leaves) => this.freezeAuthor(saved, author, batch, leaves),
+      queue: new AuthorSaveQueue(record, crypto.randomUUID(), (saved, batch) => this.freezeAuthor(saved, author, batch),
         (saved, outcome) => {
           if (this.authors.get(copy.recordId) !== author || outcome.status === 'superseded') return;
           this.notifyPersistence(saved, outcome.status === 'saved' ? undefined : new AuthorActionNotSaved(outcome));
@@ -739,105 +741,96 @@ export class PackWorkingCopies {
     const author = this.authors.get(id);
     const local = this.get(id);
     if (!author || !local) throw new Error('请先打开作者文件。');
-    if (author.queue.state === 'pending' || author.queue.state === 'checking') {
-      await this.flush(local).catch(() => {});
-    }
-    if (this.get(id) !== local) throw new Error('核对期间编辑已变化，请重新核对。');
+    if (author.queue.state === 'checking') throw new Error('请先核对仍未确认的保存结果。');
     const original = author.disk;
-    const preview = await author.port.reload();
+    const originalPreview = author.preview;
+    let preview: AuthorPackPreview;
+    try { preview = await author.port.reload(); }
+    catch (error) {
+      if (error instanceof AuthorWriteConflict && error.reason === 'record-replaced') {
+        throw new AuthorWriteConflict('record-replaced', '作者文件已被删除或重建。你的输入仍在，请复制后再打开新工程。');
+      }
+      throw error;
+    }
     if (!preview.root || preview.root.recordEpoch !== author.queue.record.recordEpoch) {
-      throw new AuthorWriteConflict('record-replaced', '作者文件已被删除和重建，请导出旧工作稿后重新打开。');
+      throw new AuthorWriteConflict('record-replaced', '作者文件已被删除或重建。你的输入仍在，请复制后再打开新工程。');
     }
     const saved = await workingViewFromAuthor(preview);
-    if (!isCurrent()) throw new Error('数据包来源已变化，请重新打开。');
-    if (this.authorTransactions.has(id) || this.get(id) !== local || author.disk !== original) throw new Error('核对期间编辑已变化，请重新核对。');
-    const head = preview.root?.head ?? 0;
-    const auxiliaryVersion = preview.root?.auxiliaryVersion ?? 0;
-    if (selection && (selection.head !== head || selection.auxiliaryVersion !== auxiliaryVersion || selection.localRevision !== local.revision)) {
-      throw new Error('作者版本已再次变化，请重新核对。');
+    if (!isCurrent() || this.authors.get(id) !== author) throw new Error('数据包来源已变化，请重新打开。');
+    if (this.authorTransactions.has(id) || this.get(id) !== local || author.disk !== original || author.preview !== originalPreview) {
+      throw new Error('核对期间编辑已变化，请重新核对。');
     }
-    const mapFiles = (copy: PackWorkingCopy) => new Map(copy.baseline.map(file => [file.path, file]));
-    const baseFiles = mapFiles(original);
-    const localFiles = mapFiles(local);
-    const savedFiles = mapFiles(saved);
-    const baseline = new Map(savedFiles);
-    const changes: Record<string, string> = { ...saved.changes };
-    const conflicts = new Map<string, { path: string; local?: string; saved?: string }>();
-    const content = (copy: PackWorkingCopy, files: Map<string, WorkingFile>, path: string) => {
-      const file = files.get(path);
-      return file && workingFileText(copy, file);
-    };
-    const originalVersions = new Map(author.preview.files.map(file => [file.path, file.fileRevision]));
+    const { head, auxiliaryVersion } = preview.root;
+    const localRevision = local.revision;
+    const originalVersions = new Map(originalPreview.files.map(file => [file.path, file.fileRevision]));
     const savedVersions = new Map(preview.files.map(file => [file.path, file.fileRevision]));
-    const display = (value: string | Blob | undefined) => value instanceof Blob ? '原始字节文件' : value;
-    let markdownChanged = false;
-    for (const path of new Set([...baseFiles.keys(), ...localFiles.keys()])) {
-      const markdown = isWorkingMarkdown(path);
-      const opaque = [baseFiles, localFiles, savedFiles].some(files => files.get(path)?.blob);
-      if (!opaque && !markdown && !editableWorkingFile(path)) continue;
-      const old = content(original, baseFiles, path);
-      const pending = content(local, localFiles, path);
-      const current = content(saved, savedFiles, path);
-      const oldBytes = baseFiles.get(path)?.blob;
-      const pendingBytes = localFiles.get(path)?.blob;
-      const savedBytes = savedFiles.get(path)?.blob;
-      if ((oldBytes ?? old) === (pendingBytes ?? pending)) continue;
-      const latest = savedBytes && originalVersions.get(path) === savedVersions.get(path) ? oldBytes ?? savedBytes : savedBytes ?? current;
-      const stableVersion = originalVersions.get(path) === savedVersions.get(path);
-      const choose = (keepLocal?: boolean) => {
-        // An unseen rewrite may have changed this value and changed it back.
-        // Without a leaf proof, require explicit review even if the current texts happen to agree.
-        if (!stableVersion && keepLocal === undefined) return authorConflict;
-        return markdown || opaque ? mergeAuthorText(oldBytes ?? old, pendingBytes ?? pending, latest, keepLocal)
-          : mergeAuthorFile(old, pending, current, keepLocal, path);
-      };
-      let merged = choose();
-      if (merged === authorConflict) {
-        conflicts.set(path, { path, local: display(pendingBytes ?? pending), saved: display(latest) });
-        merged = !selection || !selection.keepLocal ? latest : choose(true);
-        if (merged === authorConflict) throw new Error(`无法解决作者文件冲突：${path}。`);
-      }
-      if (merged === latest) continue;
-      markdownChanged ||= markdown;
-      if (merged === undefined) {
-        baseline.delete(path);
-        delete changes[path];
-      } else if (merged instanceof Blob || savedBytes) {
-        baseline.set(path, typeof merged === 'string' ? { path, content: merged } : { path, content: '', blob: merged, kind: localFiles.get(path)?.kind ?? savedFiles.get(path)?.kind });
-        delete changes[path];
-      } else if (baseline.has(path)) {
-        Object.defineProperty(changes, path, { value: merged, enumerable: true, configurable: true, writable: true });
-      } else {
-        baseline.set(path, { path, content: merged });
-      }
-    }
-    if (markdownChanged) validateAuthorPaths([...baseline.keys()].map(path => path.toLowerCase()));
+    const regularChanges = this.authorFileDelta(local, original, originalPreview).files;
+    const changedFiles = new Map(regularChanges.map(file => [file.path, file]));
     const inputs = (copy: PackWorkingCopy) => new Map((copy.fieldInputs ?? []).map(input => [fieldKey(input), input]));
     const originalInputs = inputs(original);
     const localInputs = inputs(local);
-    const mergedInputs = inputs(saved);
+    const savedInputs = inputs(saved);
+    const inputChanges = new Map<string, { before?: WorkingFieldInput; after?: WorkingFieldInput }>();
     for (const key of new Set([...originalInputs.keys(), ...localInputs.keys()])) {
-      const old = originalInputs.get(key);
-      const pending = localInputs.get(key);
-      if (JSON.stringify(old) === JSON.stringify(pending)) continue;
-      const current = mergedInputs.get(key);
-      const address = (pending ?? old)!;
-      const path = address.path;
-      const storedValue = fieldValueAt(content(saved, savedFiles, path), address);
-      const changedInStorage = JSON.stringify(current) !== JSON.stringify(old)
-        || storedValue !== fieldValueAt(content(original, baseFiles, path), address);
-      if (changedInStorage) {
-        if (!conflicts.has(path)) conflicts.set(path, { path, local: pending?.raw, saved: current?.raw ?? content(saved, savedFiles, path) });
-        if (!selection?.keepLocal) continue;
-        if (storedValue === authorConflict) throw new Error(`待修正输入的声明已无法定位：${path}。请采用已保存版本。`);
-      }
-      if (pending) mergedInputs.set(key, changedInStorage ? { ...pending, original: storedValue as string | undefined } : pending);
-      else mergedInputs.delete(key);
+      const before = originalInputs.get(key);
+      const after = localInputs.get(key);
+      if (JSON.stringify(before) !== JSON.stringify(after)) inputChanges.set(key, { before, after });
     }
-    if (conflicts.size && !selection) return { head, auxiliaryVersion, localRevision: local.revision, conflicts: [...conflicts.values()] };
+    const changedInputsByPath = new Map<string, { before?: WorkingFieldInput; after?: WorkingFieldInput }[]>();
+    for (const change of inputChanges.values()) {
+      const path = (change.after ?? change.before)!.path;
+      const rows = changedInputsByPath.get(path) ?? [];
+      rows.push(change);
+      changedInputsByPath.set(path, rows);
+    }
+    const localFiles = new Map(local.baseline.map(file => [file.path, file]));
+    const savedFiles = new Map(saved.baseline.map(file => [file.path, file]));
+    const display = (copy: PackWorkingCopy, file?: WorkingFile) => !file ? undefined
+      : file.blob ? '原始字节文件' : workingFileText(copy, file);
+    const conflicts = [...new Set([...changedFiles.keys(), ...changedInputsByPath.keys()])].sort().map(path => {
+      const file = changedFiles.get(path);
+      const fileChange = !file ? undefined : !file.file ? 'delete' as const
+        : file.expectedFileRevision === null ? 'add' as const : 'replace' as const;
+      const unfinished = (changedInputsByPath.get(path) ?? []).map(({ after, before }) => {
+        const input = (after ?? before)!;
+        return { id: input.id, field: input.field, raw: after?.raw, saved: savedInputs.get(fieldKey(input))?.raw };
+      });
+      return { path, fileChange, local: file && display(local, localFiles.get(path)), saved: file && display(saved, savedFiles.get(path)), unfinished };
+    });
+    if (selection && (selection.head !== head || selection.auxiliaryVersion !== auxiliaryVersion || selection.localRevision !== localRevision)) {
+      return { head, auxiliaryVersion, localRevision, conflicts, outcome: 'review-updated' as const };
+    }
+    if (!selection && conflicts.length) return { head, auxiliaryVersion, localRevision, conflicts, outcome: 'review' as const };
 
-    const next = syncScope(saved, { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...mergedInputs.values()],
-      revision: Math.max(saved.revision, local.revision) + 1 }, [...new Set([...savedFiles.keys(), ...baseline.keys()])]);
+    const baseline = new Map(savedFiles);
+    const changes: Record<string, string> = { ...saved.changes };
+    const nextInputs = new Map(savedInputs);
+    if (selection?.keepLocal) {
+      for (const { path } of regularChanges) {
+        const own = localFiles.get(path);
+        if (own) baseline.set(path, own);
+        else baseline.delete(path);
+        delete changes[path];
+        if (Object.prototype.hasOwnProperty.call(local.changes, path)) {
+          Object.defineProperty(changes, path, { value: local.changes[path], enumerable: true, configurable: true, writable: true });
+        }
+        // A whole file replaces its recovery base too. Do not keep another window's inputs for its former bytes.
+        for (const [key, input] of nextInputs) if (input.path === path) nextInputs.delete(key);
+        for (const [key, input] of localInputs) if (input.path === path) nextInputs.set(key, input);
+      }
+      for (const [key, { before, after }] of inputChanges) {
+        const path = (after ?? before)!.path;
+        if (changedFiles.has(path)) continue;
+        if (!after) { nextInputs.delete(key); continue; }
+        const value = fieldValueAt(display(saved, savedFiles.get(path)), after);
+        if (value === unreadableField) throw new Error(`已保存版本无法定位待修正输入：${path}。请先复制这段输入再采用已保存版本。`);
+        nextInputs.set(key, { ...after, original: value });
+      }
+      validateAuthorPaths([...baseline.keys()].map(path => path.toLowerCase()));
+    }
+
+    const next = { ...saved, baseline: [...baseline.values()], changes, fieldInputs: [...nextInputs.values()],
+      revision: Math.max(saved.revision, localRevision) + 1 };
     const unknownPaths = new Set(changedDeclarationPaths(local, next));
     // Equal file bytes do not certify an externally replaced file version.
     for (const path of new Set([...originalVersions.keys(), ...savedVersions.keys()])) {
@@ -860,11 +853,11 @@ export class PackWorkingCopies {
       publishDeclarationChange(local, next, [...unknownPaths]);
       this.notifyWorkChange(next);
     } else {
-      this.recordHistory(id, saved, next, conflicts.keys().next().value ?? next.fieldInputs?.[0]?.path ?? 'datapack.json');
+      this.recordHistory(id, saved, next, conflicts[0]?.path ?? next.fieldInputs?.[0]?.path ?? 'datapack.json');
       this.replace(next, undefined, undefined, [...unknownPaths]);
       await this.flush(next);
     }
-    return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [] };
+    return { head, auxiliaryVersion, localRevision: next.revision, conflicts: [], outcome: selection?.keepLocal ? 'kept' as const : 'loaded' as const };
   }
   subscribe(id: string, listener: (copy: PackWorkingCopy) => void): () => void {
     const listeners = this.listeners.get(id) ?? new Set();
@@ -1097,51 +1090,7 @@ export class PackWorkingCopies {
     return task;
   }
 
-  private freezeAuthor(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch, leaves: readonly string[]) {
-    let frozen = this.prepareAuthorWrite(copy, author, batch, leaves);
-    const original = author.preview;
-    return {
-      write: async () => {
-        try { return await frozen.write(); }
-        catch (cause) {
-          const stamp = this.savedStamp(copy.recordId);
-          if (!(cause instanceof AuthorWriteConflict) || cause.reason !== 'head-moved' || !frozen.leaves.length
-            || !stamp || !author.port.readLeafReplay || original !== author.preview || this.get(copy.recordId) !== copy) throw cause;
-          const fresh = await author.port.readLeafReplay(original, stamp, frozen.leaves);
-          if (!fresh) throw cause;
-          const disk = await workingViewFromAuthor(fresh);
-          if (original !== author.preview || this.get(copy.recordId) !== copy || this.authors.get(copy.recordId) !== author) throw cause;
-          let merged: PackWorkingCopy;
-          try { merged = { ...projectAttachment(author.disk, copy, disk, { leaves: frozen.leaves }), revision: copy.revision + 1 }; }
-          catch { throw cause; }
-          const previous = fileRevisions.get(copy);
-          const touches = new Map(previous?.changed);
-          const beforePaths = new Map(original.files.map(row => [row.path, row.fileRevision]));
-          const freshPaths = new Map(fresh.files.map(row => [row.path, row.fileRevision]));
-          const changedPaths = [...new Set([...beforePaths.keys(), ...freshPaths.keys()])]
-            .filter(path => beforePaths.get(path) !== freshPaths.get(path));
-          for (const path of changedPaths) touches.set(path, merged.revision);
-          fileRevisions.set(merged, { base: previous?.base ?? copy.revision, changed: touches });
-          author.queue.rebaseInFlight(copy, merged);
-          author.preview = fresh;
-          author.disk = disk;
-          ownAuthorView(merged);
-          this.copies.set(copy.recordId, merged);
-          this.authorOwners.set(merged, author);
-          frozen = this.prepareAuthorWrite(merged, author, batch, leaves);
-          // The storage transaction proves leaf-only intervening changes for these paths only.
-          const coveredPaths = [...leafPaths(frozen.leaves).keys()];
-          publishDeclarationChange(copy, merged, changedPaths, { coveredPaths, effects: [] });
-          this.notifyWorkChange(merged);
-          return frozen.write();
-        }
-      },
-      inspect: () => author.port.readBatch(batch),
-      accept: (receipt: AuthorSaveReceipt) => frozen.accept(receipt),
-    };
-  }
-
-  private prepareAuthorWrite(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch, leaves: readonly string[]) {
+  private freezeAuthor(copy: PackWorkingCopy, author: AuthorSession, batch: AuthorBatch) {
     const { preview, disk } = author;
     const { files, versions, removed } = this.authorFileDelta(copy, disk, preview);
     const expected = preview.root ?? { head: 0, auxiliaryVersion: 0 };
@@ -1168,14 +1117,10 @@ export class PackWorkingCopies {
       recovery.push({ kind: 'set', input: { ...fieldAddress(input), rawInput: input.raw, original: input.original,
         baseRevision: head, baseFileRevision, updatedAt: Date.now() } });
     }
-    const paths = new Set(files.map(file => file.path));
-    const scoped = leaves.filter(leaf => paths.has(decodeLeafAddress(leaf)[0]));
-    const authoredLeaves = !recovery.length && scoped.length && files.every(file =>
-      file.file !== null && file.expectedFileRevision !== null && scoped.some(leaf => decodeLeafAddress(leaf)[0] === file.path)) ? scoped : [];
-    const commit = { expected, files, recovery, batch, authoredLeaves };
+    const commit = { expected, files, recovery, batch };
     return {
-      leaves: authoredLeaves,
       write: () => author.port.save(preview, commit),
+      inspect: () => author.port.readBatch(batch),
       accept: ({ saved }: AuthorSaveReceipt) => {
         for (const { path, file } of files) {
           if (file) versions.set(path, { ...file, fileRevision: saved.head });

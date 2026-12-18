@@ -1624,7 +1624,6 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
       readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
       protectSwitchDraft: request => this.packageLibrary.protectAuthorSwitchDraft(request),
-      readLeafReplay: (base, stamp, leaves) => this.packageLibrary.readAuthorLeafReplay(base, stamp, leaves),
       reload: () => this.previewAuthorFilePack(id),
     }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
   }
@@ -1871,6 +1870,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         && this.workingCopies.isDirty(copy.recordId));
       const expectedSaved = this.expectedWorkspaceSources(inputs, selected);
       phase = 'save-working-files';
+      const hasAuthorConflict = (id: string) => this.workingCopies.authorSaveState(id) === 'conflict';
+      const conflicting = [...copies.values()].filter(copy => enabled.has(copy.recordId) && hasAuthorConflict(copy.recordId));
+      if (conflicting.length) return { ok: false, phase, saveFailure: { failed: conflicting.map(copy => ({
+        recordId: copy.recordId, revision: copy.revision, code: 'conflict', reason: '请先处理该包的作者保存冲突。',
+      })) }, message: '启用包仍有作者保存冲突，未开始采用。' };
       const outcomes = await Promise.allSettled(saving.map(async copy => {
         if (!this.workingCopies.isAuthorView(copy.recordId)) {
           await this.workingCopies.flush(copy);
@@ -1902,7 +1906,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         this.workingCopies.protectSwitchDraft(id))))
         .flatMap(result => result.kind === 'protected' ? [result.stamp] : []);
       const capturedIds = new Set(capturedDrafts.map(([id]) => id));
-      const draftsStillCurrent = () => capturedDrafts.every(([id, copy]) => this.workingCopies.get(id) === copy)
+      const authorsStillClear = () => ![...enabled].some(hasAuthorConflict);
+      const draftsStillCurrent = () => authorsStillClear() && capturedDrafts.every(([id, copy]) => this.workingCopies.get(id) === copy)
         && protectedDrafts.every(stamp => this.workingCopies.switchDraftStillCurrent(stamp))
         && (!this.adoption || [...this.workingCopies.capture().keys()].every(id => capturedIds.has(id)
           || !this.workingCopies.isAuthorView(id) || !this.workingCopies.isDirty(id)));
@@ -1959,7 +1964,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       if (this.destroyed || this.authorityLost || this.active !== old) throw new Error('当前游戏授权已经变化。');
       if (!draftsStillCurrent()) {
         phase = 'protect-working-drafts';
-        throw new Error('本次封存后又有新输入，请先保留新稿再采用。');
+        throw new Error(authorsStillClear() ? '本次封存后又有新输入，请先保留新稿再采用。' : '启用包出现作者保存冲突，未开始采用。');
       }
       const intendedRunning = this.workspaceEditors?.owner === old
         ? old.game.authoringRunningIntent : wasRunning;
@@ -2014,7 +2019,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         try {
           const proof = await this.packageLibrary.publishAdoption(plan, inputs, applied.packs, directoryRevision,
             directory => {
-              if (!draftsStillCurrent()) throw new Error('封存后仍有新输入，本次采用没有写入。');
+              if (!draftsStillCurrent()) throw new Error(authorsStillClear()
+                ? '封存后仍有新输入，本次采用没有写入。' : '启用包出现作者保存冲突，本次采用没有写入。');
               submitted = true;
               return store.adopt({ operationId, requestDigest, expected: oldProgress, directoryRevision, directory,
                 head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation,

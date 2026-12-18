@@ -18,7 +18,7 @@ interface Attempt {
 }
 
 interface Entry<Copy> {
-  copy: Copy;
+  readonly copy: Copy;
   readonly actionId: string;
   readonly requestedRevision: number;
   readonly scope?: AuthorLeafScope;
@@ -59,7 +59,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
   private blocked?: 'storage' | 'conflict';
 
   constructor(readonly record: AuthorRecordRef, readonly sessionId: string,
-    private readonly freeze: (copy: Copy, batch: AuthorBatch, leaves: readonly string[]) => FrozenWrite,
+    private readonly freeze: (copy: Copy, batch: AuthorBatch) => FrozenWrite,
     private readonly onResult: (copy: Copy, outcome: AuthorSaveOutcome) => void,
     private readonly canSupersede: () => boolean) {}
 
@@ -136,14 +136,6 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
       this.unconfirmedWaiters.add(unconfirmed);
       void result.then(outcome => { close(); resolve(outcome); }, error => { close(); reject(error); });
     });
-  }
-
-  /** The accepted action keeps its identity when an unrelated committed leaf changes its working base. */
-  rebaseInFlight(from: Copy, to: Copy): void {
-    const entry = this.byCopy.get(from);
-    if (!entry || (this.flight && this.flight.entries[this.flight.entries.length - 1]) !== entry || this.closed) throw new Error('此作者保存前缀已失效。');
-    entry.copy = to;
-    this.byCopy.set(to, entry);
   }
 
   /** Replace the persisted base after explicit conflict reconciliation, never while a result is unknown. */
@@ -228,7 +220,7 @@ export class AuthorSaveQueue<Copy extends { readonly revision: number }> {
     const batch = Object.freeze({ ...this.record, batchId: crypto.randomUUID(),
       actions: Object.freeze(entries.map(({ attempt: { ticket: { result: _result, ...action } } }) => Object.freeze(action))) });
     try {
-      const write = this.freeze(entries[entries.length - 1].copy, batch, [...leaves]);
+      const write = this.freeze(entries[entries.length - 1].copy, batch);
       const flight: Flight<Copy> = { entries, batch, write };
       this.flight = flight;
       void this.writeFlight(flight);
