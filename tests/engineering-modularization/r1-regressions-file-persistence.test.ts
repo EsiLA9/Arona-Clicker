@@ -101,8 +101,26 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
     failWorkingSave = false;
     const beforeApply = game.getRunningPackRevision();
-    await adoptAndReturn();
+    const confirmSaved = '[data-modal-action="apply-datapack"]';
+    const review = async () => {
+      ctrl.openWorkspaceAdoption(true);
+      await vi.waitFor(() => expect(document.querySelector<HTMLButtonElement>(confirmSaved)?.disabled).toBe(false));
+    };
+    await review();
+    const selected = ctrl.packConfiguration.read()!;
+    expect(ctrl.packConfiguration.swap(selected.revision, game.getPackCatalog().entries, base.id, edit.id)).toBe('swapped');
+    click(confirmSaved, document);
+    expect(ctrl.workbench.isOpen).toBe(true);
+    expect(game.getRunningPackRevision()).toBe(beforeApply);
+    expect(document.body.textContent).toContain('采用前的选择或工作稿已变化');
+    ctrl.packConfiguration.reset(game.getPackCatalog().entries, library.configuration());
+    await review();
+    const extra = library.createEditingPack(base.id, undefined, 'disabled-during-adoption').pack;
+    expect(library.configuration().enabledIds).not.toContain(extra.id);
+    click(confirmSaved, document);
     await vi.waitFor(() => expect(ctrl.workbench.isOpen).toBe(false));
+    expect(library.configuration().order).toContain(extra.id);
+    expect(library.configuration().enabledIds).not.toContain(extra.id);
     expect((await game.readPackWorkStates([edit.id]))[0]).toMatchObject({ savedRevision: 2, runningRevision: 2 });
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(2);

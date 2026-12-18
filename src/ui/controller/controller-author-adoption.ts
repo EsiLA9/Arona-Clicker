@@ -1,3 +1,4 @@
+import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
 import type { WorkspaceApplyPhase, WorkspaceApplyResult, PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
 import { describePackWorkState, packApplyNotice } from '../workspace/pack-work-state';
 import type { UIController } from './controller';
@@ -23,11 +24,15 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   const draft = { enabledIds: selection.draftEnabledIds, order: selection.draftOrder };
   const working = ctrl.host.author?.workingCopies;
   const copies = new Map(draft.enabledIds.map(id => [id, working?.get(id)]));
-  const basis = () => JSON.stringify([
-    packs.getRunningPackRevision?.(), packs.getPackConfiguration?.(), packs.getPackConfigurationPersistence?.()?.acceptedRevision,
-    packs.getPackCatalog?.().entries.map(entry => [entry.id, entry.contentDigest]),
-  ]);
-  const observed = basis();
+  const basis = ({ enabledIds, order }: PackConfigurationDraft) => {
+    const enabled = new Set(enabledIds);
+    const records = new Map(packs.getPackCatalog?.().entries.map(entry => [entry.id, entry.contentDigest]));
+    // The dialog describes only enabled inputs. Directory-only additions/ordering
+    // are taken from the live draft at confirmation and still use normal commit CAS.
+    return JSON.stringify([packs.getRunningPackRevision?.(), [...enabled].sort(),
+      order.filter(id => enabled.has(id)).map(id => [id, records.has(id), records.get(id)])]);
+  };
+  const observed = basis(draft);
   const enabled = new Set(draft.enabledIds);
   const modules = new Set((packs.getPackCatalog?.().entries ?? []).filter(entry => enabled.has(entry.id)).map(entry => entry.modName));
   const getChoices = () => (ctrl.host.author?.getAuthorContentSession?.()?.choices() ?? []).filter(choice => modules.has(choice.key.mod));
@@ -35,6 +40,12 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   const versionsUnchanged = () => {
     const latest = getChoices();
     return latest.length === versions.length && versions.every((choice, i) => choice === latest[i]);
+  };
+  const confirmedSelection = () => {
+    const latest = configuration.read();
+    if (!latest || latest.busy || latest.conflicts?.length || !versionsUnchanged()) return;
+    const latestDraft = { enabledIds: latest.draftEnabledIds, order: latest.draftOrder };
+    return basis(latestDraft) === observed ? { revision: latest.revision, draft: latestDraft } : undefined;
   };
   const showLocal = ctrl.hasUnsubmittedAuthorInput();
   let states: readonly PackWorkState[] | undefined;
@@ -49,7 +60,8 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       notifyStale();
       return;
     }
-    const ticket = basis() === observed && versionsUnchanged() ? configuration.begin(selection.revision, observed) : undefined;
+    const latest = confirmedSelection();
+    const ticket = latest && configuration.begin(latest.revision, observed);
     if (!ticket) { notifyStale(); return; }
     const release = ctrl.lockWorkspaceAdoption();
     if (!release) {
@@ -139,12 +151,13 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     onAction: action => {
       if (!dialog.isConnected) return;
       if (action === 'preflight-datapack' && port.preflight && states && !inspecting && nav.confirmCurrent()) {
-        if (basis() !== observed || !versionsUnchanged() || configuration.read()?.revision !== selection.revision) { notifyStale(); return; }
+        const latest = confirmedSelection();
+        if (!latest) { notifyStale(); return; }
         const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="preflight-datapack"]')!;
         const status = dialog.querySelector('[data-pack-preflight-status]')!;
         inspecting = button.disabled = true;
         status.textContent = '正在检查已保存版本；本检查不写入文件或进度。';
-        void port.preflight(draft, states.flatMap(row => row.savedStamp ? [row.savedStamp] : [])).then(result => {
+        void port.preflight(latest.draft, states.flatMap(row => row.savedStamp ? [row.savedStamp] : [])).then(result => {
           if (dialog.isConnected && nav.confirmCurrent()) status.textContent = result.message;
         }).finally(() => { inspecting = false; button.disabled = false; });
       } else if (action === 'apply-datapack-saved') void run(false, false);
@@ -163,7 +176,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   list.textContent = '正在核对将采用的已保存修订…';
   void packs.readPackWorkStates(draft.enabledIds).then(rows => {
     if (!dialog.isConnected || !nav.confirmCurrent()) return;
-    if (basis() !== observed || configuration.read()?.revision !== selection.revision || rows.length !== draft.enabledIds.length) {
+    if (!confirmedSelection() || rows.length !== draft.enabledIds.length) {
       list.textContent = '来源选择或目录已改变，请关闭后重新核对。';
       return;
     }
