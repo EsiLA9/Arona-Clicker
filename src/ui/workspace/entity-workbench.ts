@@ -1,5 +1,7 @@
 import { renderAuthorSemanticReference } from './author-semantic-reference';
-import { authorVersionRow, type AuthorVersionDocument } from './author-file-versions';
+import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
+import { projectRecord } from '../../data-services/datapack/project-source';
+import { authorConflictControls, bindAuthorConflictControls } from './author-save-conflicts';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
@@ -201,7 +203,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     const pending = kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle);
     return pending.then(result => applies() ? result : fenced(copy));
   };
-  const historyPreview = new WeakMap<AuthorVersionDocument, string>();
+  const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
     fileVersions(_ctx, state) {
@@ -214,13 +216,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const revision = ctrl.host.packs.getRunningPackRevision?.();
       const same = () => ctrl.workbenchContentRuntime === runtime && !ctrl.host.packs.isPackInteractionBlocked?.()
         && ctrl.host.packs.getRunningPackRevision?.() === revision;
-      return { runtime, copy, path: row.path, isCurrent: same,
-        renderReadOnly: (ctx, history) => {
-          const value = authorVersionRow(history, row.table, row.key);
-          const title = value.displayName ?? value.name ?? row.key;
-          return `<h3>${ctx.escapeHtml(String(title))}</h3>${renderEntityFields(ctx, { table: row.table, value }, false)}`;
-        },
-        replacementBlocked: () => draft.inputs.size ? '请先保存或处理此标签未提交的实体字段。' : undefined,
+      const contentId = contentIdForDeclaration(ctrl.host.packs.getPackRecord?.(row.record)?.manifest.modName ?? copy.entityFileMod,
+        { table: row.table, key: row.key, value: row.value });
+      if (!contentId) return;
+      return { runtime, copy, path: row.path, isCurrent: same, contentId, contentValue: row.value,
+        declarationRestoreBlocked: () => draft.inputs.size ? '请先保存或处理此标签尚未提交的实体字段。' : undefined,
         onChanged: next => {
           view(draft, runtime.workingCopies).accepted = next;
           ctrl.refreshEntityDocument(state);
@@ -250,19 +250,18 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const e = ctx.escapeHtml;
       const query = ctrl.host.packs;
       const copies = ctrl.workbenchContentRuntime?.workingCopies;
-      const historical = fileView?.historical;
-      const historicalDocument = historical?.document;
-      const owner = !historical && copies ? view(draft, copies) : undefined;
-      const findHistorical = (table: DatapackListField, key: string) => {
-        if (!historicalDocument) return;
-        try { return authorVersionRow(historicalDocument, table, key); }
-        catch { return undefined; } // Missing or ambiguous declarations never resolve against the current package.
-      };
-      const value = historical && findHistorical(identity.table, identity.key);
-      const row: EntityRow | undefined = historical ? { ...identity, path: historical.path,
-        source: historical.source === 'baseline' ? '上一大版本 · 只读' : '上次可运行 · 只读',
-        label: String(value?.displayName ?? value?.name ?? value?.title ?? value?.label ?? identity.key),
-        value: value ?? {} } : resolveEntityDocument(ctrl, identity);
+      const declaration = fileView?.declaration;
+      const readOnly = declaration !== undefined && declaration.mode !== 'current';
+      const owner = !readOnly && copies ? view(draft, copies) : undefined;
+      const current = readOnly ? undefined : resolveEntityDocument(ctrl, identity);
+      const sameDeclaration = declaration?.key.type === identity.table && declaration.key.id === identity.key;
+      const value = sameDeclaration ? projectRecord(declaration.value) : undefined;
+      const row: EntityRow | undefined = readOnly
+        ? declaration.unavailable || !value || !declaration.source || declaration.source.recordId !== identity.record ? undefined : {
+          ...identity, path: declaration.source.path, source: declaration.source.label,
+          label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? identity.key), value,
+        }
+        : current && value ? { ...current, value } : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -284,16 +283,17 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         columns: [createEditorWorkspaceColumn(ctx, { slot: 'center', key: 'entity-center', hostId: 'entity-center',
           bindingKey: JSON.stringify([identity.record, identity.table, identity.key, 'unavailable']),
           workspaceOwner: 'editor-workbench', themeScope: 'center.editor', title: identity.key,
-          content: '<p role="status">当前声明尚未就绪、已不存在或存在多解。未提交输入仍保留。</p>'
-            + [...draft.inputs].map(([field, input]) => '<p>' + e(field) + '</p><pre>' + e(input.text) + '</pre>').join(''),
+          content: '<p role="status">' + e(readOnly ? declaration.unavailable?.message ?? '无法读取这条实体声明的所选版本。'
+            : '当前声明尚未就绪、已不存在或存在多解。未提交输入仍保留。') + '</p>'
+            + (readOnly ? [] : [...draft.inputs]).map(([field, input]) => '<p>' + e(field) + '</p><pre>' + e(input.text) + '</pre>').join(''),
           bind(_root, signal) { observe(signal); } })],
         canDuplicate: false, commands: '', status: '声明不可用',
       };
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
-      const writable = () => !historical && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
+      const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
         && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';
       const editable = writable();
-      const copy = historical ? undefined : copies?.get(identity.record);
+      const copy = readOnly ? undefined : copies?.get(identity.record);
       const attempt = owner?.accepted && owner.save.state(owner.accepted);
       const saveTitle = attempt?.kind === 'failed' ? '重试保存' : attempt?.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
       const displayStatus = !draft.inputs.size && attempt && attempt.kind !== 'fenced'
@@ -306,13 +306,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
-      const form = historical && !value
-        ? historicalDocument ? '<p role="status">这份历史文件中无法唯一定位当前声明。</p>' : ''
-        : renderEntityFields(ctx, row, editable, historical ? undefined : draft.inputs);
-      const index = historical ? undefined : ctrl.authoringProjectIndex();
+      const form = renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+      const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
+      const index = readOnly ? undefined : ctrl.authoringProjectIndex();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
-      const declaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
-      const links = declaration && index?.references(declaration);
+      const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
+      const links = indexedDeclaration && index?.references(indexedDeclaration);
       const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
         ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];
       const targets: [string,DatapackListField][] = [
@@ -323,8 +322,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
-      const group = row.table !== 'colorEquipments' ? row.value : historical
-        ? typeof row.value.colorGroupId === 'string' ? findHistorical('colorGroups', row.value.colorGroupId) : undefined
+      const group = row.table !== 'colorEquipments' ? row.value : readOnly ? undefined
         : entityRows(ctrl,['colorGroups']).find(r => r.record === row.record && r.key === row.value.colorGroupId)?.value;
       const slots = Array.isArray(group?.slots) ? group.slots.map(item => [item?.role,item?.color]) : [];
       const tokens = row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
@@ -341,26 +339,29 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       }
       const relatedTargets = jumps.map(({table,key},i) => {
         const label = e(entityRoute(table)?.label ?? table) + ' · ' + e(key);
-        if (!historical) return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
-        return '<p>' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
+        if (readOnly || fileView?.semanticReference) return '<p>' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
+        return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
       }).join('');
-      const selected = historicalDocument ? historyPreview.get(historicalDocument) : historical ? undefined : draft.selected;
+      const historicalSelection = readOnlyPreview.get(draft);
+      const selected = readOnly ? historicalSelection?.value === row.value ? historicalSelection.field : undefined : draft.selected;
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
         <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
-        <h4>已索引引用</h4>${historical ? '<p>不会使用当前文件索引补全历史引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
+        <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
         title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
-        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
-          <p role="status" data-entity-status>${e(historical ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
+        content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save'
+          + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
+          <p role="status" data-entity-status>${e(readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
+          ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
           ${conflictMarkup}${form}`,
         bind(root, signal) {
           if (slot === 'right') {
-            if (historical) return; // Native details remain explorable; there is no live navigation binding.
+            if (readOnly || fileView?.semanticReference) return; // The workbench owns logical reference navigation.
             root.addEventListener('click', event => {
-              if (!(event.target instanceof Element) || !(fileView?.canWrite() ?? true) || !available()) return;
+              if (!(event.target instanceof Element) || !available()) return;
               const target = jumps[Number(event.target.closest<HTMLElement>('[data-entity-jump]')?.dataset.entityJump)];
               if (!target) return;
               const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
@@ -369,12 +370,12 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
-          if (!historical) observe(signal);
+          if (!readOnly) observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
-            if (!historical && !(fileView?.canWrite() ?? true)) return;
+            if (signal.aborted || !readOnly && !(fileView?.canWrite() ?? true)) return;
             const field = input.dataset.entityField + '\n' + input.value;
-            if (historicalDocument) historyPreview.set(historicalDocument, field);
-            else if (!historical) draft.selected = field;
+            if (readOnly) readOnlyPreview.set(draft, { value: row.value, field });
+            else draft.selected = field;
             const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
             if (right) right.textContent = field;
           };
@@ -383,7 +384,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
               && input.dataset.entityField) preview(input);
           },{signal});
-          if (historical) return;
+          if (readOnly) return;
+          if (persistenceConflict && copies) bindAuthorConflictControls(root, copies, identity.record, signal, writable);
           const status = (message:string) => {
             draft.message = message;
             const element = root.querySelector<HTMLElement>('[data-entity-status]');
@@ -441,7 +443,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               ctrl.refreshEntityDocument(state);
               return;
             }
-            if (!event.target.closest('[data-entity-save]')) return;
+            if (!event.target.closest('[data-entity-save]') || copies?.authorSaveState(identity.record) === 'conflict') return;
             const editEpoch = draft.editEpoch;
             const activeView = ctrl.captureActiveWorkbenchView();
             const owned = () => activeView() && (fileView?.canWrite() ?? true) && draft.editEpoch === editEpoch;
@@ -459,7 +461,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
         },
       }));
-      return {columns, canDuplicate:!historical,commands:'',status:row.source};
+      return {columns, canDuplicate:true,commands:'',status:row.source};
     },
   };
 }

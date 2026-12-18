@@ -137,6 +137,23 @@ export function initialWorldProviderState(catalog: WorldCatalog, activeInitId?: 
   return { target: init ? { kind: 'init', id: init.id } : undefined };
 }
 
+/** The same title, description and parent projection is used for either declaration source. */
+export function summarizeWorldDeclaration(target: WorldEntityRef,
+  value: { readonly name?: unknown; readonly description?: unknown; readonly initId?: unknown; readonly areaId?: unknown },
+  children: WorldSummary['children'],
+  parentName?: (ref: WorldEntityRef) => string | undefined): WorldSummary {
+  const parentId = target.kind === 'area' ? value.initId : target.kind === 'spot' ? value.areaId : undefined;
+  const parent: WorldEntityRef | undefined = typeof parentId === 'string' && parentId
+    ? { kind: target.kind === 'area' ? 'init' : 'area', id: parentId } : undefined;
+  return {
+    ref: { kind: target.kind, id: target.id },
+    title: typeof value.name === 'string' && value.name ? value.name : target.id,
+    kindLabel: labels[target.kind], description: typeof value.description === 'string' ? value.description : '',
+    parent: parent && { ref: parent, label: parentName?.(parent) || parent.id },
+    children,
+  };
+}
+
 export function resolveWorldSummary(catalog: WorldCatalog, target?: WorldEntityRef): WorldSummary | undefined {
   if (!target) return undefined;
   const init = target.kind === 'init' ? catalog.inits.get(target.id) : undefined;
@@ -146,12 +163,8 @@ export function resolveWorldSummary(catalog: WorldCatalog, target?: WorldEntityR
   if (!entity) return undefined;
   const children = init ? [...catalog.areas.values()].filter(item => item.initId === init.id).map(item => ({ ref: { kind: 'area' as const, id: item.id }, label: item.name || item.id }))
     : area ? [...catalog.spots.values()].filter(item => item.areaId === area.id).map(item => ({ ref: { kind: 'spot' as const, id: item.id }, label: item.name || item.id })) : [];
-  const parent = area ? { ref: { kind: 'init' as const, id: area.initId }, label: catalog.inits.get(area.initId)?.name || area.initId }
-    : spot ? { ref: { kind: 'area' as const, id: spot.areaId }, label: catalog.areas.get(spot.areaId)?.name || spot.areaId } : undefined;
-  return {
-    ref: { kind: target.kind, id: target.id }, title: entity.name || entity.id,
-    kindLabel: labels[target.kind], description: entity.description, parent, children,
-  };
+  return summarizeWorldDeclaration(target, entity, children, parent => parent.kind === 'init'
+    ? catalog.inits.get(parent.id)?.name : catalog.areas.get(parent.id)?.name);
 }
 
 export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRef, packRecordId?: string,
