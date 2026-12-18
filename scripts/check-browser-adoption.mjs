@@ -9,6 +9,7 @@
  * Use --office-dev to run the normal office flow through the development catalog.
  * Use --author-dev or --author-production for the formal workbench and adoption flow.
  * Use --content-versions-proof[-dev] for the declaration version / mixed preparation proof.
+ * Use --proof-author-analysis for the effective cross-file Story/Entry relation proof.
  * Use --retire-intent-proof [--retire-editor | --retire-parked] for live Tick retirement in production.
  * This script launches its own localhost server and a fresh browser profile.
  */
@@ -27,7 +28,7 @@ const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const officeDev = process.argv.includes('--office-dev');
 const versionProofDev = process.argv.includes('--content-versions-proof-dev');
-const versionProof = versionProofDev || process.argv.includes('--content-versions-proof');
+const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');

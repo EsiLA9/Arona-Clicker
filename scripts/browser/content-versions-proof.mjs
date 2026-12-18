@@ -27,16 +27,39 @@ const a = revision => ({
   ] : [] },
 });
 const parity = process.argv.includes('--proof-entry-parity');
+const analysis = process.argv.includes('--proof-author-analysis');
+const analysisIds = { c: mod + ':story:analysis_from_current', d: mod + ':story:analysis_from_prior',
+  x: mod + ':activestory:analysis_x', y: mod + ':activestory:analysis_y' };
+const analysisFile = 'story/analysis-unopened.json';
+const analysisStory = (key, name, flag) => {
+  const doc = story(key, name, name);
+  doc.nodes.push({ id: 'set-flag', type: 'operation', action: {kind:'localFlag',op:'set',name:flag,value:true} });
+  return doc;
+};
+const analysisEntry = (key, called) => ({
+  ...a(1), id:key, openingTitle:key,
+  ...(called ? {followUps: [{id:'call-a', waitFor:{kind:'next-enter-area',areaId:'base:area:schale_main'},
+    outcome:{kind:'start-story-entry',storyEntryId:id.a}}]} : {}),
+});
+const analysisParts = (caller = analysisIds.x, flag = 'analysis-flag-prior') => ({
+  stories: [analysisStory(analysisIds.c,'Analysis C current','analysis-flag-current'),
+    analysisStory(analysisIds.d,'Analysis D prior',flag)],
+  activeStories: [analysisEntry(analysisIds.x,caller===analysisIds.x),analysisEntry(analysisIds.y,caller===analysisIds.y)],
+});
 const passiveParts = parity ? { passiveStories: [{ id: id.passive, storyId: id.b, availableInits: [init],
   publicDescription: '可复制的被动 Entry 说明', triggerCondition: {type:'AND', conditions:[]}, activation: { kind:'random', repeatable:true, weight:2 } }] } : {};
-const b = revision => story(id.b, 'Proof Story B' + revision, 'ENGINE-PROOF-B' + revision);
+const b = revision => {
+  const doc = story(id.b, 'Proof Story B' + revision, 'ENGINE-PROOF-B' + revision);
+  if (analysis) doc.nodes.push({ id: 'route-proof', type:'transfer', transfer:{mode:'goto',storyId:revision===2?analysisIds.d:analysisIds.c} });
+  return doc;
+};
 const c = revision => ({
   id: id.c, name: 'Proof Role C' + revision, displayName: 'Proof Role C' + revision,
   school: '夏莱', rarity: 'common', description: 'ROLE-PROOF-C' + revision,
 });
 const d = revision => ({ id: id.d, name: 'Proof Item D' + revision, description: 'ITEM-PROOF-D' + revision,
   type: 'material', rarity: 'common', maxStack: 9 });
-const parts = revision => revision === 1 ? {
+const coreParts = revision => revision === 1 ? {
   [file.entry]: { activeStories: [a(1)], ...passiveParts }, [file.story]: { stories: [padding(), b(1)] },
   [file.character]: { characters: [c(1)] }, [file.item]: { items: [d(1)] },
 } : revision === 2 ? {
@@ -46,6 +69,7 @@ const parts = revision => revision === 1 ? {
   [file.story]: { stories: [padding()] }, [file.shared]: { items: [d(revision)], stories: [b(revision)], activeStories: [a(revision)], ...passiveParts },
   [file.character]: { characters: [c(revision)] },
 };
+const parts = revision => ({ ...coreParts(revision), ...(analysis ? {[analysisFile]:analysisParts()} : {}) });
 const relevant = { a: 'activeStories', b: 'stories', c: 'characters', d: 'items' };
 const action = name => '[data-modal-action=' + JSON.stringify(name) + ']';
 const version = mode => '.editor-workspace__ribbon [data-author-version=' + JSON.stringify(mode) + ']';
@@ -102,7 +126,7 @@ export async function runContentVersionsProof(harness) {
   const zip = new JSZip();
   zip.file('datapack.json', JSON.stringify({ formatVersion: 2, modName: mod, name: 'Editor Versions Proof', version: '1',
     dependencies: ['base'], definitions: Object.keys(previous), order: {
-      activeStories: [id.a], ...(parity ? { passiveStories:[id.passive] } : {}), characters: [id.c], items: [id.d],
+      activeStories: [id.a, ...(analysis ? [analysisIds.x,analysisIds.y] : [])], ...(parity ? { passiveStories:[id.passive] } : {}), characters: [id.c], items: [id.d],
     } }));
   for (const [path, value] of Object.entries(previous)) zip.file(path, JSON.stringify(value));
   const upload = resolve(profile, 'editor-content-versions-proof.zip');
@@ -403,6 +427,22 @@ export async function runContentVersionsProof(harness) {
     await wait(async () => !await inspect(back, 'isConnected'), 'plain return did not leave the workbench');
   };
 
+  const graph = '.story-editor-relations';
+  const flagTable = '.story-editor-flag-catalog';
+  const awaitAnalysis = async (yes, no, caller, absentCaller, flag) => wait(async () => {
+    const received = await evaluate(`(() => {
+      const graph = document.querySelector(${JSON.stringify(graph)});
+      return graph && {
+        titles:[...graph.querySelectorAll('[data-editor-story-target]')].map(node=>node.dataset.editorStoryTarget),
+        callers:[...graph.querySelectorAll('[data-editor-entry-target]')].map(node=>node.dataset.editorEntryTarget),
+        flags:document.querySelector(${JSON.stringify(flagTable)})?.textContent ?? '',
+      };
+    })()`);
+    return received?.titles.includes(yes) && !received.titles.includes(no) && received.callers.includes(caller)
+      && !received.callers.includes(absentCaller) && received.flags.includes(flag) && received;
+  }, 'effective Entry A analysis mismatch: ' + [yes, caller, flag].join(' / '));
+  const beforeAnalysis = analysis ? await awaitAnalysis(analysisIds.c,analysisIds.d,analysisIds.x,analysisIds.y,'analysis-flag-current') : undefined;
+
   await followStory();
   await visibleText(title, b(3).name);
   const storyTab = await tabId();
@@ -413,9 +453,30 @@ export async function runContentVersionsProof(harness) {
   await visibleText(title, b(2).name);
   await goTab(currentEntryTab);
   await visibleText(title, a(1).openingTitle, 'returning lost Entry A1');
+  if (analysis) {
+    const switched = await awaitAnalysis(analysisIds.d,analysisIds.c,analysisIds.x,analysisIds.y,'analysis-flag-prior');
+    const saved = await savedHead();
+    const active = await tabId();
+    // Unopened documents are fixture-written with the actual author acceptance operation.
+    // Deliberately do not use flush, explicit adoption, or UI projection refresh.
+    const replace = (caller, flag) => evaluate(`(() => {
+      const copies=__ui.host.author.workingCopies;
+      copies.writeFrom(copies.get(${quotedRecord}), [{path:${JSON.stringify(analysisFile)},text:${JSON.stringify(JSON.stringify(analysisParts(caller,flag)))}}]);
+    })()`);
+    await replace(analysisIds.y,'analysis-flag-after');
+    const changed = await awaitAnalysis(analysisIds.d,analysisIds.c,analysisIds.y,analysisIds.x,'analysis-flag-after');
+    assert.equal(await tabId(),active);
+    assert.equal(await savedHead(),saved);
+    await pressed('baseline');
+    assert.equal((await read()).adoptionId,first.adoptionId);
+    assert.equal(watched.filter(row=>row.exceptionDetails).length,0);
+    console.log('0648 EFFECTIVE AUTHOR ANALYSIS', JSON.stringify({ beforeAnalysis, switched, changed, active,saved, fixture:'unopened X/Y/D work-copy acceptance, no save or adopt' }));
+    return;
+  }
   await visibleText(linked, b(2).name, 'the Entry attachment ignored the target’s effective source');
   await visibleText('[data-editor-key="outgoing"] .story-editor-target-card', b(2).name,
     'the native right relation card did not use the same effective Story');
+
 
   await followStory();
   await visibleText(title, b(2).name, 'following the same ID reset its chosen Story B2');
