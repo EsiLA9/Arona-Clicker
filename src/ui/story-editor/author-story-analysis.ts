@@ -28,7 +28,10 @@ export function buildAuthorStoryAnalysis(root: string, sources: readonly AuthorS
   const selectionFor = new Map(selections.map(selection => [JSON.stringify([selection.source.recordId, contentIdKey(selection.key)]), selection]));
   const byMod = new Map(sources.map(source => [source.mod, source]));
   const byRecord = new Map(sources.map(source => [source.recordId, source]));
+  const byScope = new Map<string, readonly AuthorStorySource[]>();
   const scoping = (owner: string) => {
+    const cached = byScope.get(owner);
+    if (cached) return cached;
     const result = new Set<AuthorStorySource>();
     const visit = (source?: AuthorStorySource) => {
       if (!source || result.has(source)) return;
@@ -36,7 +39,9 @@ export function buildAuthorStoryAnalysis(root: string, sources: readonly AuthorS
       for (const mod of source.dependencies) visit(byMod.get(mod));
     };
     visit(byRecord.get(owner)); visit(byMod.get('base'));
-    return [...result];
+    const scope = [...result];
+    byScope.set(owner, scope);
+    return scope;
   };
   const rows = new Map<string, { target: StoryEditorTarget; definition?: StoryDef | StoryEntryDef; issue?: 'invalid' }>();
   const indexes = sources.flatMap(source => {
@@ -62,6 +67,8 @@ export function buildAuthorStoryAnalysis(root: string, sources: readonly AuthorS
     target?: StoryEditorTarget; definition?: StoryDef | StoryEntryDef; issue?: Issue;
   } => {
     const kinds = tables ?? (ref.kind === 'story' ? ['stories'] : ref.table ? [ref.table] : ['activeStories', 'passiveStories']);
+    const own = byRecord.get(owner);
+    if (own?.issue && !own.project) return { issue: own.issue };
     const found = index?.resolveReference(owner, kinds, ref.id);
     if (found?.kind === 'unique') {
       const row = rows.get(JSON.stringify([found.row.recordId, found.row.declaration.record.occurrenceId]));
@@ -86,8 +93,9 @@ export function buildAuthorStoryAnalysis(root: string, sources: readonly AuthorS
   }
   const relations = collectStoryRelations(stories, entries, (from, to, tables) =>
     resolve(to, from.recordId, tables).target ?? { ...to, recordId: from.recordId });
-  const issue = scoping(root).find(source => source.issue)?.issue
-    ?? (selections.some(selection => selection.kind === 'unavailable' && scoping(root).some(source => source.recordId === selection.source.recordId)) ? 'invalid' : undefined);
+  // Reverse references may originate outside the observed document's outgoing dependency scope.
+  const issue = sources.find(source => source.issue === 'loading')?.issue ?? sources.find(source => source.issue)?.issue
+    ?? (selections.some(selection => selection.kind === 'unavailable' && byRecord.has(selection.source.recordId)) ? 'invalid' : undefined);
   return { relations, resolve, issue };
 }
 

@@ -724,19 +724,15 @@ export class StoryEditorController {
 
   authorRelations(recordId: string): AuthorStoryAnalysis | undefined {
     const runtime = this.ctrl.workbenchContentRuntime;
-    const session = runtime?.getAuthorContentSession?.() as (NonNullable<ReturnType<NonNullable<NonNullable<typeof runtime>['getAuthorContentSession']>>> & {
-      selections?: () => readonly AuthorStorySelection[];
-      subscribeChanges?: (callback: () => void) => () => void;
-      restoration?: (id: string) => {kind: 'loading' | 'unavailable'} | undefined;
-    }) | undefined;
+    const session = runtime?.getAuthorContentSession?.();
     if (!runtime || !session || !runtime.workingCopies.isAuthorView(recordId)) return;
     const pack = this.packSource(recordId);
     if (!pack) return;
     if (this.analysisWatch?.session !== session) {
       this.analysisWatch?.dispose();
-      this.analysisWatch = { session, dispose: session.subscribeChanges?.(() => this.refreshAuthorAnalysis()) ?? (() => {}) };
+      this.analysisWatch = { session, dispose: session.subscribeChanges(() => this.refreshAuthorAnalysis()) };
     }
-    const selections = session.selections?.() ?? session.choices();
+    const selections = session.selections();
     const generation = this.packQuery.getRunningPackRevision?.();
     const previous = this.authorAnalysis;
     const working = this.ctrl.authorStoryWorkingProjects();
@@ -747,22 +743,25 @@ export class StoryEditorController {
       const row = running.find(pack => pack.packRecordId === id);
       if (!row || sources.has(row.packRecordId)) return;
       sources.set(row.packRecordId, row);
-      for (const mod of row.dependencies ?? []) visit(running.find(item => item.modName === mod)?.packRecordId);
+      for (const mod of working.get(row.packRecordId)?.project?.manifest?.dependencies ?? row.dependencies ?? []) visit(running.find(item => item.modName === mod)?.packRecordId);
     };
     // Observe all editable project sources for reverse references, plus their legal dependencies.
     visit(recordId);
-    for (const item of running) if (runtime.workingCopies.isAuthorView(item.packRecordId)) visit(item.packRecordId);
+    const isEditable = (id: string) => runtime.workingCopies.isAuthorView(id) || catalog?.entries.some(entry =>
+      (entry.packRecordId ?? entry.id) === id && entry.editingMode === 'editing');
+    for (const item of running) if (isEditable(item.packRecordId)) visit(item.packRecordId);
     visit(running.find(item => item.modName === 'base')?.packRecordId);
     const inputs: AuthorStorySource[] = [...sources.values()].map(row => {
-      const { packRecordId: id, modName: mod, name: label, dependencies = [] } = row;
+      const { packRecordId: id, modName: mod, name: label } = row;
+      const dependencies = working.get(id)?.project?.manifest?.dependencies ?? row.dependencies ?? [];
       const base = { recordId: id, mod, label, dependencies, revision: 0 };
-      const editable = runtime.workingCopies.isAuthorView(id) || catalog?.entries.some(entry =>
-        (entry.packRecordId ?? entry.id) === id && entry.editingMode === 'editing');
-      if (editable) {
+      if (isEditable(id)) {
         const cache = working.get(id);
-        const restoring = session.restoration?.(id);
+        const restoring = session.restoration(id);
+        // Source preference restoration is authoritative. Do not publish any current rows until it settles.
+        if (restoring) return { ...base, issue: restoring.kind === 'loading' ? 'loading' : 'invalid' };
         return { ...base, revision: cache?.copy.revision ?? 0, project: cache?.project,
-          issue: restoring?.kind === 'loading' ? 'loading' : restoring?.kind === 'unavailable' || cache?.error
+          issue: cache?.error
             || cache?.project?.status === 'incomplete' ? 'invalid' : !cache?.project ? 'loading' : undefined };
       }
       const cached = previous?.generation === generation ? previous?.inputs.find(input => input.recordId === id) : undefined;

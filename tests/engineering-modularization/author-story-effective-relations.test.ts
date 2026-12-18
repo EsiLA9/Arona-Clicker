@@ -70,6 +70,10 @@ it('keeps duplicate same-ID declarations in their own Mod and refuses ambiguous 
   expect(buildAuthorStoryAnalysis('mod',[a,b,{...c,project:undefined,issue:'loading'}],[]).resolve(ref)).toEqual({issue:'loading'});
   const local = source('mod',['dep','dep2'],[record('stories',story('B'))]);
   expect(buildAuthorStoryAnalysis('mod',[local,b,c,hidden],[]).resolve(ref).target?.recordId).toBe('mod');
+  const restoring = buildAuthorStoryAnalysis('mod', [{...local, project:undefined, issue:'loading'}, b], []);
+  expect(restoring.resolve(ref)).toEqual({issue:'loading'});
+  expect(restoring.relations.stories.size).toBe(1);
+  expect(restoring.issue).toBe('loading');
   const unavailable: AuthorStorySelection = {key:{mod:'mod',type:'stories',id:'B'},source:{recordId:'mod'},kind:'unavailable',message:'missing version'};
   expect(buildAuthorStoryAnalysis('mod',[local,b,c], [unavailable]).resolve(ref)).toMatchObject({issue:'invalid'});
 });
