@@ -1,6 +1,7 @@
 import { orderProjects, selectDefinitions } from './content-link';
 import { createDefinitionCatalog, type DeclarationIdentity, type CatalogDeclaration } from './definition-catalog';
 import { createReferenceIndex, type AuthorReference, type ReferenceDirection } from './reference-index';
+import { contentIdForDeclaration, isContentType, type ContentId } from './content-id';
 import type { ProjectRead } from '../datapack/project-source';
 
 export interface AuthoringProjectSource {
@@ -15,6 +16,7 @@ export interface AuthoringDeclaration {
   readonly revision: number;
   readonly label: string;
   readonly declaration: CatalogDeclaration;
+  readonly contentId?: ContentId;
 }
 
 /** Shared read-only search and reference view over the exact working revisions supplied by the editor. */
@@ -30,13 +32,32 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
   const [primary, ...dependencies] = selection ? [...selection.ordered, ...excluded] : sources;
   if (!primary) return undefined;
   const byPackage = new Map(sources.map(source => [source.project.packageRef, source]));
+  const modOf = ({ project }: AuthoringProjectSource) => project.manifest?.modName
+    ?? (project.status === 'complete' ? project.datapack.modName : undefined);
+  const owners = new Map(sources.map(source => [source.recordId, source]));
+  const byMod = new Map<string, AuthoringProjectSource[]>();
+  for (const source of sources) {
+    const mod = modOf(source);
+    if (!mod) continue;
+    const variants = byMod.get(mod);
+    if (variants) variants.push(source);
+    else byMod.set(mod, [source]);
+  }
+  const sourcesForMod = (mod: string, preferred?: string): readonly AuthoringProjectSource[] => {
+    const preferredSource = preferred === undefined ? undefined : owners.get(preferred);
+    if (preferredSource && modOf(preferredSource) === mod) return [preferredSource];
+    const variants = byMod.get(mod) ?? [];
+    const active = options.selectedIds && variants.filter(item => options.selectedIds!.has(item.recordId));
+    return active?.length ? active : variants;
+  };
   const catalog = createDefinitionCatalog(primary.project, dependencies.map(source => source.project));
   const link = selection && selectDefinitions(catalog, selection.problems,
     options.selectedIds && new Set(selection.ordered.map(source => source.project.packageRef)));
   const referenceIndex = createReferenceIndex(catalog, link?.effective, options.includeShadowedMentions);
   const address = (declaration: CatalogDeclaration): AuthoringDeclaration | undefined => {
     const source = byPackage.get(declaration.packageRef);
-    return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration } : undefined;
+    return source ? { recordId: source.recordId, revision: source.revision, label: source.label, declaration,
+      contentId: contentIdForDeclaration(modOf(source), declaration.record) } : undefined;
   };
   const byTable = new Map<string, AuthoringDeclaration[]>();
   const byRecord = new Map<string, AuthoringDeclaration[]>();
@@ -64,16 +85,62 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
     }
     return missing.get(recordId)!;
   }
+  function resolveRows(rows: AuthoringDeclaration[]) {
+    if (!rows.length) return { kind: 'missing' as const };
+    if (rows.length > 1) return { kind: 'ambiguous' as const, rows };
+    return { kind: 'unique' as const, row: rows[0] };
+  }
+  function rowsAt(records: readonly AuthoringProjectSource[], table: string, key: string) {
+    const selectedRecords = new Set(records.map(source => source.recordId));
+    return catalog.candidates(table, key).flatMap(item => {
+      const row = address(item);
+      return row && selectedRecords.has(row.recordId) ? [row] : [];
+    });
+  }
   return {
     catalog, link,
+    forRecord({ recordId, table, key }: DeclarationIdentity): ContentId | undefined {
+      const source = owners.get(recordId);
+      const mod = source && modOf(source);
+      return mod && isContentType(table) ? { mod, type: table, id: key } : undefined;
+    },
     resolve({ recordId, table, key }: DeclarationIdentity) {
-      const rows = catalog.candidates(table, key).flatMap(item => {
-        const row = address(item);
-        return row?.recordId === recordId ? [row] : [];
-      });
-      if (!rows.length) return { kind: 'missing' as const };
-      if (rows.length > 1) return { kind: 'ambiguous' as const, rows };
-      return { kind: 'unique' as const, row: rows[0] };
+      const owner = owners.get(recordId);
+      return resolveRows(owner ? rowsAt([owner], table, key) : []);
+    },
+    resolveContent(id: ContentId, options: { readonly ownerRecordId?: string } = {}) {
+      const scope = sourcesForMod(id.mod, options.ownerRecordId);
+      const rows = rowsAt(scope, id.type, id.id);
+      // A logical address describes a declaration, not which imported version to edit.
+      if (scope.length > 1 && rows.length) return { kind: 'ambiguous' as const, rows,
+        owners: scope.map(source => source.recordId) };
+      return resolveRows(rows);
+    },
+    resolveReference(ownerRecordId: string, tables: readonly string[], key: string, explicitMod?: string) {
+      const owner = owners.get(ownerRecordId);
+      if (!owner || !key) return resolveRows([]);
+      const read = (scope: readonly AuthoringProjectSource[]) => resolveRows(
+        [...new Set(tables.flatMap(table => table === 'storyEntries' ? ['activeStories', 'passiveStories'] : [table]))]
+          .flatMap(table => rowsAt(scope, table, key)));
+      if (explicitMod !== undefined) {
+        const scope = sourcesForMod(explicitMod, ownerRecordId);
+        const result = read(scope);
+        return scope.length > 1 && result.kind === 'unique' ? { kind: 'ambiguous' as const, rows: [result.row] } : result;
+      }
+      const local = read([owner]);
+      if (local.kind !== 'missing') return local;
+      const reached = new Set<AuthoringProjectSource>([owner]);
+      const visit = (mod: string) => {
+        for (const dependency of sourcesForMod(mod, ownerRecordId)) {
+          if (reached.has(dependency)) continue;
+          reached.add(dependency);
+          for (const required of dependency.project.manifest?.dependencies ?? []) visit(required);
+        }
+      };
+      for (const dependency of owner.project.manifest?.dependencies ?? []) visit(dependency);
+      visit('base');
+      reached.delete(owner);
+      return read([...reached]);
     },
     coverage: catalog.coverage,
     diagnostics: referenceIndex.diagnostics,

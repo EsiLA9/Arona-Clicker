@@ -52,6 +52,11 @@ export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorki
     const latest = () => !busy && serial === favoritesRequest && current() && copies.authorSnapshot(id) === origin && file.value === path;
     const revision = snapshot.root.head;
     const index = state.memberIndex;
+    const findBookmarkTarget = (address: AuthorAddress) => {
+      if (!address.table || !address.id) return index.resolve(address);
+      const matches = index.members.filter(member => member.address.table === address.table && member.address.id === address.id);
+      return matches.length === 1 ? matches[0] : undefined;
+    };
     const section = document.createElement('div');
     const add = (label: string, action: () => void) => {
       const control = document.createElement('button');
@@ -82,13 +87,13 @@ export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorki
       for (const member of index.members.filter(m => m.address.path === path)) {
         const item: Bookmark = { record: id, address: member.address, title: member.label, revision };
         if (loaded(id) && !rows.some(row => !missing.has(row) && !row.missing && row.record === id
-          && index.resolve(row.address) === member)) add('收藏 ' + member.label, () => {
+          && findBookmarkTarget(row.address) === member)) add('收藏 ' + member.label, () => {
           if (loaded(id)) store.set(item, true);
           void renderFavorites();
         });
       }
       for (const row of rows) {
-        const member = row.record === id && !row.missing && index.resolve(row.address);
+        const member = row.record === id && !row.missing && findBookmarkTarget(row.address);
         section.append(document.createElement('br'), row.record + ' · ');
         if (!loaded(row.record)) section.append(row.title + '（未装载）');
         else if (row.missing || missing.has(row) || row.record === id && !member) section.append(row.title + '（已失效）');

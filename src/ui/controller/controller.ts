@@ -1,3 +1,4 @@
+import { isContentType, type ContentId } from '../../data-services/authoring/content-id';
 import { offlineFeedbackToast } from '../components/world/offline-report';
 import { singleTree } from '../workspace/single-tree';
 import { PackConfigurationSession } from '../../arona-clicker/services/runtime/pack-configuration-session';
@@ -2582,7 +2583,7 @@ export class UIController {
           || typeof target[2] !== 'string') return;
         const [tables, id] = [target[1] as string[], target[2]];
         const result = view.semanticReference?.resolve(tables, id);
-        if (result?.kind !== 'one' || !this.openAuthorDeclaration(view.historical.recordId, result.table, id)) {
+        if (result?.kind !== 'one' || !this.openAuthorContent(result.content, { ownerRecordId: result.owner })) {
           this.toast.show('无法打开引用目标；原标签未改变。', 'error');
         }
         return;
@@ -2626,13 +2627,34 @@ export class UIController {
   }
 
   openAuthorDeclaration(record: string, table: string, id: string, path?: string, locate = false): boolean {
+    const owner = this.host.packs.getRunningPackSources?.().find(source => source.packRecordId === record);
+    if (!owner) return false;
+    const index = this.authoringProjectIndex();
+    const resolved = table === 'storyEntries' ? index?.resolveReference(record, ['storyEntries'], id, owner.modName) : undefined;
+    if (resolved?.kind === 'unique' && resolved.row.contentId) {
+      return this.openAuthorContent(resolved.row.contentId, { ownerRecordId: record, path, locate });
+    }
+    return isContentType(table) && this.openAuthorContent({ mod: owner.modName, type: table, id },
+      { ownerRecordId: record, path, locate });
+  }
+
+  /** All declaration navigation resolves a logical address; physical paths are optional dialog witnesses. */
+  openAuthorContent(content: ContentId, options: { ownerRecordId?: string; path?: string; locate?: boolean } = {}): boolean {
     if (!this.workbench.isOpen || this.packInteractionBlocked()) return false;
-    const packs = this.host.packs;
-    if (!packs.getRunningPackSources?.().some(pack => pack.packRecordId === record)) return false;
-    const resolution = this.authoringProjectIndex()?.resolve({ recordId: record, table, key: id });
+    const owners = (this.host.packs.getRunningPackSources?.() ?? []).filter(pack => pack.modName === content.mod);
+    const selectedOwner = options.ownerRecordId === undefined
+      ? owners.length === 1 ? owners[0] : undefined
+      : owners.find(owner => owner.packRecordId === options.ownerRecordId);
+    if (!selectedOwner) return false;
+    const record = selectedOwner.packRecordId;
+    const { type: table, id } = content;
+    const { path, locate } = options;
+    const resolution = this.authoringProjectIndex()?.resolveContent(content, { ownerRecordId: record });
     if (resolution?.kind === 'ambiguous') return false;
     const declaration = resolution?.kind === 'unique' ? resolution.row.declaration : undefined;
-    if (path && declaration?.record.source.path !== path) return false;
+    // A writeable project is the authoritative source, even while some files are unreadable.
+    if ((!declaration && this.workbenchContentRuntime?.workingCopies.owns(record))
+      || (path && declaration?.record.source.path !== path)) return false;
     const sourceKey = 'pack:' + record;
     const open = (request: EditorResourceOpenRequest) => locate ? this.navigateEditorResource(request) : this.dispatchEditorResource(request);
     if (table === 'storyDirectories') {
@@ -2641,30 +2663,49 @@ export class UIController {
       if (typeof value.initId !== 'string') return false;
       const directory = { sourceKey, initId: value.initId,
         logicalDirectoryKey: typeof value.hierarchyString === 'string' ? storyHierarchyNodeId(value.hierarchyString) : id };
-      return open({ origin:'external', sourceKey, resource:{ providerKey:storyDirectoryBrowseProviderKey,
+      return open({ origin:'external', sourceKey, content, resource:{ providerKey:storyDirectoryBrowseProviderKey,
         ...storyDirectoryResourceRefId(directory), resourceKey:storyDirectoryResourceKey(directory) } });
     }
     if (table === 'stories' || table === 'activeStories' || table === 'passiveStories') {
       const kind = table === 'stories' ? 'story' : 'entry';
-      const { resourceKey } = storyBrowseIdentity({kind,id},sourceKey);
-      return open({origin:'external',sourceKey,resource:{providerKey:'story',kind,id,resourceKey}});
+      const { resourceKey } = storyBrowseIdentity(table === 'stories' ? { kind:'story', id } : { kind:'entry', id, table },sourceKey);
+      return open({origin:'external',sourceKey,content,resource:{providerKey:'story',kind,id,resourceKey}});
     }
     if (table === 'inits' || table === 'areas' || table === 'spots') {
       const kind = table === 'inits' ? 'init' : table === 'areas' ? 'area' : 'spot';
-      return open({origin:'external', sourceKey, resource:{
+      return open({origin:'external', sourceKey, content, resource:{
         providerKey:worldBrowseProviderKey, kind, id, resourceKey:worldEntityKey({kind,id}),
       }});
     }
     const field = table as keyof typeof documentFields;
     if (!Object.prototype.hasOwnProperty.call(documentFields,field)) return false;
-    return open({origin:'external', sourceKey, declarationPath:path, resource:{
+    return open({origin:'external', sourceKey, content, declarationPath:path, resource:{
       providerKey:'entity-document', kind:field, id, resourceKey:declarationAddress(record, field, id),
     }});
   }
 
+  /** Tree clicks and search hits carry placement context, then resolve the same logical declaration. */
+  private resolveAuthorExplorerRequest(request: EditorResourceOpenRequest): EditorResourceOpenRequest | undefined {
+    if (request.content || !request.sourceKey?.startsWith('pack:')) return request;
+    const record = request.sourceKey.slice(5);
+    if (!this.workbenchContentRuntime?.workingCopies.owns(record)) return request;
+    const { resource: { providerKey, kind, id } } = request;
+    const table = providerKey === 'story' ? kind === 'story' ? 'stories' : kind === 'entry' ? 'storyEntries' : undefined
+      : providerKey === worldBrowseProviderKey ? kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : kind === 'spot' ? 'spots' : undefined
+        : providerKey === 'entity-document' ? kind : undefined;
+    if (!table) return request;
+    const index = this.authoringProjectIndex();
+    const key = index?.forRecord({ recordId: record, table, key: id });
+    const result = key ? index?.resolveContent(key, { ownerRecordId: record })
+      : index?.resolve({ recordId: record, table, key: id });
+    if (result?.kind !== 'unique' || !result.row.contentId) return undefined;
+    return { ...request, content: result.row.contentId };
+  }
+
   dispatchEditorResource(request: EditorResourceOpenRequest): boolean {
     if (this.workbench.transitionInProgress || this.packInteractionBlocked()) return false;
-    const opened = this.workbench.openResource(request);
+    const resolved = this.resolveAuthorExplorerRequest(request);
+    const opened = Boolean(resolved && this.workbench.openResource(resolved));
     if (!opened) this.toast.show('资源未能打开；已保留当前工作区和目录选择。', 'error');
     return opened;
   }
@@ -2704,7 +2745,8 @@ export class UIController {
     const location: WorkbenchLocation = {};
     this.locating = { request, location };
     try {
-      if (!this.workbench.openResource({ ...request, locate: true }) || !location.target) {
+      const resolved = this.resolveAuthorExplorerRequest({ ...request, locate: true });
+      if (!resolved || !this.workbench.openResource(resolved) || !location.target) {
         this.toast.show('无法在指定来源定位目标：目录尚未就绪，或声明已卸载、删除或有冲突。', 'error');
         return false;
       }

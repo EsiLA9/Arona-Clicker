@@ -6,15 +6,17 @@ it('resolves historical navigation by same project, type and ID and uses one pla
   const id = 'mod:entry:meeting';
   const rows = [{ recordId: 'other-project', table: 'areas', key: id, path: 'other.json' },
     { recordId: 'current-project', table: 'areas', key: id, path: 'moved.json' }];
-  const index = { resolve: ({recordId, table, key}: {recordId:string; table:string; key:string}) => {
-    const matches = rows.filter(row => row.recordId === recordId && row.table === table && row.key === key);
-    return matches.length === 1 ? { kind:'unique' } : matches.length > 1 ? { kind:'ambiguous' } : { kind:'missing' };
-  } } as Pick<AuthoringProjectIndex, 'resolve'>;
+  const index = { resolveReference: (recordId: string, tables: readonly string[], key: string) => {
+    const matches = rows.filter(row => row.recordId === recordId && tables.includes(row.table) && row.key === key)
+      .map(row => ({ recordId: row.recordId, contentId:{ mod:'mod', type:row.table, id:row.key } }));
+    return matches.length === 1 ? { kind:'unique', row:matches[0] }
+      : matches.length > 1 ? { kind:'ambiguous', rows:matches } : { kind:'missing' };
+  } } as Pick<AuthoringProjectIndex, 'resolveReference'>;
   const resolve = (tables: readonly string[], key: string) => resolveAuthorSemanticReference(index, 'current-project', tables, key);
   const view = { generation:6, historical:{source:'baseline' as const, path:'old.json', recordId:'current-project'}, canWrite:() => false,
     semanticReference:{resolve} };
   const ctx = { escapeHtml:(raw:string) => raw.replace(/"/g, '&quot;') };
-  expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', table:'areas' });
+  expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', owner:'current-project', content:{mod:'mod',type:'areas',id} });
   expect(resolve(['inits'], id)).toEqual({ kind:'missing' });
   const link = renderAuthorSemanticReference(ctx, view, ['areas'], id);
   expect(link).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;]');

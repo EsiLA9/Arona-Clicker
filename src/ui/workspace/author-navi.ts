@@ -55,12 +55,18 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
     return listed.map(story => ({ kind: 'story', source, sourceLabel, value: story.id, label: story.label, path: '', disabled: false,
       storySearch: subject(story.id, story.label, '', released?.get(story.id) ?? definition) }));
   });
-  const counts = new Map<string, number>();
-  for (const row of rows) counts.set(row.value, (counts.get(row.value) ?? 0) + 1);
-  return rows.map(row => ({
-    ...row, inScope: allowed.has(row.source),
-    disabled: row.disabled || !allowed.has(row.source) || counts.get(row.value) !== 1,
-  }));
+  const counts = new Map<string, { own: number; visible: number }>();
+  for (const row of rows) if (allowed.has(row.source)) {
+    const count = counts.get(row.value) ?? { own:0, visible:0 };
+    if (row.source === record) count.own++;
+    count.visible++;
+    counts.set(row.value, count);
+  }
+  return rows.map(row => {
+    const count = counts.get(row.value);
+    const resolves = count && (count.own ? count.own === 1 && row.source === record : count.visible === 1);
+    return { ...row, inScope: allowed.has(row.source), disabled: row.disabled || !allowed.has(row.source) || !resolves };
+  });
 }
 
 type NaviSelect = (row: NaviRow) => boolean;

@@ -117,3 +117,37 @@ it('relocates by source and table without treating an alias or a duplicate as a 
   expect(index.resolve({...identity,table:'storyEntries'}).kind).toBe('ambiguous');
   expect(index.resolve({...identity,table:'activeStories'}).kind).toBe('unique');
 });
+
+it('keeps Mod identity, author ownership and declaration location distinct, including colons and singletons', async () => {
+  const { contentIdKey } = await import('../../src/data-services/authoring/content-id');
+  const id = 'raw:story:twice:literal';
+  const owner = (await project('owner', 'example', { 'moved/list.json': { stories: [{ id, name: 'Changed title' }],
+    activeStories: [{ id, storyId:id, activation:{ kind:'active' } }],
+    passiveStories: [{ id, storyId:id, activation:{ kind:'random', weight:1 } }],
+    resourceDefinitions:[{resourceId:'example:resource:token'}],
+    affectionConfig:{ defaultCurve:'not-needed-for-navigation' },
+  } }, ['dep']));
+  const older = (await project('older', 'example', { 'old/list.json': { stories: [{ id, name: 'Original title' }] } }));
+  const dependency = (await project('dep', 'dep', { 'foreign.json': { stories: [{ id, name: 'Foreign title' }, { id:'dep:only', name:'Foreign only' }] } }));
+  const unrelated = (await project('unrelated', 'unrelated', { 'different.json': { stories: [{ id:'dep:only' }] } }));
+  const sources = [owner, older, dependency, unrelated].map((p, index) => ({
+    recordId: ['working-r1','working-old','pack-dep','pack-unrelated'][index], revision:index, label:p.project, project:p,
+  }));
+  const index = createAuthoringProjectIndex(sources)!;
+  const content = { mod:'example', type:'stories', id } as const;
+  expect(contentIdKey(content)).toBe('["example","stories","raw:story:twice:literal"]');
+  expect(index.resolveContent(content).kind).toBe('ambiguous');
+  expect(index.resolveContent(content, {ownerRecordId:'working-r1'})).toMatchObject({
+    kind:'unique', row:{contentId:content, declaration:{name:'Changed title',record:{source:{path:'moved/list.json'}}}},
+  });
+  const chosen = createAuthoringProjectIndex(sources, 'search', {selectedIds:new Set(['working-r1','pack-dep','pack-unrelated'])})!;
+  expect(chosen.resolveContent(content)).toMatchObject({kind:'unique',row:{recordId:'working-r1'}});
+  expect(chosen.resolveContent({...content, mod:'Example'}).kind).toBe('missing');
+  expect(chosen.resolveReference('working-r1', ['stories'], id)).toMatchObject({kind:'unique',row:{recordId:'working-r1'}});
+  expect(chosen.resolveReference('working-r1', ['stories'], 'dep:only')).toMatchObject({kind:'unique',row:{recordId:'pack-dep'}});
+  expect(chosen.resolveReference('working-r1', ['stories'], id, 'dep')).toMatchObject({kind:'unique',row:{recordId:'pack-dep'}});
+  expect(chosen.resolveReference('working-r1', ['storyEntries'], id).kind).toBe('ambiguous');
+  expect(chosen.resolveReference('working-r1', ['passiveStories'], id)).toMatchObject({kind:'unique',row:{contentId:{type:'passiveStories'}}});
+  expect(chosen.resolveContent({mod:'example',type:'resourceDefinitions',id:'example:resource:token'}).kind).toBe('unique');
+  expect(chosen.resolveContent({mod:'example',type:'affectionConfig',id:'affectionConfig'}).kind).toBe('unique');
+});

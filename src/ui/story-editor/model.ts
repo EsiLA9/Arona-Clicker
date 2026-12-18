@@ -59,7 +59,8 @@ export interface StoryDraft {
   flagImports?: Record<string, boolean>;
 }
 export interface StoryComposer { sender: string; text: string }
-export type StoryEditorTarget = { kind: 'story'; id: string } | { kind: 'entry'; id: string };
+export type StoryEditorTarget = { kind: 'story'; id: string }
+  | { kind: 'entry'; id: string; table?: 'activeStories' | 'passiveStories' };
 export interface StoryEditorVisit {
   target: StoryEditorTarget;
   selectedNodeId: string | null;
@@ -150,7 +151,8 @@ export function currentAuthoringDraft(state: StoryEditorState): StoryDraft | und
     ?? [state.prototypeDocument, ...[...state.drafts].reverse()].find(draft => [...(draft?.authoring?.activeStories ?? []), ...(draft?.authoring?.passiveStories ?? [])].some(entry => entry.id === target.id));
 }
 export function storyEditorTargetKey(state: StoryEditorState): string {
-  const key = state.target ? `${state.target.kind}:${state.target.id}` : '';
+  const target = state.target;
+  const key = target ? [(target.kind === 'entry' ? target.table ?? target.kind : target.kind), target.id].join(':') : '';
   return state.sourceSelection ? `${state.sourceSelection}:${key}` : key;
 }
 

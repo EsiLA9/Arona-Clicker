@@ -99,7 +99,7 @@ export function createEmptyStoryBrowseInstance(current: StoryBrowseViewState, so
 
 export function storyBrowseIdentity(target: StoryEditorTarget, source: string, runningPackId?: string): { resourceKey: string; reuseKey: string } {
   const scope = source || `registry:${runningPackId ?? 'unscoped'}`;
-  const key = JSON.stringify([target.kind, target.id, scope]);
+  const key = JSON.stringify([target.kind === 'entry' ? target.table ?? target.kind : target.kind, target.id, scope]);
   return { resourceKey: key, reuseKey: key };
 }
 

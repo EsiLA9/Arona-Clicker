@@ -351,20 +351,21 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
     if (!copies.authorSnapshot(record) && runtime.canOpenAuthorFilePack(record)) {
       await runtime.openAuthoringWorkingView(record, current);
     }
+    if (address.table && address.id && ctrl.workbench?.isOpen) {
+      // A declaration bookmark follows its key after a move. Only ordinary file bookmarks require path continuity.
+      const sourceCopy = copies.get(record);
+      if (!sourceCopy) return false;
+      await readWorkingProject(sourceCopy);
+      if (!current() || copies.get(record) !== sourceCopy) return false;
+      if (!ctrl.openAuthorDeclaration(record, address.table, address.id, undefined, true)) return false;
+      if (dialog.isConnected) ctrl.modal.close();
+      return true;
+    }
     const preview = copies.authorSnapshot(record);
     if (!current() || !preview?.root) return false;
     const { memberIndex } = await readAuthorOrganization(preview);
     const target = memberIndex.resolve(address)?.address;
     if (!current() || copies.authorSnapshot(record) !== preview || !target || target.path !== address.path) return false;
-    if (target.table && target.id && ctrl.workbench?.isOpen) {
-      const sourceCopy = copies.get(record);
-      if (!sourceCopy) return false;
-      await readWorkingProject(sourceCopy);
-      if (!current() || copies.get(record) !== sourceCopy || copies.authorSnapshot(record) !== preview) return false;
-      if (!ctrl.openAuthorDeclaration(record, target.table, target.id, target.path, true)) return false;
-      if (dialog.isConnected) ctrl.modal.close();
-      return true;
-    }
     if (record === id) return openFile(target.path);
     const sourceCopy = copies.get(record);
     if (!sourceCopy?.baseline.some(file => file.path === target.path)) return false;

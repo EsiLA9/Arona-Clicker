@@ -1,23 +1,19 @@
+import type { ContentId } from '../../data-services/authoring/content-id';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { UIContext } from '../runtime/context';
 import type { AuthorFileView } from './author-file-versions';
 
-export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly table: string }
+export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly content: ContentId; readonly owner: string }
   | { readonly kind: 'missing' | 'ambiguous' };
 
 /** Type, ID and the selected author project identify the current navigation target, not its old file. */
-export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex, 'resolve'> | undefined,
+export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex, 'resolveReference'> | undefined,
   recordId: string, tables: readonly string[], id: string): AuthorSemanticReferenceResolution {
-  if (!index || !id) return { kind: 'missing' };
-  let table: string | undefined;
-  for (const candidate of new Set(tables)) {
-    const result = index.resolve({ recordId, table: candidate, key: id });
-    if (result.kind === 'ambiguous') return { kind: 'ambiguous' };
-    if (result.kind !== 'unique') continue;
-    if (table !== undefined) return { kind: 'ambiguous' };
-    table = candidate;
+  const result = index?.resolveReference(recordId, tables, id);
+  if (result?.kind === 'unique' && result.row.contentId) {
+    return { kind: 'one', content: result.row.contentId, owner: result.row.recordId };
   }
-  return table === undefined ? { kind: 'missing' } : { kind: 'one', table };
+  return { kind: result?.kind === 'ambiguous' ? 'ambiguous' : 'missing' };
 }
 
 export function renderAuthorSemanticReference(ctx: Pick<UIContext, 'escapeHtml'>, view: AuthorFileView | undefined,

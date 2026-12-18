@@ -1,3 +1,5 @@
+import type { ContentId } from '../../data-services/authoring/content-id';
+
 export type EditorResourceOrigin = 'explorer-placement' | 'instance-link' | 'external' | 'development';
 
 export interface EditorResourceRef {
@@ -11,6 +13,8 @@ export interface EditorResourceRef {
 
 export interface EditorResourceOpenRequest {
   readonly resource: EditorResourceRef;
+  /** A resolved declaration identity; drafts and ordinary files do not manufacture one. */
+  readonly content?: ContentId;
   readonly placementKey?: string;
   readonly origin: EditorResourceOrigin;
   /** Provider-specific source hint, such as a Story pack or draft source. */

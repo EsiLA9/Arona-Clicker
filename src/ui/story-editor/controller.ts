@@ -901,7 +901,7 @@ export class StoryEditorController {
     const packId = selection.startsWith('pack:') ? selection.slice(5) : currentAuthoringDraft(this.state)?.targetPackId;
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = packId && runtimePackAvailable(this.packQuery, packId) ? copies?.get(packId) : undefined;
-    return copies && copy ? { copies, copy, id: target.id, kind: target.kind } : undefined;
+    return copies && copy ? { copies, copy, ...target } : undefined;
   }
 
   private changeWorkingDefinitions(...args: Parameters<typeof changeWorkingDefinitions>): PackWorkingCopy {
@@ -917,7 +917,7 @@ export class StoryEditorController {
   }
 
   private workingSaveKey(source: NonNullable<ReturnType<StoryEditorController['workingTargetSource']>>): string {
-    return JSON.stringify([source.copy.recordId, source.kind, source.id, this.packQuery.getRunningPackRevision?.()]);
+    return JSON.stringify([source.copy.recordId, source.kind === 'entry' ? source.table ?? source.kind : source.kind, source.id, this.packQuery.getRunningPackRevision?.()]);
   }
 
   private releaseWorkingSave(): void {
@@ -974,7 +974,7 @@ export class StoryEditorController {
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const active = this.isOpen() && this.activeBrowseInstance.state === instance.state;
     const source = active ? this.workingTargetSource() : undefined;
-    const target = source ? { kind: source.kind, id: source.id } : instance.state.document?.target;
+    const target = source ? this.state.target : instance.state.document?.target;
     const selected = instance.state.snapshot.sourceSelection;
     const packId = source?.copy.recordId ?? (selected?.startsWith('pack:') ? selected.slice(5) : instance.state.document?.packId);
     const copy = packId && copies?.get(packId);
@@ -1048,7 +1048,7 @@ export class StoryEditorController {
   private readWorkingTarget(source = this.workingTargetSource()) {
     if (!source) return undefined;
     try {
-      const files = workingEntityFiles(source.copy, source.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'], source.id);
+      const files = workingEntityFiles(source.copy, source.kind === 'story' ? ['stories'] : source.table ? [source.table] : ['activeStories', 'passiveStories'], source.id);
       const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
       if (matches.length === 1) {
         const { path, row } = matches[0];
@@ -1853,8 +1853,8 @@ export class StoryEditorController {
       const packId = projection.source.packId;
       if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) {
         const index = projection.authoringProjectIndex;
-        const table = target.kind === 'story' ? 'stories' : 'storyEntries';
-        if (index && index.resolve({ recordId: packId, table, key: target.id }).kind !== 'unique') return false;
+        const table = target.kind === 'story' ? 'stories' : target.table ?? 'storyEntries';
+        if (index) return index.resolve({ recordId: packId, table, key: target.id }).kind === 'unique';
       }
       const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
       if (!projection.sourceRegistry && owner && runtimePackId(this.packQuery, owner) !== packId) return false;
@@ -1887,19 +1887,25 @@ export class StoryEditorController {
     if (request.resource.providerKey !== storyWorkType
       || request.resource.kind !== 'story' && request.resource.kind !== 'entry'
       || !request.resource.id) return false;
-    const target = { kind: request.resource.kind, id: request.resource.id } as StoryEditorTarget;
+    const { kind, id } = request.resource;
+    const table = request.content?.type;
+    const target: StoryEditorTarget = kind === 'entry' ? { kind, id,
+      table: table === 'activeStories' || table === 'passiveStories' ? table : undefined } : { kind, id };
     const source = request.sourceKey ?? storyExplorerSourceValue(this.explorerState.source);
     const normalized = parseStoryExplorerSource(source);
     if (!normalized) return false;
     const projection = this.syncStoryExplorerSource(normalized);
     const seed = this.storyBrowseSeed(target, source, projection);
     const expected = seed.resourceKey;
-    if (expected !== request.resource.resourceKey) return false;
+    if (!expected || expected !== request.resource.resourceKey
+      && (target.kind !== 'entry' || !target.table
+        || request.resource.resourceKey !== storyBrowseIdentity({ kind:'entry', id }, source).resourceKey)) return false;
     if (request.locate) return this.canOpenFromExplorer(target, projection) && this.ctrl.openManagedStoryDocument(seed);
     const search = request.origin === 'explorer-placement' && request.search
       && request.search.query === this.explorer.query('story', request.search.channel).trim() ? request.search : undefined;
     const same = this.isOpen() && this.browseInstances.active?.resourceKey === expected
-      && this.state.target?.kind === target.kind && this.state.target.id === target.id;
+      && this.state.target?.kind === target.kind && this.state.target.id === target.id
+      && (target.kind === 'story' || this.state.target.kind === 'entry' && this.state.target.table === target.table);
     if (!(search && same ? this.canOpenFromExplorer(target, projection) : this.openFromExplorer(target, source))) return false;
     if (search) this.selectStorySearchHit(target, source, projection, expected, search, same);
     return true;
@@ -2418,12 +2424,13 @@ export class StoryEditorController {
     }
     const seed = this.storyBrowseSeed(target, source);
     const sameSource = (seed.state.snapshot.sourceSelection ?? '') === (this.state.sourceSelection ?? '');
-    if (sameSource && !this.hasTarget(target)) return;
+    if (sameSource && !this.hasTarget(target) && !(target.kind === 'entry' && target.table)) return;
     if (!sameSource && source.startsWith('pack:') && !this.packSource(source.slice(5))) return;
     const current = this.activeBrowseInstance;
-    if (!duplicate && sameSource && this.state.target?.kind === target.kind && this.state.target.id === target.id) return;
+    if (!duplicate && sameSource && this.state.target?.kind === target.kind && this.state.target.id === target.id
+      && (target.kind === 'story' || this.state.target.kind === 'entry' && this.state.target.table === target.table)) return;
     const reusable = duplicate ? undefined : this.browseInstances.findReusable(storyWorkType, seed.reuseKey);
-    if (!duplicate && !this.state.target && sameSource && !reusable) {
+    if (!duplicate && !this.state.target && sameSource && !reusable && !(target.kind === 'entry' && target.table)) {
       this.browseTarget(target);
       return;
     }
@@ -4433,7 +4440,8 @@ export class StoryEditorController {
     const target = { kind: 'story' as const, id: selection.id };
     const source = storyExplorerSourceValue({ kind:'pack', packId:selection.story.source });
     if (!this.advanced && this.state.sourceSelection === source && this.hasTarget(target)) this.browseTarget(target);
-    else if (!this.openFromExplorer(target, source)) {
+    else if (!(this.advanced ? this.ctrl.openAuthorDeclaration(selection.story.source, 'stories', selection.id)
+      : this.openFromExplorer(target, source))) {
       this.ctrl.toast.show('当前无法打开已关联的剧情来源。', 'error');
     }
     this.requestRefresh();
