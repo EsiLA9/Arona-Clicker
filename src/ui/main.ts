@@ -161,6 +161,7 @@ async function boot(): Promise<void> {
       game.attachAdoptionStorage(packStore, readLocalPicture);
       await runPhase('pack-library', '正在恢复本机数据包…', async () => {
         await library.restore(packStore);
+        await game.workingCopies.restore(packStore);
         window.__startupShell?.update('本机数据包已恢复', `包库内共有 ${library.listPacks().length} 个包。
 ${contentDetails()}`);
       }, '读取浏览器中的本机数据包、包顺序与启用选择；不写入旧库。');
