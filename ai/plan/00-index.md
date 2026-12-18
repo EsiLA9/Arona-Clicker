@@ -4,6 +4,9 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0649-entry-view-parity]] | 统一 Entry 基本信息、卡片与浏览操作，实测三态布局。 |
+| [[ai/plan/task-0648-story-effective-relations]] | 统一有效声明输入，动态演算潜在调用集、被调用表与 Flag 表。 |
+| [[ai/plan/task-0647-author-mode-memory]] | 按编辑包记住各声明的活动版本，重入恢复并核对候选。 |
 | [[ai/plan/task-0646-intent-validation]] | 修复重开跨 Tick 误拦，清理各领域无关状态校验并验证真实冲突仍受保护。 |
 | [[ai/plan/task-0645-content-proof]] | 在正式 /game 证明从纯 ID 导航、混合预备到单声明回退及保存冲突的真实结果。 |
 | [[ai/plan/task-0644-author-conflict-choice]] | 把不同浏览器窗口的作者保存冲突缩成一次明确选择，消除自动抢写、自动合并和重复重试。 |
