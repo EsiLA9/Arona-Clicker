@@ -584,6 +584,51 @@ try {
     assert.equal((await readAuthor(toPath)).activeStories[0].storyId, navi.a);
     assert.equal((await read()).adoptionId, healed.adoptionId);
     const maintenance = { before:beforeReview, moved:beforeReview+1, repaired:await savedHead(), applied:false };
+
+    const secondItem = 'native-author:item:ribbon_sibling';
+    const editingName = 'Ribbon 当前材料';
+    const versionHead = await evaluate(`(async () => {
+      const id = ${JSON.stringify(seeded.id)};
+      const path = ${JSON.stringify(seeded.path)};
+      const copies = __ui.host.author.workingCopies;
+      const view = copies.get(id);
+      const saved = copies.authorSnapshot(id).files.find(file => file.path === path);
+      const current = JSON.parse(await saved.bytes.text());
+      const item = current.items[0];
+      const next = copies.writeFrom(view, [{ path, text:JSON.stringify({ items:[
+        { ...item, name:${JSON.stringify(editingName)} },
+        { ...item, id:${JSON.stringify(secondItem)}, name:'不能被当成单实体替换的材料' },
+      ]}) }]);
+      await copies.flush(next);
+      return copies.savedStamp(id).head;
+    })()`);
+    await wait(() => evaluate(`__ui.openAuthorDeclaration(${JSON.stringify(seeded.id)},'items','native-author:item:material',${JSON.stringify(seeded.path)})`),
+      'the actual authored Item did not open');
+    await clickVisible('.editor-workspace__ribbon [data-editor-workspace-action="review-author-file-versions"]');
+    const versions = 'dialog.author-version-dialog[open]';
+    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-preview]')})?.textContent.includes(${JSON.stringify(editingName)})`),
+      'the common Ribbon did not display current authored Item data');
+    assert.deepEqual(await evaluate(`[...document.querySelectorAll(${JSON.stringify(versions + ' [data-author-version]')})].map(node=>node.textContent)`),
+      ['当前编辑版','原版','上次成功运行的版本']);
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-path]')})?.textContent`), seeded.path);
+    assert.equal(await evaluate("document.querySelector('dialog.author-version-dialog [data-author-version-raw]')?.open"), false);
+    assert.match(await evaluate("document.querySelector('dialog.author-version-dialog [data-author-version-scope]')?.textContent"), /Ribbon 当前材料/);
+    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-availability]')})?.textContent.includes('原版不可用')`),
+      'a new Item file was incorrectly presented as having original bytes');
+    await clickVisible(versions + ' [data-author-version="applied"]');
+    await wait(() => evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-preview]')})?.textContent.includes('原生作者 r3')`),
+      'the Item ribbon did not read the exact previously applied Item file');
+    assert.equal(await savedHead(), versionHead);
+    await clickVisible(versions + ' [data-author-version-use]');
+    const affected = await evaluate(`document.querySelector(${JSON.stringify(versions + ' [data-author-version-warning]:not([hidden])')})?.textContent`);
+    assert.match(affected, /整份文件/);
+    assert.ok(affected.includes(secondItem), affected);
+    assert.equal(await savedHead(), versionHead);
+    await clickVisible(versions + ' [data-author-version-close]');
+    assert.equal((await readAuthor(seeded.path)).items[1].id, secondItem);
+    assert.equal(await savedHead(), versionHead);
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+    const entityVersions = { provider:'entity-document', currentHead:versionHead, scopeIncludesSibling:true, cancelledWithoutWrite:true };
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);
     assert.equal(dialogs, 0);
@@ -591,7 +636,7 @@ try {
       plainReturn: {before: initial.save, after: plain.save},
       returnCurrent: {before: r0.save, after: kept.save, runningAuthorRevision: seeded.running},
       preflightWrites: inspected.save - r0.save, adoptionRevision: r1.save, coldRevision: cold.save,
-      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance,
+      invalidFileHead: 2, rejectedAdoptionUnchanged: rejected.save === r1.save, repairedHead, linkedStoryNavi: { modalSizes, quick:navi.b, full:navi.fixed, saved:navi.saved + 2 }, maintenance, entityVersions,
       repairedAdoption: healed.save, registryItem: await name(), uncaughtExceptions,
       chrome: await (await fetch("http://127.0.0.1:" + debugging + "/json/version")).json().then(details => details.Browser) },null,2));
   } else if (areaDemo) {
