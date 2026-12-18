@@ -9,6 +9,7 @@
  * Use --office-dev to run the normal office flow through the development catalog.
  * Use --author-dev or --author-production for the formal workbench and adoption flow.
  * Use --content-versions-proof[-dev] for the declaration version / mixed preparation proof.
+ * Use --retire-intent-proof [--retire-editor] for live Tick retirement in production.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -27,11 +28,12 @@ const characters = process.argv.includes('--characters');
 const officeDev = process.argv.includes('--office-dev');
 const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof');
+const retireProof = process.argv.includes('--retire-intent-proof');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
 const dev = playground || areaDemo || characters || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -175,14 +177,16 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (versionProof) {
-    const { runContentVersionsProof } = await import('./browser/content-versions-proof.mjs');
+  if (versionProof || retireProof) {
     const receiveFileChooser = () => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The real file chooser did not open')), 10000);
       fileChooser = node => { clearTimeout(timer); resolve(node); };
     });
-    await runContentVersionsProof({ send, evaluate, wait, clickVisible, ready, read, profile, receiveFileChooser, watched,
+    const run = retireProof ? (await import('./browser/retire-intent-proof.mjs')).runRetireIntentProof
+      : (await import('./browser/content-versions-proof.mjs')).runContentVersionsProof;
+    await run({ send, evaluate, wait, clickVisible, ready, read, profile, receiveFileChooser, watched,
       baselineOnly: process.argv.includes('--proof-baseline'), conflictOnly: process.argv.includes('--proof-conflict'),
+      edited: process.argv.includes('--retire-editor'), expectStale: process.argv.includes('--retire-expect-stale'),
       origin, debugging }).catch(async error => {
       console.error('CONTENT PROOF PAGE:', await evaluate('document.body.innerText.slice(-6000)').catch(String));
       console.error('CONTENT PROOF EXCEPTIONS:', watched.filter(row => row.exceptionDetails).map(row=>({ ...row, exceptionDetails: row.exceptionDetails.exception?.description ?? row.exceptionDetails })));
