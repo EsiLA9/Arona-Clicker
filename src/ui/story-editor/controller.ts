@@ -5521,11 +5521,18 @@ export class StoryEditorController {
       const address = { table: current.row.table, path: current.path, id: current.row.id, pointer: current.row.pointer };
       const edits: WorkingDefinitionChange[] = [{ ...address, kind: 'remove' }];
       if (rename) edits.push({ ...address, kind: 'add', id, value: { ...current.row.value, id } });
+      const browse = this.activeBrowseInstance;
+      const session = this.ctrl.workbench.session;
+      const source = this.state.sourceSelection;
       const next = this.commitWorkingEntryEdits(current, edits);
       this.ctrl.modal.close();
       if (rename) {
         await readWorkingProject(next);
-        if (!canWrite() || !this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== opened.row.id) return;
+        // The accepted rename intentionally removed the target addressed by canWrite.
+        // Follow it only in the still-open originating view; this step performs no writes.
+        if (!this.isOpen() || this.ctrl.workbench.session !== session || this.activeBrowseInstance.id !== browse.id
+          || this.activeBrowseInstance.state !== browse.state || this.state.sourceSelection !== source
+          || this.workingTargetSource()?.copy !== next || this.state.target?.id !== opened.row.id) return;
         this.state.target = null;
         this.syncSource(true);
         this.selectBrowseTarget({ kind: 'entry', id });
