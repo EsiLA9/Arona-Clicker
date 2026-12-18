@@ -196,11 +196,11 @@ ${contentDetails()}`);
     const root = document.querySelector<HTMLDivElement>('#app');
     if (!root) throw new Error('UI root is missing');
 
-    await runPhase('content-apply', '正在校验并装载游戏内容…', async () => {
+    const bootResult = await runPhase('content-apply', '正在校验并装载游戏内容…', async () => {
       if (gameplayBQuickTestConsoleEnabled) runtimeBootstrap.loadDefaultDatapack(game);
       else {
         await library.persist();
-        await game.bootAdoptedSession();
+        return game.bootAdoptedSession();
       }
     }, `${contentDetails()}\n正在恢复唯一已采用组合和同版进度。`);
 
@@ -213,6 +213,9 @@ ${contentDetails()}`);
       const restored = game.consumeBootPresentation();
       if (restored) instance.restoreHistories(restored);
       instance.mount();
+      if (bootResult && typeof bootResult === 'object') {
+        instance.toast.show('已使用当前数据包建立新局。旧 v4 存档已原样保留，但新版不会打开它。', 'info');
+      }
       game.startColdDriver();
       await nextPaint();
       return instance;

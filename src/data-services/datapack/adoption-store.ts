@@ -79,6 +79,7 @@ export interface AdoptionWrite<Checkpoint> {
   readonly progressDigest: string;
   readonly presentation?: unknown;
   readonly protectedDrafts?: readonly AuthorSwitchDraftStamp[];
+  readonly retainPrevious?: true;
 }
 
 export class AdoptionConflict extends Error {
@@ -176,6 +177,12 @@ export class AdoptionStore<Checkpoint> {
       }
       return snapshot;
     });
+  }
+
+  /** Exact frozen recovery material, never a current runtime input. */
+  readRetired(adoptionId: string): Promise<AdoptionSnapshot<unknown> | undefined> {
+    return this.run([adoptionStores.material], 'readonly', tx =>
+      requestResult<AdoptionSnapshot<unknown> | undefined>(tx.objectStore(adoptionStores.material).get(['retired', adoptionId])));
   }
 
   /** Verify the persisted restart pointer without materializing the frozen package bodies. */
@@ -326,8 +333,14 @@ export class AdoptionStore<Checkpoint> {
         if (old.requestDigest !== write.requestDigest) throw new Error('同一采用操作号不能用于不同请求。');
         return { receipt: old, replay: true };
       }
-      await this.verifySelection(tx, write.expected, write.directoryRevision, nextHead.sources,
+      const { snapshot } = await this.verifySelection(tx, write.expected, write.directoryRevision, nextHead.sources,
         write.protectedDrafts ?? [], write.directory);
+      if (write.retainPrevious) {
+        if (!snapshot) throw new Error('没有可归档的原游戏会话，未切换版本。');
+        // Preserve the head, its exact material, and its latest checkpoint together.
+        // The old receipt remains at its original key.
+        tx.objectStore(adoptionStores.material).add(snapshot, ['retired', snapshot.head.adoptionId]);
+      }
       tx.objectStore(this.directoryStore).put(nextDirectory, this.directoryKey);
       tx.objectStore(adoptionStores.material).put(write.material, 'current');
       tx.objectStore(adoptionStores.progress).put(nextProgress, 'current');

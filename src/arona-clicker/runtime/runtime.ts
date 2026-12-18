@@ -20,7 +20,7 @@ import type { StoryDirectoryDef } from '../../data-services/contracts/story-dire
 import { GameInstance, type RuntimeInitOptions, type SaveData } from './runtime-game-instance';
 import { RuntimeGameSurface } from './runtime-game-surface';
 import { GameWriteGate } from './game-write-gate';
-import type { SaveCheckpoint, SaveClock } from '../contracts/runtime/save-checkpoint';
+import { CHECKPOINT_VERSION, type SaveCheckpoint, type SaveClock } from '../contracts/runtime/save-checkpoint';
 import { createPreparedGame, type GameStart, type PreparedPictures } from './runtime-installation';
 import { EventBus } from '../../engine/core/event-bus';
 import { buildSaveData } from './runtime-save-codec';
@@ -72,6 +72,13 @@ export interface WorkspaceSaveFailure {
   readonly failed: readonly { readonly recordId: string; readonly revision: number; readonly reason: string }[];
   readonly canContinue: boolean;
 }
+
+type WorkspaceApplyResult = {
+  ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
+  unchanged?: true; observationWarning?: true;
+  resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
+  appliedRevisions?: AppliedPackSnapshot['workingRevisions'];
+};
 
 export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'build-candidate' | 'validate-candidate'
   | 'protect-working-drafts' | 'install-candidate' | 'resume-current-test' | 'record-applied-version';
@@ -432,10 +439,24 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     catch (error) { console.warn('[AronaClicker] 未通知到其他窗口：', error); }
   }
 
-  async bootAdoptedSession(): Promise<'new' | 'restored'> {
+  async bootAdoptedSession(): Promise<'new' | 'restored' | { kind: 'rebuilt-retired'; previous: DurableHead }> {
     const store = this.adoption;
     if (!store || this.destroyed) throw new Error('采用存储不可用，不能开始正式会话。');
     let saved = await store.read();
+    // This release deliberately does not interpret v4. Inspect the committed wire stamp
+    // before linking old frozen content against the current declarations.
+    if (saved && (saved.progress.checkpoint as { version?: unknown } | null)?.version === '4.0.0') {
+      await this.verifyCommittedIntegrity(saved);
+      if (await adoptionDigest(saved.material.inputs) !== saved.head.identity.materialDigest) {
+        throw new Error('上一版采用材料与提交摘要不匹配；原件已保留。');
+      }
+      const previous = durableHead(saved)!;
+      const result = await this.applyWorkspaceConfigurationInternal(this.packageLibrary.configuration(), true, undefined, 'saved', [], previous);
+      if (!result.ok) throw new Error(result.message);
+      this.devLog.record('已用当前数据包建立新局，v4 原进度及采用材料已归档。',
+        { source: 'save', level: 'info', details: previous.adoptionId + ' · r' + previous.saveRevision });
+      return { kind: 'rebuilt-retired', previous };
+    }
     if (!saved) {
       const result = await this.applyWorkspaceConfiguration(this.packageLibrary.configuration(), true, undefined, 'saved');
       if (!result.ok) {
@@ -454,11 +475,18 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
   }
 
+  private async verifyCommittedIntegrity(saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>) {
+    if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
+      throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
+    }
+  }
+
   private async restoreCommittedGame(
     saved: NonNullable<Awaited<ReturnType<AdoptionStore<SaveCheckpoint>['read']>>>, startupAt?: number,
   ): Promise<{ kind: 'restored'; holds: readonly RestoreHold[] }> {
-    if (await progressIntegrity(saved.progress.checkpoint, saved.progress.presentation) !== saved.progress.integrity) {
-      throw new Error('当前游戏进度与已提交摘要不匹配；原件已保留。');
+    await this.verifyCommittedIntegrity(saved);
+    if (saved.progress.checkpoint?.version !== CHECKPOINT_VERSION) {
+      throw new Error('只支持恢复当前 v' + CHECKPOINT_VERSION + ' 存档；原件已保留。');
     }
     const startup = startupAt !== undefined;
     const presentation = detachedPresentation(saved.progress.presentation);
@@ -1730,13 +1758,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.applyWorkspaceConfiguration(draft, startNewTest, undefined, 'saved', selected);
   }
 
-  async applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
-    source: 'save' | 'saved' = 'save', selected: readonly SavedStamp[] = []): Promise<{
-    ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
-    unchanged?: true; observationWarning?: true;
-    resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
-    appliedRevisions?: AppliedPackSnapshot['workingRevisions'];
-  }> {
+  applyWorkspaceConfiguration(draft: PackConfigurationDraft, startNewTest = false, approvedSave?: WorkspaceSaveFailure,
+    source: 'save' | 'saved' = 'save', selected: readonly SavedStamp[] = []): Promise<WorkspaceApplyResult> {
+    return this.applyWorkspaceConfigurationInternal(draft, startNewTest, approvedSave, source, selected);
+  }
+
+  private async applyWorkspaceConfigurationInternal(draft: PackConfigurationDraft, startNewTest: boolean, approvedSave: WorkspaceSaveFailure | undefined,
+    source: 'save' | 'saved', selected: readonly SavedStamp[], retainPrevious?: DurableHead): Promise<WorkspaceApplyResult> {
     if (this.applyingWorkspace || this.writeBarrier || this.observing || this.destroyed) {
       return { ok: false, message: '正在应用工作版本或游戏已退出。' };
     }
@@ -1899,13 +1927,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         const store = this.adoption;
         const clock = this.clockFor(candidate.owner.game, intendedRunning && !startNewTest);
         const checkpoint = currentCheckpoint(candidate.owner.game, candidateProof, clock);
-        const oldProgress = this.progressHead;
+        const oldProgress = retainPrevious ?? this.progressHead;
         const operationId = crypto.randomUUID();
         const adoptionId = crypto.randomUUID();
         const heading: Omit<AdoptionHead, 'format' | 'directoryRevisionAtCommit'> = {
           adoptionId, operationId, selection: plan, ordered: applied.packs.map(pack => pack.id), sources: sourceVector, identity,
         };
-        const requestDigest = await adoptionDigest({ source, startNewTest, oldProgress, identity, plan, sourceVector, protectedDrafts });
+        const requestDigest = await adoptionDigest({ source, startNewTest, oldProgress, identity, plan, sourceVector, protectedDrafts,
+          ...(retainPrevious ? { retainPrevious: true } : {}) });
         const presentation = startNewTest ? undefined : this.currentPresentation;
         const progressDigest = await progressIntegrity(checkpoint, presentation);
         this.durableOperation = true;
@@ -1916,7 +1945,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
               if (!draftsStillCurrent()) throw new Error('封存后仍有新输入，本次采用没有写入。');
               submitted = true;
               return store.adopt({ operationId, requestDigest, expected: oldProgress, directoryRevision, directory,
-                head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation });
+                head: heading, material: { adoptionId, inputs: frozen }, checkpoint, progressDigest, protectedDrafts, presentation,
+                ...(retainPrevious ? { retainPrevious: true } : {}) });
             }, receipt => {
               takeover();
               this.noteAdoptedHead({ ...heading, format: 'ac-adoption-1', directoryRevisionAtCommit: receipt.directoryRevision });

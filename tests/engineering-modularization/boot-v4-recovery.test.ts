@@ -1,0 +1,122 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBKeyRange, IDBObjectStore } from 'fake-indexeddb';
+import { readFile } from 'node:fs/promises';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { type SaveCheckpoint } from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
+import { progressIntegrity, rebuildAdoption } from '../../src/arona-clicker/runtime/runtime-adoption';
+import { adoptionDigest } from '../../src/data-services/datapack/adoption-digest';
+import { AdoptionStore, durableHead } from '../../src/data-services/datapack/adoption-store';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+
+type App = ReturnType<typeof createAppRuntimeWithLibrary>;
+const games: App[] = [], stores: IndexedDbPackSnapshotStore[] = [];
+afterEach(async () => {
+  for (const {game} of games.splice(0)) game.dispose();
+  for (const store of stores.splice(0)) await store.close();
+  vi.unstubAllGlobals(); vi.restoreAllMocks();
+});
+
+async function formerSave() {
+  vi.stubGlobal('BroadcastChannel', undefined);
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+  vi.spyOn(console, 'debug').mockImplementation(() => {});
+  const factory = new IDBFactory();
+  const open = async () => {
+    const app = createAppRuntimeWithLibrary({ offlineNow: () => 1_000 });
+    games.push(app);
+    const store = IndexedDbPackSnapshotStore.openGameLibrary('startup-v4', factory as unknown as globalThis.IDBFactory);
+    stores.push(store);
+    await app.library.restore(store);
+    app.game.attachAdoptionStorage(store, async path => 'data:image/' + (path.endsWith('.png') ? 'png' : 'svg+xml') + ';base64,' + (await readFile('.' + path)).toString('base64'));
+    const disk = store.openAdoption<SaveCheckpoint>();
+    return { ...app, disk };
+  };
+  const first = await open();
+  await first.game.bootAdoptedSession();
+  const current = (await first.disk.read())!;
+  const old = structuredClone(current);
+  const previousBase = old.material.inputs.find(row => row.record.manifest.modName === 'base')!.record.datapack;
+  const definitions = previousBase.resourceDefinitions;
+  delete previousBase.resourceDefinitions;
+  Object.assign(previousBase, { resourceDisplays: definitions });
+  Object.assign(old.progress.checkpoint, { version: '4.0.0' });
+  const presentation = { chatHistories: {'former-test': []} };
+  const adoptionId = 'real-former-head', operationId = 'former-adopted-operation';
+  const digest = await adoptionDigest(old.material.inputs);
+  const {format: _format, directoryRevisionAtCommit: _revision, ...oldHead} = old.head;
+  await first.disk.adopt({
+    expected: durableHead(current), directoryRevision: current.head.directoryRevisionAtCommit,
+    directory: {...first.library.configuration(), packs: [...first.library.listPacks()]},
+    operationId, requestDigest: 'v4-fixture', head: { ...oldHead, adoptionId, operationId, identity: {...oldHead.identity, materialDigest: digest} },
+    material: {adoptionId, inputs: old.material.inputs}, checkpoint: old.progress.checkpoint,
+    presentation, progressDigest: await progressIntegrity(old.progress.checkpoint, presentation),
+  });
+  const original = (await first.disk.read())!;
+  first.game.dispose();
+  return { open, original };
+}
+
+it('recognizes sealed v4 before current linking, archives it only when the new current game is committed, and only does that once', async () => {
+  const {open, original} = await formerSave();
+  await expect(rebuildAdoption(original.head.identity, original.material.inputs)).rejects.toThrow(/base:resource:credit/);
+  const startup = await open();
+  expect(await startup.game.bootAdoptedSession()).toEqual({ kind: 'rebuilt-retired', previous: durableHead(original) });
+  const committed = (await startup.disk.read())!;
+  expect(committed.head.adoptionId).not.toBe(original.head.adoptionId);
+  expect(committed.progress.saveRevision).toBe(original.progress.saveRevision + 1);
+  expect(committed.progress.checkpoint.version).toBe('5.0.0');
+  expect(startup.game.state.activeInit).toBe('');
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toEqual(original);
+  const restarted = await open();
+  expect(await restarted.game.bootAdoptedSession()).toBe('restored');
+  expect(await restarted.disk.read()).toEqual(committed);
+  expect(await restarted.disk.readRetired(original.head.adoptionId)).toEqual(original);
+}, 60_000);
+
+it('does not retire a different revision if another window writes before the cutover transaction', async () => {
+  const {open, original} = await formerSave();
+  const peer = await open();
+  const stale = await open();
+  const originalNow = (await stale.disk.read())!;
+  const submit = AdoptionStore.prototype.adopt;
+  const sw = vi.spyOn(AdoptionStore.prototype, 'adopt').mockImplementationOnce(async function (this: AdoptionStore<SaveCheckpoint>, write) {
+    expect(write.expected).toEqual(durableHead(originalNow));
+    await peer.disk.saveProgress(write.expected!, {
+      checkpoint: originalNow.progress.checkpoint, integrity: originalNow.progress.integrity,
+      presentation: originalNow.progress.presentation, operationId: 'peer-write-before-transaction',
+    });
+    return submit.call(this, write);
+  });
+  try { await expect(stale.game.bootAdoptedSession()).rejects.toThrow(/已经保存或采用/); }
+  finally { sw.mockRestore(); }
+  const current = (await stale.disk.read())!;
+  expect(current.head.adoptionId).toBe(original.head.adoptionId);
+  expect(current.progress.operationId).toBe('peer-write-before-transaction');
+  expect(await stale.disk.readRetired(original.head.adoptionId)).toBeUndefined();
+}, 60_000);
+
+it('rolls the archive back when the new progress write fails and never bypasses a corrupt progress seal', async () => {
+  const {open, original} = await formerSave();
+  const startup = await open();
+  const put = IDBObjectStore.prototype.put;
+  const fault = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, data, key) {
+    if (this.name === 'progress' && key === 'current') throw new Error('simulated progress write failure');
+    return put.call(this, data, key);
+  });
+  try {
+    await expect(startup.game.bootAdoptedSession()).rejects.toThrow(/simulated progress write failure/);
+  } finally { fault.mockRestore(); }
+  expect(await startup.disk.read()).toEqual(original);
+  expect(await startup.disk.readRetired(original.head.adoptionId)).toBeUndefined();
+  const det = durableHead(original)!;
+  const peer = await open();
+  await peer.disk.saveProgress(det, {
+    checkpoint: original.progress.checkpoint, integrity: 'bad-integrity',
+    presentation: original.progress.presentation, operationId: 'corrupt-v4-fixture',
+  });
+  const damaged = await peer.disk.read();
+  const replay = await open();
+  await expect(replay.game.bootAdoptedSession()).rejects.toThrow(/进度与已提交摘要不匹配/);
+  expect(await replay.disk.read()).toEqual(damaged);
+  expect(await replay.disk.readRetired(original.head.adoptionId)).toBeUndefined();
+}, 60_000);
