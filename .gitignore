@@ -74,6 +74,7 @@
 /tests/ui/controller/*
 !/tests/ui/controller/controller-tab-linkage.test.ts
 !/tests/ui/controller/ui-host-lifetime.test.ts
+!/tests/ui/controller/lobby-selector-mount.test.ts
 !/tests/ui/controller/ui-update-dispatcher.test.ts
 !/tests/ui/interaction/
 /tests/ui/interaction/*

@@ -6,6 +6,7 @@
  * Use --playground for the developer-only memory session and real grant button.
  * Use --characters for the real Records collection and Character UI in a disposable developer game.
  * Use --area-demo for actual pointer clicks through the original authored AreaMap Demo.
+ * Use --office-dev to run the normal office flow through the development catalog.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -21,8 +22,9 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Inv
 const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
-const dev = playground || areaDemo || characters;
-if ([playground, areaDemo, characters, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const officeDev = process.argv.includes('--office-dev');
+const dev = playground || areaDemo || characters || officeDev;
+if ([playground, areaDemo, characters, officeDev, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -289,8 +291,20 @@ try {
     assert.deepEqual(first.roots.sort(), legacy ? ['arona-clicker','arona-clicker-engine'] : ['arona-clicker-engine']);
     assert.equal(first.foundLegacy,legacy);
     assert.equal(first.asset,'data:image/png;base64,'); assert.ok(first.hasSave);
+    const office = 'base:init:schale_office';
+    await clickVisible('[data-init-select="' + office + '"]');
+    await clickVisible('[data-init-purchase="' + office + '"]');
+    await wait(() => evaluate('__ui.game.state.unlockedInits.includes(' + JSON.stringify(office) + ')'),
+      'native lobby click did not unlock the free Schale Office');
+    await clickVisible('[data-init="' + office + '"]:not([data-init-confirm])');
+    assert.equal(await evaluate('__ui.game.state.activeInit'), '', 'overview must not start a round');
+    await clickVisible('[data-init="' + office + '"][data-init-confirm]');
+    await wait(() => evaluate('__ui.game.state.activeInit === ' + JSON.stringify(office)), 'native lobby confirmation did not enter the office');
+    if (officeDev) {
+      const published = await evaluate(`[...__ui.host.packs.getRunningPackSources()].map(o=>[o.modName,o.version])`);
+      assert.deepEqual(published, [['base','1.0.3'],['gameplay-b','1.0.0'],['addition-test','0.1.0'],['area-achievement-demo','1.0.0']]);
+    }
     await evaluate(`(() => {
-      __ui.enterInit('base:init:schale_office');
       __ui.commands.stop(); __ui.commands.tick(); __ui.commands.tick();
       document.querySelector('[data-service="settings"]').click();
     })()`);
@@ -351,7 +365,8 @@ try {
     await clickVisible('[data-init-confirm]');
     await wait(() => evaluate('__ui.game.state.activeInit === "base:init:schale_office"'), 'new run did not start after confirmed retirement');
     assert.notEqual(await evaluate('__ui.game.state.worldProgressId'),oldRun);
-    console.log(JSON.stringify({entry:'/game',legacy,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
+    assert.equal(watched.filter(row=>row.exceptionDetails).length,0,'browser reported an uncaught exception');
+    console.log(JSON.stringify({entry:'/game',legacy,officeDev,enteredOfficeThroughUi:true,dialogs,chrome:await (await fetch('http://127.0.0.1:' + debugging + '/json/version')).json().then(x=>x.Browser),
       first,saved,cold, offlineCredit:36, afterOfflineSave:credited.save, parkedAndRetired:true, uncaughtExceptions:watched.filter(x=>x.exceptionDetails).length },null,2));
   }
 } finally {

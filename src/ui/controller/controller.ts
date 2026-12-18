@@ -797,6 +797,12 @@ export class UIController {
     return this.surfaceRuntime.current();
   }
 
+  /** 星图替换根 DOM 后、绑定 CTA 前登记新挂载世代。 */
+  markSelectorMounted(): void {
+    this.surfaceRuntime.sync(this.panelState);
+    this.surfaceRuntime.markMounted();
+  }
+
   /** 局部补丁必须命中挂载；结构更新可为当前逻辑页面建立新挂载。 */
   isSurfaceCurrent(token: UISurfaceToken, requireMounted = true): boolean {
     this.surfaceRuntime.sync(this.panelState);
@@ -1531,7 +1537,6 @@ export class UIController {
       this.columns.releaseWithin(this.root);
       renderInitSelectImpl(this);
       this.mapRelations.reconcile();
-      this.surfaceRuntime.markMounted();
       return;
     }
     this.panelState.runtimeEditorPanelOpen = this.runtimeEditorPanelOpen;

@@ -51,6 +51,8 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
     showBackToGame(ctrl),
     initialKind,
   );
+  // All selector entry paths share this mount. Bind handlers to the new root generation, not the outgoing one.
+  ctrl.markSelectorMounted();
   syncOuterBackground(context.background);
   // #app 重建后原锚点（如 Spot hover 的卡片）已脱离文档 → 关闭残留悬浮层
   ctrl.popovers.retainIfAnchored();
