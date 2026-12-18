@@ -730,7 +730,7 @@ export class StoryEditorController {
   }
 
   private authorFileView?: AuthorFileView;
-  private historicalBrowse?: { generation: number; target?: StoryEditorTarget; state: StoryEditorState };
+  private historicalBrowse?: { generation: number; state: StoryEditorState };
 
   private get authorViewWritable(): boolean { return this.authorFileView?.canWrite() ?? true; }
 
@@ -835,18 +835,13 @@ export class StoryEditorController {
       state.readOnlyReason = '历史版本只读';
       state.entryEditorTab = this.state.entryEditorTab;
       state.storyInspectorTab = this.state.storyInspectorTab;
-      const target = this.state.target ?? undefined;
-      if (target) {
-        state.visits = [{ target, selectedNodeId: null, insertionBeforeNodeId: null, centerScroll: 0, rightScroll: 0 }];
-        state.visitIndex = 0;
-      }
-      browse = { generation: view.generation, state, target };
+      browse = { generation: view.generation, state };
       this.historicalBrowse = browse;
     }
     const { state } = browse;
     const open = this.readWorkingTarget();
     const owns = open?.copy.recordId === history.recordId && open.path === history.path;
-    const target = browse.target ?? { kind: 'story', id: history.path } as const;
+    const target = this.state.target ?? { kind: 'story', id: history.path } as const;
     const { ctx: scope, working, diagnostic } = historicalStoryProjection({ ...ctx, historicalAuthorFile: view }, state, target, owns ? history.document : undefined);
     const active = () => this.historicalBrowse === browse && this.authorFileView?.generation === view.generation
       && this.authorFileView?.historical?.path === history.path && this.isOpen();
@@ -864,33 +859,14 @@ export class StoryEditorController {
         const abort = new AbortController();
         const browseOnly = (event: Event) => {
           if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
-          const control = event.target.closest<HTMLElement>('[data-story-target-kind],[data-column-action],[data-editor-node],[data-editor-action="info"],[data-editor-action^="history-"]');
+          if (event.target.closest('[data-author-semantic-reference]')) return;
+          const control = event.target.closest<HTMLElement>('[data-column-action],[data-editor-node],[data-editor-action="info"]');
           if (!control || control.matches(':disabled,[aria-disabled="true"]')) return;
           if (event instanceof KeyboardEvent && (event.target !== control || !control.hasAttribute('data-editor-node')
             || event.key !== 'Enter' && event.key !== ' ')) return;
           let changed = true;
           const action = control.dataset.columnAction;
-          const kind = control.dataset.storyTargetKind;
-          const id = control.dataset.storyTargetId;
-          if (kind && id && control.matches('button[data-story-target-kind]')) {
-            if (kind === 'story' ? !scope.game.registry.stories.has(id) : kind !== 'entry' || !scope.game.registry.storyEntries.has(id)) return;
-            if (target.kind === kind && target.id === id) return;
-            const destination: StoryEditorTarget = { kind: kind as 'story' | 'entry', id };
-            browse.target = destination;
-            state.visits.splice(state.visitIndex + 1, state.visits.length, { target: destination,
-              selectedNodeId: null, insertionBeforeNodeId: null, centerScroll: 0, rightScroll: 0 });
-            state.visitIndex++;
-            state.selectedNodeId = null;
-            state.inspectorView = 'story';
-          } else if (control.dataset.editorAction === 'history-back' || control.dataset.editorAction === 'history-forward') {
-            const next = state.visitIndex + (control.dataset.editorAction === 'history-back' ? -1 : 1);
-            const visit = state.visits[next];
-            if (!visit) return;
-            state.visitIndex = next;
-            browse.target = visit.target;
-            state.selectedNodeId = null;
-            state.inspectorView = 'story';
-          } else if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
+          if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
             || action === 'story-editor-designer:performance') {
             state.nodeDesignerTab = action.split(':')[1] as StoryEditorState['nodeDesignerTab'];
           } else if (action === 'story-editor-entry-tab:basic' || action === 'story-editor-entry-tab:rewards' || action === 'story-editor-entry-tab:gates') {
@@ -2847,7 +2823,7 @@ export class StoryEditorController {
           }
           const key = this.storyKey(storyLink.dataset.editorStoryTarget ?? '');
           if (key) {
-            this.browseStory(key);
+            this.browseStory(key, this.advanced);
             const nodeId = storyLink.closest<HTMLElement>('[data-story-flag-node]')?.dataset.storyFlagNode;
             if (nodeId && this.state.target?.id === storyLink.dataset.editorStoryTarget && currentDraft(this.state)?.document.nodes.some(node => node.id === nodeId)) {
               if (!storyLink.closest('.story-editor-flag-catalog')) this.state.inspectorView = 'node';
@@ -3055,7 +3031,7 @@ export class StoryEditorController {
       } else if (element.dataset.editorEntryTarget) {
         const target = { kind: 'entry' as const, id: element.dataset.editorEntryTarget };
         if (element.dataset.editorTargetSource) this.openFromExplorer(target, element.dataset.editorTargetSource);
-        else if (this.browseInstances.active?.target?.view === 'blank') this.openBrowseTarget(target);
+        else if (this.advanced || this.browseInstances.active?.target?.view === 'blank') this.openBrowseTarget(target);
         else this.browseTarget(target);
       } else if (element.hasAttribute('data-story-remove-readonly')) this.removeReadonlyProperty(element);
       else if (element.dataset.storyRowAction || element.dataset.storyConditionAdd || element.dataset.storyInitBranch || element.dataset.storyInitCondition || element.dataset.storyInitObject !== undefined || element.dataset.storyInitValue) this.propertyAction(element);
@@ -4456,7 +4432,7 @@ export class StoryEditorController {
     }
     const target = { kind: 'story' as const, id: selection.id };
     const source = storyExplorerSourceValue({ kind:'pack', packId:selection.story.source });
-    if (this.state.sourceSelection === source && this.hasTarget(target)) this.browseTarget(target);
+    if (!this.advanced && this.state.sourceSelection === source && this.hasTarget(target)) this.browseTarget(target);
     else if (!this.openFromExplorer(target, source)) {
       this.ctrl.toast.show('当前无法打开已关联的剧情来源。', 'error');
     }

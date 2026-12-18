@@ -22,10 +22,11 @@ export function resolveAuthorSemanticReference(index: Pick<AuthoringProjectIndex
 
 export function renderAuthorSemanticReference(ctx: Pick<UIContext, 'escapeHtml'>, view: AuthorFileView | undefined,
   tables: readonly string[], id: string): string {
-  if (!view?.historical || !id) return '';
-  const result = view.semanticReference?.resolve(tables, id);
-  if (result?.kind !== 'one') return result?.kind === 'ambiguous'
-    ? ' <small>当前同 Mod 中的目标不唯一</small>' : ' <small>当前同 Mod 中找不到目标</small>';
+  if (!id) return '';
+  const text = '<code>' + ctx.escapeHtml(id) + '</code>';
+  const result = view?.semanticReference?.resolve(tables, id);
+  if (!view || result?.kind !== 'one') return text + (result?.kind === 'ambiguous'
+    ? ' <small>引用目标不唯一</small>' : ' <small>找不到引用目标</small>');
   const request = ctx.escapeHtml(JSON.stringify([view.generation, tables, id]));
-  return ` <button type="button" class="mini-action" data-author-semantic-reference="${request}" title="离开历史，打开此目标的当前编辑版">打开当前编辑</button>`;
+  return `<button type="button" class="mini-action" data-author-semantic-reference="${request}" title="打开引用目标">${text}</button>`;
 }

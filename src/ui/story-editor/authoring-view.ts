@@ -17,6 +17,7 @@ import { renderWorkingPoolLinks, type WorkingPoolView } from './working-pool-edi
 import { entryOutcomeFields, entryOutcomeReferenceIssue, isEntryOutcomeField, renderEntryOutcomeValue } from './working-entry-outcomes';
 import { renderWorkingEntryActivation, renderWorkingEntryAvailability, renderWorkingEntrySelect, workingEntryInput, type WorkingEntryFields } from './working-entry-fields';
 import { storyReferenceOptions } from './property-options';
+import { renderAuthorSemanticReference } from '../workspace/author-semantic-reference';
 import { renderStoryEditorTarget } from './target-view';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
 import { storyEditingMods } from './identity';
@@ -180,9 +181,8 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
         ? `<div class="story-editor-entry-id" data-editor-key="entry-id"><span>入口 ID</span><code>${e(typeof fileEntry.id === 'string' ? fileEntry.id : id)}</code><button type="button" class="mini-action" data-working-entry-action="rename"${fileDisabled}>更改 ID</button></div>
             <div class="linked-story-property">
               ${renderWorkingEntrySelect(ctx, 'storyId', '关联剧情', fileEntry.storyId, fileDisabled, storyOptions, 'story')}
-              <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment"${state.historical ? ' data-story-history-reference="' + (ctx.game.registry.stories.has(linkedStory) ? 'proven' : 'unavailable') + '"' : ''}>${state.historical
-                ? renderStoryEditorTarget(ctx, 'story', linkedStory, ctx.game.registry.stories.get(linkedStory)?.name ?? linkedStory,
-                  ctx.game.registry.stories.has(linkedStory), { unavailableLabel: '历史同文件未能唯一确认：' + linkedStory }) : ''}</div>
+              <div class="linked-story-attachment" data-linked-story-attachment data-editor-key="linked-story-attachment">${state.historical
+                ? renderAuthorSemanticReference(ctx, ctx.historicalAuthorFile, ['stories'], linkedStory) : ''}</div>
             </div>`
         : textField('id', '入口 ID') + textField('storyId', '关联剧情')}</div>
       <datalist id="story-editor-entry-linked-stories">${storyOptions.map(option => `<option value="${e(option.value)}" label="${e(option.label)}"></option>`).join('')}</datalist>

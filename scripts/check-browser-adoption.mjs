@@ -891,11 +891,19 @@ try {
     await clickVisible(entryTab('basic'));
     assert.equal(await identityStyle(), liveEntryStyles, 'Entry ID and linked field CSS must survive the source switch');
     assert.equal(await inspect('[data-linked-story-query]', 'readOnly'), true);
-    const historyReference = state => '[data-linked-story-attachment][data-story-history-reference=' + JSON.stringify(state) + ']';
-    const sameFile = historyReference('proven') + ' [data-story-target-id=' + JSON.stringify(seeded.historicalStory) + ']';
-    await clickVisible(sameFile);
-    await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('已采用的历史剧情'),
-      'A proven same-file relation did not open its historical Story in place');
+    const reference = '[data-linked-story-attachment] button[data-author-semantic-reference]';
+    const tabId = () => evaluate('__ui.browseInstances.activeId');
+    const sourceTab = await tabId();
+    assert.equal(await inspect(reference, 'textContent'), seeded.historicalStory, 'the historical same-file link must be the exact ID');
+    assert.equal(await inspect(reference, 'disabled'), false);
+    assert.ok(!(await inspect('[data-linked-story-attachment]', 'textContent')).includes('打开当前编辑'));
+    await clickVisible(reference);
+    await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('已采用的历史剧情')
+      && await inspect(historical,'isConnected') === undefined, 'same-file reference did not open a normal Story tab');
+    const targetTab = await tabId();
+    assert.notEqual(targetTab, sourceTab);
+    assert.equal(await inspect(version('current'), "getAttribute('aria-pressed')"), 'true');
+    await openHistory();
     const storyNode = '[data-author-version-content] [data-editor-node="history-line"]';
     await clickVisible(storyNode);
     await wait(async () => (await inspect(storyNode, "getAttribute('aria-pressed')")) === 'true'
@@ -905,23 +913,29 @@ try {
     await clickVisible(appearance);
     await wait(async () => await selectedTab(appearance) === 'true', 'The historical designer tab did not switch');
     assert.equal(await evaluate("Boolean(document.querySelector('.editor-workspace__ribbon [data-authoring-action=preview]:not([disabled])'))"), false);
-    await clickVisible(centerHeader + ' [data-editor-action="history-back"]');
-    await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('原始同文件关联入口'),
-      'The native back button did not stay in the historical file');
+    await openVersionEntry(seeded.historicalEntry);
+    await wait(async () => await tabId() === sourceTab && await inspect(historical,'isConnected'), 'the source tab did not retain its own mode');
     await clickVisible(version('current'));
     assert.equal(await selectedTab(entryTab('rewards')), 'true');
     assert.equal(await inspect(historical, 'isConnected'), undefined);
+    await clickVisible(entryTab('basic'));
+    await clickVisible('[data-linked-story-attachment] [data-linked-story-target]');
+    await wait(async () => await tabId() === targetTab
+      && (await inspect(versions + ' [data-author-version-status]','textContent'))?.includes('只读'),
+      'an ordinary reference reset the existing target tab mode')
+      .catch(async error => { console.error('Reference destination:', await tabId(), targetTab,
+        await inspect(centerHeader, 'textContent'), await inspect(version('trial'), "getAttribute('aria-pressed')"),
+        await inspect(versions + ' [data-author-version-status]', 'textContent')); throw error; });
+    assert.equal(await inspect(version('trial'), "getAttribute('aria-pressed')"), 'true');
 
     await openVersionEntry(seeded.externalEntry);
     await openHistory();
     await clickVisible(entryTab('basic'));
-    const notProved = historyReference('unavailable');
-    const detachedReference = notProved + ' [data-story-target-id=' + JSON.stringify(seeded.externalStory) + ']';
-    assert.equal(await inspect(detachedReference, 'disabled'), true);
-    assert.ok((await inspect(notProved, 'textContent')).includes(seeded.externalStory), 'reference must retain the historical ID');
-    await clickVisible(notProved + ' [data-author-semantic-reference]');
+    assert.equal(await inspect(reference, 'textContent'), seeded.externalStory, 'the historical cross-file link must be the exact ID');
+    assert.equal(await inspect(reference, 'disabled'), false);
+    await clickVisible(reference);
     await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('同 Mod 当前另外文件')
-      && await inspect(historical, 'isConnected') === undefined, 'same Mod semantic navigation did not explicitly leave history');
+      && await inspect(historical, 'isConnected') === undefined, 'cross-file reference did not open a normal Story tab');
     assert.equal(await trialStamp('story/external-version.json'), null);
     await clickVisible(preview);
     const secondFileTrial = await wait(() => trialStamp('story/external-version.json'), 'the second file did not record its own trial')
@@ -952,7 +966,7 @@ try {
     await clickVisible(rail('story'));
     await selectCategory('stories');
     await openVersionEntry(seeded.historicalEntry);
-    await openHistory();
+    if ((await inspect(version('trial'), "getAttribute('aria-pressed')")) !== 'true') await openHistory();
     const left = '[data-column-instance="editor-workbench/editor-explorer"]';
     const expander = left + ' button[data-editor-expand]:not([disabled])';
     const expansion = await inspect(expander, "getAttribute('aria-expanded')");
@@ -975,8 +989,10 @@ try {
     await wait(async () => (await readAuthor('story/external-version.json')).stories[0].name === '另一标签可编辑',
       'the other tab became read-only or unsavable');
     await openVersionEntry(seeded.historicalEntry);
+    await clickVisible(version('current'));
     await clickVisible(entryTab('basic'));
     assert.equal(await inspect(liveTitle,'value'), '原始同文件关联入口');
+    assert.equal(await inspect(liveTitle,'readOnly'), false);
     entityVersions.leftTreeUsableAndOtherFileWritable = true;
     assert.equal((await read()).adoptionId, healed.adoptionId);
     covered.push('Entry tabs, Story right inspector, same-file and unresolved historical references');

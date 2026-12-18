@@ -146,19 +146,8 @@ function historicalWorldRows(document: AuthorVersionDocument, table: string) {
     row && typeof row === 'object' && !Array.isArray(row)) : [];
 }
 
-function historicalWorldReference(ctx: UIContext, document: AuthorVersionDocument, view?: AuthorFileView): HistoricalWorldReference {
-  return (tables, id) => {
-    if (!id) return '未设置';
-    const e = ctx.escapeHtml;
-    const rows = tables.flatMap(table => historicalWorldRows(document, table))
-      .filter(row => (row.id ?? row.resourceId) === id);
-    const identity = `<code>${e(id)}</code>`;
-    if (rows.length !== 1) return `${identity}${rows.length ? ' <small>此版本的目标不唯一</small>' : ''}${renderAuthorSemanticReference(ctx, view, tables, id)}`;
-    const row = rows[0];
-    const name = [row.name, row.displayName, row.label, row.title].find(value => typeof value === 'string' && value && value !== id);
-    return `<details><summary>${name ? e(String(name)) + ' · ' : ''}${identity}</summary>
-      <p>${e(typeof row.description === 'string' && row.description ? row.description : '此目标来自同一份历史文件。')}</p></details>`;
-  };
+function historicalWorldReference(ctx: UIContext, view?: AuthorFileView): HistoricalWorldReference {
+  return (tables, id) => id ? renderAuthorSemanticReference(ctx, view, tables, id) : '未设置';
 }
 
 function worldWorkingLists(working: WorldFields) {
@@ -357,7 +346,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     try {
       const table = worldTables[target.kind];
       const value = authorVersionRow(document, table, target.id) as WorldFields['value'];
-      const reference = historicalWorldReference(ctx, document, view);
+      const reference = historicalWorldReference(ctx, view);
       const defaults = table === 'spots' ? undefined : worldDefaults[table];
       const parentField = target.kind === 'area' ? 'initId' : target.kind === 'spot' ? 'areaId' : undefined;
       const parentId = parentField && value[parentField];

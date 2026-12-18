@@ -342,9 +342,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const relatedTargets = jumps.map(({table,key},i) => {
         const label = e(entityRoute(table)?.label ?? table) + ' · ' + e(key);
         if (!historical) return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
-        const value = findHistorical(table, key);
-        return value ? '<details><summary>' + label + '</summary>' + renderEntityFields(ctx, {table,value},false) + '</details>'
-          : '<p>' + label + ' · 此历史文件中无法确认目标' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
+        return '<p>' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
       }).join('');
       const selected = historicalDocument ? historyPreview.get(historicalDocument) : historical ? undefined : draft.selected;
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>

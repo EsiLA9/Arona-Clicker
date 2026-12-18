@@ -484,7 +484,7 @@ export class UIController {
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
       ...entityExplorers(() => this, seed => this.openWorkbenchToolRecord(seed)).map(type => ({
         ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
-      }))], () => this.authoringProjectIndex());
+      }))], () => this.authoringProjectIndex(), () => this.refreshWorkbenchFileView());
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, {
     copy: PackWorkingCopy; generation?: number; project?: ProjectRead; unsubscribe?: () => void;
@@ -2583,7 +2583,7 @@ export class UIController {
         const [tables, id] = [target[1] as string[], target[2]];
         const result = view.semanticReference?.resolve(tables, id);
         if (result?.kind !== 'one' || !this.openAuthorDeclaration(view.historical.recordId, result.table, id)) {
-          this.toast.show('当前同 Mod 中的目标已变化或无法打开；历史版本未改变。', 'error');
+          this.toast.show('无法打开引用目标；原标签未改变。', 'error');
         }
         return;
       }

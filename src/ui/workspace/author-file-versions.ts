@@ -163,13 +163,13 @@ export class AuthorFileVersionSelection {
   clear(): void { this.selected = undefined; }
 
   /** Reading a historical file never changes the working copy or its accepted revision. */
-  choose(source: Mode, target: AuthorFileVersionTarget, refresh: () => void): void {
+  choose(source: Mode, target: AuthorFileVersionTarget, refresh: () => void, showLoading = true): void {
     if (this.current()?.waiting) return;
     if (source === 'current') { this.clear(); refresh(); return; }
     if (!hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
     const item: VersionSelection = { source, target, status: '正在读取这份历史文件…', confirming: false, waiting: false };
     this.selected = item;
-    refresh();
+    if (showLoading) refresh();
     const stillReading = () => this.selected === item && target.isCurrent();
     const { runtime, copy, path } = target;
     void runtime.readAuthorEditorFileVersion(copy.recordId, path, source).then(async result => {
@@ -192,7 +192,7 @@ export class AuthorFileVersionSelection {
     if (item && !item.waiting) { item.confirming = false; item.scopePending = false; refresh(); }
   }
 
-  async use(refresh: () => void): Promise<void> {
+  async use(refresh: () => void, onUsed?: () => void): Promise<void> {
     const item = this.current();
     if (!item?.version || item.waiting || item.scopePending) return;
     const { target, version } = item;
@@ -216,7 +216,10 @@ export class AuthorFileVersionSelection {
     try {
       const next = await target.runtime.makeAuthorEditorFileVersionCurrent(version, target.copy, () =>
         this.selected === item && !replacementReason(target));
-      if (this.selected === item) this.clear();
+      if (this.selected === item) {
+        this.clear();
+        onUsed?.();
+      }
       if (next !== target.copy) target.onChanged?.(next);
     } catch (error) {
       if (this.selected === item) item.status = '未替换工作稿：' + (error instanceof Error ? error.message : String(error));

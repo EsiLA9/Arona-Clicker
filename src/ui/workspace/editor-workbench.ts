@@ -150,8 +150,13 @@ export class EditorWorkbench {
   readonly explorer = new EditorExplorerService();
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
-  private readonly fileVersionSelection = new AuthorFileVersionSelection();
+  private fileVersionSelection = new AuthorFileVersionSelection();
+  private fileVersionOwner?: BrowseInstanceId;
+  private readonly fileVersionChoices = new Map<BrowseInstanceId, {
+    source: 'baseline' | 'trial'; recordId: string; path: string; epoch?: string;
+  }>();
   private fileViewGeneration = 0;
+  private lastFileViewGeneration = 0;
   private transitioning = false;
   private readonly ribbonOwner = ++nextRibbonOwner;
   private readonly documents = new Map<string, WorkbenchDocumentProvider>();
@@ -163,7 +168,8 @@ export class EditorWorkbench {
   private loadedDescriptions = false;
 
   constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = [],
-    private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined) {
+    private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined,
+    private readonly refreshVersionView?: () => void) {
     for (const tool of tools) this.registerTool(tool);
     for (const explorer of explorers) this.registerExplorer(explorer);
   }
@@ -177,6 +183,7 @@ export class EditorWorkbench {
     const session = this.current;
     const projectedActive = this.projectedActive;
     const previousGeneration = this.activationGeneration;
+    const previousFileView = { selection: this.fileVersionSelection, owner: this.fileVersionOwner, generation: this.fileViewGeneration };
     this.transitioning = true;
     try {
       run();
@@ -194,6 +201,9 @@ export class EditorWorkbench {
         // The previous Ribbon is still mounted. Restore its authorization without
         // ever re-issuing the generation used by the failed candidate.
         this.activationGeneration = previousGeneration;
+        this.fileVersionSelection = previousFileView.selection;
+        this.fileVersionOwner = previousFileView.owner;
+        this.fileViewGeneration = previousFileView.generation;
         for (const instance of discarded) {
           try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
         }
@@ -204,6 +214,7 @@ export class EditorWorkbench {
       if (committed()) {
         for (const prior of instances.instances) {
           const current = this.browseInstances.get(prior.id);
+          if (!current) this.fileVersionChoices.delete(prior.id);
           if (current && prior.target?.view === 'blank' && prior.target !== current.target) {
             try { this.disposeTool(prior); } catch (cleanupError) { reportCleanup(cleanupError); }
           }
@@ -286,6 +297,7 @@ export class EditorWorkbench {
     const active = this.browseInstances.active;
     if (!active) return;
     if (active.kind === 'tool') return this.projectTool(ctx, active, slots);
+    this.prepareFileVersionSelection(ctx, active);
     const view = this.authorFileView(active);
     const provider = this.document(active.providerKey);
     return this.withAuthorFileView(ctx, view, provider?.project(ctx, active, slots, view), Boolean(provider?.fileVersions));
@@ -297,7 +309,8 @@ export class EditorWorkbench {
     this.prepareProjection();
     const activation = this.activationGeneration;
     if (editorLayout.state.mode !== 'advanced') this.fileVersionSelection.clear();
-    const item = instance === this.browseInstances.active ? this.fileVersionSelection.current() : undefined;
+    const item = instance?.id === this.fileVersionOwner && instance === this.browseInstances.active
+      ? this.fileVersionSelection.current() : undefined;
     const historical = item && { source: item.source, recordId: item.target.copy.recordId, path: item.target.path, document: item.document };
     let authorIndex: AuthoringProjectIndex | undefined;
     let hasReadIndex = false;
@@ -345,16 +358,57 @@ export class EditorWorkbench {
       isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, trigger);
   }
 
+  private prepareFileVersionSelection(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): void {
+    if (instance !== this.browseInstances.active) return;
+    if (this.fileVersionOwner !== instance.id) {
+      this.fileVersionOwner = instance.id;
+      this.fileVersionSelection = new AuthorFileVersionSelection();
+      this.fileViewGeneration = ++this.lastFileViewGeneration;
+    }
+    if (editorLayout.state.mode !== 'advanced' || this.fileVersionSelection.current()) return;
+    const preference = this.fileVersionChoices.get(instance.id);
+    if (!preference) return;
+    const target = this.activeFileVersions(ctx);
+    if (!hasAuthorFileVersionTarget(target) || !target.isCurrent() || target.historyBlocked?.()) return;
+    const epoch = target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch;
+    if (preference.recordId !== target.copy.recordId || preference.path !== target.path || preference.epoch !== epoch) {
+      this.fileVersionChoices.delete(instance.id);
+      return;
+    }
+    this.readActiveFileVersion(instance, target, preference.source, () => this.refreshVersionView?.(), false);
+  }
+
+  private readActiveFileVersion(instance: BrowseInstance<EditorBrowseInstanceState>, target: AuthorFileVersionTarget,
+    source: 'baseline' | 'trial', refresh: () => void, showLoading: boolean): void {
+    const choice = this.fileVersionSelection;
+    this.fileViewGeneration = ++this.lastFileViewGeneration;
+    const token = this.activeRibbonToken();
+    const stillMounted = () => this.browseInstances.active?.id === instance.id
+      && this.browseInstances.active?.state === instance.state && this.fileVersionSelection === choice
+      && this.activeRibbonToken() === token;
+    choice.choose(source, { ...target, isCurrent: () => stillMounted() && target.isCurrent() },
+      () => { if (stillMounted()) refresh(); }, showLoading);
+  }
+
   changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): string | undefined {
-    if (!isActive() || trigger.disabled || !this.guardRibbonCommand(trigger)) return;
+    const instance = this.browseInstances.active;
+    if (!instance || !isActive() || trigger.disabled || !this.guardRibbonCommand(trigger)) return;
     const action = authorVersionAction(trigger);
-    if (action === 'use') { void this.fileVersionSelection.use(refresh); return; }
-    if (action === 'cancel') { this.fileVersionSelection.cancel(refresh); return; }
+    const choice = this.fileVersionSelection;
+    const refreshOwner = () => {
+      if (this.browseInstances.active?.id === instance.id && this.browseInstances.active?.state === instance.state
+        && this.fileVersionSelection === choice) refresh();
+    };
+    if (action === 'use') {
+      void choice.use(refreshOwner, () => this.fileVersionChoices.delete(instance.id));
+      return;
+    }
+    if (action === 'cancel') { choice.cancel(refreshOwner); return; }
     if (action === 'current') {
-      if (!this.fileVersionSelection.current()) return;
-      this.fileViewGeneration++;
-      this.fileVersionSelection.clear();
-      refresh();
+      this.fileVersionChoices.delete(instance.id);
+      this.fileViewGeneration = ++this.lastFileViewGeneration;
+      choice.clear();
+      refreshOwner();
       return;
     }
     if (!action) return;
@@ -362,10 +416,10 @@ export class EditorWorkbench {
     if (!hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
     const blocked = target.historyBlocked?.();
     if (blocked) return blocked;
-    this.fileViewGeneration++;
-    const owner = this.activeRibbonToken();
-    this.fileVersionSelection.choose(action, { ...target,
-      isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, refresh);
+    if (choice.current()?.waiting) return;
+    this.fileVersionChoices.set(instance.id, { source: action, recordId: target.copy.recordId, path: target.path,
+      epoch: target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch });
+    this.readActiveFileVersion(instance, target, action, refresh, true);
   }
 
   reflectFileVersionView(shell: HTMLElement): void {
@@ -410,6 +464,7 @@ export class EditorWorkbench {
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {
     if (instance?.kind !== 'tool') return;
+    this.prepareFileVersionSelection(ctx, instance);
     const view = this.authorFileView(instance);
     const provider = this.tool(instance.providerKey);
     return this.withAuthorFileView(ctx, view, provider?.project(ctx, instance.state as WorkbenchToolState, slots, view), Boolean(provider?.fileVersions));
@@ -550,6 +605,8 @@ export class EditorWorkbench {
     this.current = undefined;
     this.projectedActive = undefined;
     this.fileVersionSelection.clear();
+    this.fileVersionChoices.clear();
+    this.fileVersionOwner = undefined;
     this.activationGeneration = ++this.issuedGeneration;
     return session;
   }

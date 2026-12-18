@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { resolveAuthorSemanticReference, renderAuthorSemanticReference } from '../../../src/ui/workspace/author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../../src/data-services/authoring/authoring-project-index';
 
-it('resolves historical navigation by same project, type and ID and separates current navigation from history', () => {
+it('resolves historical navigation by same project, type and ID and uses one plain-ID resource link', () => {
   const id = 'mod:entry:meeting';
   const rows = [{ recordId: 'other-project', table: 'areas', key: id, path: 'other.json' },
     { recordId: 'current-project', table: 'areas', key: id, path: 'moved.json' }];
@@ -16,7 +16,13 @@ it('resolves historical navigation by same project, type and ID and separates cu
   const ctx = { escapeHtml:(raw:string) => raw.replace(/"/g, '&quot;') };
   expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', table:'areas' });
   expect(resolve(['inits'], id)).toEqual({ kind:'missing' });
-  expect(renderAuthorSemanticReference(ctx, view, ['areas'], id)).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;]');
+  const link = renderAuthorSemanticReference(ctx, view, ['areas'], id);
+  expect(link).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;]');
+  expect(link).toContain('<code>' + id + '</code>');
+  expect(link).not.toContain('打开当前编辑');
+  const missing = renderAuthorSemanticReference(ctx, view, ['inits'], id);
+  expect(missing).toContain('<code>' + id + '</code>');
+  expect(missing).not.toContain('<button');
   rows.push({ recordId:'current-project', table:'spots', key:id, path:'other-folder.json' });
   expect(resolve(['areas','spots'], id)).toEqual({ kind:'ambiguous' });
   expect(renderAuthorSemanticReference(ctx, view, ['areas','spots'], id)).not.toContain('<button');
