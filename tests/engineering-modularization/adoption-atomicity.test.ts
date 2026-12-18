@@ -677,7 +677,9 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     a3.openingTitle='A3-not-preparable';
     a3.activation={kind:'random',weight:1}; // local Entry schema will reject it before any link can rescue it
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // no unrelated idle autosave while inspecting trial
-    const draft = a.game.workingCopies.writeFrom(current, [...documents].map(([path, data]) => ({path,text:JSON.stringify(data)})));
+    const draft = a.game.workingCopies.writeFrom(current, [...documents].map(([path, data]) => ({path,text:JSON.stringify(data)})), [{
+      path:two.source.path,table:'stories',id:story.id,field:'name',baseRevision:current.revision,original:'"B3-fat-frozen"',raw:'unaccepted input',
+    }]);
     const oldPlayer = (await a.adoption.read())!.head.adoptionId;
     const oldAuthorHead = (await a.store.readAuthorPack(id))!.head;
     const priorEntry = await a.store.readAuthorLastRunnable(id, entry);
@@ -724,7 +726,8 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     const preview = await preparing;
     publication.mockRestore();
     observer.mockRestore();
-    expect(preview, preview.ok ? '' : preview.message).toMatchObject({ok:true});
+    expect(preview, preview.ok ? '' : preview.message).toMatchObject({ok:true,
+      preparationNotice:expect.stringContaining('尚未提交的输入留在编辑器')});
     if (!preview.ok) return;
     const decisions = preview.preview.getDecisions();
     expect(decisions).toMatchObject({entryTitle:(one.value as {openingTitle:string}).openingTitle,
@@ -745,7 +748,8 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
 
     const restoredDraft = a.game.workingCopies.get(id)!;
     expect(workingFileText(restoredDraft, restoredDraft.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
-    a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}]);
+    expect(restoredDraft.fieldInputs).toMatchObject([{id:story.id,raw:'unaccepted input'}]);
+    a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}], []);
     const preflight = await a.game.preflightSavedConfiguration(selected, [originalSaved]);
     expect(preflight, preflight.message).toMatchObject({ok:true});
     expect(preflight.message).toContain(entry.id);

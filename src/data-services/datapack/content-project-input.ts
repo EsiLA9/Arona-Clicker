@@ -76,13 +76,13 @@ export function savedAuthorProjectInput(
 
 /** Trial consumes the accepted work in memory; no flush or generation of a saved author revision. */
 export function workingAuthorCandidateInput(copies: Pick<PackWorkingCopies, 'workingFileVector'>,
-  copy: PackWorkingCopy, record: StoredPack): AuthorProjectInput {
+  copy: PackWorkingCopy, record: StoredPack, acceptedOnly = false): AuthorProjectInput {
   const input = workingProjectInput(copies, copy);
   return {
     ...input,
     async compile(snapshot: SourceSnapshot, overlay?: DeclaredProjectOverlay) {
       if (!isSnapshotOf(snapshot, input.source)) throw new Error('构建读取的快照不属于当前工作稿。');
-      const pending = copy.fieldInputs?.[0];
+      const pending = acceptedOnly ? undefined : copy.fieldInputs?.[0];
       if (pending) throw new Error(`[${pending.path}] ${pending.id}.${pending.field} 有尚未修正的字段输入。`);
       const { parsed, project } = await parsePackWithProject(snapshot, undefined, overlay);
       return { record: storedPackFromParsed(parsed, record, copy.sourceVersion), revision: copy.revision, project };

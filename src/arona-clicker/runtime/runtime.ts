@@ -18,7 +18,7 @@ import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
 import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, StoryPackSource, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput, WorkspaceApplyPhase, WorkspaceApplyResult } from '../contracts/runtime/runtime';
-import type { StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
+import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget } from '../contracts/runtime/story-authoring';
 import { packStoryIdentityReferences, planStoryIdentityChange, type StoryIdentityChange } from '../../data-services/authoring/story-identity';
 import { storyDirectoryReferences } from '../../data-services/authoring/story-directory-references';
 import type { StoryDirectoryDef } from '../../data-services/contracts/story-directory';
@@ -2701,7 +2701,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async createWorkingStoryAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget,
     tracked?: { readonly path: string; readonly kind: 'story' | 'entry'; readonly id: string; readonly current: () => boolean;
-      readonly onRecordError?: (error: unknown) => void }) {
+      readonly unsubmittedInput?: boolean; readonly onRecordError?: (error: unknown) => void }): Promise<StoryAuthoringPreviewResult> {
     if (this.applyingWorkspace || this.isPackInteractionBlocked()) {
       return { ok: false as const, message: '另一个内容采用正在进行，请结束后重新试播。' };
     }
@@ -2731,14 +2731,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         if (!record || packEditingMode(record) !== 'editing') return [];
         const authored = work.get(record.id);
         if (authored) {
-          const input = workingAuthorCandidateInput(this.workingCopies, authored, record);
+          const input = workingAuthorCandidateInput(this.workingCopies, authored, record, true);
           return [{ record, input, epoch: this.workingCopies.authorSnapshot(record.id)?.root?.recordEpoch,
             revision: authored.revision, compile: input.compile }];
         }
         const snapshot = pinned.get(record.id);
         if (snapshot?.root) {
           // Unopened dependencies have no local editor-session input to override their saved files.
-          const input = savedAuthorProjectInput(record, snapshot);
+          const input = savedAuthorProjectInput(record, snapshot, { savedOnly: true });
           return [{ record, input, epoch: snapshot.root.recordEpoch, revision: snapshot.root.head, compile: input.compile }];
         }
         if (record.authorFiles) throw new Error('无法固定试播的作者依赖：' + record.manifest.name);
@@ -2751,6 +2751,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const candidate = buildContent(result.value.input, 'prepare');
       if (candidate.kind !== 'prepared') throw new Error(candidate.report.problems[0] ?? '内容不能组织为试播。');
       if (!current()) throw new Error('试播已经失效，请重新打开。');
+      const unsubmitted = tracked?.unsubmittedInput || sources.some(source =>
+        work.get(source.record.id)?.fieldInputs?.length || pinned.get(source.record.id)?.recovery?.length);
+      const scopeNotice = unsubmitted ? '试播使用已受理的内容；尚未提交的输入留在编辑器，未进入这次试播。' : '';
       const content = { datapacks: candidate.ordered.map(pack => pack.datapack), issues: [], images: candidate.ordered };
       const declarations = effectiveAuthorCandidate(candidate.report, result.value.declarations);
       let publication: Promise<string | undefined> | undefined;
@@ -2762,7 +2765,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         preview.preview.close();
         throw new Error('试播已经失效，请重新打开。');
       }
-      return preview;
+      const preparationNotice = [scopeNotice, warning].filter(Boolean).join(' ');
+      return !preparationNotice ? preview : preview.ok ? { ...preview, preparationNotice }
+        : { ...preview, message: preview.message + ' ' + preparationNotice };
     } catch (error) {
       return { ok: false as const, message: error instanceof Error ? error.message : String(error) };
     }

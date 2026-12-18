@@ -56,6 +56,6 @@ export interface StoryAuthoringPreviewProjection {
   readonly theme: { readonly tokens: Readonly<Record<string, string>>; readonly palette: readonly string[]; readonly background: readonly BackgroundLayerDef[] };
   readonly presentation: StoryPresentationSnapshot;
 }
-export type StoryAuthoringPreviewResult = { ok: true; preview: StoryAuthoringPreview } | { ok: false; message: string };
+export type StoryAuthoringPreviewResult = { ok: true; preview: StoryAuthoringPreview; preparationNotice?: string } | { ok: false; message: string };
 /** Existing Entry ID, or a Story to play through a temporary isolated entry. */
 export type StoryAuthoringPreviewTarget = string | { readonly storyId: string };
