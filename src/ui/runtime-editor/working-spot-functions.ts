@@ -73,21 +73,26 @@ export function spotFunctionIssue(ctx: UIContext, value: unknown): string | unde
   }
 }
 
-export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean): string {
+export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, pools: unknown, pending: boolean,
+  historicalReference?: (tables: readonly string[], id: string) => string): string {
   const e = ctx.escapeHtml;
   const rows = Array.isArray(functions) ? functions : [];
   const poolIds = Array.isArray(pools) ? pools : [];
-  const poolChoices = spotReferenceOptions(ctx, 'gachaPools');
-  const issue = spotFunctionIssue(ctx, functions);
+  const poolChoices = historicalReference ? [] : spotReferenceOptions(ctx, 'gachaPools');
+  const issue = historicalReference ? undefined : spotFunctionIssue(ctx, functions);
   const options = (values: readonly { value: string; label: string; disabled?: boolean }[], current: unknown) =>
     `<option value="">请选择</option>
       ${current && !values.some(item => item.value === current) ? `<option value="${e(String(current))}" selected disabled>${e(String(current))}（引用不存在）</option>` : ''}
       ${values.map(item => `<option value="${e(item.value)}"${item.value === current ? ' selected' : ''}${item.disabled ? ' disabled' : ''}>${e(item.label)}</option>`).join('')}`;
   const input = (label: string, key: string, value: unknown, number = false) => `<label>${label}<input data-spot-function-field="${key}"
-    value="${e(typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''))}"${number ? ' inputmode="decimal"' : ''}></label>`;
-  const reference = (label: string, key: string, row: unknown) =>
-    `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), valueAt(row, [key]))}</select></label>`;
-  const order = (scope: 'function' | 'pool', index: number, size: number) => `<div class="editor-author-actions">
+    value="${e(typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''))}"${historicalReference ? ' readonly' : ''}${number ? ' inputmode="decimal"' : ''}></label>`;
+  const reference = (label: string, key: string, row: unknown) => {
+    const value = valueAt(row, [key]);
+    if (!historicalReference) return `<label>${label}<select data-spot-function-field="${key}">${options(spotReferenceOptions(ctx, fieldReferences[key]), value)}</select></label>`;
+    const table = fieldReferences[key] === 'resource' ? 'resourceDefinitions' : fieldReferences[key];
+    return `<div>${label} ${typeof value === 'string' && value ? historicalReference([table], value) : ''}</div>`;
+  };
+  const order = (scope: 'function' | 'pool', index: number, size: number) => historicalReference ? '' : `<div class="editor-author-actions">
       <button type="button" class="mini-action" data-spot-${scope}-command="up"${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="down"${index + 1 < size ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-${scope}-command="remove">移除</button></div>`;
@@ -97,8 +102,8 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
       ${rows.map((row, index) => {
         const id = valueAt(row, ['id']), kind = valueAt(row, ['kind']);
         return `<fieldset data-spot-function-row="${index}" data-editor-key="spot-function:${e(String(id))}:${index}"><legend>${e(String(id ?? '新功能'))}</legend>
-          <label>类型<select data-spot-function-field="kind">${options(functionKinds.filter(([value]) => !['mapEntry', 'variantTrainingEntry'].includes(value) || value === kind).map(([value, label]) => ({ value, label })), kind)}</select></label>
-          <label>持有要求<select data-spot-function-field="requiresOwned"><option value="">默认</option>
+          <label>类型<select data-spot-function-field="kind"${historicalReference ? ' disabled' : ''}>${options(functionKinds.filter(([value]) => !['mapEntry', 'variantTrainingEntry'].includes(value) || value === kind).map(([value, label]) => ({ value, label })), kind)}</select></label>
+          <label>持有要求<select data-spot-function-field="requiresOwned"${historicalReference ? ' disabled' : ''}><option value="">默认</option>
             <option value="true"${valueAt(row, ['requiresOwned']) === true ? ' selected' : ''}>需要持有</option>
             <option value="false"${valueAt(row, ['requiresOwned']) === false ? ' selected' : ''}>无需持有</option></select></label>
           ${kind === 'flow' || kind === 'linearYield' || kind === 'clickYield' ? reference('产出资源', 'resource', row) : ''}
@@ -108,14 +113,16 @@ export function renderWorkingSpotFunctions(ctx: UIContext, functions: unknown, p
             + input('起算等级', 'startLevel', valueAt(row, ['startLevel']), true) : ''}
           ${kind === 'shop' ? reference('商店', 'shopId', row) : ''}
           ${kind === 'operationEntry' ? reference('行动事件', 'operationEventId', row) : ''}
-          ${kind === 'mapEntry' ? `<p>玩法地图：${e(String(valueAt(row, ['mapId']) ?? ''))}。可在 JSON 文件中编辑。</p>` : ''}
-          ${renderWorkingConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { optional: true })}
+          ${kind === 'mapEntry' ? historicalReference
+            ? `<div>玩法地图：${historicalReference(['maps'], String(valueAt(row, ['mapId']) ?? ''))}</div>`
+            : `<p>玩法地图：${e(String(valueAt(row, ['mapId']) ?? ''))}。可在 JSON 文件中编辑。</p>` : ''}
+          ${renderWorkingConditionField(ctx, `spotFunction:${index}`, '功能条件', valueAt(row, ['condition']), { optional: true, readOnly: Boolean(historicalReference) })}
           ${order('function', index, rows.length)}</fieldset>`;
       }).join('')}
-      <button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>
+      ${historicalReference ? '' : '<button type="button" class="mini-action" data-spot-function-command="add">添加功能</button>'}
     </fieldset>
     <fieldset><legend>关联卡池</legend>
-      ${poolIds.map((id, index) => `<div data-spot-pool-index="${index}" data-spot-pool-id="${e(String(id))}">${e(poolChoices.find(item => item.value === id)?.label ?? `${id}（引用不存在）`)}${order('pool', index, poolIds.length)}</div>`).join('')}
-      <label>添加卡池<select data-spot-pool-add>${options(poolChoices.filter(item => !poolIds.includes(item.value)), undefined)}</select></label>
+      ${poolIds.map((id, index) => `<div data-spot-pool-index="${index}" data-spot-pool-id="${e(String(id))}">${historicalReference ? historicalReference(['gachaPools'], String(id)) : e(poolChoices.find(item => item.value === id)?.label ?? `${id}（引用不存在）`)}${order('pool', index, poolIds.length)}</div>`).join('')}
+      ${historicalReference ? '' : `<label>添加卡池<select data-spot-pool-add>${options(poolChoices.filter(item => !poolIds.includes(item.value)), undefined)}</select></label>`}
     </fieldset></section>`;
 }

@@ -1,4 +1,4 @@
-import { authorVersionRow } from './author-file-versions';
+import { authorVersionRow, type AuthorVersionDocument } from './author-file-versions';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { singleTree } from './single-tree';
@@ -200,6 +200,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     const pending = kind === 'failed' || kind === 'checking' ? entry.save.retry(copy, handle) : entry.save.save(copy, handle);
     return pending.then(result => applies() ? result : fenced(copy));
   };
+  const historyPreview = new WeakMap<AuthorVersionDocument, string>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     create() { throw new Error('请从浏览树选择实体。'); },
     fileVersions(_ctx, state) {
@@ -241,15 +242,26 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       savedViews.delete(draft);
     },
     observeWorkingSource: (state, source) => observeEntityInputs(state.tool as EntityDraft, source),
-    project(ctx,state) {
+    project(ctx,state,_slots,fileView) {
       const ctrl = host();
       const draft = state.tool as EntityDraft;
       const { identity } = draft;
       const e = ctx.escapeHtml;
       const query = ctrl.host.packs;
       const copies = ctrl.workbenchContentRuntime?.workingCopies;
-      const owner = copies && view(draft, copies);
-      const row = resolveEntityDocument(ctrl, identity);
+      const historical = fileView?.historical;
+      const historicalDocument = historical?.document;
+      const owner = !historical && copies ? view(draft, copies) : undefined;
+      const findHistorical = (table: DatapackListField, key: string) => {
+        if (!historicalDocument) return;
+        try { return authorVersionRow(historicalDocument, table, key); }
+        catch { return undefined; } // Missing or ambiguous declarations never resolve against the current package.
+      };
+      const value = historical && findHistorical(identity.table, identity.key);
+      const row: EntityRow | undefined = historical ? { ...identity, path: historical.path,
+        source: historical.source === 'baseline' ? '上一大版本 · 只读' : '上次可运行 · 只读',
+        label: String(value?.displayName ?? value?.name ?? value?.title ?? value?.label ?? identity.key),
+        value: value ?? {} } : resolveEntityDocument(ctrl, identity);
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -277,10 +289,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         canDuplicate: false, commands: '', status: '声明不可用',
       };
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
-      const writable = () => !query.isPackInteractionBlocked?.()
+      const writable = () => !historical && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
         && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';
       const editable = writable();
-      const copy = copies?.get(identity.record);
+      const copy = historical ? undefined : copies?.get(identity.record);
       const attempt = owner?.accepted && owner.save.state(owner.accepted);
       const saveTitle = attempt?.kind === 'failed' ? '重试保存' : attempt?.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
       const displayStatus = !draft.inputs.size && attempt && attempt.kind !== 'fenced'
@@ -293,8 +305,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           + (copy && !entityInputMayRebase(identity, input, copy) ? '（声明连续性不能证实；请复制所需内容后从当前声明重新输入）' : '') + '</li>').join('')
         + '</ul>' + (canRetain ? '<button class="mini-action" data-entity-retain>保留可重试的输入并采用当前文件基线</button>' : '')
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
-      const form = renderEntityFields(ctx, row, editable, draft.inputs);
-      const index = ctrl.authoringProjectIndex();
+      const form = historical && !value
+        ? historicalDocument ? '<p role="status">这份历史文件中无法唯一定位当前声明。</p>' : ''
+        : renderEntityFields(ctx, row, editable, historical ? undefined : draft.inputs);
+      const index = historical ? undefined : ctrl.authoringProjectIndex();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const declaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = declaration && index?.references(declaration);
@@ -308,8 +322,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
-      const group = row.table === 'colorEquipments' ? entityRows(ctrl,['colorGroups']).find(r =>
-        r.record === row.record && r.key === row.value.colorGroupId)?.value : row.value;
+      const group = row.table !== 'colorEquipments' ? row.value : historical
+        ? typeof row.value.colorGroupId === 'string' ? findHistorical('colorGroups', row.value.colorGroupId) : undefined
+        : entityRows(ctrl,['colorGroups']).find(r => r.record === row.record && r.key === row.value.colorGroupId)?.value;
       const slots = Array.isArray(group?.slots) ? group.slots.map(item => [item?.role,item?.color]) : [];
       const tokens = row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
       const palette = [...slots,...tokens].map(([name,color]) =>
@@ -323,22 +338,30 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       if (Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
         if (typeof avatar?.pic === 'string') jumps.push({table:'pics',key:avatar.pic});
       }
+      const relatedTargets = jumps.map(({table,key},i) => {
+        const label = e(entityRoute(table)?.label ?? table) + ' · ' + e(key);
+        if (!historical) return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
+        const value = findHistorical(table, key);
+        return value ? '<details><summary>' + label + '</summary>' + renderEntityFields(ctx, {table,value},false) + '</details>'
+          : '<p>' + label + ' · 此历史文件中无法确认目标</p>';
+      }).join('');
+      const selected = historicalDocument ? historyPreview.get(historicalDocument) : historical ? undefined : draft.selected;
       const details = `<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
-        <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${jumps.map(({table,key},i) =>
-          `<button class="mini-action" data-entity-jump="${i}">${e(entityRoute(table)?.label ?? table)} · ${e(key)}</button>`).join('')}
-        <h4>已索引引用</h4>${related.map(text => '<p>'+e(text)+'</p>').join('')}
-        <pre data-entity-preview>${e(draft.selected ?? '')}</pre>`;
+        <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
+        <h4>已索引引用</h4>${historical ? '<p>不会使用当前文件索引补全历史引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
+        <pre data-entity-preview>${e(selected ?? '')}</pre>`;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
-        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot]),
+        slot, key:'entity-'+slot, hostId:'entity-'+slot, bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties',
         title:slot === 'center' ? (entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label : '来源与详情',
         content:slot === 'right' ? details : `${writable()?'<button class="mini-action" data-entity-save>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>':''}
-          <p role="status" data-entity-status>${e(available()?displayStatus:'来源已停用，保留原内容。')}</p>
+          <p role="status" data-entity-status>${e(historical ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
           ${conflictMarkup}${form}`,
         bind(root, signal) {
           if (slot === 'right') {
+            if (historical) return; // Native details remain explorable; there is no live navigation binding.
             root.addEventListener('click', event => {
-              if (!(event.target instanceof Element) || !available()) return;
+              if (!(event.target instanceof Element) || !(fileView?.canWrite() ?? true) || !available()) return;
               const target = jumps[Number(event.target.closest<HTMLElement>('[data-entity-jump]')?.dataset.entityJump)];
               if (!target) return;
               const matches = entityRows(ctrl,[target.table]).filter(r => r.key === target.key);
@@ -347,17 +370,21 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             },{signal});
             return;
           }
-          observe(signal);
+          if (!historical) observe(signal);
           const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
-            draft.selected = input.dataset.entityField + '\n' + input.value;
+            if (!historical && !(fileView?.canWrite() ?? true)) return;
+            const field = input.dataset.entityField + '\n' + input.value;
+            if (historicalDocument) historyPreview.set(historicalDocument, field);
+            else if (!historical) draft.selected = field;
             const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
-            if (right) right.textContent = draft.selected;
+            if (right) right.textContent = field;
           };
           root.addEventListener('focusin', event => {
             const input = event.target;
             if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
               && input.dataset.entityField) preview(input);
           },{signal});
+          if (historical) return;
           const status = (message:string) => {
             draft.message = message;
             const element = root.querySelector<HTMLElement>('[data-entity-status]');
@@ -375,7 +402,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             const epoch = draft.editEpoch;
             const active = ctrl.captureActiveWorkbenchView();
             const detach = owner.save.watchPending(pendingCopy, {
-              current: () => !signal.aborted && active() && draft.editEpoch === epoch && !draft.inputs.size,
+              current: () => !signal.aborted && active() && (fileView?.canWrite() ?? true) && draft.editEpoch === epoch && !draft.inputs.size,
               publish: showSaveState,
             });
             if (detach) signal.addEventListener('abort', detach, { once: true });
@@ -383,7 +410,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           root.addEventListener('input',event => {
             const input = event.target;
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
-              || !input.dataset.entityField || !editable || input.disabled || 'readOnly' in input && input.readOnly) return;
+              || !input.dataset.entityField || !editable || !(fileView?.canWrite() ?? true) || input.disabled || 'readOnly' in input && input.readOnly) return;
             preview(input);
             const array = input.closest('[data-entity-array]');
             const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;
@@ -395,7 +422,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
           root.addEventListener('click',async event => {
             const runtime = ctrl.workbenchContentRuntime;
-            if (!(event.target instanceof Element) || !runtime) return;
+            if (!(event.target instanceof Element) || !runtime || !(fileView?.canWrite() ?? true)) return;
             if (!writable()) return status('来源不可用。');
             const latest = resolveEntityDocument(ctrl, identity);
             if (!latest?.path) return status('来源不可用。');
@@ -418,7 +445,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (!event.target.closest('[data-entity-save]')) return;
             const editEpoch = draft.editEpoch;
             const activeView = ctrl.captureActiveWorkbenchView();
-            const owned = () => activeView() && draft.editEpoch === editEpoch;
+            const owned = () => activeView() && (fileView?.canWrite() ?? true) && draft.editEpoch === editEpoch;
             const current = () => owned() && !draft.inputs.size;
             try {
               // The first read in submit happens while local input is still present. Receipt observers
@@ -433,7 +460,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
         },
       }));
-      return {columns, canDuplicate:true,commands:'',status:row.source};
+      return {columns, canDuplicate:!historical,commands:'',status:row.source};
     },
   };
 }

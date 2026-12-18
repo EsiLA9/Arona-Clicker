@@ -1,4 +1,5 @@
 import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-ui-host';
+import { declarationKey } from '../../data-services/datapack/declarations';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { UIContext } from '../runtime/context';
@@ -23,6 +24,8 @@ export interface AuthorFileVersionTarget {
   readonly copy: PackWorkingCopy;
   readonly path: string;
   readonly isCurrent: () => boolean;
+  /** A still-composing field cannot be safely switched to another source. */
+  readonly historyBlocked?: () => string | undefined;
   /** Some views still own form input that has not been submitted to the working copy. */
   readonly replacementBlocked?: () => string | undefined;
   readonly onChanged?: (next: PackWorkingCopy) => void;
@@ -42,6 +45,18 @@ function currentBytes(copy: PackWorkingCopy, path: string): Blob {
 }
 
 export type AuthorVersionDocument = { path: string; text?: string; truncated: boolean; scope?: string; value?: Record<string, unknown> };
+
+export interface AuthorFileView {
+  readonly generation: number;
+  readonly historical?: {
+    readonly source: Source;
+    readonly recordId: string;
+    readonly path: string;
+    readonly document?: AuthorVersionDocument;
+  };
+  /** A working callback cannot outlive its active document and source mode. */
+  readonly canWrite: () => boolean;
+}
 async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(path)): Promise<AuthorVersionDocument> {
   const truncated = bytes.size > limit;
   let text: string | undefined;
@@ -62,7 +77,7 @@ async function previewBytes(path: string, bytes: Blob, json = /\.json$/i.test(pa
       if (Array.isArray(value)) {
         for (const row of value) {
           if (!row || typeof row !== 'object') continue;
-          const id = typeof row.id === 'string' ? row.id : row.resourceId;
+          const id = declarationKey(table, row);
           if (typeof id === 'string' && id) {
             count++;
             if (identifiers.length < 8) {
@@ -88,8 +103,7 @@ export function authorVersionRow(document: AuthorVersionDocument, table: string,
     ? '这份历史文件过大，未投影它的结构化字段。可查看文件原文片段。'
     : '这份历史文件不能判定为有效 JSON 声明。');
   const rows = document.value[table];
-  const matches = Array.isArray(rows) ? rows.filter(row => row && typeof row === 'object'
-    && (row.id ?? row.resourceId) === key) : [];
+  const matches = Array.isArray(rows) ? rows.filter(row => declarationKey(table, row) === key) : [];
   if (matches.length !== 1) throw new Error(matches.length ? '此版同一文件内有多个同标识声明，不能选用其中一项。'
     : '这份历史文件中没有当前声明。不会借用其他文件或来源的同名内容。');
   return matches[0];
@@ -254,10 +268,19 @@ export class AuthorFileVersionSelection {
     let diagnostic = '';
     try { view = item.target.renderReadOnly?.(ctx, doc); }
     catch (error) { diagnostic = error instanceof Error ? error.message : String(error); }
-    const raw = doc.text === undefined ? '<p>此文件没有可显示的 UTF-8 文本；原始字节不变。</p>'
-      : `<details><summary>${doc.truncated ? '文件原文（开头 256 KiB）' : '文件原文'}</summary><pre>${e(doc.text)}</pre></details>`;
-    const path = `<p class="editor-author-hint">文件：<code>${e(doc.path)}</code></p>`;
-    return item.content = path + (view || (diagnostic ? '<p>' + e(diagnostic) + '</p>' : '')) + raw;
+    return item.content = this.sourceDescription(ctx) + (view || (diagnostic ? '<p>' + e(diagnostic) + '</p>' : '')) + this.rawText(ctx);
+  }
+
+  sourceDescription(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const item = this.current();
+    return item ? `<p class="editor-author-hint">文件：<code>${ctx.escapeHtml(item.target.path)}</code></p>` : '';
+  }
+
+  rawText(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const doc = this.current()?.document;
+    if (!doc) return '';
+    return doc.text === undefined ? '<p>此文件没有可显示的 UTF-8 文本；原始字节不变。</p>'
+      : `<details data-editor-key="author-historical-text"><summary>${doc.truncated ? '文件原文（开头 256 KiB）' : '文件原文'}</summary><pre>${ctx.escapeHtml(doc.text)}</pre></details>`;
   }
 }
 

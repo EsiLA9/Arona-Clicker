@@ -22,10 +22,7 @@ interface Draft {
   generation: number;
   restoreHead?: number;
   restoreBlocked?: boolean;
-  notifyHistory?: (message: string) => void;
-  historyGeneration?: number;
   save?: AuthorViewSave;
-  history?: ReturnType<typeof createAuthorEditorHistory>;
 }
 type Seed = BrowseInstanceSeed<EditorBrowseInstanceState>;
 type Port = {
@@ -159,14 +156,15 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
     dispose(state) {
       const draft = state.tool as Draft;
       draft.save?.dispose();
-      draft.history?.dispose();
     },
-    project(ctx, state) {
+    project(ctx, state, _slots, fileView) {
       const draft = state.tool as Draft;
-      const next = source(draft);
-      let text = '';
-      let reason = '';
-      try {
+      const historical = fileView?.historical;
+      const next = historical ? undefined : source(draft);
+      const canWrite = () => !historical && (fileView?.canWrite() ?? true);
+      let text = historical?.document?.text ?? '';
+      let reason = historical?.document && historical.document.text === undefined ? '此版不是可读取的 Markdown 文本。' : '';
+      if (!historical) try {
         if (!next) throw new Error(draft.restoreHead === undefined ? '原作者包或文件不可用；请核对作者来源。' : '正在核对原作者文件…');
         text = workingJsonRewriteText(next.copy, next.file);
         if (conflict(draft, next)) reason = '当前文件已变化，不能覆盖；可复制未提交输入再打开当前文件。';
@@ -175,23 +173,25 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       const projection = { status: reason || '作者 Markdown', commands: '', canDuplicate: Boolean(next),
         columns: [createEditorWorkspaceColumn(ctx, {
           slot: 'center', key: 'author-markdown', hostId: 'author-markdown', workspaceOwner: 'editor-workbench',
-          bindingKey: 'author-markdown:' + draft.view + ':' + (draft.restoreHead === undefined ? 'current' : 'restore'), themeScope: 'center.editor', title: draft.address[2],
-          content: markdownField(ctx, draft.input ?? text, Boolean(reason))
-            + '<p role="status" data-markdown-status>' + ctx.escapeHtml(reason || (draft.input !== undefined ? '未提交输入' : draft.accepted && draft.save
+          bindingKey: 'author-markdown:' + draft.view + ':' + (draft.restoreHead === undefined ? 'current' : 'restore') + ':' + fileView?.generation, themeScope: 'center.editor', title: draft.address[2],
+          content: markdownField(ctx, historical ? text : draft.input ?? text, Boolean(historical || reason))
+            + '<p role="status" data-markdown-status>' + ctx.escapeHtml(reason || (historical ? '历史版本 · 只读' : draft.input !== undefined ? '未提交输入' : draft.accepted && draft.save
               ? authorViewSaveLabel(draft.save.state(draft.accepted)) : '')) + '</p>'
-            + '<button class="mini-action" data-markdown-save' + (reason ? ' disabled' : '') + '>保存 Markdown</button>'
-            + '<button class="mini-action" data-markdown-history="undo"' + (reason ? ' disabled' : '') + '>撤销</button>'
-            + '<button class="mini-action" data-markdown-history="redo"' + (reason ? ' disabled' : '') + '>重做</button>',
+            + '<button class="mini-action" data-markdown-save' + (reason || historical ? ' disabled' : '') + '>保存 Markdown</button>'
+            + '<button class="mini-action" data-markdown-history="undo"' + (reason || historical ? ' disabled' : '') + '>撤销</button>'
+            + '<button class="mini-action" data-markdown-history="redo"' + (reason || historical ? ' disabled' : '') + '>重做</button>',
           bind(root, signal) {
-            const live = () => port.current() && port.active(state) && !signal.aborted && root.isConnected;
+            if (historical) return;
+            const live = () => canWrite() && port.current() && port.active(state) && !signal.aborted && root.isConnected;
             const say = (message: string) => {
               const notice = live() && root.querySelector<HTMLElement>('[data-markdown-status]');
               if (notice) notice.textContent = message;
             };
             const generation = draft.generation;
             const observer = { current: () => live() && generation === draft.generation && draft.input === undefined, publish: (save: Parameters<typeof authorViewSaveLabel>[0]) => say(authorViewSaveLabel(save)) };
-            draft.notifyHistory = say;
-            signal.addEventListener('abort', () => { if (draft.notifyHistory === say) draft.notifyHistory = undefined; }, { once: true });
+            let history: ReturnType<typeof createAuthorEditorHistory> | undefined;
+            let historyGeneration: number | undefined;
+            signal.addEventListener('abort', () => history?.dispose(), { once: true });
             const stop = draft.accepted && draft.save?.watchPending(draft.accepted, observer);
             if (stop) signal.addEventListener('abort', stop, { once: true });
             let queued = false;
@@ -239,13 +239,13 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
               if (!control.matches('[data-markdown-history]')) return;
               const next = source(draft);
               if (!next || draft.input !== undefined) { say('请先处理未提交输入。'); return; }
-              draft.history ??= createAuthorEditorHistory(next.writes, draft.address[0], {
-                current: expected => port.current() && (!expected || source(draft)?.copy === expected),
+              history ??= createAuthorEditorHistory(next.writes, draft.address[0], {
+                current: expected => live() && (!expected || source(draft)?.copy === expected),
                 accept: copy => { draft.copy = copy; },
-                announce: message => { if (draft.historyGeneration === draft.generation) draft.notifyHistory?.(message); },
+                announce: message => { if (historyGeneration === draft.generation) say(message); },
               });
-              draft.historyGeneration = draft.generation;
-              draft.history.move(control.dataset.markdownHistory === 'undo' ? 'undo' : 'redo');
+              historyGeneration = draft.generation;
+              history.move(control.dataset.markdownHistory === 'undo' ? 'undo' : 'redo');
             }, { signal });
           },
         })] };

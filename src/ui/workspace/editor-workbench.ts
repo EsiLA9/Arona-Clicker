@@ -1,5 +1,5 @@
 import { entityRoutes } from './entity-routes';
-import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, openAuthorFileVersions, type AuthorFileVersionTarget } from './author-file-versions';
+import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, openAuthorFileVersions, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
@@ -39,7 +39,7 @@ export interface WorkbenchToolProvider {
   open?(request: EditorResourceOpenRequest): boolean;
   restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
-  project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection;
+  project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[], fileView?: AuthorFileView): EditorWorkbenchBusinessProjection;
   hasPendingInput?(state: WorkbenchToolState): boolean;
   closePlan?(state: WorkbenchToolState): AuthorWorkbenchClosePlan | undefined;
   observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
@@ -53,7 +53,8 @@ export interface WorkbenchDocumentProvider {
   open?(request: EditorResourceOpenRequest): boolean;
   restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
   prepare?(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable: boolean): void;
-  project(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined;
+  project(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>, slots?: readonly WorkspaceSlot[],
+    fileView?: AuthorFileView): EditorWorkbenchBusinessProjection | undefined;
   back?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
   fileVersions?(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState>): AuthorFileVersionTarget | undefined;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
@@ -148,7 +149,7 @@ export class EditorWorkbench {
   activeExplorerType: EditorExplorerType = 'story';
   private current?: EditorWorkbenchExternalSession;
   private readonly fileVersionSelection = new AuthorFileVersionSelection();
-  private readonly historyPanelMarkup = new WeakMap<HTMLElement, string>();
+  private fileViewGeneration = 0;
   private transitioning = false;
   private readonly ribbonOwner = ++nextRibbonOwner;
   private readonly documents = new Map<string, WorkbenchDocumentProvider>();
@@ -281,9 +282,40 @@ export class EditorWorkbench {
   projectActive(ctx: UIContext, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined {
     const active = this.browseInstances.active;
     if (!active) return;
-    return active.kind === 'tool'
-      ? this.projectTool(ctx, active, slots)
-      : this.document(active.providerKey)?.project(ctx, active, slots);
+    if (active.kind === 'tool') return this.projectTool(ctx, active, slots);
+    const view = this.authorFileView(active);
+    const provider = this.document(active.providerKey);
+    return this.withAuthorFileView(ctx, view, provider?.project(ctx, active, slots, view), Boolean(provider?.fileVersions));
+  }
+
+  authorFileView(instance = this.browseInstances.active): AuthorFileView {
+    const generation = this.fileViewGeneration;
+    const owner = this.current;
+    this.prepareProjection();
+    const activation = this.activationGeneration;
+    if (editorLayout.state.mode !== 'advanced') this.fileVersionSelection.clear();
+    const item = instance === this.browseInstances.active ? this.fileVersionSelection.current() : undefined;
+    const historical = item && { source: item.source, recordId: item.target.copy.recordId, path: item.target.path, document: item.document };
+    return { generation, historical, canWrite: () => !historical && Boolean(owner && instance) && this.current === owner
+      && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
+      && this.activationGeneration === activation && this.fileViewGeneration === generation };
+  }
+
+  private withAuthorFileView(ctx: UIContext, view: AuthorFileView, business: EditorWorkbenchBusinessProjection | undefined,
+    authorDocument: boolean) {
+    if (!business || !authorDocument) return business;
+    if (!view.historical) return { ...business, columns: business.columns.map(column => column.slot === 'left' ? column : {
+      ...column, bindingKey: `${column.bindingKey ?? column.key}:working-source:${this.activationGeneration}:${view.generation}`,
+    }) };
+    const notice = this.fileVersionSelection.notice(ctx) + this.fileVersionSelection.sourceDescription(ctx);
+    const raw = this.fileVersionSelection.rawText(ctx);
+    return { ...business, commands: '', columns: business.columns.map(column => column.slot === 'left' ? column : {
+      ...column,
+      bindingKey: `${column.bindingKey ?? column.key}:history-source:${view.generation}:${view.historical?.document ? 'ready' : 'loading'}`,
+      content: `<section data-author-version-content aria-label="历史版本，只读">${column.slot === 'center'
+        ? '<div class="author-version-notice" data-editor-key="author-version-notice">' + notice + '</div>' : ''}
+        ${column.content ?? ''}${column.slot === 'center' ? raw : ''}</section>`,
+    }) };
   }
 
   private activeFileVersions(ctx: UIContext): AuthorFileVersionTarget | undefined {
@@ -304,84 +336,34 @@ export class EditorWorkbench {
       isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, trigger);
   }
 
-  changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): void {
-    const owner = this.activeRibbonToken();
-    if (!owner || !isActive() || trigger.disabled || !this.guardRibbonCommand(trigger)) return;
+  changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): string | undefined {
+    if (!isActive() || trigger.disabled || !this.guardRibbonCommand(trigger)) return;
     const action = authorVersionAction(trigger);
     if (action === 'use') { void this.fileVersionSelection.use(refresh); return; }
     if (action === 'cancel') { this.fileVersionSelection.cancel(refresh); return; }
-    if (action === 'current') { this.fileVersionSelection.clear(); refresh(); return; }
+    if (action === 'current') {
+      if (!this.fileVersionSelection.current()) return;
+      this.fileViewGeneration++;
+      this.fileVersionSelection.clear();
+      refresh();
+      return;
+    }
     if (!action) return;
     const target = this.activeFileVersions(ctx);
-    if (hasAuthorFileVersionTarget(target)) this.fileVersionSelection.choose(action, { ...target,
+    if (!hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
+    const blocked = target.historyBlocked?.();
+    if (blocked) return blocked;
+    this.fileViewGeneration++;
+    const owner = this.activeRibbonToken();
+    this.fileVersionSelection.choose(action, { ...target,
       isCurrent: () => isActive() && this.activeRibbonToken() === owner && target.isCurrent() }, refresh);
   }
 
-  /** The existing editor stays mounted; only the working columns are covered while viewing history. */
-  reflectFileVersionView(ctx: UIContext, shell: HTMLElement): void {
+  reflectFileVersionView(shell: HTMLElement): void {
     const ribbon = shell.querySelector<HTMLElement>('.editor-workspace__ribbon');
     if (!ribbon || !ribbon.querySelector('[data-author-version="current"]')) this.fileVersionSelection.clear();
     if (ribbon) this.fileVersionSelection.reflect(ribbon);
-    const selection = this.fileVersionSelection.current();
-    const preview = ribbon?.querySelector<HTMLButtonElement>('[data-authoring-action="preview"]');
-    if (preview) {
-      if (selection && !preview.disabled) {
-        preview.setAttribute('data-author-version-preview-hold', '');
-        preview.disabled = true;
-      } else if (!selection && preview.hasAttribute('data-author-version-preview-hold')) {
-        preview.removeAttribute('data-author-version-preview-hold');
-        preview.disabled = false;
-      }
-    }
-    const frame = shell.querySelector('[data-workspace-instance="editor-workbench"]');
-    for (const column of frame?.querySelectorAll<HTMLElement>(':scope > :is(.workspace-column--center,.workspace-column--right)') ?? []) {
-      const slot = column.querySelector<HTMLElement>('[data-workspace-column]');
-      if (!slot) continue;
-      let panel = slot.querySelector<HTMLElement>(':scope > [data-author-version-content]');
-      if (!selection) {
-        panel?.remove();
-        for (const node of slot.querySelectorAll<HTMLElement>(':scope > [data-author-version-live]')) {
-          node.inert = node.getAttribute('data-author-version-live') === 'already-inert';
-          node.removeAttribute('data-author-version-live');
-        }
-        continue;
-      }
-      if (!panel) {
-        panel = document.createElement('section');
-        panel.className = 'author-version-inline';
-        panel.setAttribute('data-author-version-content', '');
-        panel.setAttribute('aria-label', '历史版本，只读');
-        panel.addEventListener('submit', event => event.preventDefault());
-        slot.append(panel);
-      }
-      for (const node of slot.children) {
-        if (node === panel || !(node instanceof HTMLElement) || node.hasAttribute('data-author-version-live')) continue;
-        node.setAttribute('data-author-version-live', node.inert ? 'already-inert' : '');
-        node.inert = true;
-      }
-      const markup = slot.dataset.workspaceColumn === 'center'
-        ? this.fileVersionSelection.notice(ctx) + this.fileVersionSelection.content(ctx)
-        : '<p>历史版本仅供查看。右栏的当前编辑内容已保留；切回「当前编辑」即可继续使用。</p>';
-      if (this.historyPanelMarkup.get(panel) === markup) continue;
-      const template = panel.ownerDocument.createElement('template');
-      template.innerHTML = markup;
-      // Provider renderers carry editor bindings in their normal markup. The historical
-      // lane displays that content but never exposes those bindings to the live column.
-      for (const element of template.content.querySelectorAll<HTMLElement>('*')) {
-        for (const attr of [...element.attributes]) if ((attr.name.startsWith('data-')
-          && !attr.name.startsWith('data-author-version-')) || ['id', 'name', 'for', 'contenteditable', 'draggable', 'tabindex', 'popovertarget'].includes(attr.name)) {
-          element.removeAttribute(attr.name);
-        }
-        if (element instanceof HTMLButtonElement || element instanceof HTMLSelectElement) element.disabled = true;
-        else if (element instanceof HTMLInputElement) {
-          if (['text', 'number', 'search', 'url', 'email', 'tel'].includes(element.type)) element.readOnly = true;
-          else element.disabled = true;
-        } else if (element instanceof HTMLTextAreaElement) element.readOnly = true;
-        else if (element instanceof HTMLAnchorElement) element.removeAttribute('href');
-      }
-      this.historyPanelMarkup.set(panel, markup);
-      panel.replaceChildren(template.content);
-    }
+    shell.toggleAttribute('data-author-file-history', Boolean(this.fileVersionSelection.current()));
   }
 
   backActive(): boolean {
@@ -404,7 +386,7 @@ export class EditorWorkbench {
     const active = this.browseInstances.active;
     if (!this.current || !active || !(active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey))) return;
     this.prepareProjection();
-    return `${this.ribbonOwner}:${this.activationGeneration}`;
+    return `${this.ribbonOwner}:${this.activationGeneration}:${this.fileViewGeneration}`;
   }
 
   tool(key: string): WorkbenchToolProvider | undefined { return this.tools.get(key); }
@@ -418,9 +400,10 @@ export class EditorWorkbench {
   }
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {
-    return instance?.kind === 'tool'
-      ? this.tool(instance.providerKey)?.project(ctx, instance.state as WorkbenchToolState, slots)
-      : undefined;
+    if (instance?.kind !== 'tool') return;
+    const view = this.authorFileView(instance);
+    const provider = this.tool(instance.providerKey);
+    return this.withAuthorFileView(ctx, view, provider?.project(ctx, instance.state as WorkbenchToolState, slots, view), Boolean(provider?.fileVersions));
   }
 
   toolSeed(tool: WorkbenchToolProvider): BrowseInstanceSeed<EditorBrowseInstanceState> {

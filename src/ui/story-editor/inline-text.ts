@@ -25,13 +25,56 @@ const branch = (node: StoryDraftNode): string => node.type === 'talklet' ? `talk
 /** Owns one plain-text edit; the draft remains the only authoring data source. */
 export class StoryInlineTextEditor {
   private active?: { draft: StoryDraft; nodeId: string; key: string; branch: string; element: HTMLElement; before: string | undefined; initialText: string; bodyBefore: string; composing: boolean; finishRequested?: boolean; linePlaceholder?: Text };
+  private parked?: { edit: NonNullable<StoryInlineTextEditor['active']>; text: string; anchor?: number; focus?: number };
   constructor(private readonly root: HTMLElement, private readonly game: GameReadModel, private readonly draft: () => StoryDraft | undefined,
     private readonly blocked: () => boolean, private readonly select: (nodeId: string) => void, private readonly refresh: () => void) {
     for (const type of ['dblclick', 'click', 'contextmenu', 'input', 'compositionstart', 'compositionend', 'keydown', 'paste', 'dragstart', 'drop', 'focusout']) root.addEventListener(type, this.handle, true);
     document.addEventListener('pointerdown', this.outside, true);
   }
 
-  get editing(): boolean { return Boolean(this.active); }
+  get editing(): boolean { return Boolean(this.active || this.parked && this.parked.edit.draft === this.draft()); }
+  get composing(): boolean { return Boolean(this.active?.composing); }
+
+  /** History replaces the live DOM. Retain UI input without doing an implicit edit or save. */
+  park(): void {
+    const edit = this.active;
+    if (!edit) return;
+    const selection = edit.element.ownerDocument.getSelection();
+    const offset = (node: Node | null | undefined, index: number | undefined): number | undefined => {
+      if (!node || index === undefined || !edit.element.contains(node)) return;
+      const range = edit.element.ownerDocument.createRange();
+      range.selectNodeContents(edit.element);
+      range.setEnd(node, index);
+      return range.toString().length;
+    };
+    this.parked = { edit, text: this.editorText(edit),
+      anchor: offset(selection?.anchorNode, selection?.anchorOffset), focus: offset(selection?.focusNode, selection?.focusOffset) };
+    this.active = undefined;
+  }
+
+  private editorText(edit: NonNullable<StoryInlineTextEditor['active']>): string {
+    let value = (edit.element.childElementCount ? edit.element.innerText : edit.element.textContent ?? '').replace(/\r\n?/g, '\n');
+    if (edit.linePlaceholder === edit.element.lastChild && edit.linePlaceholder?.data === '\n') value = value.slice(0, -1);
+    return value;
+  }
+
+  private resume(root: ParentNode, draft: StoryDraft): void {
+    const parked = this.parked;
+    if (!parked || parked.edit.draft !== draft || !('isConnected' in root) || !root.isConnected) return;
+    const target = [...root.querySelectorAll<HTMLElement>('[data-story-inline-key]')]
+      .find(item => item.dataset.storyInlineKey === parked.edit.key);
+    const node = draft.document.nodes.find(row => row.id === parked.edit.nodeId);
+    if (!target || !node || branch(node) !== parked.edit.branch) return;
+    this.parked = undefined;
+    this.active = { ...parked.edit, element: target, linePlaceholder: undefined, composing: false, finishRequested: false };
+    target.textContent = parked.text;
+    this.prepare(root);
+    target.focus({ preventScroll: true });
+    const text = target.firstChild;
+    if (text) target.ownerDocument.getSelection()?.setBaseAndExtent(text,
+      Math.min(parked.text.length, parked.anchor ?? parked.text.length), text,
+      Math.min(parked.text.length, parked.focus ?? parked.text.length));
+  }
 
   /** Decorate the existing text nodes, including the detached next render before reconciliation. */
   prepare(root: ParentNode): void {
@@ -63,6 +106,7 @@ export class StoryInlineTextEditor {
         if (row) (row.closest<HTMLElement>('.choice-option-row') ?? row).dataset.editorKey = `inline-option:${key}`;
       }
     }
+    this.resume(root, draft);
   }
 
   private liveField(): TextField | undefined {
@@ -75,9 +119,7 @@ export class StoryInlineTextEditor {
   private write(): void {
     const edit = this.active, field = this.liveField();
     if (!edit || !field) return;
-    let value = (edit.element.childElementCount ? edit.element.innerText : edit.element.textContent ?? '').replace(/\r\n?/g, '\n');
-    // Chromium adds a second newline only to paint the caret on the final empty line.
-    if (edit.linePlaceholder === edit.element.lastChild && edit.linePlaceholder?.data === '\n') value = value.slice(0, -1);
+    const value = this.editorText(edit);
     if (value === edit.initialText && readProperty(edit.draft, edit.nodeId, field.path) === edit.before) return;
     if (value === (readProperty(edit.draft, edit.nodeId, field.path) ?? '')) return;
     if (field.name && !value.trim()) removeProperty(edit.draft, edit.nodeId, field.path);
@@ -189,6 +231,7 @@ export class StoryInlineTextEditor {
     }
   };
   dispose(): void {
+    this.parked = undefined;
     this.finish();
     for (const type of ['dblclick', 'click', 'contextmenu', 'input', 'compositionstart', 'compositionend', 'keydown', 'paste', 'dragstart', 'drop', 'focusout']) this.root.removeEventListener(type, this.handle, true);
     document.removeEventListener('pointerdown', this.outside, true);

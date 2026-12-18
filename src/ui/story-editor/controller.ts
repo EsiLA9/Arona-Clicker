@@ -11,14 +11,14 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains, storyRecoveryItems } from './recovery-tree';
 import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { openPackWorkingFile, openPackWorkingFiles } from '../workspace/pack-working-files';
-import { authorVersionRow, type AuthorFileVersionTarget, type AuthorVersionDocument } from '../workspace/author-file-versions';
+import { authorVersionRow, type AuthorFileVersionTarget, type AuthorFileView } from '../workspace/author-file-versions';
+import { historicalStoryProjection } from './historical-view';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { editorDirectoryClick, setEditorDirectoryExpanded } from '../workspace/editor-directory';
 import { currentRelatedFlagCatalog, currentStoryFlagCatalog } from './flag-catalog-view';
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
 import { storyEntryType, type ActiveStoryEntry, type PassiveStoryEntry, type StoryEntryDef } from '../../data-services/contracts/story-entry';
-import { renderStoryEntryFields } from './authoring-view';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES, validateStoryAuthoringShape } from '../../data-services/authoring/story-authoring';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 import { storyDirectoryReferences, type StoryDirectoryReference } from '../../data-services/authoring/story-directory-references';
@@ -55,6 +55,7 @@ import { locateWorkingPool, openWorkingPoolDialog, poolCycle, workingPoolKey, wo
 import { workingEntryReferenceBlockers } from './working-entry-commands';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { workingEntryInput } from './working-entry-fields';
+import { storyHierarchyNodeId } from '../../arona-clicker/content/story/story-directory';
 import { formatProjectDiagnostic } from '../../data-services/datapack/project-source';
 import { validateStoryEntryActivation } from '../../data-services/validation/story-entry';
 import { storyReferenceOptions } from './property-options';
@@ -79,7 +80,7 @@ import type { PackCatalogEntry, PackCatalogReadModel, PackCatalogRecord, StoryPa
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import { createStoryExplorerState, parseStoryExplorerSource, runningStoryPacks, storyDatapackFromProject, storyExplorerSourceValue, storyPackCatalog, storyPackSource, storySourceGame,
   type StoryPackEntry, type StoryExplorerProjection } from './pack-source';
-import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, createStoryEditorFlowColumn, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
+import { createStoryDirectoryBusinessProjection, createStoryEditorBusinessColumns, describeStoryEditorExplorer, storyEditorBusinessChrome, storyEditorDocumentName, storySenders } from './view';
 import { editorLayout, editorWorkspaceViewAttributes, isEditorWorkspaceSlotVisible, setEditorWorkspaceView, type EditorWorkspaceView } from '../workspace/editor-workspace';
 import { captureStoryBrowseInstanceState, captureStoryInstanceState, restoreStoryBrowseInstanceState, restoreStoryInstanceState, createEmptyStoryBrowseInstance, createStoryBrowseInstanceSeed, createStoryTargetBrowseSeed, storyBrowseIdentity, storyBrowseInstancePresentation, editorPanels, storyEditorEdges, storyWorkType, type EditorScroll, type StoryBrowseInstance, type StoryBrowseInstanceState, type StoryInstanceScroll } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
@@ -386,13 +387,67 @@ export class StoryEditorController {
     restoreDirectoryPreview(management);
     return createStoryDirectoryBrowseSeed({ management }, title);
   }
-  directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): EditorWorkbenchBusinessProjection {
+  private readonly historicalDirectoryViews = new WeakMap<StoryDirectoryBrowseState, {
+    generation: number; document?: NonNullable<AuthorFileView['historical']>['document']; state: StoryDirectoryManagementState;
+  }>();
+
+  directoryBusinessProjection(ctx: UIContext, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
+    fileView?: AuthorFileView): EditorWorkbenchBusinessProjection {
     const state = instance.state.management;
     const management = this.buildDirectoryManagement(state);
     const bindingKey = `${instance.id}:${state.writeBinding?.packRecordId ?? ''}`;
+    const fileVersions = this.directoryFileVersionTarget(instance, management) ?? null;
+    const history = fileView?.historical;
+    if (history) {
+      const definitionId = management.selectedOwnedDefinition()?.id;
+      let view = this.historicalDirectoryViews.get(instance.state);
+      if (!view || view.generation !== fileView.generation || view.document !== history.document) {
+        let origin: Record<string, unknown> | undefined;
+        try { if (history.document && definitionId) origin = authorVersionRow(history.document, 'storyDirectories', definitionId); }
+        catch { /* Do not substitute a current directory for an absent historical declaration. */ }
+        const logicalDirectoryKey = typeof origin?.hierarchyString === 'string' ? storyHierarchyNodeId(origin.hierarchyString)
+          : definitionId ?? state.resource.logicalDirectoryKey;
+        view = { generation: fileView.generation, document: history.document, state: createStoryDirectoryManagementState({
+          resource: { ...state.resource, initId: typeof origin?.initId === 'string' ? origin.initId : state.resource.initId, logicalDirectoryKey },
+          navigation: { selectedDesignId: typeof origin?.hierarchyString === 'string' ? definitionId : undefined, tab: view?.state.navigation.tab ?? state.navigation.tab },
+        }) };
+        this.historicalDirectoryViews.set(instance.state, view);
+      }
+      const directory = createStoryDirectoryManagement(ctx, {
+        state: view.state, stories: new Map(), entries: new Map(), initIds: [], contentOwner: () => undefined,
+        appliedCatalog: () => storyPackCatalog([]), canCreateWorkingDirectory: false, setupPacks: [], references: () => [], place: () => undefined,
+        sourceLabel: '同一历史文件 · 只读',
+      }, { document: history.document, modName: state.writeBinding?.modName ?? '', definitionId });
+      return { ...createStoryDirectoryBusinessProjection(ctx, directory, bindingKey, root => {
+        const abort = new AbortController();
+        root.addEventListener('click', event => {
+          const current = this.ctrl.workbench.authorFileView();
+          if (current.generation !== fileView.generation || !current.historical || !root.isConnected) return;
+          const element = event.target instanceof Element ? event.target : null;
+          const button = element?.closest<HTMLButtonElement>('[data-directory-action], [data-column-action^="directory-tab:"]');
+          const action = button?.dataset.directoryAction ?? button?.dataset.columnAction?.slice('directory-'.length);
+          if (button && !button.disabled && action && (/^tab:|^candidate:/.test(action) || action === 'view-design')) {
+            event.preventDefault(); event.stopPropagation();
+            directory.action(action, this.ctrl.root);
+            this.ctrl.refreshWorkbenchFileView();
+            directory.restoreTabScroll(this.ctrl.root.querySelector<HTMLElement>('.workspace-column--center .workspace-column__body'));
+            return;
+          }
+          const tree = element?.closest<HTMLElement>('[data-directory-explorer="contents"]');
+          if (tree) editorDirectoryClick(tree, event, row => directory.treePositions('contents').find(
+            position => position.placementKey === row.dataset.editorPlacementKey), {
+            expand: (key, toggle, open) => { directory.fold(key, open); setEditorDirectoryExpanded(toggle, open); },
+            select: () => {},
+            open: () => false,
+          });
+        }, { signal: abort.signal });
+        return () => abort.abort();
+      }), fileVersions };
+    }
+    this.historicalDirectoryViews.delete(instance.state);
     const projection = {
-      ...createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance)),
-      fileVersions: this.directoryFileVersionTarget(instance, management) ?? null,
+      ...createStoryDirectoryBusinessProjection(ctx, management, bindingKey, root => this.bindDirectoryInstance(root, instance, fileView)),
+      fileVersions,
     };
     const packId = state.writeBinding?.packRecordId;
     const edit = packId && runtimePackAvailable(this.packQuery, packId)
@@ -419,13 +474,6 @@ export class StoryEditorController {
         .flatMap(file => file.rows.filter(row => row.id === selected).map(() => file.path));
       if (matches.length !== 1) return;
       return { runtime, copy, path: matches[0], isCurrent: same,
-        renderReadOnly: (ctx, history) => {
-          const row = authorVersionRow(history, 'storyDirectories', selected);
-          const e = ctx.escapeHtml;
-          const title = e(String(row.title ?? row.id));
-          return `<h3>${title}</h3><p>${e(String(row.hierarchyString ?? row.parentId ?? ''))}</p>
-            ${typeof row.description === 'string' ? '<p>' + e(row.description) + '</p>' : ''}`;
-        },
         replacementBlocked: () => directoryBrowseStateIsDirty(management) ? '请先处理目录页未提交的输入或预览。' : undefined,
         // Directory saves normally persist immediately after their accepted working-file mutation.
         onChanged: next => { void runtime.workingCopies.flush(next).catch(error =>
@@ -433,12 +481,13 @@ export class StoryEditorController {
     } catch { return; }
   }
 
-  private bindDirectoryInstance(root: HTMLElement, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>): () => void {
+  private bindDirectoryInstance(root: HTMLElement, instance: import('../workspace/browse-instance-manager').BrowseInstance<StoryDirectoryBrowseState>,
+    fileView?: AuthorFileView): () => void {
     const abort = new AbortController();
     const options = { signal: abort.signal };
     const managementState = instance.state.management;
     const revision = this.packQuery.getRunningPackRevision?.();
-    const current = () => !abort.signal.aborted && this.browseInstances.activeId === instance.id
+    const current = () => !abort.signal.aborted && (fileView?.canWrite() ?? true) && this.browseInstances.activeId === instance.id
       && !this.packQuery.isPackInteractionBlocked?.() && this.packQuery.getRunningPackRevision?.() === revision
       && (!managementState.resource.sourceKey.startsWith('pack:')
         || runtimePackAvailable(this.packQuery, managementState.resource.sourceKey.slice(5), revision));
@@ -661,7 +710,23 @@ export class StoryEditorController {
     if (this.state.target) this.syncBrowseInstanceIdentity();
   }
 
-  businessProjection(ctx: UIContext): EditorWorkbenchBusinessProjection {
+  private authorFileView?: AuthorFileView;
+  private historicalBrowse?: { generation: number; target?: StoryEditorTarget; state: StoryEditorState };
+
+  private get authorViewWritable(): boolean { return this.authorFileView?.canWrite() ?? true; }
+
+  private authorViewGuard(): () => boolean {
+    const generation = this.authorFileView?.generation;
+    return () => this.authorFileView?.generation === generation && this.authorViewWritable;
+  }
+
+  businessProjection(ctx: UIContext, versionView?: AuthorFileView): EditorWorkbenchBusinessProjection {
+    this.authorFileView = versionView;
+    if (versionView?.historical) {
+      this.inlineText.park();
+      return this.historicalBusinessProjection(ctx, versionView, versionView.historical);
+    }
+    this.historicalBrowse = undefined;
     ctx = { ...ctx, authoringProjectIndex: this.authoringProjectIndex };
     const instances = this.browseInstances.snapshot();
     const sourceCopy = this.workingTargetSource();
@@ -707,12 +772,13 @@ export class StoryEditorController {
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => { this.action('info'); this.requestRefresh(); } : column.onBack,
       bind: (root: HTMLElement) => {
-        const dispose = this.bind(root);
+        const dispose = this.bind(root, this.authorViewGuard());
         const fileBinding = sourceCopy?.copy.entityFileMod && column.slot === 'center' ? new AbortController() : undefined;
         if (fileBinding && sourceCopy) {
           const revision = this.packQuery.getRunningPackRevision?.();
+          const canWrite = this.authorViewGuard();
           bindAuthorConflictControls(root, sourceCopy.copies, sourceCopy.copy.recordId, fileBinding.signal,
-            () => runtimePackAvailable(this.packQuery, sourceCopy.copy.recordId, revision));
+            () => canWrite() && runtimePackAvailable(this.packQuery, sourceCopy.copy.recordId, revision));
         }
         const editsInColumn = column.slot === (sourceCopy?.kind === 'entry' ? 'center' : 'right');
         const unsubscribe = editsInColumn && sourceCopy?.copies.subscribe(sourceCopy.copy.recordId, () => {
@@ -742,6 +808,95 @@ export class StoryEditorController {
       ...storyEditorBusinessChrome(ctx, this.state, instances, view) };
   }
 
+  private historicalBusinessProjection(ctx: UIContext, view: AuthorFileView, history: NonNullable<AuthorFileView['historical']>): EditorWorkbenchBusinessProjection {
+    let browse = this.historicalBrowse;
+    if (browse?.generation !== view.generation) {
+      const state = createStoryEditorState();
+      state.historical = state.storageBlocked = true;
+      state.readOnlyReason = '历史版本只读';
+      state.entryEditorTab = this.state.entryEditorTab;
+      state.storyInspectorTab = this.state.storyInspectorTab;
+      const target = this.state.target ?? undefined;
+      if (target) {
+        state.visits = [{ target, selectedNodeId: null, insertionBeforeNodeId: null, centerScroll: 0, rightScroll: 0 }];
+        state.visitIndex = 0;
+      }
+      browse = { generation: view.generation, state, target };
+      this.historicalBrowse = browse;
+    }
+    const { state } = browse;
+    const open = this.readWorkingTarget();
+    const owns = open?.copy.recordId === history.recordId && open.path === history.path;
+    const target = browse.target ?? { kind: 'story', id: history.path } as const;
+    const { ctx: scope, working, diagnostic } = historicalStoryProjection(ctx, state, target, owns ? history.document : undefined);
+    const active = () => this.historicalBrowse === browse && this.authorFileView?.generation === view.generation
+      && this.authorFileView?.historical?.path === history.path && this.isOpen();
+    const node = (id: string) => working.document?.nodes.some(row => row.id === id);
+    const info = () => {
+      if (!active()) return;
+      state.inspectorView = 'story';
+      this.requestRefresh();
+    };
+    const columns = createStoryEditorBusinessColumns(scope, state, working).map(column => ({
+      ...column,
+      bindingKey: `${column.bindingKey ?? column.key}:${target.kind}:${target.id}`,
+      onBack: column.slot === 'right' ? info : column.onBack,
+      bind: (root: HTMLElement) => {
+        const abort = new AbortController();
+        const browseOnly = (event: Event) => {
+          if (!active() || !(event.target instanceof Element) || !root.contains(event.target)) return;
+          const control = event.target.closest<HTMLElement>('[data-story-target-kind],[data-column-action],[data-editor-node],[data-editor-action="info"],[data-editor-action^="history-"]');
+          if (!control || control.matches(':disabled,[aria-disabled="true"]')) return;
+          if (event instanceof KeyboardEvent && (event.target !== control || !control.hasAttribute('data-editor-node')
+            || event.key !== 'Enter' && event.key !== ' ')) return;
+          let changed = true;
+          const action = control.dataset.columnAction;
+          const kind = control.dataset.storyTargetKind;
+          const id = control.dataset.storyTargetId;
+          if (kind && id && control.matches('button[data-story-target-kind]')) {
+            if (kind === 'story' ? !scope.game.registry.stories.has(id) : kind !== 'entry' || !scope.game.registry.storyEntries.has(id)) return;
+            if (target.kind === kind && target.id === id) return;
+            const destination: StoryEditorTarget = { kind: kind as 'story' | 'entry', id };
+            browse.target = destination;
+            state.visits.splice(state.visitIndex + 1, state.visits.length, { target: destination,
+              selectedNodeId: null, insertionBeforeNodeId: null, centerScroll: 0, rightScroll: 0 });
+            state.visitIndex++;
+            state.selectedNodeId = null;
+            state.inspectorView = 'story';
+          } else if (control.dataset.editorAction === 'history-back' || control.dataset.editorAction === 'history-forward') {
+            const next = state.visitIndex + (control.dataset.editorAction === 'history-back' ? -1 : 1);
+            const visit = state.visits[next];
+            if (!visit) return;
+            state.visitIndex = next;
+            browse.target = visit.target;
+            state.selectedNodeId = null;
+            state.inspectorView = 'story';
+          } else if (action === 'story-editor-designer:basic' || action === 'story-editor-designer:appearance'
+            || action === 'story-editor-designer:performance') {
+            state.nodeDesignerTab = action.split(':')[1] as StoryEditorState['nodeDesignerTab'];
+          } else if (action === 'story-editor-entry-tab:basic' || action === 'story-editor-entry-tab:rewards' || action === 'story-editor-entry-tab:gates') {
+            state.entryEditorTab = action.split(':')[1] as StoryEditorState['entryEditorTab'];
+          } else if (action === 'story-editor-inspector-tab:overview' || action === 'story-editor-inspector-tab:relations'
+            || action === 'story-editor-inspector-tab:flags' || action === 'story-editor-inspector-tab:tools') {
+            state.storyInspectorTab = action.split(':')[1] as StoryEditorState['storyInspectorTab'];
+          } else if (control.dataset.editorAction === 'info') state.inspectorView = 'story';
+          else if (control.dataset.editorNode && node(control.dataset.editorNode)) {
+            state.selectedNodeId = control.dataset.editorNode;
+            state.inspectorView = 'node';
+          } else changed = false;
+          if (changed) { event.preventDefault(); event.stopPropagation(); this.requestRefresh(); }
+        };
+        root.addEventListener('click', browseOnly, { signal: abort.signal });
+        root.addEventListener('keydown', browseOnly, { signal: abort.signal });
+        return () => abort.abort();
+      },
+      ...(column.slot === 'center' && (!owns || diagnostic) ? {
+        content: '<p role="status" data-story-historical-unavailable>' + ctx.escapeHtml(diagnostic ?? '历史文件已不属于当前作者地址。请重新选择版本。') + '</p>',
+      } : {}),
+    }));
+    return { columns, commands: '', status: '历史版本只读', canDuplicate: false };
+  }
+
   private workingTargetSource() {
     const target = this.state.target;
     const selection = this.state.sourceSelection ?? '';
@@ -753,6 +908,7 @@ export class StoryEditorController {
   }
 
   private changeWorkingDefinitions(...args: Parameters<typeof changeWorkingDefinitions>): PackWorkingCopy {
+    if (this.isOpen() && !this.authorViewWritable) throw new Error('历史版本只读，未修改工作文件。');
     const [copies, record] = args;
     const previous = copies.get(record);
     const source = this.isOpen() ? this.workingTargetSource() : undefined;
@@ -795,6 +951,8 @@ export class StoryEditorController {
 
   /** File authoring and local legacy recovery are different operations. */
   async saveWorkingDocument(): Promise<AuthorViewSaveResult | undefined> {
+    if (!this.authorViewWritable) return;
+    const canWrite = this.authorViewGuard();
     this.inlineText.finish();
     const source = this.workingTargetSource();
     const binding = source && this.saveLease(source);
@@ -803,7 +961,7 @@ export class StoryEditorController {
     const observer = {
       current: () => {
         const active = this.workingTargetSource();
-        return this.workingSave === binding && this.ctrl.workbench.session === binding.session && this.isOpen()
+        return canWrite() && this.workingSave === binding && this.ctrl.workbench.session === binding.session && this.isOpen()
           && this.activeBrowseInstance.state === binding.owner && this.workingInputGeneration.get(binding.owner) === generation
           && active?.copy === source.copy && this.workingSaveKey(active) === binding.key;
       },
@@ -882,40 +1040,12 @@ export class StoryEditorController {
       && this.state.target.kind === working.kind && this.state.sourceSelection === selection
       && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
     return { runtime, copy: working.copy, path: working.path, isCurrent: same,
-      renderReadOnly: (ctx, history) => this.renderHistoricalStory(ctx, history, working.row.table, working.row.id),
+      historyBlocked: () => this.inlineText.composing ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
       replacementBlocked: () => this.inlineText.editing || this.workingInputGeneration.get(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
       onChanged: next => {
         if (same()) this.workingActions.set(owner, { key, copy: next });
         this.requestRefresh();
       } };
-  }
-
-  private renderHistoricalStory(ctx: UIContext, version: AuthorVersionDocument, table: string, id: string): string {
-    const fields = authorVersionRow(version, table, id);
-    const isStory = table === 'stories';
-    const state = createStoryEditorState();
-    state.target = { kind: isStory ? 'story' : 'entry', id };
-    state.entryEditorTab = this.state.entryEditorTab;
-    state.storageBlocked = true;
-    state.readOnlyReason = '历史版本只读';
-    const name = typeof fields.name === 'string' ? fields.name : typeof fields.openingTitle === 'string' ? fields.openingTitle : id;
-    const publicDescription = typeof fields.publicDescription === 'string' ? fields.publicDescription : undefined;
-    const authoring = emptyStoryAuthoring();
-    if (table === 'activeStories') authoring.activeStories = [fields as unknown as ActiveStoryEntry];
-    if (table === 'passiveStories') authoring.passiveStories = [fields as unknown as PassiveStoryEntry];
-    const projection = isStory ? projectStoryDefinition(fields, undefined, { allowEmptyButtonText: true }) : undefined;
-    if (isStory && !Array.isArray(fields.nodes)) throw new Error('此版没有可呈现的 Story 正文。');
-    const document: StoryDraftDocument = isStory ? { ...(projection?.ok ? projection.story : fields), id, name,
-      stages: fields.stages && typeof fields.stages === 'object' && !Array.isArray(fields.stages) ? fields.stages as StoryDraftDocument['stages'] : {},
-      nodes: fields.nodes as StoryDraftNode[] } : { id: String(fields.storyId ?? id), name, stages: {}, nodes: [] };
-    state.drafts = [{ draftId: 'historical:' + id, sourceId: null, document, savedAt: null,
-      dirty: false, persisted: false, authoring, entryOnly: isStory ? undefined : id }];
-    const visibility = { located: false, bodyLocked: true, startContextLocked: true, deleteLocked: true };
-    const view = isStory
-      ? createStoryEditorFlowColumn(ctx, state, { ...visibility, name, publicDescription, document }).content
-      : renderStoryEntryFields(ctx, state, { located: false, entry: fields, openingTitle: typeof fields.openingTitle === 'string' ? fields.openingTitle : undefined,
-        publicDescription, triggerCondition: fields.triggerCondition, triggerConditionLocked: true, pools: [] });
-    return `<h3>${ctx.escapeHtml(name)}</h3>${publicDescription ? '<p>' + ctx.escapeHtml(publicDescription) + '</p>' : ''}${view}`;
   }
 
   private readWorkingTarget(source = this.workingTargetSource()) {
@@ -1145,6 +1275,7 @@ export class StoryEditorController {
   }
   private clearExplorerReveal(): void { this.explorer.clearReveal('story'); }
   private get writeBlocked() {
+    if (!this.authorViewWritable) return true;
     const draft = currentAuthoringDraft(this.state);
     return this.state.storageBlocked || Boolean(this.state.suspendedDraftId || draft && !this.draftSaveAllowed(draft));
   }
@@ -2532,9 +2663,16 @@ export class StoryEditorController {
     return true;
   }
 
-  bind(root: HTMLElement): () => void {
+  bind(root: HTMLElement, canWrite = () => this.authorViewWritable): () => void {
     this.inlineText.prepare(root);
     this.prepareReferenceControls(root);
+    const writeFence = new AbortController();
+    for (const type of ['click', 'input', 'change', 'keydown', 'contextmenu', 'dblclick', 'dragstart', 'dragover', 'drop']) {
+      root.addEventListener(type, event => {
+        if (canWrite()) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+      }, { capture: true, signal: writeFence.signal });
+    }
     const select = (event: Event): void => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-editor-node]') : null;
       if (!target || !root.contains(target)) return;
@@ -3331,6 +3469,7 @@ export class StoryEditorController {
     root.addEventListener('pointercancel', overlayPointerEnd);
     root.addEventListener('keydown', nodeKeydown);
     return () => {
+      writeFence.abort();
       root.removeEventListener('compositionend', linkedStoryComposition);
       root.removeEventListener('focusin', linkedStoryFocus);
       root.removeEventListener('dblclick', doubleClick);
@@ -3689,6 +3828,8 @@ export class StoryEditorController {
   }
 
   private async startWorkingAuthoringPreview(copy: PackWorkingCopy, target: StoryAuthoringPreviewTarget, trigger?: HTMLElement): Promise<void> {
+    const canWrite = this.authorViewGuard();
+    if (!canWrite()) return;
     const runtime = this.ctrl.workbenchContentRuntime;
     if (!runtime || this.pendingWorkingPreview) return;
     const browse = this.activeBrowseInstance;
@@ -3701,7 +3842,7 @@ export class StoryEditorController {
     }
     this.pendingWorkingPreview = undefined;
     const live = this.workingTargetSource();
-    if (!this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
+    if (!canWrite() || !this.isOpen() || this.activeBrowseInstance !== browse || live?.copy.recordId !== copy.recordId
       || live?.id !== source?.id || live?.kind !== source?.kind) {
       if (result.ok) result.preview.close();
       return;
@@ -4241,6 +4382,7 @@ export class StoryEditorController {
     if (this.selectionNaviOpen) this.ctrl.modal.close();
   }
   private prepareReferenceControls(root: ParentNode): void {
+    if (!this.authorViewWritable) return;
     const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
@@ -4289,8 +4431,9 @@ export class StoryEditorController {
   }
 
   private referenceNaviLive(field: ReferenceField): () => boolean {
+    const canWrite = this.authorViewGuard();
     const target = this.state.target, nodeId = this.state.selectedNodeId;
-    return () => Boolean(target) && this.isOpen() && field.isConnected && !field.disabled
+    return () => canWrite() && Boolean(target) && this.isOpen() && field.isConnected && !field.disabled
       && !(field instanceof HTMLInputElement && field.readOnly)
       && (!this.writeBlocked || Boolean(this.selectedWorkingNode(field))
         || field.dataset.editorField?.startsWith('story-context-') && Boolean(this.editableWorkingStartContext())
@@ -4479,6 +4622,8 @@ export class StoryEditorController {
       } });
   }
   private addWorkingStoryDeclaration(packId: string, value: WorkingDefinition, targetPath: string, afterSave?: () => void): void {
+    const canWrite = this.authorViewGuard();
+    if (!canWrite()) return;
     const copies = this.ctrl.workbenchContentRuntime?.workingCopies;
     const copy = copies?.get(packId);
     if (!copies || !copy) throw new Error('所选包的工作副本不可用。');
@@ -4492,7 +4637,7 @@ export class StoryEditorController {
     void (async () => {
       await copies.flush(next);
       await readWorkingProject(next);
-      if (!this.isOpen() || copies.get(packId)?.revision !== next.revision) return;
+      if (!canWrite() || !this.isOpen() || copies.get(packId)?.revision !== next.revision) return;
       afterSave?.();
       if (this.state.sourceSelection !== `pack:${packId}`) return;
       if (this.state.target?.kind === 'story' && this.state.target.id === value.id) this.state.target = null;
@@ -5248,6 +5393,8 @@ export class StoryEditorController {
 
   private async checkWorkingEntryChange(working: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
     change?: { table: 'activeStories' | 'passiveStories'; activation: string }): Promise<void> {
+    const canWrite = this.authorViewGuard();
+    if (!canWrite()) throw new Error('历史版本只读，未修改 Entry。');
     const loaded = this.storyPackEntries();
     const captureLoadedCopies = (packs: StoryPackEntry[]) => new Map(packs.flatMap(pack => {
       const id = pack.packRecordId ?? pack.id;
@@ -5264,15 +5411,16 @@ export class StoryEditorController {
     const table = working.row.table === 'activeStories' ? 'activeStories' : 'passiveStories';
     const blockers = await workingEntryReferenceBlockers(copies, fallback, working.row.id, table, change);
     const latest = captureLoadedCopies(this.storyPackEntries());
-    if (revision !== this.packQuery.getRunningPackRevision?.() || copies.size !== latest.size
+    if (!canWrite() || revision !== this.packQuery.getRunningPackRevision?.() || copies.size !== latest.size
       || [...copies].some(([id, copy]) => latest.get(id) !== copy)) throw new Error('引用来源已变化，请重新核对。');
     if (blockers.length) throw new Error(`请先处理 Entry 引用：${blockers.join('、')}`);
   }
 
   private reviewWorkingEntryChange(trigger: HTMLElement, title: string, body: string,
     opened: NonNullable<ReturnType<StoryEditorController['readWorkingTarget']>>,
-    commit: (panel: HTMLElement, current: typeof opened) => Promise<void>, actionName = 'confirm-working-entry-identity',
+    commit: (panel: HTMLElement, current: typeof opened, canWrite: () => boolean) => Promise<void>, actionName = 'confirm-working-entry-identity',
     onClosed?: () => void): void {
+    const canWrite = this.authorViewGuard();
     let busy = false;
     this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
       title, body: body + '<p class="editor-author-error" data-working-entry-error role="alert" hidden></p>',
@@ -5280,14 +5428,14 @@ export class StoryEditorController {
       onClose: () => { this.editorDialog = undefined; onClosed?.(); },
       onAction: action => {
         const panel = this.editorDialog;
-        if (action !== actionName || !panel || busy) return;
+        if (action !== actionName || !panel || busy || !canWrite()) return;
         busy = true;
         void (async () => {
           try {
             const current = this.readWorkingTarget();
             if (!current || current.copy !== opened.copy || current.kind !== opened.kind || current.row.id !== opened.row.id
               || !trigger.isConnected || this.state.storageBlocked) throw new Error('Entry 来源已变化，请重新打开。');
-            await commit(panel, current);
+            await commit(panel, current, canWrite);
           } catch (error) {
             const message = panel.querySelector<HTMLElement>('[data-working-entry-error]')!;
             message.textContent = error instanceof Error ? error.message : String(error);
@@ -5318,7 +5466,7 @@ export class StoryEditorController {
         `<option value="${e(option.value)}"${opened.row.value.owner === option.value ? ' selected' : ''}${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}
       ${from !== to && !opened.copy.entityFileMod ? `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
         `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>` : ''}`,
-    opened, async (panel, current) => {
+    opened, async (panel, current, canWrite) => {
       const owner = panel.querySelector<HTMLSelectElement>('[data-entry-activation-owner]')?.value;
       if (next.kind === 'affection' && this.workingEntryReference('variant', owner)) throw new Error('请选择归属角色。');
       const dest = panel.querySelector<HTMLSelectElement>('[data-working-entry-file]')?.value;
@@ -5327,7 +5475,7 @@ export class StoryEditorController {
       if (to === 'activeStories') for (const key of ['block', 'interruptible', 'leaveArea', 'blocksInteraction']) delete candidate[key];
       validateStoryEntryActivation(candidate, to === 'activeStories' ? 'active' : 'passive');
       if (next.kind !== 'random' || from !== to) await this.checkWorkingEntryChange(current, { table: to, activation: next.kind });
-      if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
+      if (!canWrite() || this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
       const address = { table: from, path: current.path, id: candidate.id, pointer: current.row.pointer };
       this.commitWorkingEntryEdits(current, from === to ? retainedDefinitionFields(address, current.row.value, candidate) : [
         { ...address, kind: 'remove' }, { kind: 'add', path: dest ?? '', table: to, id: candidate.id, value: candidate },
@@ -5346,7 +5494,7 @@ export class StoryEditorController {
     const e = createUIContext(this.editorGame).escapeHtml;
     this.reviewWorkingEntryChange(trigger, rename ? '更改 Entry ID' : '删除入口',
       rename ? `<label>入口 ID <code>${e(opened.row.id)}</code><input data-working-entry-new-name value="${e(identity.name)}"></label>`
-        : `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened, async (panel, current) => {
+        : `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened, async (panel, current, canWrite) => {
       const name = panel.querySelector<HTMLInputElement>('[data-working-entry-new-name]')?.value.trim() ?? '';
       const id = `${identity.mod}:${identity.type}:${name}`;
       if (rename) {
@@ -5356,7 +5504,7 @@ export class StoryEditorController {
           || this.authoringProjectIndex?.candidates('storyEntries', id).length) throw new Error(`Entry ID 已存在：${id}`);
       }
       if (!current.copy.entityFileMod) await this.checkWorkingEntryChange(current);
-      if (this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
+      if (!canWrite() || this.editorDialog !== panel || this.readWorkingTarget()?.copy !== current.copy) return;
       const address = { table: current.row.table, path: current.path, id: current.row.id, pointer: current.row.pointer };
       const edits: WorkingDefinitionChange[] = [{ ...address, kind: 'remove' }];
       if (rename) edits.push({ ...address, kind: 'add', id, value: { ...current.row.value, id } });
@@ -5364,7 +5512,7 @@ export class StoryEditorController {
       this.ctrl.modal.close();
       if (rename) {
         await readWorkingProject(next);
-        if (!this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== opened.row.id) return;
+        if (!canWrite() || !this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== opened.row.id) return;
         this.state.target = null;
         this.syncSource(true);
         this.selectBrowseTarget({ kind: 'entry', id });
@@ -5389,7 +5537,7 @@ export class StoryEditorController {
         `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`}
       ${kind === 'affection' ? `<label>归属角色<select data-entry-activation-owner><option value="">请选择</option>${storyReferenceOptions(ctx, 'variant').map(option =>
         `<option value="${e(option.value)}"${option.disabled ? ' disabled' : ''}>${e(option.label)}</option>`).join('')}</select></label>` : ''}`,
-    opened, async (panel, current) => {
+    opened, async (panel, current, canWrite) => {
       const name = panel.querySelector<HTMLInputElement>('[data-working-entry-new-name]')?.value.trim() ?? '';
       const id = `${identity.mod}:${kind === 'active' ? 'activestory' : 'passivestory'}:${name}`;
       if (!parseEntityId(id)) throw new Error('ID 名称只能使用小写字母、数字、下划线和连字符。');
@@ -5405,7 +5553,7 @@ export class StoryEditorController {
       const next = this.commitWorkingEntryEdits(current, [{ kind: 'add', table, path: path ?? '', id, value: row }]);
       this.ctrl.modal.close();
       await readWorkingProject(next);
-      if (!this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== current.row.id) return;
+      if (!canWrite() || !this.isOpen() || this.workingTargetSource()?.copy !== next || this.state.target?.id !== current.row.id) return;
       this.syncSource(true);
       this.browseTarget({ kind: 'entry', id });
       this.requestRefresh();
@@ -5811,13 +5959,13 @@ export class StoryEditorController {
     const e = createUIContext(this.editorGame).escapeHtml;
     if (!rename) {
       this.reviewWorkingEntryChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>其他对象的引用会保留，可从引用诊断定位。</p>`,
-        opened, async (panel, current) => {
+        opened, async (panel, current, canWrite) => {
           const next = this.changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision,
             [{ kind: 'remove', path: current.path, table: 'stories', id: current.id, pointer: current.row.pointer }],
             undefined, current.copy);
           await current.copies.flush(next);
           await readWorkingProject(next);
-          if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
+          if (!canWrite() || !this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
           this.state.target = null;
           this.syncSource(true);
           this.ctrl.modal.close();
@@ -5837,7 +5985,7 @@ export class StoryEditorController {
       <label>同包目标文件（可留空）<input data-working-story-destination placeholder="${e(opened.path)}"></label>
       <p>留空保留当前位置。目标文件与引用改写属于同一次作业，只能一起提交和撤销。</p>
       <pre data-working-story-plan role="status">正在读取这一份工作内容…</pre>`,
-      opened, async (panel, current) => {
+      opened, async (panel, current, canWrite) => {
         if (plan?.status !== 'ready' || plan.intent.kind !== 'rename-story') throw new Error('还没有可确认的改名计划。');
         const next = applyContentChange(current.copies, plan);
         const destination = plan.intent.newKey;
@@ -5846,7 +5994,7 @@ export class StoryEditorController {
           throw new Error('改名和移动已进入共享工作副本，但还没确认落盘；请从工作文件检查或重试原操作。' + String(error));
         }
         await readWorkingProject(next);
-        if (!this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
+        if (!canWrite() || !this.isOpen() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;
         this.state.target = null;
         this.syncSource(true);
         this.openBrowseTarget({ kind: 'story', id: destination }, false, `pack:${next.recordId}`);
@@ -5896,6 +6044,7 @@ export class StoryEditorController {
   }
 
   private action(action: string, trigger?: HTMLElement): void {
+    if (!this.authorViewWritable) return;
     if (action === 'history-back' || action === 'history-forward') { this.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
     if (action === 'open-story-materials') {

@@ -85,6 +85,7 @@ export interface StoryBrowseViewState {
   error: string | null;
 }
 export interface StoryEditorState extends StoryBrowseViewState {
+  historical?: true;
   /** Transient read-only projection of the original, outside the draft bank. */
   prototypeDocument?: StoryDraft;
   sourceRegistry?: import('../../arona-clicker/contracts/runtime/content-catalog').ContentCatalogQueryPort;

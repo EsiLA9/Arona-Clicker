@@ -33,10 +33,13 @@ export function areaNeighbors(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every(item => typeof item === 'string') ? value : undefined;
 }
 
-export function renderAreaTopology(ctx: UIContext, area: Record<string, unknown>): string {
+export function renderAreaTopology(ctx: UIContext, area: Record<string, unknown>,
+  historicalReference?: (tables: readonly string[], id: string) => string): string {
   const e = ctx.escapeHtml;
   const neighbors = areaNeighbors(area.adjacentAreaIds);
   if (!neighbors) return '<p role="status">相邻 Area 原文无法读取，请在文件中修正。</p>';
+  if (historicalReference) return `<fieldset data-editor-key="ias-area-topology"><legend>相邻区域</legend>
+    ${neighbors.map(id => `<div>${historicalReference(['areas'], id)}</div>`).join('')}</fieldset>`;
   const options = worldAreaChoices(ctx, area.initId).filter(option => option.value !== area.id);
   const allowed = options.filter(option => !option.disabled && !neighbors.includes(option.value));
   return `<fieldset data-editor-key="ias-area-topology"><legend>相邻区域</legend>

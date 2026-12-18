@@ -265,15 +265,25 @@ try {
       const path = 'items/material.json';
       const text = JSON.stringify({ items: [{ id: 'native-author:item:material', name:'原生作者 r1', description:'',
         maxStack:99, rarity:'common', type:'material' }] });
+      const originalStory = [...__ui.game.registry.stories.values()][0];
+      const historicalStory = 'native-author:story:version_story';
+      const historicalEntry = 'native-author:activestory:version_entry';
+      const externalEntry = 'native-author:activestory:external_version_entry';
+      const entryFixture = { availableInits:[], triggerCondition:{ type:'AND', conditions:[] }, activation:{ kind:'active' } };
       const coverage = JSON.stringify({
         resourceDefinitions: [{ resourceId:'native-author:resource:version_token', label:'已采用的版本徽章', wallet:'Global' }],
         passivePools: [{ id:'native-author:passivepool:version_pool', name:'已采用的版本池', children:[] }],
+        stories: [{ id:historicalStory, name:'已采用的历史剧情', startContext:originalStory.startContext, stages:{ history:{advance:'auto'} },
+          nodes:[{ id:'history-line', type:'talklet', stageId:'history', content:{ kind:'narration', text:'精确历史节点正文' } }] }],
+        activeStories: [{ ...entryFixture, id:historicalEntry, storyId:historicalStory, openingTitle:'已采用的同文件关联入口' },
+          { ...entryFixture, id:externalEntry, storyId:originalStory.id, openingTitle:'已采用的异文件关联入口' }],
       });
       const next = host.author.workingCopies.writeFrom(view, [
         { path, text, create:true }, { path:'content/version-coverage.json', text:coverage, create:true },
       ]);
       await host.author.workingCopies.flush(next);
-      return { id, path, head: host.author.workingCopies.savedStamp(id).head, running: host.author.getAppliedWorkingRevision(id) };
+      return { id, path, historicalStory, historicalEntry, externalEntry, externalStory: originalStory.id,
+        head: host.author.workingCopies.savedStamp(id).head, running: host.author.getAppliedWorkingRevision(id) };
     })()`);
     assert.equal(seeded.head, 1);
     assert.equal(seeded.running, 0);
@@ -298,7 +308,10 @@ try {
     await review();
     await clickVisible('[data-modal-action="preflight-datapack"]');
     await wait(() => evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent.includes('通过预检')"),
-      'the fixed saved version did not preflight');
+      'the fixed saved version did not preflight').catch(async error => {
+      console.error('Preflight:', await evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent"));
+      throw error;
+    });
     const inspected = await read();
     assert.equal(inspected.adoptionId, r0.adoptionId);
     assert.equal(inspected.save, r0.save);
@@ -848,6 +861,65 @@ try {
     assert.equal(await inspect('[data-setting-value]', 'readOnly'), false);
     assert.equal((await read()).adoptionId, healed.adoptionId);
     covered.push('extras (newly created)');
+
+    const openVersionEntry = async (id) => {
+      const args = [seeded.id, 'activeStories', id, 'content/version-coverage.json'];
+      await wait(() => evaluate('__ui.openAuthorDeclaration(' + args.map(value => JSON.stringify(value)).join(',') + ')'),
+        'the exact author Entry could not open');
+    };
+    const entryTab = tab => '.workspace-column--center .workspace-column__header [data-column-action="story-editor-entry-tab:' + tab + '"]';
+    const openHistory = async () => {
+      await clickVisible(version('applied'));
+      await wait(async () => (await inspect(versions + ' [data-author-version-status]', 'textContent'))?.includes('只读'),
+        'the historical declaration did not load');
+    };
+    const selectedTab = selector => inspect(selector, "getAttribute('aria-selected')");
+    const centerHeader = '.workspace-column--center .workspace-column__header';
+    const right = '.workspace-column--right';
+    const workBeforeNativeHistory = await savedHead();
+    await openVersionEntry(seeded.historicalEntry);
+    await clickVisible(entryTab('rewards'));
+    assert.equal(await selectedTab(entryTab('rewards')), 'true');
+    await openHistory();
+    assert.match(await inspect(centerHeader, 'textContent'), /已采用的同文件关联入口/);
+    assert.equal(await inspect(right + ' [data-editor-key="entry-inspector"]', 'isConnected'), true);
+    await clickVisible(entryTab('gates'));
+    assert.equal(await selectedTab(entryTab('gates')), 'true');
+    await clickVisible(entryTab('rewards'));
+    assert.equal(await selectedTab(entryTab('rewards')), 'true');
+    await clickVisible(entryTab('basic'));
+    const historyReference = state => '[data-linked-story-attachment][data-story-history-reference=' + JSON.stringify(state) + ']';
+    const sameFile = historyReference('proven') + ' [data-story-target-id=' + JSON.stringify(seeded.historicalStory) + ']';
+    await clickVisible(sameFile);
+    await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('已采用的历史剧情'),
+      'A proven same-file relation did not open its historical Story in place');
+    const storyNode = '[data-author-version-content] [data-editor-node="history-line"]';
+    await clickVisible(storyNode);
+    await wait(async () => (await inspect(storyNode, "getAttribute('aria-pressed')")) === 'true'
+      && await inspect(right + ' [data-author-version-content] [data-story-property-path]', 'isConnected'),
+      'The historical node did not select or drive the native inspector');
+    const appearance = right + ' [data-column-action="story-editor-designer:appearance"]';
+    await clickVisible(appearance);
+    await wait(async () => await selectedTab(appearance) === 'true', 'The historical designer tab did not switch');
+    assert.equal(await evaluate("Boolean(document.querySelector('.editor-workspace__ribbon [data-authoring-action=preview]:not([disabled])'))"), false);
+    await clickVisible(centerHeader + ' [data-editor-action="history-back"]');
+    await wait(async () => (await inspect(centerHeader, 'textContent'))?.includes('已采用的同文件关联入口'),
+      'The native back button did not stay in the historical file');
+    await clickVisible(version('current'));
+    assert.equal(await selectedTab(entryTab('rewards')), 'true');
+    assert.equal(await inspect(historical, 'isConnected'), undefined);
+
+    await openVersionEntry(seeded.externalEntry);
+    await openHistory();
+    await clickVisible(entryTab('basic'));
+    const notProved = historyReference('unavailable');
+    const detachedReference = notProved + ' [data-story-target-id=' + JSON.stringify(seeded.externalStory) + ']';
+    assert.equal(await inspect(detachedReference, 'disabled'), true);
+    assert.ok((await inspect(notProved, 'textContent')).includes(seeded.externalStory), 'unavailable reference must retain the historical ID');
+    await clickVisible(version('current'));
+    assert.equal(await savedHead(), workBeforeNativeHistory);
+    assert.equal((await read()).adoptionId, healed.adoptionId);
+    covered.push('Entry tabs, Story right inspector, same-file and unresolved historical references');
 
     const uncaughtExceptions = watched.filter(row => row.exceptionDetails).length;
     assert.equal(uncaughtExceptions, 0);

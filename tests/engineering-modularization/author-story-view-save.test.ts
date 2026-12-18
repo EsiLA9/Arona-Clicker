@@ -109,7 +109,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
       controller.flushUIUpdates();
       expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('上一大版本 · r0 · 只读');
     }, { timeout: 4000 });
-    expect(document.querySelector('.workspace-column--center [data-author-version-content] h3')?.textContent).toBe(originalStoryName);
+    expect(document.querySelector('.workspace-column--center .workspace-column__header')?.textContent).toContain(originalStoryName);
     expect(document.querySelector('[data-author-version-content]')?.textContent).not.toContain('后输入 Story 内容');
     const applied = document.querySelector<HTMLButtonElement>('[data-author-version="applied"]')!;
     expect(applied.disabled).toBe(true);

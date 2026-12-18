@@ -36,13 +36,13 @@ export function runtimeEditorFieldViews(
   ctx: UIContext,
   policy: ContentAuthoringPolicy,
   values: object,
-  options: { readonly lockedFields?: readonly string[] } = {},
+  options: { readonly lockedFields?: readonly string[]; readonly referenceOptions?: boolean } = {},
 ): RuntimeEditorFieldView[] {
   const raw = values as Record<string, unknown>;
   return policy.fields.map(field => {
     const candidates = field.options
       ? field.options.map(option => ({ ...option, source: 'policy' as const }))
-      : field.kind === 'ref' ? refOptions(ctx, field) : [];
+      : field.kind === 'ref' && options.referenceOptions !== false ? refOptions(ctx, field) : [];
     const control: RuntimeEditorFieldView['control'] = field.options || field.kind === 'ref'
       ? 'select'
       : field.kind === 'boolean' ? 'checkbox'

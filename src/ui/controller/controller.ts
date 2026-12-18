@@ -13,6 +13,7 @@ import { patchEditorDOM } from '../workspace/editor-dom';
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from '../workspace/editor-explorer-column';
 import { EditorLocationHistory, type EditorLocation } from '../workspace/editor-location-history';
 import { confirmAuthorWorkbenchClose } from '../workspace/author-workbench-close';
+import type { AuthorFileView } from '../workspace/author-file-versions';
 import { DatapackExplorer } from '../workspace/datapack-explorer';
 import { runtimePackAvailable, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { cachedWorkingProject, readWorkingProject, retryWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -1483,7 +1484,7 @@ export class UIController {
     }
     if (ids.some(id => id.startsWith('editor-workbench/'))) {
       const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
-      if (shell) this.workbench.reflectFileVersionView(ctx, shell);
+      if (shell) this.workbench.reflectFileVersionView(shell);
     }
     this.scroll.restoreChat(this.root, { centerTab: this.panelState.centerTab, conversationVariantId: this.panelState.conversationVariantId, activeStreamLength: this.activeStream().length });
     this.scroll.observeChatStream(this.root);
@@ -2418,7 +2419,7 @@ export class UIController {
     this.editorWorkbenchBinding?.abort();
     this.editorWorkbenchBinding = undefined;
     if (!shell) return;
-    this.workbench.reflectFileVersionView(this.createPanelUIContext(), shell);
+    this.workbench.reflectFileVersionView(shell);
     const abort = new AbortController();
     this.editorWorkbenchBinding = abort;
     const guardCommand = (event: Event) => {
@@ -2429,13 +2430,9 @@ export class UIController {
       event.stopImmediatePropagation();
     };
     for (const type of ['click', 'change']) shell.addEventListener(type, guardCommand, { capture: true, signal: abort.signal });
-    for (const type of ['click', 'dblclick', 'change', 'input', 'keydown']) shell.addEventListener(type, event => {
-      if (!(event.target instanceof Element) || !event.target.closest('[data-author-version-live]')) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }, { capture: true, signal: abort.signal });
     const frame = shell.querySelector<HTMLElement>('[data-workspace-instance="editor-workbench"]');
     frame?.addEventListener('focusin', () => {
+      if (shell.hasAttribute('data-author-file-history')) return;
       const id = this.browseInstances.activeId;
       const focus = captureFocusWithin(frame);
       if (id && focus) this.workbenchFocus.set(id, focus);
@@ -2576,11 +2573,9 @@ export class UIController {
       }
       if (action === 'author-file-version' && button) {
         event.preventDefault(); event.stopPropagation();
-        const refresh = () => {
-          const current = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
-          if (current) this.workbench.reflectFileVersionView(this.createPanelUIContext(), current);
-        };
-        this.workbench.changeActiveFileVersion(this.createPanelUIContext(), button, this.captureActiveWorkbenchView(), refresh);
+        const blocked = this.workbench.changeActiveFileVersion(this.createPanelUIContext(), button,
+          this.captureActiveWorkbenchView(true), () => this.refreshWorkbenchFileView());
+        if (blocked) this.toast.show(blocked, 'error');
         return;
       }
       if (action === 'review-author-file-versions' && button) {
@@ -2672,13 +2667,15 @@ export class UIController {
   }
 
   /** Owns view publication, not the lifetime of an accepted author write. */
-  captureActiveWorkbenchView(): () => boolean {
+  captureActiveWorkbenchView(ignoreFileSource = false): () => boolean {
     const { session } = this.workbench;
+    const generation = this.workbench.authorFileView().generation;
     const active = this.browseInstances.active;
     const intent = this.workbenchIntent;
     const revision = this.host.packs.getRunningPackRevision?.();
     return () => Boolean(session && active) && !this.destroyed && session === this.workbench.session
       && active?.id === this.browseInstances.activeId && active?.state === this.browseInstances.active?.state
+      && (ignoreFileSource || generation === this.workbench.authorFileView().generation)
       && this.workbenchIntent === intent && revision === this.host.packs.getRunningPackRevision?.() && !this.packInteractionBlocked();
   }
 
@@ -2816,6 +2813,10 @@ export class UIController {
 
   private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
     if (this.packInteractionBlocked()) return;
+    if (this.root.querySelector('[data-author-file-history]')) {
+      if (!this.workbench.authorFileView().historical) this.refreshWorkbenchFileView();
+      return;
+    }
     const detail = this.root.querySelector<HTMLElement>('[data-world-detail]');
     if (!detail) return;
     const source = session.state.provider.packRecordId
@@ -3259,7 +3260,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   private captureActiveWorkbenchScroll(): void {
-    if (!this.workbench.isOpen) return;
+    if (!this.workbench.isOpen || this.root.querySelector('[data-author-file-history]')) return;
     const id = this.browseInstances.activeId;
     if (!id) return;
     const scroll = this.workbenchScroll.get(id) ?? new Map<string, WorkspaceScrollPosition>();
@@ -3268,6 +3269,7 @@ hasUnsubmittedAuthorInput(): boolean {
   }
 
   private restoreActiveWorkbenchScroll(): void {
+    if (this.root.querySelector('[data-author-file-history]')) return;
     const id = this.browseInstances.activeId;
     const scroll = id && this.workbenchScroll.get(id);
     if (scroll) this.restoreWorkbenchScroll(scroll);
@@ -3329,7 +3331,7 @@ hasUnsubmittedAuthorInput(): boolean {
   reflectWorkbenchChrome(ctx: UIContext, shell: HTMLElement, chrome: EditorWorkspaceChrome): boolean {
     if (!reflectEditorWorkspaceChrome(ctx, shell, chrome, node => this.popovers.dismissBeforeRootMutation(node))) return false;
     this.appliedWorkbenchChrome = chrome;
-    this.workbench.reflectFileVersionView(ctx, shell);
+    this.workbench.reflectFileVersionView(shell);
     return true;
   }
 
@@ -3349,7 +3351,7 @@ hasUnsubmittedAuthorInput(): boolean {
       const chrome = createEditorWorkbenchChrome(this.workbench.composition(), this.appliedWorkbenchChrome);
       reflectEditorWorkspaceChrome(ctx, shell, chrome, beforeRemove, ['documents']);
       commit();
-      this.workbench.reflectFileVersionView(ctx, shell);
+      this.workbench.reflectFileVersionView(shell);
       return true;
     }
 
@@ -3436,7 +3438,7 @@ hasUnsubmittedAuthorInput(): boolean {
       this.bindEditorWorkbench();
     } else {
       reflectEditorWorkspaceRail(shell, this.workbench.rail());
-      this.workbench.reflectFileVersionView(ctx, shell);
+      this.workbench.reflectFileVersionView(shell);
     }
     if (keepExplorer && !preserveMounts) {
       const type = this.workbench.activeExplorerType;
@@ -3478,7 +3480,7 @@ hasUnsubmittedAuthorInput(): boolean {
     const previousBlank = this.browseInstances.snapshot().instances.find(instance => instance.target?.view === 'blank');
     const frame = focus?.closest('[data-workspace-instance="editor-workbench"]');
     const focusedControl = frame && captureFocusWithin(frame);
-    if (previousId && focusedControl) this.workbenchFocus.set(previousId, focusedControl);
+    if (previousId && focusedControl && !frame?.closest('[data-author-file-history]')) this.workbenchFocus.set(previousId, focusedControl);
     const navigation = this.panelState.workspaceNavigation;
     const workspace = this.panelState.workspace;
     const service = this.panelState.service;
@@ -3601,9 +3603,9 @@ hasUnsubmittedAuthorInput(): boolean {
         rollback(undo);
         if (!this.enterEditorRoute('story-editor', true, true)) throw unavailable();
       },
-      project: ctx => {
-        this.storyEditor.prepareWorkbenchPresentation();
-        return this.storyEditor.businessProjection(ctx);
+      project: (ctx, _target, _slots, view) => {
+        if (!view?.historical) this.storyEditor.prepareWorkbenchPresentation();
+        return this.storyEditor.businessProjection(ctx, view);
       },
       back: () => this.storyEditor.workspaceBack(),
       duplicate: () => this.storyEditor.duplicateActiveResource(),
@@ -3620,7 +3622,7 @@ hasUnsubmittedAuthorInput(): boolean {
         const world = (target as WorldBrowserSession).state.provider;
         if (!(world.target || world.recovery) || !this.enterEditorRoute('world-editor', true, true)) throw unavailable();
       },
-      project: (ctx, target) => this.projectWorldDocument(ctx, target as WorldBrowserSession),
+      project: (ctx, target, _slots, view) => this.projectWorldDocument(ctx, target as WorldBrowserSession, view),
       fileVersions: (ctx, target) => worldFileVersionTarget(ctx, target as WorldBrowserSession, this.workbenchContentRuntime),
       back: () => this.closeEditorWorkspace(),
       duplicate: () => this.duplicateWorldResource(),
@@ -3636,7 +3638,7 @@ hasUnsubmittedAuthorInput(): boolean {
         const directory = (target as BrowseInstance<StoryDirectoryBrowseState>).state;
         if (directory.unavailable || !directory.management.resource.initId) throw unavailable();
       },
-      project: (ctx, target) => this.storyEditor.directoryBusinessProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>),
+      project: (ctx, target, _slots, view) => this.storyEditor.directoryBusinessProjection(ctx, target as BrowseInstance<StoryDirectoryBrowseState>, view),
       fileVersions: (_ctx, target) => this.storyEditor.directoryFileVersionTarget(target as BrowseInstance<StoryDirectoryBrowseState>),
       back: target => { this.closeEditorBrowseInstance(target.id); },
       locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
@@ -3712,11 +3714,53 @@ hasUnsubmittedAuthorInput(): boolean {
       if (!this.columns.update(id, column, this.columns.token(id), ctx)) { this.render(); return; }
     }
     const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
-    if (shell) this.workbench.reflectFileVersionView(ctx, shell);
+    if (shell) this.workbench.reflectFileVersionView(shell);
   }
 
-  private projectWorldDocument(ctx: UIContext, world: WorldBrowserSession) {
-    const worldSource = world.state.provider.packRecordId
+  refreshWorkbenchFileView(): void {
+    const ctx = this.createPanelUIContext();
+    const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+    const host = shell?.querySelector<HTMLElement>('[data-editor-workspace-frame-host]');
+    const activeId = this.browseInstances.activeId;
+    if (!shell || !host || !activeId) return;
+    const wasHistorical = shell.hasAttribute('data-author-file-history');
+    const { generation, historical } = this.workbench.authorFileView();
+    const entering = !wasHistorical && Boolean(historical);
+    const returning = wasHistorical && !historical;
+    const newHistory = historical && Number(shell.dataset.authorFileViewGeneration) !== generation;
+    if (entering) this.captureActiveWorkbenchScroll();
+    const ribbonFocus = shell.querySelector('.editor-workspace__ribbon')?.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.authorVersion : undefined;
+    if (!this.storyEditor.isOpen() || !this.storyEditor.refresh(ctx)) {
+      const explorerId = 'editor-workbench/editor-explorer';
+      const { frame, chrome } = this.createEditorWorkbenchProjection(ctx, this.columns.spec(explorerId));
+      this.columns.mount(host, ctx, frame, {
+        patch: (mounted, next, beforeRemove) => {
+          if (mounted.dataset.columnInstance !== explorerId) patchEditorDOM(mounted, next, beforeRemove);
+        },
+      });
+      this.columnFrames.set('editor-workbench', frame);
+      this.reflectWorkbenchChrome(ctx, shell, chrome);
+    }
+    shell.dataset.authorFileViewGeneration = String(generation);
+    if (newHistory) for (const [, node] of this.workbenchScrollTargets()) {
+      node.scrollTop = 0;
+      node.scrollLeft = 0;
+    }
+    if (returning) {
+      this.restoreActiveWorkbenchScroll();
+      const frame = host.querySelector('[data-workspace-instance="editor-workbench"]');
+      if (frame && restoreFocusWithin(frame, this.workbenchFocus.get(activeId) ?? null)) return;
+    }
+    if (ribbonFocus && document.activeElement === document.body) {
+      const active = [...shell.querySelectorAll<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version]')]
+        .find(button => button.dataset.authorVersion === ribbonFocus && !button.disabled && !button.hidden);
+      active?.focus({ preventScroll: true });
+    }
+  }
+
+  private projectWorldDocument(ctx: UIContext, world: WorldBrowserSession, fileView?: AuthorFileView) {
+    const worldSource = !fileView?.historical && world.state.provider.packRecordId
       ? this.worldAuthoringSources(ctx).find(source => source.packRecordId === world.state.provider.packRecordId) : undefined;
     const runtime = this.workbenchContentRuntime;
     const openContent = runtime?.openWorkingContentQuery;
@@ -3731,7 +3775,7 @@ hasUnsubmittedAuthorInput(): boolean {
           openWorkingListDialog(this.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.modal, options, trigger),
         (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
-        openContent && (recordId => openContent.call(runtime,[recordId])));
+        openContent && (recordId => openContent.call(runtime,[recordId])), fileView);
   }
 
   createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {

@@ -10,7 +10,7 @@ import {entityRoute} from './entity-routes';
 import type {documentSeed} from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 
-interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string}
+interface SettingDraft {id:string;key:Setting;path:string;original:unknown;text:string;savedText?:string;message:string;receipt?:symbol}
 const settingField = (ctx: UIContext, key: Setting, text: string, readOnly = false) =>
   `<label class="editor-author-property">${key}<textarea rows="18" data-setting-value${readOnly ? ' readonly' : ''}>${ctx.escapeHtml(text)}</textarea></label>`;
 const pending = (draft: SettingDraft) => draft.text !== (draft.savedText ?? JSON.stringify(draft.original ?? {}, null, 2));
@@ -76,6 +76,8 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
           },
           replacementBlocked: () => pending(draft) ? '此页有未提交的包级设置输入。请先保存或处理输入。' : undefined,
           onChanged: next => {
+            const receipt = draft.receipt = Symbol();
+            const active = ctrl.captureActiveWorkbenchView();
             try {
               const updated = readSetting(next,draft.key);
               draft.path = updated.path;
@@ -85,38 +87,46 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
             } catch { draft.message = '已替换工作文件，请在文件编辑器核对配置。'; }
             ctrl.render();
             void runtime.workingCopies.flush(next).then(() => {
-              if (!same() || pending(draft)) return;
+              if (draft.receipt !== receipt || !same() || pending(draft)) return;
               draft.message = '已保存 r' + next.revision;
-              ctrl.render();
-            }, error => ctrl.toast.show('包级设置保存失败：' + String(error),'error'));
+              if (active()) ctrl.render();
+            }, error => {
+              if (draft.receipt !== receipt) return;
+              draft.message = '包级设置保存失败：' + String(error);
+              if (active()) ctrl.render();
+            });
           } };
       } catch { return; }
     },
-    project(ctx,state){
+    project(ctx,state,_slots,fileView){
       const draft=state.tool as SettingDraft;
       const e=ctx.escapeHtml;
+      const historical = fileView?.historical;
+      const value = historical?.document?.value?.[draft.key];
+      const canWrite = () => !historical && (fileView?.canWrite() ?? true);
+      const versionLabel = historical?.source === 'baseline' ? '上一大版本 · 只读' : '上次可运行 · 只读';
       const columns=(['center','right'] as const).map(slot=>createEditorWorkspaceColumn(ctx,{
-        slot,key:'settings-'+slot,hostId:'settings-'+slot,bindingKey:JSON.stringify([slot,draft.id,draft.key]),
+        slot,key:'settings-'+slot,hostId:'settings-'+slot,bindingKey:JSON.stringify([slot,draft.id,draft.key,fileView?.generation]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',title:slot==='center'?entityRoute(draft.key)!.label:'设置来源',
-        content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(draft.path)}</code>`:
-          `${settingField(ctx, draft.key, draft.text)}
-          <button class="mini-action" data-setting-file>打开源文件</button>
-          <button class="mini-action" data-save-setting>${draft.original===undefined?'未声明 · 创建配置':'保存配置'}</button>
-          <p role="status">${e(draft.message)}</p>`,
+        content:slot==='right'?`<p>${e(draft.id)}</p><code>${e(historical?.path ?? draft.path)}</code>${historical ? '<p>' + versionLabel + '</p>' : ''}`:
+          `${settingField(ctx, draft.key, historical ? value === undefined ? '' : JSON.stringify(value,null,2) : draft.text, Boolean(historical))}
+          <button class="mini-action" data-setting-file${historical?' disabled':''}>打开源文件</button>
+          <button class="mini-action" data-save-setting${historical?' disabled':''}>${draft.original===undefined&&!historical?'未声明 · 创建配置':'保存配置'}</button>
+          <p role="status">${e(historical ? historical.document && value === undefined ? '这份历史文件没有该配置。' : versionLabel : draft.message)}</p>`,
         bind(root,signal){
-          if(slot!=='center')return;
+          if(slot!=='center'||historical)return;
           root.addEventListener('input',event=>{
-            if(event.target instanceof HTMLTextAreaElement)draft.text=event.target.value;
+            if(canWrite() && event.target instanceof HTMLTextAreaElement)draft.text=event.target.value;
           },{signal});
           root.addEventListener('click',async event=>{
-            if(!(event.target instanceof Element))return;
+            if(!(event.target instanceof Element)||!canWrite())return;
             if(event.target.closest('[data-setting-file]')) {
               const ctrl = host();
               const runtime = ctrl.workbenchContentRuntime;
               const current = ctrl.captureActiveWorkbenchView();
               const copy = runtime?.workingCopies.get(draft.id);
               if (copy?.baseline.some(file => file.path === draft.path) && runtime) {
-                openPackWorkingFile(ctrl,runtime,draft.id,draft.path,() => current() && enabled(ctrl,draft.id));
+                openPackWorkingFile(ctrl,runtime,draft.id,draft.path,() => canWrite() && current() && enabled(ctrl,draft.id));
               } else ctrl.toast.show('当前设置还没有可打开的源文件。','error');
               return;
             }
@@ -124,6 +134,7 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
             const ctrl = host();
             const current = ctrl.captureActiveWorkbenchView();
             const created = draft.original === undefined;
+            const receipt = draft.receipt = Symbol();
             try {
               const copies=ctrl.workbenchContentRuntime?.workingCopies;
               if(!copies||!enabled(ctrl,draft.id))throw new Error('来源已停用。');
@@ -131,11 +142,15 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
               draft.original=JSON.parse(draft.text);
               draft.savedText = draft.text;
               await copies.flush(next);
-              draft.message='已保存 r'+next.revision;
+              if (draft.receipt !== receipt) return;
+              if (!pending(draft)) draft.message='已保存 r'+next.revision;
               // The first real source makes the version group part of this document's chrome.
-              if (created && !signal.aborted && current()) { ctrl.render(); return; }
-            }catch(error){draft.message=String(error);}
-            if(!signal.aborted)root.querySelector('[role=status]')!.textContent=draft.message;
+              if (created && canWrite() && !signal.aborted && current()) { ctrl.render(); return; }
+            }catch(error){
+              if (draft.receipt !== receipt) return;
+              draft.message=String(error);
+            }
+            if(!signal.aborted&&canWrite())root.querySelector('[role=status]')!.textContent=draft.message;
           },{signal});
         },
       }));

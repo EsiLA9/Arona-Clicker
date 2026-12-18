@@ -18,6 +18,7 @@ export function renderStoryRelations(ctx: UIContext, state: StoryEditorState): s
     const document = ref.kind === 'story' ? relations.stories.get(ref.id) : entry;
     return renderStoryEditorTarget(ctx, ref.kind, ref.id, name(ref), Boolean(document), {
       relation: { key, detail, path }, gradient: document?.cardGradient, entryType: storyEntryType(entry),
+      unavailableLabel: state.historical && !document ? '历史同文件未能唯一确认：' + ref.id : undefined,
     });
   };
   const list = (rows: readonly StoryCall[], incoming = false): string => rows.length ? `<div class="story-editor-list">${rows.map(call => {
