@@ -646,7 +646,7 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
   const originalSaved = a.game.workingCopies.savedStamp(id)!;
   const mounted = await a.game.applySavedConfiguration(selected, [originalSaved], true);
   expect(mounted, mounted.message).toMatchObject({ ok: true });
-  const exit = a.game.acquireWorkspaceAuthoring();
+  let exit = a.game.acquireWorkspaceAuthoring();
   try {
     const session = a.game.getAuthorContentSession()!;
     const entry={mod:'base', type:'activeStories', id:'base:activestory:shiroko_drink'} as const;
@@ -748,7 +748,7 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
 
     const restoredDraft = a.game.workingCopies.get(id)!;
     const recordedB3 = await a.store.readAuthorLastRunnable(id, story);
-    let viewStillLive = true, organized!: () => void, releaseReceipt!: () => void;
+    let organized!: () => void, releaseReceipt!: () => void;
     const atPublication = new Promise<void>(resolve => { organized = resolve; });
     const allowReceipt = new Promise<void>(resolve => { releaseReceipt = resolve; });
     const late = vi.spyOn(a.library, 'recordAuthorLastRunnable').mockImplementationOnce(async (rows, current) => {
@@ -756,11 +756,11 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
       await allowReceipt;
       return publish(rows, current);
     });
-    const obsolete = a.game.createWorkingStoryAuthoringPreview(restoredDraft, entry.id,
-      { path:one.source.path, kind:'entry', id:entry.id, current:()=>viewStillLive });
+    const obsolete = a.game.createWorkingStoryAuthoringPreview(restoredDraft, entry.id);
     try {
       expect(await Promise.race([atPublication.then(()=>true),obsolete.then(()=>false)])).toBe(true);
-      viewStillLive = false; // The author leaves the originating document after engine organization, before durable receipt.
+      exit(); // The real author session closes after organization but before publication.
+      expect(a.game.getAuthorContentSession()).toBeUndefined();
     } finally {
       releaseReceipt();
     }
@@ -769,6 +769,11 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
       expect(await a.store.readAuthorLastRunnable(id, story)).toEqual(recordedB3);
       expect((await a.adoption.read())!.head.adoptionId).toBe(oldPlayer);
     } finally { late.mockRestore(); }
+    exit = a.game.acquireWorkspaceAuthoring();
+    const reopened = a.game.getAuthorContentSession()!;
+    expect(reopened.choices()).toEqual([]);
+    await expect(reopened.choose(entry,'baseline')).resolves.toMatchObject({kind:'ready'});
+    await expect(reopened.choose(character,'lastRunnable')).resolves.toMatchObject({kind:'ready'});
     expect(workingFileText(restoredDraft, restoredDraft.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
     expect(restoredDraft.fieldInputs).toMatchObject([{id:story.id,raw:'unaccepted input'}]);
     a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}], []);
