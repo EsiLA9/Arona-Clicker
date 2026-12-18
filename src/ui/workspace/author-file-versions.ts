@@ -13,7 +13,7 @@ type Historical = Awaited<ReturnType<RuntimeWorkbenchPort['readAuthorEditorFileV
 const labels = { current: '当前编辑版', baseline: '原版', trial: '上次成功运行的版本' } as const;
 const versionTabs = {
   baseline: { label: '上一大版本', title: '原版：此作者工程的原始同路径文件，不是任意上一发行版。' },
-  trial: { label: '上次可运行', title: '这份作者文件上次从当前编辑版成功开播时的内容。保存、还原或正式采用不会更新这一条。' },
+  trial: { label: '上次可运行', title: '这份作者文件上次从当前编辑版被引擎成功组织时的内容。不必实际开播；仅保存或还原不记录。' },
   current: { label: '当前编辑', title: '继续查看和编辑当前工作稿。' },
 } as const;
 
@@ -132,7 +132,7 @@ export function authorVersionAction(control: HTMLElement): Mode | 'use' | 'cance
 
 const unavailableVersion = {
   baseline: '这份文件没有可读取的同路径原版。',
-  trial: '这份文件还没有成功试播的版本。',
+  trial: '这份文件还没有经引擎成功组织的版本。',
 } as const;
 
 export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget): string {
@@ -182,7 +182,7 @@ export class AuthorFileVersionSelection {
     }).catch(() => {
       if (!stillReading()) return;
       item.status = source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '这份文件还没有成功试播的记录，或记录的版本无法读取。';
+        : '这份文件还没有经引擎成功组织的记录，或记录的版本无法读取。';
       refresh();
     });
   }
@@ -400,7 +400,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
     } catch {
       if (!active() || !sameCopy()) return;
       unavailable.set(source, source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '这份文件还没有成功试播的记录，或记录的版本无法读取。');
+        : '这份文件还没有经引擎成功组织的记录，或记录的版本无法读取。');
     }
     reflectSources();
   }

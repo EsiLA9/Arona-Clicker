@@ -911,7 +911,7 @@ export class GameInstance {
   }
 
   previewStoryWithContent(patch: StoryAuthoringPatch, target: StoryAuthoringPreviewTarget, source?: StoryPackContent,
-    onRunStarted?: (entryId: string, storyId: string) => void): StoryAuthoringPreviewResult {
+    onPrepared?: (entryId: string, storyId: string) => void): StoryAuthoringPreviewResult {
     // The sandbox uses the runtime's enabled packs, while a draft may target an unapplied directory.
     patch = { ...patch,
       stories: patch.stories.map(({ directoryId, hierarchyString, ...story }) => story),
@@ -1022,9 +1022,10 @@ export class GameInstance {
         const start = sandbox.storyService.replayStory(entryId);
         if (!start.success || !start.replayId) return { ok: false, message: start.success ? '试播未创建通道' : start.detail ?? start.error };
         rootChannel = start.replayId;
-        onRunStarted?.(entryId, entry.storyId);
         return { ok: true, message: '' };
       };
+      // The engine has bound and organized the exact candidate. Conditions and the actual run are separate from preparation.
+      onPrepared?.(entryId, entry.storyId);
       const entryCheck = previewEntryCheck(entry, sandbox.conditionSystem, sandbox.state, entryTitle);
       if (entryCheck) decisions.pause({ kind: 'entry', entryId, storyId: entry.storyId, items: [entryCheck] }, adopted =>
         adopted[entryId] ? startPlayback() : { ok: true, message: '入口资格未通过，试播未开播。' });

@@ -1683,7 +1683,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const run = await this.packageLibrary.readAuthorPreviewRun(recordId, path);
     if (!run || run.recordEpoch !== root.recordEpoch || this.destroyed
       || this.workingCopies.authorSnapshot(recordId)?.root?.recordEpoch !== root.recordEpoch) {
-      throw new Error('还没有这份文件成功试播的确切作者版本。');
+      throw new Error('还没有这份文件经引擎成功组织的确切作者版本。');
     }
     return { source, ...run };
   }
@@ -2627,8 +2627,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       return this.currentGame.previewStoryWithContent(emptyStoryAuthoring(), target, content,
         tracked && stamp ? (entryId, storyId) => {
           const tables = tracked.kind === 'story' ? ['stories'] : ['activeStories', 'passiveStories'];
-          const started = tracked.kind === 'story' ? storyId : entryId;
-          if (started !== tracked.id || !project.definitions.some(row => row.key === started
+          const preparedTarget = tracked.kind === 'story' ? storyId : entryId;
+          if (preparedTarget !== tracked.id || !project.definitions.some(row => row.key === preparedTarget
             && row.source.path === stamp.path && tables.includes(row.table))) return;
           const current = () => {
             if (!tracked.current() || this.workingCopies.get(stamp.recordId) !== working

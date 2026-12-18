@@ -109,7 +109,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           check(readonly()?.readOnly&&!popup('dialog.author-version-dialog[open]'),'preview is editable or nested');
           await unchanged();
           await choose('trial');
-          await wait(()=>status()?.includes('还没有成功试播'),'formal adoption incorrectly appeared as a trial version');
+          await wait(()=>status()?.includes('还没有经引擎成功组织'),'formal adoption incorrectly appeared as a trial version');
           check(readonly()?.hidden && popup('[data-author-version="use"]').disabled, 'missing trial allowed a replacement');
           await unchanged();
           popup('[data-author-version="current"]').click();
@@ -132,7 +132,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           popup('[data-modal-action="restore-history"]').click();
           await wait(async()=>same(await saved(),r2),'numbered history bytes changed or did not persist');
           await choose('trial');
-          await wait(()=>status()?.includes('还没有成功试播'),'raw data falsely acquired a trial receipt');
+          await wait(()=>status()?.includes('还没有经引擎成功组织'),'raw data falsely acquired a trial receipt');
           popup('[data-author-version="current"]').click();
           await wait(()=>!inReview(),'return from missing trial failed');
           history.value='1';
@@ -190,7 +190,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           await wait(()=>popup('[data-author-version-status]')?.textContent.includes('上一大版本 · r0 · 只读'),'World baseline not reviewed');
           const appliedVersion = popup('[data-author-version="trial"]');
           appliedVersion.click();
-          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('还没有成功试播'),
+          await wait(()=>popup('[data-author-version-status]')?.textContent.includes('还没有经引擎成功组织'),
             'temporary demo falsely had a prior trial');
           check(popup('[data-author-version="use"]').disabled,'missing trial was allowed to replace the working file');
           popup('[data-author-version="current"]').click();

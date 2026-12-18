@@ -693,9 +693,28 @@ export class StoryEditorController {
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
       searchChanged: () => this.clearStorySearchHit(),
-      bindActions: root => this.isOpen() ? this.bind(root) : undefined,
+      bindActions: root => this.bindExplorerAuthorActions(root),
     };
   }
+  /** The shared tree owns its controls. Only these Story draft actions need the document's capability. */
+  private bindExplorerAuthorActions(root: HTMLElement): () => void {
+    const abort = new AbortController();
+    root.addEventListener('click', event => {
+      if (!this.isOpen() || !this.authorViewWritable || !(event.target instanceof Element)) return;
+      const button = event.target.closest<HTMLButtonElement>('button[data-editor-action="new"], button[data-editor-action="rename"], button[data-editor-action="delete-draft"], button[data-editor-sender]');
+      if (!button || !root.contains(button) || button.disabled) return;
+      button.closest('details.story-editor-sidebar-ops')?.removeAttribute('open');
+      const sender = button.dataset.editorSender;
+      if (sender) {
+        if (currentDraft(this.state) && storySenders(createUIContext(this.editorGame)).some(item => item.id === sender)) {
+          composer(this.state).sender = sender;
+        }
+      } else this.action(button.dataset.editorAction ?? '', button);
+      this.requestRefresh();
+    }, { signal: abort.signal });
+    return () => abort.abort();
+  }
+
   activeRecoveryIdentity(): { resourceKey: string; sourceKey: string } | undefined {
     const active = this.browseInstances.active;
     if (active?.providerKey !== storyWorkType) return;
@@ -3848,7 +3867,7 @@ export class StoryEditorController {
     };
     const result = await runtime.createWorkingStoryAuthoringPreview(copy, target, source && {
       path: source.path, kind: source.kind, id: source.id, current,
-      onRecordError: () => this.updateAuthoringPreview('已开播，但无法记录这次试播的文件版本。'),
+      onRecordError: () => this.updateAuthoringPreview('引擎已组织此稿，但无法记录可运行版本。'),
     });
     if (this.pendingWorkingPreview !== pending) {
       if (result.ok) result.preview.close();

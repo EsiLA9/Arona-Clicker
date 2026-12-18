@@ -377,7 +377,7 @@ try {
         await clickVisible(rv + '[data-author-version="baseline"]');
         await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('没有可读取的同路径原版')"), 'new file has no baseline');
         await clickVisible(rv + '[data-author-version="trial"]');
-        await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('还没有成功试播')"), 'formal adoption was incorrectly treated as a trial');
+        await wait(() => evaluate("document.querySelector('[data-working-version-notice] [data-author-version-status]')?.textContent.includes('还没有经引擎成功组织')"), 'formal adoption was incorrectly treated as a trial');
         await clickVisible(rv + '[data-author-version="current"]');
         assert.equal(await evaluate("document.querySelector('[data-working-text]').value"), text);
         assert.ok([1, 2].includes(await savedHead()), 'version preview must not create a new author revision');
@@ -634,7 +634,7 @@ try {
     assert.deepEqual(await ribbonControls(), [...versionControls, ...coreControls]);
     assert.equal(await inspect(version('baseline'), 'disabled'), true);
     await clickVisible(version('trial'));
-    await wait(async () => (await inspect(versions + ' [data-author-version-status]','textContent'))?.includes('还没有成功试播'),
+    await wait(async () => (await inspect(versions + ' [data-author-version-status]','textContent'))?.includes('还没有经引擎成功组织'),
       'ordinary Item adoption must not be called a trial');
     await clickVisible(version('current'));
     await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="author-maintenance"]');
@@ -765,23 +765,19 @@ try {
     await clickVisible(preview);
     const prompt = '[data-preview-check]';
     await wait(() => inspect(prompt,'isConnected'), 'the real trial did not reach the entry check');
-    assert.equal(await trialStamp(trialPath), null, 'a condition prompt cannot count as a run');
+    const firstTrial = await wait(() => trialStamp(trialPath), 'the organized candidate did not capture the author version before play');
+    assert.equal(await inspect('.story-preview-route li','isConnected'), undefined, 'the story had already begun');
+    assert.equal(firstTrial.revision, await savedHead());
+    assert.equal(await trialStamp('story/external-version.json'), null, 'another file acquired this organization record');
     await clickVisible(stopPreview);
-    assert.equal(await trialStamp(trialPath), null, 'cancellation advanced the marker');
+    assert.deepEqual(await trialStamp(trialPath), firstTrial, 'exiting the condition prompt altered the organized version');
     await clickVisible(preview);
-    await wait(() => inspect(prompt,'isConnected'), 'the next trial did not reach the entry check');
+    await wait(() => inspect(prompt,'isConnected'), 'the next attempt did not reach the entry check');
     await clickVisible('[data-preview-decision]');
     await key('End',35); await key('Enter',13);
     await clickVisible('[data-preview-confirm]');
-    await wait(async () => (await inspect(prompt, 'isConnected')) === undefined, 'trial did not settle after choosing Fail');
-    assert.equal(await trialStamp(trialPath), null, 'a failed entry check advanced the marker');
-    await clickVisible(stopPreview);
-    await clickVisible(preview);
-    await wait(() => inspect(prompt,'isConnected'), 'the real trial did not reach the entry check again');
-    await clickVisible('[data-preview-confirm]');
-    const firstTrial = await wait(() => trialStamp(trialPath), 'an actual run did not capture the author version');
-    assert.equal(firstTrial.revision, await savedHead());
-    assert.equal(await trialStamp('story/external-version.json'), null, 'another file acquired this trial');
+    await wait(async () => (await inspect(prompt, 'isConnected')) === undefined, 'preview did not settle after choosing Fail');
+    assert.deepEqual(await trialStamp(trialPath), firstTrial, 'a condition result was mistaken for a new organized version');
     await clickVisible(stopPreview);
     const liveTitle = '[data-editor-key="working-entry-title"]';
     await typeLookup(liveTitle, '当前尚未试播的标题');
@@ -804,16 +800,15 @@ try {
     assert.deepEqual(await trialStamp(trialPath), firstTrial, 'restoring work advanced the marker');
     await clickVisible(preview);
     await wait(() => inspect(prompt,'isConnected'), 'the restored trial did not reach the entry check');
-    assert.deepEqual(await trialStamp(trialPath), firstTrial, 'flushing/compiling alone advanced the marker');
-    await clickVisible('[data-preview-confirm]');
     const restoredTrial = await wait(async () => {
       const now = await trialStamp(trialPath); return now?.revision > firstTrial.revision && now;
-    }, 'actual execution after restore did not update the marker');
+    }, 'engine organization after restore did not update the marker');
+    assert.equal(await inspect('.story-preview-route li','isConnected'), undefined, 'restored trial had played before recording');
     await clickVisible(stopPreview);
     assert.equal(restoredTrial.revision, await savedHead());
     assert.equal(await trialStamp(seeded.path), null, 'formal Item adoption appeared as a trial');
     assert.equal((await read()).adoptionId, healed.adoptionId);
-    const entityVersions = { firstTrial, restoredTrial, pendingAndDeniedDoNotRecord:true, wholeFileRestoreReviewed:true };
+    const entityVersions = { firstTrial, restoredTrial, organizedBeforePlayback:true, entryDecisionDoesNotControlHistory:true, wholeFileRestoreReviewed:true };
     const afterRestoredTrial = await savedHead();
 
     const rail = type => '[data-editor-workspace-rail] [data-editor-work-type=' + JSON.stringify(type) + ']';
@@ -858,7 +853,7 @@ try {
       'the first saved configuration did not reveal File Versions on the same page');
     assert.equal(await inspect(version('baseline'), 'disabled'), true);
     await clickVisible(version('trial'));
-    await wait(async () => (await inspect(versions + ' [data-author-version-status]','textContent'))?.includes('还没有成功试播'),
+    await wait(async () => (await inspect(versions + ' [data-author-version-status]','textContent'))?.includes('还没有经引擎成功组织'),
       'a new settings file mistakenly had a trial');
     assert.equal(await inspect(version('use'), 'disabled'), true);
     await clickVisible(version('current'));
@@ -933,10 +928,56 @@ try {
       .catch(async error => { console.error('Second trial page:', await evaluate('document.body.innerText.slice(-4000)')); throw error; });
     await wait(async () => (await inspect('.story-preview-route','textContent'))?.includes('同 Mod 当前另外文件'),
       'the engine did not enter the second file Story');
-    assert.deepEqual(await trialStamp(trialPath), restoredTrial, 'running another file rewrote the first file trial');
+    assert.deepEqual(await trialStamp(trialPath), restoredTrial, 'organizing another file rewrote the first file record');
     await clickVisible(stopPreview);
     assert.equal(secondFileTrial.path, 'story/external-version.json');
     assert.equal(await savedHead(), workBeforeNativeHistory);
+
+    // A saved draft can still be rejected by engine organization; failure must not advance this file.
+    const writeExtras = extras => evaluate(`(async () => {
+      const copies = __ui.host.author.workingCopies;
+      const current = copies.get(${JSON.stringify(seeded.id)});
+      await copies.flush(copies.writeFrom(current, [
+        {path:'config/extras.json',text:${JSON.stringify(JSON.stringify({extras}))}},
+      ]));
+    })()`);
+    await writeExtras({ versionRibbonTest:'未组织的格式' });
+    await clickVisible(preview);
+    await wait(() => evaluate("document.body.innerText.includes('config/extras.json#/extras/versionRibbonTest [shape.type]')"),
+      'the engine did not expose the unsuccessful candidate build');
+    assert.deepEqual(await trialStamp('story/external-version.json'), secondFileTrial, 'an unsuccessful candidate advanced its file');
+    await writeExtras({ versionRibbonTest:{ t:'str', v:'首次创建后留在原页' } });
+
+    // Historical mode must not fence off normal directory events or leak into a different tab.
+    await clickVisible(rail('story'));
+    await selectCategory('stories');
+    await openVersionEntry(seeded.historicalEntry);
+    await openHistory();
+    const left = '[data-column-instance="editor-workbench/editor-explorer"]';
+    const expander = left + ' button[data-editor-expand]:not([disabled])';
+    const expansion = await inspect(expander, "getAttribute('aria-expanded')");
+    if (expansion !== undefined && expansion !== null) {
+      await clickVisible(expander);
+      await wait(async () => (await inspect(expander, "getAttribute('aria-expanded')")) !== expansion, 'the historical source ate a tree expander click');
+    }
+    const search = left + ' input[data-editor-explorer-query]';
+    await typeLookup(search, '同 Mod 当前另外文件');
+    await wait(() => evaluate(`Object.values(__ui.workbench.explorer.snapshot('story').queries ?? {}).includes('同 Mod 当前另外文件')`),
+      'the historical source ate a directory search event');
+    const outside = await wait(() => evaluate(`[...document.querySelectorAll(${JSON.stringify(left + ' [data-editor-placement-select]')})]
+      .find(node => node.textContent.includes('同 Mod 当前另外文件'))?.dataset.editorPlacementKey`),
+      'the Story directory did not produce a match')
+      .catch(async error => { console.error('Historical directory:', await inspect(left,'textContent')); throw error; });
+    await clickVisible(left + ' [data-editor-placement-select][data-editor-placement-key=' + JSON.stringify(outside) + ']');
+    await wait(async () => (await inspect(centerHeader,'textContent'))?.includes('同 Mod 当前另外文件')
+      && await inspect(historical,'isConnected') === undefined, 'the historical source ate a directory resource click or leaked to another file');
+    await typeLookup('[data-story-working-field="name"]', '另一标签可编辑');
+    await wait(async () => (await readAuthor('story/external-version.json')).stories[0].name === '另一标签可编辑',
+      'the other tab became read-only or unsavable');
+    await openVersionEntry(seeded.historicalEntry);
+    await clickVisible(entryTab('basic'));
+    assert.equal(await inspect(liveTitle,'value'), '原始同文件关联入口');
+    entityVersions.leftTreeUsableAndOtherFileWritable = true;
     assert.equal((await read()).adoptionId, healed.adoptionId);
     covered.push('Entry tabs, Story right inspector, same-file and unresolved historical references');
 

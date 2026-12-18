@@ -115,7 +115,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     applied.click();
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('还没有成功试播');
+      expect(document.querySelector('[data-author-version-status]')?.textContent).toContain('还没有经引擎成功组织');
     });
     expect(document.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(true);
     document.querySelector<HTMLButtonElement>('[data-author-version="current"]')!.click();
