@@ -506,6 +506,15 @@ export async function runContentVersionsProof(harness) {
   await lookForA(a(1).openingTitle);
   await pressed('baseline');
   await visibleText(choices, c(2).name, 'C choice disappeared after explicit adoption');
+  const firstRealm = await evaluate('performance.timeOrigin');
+  await send('Page.reload', { ignoreCache: true });
+  await ready(firstRealm);
+  assert.equal((await read()).adoptionId, applied.adoptionId);
+  assert.deepEqual(await registry(), mixedValues);
+  await openStoryWorkbench();
+  await lookForA(a(1).openingTitle);
+  await pressed('baseline');
+  await visibleText(choices, c(2).name, 'a cold author reentry did not restore C with no tab');
   await clickVisible(version('use'));
   const warning = '.editor-workspace__ribbon [data-author-version-warning]';
   await visibleText(warning, '其他声明不变');
@@ -561,7 +570,8 @@ export async function runContentVersionsProof(harness) {
   await pressed('current');
   await visibleText(choices, c(2).name, 'reloading after clearing A also lost unopened C');
   assert.deepEqual(await registry(), mixedValues, 'restore of editor preferences altered cold live content');
-  console.log('0647 mode memory: ' + JSON.stringify({ plainReturn: 'A1/C2', afterAdopt: 'A1/C2',
+  console.log('0647 mode memory: ' + JSON.stringify({ sameFilePlainReturn: 'A1/B2/D3', plainReturn: 'A1/C2', afterAdopt: 'A1/C2',
+    coldReopenBeforeRestore: 'A1/C2',
     coldReopenAfterRestoreAndUndo: 'A3/C2', selectionWritesDraft: false, adoptionId: cold.adoptionId }));
   assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
   console.log('Task 0645 mix: ' + JSON.stringify({ first, shown: { a: a(1).openingTitle, b: b(3).name, c: c(2).name },
