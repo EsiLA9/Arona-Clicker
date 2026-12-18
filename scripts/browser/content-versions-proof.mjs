@@ -430,14 +430,21 @@ export async function runContentVersionsProof(harness) {
   await clickVisible(rail('pack-management'));
   await clickVisible('[data-pack-select=' + quotedRecord + ']');
   await clickVisible('[data-pack-working-files=' + quotedRecord + ']');
-  await clickVisible(action('undo'));
-  await wait(async () => (await inspectWorking()).entry === draft3.entry, 'author undo did not restore A3');
+  const history = async (direction, openingTitle) => {
+    const before = await savedHead();
+    await clickVisible(action(direction));
+    await wait(async () => (await inspectWorking()).entry === openingTitle
+      && await savedHead() > before
+      && await evaluate('!__ui.host.author.workingCopies.hasUnsavedWork'),
+      'author ' + direction + ' did not durably restore ' + openingTitle);
+  };
+  // IDB publishes the displayed work first. Wait for the durable history receipt before
+  // issuing the next native action, instead of accidentally clicking while it is busy.
+  await history('undo', draft3.entry);
   assert.equal((await inspectWorking()).story, draft3.story);
   assert.equal((await inspectWorking()).item, draft3.item);
-  await clickVisible(action('redo'));
-  await wait(async () => (await inspectWorking()).entry === afterRestore.entry, 'author redo did not restore A1');
-  await clickVisible(action('undo'));
-  await wait(async () => (await inspectWorking()).entry === draft3.entry, 'second author undo did not restore A3');
+  await history('redo', afterRestore.entry);
+  await history('undo', draft3.entry);
   await clickVisible(action('save'));
   await wait(async () => !!await savedHead() && await evaluate('!__ui.host.author.workingCopies.hasUnsavedWork'), 'undo not durable');
   await clickVisible('.app-modal.is-open .modal-close');

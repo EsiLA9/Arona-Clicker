@@ -747,6 +747,28 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
     expect(a.game.registry.items.get(item)?.name).not.toBe('D3-current');
 
     const restoredDraft = a.game.workingCopies.get(id)!;
+    const recordedB3 = await a.store.readAuthorLastRunnable(id, story);
+    let viewStillLive = true, organized!: () => void, releaseReceipt!: () => void;
+    const atPublication = new Promise<void>(resolve => { organized = resolve; });
+    const allowReceipt = new Promise<void>(resolve => { releaseReceipt = resolve; });
+    const late = vi.spyOn(a.library, 'recordAuthorLastRunnable').mockImplementationOnce(async (rows, current) => {
+      organized();
+      await allowReceipt;
+      return publish(rows, current);
+    });
+    const obsolete = a.game.createWorkingStoryAuthoringPreview(restoredDraft, entry.id,
+      { path:one.source.path, kind:'entry', id:entry.id, current:()=>viewStillLive });
+    try {
+      expect(await Promise.race([atPublication.then(()=>true),obsolete.then(()=>false)])).toBe(true);
+      viewStillLive = false; // The author leaves the originating document after engine organization, before durable receipt.
+    } finally {
+      releaseReceipt();
+    }
+    try {
+      expect(await obsolete).toMatchObject({ok:false,message:expect.stringContaining('试播已经失效')});
+      expect(await a.store.readAuthorLastRunnable(id, story)).toEqual(recordedB3);
+      expect((await a.adoption.read())!.head.adoptionId).toBe(oldPlayer);
+    } finally { late.mockRestore(); }
     expect(workingFileText(restoredDraft, restoredDraft.baseline.find(file=>file.path===two.source.path)!)).toContain('B4-entered-after-freeze');
     expect(restoredDraft.fieldInputs).toMatchObject([{id:story.id,raw:'unaccepted input'}]);
     a.game.workingCopies.writeFrom(restoredDraft,[{path:two.source.path,text:JSON.stringify(firstStory)}], []);
