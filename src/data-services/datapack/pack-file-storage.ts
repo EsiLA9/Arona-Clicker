@@ -50,15 +50,6 @@ export interface AuthorPackRevision {
   readonly changedPaths: readonly string[];
 }
 
-/** Last successful explicit editor run, pinned to immutable saved file bytes. */
-export interface AuthorPreviewRun {
-  readonly recordId: string;
-  readonly recordEpoch: string;
-  readonly path: string;
-  readonly revision: number;
-  readonly fileRevision: number;
-}
-
 export interface AuthorFieldAddress {
   readonly path: string;
   readonly table: string;
@@ -130,56 +121,6 @@ export async function prepareAuthorCommit(commit: AuthorFileCommit): Promise<Aut
 /** Keys in the child stores start with recordId, then a string or number. */
 export function authorRecordRange(recordId: string): IDBKeyRange {
   return IDBKeyRange.bound([recordId], [recordId, []], false, true);
-}
-
-// Batch and action keys start with a string recordId. The array namespace cannot collide even if a record is named 'preview-run'.
-const previewRunNamespace = ['preview-run'];
-function authorPreviewRunKey(recordId: string, recordEpoch: string, path: string): IDBValidKey {
-  return [previewRunNamespace, recordId, recordEpoch, path];
-}
-
-export function authorPreviewRunRange(recordId: string, recordEpoch: string): IDBKeyRange {
-  const prefix = [previewRunNamespace, recordId, recordEpoch];
-  return IDBKeyRange.bound(prefix, [...prefix, []], false, true);
-}
-
-function validPreviewRun(run: AuthorPreviewRun | undefined, root: AuthorPackRoot, path: string): run is AuthorPreviewRun {
-  return Boolean(run && run.recordId === root.recordId && run.recordEpoch === root.recordEpoch && run.path === path
-    && Number.isSafeInteger(run.revision) && run.revision >= 0 && run.revision <= root.head
-    && Number.isSafeInteger(run.fileRevision) && run.fileRevision >= 0 && run.fileRevision <= run.revision);
-}
-
-async function previewFileExists(tx: IDBTransaction, run: AuthorPreviewRun): Promise<boolean> {
-  const snapshot = await requestResult<AuthorPackRevision | undefined>(
-    tx.objectStore(authorStores.revision).get([run.recordId, run.revision]));
-  return Boolean(snapshot?.recordId === run.recordId && snapshot.revision === run.revision
-    && snapshot.files.some(file => file.path === run.path && file.fileRevision === run.fileRevision)
-    && await requestResult(tx.objectStore(authorStores.file).getKey([run.recordId, run.path, run.fileRevision])) !== undefined);
-}
-
-export async function readAuthorPreviewRun(tx: IDBTransaction, recordId: string, path: string): Promise<AuthorPreviewRun | undefined> {
-  const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(recordId));
-  if (root?.mode !== 'editing' || root.recordId !== recordId || !root.recordEpoch) return;
-  const run = await requestResult<AuthorPreviewRun | undefined>(
-    tx.objectStore(authorStores.receipt).get(authorPreviewRunKey(recordId, root.recordEpoch, path)));
-  if (validPreviewRun(run, root, path) && await previewFileExists(tx, run)) return Object.freeze(run);
-}
-
-export async function recordAuthorPreviewRun(tx: IDBTransaction, run: AuthorPreviewRun, isCurrent: () => boolean): Promise<boolean> {
-  if (!isCurrent()) return false;
-  const root = await requestResult<AuthorPackRoot | undefined>(tx.objectStore(authorStores.pack).get(run.recordId));
-  if (root?.mode !== 'editing' || !root.recordEpoch || !validPreviewRun(run, root, run.path) || root.head !== run.revision
-    || !await previewFileExists(tx, run)) return false;
-  const receipts = tx.objectStore(authorStores.receipt);
-  const key = authorPreviewRunKey(run.recordId, run.recordEpoch, run.path);
-  const prior = await requestResult<AuthorPreviewRun | undefined>(receipts.get(key));
-  // Requests above yielded to other UI work; recheck the originating preview at the publication point.
-  if (!isCurrent()) return false;
-  if (validPreviewRun(prior, root, run.path) && prior.revision >= run.revision) {
-    return prior.revision === run.revision && prior.fileRevision === run.fileRevision;
-  }
-  await requestResult(receipts.put(run, key));
-  return true;
 }
 
 export function validateAuthorPaths(paths: Iterable<string>): void {

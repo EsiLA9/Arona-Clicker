@@ -335,7 +335,8 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   expect(new Uint8Array(await original.file.bytes.arrayBuffer())).toEqual(invalid);
   expect(working.get(cloneId)).toBe(edited);
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
-  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial')).rejects.toThrow(/确切作者版本/);
+  expect(runtime.hasAuthorEditorFileVersion(cloneId, rawPath, 'trial' as never)).toBe(false);
+  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial' as never)).rejects.toThrow(/只按声明记录/);
   const other = working.writeFrom(edited,[{path:itemPath,text:'{"other":"a different draft"}'}]);
   await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true)).rejects.toThrow(/变化/);
   await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,other,()=>false)).rejects.toThrow(/变化/);
@@ -350,14 +351,9 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   const redone=working.redo(cloneId)!.copy;
   await working.flush(redone);
   expect(await cloneBytes()).toEqual(invalid);
-  const currentPack = library.getPack(cloneId)!;
-  await library.publishConfiguration(library.configuration(), [], {
-    packs:[{...currentPack,authorRecordEpoch:'another-incarnation'}],workingRevisions:{[cloneId]:disk.head},
-  });
-  await expect(runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied')).rejects.toThrow(/作者记录已变化/);
+  await expect(runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied' as never)).rejects.toThrow(/指定修订/);
   expect(await cloneBytes()).toEqual(invalid);
-  await library.publishConfiguration(library.configuration(), [], {packs:[currentPack],workingRevisions:{[cloneId]:disk.head}});
-  await runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied');
+  await runtime.restoreAuthorEditorFile(cloneId,rawPath,disk.head);
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
   working.forgetAuthorView(cloneId);
 

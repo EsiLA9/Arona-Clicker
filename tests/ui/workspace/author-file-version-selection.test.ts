@@ -32,7 +32,7 @@ it('resolves historical navigation by same project, type and ID and uses one pla
   expect(resolve(['areas'], id)).toEqual({ kind:'ambiguous' });
 });
 
-import { AuthorFileVersionSelection, authorVersionRow, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
+import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionAction, authorVersionButtons, authorVersionRow, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import type { PackWorkingCopy } from '../../../src/data-services/datapack/working-copy';
 
 const path = 'items/multiple.json';
@@ -54,8 +54,8 @@ function fixture() {
     replacementBlocked: () => blocked, onChanged, runtime: { workingCopies: { get: () => copy,
       isAuthorView: () => true, authorSaveState: () => 'saved' },
     readAuthorEditorFileVersion: read, makeAuthorEditorFileVersionCurrent: replace } as unknown as AuthorFileVersionTarget['runtime'] };
-  const historic = (source: 'baseline' | 'trial', name: string) => ({
-    version: { source, recordId: 'pack', path, recordEpoch: 'epoch', revision: source === 'baseline' ? 0 : 4 },
+  const historic = (name: string) => ({
+    version: { source: 'baseline' as const, recordId: 'pack', path, recordEpoch: 'epoch', revision: 0 },
     file: { path, kind: 'json', bytes: new Blob([JSON.stringify({items:[{id:'item:a',name}]})]) },
   });
   return { before, target, read, replace, onChanged, historic, leave: () => { live = false; },
@@ -65,19 +65,21 @@ function fixture() {
 
 const ctx = { escapeHtml: (value: unknown) => String(value) };
 describe('author file versions shown inline', () => {
-  it('drops late reads when the user picks another version or leaves the author view', async () => {
+  it('drops the first baseline read after returning to current and requesting the baseline again', async () => {
     const { target, read, replace, historic, leave } = fixture();
     let resolveOld!: (value: unknown) => void;
     read.mockReturnValueOnce(new Promise(resolve => { resolveOld = resolve; }))
-      .mockResolvedValueOnce(historic('trial', '上次运行'));
+      .mockResolvedValueOnce(historic('重开的原版'));
     const state = new AuthorFileVersionSelection();
     state.choose('baseline', target, () => {});
-    state.choose('trial', target, () => {});
+    state.choose('current', target, () => {});
+    expect(state.current()).toBeUndefined();
+    state.choose('baseline', target, () => {});
     await tick();
-    expect(state.current()?.source).toBe('trial');
-    resolveOld(historic('baseline', '作者原版'));
+    expect(state.current()?.source).toBe('baseline');
+    resolveOld(historic('较早原版'));
     await tick();
-    expect(authorVersionRow(state.current()!.document!, 'items', 'item:a').name).toBe('上次运行');
+    expect(authorVersionRow(state.current()!.document!, 'items', 'item:a').name).toBe('重开的原版');
     leave();
     expect(state.current()).toBeUndefined();
     expect(replace).not.toHaveBeenCalled();
@@ -85,7 +87,7 @@ describe('author file versions shown inline', () => {
 
   it('reviews the whole-file impact without writing and refuses a newer work draft', async () => {
     const { target, read, replace, historic, bump } = fixture();
-    read.mockResolvedValue(historic('baseline', '作者原版'));
+    read.mockResolvedValue(historic('较早原版'));
     const state = new AuthorFileVersionSelection();
     state.choose('baseline', target, () => {});
     await tick();
@@ -101,14 +103,14 @@ describe('author file versions shown inline', () => {
 
   it('uses only the confirmed exact historical receipt and returns to current after acceptance', async () => {
     const { before, target, read, replace, historic, onChanged } = fixture();
-    const expected = historic('trial', '上次运行');
+    const expected = historic('重开的原版');
     read.mockResolvedValue(expected);
     const state = new AuthorFileVersionSelection();
-    state.choose('trial', target, () => {});
+    state.choose('baseline', target, () => {});
     await tick();
     await state.use(() => {});
     state.cancel(() => {});
-    expect(state.current()?.source).toBe('trial');
+    expect(state.current()?.source).toBe('baseline');
     expect(state.notice(ctx)).not.toContain('data-author-version-warning');
     await state.use(() => {});
     expect(replace).not.toHaveBeenCalled();
@@ -127,12 +129,27 @@ describe('author file versions shown inline', () => {
     await tick();
     expect(state.notice(ctx)).toContain('没有可读取的同路径原版');
     await state.use(() => {});
-    read.mockResolvedValueOnce(historic('trial', '上次运行'));
-    state.choose('trial', target, () => {});
+    read.mockResolvedValueOnce(historic('重开的原版'));
+    state.choose('baseline', target, () => {});
     await tick();
     pending();
     await state.use(() => {});
     expect(state.notice(ctx)).toContain('还有未提交的文本');
     expect(replace).not.toHaveBeenCalled();
   });
+});
+
+
+it('retains the real declaration trial switch and never exposes or executes it in a raw file tool', () => {
+  const control = { dataset: { authorVersion: 'trial' } };
+  expect(authorVersionAction(control)).toBe('trial');
+  expect(authorRawFileVersionAction(control)).toBeUndefined();
+  expect(authorVersionButtons(true)).toContain('data-author-version="trial"');
+  expect(authorVersionButtons(false, undefined, {baselineOnly:true})).not.toContain('data-author-version="trial"');
+  const { target, read, replace } = fixture();
+  const versions = new AuthorFileVersionSelection();
+  versions.choose('trial' as never, target, () => {});
+  expect(versions.current()).toBeUndefined();
+  expect(read).not.toHaveBeenCalled();
+  expect(replace).not.toHaveBeenCalled();
 });

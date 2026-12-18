@@ -75,19 +75,18 @@ export interface AronaClickerRuntimeOptions extends GameInstanceOptions {
 
 type WorkspaceApplySource = { readonly source: 'save' | 'saved'; readonly selected?: readonly SavedStamp[] };
 
-export type AuthorEditorFileSource = 'baseline' | 'trial';
+export type AuthorEditorFileSource = 'baseline';
 export interface AuthorEditorFileVersion {
   readonly source: AuthorEditorFileSource;
   readonly recordId: string;
   readonly path: string;
   readonly revision: number;
   readonly recordEpoch: string;
-  readonly fileRevision?: number;
 }
 
 function sameAuthorFileVersion(a: AuthorEditorFileVersion, b: AuthorEditorFileVersion): boolean {
   return a.source === b.source && a.recordId === b.recordId && a.path === b.path && a.revision === b.revision
-    && a.recordEpoch === b.recordEpoch && a.fileRevision === b.fileRevision;
+    && a.recordEpoch === b.recordEpoch;
 }
 
 function replaceRuntimeDatapack(active: readonly Datapack[], replacement: Datapack, previousModNames: readonly string[] = []): Datapack[] {
@@ -1730,35 +1729,27 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return this.packageLibrary.discardAuthorSwitchDraft(stamp);
   }
 
-  private async authorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): Promise<AuthorEditorFileVersion> {
+  private authorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): AuthorEditorFileVersion {
+    if (source !== 'baseline') throw new Error('文件工具只能查看原版文件或明确指定的修订。上次可运行只按声明记录。');
     const root = this.workingCopies.authorSnapshot(recordId)?.root;
     if (this.destroyed || !root) throw new Error('当前工作文件还没有可核对的作者基线。');
-    if (source === 'baseline') return { source, recordId, path, recordEpoch: root.recordEpoch, revision: root.baseline };
-    const run = await this.packageLibrary.readAuthorPreviewRun(recordId, path);
-    if (!run || run.recordEpoch !== root.recordEpoch || this.destroyed
-      || this.workingCopies.authorSnapshot(recordId)?.root?.recordEpoch !== root.recordEpoch) {
-      throw new Error('还没有这份文件经引擎成功组织的确切作者版本。');
-    }
-    return { source, ...run };
+    return { source, recordId, path, recordEpoch: root.recordEpoch, revision: root.baseline };
   }
 
-  /** Metadata proves a missing source without loading historical bytes; the read still verifies the record. */
+  /** Metadata proves a missing baseline without loading its bytes; the read still verifies the record. */
   hasAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource): boolean | undefined {
+    if (source !== 'baseline') return false;
     const snapshot = this.workingCopies.authorSnapshot(recordId);
     if (!snapshot?.root) return false;
-    if (source === 'baseline') {
-      const files = snapshot.baselineFiles ?? (snapshot.root.baseline === snapshot.root.head ? snapshot.files : undefined);
-      return files?.some(file => file.path === path);
-    }
-    // Trial history lives in author storage, not in the formal adoption or a potentially stale working snapshot.
-    return undefined;
+    const files = snapshot.baselineFiles ?? (snapshot.root.baseline === snapshot.root.head ? snapshot.files : undefined);
+    return files?.some(file => file.path === path);
   }
 
   async readAuthorEditorFileVersion(recordId: string, path: string, source: AuthorEditorFileSource):
   Promise<{ version: AuthorEditorFileVersion; file: AuthorFile }> {
-    const version = await this.authorEditorFileVersion(recordId, path, source);
+    const version = this.authorEditorFileVersion(recordId, path, source);
     const file = await this.packageLibrary.readAuthorFileAt(recordId, path, version.revision, version);
-    if (!sameAuthorFileVersion(version, await this.authorEditorFileVersion(recordId, path, source))) {
+    if (!sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source))) {
       throw new Error('读取期间版本已变化，请重新查看。');
     }
     return { version, file };
@@ -1766,34 +1757,29 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async makeAuthorEditorFileVersionCurrent(version: AuthorEditorFileVersion, copy: PackWorkingCopy, isCurrent: () => boolean) {
     const { recordId, path, source, revision } = version;
-    const matches = async () => isCurrent() && sameAuthorFileVersion(version, await this.authorEditorFileVersion(recordId, path, source));
-    if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !await matches()) {
+    const matches = () => isCurrent() && sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source));
+    if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !matches()) {
       throw new Error('当前文档或所选版本已变化，未替换工作稿。');
     }
     return this.workingCopies.restoreAuthorBytes(copy, path, async () => {
       const file = await this.packageLibrary.readAuthorFileAt(recordId, path, revision, version);
-      if (!await matches()) throw new Error('读取期间所选版本已变化，未替换工作稿。');
+      if (!matches()) throw new Error('读取期间所选版本已变化，未替换工作稿。');
       return file;
     }, isCurrent, { stageOnly: true });
   }
 
-  async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline' | 'applied',
+  async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline',
     isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
     const copy = this.workingCopies.get(id);
     if (!copy || !this.workingCopies.isAuthorView(id)) throw new Error('请先打开作者文件。');
-    const currentRevision = () => source === 'baseline' ? this.workingCopies.authorBaseline(id)
-      : source === 'applied' ? this.getAppliedWorkingRevision(id) : source;
-    const currentSourceEpoch = () => source !== 'applied' ? undefined
-      : this.adoption ? this.adoptedHead?.sources.find(row => row.recordId === id)?.recordEpoch
-        : this.packageLibrary.getLastApplied()?.packs.find(pack => pack.id === id)?.authorRecordEpoch;
-    const sourceEpoch = currentSourceEpoch();
-    if (sourceEpoch !== undefined && this.workingCopies.authorSnapshot(id)?.root?.recordEpoch !== sourceEpoch) {
-      throw new Error('采用的作者记录已变化，不会从另一记录还原。');
-    }
+    const currentRevision = () => source === 'baseline' ? this.workingCopies.authorBaseline(id) : source;
     const revision = currentRevision();
     if (revision === undefined || !Number.isSafeInteger(revision) || revision < 0) throw new Error('当前文件没有可取回的指定修订。');
-    return this.workingCopies.restoreAuthorBytes(copy, path, () => this.packageLibrary.readAuthorFileAt(id, path, revision),
-      () => isCurrent() && currentRevision() === revision && currentSourceEpoch() === sourceEpoch);
+    const recordEpoch = this.workingCopies.authorSnapshot(id)?.root?.recordEpoch;
+    if (!recordEpoch) throw new Error('作者文件记录不可用或已经变化。');
+    return this.workingCopies.restoreAuthorBytes(copy, path,
+      () => this.packageLibrary.readAuthorFileAt(id, path, revision, { recordEpoch }),
+      () => isCurrent() && currentRevision() === revision && this.workingCopies.authorSnapshot(id)?.root?.recordEpoch === recordEpoch);
   }
 
   /** Temporary fixture bootstrap; a formal session is restored only by bootAdoptedSession. */

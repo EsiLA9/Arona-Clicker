@@ -13,10 +13,10 @@ import { parsePackManifest } from './manifest';
 import { normalizeArchivePath } from '../archive/archive-writer';
 import { authorActionKey, authorBatchKey, AuthorStorageAbort, AuthorWriteConflict, freezeReceipt, sameAction, sameBatch, type ActionRef,
   type AuthorBatch, type AuthorSaveReceipt, type SavedStamp } from './author-save-contract';
-import { authorPreviewRunRange, authorRecordRange, authorStores, commitAuthorFiles, nextRevision, prepareAuthorCommit,
-  readAuthorPreviewRun, recordAuthorPreviewRun, requestResult, requireAuthorVersion, validateAuthorPaths,
+import { authorRecordRange, authorStores, commitAuthorFiles, nextRevision, prepareAuthorCommit,
+  requestResult, requireAuthorVersion, validateAuthorPaths,
   type AuthorDirectoryChange, type AuthorFile, type AuthorFileCommit, type AuthorPackRevision, type AuthorPackRoot,
-  type AuthorPreviewRun, type AuthorRecoveryInput } from './pack-file-storage';
+  type AuthorRecoveryInput } from './pack-file-storage';
 
 function decodeSnapshot(raw: unknown, validateContent = true): PackManagerSnapshot {
   try {
@@ -299,7 +299,9 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       if (target) throw new Error('删除作者文件时必须同时移除目录记录。');
       const root = requireAuthorVersion(await requestResult(packs.get(change.recordId)), change.expected);
       packs.delete(change.recordId);
-      tx.objectStore(authorStores.receipt).delete(authorPreviewRunRange(change.recordId, root.recordEpoch));
+      // A pack deletion can discard this owner's old path markers. No startup sweep or migration.
+      const retired = [['preview-run'], change.recordId, root.recordEpoch];
+      tx.objectStore(authorStores.receipt).delete(IDBKeyRange.bound(retired, [...retired, []], false, true));
       tx.objectStore(authorStores.receipt).delete(authorLastRunnableRange(change.recordId, root.recordEpoch));
       tx.objectStore(authorStores.archive).delete(change.recordId);
       const range = authorRecordRange(change.recordId);
@@ -369,19 +371,6 @@ export class IndexedDbPackSnapshotStore implements AsyncPackSnapshotStore, Worki
       }
       return file && requestResult<AuthorFile | undefined>(tx.objectStore(authorStores.file).get([recordId, normalized, file.fileRevision]));
     });
-  }
-
-  readAuthorPreviewRun(recordId: string, path: string): Promise<AuthorPreviewRun | undefined> {
-    const normalized = normalizeArchivePath(path);
-    return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.receipt], 'readonly',
-      tx => readAuthorPreviewRun(tx, recordId, normalized));
-  }
-
-  recordAuthorPreviewRun(run: AuthorPreviewRun, isCurrent: () => boolean): Promise<boolean> {
-    const { recordId, recordEpoch, revision, fileRevision } = run;
-    const path = normalizeArchivePath(run.path);
-    return this.transaction([authorStores.pack, authorStores.revision, authorStores.file, authorStores.receipt], 'readwrite',
-      tx => recordAuthorPreviewRun(tx, { recordId, recordEpoch, path, revision, fileRevision }, isCurrent));
   }
 
   readAuthorLastRunnable(recordId: string, key: ContentId): Promise<AuthorLastRunnable | undefined> {

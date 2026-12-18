@@ -415,7 +415,7 @@ export class EditorWorkbench {
   }
 
   private readActiveFileVersion(instance: BrowseInstance<EditorBrowseInstanceState>, target: AuthorFileVersionTarget,
-    source: 'baseline' | 'trial', refresh: () => void, showLoading: boolean): void {
+    source: 'baseline', refresh: () => void, showLoading: boolean): void {
     const choice = this.fileVersionSelection;
     this.fileViewGeneration = ++this.lastFileViewGeneration;
     const token = this.activeRibbonToken();
@@ -449,7 +449,7 @@ export class EditorWorkbench {
       refreshOwner();
       return;
     }
-    if (!action) return;
+    if (action !== 'baseline') return;
     const target = this.activeFileVersions(ctx);
     if (!hasAuthorFileVersionTarget(target) || target.contentId || !target.isCurrent()) return;
     const blocked = target.historyBlocked?.();

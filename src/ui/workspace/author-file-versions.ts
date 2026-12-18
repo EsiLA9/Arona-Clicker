@@ -11,11 +11,12 @@ import { editorToolIcon } from './editor-workspace';
 
 type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
 type Mode = 'current' | Source;
+type DeclarationModeAction = Mode | 'trial';
 type Historical = Awaited<ReturnType<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>>;
-const labels = { current: '当前编辑版', baseline: '原版', trial: '上次成功运行的版本' } as const;
+const labels = { current: '当前编辑版', baseline: '原版文件' } as const;
 const versionTabs = {
-  baseline: { label: '上一大版本', title: '原版：此作者工程的原始同路径文件，不是任意上一发行版。' },
-  trial: { label: '上次可运行', title: '这份作者文件上次从当前编辑版被引擎成功组织时的内容。不必实际开播；仅保存或还原不记录。' },
+  baseline: { label: '上一大版本', title: '查看作者工程明确关联的上一版声明。' },
+  trial: { label: '上次可运行', title: '此声明上次从当前编辑版被引擎成功组织时的内容。不必实际开播；仅保存或还原不记录。' },
   current: { label: '当前编辑', title: '继续查看和编辑当前工作稿。' },
 } as const;
 
@@ -133,26 +134,30 @@ type VersionSelection = {
   scope?: string; status: string; confirming: boolean; waiting: boolean; scopePending?: boolean; content?: string;
 };
 
-export function authorVersionAction(control: HTMLElement): Mode | 'use' | 'cancel' | undefined {
+export function authorVersionAction(control: Pick<HTMLElement, 'dataset'>): DeclarationModeAction | 'use' | 'cancel' | undefined {
   const id = control.dataset.authorVersion;
   return id === 'baseline' || id === 'trial' || id === 'current' || id === 'use' || id === 'cancel' ? id : undefined;
 }
 
-const unavailableVersion = {
-  baseline: '这份文件没有可读取的同路径原版。',
-  trial: '这份文件还没有经引擎成功组织的版本。',
-} as const;
+export function authorRawFileVersionAction(control: Pick<HTMLElement, 'dataset'>): Mode | 'use' | 'cancel' | undefined {
+  const action = authorVersionAction(control);
+  return action === 'trial' ? undefined : action;
+}
+
+const unavailableBaseline = '这份文件没有可读取的同路径原版。';
+const originalFileOption = { label: labels.baseline, title: '查看作者工程中相同路径的原版文件，不是历史声明或采用产物。' };
 
 export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget,
   options: { readonly baselineOnly?: boolean } = {}): string {
   const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
   const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
   const icons = { baseline: 'pack', trial: 'restart', current: 'edit' } as const;
-  return (Object.entries(versionTabs) as [Mode, typeof versionTabs[Mode]][])
-    .filter(([key]) => !options.baselineOnly || key !== 'trial').map(([key, option]) => {
-    const unavailable = key !== 'current' && target
-      && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, key) === false
-      ? unavailableVersion[key] : undefined;
+  return (Object.entries(versionTabs) as [DeclarationModeAction, typeof versionTabs[DeclarationModeAction]][])
+    .filter(([key]) => !options.baselineOnly || key !== 'trial').map(([key, declarationOption]) => {
+    const option = options.baselineOnly && key === 'baseline' ? originalFileOption : declarationOption;
+    const unavailable = key === 'baseline' && target
+      && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, 'baseline') === false
+      ? unavailableBaseline : undefined;
     const hint = unavailable ? ` disabled data-author-version-unavailable aria-label="${option.label}：${unavailable}"` : '';
     return `<button type="button" class="${klass}" data-author-version="${key}" data-editor-key="author-version:${key}"${action}
       aria-pressed="${key === 'current'}" title="${unavailable ?? option.title}"${hint}>${ribbon ? editorToolIcon(icons[key]) : ''}<span>${option.label}</span></button>`;
@@ -176,7 +181,7 @@ export class AuthorFileVersionSelection {
   choose(source: Mode, target: AuthorFileVersionTarget, refresh: () => void, showLoading = true): void {
     if (this.current()?.waiting) return;
     if (source === 'current') { this.clear(); refresh(); return; }
-    if (!hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
+    if (source !== 'baseline' || !hasAuthorFileVersionTarget(target) || !target.isCurrent()) return;
     const item: VersionSelection = { source, target, status: '正在读取这份历史文件…', confirming: false, waiting: false };
     this.selected = item;
     if (showLoading) refresh();
@@ -187,12 +192,11 @@ export class AuthorFileVersionSelection {
       const document = await previewBytes(path, result.file.bytes, result.file.kind === 'json' || /\.json$/i.test(path));
       if (!stillReading()) return;
       item.version = result.version; item.document = document;
-      item.status = versionTabs[source].label + ' · r' + result.version.revision + ' · 只读';
+      item.status = labels[source] + ' · r' + result.version.revision + ' · 只读';
       refresh();
     }).catch(() => {
       if (!stillReading()) return;
-      item.status = source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '这份文件还没有经引擎成功组织的记录，或记录的版本无法读取。';
+      item.status = unavailableBaseline;
       refresh();
     });
   }
@@ -244,7 +248,8 @@ export class AuthorFileVersionSelection {
     const reason = item ? replacementReason(item.target) : undefined;
     if (item?.confirming && reason && !item.waiting) { item.confirming = false; item.scopePending = false; }
     for (const button of root.querySelectorAll<HTMLButtonElement>('[data-author-version]')) {
-      const action = authorVersionAction(button);
+      const action = authorRawFileVersionAction(button);
+      if (!action) continue;
       if (action === 'use') {
         button.disabled = !item?.version || Boolean(reason) || Boolean(item.waiting || item.scopePending);
         const label = button.querySelector('[data-author-version-label]') ?? button;
@@ -414,8 +419,7 @@ export function openAuthorFileVersions(target: AuthorFileVersionTarget, trigger:
       available.set(source, result);
     } catch {
       if (!active() || !sameCopy()) return;
-      unavailable.set(source, source === 'baseline' ? '这份文件没有可读取的同路径原版。'
-        : '这份文件还没有经引擎成功组织的记录，或记录的版本无法读取。');
+      unavailable.set(source, unavailableBaseline);
     }
     reflectSources();
   }
