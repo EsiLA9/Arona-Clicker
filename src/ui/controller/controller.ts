@@ -2370,19 +2370,19 @@ export class UIController {
       return;
     }
     const name = this.game.world.inits.get(initId)?.name ?? initId; // The modal escapes its title.
+    const navigation = this.panelState.workspaceNavigation;
     const route = this.getCurrentSurfaceToken().key;
-    const fromSelector = Boolean(this.root.querySelector('.selector-shell'));
-    const stillHere = () => !this.destroyed && this.root.isConnected && this.getCurrentSurfaceToken().key === route
-      && Boolean(this.root.querySelector('.selector-shell')) === fromSelector
-      && (!fromSelector || this.selectorPage.previewedInitId === initId);
-    this.modal.open({
+    // A normal refresh can replace the star map DOM while its body-level modal remains open.
+    const stillHere = () => !this.destroyed && this.root.isConnected
+      && this.panelState.workspaceNavigation === navigation && this.getCurrentSurfaceToken().key === route;
+    const dialog = this.modal.open({
       title: `彻底重开：${name}`,
       body: `<p>保留：${preview.retain.join('、')}。</p><p>清除：${preview.remove.join('、')}。</p>
         <p>以确认时为准：等待期间增加的收益和未结算的离线时间也会清除。${preview.unclaimedOffline ? '这轮当前已有未结算的离线时间。' : ''}</p>
         <p>此次操作不是删除档案。下次进入这条线时才会新建一轮。</p>`,
       footer: '<button class="toolbar-button modal-close">取消</button><button class="primary-button" data-modal-action="retire-run">确认彻底重开</button>',
       onAction: async action => {
-        if (action !== 'retire-run') return;
+        if (action !== 'retire-run' || !dialog.isConnected) return;
         this.modal.close();
         if (!stillHere()) return;
         try {
