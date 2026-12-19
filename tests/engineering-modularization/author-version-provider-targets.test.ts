@@ -149,7 +149,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       input.textContent = '未提交的测试文字';
       const text = input.firstChild!;
       document.getSelection()!.setBaseAndExtent(text, 1, text, 3);
-      const viewport = input.closest('.scroll-viewport')!;
+      const viewport = input.closest('.workspace-column__body')!;
       expect(viewport).not.toBeNull();
       viewport.scrollTop = 51;
       const project = vi.spyOn(controller, 'createEditorWorkbenchProjection');
