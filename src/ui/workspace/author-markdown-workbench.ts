@@ -166,7 +166,7 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
         if (conflict(draft, next)) reason = '当前文件已变化，不能覆盖；可复制未提交输入再打开当前文件。';
         else if (draft.input === undefined) draft.copy = next.copy;
       } catch (err) { reason = String((err as Error).message); }
-      const projection = { status: reason || '作者 Markdown', commands: '', canDuplicate: Boolean(next),
+      const projection = { status: reason || '作者 Markdown', canDuplicate: Boolean(next),
         columns: [createEditorWorkspaceColumn(ctx, {
           slot: 'center', key: 'author-markdown', hostId: 'author-markdown', workspaceOwner: 'editor-workbench',
           bindingKey: 'author-markdown:' + draft.view + ':' + (draft.restoreHead === undefined ? 'current' : 'restore') + ':' + fileView?.generation, themeScope: 'center.editor', title: draft.address[2],

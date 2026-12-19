@@ -41,7 +41,7 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
         + '<p class="editor-author-hint">目录移动请从故事目录打开；先看新位置，再确认。以下检查只读，确认的更改也不会自动应用到游戏。</p>'
         + '<p role="status" data-author-maintenance-status></p><div data-author-maintenance-review></div></section>';
       return {
-        commands: '', status: '', canDuplicate: false, viewOverride: 'browse',
+        status: '', canDuplicate: false, viewOverride: 'browse',
         columns: slots && !slots.includes('center') ? [] : [createEditorWorkspaceColumn(ctx, {
           slot: 'center', key: 'author-maintenance', bindingKey: 'author-maintenance:' + (scope ?? 'home'),
           title: name, workspaceOwner: 'editor-workbench', hostId: 'author-maintenance', themeScope: 'center.editor', content,

@@ -101,7 +101,7 @@ function openFiles(ctrl: UIController, runtime: WorkbenchContentRuntime, initial
   const dialog = ctrl.modal.open({
     title: '数据包工作文件', appearance: 'editor', width: 960,
     body: '<div class="editor-author-actions"><label>文件 <select data-working-file></select></label>'
-      + (authorFiles ? '<span class="editor-author-actions" data-working-file-version-controls>' + authorVersionButtons(false, undefined, { baselineOnly:true }) + '</span>' : '')
+      + (authorFiles ? '<span class="editor-author-actions" data-working-file-version-controls>' + authorVersionButtons() + '</span>' : '')
       + '</div><section data-working-version-preview hidden><div data-working-version-notice></div>'
       + '<textarea data-working-version-text readonly hidden aria-label="历史文件内容（只读）" rows="20" spellcheck="false" style="width:100%;font-family:monospace"></textarea>'
       + '<p data-working-version-text-status></p></section><div data-working-file-live>'

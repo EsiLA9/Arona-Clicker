@@ -28,6 +28,7 @@ const a = revision => ({
 });
 const parity = process.argv.includes('--proof-entry-parity');
 const analysis = process.argv.includes('--proof-author-analysis');
+const ribbonOnly = process.argv.includes('--proof-ribbon');
 const analysisIds = { c: mod + ':story:analysis_from_current', d: mod + ':story:analysis_from_prior',
   x: mod + ':activestory:analysis_x', y: mod + ':activestory:analysis_y' };
 const analysisFile = 'story/analysis-unopened.json';
@@ -57,17 +58,22 @@ const c = revision => ({
   id: id.c, name: 'Proof Role C' + revision, displayName: 'Proof Role C' + revision,
   school: '夏莱', rarity: 'common', description: 'ROLE-PROOF-C' + revision,
 });
+const ribbonRoles = revision => ribbonOnly ? Array.from({ length:21 }, (_, index) => ({
+  ...c(revision), id: mod + ':character:ribbon_' + String(index).padStart(2, '0'),
+  name: 'Ribbon ' + String(index).padStart(2, '0') + ' R' + revision,
+  displayName: 'Ribbon ' + String(index).padStart(2, '0') + ' R' + revision,
+})) : [];
 const d = revision => ({ id: id.d, name: 'Proof Item D' + revision, description: 'ITEM-PROOF-D' + revision,
   type: 'material', rarity: 'common', maxStack: 9 });
 const coreParts = revision => revision === 1 ? {
   [file.entry]: { activeStories: [a(1)], ...passiveParts }, [file.story]: { stories: [padding(), b(1)] },
-  [file.character]: { characters: [c(1)] }, [file.item]: { items: [d(1)] },
+  [file.character]: { characters: [c(1), ...ribbonRoles(1)] }, [file.item]: { items: [d(1)] },
 } : revision === 2 ? {
   [file.entry]: { activeStories: [a(2)], ...passiveParts }, [file.story]: { stories: [padding(), b(2)] },
-  [file.character]: { characters: [c(2)] }, [file.item]: { items: [d(2)] },
+  [file.character]: { characters: [c(2), ...ribbonRoles(2)] }, [file.item]: { items: [d(2)] },
 } : {
   [file.story]: { stories: [padding()] }, [file.shared]: { items: [d(revision)], stories: [b(revision)], activeStories: [a(revision)], ...passiveParts },
-  [file.character]: { characters: [c(revision)] },
+  [file.character]: { characters: [c(revision), ...ribbonRoles(revision)] },
 };
 const parts = revision => ({ ...coreParts(revision), ...(analysis ? {[analysisFile]:analysisParts()} : {}) });
 const relevant = { a: 'activeStories', b: 'stories', c: 'characters', d: 'items' };
@@ -126,7 +132,7 @@ export async function runContentVersionsProof(harness) {
   const zip = new JSZip();
   zip.file('datapack.json', JSON.stringify({ formatVersion: 2, modName: mod, name: 'Editor Versions Proof', version: '1',
     dependencies: ['base'], definitions: Object.keys(previous), order: {
-      activeStories: [id.a, ...(analysis ? [analysisIds.x,analysisIds.y] : [])], ...(parity ? { passiveStories:[id.passive] } : {}), characters: [id.c], items: [id.d],
+      activeStories: [id.a, ...(analysis ? [analysisIds.x,analysisIds.y] : [])], ...(parity ? { passiveStories:[id.passive] } : {}), characters: [id.c, ...ribbonRoles(1).map(role => role.id)], items: [id.d],
     } }));
   for (const [path, value] of Object.entries(previous)) zip.file(path, JSON.stringify(value));
   const upload = resolve(profile, 'editor-content-versions-proof.zip');
@@ -523,11 +529,61 @@ export async function runContentVersionsProof(harness) {
   await visibleText(title, c(2).name);
   const roleTab = await tabId();
   await closeTab(roleTab);
+  for (const role of ribbonRoles(3)) {
+    await treeOpen(role.name, role.name, role.id);
+    await clickVisible(version('trial'));
+    await pressed('trial');
+    await closeTab(await tabId());
+  }
   await lookForA(a(1).openingTitle);
   assert.equal(await cssEntry(), historicCss, 'source switches changed the native Entry field layout');
   assert.equal((await inspectWorking()).accepted, draft3.accepted);
   const choices = '.editor-workspace__ribbon [data-author-version-choices]';
-  await visibleText(choices, c(2).name, 'closing C hid a selected source that will affect preparation');
+  const openChoices = async () => {
+    if (!await inspect(choices + ':popover-open', 'isConnected')) {
+      await clickVisible('[popovertarget^="editor-ribbon-choices-"]');
+      await wait(() => inspect(choices + ':popover-open', 'isConnected'), 'selected versions did not open');
+    }
+  };
+  const compact = '[data-editor-ribbon-toggle]';
+  const density = () => inspect('[data-editor-workspace-header]', 'dataset.editorWorkspaceRibbon');
+  await send('Emulation.setDeviceMetricsOverride', { width:390, height:760, deviceScaleFactor:1, mobile:false });
+  if (await density() !== 'compact') await clickVisible(compact);
+  assert.equal(await density(), 'compact');
+  const height = () => inspect('[data-editor-ribbon-scroll]', 'getBoundingClientRect().height');
+  const barHeight = await height();
+  assert.ok(barHeight <= 36);
+  await openChoices();
+  await visibleText(choices + ':popover-open', c(2).name, 'closing C hid a selected source that will affect preparation');
+  assert.equal(await height(), barHeight, 'popover inflated the compact toolbar');
+  if (ribbonOnly) {
+    assert.equal(await inspect(choices + ':popover-open', 'querySelectorAll("[data-author-version-clear]").length'), 23);
+    assert.ok(await inspect(choices + ':popover-open', 'scrollHeight > document.querySelector(' + JSON.stringify(choices) + ').clientHeight'));
+  }
+  await press('Escape', 27);
+  await send('Emulation.clearDeviceMetricsOverride');
+  if (ribbonOnly) {
+    await clickVisible(preview);
+    await visibleText('[data-preview-check]', a(1).openingTitle, 'scoped Ribbon preview did not use the selected version');
+    await clickVisible(closePreview);
+    await visibleText(title, a(1).openingTitle);
+    assert.equal(await density(), 'compact');
+    await send('Emulation.setDeviceMetricsOverride', { width:390, height:760, deviceScaleFactor:1, mobile:false });
+    await openChoices();
+    const clear = choices + ' [data-author-version-clear]:last-child';
+    await clickVisible(clear);
+    await wait(() => inspect('button[popovertarget^="editor-ribbon-choices-"]', 'textContent.includes("22")'),
+      'clearing one choice did not update the Ribbon count');
+    await press('Escape', 27);
+    const page = await evaluate('performance.timeOrigin');
+    await send('Page.reload',{ignoreCache:true});
+    await ready(page);
+    if (!await inspect('[data-editor-workspace]', 'isConnected')) await openStoryWorkbench();
+    assert.equal(await density(), 'compact', 'compact density was lost after reload');
+    assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+    console.log('RIBBON: narrow one-row toolbar, native popover with 23 choices, scoped preview, choice clearing, and persisted density verified');
+    return;
+  }
   assert.ok(await inspect(choices + ' [data-author-version-clear=' + JSON.stringify(JSON.stringify([mod,'characters',id.c])) + ']', 'isConnected'));
 
   await clickVisible(preview);

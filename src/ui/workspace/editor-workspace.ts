@@ -1,4 +1,6 @@
 import { patchEditorDOM } from './editor-dom';
+import { editorToolIcon, renderEditorRibbonGroups, type EditorRibbonGroup } from './editor-ribbon';
+export { editorToolIcon } from './editor-ribbon';
 import { captureWorkspaceColumnScroll, restoreWorkspaceColumnScroll } from '../interaction/workspace-scroll';
 import type { PackCatalogReadModel, PackOrganizationStatus } from '../../arona-clicker/contracts/runtime/runtime';
 import type { WorkspaceSlot } from '../components/shared/workspace-frame';
@@ -135,43 +137,9 @@ export interface EditorWorkspaceChrome {
   instances: readonly { id: string; title: string; typeLabel?: string; label?: string; icon?: string; status?: string; active: boolean; locatable?: boolean }[];
   canDuplicate: boolean;
   canReturn?: boolean;
-  commands: string;
+  ribbon: readonly EditorRibbonGroup[];
+  ribbonNotice?: string;
   status: string;
-}
-
-const toolPaths = {
-  open: 'M2.5 7V5h7l2 2h8v3M2.5 7v12h16l3-9H7l-3 9',
-  new: 'M13 3H5v18h14V9l-6-6v6h6M8 14h8m-4-4v8',
-  play: 'M8 4v16l13-8z',
-  check: 'M14 3H5v18h14V8l-5-5v5h5M8 14l2.5 2.5L16 11',
-  pack: 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9m-5-16 9 5',
-  apply: 'M12 3v12m-4-4 4 4 4-4M4 15v6h16v-6',
-  layout: 'M3 4h18v16H3zM8 4v16m8-16v16',
-  mode: 'M4 4h16v12H4zM8 20h8m-4-4v4',
-  palette: 'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4-.6-1 .1-2 1.5-2H17a5 5 0 0 0 4-6c-1-4-5-6-9-6zM7 11h.1M10 7h.1M15 7h.1M17 11h.1',
-  locate: 'M12 3v4m0 10v4M3 12h4m10 0h4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
-  edit: 'm4 20 1-5L16 4l4 4L9 19l-5 1M14 6l4 4',
-  exit: 'M10 20H4V4h6m-1 8h12m-5-5 5 5-5 5',
-  restart: 'M4 11a8 8 0 1 1 2 7M4 5v6h6',
-  stop: 'M6 6h12v12H6z',
-} as const;
-
-export function editorToolIcon(icon: keyof typeof toolPaths): string {
-  return `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="${toolPaths[icon]}"/></svg>`;
-}
-
-export function renderEditorTool(ctx: UIContext, icon: keyof typeof toolPaths, label: string, action: string,
-  options: { kind?: 'authoring'; reason?: string; key?: string } = {}): string {
-  const e = ctx.escapeHtml;
-  return `<button type="button" class="editor-workspace__tool"
-    data-${options.kind ?? 'editor-workspace'}-action="${e(action)}"
-    data-editor-key="${e(options.key ?? `ribbon:${action}`)}"${options.reason ? ` disabled title="${e(options.reason)}"` : ''}>${editorToolIcon(icon)}<span>${e(label)}</span></button>`;
-}
-
-export function renderEditorToolGroup(label: string, tools: string): string {
-  return `<div class="editor-workspace__group" role="group" aria-label="${label}" data-editor-key="ribbon-group:${label}">
-    <div class="editor-workspace__group-body">${tools}</div><span class="editor-workspace__group-label" aria-hidden="true">${label}</span>
-  </div>`;
 }
 
 export function editorWorkspaceEdges(slots: readonly WorkspaceSlot[]): EditorWorkspaceEdge[] {
@@ -278,7 +246,7 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   root.addEventListener('wheel', event => {
     if (!event.cancelable || event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
     const bar = event.target instanceof Element
-      ? event.target.closest<HTMLElement>('[data-editor-workspace-documents]') : null;
+      ? event.target.closest<HTMLElement>('[data-editor-workspace-documents], [data-editor-ribbon-scroll]') : null;
     if (!bar || bar.scrollWidth <= bar.clientWidth) return;
     const unit = event.deltaMode === 2 ? bar.clientWidth : event.deltaMode === 1 ? 16 : 1;
     const before = bar.scrollLeft;
@@ -502,7 +470,8 @@ function bindEditorWorkspaceResize(root: HTMLElement, signal: AbortSignal): () =
 }
 
 function ribbonGripValue(ribbon: EditorRibbonDensity) {
-  return ribbon === 'expanded' ? { value: '1', label: '展开' } : { value: '0', label: '紧凑' };
+  return ribbon === 'expanded' ? { value: '1', label: '展开', toggle: '折叠功能区' }
+    : { value: '0', label: '紧凑', toggle: '展开功能区' };
 }
 
 function bindRibbonResize(root: HTMLElement, signal: AbortSignal): () => void {
@@ -511,8 +480,13 @@ function bindRibbonResize(root: HTMLElement, signal: AbortSignal): () => void {
     ? event.target.closest<HTMLElement>('[data-editor-workspace-ribbon-grip]') : null;
   let drag: { grip: HTMLElement; pointerId: number; start: number; original: EditorRibbonDensity } | undefined;
   const set = (grip: HTMLElement, ribbon: EditorRibbonDensity): void => {
-    grip.closest('[data-editor-workspace-header]')?.setAttribute('data-editor-workspace-ribbon', ribbon);
-    const { value, label } = ribbonGripValue(ribbon);
+    const header = grip.closest('[data-editor-workspace-header]');
+    header?.setAttribute('data-editor-workspace-ribbon', ribbon);
+    const { value, label, toggle } = ribbonGripValue(ribbon);
+    const button = header?.querySelector('[data-editor-ribbon-toggle]');
+    button?.setAttribute('aria-expanded', String(ribbon === 'expanded'));
+    button?.setAttribute('title', toggle);
+    button?.setAttribute('aria-label', toggle);
     grip.setAttribute('aria-valuenow', value);
     grip.setAttribute('aria-valuetext', label);
   };
@@ -562,6 +536,13 @@ function bindRibbonResize(root: HTMLElement, signal: AbortSignal): () => void {
     cancel();
     commit(grip, event.key === 'ArrowUp' ? 'compact' : 'expanded');
   }, options);
+  root.addEventListener('click', event => {
+    const button = event.target instanceof Element ? event.target.closest('[data-editor-ribbon-toggle]') : null;
+    const grip = button?.closest('[data-editor-workspace-header]')?.querySelector<HTMLElement>('[data-editor-workspace-ribbon-grip]');
+    if (!grip) return;
+    cancel();
+    commit(grip, editorLayout.state.ribbon === 'expanded' ? 'compact' : 'expanded');
+  }, options);
   root.addEventListener('dblclick', event => {
     const grip = gripFor(event);
     if (!grip) return;
@@ -604,18 +585,29 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const advanced = spec.layout.mode === 'advanced';
   const view = spec.temporaryView ? '' : `<label class="editor-workspace__tool editor-workspace__view">
     ${editorToolIcon('layout')}<select data-editor-workspace-view-select aria-label="浏览视图">${editorWorkspaceViews(spec.edges).map(value => `<option value="${value}"${value === editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) ? ' selected' : ''}>${workspaceViews[value]}</option>`).join('')}</select></label>`;
-  const mode = renderEditorTool(ctx, 'mode', '经典模式', 'mode', { key: 'editor-workspace-mode' });
-  const exit = spec.temporaryView ? '' : renderEditorTool(ctx, 'exit', spec.exitLabel ?? '退出编辑器', 'back');
+  const workspace: EditorRibbonGroup = { id: 'workspace', label: '工作区', items: [
+    ...(view ? [{ kind: 'slot', id: 'view-select', html: view } as const] : []),
+    { kind: 'workspace', id: 'ribbon:theme', icon: 'palette', label: '主题', action: 'theme' },
+    { kind: 'workspace', id: 'editor-workspace-mode', icon: 'mode', label: '经典模式', action: 'mode' },
+    ...(spec.temporaryView ? [] : [{ kind: 'workspace', id: 'ribbon:back', icon: 'exit',
+      label: spec.exitLabel ?? '退出编辑器', action: 'back' } as const]),
+  ] };
   const ribbon = spec.layout.ribbon;
   const grip = ribbonGripValue(ribbon);
   const status = (ctx.game as Partial<PackCatalogReadModel>).getPackOrganizationStatus?.();
   const packStatus = status ? e(editorPackOrganizationLabel(status)) : undefined;
   return {
     header: `<header class="editor-workspace__header" data-editor-workspace-header${advanced ? ` data-editor-workspace-ribbon="${ribbon}"` : ''}>
-      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', view + renderEditorTool(ctx, 'palette', '主题', 'theme') + mode + exit)}</div>
+      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">
+        <div class="editor-workspace__ribbon-scroll" data-editor-ribbon-scroll data-editor-key="ribbon-scroll">${renderEditorRibbonGroups(ctx, [...spec.ribbon, workspace])}</div>
+        <button class="editor-workspace__tool editor-workspace__ribbon-toggle" type="button" data-editor-ribbon-toggle
+          data-editor-key="ribbon-toggle" aria-expanded="${ribbon === 'expanded'}" aria-label="${grip.toggle}" title="${grip.toggle}">
+          <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 15 6-6 6 6"/></svg>
+        </button>${spec.ribbonNotice ? `<div class="editor-workspace__ribbon-notice" data-editor-key="ribbon-notice">${spec.ribbonNotice}</div>` : ''}
+      </div>
         <div class="editor-workspace__ribbon-grip" data-editor-workspace-ribbon-grip data-editor-key="ribbon-grip"
-          role="separator" tabindex="0" aria-orientation="horizontal" aria-label="工具栏高度" aria-valuemin="0" aria-valuemax="1"
-          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="拖动或双击切换工具栏密度"></div>`
+          role="separator" tabindex="0" aria-orientation="horizontal" aria-label="功能区高度" aria-valuemin="0" aria-valuemax="1"
+          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="上下拖动或按方向键切换功能区密度"></div>`
         : '<button type="button" class="mini-action editor-workspace__mode" data-editor-workspace-action="mode" data-editor-key="editor-workspace-mode">高级模式</button>'}
     </header>`,
     documents: `<nav class="editor-workspace__documents" data-editor-workspace-documents aria-label="浏览实例"${advanced && (!spec.temporaryView || spec.instancesVisible) ? '' : ' hidden'}>

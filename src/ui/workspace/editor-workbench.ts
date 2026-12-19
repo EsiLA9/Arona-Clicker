@@ -4,7 +4,7 @@ import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type Au
 import { resolveAuthorSemanticReference } from './author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { entityRoutes } from './entity-routes';
-import { authorVersionAction, authorVersionButtons, AuthorFileVersionSelection, hasAuthorFileVersionTarget, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
+import { authorVersionAction, authorVersionCommands, AuthorFileVersionSelection, hasAuthorFileVersionTarget, type AuthorFileVersionTarget, type AuthorFileView } from './author-file-versions';
 import type { EditorWorkspaceTheme } from './editor-workspace-appearance';
 import type { EditorReturn } from './editor-return';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
@@ -12,7 +12,8 @@ import type { PackWorkingCopy } from '../../data-services/datapack/working-copy'
 import { createEditorBrowseInstanceManager, type EditorBrowseInstanceState, type WorkbenchToolState } from './editor-browse-instances';
 import { EditorExplorerService } from './editor-explorer-service';
 import { createEditorWorkspaceColumn, createEditorWorkspaceFrame } from './editor-workspace-frame';
-import { editorLayout, editorToolIcon, editorWorkspaceEdges, renderEditorToolGroup, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
+import { editorLayout, editorToolIcon, editorWorkspaceEdges, type EditorLayoutState, type EditorWorkspaceChrome, type EditorWorkspaceRailItem, type EditorWorkspaceView } from './editor-workspace';
+import { renderEditorRibbonCommand, type EditorRibbonGroup } from './editor-ribbon';
 import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
 import type { AuthorWorkbenchClosePlan } from './author-workbench-close';
 import type { UIContext } from '../runtime/context';
@@ -88,7 +89,7 @@ export interface EditorWorkbenchExternalSession {
 }
 
 export interface EditorWorkbenchBusinessChrome {
-  readonly commands: string;
+  readonly ribbon?: readonly EditorRibbonGroup[];
   readonly status: string;
   readonly canDuplicate: boolean;
   readonly temporaryView?: boolean;
@@ -148,7 +149,7 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
       ...(instance.kind === 'tool' || instance.target?.view === 'blank' ? { locatable: false } : {}),
     })),
     canDuplicate: business?.canDuplicate ?? false,
-    commands: business?.commands ?? '', status: business?.status ?? '尚未打开浏览实例',
+    ribbon: business?.ribbon ?? [], status: business?.status ?? '尚未打开浏览实例',
   };
 }
 
@@ -490,7 +491,7 @@ export class EditorWorkbench {
     });
   }
 
-  private renderRibbonChoices(ctx: UIContext): string {
+  private renderRibbonChoices(ctx: UIContext): EditorRibbonGroup | undefined {
     const session = this.getContentSession?.();
     if (this.observeChoices?.session !== session) {
       this.observeChoices?.release();
@@ -504,7 +505,7 @@ export class EditorWorkbench {
       }) };
     }
     const choices = session?.selections();
-    if (!session || !choices?.length) { this.choiceRibbon = undefined; this.choiceNotice = ''; return ''; }
+    if (!session || !choices?.length) { this.choiceRibbon = undefined; this.choiceNotice = ''; return; }
     const before = this.choiceRibbon;
     if (!before || before.session !== session || choices.length !== before.choices.length
       || choices.some((choice, i) => choice !== before.choices[i])) {
@@ -512,17 +513,24 @@ export class EditorWorkbench {
     }
     const { token } = this.choiceRibbon!;
     const e = ctx.escapeHtml;
-    return renderEditorToolGroup('已选版本', '<div class="editor-author-choice-list" data-author-version-choices data-editor-key="ribbon:' + token + '">'
+    const target = 'editor-ribbon-choices-' + this.ribbonOwner;
+    const list = '<div id="' + target + '" class="editor-author-choice-list" data-author-version-choices'
+      + ' data-editor-key="ribbon-choices" popover="auto" role="region" aria-label="已选版本">'
+      + '<strong>已选版本</strong>'
       + (this.choiceNotice ? '<p role="alert">' + e(this.choiceNotice) + '</p>' : '')
       + choices.map(choice => {
         const address = contentIdKey(choice.key);
         const name = authorChoiceTitle(choice);
         const label = contentModeLabel[choice.mode] + (choice.kind === 'unavailable' ? ' · 读取失败' : '');
-        return '<div class="editor-author-choice-row"><span title="' + e(choice.key.mod + ' · ' + choice.key.id + ' · ' + choice.source.label) + '">'
-          + e(name + ' · ' + label) + '</span><button type="button" class="mini-action" data-editor-workspace-action="author-file-version"'
-          + ' data-author-version-clear="' + e(address) + '" ' + ribbonOwnerAttribute + '="' + token
-          + '" aria-label="' + e('将 ' + name + ' 切回当前编辑') + '">切回当前</button></div>';
-      }).join('') + '</div>');
+        return '<div class="editor-author-choice-row" data-editor-key="' + e('ribbon-choice:' + address) + '"><span title="'
+          + e(choice.key.mod + ' · ' + choice.key.id + ' · ' + choice.source.label) + '">' + e(name + ' · ' + label) + '</span>'
+          + renderEditorRibbonCommand(ctx, { kind: 'clear-version', id: 'clear-version:' + token + ':' + address,
+            address, owner: token, label: '切回当前', ariaLabel: '将 ' + name + ' 切回当前编辑' }) + '</div>';
+      }).join('') + '</div>';
+    return { id: 'selected-versions', label: '已选版本', items: [
+      { kind: 'popover', id: 'ribbon-choices-toggle', icon: 'pack', label: '已选版本 · ' + choices.length, target },
+      { kind: 'slot', id: 'selected-versions', html: list },
+    ] };
   }
 
   backActive(): boolean {
@@ -686,19 +694,20 @@ export class EditorWorkbench {
     const versions = business && !business.temporaryView
       ? business.fileVersions === undefined ? this.activeFileVersions(ctx) : business.fileVersions ?? undefined : undefined;
     const declaration = versions?.contentId ? this.declarationControls : undefined;
-    const versionCommands = declaration
-      ? renderEditorToolGroup('声明版本', authorVersionButtons(true)) + declaration.confirmation(ctx)
-      : hasAuthorFileVersionTarget(versions) && !versions.contentId
-        ? renderEditorToolGroup('文件版本', authorVersionButtons(true, versions, { baselineOnly: true })) : '';
-    const commands = (business?.commands ?? '') + versionCommands;
-    const owned = business && { ...business, status: business.status + (declaration?.status(ctx) ?? ''), commands: token && commands
-      // A keyed boundary prevents the reconciler from silently repurposing a retained control
-      // (e.g. the Save button for a different Story tab) by mutating its ownership attribute.
-      ? `<div data-editor-key="workbench-ribbon:${token}" style="display:contents">${commands.replace(
-        /<(button|a|input|select)\b/gi, `<$1 ${ribbonOwnerAttribute}="${token}"`)} </div>`
-      : commands };
-    const chrome = createEditorWorkbenchChrome(composition, owned);
-    if (!business?.temporaryView) chrome.commands += this.renderRibbonChoices(ctx);
+    const ribbon: EditorRibbonGroup[] = [];
+    if (token) {
+      ribbon.push(...(business?.ribbon ?? []).map(group => ({ ...group, owner: token })));
+      if (declaration) {
+        ribbon.push({ id: 'declaration-versions', label: '声明版本', layout: 'versions', owner: token, items: authorVersionCommands() });
+      } else if (hasAuthorFileVersionTarget(versions) && !versions.contentId) {
+        ribbon.push({ id: 'file-versions', label: '文件版本', layout: 'versions', owner: token,
+          items: authorVersionCommands(versions, { baselineOnly: true }) });
+      }
+    }
+    const choices = business?.temporaryView ? undefined : this.renderRibbonChoices(ctx);
+    if (choices) ribbon.push(choices);
+    const owned = business && { ...business, status: business.status + (declaration?.status(ctx) ?? '') };
+    const chrome = { ...createEditorWorkbenchChrome(composition, owned), ribbon, ribbonNotice: declaration?.confirmation(ctx) };
     return { context: composition, chrome, frame: createEditorWorkspaceFrame('editor-workbench', columns) };
   }
 

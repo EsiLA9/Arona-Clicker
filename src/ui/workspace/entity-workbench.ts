@@ -287,7 +287,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             : '当前声明尚未就绪、已不存在或存在多解。未提交输入仍保留。') + '</p>'
             + (readOnly ? [] : [...draft.inputs]).map(([field, input]) => '<p>' + e(field) + '</p><pre>' + e(input.text) + '</pre>').join(''),
           bind(_root, signal) { observe(signal); } })],
-        canDuplicate: false, commands: '', status: '声明不可用',
+        canDuplicate: false, status: '声明不可用',
       };
       const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
       const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
@@ -461,7 +461,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           },{signal});
         },
       }));
-      return {columns, canDuplicate:true,commands:'',status:row.source};
+      return {columns, canDuplicate:true,status:row.source};
     },
   };
 }

@@ -32,7 +32,7 @@ it('resolves historical navigation by same project, type and ID and uses one pla
   expect(resolve(['areas'], id)).toEqual({ kind:'ambiguous' });
 });
 
-import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionAction, authorVersionButtons, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
+import { AuthorFileVersionSelection, authorRawFileVersionAction, authorVersionAction, authorVersionButtons, authorVersionCommands, type AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import type { PackWorkingCopy } from '../../../src/data-services/datapack/working-copy';
 
 const path = 'items/multiple.json';
@@ -159,8 +159,8 @@ it('retains the real declaration trial switch and never exposes or executes it i
   const control = { dataset: { authorVersion: 'trial' } };
   expect(authorVersionAction(control)).toBe('trial');
   expect(authorRawFileVersionAction(control)).toBeUndefined();
-  expect(authorVersionButtons(true)).toContain('data-author-version="trial"');
-  expect(authorVersionButtons(false, undefined, {baselineOnly:true})).not.toContain('data-author-version="trial"');
+  expect(authorVersionCommands().some(item => item.action === 'trial')).toBe(true);
+  expect(authorVersionButtons()).not.toContain('data-author-version="trial"');
   const { target, read, replace } = fixture();
   const versions = new AuthorFileVersionSelection();
   versions.choose('trial' as never, target, () => {});

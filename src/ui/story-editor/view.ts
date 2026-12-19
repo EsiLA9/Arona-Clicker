@@ -26,7 +26,7 @@ import type { UIContext } from '../runtime/context';
 import { renderChatEntry, renderStoryClickPreview } from '../components/story/story';
 import { type WorkspaceColumnSpec, workspaceColumns } from '../components/shared/workspace-frame';
 import { renderWorkspaceTitlebar } from '../components/shared/workspace-titlebar';
-import { renderEditorTool, renderEditorToolGroup } from '../workspace/editor-workspace';
+import type { EditorRibbonGroup } from '../workspace/editor-ribbon';
 import { storyEditingMods } from './identity';
 import type { EditorWorkbenchBusinessChrome, EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
@@ -430,12 +430,12 @@ function editorInsertCommands(editable: boolean): string {
     + button('moveToCharaspace', '添加角色空间移动', !editable);
 }
 
-function storyRibbonTools(ctx: UIContext, state: StoryEditorState, actions: StoryDocumentActions): string {
-  if (state.preview) return renderEditorToolGroup('试播',
-    renderEditorTool(ctx, 'stop', '退出试播', 'close-preview', { kind: 'authoring' }));
-  return actions.preview.visible ? renderEditorToolGroup('试播',
-    renderEditorTool(ctx, 'play', '试播', 'preview',
-      { kind: 'authoring', key: 'quick-preview', reason: actions.preview.disabledReason })) : '';
+function storyRibbonTools(state: StoryEditorState, actions: StoryDocumentActions): readonly EditorRibbonGroup[] {
+  if (!state.preview && !actions.preview.visible) return [];
+  return [{ id: 'story-preview', label: '试播', items: [state.preview
+    ? { kind: 'authoring', id: 'ribbon:close-preview', icon: 'stop', label: '退出试播', action: 'close-preview' }
+    : { kind: 'authoring', id: 'quick-preview', icon: 'play', label: '试播', action: 'preview',
+      disabled: Boolean(actions.preview.disabledReason), title: actions.preview.disabledReason }] }];
 }
 
 export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorState,
@@ -463,7 +463,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
     temporaryView, viewOverride: temporaryView ? 'three' : undefined,
     canDuplicate: !temporaryView && Boolean(state.target
       && !(instances.instances.find(instance => instance.id === instances.activeBrowseInstanceId)?.state as StoryBrowseInstanceState | undefined)?.unavailable),
-    commands: editorLayout.state.mode === 'advanced' ? storyRibbonTools(ctx, state, actions) : '',
+    ribbon: editorLayout.state.mode === 'advanced' ? storyRibbonTools(state, actions) : undefined,
     status: `<span title="${e(state.readOnlyReason ?? source)}">${e([source, access].filter(Boolean).join(' · '))}</span>
       <span title="${e(state.selectedNodeId ?? state.target?.id ?? title)}">${e([title, state.selectedNodeId].filter(Boolean).join(' / '))}</span>
       <div class="editor-workspace__feedback"><span title="${e(message ?? saved)}" role="status">${e([saved, message].filter(Boolean).join(' · '))}</span>
@@ -659,5 +659,5 @@ export function createStoryDirectoryBusinessProjection(ctx: UIContext,
       footer: `<p class="editor-author-hint" data-editor-key="directory-status" role="status"${directory.status() ? '' : ' hidden'}>${ctx.escapeHtml(directory.status())}${directory.hasWriteConflict()
         ? ' <button type="button" class="mini-action" data-directory-action="reload-latest">放弃未保存输入并重新载入</button>' : ''}</p>`, bind }),
   ];
-  return { columns, commands: '', canDuplicate: false, instancesVisible: true, status: directory.status() || '目录管理' };
+  return { columns, canDuplicate: false, instancesVisible: true, status: directory.status() || '目录管理' };
 }

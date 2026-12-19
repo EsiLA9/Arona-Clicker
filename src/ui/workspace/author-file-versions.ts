@@ -7,7 +7,7 @@ import { sameWorkingFileInput, type PackWorkingCopy } from '../../data-services/
 import type { UIContext } from '../runtime/context';
 import { entityRoute } from './entity-routes';
 import type { AuthorSemanticReferenceResolution } from './author-semantic-reference';
-import { editorToolIcon } from './editor-workspace';
+import type { EditorRibbonCommand } from './editor-ribbon';
 
 type Source = Parameters<RuntimeWorkbenchPort['readAuthorEditorFileVersion']>[2];
 type Mode = 'current' | Source;
@@ -135,24 +135,32 @@ export function authorRawFileVersionAction(control: Pick<HTMLElement, 'dataset'>
 const unavailableBaseline = '这份文件没有可读取的同路径原版。';
 const originalFileOption = { label: labels.baseline, title: '查看作者工程中相同路径的原版文件，不是历史声明或采用产物。' };
 
-export function authorVersionButtons(ribbon: boolean, target?: AuthorFileVersionTarget,
-  options: { readonly baselineOnly?: boolean } = {}): string {
-  const klass = ribbon ? 'editor-workspace__tool' : 'mini-action';
-  const action = ribbon ? ' data-editor-workspace-action="author-file-version"' : '';
+type VersionCommand = Extract<EditorRibbonCommand, { kind: 'version' }>;
+
+export function authorVersionCommands(target?: AuthorFileVersionTarget,
+  options: { readonly baselineOnly?: boolean } = {}): VersionCommand[] {
   const icons = { baseline: 'pack', trial: 'restart', current: 'edit' } as const;
-  return (Object.entries(versionTabs) as [DeclarationModeAction, typeof versionTabs[DeclarationModeAction]][])
-    .filter(([key]) => !options.baselineOnly || key !== 'trial').map(([key, declarationOption]) => {
-    const option = options.baselineOnly && key === 'baseline' ? originalFileOption : declarationOption;
-    const unavailable = key === 'baseline' && target
-      && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, 'baseline') === false
-      ? unavailableBaseline : undefined;
-    const hint = unavailable ? ` disabled data-author-version-unavailable aria-label="${option.label}：${unavailable}"` : '';
-    return `<button type="button" class="${klass}" data-author-version="${key}" data-editor-key="author-version:${key}"${action}
-      aria-pressed="${key === 'current'}" title="${unavailable ?? option.title}"${hint}>${ribbon ? editorToolIcon(icons[key]) : ''}<span>${option.label}</span></button>`;
-  }).join('')
-    + `<button type="button" class="${klass}" data-author-version="use" data-editor-key="author-version:use"${action}
-      disabled>${ribbon ? editorToolIcon('check') : ''}<span data-author-version-label>设为当前编辑版</span></button>
-      <button type="button" class="${klass}" data-author-version="cancel" data-editor-key="author-version:cancel"${action} hidden>取消替换</button>`;
+  const choices = (Object.entries(versionTabs) as [DeclarationModeAction, typeof versionTabs[DeclarationModeAction]][])
+    .filter(([key]) => !options.baselineOnly || key !== 'trial').map(([key, declarationOption]): VersionCommand => {
+      const option = options.baselineOnly && key === 'baseline' ? originalFileOption : declarationOption;
+      const unavailable = key === 'baseline' && target
+        && target.runtime.hasAuthorEditorFileVersion?.(target.copy.recordId, target.path, 'baseline') === false
+        ? unavailableBaseline : undefined;
+      return { kind: 'version', id: 'author-version:' + key, action: key, icon: icons[key],
+        label: option.label, pressed: key === 'current', disabled: Boolean(unavailable), unavailable: Boolean(unavailable),
+        title: unavailable ?? option.title, ariaLabel: unavailable ? option.label + '：' + unavailable : undefined };
+    });
+  return [...choices,
+    { kind: 'version', id: 'author-version:use', action: 'use', icon: 'check', label: '设为当前编辑版', size: 'prominent', disabled: true },
+    { kind: 'version', id: 'author-version:cancel', action: 'cancel', label: '取消替换', hidden: true }];
+}
+
+export function authorVersionButtons(): string {
+  return authorVersionCommands(undefined, { baselineOnly: true }).map(command =>
+    '<button type="button" class="mini-action" data-author-version="' + command.action + '" data-editor-key="' + command.id + '"'
+    + (command.pressed !== undefined ? ' aria-pressed="' + command.pressed + '"' : '')
+    + (command.title ? ' title="' + command.title + '"' : '') + (command.disabled ? ' disabled' : '') + (command.hidden ? ' hidden' : '')
+    + '><span' + (command.action === 'use' ? ' data-author-version-label' : '') + '>' + command.label + '</span></button>').join('');
 }
 
 export class AuthorFileVersionSelection {

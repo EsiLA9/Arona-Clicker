@@ -204,5 +204,5 @@ export function createWorkbenchDatapackManagement(ctx: UIContext, workspace?: Da
     scroll: slot === 'center' && !fixedRecordId ? 'content' : 'auto', title, content: content(),
     footer: slot === 'center' && (!fixedRecordId || fixed) ? renderFooter(ctx, model) : undefined,
   }));
-  return { columns, canDuplicate: false, commands: '', status: '数据包管理' };
+  return { columns, canDuplicate: false, status: '数据包管理' };
 }

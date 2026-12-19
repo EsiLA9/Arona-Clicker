@@ -285,7 +285,7 @@ export class AuthorDeclarationControls {
     const e = ctx.escapeHtml;
     const changed = plan.changedFields.join('、');
     const pending = plan.pendingInputs.map(({ field }) => field).join('、');
-    return '<div class="editor-author-choice-list" data-author-version-warning role="alert">'
+    return '<div class="editor-author-version-confirmation" data-author-version-warning role="alert">'
       + '<strong>' + e('只替换“' + plan.name + '”（' + plan.key.id + '）') + '</strong>'
       + '<p>' + e('所选来源：' + plan.sourceLabel + '。' + (changed ? '覆盖字段：' + changed + '。' : '声明内容相同。')
         + (pending ? '丢弃此声明的待处理输入：' + pending + '。' : '')

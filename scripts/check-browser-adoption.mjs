@@ -236,7 +236,7 @@ try {
     const initialLayout = await layout();
     assert.equal(await evaluate("Boolean(document.querySelector('[data-editor-workspace-action=toggle-focus]'))"), false);
     const ribbon = '.editor-workspace__ribbon';
-    const ribbonControls = () => evaluate(`[...document.querySelectorAll('${ribbon} button, ${ribbon} select')].map(el =>
+    const ribbonControls = () => evaluate(`[...document.querySelectorAll('${ribbon} button:not([data-editor-ribbon-toggle]):not([popovertarget^="editor-ribbon-choices-"]):not([data-author-version-clear]), ${ribbon} select')].map(el =>
       el.dataset.editorWorkspaceAction || el.dataset.authoringAction || el.dataset.editorAction || 'view')`);
     const coreControls = ['view','theme','mode','back'];
     assert.deepEqual(await ribbonControls(), coreControls, 'World should no longer duplicate the left tree commands in Ribbon');
@@ -702,7 +702,7 @@ try {
         assert.ok(gripHit.visible, JSON.stringify({ width, density, ...gripHit }));
         await setDensity(density);
         const fit = await evaluate(`(() => {
-          const ribbon = document.querySelector('.editor-workspace__ribbon');
+          const ribbon = document.querySelector('[data-editor-ribbon-scroll]');
           const rect = ribbon.getBoundingClientRect();
           const controls = [...ribbon.querySelectorAll('.editor-workspace__tool:not([hidden])')];
           const sameRow = group => {
@@ -729,15 +729,18 @@ try {
             iconScale:use.querySelector('svg').getBoundingClientRect().width > selectors[0].querySelector('svg').getBoundingClientRect().width,
             neutral:getComputedStyle(use).backgroundColor === 'rgba(0, 0, 0, 0)',
             rounded:corners.every(row => row[0] !== '0px' && new Set(row).size === 1),
-            sameWorkspaceRow:sameRow(workspace), reachable:controls.filter(el => !el.disabled).every(el => {
+            sameWorkspaceRow:sameRow(workspace), sameVersionRow:sameRow(selectors.concat(use)), reachable:controls.filter(el => !el.disabled).every(el => {
               el.scrollIntoView({block:'nearest',inline:'nearest'});
               const r=el.getBoundingClientRect(), hit=document.elementFromPoint((r.left+r.right)/2, (r.top+r.bottom)/2);
               return hit === el || el.contains(hit);
             }) };
         })()`);
-        assert.ok(fit.inside && fit.column && fit.large && fit.commandGroup && fit.separator && fit.iconScale && fit.neutral
-          && fit.rounded && fit.sameWorkspaceRow && fit.reachable, JSON.stringify(fit));
-        if (density === 'expanded') assert.equal(fit.clientHeight, 100, JSON.stringify(fit));
+        assert.ok(fit.inside && fit.commandGroup && fit.separator && fit.neutral && fit.rounded && fit.sameWorkspaceRow && fit.reachable, JSON.stringify(fit));
+        if (density === 'expanded') {
+          assert.ok(fit.column && fit.large && fit.iconScale && fit.height >= 100, JSON.stringify(fit));
+        } else {
+          assert.ok(fit.sameVersionRow && fit.height <= 36, JSON.stringify(fit));
+        }
         narrowRibbon.push(fit);
       }
     }

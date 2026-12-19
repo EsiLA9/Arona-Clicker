@@ -1234,5 +1234,5 @@ export function createWorldEditorBusinessProjection(ctx: UIContext, session: Wor
   const status = mode === 'baseline' ? '上一大版本 · 只读' : mode === 'lastRunnable' ? '上次可运行 · 只读'
     : mode === 'current' ? '当前编辑' : '当前运行内容';
   return { columns: createWorldEditorBusinessColumns(ctx, session, copies, onSaveError, authoringSource, openCondition, openList, openAction,
-    onCreated, openDeviceQuery, view), canDuplicate: true, commands: '', status };
+    onCreated, openDeviceQuery, view), canDuplicate: true, status };
 }

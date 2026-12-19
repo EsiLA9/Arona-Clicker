@@ -34,7 +34,7 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     } },
   ] }) }) });
   host.registerTool({ id: 'test-inspection', name: '检查', icon: '', create: () => ({ tool: {} }), dispose,
-    project: ctx => ({ commands: '<button type="button" data-test-ribbon>检查命令</button>', status: '', canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
+    project: ctx => ({ ribbon: [{ id:'test', label:'检查', items:[{ kind:'workspace', id:'test-ribbon', action:'inspect', icon:'check', label:'检查命令' }] }], status: '', canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
       slot: 'center', key: 'editor-content', bindingKey: 'test-inspection', title: '检查', workspaceOwner: 'editor-workbench',
       hostId: 'test-inspection', themeScope: 'center.editor', content: '<button type="button" data-test-inspect>检查</button>',
       bind: (node, signal) => { node.addEventListener('click', handled, { signal }); },
@@ -54,7 +54,7 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     expect(root.querySelector('[data-editor-placement-key="first"]')).toBeNull();
     click('[data-editor-work-type="test-inspection"]');
     const tool = controller.browseInstances.active!;
-    const ribbon = root.querySelector<HTMLButtonElement>('[data-test-ribbon]')!;
+    const ribbon = root.querySelector<HTMLButtonElement>('[data-editor-key="test-ribbon"]')!;
     expect(host.guardRibbonCommand(ribbon)).toBe(true);
     const staleRibbon = ribbon.cloneNode(true) as HTMLButtonElement;
     const oldButton = root.querySelector<HTMLButtonElement>('[data-test-inspect]')!;
@@ -67,14 +67,14 @@ it('registers a composed Explorer and a Tool without Workbench business branches
     expect(controller.activateEditorBrowseInstance(tool.id)).toBe(true);
     click('[data-test-inspect]');
     expect(handled).toHaveBeenCalledTimes(2);
-    const currentRibbon = root.querySelector<HTMLButtonElement>('[data-test-ribbon]')!;
+    const currentRibbon = root.querySelector<HTMLButtonElement>('[data-editor-key="test-ribbon"]')!;
     expect(currentRibbon).not.toBe(ribbon);
     expect(host.guardRibbonCommand(currentRibbon)).toBe(true);
     currentRibbon.parentElement!.append(staleRibbon);
     expect(host.guardRibbonCommand(staleRibbon)).toBe(false);
     const executed = vi.fn();
     root.addEventListener('click', event => {
-      if (event.target instanceof Element && event.target.hasAttribute('data-test-ribbon')) executed();
+      if (event.target instanceof Element && event.target.matches('[data-editor-key="test-ribbon"]')) executed();
     });
     staleRibbon.click();
     currentRibbon.click();

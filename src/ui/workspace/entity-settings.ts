@@ -149,6 +149,6 @@ export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
           },{signal});
         },
       }));
-      return {columns,commands:'',status:draft.id,canDuplicate:false};
+      return {columns,status:draft.id,canDuplicate:false};
     }};
 }

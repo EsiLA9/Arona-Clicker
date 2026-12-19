@@ -25,7 +25,37 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   const player = await gameTheme();
   const playerColor = await css();
   await openEditor();
+  const header = '[data-editor-workspace-header]';
+  const ribbon = '[data-editor-ribbon-scroll]';
+  const toggle = '[data-editor-ribbon-toggle]';
+  const grip = '[data-editor-workspace-ribbon-grip]';
+  const density = () => evaluate('document.querySelector(' + JSON.stringify(header) + ').dataset.editorWorkspaceRibbon');
+  const height = () => evaluate('document.querySelector(' + JSON.stringify(ribbon) + ').getBoundingClientRect().height');
+  assert.equal(await density(), 'expanded');
+  assert.ok(await height() >= 100);
+  await clickVisible(toggle);
+  assert.equal(await density(), 'compact');
+  assert.ok(await height() <= 36);
+  await evaluate('document.querySelector(' + JSON.stringify(grip) + ').focus()');
+  for (const type of ['rawKeyDown', 'keyUp']) {
+    await send('Input.dispatchKeyEvent', {type, key:'ArrowDown', code:'ArrowDown', windowsVirtualKeyCode:40});
+  }
+  assert.equal(await density(), 'expanded');
+  const start = await evaluate(`(() => {
+    const grip = document.querySelector(${JSON.stringify(grip)});
+    const rect = grip.getBoundingClientRect(), x = rect.x + rect.width / 2, y = rect.y + rect.height / 2;
+    return document.elementFromPoint(x, y) === grip ? { x, y } : null;
+  })()`);
+  assert.ok(start, 'grip was not hit-testable');
+  await send('Input.dispatchMouseEvent', { type:'mousePressed', button:'left', buttons:1, clickCount:1, ...start });
+  await send('Input.dispatchMouseEvent', { type:'mouseMoved', button:'left', buttons:1, x:start.x, y:start.y - 24 });
+  await send('Input.dispatchMouseEvent', { type:'mouseReleased', button:'left', buttons:0, clickCount:1, x:start.x, y:start.y - 24 });
+  assert.equal(await density(), 'compact');
+  await send('Emulation.setDeviceMetricsOverride', {width:260, height:760, deviceScaleFactor:1, mobile:false});
+  assert.equal(await evaluate('document.querySelector(' + JSON.stringify(ribbon) + ').scrollWidth > document.querySelector('
+    + JSON.stringify(ribbon) + ').clientWidth'), true);
   await clickVisible('[data-editor-workspace-action="theme"]');
+  await send('Emulation.clearDeviceMetricsOverride');
   const id = await evaluate("Array.from(document.querySelectorAll('.theme-swatch.group')).find(el => el.style.getPropertyValue('--swatch').toLowerCase() !== document.documentElement.style.getPropertyValue('--ac-primary').toLowerCase())?.dataset.activateGroup");
   assert.ok(id, 'no alternate editor theme');
   await clickVisible('[data-activate-group=' + JSON.stringify(id) + ']');
@@ -47,7 +77,8 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   else await openEditor();
   assert.equal(await group(), id);
   assert.equal(await css(), color);
+  assert.equal(await density(), 'compact', 'Ribbon density was lost after reload');
   assert.equal(await gameTheme(), player);
   assert.equal(watched.filter(x => x.exceptionDetails).length, 0);
-  console.log(JSON.stringify({editorTheme:id, color, playerColor, reentry:true, reload:true, gameUnchanged:true}));
+  console.log(JSON.stringify({editorTheme:id, color, playerColor, reentry:true, reload:true, gameUnchanged:true, ribbon: { nativeToggle:true, drag:true, keyboard:true, narrowScroll:true, persisted:true }}));
 }

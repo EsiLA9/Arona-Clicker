@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EditorWorkbench, type EditorWorkbenchExternalSession } from '../../../src/ui/workspace/editor-workbench';
 import type { AuthorFileVersionTarget } from '../../../src/ui/workspace/author-file-versions';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
+import { renderEditorRibbonGroups } from '../../../src/ui/workspace/editor-ribbon';
 import { AuthorContentSession } from '../../../src/data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead } from '../../../src/data-services/authoring/author-content-sources';
 import type { ContentId } from '../../../src/data-services/authoring/content-id';
@@ -63,7 +64,7 @@ function fixture() {
       } as unknown as AuthorFileVersionTarget;
     },
     project: (_ctx, _instance, _slots, view) => ({
-      canDuplicate:true, commands:'<button data-editor-key="play">保留试播</button>', status:'正常业务状态',
+      canDuplicate:true, ribbon:[{ id:'play', label:'试播', items:[{ kind:'authoring', id:'play', action:'preview', icon:'play', label:'保留试播' }] }], status:'正常业务状态',
       columns:[{ ...center, content:'<textarea id="same">' + (view?.declaration?.value as {name:string} | undefined)?.name + '</textarea>' }],
     }),
   });
@@ -71,7 +72,7 @@ function fixture() {
   function refresh() {
     const input = workbench.projectActive(ctx);
     const rendered = workbench.project(ctx, input, undefined, { explorerColumn:left });
-    shell.querySelector('.editor-workspace__ribbon')!.innerHTML = rendered.chrome.commands;
+    shell.querySelector('.editor-workspace__ribbon')!.innerHTML = renderEditorRibbonGroups(ctx, rendered.chrome.ribbon) + (rendered.chrome.ribbonNotice ?? '');
     workbench.reflectFileVersionView(shell);
     return rendered;
   }
@@ -156,7 +157,9 @@ describe('editor workbench declaration versions', () => {
     const previous = f.shell.querySelector<HTMLButtonElement>('[data-author-version-clear]')!;
     f.workbench.browseInstances.clearActivity();
     const snapshot = f.refresh();
-    expect(snapshot.chrome.commands).toContain('已选版本');
+    expect(snapshot.chrome.ribbon.map(group => group.id)).toContain('selected-versions');
+    expect(f.shell.querySelector<HTMLButtonElement>('[popovertarget]')?.textContent).toBe('已选版本 · 1');
+    expect(f.shell.querySelector('[data-author-version-choices]')?.getAttribute('popover')).toBe('auto');
     expect(f.workbench.changeActiveFileVersion(ctx, previous, () => false, f.refresh)).toBeUndefined();
     expect(f.session.choice(A)).toBeDefined();
     f.press('[data-author-version-clear]');
