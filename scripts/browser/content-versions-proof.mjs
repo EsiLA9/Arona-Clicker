@@ -297,6 +297,8 @@ export async function runContentVersionsProof(harness) {
     const pendingCount = key => evaluate(`versionReadinessProbe.holds[${JSON.stringify(key)}].reads`);
     const readiness = [];
     try {
+      if (!await evaluate(`[...document.querySelector(${JSON.stringify(explorer + ' [data-editor-explorer-control="category"]')})?.options ?? []]
+        .some(option => option.value === 'stories')`)) await clickVisible(rail('story'));
       await select(explorer + ' [data-editor-explorer-control="category"]', 'stories');
       for (const [key, name, firstMode, pendingMode, draft, historical] of [
         [id.b, b(2).name, 'baseline', 'trial', 'ENGINE-PROOF-B2', 'ENGINE-PROOF-B1'],
