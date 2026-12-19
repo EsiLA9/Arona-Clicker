@@ -211,7 +211,7 @@ export class EditorWorkbench {
 
   constructor(tools: readonly WorkbenchToolProvider[] = [], explorers: readonly WorkbenchExplorerRegistration[] = [],
     private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined,
-    private readonly refreshVersionView?: () => void,
+    private readonly refreshVersionView?: (controlsOnly?: boolean) => void,
     private readonly getContentSession?: () => AuthorContentVersionPort | undefined) {
     this.registerTool({
       id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',
@@ -495,7 +495,7 @@ export class EditorWorkbench {
     } } || undefined;
     return { generation, declaration, historical, semanticReference, canWrite: () => !historical
       && (!binding || (declaration?.mode === 'current' && !declaration.blocked && this.declarationControls === binding
-        && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key) && !binding.session.restoration(binding.referenceOwner())))
+        && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key) && !binding.session.restoration(binding.referenceOwner(), binding.key)))
       && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
       && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout };
@@ -552,7 +552,7 @@ export class EditorWorkbench {
     }
     const declarationTarget = { ...target, contentId: target.contentId };
     const old = this.declarationControls;
-    if (old?.session === session && old.encoded === contentIdKey(target.contentId)) {
+    if (old?.session === session && old.encoded === contentIdKey(target.contentId) && old.matches(target)) {
       old.updateTarget(declarationTarget);
       return;
     }
@@ -564,7 +564,7 @@ export class EditorWorkbench {
     const binding = new AuthorDeclarationControls(session, declarationTarget, stillBound, sourceChanged => {
       if (!stillBound()) return;
       if (sourceChanged) this.fileViewGeneration = ++this.lastFileViewGeneration;
-      this.refreshVersionView?.();
+      this.refreshVersionView?.(!sourceChanged);
     });
     this.replaceDeclarationControls(binding);
     binding.attach();
@@ -640,7 +640,7 @@ export class EditorWorkbench {
     const ribbon = shell.querySelector<HTMLElement>('.editor-workspace__ribbon');
     if (!ribbon || !ribbon.querySelector('[data-author-version="current"]')) this.fileVersionSelection.clear();
     if (ribbon) {
-      if (this.declarationControls) this.declarationControls.reflect(ribbon);
+      if (this.declarationControls) this.declarationControls.reflect(shell);
       else this.fileVersionSelection.reflect(ribbon);
     }
     const modern = this.declarationControls?.view();
@@ -923,7 +923,7 @@ export class EditorWorkbench {
     const choices = business?.temporaryView ? undefined : this.renderRibbonChoices(ctx);
     if (choices) ribbon.push(choices);
     const owned = business && { ...business, status: business.status + (declaration?.status(ctx) ?? '') };
-    const chrome = { ...createEditorWorkbenchChrome(composition, owned), ribbon, ribbonNotice: declaration?.confirmation(ctx) };
+    const chrome = { ...createEditorWorkbenchChrome(composition, owned), ribbon, ribbonNotice: declaration ? '<div data-author-confirmation-slot></div>' : undefined };
     return { context: composition, chrome, frame: createEditorWorkspaceFrame('editor-workbench', columns) };
   }
 

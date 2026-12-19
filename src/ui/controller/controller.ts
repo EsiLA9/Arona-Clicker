@@ -486,7 +486,11 @@ export class UIController {
     [...editorExplorerTypes.map(type => ({ ...type, provider: (ctx: UIContext) => this.explorerBindings(this.explorerProviders[type.id](ctx), type.id, ctx) })),
       ...entityExplorers(() => this, seed => this.openWorkbenchToolRecord(seed)).map(type => ({
         ...type, provider: (ctx: UIContext) => this.withExplorerSources(type.id, ctx, type.provider(ctx)),
-       }))], () => this.authoringProjectIndex(), () => this.refreshWorkbenchFileView(),
+       }))], () => this.authoringProjectIndex(), controlsOnly => {
+      if (!controlsOnly) { this.refreshWorkbenchFileView(); return; }
+      const shell = this.root.querySelector<HTMLElement>('[data-editor-workspace]');
+      if (shell) this.workbench.reflectFileVersionView(shell);
+    },
     () => this.workbenchContentRuntime?.getAuthorContentSession?.());
   private readonly datapackExplorer = new DatapackExplorer();
   private readonly worldProjectCache = new Map<string, {

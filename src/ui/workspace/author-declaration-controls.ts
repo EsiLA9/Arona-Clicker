@@ -2,7 +2,7 @@ import { contentIdKey, type ContentId } from '../../data-services/authoring/cont
 import type { AuthorContentChoice, AuthorContentSelection, AuthorContentSession } from '../../data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead, AuthorContentSource } from '../../data-services/authoring/author-content-sources';
 import { prepareAuthorDeclarationRestore, type AuthorDeclarationRestorePlan } from '../../data-services/authoring/author-declaration-restore';
-import type { UIContext } from '../runtime/context';
+import { escapeHtml, type UIContext } from '../runtime/context';
 import { authorVersionAction, type AuthorFileVersionTarget } from './author-file-versions';
 
 export interface AuthorDeclarationView {
@@ -14,13 +14,12 @@ export interface AuthorDeclarationView {
   /** No mode is safe to show until package metadata has been read. */
   readonly blocked?: boolean;
   readonly unavailable?: { readonly message: string };
-  readonly sources?: Availability;
 }
 type Ready = Extract<AuthorContentRead, { kind: 'ready' }>;
 type ModeAction = ReturnType<typeof authorVersionAction>;
 export type AuthorContentVersionPort =
-  Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'>;
-type Availability = Awaited<ReturnType<AuthorContentVersionPort['listSources']>>;
+  Pick<AuthorContentSession, 'probe' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'>;
+type Probe = { pending: true } | { pending: false; error?: string; retry?: boolean; label?: string };
 
 export const contentModeLabel = { baseline: '上一大版本', lastRunnable: '上次可运行', current: '当前编辑' } as const;
 
@@ -38,14 +37,15 @@ export function authorChoiceTitle(choice: AuthorContentSelection): string {
 export class AuthorDeclarationControls {
   readonly key: ContentId;
   readonly encoded: string;
-  private availability?: Availability;
+  private readonly probes = new Map<AuthorContentMode, Probe>();
+  private readonly epoch?: string;
   private current?: Ready;
   private waiting?: 'read' | 'clear' | 'review' | 'restore';
   private notice = '';
   private selection?: AuthorContentSelection;
   private wasBlocked: boolean;
   private restore?: AuthorDeclarationRestorePlan;
-  private revision = 0;
+
   private action = 0;
   private dead = false;
   private release?: () => void;
@@ -57,14 +57,15 @@ export class AuthorDeclarationControls {
     this.key = Object.freeze({ ...target.contentId });
     this.encoded = contentIdKey(this.key);
     this.selection = session.selection(this.key);
-    this.wasBlocked = !!session.restoration(target.copy.recordId);
+    this.epoch = target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch;
+    this.wasBlocked = !!session.restoration(target.copy.recordId, this.key);
   }
 
   attach(): void {
-    this.release = this.session.subscribe(this.key, () => {
+    this.release = this.session.subscribe(this.key, reason => {
       if (!this.active()) return;
       const next = this.session.selection(this.key);
-      const blocked = !!this.session.restoration(this.target.copy.recordId);
+      const blocked = !!this.session.restoration(this.target.copy.recordId, this.key);
       const changed = this.selection !== next || this.wasBlocked !== blocked;
       this.selection = next;
       this.wasBlocked = blocked;
@@ -72,18 +73,29 @@ export class AuthorDeclarationControls {
         this.cancelRestore();
         if (this.waiting !== 'read') this.waiting = undefined;
       }
-      void this.load();
-      this.update(changed);
+      if (reason === 'lastRunnable') { this.probe('lastRunnable'); if (!changed) this.update(false); }
+      // Accepted choices don't invalidate all the available sources. A provider
+      // without its own current value needs that value only when the view uses it.
+      if (!next && !blocked && !this.probes.has('current')) this.loadCurrent();
+      if (changed) this.update(true);
     });
-    void this.load();
+    this.probe('baseline');
+    this.probe('lastRunnable');
+    this.loadCurrent();
+  }
+
+  matches(target: AuthorFileVersionTarget): boolean {
+    return this.target.copy.recordId === target.copy.recordId && this.epoch ===
+      target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch;
   }
 
   updateTarget(target: AuthorFileVersionTarget & { readonly contentId: ContentId }): void {
-    const changed = this.target.copy !== target.copy;
+    const changed = this.target.copy !== target.copy || this.target.contentValue !== undefined && target.contentValue === undefined;
     this.target = target;
     if (changed) {
       this.current = undefined;
-      void this.load();
+      this.probes.delete('current');
+      this.loadCurrent();
     }
   }
 
@@ -91,22 +103,22 @@ export class AuthorDeclarationControls {
 
   view(): AuthorDeclarationView {
     const key = this.key;
-    const preference = this.session.restoration(this.target.copy.recordId);
-    if (preference) return { key, mode: 'current', blocked: true, sources: this.availability,
+    const preference = this.session.restoration(this.target.copy.recordId, key);
+    if (preference) return { key, mode: 'current', blocked: true,
       unavailable: { message: preference.kind === 'loading' ? '正在恢复编辑包的版本选择…' : preference.message } };
     const choice = this.session.selection(key);
     if (choice) {
       const { copy, runtime } = this.target;
       const epoch = runtime.workingCopies.authorSnapshot(copy.recordId)?.root?.recordEpoch;
       if (choice.source.recordId !== copy.recordId || choice.source.recordEpoch !== epoch) {
-        return { key, mode: choice.mode, sources: this.availability, unavailable: { message: '这条历史选择不属于当前作者工程，可切回当前编辑。' } };
+        return { key, mode: choice.mode, unavailable: { message: '这条历史选择不属于当前作者工程，可切回当前编辑。' } };
       }
-      if (choice.kind === 'unavailable') return { key, mode: choice.mode, sources: this.availability,
+      if (choice.kind === 'unavailable') return { key, mode: choice.mode,
         unavailable: { message: choice.message } };
-      return { key, mode: choice.mode, choice, value: choice.value, source: choice.source, sources: this.availability };
+      return { key, mode: choice.mode, choice, value: choice.value, source: choice.source };
     }
     return { key, mode: 'current', value: this.target.contentValue !== undefined ? this.target.contentValue : this.current?.value,
-      source: this.current?.source, sources: this.availability };
+      source: this.current?.source };
   }
 
   dispose(): void {
@@ -117,24 +129,22 @@ export class AuthorDeclarationControls {
 
   private active(): boolean { return !this.dead && this.live(); }
 
-  private async load(): Promise<void> {
-    const revision = ++this.revision;
-    const target = this.target;
-    const stillCurrent = () => this.active() && this.revision === revision && this.target.copy === target.copy;
-    try {
-      const [availability, read] = await Promise.all([
-        this.session.listSources(this.key),
-        !this.session.selection(this.key) && target.contentValue === undefined ? this.session.read(this.key) : undefined,
-      ]);
-      if (!stillCurrent()) return;
-      this.availability = availability;
-      this.current = read?.kind === 'ready' && read.mode === 'current' ? read : undefined;
-      this.update(false);
-    } catch (error) {
-      if (!stillCurrent()) return;
-      this.notice = '无法读取版本：' + message(error);
-      this.update(false);
-    }
+  private loadCurrent(): void {
+    if (this.target.contentValue === undefined && !this.selection && !this.wasBlocked) this.probe('current');
+  }
+
+  private probe(mode: AuthorContentMode): void {
+    const pending = { pending: true } as const;
+    this.probes.set(mode, pending);
+    // Only this key, mode and generation can settle this slot.
+    void this.session.probe(this.key, mode).then(read => {
+      if (!this.active() || this.probes.get(mode) !== pending) return;
+      this.probes.set(mode, read.kind === 'ready' ? { pending: false, label: read.source.label }
+        : { pending: false, error: read.message, retry: read.reason === 'read-failed' || read.reason === 'stale' });
+      const needsValue = mode === 'current' && !this.selection && !this.wasBlocked && this.target.contentValue === undefined;
+      if (needsValue && read.kind === 'ready') this.current = read;
+      this.update(needsValue && read.kind === 'ready');
+    });
   }
 
   change(action: ModeAction): string | undefined {
@@ -148,6 +158,14 @@ export class AuthorDeclarationControls {
       return;
     }
     if (action === 'use') { void this.use(); return; }
+    const mode = action === 'trial' ? 'lastRunnable' : action;
+    const probe = this.probes.get(mode);
+    if (probe && !probe.pending && probe.retry && (mode !== this.view().mode || mode === 'current' && !this.selection)) {
+      this.probe(mode);
+      this.update(false);
+      return;
+    }
+    if (mode !== 'current' && mode !== this.view().mode && (!probe || probe.pending || probe.error)) return;
     if (action === 'current') return this.clear();
     const blocked = this.target.historyBlocked?.();
     if (blocked) return blocked;
@@ -239,9 +257,24 @@ export class AuthorDeclarationControls {
 
   reflect(root: ParentNode): void {
     const { mode, choice, blocked: loading, unavailable: sourceIssue } = this.view();
+    const status = root.querySelector<HTMLElement>('[data-author-version-status]');
+    const text = this.statusMessage();
+    if (status && status.textContent !== text) { status.textContent = text; status.title = text; status.hidden = !text; }
+    const notice = root.querySelector<HTMLElement>('[data-author-confirmation-slot]');
+    if (notice) {
+      if (this.restore && notice.dataset.plan !== String(this.action)) {
+        notice.innerHTML = this.confirmation({ escapeHtml });
+        notice.dataset.plan = String(this.action);
+      } else if (!this.restore && notice.firstChild) {
+        notice.replaceChildren();
+        delete notice.dataset.plan;
+      }
+      const wrapper = notice.closest<HTMLElement>('.editor-workspace__ribbon-notice');
+      if (wrapper) wrapper.hidden = !this.restore;
+    }
     const restoring = this.waiting === 'restore';
     const blocked = this.target.historyBlocked?.() ?? this.target.declarationRestoreBlocked?.();
-    for (const button of root.querySelectorAll<HTMLButtonElement>('[data-author-version]')) {
+    for (const button of root.querySelectorAll<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version]')) {
       const action = authorVersionAction(button);
       if (action === 'use') {
         const label = button.querySelector('[data-author-version-label]') ?? button;
@@ -256,27 +289,34 @@ export class AuthorDeclarationControls {
         button.disabled = restoring;
       } else if (action) {
         const next = action === 'trial' ? 'lastRunnable' : action;
-        const available = this.availability?.find(item => item.mode === next);
-        const unavailable = next !== 'current' && next !== mode && available?.available === false ? available.message : '';
-        button.setAttribute('aria-pressed', String(next === mode));
-        button.disabled = restoring || this.waiting === 'clear'
-          || (next !== 'current' && next !== mode && (!available || Boolean(unavailable)));
-        button.toggleAttribute('data-author-version-unavailable', Boolean(unavailable));
-        button.title = unavailable || (next === mode ? sourceIssue?.message : undefined) || (available?.available ? available.label : contentModeLabel[next]);
-        button.setAttribute('aria-label', contentModeLabel[next] + (unavailable ? '：' + unavailable : ''));
+        const probe = this.probes.get(next);
+        const checking = next !== 'current' && next !== mode && (!probe || probe.pending);
+        const error = probe && !probe.pending && (next !== mode || next === 'current' && !this.selection) ? probe.error : undefined;
+        const retry = !!error && probe && !probe.pending && probe.retry;
+        const title = checking ? '正在检查' + contentModeLabel[next] + '…'
+          : retry ? '读取失败：' + error + '；点击重试' : error || (next === mode ? sourceIssue?.message : undefined)
+            || (probe && !probe.pending && probe.label) || contentModeLabel[next];
+        button.setAttribute('aria-pressed', String(next === mode && !loading));
+        button.disabled = restoring || this.waiting === 'clear' || checking || (!!error && !retry && next !== 'current');
+        button.toggleAttribute('data-author-version-unavailable', !!error && !retry);
+        button.title = title;
+        button.setAttribute('aria-label', contentModeLabel[next] + (checking || error ? '：' + title : ''));
         // Keep exactly one selected mode; retry a failed preference read explicitly via 当前编辑.
         if (loading && next !== 'current') button.disabled = true;
       }
     }
   }
 
-  status(ctx: Pick<UIContext, 'escapeHtml'>): string {
+  private statusMessage(): string {
     const view = this.view();
-    const message = this.notice || (this.waiting === 'clear' ? '正在切回当前编辑…' : undefined)
+    return this.notice || (this.waiting === 'clear' ? '正在切回当前编辑…' : undefined)
       || view.unavailable?.message || (this.waiting === 'read' ? '正在读取所选版本…' : undefined)
-      || (view.choice ? contentModeLabel[view.mode] + ' · ' + view.choice.source.label + ' · 只读；下次预备会使用此版本。' : undefined);
-    return message ? '<span data-author-version-status role="status" title="' + ctx.escapeHtml(message) + '">'
-      + ctx.escapeHtml(message) + '</span>' : '';
+      || (view.choice ? contentModeLabel[view.mode] + ' · ' + view.choice.source.label + ' · 只读；下次预备会使用此版本。' : '');
+  }
+
+  status(ctx: Pick<UIContext, 'escapeHtml'>): string {
+    const text = ctx.escapeHtml(this.statusMessage());
+    return '<span data-author-version-status role="status" title="' + text + '"' + (text ? '' : ' hidden') + '>' + text + '</span>';
   }
 
   confirmation(ctx: Pick<UIContext, 'escapeHtml'>): string {
