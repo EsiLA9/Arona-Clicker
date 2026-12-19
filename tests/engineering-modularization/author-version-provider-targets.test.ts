@@ -43,7 +43,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   let ctrl: UIController | undefined;
-  let sourceRead: ReturnType<typeof vi.spyOn<AuthorContentSources, 'read'>> | undefined;
+  let sourceRead: { mockRestore(): void } | undefined;
   const held = gate();
   const retry = gate();
   try {
