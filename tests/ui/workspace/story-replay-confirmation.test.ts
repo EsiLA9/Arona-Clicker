@@ -17,7 +17,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(owner: 'Hoshino' | null = null) {
   vi.spyOn(console, 'debug').mockImplementation(() => {});
   const game = new GameInstance();
   const base = structuredClone(defaultDatapack);
@@ -25,7 +25,7 @@ function setup() {
     ...base,
     stories: [...base.stories ?? [], {
       id: story, initId: init, hierarchyString: path, name: 'Hold this position',
-      startContext: { type: 'area', areaId: area }, stages: { one: { advance: 'input' } },
+      startContext: owner ? { type: 'chara', characterId: owner } : { type: 'area', areaId: area }, stages: { one: { advance: 'input' } },
       nodes: [{ id: 'page', type: 'talklet', stageId: 'one', content: { kind: 'narration', text: 'Replay conversation' } }],
     }],
     activeStories: [...base.activeStories ?? [], {
@@ -34,12 +34,13 @@ function setup() {
     }],
   }]);
   game.inits.startNewGame(init);
+  if (owner) game.mutations.acquireCharacter(owner, 'story');
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root);
   cleanup.push(() => { ctrl.destroy(); game.dispose(); root.remove(); });
-  expect(ctrl.commands.startCardStory(entry, null)).toMatchObject({ success: true, finished: false });
-  const view = game.story.getPlaybackView(null);
-  expect(ctrl.commands.continueStory(null, view.token!)).toMatchObject({ success: true, finished: true });
+  expect(ctrl.commands.startCardStory(entry, owner)).toMatchObject({ success: true, finished: false });
+  const view = game.story.getPlaybackView(owner);
+  expect(ctrl.commands.continueStory(owner, view.token!)).toMatchObject({ success: true, finished: true });
 
   const click = (selector: string, label?: string) => {
     const button = [...root.querySelectorAll<HTMLButtonElement>(selector)].find(button => !label || button.textContent?.includes(label));
@@ -102,3 +103,16 @@ it('routes a real accepted replay once and returns to the Story overview on comp
   expect(ctrl.panelState.workspace).toMatchObject({ type: 'story', selectedEntryId: entry, mode: 'overview' });
 });
 
+
+
+it('routes an accepted character replay once to the exact conversation owner', () => {
+  const { ctrl, root, click } = setup('Hoshino');
+  const navigate = vi.spyOn(ctrl, 'openContactsWorkspace');
+  click('[data-story-gate-confirm]');
+  ctrl.flushUIUpdates();
+  expect(navigate).toHaveBeenCalledTimes(1);
+  expect(navigate).toHaveBeenCalledWith('Hoshino', false);
+  const replayId = ctrl.panelState.storyReplay?.replayId;
+  expect(replayId).toBeTruthy();
+  expect(root.querySelector('[data-chat-owner="Hoshino"][data-story-replay-id="' + replayId + '"]')).not.toBeNull();
+});
