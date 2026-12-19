@@ -11,6 +11,7 @@
  * Use --content-versions-proof[-dev] for the declaration version / mixed preparation proof.
  * Use --proof-author-analysis for the effective cross-file Story/Entry relation proof.
  * Use --retire-intent-proof [--retire-editor | --retire-parked] for live Tick retirement in production.
+ * Use --pack-adoption-ui for the ordinary data-pack application and restart confirmation.
  * This script launches its own localhost server and a fresh browser profile.
  */
 import { spawn } from 'node:child_process';
@@ -30,11 +31,12 @@ const officeDev = process.argv.includes('--office-dev');
 const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
+const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
 const dev = playground || areaDemo || characters || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -193,6 +195,12 @@ try {
       console.error('CONTENT PROOF EXCEPTIONS:', watched.filter(row => row.exceptionDetails).map(row=>({ ...row, exceptionDetails: row.exceptionDetails.exception?.description ?? row.exceptionDetails })));
       throw error;
     });
+  } else if (packAdoptionUi) {
+    const { runAdoptionUiProof } = await import('./browser/adoption-ui-proof.mjs');
+    await runAdoptionUiProof({ send, evaluate, wait, clickVisible, read, ready, watched }).catch(async error => {
+      console.error('PACK ADOPTION PAGE:', await evaluate('document.body.innerText.slice(-4500)').catch(String));
+      throw error;
+    });
   } else if (author) {
     const office = 'base:init:schale_office';
     await clickVisible('[data-init-select="' + office + '"]');
@@ -336,8 +344,9 @@ try {
     };
     await enter();
     await review();
+    await clickVisible('[data-pack-application-options] > summary');
     await clickVisible('[data-modal-action="preflight-datapack"]');
-    await wait(() => evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent.includes('通过预检')"),
+    await wait(() => evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent.includes('检查通过')"),
       'the fixed saved version did not preflight').catch(async error => {
       console.error('Preflight:', await evaluate("document.querySelector('[data-pack-preflight-status]')?.textContent"));
       throw error;
@@ -345,7 +354,7 @@ try {
     const inspected = await read();
     assert.equal(inspected.adoptionId, r0.adoptionId);
     assert.equal(inspected.save, r0.save);
-    await clickVisible('[data-modal-action="apply-datapack-saved"]');
+    await clickVisible('[data-modal-action="apply-datapack"]');
     await leave();
     const r1 = await read();
     assert.equal(r1.save, r0.save + 1);
@@ -418,7 +427,8 @@ try {
     await review();
     await clickVisible('[data-modal-action="apply-datapack"]');
     const invalid = await wait(() => evaluate("document.querySelector('[data-workbench-apply-failure]')?.textContent"), 'bad candidate did not report its blocked stage');
-    assert.match(invalid, /构建候选版本|校验候选内容/);
+    assert.match(invalid, /内容检查|JSON 解析失败/);
+    assert.match(await evaluate("document.querySelector('[data-workbench-apply-detail]')?.textContent ?? document.querySelector('[data-workbench-apply-failure]')?.textContent"), /items\/material\.json/);
     const rejected = await read();
     assert.equal(rejected.adoptionId, r1.adoptionId);
     assert.equal(rejected.save, r1.save);

@@ -161,7 +161,7 @@ export async function runContentVersionsProof(harness) {
   await clickVisible('[data-pack-select=' + quotedRecord + ']');
   await clickVisible('[data-pack-enabled-toggle=' + quotedRecord + ']');
   await clickVisible('[data-pack-apply]');
-  await clickVisible(action('apply-datapack-saved'));
+  await clickVisible(action('apply-datapack'));
   await wait(() => evaluate(`__ui.host.packs.getRunningPackId(${JSON.stringify(mod)}) === ${quotedRecord}`), 'fixture adoption did not load');
   if (await inspect(back, 'isConnected')) {
     await clickVisible(back);
@@ -232,6 +232,7 @@ export async function runContentVersionsProof(harness) {
     await openStoryWorkbench();
     await clickVisible(back);
     await clickVisible(action('review-and-return-workspace'));
+    await clickVisible('[data-pack-application-options] > summary');
     await clickVisible(action('preflight-datapack'));
     await wait(async () => {
       const text = await inspect('[data-pack-preflight-status]');
@@ -240,8 +241,10 @@ export async function runContentVersionsProof(harness) {
     assert.equal(await readStamp(), originalStamp);
     assert.equal(await savedHead(), priorHead);
     assert.deepEqual(await read(), formal);
-    await clickVisible(action('apply-datapack-saved'));
-    await visibleText('[data-workbench-apply-failure]', id.d, 'confirmed adoption did not report the duplicate identity');
+    await clickVisible(action('apply-datapack'));
+    await visibleText('[data-workbench-apply-failure]', '内容检查', 'confirmed adoption did not explain why it was rejected');
+    await clickVisible('[data-workbench-revisions] > summary');
+    await visibleText('[data-workbench-apply-detail]', id.d, 'optional details did not contain the duplicate identity');
     assert.equal(await readStamp(), originalStamp);
     assert.equal(await savedHead(), priorHead);
     assert.deepEqual(await read(), formal);
@@ -561,10 +564,11 @@ export async function runContentVersionsProof(harness) {
   // The same frozen mix must be the explicitly adopted / cold-restored data, not the current work file.
   await clickVisible(back);
   await clickVisible(action('review-and-return-workspace'));
+  await clickVisible('[data-pack-application-options] > summary');
   await clickVisible(action('preflight-datapack'));
-  await visibleText('[data-pack-preflight-status]', '通过预检', 'review of the frozen mixture did not pass');
+  await visibleText('[data-pack-preflight-status]', '检查通过', 'review of the frozen mixture did not pass');
   assert.equal((await read()).adoptionId, first.adoptionId, 'dry run changed the adopted game');
-  await clickVisible(action('apply-datapack-saved'));
+  await clickVisible(action('apply-datapack'));
   await wait(async () => !await inspect(back, 'isConnected'), 'explicit apply did not return from the editor');
   const applied = await read();
   assert.notEqual(applied.adoptionId, first.adoptionId);

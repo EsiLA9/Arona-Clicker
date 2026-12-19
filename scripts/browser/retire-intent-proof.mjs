@@ -138,7 +138,7 @@ export async function runRetireIntentProof(harness) {
     await click('[data-pack-select=' + quote(record) + ']');
     await click('[data-pack-enabled-toggle=' + quote(record) + ']');
     await click('[data-pack-apply]');
-    await click(action('apply-datapack-saved'));
+    await click(action('apply-datapack'));
     const remember = async title => {
       const observed = await wait(async () => {
         const state = await live(); return state.title === title && state;
@@ -180,9 +180,10 @@ export async function runRetireIntentProof(harness) {
     const adopt = async title => {
       await click(back);
       await click(action('review-and-return-workspace'));
+      await click('[data-pack-application-options] > summary');
       await click(action('preflight-datapack'));
-      await see('[data-pack-preflight-status]', '通过预检');
-      await click(action('apply-datapack-saved'));
+      await see('[data-pack-preflight-status]', '检查通过');
+      await click(action('apply-datapack'));
       await wait(async () => !await inspect(back, 'getBoundingClientRect().width'), 'explicit adoption did not return to game');
       await remember(title);
     };
