@@ -1,4 +1,4 @@
-import type { ContentId } from './content-id';
+import { contentIdKey, type ContentId } from './content-id';
 import { createDefinitionCatalog, type DefinitionCatalog } from './definition-catalog';
 import type { AuthorPackPreview } from '../datapack/pack-authoring-source';
 import type { AuthorLastRunnable } from '../datapack/author-last-runnable';
@@ -22,7 +22,7 @@ export interface AuthorContentSource {
 }
 
 type Unavailable = { readonly kind: 'unavailable';
-  readonly reason: 'missing' | 'duplicate' | 'invalid' | 'stale' | 'no-predecessor'; readonly message: string };
+  readonly reason: 'missing' | 'duplicate' | 'invalid' | 'stale' | 'no-predecessor' | 'read-failed'; readonly message: string };
 
 export type AuthorContentRead =
   | { readonly kind: 'ready'; readonly key: ContentId; readonly mode: AuthorContentMode; readonly value: unknown;
@@ -48,6 +48,12 @@ export class AuthorContentSources {
   private readonly work = new WeakMap<PackWorkingCopy, Promise<ProjectRead>>();
   private readonly baseline = new WeakMap<StoredPack, Promise<AuthorContentReadProject>>();
 
+  // Bound by owner lifetime and active reads; errors never become permanent availability.
+  private readonly flights = new WeakMap<StoredPack, Map<string, {
+    readonly copy: PackWorkingCopy | undefined;
+    readonly result: Promise<AuthorContentRead>;
+  }>>();
+
   constructor(private readonly options: {
     readonly owner: (key: ContentId) => StoredPack | undefined;
     readonly library: LibraryReader;
@@ -71,12 +77,42 @@ export class AuthorContentSources {
       return unavailable('missing', '当前工程没有该 Mod 的作者声明来源。');
     }
     if (pinnedOwner && pinnedOwner.recordEpoch !== owner.authorRecordEpoch) return stale();
-    const currentOwner = () => (pinnedOwner || resolveOwner(requested) === owner) && library.getPack(owner.id) === owner;
+    const currentOwner = () => library.getPack(owner.id) === owner;
+    const validRequest = () => currentOwner() && (pinnedOwner || resolveOwner(requested) === owner);
+    let reads = this.flights.get(owner);
+    if (!reads) this.flights.set(owner, reads = new Map());
+    const id = JSON.stringify([mode, contentIdKey(requested)]);
+    const copy = mode === 'current' ? workingCopies.get(owner.id) : undefined;
+    const pending = reads.get(id);
+    if (pending && pending.copy === copy) {
+      const result = await pending.result;
+      return validRequest() ? result : stale();
+    }
+    const epoch = owner.authorRecordEpoch;
+    const result: Promise<AuthorContentRead> = Promise.resolve().then(() => this.resolve(requested, mode, owner, epoch, copy,
+      () => currentOwner() && reads.get(id)?.result === result));
+    reads.set(id, { copy, result });
+    try {
+      const read = await result;
+      return validRequest() ? read : stale();
+    } finally { if (reads.get(id)?.result === result) reads.delete(id); }
+  }
+
+  invalidateLastRunnable(keys: readonly ContentId[]): void {
+    for (const key of keys) {
+      const owner = this.options.owner(key);
+      if (owner) this.flights.get(owner)?.delete(JSON.stringify(['lastRunnable', contentIdKey(key)]));
+    }
+  }
+
+  private async resolve(requested: ContentId, mode: AuthorContentMode, owner: StoredPack,
+    epoch: string, copy: PackWorkingCopy | undefined, currentOwner: () => boolean): Promise<AuthorContentRead> {
+    const { library, workingCopies } = this.options;
     try {
       if (mode === 'lastRunnable') {
         const saved = await library.readAuthorLastRunnable(owner.id, requested);
         if (!currentOwner()) return stale();
-        return saved?.recordEpoch === owner.authorRecordEpoch ? prepared(requested, saved)
+        return saved?.recordEpoch === epoch ? prepared(requested, saved)
           : unavailable('missing', '该声明还没有成功组织的当前编辑内容。');
       }
       if (mode === 'baseline') {
@@ -91,28 +127,28 @@ export class AuthorContentSources {
         if (!currentOwner()) return stale();
         return 'project' in result ? fromProject(requested, mode, result) : result;
       }
-      const copy = workingCopies.get(owner.id);
       let read: Promise<ProjectRead>;
       let revision: number | undefined;
       if (copy) {
-        if (workingCopies.authorSnapshot(owner.id)?.root?.recordEpoch !== owner.authorRecordEpoch) return stale();
+        if (workingCopies.authorSnapshot(owner.id)?.root?.recordEpoch !== epoch) return stale();
         revision = copy.revision;
         read = this.work.get(copy) ?? readProject(workingProjectInput(workingCopies, copy).source, false);
         this.work.set(copy, read);
+        void read.catch(() => { if (this.work.get(copy) === read) this.work.delete(copy); });
       } else {
         const pin = (await library.pinAuthorFiles([owner.id])).get(owner.id);
-        if (!pin || pin.root?.recordEpoch !== owner.authorRecordEpoch || !currentOwner() || workingCopies.get(owner.id)) return stale();
+        if (!pin || pin.root?.recordEpoch !== epoch || !currentOwner() || workingCopies.get(owner.id)) return stale();
         revision = pin.root.head;
         read = readProject(savedAuthorProjectInput(owner, pin, { savedOnly: true }).source, false);
       }
       const project = await read;
       if (!currentOwner() || workingCopies.get(owner.id) !== copy) return stale();
       return fromProject(requested, mode, {
-        project, recordId: owner.id, recordEpoch: owner.authorRecordEpoch, revision, label: labelOf(owner.manifest),
+        project, recordId: owner.id, recordEpoch: epoch, revision, label: labelOf(owner.manifest),
       });
     } catch (error) {
       if (!currentOwner()) return stale();
-      return unavailable('invalid', error instanceof Error ? error.message : String(error));
+      return unavailable('read-failed', error instanceof Error ? error.message : String(error));
     }
   }
 

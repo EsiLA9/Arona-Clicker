@@ -700,7 +700,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private preparationSerial = 0;
   private authorContentSources?: AuthorContentSources;
 
-  getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'> | undefined {
+  getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'probe' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'> | undefined {
     const group = this.workspaceEditors;
     if (!group) return;
     for (const record of this.activeRecords) {
@@ -715,7 +715,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       choice: versions.choice.bind(versions), clear: versions.clear.bind(versions), listSources: versions.listSources.bind(versions),
       subscribe: versions.subscribe.bind(versions), subscribeChanges: versions.subscribeChanges.bind(versions),
       selection: versions.selection.bind(versions), selections: versions.selections.bind(versions),
-      restoration: versions.restoration.bind(versions),
+      restoration: versions.restoration.bind(versions), probe: versions.probe.bind(versions),
     });
   }
 
@@ -2690,7 +2690,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const accepted = await this.packageLibrary.recordAuthorLastRunnable(records, current);
       if (accepted) {
         if (current()) {
-          try { this.workspaceEditors?.versions.sourcesChanged(records.map(record => record.key)); }
+          try {
+            const keys = records.map(record => record.key);
+            if (this.workspaceEditors) this.workspaceEditors.versions.sourcesChanged(keys);
+            else this.authorContentSources?.invalidateLastRunnable(keys);
+          }
           catch (error) { this.devLog.record('上次可运行记录已保存，但编辑器通知失败。', { source: 'datapack', level: 'warning',
             details: error instanceof Error ? error.message : String(error) }); }
         }

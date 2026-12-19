@@ -14,7 +14,17 @@ export type AuthorContentSelection = AuthorContentChoice | (Unavailable & Rememb
   readonly source: AuthorContentOwner & { readonly label: string };
 });
 export type AuthorContentPreferenceOwner = AuthorContentOwner & { readonly mod: string; readonly label: string };
-type Restoration = { readonly kind: 'loading' } | Unavailable;
+const loading = { kind: 'loading' } as const;
+type Restoration = typeof loading | Unavailable;
+export type AuthorContentChange = 'selection' | 'current' | 'lastRunnable' | 'restore';
+interface RestoreSlot {
+  readonly owner: AuthorContentPreferenceOwner;
+  /** Set only while the remembered key set is unknown or its read failed. */
+  state?: Restoration;
+  metadata?: Promise<void>;
+  read?: Promise<void>;
+  readonly resolving: Map<string, { readonly done: Promise<void>; readonly settle: () => void }>;
+}
 interface ModePreferences {
   readonly read: (owner: AuthorContentPreferenceOwner) => Promise<readonly RememberedAuthorContentMode[]>;
   readonly save: (owner: AuthorContentOwner, key: ContentId, mode: AuthorContentMode) => Promise<void>;
@@ -49,14 +59,15 @@ const snapshotValue = (v: unknown): unknown =>
 /** One owner per open author session, independent of workbench tabs and of disk saving. */
 export class AuthorContentSession {
   private readonly selected = new Map<string, AuthorContentSelection>();
-  private readonly pending = new Map<string, object>();
-  private readonly listeners = new Map<string, { key: ContentId; callbacks: Set<() => void> }>();
+  private readonly pending = new Map<string, { readonly mode: AuthorContentMode }>();
+  private readonly listeners = new Map<string, { key: ContentId; callbacks: Set<(change: AuthorContentChange) => void> }>();
   private readonly changed = new Set<() => void>();
-  private readonly restored = new Map<string, { owner: AuthorContentPreferenceOwner; state?: Restoration; read?: Promise<void> }>();
+  private readonly restored = new Map<string, RestoreSlot>();
+  private readonly writes = new Map<string, Promise<void>>();
   private disposed = false;
 
   constructor(private readonly options: {
-    readonly sources: Pick<AuthorContentSources, 'read' | 'listSources'>;
+    readonly sources: Pick<AuthorContentSources, 'read' | 'listSources'> & Partial<Pick<AuthorContentSources, 'invalidateLastRunnable'>>;
     readonly owner: (key: ContentId) => AuthorContentOwner | undefined;
     readonly validOwner?: (owner: AuthorContentOwner, mod: string) => boolean;
     readonly preferences?: ModePreferences;
@@ -80,9 +91,12 @@ export class AuthorContentSession {
     return selected?.kind === 'ready' ? selected : undefined;
   }
 
-  restoration(recordId: string): Restoration | undefined {
-    return [...this.restored.values()].find(slot => slot.owner.recordId === recordId
-      && this.validOwner(slot.owner, slot.owner.mod))?.state;
+  restoration(recordId: string, key?: ContentId): Restoration | undefined {
+    const slot = [...this.restored.values()].find(slot => slot.owner.recordId === recordId
+      && this.validOwner(slot.owner, slot.owner.mod));
+    if (!slot) return undefined;
+    if (slot.state) return slot.state;
+    return (key ? slot.resolving.has(contentIdKey(key)) : slot.resolving.size > 0) ? loading : undefined;
   }
 
   restore(owners: readonly AuthorContentPreferenceOwner[], retry = false): Promise<void> | undefined {
@@ -90,36 +104,60 @@ export class AuthorContentSession {
     if (!store || this.disposed) return;
     const reading: Promise<void>[] = [];
     for (const owner of owners) {
-      const key = ownerKey(owner);
-      const before = this.restored.get(key);
+      const address = ownerKey(owner);
+      const before = this.restored.get(address);
       if (before && !(retry && before.state?.kind === 'unavailable')) {
         if (before.read) reading.push(before.read);
         continue;
       }
-      const slot: NonNullable<typeof before> = { owner, state: { kind: 'loading' } };
-      this.restored.set(key, slot);
-      // Defer notification to completion: callers may request restore while projecting a view.
-      slot.read = (async () => {
+      const slot: RestoreSlot = { owner, state: loading, resolving: new Map() };
+      this.restored.set(address, slot);
+      const active = () => !this.disposed && this.restored.get(address) === slot && this.validOwner(owner, owner.mod);
+      const notify = () => { if (active()) this.currentChanged(owner.recordId, true); };
+      // Do not unblock a remembered key until its own value is resolved. Once
+      // metadata is known, unrelated declarations can use their current draft.
+      slot.metadata = (async () => {
         try {
           const remembered = await store.read(owner);
-          const choices = await Promise.all(remembered.map(async ({ key, mode }) => {
-            const read = await this.readSource(key, mode, owner);
-            return Object.freeze(read.kind === 'ready' && sameOwner(read.source, owner) ? { ...read, mode }
-              : { ...(read.kind === 'unavailable' ? read : stale()), key, mode, source: owner });
-          }));
-          if (this.disposed || !this.validOwner(owner, owner.mod)) return;
-          for (const choice of choices) this.selected.set(selectionKey(owner, choice.key), choice);
+          if (!active()) return;
+          for (const { key, mode } of remembered) {
+            const encoded = contentIdKey(key);
+            let settle!: () => void;
+            const done = new Promise<void>(resolve => { settle = resolve; });
+            const pending = { done, settle };
+            slot.resolving.set(encoded, pending);
+            void this.readSource(key, mode, owner).then(read => {
+              if (!active() || slot.resolving.get(encoded) !== pending) return;
+              this.selected.set(selectionKey(owner, key),
+                Object.freeze(read.kind === 'ready' && sameOwner(read.source, owner) ? { ...read, mode }
+                  : { ...(read.kind === 'unavailable' ? read : stale()), key, mode, source: owner }));
+              slot.resolving.delete(encoded);
+              this.publish(encoded, 'restore');
+              this.notifyChanged();
+            }).finally(settle);
+          }
           slot.state = undefined;
         } catch (error) {
-          slot.state = failed('invalid', '无法恢复编辑包的版本选择：' + messageOf(error));
-        } finally {
-          slot.read = undefined;
-          if (!this.disposed && this.validOwner(owner, owner.mod)) this.currentChanged(owner.recordId, true);
+          slot.state = failed('read-failed', '无法恢复编辑包的版本选择：' + messageOf(error));
         }
       })();
+      slot.read = slot.metadata.then(async () => {
+        slot.metadata = undefined;
+        notify();
+        await Promise.all([...slot.resolving.values()].map(({ done }) => done));
+      }).finally(() => { slot.read = undefined; });
       reading.push(slot.read);
     }
     return reading.length ? Promise.all(reading).then(() => undefined) : undefined;
+  }
+
+  /** An availability query never reads the effective body or waits for unrelated modes. */
+  async probe(key: ContentId, mode: AuthorContentMode): Promise<AuthorContentRead> {
+    const owner = this.options.owner(key);
+    if (this.disposed || !owner) return stale();
+    const read = await this.readSource(key, mode);
+    return this.disposed || !sameOwner(owner, this.options.owner(key))
+      || read.kind === 'ready' && !sameOwner(owner, read.source) ? stale() : read;
   }
 
   async listSources(key: ContentId) {
@@ -135,10 +173,12 @@ export class AuthorContentSession {
     const immutableKey = Object.freeze({ ...key });
     const owner = this.options.owner(immutableKey);
     if (this.disposed || !owner) return stale();
-    const reading = this.restored.get(ownerKey(owner))?.read;
-    if (reading) await reading;
+    const slot = this.restored.get(ownerKey(owner));
+    if (slot?.metadata) await slot.metadata;
+    const reading = slot?.resolving.get(contentIdKey(immutableKey));
+    if (reading) await reading.done;
     if (this.disposed || !sameOwner(owner, this.options.owner(immutableKey))) return stale();
-    const blocked = this.restoration(owner.recordId);
+    const blocked = this.restoration(owner.recordId, immutableKey);
     if (blocked?.kind === 'unavailable') return blocked;
     const selected = this.selection(immutableKey);
     if (selected) return selected;
@@ -152,7 +192,7 @@ export class AuthorContentSession {
     const owner = this.options.owner(immutableKey);
     if (this.disposed || !owner) return stale();
     const stored = selectionKey(owner, immutableKey);
-    const token = {};
+    const token = { mode };
     this.pending.set(stored, token);
     const live = () => !this.disposed && this.pending.get(stored) === token
       && sameOwner(owner, this.options.owner(immutableKey)) && stillCurrent();
@@ -166,8 +206,8 @@ export class AuthorContentSession {
       if (result.kind === 'unavailable') return result;
       if (!sameOwner(owner, result.source)) return stale();
       const choice = mode === 'current' ? undefined : Object.freeze({ ...result, mode });
-      await this.writeMode(owner, immutableKey, choice);
-      return choice ?? result;
+      const saved = await this.writeMode(owner, immutableKey, live, choice);
+      return saved ? (choice ?? result) : stale();
     } catch (error) {
       return failed('invalid', '未记住版本选择，可重试：' + messageOf(error));
     } finally {
@@ -181,14 +221,15 @@ export class AuthorContentSession {
     if (this.disposed || !owner) return;
     const immutableKey = Object.freeze({ ...key });
     const stored = selectionKey(owner, immutableKey);
-    const token = {};
+    const token = { mode: 'current' } as const;
     this.pending.set(stored, token);
     try {
       const wait = this.waitForPreference(owner);
       const blocked = wait && await wait;
       if (this.disposed || this.pending.get(stored) !== token || !sameOwner(owner, this.options.owner(immutableKey))) return;
       if (blocked) return blocked.message;
-      await this.writeMode(owner, immutableKey);
+      await this.writeMode(owner, immutableKey, () => !this.disposed && this.pending.get(stored) === token
+        && sameOwner(owner, this.options.owner(immutableKey)));
     } catch (error) {
       return '未记住切回当前编辑，可重试：' + messageOf(error);
     } finally {
@@ -197,32 +238,54 @@ export class AuthorContentSession {
   }
 
   private waitForPreference(owner: AuthorContentOwner): Promise<Unavailable | undefined> | undefined {
-    const slot = this.restored.get(ownerKey(owner));
+    const address = ownerKey(owner);
+    const slot = this.restored.get(address);
     if (!slot?.state) return;
-    const read = slot.read ?? this.restore([slot.owner], true);
-    return read?.then(() => {
-      const state = this.restoration(owner.recordId);
-      return state?.kind === 'unavailable' ? state : undefined;
-    });
+    if (!slot.metadata) this.restore([slot.owner], true);
+    const retry = this.restored.get(address);
+    return retry?.metadata?.then(() => retry.state?.kind === 'unavailable' ? retry.state : undefined);
   }
 
-  private writeMode(owner: AuthorContentOwner, key: ContentId, choice?: AuthorContentChoice): Promise<void> | void {
+  private writeMode(owner: AuthorContentOwner, key: ContentId, live: () => boolean,
+    choice?: AuthorContentChoice): Promise<boolean> | boolean {
     const stored = selectionKey(owner, key);
     const update = () => {
       if (this.disposed || !this.validOwner(owner, key.mod, key)) return;
+      const resolving = this.restored.get(ownerKey(owner))?.resolving;
+      const encoded = contentIdKey(key);
+      const waiting = resolving?.get(encoded);
+      if (waiting) {
+        resolving?.delete(encoded);
+        waiting.settle();
+      }
       if (choice) this.selected.set(stored, choice);
-      else if (!this.selected.delete(stored)) return;
-      this.publish(contentIdKey(key));
+      else if (!this.selected.delete(stored) && !waiting) return;
+      this.publish(encoded, 'selection');
       this.notifyChanged();
     };
     const preferences = this.options.preferences;
-    if (!preferences) { update(); return; }
-    // The existing author-pack object store orders preference writes and restoration reads.
-    // Closing the workbench does not cancel an already submitted write, only its callback.
-    return preferences.save(owner, key, choice?.mode ?? 'current').then(update);
+    if (!preferences) {
+      if (!live()) return false;
+      update();
+      return true;
+    }
+    const save = async () => {
+      if (!live()) return false;
+      await preferences.save(owner, key, choice?.mode ?? 'current');
+      // A write already submitted is durable even if its originating tab
+      // closes. The next *valid* choice can supersede it, in storage order.
+      update();
+      return true;
+    };
+    const previous = this.writes.get(stored);
+    const next = previous ? previous.then(save) : save();
+    const settled = next.then(() => {}, () => {});
+    this.writes.set(stored, settled);
+    void settled.then(() => { if (this.writes.get(stored) === settled) this.writes.delete(stored); });
+    return next;
   }
 
-  subscribe(key: ContentId, callback: () => void): () => void {
+  subscribe(key: ContentId, callback: (change: AuthorContentChange) => void): () => void {
     if (this.disposed) return () => {};
     const encoded = contentIdKey(key);
     let slot = this.listeners.get(encoded);
@@ -246,21 +309,31 @@ export class AuthorContentSession {
   /** Bridge existing working-copy notifications; selected history remains pinned. */
   currentChanged(recordId: string, restored = false): void {
     for (const [encoded, { key }] of [...this.listeners]) {
-      if (this.options.owner(key)?.recordId === recordId && (restored || !this.selection(key))) this.publish(encoded);
+      if (this.options.owner(key)?.recordId === recordId && (restored || !this.selection(key))) this.publish(encoded, restored ? 'restore' : 'current');
     }
     this.notifyChanged();
   }
 
   /** New successful history can refresh availability without reselecting a pinned value. */
   sourcesChanged(keys: readonly ContentId[]): void {
-    for (const encoded of new Set(keys.map(contentIdKey))) this.publish(encoded);
+    this.options.sources.invalidateLastRunnable?.(keys);
+    for (const key of keys) {
+      const owner = this.options.owner(key);
+      if (owner) {
+        const stored = selectionKey(owner, key);
+        if (this.pending.get(stored)?.mode === 'lastRunnable') this.pending.delete(stored);
+      }
+    }
+    for (const encoded of new Set(keys.map(contentIdKey))) this.publish(encoded, 'lastRunnable');
   }
 
   dispose(): void {
     this.disposed = true;
     this.selected.clear();
+    for (const slot of this.restored.values()) for (const { settle } of slot.resolving.values()) settle();
     this.restored.clear();
     this.pending.clear();
+    this.writes.clear();
     this.listeners.clear();
     this.changed.clear();
   }
@@ -281,8 +354,8 @@ export class AuthorContentSession {
     return this.options.validOwner?.(owner, mod) ?? (!!key && sameOwner(this.options.owner(key), owner));
   }
 
-  private publish(encoded: string): void {
-    for (const notify of [...(this.listeners.get(encoded)?.callbacks ?? [])]) notify();
+  private publish(encoded: string, change: AuthorContentChange): void {
+    for (const notify of [...(this.listeners.get(encoded)?.callbacks ?? [])]) notify(change);
   }
 
   private notifyChanged(): void {
@@ -297,7 +370,7 @@ export class AuthorContentSession {
       return Object.freeze({ kind: 'ready', key, mode, value: snapshotValue(raw.value),
         source: Object.freeze({ ...raw.source }) });
     } catch (error) {
-      return failed('invalid', messageOf(error));
+      return failed('read-failed', messageOf(error));
     }
   }
 }

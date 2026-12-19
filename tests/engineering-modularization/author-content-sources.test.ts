@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import { writeZipArchive } from '../../src/data-services/archive/archive-writer';
 import { AuthorContentSources } from '../../src/data-services/authoring/author-content-sources';
@@ -123,5 +123,39 @@ it('distinguishes no predecessor, an unread declaration, and duplicate IDs', asy
     expect(await reading(library, game, duplicate.id).read(key('a'), 'baseline')).toMatchObject({
       kind: 'unavailable', reason: 'duplicate',
     });
+  } finally { await close(); }
+});
+
+
+it('shares one live receipt read per owner and declaration; invalidation rejects a late receipt', async () => {
+  const { game, library, close } = await fixture('0656-shared-source');
+  try {
+    const editing = await library.createEmptyFileEditing({ modId: 'history', versionId: 'readiness' });
+    const reader = reading(library, game, editing.id);
+    const lookup = vi.spyOn(library, 'readAuthorLastRunnable');
+    let firstDone!: (result: AuthorLastRunnable) => void;
+    let started!: () => void;
+    const first = new Promise<AuthorLastRunnable>(resolve => { firstDone = resolve; });
+    const firstStarted = new Promise<void>(resolve => { started = resolve; });
+    lookup.mockImplementationOnce(() => { started(); return first; });
+    const a = reader.read(key('a'), 'lastRunnable');
+    await firstStarted;
+    const b = reader.read(key('a'), 'lastRunnable', { recordId: editing.id, recordEpoch: editing.authorRecordEpoch! });
+    expect(lookup).toHaveBeenCalledTimes(1);
+    expect(await reader.read(key('other'), 'lastRunnable')).toMatchObject({ reason: 'missing' });
+
+    reader.invalidateLastRunnable([key('a')]);
+    const receipt = (label: string): AuthorLastRunnable => ({
+      recordId: editing.id, recordEpoch: editing.authorRecordEpoch!, key: key('a'),
+      path: origin, documentPointer: '/items/0', label, preparedAt: 100, value: item('a', label),
+    });
+    lookup.mockRejectedValueOnce(new Error('storage closed'));
+    expect(await reader.read(key('a'), 'lastRunnable')).toMatchObject({ reason: 'read-failed' });
+    lookup.mockResolvedValueOnce(receipt('new'));
+    expect(await reader.read(key('a'), 'lastRunnable')).toMatchObject({ value: item('a', 'new') });
+    firstDone(receipt('old'));
+    expect(await a).toMatchObject({ reason: 'stale' });
+    expect(await b).toMatchObject({ reason: 'stale' });
+    expect(lookup).toHaveBeenCalledTimes(4);
   } finally { await close(); }
 });

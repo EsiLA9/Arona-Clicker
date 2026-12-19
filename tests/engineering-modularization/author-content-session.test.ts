@@ -331,4 +331,52 @@ describe('editor-pack version memory', () => {
     await reopened.restore([origin]);
     expect(reopened.choice(A)).toMatchObject({mode:'baseline'});
   });
+
+  it('knows which declarations are remembered before a historical body finishes', async () => {
+    const f = memory(), session = f.create();
+    const metadata = defer<readonly ModeRow[]>();
+    const stuck = defer<AuthorContentRead>();
+    const opened = defer<void>();
+    const read = f.read.getMockImplementation()!;
+    f.getModes.mockReturnValueOnce(metadata.promise);
+    f.read.mockImplementation((key, mode, scoped) => key.id === A.id && mode === 'baseline' ? stuck.promise : read(key, mode, scoped));
+    const release = session.subscribe(B, change => { if (change === 'restore') opened.resolve(); });
+    const restoring = session.restore([origin]);
+    expect(session.restoration(origin.recordId, B)?.kind).toBe('loading');
+    metadata.resolve([{ key: A, mode: 'baseline' }]);
+    await opened.promise;
+    expect(session.restoration(origin.recordId, A)?.kind).toBe('loading');
+    expect(session.restoration(origin.recordId, B)).toBeUndefined();
+    expect(await session.read(B)).toMatchObject({ kind: 'ready', mode: 'current' });
+
+    // Explicit exit may persist current without waiting for the blocked body.
+    const pendingBody = session.read(A);
+    expect(await session.clear(A)).toBeUndefined();
+    await restoring;
+    expect(await pendingBody).toMatchObject({ kind: 'ready', mode: 'current' });
+    stuck.resolve(ready(A,'baseline'));
+    expect(session.choice(A)).toBeUndefined();
+    expect(f.saved.get(address(origin))).toEqual([]);
+    release();
+  });
+
+  it('orders accepted preference writes so a delayed receipt cannot restore an older choice', async () => {
+    const f = memory(), session = f.create();
+    await session.restore([origin]);
+    const durable = defer<void>(), opened = defer<void>(), secondRead = defer<void>();
+    const accept = f.save.getMockImplementation()!;
+    f.save.mockImplementationOnce(async (...args) => { opened.resolve(); await durable.promise; await accept(...args); });
+    const first = session.choose(A, 'baseline');
+    await opened.promise;
+    const read = f.read.getMockImplementation()!;
+    f.read.mockImplementationOnce((...args) => { secondRead.resolve(); return read(...args); });
+    const latest = session.choose(A, 'lastRunnable');
+    await secondRead.promise;
+    expect(f.save).toHaveBeenCalledTimes(1);
+    durable.resolve();
+    expect(await latest).toMatchObject({ kind: 'ready', mode: 'lastRunnable' });
+    await first;
+    expect(session.choice(A)?.mode).toBe('lastRunnable');
+    expect(f.saved.get(address(origin))).toEqual([{ key: A, mode: 'lastRunnable' }]);
+  });
 });
