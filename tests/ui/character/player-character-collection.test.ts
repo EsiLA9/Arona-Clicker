@@ -116,6 +116,48 @@ it('refreshes the surviving real detail host without rendering names of unearned
   } finally { fixture.dispose(); }
 });
 
+function collectionKey(dialog: HTMLElement, key: string, options?: KeyboardEventInit): boolean {
+  const active = dialog.querySelector<HTMLButtonElement>('[data-collection-tab][aria-selected="true"]')!;
+  active.focus();
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options });
+  active.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+function expectCollectionTab(dialog: HTMLElement, id: string): void {
+  const active = dialog.querySelector<HTMLButtonElement>('[data-collection-tab][aria-selected="true"]')!;
+  expect(active.dataset.collectionTab).toBe(id);
+  expect(dialog.ownerDocument.activeElement).toBe(active);
+  expect([...dialog.querySelectorAll('[data-collection-tab][tabindex="0"]')]).toEqual([active]);
+  expect(dialog.querySelector('[role="tabpanel"]')?.id).toBe(active.getAttribute('aria-controls'));
+}
+
+it('activates visible collection tabs and retains the selected character form', () => {
+  const fixture = setup();
+  try {
+    fixture.game.mutations.acquireCharacter(first,'story');
+    fixture.game.mutations.acquireCharacter(second,'story');
+    const ui = fixture.mount();
+    ui.navigateToService('records');
+    ui.render();
+    click(ui.root,'#collection-modal');
+    const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
+    expect(collectionKey(dialog, 'ArrowRight', { ctrlKey: true })).toBe(false);
+    expectCollectionTab(dialog, 'stories');
+    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
+    expectCollectionTab(dialog, 'groups');
+    expect(collectionKey(dialog, 'End')).toBe(true);
+    expectCollectionTab(dialog, 'characters');
+    click(dialog,'[data-collection-character]');
+    click(dialog,`[data-collection-variant="${second}"]`);
+    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
+    expectCollectionTab(dialog, 'stories');
+    expect(collectionKey(dialog, 'ArrowLeft')).toBe(true);
+    expectCollectionTab(dialog, 'characters');
+    expect(dialog.querySelector('[data-collection-variant][aria-pressed="true"]')?.getAttribute('data-collection-variant')).toBe(second);
+  } finally { fixture.dispose(); }
+});
+
 it('keeps the shared collection available but exposes no student category in a character-free game', () => {
   const game = new GameInstance();
   const initId = 'quiet:init:world', areaId = 'quiet:area:room';
@@ -136,6 +178,12 @@ it('keeps the shared collection available but exposes no student category in a c
     const dialog = document.querySelector<HTMLElement>('.app-modal.is-open')!;
     expect(dialog.querySelector('[data-collection-tab="characters"]')).toBeNull();
     expect(dialog.querySelector('[data-collection-tab="stories"]')).not.toBeNull();
+    expect(collectionKey(dialog, 'ArrowLeft')).toBe(true);
+    expectCollectionTab(dialog, 'equipments');
+    expect(collectionKey(dialog, 'ArrowRight')).toBe(true);
+    expectCollectionTab(dialog, 'stories');
+    expect(collectionKey(dialog, 'End')).toBe(true);
+    expectCollectionTab(dialog, 'equipments');
   } finally { ui.destroy(); root.remove(); game.dispose(); }
 });
 

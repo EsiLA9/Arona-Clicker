@@ -134,6 +134,21 @@ export function openCollectionModal(modal: ModalManager, game: GameReadModel): v
     if (matches) [...body.querySelectorAll<HTMLButtonElement>('button')].find(matches)?.focus({preventScroll:true});
   };
   refreshByOwner.set(modal,() => { if (tab === 'characters') repaint(); });
+  body.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    const button = event.target;
+    if (!(button instanceof HTMLButtonElement) || !button.matches('[data-collection-tab][role="tab"]')) return;
+    const tablist = button.closest('[role="tablist"]');
+    if (!tablist || !body.contains(tablist)) return;
+    const tabs = [...tablist.querySelectorAll<HTMLButtonElement>('[data-collection-tab]:not(:disabled):not([hidden])')];
+    const index = tabs.indexOf(button);
+    if (index < 0) return;
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+      : (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+    event.preventDefault();
+    tabs[next].click();
+  });
   body.addEventListener('click', event => {
     const button = (event.target as Element).closest<HTMLButtonElement>('button');
     if (!button) return;
