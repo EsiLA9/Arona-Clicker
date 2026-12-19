@@ -59,6 +59,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   let states: readonly PackWorkState[] | undefined;
   let inspecting = false;
   let mainSaves = false;
+  let canUseOnlySaved = false;
   let canApply = false;
   let savingConflict = false;
   const notifyStale = () => {
@@ -216,7 +217,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
           if (dialog.isConnected && nav.confirmCurrent()) status.textContent = '没能检查文件：' + String(error);
         }).finally(() => { inspecting = false; if (dialog.isConnected) reflect(); });
       } else if (action === 'apply-datapack' && canApply) void run(mainSaves, false);
-      else if (action === 'apply-datapack-saved' && canApply && mainSaves) void run(false, false);
+      else if (action === 'apply-datapack-saved' && canUseOnlySaved) void run(false, false);
       else if (action === 'review-datapack-new') reviewNewGame();
     },
   });
@@ -228,7 +229,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     const newGame = button('review-datapack-new');
     const available = !!states && !inspecting;
     apply.disabled = !available || !canApply;
-    saved.hidden = !mainSaves || !canApply;
+    saved.hidden = !canUseOnlySaved;
     saved.disabled = !available || saved.hidden;
     if (check) check.disabled = !available;
     if (newGame) newGame.disabled = !available || showLocal || savingConflict;
@@ -259,8 +260,10 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     mainSaves = hasDirtyFiles && !showLocal;
     // Known identical membership/order and author heads are only a UI hint.
     // Keep the Runtime's real identity/receipt check whenever a change is offered.
-    canApply = !savingConflict && !!(changes || hasSavedChanges || hasDirtyFiles && !showLocal || versions.length
-      || !formal || !running || ctrl.packConfiguration.read()?.validation?.ok === false);
+    const savedChanges = changes || hasSavedChanges || versions.length > 0
+      || !formal || !running || ctrl.packConfiguration.read()?.validation?.ok === false;
+    canApply = !savingConflict && (savedChanges || mainSaves);
+    canUseOnlySaved = !savingConflict && savedChanges && mainSaves;
     const list = dialog.querySelector('[data-pack-application-states]')!;
     list.replaceChildren(...states.map(row => {
       const li = document.createElement('li');
@@ -287,7 +290,8 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     const author = dialog.querySelector<HTMLElement>('[data-pack-author-input]')!;
     author.hidden = !showLocal && !hasDirtyFiles;
     author.textContent = showLocal ? '还有未提交的输入，只留在本页，不会用于这次应用。想一起更新，先返回编辑并保存。'
-      : hasDirtyFiles ? '有文件还没保存。可以一并保存，也可以只使用已保存的文件。' : '';
+      : hasDirtyFiles ? (canUseOnlySaved ? '有文件还没保存。可以一并保存，也可以只使用已保存的文件。'
+        : '有文件还没保存。保存并应用后，游戏才会用到这些改动。') : '';
     const apply = button('apply-datapack')!;
     apply.textContent = mainSaves ? (nav.returnOnSuccess ? '保存文件，应用后返回' : '保存文件并应用')
       : canApply && showLocal ? '应用已保存的文件' : nav.returnOnSuccess ? '应用后返回' : '应用到游戏';

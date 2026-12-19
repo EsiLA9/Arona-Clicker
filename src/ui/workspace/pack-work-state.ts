@@ -71,9 +71,11 @@ export async function showPackWorkState(
   node: HTMLElement, read: () => Promise<readonly PackWorkState[]>,
   current: () => boolean, localInput: () => boolean = () => false,
 ): Promise<void> {
-  const summary = node.querySelector<HTMLElement>('[data-pack-work-summary]')!;
-  const details = node.querySelector<HTMLElement>('[data-pack-work-details]')!;
+  const summary = node.querySelector<HTMLElement>('[data-pack-work-summary]');
+  const details = node.querySelector<HTMLElement>('[data-pack-work-details]');
   const update = (text: string, technical: string) => {
+    // The explicit file/definition editing dialogs still use a single revision line.
+    if (!summary || !details) { node.textContent = technical || text; return; }
     summary.hidden = !text;
     summary.textContent = text;
     details.hidden = !technical;
