@@ -4,6 +4,7 @@
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
  * Use --playground for the developer-only memory session and real grant button.
+ * Use --ui-ownership for the player modal and author theme focus/ownership.
  * Use --characters for the real Records collection and Character UI in a disposable developer game.
  * Use --area-demo for actual pointer clicks through the original authored AreaMap Demo.
  * Use --office-dev to run the normal office flow through the development catalog.
@@ -28,6 +29,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('Inv
 const playground = process.argv.includes('--playground');
 const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
+const uiOwnership = process.argv.includes('--ui-ownership');
 const officeDev = process.argv.includes('--office-dev');
 const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
@@ -37,8 +39,8 @@ const editorTheme = process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = playground || areaDemo || characters || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = playground || areaDemo || characters || uiOwnership || officeDev || authorDev || versionProofDev;
+if ([playground, areaDemo, characters, uiOwnership, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -182,7 +184,13 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (versionProof || retireProof) {
+  if (uiOwnership) {
+    const { runUiOwnershipProof } = await import('./browser/ui-ownership-proof.mjs');
+    await runUiOwnershipProof({send, evaluate, wait, clickVisible, watched}).catch(async error => {
+      console.error('UI OWNERSHIP PAGE:', await evaluate('document.body.innerText.slice(0, 4500)').catch(String));
+      throw error;
+    });
+  } else if (versionProof || retireProof) {
     const receiveFileChooser = () => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('The real file chooser did not open')), 10000);
       fileChooser = node => { clearTimeout(timer); resolve(node); };
