@@ -8,6 +8,11 @@ import { openAuthorNavi, type NaviRow } from './author-navi';
 import { openExactPackWorkingFile, type WorkbenchContentRuntime } from './pack-working-files';
 
 const batch = 40;
+const movePageSize = 200;
+type MoveCandidate = { readonly row: ContentRow; readonly path: string; readonly fields: readonly string[] };
+const sameOccurrence = (a: ContentRow | undefined, b: ContentRow): boolean => !!a
+  && a.at.reportId === b.at.reportId && a.at.sourceSlot === b.at.sourceSlot && a.at.occurrenceId === b.at.occurrenceId;
+const moveWords = (input: string) => input.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
 let nextReview = 0;
 const fieldLabels: Readonly<Record<string, string>> = {
   storyId: '关联剧情', initId: '所属世界', areaId: '区域', spotId: '地点', id: 'ID', name: '名称', version: '版本',
@@ -72,10 +77,17 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
   let move: ContentRow | undefined;
   let locationList: DiagnosticLocation[] = [];
   let fixes: ContentRow[] = [];
-  let moves: ContentRow[] = [];
+  let moveCandidates: readonly MoveCandidate[] | undefined;
+  let moves: MoveCandidate[] = [];
+  let moveOverflow = false;
+  let lastSearch: string | undefined;
+  let composingSearch = false;
   let nextPage: (() => void) | undefined;
   const live = () => !signal.aborted && root.isConnected && owner();
-  function closeReport(): void { generation++; closePicker?.(); closePicker = undefined; query?.close(); query = undefined; }
+  function closeReport(): void {
+    generation++; closePicker?.(); closePicker = undefined; query?.close(); query = undefined;
+    moveCandidates = undefined; moves = []; moveOverflow = false; lastSearch = undefined;
+  }
   function dispose(): void { events.abort(); closeReport(); ready = undefined; }
   if (!live() || !runtime.openWorkingContentQuery) return dispose;
   const destinationList = 'author-move-destinations-' + ++nextReview;
@@ -117,33 +129,69 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
     const slot = locationList.push(point) - 1;
     return shown + ' <button type="button" class="mini-action" data-diagnostic-location="'+slot+'">打开这一处</button>';
   };
-  function allRows(report: ContentQuery, view: 'declared' | 'effective', table?: string): ContentRow[] | undefined {
+  function allRows(report: ContentQuery, view: 'declared' | 'effective', table?: string, limit = 100): ContentRow[] | undefined {
     const rows: ContentRow[] = [];
     let cursor: string | undefined;
     do {
-      const page = report.list({ view, table, ...(view === 'declared' && { recordId }) }, { limit: 100, cursor });
+      const page = report.list({ view, table, ...(view === 'declared' && { recordId }) }, { limit, cursor });
       if (page.status !== 'ok' || !page.value.exact) return;
       rows.push(...page.value.rows);
       cursor = page.value.next;
     } while (cursor);
     return rows;
   }
+  function staleMoveSearch(reason: string): void {
+    moveCandidates = undefined; moves = []; moveOverflow = false; lastSearch = undefined;
+    move = undefined; previewMove.disabled = true; resetPlan();
+    moveList.textContent = reason;
+  }
+  function validMoveReport(report: ContentQuery): boolean {
+    // Check the pinned report's revision/configuration without rescanning its declarations.
+    if (report.dependencies().status === 'ok') return true;
+    staleMoveSearch('这份检查已过期或尚未读完整，无法移动。');
+    return false;
+  }
   function renderMoves(): void {
     const report = query;
-    if (!report) { moveList.textContent = '先检查这个包，再选择要移动的内容。'; return; }
-    const rows = allRows(report, 'declared');
-    if (!rows) { moveList.textContent = '这份检查已过期或尚未读完整，无法移动。'; return; }
-    const words = moveQuery.value.trim().toLocaleLowerCase().split(/\s+/u).filter(Boolean);
-    const results = rows.filter(row => {
-      const source = row.source;
-      return row.key && source.kind === 'file' && source.writable && source.pointer && /\/\d+$/.test(source.pointer)
-        && words.every(word => [row.name, row.key!, source.path].some(text => text.toLocaleLowerCase().includes(word)));
-    });
-    moves = results.slice(0, batch);
-    moveList.innerHTML = (results.length > batch ? '<p>先显示 '+batch+' 条。可继续输入名称或文件名缩小范围。</p>' : '')
-      + (moves.length ? '<ul>' + moves.map((row, index) => '<li><button type="button" class="mini-action" data-diagnostic-move-row="'+index
-        +'" aria-pressed="'+String(move?.at.occurrenceId === row.at.occurrenceId && move.at.sourceSlot === row.at.sourceSlot)+'">' + escapeHtml(row.name || row.key || row.table) + '</button> '
-        + escapeHtml(row.source.kind === 'file' ? row.source.path : '') + '</li>').join('') + '</ul>' : '<p>没有找到可以从文件中移动的声明。</p>');
+    if (!report) { staleMoveSearch('先检查这个包，再选择要移动的内容。'); return; }
+    if (!validMoveReport(report)) return;
+    const words = moveWords(moveQuery.value);
+    const term = words.join(' ');
+    if (term === lastSearch) return;
+    if (!moveCandidates) {
+      const rows = allRows(report, 'declared', undefined, movePageSize);
+      if (!rows) { staleMoveSearch('这份检查已过期或尚未读完整，无法移动。'); return; }
+      moveCandidates = rows.flatMap((row): MoveCandidate[] => {
+        const source = row.source;
+        return row.key && source.kind === 'file' && source.writable && source.pointer && /\/\d+$/.test(source.pointer)
+          ? [{ row, path: source.path, fields: [row.name, row.key, source.path].map(text => text.toLocaleLowerCase()) }] : [];
+      });
+    }
+    if (lastSearch !== undefined) {
+      move = undefined; previewMove.disabled = true; resetPlan();
+    }
+    const next: MoveCandidate[] = [];
+    let overflow = false;
+    for (const candidate of moveCandidates) {
+      if (!words.every(word => candidate.fields.some(field => field.includes(word)))) continue;
+      if (next.length === batch) { overflow = true; break; }
+      next.push(candidate);
+    }
+    const unchanged = lastSearch !== undefined && overflow === moveOverflow
+      && next.length === moves.length && next.every((item, index) => item === moves[index]);
+    lastSearch = term; moveOverflow = overflow; moves = next;
+    if (unchanged) { reflectMoveSelection(); return; }
+    moveList.innerHTML = (overflow ? '<p>先显示 '+batch+' 条。可继续输入名称或文件名缩小范围。</p>' : '')
+      + (moves.length ? '<ul>' + moves.map(({row, path}, index) => '<li><button type="button" class="mini-action" data-diagnostic-move-row="'+index
+        +'" aria-pressed="'+String(sameOccurrence(move, row))+'">' + escapeHtml(row.name || row.key || row.table) + '</button> '
+        + escapeHtml(path) + '</li>').join('') + '</ul>' : '<p>没有找到可以从文件中移动的声明。</p>');
+  }
+  function reflectMoveSelection(): void {
+    for (const button of moveList.querySelectorAll<HTMLButtonElement>('[data-diagnostic-move-row]')) {
+      const row = moves[Number(button.dataset.diagnosticMoveRow)]?.row;
+      const pressed = String(!!row && sameOccurrence(move, row));
+      if (button.getAttribute('aria-pressed') !== pressed) button.setAttribute('aria-pressed', pressed);
+    }
   }
   function showPlan(intent: ContentChangeIntent, detail: string): void {
     resetPlan();
@@ -342,11 +390,12 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
     if (chosen !== undefined && fixes[Number(chosen)]) { chooseRepair(fixes[Number(chosen)]); return; }
     const place = event.target.closest<HTMLButtonElement>('[data-diagnostic-location]')?.dataset.diagnosticLocation;
     if (place !== undefined && locationList[Number(place)]) { void locate(locationList[Number(place)]); return; }
-    const selected = event.target.closest<HTMLButtonElement>('[data-diagnostic-move-row]')?.dataset.diagnosticMoveRow;
-    if (selected !== undefined) {
-      move = moves[Number(selected)];
+    const selected = event.target.closest<HTMLButtonElement>('[data-diagnostic-move-row]');
+    if (selected) {
+      if (movePane.hidden || !moveList.contains(selected) || !query || !validMoveReport(query)) return;
+      move = moves[Number(selected.dataset.diagnosticMoveRow)]?.row;
       previewMove.disabled = !move;
-      resetPlan(); renderMoves(); destination.focus(); return;
+      resetPlan(); reflectMoveSelection(); destination.focus(); return;
     }
     const action = event.target.closest<HTMLButtonElement>('[data-diagnostic-action]')?.dataset.diagnosticAction;
     if (action === 'reload-report') void load();
@@ -359,7 +408,11 @@ export function mountAuthorDiagnosticReview(ctrl: UIController, runtime: Workben
         '将「'+(move.name || move.key)+'」从 '+move.source.path+' 移到 '+path+'。两份文件的 JSON 排版可能更新；ID 不改。');
     }
   }, { signal });
-  moveQuery.addEventListener('input', () => { move = undefined; previewMove.disabled = true; resetPlan(); renderMoves(); }, { signal });
+  moveQuery.addEventListener('compositionstart', () => { composingSearch = true; }, { signal });
+  moveQuery.addEventListener('compositionend', () => { composingSearch = false; if (live() && !movePane.hidden) renderMoves(); }, { signal });
+  moveQuery.addEventListener('input', event => {
+    if (live() && !movePane.hidden && !composingSearch && !(event instanceof InputEvent && event.isComposing)) renderMoves();
+  }, { signal });
   destination.addEventListener('input', resetPlan, { signal });
   void load();
   return dispose;

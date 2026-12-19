@@ -23,7 +23,8 @@ const entry = { id: 'scene:activestory:origin', storyId: absent, availableInits:
 const storyText = JSON.stringify({ stories: [{ id: story, name: 'Arrival', startContext: { type: 'area', areaId: 'scene:area:arrival' }, stages: {}, nodes: [] }] });
 
 async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime['openAuthoringWorkingView']>>; game: AronaClickerRuntime;
-  ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad: boolean | string = false, inspect?: (game: AronaClickerRuntime) => void) {
+  ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad: boolean | string = false,
+  inspect?: (game: AronaClickerRuntime) => void, stories = storyText) {
   const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
   const game = new AronaClickerRuntime({ packageLibrary: library });
   const store = new IndexedDbPackSnapshotStore('ui-diagnostics', undefined, undefined, new IDBFactory());
@@ -35,7 +36,7 @@ async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime[
   const base = await game.openAuthoringWorkingView(id);
   const copy = game.workingCopies.writeFrom(base, [
     { path, create: true, text: typeof bad === 'string' ? bad : bad ? '{"activeStories": [' : JSON.stringify({ activeStories: [entry] }) },
-    { path: 'stories/arrival.json', create: true, text: storyText },
+    { path: 'stories/arrival.json', create: true, text: stories },
   ]);
   await game.workingCopies.flush(copy);
   const root = document.body.appendChild(document.createElement('div'));
@@ -208,6 +209,76 @@ it.each([
 
 
 const movedPath = 'stories/moved.json';
+
+it.each([100, 1_000, 3_000])('collects move rows once per report for %s real Story declarations', async count => {
+  const template = JSON.parse(storyText).stories[0];
+  const source = JSON.stringify({ stories: Array.from({ length: count }, (_, index) =>
+    ({ ...template, name: 'Searchable Story '+index, id: 'scene:story:scale_'+index })) });
+  const pageVisits = vi.fn();
+  await fixture(async ({ game, copy, id, open }) => {
+    open();
+    await vi.waitFor(() => expect(select('[data-diagnostic-ready]')).not.toBeNull());
+    expect(pageVisits).not.toHaveBeenCalled(); // Diagnostics alone need no move search.
+    click('[data-diagnostic-mode="move"]');
+    const expectedPages = Math.ceil((count + 1) / 200); // +1 Entry in the same pinned author package
+    expect(pageVisits).toHaveBeenCalledTimes(expectedPages);
+    expect(document.querySelectorAll('[data-diagnostic-move-row]')).toHaveLength(40);
+    const field = select<HTMLInputElement>('[data-diagnostic-move-query]')!;
+    const input = (value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const broad = select('[data-diagnostic-move-row="0"]');
+    field.dispatchEvent(new Event('compositionstart'));
+    input('uncommitted composition');
+    expect(select('[data-diagnostic-move-row="0"]')).toBe(broad);
+    const text = 'ARRIVAL.JSON  SEARCHABLE scale_'+(count-1);
+    field.value = text;
+    field.dispatchEvent(new Event('compositionend'));
+    const hit = select<HTMLButtonElement>('[data-diagnostic-move-row="0"]')!;
+    expect(hit.textContent).toBe('Searchable Story '+(count-1));
+    input(text + ' '); // Final input after composition and whitespace normalize to the same query.
+    expect(select('[data-diagnostic-move-row="0"]')).toBe(hit);
+    expect(pageVisits).toHaveBeenCalledTimes(expectedPages);
+    hit.click();
+    expect(select('[data-diagnostic-move-row="0"]')).toBe(hit);
+    expect(hit.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(select('[data-diagnostic-move-path]'));
+    expect(pageVisits).toHaveBeenCalledTimes(expectedPages);
+    click('[data-diagnostic-mode="issues"]');
+    click('[data-diagnostic-mode="move"]');
+    expect(pageVisits).toHaveBeenCalledTimes(expectedPages);
+    expect(select('[data-diagnostic-move-row="0"]')).toBe(hit);
+    const edited = game.workingCopies.writeFrom(copy, [{ path, text:JSON.stringify({ activeStories:[{ ...entry, openingTitle:'New revision' }] }) }]);
+    await game.workingCopies.flush(edited);
+    input(text);
+    expect(select('[data-diagnostic-move-list]')?.textContent).toContain('过期');
+    expect(select('[data-diagnostic-move-row]')).toBeNull();
+    expect(select<HTMLButtonElement>('[data-diagnostic-action="preview-move"]')?.disabled).toBe(true);
+    expect(pageVisits).toHaveBeenCalledTimes(expectedPages);
+    click('[data-diagnostic-action="reload-report"]');
+    await vi.waitFor(() => expect(select('[data-diagnostic-ready]')).not.toBeNull());
+    expect(select('[data-diagnostic-move-row="0"]')?.textContent).toBe('Searchable Story '+(count-1));
+    expect(pageVisits).toHaveBeenCalledTimes(2 * expectedPages);
+    expect(game.workingCopies.get(id)).toBe(edited);
+  }, false, game => {
+    const actual = game.openWorkingContentQuery.bind(game);
+    vi.spyOn(game, 'openWorkingContentQuery').mockImplementation(async (...args) => {
+      const result = await actual(...args);
+      if (result.kind !== 'ready') return result;
+      const query = result.query;
+      return { ...result, query: {
+        ...query,
+        get closed() { return query.closed; },
+        list(filter, page) {
+          if (filter.view === 'declared') pageVisits(filter, page);
+          return query.list(filter, page);
+        },
+      } };
+    });
+  }, source);
+}, 30_000);
+
 async function previewStoryMove(open: () => void) {
   open();
   await vi.waitFor(() => expect(select('[data-diagnostic-ready]')).not.toBeNull());
