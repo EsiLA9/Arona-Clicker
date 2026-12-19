@@ -6,7 +6,7 @@
 
 作者在整理与检查里连续搜索、选中声明时，反复查询不阻塞界面或丢当前目标。
 
-归属 [[ai/initiatives/frontend-services/README|前端服务整改、编辑工作台与玩家反馈]]。调查基线 `1bf41fed`。
+归属 [[ai/initiatives/ui-interaction-polish/README|作者与玩家交互细节修缮]]。调查基线 `1bf41fed`。
 
 ## 2. 当前实现
 

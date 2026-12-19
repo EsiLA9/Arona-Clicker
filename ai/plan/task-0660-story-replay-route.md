@@ -6,7 +6,7 @@
 
 玩家在故事目录确认重读，只有真正接到合法播放后才离开。失败解释原因但不丢原工作位置；取消不改路由。
 
-归属 [[ai/initiatives/frontend-services/README|前端服务整改、编辑工作台与玩家反馈]]。调查基线 `1bf41fed`。
+归属 [[ai/initiatives/ui-interaction-polish/README|作者与玩家交互细节修缮]]。调查基线 `1bf41fed`。
 
 ## 2. 当前实现
 

@@ -6,7 +6,7 @@
 
 打开真正的模态窗后，用户能够直接操作窗内内容，背景控件不能误吃键盘；关闭只归还仍有效的入口。
 
-归属 [[ai/initiatives/frontend-services/README|前端服务整改、编辑工作台与玩家反馈]]。调查基线 `1bf41fed`。
+归属 [[ai/initiatives/ui-interaction-polish/README|作者与玩家交互细节修缮]]。调查基线 `1bf41fed`。
 
 ## 2. 当前实现
 

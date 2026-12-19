@@ -6,7 +6,7 @@
 
 在图鉴中不碰鼠标也能切换闲聊、色彩、装备和可用的角色收藏。
 
-归属 [[ai/initiatives/frontend-services/README|前端服务整改、编辑工作台与玩家反馈]]。调查基线 `1bf41fed`。
+归属 [[ai/initiatives/ui-interaction-polish/README|作者与玩家交互细节修缮]]。调查基线 `1bf41fed`。
 
 ## 2. 当前实现
 
