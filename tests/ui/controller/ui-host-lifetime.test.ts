@@ -15,7 +15,7 @@ function controllerFor(game: typeof runtimes[number], root = document.body.appen
   return controller;
 }
 
-async function fixture(authoring = true) {
+async function fixture(authoring = true, seedCatalog?: (library: ReturnType<typeof createAppRuntimeWithLibrary>['library']) => void) {
   const { game, library } = createAppRuntimeWithLibrary();
   runtimes.push(game);
   if (authoring) {
@@ -25,6 +25,7 @@ async function fixture(authoring = true) {
     await game.workingCopies.restore(storage);
   }
   loadDefaultDatapack(game);
+  seedCatalog?.(library);
   expect(game.inits.enterInit(OFFICE)).toBe(true);
   return game;
 }
@@ -174,12 +175,17 @@ it('returns to a read-only session without requiring an adoption port', async ()
 });
 
 it('does not restore a modal, notice, shell or inert flag from an exit result after the host was disposed', async () => {
-  const game = await fixture();
+  let pendingPack!: string;
+  const game = await fixture(true, library => {
+    pendingPack = library.createEmptyEditing({ modId: 'exit-pending', versionId: '1' }).pack.id;
+  });
   let rejectApply!: (error: Error) => void;
   const apply = vi.spyOn(game, 'applyWorkspaceConfiguration').mockImplementation(() => new Promise((_, reject) => { rejectApply = reject; }));
   const left = controllerFor(game), right = controllerFor(game);
   left.mount(); right.mount();
   left.openWorldBrowser(true); right.openWorldBrowser(true);
+  const draft = left.packConfiguration.read()!;
+  expect(left.packConfiguration.move(draft.revision, game.getPackCatalog().entries, pendingPack, true, 1)).toBe('moved');
   left.openWorkspaceAdoption(true);
   const button = () => document.querySelector<HTMLButtonElement>('[data-modal-action="apply-datapack"]')!;
   await vi.waitFor(() => expect(button()?.disabled).toBe(false));

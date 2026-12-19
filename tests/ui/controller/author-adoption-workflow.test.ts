@@ -111,7 +111,9 @@ it('rejects a prior saved-choice ticket rather than substituting newer saved fil
   await vi.waitFor(() => expect(document.querySelector('[data-pack-application-states]')?.textContent).toContain('已保存，游戏还没用上'));
   await p.game.workingCopies.flush(p.change('不同的 r2'));
   await action('apply-datapack');
-  await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('选定的已保存文件已经改变'));
+  await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('选定的已保存文件已经改变'));
+  expect(document.querySelector<HTMLDetailsElement>('[data-workbench-revisions]')?.open).toBe(false);
+  expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).not.toContain('选定的已保存文件已经改变');
   expect(p.ctrl.workbench.isOpen).toBe(true);
   expect(await p.adoption.readHead()).toEqual(before);
   expect(p.game.registry.items.get(itemId)).toBeUndefined();

@@ -2166,7 +2166,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const ms = (end: number, from: number) => Math.round(end - from);
       this.devLog.record(`工作版本已应用 · ${applied.packs.length} 个包 · 准备及校验 ${ms(builtAt, startedAt)} ms · 绑定 ${ms(boundAt, builtAt)} ms · 恢复 ${ms(restoredAt, boundAt)} ms · 提交 ${ms(performance.now(), restoredAt)} ms`,
         { source: 'datapack', level: 'info' });
-      return { ok: true, appliedRevisions: applied.workingRevisions, message: (startNewTest
+      return { ok: true, appliedRevisions: applied.workingRevisions, ...(recordWarning ? { authorHistoryWarning: true } : {}), message: (startNewTest
         ? '已应用工作版本，可以选择世界线开始新测试。' : '已应用工作版本。') + versionNote + (recordWarning ?? '') };
     } catch (error) {
       if (handedOver) return { ok: true, committed: true, observationWarning: true, message: '工作版本已采用，部分界面更新失败。' };

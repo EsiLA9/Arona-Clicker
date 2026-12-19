@@ -130,7 +130,7 @@ function renderDatapackMain(state: Pick<PanelState, 'datapackWorkspace'>, model:
     .map(entry => entry ? `<div role="status" class="service-result ${'warning' in entry && entry.warning ? 'warning' : entry.ok ? 'success' : 'error'}">${escape(entry.message)}</div>` : '').join('');
   const conflicts = model.conflicts.map(message => `<div role="status" class="service-result error">${escape(message)}</div>`).join('');
   const validation = workspace?.validation && !workspace.validation.ok
-    ? `<ul class="service-issue-list pack-validation-errors">${workspace.validation.errors.map(error => `<li>${escape(error)}</li>`).join('')}</ul>`
+    ? `<details><summary>检查详情</summary><ul class="service-issue-list pack-validation-errors">${workspace.validation.errors.map(error => `<li>${escape(error)}</li>`).join('')}</ul></details>`
     : workspace?.validation?.warnings.length
       ? `<ul class="service-warning-list">${workspace.validation.warnings.map(warning => `<li>${escape(warning)}</li>`).join('')}</ul>`
       : '';

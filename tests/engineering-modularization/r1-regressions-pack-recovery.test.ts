@@ -92,14 +92,15 @@ it('rejects the uncommitted configuration while retaining the newer draft and ke
     controller.render();
     await click('[data-pack-apply]');
     await click('[data-modal-action="apply-datapack"]');
-    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent)
+    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-detail]')?.textContent)
       .toContain('第二次正式采用存储不可用'));
     controller.modal.close();
     controller.render();
     expect(root.textContent).toContain('第二次正式采用存储不可用');
     controller.openWorldBrowser(true);
     await click('[data-editor-work-type="pack-management"]');
-    expect(root.querySelector('.editor-pack-footer')?.textContent).toContain('第二次正式采用存储不可用');
+    expect(root.querySelector('.editor-pack-footer [role="status"]')?.textContent).not.toContain('第二次正式采用存储不可用');
+    expect(root.querySelector('.editor-pack-footer details')?.textContent).toContain('第二次正式采用存储不可用');
     expect(game.getPackConfiguration()).toEqual(old);
   } finally {
     controller.destroy();

@@ -261,7 +261,7 @@ export type WorkspaceApplyPhase = 'resolve-inputs' | 'save-working-files' | 'bui
 
 export type WorkspaceApplyResult = {
   ok: boolean; message: string; phase?: WorkspaceApplyPhase; recoverable?: boolean; committed?: boolean; pendingOperationId?: string;
-  unchanged?: true; observationWarning?: true;
+  unchanged?: true; observationWarning?: true; authorHistoryWarning?: true;
   resumeIncompatible?: boolean; saveFailure?: WorkspaceSaveFailure;
   appliedRevisions?: Readonly<Record<string, number>>;
 };

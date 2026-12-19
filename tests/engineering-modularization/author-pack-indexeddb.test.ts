@@ -2079,7 +2079,10 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           root.querySelector('[data-pack-apply]')?.click();
           await find('[data-modal-action="apply-datapack"]');
           const summary = await find('[data-pack-application-states] li');
-          if (!summary.parentElement.textContent.includes('普通态')) throw new Error('Apply review omitted running pack metadata');
+          const planned = root.ownerDocument.querySelector('[data-pack-application-summary]');
+          if (!summary.parentElement.textContent.includes('将启用') || !planned?.textContent.includes('接着当前进度')) {
+            throw new Error('Apply review omitted the added package or progress outcome');
+          }
           document.querySelector('[data-modal-action="apply-datapack"]')?.click();
           for (let i = 0; i < 60 && scopeRuntime.getRunningPackId('gameplay-b') !== imported; i++) {
             await new Promise(resolve => setTimeout(resolve, 20));
