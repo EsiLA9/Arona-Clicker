@@ -99,4 +99,3 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible })
     'completion did not restore overview');
   console.log('Native Story replay route: rejected and cancelled stay in the same deep directory; accepted routes once and returns on completion.');
 }
-

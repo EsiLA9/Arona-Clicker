@@ -4,6 +4,7 @@
  * Chrome/Chromium executable and run from the repository root. Use --legacy
  * to exercise refusal, explicit cutover, and preservation of synthetic old data.
  * Use --playground for the developer-only memory session and real grant button.
+ * Use --author-move for the isolated author maintenance/move workflow.
  * Use --proof-story-replay-route for replay rejection and navigation on the mounted player UI.
  * Use --ui-ownership for the player modal and author theme focus/ownership.
  * Use --characters for the real Records collection and Character UI in a disposable developer game.
@@ -32,6 +33,7 @@ const areaDemo = process.argv.includes('--area-demo');
 const characters = process.argv.includes('--characters');
 const uiOwnership = process.argv.includes('--ui-ownership');
 const storyReplayRoute = process.argv.includes('--proof-story-replay-route');
+const authorMove = process.argv.includes('--author-move');
 const officeDev = process.argv.includes('--office-dev');
 const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
@@ -41,8 +43,8 @@ const editorTheme = process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = playground || areaDemo || characters || uiOwnership || storyReplayRoute || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, uiOwnership, storyReplayRoute, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -192,6 +194,9 @@ try {
       console.error('UI OWNERSHIP PAGE:', await evaluate('document.body.innerText.slice(0, 4500)').catch(String));
       throw error;
     });
+  } else if (authorMove) {
+    const { runAuthorMoveShortlistProof } = await import('./browser/author-move-shortlist-proof.mjs');
+    await runAuthorMoveShortlistProof({send, evaluate, wait, clickVisible, watched});
   } else if (storyReplayRoute) {
     const { runStoryReplayRouteProof } = await import('./browser/story-replay-route-proof.mjs');
     await runStoryReplayRouteProof({send, evaluate, wait, clickVisible, watched});
@@ -641,8 +646,8 @@ try {
         && !root.querySelector('[data-diagnostic-new-id]') && !root.closest('[role=dialog]');
     })()`), true);
     await clickVisible(reviewRoot + ' [data-diagnostic-mode="move"]');
-    const { verifyAuthorMoveShortlist } = await import('./browser/author-move-shortlist-proof.mjs');
-    await verifyAuthorMoveShortlist({evaluate, clickVisible, typeLookup}, reviewRoot, 'native_move_entry');
+    await typeLookup(reviewRoot + ' [data-diagnostic-move-query]', 'native_move_entry');
+    await clickVisible(reviewRoot + ' [data-diagnostic-move-row="0"]');
     await typeLookup(reviewRoot + ' [data-diagnostic-move-path]', toPath);
     await clickVisible(reviewRoot + ' [data-diagnostic-action="preview-move"]');
     assert.equal(await savedHead(), beforeReview);

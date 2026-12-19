@@ -43,6 +43,30 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
   await key('Escape', 27);
   await wait(async () => !await exists('.app-modal.is-open'), 'Escape did not close the top modal');
   assert.equal((await active()).id, 'collection-modal', 'Closing the modal did not return to the opener');
+  await clickVisible('#collection-modal');
+  await evaluate(`(() => {
+    const layer = document.createElement('dialog');
+    layer.dataset.nativeUiProof = '';
+    layer.innerHTML = '<button type="button" autofocus>Native first</button><button type="button" data-native-second>Native second</button>';
+    document.body.append(layer);
+    layer.showModal();
+  })()`);
+  try {
+    await key('Tab', 9);
+    assert.equal(await evaluate(`document.activeElement.hasAttribute('data-native-second')`), true,
+      'An HTML modal captured keys from the native top layer');
+    await key('Escape', 27);
+    await wait(async () => !await exists('dialog[data-native-ui-proof][open]'), 'Escape did not close the native layer');
+    assert.equal(await exists('.app-modal.is-open'), true, 'Escape closed the modal behind the native layer');
+  } finally {
+    await evaluate("document.querySelector('dialog[data-native-ui-proof]')?.remove()");
+  }
+  const backdropPoint = { x: 8, y: 8 };
+  assert.equal(await evaluate("document.elementFromPoint(8,8)?.matches('.app-modal.is-open [data-modal-overlay]')"), true);
+  await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...backdropPoint });
+  await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...backdropPoint });
+  assert.equal(await exists('.app-modal.is-open'), false, 'The backdrop did not close the Records modal');
+  assert.equal((await active()).id, 'collection-modal', 'Backdrop dismissal did not return focus to the opener');
 
   // This fixture adds a previously used but empty host. Use the real Theme action to
   // prove it neither binds to the first body portal nor alters its ownership.
@@ -79,7 +103,7 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
   }
   assert.equal(watched.filter(row => row.exceptionDetails).length, 0);
   console.log('0657–0658 NATIVE UI OWNERSHIP ' + JSON.stringify({
-    records: { focusInside: true, tabStaysInWindow: true, arrowHomeEnd: true, escapeReturns: true },
+    records: { focusInside: true, tabStaysInWindow: true, arrowHomeEnd: true, escapeReturns: true, nativeDialogPrecedence: true, backdropReturns: true },
     editorTheme: { realActionBoundToOwner: true, otherHostUnchanged: true }, uncaught: 0,
   }));
 }
