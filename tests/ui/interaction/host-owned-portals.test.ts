@@ -143,3 +143,105 @@ it.each(['observe', 'observeAny'])('rolls back subscriptions and queued callback
   expect(hit).toHaveBeenCalledTimes(1); // registration's initial read only
   expect(attemptedProjection).not.toHaveBeenCalled();
 });
+
+const keydown = (key: string, shiftKey = false, where: EventTarget = document.activeElement ?? document) =>
+  where.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+
+it('focuses the modal, wraps Tab both ways and gives Escape back to the opening control', () => {
+  const trigger = document.body.appendChild(document.createElement('button'));
+  const outside = document.body.appendChild(document.createElement('input'));
+  const modal = new ModalManager();
+  try {
+    trigger.focus();
+    const panel = modal.open({
+      title: 'Keyboard',
+      body: '<input id="first" data-modal-initial-focus><input id="disabled" disabled>'
+        + '<section hidden><button id="hidden">No</button></section>'
+        + '<div inert><button id="inert">No</button></div>'
+        + '<input id="last"><button tabindex="-1">Programmatic only</button>',
+    });
+    const first = panel.querySelector<HTMLInputElement>('#first')!;
+    const last = panel.querySelector<HTMLInputElement>('#last')!;
+    expect(document.activeElement).toBe(first);
+    expect(keydown('Tab')).toBe(false);
+    expect(document.activeElement).toBe(last);
+    keydown('Tab');
+    expect(document.activeElement).toBe(panel.querySelector('.modal-close'));
+    keydown('Tab', true);
+    expect(document.activeElement).toBe(last);
+    outside.focus();
+    expect(document.activeElement).toBe(last);
+    keydown('Escape');
+    expect(modal.isOpen()).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  } finally { modal.dispose(); outside.remove(); trigger.remove(); }
+});
+
+it('keeps two hosts independent and releases replaced and disposed presentations exactly once', () => {
+  const trigger = document.body.appendChild(document.createElement('button'));
+  const first = new ModalManager(), second = new ModalManager();
+  const aClosed = vi.fn(), bClosed = vi.fn(), replacementClosed = vi.fn();
+  try {
+    trigger.focus();
+    const a = first.open({ body: '<button>A</button>', onClose: aClosed });
+    a.querySelector<HTMLButtonElement>('.modal-body button')!.focus();
+    const b = second.open({ body: '<input data-modal-initial-focus>', onClose: bClosed });
+    expect(second.isTop(b)).toBe(true);
+    first.dispose();
+    expect(aClosed.mock.calls).toEqual([['dispose']]);
+    expect(document.activeElement).toBe(b.querySelector('input'));
+
+    const replacement = second.open({ body: '<button id="replace-action" data-modal-action="apply"><span>Apply</span></button>',
+      onClose: replacementClosed, onAction: () => second.close() });
+    expect(bClosed.mock.calls).toEqual([['replace']]);
+    expect(b.isConnected).toBe(false);
+    expect(second.owns(b)).toBe(false);
+    replacement.querySelector<HTMLElement>('#replace-action span')!.click();
+    expect(replacementClosed.mock.calls).toEqual([['close']]);
+    expect(document.activeElement).toBe(trigger);
+    second.dispose();
+    expect(replacementClosed).toHaveBeenCalledTimes(1);
+  } finally { first.dispose(); second.dispose(); trigger.remove(); }
+});
+
+it('returns to a reconstructed trigger, but does not steal focus after a close callback opens another modal', () => {
+  const root = document.body.appendChild(document.createElement('main'));
+  let trigger = root.appendChild(document.createElement('button'));
+  const modal = new ModalManager();
+  try {
+    trigger.focus();
+    modal.open({ body: '<input>', returnFocus: () => trigger, onClose: () => {
+      trigger.remove();
+      trigger = root.appendChild(document.createElement('button'));
+    } });
+    modal.close();
+    expect(document.activeElement).toBe(trigger);
+    const nextClosed = vi.fn();
+    modal.open({ body: '<input>', onClose: () => modal.open({ body: '<input data-modal-initial-focus id="next-focus">', onClose: nextClosed }) });
+    modal.close();
+    expect(modal.isOpen()).toBe(true);
+    expect(document.activeElement).toBe(document.getElementById('next-focus'));
+    modal.close();
+    expect(nextClosed.mock.calls).toEqual([['close']]);
+  } finally { modal.dispose(); root.remove(); }
+});
+
+it('only includes a floating auxiliary control surface in its own modal focus scope', () => {
+  const first = new ModalManager(), second = new ModalManager();
+  const auxiliary = document.body.appendChild(document.createElement('aside'));
+  auxiliary.innerHTML = '<input data-layer-focus>';
+  const input = auxiliary.querySelector('input')!;
+  try {
+    const a = first.open({ body: '<button>Open layers</button>' });
+    first.include(a, auxiliary);
+    input.focus();
+    expect(document.activeElement).toBe(input);
+    const b = second.open({ body: '<input data-modal-initial-focus>' });
+    input.focus();
+    expect(document.activeElement).toBe(b.querySelector('input'));
+    second.close();
+    expect(document.activeElement).toBe(input);
+    first.close();
+    expect(first.owns(input)).toBe(false);
+  } finally { first.dispose(); second.dispose(); auxiliary.remove(); }
+});

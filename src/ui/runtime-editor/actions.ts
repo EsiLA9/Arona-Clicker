@@ -1042,7 +1042,7 @@ function openRuntimeSpotDeleteConfirm(ctrl: UIController, runtimeSpotId?: string
   const spot = idName ? editor?.spots.find(item => item.idName === idName) : undefined;
   if (!spot) return;
   const runtimeLoaded = Boolean(runtimeMod?.spots.some(item => item.idName === spot.idName));
-  ctrl.modal.open({
+  const modal = ctrl.modal.open({
     appearance: 'editor',
     title: '删除临时 Spot',
     body: `<div class="runtime-editor-form"><p>即将删除「${escapeHtml(spot.name || spot.idName)}」。${runtimeLoaded ? '该 Spot 已经应用到 Runtime。' : '该 Spot 尚未应用到 Runtime。'}</p><p class="service-summary">保留：以后重新创建同 ID Spot 时恢复原状态。清理：同时移除当前状态与各 Init 快照中的对应记录。</p></div>`,
@@ -1051,7 +1051,6 @@ function openRuntimeSpotDeleteConfirm(ctrl: UIController, runtimeSpotId?: string
     dismissable: false,
     onClose: clearSubDialogs,
   });
-  const modal = document.querySelector<HTMLElement>('.app-modal');
   if (modal) bindRuntimeDatapackEditorActions(ctrl, modal);
 }
 
@@ -1540,7 +1539,7 @@ function openRuntimeDefinitionDeleteConfirm(ctrl: UIController, kind: RuntimeEdi
   const name = definition && 'name' in definition ? definition.name : idName;
   const applied = runtimeEditorAppliedDefinitions(editor, kind).some(item => item.idName === idName);
   const impact = kind === 'inits' ? renderRuntimeInitDeletionImpact(ctrl, idName) : '';
-  ctrl.modal.open({
+  const modal = ctrl.modal.open({
     appearance: 'editor',
     title: `删除临时 ${label}`,
     body: `<div class="runtime-editor-form"><p>即将删除「${escapeHtml(name || idName)}」。</p><p class="service-summary">${applied ? `该 ${label} 已应用到 Runtime；确认后会从 Draft 移除，点击“应用到运行时”才会真正移除。` : `该 ${label} 尚未应用到 Runtime，只会从当前 Draft 移除。`}</p>${impact}${policy?.unsupportedFieldHint ? `<p class="runtime-editor-hint">${escapeHtml(policy.unsupportedFieldHint)}</p>` : ''}</div>`,
@@ -1549,7 +1548,6 @@ function openRuntimeDefinitionDeleteConfirm(ctrl: UIController, kind: RuntimeEdi
     dismissable: false,
     onClose: clearSubDialogs,
   });
-  const modal = document.querySelector<HTMLElement>('.app-modal');
   if (modal) {
     modal.querySelector('[data-runtime-definition-delete-confirm]')?.addEventListener('click', () => {
       if (!removeRuntimeEditorDefinition(editor, kind, idName)) return;

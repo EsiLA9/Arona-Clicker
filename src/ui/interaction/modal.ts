@@ -27,7 +27,9 @@ export interface ModalOptions {
   appearance?: 'editor';
   /** 是否可关闭（Esc + 遮罩点击）。默认 true。 */
   dismissable?: boolean;
-  onClose?: () => void;
+  /** Supply a replacement trigger if the original is reconstructed on close. */
+  returnFocus?: () => HTMLElement | null | undefined;
+  onClose?: (reason: 'close' | 'replace' | 'dispose') => void;
   onAction?: (action: string) => void;
 }
 
@@ -56,7 +58,7 @@ export function renderModalShell(opts: ModalOptions): string {
   const headClass = opts.panelClass === 'user-theme-modal' ? ' modal-head-user-theme' : '';
   return `
     <div class="modal-overlay${overlayClass}${editorOverlayClass}" ${dismissable ? 'data-modal-overlay' : ''}>
-      <section class="modal-panel${editorClass}${panelClass}" role="dialog" aria-modal="true"${title ? ` aria-label="${title}"` : ''}${width}>
+      <section class="modal-panel${editorClass}${panelClass}" role="dialog" aria-modal="true" tabindex="-1"${title ? ` aria-label="${title}"` : ''}${width}>
         <header class="modal-head${headClass}${editorHeadClass}" ${opts.panelClass === 'user-theme-modal' ? 'data-user-theme-drag' : ''}>
           <span class="eyebrow">${title}</span>
           <button class="modal-close icon-button${opts.appearance === 'editor' ? ' editor-modal-close' : ''}" aria-label="关闭" title="关闭">×</button>
@@ -67,80 +69,172 @@ export function renderModalShell(opts: ModalOptions): string {
     </div>`;
 }
 
+type Presentation = {
+  readonly root: HTMLElement;
+  readonly panel: HTMLElement;
+  readonly options: ModalOptions;
+  /** Includes the previous modal's fallback when a lower modal closes first. */
+  readonly openers: readonly (() => HTMLElement | null | undefined)[];
+  readonly related: Set<HTMLElement>;
+  lastFocus?: HTMLElement;
+};
+
+const stacks = new WeakMap<Document, Presentation[]>();
+const focusSelector = 'button, input:not([type=hidden]), select, textarea, a[href], summary, [contenteditable]:not([contenteditable=false]), [tabindex]';
+const owns = (view: Presentation, node: Node) => view.panel.contains(node)
+  || [...view.related].some(root => root.contains(node));
+const top = (doc: Document) => { const stack = stacks.get(doc); return stack?.[stack.length - 1]; };
+
+function available(el: HTMLElement): boolean {
+  if (!el.isConnected || el.matches(':disabled') || el.closest('[hidden], [inert]')) return false;
+  for (let item: HTMLElement | null = el; item; item = item.parentElement) {
+    const style = item.ownerDocument.defaultView?.getComputedStyle(item);
+    if (style?.display === 'none' || style?.visibility === 'hidden' || style?.visibility === 'collapse') return false;
+    if (item !== el && item.matches('details:not([open])') && !item.querySelector(':scope > summary')?.contains(el)) return false;
+  }
+  return true;
+}
+
+function tabbables(view: Presentation): HTMLElement[] {
+  return [view.panel, ...view.related].flatMap(root => [...root.querySelectorAll<HTMLElement>(focusSelector)])
+    .filter(el => (el.tabIndex >= 0 || el.matches('summary,[contenteditable]:not([contenteditable=false])') && !el.hasAttribute('tabindex')) && available(el))
+    .sort((a, b) => (a.tabIndex > 0 ? a.tabIndex : Infinity) - (b.tabIndex > 0 ? b.tabIndex : Infinity));
+}
+
+function focus(el: HTMLElement): void { el.focus({ preventScroll: true }); }
+function focusWithin(view: Presentation, remember: boolean): void {
+  const candidate = (remember ? view.lastFocus : undefined)
+    ?? view.panel.querySelector<HTMLElement>('[data-modal-initial-focus], [autofocus]');
+  focus(candidate && available(candidate) ? candidate : tabbables(view)[0] ?? view.panel);
+}
+
+function nativeDialogOpen(doc: Document): boolean {
+  // A native dialog in the browser top layer already owns its own keyboard/focus.
+  return !!doc.querySelector('dialog[open]') && (() => {
+    try { return !!doc.querySelector('dialog:modal'); } catch { return false; }
+  })();
+}
+
 export class ModalManager {
-  private el: HTMLElement | null = null;
+  private current?: Presentation;
   private readonly listeners = new AbortController();
-  private closeHandler: (() => void) | undefined;
-  private actionHandler: ((action: string) => void) | undefined;
-  private dismissable = true;
+  private generation = 0;
+  private listening = false;
+
   private readonly onKeydown = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.defaultPrevented || !this.dismissable || !this.isOpen()) return;
-    const visible = this.el!.ownerDocument.querySelectorAll('.app-modal.is-open');
-    if (visible[visible.length - 1] !== this.el) return;
-    event.preventDefault();
-    this.close();
+    const view = this.current;
+    if (!view || top(view.root.ownerDocument) !== view || event.defaultPrevented
+      || nativeDialogOpen(view.root.ownerDocument)) return;
+    if (event.key === 'Escape' && (view.options.dismissable ?? true)) {
+      event.preventDefault();
+      this.close();
+    } else if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      const controls = tabbables(view);
+      const active = view.root.ownerDocument.activeElement;
+      const before = controls.indexOf(active as HTMLElement);
+      const next = before < 0 ? (event.shiftKey ? controls.length - 1 : 0)
+        : (before + (event.shiftKey ? -1 : 1) + controls.length) % controls.length;
+      event.preventDefault();
+      focus(controls[next] ?? view.panel);
+    }
   };
 
-  /** 打开弹窗（重复 open 会替换内容）。 */
+  private readonly onFocus = (event: FocusEvent): void => {
+    const view = this.current;
+    const target = event.target;
+    if (!view || top(view.root.ownerDocument) !== view || !(target instanceof HTMLElement)
+      || nativeDialogOpen(view.root.ownerDocument)) return;
+    if (owns(view, target)) view.lastFocus = target;
+    else focusWithin(view, true);
+  };
+
+  /** Open a body-level portal and return the actual panel owned by this call. */
   open(opts: ModalOptions): HTMLElement {
     if (this.listeners.signal.aborted) throw new Error('Modal manager is disposed');
-    this.ensureContainer();
-    // Keep the latest opened modal above earlier hosts without closing them.
-    document.body.appendChild(this.el!);
-    this.el!.innerHTML = renderModalShell(opts);
-    this.el!.classList.add('is-open');
-    this.dismissable = opts.dismissable ?? true;
-    this.closeHandler = opts.onClose;
-    this.actionHandler = opts.onAction;
-    return this.el!.querySelector<HTMLElement>('.modal-panel')!;
+    const intent = ++this.generation;
+    const doc = document;
+    const before = top(doc), previous = this.current;
+    const active = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
+    const inherited = previous && active && owns(previous, active) ? previous.openers
+      : [...(active ? [() => active] : []), ...(before?.openers ?? [])];
+    const root = doc.createElement('div');
+    root.className = 'app-modal is-open';
+    root.innerHTML = renderModalShell(opts);
+    const panel = root.querySelector<HTMLElement>('.modal-panel')!;
+    const view: Presentation = { root, panel, options: opts,
+      openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited, related: new Set() };
+
+    if (previous) this.release(previous, 'replace', false);
+    // A close callback may deliberately open another modal or retire this host.
+    if (intent !== this.generation || this.listeners.signal.aborted) return panel;
+    if (!this.listening) {
+      this.listening = true;
+      doc.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
+      doc.addEventListener('focusin', this.onFocus, { signal: this.listeners.signal });
+    }
+    root.addEventListener('click', event => {
+      if (this.current !== view || top(doc) !== view || !(event.target instanceof Element)) return;
+      const close = event.target.closest('.modal-close');
+      if (close && panel.contains(close) && !close.matches(':disabled')) { this.close(); return; }
+      const action = event.target.closest<HTMLElement>('[data-modal-action]');
+      if (action && panel.contains(action) && !action.matches(':disabled')) {
+        view.options.onAction?.(action.dataset.modalAction!);
+        return;
+      }
+      if (event.target.matches('[data-modal-overlay]')) this.close();
+    });
+    const stack = stacks.get(doc) ?? [];
+    if (!stacks.has(doc)) stacks.set(doc, stack);
+    this.current = view;
+    stack.push(view);
+    doc.body.append(root);
+    focusWithin(view, false);
+    return panel;
   }
+
+  /** Register a separately positioned, session-bound control surface (e.g. theme layers). */
+  include(panel: HTMLElement, surface: HTMLElement): void {
+    if (this.current?.panel === panel && surface.ownerDocument === panel.ownerDocument) this.current.related.add(surface);
+  }
+
+  /** The auxiliary surface receives Escape only while its owning presentation is active. */
+  isTop(panel: HTMLElement): boolean { return top(panel.ownerDocument)?.panel === panel; }
 
   close(): void {
-    if (!this.el || !this.el.classList.contains('is-open')) return;
-    this.el.classList.remove('is-open');
-    this.el.innerHTML = '';
-    const handler = this.closeHandler;
-    this.closeHandler = undefined;
-    this.actionHandler = undefined;
-    this.dismissable = true;
-    handler?.();
+    const view = this.current;
+    if (view) this.release(view, 'close', true);
   }
 
-  isOpen(): boolean {
-    return this.el?.classList.contains('is-open') ?? false;
-  }
+  isOpen(): boolean { return !!this.current; }
 
-  owns(target: Node): boolean {
-    return this.el !== null && this.el.contains(target);
-  }
+  owns(target: Node): boolean { return !!this.current && owns(this.current, target); }
 
   dispose(): void {
+    this.generation++;
     this.listeners.abort();
-    this.el?.remove();
-    this.el = null;
-    this.closeHandler = undefined;
-    this.actionHandler = undefined;
+    const view = this.current;
+    if (view) this.release(view, 'dispose', true);
   }
 
-  private ensureContainer(): void {
-    if (this.el) return;
-    this.el = document.createElement('div');
-    this.el.className = 'app-modal';
-
-    // 关闭：右上角 ×、点击遮罩（仅 dismissable）、Esc
-    this.el.addEventListener('click', event => {
-      const target = event.target as HTMLElement;
-      if (target.matches('.modal-close')) {
-        this.close();
-        return;
+  private release(view: Presentation, reason: 'close' | 'replace' | 'dispose', restore: boolean): void {
+    const doc = view.root.ownerDocument;
+    const stack = stacks.get(doc)!;
+    const wasTop = top(doc) === view;
+    this.current = undefined;
+    stack.splice(stack.indexOf(view), 1);
+    const exposed = top(doc);
+    view.root.remove();
+    try { view.options.onClose?.(reason); }
+    finally {
+      // Cleanup can render, pick a more appropriate focus target, or open a new modal.
+      if (restore && wasTop && top(doc) === exposed && !nativeDialogOpen(doc)) {
+        const active = doc.activeElement;
+        if (!(active instanceof HTMLElement) || active === doc.body || !available(active) || exposed && !owns(exposed, active)) {
+          const returnTo = view.openers.map(resolve => resolve()).find(el => el && available(el) && (!exposed || owns(exposed, el)));
+          if (returnTo) focus(returnTo);
+          else if (exposed) focusWithin(exposed, true);
+        }
       }
-      const action = target.dataset.modalAction;
-      if (action) {
-        this.actionHandler?.(action);
-        return;
-      }
-      if (target.matches('[data-modal-overlay]')) this.close();
-    }, { signal: this.listeners.signal });
-    document.addEventListener('keydown', this.onKeydown, { signal: this.listeners.signal });
+    }
   }
 }

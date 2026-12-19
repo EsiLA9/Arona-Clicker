@@ -3686,15 +3686,15 @@ export class StoryEditorController {
     const draftId = currentDraft(this.state)?.draftId;
     if (!draftId) return;
     const ctx = createUIContext(this.editorGame);
-    this.ctrl.modal.open({ appearance: 'editor', title: '更改节点 ID', width: 440,
+    const panel = this.ctrl.modal.open({ appearance: 'editor', title: '更改节点 ID', width: 440,
       body: `<p>建议使用便于辨认的手写 ID。ID 会定位已保存的播放游标；改名后旧游标将从 StoryEntry 重新开始。发布内容后尽量不要再改。</p><label class="editor-author-property">节点 ID<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off"></label><p class="editor-author-error" data-story-generated-node-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">保留当前 ID</button><button type="button" class="primary-button" data-modal-action="rename-story-node-id">更改 ID</button>',
       onAction: action => {
         if (action !== 'rename-story-node-id' || currentDraft(this.state)?.draftId !== draftId) return;
-        const input = document.querySelector<HTMLInputElement>('.app-modal [data-story-generated-node-id]');
+        const input = panel.querySelector<HTMLInputElement>('[data-story-generated-node-id]');
         const requested = input?.value.trim() ?? '';
         if (!renameStoryNodeId(this.state, nodeId, requested)) {
-          const error = document.querySelector<HTMLElement>('.app-modal [data-story-generated-node-id-error]');
+          const error = panel.querySelector<HTMLElement>('[data-story-generated-node-id-error]');
           if (error) { error.textContent = '请输入合法且未被使用的节点 ID（字母开头，最多 64 个字母、数字、下划线或连字符）。'; error.hidden = false; }
           input?.focus();
           return;
@@ -3703,7 +3703,7 @@ export class StoryEditorController {
         this.ctrl.modal.close();
         this.requestRefresh();
       } });
-    document.querySelector<HTMLInputElement>('.app-modal [data-story-generated-node-id]')?.focus();
+    panel.querySelector<HTMLInputElement>('[data-story-generated-node-id]')?.focus();
   }
   private revealInspectorFlag(): void {
     const flag = this.pendingFlagReveal;
@@ -3788,12 +3788,12 @@ export class StoryEditorController {
     const oldId = button.dataset.storyOptionId;
     if (!draft || !nodeId || !Number.isInteger(optionIndex) || !oldId) return;
     const ctx = createUIContext(this.editorGame);
-    this.ctrl.modal.open({ appearance: 'editor', title: '更改选项 ID', width: 440,
+    const panel = this.ctrl.modal.open({ appearance: 'editor', title: '更改选项 ID', width: 440,
       body: `<p>建议使用便于辨认的手写 ID。保存内容后若旧游标无法匹配，会从 StoryEntry 重新开始；发布后尽量不要改。</p><label class="editor-author-property">选项 ID<input data-story-option-id-input value="${ctx.escapeHtml(oldId)}" autocomplete="off"></label><p class="editor-author-error" data-story-option-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="rename-story-option-id">更改 ID</button>',
       onAction: action => {
         if (action !== 'rename-story-option-id' || currentDraft(this.state) !== draft) return;
-        const input = document.querySelector<HTMLInputElement>('.app-modal [data-story-option-id-input]');
+        const input = panel.querySelector<HTMLInputElement>('[data-story-option-id-input]');
         const requested = input?.value.trim() ?? '';
         let renamed = false;
         if (working?.kind === 'story') {
@@ -3807,7 +3807,7 @@ export class StoryEditorController {
           renamed = !this.writeBlocked && renameStoryChoiceOptionId(draft, nodeId, optionIndex, oldId, requested);
         }
         if (!renamed) {
-          const error = document.querySelector<HTMLElement>('.app-modal [data-story-option-id-error]');
+          const error = panel.querySelector<HTMLElement>('[data-story-option-id-error]');
           if (error) { error.textContent = '请输入合法且未被此 Choice 使用的选项 ID。'; error.hidden = false; }
           input?.focus();
           return;
@@ -3816,7 +3816,7 @@ export class StoryEditorController {
         this.ctrl.modal.close();
         this.requestRefresh();
       } });
-    document.querySelector<HTMLInputElement>('.app-modal [data-story-option-id-input]')?.focus();
+    panel.querySelector<HTMLInputElement>('[data-story-option-id-input]')?.focus();
   }
   private closeThemeContentEdit(): void {
     const edit=this.state.themeContentEdit;if(!edit)return;this.ctrl.commands.themeContentEditor?.cancel(edit.session.sessionId);

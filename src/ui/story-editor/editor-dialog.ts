@@ -9,12 +9,8 @@ export function openStoryEditorDialog(modal: ModalManager, options: EditorDialog
     appearance: 'editor',
     panelClass: ['story-editor-dialog', options.panelClass].filter(Boolean).join(' '),
     dismissable: false,
-    onClose: () => {
-      options.onClose?.();
-      if (trigger?.isConnected && !modal.isOpen()) trigger.focus({ preventScroll: true });
-    },
+    returnFocus: options.returnFocus ?? (() => trigger),
   });
-  panel.tabIndex = -1;
   panel.focus({ preventScroll: true });
   return panel;
 }

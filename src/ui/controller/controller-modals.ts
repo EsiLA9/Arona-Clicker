@@ -158,14 +158,14 @@ export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLBut
 /** 打开"当前游戏 · 强化管理"弹窗：查看 + 移除已购买的 Enhancement。 */
 export function openEnhancementManager(ctrl: UIController): void {
   const render = () => {
-    ctrl.modal.open({
+    const modal = ctrl.modal.open({
       title: '当前游戏 · 强化管理',
       body: renderEnhancementManager(createUIContext(ctrl.game)),
       footer: `<button class="primary-button modal-close">关闭</button>`,
-      onClose: () => ctrl.render(),
+      onClose: reason => { if (reason === 'close') ctrl.render(); },
     });
     // 弹窗位于 body（不在 #app 内），此处动态绑定移除按钮
-    document.querySelectorAll<HTMLButtonElement>('[data-remove-enh]').forEach(btn => {
+    modal.querySelectorAll<HTMLButtonElement>('[data-remove-enh]').forEach(btn => {
       btn.addEventListener('click', () => {
         const enhId = btn.dataset.removeEnh!;
         const removed = ctrl.commands.removeEnhancement(enhId);
@@ -216,39 +216,62 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
   ctrl.render();
 }
 
+const releaseThemeLayers = new WeakMap<Element, () => void>();
+function releaseThemeSession(modal: HTMLElement | undefined, id: string): void {
+  if (modal) {
+    releaseThemeLayers.get(modal)?.();
+    releaseThemeLayers.delete(modal);
+  }
+  cleanupUserThemeLayerOverlay(id);
+}
+
 function previewUserTheme(ctrl: UIController, modal: Element, sessionId: string, draft: UserThemeDraft | null): void {
-  if (!modal.classList.contains('is-open') || modal.getAttribute('data-user-theme-session') !== sessionId) return;
+  if (!ctrl.modal.owns(modal) || modal.getAttribute('data-user-theme-session') !== sessionId) return;
   if (modal.hasAttribute('data-editor-workspace-theme')) ctrl.activeEditorTheme()?.preview(draft);
   else ctrl.commands.setUserThemePreview(draft);
+}
+
+/** Header rendering can replace an otherwise valid trigger while a theme is previewed. */
+function themeReturnFocus(ctrl: UIController): () => HTMLElement | null {
+  const active = ctrl.root.ownerDocument.activeElement;
+  const selector = active?.matches('[data-open-user-theme]') ? '[data-open-user-theme]'
+    : active?.matches('[data-editor-workspace-action="theme"]') ? '[data-editor-workspace-action="theme"]' : '#theme-palette-btn';
+  return () => ctrl.root.querySelector<HTMLElement>(selector);
 }
 
 function openEditorWorkspaceTheme(ctrl: UIController): void {
   const theme = ctrl.activeEditorTheme();
   if (!theme) return;
   const session = theme.beginEdit();
-  theme.preview(session.draft); ctrl.refreshTheme();
-  ctrl.modal.open({ title: '编辑器主题', body: renderUserThemeEditor(createUIContext(ctrl.game), session, true, ['编辑器工作区']),
-    width: 420, panelClass: 'user-theme-modal',
+  let modal: HTMLElement | undefined;
+  modal = ctrl.modal.open({ title: '编辑器主题', body: renderUserThemeEditor(createUIContext(ctrl.game), session, true, ['编辑器工作区']),
+    width: 420, panelClass: 'user-theme-modal', returnFocus: themeReturnFocus(ctrl),
     footer: '<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save>应用到编辑器</button>',
-    onClose: () => { cleanupUserThemeLayerOverlay(session.id); document.querySelector('.app-modal')?.removeAttribute('data-editor-workspace-theme'); document.querySelector('.app-modal')?.removeAttribute('data-user-theme-session'); theme.preview(null); ctrl.refreshTheme(); } });
-  const modal = document.querySelector('.app-modal');
-  if (!modal) return;
-  modal.setAttribute('data-editor-workspace-theme', '');
-  modal.setAttribute('data-user-theme-session', session.id);
-  bindUserThemeDrag(modal);
-  bindUserThemeEditor(ctrl, modal, session, true);
-  modal.querySelector('[data-user-theme-save]')?.addEventListener('click', () => {
-    if (ctrl.activeEditorTheme() !== theme || modal.getAttribute('data-user-theme-session') !== session.id) return;
+    onClose: reason => {
+      releaseThemeSession(modal, session.id);
+      theme.preview(null);
+      if (reason !== 'dispose') ctrl.refreshTheme();
+    },
+  });
+  if (!ctrl.modal.owns(modal)) return;
+  const panel = modal;
+  panel.setAttribute('data-editor-workspace-theme', '');
+  panel.dataset.userThemeSession = session.id;
+  theme.preview(session.draft);
+  ctrl.refreshTheme();
+  bindUserThemeDrag(panel);
+  bindUserThemeEditor(ctrl, panel, session, true);
+  panel.querySelector('[data-user-theme-save]')?.addEventListener('click', () => {
+    if (!ctrl.modal.owns(panel) || ctrl.activeEditorTheme() !== theme || panel.dataset.userThemeSession !== session.id) return;
     const issues = theme.apply(session.draft);
-    if (issues.length) { showUserThemeError(modal, issues.join('；')); return; }
+    if (issues.length) { showUserThemeError(panel, issues.join('；')); return; }
     ctrl.modal.close();
   });
 }
 
 export function openUserThemeEditor(ctrl: UIController): void {
   if (ctrl.activeEditorTheme()) { openEditorWorkspaceTheme(ctrl); return; }
-  // 编辑器从主题浮窗打开时，浮窗本身仍应保持 active；全量 render 会重建顶部按钮，
-  // 因此先从当前 DOM 捕捉打开状态，避免只依赖可能尚未同步的控制器标记。
+  // 编辑器从主题浮窗打开时，保留浮窗在顶部重绘后的展开状态。
   const themeFloatWasOpen = ctrl.themeFloatOpen || Boolean(ctrl.root.querySelector('[data-theme-float].open'));
   if (themeFloatWasOpen) ctrl.themeFloatOpen = true;
   const runtimeTheme = uiTheme(ctrl);
@@ -262,6 +285,21 @@ export function openUserThemeEditor(ctrl: UIController): void {
   }
   const capability = ctrl.game.userThemeService.capability();
   const current = session as import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession;
+  let modal: HTMLElement | undefined;
+  modal = ctrl.modal.open({
+    title: '用户自定主题', body: renderUserThemeEditor(createUIContext(ctrl.game), current, capability.active, capability.sources),
+    width: 420, panelClass: 'user-theme-modal', returnFocus: themeReturnFocus(ctrl),
+    footer: `<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save ${capability.active ? '' : 'disabled'}>保存并应用</button>`,
+    onClose: reason => {
+      releaseThemeSession(modal, current.id);
+      ctrl.commands.setUserThemePreview(null);
+      ctrl.commands.discardUserThemeEdit(current.id);
+      if (reason !== 'dispose') ctrl.render();
+    },
+  });
+  if (!ctrl.modal.owns(modal)) return;
+  const panel = modal;
+  panel.dataset.userThemeSession = current.id;
   if (capability.active) {
     ctrl.commands.setUserThemePreview(current.draft);
     ctrl.render();
@@ -276,24 +314,15 @@ export function openUserThemeEditor(ctrl: UIController): void {
       refreshPresentationHostElements(ctrl, ['header.button']);
     }
   }
-  ctrl.modal.open({ title: '用户自定主题', body: renderUserThemeEditor(createUIContext(ctrl.game), current, capability.active, capability.sources), width: 420, panelClass: 'user-theme-modal', footer: `<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save ${capability.active ? '' : 'disabled'}>保存并应用</button>`, onClose: () => {
-    cleanupUserThemeLayerOverlay(current.id);
-    document.querySelector('.app-modal')?.removeAttribute('data-user-theme-session');
-    ctrl.commands.setUserThemePreview(null);
-    ctrl.commands.discardUserThemeEdit(current.id);
-    ctrl.render();
-  } });
-  const modal = document.querySelector('.app-modal');
-  if (!modal) return;
-  bindUserThemeDrag(modal);
-  modal.setAttribute('data-user-theme-session', current.id);
-  bindUserThemeEditor(ctrl, modal, current, capability.active);
-  const save = modal?.querySelector<HTMLButtonElement>('[data-user-theme-save]');
-  save?.addEventListener('click', () => {
+  if (!ctrl.modal.owns(panel)) return;
+  bindUserThemeDrag(panel);
+  bindUserThemeEditor(ctrl, panel, current, capability.active);
+  panel.querySelector<HTMLButtonElement>('[data-user-theme-save]')?.addEventListener('click', () => {
+    if (!ctrl.modal.owns(panel)) return;
     const result = ctrl.commands.applyUserTheme(current.id, { ...current.draft, version: 1, tokens: current.draft.tokens });
-    if (!result.ok) { showUserThemeError(modal, result.issues?.join('；') ?? result.message); return; }
+    if (!result.ok) { showUserThemeError(panel, result.issues?.join('；') ?? result.message); return; }
     ctrl.serviceThemeOverride = undefined;
-    ctrl.modal.close(); ctrl.render(); ctrl.toast.show('用户主题已保存并应用', 'success');
+    ctrl.modal.close(); ctrl.toast.show('用户主题已保存并应用', 'success');
   });
 }
 
@@ -337,7 +366,7 @@ function reorderHostLayerOrder(host: import('../../engine/types/theme').Presenta
   host.layerOrder = current;
 }
 
-function bindUserThemeEditor(ctrl: UIController, modal: Element, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean): void {
+function bindUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean): void {
   const draft = session.draft;
   const presentation = draft.presentation ?? (draft.presentation = { layers: [], components: [], hosts: [] });
   const components = () => presentation.components ?? (presentation.components = []);
@@ -639,7 +668,7 @@ function layerManagerSourceLabel(draft: import('../../arona-clicker/types/user-t
   return '当前目标的本地覆盖';
 }
 
-function bindUserThemeLayerManager(ctrl: UIController, modal: Element, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean): void {
+function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean): void {
   const firstHost = session.draft.presentation?.hosts?.[0];
   const initialTarget: ThemeLayerTargetRef | null = firstHost
     ? (firstHost.id === 'global' ? { kind: 'global' } : { kind: 'host', hostId: firstHost.id, state: 'default' })
@@ -647,6 +676,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: Element, session: 
   const overlay = ensureUserThemeLayerOverlay(createUIContext(ctrl.game), session.id, session.draft, active, initialTarget, initialTarget ? resolvedLayersForTarget(ctrl, initialTarget) : []);
   const shell = overlay.querySelector<HTMLElement>('[data-theme-layer-manager-shell]');
   if (!shell) return;
+  ctrl.modal.include(modal, overlay);
   const ui = layerManagerStateFor(overlay, initialTarget);
   const baselineFor = (target: ThemeLayerTargetRef): readonly BackgroundLayerDef[] => {
     const key = targetRefKey(target);
@@ -948,10 +978,21 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: Element, session: 
     commitLayer(ui.dialogDraft, ui.dialogLayerId);
     preview(); closeDialog(true); refreshList();
   });
-  document.addEventListener('keydown', event => { if (event.key === 'Escape' && ui.dialogDraft && overlay.isConnected) { event.stopPropagation(); closeDialog(); } }, true);
+  const lifetime = new AbortController();
+  releaseThemeLayers.set(modal, () => {
+    lifetime.abort();
+    cancelDialogPreview();
+  });
+  modal.ownerDocument.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && ui.dialogDraft && overlay.isConnected && ctrl.modal.isTop(modal)) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeDialog();
+    }
+  }, { capture: true, signal: lifetime.signal });
 }
 
-function refreshUserThemeEditor(ctrl: UIController, modal: Element, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, openHostId?: string): void {
+function refreshUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, openHostId?: string): void {
   const inspector = modal.querySelector<HTMLElement>('.user-theme-inspector');
   const editor = modal.querySelector<HTMLElement>('.user-theme-editor');
   const section = editor?.dataset.themeEditorCurrentSection
@@ -977,7 +1018,7 @@ function refreshUserThemeEditor(ctrl: UIController, modal: Element, session: imp
   });
 }
 
-function refreshPresentationHostCard(ctrl: UIController, modal: Element, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, hostId: string): void {
+function refreshPresentationHostCard(ctrl: UIController, modal: HTMLElement, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, hostId: string): void {
   const card = [...modal.querySelectorAll<HTMLElement>('[data-user-theme-host-card]')].find(item => item.dataset.userThemeHostCard === hostId);
   const host = session.draft.presentation?.hosts?.find(item => item.id === hostId);
   if (!card || !host) return;
@@ -989,7 +1030,7 @@ function refreshPresentationHostCard(ctrl: UIController, modal: Element, session
   bindPresentationHostCard(ctrl, modal, session, active, nextCard);
 }
 
-function bindPresentationHostCard(ctrl: UIController, modal: Element, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, card: HTMLElement): void {
+function bindPresentationHostCard(ctrl: UIController, modal: HTMLElement, session: import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession, active: boolean, card: HTMLElement): void {
   const draft = session.draft;
   const presentation = draft.presentation ?? (draft.presentation = { layers: [], components: [] });
   const hostId = card.dataset.userThemeHostCard;
@@ -1128,7 +1169,7 @@ function bindPresentationHostCard(ctrl: UIController, modal: Element, session: i
 }
 
 function bindUserThemeDrag(modal: Element): void {
-  const panel = modal.querySelector<HTMLElement>('.user-theme-modal');
+  const panel = modal instanceof HTMLElement && modal.matches('.user-theme-modal') ? modal : null;
   const handle = modal.querySelector<HTMLElement>('[data-user-theme-drag]');
   if (!panel || !handle) return;
   let drag: { offsetX: number; offsetY: number } | null = null;
