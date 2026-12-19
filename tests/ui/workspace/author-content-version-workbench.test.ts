@@ -37,7 +37,7 @@ function result(key: ContentId, mode: AuthorContentMode): AuthorContentRead {
   return { kind:'ready', key, mode, value:{ id:key.id, name:mode },
     source:{ ...owner, label: 'Selected authored source', path:'elsewhere/old.json', documentPointer:'/old/8' } };
 }
-function fixture() {
+function fixture(withProjectedValue = true) {
   const writes = vi.fn();
   const updateAfterRestore = vi.fn();
   let trialReady = false;
@@ -55,7 +55,7 @@ function fixture() {
     id:'test',
     fileVersions: (_ctx, instance) => {
       const key = (instance.state as { tool:ContentId }).tool;
-      return { contentId:key, contentValue:{ id:key.id,name:'Editable draft' }, copy, path:'current.json',
+      return { contentId:key, contentValue:withProjectedValue ? { id:key.id,name:'Editable draft' } : undefined, copy, path:'current.json',
         isCurrent:() => true, historyBlocked:() => composing ? '请完成输入' : undefined, onChanged:updateAfterRestore,
         runtime:{ workingCopies:{ authorSnapshot:() => ({root:{recordEpoch:owner.recordEpoch}}), writeFrom:writes } },
         // Other explicit file-only runtime methods aren't part of a declaration action.
@@ -177,6 +177,27 @@ describe('editor workbench declaration versions', () => {
     expect(f.workbench.guardRibbonCommand(old)).toBe(true);
     f.press('[data-author-version-clear]');
     expect(f.session.choice(A)).toBeUndefined();
+  });
+
+  it('does not make history wait for a provider without a current value, and retains the late value for return', async () => {
+    const f = fixture(false);
+    let finish!: (result: AuthorContentRead) => void;
+    const working = new Promise<AuthorContentRead>(resolve => { finish = resolve; });
+    f.read.mockImplementation(async (key, mode) => mode === 'current' ? working : result(key, mode));
+    f.open(A);
+    await tick();
+    f.press('[data-author-version=baseline]');
+    await tick();
+    expect(f.workbench.authorFileView().declaration?.mode).toBe('baseline');
+    expect(f.workbench.authorFileView().canWrite()).toBe(false);
+    finish(result(A, 'current'));
+    await tick();
+    expect(f.workbench.authorFileView().declaration?.value).toMatchObject({ name:'baseline' });
+    f.press('[data-author-version=current]');
+    await tick();
+    expect(f.workbench.authorFileView().declaration?.value).toMatchObject({ name:'current' });
+    expect(f.workbench.authorFileView().canWrite()).toBe(true);
+    expect(f.read.mock.calls.filter(([, mode]) => mode === 'current')).toHaveLength(1);
   });
 
   it('checks composition before changing and does not publish a late historical read into a detached tab', async () => {
