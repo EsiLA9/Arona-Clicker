@@ -205,6 +205,15 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   };
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
+    describeRecord(instance) {
+      const { record, table, key } = (instance.state as { tool: EntityDraft }).tool.identity;
+      return [record, table, key];
+    },
+    restoreRecord([record, table, key]) {
+      if (!record || !key || !Object.prototype.hasOwnProperty.call(documentFields, table)) return;
+      const row = resolveEntityDocument(host(), { record, table: table as EntityDraft['identity']['table'], key });
+      return row && documentSeed(row);
+    },
     create() { throw new Error('请从浏览树选择实体。'); },
     fileVersions(_ctx, state) {
       const ctrl = host();

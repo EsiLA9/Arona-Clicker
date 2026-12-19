@@ -30,7 +30,7 @@ Story、StoryEntry 与世界使用 `editor-workspace-frame.ts` 的面板、标�
 
 Story／Entry 编辑确认窗、表单和分栏工具窗通过 `ModalOptions.appearance: 'editor'` 复用 `modal.css` 的编辑器外观钩子。外框采用 5px 圆角和轻阴影；标题使用 `panel-light`，单行约 36px，长标题可换行，关闭按钮固定宽度；标题和底部动作不随正文滚动。正文为 `panel`，水平留白 14px，表单与操作组使用 8px 间距。短确认和表单窗按内容收高；目录、条件树等工作窗由业务 class 设定工作高度，并保留其内部独立滚动区。直接使用 `modal.open` 的 Story 编辑窗、条件引用选择和活跃编辑态包选择也必须显式选择此变体。普通游戏弹窗与可拖动主题编辑窗不使用此变体。源码：`src/ui/interaction/modal.ts`、`src/ui/css/modal.css`、`src/ui/story-editor/editor-dialog.ts`。
 
-数据包工作文件中的「意群」沿用同一编辑器弹窗。阶段筛选、意群选择、成员列表与保存反馈归弹窗的折叠区。点击成员只切换上方工作文件，保留意群与阶段选择。缺失成员保留地址及移出动作。详见 [[ai/plan/task-0498-authoring-content-groups]]。
+数据包工作文件中的「意群」沿用同一编辑器弹窗。阶段筛选、意群选择、成员列表与保存反馈归弹窗的折叠区。点击成员只切换上方工作文件，保留意群与阶段选择。缺失成员保留地址及移出动作。详见 [task-0498-authoring-content-groups（归档）](../../../../ai/archive/README.md)。
 
 ## 会话主题与共享布局偏好
 

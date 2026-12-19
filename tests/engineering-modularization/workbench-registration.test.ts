@@ -96,3 +96,140 @@ it('registers a composed Explorer and a Tool without Workbench business branches
   } finally { controller.destroy(); game.dispose(); root.remove(); }
   expect(dispose).toHaveBeenCalledTimes(2);
 });
+
+it('owns document preparation, rollback, reuse, duplicate and retirement without host dispatch branches', () => {
+  const { game, configuration } = createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const wb = ctrl.workbench;
+  let blocked = false, broken = false;
+  const dispose = vi.fn(), rollback = vi.fn(), run = vi.fn();
+  const open = (key: string, duplicate = false) => ctrl.openWorkbenchDocument({
+    providerKey: 'probe', resourceKey: key, reuseKey: key,
+    state: { tool: {} }, presentation: { title: key },
+  }, duplicate);
+  const registration = wb.registerDocument({
+    id: 'probe', commands: new Map([['probe', run]]), prepare: (_, undo) => undo(rollback),
+    beforeLeave: () => blocked ? { ok: false, message: 'blocked' } : { ok: true, value: undefined },
+    dispose, duplicate: tab => open(tab.resourceKey!, true),
+    project: ctx => {
+      if (broken) throw new Error('projection failed');
+      return { status: '', canDuplicate: true,
+        ribbon: [{ id:'probe', label:'probe', items:[{ kind:'authoring', id:'probe', action:'probe', label:'probe' }] }],
+        columns: [createEditorWorkspaceColumn(ctx, {
+          slot:'center', key:'editor-content', bindingKey:'probe', title:'probe', workspaceOwner:'editor-workbench',
+          hostId:'probe', themeScope:'center.editor', content:'<button data-authoring-action="probe" data-probe-command>run</button><input data-probe data-editor-key="probe" value="other">',
+        })] };
+    },
+  });
+  try {
+    ctrl.openWorldBrowser(true);
+    expect(open('a')).toBe(true);
+    const original = wb.browseInstances.active!;
+    expect(open('a')).toBe(true);
+    expect(wb.browseInstances.activeId).toBe(original.id);
+    expect(registration.release()).toBe(false);
+    const input = root.querySelector<HTMLInputElement>('[data-probe]')!;
+    input.value = 'pending';
+    const command = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-authoring-action="probe"]')!;
+    command.click();
+    expect(run).toHaveBeenCalledOnce();
+    root.querySelector<HTMLButtonElement>('[data-probe-command]')!.click();
+    expect(run).toHaveBeenCalledTimes(2);
+    command.disabled = true;
+    command.click();
+    expect(run).toHaveBeenCalledTimes(2);
+    command.disabled = false;
+    blocked = true;
+    expect(open('b')).toBe(false);
+    ctrl.closeEditorWorkspace();
+    expect(wb.isOpen).toBe(true);
+    blocked = false;
+    broken = true;
+    expect(open('b')).toBe(false);
+    broken = false;
+    expect(rollback).toHaveBeenCalledOnce();
+    expect(wb.browseInstances.activeId).toBe(original.id);
+    expect(input.isConnected && input.value).toBe('pending');
+    expect(wb.guardRibbonCommand(command)).toBe(true);
+    const late = wb.authorFileView().canWrite;
+    expect(late()).toBe(true);
+    expect(wb.duplicateActive()).toBe(true);
+    expect(late()).toBe(false);
+    const copy = wb.browseInstances.activeId!;
+    const copyField = root.querySelector<HTMLInputElement>('[data-probe]')!;
+    copyField.value = 'other';
+    copyField.focus();
+    copyField.setSelectionRange(1, 3);
+    expect(ctrl.activateEditorBrowseInstance(original.id)).toBe(true);
+    expect(ctrl.activateEditorBrowseInstance(copy)).toBe(true);
+    expect(document.activeElement).toBe(root.querySelector('[data-probe]'));
+    expect((document.activeElement as HTMLInputElement).selectionStart).toBe(1);
+    expect((document.activeElement as HTMLInputElement).selectionEnd).toBe(3);
+    expect(copy).not.toBe(original.id);
+    expect(wb.guardRibbonCommand(command)).toBe(false);
+    ctrl.closeEditorBrowseInstance(copy);
+    ctrl.closeEditorBrowseInstance(original.id);
+    expect(dispose).toHaveBeenCalledTimes(3);
+    expect(registration.release()).toBe(true);
+    expect(open('a')).toBe(false);
+  } finally { ctrl.destroy(); root.remove(); game.dispose(); }
+});
+
+it('rejects an unacknowledged mount and ignores its late commit', () => {
+  const { game, configuration } = createAppRuntimeWithLibrary();
+  game.applyEnabledPacks();
+  const root = document.body.appendChild(document.createElement('div'));
+  const ctrl = new UIController(game, root, undefined, configuration);
+  const wb = ctrl.workbench;
+  const undo = vi.fn(), restore = vi.fn(), committed = vi.fn();
+  let late!: () => void;
+  try {
+    const before = wb.intent;
+    expect(() => wb.switchView(register => register(undo), {
+      verify() {}, mount(commit) { late = commit; }, restore, committed, report: vi.fn(),
+      deferDescriptions: false, preserveMounts: false,
+    })).toThrow('工作台目标未能挂载');
+    expect(wb.intent).toBeGreaterThan(before);
+    expect(restore).toHaveBeenCalledOnce();
+    expect(undo).toHaveBeenCalledOnce();
+    late();
+    expect(committed).not.toHaveBeenCalled();
+    expect(wb.transitionInProgress).toBe(false);
+  } finally { ctrl.destroy(); root.remove(); game.dispose(); }
+});
+
+it('keeps missing records over two launches and retries the same tab after provider registration', async () => {
+  const key = 'arona-clicker.workbench-descriptions';
+  const tab = { id: 'browse:offline', target: { view: 'record', kind: 'offline', id: JSON.stringify(['source-a']) } } as const;
+  localStorage.setItem(key, JSON.stringify({ version: 1, tabs: [tab], activeId: tab.id }));
+  for (const attempt of [1, 2, 3]) {
+    const { game, configuration } = createAppRuntimeWithLibrary();
+    game.applyEnabledPacks();
+    const root = document.body.appendChild(document.createElement('div'));
+    const ctrl = new UIController(game, root, undefined, configuration);
+    try {
+      ctrl.openStoryEditor(true);
+      if (attempt === 3) {
+        expect(ctrl.browseInstances.active).toBeUndefined();
+        continue;
+      }
+      expect(ctrl.workbench.pendingResource()?.target).toEqual(tab.target);
+      const retry = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="retry-resource"]')!.click();
+      retry();
+      expect(ctrl.browseInstances.activeId).toBe(tab.id);
+      if (attempt === 2) {
+        ctrl.workbench.registerDocument({
+          id: 'offline',
+          restoreRecord: ([id]) => id !== 'source-a' ? undefined : ({ providerKey: 'offline', target: tab.target, state: { tool: {} }, presentation: { title: 'ready' } }),
+          project: () => ({ columns: [], status: '', canDuplicate: false }),
+        });
+        retry();
+        await vi.waitFor(() => expect(ctrl.browseInstances.active).toMatchObject({ id: tab.id, providerKey: 'offline' }));
+        expect(ctrl.closeEditorBrowseInstance(tab.id)).toBe(true);
+      }
+    } finally { ctrl.destroy(); root.remove(); game.dispose(); }
+  }
+  localStorage.removeItem(key);
+});

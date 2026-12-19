@@ -7,10 +7,13 @@ import { worldBrowseProviderKey, type WorldBrowseInstanceState } from '../runtim
 
 export type DevNavigationRequest =
   | { page: 'game' }
+  | { page: 'tab'; id: string }
   | { page: 'story-editor'; target?: StoryEditorTarget; source?: string }
   | { page: 'world-editor'; target?: WorldEntityRef; source?: string };
 
 export interface DevNavigationSnapshot {
+  instanceId?: string;
+  url?: string;
   status: 'ready' | 'navigating';
   route: WorkspaceRoute;
   resource?: { provider: 'story' | 'world'; kind: 'story' | 'entry' | 'init' | 'area' | 'spot'; id: string; source?: string };
@@ -22,6 +25,7 @@ export type DevNavigationResult =
   | { ok: false; code: 'superseded' | 'invalid-request' | 'unsupported-layout-override' | 'invalid-target' | 'style-load-failed' | 'gate-blocked' | 'navigation-incomplete'; message: string; current: DevNavigationSnapshot };
 
 export interface DevNavigationApi {
+  instances(): Array<{ id: string; active: boolean; provider: string; title: string; recent: number | null; url: string }>;
   ready(): Promise<DevNavigationSnapshot>;
   current(): DevNavigationSnapshot;
   navigate(request: unknown): Promise<DevNavigationResult>;
@@ -34,6 +38,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parseRequest(value: unknown): DevNavigationRequest | undefined {
   if (!isRecord(value) || typeof value.page !== 'string') return undefined;
   if ('mode' in value || 'view' in value) return undefined;
+  if (value.page === 'tab' && typeof value.id === 'string' && value.id) return { page: 'tab', id: value.id };
   if (value.page === 'game') return value.target === undefined && value.source === undefined ? { page: 'game' } : undefined;
   if (value.page === 'story-editor') {
     if (value.target === undefined) return value.source === undefined ? { page: value.page } : undefined;
@@ -76,6 +81,35 @@ export function devNavigationRequestFromSearch(search: string): unknown | undefi
   return { page };
 }
 
+// Hashes are development commands. Keep the query (including devConsole) intact.
+const encode = (value: string) => encodeURIComponent(value).replace(/%3A/g, ':');
+function debugUrl(kind: string, id: string, source?: string) {
+  // A full /game URL redirects and would destroy the very instance being addressed.
+  if (kind === 'tab') return '#tab/' + encode(id);
+  const url = new URL(window.location.href);
+  if (url.pathname === '/src/ui/index.html') url.pathname = '/game';
+  for (const key of ['devPage','kind','id','source']) url.searchParams.delete(key);
+  url.hash = kind + '/' + encode(id) + (source ? '?source=' + encode(source) : '');
+  return url.href;
+}
+
+export function devNavigationRequestFromHash(hash: string): unknown | undefined {
+  if (hash === '#game') return { page: 'game' };
+  const match = /^#(story|entry|init|area|spot|tab)\/([^?]*)(?:\?(.*))?$/.exec(hash);
+  if (!match) return undefined;
+  const [, kind, segment, query] = match;
+  const invalid = { page: '__invalid__' };
+  if (!segment || segment.includes('/') || /%(?![a-f\d]{2})/i.test(segment + (query ?? ''))) return invalid;
+  let id: string;
+  try { id = decodeURIComponent(segment); } catch { return invalid; }
+  if (kind === 'tab') return query === undefined ? { page: 'tab', id } : invalid;
+  const params = new URLSearchParams(query);
+  if ([...params.keys()].some(key => key !== 'source') || params.getAll('source').length > 1) return invalid;
+  const story = kind === 'story' || kind === 'entry';
+  const source = params.get('source') ?? (story ? '' : undefined);
+  return { page: story ? 'story-editor' : 'world-editor', target: { kind, id }, source };
+}
+
 function currentRoute(controller: UIController): WorkspaceRoute {
   return controller.panelState.workspaceNavigation?.current ?? { kind: 'game' };
 }
@@ -104,6 +138,7 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
       };
     }
     const active = controller.workbench.isOpen ? controller.browseInstances.active : undefined;
+    if (active) snapshot.instanceId = active.id;
     if (active?.providerKey === 'story') {
       const target = controller.storyEditor.state.target;
       if (target) snapshot.resource = { provider: 'story', ...target, source: controller.storyEditor.state.sourceSelection ?? '' };
@@ -112,6 +147,9 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
       if (target) snapshot.resource = { provider: 'world', ...target,
         source: packRecordId ? `pack:${packRecordId}` : sourceKey?.startsWith('pack:') ? sourceKey : '' };
     }
+    const resource = snapshot.resource;
+    if (resource) snapshot.url = debugUrl(resource.kind, resource.id, resource.source);
+    else if (active) snapshot.url = debugUrl('tab', active.id);
     return snapshot;
   };
   const ready = async (): Promise<DevNavigationSnapshot> => current();
@@ -122,7 +160,8 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
     if (isRecord(input) && ('mode' in input || 'view' in input)) {
       return reject('unsupported-layout-override', 'URL Mode/View overrides are deferred; use the Editor Layout controls.');
     }
-    const request = parseRequest(input);
+    const request = parseRequest(typeof input === 'string' && input.includes('#')
+      ? devNavigationRequestFromHash(input.slice(input.indexOf('#'))) : input);
     if (!request) return reject('invalid-request', 'The development navigation request is invalid.');
 
     const id = ++sequence;
@@ -144,7 +183,12 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
       }
       if (!ownsRequest()) return superseded();
 
-      if (request.page === 'game') {
+      if (request.page === 'tab') {
+        if (!controller.workbench.isOpen || !controller.browseInstances.snapshot().instances.some(row => row.id === request.id)) {
+          return fail('invalid-target', '该浏览实例已关闭或不属于当前页面。');
+        }
+        if (!controller.activateEditorBrowseInstance(request.id)) return fail('gate-blocked', '当前工作台不能切换实例。');
+      } else if (request.page === 'game') {
         controller.navigateToService('game', false);
       } else if (request.page === 'story-editor') {
         if (!request.target) controller.openStoryEditor();
@@ -168,7 +212,9 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
 
       finish();
       const after = current();
-      if (request.page !== 'game' && request.target) {
+      if (request.page === 'tab') {
+        if (after.instanceId !== request.id) return fail('navigation-incomplete', '没有激活指定实例。');
+      } else if (request.page !== 'game' && request.target) {
         const provider = request.page === 'story-editor' ? 'story' : 'world';
         // A published World definition can still report the pack owning the running definition.
         // An explicit empty source is validated as a runtime-only route before dispatch.
@@ -187,5 +233,12 @@ export function createDevNavigation(controller: UIController): DevNavigationApi 
     }
   };
 
-  return { ready, current, navigate };
+  const instances = () => {
+    const { instances, activity } = controller.browseInstances.captureTransition();
+    return instances.map(row => ({
+      id: row.id, active: activity.activeId === row.id, provider: row.providerKey, title: row.presentation.title,
+      recent: activity.recency.indexOf(row.id) + 1 || null, url: debugUrl('tab', row.id),
+    }));
+  };
+  return { ready, current, navigate, instances };
 }

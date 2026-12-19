@@ -36,7 +36,15 @@ export interface WorkbenchExplorerRegistration {
   provider(ctx: UIContext): EditorExplorerProvider;
 }
 
-export interface WorkbenchToolProvider {
+interface WorkbenchRecordProvider {
+  /** Only commands registered by the active provider participate in delegated dispatch. */
+  readonly commands?: ReadonlyMap<string, (trigger: HTMLButtonElement) => void>;
+  /** Only source and logical address. Never persist provider state, inputs or write handles. */
+  describeRecord?(instance: BrowseInstance<EditorBrowseInstanceState>): string[] | undefined;
+  restoreRecord?(address: string[]): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
+}
+
+export interface WorkbenchToolProvider extends WorkbenchRecordProvider {
   readonly documentOnly?: boolean;
   readonly id: string;
   readonly name: string;
@@ -54,7 +62,20 @@ export interface WorkbenchToolProvider {
   dispose?(state: WorkbenchToolState): void;
 }
 
-export interface WorkbenchDocumentProvider {
+export type WorkbenchPreparation = (
+  rollback: (undo: () => void) => void,
+  prepareLeave: () => BrowseInstancePreparation<unknown>,
+  restoredActiveId?: BrowseInstanceId,
+) => void;
+
+export interface WorkbenchDocumentProvider extends WorkbenchRecordProvider {
+  confirmClose?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
+  closedLast?(): void;
+  beforeLeave?(instance: BrowseInstance<EditorBrowseInstanceState>): BrowseInstancePreparation<unknown>;
+  didActivate?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
+  didLeave?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
+  dispose?(instance: BrowseInstance<EditorBrowseInstanceState>): void;
+  endSession?(): void;
   readonly id: string;
   open?(request: EditorResourceOpenRequest): boolean;
   restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
@@ -153,6 +174,13 @@ export function createEditorWorkbenchChrome(context: EditorWorkbenchCompositionC
   };
 }
 
+const pendingProvider = 'workbench-unavailable';
+
+function unavailableTab(target: Extract<BrowseInstanceTarget, { view: 'record' }>, reason: string): BrowseInstanceSeed<EditorBrowseInstanceState> {
+  return { kind: 'tool', providerKey: pendingProvider, target, presentation: { title: target.kind + ' · 暂不可用' },
+    state: { tool: { target, reason } } };
+}
+
 /** Owns one advanced-editor session and its shared instance manager. Geometry remains in EditorLayoutService. */
 export class EditorWorkbench {
   readonly browseInstances = createEditorBrowseInstanceManager();
@@ -185,8 +213,115 @@ export class EditorWorkbench {
     private readonly currentAuthorIndex?: () => AuthoringProjectIndex | undefined,
     private readonly refreshVersionView?: () => void,
     private readonly getContentSession?: () => AuthorContentVersionPort | undefined) {
+    this.registerTool({
+      id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',
+      create() { throw new Error('需要原始资源地址。'); },
+      project(ctx, state) {
+        const { target, reason } = state.tool as { target: { kind: string; id: string }; reason: string };
+        return { status: reason, canDuplicate: false, columns: [createEditorWorkspaceColumn(ctx, {
+          slot: 'center', key: 'editor-content', bindingKey: pendingProvider, title: '暂不可用',
+          workspaceOwner: 'editor-workbench', hostId: pendingProvider, themeScope: 'center.editor',
+          content: '<p role="status">' + ctx.escapeHtml(reason) + '</p><code>' + ctx.escapeHtml(target.kind + ' · ' + target.id)
+            + '</code><p><button type="button" class="mini-action" data-editor-workspace-action="retry-resource">重试</button> '
+            + '<button type="button" class="mini-action" data-editor-workspace-action="close-resource">关闭标签</button></p>',
+        })] };
+      },
+    });
     for (const tool of tools) this.registerTool(tool);
     for (const explorer of explorers) this.registerExplorer(explorer);
+  }
+
+  private intentGeneration = 0;
+  get intent(): number { return this.intentGeneration; }
+  invalidateIntent(): number { return ++this.intentGeneration; }
+
+  private prepareActiveLeave(): BrowseInstancePreparation<unknown> {
+    const active = this.browseInstances.active;
+    const provider = this.current && active && active.kind !== 'tool' ? this.document(active.providerKey) : undefined;
+    return active && provider?.beforeLeave ? provider.beforeLeave(active) : { ok: true, value: undefined };
+  }
+
+  leaveForNavigation(): boolean {
+    const active = this.browseInstances.active;
+    if (!this.current || !active || active.kind === 'tool') return true;
+    if (!this.prepareActiveLeave().ok) return false;
+    this.document(active.providerKey)?.didLeave?.(active);
+    return true;
+  }
+
+  /** Host staging is synchronous. Only the mount acknowledgement publishes side effects. */
+  switchView(prepare: WorkbenchPreparation, host: {
+    verify(): void;
+    mount(commit: () => void, verify: () => void): void;
+    restore(): void;
+    committed(): void;
+    report(error: unknown): void;
+    deferDescriptions: boolean;
+    preserveMounts: boolean;
+  }): void {
+    if (this.transitioning) throw new Error('工作台正在切换，请稍后重试。');
+    const intent = this.invalidateIntent();
+    const verify = () => {
+      if (intent !== this.intent) throw new Error('工作台目标已变化。');
+      host.verify();
+    };
+    const prior = this.browseInstances.active;
+    const provider = prior && prior.kind !== 'tool' ? this.document(prior.providerKey) : undefined;
+    const leaving = () => this.prepareActiveLeave();
+    const entering = !this.current;
+    const mode = editorLayout.state.mode;
+    const undo: Array<() => void> = [];
+    const cleanup = (action: () => void) => { try { action(); } catch (error) { host.report(error); } };
+    let installed = false;
+    const commit = () => {
+      if (installed || !this.transitioning || this.intent !== intent) return;
+      installed = true;
+      if (!host.deferDescriptions) cleanup(() => this.saveDescriptions());
+      if (entering && this.current) editorLayout.rememberSurface(true);
+      const next = this.browseInstances.active;
+      if (!host.preserveMounts && prior && (prior.id !== next?.id || prior.target !== next?.target)) {
+        cleanup(() => provider?.didLeave?.(prior));
+      }
+      cleanup(host.committed);
+      if (next && next.kind !== 'tool') cleanup(() => this.document(next.providerKey)?.didActivate?.(next));
+    };
+    try {
+      this.transition(() => {
+        const restored = entering && !host.deferDescriptions
+          ? this.restoreDescriptions(target => this.seedForDescription(target)) : undefined;
+        prepare(action => undo.push(action), leaving, restored);
+        verify();
+        host.mount(commit, verify);
+        if (!installed) throw new Error('工作台目标未能挂载。');
+      }, () => installed, () => {
+        if (editorLayout.state.mode !== mode) editorLayout.setMode(mode);
+        cleanup(host.restore);
+        for (const action of undo.reverse()) cleanup(action);
+      }, host.report);
+    } catch (error) {
+      if (!installed) throw error;
+      host.report(error);
+    }
+  }
+
+  endSession(host: {
+    destroying: boolean;
+    beforeLeave(): void;
+    releaseSources(): void;
+    returnTo(session: EditorWorkbenchExternalSession): void;
+    releaseLease(): void;
+    report(error: unknown): void;
+  }): void {
+    const session = this.current;
+    if (!session) return;
+    if (!host.destroying) editorLayout.rememberSurface(false);
+    this.invalidateIntent();
+    const actions = [host.beforeLeave, () => this.leave(),
+      ...Array.from(this.documents.values(), provider => () => provider.endSession?.()),
+      host.releaseSources, () => this.explorer.clearTransientState(), () => host.returnTo(session), host.releaseLease];
+    for (const action of actions) {
+      try { action(); } catch (error) { host.report(error); }
+    }
   }
 
   get transitionInProgress(): boolean { return this.transitioning; }
@@ -211,7 +346,7 @@ export class EditorWorkbench {
         const previous = new Map(instances.instances.map(instance => [instance.id, instance]));
         const discarded = this.browseInstances.snapshot().instances.filter(instance => {
           const prior = previous.get(instance.id);
-          return !prior || prior.target?.view === 'blank' && prior.target !== instance.target;
+          return !prior || prior.providerKey !== instance.providerKey || prior.target?.view === 'blank' && prior.target !== instance.target;
         });
         this.browseInstances.restoreTransition(instances);
         this.activeExplorerType = explorer;
@@ -227,7 +362,7 @@ export class EditorWorkbench {
         this.needsAuthorVersionSession = previousNeedsAuthorVersionSession;
         this.choiceRibbon = previousChoiceRibbon;
         for (const instance of discarded) {
-          try { this.disposeTool(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
+          try { this.disposeInstance(instance); } catch (cleanupError) { reportCleanup(cleanupError); }
         }
         try { rollback(); } catch (rollbackError) { reportCleanup(rollbackError); }
       }
@@ -236,12 +371,14 @@ export class EditorWorkbench {
       if (committed()) {
         for (const prior of instances.instances) {
           const current = this.browseInstances.get(prior.id);
-          if (current && prior.target?.view === 'blank' && prior.target !== current.target) {
-            try { this.disposeTool(prior); } catch (cleanupError) { reportCleanup(cleanupError); }
+          if (!current || (prior.target?.view === 'blank' && prior.target !== current.target)) {
+            try { this.disposeInstance(prior); } catch (cleanupError) { reportCleanup(cleanupError); }
           }
         }
       }
-      if (this.declarationControls !== previousDeclarationControls) previousDeclarationControls?.dispose();
+      if (this.declarationControls !== previousDeclarationControls) {
+        try { previousDeclarationControls?.dispose(); } catch (error) { reportCleanup(error); }
+      }
       this.transitionDeclarationControls = undefined;
       this.transitioning = false;
     }
@@ -265,10 +402,16 @@ export class EditorWorkbench {
     this.explorers.set(explorer.id, explorer);
   }
 
-  registerDocument(provider: WorkbenchDocumentProvider): void {
+  registerDocument(provider: WorkbenchDocumentProvider) {
     const existing = this.documents.has(provider.id) ? 'document' : this.tools.has(provider.id) ? 'tool' : undefined;
     if (existing) throw new Error(`工作台 Provider 冲突：${provider.id} 已注册为 ${existing}，不能再注册为 document`);
     this.documents.set(provider.id, provider);
+    const current = () => this.documents.get(provider.id) === provider;
+    return { current, release: () => {
+      if (this.transitioning || !current() || this.browseInstances.snapshot().instances.some(
+        instance => instance.providerKey === provider.id)) return false;
+      return this.documents.delete(provider.id);
+    } };
   }
 
   document(key: string): WorkbenchDocumentProvider | undefined { return this.documents.get(key); }
@@ -289,6 +432,11 @@ export class EditorWorkbench {
   seedForDescription(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined {
     const tool = this.tool(target.kind);
     const provider = this.document(target.kind) ?? tool;
+    if (target.view === 'record' && provider?.restoreRecord) {
+      const address: unknown = JSON.parse(target.id);
+      if (Array.isArray(address) && address.every(value => typeof value === 'string')) return provider.restoreRecord(address);
+      throw new SyntaxError('无效的工作台资源地址');
+    }
     return provider?.restore?.(target) ?? (tool && !tool.documentOnly && target.view === 'blank' ? this.toolSeed(tool) : undefined);
   }
 
@@ -311,8 +459,8 @@ export class EditorWorkbench {
   prepareDocument(instance: BrowseInstance<EditorBrowseInstanceState>, rollback: (undo: () => void) => void, allowUnavailable = true): boolean {
     if (instance.kind === 'tool') return false;
     const provider = this.document(instance.providerKey);
-    if (!provider?.prepare) return false;
-    provider.prepare(instance, rollback, allowUnavailable);
+    if (!provider) return false;
+    provider.prepare?.(instance, rollback, allowUnavailable);
     return true;
   }
 
@@ -432,6 +580,28 @@ export class EditorWorkbench {
       && this.activeRibbonToken() === token;
     choice.choose(source, { ...target, isCurrent: () => stillMounted() && target.isCurrent() },
       () => { if (stillMounted()) refresh(); }, showLoading);
+  }
+
+  private activeCommand(button: HTMLButtonElement) {
+    const active = this.browseInstances.active;
+    const action = button.dataset.authoringAction;
+    if (!active || !action) return;
+    const provider = active.kind === 'tool' ? this.tool(active.providerKey) : this.document(active.providerKey);
+    return provider?.commands?.get(action);
+  }
+
+  ownsCommand(button: HTMLButtonElement) {
+    return button.dataset.editorWorkspaceAction === 'author-file-version' || Boolean(this.activeCommand(button));
+  }
+
+  dispatchCommand(ctx: UIContext, button: HTMLButtonElement, current: () => boolean, refresh: () => void) {
+    if (this.transitioning || !this.current || !button.isConnected || button.disabled || button.hidden) return;
+    if (button.dataset.editorWorkspaceAction === 'author-file-version') {
+      return this.changeActiveFileVersion(ctx, button, current, refresh);
+    }
+    if (!current() || button.getAttribute('aria-disabled') === 'true') return;
+    if (button.closest('.editor-workspace__ribbon') && !this.guardRibbonCommand(button)) return;
+    this.activeCommand(button)?.(button);
   }
 
   changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): string | undefined {
@@ -593,12 +763,54 @@ export class EditorWorkbench {
     return !this.loadedDescriptions && Boolean(readWorkbenchDescriptions());
   }
 
+  needsSourceRestore(): boolean {
+    return !this.loadedDescriptions && Boolean(readWorkbenchDescriptions()?.tabs.some(({ target }) =>
+      target.view === 'record' && (this.document(target.kind) ?? this.tool(target.kind))?.restoreRecord));
+  }
+
+  pendingResource() {
+    const active = this.browseInstances.active;
+    return active?.providerKey === pendingProvider && active.target?.view === 'record'
+      ? { active, target: active.target } : undefined;
+  }
+
+  resolveSource(target: Extract<BrowseInstanceTarget, { view: 'record' }>) {
+    try {
+      return this.seedForDescription(target) ?? unavailableTab(target, '未找到原资源，请检查来源后重试。');
+    } catch {
+      return unavailableTab(target, '读取来源失败，原地址已保留。');
+    }
+  }
+
+  stageSourceRestore() {
+    return this.restoreDescriptions(target => target.view === 'record'
+      && (this.document(target.kind) ?? this.tool(target.kind))?.restoreRecord
+      ? unavailableTab(target, '正在读取作者来源…') : this.seedForDescription(target));
+  }
+
+  pendingSources() {
+    return this.browseInstances.snapshot().instances.filter(instance =>
+      instance.providerKey === pendingProvider && instance.target?.view === 'record'
+      && (this.document(instance.target.kind) ?? this.tool(instance.target.kind))?.restoreRecord);
+  }
+
   restoreDescriptions(seedFor: (target: BrowseInstanceTarget) => BrowseInstanceSeed<EditorBrowseInstanceState> | undefined) {
     if (this.loadedDescriptions || this.browseInstances.snapshot().instances.length) return;
     const session = readWorkbenchDescriptions();
     if (!session) return;
     const restored = session.tabs.flatMap(tab => {
-      const seed = seedFor(tab.target);
+      const target = tab.target;
+      let seed;
+      try {
+        seed = seedFor(target);
+        if (!seed && target.view === 'record') {
+          const known = this.document(target.kind) ?? this.tool(target.kind);
+          seed = unavailableTab(target, known ? '未找到原资源或来源尚未就绪。' : '对应工具尚未加载。');
+        }
+      } catch (error) {
+        if (target.view !== 'record' || error instanceof SyntaxError) return [];
+        seed = unavailableTab(target, '读取来源失败，原地址已保留。');
+      }
       return seed && this.browseInstances.restoreSeed(tab.id, seed) ? [tab.id] : [];
     });
     return restored.find(id => id === session.activeId) ?? restored.at(-1);
@@ -608,7 +820,10 @@ export class EditorWorkbench {
     this.loadedDescriptions = true;
     const snapshot = this.browseInstances.snapshot();
     const tabs = snapshot.instances.flatMap(instance => {
-      const target = durableWorkbenchTarget(instance.target);
+      const provider = instance.kind === 'tool' ? this.tool(instance.providerKey) : this.document(instance.providerKey);
+      const address = provider?.describeRecord?.(instance);
+      const target = address ? { view: 'record', kind: instance.providerKey, id: JSON.stringify(address) }
+        : durableWorkbenchTarget(instance.target);
       return target ? [{ id: instance.id, target }] : [];
     });
     if (!tabs.length && !readWorkbenchDescriptions()) return;
@@ -623,8 +838,9 @@ export class EditorWorkbench {
     catch { /* Browsing continues if storage is unavailable. */ }
   }
 
-  disposeTool(instance: BrowseInstance<EditorBrowseInstanceState>): void {
+  disposeInstance(instance: BrowseInstance<EditorBrowseInstanceState>): void {
     if (instance.kind === 'tool') this.tool(instance.providerKey)?.dispose?.(instance.state as WorkbenchToolState);
+    else this.document(instance.providerKey)?.dispose?.(instance);
   }
 
   hasPendingToolInput(instance: BrowseInstance<EditorBrowseInstanceState>): boolean {

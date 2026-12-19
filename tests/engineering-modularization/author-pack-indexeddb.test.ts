@@ -1819,7 +1819,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
           button.click();
         };
         try {
-          if (savedTabs) browserController.openWorldBrowser(true);
+          if (savedTabs) browserController.restoreStartupSurface();
           else browserController.openStoryEditor(true);
           if (!savedTabs) {
             const base = browseRuntime.getPackCatalog().entries.find(pack => pack.modName === 'base');
@@ -1828,18 +1828,25 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
             clickWorkbench('[data-editor-pack-record]');
             const record = browserController.browseInstances.active;
             if (record?.target?.view !== 'record') throw new Error('Pack record failed to occupy the blank tab');
+            if (!browserController.storyEditor.openFromExplorer({kind:'story', id:'base:story:abydos_daily_committee'}, '')) {
+              throw new Error('Could not open Story before reload');
+            }
+            const story = browserController.browseInstances.activeId;
             clickWorkbench('[data-editor-work-type="pack-management"]');
             const home = browserController.browseInstances.active;
             clickWorkbench('[data-pack-select="' + base.id + '"]');
-            sessionStorage.setItem(marker, JSON.stringify([record.id, home.id]));
+            sessionStorage.setItem(marker, JSON.stringify([record.id, story, home.id]));
           } else {
             sessionStorage.removeItem(marker);
             const { instances, activeBrowseInstanceId } = browserController.browseInstances.snapshot();
-            const [record, home] = JSON.parse(savedTabs);
-            if (instances.map(instance => instance.id).join() !== [record, home].join() || activeBrowseInstanceId !== home
+            const [record, story, home] = JSON.parse(savedTabs);
+            if (instances.map(instance => instance.id).join() !== [record, story, home].join() || activeBrowseInstanceId !== home
               || browserController.activePackManagementSelection()?.selectedPackId !== null) {
               throw new Error('Reload changed durable tab order, active blank or retained a preview');
             }
+            if (!browserController.activateEditorBrowseInstance(story)
+              || browserController.storyEditor.state.target?.id !== 'base:story:abydos_daily_committee'
+              || !browseRoot.querySelector('[data-editor-start-context]')) throw new Error('Reload lost Story content');
             clickWorkbench('[data-editor-workspace-action="activate"][data-editor-instance="' + record + '"]');
             if (!browseRoot.querySelector('[data-pack-work-state]')) throw new Error('Restored record did not read the pack library');
           }

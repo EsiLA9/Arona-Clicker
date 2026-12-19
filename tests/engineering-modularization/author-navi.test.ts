@@ -1,3 +1,4 @@
+import { referenceFields, resolveReference } from '../../src/ui/workspace/author-reference';
 import { expect, it } from 'vitest';
 import { linkedStoryNaviTree } from '../../src/ui/story-editor/linked-story-navi';
 import { naviResults, storyNaviRows } from '../../src/ui/workspace/author-navi';
@@ -24,6 +25,14 @@ it('limits Story writeback to the loaded dependency closure and leaves distinct 
     pack('other', [], ['unrelated', 'shared']),
   ];
   const rows = storyNaviRows(packs, 'record-author', undefined);
+  const ref = referenceFields.linkedStory;
+  expect(resolveReference(ref, 'shared', rows).target?.source).toBe('record-author');
+  expect(resolveReference(ref, 'ambiguous', rows).status).toBe('ambiguous');
+  expect(resolveReference(ref, 'unrelated', rows).status).toBe('outside');
+  expect(resolveReference(ref, 'missing', rows)).toMatchObject({ status:'missing', label:'missing', canChoose:false });
+  expect(resolveReference(ref, 'shared', rows, true)).toMatchObject({ canNavigate:true, canChoose:false });
+  expect(resolveReference(ref, '', rows).canChoose).toBe(false);
+  expect(resolveReference(referenceFields.startArea, '', []).canChoose).toBe(true);
   expect(rows.filter(row => !row.disabled).map(row => row.value)).toEqual(['base-story', 'own', 'shared', 'dependency-story', 'nested-story']);
   expect(naviResults(rows, 'story', 'ambiguous').map(row => [row.source, row.disabled]))
     .toEqual([['record-direct', true], ['record-nested', true]]);

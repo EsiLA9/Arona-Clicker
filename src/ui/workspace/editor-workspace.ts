@@ -13,6 +13,7 @@ export type EditorWorkspaceEdge = 'left' | 'right';
 type EditorRibbonDensity = 'compact' | 'expanded';
 
 const layoutKey = 'acprogram.editor-layout.v1';
+const resumeKey = 'acprogram.resume-advanced-editor';
 const storage = new LocalStorageAdapter();
 const workspaceViews = { three: '三栏', browse: '双栏查阅', focus: '专注正文' } as const;
 export const editorDefaultWidths = { left: 300, right: 320 };
@@ -55,6 +56,18 @@ export class EditorLayoutService {
   private readonly widthListeners = new Set<() => void>();
 
   constructor() { applyRecord(this.value, preferenceRecord(layoutKey)); }
+
+  shouldResumeEditor(): boolean {
+    try { return storage.get(resumeKey) === '1'; }
+    catch { return false; }
+  }
+
+  rememberSurface(inEditor: boolean): void {
+    try {
+      if (inEditor && this.value.mode === 'advanced') storage.set(resumeKey, '1');
+      else storage.remove(resumeKey);
+    } catch { /* Storage is optional for navigation. */ }
+  }
 
   onWidthChange(listener: () => void, signal: AbortSignal): void {
     if (signal.aborted) return;

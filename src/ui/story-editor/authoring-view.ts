@@ -1,3 +1,4 @@
+import { previewCommand } from './document-actions';
 import type { UIContext } from '../runtime/context';
 import { editorLayout } from '../workspace/editor-workspace';
 import { currentStoryFlagCatalog } from './flag-catalog-view';
@@ -335,6 +336,7 @@ export function renderStoryPreviewEntrySelect(ctx: UIContext, state: StoryEditor
 }
 
 export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorState, draft: StoryDraft): string {
+  const preview = previewCommand(state, false, false);
   const e = ctx.escapeHtml; const locked = (state.storageBlocked || Boolean(state.readOnlyReason)) ? ' disabled' : '';
   const fileCopyAvailable = Boolean(draft.targetPackId && storyEditingMods(ctx.game)
     .some(pack => (pack.packRecordId ?? pack.id) === draft.targetPackId));
@@ -352,7 +354,7 @@ export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorStat
       <h3>试播</h3>
       <div class="editor-author-actions story-editor-actions--tools">
         ${renderStoryPreviewEntrySelect(ctx, state, draft)}
-        <button type="button" class="mini-action" data-authoring-action="preview" data-editor-key="tools-preview">试播</button>
+        <button type="button" class="mini-action" data-authoring-action="preview" data-editor-key="tools-preview"${preview.disabledReason ? ` disabled title="${e(preview.disabledReason)}"` : ''}>试播</button>
       </div>
       ${previewEntry ? renderStoryIdentityInline(ctx, 'entry', previewEntry.openingTitle || draft.document.name || previewEntry.id, previewEntry.id) : ''}
       <p class="editor-author-hint">${entryId ? '使用所选入口试播，会检查入口资格与重读分支条件。' : '从当前正文开始。'} 试播决定只在本次播放中生效。</p>

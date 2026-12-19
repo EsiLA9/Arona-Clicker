@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { UIController } from '../../../src/ui/controller/controller';
-import { createDevNavigation, devNavigationRequestFromSearch } from '../../../src/ui/development/dev-navigation';
+import { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } from '../../../src/ui/development/dev-navigation';
 import type { SurfaceStyleLoader } from '../../../src/ui/utilities/surface-styles';
 import '../../../src/ui/runtime/service-definitions';
 
@@ -17,6 +17,33 @@ function setup(styles?: SurfaceStyleLoader) {
   return { game, root, controller, nav: createDevNavigation(controller) };
 }
 afterEach(() => { cleanup.splice(0).forEach(dispose => dispose()); localStorage.clear(); });
+
+it('decodes short debug links without treating ID characters as commands', () => {
+  expect(devNavigationRequestFromHash('#story/mod:a%2Fb%23c%3Fx%25?source=pack:test%2B1')).toEqual({
+    page: 'story-editor', target: { kind: 'story', id: 'mod:a/b#c?x%' }, source: 'pack:test+1',
+  });
+  expect(devNavigationRequestFromHash('#entry/a?source=x&source=y')).toEqual({ page: '__invalid__' });
+  expect(devNavigationRequestFromHash('#area/%ZZ')).toEqual({ page: '__invalid__' });
+  expect(devNavigationRequestFromHash('#unrelated')).toBeUndefined();
+});
+
+it('replays a resource URL and returns to the exact live tab without creating a duplicate', async () => {
+  const { nav, controller } = setup();
+  const story = [...controller.game.registry.stories.values()][0]!;
+  expect(await nav.navigate('#story/' + story.id)).toMatchObject({ ok: true });
+  const link = nav.current().url!;
+  expect(await nav.navigate(link)).toMatchObject({ ok: true, current: { resource: { id: story.id } } });
+  const origin = nav.instances().find(row => row.active)!;
+  expect(origin.url).toBe('#tab/' + origin.id);
+  const area = [...controller.game.registry.areas.values()][0]!;
+  expect(await nav.navigate('#area/' + area.id)).toMatchObject({ ok: true, current: { resource: { id: area.id } } });
+  const count = nav.instances().length;
+  expect(nav.current().instanceId).not.toBe(origin.id);
+  expect(await nav.navigate(origin.url)).toMatchObject({ ok: true, current: { instanceId: origin.id } });
+  expect(nav.instances()).toHaveLength(count);
+  expect(nav.instances().find(row => row.active)).toMatchObject({ id: origin.id, recent: 1 });
+  expect(await nav.navigate('#tab/missing')).toMatchObject({ ok: false, code: 'invalid-target', current: { instanceId: origin.id } });
+});
 
 it('uses the exact World source from the URL and never opens the runtime winner for a missing source', async () => {
   const { game, controller, nav } = setup();

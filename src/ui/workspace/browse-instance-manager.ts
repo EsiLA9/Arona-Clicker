@@ -250,10 +250,20 @@ export class BrowseInstanceManager<TState = unknown> {
   restoreSeed(id: BrowseInstanceId, seed: BrowseInstanceSeed<TState>): boolean {
     if (!isValidSeed(seed) || !id || this.records.has(id)) return false;
     if (seed.target?.view === 'blank' && [...this.records.values()].some(record => record.target?.view === 'blank')) return false;
-    if (this.findReusable(seed.providerKey, seed.reuseKey)) return false;
+    // Separate tabs may intentionally share a resource. Reuse applies to new opens only.
     this.records.set(id, freezeRecord({ ...seed, id }));
     this.order.push(id);
     return true;
+  }
+
+  resolvePending(expected: BrowseInstance<TState>, seed: BrowseInstanceSeed<TState>,
+    prepare: (target: BrowseInstance<TState>) => BrowseInstancePreparation<unknown>) {
+    if (this.get(expected.id) !== expected || !isValidSeed(seed) || seed.target?.view === 'blank') return false;
+    if (this.active !== expected) {
+      this.records.set(expected.id, freezeRecord({ ...seed, id: expected.id }));
+      return true;
+    }
+    return this.replaceAndActivate(expected.id, seed, prepare).ok;
   }
 
   private replaceAndActivate(id: BrowseInstanceId, seed: BrowseInstanceSeed<TState>,

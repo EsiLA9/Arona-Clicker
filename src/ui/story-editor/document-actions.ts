@@ -25,3 +25,9 @@ export function storyDocumentActions(state: StoryEditorState, facts: { entryExis
       ?? (draft && !draft.persisted && !draft.dirty ? '当前没有需要删除的草稿。' : undefined) },
   };
 }
+
+/** The same decision is used by the tools pane, document, Ribbon and click-time check. */
+export function previewCommand(state: StoryEditorState, entryExists: boolean, located: boolean) {
+  if (state.historical && located) return { visible: true, disabledReason: undefined };
+  return storyDocumentActions(state, { entryExists, hasEditingMod: false }).preview;
+}

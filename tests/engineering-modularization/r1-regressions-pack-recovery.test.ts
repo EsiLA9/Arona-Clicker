@@ -245,6 +245,7 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     expect(first.controller.browseInstances.activeId).not.toBe(home.id);
     expect(first.controller.browseInstances.get(home.id)?.target?.view).toBe('record');
     expect(first.controller.browseInstances.get(spare.id)).toBe(spare);
+    const savedIds = first.controller.browseInstances.snapshot().instances.map(row => row.id);
     first.click(tab(spare.id));
     first.click('[data-datapack-mode="development"]');
     first.controller.destroy();
@@ -253,7 +254,7 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     second = app();
     second.controller.openStoryEditor(true);
     const snapshot = second.controller.browseInstances.snapshot();
-    expect(snapshot.instances.map(record => record.id)).toEqual([home.id, spare.id]);
+    expect(snapshot.instances.map(record => record.id)).toEqual(savedIds);
     expect(snapshot.activeBrowseInstanceId).toBe(spare.id);
     expect(second.controller.activePackManagementSelection()).toMatchObject({ mode: 'classic', selectedPackId: null });
     second.click(tab(home.id));
@@ -266,6 +267,9 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     expect(second.root.textContent).toContain('该数据包记录已从包库移除或暂不可用');
     expect(second.controller.browseInstances.activeId).toBe(home.id);
     missing.mockRestore();
+    for (const id of savedIds.filter(id => id !== home.id && id !== spare.id)) {
+      second.click(`[data-editor-workspace-action="close"][data-editor-instance="${id}"]`);
+    }
     second.click(tab(spare.id));
     second.click(storyRail);
     second.click(storyHome);
@@ -292,5 +296,56 @@ it('opens, replaces and restores the workbench blank through the Story and datap
     first.game.dispose();
     second?.controller.destroy();
     second?.game.dispose();
+  }
+});
+
+it('keeps the active Story and ordered World tabs on exit and after restarting the application', () => {
+  const first = app();
+  let next: ReturnType<typeof app> | undefined;
+  try {
+    const ctrl = first.controller;
+    ctrl.openWorldBrowser(true);
+    const area = [...first.game.registry.areas.keys()][0]!;
+    expect(ctrl.openWorldResource({kind:'area', id:area})).toBe(true);
+    const areaTab = ctrl.browseInstances.activeId!;
+    expect(ctrl.workbench.duplicateActive()).toBe(true);
+    expect(ctrl.browseInstances.activeId).not.toBe(areaTab);
+    const story = {kind:'story' as const, id:'base:story:abydos_daily_committee'};
+    expect(ctrl.storyEditor.openFromExplorer(story, '')).toBe(true);
+    const ids = ctrl.browseInstances.snapshot().instances.map(row => row.id);
+    const selected = ctrl.browseInstances.activeId;
+    ctrl.closeEditorWorkspace();
+    expect(ctrl.workbench.isOpen).toBe(false);
+    ctrl.openWorldBrowser(true);
+    expect(ctrl.browseInstances.activeId).toBe(selected);
+    expect(ctrl.storyEditor.state.target).toMatchObject(story);
+    ctrl.destroy();
+    first.root.remove();
+    const key = 'arona-clicker.workbench-descriptions';
+    const stored = JSON.parse(localStorage.getItem(key)!);
+    stored.tabs.unshift({id:'browse:missing',target:{view:'record',kind:'story',id:JSON.stringify(['pack:missing','story',story.id,''])}});
+    localStorage.setItem(key, JSON.stringify(stored));
+    next = app();
+    next.controller.restoreStartupSurface();
+    expect(next.controller.workbench.isOpen).toBe(true);
+    expect(next.controller.browseInstances.snapshot().instances.map(row => row.id)).toEqual(['browse:missing', ...ids]);
+    expect(next.controller.browseInstances.snapshot().instances[0].providerKey).toBe('workbench-unavailable');
+    expect(next.controller.browseInstances.activeId).toBe(selected);
+    expect(next.controller.storyEditor.state.target).toMatchObject(story);
+    expect(next.root.querySelector('[data-editor-start-context]')?.textContent).toContain('阿比多斯旧校舍');
+    expect(next.controller.activateEditorBrowseInstance(areaTab)).toBe(true);
+    expect(next.controller.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area);
+    next.controller.closeEditorWorkspace();
+    expect(next.controller.workbench.isOpen).toBe(false);
+    next.controller.destroy();
+    next.root.remove();
+    next.game.dispose();
+    next = app();
+    next.controller.restoreStartupSurface();
+    expect(next.controller.workbench.isOpen).toBe(false);
+    next.controller.openStoryEditor(true);
+    expect(next.controller.browseInstances.activeId).toBe(areaTab);
+  } finally {
+    for (const item of [first,next]) { item?.controller.destroy(); item?.root.remove(); item?.game.dispose(); }
   }
 });

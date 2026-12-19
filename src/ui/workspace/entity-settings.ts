@@ -58,6 +58,13 @@ export function settingsPane(ctrl:UIController,ctx:UIContext,open:(seed:ReturnTy
 
 export function settingsTool(host:()=>UIController):WorkbenchToolProvider {
   return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
+    describeRecord(instance) {
+      const { id, key } = (instance.state as { tool: SettingDraft }).tool;
+      return [id, key];
+    },
+    restoreRecord([id, key]) {
+      if (id && Object.prototype.hasOwnProperty.call(configPaths, key)) return settingDocumentSeed(host(), id, key as Setting);
+    },
     hasPendingInput(state) {
       const draft = state.tool as SettingDraft;
       return pending(draft);

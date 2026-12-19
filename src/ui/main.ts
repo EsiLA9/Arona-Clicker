@@ -260,8 +260,9 @@ ${contentDetails()}`);
     };
     window.addEventListener('pagehide', onPageHide);
     controller.ownBootstrapCleanup(stopAutosave);
+    let resumeSurface = !gameplayBQuickTestConsoleEnabled;
     if (import.meta.env.DEV) {
-      const { createDevNavigation, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
+      const { createDevNavigation, devNavigationRequestFromHash, devNavigationRequestFromSearch } = await import('./development/dev-navigation');
       const { mountRuntimeFrameInspector } = await import('./development/runtime-frame-inspector');
       controller.ownBootstrapCleanup(mountRuntimeFrameInspector({
         startEngineWitness: input => game.startEngineWitness(input),
@@ -273,13 +274,27 @@ ${contentDetails()}`);
         previewAuthorFilePack: recordId => game.previewAuthorFilePack(recordId),
       }, controller));
       const devUI = window.__devUI = createDevNavigation(controller);
-      const request = devNavigationRequestFromSearch(window.location.search);
-      if (request !== undefined) {
-        await devUI.ready();
+      const follow = async (request: unknown) => {
+        if (request === undefined) return;
         const result = await devUI.navigate(request);
-        if (!result.ok) console.warn('[DevNavigation] URL navigation failed:', result.code, result.message);
+        if (!result.ok && result.code !== 'superseded') {
+          console.warn('[DevNavigation] URL navigation failed:', result.code, result.message);
+          controller.toast.show(result.message, 'error');
+        }
+      };
+      const onHash = () => { void follow(devNavigationRequestFromHash(window.location.hash)); };
+      window.addEventListener('hashchange', onHash);
+      controller.ownBootstrapCleanup(() => {
+        window.removeEventListener('hashchange', onHash);
+        if (window.__devUI === devUI) delete window.__devUI;
+      });
+      const request = devNavigationRequestFromHash(window.location.hash) ?? devNavigationRequestFromSearch(window.location.search);
+      if (request !== undefined) {
+        resumeSurface = false;
+        await follow(request);
       }
     }
+    if (resumeSurface) controller.restoreStartupSurface();
     await nextPaint();
     document.querySelector('#startup-shell')?.remove();
     window.__startupShell?.finish();

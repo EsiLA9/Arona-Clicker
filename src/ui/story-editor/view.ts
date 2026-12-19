@@ -6,7 +6,7 @@ import type { BrowseInstanceSnapshot } from '../workspace/browse-instance-manage
 import type { StoryBrowseInstanceState } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
-import { storyDocumentActions, type StoryDocumentActions } from './document-actions';
+import { previewCommand, storyDocumentActions, type StoryDocumentActions } from './document-actions';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import { projectStoryContent, storyNodeDisplay } from '../../data-services/authoring/story-content-display';
 import { renderStoryClickAppearance } from '../components/story/story';
@@ -399,12 +399,13 @@ function documentActions(ctx: UIContext, state: StoryEditorState, entryExists = 
 }
 
 function editorDocumentCommands(ctx: UIContext, state: StoryEditorState, actions: StoryDocumentActions, entry = false, working?: StoryWorkingView) {
+  if (state.historical && working?.located) actions.preview = previewCommand(state, entry, true);
   const authoring = (action: string, label: string, reason?: string, key?: string) =>
     `<button type="button" class="mini-action" data-authoring-action="${action}"${key ? ` data-editor-key="${key}"` : ''}${reason ? ` disabled title="${ctx.escapeHtml(reason)}"` : ''}>${label}</button>`;
   const editor = (action: string, label: string, reason?: string, danger = false) =>
     button(action, label, Boolean(reason), danger, reason ? ctx.escapeHtml(reason) : undefined);
   return {
-    preview: authoring('preview', '试播', state.historical && working?.located ? undefined : actions.preview.disabledReason, 'quick-preview'),
+    preview: authoring('preview', '试播', actions.preview.disabledReason, 'quick-preview'),
     save: editor('save', working ? '保存工作文件' : '保存草稿', working?.located && !state.storageBlocked ? undefined : actions.save.disabledReason),
     info: entry ? '' : button('info', '正文信息', !currentAuthoringDraft(state)),
     check: authoring('check', '检查内容', actions.check.disabledReason),
@@ -458,7 +459,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
   const issues = !entry && !temporaryView ? draft?.editorIssues ?? [] : [];
   const canLocate = issues.some(issue => issue.nodeId);
   const actions = documentActions(ctx, state, hasEntry);
-  if (state.historical && working?.located) actions.preview = { visible: true };
+  actions.preview = previewCommand(state, hasEntry, Boolean(working?.located));
   return {
     temporaryView, viewOverride: temporaryView ? 'three' : undefined,
     canDuplicate: !temporaryView && Boolean(state.target

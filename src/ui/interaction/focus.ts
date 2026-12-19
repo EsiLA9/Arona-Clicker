@@ -1,5 +1,6 @@
 export interface FocusSnapshot {
   path: number[];
+  selection?: { start: number; end: number; direction: 'forward' | 'backward' | 'none' };
   tagName: string;
   id: string;
   ariaLabel: string | null;
@@ -48,6 +49,9 @@ export function captureFocusWithin(root: Element): FocusSnapshot | null {
   }
   return {
     path,
+    selection: (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement)
+      && active.selectionStart !== null && active.selectionEnd !== null
+      ? { start: active.selectionStart, end: active.selectionEnd, direction: active.selectionDirection ?? 'none' } : undefined,
     tagName: active.tagName,
     id: active.id,
     ariaLabel: active.getAttribute('aria-label'),
@@ -119,5 +123,11 @@ export function restoreFocusWithin(root: Element, snapshot: FocusSnapshot | null
       : null;
   if (!focusTarget) return false;
   focusTarget.focus({ preventScroll: true });
-  return document.activeElement === focusTarget;
+  if (document.activeElement !== focusTarget) return false;
+  if (snapshot.selection && (focusTarget instanceof HTMLInputElement || focusTarget instanceof HTMLTextAreaElement)
+    && focusTarget.selectionStart !== null) {
+    const { start, end, direction } = snapshot.selection;
+    focusTarget.setSelectionRange(start, end, direction);
+  }
+  return true;
 }
