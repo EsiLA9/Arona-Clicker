@@ -11,7 +11,30 @@ import { createUIContext } from '../runtime/context';
 import { refreshRevealIfChanged } from './controller-core';
 import type { UIController } from './controller';
 import { refreshCultivation } from './controller-actions-contacts';
+import type { StoryStartResult } from '../../arona-clicker/contracts/runtime/results';
 import type { StoryStartContext } from '../../data-services/contracts/story-node';
+
+// The engine can emit presentation facts synchronously before replayStory
+// returns its receipt. Only this initiating UI waits; unrelated game events
+// and already-active replay channels retain their usual delivery path.
+const startingReplay = new WeakMap<UIController, Array<{ channel: string; present: () => void }>>();
+
+export function runConfirmedStoryReplay(ctrl: UIController, run: () => StoryStartResult): StoryStartResult {
+  const earlier = startingReplay.get(ctrl);
+  const events: NonNullable<typeof earlier> = [];
+  startingReplay.set(ctrl, events);
+  let result: StoryStartResult;
+  try { result = run(); }
+  finally {
+    if (earlier) startingReplay.set(ctrl, earlier);
+    else startingReplay.delete(ctrl);
+  }
+  if (result.success && result.replayId) {
+    ctrl.deliverPendingRewardsBeforeStory();
+    for (const { channel, present } of events) if (channel === result.replayId) present();
+  }
+  return result;
+}
 
 export function routeToStoryContext(ctrl: UIController, context: StoryStartContext, isolated = false): void {
   if (context.type === 'chara') {
@@ -61,8 +84,16 @@ export function bindEvents(ctrl: UIController): () => void {
       throw error;
     }
   };
+  const present = (event: { type: string }, apply: () => void): void => {
+    if (disposed) return;
+    const queued = startingReplay.get(ctrl);
+    const channel = 'replayId' in event ? event.replayId : undefined;
+    if (queued && typeof channel === 'string' && channel !== ctrl.panelState.storyReplay?.replayId) {
+      queued.push({ channel, present: () => { if (!disposed) apply(); } });
+    } else apply();
+  };
   const on: typeof ctrl.host.events.observe = (type, handler) =>
-    subscribe(() => ctrl.host.events.observe(type, event => { if (!disposed) handler(event); }));
+    subscribe(() => ctrl.host.events.observe(type, event => present(event, () => handler(event))));
   let characterCollectionQueued = false;
   const refreshCharacterCollectionOnce = () => {
     if (characterCollectionQueued) return;
@@ -144,6 +175,10 @@ export function bindEvents(ctrl: UIController): () => void {
     const entry = ctrl.game.registry.storyEntries.get(event.storyId);
     const context = event.context ?? (entry ? ctrl.game.registry.stories.get(entry.storyId)?.startContext : undefined);
     if (event.isolated && event.replayId) {
+      const previous = ctrl.panelState.storyReplay;
+      if (previous?.completed && previous.replayId && previous.replayId !== event.replayId) {
+        closeStorySpace(previous.replayId, previous.runId);
+      }
       ctrl.panelState.storyReplay = { entryId: event.storyId, owner: event.owner ?? null, context, replayId: event.replayId, runId: event.runId, isReplay: event.isReplay, entries: [], chatTexts: [] };
     }
     const replay = ctrl.panelState.storyReplay;
@@ -245,8 +280,7 @@ export function bindEvents(ctrl: UIController): () => void {
   }
 
   // EventBus 广播 → 揭示条件判断 → 变化则反射到 UI（无需玩家交互才刷新）
-  subscribe(() => ctrl.host.events.observeAny(event => {
-    if (disposed) return;
+  subscribe(() => ctrl.host.events.observeAny(event => present(event, () => {
     if (event.type === 'storyPlaybackChanged') return;
     if (event.type === 'resourceChanged') {
       queueResourceDisplay(event.resource);
@@ -283,7 +317,7 @@ export function bindEvents(ctrl: UIController): () => void {
     refreshRevealIfChanged(ctrl);
     if (event.type === 'areaEntered' || event.type === 'storyCompleted') scheduleAreaStoryQuickRefresh();
     ctrl.refreshLogPanel(false);
-  }));
+  })));
   on('themeChanged', () => ctrl.scheduleRender());
   on('entityThemeChanged', () => ctrl.scheduleRender());
   on('entityPresentationChanged', event => {

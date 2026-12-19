@@ -7,6 +7,7 @@
 import type { SendResult, StoryAdvanceResult, StoryStartResult } from '../../arona-clicker/contracts/runtime/results';
 import { storyErrorText } from '../components/story/story';
 import { storyDirectoryTrail } from '../columns/story-navigation';
+import { runConfirmedStoryReplay } from './controller-events';
 import type { UIController } from './controller';
 
 /** 剧情操作失败 → devLog 记录（结果带 error 时；SendResult 见 completed.advance / idle.error）。 */
@@ -108,8 +109,25 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
           : gate.sourceOwner ? ctrl.game.getStoryView(gate.sourceOwner) : ctrl.game.getView().currentStory;
         if (current?.runId !== gate.sourceRunId) { ctrl.refreshChatPanel(); return; }
       }
-      if (!gate.sourceReplayId) ctrl.deliverPendingRewardsBeforeStory();
       const owner = gate.owner ?? undefined;
+      if (gate.mode === 'replay') {
+        const result = runConfirmedStoryReplay(ctrl, () => ctrl.commands.replayStory(gate.storyId, owner));
+        logStoryFailure(ctrl, result);
+        if (!result.success) {
+          ctrl.toast.show(`重读失败：${storyErrorText[result.error] ?? result.error}`, 'error');
+          ctrl.refreshChatPanel();
+        } else if (!result.replayId) {
+          ctrl.toast.show('重读失败：播放空间未创建，请查看剧情日志', 'error');
+          ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
+          ctrl.refreshChatPanel();
+        } else {
+          // StoryService published its accepted route via storyTriggered;
+          // do not run a second navigation or override synchronous completion.
+          ctrl.flushUIUpdates();
+        }
+        return;
+      }
+      if (!gate.sourceReplayId) ctrl.deliverPendingRewardsBeforeStory();
       let result: StoryStartResult;
       if (gate.sourceToken) {
         const submitted = gate.sourceReplayId
@@ -119,48 +137,17 @@ export function bindStoryActions(ctrl: UIController, scope: ParentNode = ctrl.ro
         ctrl.refreshChatPanel();
         return;
       }
-      const replayEntry = gate.mode === 'replay' ? ctrl.game.registry.storyEntries.get(gate.storyId) : undefined;
-      if (gate.mode === 'replay' && replayEntry) {
-        const entry = replayEntry;
-        const context = ctrl.game.registry.stories.get(entry.storyId)?.startContext;
-        const owner = context?.type === 'chara' ? context.characterId : null;
-        if (ctrl.panelState.workspace?.type === 'story') ctrl.disposeWorkspace();
-        ctrl.panelState.storyReplay = { entryId: gate.storyId, owner, ...(context ? { context } : {}), entries: [], chatTexts: [] };
-        if (context?.type === 'chara') ctrl.openContactsWorkspace(owner);
-        else {
-          ctrl.navigateToService('game');
-          ctrl.panelState.leftTab = 'area';
-          ctrl.panelState.centerTab = 'chat';
-          ctrl.panelState.rightTab = 'spot';
-          ctrl.panelState.selectedVariantId = owner;
-          ctrl.panelState.conversationVariantId = owner;
-        }
-      }
       if (gate.mode === 'card' && gate.sourceReplayId) {
         if (ctrl.panelState.storyReplay) ctrl.panelState.storyReplay.entryId = gate.storyId;
         result = ctrl.commands.startReplayEntry(gate.sourceReplayId, gate.storyId);
       }
       else if (gate.mode === 'card') result = ctrl.commands.startCardStory(gate.storyId, owner);
-      else if (gate.mode === 'replay') result = ctrl.commands.replayStory(gate.storyId,
-        owner);
       else result = ctrl.commands.startActiveStory(gate.storyId, owner);
-      if (!result.success && gate.mode === 'replay' && ctrl.panelState.storyReplay?.entryId === gate.storyId) ctrl.panelState.storyReplay = undefined;
-      if (result.success && gate.mode === 'replay' && 'replayId' in result && result.replayId && ctrl.panelState.storyReplay) {
-        ctrl.panelState.storyReplay.replayId = result.replayId;
-      }
       logStoryFailure(ctrl, result);
-      if (gate.mode === 'replay' && !result.success) {
-        const message = storyErrorText[result.error] ?? result.error;
-        ctrl.toast.show(`重读失败：${message}`, 'error');
-      } else if (gate.mode === 'replay' && result.success && !result.replayId) {
-        ctrl.toast.show('重读失败：播放空间未创建，请查看剧情日志', 'error');
-        ctrl.commands.recordUiDiagnostic('重读失败：播放空间未创建', { source: 'story', level: 'warning', details: gate.storyId });
-      }
       if (result.success && ctrl.panelState.workspace?.type === 'story') {
         ctrl.panelState.workspace.mode = result.finished ? 'overview' : 'playing';
       }
-      if (gate.mode === 'replay') ctrl.render();
-      else ctrl.refreshChatPanel();
+      ctrl.refreshChatPanel();
     });
   });
   // 剧情入口确认浮层：取消（X / 取消按钮 / 遮罩空白；卡片内点击冒泡不关闭）
