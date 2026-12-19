@@ -148,6 +148,7 @@ const toolPaths = {
   apply: 'M12 3v12m-4-4 4 4 4-4M4 15v6h16v-6',
   layout: 'M3 4h18v16H3zM8 4v16m8-16v16',
   mode: 'M4 4h16v12H4zM8 20h8m-4-4v4',
+  palette: 'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4-.6-1 .1-2 1.5-2H17a5 5 0 0 0 4-6c-1-4-5-6-9-6zM7 11h.1M10 7h.1M15 7h.1M17 11h.1',
   locate: 'M12 3v4m0 10v4M3 12h4m10 0h4M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
   edit: 'm4 20 1-5L16 4l4 4L9 19l-5 1M14 6l4 4',
   exit: 'M10 20H4V4h6m-1 8h12m-5-5 5 5-5 5',
@@ -161,7 +162,6 @@ export function editorToolIcon(icon: keyof typeof toolPaths): string {
 
 export function renderEditorTool(ctx: UIContext, icon: keyof typeof toolPaths, label: string, action: string,
   options: { kind?: 'authoring'; reason?: string; key?: string } = {}): string {
-  palette: 'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4-.6-1 .1-2 1.5-2H17a5 5 0 0 0 4-6c-1-4-5-6-9-6zM7 11h.1M10 7h.1M15 7h.1M17 11h.1',
   const e = ctx.escapeHtml;
   return `<button type="button" class="editor-workspace__tool"
     data-${options.kind ?? 'editor-workspace'}-action="${e(action)}"
@@ -248,6 +248,7 @@ export interface EditorWorkspaceBinding {
   onBeforeViewChange?: (from: EditorWorkspaceView, to: EditorWorkspaceView) => void;
   onViewChange?: (view: EditorWorkspaceView) => void;
   onModeChange?: (mode: EditorWorkspaceMode) => void;
+  onToggleTheme?: () => void;
   onExit?: () => void;
 }
 
@@ -261,7 +262,6 @@ export function setEditorWorkspaceView(
   const previous = editorWorkspaceView(edges, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
   if (next === previous) return;
   binding.onBeforeViewChange?.(previous, next);
-  onToggleTheme?: () => void;
   editorLayout.setView(next);
   shell.dataset.editorWorkspaceView = next;
   const rail = shell.querySelector<HTMLElement>('[data-editor-workspace-rail]');
@@ -295,6 +295,10 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
     if (!shell || !button || button.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (button.dataset.editorWorkspaceAction === 'theme') {
+      binding.onToggleTheme?.();
+      return;
+    }
     if (button.dataset.editorWorkspaceAction === 'back') {
       binding.onExit?.();
       return;
@@ -308,10 +312,6 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   }, options);
   root.addEventListener('change', event => {
     const shell = shellFor(event.target);
-    if (button.dataset.editorWorkspaceAction === 'theme') {
-      binding.onToggleTheme?.();
-      return;
-    }
     const select = event.target instanceof HTMLSelectElement && event.target.hasAttribute('data-editor-workspace-view-select')
       ? event.target : null;
     if (!shell || !select || !editorWorkspaceViews(binding.edges).includes(select.value as EditorWorkspaceView)) return;

@@ -2491,9 +2491,9 @@ export class UIController {
           editorExplorerScroll(this.columns.node('editor-workbench/editor-explorer'), 'restore');
         }
       },
+      onToggleTheme: () => { this.themeFloatOpen = !this.themeFloatOpen; this.restoreThemeFloat(); },
       onExit: () => this.closeEditorWorkspace(),
     });
-      onToggleTheme: () => { this.themeFloatOpen = !this.themeFloatOpen; this.restoreThemeFloat(); },
     const middleTab = (event: MouseEvent) => event.button === 1 && event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-editor-tab]')?.dataset.editorTab : undefined;
     shell.addEventListener('mousedown', event => {
