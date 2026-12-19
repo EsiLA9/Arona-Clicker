@@ -2493,6 +2493,7 @@ export class UIController {
       },
       onExit: () => this.closeEditorWorkspace(),
     });
+      onToggleTheme: () => { this.themeFloatOpen = !this.themeFloatOpen; this.restoreThemeFloat(); },
     const middleTab = (event: MouseEvent) => event.button === 1 && event.target instanceof Element
       ? event.target.closest<HTMLElement>('[data-editor-tab]')?.dataset.editorTab : undefined;
     shell.addEventListener('mousedown', event => {

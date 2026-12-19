@@ -1,0 +1,63 @@
+// @vitest-environment happy-dom
+import { afterEach, expect, it } from 'vitest';
+import { app } from '../../engineering-modularization/r1-regressions-fixture';
+import { EditorWorkspaceTheme } from '../../../src/ui/workspace/editor-workspace-appearance';
+
+const key = 'acprogram.editor-theme.v1';
+afterEach(() => {
+  localStorage.removeItem(key);
+  localStorage.removeItem('arona-clicker.workbench-descriptions');
+  localStorage.removeItem('acprogram.resume-advanced-editor');
+});
+
+it('restores the applied scene after leaving and restarting without persisting a preview', () => {
+  const first = app();
+  try {
+    const ctrl = first.controller;
+    ctrl.openStoryEditor(true);
+    const player = ctrl.game.colorSystem.runtimeTheme().tokens.primary;
+    const theme = ctrl.activeEditorTheme()!;
+    theme.applyEditorTheme({ kind: 'scene', theme: { tokens: { primary: '#384abc' } }, label: '校园' });
+    theme.preview({ version: 1, tokens: { primary: '#ab3210' } });
+    expect(theme.resolve().tokens.primary).toBe('#ab3210');
+    ctrl.closeEditorWorkspace();
+    expect(ctrl.game.colorSystem.runtimeTheme().tokens.primary).toBe(player);
+    ctrl.openStoryEditor(true);
+    expect(ctrl.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
+  } finally { first.controller.destroy(); first.root.remove(); first.game.dispose(); }
+  const next = app();
+  try {
+    next.controller.openStoryEditor(true);
+    expect(next.controller.activeEditorTheme()).toMatchObject({ selection: 'scene', label: '校园' });
+    expect(next.controller.activeEditorTheme()!.resolve().tokens.primary).toBe('#384abc');
+  } finally { next.controller.destroy(); next.root.remove(); next.game.dispose(); }
+});
+
+it('keeps the custom slot across group selection, failed changes and reset to opening theme', () => {
+  const { controller, root, game } = app();
+  try {
+    const open = () => new EditorWorkspaceTheme(controller.game);
+    const group = [...controller.game.registry.colorGroups.keys()][0]!;
+    expect(open().apply({ version: 1, tokens: { primary: '#123abc' } })).toEqual([]);
+    expect(open().selection).toBe('custom');
+    open().selectGroup(group);
+    expect(open()).toMatchObject({ selection: 'color-group', groupId: group });
+    const valid = localStorage.getItem(key)!;
+    localStorage.setItem(key, JSON.stringify({ ...JSON.parse(valid), custom: { version: 1, palette: {} } }));
+    const restored = open();
+    expect(restored).toMatchObject({ selection: 'color-group', groupId: group });
+    expect(restored.custom).toBeUndefined();
+    localStorage.setItem(key, valid);
+    expect(open().selectDefinition({ colorGroupId: 'gone' }, 'missing')).toBe(false);
+    expect(open().groupId).toBe(group);
+    open().selectGroup(null);
+    const reset = open();
+    expect(reset.selection).toBe('initial');
+    expect(reset.selectCustom()).toBe(true);
+    expect(open().resolve().tokens.primary).toBe('#123abc');
+    localStorage.setItem(key, '{');
+    expect(open().selection).toBe('initial');
+    localStorage.setItem(key, JSON.stringify({ choice: { kind: 'color-group', groupId: 'gone' } }));
+    expect(open().selection).toBe('initial');
+  } finally { controller.destroy(); root.remove(); game.dispose(); }
+});

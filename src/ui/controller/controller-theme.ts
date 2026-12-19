@@ -26,28 +26,17 @@ import { isReplayPresentationActive } from '../workspace/foreground-interaction'
 export function restoreThemeFloat(ctrl: UIController): void {
   const float = ctrl.root.querySelector<HTMLElement>('[data-theme-float]');
   if (!float) return;
-  const button = ctrl.root.querySelector<HTMLButtonElement>('#theme-palette-btn');
-  if (ctrl.themeFloatOpen) {
-    float.classList.add('open');
-    button?.classList.add('is-active');
-    if (button) {
-      button.dataset.themeState = 'active';
-      button.setAttribute('aria-expanded', 'true');
-    }
-    if (ctrl.themeFloatPos) {
-      float.style.left = `${ctrl.themeFloatPos.x}px`;
-      float.style.top = `${ctrl.themeFloatPos.y}px`;
-      float.style.right = 'auto';
-    }
-  } else {
-    float.classList.remove('open');
-    button?.classList.remove('is-active');
-    if (button) {
-      button.dataset.themeState = 'inactive';
-      button.setAttribute('aria-expanded', 'false');
-    }
+  float.classList.toggle('open', ctrl.themeFloatOpen);
+  for (const button of ctrl.root.querySelectorAll<HTMLButtonElement>('#theme-palette-btn, [data-editor-workspace-action="theme"]')) {
+    button.classList.toggle('is-active', ctrl.themeFloatOpen);
+    button.dataset.themeState = ctrl.themeFloatOpen ? 'active' : 'inactive';
+    button.setAttribute('aria-expanded', String(ctrl.themeFloatOpen));
   }
-  refreshPresentationHostElements(ctrl, ['header.button']);
+  if (ctrl.themeFloatOpen && ctrl.themeFloatPos) {
+    float.style.left = `${ctrl.themeFloatPos.x}px`;
+    float.style.top = `${ctrl.themeFloatPos.y}px`;
+    float.style.right = 'auto';
+  }
 }
 
 /**

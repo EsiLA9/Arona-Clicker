@@ -11,6 +11,7 @@
  * Use --content-versions-proof[-dev] for the declaration version / mixed preparation proof.
  * Use --proof-author-analysis for the effective cross-file Story/Entry relation proof.
  * Use --retire-intent-proof [--retire-editor | --retire-parked] for live Tick retirement in production.
+ * Use --editor-theme for real editor theme selection, exit, re-entry and reload.
  * Use --pack-adoption-ui for the ordinary data-pack application and restart confirmation.
  * This script launches its own localhost server and a fresh browser profile.
  */
@@ -32,11 +33,12 @@ const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
+const editorTheme = process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
 const dev = playground || areaDemo || characters || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+if ([playground, areaDemo, characters, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
@@ -195,6 +197,9 @@ try {
       console.error('CONTENT PROOF EXCEPTIONS:', watched.filter(row => row.exceptionDetails).map(row=>({ ...row, exceptionDetails: row.exceptionDetails.exception?.description ?? row.exceptionDetails })));
       throw error;
     });
+  } else if (editorTheme) {
+    const { runEditorThemeProof } = await import('./browser/editor-theme-proof.mjs');
+    await runEditorThemeProof({ send, evaluate, wait, clickVisible, ready, watched });
   } else if (packAdoptionUi) {
     const { runAdoptionUiProof } = await import('./browser/adoption-ui-proof.mjs');
     await runAdoptionUiProof({ send, evaluate, wait, clickVisible, read, ready, watched }).catch(async error => {
@@ -233,7 +238,7 @@ try {
     const ribbon = '.editor-workspace__ribbon';
     const ribbonControls = () => evaluate(`[...document.querySelectorAll('${ribbon} button, ${ribbon} select')].map(el =>
       el.dataset.editorWorkspaceAction || el.dataset.authoringAction || el.dataset.editorAction || 'view')`);
-    const coreControls = ['view','mode','back'];
+    const coreControls = ['view','theme','mode','back'];
     assert.deepEqual(await ribbonControls(), coreControls, 'World should no longer duplicate the left tree commands in Ribbon');
     const backToLocation = '[data-editor-workspace-action="return-location"]';
     const locateMenu = '[data-editor-tab][data-current="true"] [data-editor-locate-menu]';

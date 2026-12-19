@@ -11,7 +11,7 @@ import { bindDatapackActions } from './controller-actions-datapack';
 import { bindRuntimeDatapackEditorActions, syncRuntimeEditorCreateActions } from '../runtime-editor/actions';
 import type { UIController } from './controller';
 import { withSurfaceStyles } from '../utilities/surface-styles';
-import { refreshPresentationHostElements } from './controller-theme';
+import { refreshPresentationHostElements, restoreThemeFloat } from './controller-theme';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/index';
 
 function refreshHeaderPresentation(ctrl: UIController): void {
@@ -89,27 +89,15 @@ export function bindTopBarActions(ctrl: UIController, scope: ParentNode = ctrl.r
   scope.querySelector('#collection-modal')?.addEventListener('click', event => {
     withSurfaceStyles(ctrl, 'collection', event.currentTarget as Element, () => openCollectionModal(ctrl.modal, ctrl.game));
   });
-  scope.querySelector('#theme-palette-btn')?.addEventListener('click', (e) => {
-    const float = (e.currentTarget as HTMLElement)
-      .closest('.theme-palette')
-      ?.querySelector<HTMLElement>('[data-theme-float]');
-    if (!float) return;
+  scope.querySelector('#theme-palette-btn')?.addEventListener('click', () => {
     ctrl.themeFloatOpen = !ctrl.themeFloatOpen;
-    float.classList.toggle('open', ctrl.themeFloatOpen);
-    const button = e.currentTarget as HTMLButtonElement;
-    button.classList.toggle('is-active', ctrl.themeFloatOpen);
-    button.dataset.themeState = ctrl.themeFloatOpen ? 'active' : 'inactive';
-    button.setAttribute('aria-expanded', String(ctrl.themeFloatOpen));
+    restoreThemeFloat(ctrl);
     refreshHeaderPresentation(ctrl);
   });
-  scope.querySelector('[data-theme-float-close]')?.addEventListener('click', (e) => {
-    e.stopPropagation();
+  scope.querySelector('[data-theme-float-close]')?.addEventListener('click', event => {
+    event.stopPropagation();
     ctrl.themeFloatOpen = false;
-    (e.currentTarget as HTMLElement).closest('[data-theme-float]')?.classList.remove('open');
-    const button = scope.querySelector<HTMLButtonElement>('#theme-palette-btn');
-    button?.classList.remove('is-active');
-    if (button) button.dataset.themeState = 'inactive';
-    button?.setAttribute('aria-expanded', 'false');
+    restoreThemeFloat(ctrl);
     refreshHeaderPresentation(ctrl);
   });
   // 主题浮窗：拖动标题栏移动（position: fixed，绕开顶栏拥挤）

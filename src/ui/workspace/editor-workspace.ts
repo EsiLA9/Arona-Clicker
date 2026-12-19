@@ -161,6 +161,7 @@ export function editorToolIcon(icon: keyof typeof toolPaths): string {
 
 export function renderEditorTool(ctx: UIContext, icon: keyof typeof toolPaths, label: string, action: string,
   options: { kind?: 'authoring'; reason?: string; key?: string } = {}): string {
+  palette: 'M12 3a9 9 0 1 0 0 18c2 0 3-2 2-4-.6-1 .1-2 1.5-2H17a5 5 0 0 0 4-6c-1-4-5-6-9-6zM7 11h.1M10 7h.1M15 7h.1M17 11h.1',
   const e = ctx.escapeHtml;
   return `<button type="button" class="editor-workspace__tool"
     data-${options.kind ?? 'editor-workspace'}-action="${e(action)}"
@@ -260,6 +261,7 @@ export function setEditorWorkspaceView(
   const previous = editorWorkspaceView(edges, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
   if (next === previous) return;
   binding.onBeforeViewChange?.(previous, next);
+  onToggleTheme?: () => void;
   editorLayout.setView(next);
   shell.dataset.editorWorkspaceView = next;
   const rail = shell.querySelector<HTMLElement>('[data-editor-workspace-rail]');
@@ -289,7 +291,7 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   root.addEventListener('click', event => {
     const shell = shellFor(event.target);
     const button = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"]') : null;
+      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"], [data-editor-workspace-action="theme"]') : null;
     if (!shell || !button || button.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -306,6 +308,10 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   }, options);
   root.addEventListener('change', event => {
     const shell = shellFor(event.target);
+    if (button.dataset.editorWorkspaceAction === 'theme') {
+      binding.onToggleTheme?.();
+      return;
+    }
     const select = event.target instanceof HTMLSelectElement && event.target.hasAttribute('data-editor-workspace-view-select')
       ? event.target : null;
     if (!shell || !select || !editorWorkspaceViews(binding.edges).includes(select.value as EditorWorkspaceView)) return;
@@ -606,7 +612,7 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const packStatus = status ? e(editorPackOrganizationLabel(status)) : undefined;
   return {
     header: `<header class="editor-workspace__header" data-editor-workspace-header${advanced ? ` data-editor-workspace-ribbon="${ribbon}"` : ''}>
-      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', view + mode + exit)}</div>
+      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">${spec.commands}${renderEditorToolGroup('工作区', view + renderEditorTool(ctx, 'palette', '主题', 'theme') + mode + exit)}</div>
         <div class="editor-workspace__ribbon-grip" data-editor-workspace-ribbon-grip data-editor-key="ribbon-grip"
           role="separator" tabindex="0" aria-orientation="horizontal" aria-label="工具栏高度" aria-valuemin="0" aria-valuemax="1"
           aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="拖动或双击切换工具栏密度"></div>`

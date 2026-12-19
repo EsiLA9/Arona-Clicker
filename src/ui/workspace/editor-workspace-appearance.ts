@@ -9,6 +9,10 @@ import { parseColor } from '../../engine/core/color';
 import { buildBackgroundView } from '../presentation/background-service';
 import { buildPresentationView } from '../presentation/presentation-service';
 import type { ThemeNodeName } from '../presentation/theme-palette';
+import { LocalStorageAdapter } from '../../data-services/persistence/storage-adapter';
+
+const themeKey = 'acprogram.editor-theme.v1';
+const storage = new LocalStorageAdapter();
 
 function editorTokens(primary: string): ResolvedTheme['tokens'] {
   return { primary, bg: deriveNode('canvas', primary), bgAlt: deriveNode('panel-light', primary),
@@ -37,6 +41,7 @@ export class EditorWorkspaceTheme {
   private initialFailed = false;
   private committed = defaultEditorTheme;
   private failed = false;
+  private restoring = true;
 
   constructor(private readonly game: GameReadModel, initial?: ResolvedTheme | (() => ResolvedTheme | undefined),
     private readonly onFailure: () => void = () => {}) {
@@ -45,6 +50,36 @@ export class EditorWorkspaceTheme {
       this.initial = sampled ? this.project(sampled) : defaultEditorTheme;
       return this.initial;
     });
+    this.restorePreference();
+    this.restoring = false;
+  }
+
+  private restorePreference(): void {
+    try {
+      const saved = JSON.parse(storage.get(themeKey) ?? 'null');
+      if (!saved) return;
+      // The saved draft is independent of the selected group or scene.
+      try {
+        if (saved.custom && !validateUserThemeDraft(saved.custom, this.game.pics).length) this.custom = saved.custom;
+      } catch { /* Ignore malformed custom content without dropping a valid selection. */ }
+      const choice = saved.choice;
+      if (choice?.kind === 'custom') this.selectCustom();
+      if (choice?.kind === 'color-group' && typeof choice.groupId === 'string'
+        && this.game.registry.colorGroups.has(choice.groupId)) this.selectGroup(choice.groupId);
+      if (choice?.kind === 'scene' && typeof choice.label === 'string' && choice.theme
+        && typeof choice.theme === 'object' && !Array.isArray(choice.theme)
+        && (!choice.theme.colorGroupId || this.game.registry.colorGroups.has(choice.theme.colorGroupId))) {
+        this.selectDefinition(choice.theme, choice.label);
+      }
+    } catch { /* A broken local preference must not block opening the editor. */ }
+  }
+
+  private remember(choice?: EditorThemeIntent): void {
+    if (this.restoring) return;
+    try {
+      if (!choice && !this.custom) storage.remove(themeKey);
+      else storage.set(themeKey, JSON.stringify({ choice, custom: this.custom }));
+    } catch { /* Keep the applied theme for this session if storage is unavailable. */ }
   }
 
   resolve(includePreview = true): ResolvedTheme {
@@ -144,6 +179,7 @@ export class EditorWorkspaceTheme {
 
   selectGroup(id: string | null): boolean {
     if (!id) {
+      this.remember();
       if (this.initialFailed) {
         this.fail();
         return true;
@@ -155,12 +191,18 @@ export class EditorWorkspaceTheme {
       return true;
     }
     const group = this.game.registry.colorGroups.get(id);
-    if (this.selectDefinition({ colorGroupId: id }, group?.name ?? id)) {
+    if (this.commitDefinition({ colorGroupId: id }, group?.name ?? id)) {
       this.selection = 'color-group'; this.groupId = id;
+      this.remember({ kind: 'color-group', groupId: id });
     }
     return true;
   }
   selectDefinition(theme: ThemeDef, label: string): boolean {
+    if (!this.commitDefinition(theme, label)) return false;
+    this.remember({ kind: 'scene', theme, label });
+    return true;
+  }
+  private commitDefinition(theme: ThemeDef, label: string): boolean {
     const group = theme.colorGroupId ? this.game.registry.colorGroups.get(theme.colorGroupId) : undefined;
     const layer: ThemeLayer = { scope: 'player', groupId: theme.colorGroupId, tokens: theme.tokens,
       palette: theme.palette ?? group?.slots.map(slot => slot.color), nodeOverrides: theme.nodes,
@@ -174,6 +216,7 @@ export class EditorWorkspaceTheme {
     if (!this.commit(() => this.resolveLayer(this.customLayer(draft)))) return true;
     this.custom = structuredClone(draft);
     this.selection = 'custom'; this.groupId = undefined; this.label = '编辑器自定义';
+    this.remember({ kind: 'custom' });
     return true;
   }
   beginEdit(): UserThemeEditSession {

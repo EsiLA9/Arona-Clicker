@@ -233,6 +233,16 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
             title="${ctx.escapeHtml(g.name)}" style="--swatch:${primary}">${ctx.escapeHtml(g.name)}</button>`;
         }).join('')}
         ${editor ? `<button class="theme-swatch custom ${editor.selection === 'custom' ? 'active' : ''}" data-activate-custom-theme="editor-workspace" aria-pressed="${editor.selection === 'custom'}"${editor.custom ? '' : ' disabled'} title="应用编辑器自定义主题">编辑器自定义</button>` : customTheme ? `<button class="theme-swatch custom ${activeTheme.kind === 'custom' && activeTheme.id === customId ? 'active' : ''}" data-activate-custom-theme="${ctx.escapeHtml(customId!)}" aria-pressed="${activeTheme.kind === 'custom' && activeTheme.id === customId}" title="应用用户自定义主题" style="--swatch:${customSwatch}">自定义 · ${ctx.escapeHtml(customTheme.name)}</button>` : ''}`;
+  const themePanel = `<div class="theme-float" data-theme-float>
+            <div class="theme-float-head" data-theme-float-head>
+              <span>${editor ? '编辑器主题' : '主题设置'}</span>
+              <button class="theme-float-close" type="button" data-theme-float-close title="关闭">✕</button>
+            </div>
+            <div class="theme-float-body">
+              <div class="theme-swatches">${palette}</div>
+              ${editor ? `<section class="theme-float-section"><small data-story-editor-theme-label>${ctx.escapeHtml(editor.label)}</small><button type="button" class="theme-editor-entry is-available" data-open-user-theme>编辑自定义主题 <span>↗</span></button></section>` : `${renderUserThemeSection(ctx)}${renderAreaDesignsSection(ctx)}`}
+            </div>
+          </div>`;
   const className = ['topbar', options.className ?? ''].filter(Boolean).join(' ');
   const themeStyle = options.themeStyle ? ` style="${ctx.escapeHtml(options.themeStyle)}"` : '';
   const themeKey = options.themeKey ? ` data-selector-header-theme-key="${ctx.escapeHtml(options.themeKey)}"` : '';
@@ -247,16 +257,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
           <div class="status-line"><span>${options.statusLabel ?? `WORLDLINE ${view.activeInit ? ctx.nameOf('init', view.activeInit) : '未进入'}`}</span>${options.statusSubline ? `<span class="live">${options.statusSubline}</span>` : ''}</div>
         <div class="theme-palette">
           ${renderHeaderButton(ctx, { id: 'theme-palette-btn', title: '切换界面主题色', ariaExpanded: false, content: '主题 <span>◑</span>' })}
-          <div class="theme-float" data-theme-float>
-            <div class="theme-float-head" data-theme-float-head>
-              <span>${editor ? '编辑器主题' : '主题设置'}</span>
-              <button class="theme-float-close" type="button" data-theme-float-close title="关闭">✕</button>
-            </div>
-            <div class="theme-float-body">
-              <div class="theme-swatches">${palette}</div>
-              ${editor ? `<section class="theme-float-section"><small data-story-editor-theme-label>${ctx.escapeHtml(editor.label)}</small><button type="button" class="theme-editor-entry is-available" data-open-user-theme>编辑自定义主题 <span>↗</span></button></section>` : `${renderUserThemeSection(ctx)}${renderAreaDesignsSection(ctx)}`}
-            </div>
-          </div>
+          ${editor ? '' : themePanel}
         </div>
         <div class="save-actions service-nav-actions">
           ${renderHeaderButton(ctx, { id: 'story-editor-launch', title: '打开 Story 编辑器', content: 'Story 编辑器' })}
@@ -274,7 +275,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
           ${renderHeaderButton(ctx, { service: 'settings', title: '打开设置', content: '设置 <span>⚙</span>' })}
         </div>
       </div>
-    </header>`;
+    </header>${editor ? themePanel : ''}`;
 }
 
 export function renderResourceStrip(ctx: UIContext): string {
