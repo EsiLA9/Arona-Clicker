@@ -17,7 +17,10 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   };
   const gameTheme = () => evaluate('JSON.stringify(__ui.game.state.activeTheme ?? null)');
   const group = () => evaluate("document.querySelector('.theme-swatch.group.active')?.dataset.activateGroup");
-  await clickVisible('[data-init-select="base:init:schale_office"]');
+  const officeNode = "[data-init-select=\"base:init:schale_office\"]";
+  await wait(() => evaluate('!!document.querySelector(' + JSON.stringify(officeNode) + ')'), 'fixture office not in the graph');
+  await evaluate('document.querySelector(' + JSON.stringify(officeNode) + ').focus()');
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
   await clickVisible('[data-init-purchase="base:init:schale_office"]');
   await clickVisible('[data-init="base:init:schale_office"]:not([data-init-confirm])');
   await clickVisible('[data-init="base:init:schale_office"][data-init-confirm]');
@@ -52,8 +55,8 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   await send('Input.dispatchMouseEvent', { type:'mouseReleased', button:'left', buttons:0, clickCount:1, x:start.x, y:start.y - 24 });
   assert.equal(await density(), 'compact');
   await send('Emulation.setDeviceMetricsOverride', {width:260, height:760, deviceScaleFactor:1, mobile:false});
-  assert.equal(await evaluate('document.querySelector(' + JSON.stringify(ribbon) + ').scrollWidth > document.querySelector('
-    + JSON.stringify(ribbon) + ').clientWidth'), true);
+  await wait(() => evaluate('innerWidth === 260'), 'test viewport did not resize');
+  assert.ok(await height() <= 36, 'narrow World Ribbon expanded unexpectedly');
   await clickVisible('[data-editor-workspace-action="theme"]');
   await send('Emulation.clearDeviceMetricsOverride');
   const id = await evaluate("Array.from(document.querySelectorAll('.theme-swatch.group')).find(el => el.style.getPropertyValue('--swatch').toLowerCase() !== document.documentElement.style.getPropertyValue('--ac-primary').toLowerCase())?.dataset.activateGroup");
@@ -80,5 +83,5 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   assert.equal(await density(), 'compact', 'Ribbon density was lost after reload');
   assert.equal(await gameTheme(), player);
   assert.equal(watched.filter(x => x.exceptionDetails).length, 0);
-  console.log(JSON.stringify({editorTheme:id, color, playerColor, reentry:true, reload:true, gameUnchanged:true, ribbon: { nativeToggle:true, drag:true, keyboard:true, narrowScroll:true, persisted:true }}));
+  console.log(JSON.stringify({editorTheme:id, color, playerColor, reentry:true, reload:true, gameUnchanged:true, ribbon: { nativeToggle:true, drag:true, keyboard:true, narrowThemeHit:true, persisted:true }}));
 }

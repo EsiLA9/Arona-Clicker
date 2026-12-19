@@ -139,7 +139,13 @@ export async function runContentVersionsProof(harness) {
   await writeFile(upload, await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' }));
   assert.ok(Buffer.byteLength(JSON.stringify(previous[file.story])) > 256 * 1024);
 
-  await clickVisible('[data-init-select="' + init + '"]');
+  // The unrelated graph target can be offscreen; focus it for this Ribbon scenario.
+  if (ribbonOnly) {
+    const officeNode = "[data-init-select=\"base:init:schale_office\"]";
+    await wait(() => evaluate('!!document.querySelector(' + JSON.stringify(officeNode) + ')'), 'fixture office not in the graph');
+    await evaluate('document.querySelector(' + JSON.stringify(officeNode) + ').focus()');
+    for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+  } else await clickVisible('[data-init-select="' + init + '"]');
   await clickVisible('[data-init-purchase="' + init + '"]');
   await clickVisible('[data-init="' + init + '"]:not([data-init-confirm])');
   await clickVisible('[data-init="' + init + '"][data-init-confirm]');
@@ -578,8 +584,13 @@ export async function runContentVersionsProof(harness) {
     const page = await evaluate('performance.timeOrigin');
     await send('Page.reload',{ignoreCache:true});
     await ready(page);
-    if (!await inspect('[data-editor-workspace]', 'isConnected')) await openStoryWorkbench();
-    assert.equal(await density(), 'compact', 'compact density was lost after reload');
+    assert.equal(await evaluate("JSON.parse(localStorage.getItem('acprogram.editor-layout.v1')).ribbon"), 'compact');
+    if (!await inspect('[data-editor-ribbon-toggle]', 'isConnected')) {
+      await clickVisible('#world-editor-launch');
+      await wait(() => inspect('[data-editor-workspace]', 'isConnected'), 'the editor did not reopen after reload');
+      if (!await inspect('[data-editor-ribbon-toggle]', 'isConnected')) await clickVisible('[data-editor-workspace-action="mode"]');
+    }
+    await wait(async () => await density() === 'compact', 'compact density was lost after reload');
     assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
     console.log('RIBBON: narrow one-row toolbar, native popover with 23 choices, scoped preview, choice clearing, and persisted density verified');
     return;
