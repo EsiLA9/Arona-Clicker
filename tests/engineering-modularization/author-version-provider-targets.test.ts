@@ -3,6 +3,7 @@ import 'fake-indexeddb/auto';
 import { Blob as NodeBlob } from 'node:buffer';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it, vi } from 'vitest';
+import { AuthorContentSources } from '../../src/data-services/authoring/author-content-sources';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
@@ -24,7 +25,17 @@ it('keeps each declaration type on an existing entity, Story, IAS or settings su
   expect(Object.keys(configPaths).every(field => entityRoute(field)?.section === 'datapacks')).toBe(true);
 });
 
-it.each(['settings','manual-directory','path-directory','story-scene','restart'])('opens a three-source review through %s', async kind => {
+type ReadSource = AuthorContentSources['read'];
+function gate() {
+  let release!: () => void;
+  let fail!: (error: Error) => void;
+  const ready = new Promise<void>((resolve, reject) => { release = resolve; fail = reject; });
+  void ready.catch(() => {});
+  return { ready, release, fail };
+}
+
+it.each(['settings','manual-directory','path-directory','story-scene','restart',
+  'story-baseline-first', 'story-trial-first', 'story-readiness-retry', 'path-readiness'])('opens a three-source review through %s', async kind => {
   localStorage.removeItem('arona-clicker.workbench-descriptions');
   vi.stubGlobal('Blob', NodeBlob);
   const factory = new IDBFactory();
@@ -32,6 +43,9 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart']
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   let ctrl: UIController | undefined;
+  let sourceRead: ReturnType<typeof vi.spyOn<AuthorContentSources, 'read'>> | undefined;
+  const held = gate();
+  const retry = gate();
   try {
     await game.restorePackManager(store);
     await game.workingCopies.restore(store);
@@ -49,7 +63,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart']
     const initial = await game.openAuthoringWorkingView(record);
     await readWorkingProject(initial);
     const storyId = 'base:story:abydos_daily_committee';
-    if (kind === 'story-scene') {
+    if (kind.startsWith('story-')) {
       const file = workingDefinitionFiles(initial, ['stories']).find(file => file.rows.some(row => row.id === storyId))!;
       const edited = changeWorkingDefinitions(game.workingCopies, record, initial.revision, [{
         kind: 'field', field: 'startContext', path: file.path, table: 'stories', id: storyId,
@@ -78,6 +92,95 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart']
       el.dispatchEvent(new Event('input',{bubbles:true}));
     };
     const ribbon = '.editor-workspace__ribbon [data-author-version="baseline"]';
+    const button = (action: string) => root.querySelector<HTMLButtonElement>('[data-author-version="' + action + '"]')!;
+    const flushUntil = <T>(read: () => T) => vi.waitFor(() => { controller.flushUIUpdates(); return read(); });
+    const realRead = AuthorContentSources.prototype.read;
+    const holdSource = (mode: Parameters<ReadSource>[1], type: Parameters<ReadSource>[0]['type'], failure = false) => {
+      const calls = vi.fn();
+      sourceRead = vi.spyOn(AuthorContentSources.prototype, 'read').mockImplementation(async function(
+        this: AuthorContentSources, ...args: Parameters<ReadSource>) {
+        if (args[0].type === type && args[1] === mode) {
+          calls(args[0]);
+          await (failure && calls.mock.calls.length > 1 ? retry.ready : held.ready);
+        }
+        return realRead.apply(this, args);
+      });
+      return calls;
+    };
+    if (kind === 'story-baseline-first' || kind === 'story-trial-first') {
+      const first = kind === 'story-baseline-first' ? 'baseline' : 'trial';
+      const other = first === 'baseline' ? 'trial' : 'baseline';
+      const observed = holdSource(other === 'trial' ? 'lastRunnable' : 'baseline', 'stories');
+      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      await flushUntil(() => expect(observed).toHaveBeenCalledOnce());
+      await flushUntil(() => expect(button(first)?.disabled, button(first)?.title).toBe(false));
+      expect(button(other).disabled).toBe(true);
+      expect(button('current').getAttribute('aria-pressed')).toBe('true');
+      const areaName = (id: string) => {
+        const area = controller.authoringProjectIndex()!.resolveReference(record, ['areas'], id);
+        if (area.kind !== 'unique') throw new Error('Expected an indexed area');
+        return '起始于' + area.row.declaration.name;
+      };
+      expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_pool'));
+      button(first).click();
+      await flushUntil(() => expect(button(first).getAttribute('aria-pressed')).toBe('true'));
+      expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(true);
+      expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_campus'));
+      expect(root.querySelector('[data-story-inline-key]')).toBeNull();
+      button('current').click();
+      await flushUntil(() => expect(button('current').getAttribute('aria-pressed')).toBe('true'));
+      expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(false);
+      expect(root.querySelector('[data-story-inline-key]')).not.toBeNull();
+      expect(observed).toHaveBeenCalledOnce();
+      held.release();
+      await flushUntil(() => expect(button(other)?.disabled, button(other)?.title).toBe(false));
+      return;
+    }
+    if (kind === 'story-readiness-retry') {
+      const calls = holdSource('baseline', 'stories', true);
+      expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
+      await flushUntil(() => expect(calls).toHaveBeenCalledOnce());
+      await flushUntil(() => expect(button('trial')?.disabled, button('trial')?.title).toBe(false));
+      const field = await has('[data-story-inline-key]');
+      field.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+      const input = await has('[data-story-inline-active]');
+      input.focus();
+      input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+      input.textContent = '未提交的测试文字';
+      const text = input.firstChild!;
+      document.getSelection()!.setBaseAndExtent(text, 1, text, 3);
+      const viewport = input.closest('.scroll-viewport')!;
+      expect(viewport).not.toBeNull();
+      viewport.scrollTop = 51;
+      const project = vi.spyOn(controller, 'createEditorWorkbenchProjection');
+      const refresh = vi.spyOn(controller.storyEditor, 'refresh');
+      const assertPreserved = () => {
+        expect(root.querySelector('[data-story-inline-active]')).toBe(input);
+        expect(document.activeElement).toBe(input);
+        expect(input.textContent).toBe('未提交的测试文字');
+        expect(document.getSelection()!.anchorOffset).toBe(1);
+        expect(document.getSelection()!.focusOffset).toBe(3);
+        expect(viewport.scrollTop).toBe(51);
+        expect(project).not.toHaveBeenCalled();
+        expect(refresh).not.toHaveBeenCalled();
+      };
+      try {
+        held.fail(new Error('controlled read failure'));
+        await flushUntil(() => expect(button('baseline')?.title).toMatch(/controlled read failure/));
+        expect(button('baseline').disabled).toBe(false);
+        assertPreserved();
+        button('baseline').click();
+        await flushUntil(() => expect(calls).toHaveBeenCalledTimes(2));
+        retry.release();
+        await flushUntil(() => {
+          expect(button('baseline').disabled).toBe(false);
+          expect(button('baseline').title).not.toMatch(/controlled read failure/);
+        });
+        expect(button('current').getAttribute('aria-pressed')).toBe('true');
+        assertPreserved();
+      } finally { project.mockRestore(); refresh.mockRestore(); }
+      return;
+    }
     if (kind === 'restart') {
       expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await has(ribbon);
@@ -148,12 +251,27 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart']
         sourceKey: 'pack:'+record, initId: 'base:init:schale_office', logicalDirectoryKey: ''
       })).toBe(true);
       expect(root.querySelector(ribbon)).toBeNull(); // Aggregate has no precise file.
+      const pathTrial = kind === 'path-readiness' ? holdSource('lastRunnable', 'storyDirectories') : undefined;
       await click('[data-directory-create="'+(kind === 'manual-directory' ? 'new' : 'new-path')+'"]');
       await click('[data-modal-action="pack:0"]');
       await type('id', 'review_directory');
-      if (kind === 'path-directory') await type('new-hierarchy','My QA Path');
+      if (kind === 'path-directory' || kind === 'path-readiness') await type('new-hierarchy','My QA Path');
       await click('[data-directory-action="save"]');
       await has(ribbon);
+      if (pathTrial) {
+        await flushUntil(() => expect(pathTrial).toHaveBeenCalledOnce());
+        await flushUntil(() => {
+          expect(button('baseline').disabled).toBe(true);
+          expect(button('baseline').title).toContain('此版本中没有这条声明');
+          expect(button('baseline').hasAttribute('data-author-version-unavailable')).toBe(true);
+        });
+        expect(button('trial').disabled).toBe(true);
+        expect(button('trial').title).not.toContain('此版本中没有这条声明');
+        expect(button('current').getAttribute('aria-pressed')).toBe('true');
+        expect(root.querySelector<HTMLInputElement>('[data-directory-field="title"]')?.readOnly).toBe(false);
+        held.release();
+        return;
+      }
       const directory = vi.spyOn(controller.storyEditor as unknown as { buildDirectoryManagement: (state: unknown) => unknown }, 'buildDirectoryManagement');
       try {
         controller.createEditorWorkbenchProjection(createUIContext(controller.game));
@@ -196,5 +314,10 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart']
       await click('[data-directory-action="candidate:"]');
       expect(root.querySelector(ribbon)).toBeNull(); // Explicit default metadata is not an author declaration.
     }
-  } finally { ctrl?.destroy(); game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals(); }
+  } finally {
+    ctrl?.destroy();
+    held.release(); retry.release();
+    sourceRead?.mockRestore();
+    game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals();
+  }
 },20000);

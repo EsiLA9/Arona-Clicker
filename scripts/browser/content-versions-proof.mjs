@@ -272,6 +272,59 @@ export async function runContentVersionsProof(harness) {
     c: c(1).displayName, d: d(1).name });
   await edit(2, 1);
   await openStoryWorkbench();
+  if (process.argv.includes('--proof-readiness')) {
+    // Probe only the source read boundary; document opening, version clicks, persistence,
+    // and edit/read-only transitions are the actual product running against native IDB.
+    await evaluate(`(async () => {
+      const { AuthorContentSources } = await import('/src/data-services/authoring/author-content-sources.ts');
+      const watched = { [${JSON.stringify(id.b)}]:'lastRunnable', [${JSON.stringify(id.padding)}]:'baseline' };
+      const read = AuthorContentSources.prototype.read;
+      const holds = {};
+      window.versionReadinessProbe = { holds, restore: () => { AuthorContentSources.prototype.read = read; } };
+      for (const key of Object.keys(watched)) {
+        const slot = holds[key] = { reads: 0 };
+        slot.gate = new Promise(yes => { slot.release = yes; });
+      }
+      AuthorContentSources.prototype.read = function(key, mode, ...args) {
+        if (watched[key.id] !== mode) return read.call(this, key, mode, ...args);
+        const slot = holds[key.id];
+        slot.reads++;
+        return slot.gate.then(() => read.call(this, key, mode, ...args));
+      };
+    })()`);
+    const editor = '[data-story-inline-key]';
+    const history = '[data-editor-workspace][data-author-file-history]';
+    const pendingCount = key => evaluate(`versionReadinessProbe.holds[${JSON.stringify(key)}].reads`);
+    const readiness = [];
+    try {
+      await select(explorer + ' [data-editor-explorer-control="category"]', 'stories');
+      for (const [key, name, firstMode, pendingMode, draft, historical] of [
+        [id.b, b(2).name, 'baseline', 'trial', 'ENGINE-PROOF-B2', 'ENGINE-PROOF-B1'],
+        [id.padding, padding().name, 'trial', 'baseline', 'Not selected', 'Not selected'],
+      ]) {
+        await treeOpen(name, name, key);
+        await wait(async () => await pendingCount(key) === 1, 'held source was not requested once');
+        await wait(async () => (await inspect(version(firstMode), 'disabled')) === false,
+          firstMode + ' remained blocked by an unrelated source');
+        assert.equal(await inspect(version(pendingMode), 'disabled'), true);
+        await visibleText('[data-editor-node]', draft);
+        await clickVisible(version(firstMode));
+        await wait(() => inspect(history, 'isConnected'), 'version did not enter read-only');
+        await visibleText('[data-editor-node]', historical);
+        assert.equal(await inspect(editor, 'isConnected'), undefined);
+        await clickVisible(version('current'));
+        await wait(() => inspect(editor, 'isConnected'), 'return before release did not restore editing');
+        await visibleText('[data-editor-node]', draft);
+        assert.equal(await pendingCount(key), 1, 'a switch started duplicate pending work');
+        await evaluate(`versionReadinessProbe.holds[${JSON.stringify(key)}].release()`);
+        await wait(async () => (await inspect(version(pendingMode), 'disabled')) === false, 'released source did not become available');
+        readiness.push({ firstMode, pendingMode, heldReads: await pendingCount(key) });
+      }
+    } finally { await evaluate('versionReadinessProbe.restore()'); }
+    assert.equal(watched.filter(event => event.exceptionDetails).length, 0);
+    console.log('0656 NATIVE STORY VERSION READINESS: ' + JSON.stringify({ readiness, uncaught: 0 }));
+    return;
+  }
   await select(explorer + ' [data-editor-explorer-control="category"]', 'entries');
   const sourceSelector = explorer + ' select[data-editor-source]';
   if (!await inspect(sourceSelector, 'getBoundingClientRect().width')) {

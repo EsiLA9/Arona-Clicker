@@ -40,13 +40,11 @@ function result(key: ContentId, mode: AuthorContentMode): AuthorContentRead {
 function fixture() {
   const writes = vi.fn();
   const updateAfterRestore = vi.fn();
-  const read = vi.fn(async (key: ContentId, mode: AuthorContentMode) => result(key, mode));
-  const sources = vi.fn<AuthorContentSession['listSources']>(async () => [
-    { mode:'baseline' as const, available:true as const, label:'Original' },
-    { mode:'lastRunnable' as const, available:false as const, message:'还没有成功组织', reason:'missing' as const },
-    { mode:'current' as const, available:true as const, label:'Draft' },
-  ]);
-  const session = new AuthorContentSession({ sources:{ read, listSources:sources }, owner:() => owner });
+  let trialReady = false;
+  const read = vi.fn(async (key: ContentId, mode: AuthorContentMode): Promise<AuthorContentRead> =>
+    mode === 'lastRunnable' && !trialReady ? { kind:'unavailable', reason:'missing', message:'还没有成功组织' } : result(key, mode));
+  const listSources = vi.fn<AuthorContentSession['listSources']>(async () => []);
+  const session = new AuthorContentSession({ sources:{ read, listSources }, owner:() => owner });
   let composing = false;
   const workbench = new EditorWorkbench([], [], undefined, () => { refresh(); }, () => session);
   const shell = document.body.appendChild(document.createElement('main'));
@@ -93,7 +91,7 @@ function fixture() {
     return workbench.changeActiveFileVersion(ctx, trigger, () => !!workbench.browseInstances.activeId, refresh);
   }
 
-  return { session, workbench, shell, center, left, refresh, open, press, read, sources, writes, updateAfterRestore,
+  return { session, workbench, shell, center, left, refresh, open, press, read, writes, organizeTrial: () => { trialReady = true; }, updateAfterRestore,
     compose: (value: boolean) => { composing = value; } };
 }
 
@@ -136,10 +134,7 @@ describe('editor workbench declaration versions', () => {
     await f.session.choose(A, 'baseline');
     await tick();
     const pinned = f.session.choice(A);
-    f.sources.mockResolvedValue([
-      { mode:'baseline', available:true, label:'New source' },
-      { mode:'lastRunnable', available:true, label:'Newly organized' },
-    ]);
+    f.organizeTrial();
     f.session.sourcesChanged([B]);
     await tick();
     expect(f.shell.querySelector<HTMLButtonElement>('[data-author-version=trial]')?.disabled).toBe(true);
