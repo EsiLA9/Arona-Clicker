@@ -2,7 +2,7 @@ import { runtimeEditorHasUnsavedChanges } from '../runtime-editor/state';
 import type { PackCatalogReadModel, PackCatalogCommands } from '../../arona-clicker/contracts';
 import { bindDatapackPart } from '../workspace/datapack-actions';
 import type { UIController } from './controller';
-import { packWorkNeedsApply, showPackWorkState } from '../workspace/pack-work-state';
+import { showPackWorkState } from '../workspace/pack-work-state';
 import { openAuthorDiagnosticReview } from '../workspace/author-diagnostic-review';
 import { openPackWorkingFiles } from '../workspace/pack-working-files';
 import type { DatapackWorkspaceSelection } from '../workspace/datapack-workspace-state';
@@ -68,18 +68,10 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
     const apply = part.querySelector<HTMLButtonElement>('[data-pack-apply]');
     const adopt = ctrl.host.adoption;
     if (apply && !adopt) {
-      apply.textContent = '此会话不支持采用';
+      apply.textContent = '当前不能应用到游戏';
       apply.disabled = true;
     } else if (apply && adopt) {
-      apply.textContent = '采用版本…';
-      const initial = ctrl.packConfiguration.read()!;
-      if (apply.disabled && !initial.busy && !initial.conflicts?.length && packs.readPackWorkStates) {
-        void packs.readPackWorkStates(initial.draftEnabledIds).then(states => {
-          if (isCurrent() && ctrl.packConfiguration.read()?.revision === initial.revision && states.some(packWorkNeedsApply)) {
-            apply.disabled = false;
-          }
-        }).catch(() => {});
-      }
+      apply.textContent = '应用到游戏…';
     }
     bindDatapackPart({
       packs,

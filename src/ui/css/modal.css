@@ -97,6 +97,12 @@
 .modal-body > :first-child { margin-top: 0; }
 .modal-body > :last-child { margin-bottom: 0; }
 
+.pack-application-modal .pack-application-list { display: grid; gap: 5px; padding-inline-start: 1.6em; }
+.pack-application-modal li > small { display: inline-block; margin-inline-start: .75em; }
+.pack-application-modal summary { cursor: pointer; }
+.pack-application-modal details .editor-actions { margin-block-start: 8px; }
+.pack-application-modal [data-pack-author-input] { overflow-wrap: anywhere; }
+
 /* Rich editors own their field layout; ordinary dialogs inherit these form defaults. */
 .modal-panel:not(.user-theme-modal):not(.runtime-datapack-modal) .modal-body :where(h2, h3, h4) {
    margin: 20px 0 10px;

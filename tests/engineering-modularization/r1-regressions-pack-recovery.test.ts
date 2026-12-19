@@ -118,6 +118,14 @@ it('uses the explicit new-test confirmation instead of resuming the current worl
     controller.navigateToService('datapack');
     controller.render();
     await click('[data-pack-apply]');
+    expect(document.querySelector('[data-modal-action="apply-datapack-new"]')).toBeNull();
+    await click('[data-modal-action="review-datapack-new"]');
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    expect(game.getRunningPackId('fresh-test')).toBeUndefined();
+    await click('[data-modal-action="back-to-pack-review"]');
+    expect(game.state.activeInit).toBe('base:init:schale_office');
+    expect(document.querySelector('[data-modal-action="apply-datapack-new"]')).toBeNull();
+    await click('[data-modal-action="review-datapack-new"]');
     await click('[data-modal-action="apply-datapack-new"]');
     await vi.waitFor(() => expect(game.getRunningPackId('fresh-test')).toBe(id));
     expect(game.state.activeInit).toBe('');

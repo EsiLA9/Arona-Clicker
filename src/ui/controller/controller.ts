@@ -3174,16 +3174,16 @@ hasUnsubmittedAuthorInput(): boolean {
         return;
       }
       this.modal.open({
-        title: '返回当前游戏版本？',
+        title: '返回游戏？',
         appearance: 'editor',
-        body: '<p>返回不会保存作者文件，也不会采用任何工作版本或启用草案。</p>'
+        body: '<p>直接返回不会保存文件，也不会把新的数据包设置用到游戏里。</p>'
           + (local || saves ? '<p>未保存输入留在本页面，可以回来继续编辑；刷新可能丢失。</p>' : '')
-          + (pendingFiles ? '<p>部分已保存文件或恢复项尚未用于当前游戏。</p>' : '')
-          + (pendingSelection ? '<p>数据包启用顺序的草案也会保留在本页面。</p>' : '')
-          + (couldNotRead ? '<p>未能核对已保存修订，可返回原运行版本，但不会代你应用文件。</p>' : ''),
+          + (pendingFiles ? '<p>有文件已保存，游戏还没用上。</p>' : '')
+          + (pendingSelection ? '<p>你调整的数据包名单和顺序也会留在本页。</p>' : '')
+          + (couldNotRead ? '<p>暂时读不到已保存的文件。可以直接回游戏，不会应用更改。</p>' : ''),
         footer: '<button type="button" class="modal-close">继续编辑</button>'
-          + '<button type="button" class="primary-button" data-modal-action="return-current-workspace">返回当前运行版本</button>'
-          + (this.host.adoption ? '<button type="button" class="mini-action" data-modal-action="review-and-return-workspace">核对采用后返回…</button>' : ''),
+          + '<button type="button" class="primary-button" data-modal-action="return-current-workspace">不应用，返回游戏</button>'
+          + (this.host.adoption ? '<button type="button" class="mini-action" data-modal-action="review-and-return-workspace">查看并应用…</button>' : ''),
         onAction: action => {
           if (!current()) return;
           if (action === 'return-current-workspace') this.finishAuthoringNavigation(false);

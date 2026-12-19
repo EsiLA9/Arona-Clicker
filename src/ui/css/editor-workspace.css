@@ -459,6 +459,12 @@ button.editor-workspace__tool { cursor: pointer; }
 .pack-management-column--center .workspace-column__body > .mini-action { align-self: start; }
 
 
+.pack-selection-help { margin: 0; font-size: 12px; color: var(--muted-on-panel); }
+.pack-work-state:has(> [hidden]:first-child + [hidden]) { display: none; }
+.pack-work-state p { margin: 0; overflow-wrap: anywhere; }
+.pack-work-state summary { cursor: pointer; font-size: 12px; }
+.pack-work-state details > p { margin-block-start: 4px; font-size: 12px; }
+
 .editor-pack-lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; flex: 1 1 0; min-height: 0; }
 .editor-pack-lane { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--editor-pack-line); border-radius: 5px; }
 .editor-pack-lane > h3 {

@@ -12,6 +12,7 @@ import type { WorkbenchToolState } from './editor-browse-instances';
 import type { DatapackWorkspaceSelection } from './datapack-workspace-state';
 import type { WorkspaceColumnSpec, WorkspaceSlot } from '../components/shared/workspace-frame';
 import { workingDefinitionButton } from './pack-working-definitions';
+import { packSelectionHelp, renderPackWorkStatus } from './pack-work-state';
 
 export const packManagementWorkType = 'pack-management';
 
@@ -91,8 +92,8 @@ function renderRecord(ctx: UIContext, entry: PackCatalogEntry, model: DatapackMa
     <button type="button" data-pack-select="${e(entry.id)}" aria-pressed="${selected}">
       ${renderPackIcon(ctx, entry)}
       <span class="editor-pack-row__text"><strong title="${e(entry.name)}">${e(entry.name)}</strong>
-        <small title="${e(entry.modName)} · v${e(entry.version)}">${e(entry.modName)} · v${e(entry.version)}</small>
-        <small>${datapackSourceLabel(entry)} · ${entry.editingMode === 'editing' ? '编辑态' : '普通态'}${enabled !== entry.enabled ? ' · 草案已调整' : ''}</small>
+        <small>v${e(entry.version)}${entry.editingMode === 'editing' ? ' · 可编辑' : ''}${enabled !== entry.enabled
+          ? (enabled ? ' · 将启用' : ' · 将停用') : ''}</small>
       </span>
       ${enabled ? `<span class="editor-pack-order" aria-label="加载顺序 ${index}">${index}</span>` : ''}
     </button>
@@ -105,7 +106,7 @@ function renderLanes(ctx: UIContext, model: DatapackManagementView): string {
   const order = new Map(model.view.orderedEntries.filter(entry => model.isEnabled(entry.id)).map((entry, index) => [entry.id, index + 1]));
   const lane = (enabled: boolean, records: readonly PackCatalogEntry[]) => {
     const key = enabled ? 'enabled' : 'disabled';
-    const title = enabled ? '启用中' : '未启用';
+    const title = enabled ? '要使用' : '不使用';
     return `<section class="editor-pack-lane" data-pack-dropzone="${key}">
       <h3>${title} <small>${records.length}</small></h3>
       <div class="editor-pack-list" data-scroll-owner="content-region" data-scroll-key="pack-${key}" data-pack-list="${key}" aria-label="${title}">
@@ -114,7 +115,7 @@ function renderLanes(ctx: UIContext, model: DatapackManagementView): string {
       </div>
     </section>`;
   };
-  return `<div class="editor-pack-lanes" ${part} data-pack-dragger>${lane(false, model.disabled)}${lane(true, model.enabled)}</div>`;
+  return `<p class="pack-selection-help">${packSelectionHelp}</p><div class="editor-pack-lanes" ${part} data-pack-dragger>${lane(false, model.disabled)}${lane(true, model.enabled)}</div>`;
 }
 
 function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
@@ -130,8 +131,8 @@ function renderFooter(ctx: UIContext, model: DatapackManagementView): string {
     </div>
     <div class="editor-actions">
       ${model.canAcknowledge ? '<button type="button" class="mini-action" data-pack-acknowledge>已核对冲突</button>' : ''}
-      <button type="button" class="mini-action" data-pack-discard ${model.canDiscard ? '' : 'disabled'}>放弃草案</button>
-      <button type="button" class="mini-action editor-pack-apply" data-pack-apply ${model.canApply ? '' : 'disabled'}>应用到 Runtime</button>
+      <button type="button" class="mini-action" data-pack-discard ${model.canDiscard ? '' : 'disabled'}>撤回名单修改</button>
+      <button type="button" class="mini-action editor-pack-apply" data-pack-apply ${model.canReviewApplication ? '' : 'disabled'}>应用到游戏…</button>
     </div>
   </div>`;
 }
@@ -140,8 +141,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
   const { selected, metadata, dependencies, related, conflict } = model;
   if (!selected) return '<p class="editor-empty">选择一条数据包记录以查看详情</p>';
   const e = ctx.escapeHtml;
-  const formal = selected.enabled ? '启用中' : '未启用';
-  const draft = model.isEnabled(selected.id) ? '启用中' : '未启用';
+  const draftEnabled = model.isEnabled(selected.id);
   const properties = renderEditorReviewFields(ctx, '数据包属性', [
     { label: 'Mod ID', content: `<code>${e(selected.modName)}</code>` },
     { label: '版本', content: e(selected.version) },
@@ -151,7 +151,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ...(selected.sourcePath ? [{ label: '来源路径', content: e(selected.sourcePath) }] : []),
     ...(selected.icon ? [{ label: '图标路径', content: e(selected.icon) }] : []),
     { label: '导入时间', content: ctx.formatTime(selected.importedAt) },
-    { label: '启用状态', content: `正式：${formal} · 草案：${draft}` },
+    ...(draftEnabled === selected.enabled ? [] : [{ label: '应用后', content: draftEnabled ? '游戏将使用此包' : '游戏将停用此包' }]),
   ]);
   const form = metadata ? `<form class="editor-pack-form" data-pack-metadata="${e(metadata.recordId)}"><fieldset>
     <label>显示名称<input name="displayName" value="${e(metadata.displayName)}" required></label>
@@ -175,7 +175,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ${fixedRecordId ? '' : `<button type="button" class="mini-action" data-editor-pack-record="${e(selected.packRecordId ?? selected.id)}">固定为标签</button>`}
     ${properties}
     ${renderDatapackIntegrity(ctx, selected)}
-    <p data-pack-work-state="${e(selected.id)}" role="status"></p>
+    ${renderPackWorkStatus(selected.id, e)}
     ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button><button type="button" class="mini-action" data-pack-diagnostic-review="${e(selected.id)}">整理与检查</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
     ${form}
     ${renderEditorReviewSection(ctx, 'pack-dependencies', '依赖', dependencyRows, '无依赖')}

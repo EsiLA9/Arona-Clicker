@@ -1,8 +1,24 @@
 import type { PackApplyResult, PackRestartTarget, PackWorkState } from '../../arona-clicker/contracts/runtime/runtime';
 
+export const packSelectionHelp = '把想用的包拖到右边，数字表示加载顺序。依赖的包会先加载。点击「应用到游戏」才会生效。';
+
 export function packWorkNeedsApply(state: PackWorkState): boolean {
   return state.editing && (state.hasUnsavedInput || state.pendingInputCount > 0 || state.savedPendingInputCount > 0
     || (state.savedRevision !== undefined && state.savedRevision !== state.runningRevision));
+}
+
+/** Only facts that change what the user can do next. Technical revisions stay in details. */
+export function packWorkSummary(state: PackWorkState, localInput = false): string {
+  if (!state.editing) return '';
+  if (state.saveStatus === 'conflict') return '有保存冲突';
+  if (state.saveStatus === 'checking') return '正在核对保存结果';
+  if (state.saveStatus === 'failed') return '没保存成功，编辑内容仍在';
+  if (localInput || state.pendingInputCount > 0 || state.savedPendingInputCount > 0) return '有输入尚未提交';
+  if (state.hasUnsavedInput) return '有文件尚未保存';
+  if (state.running && state.savedRevision !== undefined && state.savedRevision !== state.runningRevision) {
+    return '已保存，游戏还没用上';
+  }
+  return '';
 }
 
 function describeRestart(state?: PackRestartTarget): string {
@@ -44,15 +60,34 @@ export function packApplyNotice(result: Pick<PackApplyResult, 'ok' | 'committed'
   return result.ok ? 'success' : 'error';
 }
 
+export function renderPackWorkStatus(recordId: string, escape: (value: string) => string): string {
+  return `<div class="pack-work-state" data-pack-work-state="${escape(recordId)}">
+    <p data-pack-work-summary role="status" hidden></p>
+    <details data-pack-work-details hidden><summary>文件与运行版本详情</summary><p></p></details>
+  </div>`;
+}
+
 export async function showPackWorkState(
   node: HTMLElement, read: () => Promise<readonly PackWorkState[]>,
   current: () => boolean, localInput: () => boolean = () => false,
 ): Promise<void> {
+  const summary = node.querySelector<HTMLElement>('[data-pack-work-summary]')!;
+  const details = node.querySelector<HTMLElement>('[data-pack-work-details]')!;
+  const update = (text: string, technical: string) => {
+    summary.hidden = !text;
+    summary.textContent = text;
+    details.hidden = !technical;
+    details.querySelector('p')!.textContent = technical;
+  };
   try {
     const [state] = await read();
     if (!node.isConnected || !current()) return;
-    node.textContent = state ? describePackWorkState(state, { localInput: localInput() }) : '数据包记录已不可用';
+    const local = localInput();
+    if (state) update(packWorkSummary(state, local), describePackWorkState(state, { localInput: local }));
+    else update('暂时找不到这个数据包。', '');
   } catch (error) {
-    if (node.isConnected && current()) node.textContent = `无法读取工作状态 · ${error instanceof Error ? error.message : String(error)}`;
+    if (node.isConnected && current()) {
+      update('暂时读不到文件状态。', error instanceof Error ? error.message : String(error));
+    }
   }
 }

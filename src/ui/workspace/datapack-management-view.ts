@@ -62,7 +62,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
   const actions: { action: string; label: string; group: 'content' | 'configuration' }[] = [];
   if (selected && capabilities) {
     if (capabilities.enableable) actions.push({
-      action: 'enabled-toggle', label: isEnabled(selected.id) ? '移出启用集' : '加入启用集', group: 'configuration',
+      action: 'enabled-toggle', label: isEnabled(selected.id) ? '不使用此包' : '使用此包', group: 'configuration',
     });
     if (editing) {
       actions.push({ action: 'open-editing', label: '打开编辑器', group: 'content' },
@@ -101,7 +101,7 @@ export function createDatapackManagementView(ctx: UIContext, workspace?: Datapac
     view, mode, workspace, visible, development, selected, capabilities, related, conflict, dependencies, metadata, actions, editing, isEnabled,
     conflicts, persistenceFeedback,
     available: Boolean(catalog), canCreate: Boolean(host.packEditing?.canCreate),
-    canApply: view.changed && canEditDraft && conflicts.length === 0,
+    canReviewApplication: Boolean(catalog) && canEditDraft && conflicts.length === 0,
     canDiscard: canEditDraft && (view.changed || conflicts.length > 0),
     canAcknowledge: canEditDraft && conflicts.length > 0,
     enabled: visible.filter(entry => isEnabled(entry.id)),

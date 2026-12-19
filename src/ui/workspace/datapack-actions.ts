@@ -502,13 +502,13 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   });
   listen(scope.querySelector('[data-pack-discard]'), 'click', () => {
     openModal({
-      title: '放弃数据包草案',
-      body: '<p>将丢弃当前未应用的数据包启用集与加载顺序修改，恢复为已应用的正式配置。</p>',
+      title: '撤回名单修改？',
+      body: '<p>把要用的数据包和顺序改回游戏现在的设置。不影响文件内容。</p>',
       footer: '<button class="modal-close">继续编辑</button><button class="toolbar-button" data-modal-action="discard-datapack-draft">放弃修改</button>',
       onAction: action => {
         if (action !== 'discard-datapack-draft' || draftView().busy) return;
         resetDraft();
-        session.report({ ok: true, message: '已放弃草案，恢复正式配置。' });
+        session.report({ ok: true, message: '数据包名单和顺序已恢复，游戏没有改变。' });
         ctrl.modal.close();
         refreshDraft();
       },
