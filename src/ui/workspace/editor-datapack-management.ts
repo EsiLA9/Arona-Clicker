@@ -115,7 +115,8 @@ function renderLanes(ctx: UIContext, model: DatapackManagementView): string {
       </div>
     </section>`;
   };
-  return `<p class="pack-selection-help">${packSelectionHelp}</p><div class="editor-pack-lanes" ${part} data-pack-dragger>${lane(false, model.disabled)}${lane(true, model.enabled)}</div>`;
+  return `<p class="pack-selection-help">${model.mode === 'development'
+    ? '这里只显示开发目录中的包；应用时也会使用其他已选中的包。' : packSelectionHelp}</p><div class="editor-pack-lanes" ${part} data-pack-dragger>${lane(false, model.disabled)}${lane(true, model.enabled)}</div>`;
 }
 
 function renderFooter(ctx: UIContext, model: DatapackManagementView): string {

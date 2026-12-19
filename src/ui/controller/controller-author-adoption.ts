@@ -107,7 +107,8 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
           : unconfirmedSave ? '文件保存结果待核对，游戏没有更换数据包。'
             : result.phase === 'save-working-files' ? '文件没能全部保存，未应用到游戏。'
               : result.resumeIncompatible ? '这组数据包不能接着当前进度玩。'
-                : result.phase === 'resolve-inputs' ? '文件或数据包有变化，请重新查看后再应用。'
+                : result.phase === 'resolve-inputs' || result.phase === 'protect-working-drafts'
+                  ? '文件或编辑内容在应用期间有变化。请重新核对后再应用。'
                   : result.phase === 'build-candidate' || result.phase === 'validate-candidate'
                     ? '没通过内容检查。可展开详情查看哪里需要修正。' : '没能应用到游戏。可展开详情查看原因。')
       + (result.authorHistoryWarning ? '「上次可运行」的记录没有更新。' : '');
@@ -197,7 +198,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       + (port.mode === 'formal' ? '不用当前进度，开始新游戏…' : '重新开始临时测试…')
       + '</button></div><p data-pack-preflight-status role="status" hidden></p></details>',
     footer: '<button type="button" class="modal-close">返回</button>'
-      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-saved" hidden disabled>不保存，应用已保存的文件</button>'
+      + '<button type="button" class="mini-action" data-modal-action="apply-datapack-saved" hidden disabled>只用已保存的文件</button>'
       + '<button type="button" class="primary-button" data-modal-action="apply-datapack" disabled>应用到游戏</button>',
     onAction: action => {
       if (!dialog.isConnected || !states || inspecting || !nav.confirmCurrent()) return;
@@ -253,7 +254,9 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       return;
     }
     states = ordered.map(id => byId.get(id)!);
-    const changes = removed.length > 0 || added.length > 0 || !sameRelativeOrder || states.some(row => row.running && row.running.name !== row.name);
+    const temporary = running?.some(row => row.temporary) ?? false;
+    const changes = removed.length > 0 || added.length > 0 || !sameRelativeOrder || temporary
+      || states.some(row => row.running && row.running.name !== row.name);
     const hasDirtyFiles = states.some(row => row.hasUnsavedInput || row.saveStatus === 'checking');
     const hasSavedChanges = states.some(row => row.editing && row.savedRevision !== row.runningRevision);
     savingConflict = states.some(row => row.saveStatus === 'conflict');
@@ -282,10 +285,12 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       added.length ? '加入 ' + added.map(nameOf).join('、') : '',
       removed.length ? '停用 ' + removed.map(nameOf).join('、') : '',
       !sameRelativeOrder ? '调整加载顺序' : '',
+      temporary ? '改用正式数据包，不再使用临时内容' : '',
     ].filter(Boolean);
+    const changeList = planned.length < 2 ? planned[0] : planned.slice(0, -1).join('，') + '，并' + planned[planned.length - 1];
     summary.textContent = savingConflict ? '有文件保存冲突。处理后再应用，游戏目前不变。'
       : !canApply ? '没有要应用的改动。游戏会继续使用当前的数据包。'
-        : planned.length ? '这次会' + planned.join('，并') + '。接着当前进度玩。'
+        : changeList ? '这次会' + changeList + '。接着当前进度玩。'
           : '数据包名单不变。应用后接着当前进度玩。';
     const author = dialog.querySelector<HTMLElement>('[data-pack-author-input]')!;
     author.hidden = !showLocal && !hasDirtyFiles;
