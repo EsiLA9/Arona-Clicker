@@ -77,6 +77,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       await game.workingCopies.flush(declared);
     }
     editorLayout.setMode('advanced');
+    editorLayout.setView('three');
     const controller = ctrl = new UIController(game, root, undefined, configuration);
     controller.openWorldBrowser(true);
     const has = (selector: string) => vi.waitFor(() => {
@@ -126,11 +127,13 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       await flushUntil(() => expect(button(first).getAttribute('aria-pressed')).toBe('true'));
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(true);
       expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_campus'));
-      expect(root.querySelector('[data-story-inline-key]')).toBeNull();
+      await click('[data-editor-node]');
+      expect((await has('[data-story-body-node]') as HTMLTextAreaElement).readOnly).toBe(true);
       button('current').click();
       await flushUntil(() => expect(button('current').getAttribute('aria-pressed')).toBe('true'));
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(false);
-      expect(root.querySelector('[data-story-inline-key]')).not.toBeNull();
+      await click('[data-editor-node]');
+      expect((await has('[data-story-working-node-body]') as HTMLTextAreaElement).readOnly).toBe(false);
       expect(observed).toHaveBeenCalledOnce();
       held.release();
       await flushUntil(() => expect(button(other)?.disabled, button(other)?.title).toBe(false));
@@ -141,25 +144,24 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       expect(controller.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await flushUntil(() => expect(calls).toHaveBeenCalledOnce());
       await flushUntil(() => expect(button('trial')?.disabled, button('trial')?.title).toBe(false));
-      const field = await has('[data-story-inline-key]');
-      field.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-      const input = await has('[data-story-inline-active]');
+      await click('[data-editor-node]');
+      const input = await has('[data-story-working-node-body]') as HTMLTextAreaElement;
+      controller.flushUIUpdates();
       input.focus();
       input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
-      input.textContent = '未提交的测试文字';
-      const text = input.firstChild!;
-      document.getSelection()!.setBaseAndExtent(text, 1, text, 3);
+      input.value = '未提交的测试文字';
+      input.setSelectionRange(1, 3);
       const viewport = input.closest('.workspace-column__body')!;
       expect(viewport).not.toBeNull();
       viewport.scrollTop = 51;
       const project = vi.spyOn(controller, 'createEditorWorkbenchProjection');
       const refresh = vi.spyOn(controller.storyEditor, 'refresh');
       const assertPreserved = () => {
-        expect(root.querySelector('[data-story-inline-active]')).toBe(input);
+        expect(root.querySelector('[data-story-working-node-body]')).toBe(input);
         expect(document.activeElement).toBe(input);
-        expect(input.textContent).toBe('未提交的测试文字');
-        expect(document.getSelection()!.anchorOffset).toBe(1);
-        expect(document.getSelection()!.focusOffset).toBe(3);
+        expect(input.value).toBe('未提交的测试文字');
+        expect(input.selectionStart).toBe(1);
+        expect(input.selectionEnd).toBe(3);
         expect(viewport.scrollTop).toBe(51);
         expect(project).not.toHaveBeenCalled();
         expect(refresh).not.toHaveBeenCalled();
@@ -267,8 +269,11 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         });
         expect(button('trial').disabled).toBe(true);
         expect(button('trial').title).not.toContain('此版本中没有这条声明');
-        expect(button('current').getAttribute('aria-pressed')).toBe('true');
-        expect(root.querySelector<HTMLInputElement>('[data-directory-field="title"]')?.readOnly).toBe(false);
+        await flushUntil(() => {
+          const status = root.querySelector('[data-author-version-status]')?.textContent ?? '';
+          expect(button('current').getAttribute('aria-pressed'), status).toBe('true');
+          expect(root.querySelector<HTMLInputElement>('[data-directory-field="title"]')?.readOnly).toBe(false);
+        });
         held.release();
         return;
       }

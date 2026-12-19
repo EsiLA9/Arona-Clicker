@@ -292,7 +292,7 @@ export async function runContentVersionsProof(harness) {
         return slot.gate.then(() => read.call(this, key, mode, ...args));
       };
     })()`);
-    const editor = '[data-story-inline-key]';
+    const editor = '[data-story-working-node-body]';
     const history = '[data-editor-workspace][data-author-file-history]';
     const pendingCount = key => evaluate(`versionReadinessProbe.holds[${JSON.stringify(key)}].reads`);
     const readiness = [];
@@ -311,9 +311,12 @@ export async function runContentVersionsProof(harness) {
         await clickVisible(version(firstMode));
         await wait(() => inspect(history, 'isConnected'), 'version did not enter read-only');
         await visibleText('[data-editor-node]', historical);
-        assert.equal(await inspect(editor, 'isConnected'), undefined);
+        await clickVisible('[data-editor-node]');
+        await wait(async () => (await inspect('[data-story-body-node]', 'readOnly')) === true, 'historical body is not read-only');
         await clickVisible(version('current'));
-        await wait(() => inspect(editor, 'isConnected'), 'return before release did not restore editing');
+        await wait(async () => !await inspect(history, 'isConnected'), 'did not return to editing');
+        await clickVisible('[data-editor-node]');
+        await wait(async () => (await inspect(editor, 'readOnly')) === false, 'return before release did not restore editing');
         await visibleText('[data-editor-node]', draft);
         assert.equal(await pendingCount(key), 1, 'a switch started duplicate pending work');
         await evaluate(`versionReadinessProbe.holds[${JSON.stringify(key)}].release()`);
