@@ -141,9 +141,11 @@ export class AuthorDeclarationControls {
       if (!this.active() || this.probes.get(mode) !== pending) return;
       this.probes.set(mode, read.kind === 'ready' ? { pending: false, label: read.source.label }
         : { pending: false, error: read.message, retry: read.reason === 'read-failed' || read.reason === 'stale' });
-      const needsValue = mode === 'current' && !this.selection && !this.blocked && this.target.contentValue === undefined;
-      if (needsValue && read.kind === 'ready') this.current = read;
-      this.update(needsValue && read.kind === 'ready');
+      // A quick choice may have hidden the current body while it was being read.
+      // Keep its matching revision for a subsequent return, but don't repaint a historical view.
+      const loadedCurrent = mode === 'current' && this.target.contentValue === undefined && read.kind === 'ready';
+      if (loadedCurrent) this.current = read;
+      this.update(loadedCurrent && !this.selection && !this.blocked);
     });
   }
 
