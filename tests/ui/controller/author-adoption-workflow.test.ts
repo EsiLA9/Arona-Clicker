@@ -152,3 +152,26 @@ it('ends an adoption wait when an author receipt is unknown without reissuing th
   expect(lookup).toHaveBeenCalledTimes(2);
   expect(p.game.registry.items.get(itemId)?.name).toBe('保存回执可复核');
 }, 15_000);
+
+it('does not offer saving or replacing progress while an editor still owns unsubmitted input', async () => {
+  const p = await authoredProduct();
+  const before = await p.adoption.readHead();
+  await p.game.workingCopies.flush(p.change('已保存、可以应用', true));
+  p.ctrl.openWorldBrowser(true);
+  // The provider's unsubmitted input is distinct from any accepted file write.
+  vi.spyOn(p.ctrl, 'hasUnsubmittedAuthorInput').mockReturnValue(true);
+  p.ctrl.openWorkspaceAdoption();
+  const button = (name: string) => document.querySelector<HTMLButtonElement>('[data-modal-action="' + name + '"]');
+  await vi.waitFor(() => expect(button('apply-datapack')?.disabled).toBe(false));
+  expect(button('apply-datapack')?.textContent).toBe('应用已保存的文件');
+  expect(button('apply-datapack-saved')?.hidden).toBe(true);
+  const options = document.querySelector<HTMLDetailsElement>('[data-pack-application-options]')!;
+  options.open = true;
+  expect(button('review-datapack-new')?.disabled).toBe(true);
+  expect(document.querySelector('[data-pack-author-input]')?.textContent).toContain('只留在本页');
+  expect(await p.adoption.readHead()).toEqual(before);
+  await action('apply-datapack');
+  await vi.waitFor(() => expect(p.game.registry.items.get(itemId)?.name).toBe('已保存、可以应用'));
+  expect(p.ctrl.workbench.isOpen).toBe(true);
+  expect((await p.store.readAuthorPack(p.id))?.head).toBe(1);
+}, 15_000);
