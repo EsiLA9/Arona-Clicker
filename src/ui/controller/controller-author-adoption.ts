@@ -59,6 +59,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
   let states: readonly PackWorkState[] | undefined;
   let inspecting = false;
   let mainSaves = false;
+  let useSessionFiles = false;
   let canUseOnlySaved = false;
   let canApply = false;
   let savingConflict = false;
@@ -83,7 +84,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
       notifyStale();
       return;
     }
-    const notice = ctrl.toast.showProgress(newTest ? '正在准备新游戏…' : save ? '正在保存文件并应用到游戏…' : '正在应用到游戏…');
+    const notice = ctrl.toast.showProgress(newTest ? '正在准备新游戏…' : save && mainSaves ? '正在保存文件并应用到游戏…' : '正在应用到游戏…');
     const stamps = states.flatMap(row => row.savedStamp ? [row.savedStamp] : []);
     let result: WorkspaceApplyResult;
     try {
@@ -217,7 +218,7 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
         }, error => {
           if (dialog.isConnected && nav.confirmCurrent()) status.textContent = '没能检查文件：' + String(error);
         }).finally(() => { inspecting = false; if (dialog.isConnected) reflect(); });
-      } else if (action === 'apply-datapack' && canApply) void run(mainSaves, false);
+      } else if (action === 'apply-datapack' && canApply) void run(mainSaves || useSessionFiles, false);
       else if (action === 'apply-datapack-saved' && canUseOnlySaved) void run(false, false);
       else if (action === 'review-datapack-new') reviewNewGame();
     },
@@ -260,13 +261,17 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     const hasDirtyFiles = states.some(row => row.hasUnsavedInput || row.saveStatus === 'checking');
     const hasSavedChanges = states.some(row => row.editing && row.savedRevision !== row.runningRevision);
     savingConflict = states.some(row => row.saveStatus === 'conflict');
+    // Temporary editor adapters without a durable author stamp can only prepare
+    // their currently attached work files through the existing workspace path.
+    useSessionFiles = port.mode === 'session-only'
+      && states.some(row => row.editing && row.workingRevision !== undefined && !row.savedStamp);
     mainSaves = hasDirtyFiles && !showLocal;
     // Known identical membership/order and author heads are only a UI hint.
     // Keep the Runtime's real identity/receipt check whenever a change is offered.
     const savedChanges = changes || hasSavedChanges || versions.length > 0
       || !formal || !running || ctrl.packConfiguration.read()?.validation?.ok === false;
-    canApply = !savingConflict && (savedChanges || mainSaves);
-    canUseOnlySaved = !savingConflict && savedChanges && mainSaves;
+    canApply = !savingConflict && !(useSessionFiles && showLocal) && (savedChanges || mainSaves);
+    canUseOnlySaved = !savingConflict && !useSessionFiles && savedChanges && mainSaves;
     const list = dialog.querySelector('[data-pack-application-states]')!;
     list.replaceChildren(...states.map(row => {
       const li = document.createElement('li');
@@ -289,7 +294,8 @@ export function openAuthorAdoption(ctrl: UIController, nav: AdoptionNavigation):
     ].filter(Boolean);
     const changeList = planned.length < 2 ? planned[0] : planned.slice(0, -1).join('，') + '，并' + planned[planned.length - 1];
     summary.textContent = savingConflict ? '有文件保存冲突。处理后再应用，游戏目前不变。'
-      : !canApply ? '没有要应用的改动。游戏会继续使用当前的数据包。'
+      : useSessionFiles && showLocal ? '先返回处理未提交的输入。当前测试没有改变。'
+        : !canApply ? '没有要应用的改动。游戏会继续使用当前的数据包。'
         : changeList ? '这次会' + changeList + '。接着当前进度玩。'
           : '数据包名单不变。应用后接着当前进度玩。';
     const author = dialog.querySelector<HTMLElement>('[data-pack-author-input]')!;

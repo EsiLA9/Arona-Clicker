@@ -95,7 +95,8 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     failWorkingSave = true;
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
-    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('保存工作文件');
+    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('文件没能全部保存');
+    expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('工作文件存储不可用');
     expect(ctrl.workbench.isOpen).toBe(true);
     expect(game.workingCopies.savedRevision(edit.id)).toBe(1);
     expect(game.registry.stories.get(story.id)?.name).toBe(story.name);
@@ -112,7 +113,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     click(confirmSaved, document);
     expect(ctrl.workbench.isOpen).toBe(true);
     expect(game.getRunningPackRevision()).toBe(beforeApply);
-    expect(document.body.textContent).toContain('采用前的选择或工作稿已变化');
+    expect(document.body.textContent).toContain('数据包选择或编辑内容刚刚变了');
     ctrl.packConfiguration.reset(game.getPackCatalog().entries, library.configuration());
     await review();
     const extra = library.createEditingPack(base.id, undefined, 'disabled-during-adoption').pack;
@@ -161,7 +162,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     ctrl.openWorldBrowser(true);
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
-    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('构建候选版本');
+    expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('没通过内容检查');
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     click('[data-modal-action="use-previous"]', document);
 
@@ -190,7 +191,8 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const load = vi.spyOn(GameInstance.prototype, 'load').mockImplementationOnce(() => { throw new Error('测试会话回执不可恢复'); });
     ctrl.openWorldBrowser(true);
     await adoptAndReturn();
-    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('续接当前局'));
+    await vi.waitFor(() => expect(document.querySelector('[data-workbench-apply-failure]')?.textContent).toContain('不能接着当前进度'));
+    expect(document.querySelector('[data-workbench-apply-detail]')?.textContent).toContain('测试会话回执不可恢复');
     expect(game.registry.spots.get(spot.id)?.name).toBe(name);
     expect(game.state.activeInit).toBe('base:init:schale_office');
     const priorLoads = load.mock.calls.length;
