@@ -50,9 +50,14 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
     const { ModalManager } = await import('/src/ui/interaction/modal.ts');
     const other = new ModalManager();
     const panel = other.open({ title: 'Other host', body: '<p>Host isolation fixture</p>' });
-    panel.closest('.app-modal').dataset.foreignUiProof = '';
+    const portal = panel.closest('.app-modal');
+    portal.dataset.foreignUiProof = '';
     other.close();
-    globalThis.__foreignUiProof = other;
+    // Emulate an already-mounted legacy empty portal even after managers start
+    // removing their closed roots. Its placement must never choose the owner.
+    if (!portal.isConnected) document.body.prepend(portal);
+    portal.classList.remove('is-open');
+    globalThis.__foreignUiProof = { other, portal };
   })()`);
   try {
     await clickVisible('#world-editor-launch');
@@ -70,7 +75,7 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
     await wait(async () => !await exists('.app-modal.is-open .user-theme-editor'), 'The theme dialog stayed open');
     assert.equal(await exists('[data-foreign-ui-proof]'), true, 'Closing one host removed another host');
   } finally {
-    await evaluate('globalThis.__foreignUiProof?.dispose(); delete globalThis.__foreignUiProof');
+    await evaluate('globalThis.__foreignUiProof?.other.dispose(); globalThis.__foreignUiProof?.portal.remove(); delete globalThis.__foreignUiProof');
   }
   assert.equal(watched.filter(row => row.exceptionDetails).length, 0);
   console.log('0657–0658 NATIVE UI OWNERSHIP ' + JSON.stringify({
