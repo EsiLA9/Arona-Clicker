@@ -43,7 +43,7 @@ export class AuthorDeclarationControls {
   private waiting?: 'read' | 'clear' | 'review' | 'restore';
   private notice = '';
   private selection?: AuthorContentSelection;
-  private wasBlocked: boolean;
+  private blocked?: ReturnType<AuthorContentVersionPort['restoration']>;
   private restore?: AuthorDeclarationRestorePlan;
 
   private action = 0;
@@ -58,17 +58,17 @@ export class AuthorDeclarationControls {
     this.encoded = contentIdKey(this.key);
     this.selection = session.selection(this.key);
     this.epoch = target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch;
-    this.wasBlocked = !!session.restoration(target.copy.recordId, this.key);
+    this.blocked = session.restoration(target.copy.recordId, this.key);
   }
 
   attach(): void {
     this.release = this.session.subscribe(this.key, reason => {
       if (!this.active()) return;
       const next = this.session.selection(this.key);
-      const blocked = !!this.session.restoration(this.target.copy.recordId, this.key);
-      const changed = this.selection !== next || this.wasBlocked !== blocked;
+      const blocked = this.session.restoration(this.target.copy.recordId, this.key);
+      const changed = this.selection !== next || this.blocked !== blocked;
       this.selection = next;
-      this.wasBlocked = blocked;
+      this.blocked = blocked;
       if (changed) {
         this.cancelRestore();
         if (this.waiting !== 'read') this.waiting = undefined;
@@ -130,7 +130,7 @@ export class AuthorDeclarationControls {
   private active(): boolean { return !this.dead && this.live(); }
 
   private loadCurrent(): void {
-    if (this.target.contentValue === undefined && !this.selection && !this.wasBlocked) this.probe('current');
+    if (this.target.contentValue === undefined && !this.selection && !this.blocked) this.probe('current');
   }
 
   private probe(mode: AuthorContentMode): void {
@@ -141,7 +141,7 @@ export class AuthorDeclarationControls {
       if (!this.active() || this.probes.get(mode) !== pending) return;
       this.probes.set(mode, read.kind === 'ready' ? { pending: false, label: read.source.label }
         : { pending: false, error: read.message, retry: read.reason === 'read-failed' || read.reason === 'stale' });
-      const needsValue = mode === 'current' && !this.selection && !this.wasBlocked && this.target.contentValue === undefined;
+      const needsValue = mode === 'current' && !this.selection && !this.blocked && this.target.contentValue === undefined;
       if (needsValue && read.kind === 'ready') this.current = read;
       this.update(needsValue && read.kind === 'ready');
     });
@@ -175,7 +175,7 @@ export class AuthorDeclarationControls {
     this.notice = '';
     this.update(false);
     void this.session.choose(this.key, action === 'trial' ? 'lastRunnable' : 'baseline',
-      () => this.active() && serial === this.action).then(result => {
+      () => this.active() && serial === this.action && !this.target.historyBlocked?.()).then(result => {
       if (!this.active() || serial !== this.action) return;
       this.waiting = undefined;
       if (result.kind === 'unavailable') this.notice = result.message;
@@ -297,11 +297,11 @@ export class AuthorDeclarationControls {
           : retry ? '读取失败：' + error + '；点击重试' : error || (next === mode ? sourceIssue?.message : undefined)
             || (probe && !probe.pending && probe.label) || contentModeLabel[next];
         button.setAttribute('aria-pressed', String(next === mode && !loading));
-        button.disabled = restoring || this.waiting === 'clear' || checking || (!!error && !retry && next !== 'current');
+        button.disabled = restoring || (next === 'current' && this.waiting === 'clear') || checking || (!!error && !retry && next !== 'current');
         button.toggleAttribute('data-author-version-unavailable', !!error && !retry);
         button.title = title;
         button.setAttribute('aria-label', contentModeLabel[next] + (checking || error ? '：' + title : ''));
-        // Keep exactly one selected mode; retry a failed preference read explicitly via 当前编辑.
+        // If the persisted choice is unknown, no button pretends its value is current.
         if (loading && next !== 'current') button.disabled = true;
       }
     }
