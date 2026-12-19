@@ -300,6 +300,9 @@ export async function runContentVersionsProof(harness) {
       if (!await evaluate(`[...document.querySelector(${JSON.stringify(explorer + ' [data-editor-explorer-control="category"]')})?.options ?? []]
         .some(option => option.value === 'stories')`)) await clickVisible(rail('story'));
       await select(explorer + ' [data-editor-explorer-control="category"]', 'stories');
+      const source = explorer + ' select[data-editor-source]';
+      if (!await inspect(source, 'getBoundingClientRect().width')) await clickVisible(explorer + ' [data-editor-explorer-control="filters"]');
+      if (await inspect(source, 'isConnected')) await select(source, 'pack:' + recordId);
       for (const [key, name, firstMode, pendingMode, draft, historical] of [
         [id.b, b(2).name, 'baseline', 'trial', 'ENGINE-PROOF-B2', 'ENGINE-PROOF-B1'],
         [id.padding, padding().name, 'trial', 'baseline', 'Not selected', 'Not selected'],
