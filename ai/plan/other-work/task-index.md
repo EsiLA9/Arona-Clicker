@@ -6,7 +6,7 @@
 
 作者侧施工与产品验收统一使用 `/game` 内的高级编辑器。旧 `/editor` 已弃用。后续即使编辑会话可以脱离运行中的游戏，作者入口仍在 `/game` 内。
 
-作者文件所有权和旧写路径退出的交付记录见 [[ai/plan/task-0485-authoring-pack-owns-files|Task 0485]]。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 已收口公共解析与存储读取。0473 已交付共享条件、效果和资源量控件。[[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456 交付索引]] 和 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|消费者台账]] 用于追溯已有交付。
+作者文件所有权和旧写路径退出的交付记录见 [Task 0485（归档）](../../archive/README.md)。0464 的返回游戏修订展示和失败处理已交付。0479 的旧写入口阻断已通过回归，0480 已收口公共解析与存储读取。0473 已交付共享条件、效果和资源量控件。[[ai/plan/other-work/task-0456-authoring-form-save-apply-restart|0456 交付索引]] 和 [[ai/plan/other-work/m04-b-authoring-delivery-ledger|消费者台账]] 用于追溯已有交付。
 
 | Task | 下一步 |
 | --- | --- |

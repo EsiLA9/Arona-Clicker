@@ -14,7 +14,7 @@
 - Story 目录的 storyDirectoryResourceKey 由 sourceKey、initId 和 logicalDirectoryKey 组成。目录编辑的 working 与 writeBinding 已由实例管理状态持有。遇到写入绑定变化且表单已有输入时，当前入口会保留输入并给出提示。离开编辑器的提示明确区分当前页面会话与浏览器刷新。
 - EditorLayoutService 已保存工作台视图、工具栏密度和栏宽。左右分隔条在拖动中预览，释放时持久化，pointercancel 或失去捕获时回退，双击可复位。顶部工具栏已有密度握把，实例栏已有横向溢出和显式关闭按钮。现有标签渲染与事件入口可复用。
 
-源码入口见 src/ui/workspace/editor-workbench.ts、src/ui/workspace/browse-instance-manager.ts、src/ui/workspace/editor-workspace.ts、src/ui/controller/controller.ts 和 src/ui/story-editor/directory-instance.ts。文件身份、修订和写入失败处理沿用[作者文件会话与保存冲突](task-0487-author-file-session-and-conflict.md)。
+源码入口见 src/ui/workspace/editor-workbench.ts、src/ui/workspace/browse-instance-manager.ts、src/ui/workspace/editor-workspace.ts、src/ui/controller/controller.ts 和 src/ui/story-editor/directory-instance.ts。文件身份、修订和写入失败处理沿用[作者文件会话与保存冲突（归档）](../archive/README.md)。
 
 ## 3. 目标设计
 

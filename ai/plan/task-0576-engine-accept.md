@@ -4,7 +4,7 @@
 
 ## 1. 任务目标与范围
 
-用真实扩展和完整撤回证明引擎边界。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [[ai/initiatives/module-health/reports/summary|审查 0544]]。
+用真实扩展和完整撤回证明引擎边界。归属 [[ai/initiatives/engine-pipeline/README|管线与接口裁定]]，对应 [审查 0544（归档）](../archive/README.md)。
 
 ## 2. 当前实现
 
@@ -25,7 +25,7 @@
 
 ## 5. 依赖与施工边界
 
-正式接线依赖 [[ai/plan/task-0545-engine-baseline|0545]]、[[ai/plan/task-0547-engine-discovery|0547]]、[[ai/plan/task-0560-engine-adoption|0560]]、[[ai/plan/task-0561-engine-semantics|0561]]、[[ai/plan/task-0562-engine-write|0562]]、[[ai/plan/task-0564-engine-settle|0564]]、[[ai/plan/task-0567-engine-resume|0567]]、[[ai/plan/task-0569-engine-duration|0569]]、[[ai/plan/task-0571-engine-trace|0571]]、[[ai/plan/task-0573-engine-invalidate|0573]]、[[ai/plan/task-0574-engine-incremental|0574]]、[[ai/plan/task-0575-engine-schema|0575]]。各子场景随对应实现交付，最终复演使用同一工程。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+正式接线依赖 [0545（归档）](../archive/README.md)、[0547（归档）](../archive/README.md)、[0560（归档）](../archive/README.md)、[0561（归档）](../archive/README.md)、[0562（归档）](../archive/README.md)、[0564（归档）](../archive/README.md)、[0567（归档）](../archive/README.md)、[0569（归档）](../archive/README.md)、[0571（归档）](../archive/README.md)、[0573（归档）](../archive/README.md)、[0574（归档）](../archive/README.md)、[0575（归档）](../archive/README.md)。各子场景随对应实现交付，最终复演使用同一工程。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
 
 直接后续为 [[ai/plan/task-0600-ui-accept|0600]]。
 
@@ -70,4 +70,4 @@
 
 ### 前端阶段入口复验（Windows）
 
-沿用 [[ai/plan/task-0565-engine-story|0565]] 的精确 Windows 定向 32/32 与隔离独立原件 6/6；不改引擎。局部证据不等于 0576 全部通过。Windows 默认 TEMP 的前次独立报告保留，真 junction 夹具创建权限问题与导出器行为分列，X1 等可实际建 junction 的受控环境回验。历史原件到位，前端重点 103 与其它历史归属由 [[ai/plan/task-0577-ui-fixtures|0577]] 继续记录。
+沿用 [0565（归档）](../archive/README.md) 的精确 Windows 定向 32/32 与隔离独立原件 6/6；不改引擎。局部证据不等于 0576 全部通过。Windows 默认 TEMP 的前次独立报告保留，真 junction 夹具创建权限问题与导出器行为分列，X1 等可实际建 junction 的受控环境回验。历史原件到位，前端重点 103 与其它历史归属由 [0577（归档）](../archive/README.md) 继续记录。

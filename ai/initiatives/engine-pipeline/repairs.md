@@ -33,4 +33,4 @@
 
 受控集可用 PowerShell 先执行 `$files = git ls-files --cached --others --exclude-standard tests tools | Where-Object { $_ -match '\.test\.ts$' }`，再执行 `npm test -- $files --silent --maxWorkers=2`。本地增强套件还含未纳入版本管理的测试，按各 Task 列出的完整路径选取。临时目录链接测试在系统拒绝创建链接时跳过，IndexedDB 用例需 ARONA_TEST_CHROME 指向可用 Chromium。本轮未验证真实浏览器重启，固定采用快照通过异步存储替身重建包库核对。
 
-另一次以 pack-source.test.ts 后缀筛选时同时命中 Story 编辑器的 3 个失败。三个标题均已见 [原始失败清单](../module-health/reports/failed-cases.tsv)，涉及 Logo 手势与目录创建按钮，留给 0577 区分夹具和产品问题。未宣称全库测试通过。
+另一次以 pack-source.test.ts 后缀筛选时同时命中 Story 编辑器的 3 个失败。三个标题均已见 [原始失败清单（归档）](../../archive/README.md)，涉及 Logo 手势与目录创建按钮，留给 0577 区分夹具和产品问题。未宣称全库测试通过。

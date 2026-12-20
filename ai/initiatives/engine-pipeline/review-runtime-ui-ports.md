@@ -1,6 +1,6 @@
 # W2 · 游戏界面端口与实例归属
 
-状态：已施工，待联合验收。主任务 [[ai/plan/task-0559-engine-install]]，消费者同时受 [[ai/plan/task-0563-engine-command]] 约束。W2 沿用 A0 / W1 的采用屏障证据，不把「本轮收回服务」当作写入本身的授权证据。
+状态：已施工，待联合验收。主任务 [task-0559-engine-install（归档）](../../archive/README.md)，消费者同时受 [task-0563-engine-command（归档）](../../archive/README.md) 约束。W2 沿用 A0 / W1 的采用屏障证据，不把「本轮收回服务」当作写入本身的授权证据。
 
 ## 真实连接
 

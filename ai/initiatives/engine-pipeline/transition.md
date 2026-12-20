@@ -1,6 +1,6 @@
 # 开发期切换与联合验收
 
-适用 [引擎](README.md) 和 [前端](../frontend-services/README.md)。这是施工裁定。当前实现、工作项与完成证据分别记在各 Task。输入格式由[内容构建](content-build.md)定义，跨层结果由[接口合同](contracts.md)定义。
+适用 [引擎（归档）](../../archive/README.md) 和 [前端](../frontend-services/README.md)。这是施工裁定。当前实现、工作项与完成证据分别记在各 Task。输入格式由[内容构建](content-build.md)定义，跨层结果由[接口合同](contracts.md)定义。
 
 ## 一次改到哪里
 

@@ -29,7 +29,7 @@ npm run task -- check
 npm run task -- archive <task-id> [--from <initiative-id>]
 ```
 
-例如 `npm run task -- focus authoring-package` 选择原型语境，`npm run task -- focus game-package-pipeline task-0484` 选择组内 Task。改组时先切换或清除指向该 Task 的 Focus，再从旧组移除并登记到新组。可手动编辑 JSON 与 Task，完成后运行 `check`。`initiative.json` 的成员顺序用于展示，可在清单中手动调整。文件规则见 [[ai/guide/galhcg-work-monitor]]。
+例如 `npm run task -- focus game-package-pipeline` 选择原型语境，`npm run task -- focus game-package-pipeline task-0484` 选择组内 Task。改组时先切换或清除指向该 Task 的 Focus，再从旧组移除并登记到新组。可手动编辑 JSON 与 Task，完成后运行 `check`。`initiative.json` 的成员顺序用于展示，可在清单中手动调整。文件规则见 [[ai/guide/galhcg-work-monitor]]。
 
 `newTask` 从 [[ai/guide/templates/execution-task]] 生成骨架，以活动文件和 `ai/archive/history.zip` 中的最大编号递增，写入文件名、标题和 `ai/plan/00-index.md`。创建时状态为「待处理」。交付规格前，先按 [[ai/guide/task-read-set-routing]] 核对改动涉及的源码、直接调用方和测试，再填写正文并删除模板提示。已知领域直接走 [[AGENTS]] 的对应入口。
 

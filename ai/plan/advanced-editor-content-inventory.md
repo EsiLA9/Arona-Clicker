@@ -69,5 +69,5 @@
 ## 证据与待核对项
 
 - `workbench-registration` 可佐证注册合同，`authoring-project-index` 可佐证作者索引，`authoring-current-format` 与 `authoring-legacy-writes` 可佐证格式和旧写门控，`author-pack-indexeddb` 可佐证存储。各测试的覆盖范围以断言为准。本轮静态核对没有重跑这些测试。 [工程测试](../../tests/engineering-modularization)
-- 旧交付台账给出领域控件的历史施工证据。当前文件模式的证据优先看 0485 及 0486–0491，特别留意旧源文件选择、草稿按钮和旧写路径的条件差异。 [历史台账](other-work/m04-b-authoring-delivery-ledger.md) · [0485 证据](0485-p11-end-to-end-evidence.md) · [当前任务索引](00-index.md)
+- 旧交付台账给出领域控件的历史施工证据。当前文件模式的证据优先看 0485 及 0486–0491，特别留意旧源文件选择、草稿按钮和旧写路径的条件差异。 [历史台账](other-work/m04-b-authoring-delivery-ledger.md) · [0485 证据（归档）](../archive/README.md) · [当前任务索引](00-index.md)
 - 交互设计审查需在真实 `/game` 核对同名来源、未载入作者包是否从内容目录和引用中排除，以及损坏声明、缺引用、恢复和多标签冲突。记录控件状态、提示位置、焦点与原文是否保留，以及关闭和重新打开后的结果。正式浏览器验收仍按 0482。 [0482](other-work/task-0482-author-game-browser-acceptance.md)

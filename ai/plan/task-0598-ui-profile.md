@@ -4,7 +4,7 @@
 
 ## 1. 任务目标与范围
 
-量出作者与玩家实际等待，以及反复切换后保留的资源。归属 [[ai/initiatives/frontend-services/README|服务边界与迁移]]，对应 [[ai/initiatives/module-health/reports/task-0541|审查 0541]]。
+量出作者与玩家实际等待，以及反复切换后保留的资源。归属 [[ai/initiatives/frontend-services/README|服务边界与迁移]]，对应 [审查 0541（归档）](../archive/README.md)。
 
 ## 2. 当前实现
 
@@ -26,7 +26,7 @@
 
 ## 5. 依赖与施工边界
 
-正式接线依赖 [[ai/plan/task-0584-ui-projection|0584]]、[[ai/plan/task-0596-ui-records|0596]]。前测立即执行，后测等待两项接线。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+正式接线依赖 [0584（归档）](../archive/README.md)、[0596（归档）](../archive/README.md)。前测立即执行，后测等待两项接线。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
 
 直接后续为 [[ai/plan/task-0600-ui-accept|0600]]。
 

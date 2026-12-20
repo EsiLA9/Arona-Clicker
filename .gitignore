@@ -107,6 +107,9 @@
 /docs/archive/
 /ai/archive/**
 !/ai/archive/README.md
+!/ai/archive/history.zip
+/ai/initiatives/frontend-services/dot-handoff.md
+/ai/initiatives/frontend-services/dot-handoff-0581-0584.md
 
 # Local files and editor/OS state.
 *.tsbuildinfo

@@ -19,3 +19,17 @@ npm run archive:docs -- read ai/plan/task-编号-主题.md
 归档前确认原归属，移除组成员后用 `--from` 将它写进和正文同一个 ZIP 的 `task-membership.json`。独立 Task 或归属不明时省略该参数。命令按 Task ID 拒绝新的同号归档，即便文件已改名。查正式 Task 用 Work Monitor 的归档视图；旧包里若有同号条目，用本地 `list` 和精确包内路径 `read` 分别查看。详见 [[ai/guide/galhcg-work-monitor]]。
 
 2026-12-09 从根目录移出的早期 GALHCG 建图稿、旧界面快照 `demo-initial.yaml` 和无限画板原型，可用 `npm run archive:docs -- list ai/archive/inbox/root-cleanup-2026-12-09/` 查询。
+
+## 2026-12-18 阶段归档
+
+基线 d63479d3。85 项中原已完成 33 项，原待验收 52 项按本阶段施工结束归档，未代签验收。原状态、所属专题、未勾选项与文件路径见批次清单。52 份待验收原文另按批次目录下的 pending/ 加原路径逐字保留。0485 配套资料随原路径入包。module-health、authoring-package 整组退役，另存四个继续推进专题的原始说明与成员表。
+
+0484 仍待施工，0520–0528 接续导航复验，0576 保留 Windows junction，0598 保留筛选扩展与同步布局复核，0600 承接联合验收。0577 的 103 项归属记录不代表旧套件全部通过。
+
+压缩包由 Git 忽略，跨机器交接时单独复制。按编号查清单，再用原路径读取正文。
+
+```powershell
+npm run archive:docs -- read ai/archive/inbox/2026-12-18/inventory.json
+npm run archive:docs -- read ai/archive/inbox/2026-12-18/ai/initiatives/module-health/README.md
+npm run archive:docs -- read ai/plan/task-0577-ui-fixtures.md
+```

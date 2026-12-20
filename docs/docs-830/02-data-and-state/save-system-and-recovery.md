@@ -26,4 +26,4 @@
 
 源码：`src/data-services/datapack/adoption-store.ts`、`src/arona-clicker/runtime/runtime.ts`、`src/arona-clicker/runtime/current-save-codec.ts`、`src/arona-clicker/runtime/restore-plan.ts`、`src/ui/controller/controller-save.ts`。验证：`tests/engineering-modularization/adoption-indexeddb.test.ts`、`tests/engineering-modularization/engine-0567-product-checkpoint.test.ts`、`tests/engineering-modularization/engine-vertical/product.test.ts`。
 
-继续阅读：[[ai/plan/task-0560-engine-adoption|0560 正式采用与存储]]、[[ai/plan/task-0567-engine-resume|0567 存档与恢复]]、[[state-and-events]]、[[session-and-tick]]。
+继续阅读：[0560 正式采用与存储（归档）](../../../ai/archive/README.md)、[0567 存档与恢复（归档）](../../../ai/archive/README.md)、[[state-and-events]]、[[session-and-tick]]。

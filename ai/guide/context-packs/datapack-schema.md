@@ -11,6 +11,6 @@
 | 类型、字段或枚举的 Schema 同步 | [[ai/guide/conventions/schema-sync]] |
 | 现行结构与生成 | [[ai/guide/conventions/schema-sync]] |
 | 游戏内 Runtime Editor | [[runtime-editor-and-project-checks]]、[[runtime-content-coordination]] |
-| 编辑态包的文件、修订与正式应用 | [[package-io-and-source-layers]]、[[ai/plan/task-0485-authoring-pack-owns-files]] |
+| 编辑态包的文件、修订与正式应用 | [[package-io-and-source-layers]]、[task-0485-authoring-pack-owns-files（归档）](../../archive/README.md) |
 
 先按任务读取对应契约、Registry 实现与测试。改作者字段时同步源类型、生成 Schema、编辑器补充元数据和相关验证；不手改生成文件。

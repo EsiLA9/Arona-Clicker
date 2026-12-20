@@ -4,7 +4,7 @@
 
 ## 1. 任务目标与范围
 
-用同一份内容证明编辑、发行、采用与玩家实际体验一致。归属 [[ai/initiatives/frontend-services/README|服务边界与迁移]]，对应 [[ai/initiatives/module-health/reports/summary|审查 0544]]。
+用同一份内容证明编辑、发行、采用与玩家实际体验一致。归属 [[ai/initiatives/frontend-services/README|服务边界与迁移]]，对应 [审查 0544（归档）](../archive/README.md)。
 
 ## 2. 当前实现
 
@@ -26,7 +26,7 @@
 
 ## 5. 依赖与施工边界
 
-正式接线依赖 [[ai/plan/task-0576-engine-accept|0576]]、[[ai/plan/task-0577-ui-fixtures|0577]]、[[ai/plan/task-0585-ui-search|0585]]、[[ai/plan/task-0586-ui-navigation|0586]]、[[ai/plan/task-0589-ui-history|0589]]、[[ai/plan/task-0590-ui-adoption|0590]]、[[ai/plan/task-0592-ui-shop|0592]]、[[ai/plan/task-0593-ui-views|0593]]、[[ai/plan/task-0594-ui-sessions|0594]]、[[ai/plan/task-0595-ui-theme|0595]]、[[ai/plan/task-0597-ui-inspect|0597]]、[[ai/plan/task-0598-ui-profile|0598]]、[[ai/plan/task-0599-ui-extension|0599]]。各子场景随对应实现交付，最终复演使用同一工程。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
+正式接线依赖 [[ai/plan/task-0576-engine-accept|0576]]、[0577（归档）](../archive/README.md)、[0585（归档）](../archive/README.md)、[0586（归档）](../archive/README.md)、[0589（归档）](../archive/README.md)、[0590（归档）](../archive/README.md)、[0592（归档）](../archive/README.md)、[0593（归档）](../archive/README.md)、[0594（归档）](../archive/README.md)、[0595（归档）](../archive/README.md)、[0597（归档）](../archive/README.md)、[[ai/plan/task-0598-ui-profile|0598]]、[0599（归档）](../archive/README.md)。各子场景随对应实现交付，最终复演使用同一工程。按[[ai/initiatives/engine-pipeline/transition|开发期切换与联合验收]]核对职责和退出条件。
 
 ## 6. 验收标准
 
