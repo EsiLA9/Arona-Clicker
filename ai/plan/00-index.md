@@ -6,6 +6,13 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0685-entity-ui-review]] | 汇总审阅材料后停止 |
+| [[ai/plan/task-0684-entity-ui-mapping]] | 把每个成员映射回两栏内容 |
+| [[ai/plan/task-0683-entity-ui-composition]] | 设计模块职责与状态时序 |
+| [[ai/plan/task-0682-entity-ui-references]] | 拆解 Entry 选择与往返管线 |
+| [[ai/plan/task-0681-entity-ui-values]] | 归纳成员语义与交互类型 |
+| [[ai/plan/task-0680-entity-ui-journeys]] | 用作者任务编排填写和纠错步骤 |
+| [[ai/plan/task-0679-entity-ui-audit]] | 按 45 项起点实查字段与操作 |
 | [[ai/plan/task-0678-atlas-map]] | 核对审阅材料、工作树与图修订 |
 | [[ai/plan/task-0677-atlas-gamenum]] | 复算双向依赖并比较拆分方案 |
 | [[ai/plan/task-0676-atlas-runs]] | 分开验证扫描预算和启动尝试预算 |
