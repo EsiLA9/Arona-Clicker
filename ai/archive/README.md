@@ -26,7 +26,7 @@ npm run archive:docs -- read ai/plan/task-编号-主题.md
 
 0484 仍待施工，0520–0528 接续导航复验，0576 保留 Windows junction，0598 保留筛选扩展与同步布局复核，0600 承接联合验收。0577 的 103 项归属记录不代表旧套件全部通过。
 
-压缩包由 Git 忽略，跨机器交接时单独复制。按编号查清单，再用原路径读取正文。
+history.zip 已由 Git 跟踪，跨机器交接随提交传递。按编号查清单，再用原路径读取正文。
 
 ```powershell
 npm run archive:docs -- read ai/archive/inbox/2026-12-18/inventory.json

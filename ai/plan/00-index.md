@@ -6,6 +6,15 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0670-review-archive]] | 获准后逐项归档并回读 |
+| [[ai/plan/task-0669-review-docs]] | 按已复核批次筛选候选 |
+| [[ai/plan/task-0668-review-characters]] | 从无角色生产开始 |
+| [[ai/plan/task-0667-review-world]] | 记录世界、轮次与资源初值 |
+| [[ai/plan/task-0666-review-workbench]] | 先复核 0661 的实际证据 |
+| [[ai/plan/task-0665-review-versions]] | 核对跨来源声明和版本切换 |
+| [[ai/plan/task-0664-review-author-flow]] | 准备隔离编辑包与冷启动样本 |
+| [[ai/plan/task-0663-review-platform]] | 复核 X1 与首次交互采样 |
+| [[ai/plan/task-0662-review-scope]] | 核对基线，先试评 0661 |
 | [[ai/plan/task-0661-editor-retry-ownership]] | 复核系统输入法与经典入口体验 |
 | [[ai/plan/task-0656-workbench-version-readiness]] | 先验证单路悬挂时另一版本可切换，再隔离正文刷新 |
 | [[ai/plan/task-0655-workbench-reference]] | 补全施工规格 |

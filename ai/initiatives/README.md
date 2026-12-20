@@ -8,6 +8,7 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 
 | Initiative | 入口 |
 | --- | --- |
+| 阶段验收与文档归档 | [Luna 分组与交接](stage-review/README.md) |
 | 高级编辑器统一内容寻址、三版本选择与引擎预备 | [服务边界与任务](editor-content-versions/README.md) |
 | 作者工作文件与正式采用 | [范围与任务](author-adoption-workflow/README.md) |
 | 作者原文、无源分册与普通定义预设 | [范围与任务](author-output/README.md) |
