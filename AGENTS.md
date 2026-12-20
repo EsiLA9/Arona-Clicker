@@ -4,6 +4,8 @@
 
 ## 选择入口
 
+- Git 日常施工、阶段验收和本机与云端接力：[[ai/guide/git-handoff]]。默认单方在 `dev/editor-framework` 连续提交，`main` 保留阶段验收基线。
+
 - 生产、GameNum、Effect、Trigger：[[ai/guide/context-packs/production]]。
 - 角色、招募、培养、好感：[[ai/guide/context-packs/character]]。
 - Datapack、Registry、Schema、游戏内作者入口：[[ai/guide/context-packs/datapack-schema]]。
