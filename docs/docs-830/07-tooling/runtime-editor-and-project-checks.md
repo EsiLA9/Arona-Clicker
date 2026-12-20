@@ -36,11 +36,17 @@
 
 世界浏览与 Story 共用 Editor Workspace 栏位、标题、面板表面、外壳和返回位置契约，并由公共 `EditorLayoutService` 持有布局偏好。三栏的右侧为预留信息面板，专注以零宽轨道折叠已挂载侧栏。由 Story 切往世界前先保存草稿，保存失败保留当前工作区。跨业务实例切换保留各自资源目标、Story 草稿、世界目录 placement、展开和滚动；退出编辑器恢复最初的页面，但不会隐式关闭 browse instances。World Provider 持有只读资源目标、身份与摘要投影，World browse record 与 Story records 共用 `BrowseInstanceManager`。实现见 `src/ui/runtime-editor/world-browser-provider.ts`、`src/ui/runtime-editor/world-browser.ts`、`src/ui/workspace/editor-browse-instances.ts`，回归见 `tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
 
+## 工作台切换与文档接入
+
+内置文档在 `src/ui/controller/workbench-documents.ts` 组装。普通文档用 `EditorWorkbench.registerDocument` 注册，已打开的工作台通过 `UIController.openWorkbenchDocument` 交给实例管理器按 Provider 和 reuseKey 复用，显式复制使用新状态。注册句柄在切换期间或仍有实例时拒绝撤出。关闭经过确认与离开检查，成功后才释放实例。退出工作台只结束会话，仍在使用的标签留给重进，宿主销毁才释放剩余实例。
+
+`EditorWorkbench.switchView` 负责切换意图、准备、挂载确认与提交。宿主负责路由、DOM 挂载、滚动和焦点还原、游戏租约及通知。Provider 在 prepare 中登记可逆操作，准备阶段不得释放旧视图。挂载未确认时恢复实例、命令凭据及宿主快照，逆序撤销操作。确认后才持久化描述并调用 didLeave、didActivate 和实例清理。会话退出由 endSession 统一安排，最后释放宿主租约。视图失效不撤销已受理写入。
+
 ## 工作台空白实例与会话描述
 
 `BrowseInstanceManager.openBlank` 维护全局唯一的 `{ view: "blank", kind }`。`openTarget` 先按 Provider 规范键查标签，再决定是否复用活动空白的 ID 和位置。Story、目录范围、World 与包记录沿用各自的解析和授权。挂载失败由工作台事务恢复注册表及活动顺序。故事左轨、布局与启用集草案仍由各自服务持有。
 
-`EditorWorkbench` 在成功挂载后将空白业务、独立包记录、标签顺序及活动 ID 保存到浏览器本地。同源刷新后从 Story 或 World 编辑器入口恢复描述，活动页按当前数据重新读取。列表选择、筛选、编辑输入和临时查询留在内存。Story、World 内容标签的跨页面恢复由各业务后续接入。Task 0502 的交付记录见 [[ai/plan/other-work/task-index#已归档 Task]]。
+`EditorWorkbench` 在浏览器本地记录标签顺序、实例 ID、活动标签和资源地址。同页退出重进沿用已有实例。在同一浏览器和站点，停在高级编辑器时刷新或重启会自动回到工作台。主动退出或切回经典模式后，重启进入游戏，不记录设置等子页面。显式调试链接优先。自动恢复或从 Story、World 入口重进时，按当前数据重建业务首页、包记录、Story、Entry、剧情目录、World、实体、包级设置和 Markdown 标签。同一资源的多个标签独立保留。作者来源延迟时先保留标签位置，来源失效或工具未加载时保留原地址供重试或关闭，损坏描述单独隔离。记录不含表单输入、临时查询、选区或历史内容副本，工作稿仍由原有机制管理。Task 0502 的交付记录见 [[ai/plan/other-work/task-index#已归档 Task]]。
 
 ### AreaMap 与世界信息
 
@@ -58,13 +64,15 @@ StoryDef 右侧属性提供概述 / 关系 / Flag表 / 其他工具包 Switch。
 
 StoryNode 支持右键复制，节点间与末尾插入横线支持右键粘贴。剪贴板由 StoryEditorController 持有，保存节点及其独立编辑缓存快照，可在同一编辑会话内跨 Story 使用；不写系统剪贴板或游戏状态。粘贴分配未占用的 `<基础名>-copy-<正整数>`，去除已有副本后缀并为后缀预留 64 字符上限；同时避让目标草稿内的节点与缓存身份。内部编辑行身份重建，未完成数字输入、隐藏分支与可选字段缓存独立复制；Choice 局部选项 ID、flag 名称、覆盖层 ID、stageId 和其他内容引用保持原义，跨 Story 缺失的引用由现有校验报告。空剪贴板 / 禁写状态禁用粘贴，失效插入点不退回末尾。菜单锚点受 DOM mutation 生命周期管理，粘贴经原草稿插入与区域协调更新，不启动或推进 Story。入口 `node-clipboard.ts` / `node-context-menu.ts`，验证见 `tests/ui/story/story-editor-node-clipboard.test.ts`。
 
+Story 场景卡和 Entry 的关联 Story 共用 workspace/author-reference.ts 的字段约束及候选解析。场景卡双击应用主题，中键打开已索引的引用目标。历史视图沿用卡片，缺失或歧义保留原 ID。
+
 内容引用提供与局部标记同类的搜索 Navi：覆盖 Story / Entry、起始场景、角色 / 差分、资源 / 设施 / 强化 / 物品、图片、色彩组、Funclet、全局标记与覆盖层 ID，以及 Entry 结构值中的引用和 availableInits 列表项。原字段目录是候选来源；Story / Entry 同时读取注册内容与当前草稿。搜索只过滤已挂载行，选择沿原 input / change 入口回填；查看 Story / Entry 来源才导航。固定枚举保持原控件。装配前后以字段稳定 key 协调，恢复焦点并保留滚动；切换文档 / 离开关闭选择窗，过期或禁写字段拒绝回填。入口 `story-editor/reference-navi.ts`，验证见 `tests/ui/story/story-editor-reference-navi.test.ts`。
 
 Talklet 的发出方选择写入 `content.characterId`，默认名称与头像由角色数据解析；双击编辑流 `.chat-name` 或修改右栏自由显示名，均写入独立的 `content.displayName`，不改角色引用或旧 `speaker`。姓名单行编辑，Enter / 外部点击结束、Esc 恢复，清空临时名回到角色默认名或旧内容名称。“头像引用”从图片目录选择并写入 `presentation.avatar`，覆盖角色默认头像；清空恢复角色头像，隐藏头像仍由 avatarMode 控制。姓名会话复用正文原位编辑，不写入游戏状态。验证见 `tests/ui/story/story-speaker.test.ts`；按本次要求不做浏览器验收。
 
 Talklet / Click 正文支持在编辑流中双击原位编辑。对话与旁白写入 content.text，Click 按钮、入口卡标题 / 按钮与接续按钮各写原字段；Choice 按选项的稳定属性 key 独立写入，不套用共用正文赋值。输入实时更新作者草稿，正文类字段复用 `editStoryNodeBody()`，属性表单随既有区域刷新同步；编辑文本子树由浏览器持有，避免刷新移动光标或打断组合输入。点击外部、保存与离开结束编辑，Esc 仅恢复本次目标字段及对应正文缓存，粘贴只写纯文本。切换目标、节点 / 分支失效或存储只读时不继续回填；活动会话不进入本地持久化、Story 定义或游戏状态。入口为 `story-editor/inline-text.ts`，回归为 `tests/ui/story/story-editor-inline-text.test.ts`。
 
-一次进入到退出由 UIController 持有同一主题与原返回点。从星图进入时取聚焦主题完整投影，从游戏和服务页进入时取当前有效主题。切换实体、实例或工作类型沿用已提交主题。退出由实际目的地的主题规则恢复，下一次进入重新采样。高级编辑器的布局则由 `editorLayout` 单一持有并跨 Story、StoryEntry、World 共享；Classic/Advanced、三栏／双栏／专注、栏宽和 Ribbon 密度统一保存，不随工作类型或实例切换。旧分工作类型偏好迁移规则见 [[workspace-columns-and-layout]]。
+一次进入到退出由 UIController 持有同一主题与原返回点。从星图进入时取聚焦主题完整投影，从游戏和服务页进入时取当前有效主题。切换实体、实例或工作类型沿用已提交主题。退出后恢复目的地的主题。下次进入时重新采样「打开时主题」，再恢复本机上次显式应用的编辑器主题。高级编辑器的布局则由 `editorLayout` 单一持有并跨 Story、StoryEntry、World 共享；Classic/Advanced、三栏／双栏／专注、栏宽和 Ribbon 密度统一保存，不随工作类型或实例切换。旧分工作类型偏好迁移规则见 [[workspace-columns-and-layout]]。
 
 「需要局部标记」输入在 focus / click 时展开就地自定义下拉，保留独立 Navi 作为来源浏览入口，不触发原生 datalist。候选由 `required-flag-dropdown.ts` 沿反向 Story Transfer 查找调用上下文，再汇总同一 Entry / Story 转移链中实际写入或声明回传的名称；不列出全局标记、只读 / 仅移除名称或其他 Entry 的私有标记，循环去重。首次打开字段为空或已有文本时均视为全满足；继续输入后按名称不区分大小写筛选，满足项保持实色，未满足项稍浅且仍可选择，不隐藏或禁用。下拉行按名称 key 保留，筛选只改变样式；选择前重新核对候选，点击外部、失焦至范围外、切换文档或离开编辑器关闭。该清单仍是潜在调用范围，不保证某次运行已写入对应键。验证见 `tests/ui/story/story-editor-required-flag-dropdown.test.ts`。
 
@@ -195,6 +203,18 @@ Vite 配置将 `/game` 路由到游戏 UI。独立编辑器的 HTML、路由和�
 ### DEV 高级编辑器导航
 
 仅在 Vite 开发模式中，游戏 UI 启动后会注册 `window.__devUI`。`ready()` 等待 API 注册完成；API 注册发生在游戏数据装载、Controller 挂载和首帧之后。`current()` 读取实际 Workspace route、当前 Story/World 资源、有效布局 mode/view/Ribbon 与左右栏宽度，并报告当前是否正在导航。它不回显最后一次请求。导航必须等待返回结果 `ok: true`；这表示正式业务入口已完成、必要 surface 样式已加载、目标资源已激活或定位，且对应宿主可交互。
+
+开发调试优先用短链接。打开 `/game#story/base:story:abydos_daily_committee` 或 `/game#area/base:area:abydos_campus`。支持 story、entry、init、area、spot。ID 作为一个路径段编码，冒号可保留。精确指定来源可追加 `?source=pack:记录ID`，Story 与 Entry 也支持 draft 来源。仅改当前地址的井号部分即可在原页面跳转，`#game` 返回游戏。地址是一次跳转指令，手动切换标签后用 current() 获取实际位置。
+
+在开发者控制台运行以下命令。instances() 按标签顺序列出当前实例，recent 从 1 开始表示最近激活次序。资源 URL 可重新定位仍存在的来源。实例片段可区分同资源的多个标签。恢复后的标签沿用原实例 ID，主动关闭的标签不再恢复。
+
+```js
+console.table(__devUI.instances())
+const here = __devUI.instances().find(row => row.active)
+await __devUI.navigate('#area/base:area:abydos_campus')
+await __devUI.navigate(here.url)
+__devUI.current().url
+```
 
 脚本与 URL 共用同一导航协调器：
 

@@ -6,6 +6,13 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0656-workbench-version-readiness]] | 先验证单路悬挂时另一版本可切换，再隔离正文刷新 |
+| [[ai/plan/task-0655-workbench-reference]] | 补全施工规格 |
+| [[ai/plan/task-0654-workbench-commands]] | 补全施工规格 |
+| [[ai/plan/task-0653-workbench-recovery]] | 补全施工规格 |
+| [[ai/plan/task-0652-workbench-focus]] | 补全施工规格 |
+| [[ai/plan/task-0651-workbench-lifecycle]] | 补全施工规格 |
+| [[ai/plan/task-0650-editor-entity-parity]] | 核对全实体只读与跳转，记录合理差异和 Navi 接入障碍。 |
 | [[ai/plan/task-0649-entry-view-parity]] | 统一 Entry 基本信息、卡片与浏览操作，实测三态布局。 |
 | [[ai/plan/task-0648-story-effective-relations]] | 统一有效声明输入，动态演算潜在调用集、被调用表与 Flag 表。 |
 | [[ai/plan/task-0647-author-mode-memory]] | 按编辑包记住各声明的活动版本，重入恢复并核对候选。 |
