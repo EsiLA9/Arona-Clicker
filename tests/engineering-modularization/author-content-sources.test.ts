@@ -159,3 +159,28 @@ it('shares one live receipt read per owner and declaration; invalidation rejects
     expect(lookup).toHaveBeenCalledTimes(4);
   } finally { await close(); }
 });
+
+it.each(['snapshot', 'bytes'])('retries transient predecessor %s failures on the same reader', async fault => {
+  const { game, library, close } = await fixture('0661-' + fault);
+  try {
+    const zip = await writeZipArchive({ entries: [
+      { path: 'datapack.json', content: JSON.stringify(manifest('1-source', [origin], ['a'])) },
+      { path: origin, content: fragments([item('a', 'A1')]) },
+    ] });
+    const source = await game.registerZipSource(await preparePackImport(new Blob([new Uint8Array(zip)])));
+    const id = (await library.createFileEditingPack(source, '2-draft')).pack.id;
+    const reader = reading(library, game, id);
+    const pins = await library.pinAuthorFiles([id], true);
+    if (fault === 'bytes') {
+      const blob = pins.get(id)!.baselineFiles!.find(file => file.path === origin)!.bytes;
+      vi.spyOn(blob, 'arrayBuffer').mockRejectedValueOnce(new Error('temporary read failure'));
+    }
+    const pin = vi.spyOn(library, 'pinAuthorFiles').mockResolvedValueOnce(fault === 'bytes' ? pins : new Map());
+    expect.soft(await reader.read(key('a'), 'baseline')).toMatchObject({
+      kind: 'unavailable', reason: fault === 'bytes' ? 'read-failed' : 'stale',
+    });
+    expect(await reader.read(key('a'), 'baseline')).toMatchObject({ kind: 'ready', value: item('a','A1') });
+    expect((await reader.read(key('a'), 'baseline')).kind).toBe('ready');
+    expect(pin).toHaveBeenCalledTimes(2);
+  } finally { await close(); }
+});

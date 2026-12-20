@@ -95,6 +95,31 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
     await clickVisible('.app-modal.is-open [data-theme-editor-section="components"]');
     assert.equal(await evaluate(`document.querySelector('.app-modal.is-open .user-theme-editor')?.dataset.themeEditorCurrentSection`), 'components');
     assert.equal(await exists('[data-foreign-ui-proof][data-user-theme-session], [data-foreign-ui-proof] [data-user-theme-session]'), false);
+    await clickVisible('[data-theme-editor-section="layers"]');
+    await clickVisible('[data-user-theme-target-add]');
+    await clickVisible('[data-user-theme-target-option]');
+    const target = await evaluate(`[...document.querySelectorAll('[data-theme-layer-manager-target-kind]')].find(e => e.offsetWidth && !e.disabled)?.dataset.themeLayerManagerTargetKind`);
+    assert.ok(target);
+    await clickVisible('[data-theme-layer-manager-target-kind="' + target + '"]');
+    if (!await exists('[data-theme-layer-edit]')) await clickVisible('[data-theme-layer-add]');
+    await clickVisible('[data-theme-layer-edit]');
+    const layerVisible = () => evaluate("!!document.querySelector('[data-theme-layer-editor-dialog]')?.offsetWidth");
+    assert.equal(await layerVisible(), true);
+    await evaluate(`(() => {
+      const d = document.body.appendChild(document.createElement('dialog'));
+      d.id = 'layer-proof';
+      d.showModal();
+    })()`);
+    await key('Escape', 27);
+    await wait(async () => !await exists('#layer-proof[open]'), 'native dialog remained open');
+    assert.equal(await layerVisible(), true);
+    await evaluate("document.querySelector('#layer-proof').remove()");
+    await evaluate("document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape', isComposing:true, bubbles:true, cancelable:true}))");
+    assert.equal(await layerVisible(), true);
+    await key('Escape', 27);
+    assert.equal(await layerVisible(), false);
+    assert.equal(await exists('.app-modal.is-open .user-theme-editor'), true);
+    await clickVisible('[data-theme-layer-manager-close]');
     await key('Escape', 27);
     await wait(async () => !await exists('.app-modal.is-open .user-theme-editor'), 'The theme dialog stayed open');
     assert.equal(await exists('[data-foreign-ui-proof]'), true, 'Closing one host removed another host');
@@ -102,8 +127,8 @@ export async function runUiOwnershipProof({ send, evaluate, wait, clickVisible, 
     await evaluate('globalThis.__foreignUiProof?.other.dispose(); globalThis.__foreignUiProof?.portal.remove(); delete globalThis.__foreignUiProof');
   }
   assert.equal(watched.filter(row => row.exceptionDetails).length, 0);
-  console.log('0657–0658 NATIVE UI OWNERSHIP ' + JSON.stringify({
+  console.log('0661 NATIVE UI OWNERSHIP ' + JSON.stringify({
     records: { focusInside: true, tabStaysInWindow: true, arrowHomeEnd: true, escapeReturns: true, nativeDialogPrecedence: true, backdropReturns: true },
-    editorTheme: { realActionBoundToOwner: true, otherHostUnchanged: true }, uncaught: 0,
+    editorTheme: { realActionBoundToOwner: true, otherHostUnchanged: true, nativeOverLayer: true, composingEscape: true }, uncaught: 0,
   }));
 }

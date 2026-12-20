@@ -35,7 +35,7 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
           + e(entry.name + ' · v' + entry.version) + '</option>';
       }).join('');
       const content = '<section class="editor-author-property"><label>编辑中的数据包 <select data-author-maintenance-pack>'
-        + '<option value="">选择数据包</option>' + options + '</select></label>'
+        + '<option value=""' + (scope ? ' disabled' : '') + '>选择数据包</option>' + options + '</select></label>'
         + '<div class="editor-author-actions"><button type="button" class="mini-action" data-author-maintenance-files>打开工作文件</button>'
         + '<button type="button" class="mini-action" data-author-maintenance-directories>在左侧找故事目录</button></div>'
         + '<p class="editor-author-hint">目录移动请从故事目录打开；先看新位置，再确认。以下检查只读，确认的更改也不会自动应用到游戏。</p>'
@@ -81,7 +81,15 @@ export function createAuthorMaintenanceTool(controller: () => UIController): Wor
             };
             root.addEventListener('change', event => {
               if (event.target !== read().select) return;
-              tool.recordId = read().select.value;
+              const select = read().select;
+              if (scope) {
+                // A record tab's address and reuse key must still describe the displayed report.
+                const requested = select.value;
+                select.value = scope;
+                if (requested && requested !== scope) ctrl.openAuthorMaintenance(requested);
+                return;
+              }
+              tool.recordId = select.value;
               sync();
             }, { signal });
             root.addEventListener('click', event => {

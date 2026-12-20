@@ -10,6 +10,7 @@
 - [Task 0658 · 让玩家图鉴的分类能用键盘切换](../../plan/task-0658-collection-tab-keys.md)
 - [Task 0659 · 移动声明输入不重复翻遍同一份检查结果](../../plan/task-0659-author-maintenance-search.md)
 - [Task 0660 · 故事重读被拒绝时保留原目录现场](../../plan/task-0660-story-replay-route.md)
+- [Task 0661 · 修复版本重试、弹窗键盘归属与包详情维护入口](../../plan/task-0661-editor-retry-ownership.md)
 
 ## 结项辨据
 

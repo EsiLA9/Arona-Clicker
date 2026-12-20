@@ -6,6 +6,7 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0661-editor-retry-ownership]] | 复核系统输入法与经典入口体验 |
 | [[ai/plan/task-0656-workbench-version-readiness]] | 先验证单路悬挂时另一版本可切换，再隔离正文刷新 |
 | [[ai/plan/task-0655-workbench-reference]] | 补全施工规格 |
 | [[ai/plan/task-0654-workbench-commands]] | 补全施工规格 |

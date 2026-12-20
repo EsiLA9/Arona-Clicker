@@ -249,6 +249,19 @@ try {
     };
     const leave = () => wait(() => evaluate("!document.querySelector('[data-editor-workspace]')"), 'the actual workbench did not return');
     const initial = await read();
+    assert.deepEqual(initial.roots, ['arona-clicker-engine']);
+    assert.equal(initial.hasSave, true);
+    await evaluate(`(() => {
+      if (!__ui.legacyAuthoringRetired || !__ui.workbenchContentRuntime.workingCopies.available)
+        throw new Error('Formal author store is unavailable or legacy authoring is still active');
+      window.worldProof = [];
+      document.addEventListener('click', function observe(event) {
+        if (event.target.closest('#world-editor-launch, [data-editor-workspace-action="back"]')) {
+          window.worldProof.push(event.isTrusted);
+          if (window.worldProof.length === 2) document.removeEventListener('click', observe, true);
+        }
+      }, true);
+    })()`);
     await enter();
     const layout = () => evaluate("document.querySelector('[data-editor-workspace]')?.dataset.editorWorkspaceView");
     const initialLayout = await layout();
@@ -305,6 +318,9 @@ try {
     const plain = await read();
     assert.equal(plain.adoptionId, initial.adoptionId);
     assert.equal(plain.save, initial.save);
+    assert.deepEqual(plain.selection, initial.selection);
+    assert.deepEqual(await evaluate('window.worldProof'), [true, true]);
+    await evaluate('delete window.worldProof');
 
     // Set up author r0/r1 in the fresh profile. No page objects or dependencies
     // are replaced. Buttons below execute the actual /game action paths.
@@ -633,6 +649,10 @@ try {
     const reviewRoot = '[data-author-maintenance-review]';
     await clickVisible('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
     await clickVisible('[data-pack-select="' + seeded.id + '"]');
+    // The async revision summary moves both adjacent buttons when it expands.
+    const details = '[data-pack-work-state="' + seeded.id + '"] [data-pack-work-details]';
+    await wait(() => evaluate(`document.querySelector(${JSON.stringify(details)})?.hidden === false`),
+      'Selected pack revision details did not load before maintenance');
     await clickVisible('[data-pack-diagnostic-review="' + seeded.id + '"]');
     await wait(() => evaluate(`Boolean(document.querySelector(${JSON.stringify(reviewRoot + '[data-diagnostic-ready]')}))`),
       'the author maintenance rail did not mount the selected pack report');
@@ -793,7 +813,7 @@ try {
     await clickVisible(ribbon + ' [data-authoring-action="preview"]');
     await wait(() => evaluate(`__ui.storyEditor.state.preview?.decisions.entryId === ${JSON.stringify(chosenEntry)}`),
       'The Story Ribbon did not start preview from the locally selected entry');
-    assert.deepEqual(await ribbonControls(), ['close-preview', 'mode']);
+    assert.deepEqual(await ribbonControls(), ['close-preview', 'theme', 'mode']);
     await evaluate('window.previewBeforeRestart = __ui.storyEditor.preview');
     await clickVisible('.story-preview-route-actions [data-authoring-action="restart-preview"]');
     await wait(() => evaluate(`__ui.storyEditor.preview !== window.previewBeforeRestart

@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
+import { IDBFactory } from 'fake-indexeddb';
+import { expect, it, vi } from 'vitest';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
+import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
+import { UIController } from '../../src/ui/controller/controller';
+import { editorLayout } from '../../src/ui/workspace/editor-workspace';
+
+it('opens the selected editing pack report from pack details and after switching packs', async () => {
+  vi.stubGlobal('Blob', NodeBlob);
+  const store = new IndexedDbPackSnapshotStore('maintenance-entry', undefined, undefined, new IDBFactory());
+  const { game, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  let ctrl: UIController | undefined;
+  try {
+    await game.restorePackManager(store);
+    await game.workingCopies.restore(store);
+    game.applyEnabledPacks();
+    const base = game.getRunningPackId('base')!;
+    const first = (await game.createAuthorEditingPack(base, 'review-first')).packRecordId!;
+    const second = (await game.createAuthorEditingPack(base, 'review-second')).packRecordId!;
+    editorLayout.setMode('advanced');
+    const query = vi.spyOn(game, 'openWorkingContentQuery');
+    ctrl = new UIController(game, root, undefined, configuration);
+    ctrl.openWorldBrowser(true);
+    const report = async (id: string) => {
+      ctrl!.flushUIUpdates();
+      expect(ctrl!.browseInstances.active?.target).toMatchObject({ view: 'record', id });
+      await vi.waitFor(() => {
+        ctrl!.flushUIUpdates();
+        expect(root.querySelector<HTMLSelectElement>('[data-author-maintenance-pack]')?.value).toBe(id);
+        expect(root.querySelector('[data-author-maintenance-review][data-diagnostic-ready]')).not.toBeNull();
+        expect(query.mock.calls.at(-1)?.[0]).toEqual([id]);
+      });
+    };
+    const click = (selector: string) => {
+      ctrl!.flushUIUpdates();
+      const button = root.querySelector<HTMLButtonElement>(selector);
+      expect(button?.disabled, selector).toBe(false);
+      button!.click();
+    };
+    for (const [index, id] of [first, second, first].entries()) {
+      click('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
+      if (index === 0) click('[data-pack-select="' + base + '"]');
+      click('[data-pack-select="' + id + '"]');
+      click('[data-pack-diagnostic-review="' + id + '"]');
+      await report(id);
+      if (index === 0) {
+        const select = root.querySelector<HTMLSelectElement>('[data-author-maintenance-pack]')!;
+        select.value = second;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+        await report(second);
+      }
+    }
+  } finally { vi.restoreAllMocks(); ctrl?.destroy(); game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals(); }
+}, 20000);

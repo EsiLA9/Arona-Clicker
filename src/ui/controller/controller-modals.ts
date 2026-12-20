@@ -984,7 +984,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, sessi
     cancelDialogPreview();
   });
   modal.ownerDocument.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && ui.dialogDraft && overlay.isConnected && ctrl.modal.isTop(modal)) {
+    if (event.key === 'Escape' && ui.dialogDraft && overlay.isConnected && ctrl.modal.isTop(modal, event)) {
       event.preventDefault();
       event.stopPropagation();
       closeDialog();

@@ -55,11 +55,10 @@ export function bindDatapackActions(ctrl: UIController, scope: ParentNode,
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id);
     }, { signal: tool?.signal });
     const review = part.querySelector<HTMLButtonElement>('[data-pack-diagnostic-review]');
-    if (review && runtime?.openWorkingContentQuery) review.addEventListener('click', () => {
+    if (!workbench && review && runtime?.openWorkingContentQuery) review.addEventListener('click', () => {
       const id = review.dataset.packDiagnosticReview!;
       const draft = ctrl.packConfiguration.read();
       if (!isCurrent() || !draft) return;
-      if (ctrl.workbench.isOpen) { ctrl.openAuthorMaintenance(id); return; }
       openAuthorDiagnosticReview(ctrl, runtime, id, { enabledIds: draft.draftEnabledIds, order: draft.draftOrder },
         () => !tool?.signal.aborted && !ctrl.packInteractionBlocked()
           && ctrl.selectedDatapackWorkspace(workbench) === selection && selection.selectedPackId === id

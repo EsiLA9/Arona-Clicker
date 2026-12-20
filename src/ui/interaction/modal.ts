@@ -123,8 +123,7 @@ export class ModalManager {
 
   private readonly onKeydown = (event: KeyboardEvent): void => {
     const view = this.current;
-    if (!view || top(view.root.ownerDocument) !== view || event.defaultPrevented
-      || nativeDialogOpen(view.root.ownerDocument)) return;
+    if (!view || !this.isTop(view.panel, event)) return;
     if (event.key === 'Escape' && (view.options.dismissable ?? true)) {
       event.preventDefault();
       this.close();
@@ -198,7 +197,10 @@ export class ModalManager {
   }
 
   /** The auxiliary surface receives Escape only while its owning presentation is active. */
-  isTop(panel: HTMLElement): boolean { return top(panel.ownerDocument)?.panel === panel; }
+  isTop(panel: HTMLElement, event?: KeyboardEvent): boolean {
+    return !event?.defaultPrevented && !event?.isComposing && top(panel.ownerDocument)?.panel === panel
+      && !nativeDialogOpen(panel.ownerDocument);
+  }
 
   close(): void {
     const view = this.current;

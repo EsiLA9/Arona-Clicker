@@ -121,7 +121,10 @@ export class AuthorContentSources {
           read = this.readBaseline(owner);
           this.baseline.set(owner, read);
           // A transient storage failure is not a durable property of a frozen source.
-          void read.catch(() => { if (this.baseline.get(owner) === read) this.baseline.delete(owner); });
+          const invalidate = () => { if (this.baseline.get(owner) === read) this.baseline.delete(owner); };
+          void read.then(result => {
+            if (!('project' in result) && (result.reason === 'stale' || result.reason === 'read-failed')) invalidate();
+          }, invalidate);
         }
         const result = await read;
         if (!currentOwner()) return stale();
@@ -167,10 +170,20 @@ export class AuthorContentSources {
     if (!prior || prior.modName !== owner.manifest.modName) {
       return unavailable('no-predecessor', '这个作者工程没有明确关联的上一大版本。');
     }
-    if (!preview.baselineFiles) return unavailable('invalid', '没有读取到上一大版本的冻结文件。');
+    if (!preview.baselineFiles) return unavailable('read-failed', '没有读取到上一大版本的冻结文件。');
+    // readProject converts file errors to diagnostics. Keep transient I/O distinct
+    // from malformed JSON so a failed snapshot never becomes the cached baseline.
+    let failure: Unavailable | undefined;
     const project = await readProject(new FolderPackSource(preview.baselineFiles.map(({ path, bytes }) => ({
-      path, read: async () => new Uint8Array(await bytes.arrayBuffer()),
+      path, read: async () => {
+        try { return new Uint8Array(await bytes.arrayBuffer()); }
+        catch (error) {
+          failure ??= unavailable('read-failed', path + '：' + (error instanceof Error ? error.message : String(error)));
+          throw error;
+        }
+      },
     })), true), false);
+    if (failure) return failure;
     return { project, recordId: owner.id, recordEpoch: preview.root.recordEpoch,
       revision: preview.root.baseline, label: labelOf(prior) };
   }

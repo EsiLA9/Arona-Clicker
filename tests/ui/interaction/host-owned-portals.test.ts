@@ -245,3 +245,23 @@ it('only includes a floating auxiliary control surface in its own modal focus sc
     expect(first.owns(input)).toBe(false);
   } finally { first.dispose(); second.dispose(); auxiliary.remove(); }
 });
+
+it('leaves the native top layer and IME in charge of Escape before auxiliary controls', () => {
+  const manager = new ModalManager();
+  const panel = manager.open({ body: '<input>' });
+  const dialog = document.body.appendChild(document.createElement('dialog'));
+  dialog.open = true;
+  const query = document.querySelector.bind(document);
+  const spy = vi.spyOn(document, 'querySelector').mockImplementation(selector =>
+    selector === 'dialog:modal' ? dialog : query(selector));
+  try {
+    expect.soft(manager.isTop(panel)).toBe(false);
+    dialog.open = false;
+    expect(manager.isTop(panel)).toBe(true);
+    const key = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, isComposing: true });
+    expect(manager.isTop(panel, key)).toBe(false);
+    document.dispatchEvent(key);
+    expect(manager.isOpen()).toBe(true);
+    expect(key.defaultPrevented).toBe(false);
+  } finally { spy.mockRestore(); dialog.remove(); manager.dispose(); }
+});

@@ -2599,6 +2599,14 @@ export class UIController {
         this.openWorkbenchHome({ view: 'blank', kind: 'story' });
         return;
       }
+      const review = element?.closest<HTMLButtonElement>('button[data-pack-diagnostic-review]');
+      if (review && shell.contains(review) && !review.disabled) {
+        event.preventDefault(); event.stopPropagation();
+        const id = review.dataset.packDiagnosticReview;
+        if (id && this.activePackManagementSelection()?.selectedPackId === id) this.openAuthorMaintenance(id);
+        else this.toast.show('数据包选择已变化，请重新选择。', 'error');
+        return;
+      }
       const packRecord = element?.closest<HTMLElement>('[data-editor-pack-record]')?.dataset.editorPackRecord;
       if (packRecord) {
         event.preventDefault(); event.stopPropagation();
@@ -3426,8 +3434,15 @@ hasUnsubmittedAuthorInput(): boolean {
 
   openAuthorMaintenance(recordId: string): boolean {
     const entry = findPackManagementRecord(this.packManagementEntries(), recordId);
-    return entry?.editingMode === 'editing'
-      && this.openWorkbenchToolRecord(authorMaintenanceSeed(entry.packRecordId ?? entry.id));
+    if (entry?.editingMode !== 'editing' || !this.workbenchContentRuntime?.openWorkingContentQuery || !this.packConfiguration.read()) {
+      this.toast.show('当前无法检查这个编辑包，请确认数据包仍可用。', 'error');
+      return false;
+    }
+    if (this.packInteractionBlocked()) {
+      this.toast.show('数据包正在切换，请稍后再试。', 'error');
+      return false;
+    }
+    return this.openWorkbenchToolRecord(authorMaintenanceSeed(entry.packRecordId ?? entry.id));
   }
 
   private openWorkbenchToolRecord(seed: BrowseInstanceSeed<EditorBrowseInstanceState>, duplicate?: true): boolean {
