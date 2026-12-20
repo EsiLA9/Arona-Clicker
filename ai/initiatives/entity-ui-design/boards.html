@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><title>实体正文与检查器 · 设计试读</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f7;color:#243444;font:15px/1.62 "Microsoft YaHei UI","Microsoft YaHei",sans-serif}main{max-width:1140px;min-width:960px;margin:38px auto 70px;padding:0 24px}header{border-bottom:1px solid #c6d2df;padding-bottom:20px}h1,h2,h3,p{margin:0}h1{font-size:26px;letter-spacing:1px}h2{font-size:19px;margin:34px 0 10px}h2 span{font:600 15px Consolas;color:#276ba4;margin-right:14px}h3{font-size:16px;margin:0 0 10px}p{color:#56697b}small,code{display:block;font-size:12px;color:#53687a;overflow-wrap:anywhere}code{font-family:"DM Mono",Consolas,monospace}section{display:grid;grid-template-columns:minmax(0,1fr) 344px;gap:8px}article,aside{background:white;border:1px solid #c7d3e0;border-radius:5px;padding:18px}hr{border:0;border-top:1px solid #d9e3ee;margin:16px 0}.row{display:flex;gap:10px;align-items:center;margin:9px 0}.fill{flex:1;min-width:0}.side{display:flex;justify-content:space-between;align-items:center;gap:10px}.btn,.field,.num{display:inline-block;border:1px solid #bdcede;border-radius:6px;padding:5px 10px;color:#234561;font-size:14px;background:#fff}.btn{color:#145d9c;white-space:nowrap;font-size:13px}.field,.num{background:#f4f7fb;color:#1e3144}.num{font:15px Consolas;min-width:54px;text-align:right}.on{background:#206fba;color:white;border-color:#206fba}table{width:100%;border-collapse:separate;border-spacing:0 4px;font-size:14px;text-align:left}th{font-size:12px;color:#526577;font-weight:400}td,th{padding:7px 10px}td{border-bottom:1px solid #e4ebf2}tr.pick{background:#e5f2ff;color:#064e8e}.target{display:block;background:linear-gradient(110deg,#d6f5e1,#b8edee);padding:10px 12px;border-radius:7px;color:#183c44}.target code{color:#264953}.peach{background:linear-gradient(110deg,#ffe8da,#fff3bd);color:#50331d}.hint{margin-top:12px;font-size:13px;color:#42617c}.alert{padding:10px 12px;background:#fff1e3;color:#7b4110;border:1px solid #f2d2af;border-radius:6px;font-size:14px;margin:12px 0}.sparse{padding:18px 4px}.foot{font-size:13px;margin-top:9px;color:#435c71}a{color:#185f9d;text-decoration:none}nav{display:flex;gap:23px;margin-top:14px;font-size:14px}@media print{main{margin:0;min-width:0;padding:0}body{background:white;font-size:13px}section{grid-template-columns:1fr 33%;gap:4px}article,aside{padding:10px}section,h2{break-inside:avoid}h2{break-after:avoid}nav{display:none}@page{size:A4 landscape;margin:12mm}}
+</style>
+<main><header><h1>作者如何选对对象，改完后找回原处</h1><p>中栏正文与右栏内容的静态试读稿。省略左栏、栏头和工具条。数值为示意，图中的控件不执行操作。</p>
+<nav><a href="#shop">01　编辑商品</a><a href="#pick">02　查找与更换</a><a href="#entry">03　只读查阅</a><a href="#empty">04　空表与纠错</a></nav></header>
+<h2 id="shop"><span>01</span>咖啡角 · 库存一共五份，每次最多买两份</h2>
+<section><article><div class="side"><h3>日常补给</h3><span class="btn">＋ 添加商品</span></div>
+<table><tr><th>商品</th><th>每份所得</th><th>每份支付</th><th>可售份数</th></tr>
+<tr class="pick"><td><b>▸ 战术能量饮料</b><small>正在编辑</small></td><td>1 件</td><td>10 信用点</td><td>限量 5</td></tr>
+<tr><td>高级能量饮料</td><td>1 件</td><td>30 信用点</td><td>仅 1 份</td></tr></table>
+<hr><h3>物资交换</h3><table><tr><td>调查记录兑换</td><td>1 件</td><td>2 份调查记录</td><td>未设置</td></tr></table>
+<hr><h3>购买示例</h3><div class="row">买 <span class="num">2</span> 份　获得 2 件战术能量饮料　合计 <b>20 信用点</b></div>
+<p class="hint">按正在编辑的价格计算。这里不会扣款，也不会影响游戏里的库存。</p></article>
+<aside><h3>每份给玩家</h3><div class="row"><span class="field">物品 ⌄</span><span class="fill"></span><span class="btn">更换物品…</span></div>
+<div class="target"><b>战术能量饮料 ↗</b><code>base:item:energy_drink</code></div>
+<div class="row">数量 <span class="num">1</span> 件</div><hr><h3>每份支付</h3><div class="row"><span class="field fill">信用点 ⌄</span> × <span class="num">10</span></div>
+<hr><h3>可售份数</h3><div class="row"><span class="btn">不限量</span><span class="btn">仅一份</span><span class="btn on">限量</span><span class="num">5</span></div><div class="side">每次最多购买 <span class="num">2</span></div><small>按本店累计 · 当前世界</small></aside></section>
+<p class="foot">点彩色目标只查阅物品。点“更换物品”进入下一幅。中栏保留分区和商品位置。</p>
+<h2 id="pick"><span>02</span>同名候选 · 先看来源，再决定是否替换</h2>
+<section><article><h3>选择要发放的物品</h3><div class="row"><span class="field fill">饮料</span><span class="field">全部可用来源 ⌄</span></div>
+<table><tr><th>物品</th><th>来源</th><th>操作</th></tr><tr><td>战术能量饮料<code>base:item:energy_drink</code></td><td>基础包 · 当前使用</td><td>查看 ↗</td></tr>
+<tr class="pick"><td>▸ 战术能量饮料<code>summer:item:energy_drink</code></td><td>夏日补给</td><td>查看 ↗</td></tr></table>
+<p class="hint">高亮的候选尚未写入。取消后继续使用基础包的物品。</p></article>
+<aside><h3>更换预览</h3><small>当前</small><b>基础包 · 战术能量饮料</b><hr><small>选用后</small><b>夏日补给 · 战术能量饮料</b><p>每份数量仍为 1 件。</p><div class="row"><span class="btn">取消</span><span class="btn on">选用这件物品</span></div></aside></section>
+<p class="foot">此幅为字段打开的完整选择窗内容。两个名字相同但编号不同。如果存储值不足以区分来源，禁止确认。</p>
+<h2 id="entry"><span>03</span>上一大版本 · 能查阅，不能换目标</h2>
+<section><article><h3>白子 · 出发前的饮料</h3><small>主动入口 · 上一大版本 · 只读</small><hr><h3>关联剧情</h3><div class="target"><div class="side"><b>白子 · 出发前的饮料 ↗</b><small>剧情正文</small></div><code>base:story:shiroko_drink</code></div><hr><h3>接取方式</h3>主动接取　·　不兜底投放</article>
+<aside><h3>被谁调用</h3><div class="target peach"><b>白子 · 出发前的饮料（好感对话） ↗</b><code>base:story:shiroko_drink_invite</code></div><hr><h3>涉及的标记</h3><code>shiroko-drink-coffee</code><code>shiroko-drink-juice</code></aside></section>
+<p class="foot">只读时保留关系和来源。关系无法确认时显示具体原因，不把当前版本的引用冒充历史关系。</p>
+<h2 id="empty"><span>04</span>从空掉落表添加第一件物品</h2>
+<section><article><h3>随机掉落</h3><p class="sparse">还没有候选物品。　<span class="btn">＋ 添加第一件物品</span></p><hr><h3>必得物品</h3><p>每次都会获得的物品放在这里。</p><div class="row"><span class="btn">＋ 添加必得物品</span></div></article>
+<aside><h3>正在添加 · 尚未确认</h3><div class="field">战术能量饮料 ⌄</div><div class="row">最少 <span class="num">4</span> 最多 <span class="num">3</span></div><div class="alert">最少数量不能超过最多数量。请修改其中一个数。</div><div class="row">权重 <span class="num">2</span></div><small>权重越高越容易被抽中。可用候选还会受条件影响。</small><div class="row"><span class="btn">取消新增</span><span class="field">请先修正数量</span></div></aside></section>
+<p class="foot">此幅保留未确认的新增草稿。取消后集合仍为空。错误不会清除物品选择或覆盖原表。</p></main></html>
