@@ -6,6 +6,14 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0678-atlas-map]] | 核对审阅材料、工作树与图修订 |
+| [[ai/plan/task-0677-atlas-gamenum]] | 复算双向依赖并比较拆分方案 |
+| [[ai/plan/task-0676-atlas-runs]] | 分开验证扫描预算和启动尝试预算 |
+| [[ai/plan/task-0675-atlas-wallet]] | 核对两世界换轮前后的余额与凭据 |
+| [[ai/plan/task-0674-atlas-proof]] | 构造跨包多声明冷构建对照 |
+| [[ai/plan/task-0673-atlas-refresh]] | 记录 Story 真实刷新和恢复顺序 |
+| [[ai/plan/task-0672-atlas-candidate]] | 核对准备、提交与接管的故障分支 |
+| [[ai/plan/task-0671-atlas-story-query]] | 复现双视图共享选择与来源失效 |
 | [[ai/plan/task-0670-review-archive]] | 获准后逐项归档并回读 |
 | [[ai/plan/task-0669-review-docs]] | 按已复核批次筛选候选 |
 | [[ai/plan/task-0668-review-characters]] | 从无角色生产开始 |
