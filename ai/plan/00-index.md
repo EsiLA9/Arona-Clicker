@@ -6,6 +6,26 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0715-author-failure-tests-journey]] | 浏览器与离线交接 |
+| [[ai/plan/task-0714-author-failure-tests-races]] | 可控时序 |
+| [[ai/plan/task-0713-author-failure-tests-damage]] | 内容矩阵与对照 |
+| [[ai/plan/task-0712-author-failure-tests-fixtures]] | 健康对照 |
+| [[ai/plan/task-0711-author-support-bundle-reader]] | 离线阅读 |
+| [[ai/plan/task-0710-author-support-bundle-archive]] | ZIP 及清单 |
+| [[ai/plan/task-0709-author-support-bundle-redaction]] | 字段分级与默认投影 |
+| [[ai/plan/task-0708-author-support-bundle-trace]] | 操作与阶段关联 |
+| [[ai/plan/task-0707-author-diagnostics-recheck]] | 预览与准入 |
+| [[ai/plan/task-0706-author-diagnostics-review]] | 清单与筛选 |
+| [[ai/plan/task-0705-author-diagnostics-collect]] | 来源适配 |
+| [[ai/plan/task-0704-author-diagnostics-model]] | 问题合同和示例 |
+| [[ai/plan/task-0703-author-resilience-recovery]] | 可达的受限检查 |
+| [[ai/plan/task-0702-author-resilience-repair]] | 原件与准入 |
+| [[ai/plan/task-0701-author-resilience-fallback]] | 占位与无效引用 |
+| [[ai/plan/task-0700-author-resilience-partial]] | 分层可用性判定 |
+| [[ai/plan/task-0699-author-debug-replay]] | 场景合同 |
+| [[ai/plan/task-0698-author-debug-sandbox]] | 隔离存储 |
+| [[ai/plan/task-0697-author-debug-capabilities]] | 字段能力输出 |
+| [[ai/plan/task-0696-author-debug-query]] | 统一查询入口 |
 | [[ai/plan/task-0695-prototype-assembly]] | 组合多个实体并提交人工审阅 |
 | [[ai/plan/task-0694-prototype-feedback]] | 演示问题定位、引用影响和保存冲突 |
 | [[ai/plan/task-0693-prototype-price]] | 比较商店单价和地点支付方案 |
