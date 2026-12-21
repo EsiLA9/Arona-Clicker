@@ -6,6 +6,16 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0695-prototype-assembly]] | 组合多个实体并提交人工审阅 |
+| [[ai/plan/task-0694-prototype-feedback]] | 演示问题定位、引用影响和保存冲突 |
+| [[ai/plan/task-0693-prototype-price]] | 比较商店单价和地点支付方案 |
+| [[ai/plan/task-0692-prototype-effect]] | 编排动作、参数与执行次序 |
+| [[ai/plan/task-0691-prototype-expression]] | 从常数展开到动态取值和计算 |
+| [[ai/plan/task-0690-prototype-condition]] | 用一条复合条件验证嵌套和引用 |
+| [[ai/plan/task-0689-prototype-collection]] | 验证添行、排序、分支及取消 |
+| [[ai/plan/task-0688-prototype-reference]] | 实现查找、预览、选用、跳转和返回 |
+| [[ai/plan/task-0687-prototype-fields]] | 填写物品和资源定义，区分缺省、继承与明确值 |
+| [[ai/plan/task-0686-prototype-visual]] | 统一控件尺寸、颜色和状态，建立可打开的样册 |
 | [[ai/plan/task-0685-entity-ui-review]] | [待人工审阅](../initiatives/entity-ui-design/review.md) |
 | [[ai/plan/task-0684-entity-ui-mapping]] | [待人工审阅](../initiatives/entity-ui-design/layouts.md) |
 | [[ai/plan/task-0683-entity-ui-composition]] | [待人工审阅](../initiatives/entity-ui-design/composition.md) |
