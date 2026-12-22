@@ -45,3 +45,7 @@ ModalManager 的普通弹窗沿用 panel / panel-light / ink-on-* 主题角色�
 ## 编辑器弹窗变体
 
 工作台里的 Story／Entry 编辑弹窗通过 `ModalOptions.appearance: 'editor'` 显式启用编辑器外观；普通游戏弹窗继续使用上方普通规格。变体在既有遮罩、面板、标题、正文和底部节点上增加共享 `editor-modal-*` class，不改变 DOM 分区或 ModalManager 生命周期。边框圆角 5px，遮罩和阴影减轻；标题背景／文字取 panel-light 角色，正文取 panel 角色，焦点和选中使用主题强调色，内容横向留白 14px、底部留白 8px。短确认窗自然随内容高度收缩；大型目录、条件树和引用选择通过业务 class 设置工作区高度及滚动区，底部动作留在正文滚动外。Runtime 子编辑窗沿用同一组样式钩子和主题角色映射，同时保留 `runtime-subdialog-*` 的尺寸特例、内部滚动与父子栈行为。编辑器删除确认不得套用会撑满视口的 `runtime-datapack-modal`。源码：`src/ui/interaction/modal.ts`、`src/ui/runtime-editor/subdialog.ts`、`src/ui/css/modal.css`、`src/ui/css/runtime-editor.css`。
+
+## 配色实验室小窗
+
+游戏与高级编辑器共用 Controller 的 ThemeTool（src/ui/controller/theme-lab.ts）。局部沿用 Gallery 的白底、蓝灰描边、13/20 正文、DM Mono 色值和 32px 控件。展开宽 344px，内距 12px，外框和控件圆角分别为 10px 和 6px。根外非模态 aside 的六点把手独占拖动，折叠后仍可切换管线。配方在同窗内滚动，关闭释放预览，会话内保留坐标。样式在 src/ui/css/background.css 的 .theme-lab 下。

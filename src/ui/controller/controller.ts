@@ -1,3 +1,4 @@
+import { ThemeTool } from './theme-lab';
 import { registerWorkbenchDocuments } from './workbench-documents';
 import { isContentType, type ContentId } from '../../data-services/authoring/content-id';
 import { offlineFeedbackToast } from '../components/world/offline-report';
@@ -706,6 +707,7 @@ export class UIController {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    this.themeTool.close();
     if(this.nextTheme) {
       document.documentElement.removeAttribute('data-theme-next');
       document.documentElement.removeAttribute('data-theme-protect');
@@ -4783,7 +4785,21 @@ hasUnsubmittedAuthorInput(): boolean {
 
   openUserThemeEditor(): void { openUserThemeEditorImpl(this); }
 
-  /** 仅重新注入当前运行时主题变量，供编辑器颜色预览使用。 */
+  /** 会话内的管线请求入口，切换事务由控制器负责。 */
+  readonly themeTool = new ThemeTool();
+  requestThemePipeline(next: boolean): void {
+    if (this.destroyed || this.packInteractionBlocked()) throw Error('当前无法切换管线');
+    const previous = this.nextTheme;
+    if (previous === next) return;
+    this.nextTheme = next;
+    try { this.render(); }
+    catch (error) {
+      this.nextTheme = previous;
+      this.render();
+      throw error;
+    }
+  }
+
   nextTheme = false;
   themeSource = '';
   refreshTheme(): void { this.applyTheme(); }

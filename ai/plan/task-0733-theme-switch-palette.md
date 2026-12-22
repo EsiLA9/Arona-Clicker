@@ -1,6 +1,6 @@
 # Task 0733 · Gallery 风格的非模态管线切换小窗与六点拖动把手
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -34,10 +34,12 @@ ThemeToolState 仅存于 Controller 会话，含 open、mode（compact、switch�
 
 ## 7. 工作项
 
-- [ ] 非模态窗口、六点把手与会话位置
-- [ ] 按两档视口验证拖动、切换与关闭
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 非模态窗口、六点把手与会话位置
+- [x] 按两档视口验证拖动、切换与关闭
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
-待施工。
+2026-12-22 · 已施工，待负责人体验。/game → 主题 → 配色实验室 · 切换管线。高级编辑器的主题入口同样可打开。Controller 持有 ThemeTool，根外单例 aside 复用 bindOverlayDrag，关闭释放 resize 与观察器，保留位置和管线。场景只预览，配方仍为原型，0724 接管。requestThemePipeline 暂用原型 render 与失败重绘，0728 再做候选提交。当前 Next 和场景预览仍依赖旧服务，不据此判定独立。
+
+首轮 theme-lab.test.ts 在 happy-dom 上报 Option is not a constructor，改用 createElement。npm test -- tests/ui/theme 通过 5 文件 13 项，含重复打开、请求中禁用、失败回退、关闭解绑和销毁。Chrome 运行 node scripts/check-browser-adoption.mjs --next-theme，通过 1440×900 和 1280×720 四角拖动、取消、折叠展开、滑杆、重开位置，另验窗外学生和设施页签、故障注入保持 Legacy、三轮切换、编辑器入口和重载。截图在 .test-artifacts/theme-{1440,1280}-{open,compact,corner,recipe}.png 及 theme-{failure,legacy,next}.png，日志 next-browser.log。未单测购买。下一项 0734 先建立隔离测试。

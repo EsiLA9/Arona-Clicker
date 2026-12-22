@@ -9,7 +9,10 @@ import { withSurfaceStyles } from '../utilities/surface-styles';
 /** 绑定主题交互事件（render 后调用）。 */
 export function bindThemeActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
   scope.querySelectorAll<HTMLButtonElement>('[data-theme-lab]').forEach(button => {
-    button.onclick = () => openThemeLab(ctrl);
+    button.onclick = () => {
+      ctrl.root.querySelector<HTMLButtonElement>('[data-theme-float-close]')?.click();
+      openThemeLab(ctrl);
+    };
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-open-user-theme]').forEach(button => {
     button.addEventListener('click', () => withSurfaceStyles(ctrl, 'theme', button, () => ctrl.openUserThemeEditor()));

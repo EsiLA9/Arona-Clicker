@@ -41,11 +41,73 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
     assert.ok(matrix.some(([name,value])=>name==='夏莱资料室' && value.includes('#3b82f6')));
     assert.ok(matrix.some(([name,value])=>name==='主题实验室' && value.includes('#2563eb')));
     await evaluate("document.querySelector('[data-scene]').selectedIndex=0;document.querySelector('[data-scene]').dispatchEvent(new Event('change'))");
+    const shot = async name => {
+      const result = await send('Page.captureScreenshot',{format:'png'});
+      await writeFile('.test-artifacts/theme-'+name+'.png', Buffer.from(result.data,'base64'));
+    };
+    const rect = (selector='.theme-lab') => evaluate('document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect().toJSON()');
+    const drag = async (x,y,selector='.theme-lab [data-grip]',cancel=false) => {
+      const r = await rect(selector);
+      const start = {x:r.x+r.width/2,y:r.y+r.height/2};
+      await send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',buttons:1,clickCount:1,...start});
+      if (cancel) await evaluate("document.querySelector('.theme-lab [data-grip]').dispatchEvent(new PointerEvent('pointercancel',{pointerId:1}))");
+      await send('Input.dispatchMouseEvent',{type:'mouseMoved',button:'left',buttons:1,x,y});
+      await send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',buttons:0,clickCount:1,x,y});
+    };
+    for (const [width,height] of [[1440,900],[1280,720]]) {
+      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await wait(async () => (await rect()).right<=width,'window outside viewport');
+      assert.equal((await rect()).width,344);
+      for (const [x,y] of [[0,0],[width,0],[0,height],[width,height]]) {
+        await drag(x,y);
+        const r = await rect();
+        assert.ok(Math.abs((x?r.right:r.left)-x)<=1 && Math.abs((y?r.bottom:r.top)-y)<=1,JSON.stringify(r));
+      }
+      await shot(width+'-corner');
+      await clickVisible('.theme-lab [data-fold]');
+      await shot(width+'-compact');
+      await clickVisible('.theme-lab [data-fold]');
+      await drag(110,180);
+      const before = await rect();
+      await drag(600,300,undefined,true);
+      assert.deepEqual(await rect(),before);
+      await shot(width+'-open');
+      await clickVisible('.theme-lab [data-recipe-open]');
+      const slider = '.theme-lab input[type=range]';
+      const bar = await rect(slider);
+      await drag(bar.x+bar.width*.2,bar.y+12,slider);
+      assert.ok(await evaluate("document.querySelector('.theme-lab input[type=range]').value !== document.querySelector('.theme-lab input[type=range]').defaultValue"));
+      assert.equal((await rect()).x,before.x);
+      await shot(width+'-recipe');
+      await clickVisible('.theme-lab [data-back]');
+      const saved = await rect();
+      await clickVisible('#theme-palette-btn');
+      await clickVisible('[data-theme-lab]');
+      assert.equal(await evaluate("document.querySelectorAll('.theme-lab').length"),1);
+      await clickVisible('.theme-lab [data-close]');
+      await clickVisible('#theme-palette-btn');
+      await clickVisible('[data-theme-lab]');
+      assert.deepEqual(await rect(),saved);
+    }
+    const segment = next => '.theme-lab [data-pipeline="'+(next?'next':'legacy')+'"]';
+    await evaluate("window.originalRequest=__ui.requestThemePipeline; __ui.requestThemePipeline=()=>{throw Error('injected')}");
+    await clickVisible(segment(true));
+    assert.ok(await visible(segment(false)+'[aria-pressed=true]'));
+    assert.ok(await evaluate("document.querySelector('.theme-lab [data-error]').textContent.includes('injected')"));
+    await shot('failure');
+    await evaluate("__ui.requestThemePipeline=window.originalRequest; delete window.originalRequest");
+    for (const tab of ['character','spot']) {
+      const selector = '[data-column-action="tools:'+tab+'"]';
+      await clickVisible(selector);
+      await wait(() => visible(selector+'[aria-pressed=true]'), 'outside tab did not switch');
+      assert.ok(await visible('.theme-lab'));
+    }
     const evidence=[];
     for(let i=0;i<6;i++){
       const start=performance.now();
-      await clickVisible('.theme-lab [data-toggle]');
       const next=i%2===0;
+      await clickVisible(segment(next));
+      assert.ok(await visible(segment(next)+'[aria-pressed=true]'));
       await wait(()=>evaluate("document.documentElement.hasAttribute('data-theme-next')==="+next),'pipeline did not switch');
       assert.equal(await gameTheme(),player);
       const result=await evaluate(`({source:__ui.themeSource,layers:document.querySelectorAll('.console-background-layer').length,
@@ -53,20 +115,13 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
         panel:getComputedStyle(document.documentElement).getPropertyValue('--theme-node-panel')})`);
       assert.equal(result.canvas,1);
       evidence.push({next,ms:performance.now()-start,...result});
-      if(i<2){
-        await evaluate("document.querySelector('.theme-lab').style.visibility='hidden'");
-        await evaluate("document.querySelector('.theme-lab').close()");
-        await evaluate("document.querySelector('[data-theme-float-close]')?.click()");
-        const shot=await send('Page.captureScreenshot',{format:'png'});
-        await writeFile('.test-artifacts/theme-'+(next?'next':'legacy')+'.png',Buffer.from(shot.data,'base64'));
-        await clickVisible('#theme-palette-btn');
-        await clickVisible('[data-theme-lab]');
-      }
+      if(i<2) await shot(next?'next':'legacy');
     }
     assert.equal(await css(),playerColor);
     console.log(JSON.stringify(evidence));
-    await clickVisible('.theme-lab [data-toggle]');
-    await clickVisible('.theme-lab form button');
+    await clickVisible(segment(true));
+    await clickVisible('.theme-lab [data-close]');
+    await send('Emulation.clearDeviceMetricsOverride');
     await evaluate("document.querySelector('[data-theme-float-close]')?.click()");
     const changes=await evaluate(`(() => {
       const observer=new MutationObserver(()=>{});
@@ -80,6 +135,12 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
     console.log('Five refreshes',changes);
   }
   await openEditor();
+  if (process.argv.includes('--next-theme')) {
+    await clickVisible('[data-editor-workspace-action="theme"]');
+    await clickVisible('[data-theme-lab]');
+    assert.ok(await visible('.theme-lab [data-pipeline="next"][aria-pressed=true]'));
+    await clickVisible('.theme-lab [data-close]');
+  }
   const header = '[data-editor-workspace-header]';
   const ribbon = '[data-editor-ribbon-scroll]';
   const toggle = '[data-editor-ribbon-toggle]';

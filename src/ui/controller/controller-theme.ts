@@ -157,6 +157,8 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
       if (custom) button.disabled = !editor.custom;
     });
   }
+  ctrl.themeTool.publish(ctrl.nextTheme, ctrl.nextTheme ? ctrl.themeSource : resolved.layers.join(' · '),
+    tokens.primary ?? SYSTEM_DEFAULT_PRIMARY);
 }
 
 /** UI-only theme selection; the gameplay theme remains owned by ColorSystem. */
@@ -228,7 +230,7 @@ function themeProjection(ctrl: UIController) {
       : theme.layers.length || editor || ctrl.serviceThemeOverride ? {tokens:theme.tokens,palette:theme.palette,nodes:theme.nodeOverrides} : {};
     const initGroup=init?.colorGroupId ? ctrl.game.colorSystem.getGroup(init.colorGroupId) : undefined;
     const colors = nextTheme(withGroup(local,group),init && withGroup(init,initGroup));
-    ctrl.themeSource = [theme.layers.join(', '),initId,colors.sources.primary,colors.nodes.primary].filter(Boolean).join(' · ');
+    ctrl.themeSource = [theme.layers.join(', '),initId,colors.sources.primary].filter(Boolean).join(' · ');
     theme = {...theme,tokens:colors.tokens,nodeOverrides:colors.nodes,palette:[colors.nodes.primary,colors.nodes.active]};
   }
   const background = buildBackgroundView(theme.background, ctrl.game.pics, theme.tokens,
