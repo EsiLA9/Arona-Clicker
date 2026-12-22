@@ -1,65 +1,76 @@
 const q = selector => document.querySelector(selector);
-const stories = [
-  ['白子 · 清晨的集合','shiroko.morning','base','带上饮料了吗？',[1,2],'has_drink'],
-  ['白子 · 去往沙漠','shiroko.desert','base','我们出发吧。',[],'departed'],
-  ['补给商店 · 临时采购','shop.supply','base','还需要再买点什么吗？',[1],'supply_ready'],
-  ['白子 · 旧校舍','shiroko.school','base','绕道学校吧。',[],'school_open'],
-  ['旧校舍 · 扩展包','shiroko.school','extra','今天从后门走。',[],'gate_open'],
-  ['白子 · 海边的集合','shiroko.beach','summer','海风好大。',[],'beach_ready'],
-  ['白子 · 整理行装','shiroko.pack','base','再检查一次背包。',[],'packed'],
-  ['白子 · 夜间巡逻','shiroko.patrol','base','天黑了。',[],'patrol']
-];
-for(const r of rehearsal.filter(r=>r.type==='Story')){
-  filing[r.id]=r.worlds[0];
-  stories.push([r.name,r.id,r.pack,r.detail,[],r.id+'.seen']);
-}
+const stories=[];
+const htmlText=value=>String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 for(const r of rehearsal){
   for(const name of r.groups){
     let group=groups.find(g=>g[0]===name);
     if(!group)groups.push(group=[name,[]]);
     group[1].push(r.id);
   }
-  if(r.type==='Story')stories.find(s=>s[1]===r.id)[4]=r.edges.map(([,id])=>stories.findIndex(s=>s[1]===id));
+  if(r.type==='Story')filing[r.id]=r.worlds[0];
 }
 const book = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15"/></svg>';
-let state;
-function create(key) {
-  return {membership:initialMembership(),values:{},page:'basic',scroll:{},right:0,read:key===1, story:key===2?-1:0, title:'',
+let state,entryContext;
+function defaultEntryForm() {
+  return {membership:initialMembership(),values:{},page:'basic',scroll:{},right:0,read:false, story:-1, title:'',
     roots:sampleConditions()};
 }
-function createRehearsal(row,readOnly){
-  const s=create(readOnly?1:0),pool=poolFor(row.id);
-  s.row=row;s.pool=pool;
-  s.story=stories.findIndex(st=>st[1]===row.edges[0][1]);
+function createRehearsal(row){
+  const s=defaultEntryForm(),pool=poolFor(row.id);
+  const start=row.edges[0][1];
   Object.assign(s.membership,{profile:pool?2:3,owner:'',availableInits:row.worlds.map(n=>worlds.find(w=>w.name===n).id),
     groups:[...row.groups],tags:[['school','millennium'],['story',pool?'daily':'main']]});
   for(const id of s.membership.availableInits)s.membership.placements[id]={hierarchyString:row.path.join('/')};
   const weight=pool?.edges.find(([,id])=>id===row.id)[0].match(/\d+/);
   s.values={kind:channels[pool?1:0],desc:row.detail,weight:weight?.[0]??'1',part:'千禧',chapter:row.path[1],
-    category:pool?'偶发故事':'主线故事',nextEntry:row.id==='plan'?'零预算筹备':'未指定',guard:stories[s.story][0],required:stories[s.story][0],denial:'尚未满足准备条件。'};
+    category:pool?'偶发故事':'主线故事',nextEntry:row.id==='plan'?'prepare':'',guard:start,required:start,denial:'尚未满足准备条件。'};
   const flag=(key,value=1)=>({target:'flag',key,value,comparator:'=='});
   s.roots.trigger.conditions=pool?[flag('prepared'),flag(pool.id==='equipment'?'projector':'players',0)]:
     row.id==='show'?[flag('projector'),flag('players')]:row.id==='prepare'?[{target:'hasReadStoryInRun',key:'meeting',value:1,comparator:'=='}]:[{target:'alwaysTrue',value:1,comparator:'=='}];
   return s;
 }
-let sceneDrafts;
-function hasEntryForm(id){
-  return id===entryId||rehearsalEntries.some(r=>r.id===id);
+// The catalog owns the fields. Story picker positions are derived only while drawing.
+function entryForm(n,alternate){
+  const sample=rehearsalEntries.find(r=>r.id===n.id);
+  const form=sample?createRehearsal(sample):defaultEntryForm();
+  if(n.id!==entryId){
+    for(const [key,root] of Object.entries(form.roots)){
+      if(!sample||key!=='trigger')root.conditions=[{target:'alwaysTrue',value:1,comparator:'=='}];
+    }
+    if(!sample){
+      Object.assign(form.membership,{owner:'',groups:[],availableInits:[alternate?'if':'r'],tags:[]});
+      form.values.desc=n.detail;
+    }
+  }
+  return form;
 }
-function selectEntry(id){
-  const row=rehearsalEntries.find(r=>r.id===id);
-  if(!hasEntryForm(id))return;
-  if(!sceneDrafts.has(id))sceneDrafts.set(id,createRehearsal(row,state.read));
-  draw(sceneDrafts.get(id));
+function saveEntryPosition(){
+  if(!state)return;
+  if(state.page!=='organize'){
+    state.scroll[state.page]=pageScroll.scrollTop;
+    state.right=inspector.scrollTop;
+  }
+  entryContext=undefined;
+  state=undefined;
+}
+function drawEntry(db,n,pool){
+  const items=[...db.items.values()];
+  const scenes=items.filter(x=>x.type==='演出');
+  stories.splice(0,stories.length,...scenes.map(x=>[x.name,x.id,x.pack,x.detail,
+    (x.transitions||[]).map(id=>scenes.findIndex(y=>y.id===id)).filter(i=>i>=0),x.flag||x.id+'.seen']));
+  const s=n.form;
+  entryContext={row:n,pool,targets:items.filter(x=>x.type==='入口'&&x!==n)};
+  s.story=stories.findIndex(row=>row[1]===n.start);
+  draw(s);
 }
 function draw(s) {
   if(state){state.scroll[state.page]=pageScroll.scrollTop;state.right=inspector.scrollTop}
   state=s;
-  q('.identity strong').textContent=s.row?.name??'白子 · 出发前的饮料';
-  q('.identity code').textContent=s.row?.id??entryId;
-  q('#entrySource').textContent=(s.row?.pack??'base')+' / entries.json';
+  q('.identity strong').textContent=entryContext.row.name;
+  q('.identity code').textContent=entryContext.row.id;
+  q('#entrySource').textContent=entryContext.row.pack+' / entries.json';
   hideQuick();
-  q('#mode').textContent=s.read?'只读版本':'当前编辑';
+  q('#mode').textContent=entryContext.row.phase;
   q('#pick').textContent=s.read?'高级查阅…':'高级选择…';
   q('#edit').textContent=s.read?'查看条件':'编辑条件';
   q('#title').readOnly=s.read;
@@ -67,13 +78,13 @@ function draw(s) {
   q('#clear').disabled=s.read || !s.title;
   const story=stories[s.story];
   q('#title').placeholder=story?.[0] || '未找到剧情';
-  const [name,id]=story ?? ['关联剧情缺失','shiroko.old_departure'];
-  q('#target').innerHTML=`<div class="banner${story?'':' missing'}">${book}<span><strong>${name}</strong><code>${id}</code></span>${story?'起始于此':'未找到目标'}</div>`;
+  const [name,id]=story ?? ['未关联演出',''];
+  q('#target').innerHTML=`<div class="banner${story?'':' missing'}">${book}<span><strong>${htmlText(name)}</strong><code>${id}</code></span>${story?'起始于此':'未找到目标'}</div>`;
   storyInput.value=id;
   storyInput.readOnly=s.read;
   const calls=story?[s.story,...story[4]]:[];
-  q('#calls').innerHTML=calls.map((i,k)=>`<div class="call"><small>${k?'可能转移':'直接起始'}</small>${stories[i][0]}<code>${stories[i][1]}</code></div>`).join('') || '<p>起始剧情缺失</p>';
-  q('#flags').innerHTML=calls.map(i=>`<p><span class="tag">写入</span><code>${stories[i][5]}</code><small>${stories[i][0]}</small></p>`).join('') || '<p>暂无可用标记</p>';
+  q('#calls').innerHTML=calls.map((i,k)=>`<button data-do="open" data-id="${stories[i][1]}" class="call"><small>${k?'可能转移':'直接起始'}</small>${htmlText(stories[i][0])}<code>${stories[i][1]}</code></button>`).join('') || '<p>起始剧情缺失</p>';
+  q('#flags').innerHTML=calls.map(i=>`<p><span class="tag">写入</span><code>${stories[i][5]}</code><small>${htmlText(stories[i][0])}</small></p>`).join('') || '<p>暂无可用标记</p>';
   tree(q('#summary'),s.roots.trigger);
   details();
   displayPage();
@@ -97,7 +108,7 @@ function tree(host,root,selected,select){
       row.innerHTML=`<small class="${node.type==='AND'?'logic':'any'}">${node.type==='AND'?'全部':'任一'}</small>${node.type==='AND'?'同时满足':'至少满足一项'} · ${node.conditions.length}`;
     }else{
       const [type,name,value]=describeLeaf(node);
-      row.innerHTML=`<small>${type}</small>${name}　${value}`;
+      row.innerHTML=`<small>${type}</small>${htmlText(name)}　${value}`;
     }
     if(select){
       row.setAttribute('aria-pressed',String(node===selected));
@@ -156,6 +167,3 @@ function openConditions(slot,title){
   editor.showModal();
   show(root);
 };
-mountSample(key=>new Map([[entryId,create(key)]]),drafts=>{
-  sceneDrafts=drafts;previewKey='base/'+entryId;draw(drafts.get(entryId));
-});

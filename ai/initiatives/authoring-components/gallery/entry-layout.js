@@ -2,26 +2,33 @@
 const channels=['主动接取','随机抽取','好感触发'];
 const areas=['阿拜多斯高中','补给商店','沙漠公路'];
 const yes=['是','否'];
-const storyNames=['白子 · 清晨的集合','白子 · 去往沙漠','补给商店 · 临时采购',...rehearsal.filter(r=>r.type==='Story').map(r=>r.name)];
 const pageScroll=document.querySelector('section.viewport');
 const inspector=document.querySelector('aside.viewport');
-const pages=['basic','rewards','gates'];
+const pages=['basic','rewards','gates','organize'];
 function openPage(page){
-  state.scroll[state.page]=pageScroll.scrollTop;
+  if(state.page!=='organize')state.scroll[state.page]=pageScroll.scrollTop;
+  if(page==='organize')state.right=inspector.scrollTop;
+  const returning=state.page==='organize';
   state.page=page;
   hideQuick();
   displayPage();
-
+  if(returning)inspector.scrollTop=state.right;
 }
 function displayPage(){
+  document.body.classList.toggle('organizing',state.page==='organize');
   for(const page of pages){
-    q('#'+page).hidden=state.page!==page;
+    if(page!=='organize')q('#'+page).hidden=state.page!==page;
     q('[data-page='+page+']').setAttribute('aria-selected',String(state.page===page));
   }
   pageScroll.scrollTop=state.scroll[state.page]||0;
 }
 document.querySelectorAll('[data-page]').forEach(button=>button.onclick=()=>openPage(button.dataset.page));
 function field(key,label,source,type='text'){
+  if(['nextEntry','child','guard','required','before'].includes(key)){
+    const selected=state.values[key]||'';
+    return '<label>'+label+'<select data-key="'+key+'"><option value="">未指定</option>'+
+      source.map(([id,name])=>'<option value="'+htmlText(id)+'" '+(id===selected?'selected':'')+'>'+htmlText(name)+' · '+htmlText(id)+'</option>').join('')+'</select></label>';
+  }
   const options=Array.isArray(source);
   const value=state.values[key]??=(options?source[0]:source);
   const attr='data-key="'+key+'"'+(state.read?' disabled':'');
@@ -39,8 +46,9 @@ function effect(key,title,amount){
 }
 function details(){
   const v=state.values;
-  const pool=state.pool;
-  const next=state.row?['未指定',...rehearsalEntries.filter(r=>r.id!==state.row.id).map(r=>r.name)]:['白子 · 回程','星野 · 午休'];
+  const pool=entryContext.pool;
+  const next=entryContext.targets.map(n=>[n.id,n.name]);
+  const storyNames=stories.map(([name,id])=>[id,name]);
   const kind=field('kind','激活方式',channels);
   const random=v.kind===channels[1], affection=v.kind===channels[2], passive=random||affection;
   const mode=random?[num('weight','基础权重',10),field('repeat','正式重复触发',yes)]:
@@ -65,9 +73,9 @@ function details(){
   q('#gates').innerHTML=heading('触发与限制')+
     (passive?fields(field('interrupt','可打断',yes),field('leave','允许离开区域',yes),field('lock','阻塞玩家交互',['否','是']),conditionButton('unblock','解除阻塞条件')):
     '<p>主动入口由玩家接取。播放阻塞与打断设置仅用于被动入口。</p>')+
-    (random?block('所在抽取池',pair('池名称',pool?.name??(state.row?'未指定':'阿拜多斯 · 日常事件'))+pair('来源',pool?pool.pack+' / pools.json':state.row?'—':'base / pools.json')):'')+
+    (random?block('所在抽取池',pair('池名称',htmlText(pool?.name??'未指定'))+pair('来源',pool?pool.pack+' / pools.json':'—')):'')+
     heading('揭示条件')+fields(field('reveal','揭示内容',['名称','存在','条件','用途','解锁']),conditionButton('revealIf','满足条件'))+
-    heading('分支门控')+block('进入分支前检查',fields(field('guard','目标剧情',storyNames.slice(1)),field('required','前置剧情',storyNames),num('index','前置演出序号',2),field('denial','未满足时提示','先去商店备好补给吧。','area')))+
+    heading('分支门控')+block('进入分支前检查',fields(field('guard','目标剧情',storyNames),field('required','前置剧情',storyNames),num('index','前置演出序号',2),field('denial','未满足时提示','先去商店备好补给吧。','area')))+
     heading('羁绊邀请')+fields(field('child','子入口',next),field('invite','接受邀请区域',areas),field('returns','回传 Flag','supply_ready'));
   document.querySelectorAll('input[data-key],textarea[data-key]').forEach(el=>el.value=v[el.dataset.key]);
 
@@ -82,7 +90,8 @@ function overview(){
   identity.style.color=[1,3,5].reduce((n,k,i)=>n+parseInt(v.start.slice(k,k+2),16)*[.299,.587,.114][i],0)>145?'#203953':'white';
   q('.identity code').style.color='inherit';
   membershipSummary();
-  q('#related').innerHTML=heading('独立后续')+pair('进入区域',v.nextArea)+pair('启动入口',v.nextEntry)+heading('羁绊邀请')+pair('子入口',v.child)+pair('邀请区域',v.invite);
+  const target=id=>htmlText(entryContext.targets.find(n=>n.id===id)?.name||'未指定');
+  q('#related').innerHTML=heading('独立后续')+pair('进入区域',v.nextArea)+pair('启动入口',target(v.nextEntry))+heading('羁绊邀请')+pair('子入口',target(v.child))+pair('邀请区域',v.invite);
 }
 pageScroll.addEventListener('input',e=>{
   const key=e.target.dataset.key;

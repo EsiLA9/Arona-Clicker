@@ -8,7 +8,14 @@ function sampleCatalog(alternate){
   const phases=alternate?['重逢','离别']:['筹备期','试玩日','闭幕后'];
   const types=['分组','抽取池','入口','演出'];
   function add(id,name,type,parent,detail='',links=[],phase=phases[0]){
-    const node={id,name,type,detail,links,phase,members:[],required:1};
+    const pack=rehearsal.find(r=>r.id===id)?.pack||'base';
+    const node={id,name,type,detail,links,phase,pack,members:[],required:1};
+    if(type==='入口'){
+      const sample=rehearsalEntries.find(r=>r.id===id);
+      node.start=sample?.edges[0][1];
+      node.form=entryForm(node,alternate);
+      if(items.get(parent)?.type==='抽取池')node.form.values.kind=channels[1];
+    }
     items.set(id,node);
     if(parent)items.get(parent).members.push({id,primary:true});
     return node;
@@ -56,6 +63,21 @@ function sampleCatalog(alternate){
         add(tag+i+j,action+object,entry,tag,who+'指了指桌上的'+object+'。',[who],phases[j%3]);
       }
     }
+    add('scripts','演出素材',group);
+    for(const r of rehearsal.filter(r=>r.type==='Story')){
+      const scene=items.get(r.id)||add(r.id,r.name,story,'scripts',r.detail);
+      scene.transitions=r.edges.map(([,id])=>id);
+    }
+    add('abydos','阿拜多斯 · 出发前的准备',group);
+    const departure=add(entryId,'白子 · 出发前的饮料',entry,'abydos','集合前的补给。');
+    departure.start='shiroko.morning';
+    for(const [name,id,pack,detail,next,flag] of departureStories){
+      const scene=add(id,name,story,'abydos',detail);
+      Object.assign(scene,{pack,flag,transitions:next.map(i=>departureStories[i][1])});
+    }
+    for(const [id,name] of [['return','白子 · 回程'],['noon','星野 · 午休'],['night','夜间巡逻']])
+      add('entry.'+id,name,entry,'abydos');
+    departure.form.values.nextEntry='entry.return';
     for(const id of ['plan','list','prepare','borrow','invite','roof','reply','用餐02'])done.add(id);
   }
   // One live index per Init. Scan current fields so inline edits need no cache invalidation.
@@ -75,6 +97,27 @@ function sampleCatalog(alternate){
     if(detail!==undefined)n.detail=detail;
     return n;
   }
+  // Visit writable ID slots so reverse lookup and deletion follow the same rules.
+  function visitLinks(n,visit){
+    const field=(obj,key,label)=>{
+      if(obj?.[key])visit(obj[key],label,()=>delete obj[key]);
+    };
+    const list=(key,label)=>{
+      for(const id of n[key]||[])visit(id,label,()=>n[key]=n[key].filter(x=>x!==id));
+    };
+    field(n,'start','起始演出');
+    list('transitions','转入演出');
+    if(!n.form)return;
+    for(const [key,label] of Object.entries({nextEntry:'独立后续',child:'羁绊邀请',guard:'门控目标',required:'前置剧情',before:'触发剧情'}))
+      field(n.form.values,key,label);
+    for(const preset of Object.values(n.form.membership.cache))
+      field(preset.values,'before','暂存触发剧情');
+    function condition(c){
+      if(targets[c.target]?.[1]==='stories')field(c,'key','条件引用');
+      c.conditions?.forEach(condition);
+    }
+    Object.values(n.form.roots).forEach(condition);
+  }
   function references(id){
     const outgoing=[],incoming=[];
     function edge(from,to,label,reverse){
@@ -82,6 +125,7 @@ function sampleCatalog(alternate){
       if(to===id)incoming.push({item:items.get(from),label:reverse});
     }
     for(const n of all()){
+      visitLinks(n,(target,label)=>edge(n.id,target,label,label));
       for(const m of n.members)edge(n.id,m.id,m.primary?'直属成员':'额外收录',m.primary?'主要归属':'收录于');
       if(n.after)edge(n.id,n.after,'先经历','后续内容');
       for(const key of n.requires||[])edge(n.id,key,'完成条件','用作完成条件');
@@ -92,6 +136,7 @@ function sampleCatalog(alternate){
     if(!items.delete(id))return false;
     done.delete(id);
     for(const n of all()){
+      visitLinks(n,(target,label,clear)=>{if(target===id)clear()});
       n.members=n.members.filter(m=>m.id!==id);
       if(n.after===id)delete n.after;
       if(n.requires)n.requires=n.requires.filter(key=>key!==id);
@@ -101,7 +146,7 @@ function sampleCatalog(alternate){
   function search(term='',type=''){
     const query=term.trim().toLowerCase();
     return all().filter(n=>(!type||n.type===type)&&
-      [n.id,n.name,n.detail,n.phase,...n.links].some(v=>v.toLowerCase().includes(query)));
+      [n.id,n.name,n.detail,n.phase,n.pack,n.form?.values.desc||'',n.form?.title||'',...n.links].some(v=>v.toLowerCase().includes(query)));
   }
   return {items,places,people,phases,types,done,create,update,remove,references,search,place:alternate?Object.keys(places)[0]:'千禧 / 学生食堂'};
 }

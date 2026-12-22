@@ -17,13 +17,12 @@ function worldLabel(){
   return state.membership.availableInits.length?activeWorlds().map(w=>w.name).join(' / '):'全部世界线';
 }
 function membershipSummary(){
-  refreshBrowser();
   const m=state.membership;
   const owner=refs.variant.find(r=>r[1]===m.owner)?.[0]||'无归属';
   const box=q('#overview');
-  box.innerHTML=pair('入口类型',profiles[m.profile])+(m.profile===3?'':pair('归属角色',owner))+pair('适用 Init',worldLabel())+
+  box.innerHTML=pair('入口预设',profiles[m.profile])+(m.profile===3?'':pair('归属角色',owner))+pair('适用 Init',worldLabel())+
     pair('意群',m.groups.join(' / ')||'未分组')+pair('标签',m.tags.length+' 条')+
-    pair('完成策略',state.values.strategy)+pair('重读',state.values.replay)+heading('目录位置');
+    pair('完成策略',state.values.strategy)+pair('重读',state.values.replay)+heading('展示路径');
   for(const w of activeWorlds()){
     const row=document.createElement('div'),p=m.placements[w.id];
     row.className='call';
@@ -41,6 +40,7 @@ function changeProfile(index){
   m.cache[m.profile]={owner:m.owner,values:Object.fromEntries(cachedFields.filter(k=>k in v).map(k=>[k,v[k]]))};
   for(const key of cachedFields)delete v[key];
   const saved=m.cache[index];
+  delete m.cache[index];
   Object.assign(v,saved?.values??{kind:presetKinds[index]});
   m.owner=saved?.owner??(index===1?m.owner:'');
   m.profile=index;
@@ -50,11 +50,11 @@ function changeProfile(index){
 function renderMembership(){
   const m=state.membership,host=q('#belonging');
   const required=state.values.kind==='好感触发';
-  host.innerHTML=heading('内容归属')+
+  host.innerHTML=heading('入口配置')+
     `<div class="ownership">
     <div class="fields">
       <label>入口类型<select id="profile">${profiles.map(name=>'<option>'+name+'</option>').join('')}</select></label>
-      <label>来源文件<code class="origin">${state.row?.pack??'base'} / entries.json</code></label>
+      <label>来源文件<code class="origin">${entryContext.row.pack} / entries.json</code></label>
     </div>
     <div class="fields choice-grid">
       <div id="groupField"></div><div id="initField"></div>
@@ -78,7 +78,7 @@ function renderLocations(){
   for(const w of activeWorlds()){
     const row=document.createElement('div'),p=m.placements[w.id];
     row.className='fields location';
-    row.innerHTML=`<label>故事目录 · ${w.name}<input placeholder="自动推断"></label><label>排序<input type="number" placeholder="默认"></label>`;
+    row.innerHTML=`<label>展示路径 · ${w.name}<input placeholder="自动推断"></label><label>排序<input type="number" placeholder="默认"></label>`;
     const [path,order]=row.querySelectorAll('input');
     path.value=p.hierarchyString??'';
     order.value=p.order??'';

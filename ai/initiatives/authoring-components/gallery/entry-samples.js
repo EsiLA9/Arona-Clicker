@@ -38,3 +38,14 @@ const rehearsalEntries=rehearsal.filter(r=>r.type==='Entry');
 function poolFor(id){
   return rehearsal.find(r=>r.type==='抽取池'&&r.edges.some(([,target])=>target===id));
 }
+
+const departureStories = [
+  ['白子 · 清晨的集合','shiroko.morning','base','带上饮料了吗？',[1,2],'has_drink'],
+  ['白子 · 去往沙漠','shiroko.desert','base','我们出发吧。',[],'departed'],
+  ['补给商店 · 临时采购','shop.supply','base','还需要再买点什么吗？',[1],'supply_ready'],
+  ['白子 · 旧校舍','shiroko.school','base','绕道学校吧。',[],'school_open'],
+  ['旧校舍 · 扩展包','extra.shiroko.school','extra','今天从后门走。',[],'gate_open'],
+  ['白子 · 海边的集合','shiroko.beach','summer','海风好大。',[],'beach_ready'],
+  ['白子 · 整理行装','shiroko.pack','base','再检查一次背包。',[],'packed'],
+  ['白子 · 夜间巡逻','shiroko.patrol','base','天黑了。',[],'patrol']
+];

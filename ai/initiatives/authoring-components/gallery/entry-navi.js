@@ -30,6 +30,7 @@ function hideQuick(){
 }
 function linkStory(row){
   remember(state.membership,'story',[row[1]]);
+  entryContext.row.start=row[1];
   state.story=stories.indexOf(row);
   draw(state);
 }
@@ -61,7 +62,7 @@ function renderResults(host,query,{rows,current,folder,chooseRow},scope){
     const line=document.createElement('div');
     line.className='line';
     const info=rows===stories?contextOf(row):null;
-    line.innerHTML=`<button class="result" aria-current="${current===id}">${name}<code>${id}</code></button>`+
+    line.innerHTML=`<button class="result" aria-current="${current===id}">${htmlText(name)}<code>${id}</code></button>`+
       (info?`<small class="${info.same?'tag':'notice'}">${info.label}</small>`:'')+
       (ambiguous?'<small class="error">同 ID 多来源</small>':'');
     const choose=line.firstChild;
@@ -78,7 +79,7 @@ function linkedOptions(){
   return {rows:stories,label:'关联剧情',folder:'stories',current:stories[state.story]?.[1],chooseRow:linkStory};
 }
 function setupStoryPicker(){
-  const saved=()=>stories[state.story]?.[1]??'shiroko.old_departure';
+  const saved=()=>stories[state.story]?.[1]??'';
   const draft=()=>storyInput.value===saved()?'':storyInput.value;
   function suggest(){
     if(state.read)return;
@@ -109,7 +110,7 @@ function setupStoryPicker(){
     revert();
     picker(query);
   };
-  document.addEventListener('pointerdown',e=>{if(!q('#anchor').contains(e.target))revert()});
+  document.addEventListener('pointerdown',e=>{if(state&&!q('#anchor').contains(e.target))revert()});
   q('#anchor').addEventListener('focusout',e=>{
     if(e.relatedTarget && !q('#anchor').contains(e.relatedTarget))revert();
   });

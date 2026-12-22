@@ -3,7 +3,7 @@
 <link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="entry.css">
 <link rel="stylesheet" href="../../../../src/ui/css/story-nav.css">
 <link rel="stylesheet" href="../../../../src/ui/css/editor-directory.css">
-<script defer src="entry-directory.generated.js"></script><script defer src="shared.js"></script><script defer src="entry-samples.js"></script><script defer src="entry-layout.js"></script><script defer src="entry-conditions.js"></script><script defer src="entry-navi.js"></script><script defer src="entry-belonging.js"></script><script defer src="entry-tags.js"></script><script defer src="entry-selector.js"></script><script defer src="entry-browser.js"></script><script defer src="entry.js"></script><script defer src="entry-chrome.js"></script>
+<script defer src="entry-directory.generated.js"></script><script defer src="entry-samples.js"></script><script defer src="entry-layout.js"></script><script defer src="entry-conditions.js"></script><script defer src="entry-navi.js"></script><script defer src="entry-belonging.js"></script><script defer src="entry-tags.js"></script><script defer src="entry-selector.js"></script><script defer src="entry.js"></script><script defer src="entry-chrome.js"></script>
 <link rel="stylesheet" href="catalog.css">
 <script defer src="catalog-sample.js"></script><script defer src="catalog.js"></script>
 <body>
@@ -11,22 +11,14 @@
   <div class="ribbonScroll">
     <strong>高级编辑器<span>组件样册</span></strong>
     <div class="ribbonGroup">
-      <div id="workspaceChoice" class="ribbonStack">
-        <button id="catalogMode" data-icon="tree">故事编排</button>
-        <button id="entryMode" data-icon="edit">入口样例</button>
-      </div>
-      <small>样例</small>
-    </div>
-    <div class="ribbonGroup">
       <div class="ribbonBody">
-        <label class="catalogOnly">世界线<select id="catalogInit"><option>Kivotos-R</option><option>千禧 IF</option></select></label>
-        <label>场景<select id="scene"><option>当前编辑</option><option>只读版本</option><option>剧情缺失</option></select></label>
-        <button class="ribbonLarge catalogOnly" id="contentIndex" data-icon="tree">内容索引</button>
+        <label>世界线<select id="catalogInit"><option>Kivotos-R</option><option>千禧 IF</option></select></label>
+        <button class="ribbonLarge" id="contentIndex" data-icon="tree">内容索引</button>
         <button class="ribbonLarge" id="reset" data-icon="reset">重置样例</button>
       </div>
       <small>样例环境</small>
     </div>
-    <div class="ribbonGroup catalogOnly">
+    <div class="ribbonGroup">
       <div class="ribbonBody">
         <button class="ribbonLarge" id="walkPreview" data-icon="play">情境试走</button>
         <button class="ribbonLarge" id="historyPreview" data-icon="history">玩家历史</button>
@@ -56,18 +48,8 @@
 </nav>
 <main class="demo">
 <div class="pane outline-pane">
-  <div class="browse-controls">
-    <div class="line"><label for="browseView">剧情浏览</label><select id="browseView"><option>按类型</option><option>按世界线</option><option>按意群</option><option>按数据包</option><option>当前入口关系</option><option selected>剧情组织</option><option>剧情阶段</option></select></div>
-    <input id="browseQuery" type="search" placeholder="筛选名称、ID 或路径" aria-label="筛选浏览树">
-    <div class="line"><select id="browseType" aria-label="对象类型"><option>全部对象</option><option>Story</option><option>Entry</option><option>剧情组织</option><option>抽取池</option></select>
-    <select id="browseDepth" aria-label="展开层级"><option>全部展开</option><option>只看分组</option><option>展开一层</option></select></div>
-    <div id="crumbs"></div>
-    <div class="browse-legend"><output id="browseHits" for="browseQuery browseType"></output></div>
-  </div>
-  <div class="browse-scroll"><div id="outline"><div id="browseTree"></div></div></div>
-  <div id="browsePreview"></div>
 </div>
-<div class="pane"><div class="tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><small>本地样本</small></div>
+<div class="pane"><div class="tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><button data-page="organize">编排与经历</button></div>
 <section class="viewport"><div class="inside">
 <div id="basic">
 <div class="banner identity"><span><strong>白子 · 出发前的饮料</strong><code>entry.shiroko.departure</code></span><b id="kind"></b><img alt="" src="../../../../src/ui/components/shared/assets/clapperboard.svg"></div>
@@ -85,8 +67,8 @@
 <div class="pane"><aside class="viewport"><div class="inside"><div class="group">基本信息<small id="mode"></small></div>
 <p>入口类型　<b id="channel"></b></p><p>来源　<code id="entrySource"></code></p>
 <div id="overview"></div><div class="group">潜在调用集</div><div id="calls"></div>
-<div class="group">被调用表</div><p>暂无其他剧情调用此入口</p>
-<div class="group">Flag 表</div><div id="flags"></div><div id="related"></div></div></aside></div></main>
+<div class="group">被引用</div><div id="entryIncoming"></div>
+<div class="group">Flag 表</div><div id="flags"></div><div id="related"></div><div id="entryLinks"></div></div></aside></div></main>
 
 <dialog id="search" aria-label="剧情搜索"></dialog>
 <dialog id="editor" aria-label="触发条件"></dialog>

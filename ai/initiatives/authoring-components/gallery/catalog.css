@@ -1,10 +1,7 @@
-body:not(.catalog) .catalogOnly,.catalog .pane>:not(.catalogPane),.catalog #entryDocs,
-.catalog #entryChrome label:has(#scene){display:none!important}
-.catalogStrip,.catalogStrip>div,.labLine,.labPath,.labEpisode,.linkChips{display:flex;align-items:center;gap:6px}
-.catalogStrip{height:36px;overflow:auto;scrollbar-width:thin;background:#eaf1f6;padding:0 10px 0 39px}
-.catalogStrip>div{gap:0;border:1px solid transparent;border-radius:6px}
-.catalogStrip .current{color:var(--accent);background:white;border-color:#b6c9d9}
-.catalogStrip button{border:0;background:transparent;height:26px;max-width:220px;overflow:hidden;text-overflow:ellipsis;padding-inline:8px}
+body:not(.editingEntry) .pane>:is(.tabs,.viewport,.rail),
+body.editingEntry:not(.organizing) .pane:not(.outline-pane)>.catalogPane,
+body.organizing .pane>:is(.viewport,.rail){display:none}
+.labLine,.labPath,.labEpisode,.linkChips{display:flex;align-items:center;gap:6px}
 .catalogPane,#browseTreeLab{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#b4c7d8 transparent;flex:1}
 .catalogPane{padding:16px 20px;overflow-wrap:anywhere}
 .outline-pane .catalogPane{display:flex;flex-direction:column;padding:0}
