@@ -4,7 +4,7 @@
 
 ## 选择入口
 
-- Git 日常施工、阶段验收和本机与云端接力：[[ai/guide/git-handoff]]。默认单方在 `dev/editor-framework` 连续提交，`main` 保留阶段验收基线。
+- Git 日常施工、阶段验收和本机与云端接力：[[ai/guide/git-handoff]]。唯一常驻分支为 `main`。默认在主工作目录直接提交，不新建分支或 worktree。本机与云端单方施工，双向 Bundle 接力，阶段验收用标签记录。
 
 - 生产、GameNum、Effect、Trigger：[[ai/guide/context-packs/production]]。
 - 角色、招募、培养、好感：[[ai/guide/context-packs/character]]。
