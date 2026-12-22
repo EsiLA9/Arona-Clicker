@@ -37,6 +37,7 @@ export interface SelectorHost {
   root: HTMLElement;
   popovers: PopoverManager;
   selectorContext(): UIContext;
+  applyIndependentTheme?():boolean;
   initSelectMode(): InitSelectMode;
   showBackToGame(): boolean;
   bindDetailActions(): void;
@@ -157,7 +158,7 @@ export class SelectorPage {
 
   /** 当前星图的完整主题快照，供从此处打开的编辑界面沿用。 */
   currentTheme() {
-    return this.host.root.querySelector('.selector-shell') ? this.focusedProjection().resolvedTheme : undefined;
+    return this.host.root.querySelector('.selector-shell') && !this.host.selectorContext().next ? this.focusedProjection().resolvedTheme : undefined;
   }
 
   /** Runtime 编辑器 Apply 重建选择页后恢复用户原先聚焦的 Init。 */
@@ -718,7 +719,12 @@ export class SelectorPage {
   }
 
   /** 把当前选中节点的局部主题投影到页面宿主、画布与工作台；节点自身保留局部主题。 */
+  repaintTheme(){this.syncFocusedTheme(false);}
   private syncFocusedTheme(animate: boolean): void {
+    if(this.host.applyIndependentTheme?.()){
+      const g=this.host.root.querySelector<HTMLElement>('[data-selector-graph]');if(g)g.dataset.selectorSelectedKind=this.currentKind;
+      const s=this.host.root.querySelector('[data-selector-status]');if(s)s.textContent=this.currentKind==='init'?'WORLD LINE · '+(this.host.initSelectMode()==='restart'?'RESTART':'NEW GAME'):'GLOBAL ENH';return;
+    }
     const projection = this.focusedProjection();
     const context = this.host.selectorContext();
     const kind = projection.context.kind;

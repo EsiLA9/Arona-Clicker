@@ -46,7 +46,7 @@ function summarize(ctx: UIContext): GlobalEnhancementSummary[] {
         irreversible: !!enh.irreversible,
         price: enh.price ?? [],
         multiplierText: enhMultiplierLabel(ctx, enh),
-        themeStyle: selectorThemeStyle(projectSelectorTheme(ctx, 'global-enh', enh.id)),
+        themeStyle: ctx.next ? '' : selectorThemeStyle(projectSelectorTheme(ctx, 'global-enh', enh.id)),
       };
     });
 }

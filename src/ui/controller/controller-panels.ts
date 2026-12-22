@@ -35,7 +35,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   const overview = ctrl.root.querySelector<HTMLElement>('[data-selector-init-overview]');
   const overviewInitId = initialKind === 'init' && overview && !overview.hidden
     ? ctrl.selectorPage.previewedInitId : null;
-  const context = createUIContext(
+  const context = ctrl.nextTheme ? ctrl.themeSession.selectorContext({includeResumedArea:Boolean(ctrl.game.state.activeInit)}) : createUIContext(
     ctrl.game,
     selectorBaseBackgroundView(ctrl),
     selectorBasePresentationView(ctrl),
@@ -53,7 +53,7 @@ export function renderSelectorPage(ctrl: UIController, initialKind: SelectorNode
   );
   // All selector entry paths share this mount. Bind handlers to the new root generation, not the outgoing one.
   ctrl.markSelectorMounted();
-  syncOuterBackground(context.background);
+  if(!ctrl.nextTheme)syncOuterBackground(context.background);
   // #app 重建后原锚点（如 Spot hover 的卡片）已脱离文档 → 关闭残留悬浮层
   ctrl.popovers.retainIfAnchored();
   // 选择页也需要 Hover 弹层（同一套事件委托，首次进入即绑定）

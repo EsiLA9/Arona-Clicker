@@ -1,3 +1,4 @@
+import { legacyThemePalette, legacyGroupSlots } from '../../engine/theme-next/palette-document';
 // ============================================================
 // ui/selector-theme.ts — Init / GlobalEnh 选择页主题只读投影
 //
@@ -7,7 +8,6 @@
 // ============================================================
 
 import type { EnhancementDef } from '../../data-services/contracts/enhancement';
-import { nextTheme, nextVars, surfaceInk, withGroup } from './next-surface';
 import type { BackgroundLayerDef, ThemeDef, ThemeNodeName } from '../../engine/types/theme';
 import { composeThemeBackground, type ResolvedTheme } from '../../engine/core/theme-runtime';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
@@ -169,10 +169,11 @@ function areaTheme(ctx: UIContext, areaId: string | null): ThemeDef | undefined 
 
 function themePrimary(ctx: UIContext, theme: ThemeDef | undefined, contribution: Record<string, string>, fallback: string): string {
   if (contribution.primary) return contribution.primary;
-  if (theme?.palette?.[0]) return theme.palette[0];
+  if(theme){const local=legacyThemePalette(theme);if(local?.[0])return local[0];}
   if (theme?.colorGroupId) {
     const group = ctx.game.colorSystem.getGroup(theme.colorGroupId);
-    const primary = group?.theme?.primary ?? group?.slots.find(slot => slot.role === 'primary')?.color ?? group?.slots[0]?.color;
+    const slots=group?legacyGroupSlots(group):[];
+    const primary = group?.theme?.primary ?? slots.find(slot => slot.role === 'primary')?.color ?? slots[0]?.color;
     if (primary) return primary;
   }
   return fallback;
@@ -182,11 +183,10 @@ function themeTokens(ctx: UIContext, theme: ThemeDef | undefined, fallback: stri
   const contribution = ctx.game.colorSystem.themeFromThemeDef(theme);
   const primary = themePrimary(ctx, theme, contribution, fallback);
   const tokens = { ...deriveThemeTokens(primary), ...contribution };
-  const groupPalette = theme?.colorGroupId
-    ? ctx.game.colorSystem.getGroup(theme.colorGroupId)?.slots.map(slot => slot.color)
-    : undefined;
-  const palette = theme?.palette?.length
-    ? [...theme.palette]
+  const group=theme?.colorGroupId?ctx.game.colorSystem.getGroup(theme.colorGroupId):undefined;
+  const groupPalette=group?legacyGroupSlots(group).map(slot=>slot.color):undefined;
+  const palette = (theme?legacyThemePalette(theme)?.length:0)
+    ? legacyThemePalette(theme!)!
     : groupPalette?.length
       ? groupPalette
       : [primary];
@@ -194,7 +194,7 @@ function themeTokens(ctx: UIContext, theme: ThemeDef | undefined, fallback: stri
 }
 
 function colorThemePresent(theme: ThemeDef | undefined, contribution: Record<string, string>): boolean {
-  return !!theme && (!!theme.colorGroupId || !!theme.palette?.length || Object.keys(contribution).length > 0 || Object.keys(theme.nodes ?? {}).length > 0);
+  return !!theme && (!!theme.colorGroupId || !!legacyThemePalette(theme)?.length || Object.keys(contribution).length > 0 || Object.keys(theme.nodes ?? {}).length > 0);
 }
 
 function backgroundLayers(theme: ThemeDef | undefined, variantId: SelectorVariantId): readonly BackgroundLayerDef[] {
@@ -294,15 +294,6 @@ export function projectSelectorTheme(ctx: UIContext, kind: SelectorNodeKind, foc
     ?? themeColorBackgroundIgnored(selected.theme)
     ?? runtime.systemColorLayerIgnored;
 
-  const adapt=(t:ThemeDef)=>withGroup(t,t.colorGroupId?ctx.game.colorSystem.getGroup(t.colorGroupId as import('../../engine/types/character').ColorGroupId):undefined);
-  if(ctx.background.next && selected.theme) {
-    const local=adapt(selected.theme);
-    const resolved=currentArea ? nextTheme(adapt(currentArea),local) : nextTheme(local);
-    Object.assign(tokens,resolved.tokens);
-    palette=[resolved.nodes.primary,resolved.nodes.active];
-    nodeOverrides.clear();
-    for(const [key,value] of Object.entries(resolved.nodes)) nodeOverrides.set(key as ThemeNodeName,value);
-  }
   const primary = tokens.primary ?? focus.primary ?? runtimePrimary;
   const tree = buildThemeTree(tokens, primary, palette, nodeOverrides);
   const focusPresentation = buildPresentationView(selected.theme?.presentation, ctx.game.pics, {
@@ -340,11 +331,7 @@ export function projectSelectorTheme(ctx: UIContext, kind: SelectorNodeKind, foc
     layers: composeThemeBackground(mergeSelectorBackgrounds(baseBackground, focusBackground, areaBackground).layers),
     systemColorLayerIgnored,
   }, tree);
-  if(ctx.background.next) {
-    background.next=true;
-    if(selected.theme) Object.assign(tree,nextVars(Object.fromEntries(nodeOverrides) as Record<ThemeNodeName,string>));
-  }
-  const canvasInk = ctx.background.next ? surfaceInk(background,tree).text : background.ink?.text ?? INK_ON_DARK;
+  const canvasInk=background.ink?.text??INK_ON_DARK;
   tree['--ink-on-canvas'] = canvasInk;
   tree['--muted-on-canvas'] = `color-mix(in srgb, ${canvasInk} 58%, transparent)`;
   return {

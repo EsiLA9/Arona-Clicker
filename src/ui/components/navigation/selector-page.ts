@@ -26,8 +26,9 @@ export function renderSelectorPage(
   const selection = resolveSelectorSelection(ctx, initialKind, initSelectedId, enhSelectedId);
   const selectedKind = selection?.kind ?? initialKind;
   const graph = buildSelectorGraphView(ctx);
-  const projection = projectSelectorTheme(ctx, selectedKind, selection?.entityId ?? null);
-  const headerContext = createSelectorPresentationContext(ctx, projection);
+  const projection = ctx.next ? null : projectSelectorTheme(ctx, selectedKind, selection?.entityId ?? null);
+  const headerContext=projection?createSelectorPresentationContext(ctx,projection):ctx;
+  const themeStyle=projection?.inlineStyle??'', themeKey=projection?.context.transitionKey??[selectedKind,selection?.entityId].join(':');
 
   const headerActions = [
     ctx.saveExists && !showBackToGame
@@ -51,8 +52,8 @@ export function renderSelectorPage(
     : 'GLOBAL ENH';
 
   return `
-    <main class="console-shell init-select-shell selector-shell selector-graph-shell" style="${ctx.escapeHtml(projection.inlineStyle)}">
-      <div class="selector-super-background" data-selector-super-background="true" style="${ctx.escapeHtml(projection.inlineStyle)}">
+    <main class="console-shell init-select-shell selector-shell selector-graph-shell" style="${ctx.escapeHtml(themeStyle)}">
+      <div class="selector-super-background" data-selector-super-background="true" style="${ctx.escapeHtml(themeStyle)}">
         <div class="selector-scene-background-stack" aria-hidden="true">
           ${renderSelectorSceneLayer(ctx, projection, 'current')}
           ${renderSelectorSceneLayer(ctx, null, 'next')}
@@ -61,15 +62,15 @@ export function renderSelectorPage(
 
       ${renderHeader(headerContext, {
         className: 'selector-topbar',
-        themeStyle: projection.inlineStyle,
-        themeKey: projection.context.transitionKey,
+        themeStyle,
+        themeKey,
         extraActions: headerActions,
         statusLabel: `<span data-selector-status>${statusLabel}</span>`,
         statusSubline: '● GRAPH VIEW',
       })}
 
-      <div class="selector-workspace" style="${ctx.escapeHtml(projection.inlineStyle)}">
-        ${renderSelectorGraphWorkspace(ctx, graph, selection, projection.context.transitionKey)}
+      <div class="selector-workspace" style="${ctx.escapeHtml(themeStyle)}">
+        ${renderSelectorGraphWorkspace(ctx, graph, selection, themeKey)}
         ${renderSelectorWorkbench(ctx, mode, selection, showBackToGame)}
         <section class="selector-init-overview" data-selector-init-overview hidden aria-label="世界线概览" aria-describedby="selector-init-description"></section>
       </div>

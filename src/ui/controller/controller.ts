@@ -1,3 +1,5 @@
+import { NextThemeSession } from './next-theme-session';
+import type { Recipe, Slot } from '../../engine/theme-next';
 import { ThemeTool } from './theme-lab';
 import { registerWorkbenchDocuments } from './workbench-documents';
 import { isContentType, type ContentId } from '../../data-services/authoring/content-id';
@@ -636,12 +638,13 @@ export class UIController {
       game: this.game,
       root: this.root,
       popovers: this.popovers,
-      selectorContext: () => createUIContext(
+      selectorContext: () => this.nextTheme ? this.themeSession.selectorContext({includeResumedArea:Boolean(this.game.state.activeInit)}) : createUIContext(
         this.game,
         selectorBaseBackgroundView(this),
         selectorBasePresentationView(this),
         { includeResumedArea: Boolean(this.game.state.activeInit) },
       ),
+      applyIndependentTheme: () => { if(!this.nextTheme)return false;this.themeSession.refresh();return true; },
       initSelectMode: () => initSelectModeImpl(this),
       showBackToGame: () => showBackToGameImpl(this),
       bindDetailActions: () => bindDetailActionsImpl(this),
@@ -708,10 +711,7 @@ export class UIController {
     if (this.destroyed) return;
     this.destroyed = true;
     this.themeTool.close();
-    if(this.nextTheme) {
-      document.documentElement.removeAttribute('data-theme-next');
-      document.documentElement.removeAttribute('data-theme-protect');
-    }
+    this.themeSession.dispose();
     this.workbench.invalidateIntent();
     this.updates.dispose();
     this.lifetime.abort();
@@ -3043,8 +3043,10 @@ export class UIController {
       this.panelState.workspaceNavigation = replaceWorkspaceNavigation(navigation, route);
     } else {
       const returnTo = captureEditorReturn(this);
+      const entryTheme = this.themeSession.readScene(true);
       const theme = new EditorWorkspaceTheme(this.game, () => this.selectorPage.currentTheme() ?? uiTheme(this),
-        () => this.toast.show('编辑器主题加载失败，已切换到默认主题', 'error'));
+        () => this.toast.show('编辑器主题加载失败，已切换到默认主题', 'error'),
+        entryTheme.definition, () => this.nextTheme, entryTheme.override);
       if (deferCleanup) this.installWorkspaceRoute(route);
       else this.enterWorkspaceRoute(route);
       if (!this.workbench.enter({ theme, returnTo })) return false;
@@ -4414,7 +4416,7 @@ hasUnsubmittedAuthorInput(): boolean {
     if (this.panelState.storyReplay?.completed && this.panelState.storyReplay.replayId) this.commands.cancelReplayStory(this.panelState.storyReplay.replayId);
     if (this.panelState.storyReplay?.completed) this.panelState.storyReplay = undefined;
     if (service === 'game') this.serviceThemeOverride = undefined;
-    else if (this.root.querySelector('.selector-shell')) this.serviceThemeOverride = this.selectorPage.currentTheme();
+    else if (!this.nextTheme && this.root.querySelector('.selector-shell')) this.serviceThemeOverride = this.selectorPage.currentTheme();
     this.panelState.service = service;
     this.panelState.workspaceNavigation = createWorkspaceNavigation(route);
     if (service === 'game' && activateStorySpace) this.commands.activateStorySpace(this.panelState.conversationVariantId);
@@ -4789,18 +4791,22 @@ hasUnsubmittedAuthorInput(): boolean {
   readonly themeTool = new ThemeTool();
   requestThemePipeline(next: boolean): void {
     if (this.destroyed || this.packInteractionBlocked()) throw Error('当前无法切换管线');
-    const previous = this.nextTheme;
-    if (previous === next) return;
-    this.nextTheme = next;
-    try { this.render(); }
-    catch (error) {
-      this.nextTheme = previous;
-      this.render();
-      throw error;
+    if(this.nextTheme===next)return;
+    if(next){
+      this.themeSession.refresh(); // candidate is committed before publishing the new mode
+      this.nextTheme=true;
+    } else {
+      this.nextTheme=false;
+      try { this.themeSession.handToLegacy(()=>{if(this.root.querySelector('.selector-shell'))this.selectorPage.repaintTheme();else this.applyTheme();}); }
+      catch(error){this.nextTheme=true;throw error;}
     }
   }
-
+  requestThemeRecipe(recipe?: Recipe, palette?:readonly Slot[]):void {
+    if(this.destroyed || !this.nextTheme){if(recipe)throw Error('请先切换到新版配色');return;}
+    this.themeSession.setRecipe(recipe,palette);
+  }
   nextTheme = false;
+  readonly themeSession = new NextThemeSession(this);
   themeSource = '';
   refreshTheme(): void { this.applyTheme(); }
 }

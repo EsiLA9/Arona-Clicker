@@ -1,0 +1,5 @@
+/* Decoration layers alone are swapped; the two modes use the same live buttons and layout. */
+html[data-theme-next] #ui-background-layer > .console-background-layer,
+html[data-theme-next] .selector-scene-background-stack,
+html[data-theme-next] [data-next-surface] > .presentation-host-background,
+html[data-theme-next] [data-next-surface] > .console-panel-background { display: none; }

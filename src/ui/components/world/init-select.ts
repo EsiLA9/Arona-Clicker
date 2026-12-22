@@ -72,7 +72,7 @@ function summarize(ctx: UIContext): InitSummary[] {
       worldTiltSortKey: normalizedWorldTilt ?? normalizeWorldTilt(undefined),
       worldTiltValid,
       worldTiltAlias: init.worldTiltAlias,
-      themeStyle: selectorThemeStyle(projectSelectorTheme(ctx, 'init', init.id)),
+      themeStyle: ctx.next ? '' : selectorThemeStyle(projectSelectorTheme(ctx, 'init', init.id)),
     };
   });
 }
