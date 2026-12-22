@@ -160,3 +160,12 @@ pnpm-debug.log*
 !/tests/engine/story/
 /tests/engine/story/*
 !/tests/engine/story/story-test-fixtures.ts
+
+# Explicit suites added by the independent color pipeline.
+!/tests/engine/theme-next/
+!/tests/engine/theme-next/*.test.ts
+!/tests/engine/theme/next-source.test.ts
+!/tests/ui/theme/next-surface-resolver.test.ts
+!/tests/ui/theme/theme-recipe-lab.test.ts
+!/tests/ui/theme/theme-switch-transaction.test.ts
+/scripts/browser/theme-guard.config.ts.timestamp-*.mjs

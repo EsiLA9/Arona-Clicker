@@ -1,3 +1,4 @@
+import type { PaletteSpecV2, PaintColor, Role } from '../../engine/theme-next/types';
 import type { Condition, ConditionGroup } from '../../engine/types/expression';
 import type { AffectorPackRef } from '../../engine/contracts/affector';
 import type { ThemeDef, ThemeToken } from '../../engine/types/theme';
@@ -26,6 +27,10 @@ export interface ColorGroupDef {
   description?: string;
   compositionType: CompositionType;
   slots: ColorGroupSlot[];
+  /** @label 新版色板（具稳定 ID 的色槽） */
+  paletteV2?: PaletteSpecV2;
+  /** @label 新版语义色覆盖，支持色槽引用 */
+  roleColors?: Partial<Record<Role, PaintColor>>;
   /** @label 忽略主题派生画布底层；显式背景图层仍参与显示 */
   systemColorLayerIgnored?: boolean;
   theme?: Partial<Record<ThemeToken, string>>;

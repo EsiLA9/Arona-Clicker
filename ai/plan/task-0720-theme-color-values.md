@@ -1,6 +1,6 @@
 # Task 0720 · 建立颜色值、色板与运算契约
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,8 +38,8 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 
 ## 7. 工作项
 
-- [ ] 值与引用分离
-- [ ] 转换、合成与误差回归
+- [x] 值与引用分离
+- [x] 转换、合成与误差回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -47,3 +47,7 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 新增 theme-next.ts，复用既有 RGBA 数学，增加 OKLab、色域映射、颜色距离、插值及按 ID 查询。next.test.ts 覆盖往返、透明度、重复 ID 与重排。旧包无独立成员 ID，运行时按槽生成的 ID 仅在当前声明内有效。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-22 · 云端接力：独立实现 src/engine/theme-next/types.ts、color.ts、slots.ts。声明只接 HEX6/8；有限数范围校验和字段路径诊断，OKLab/OKLCH 转换保留非预乘 alpha，越界沿固定明度、色相降低色度。合成与对比复用旧 core/color 的纯数学，不读取旧主题求值。重复 ID 整项无效；引用环、悬空、禁用返回完整链。color.test.ts 4 项覆盖透明、数值和色板边界。正式持久 ID、旧声明导入及重开验证由 0729/0731 补齐。
+
+定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。

@@ -1,3 +1,4 @@
+import type { PaletteSpecV2, PaintColor, Role } from '../theme-next/types';
 import type { Condition } from './expression';
 import type { ColorGroupId } from './character';
 
@@ -206,6 +207,10 @@ export interface ThemeDef {
   systemColorLayerIgnored?: boolean;
   /** @label 有序主题色列表（最多六个） */
   palette?: string[];
+  /** @label 新版色板，色槽使用稳定 ID；优先于旧色板列表。 */
+  paletteV2?: PaletteSpecV2;
+  /** @label 按色槽 ID 或字面值指定语义色。 */
+  roleColors?: Partial<Record<Role, PaintColor>>;
   /** @label 局部覆盖 */
   tokens?: Partial<Record<ThemeToken, string>>;
   /** @label 语义颜色节点覆盖 */
