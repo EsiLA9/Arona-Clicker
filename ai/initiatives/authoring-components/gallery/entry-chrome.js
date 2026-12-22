@@ -7,7 +7,6 @@
   chrome.id='entryChrome';
   nav.before(chrome);
   chrome.append(nav);
-  nav.querySelector('a')?.insertAdjacentHTML('afterbegin',icon('M20 12H4m7-7-7 7 7 7'));
   const fold=document.createElement('button');
   fold.id='foldRibbon';
   fold.innerHTML=icon('M5 15l7-7 7 7');

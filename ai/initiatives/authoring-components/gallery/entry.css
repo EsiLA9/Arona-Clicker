@@ -183,6 +183,19 @@ svg{color:#306ca0}
 #browsePreview p{font-size:12px;margin:4px 0 0}
 #browsePreview div{margin-top:4px}
 
+/* Local demo hints never enter the shared directory renderer. */
+.browse-legend,.browse-legend span{display:flex;align-items:center;gap:6px}
+.browse-legend{justify-content:space-between;font-size:12px;color:var(--muted)}
+.browse-legend span:before{content:'';width:12px;height:12px;border-radius:4px;background:#ffe5e6}
+#browseTree [data-demo-instance]>.editor-directory-heading{--editor-directory-icon-surface:#ffe9ea}
+#browseTree [data-demo-instance]>.editor-directory-heading::before{background:#ffe9ea}
+#browseTree [data-demo-instance]>.editor-directory-heading:hover::before{background:#ffdcdf}
+#browseTree .editor-directory-heading:has(>[aria-pressed=true])::before{outline:1px solid var(--cyan);outline-offset:-1px}
+#browseTree [data-editor-search-hit] .editor-directory-name,
+#browseTree .has-hits,#browseHits:not(:empty){background:#ffe18a;color:#574007;border-radius:4px}
+#browseTree [data-editor-search-hit] .editor-directory-name{box-shadow:0 0 0 2px #ffe18a;font-weight:600}
+#browseTree .has-hits,#browseHits:not(:empty){padding-inline:5px}
+
 /* 样册工作台 */
 body:has(#entryChrome){padding:0;gap:0}
 #entryChrome{display:block;margin:0 0 6px;flex:none;background:white;color:#203953;font:12px/1.4 "Microsoft YaHei UI",sans-serif}
@@ -192,12 +205,9 @@ body:has(#entryChrome){padding:0;gap:0}
 #entryChrome select{max-width:175px}
 #entryChrome nav label{display:flex;align-items:center;gap:6px;white-space:nowrap}
 #entryChrome nav strong{margin-right:auto;white-space:nowrap}
-#entryChrome a{display:inline-flex;align-items:center;gap:5px;text-decoration:none}
 #entryChrome nav button,#entryBench .demoRail button{border:0;background:transparent;cursor:pointer}
 #entryChrome nav :is(a,button):hover,#entryBench .demoRail button:hover{background:#edf7fd}
 #entryChrome svg,.demoRail svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-#entryChrome[data-size=expanded] nav a{height:68px;flex-direction:column;justify-content:center;padding-inline:12px}
-#entryChrome[data-size=expanded] nav a svg{width:26px;height:26px}
 #entryChrome[data-size=expanded] nav label{align-items:flex-start;flex-direction:column}
 #entryChrome[data-size=compact] nav{height:34px}
 #entryChrome[data-size=compact] #foldRibbon svg{transform:rotate(180deg)}

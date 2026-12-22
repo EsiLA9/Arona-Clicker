@@ -43,9 +43,12 @@ function createRehearsal(row,readOnly){
   return s;
 }
 let sceneDrafts;
+function canOpenEntry(id){
+  return id===entryId||rehearsalEntries.some(r=>r.id===id);
+}
 function selectEntry(id){
   const row=rehearsalEntries.find(r=>r.id===id);
-  if(!row&&id!==entryId)return;
+  if(!canOpenEntry(id))return;
   if(!sceneDrafts.has(id))sceneDrafts.set(id,createRehearsal(row,state.read));
   draw(sceneDrafts.get(id));
 }

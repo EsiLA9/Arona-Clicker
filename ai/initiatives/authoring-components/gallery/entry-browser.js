@@ -70,6 +70,8 @@ function pathsFor(r){
       return r.relation?[[r.relation]]:[];
   }
 }
+// Match placements independently of the selected object and the expansion state.
+let markBrowserHits;
 function refreshBrowser(force=false){
   const rows=browserRows(),stamp=JSON.stringify(rows);
   if(!force&&signature===stamp)return;
@@ -79,19 +81,21 @@ function refreshBrowser(force=false){
   const positions=rows.flatMap(row=>pathsFor(row).map(path=>({row,path})));
   const prefix=path=>s.path.every((part,i)=>part===path[i]);
   while(s.path.length&&!positions.some(p=>prefix(p.path)))s.path.pop();
-  const term=s.term.trim().toLowerCase();
+  const searchIndex=new Map();
   for(const {row,path} of positions){
-    if(!prefix(path)||s.type&&row.type!==typeMenu.value)continue;
-    if(term&&![row.name,row.id,row.pack,...path].join(' ').toLowerCase().includes(term))continue;
+    if(!prefix(path))continue;
+    const parents=[];
     let parent=root;
     for(let i=s.path.length;i<path.length;i++){
       const label=path[i],parts=path.slice(0,i+1),key=JSON.stringify(parts);
       if(!parent.has(key))parent.set(key,{label,key,sub:new Map(),count:0});
       const folder=parent.get(key);
+      parents.push(key);
       paths.set(key,parts);folder.count++;parent=folder.sub;
     }
     const key=JSON.stringify([...path,row.key]);
     records.set(key,row);
+    searchIndex.set(key,{parents,text:[row.name,row.id,row.pack,...path].join(' ').toLowerCase()});
     parent.set(key,{key,label:row.name,kind:row.kind,note:row.id===(state.row?.id??entryId)?'当前':row.path&&row.type==='Entry'?row.category:row.kind?undefined:row.category});
   }
   function children(map){
@@ -130,11 +134,44 @@ function refreshBrowser(force=false){
   EntryDirectory.mountStaticDirectory(browseHost,children(root),key=>{
     const row=records.get(key);previewKey=row.key;preview(row);if(row.type==='Entry')selectEntry(row.id);
   },initial?.[0]);
+  const folders=new Map();
+  for(const item of browseHost.querySelectorAll('li[data-editor-placement-key]')){
+    const key=item.dataset.editorPlacementKey;
+    const row=records.get(key);
+    if(row){
+      searchIndex.get(key).item=item;
+      // Demo affordance only. Preview-only rows use the ordinary directory style.
+      item.toggleAttribute('data-demo-instance',row.type==='Entry'&&canOpenEntry(row.id));
+    }else{
+      const note=item.querySelector(':scope > .editor-directory-heading .editor-directory-note');
+      folders.set(key,{note,total:note.textContent});
+    }
+  }
+  markBrowserHits=()=>{
+    const term=s.term.trim().toLowerCase();
+    const filtering=Boolean(term||s.type);
+    const counts=new Map();
+    let hits=0;
+    for(const [key,{item,text,parents}] of searchIndex){
+      const hit=filtering&&(!s.type||records.get(key).type===typeMenu.value)&&text.includes(term);
+      item.toggleAttribute('data-editor-search-hit',hit);
+      if(!hit)continue;
+      hits++;
+      for(const parent of parents)counts.set(parent,(counts.get(parent)||0)+1);
+    }
+    for(const [key,{note,total}] of folders){
+      const count=counts.get(key);
+      note.classList.toggle('has-hits',!!count);
+      note.textContent=count?count+' / '+total:total;
+    }
+    document.querySelector('#browseHits').textContent=filtering?'命中 '+hits+' 项':'';
+  };
+  markBrowserHits();
   restoring=true;
   for(const toggle of browseHost.querySelectorAll('[data-editor-expand]')){
     const key=toggle.dataset.editorPlacementKey;
     const closed=s.folds.get(key)??(s.depth>0&&paths.get(key).length-s.path.length>=s.depth);
-    if(!term&&closed)toggle.click();
+    if(closed)toggle.click();
   }
   restoring=false;
   browseScroll.scrollTop=s.top;
@@ -150,7 +187,7 @@ browseHost.addEventListener('click',event=>{
     return;
   }
   const toggle=event.target.closest('[data-editor-expand]');
-  if(toggle&&!viewState().term&&!restoring)
+  if(toggle&&!restoring)
     viewState().folds.set(toggle.dataset.editorPlacementKey,toggle.getAttribute('aria-expanded')==='true');
 },true);
 browseScroll.onscroll=()=>viewState().top=browseScroll.scrollTop;
@@ -161,10 +198,17 @@ viewMenu.onchange=()=>{
   typeMenu.selectedIndex=s.type;depthMenu.selectedIndex=s.depth;queryBox.value=s.term;
   refreshBrowser(true);
 };
-typeMenu.onchange=depthMenu.onchange=queryBox.oninput=e=>{
+typeMenu.onchange=queryBox.oninput=()=>{
   const s=viewState();
-  if(e.target===depthMenu)s.folds.clear();
-  s.type=typeMenu.selectedIndex;s.depth=depthMenu.selectedIndex;s.term=queryBox.value;s.top=0;
+  s.type=typeMenu.selectedIndex;
+  s.term=queryBox.value;
+  markBrowserHits();
+};
+depthMenu.onchange=()=>{
+  const s=viewState();
+  s.folds.clear();
+  s.depth=depthMenu.selectedIndex;
+  s.top=0;
   refreshBrowser(true);
 };
 attachScroll(browseScroll);

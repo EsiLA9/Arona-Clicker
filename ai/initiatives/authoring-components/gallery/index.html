@@ -1,8 +1,51 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><title>高级编辑器 · 组件样册</title>
-<link rel="stylesheet" href="shared.css">
-<main class="index"><small>ARONA CLICKER　/　高级编辑器</small>
-<h1>组件样册</h1>
-<a class="banner" href="visual.html"><strong>01　视觉与控件状态</strong><span>商品清单 · 关联剧情　→</span></a>
-<div style="margin-top:10px"><a class="banner" href="entry.html"><strong>02　StoryEntry</strong><span>可调三栏 · 实例栏 · 关联剧情 · 条件树　→</span></a></div>
-<p>独立原型 · 修改仅在本页内存中生效</p></main></html>
+<link rel="stylesheet" href="shared.css"><link rel="stylesheet" href="entry.css">
+<link rel="stylesheet" href="../../../../src/ui/css/story-nav.css">
+<link rel="stylesheet" href="../../../../src/ui/css/editor-directory.css">
+<script defer src="entry-directory.generated.js"></script><script defer src="shared.js"></script><script defer src="entry-samples.js"></script><script defer src="entry-layout.js"></script><script defer src="entry-conditions.js"></script><script defer src="entry-navi.js"></script><script defer src="entry-belonging.js"></script><script defer src="entry-tags.js"></script><script defer src="entry-selector.js"></script><script defer src="entry-browser.js"></script><script defer src="entry.js"></script><script defer src="entry-chrome.js"></script>
+<body>
+<nav><strong>高级编辑器　·　组件样册</strong>
+<div id="views" aria-label="工作区视图">
+<button data-view="both">三栏</button><button data-view="left">双栏查阅</button><button data-view="none">专注正文</button>
+</div>
+<label>场景 <select id="scene"><option>当前编辑</option><option>只读版本</option><option>剧情缺失</option></select></label>
+<label>检查器 <select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option><option value="custom" hidden>自定义</option></select></label>
+<button id="restoreLayout">恢复布局</button><button id="reset">重置样例</button></nav>
+<main class="demo">
+<div class="pane outline-pane">
+  <div class="browse-controls">
+    <div class="line"><label for="browseView">剧情浏览</label><select id="browseView"><option>按类型</option><option>按世界线</option><option>按意群</option><option>按数据包</option><option>当前入口关系</option><option selected>剧情组织</option><option>剧情阶段</option></select></div>
+    <input id="browseQuery" type="search" placeholder="筛选名称、ID 或路径" aria-label="筛选浏览树">
+    <div class="line"><select id="browseType" aria-label="对象类型"><option>全部对象</option><option>Story</option><option>Entry</option><option>剧情组织</option><option>抽取池</option></select>
+    <select id="browseDepth" aria-label="展开层级"><option>全部展开</option><option>只看分组</option><option>展开一层</option></select></div>
+    <div id="crumbs"></div>
+    <div class="browse-legend"><span>可打开实例</span><output id="browseHits" for="browseQuery browseType"></output></div>
+  </div>
+  <div class="browse-scroll"><div id="outline"><div id="browseTree"></div></div></div>
+  <div id="browsePreview"></div>
+</div>
+<div class="pane"><div class="tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><small>本地样本</small></div>
+<section class="viewport"><div class="inside">
+<div id="basic">
+<div class="banner identity"><span><strong>白子 · 出发前的饮料</strong><code>entry.shiroko.departure</code></span><b id="kind"></b><img alt="" src="../../../../src/ui/components/shared/assets/clapperboard.svg"></div>
+<div class="group"><label for="storyInput">关联剧情</label><small id="context"></small></div>
+<div id="anchor"><div class="line"><input id="storyInput" autocomplete="off" aria-controls="quick" aria-expanded="false" placeholder="输入剧情名称或 ID"><button id="pick">高级选择…</button></div>
+<div id="quick" hidden><div class="results"></div><small role="status"></small></div></div>
+<div id="target"></div><div id="warning" role="status"></div><div id="storyRecent" class="recent"></div>
+<div id="belonging"></div><div id="activation"></div><div class="group">触发条件<button id="edit">编辑条件</button></div>
+<div id="summary"></div>
+<div class="group">展示与重读</div>
+<label class="title-label" for="title">开幕标题</label><div class="line"><input id="title"><button id="clear">恢复默认</button></div>
+<div id="display"></div></div>
+<div id="rewards" hidden></div><div id="gates" hidden></div>
+</div></section></div>
+<div class="pane"><aside class="viewport"><div class="inside"><div class="group">基本信息<small id="mode"></small></div>
+<p>入口类型　<b id="channel"></b></p><p>来源　<code id="entrySource"></code></p>
+<div id="overview"></div><div class="group">潜在调用集</div><div id="calls"></div>
+<div class="group">被调用表</div><p>暂无其他剧情调用此入口</p>
+<div class="group">Flag 表</div><div id="flags"></div><div id="related"></div></div></aside></div></main>
+
+<dialog id="search" aria-label="剧情搜索"></dialog>
+<dialog id="editor" aria-label="触发条件"></dialog>
+</body></html>
