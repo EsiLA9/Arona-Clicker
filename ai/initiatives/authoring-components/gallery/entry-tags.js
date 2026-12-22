@@ -45,7 +45,7 @@ function renderNaviFields(m,required){
   const tags=()=>m.tags.map(path=>path.join('/'));
   const pretty=path=>path.split('/').map(s=>tagNames[s]||s).join(' / ');
   mount('group','意群',()=>groups.map(g=>g[0]),()=>m.groups,ids=>m.groups=ids,id=>id);
-  mount('init','适用 Init · 不选时通用',()=>worlds.map(w=>w.id),()=>m.availableInits,ids=>{m.availableInits=ids;renderLocations()},id=>worlds.find(w=>w.id===id).name);
+  mount('init','适用 Init · 不选时通用',()=>worlds.map(w=>w.id),()=>m.availableInits,ids=>{m.availableInits=ids;renderLocations();document.dispatchEvent(new Event('entrydraw'))},id=>worlds.find(w=>w.id===id).name);
   mount('tag','标签',()=>[...new Set([...tagLibrary,...tags(),...m.recent.tag])],tags,ids=>m.tags=ids.map(t=>t.split('/')),pretty);
   if(q('#ownerField'))mount('owner',required?'归属角色 · 必选':'归属角色 · 可选',()=>refs.variant.map(r=>r[1]),()=>m.owner?[m.owner]:[],ids=>m.owner=ids[0]||'',id=>refs.variant.find(r=>r[1]===id)[0]);
   function mount(key,title,catalog,selected,write,name){

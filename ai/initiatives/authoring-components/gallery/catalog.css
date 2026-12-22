@@ -12,6 +12,10 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 #labHint{padding:10px 12px;background:#f5f9fc;color:var(--muted);font-size:12px}
 #scope,#kindFilter{flex:1}
 #matchCount:not(:empty),.labCount{background:#ffe18a;color:#574007;border-radius:4px;padding-inline:5px}
+.sampleEdit .labLine{justify-content:flex-end}
+.sampleEdit [role=status]{margin-right:auto;white-space:normal}
+.sampleEdit .pair label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.sampleEdit input[type=checkbox]{height:18px;width:16px;accent-color:var(--accent)}
 .resourceEdge{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .resourceEdge small:first-child{grid-column:1/-1;font:12px DM,monospace}
 .resourceEdge button{justify-self:start}

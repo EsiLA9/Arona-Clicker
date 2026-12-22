@@ -27,7 +27,7 @@ function membershipSummary(){
     const row=document.createElement('div'),p=m.placements[w.id];
     row.className='call';
     row.innerHTML='<small>'+w.name+'</small><code></code>';
-    row.lastChild.textContent=(p.hierarchyString||'自动推断')+(p.order!=null?' · 序号 '+p.order:'');
+    row.lastChild.textContent=(p.hierarchyString||p.directoryId||'自动推断')+(p.order!=null?' · 序号 '+p.order:'');
     box.append(row);
   }
 }
@@ -42,6 +42,7 @@ function changeProfile(index){
   const saved=m.cache[index];
   delete m.cache[index];
   Object.assign(v,saved?.values??{kind:presetKinds[index]});
+  if(entryContext.pool&&(!v.kind||v.kind===channels[0]))v.kind=channels[1];
   m.owner=saved?.owner??(index===1?m.owner:'');
   m.profile=index;
   details();
@@ -67,6 +68,10 @@ function renderMembership(){
   const legacy=host.querySelector('details');
   legacy.ontoggle=()=>{if(legacy.isConnected)m.legacy=legacy.open};
   q('#profile').selectedIndex=m.profile;
+  if(entryContext.pool){
+    q('#profile').options[3].disabled=true;
+    q('#profile').title='先移出抽取池，再切换为主动入口';
+  }
   q('#profile').onchange=e=>changeProfile(e.target.selectedIndex);
   renderNaviFields(m,required);
   renderLocations();
@@ -81,8 +86,9 @@ function renderLocations(){
     row.innerHTML=`<label>展示路径 · ${w.name}<input placeholder="自动推断"></label><label>排序<input type="number" placeholder="默认"></label>`;
     const [path,order]=row.querySelectorAll('input');
     path.value=p.hierarchyString??'';
+    if(p.directoryId)path.placeholder='目录 · '+p.directoryId;
     order.value=p.order??'';
-    path.oninput=()=>{p.hierarchyString=path.value;membershipSummary()};
+    path.oninput=()=>{delete p.directoryId;path.placeholder='自动推断';p.hierarchyString=path.value;membershipSummary()};
     order.oninput=()=>{p.order=order.value===''?undefined:order.valueAsNumber;membershipSummary()};
     host.querySelector('.locations').append(row);
   }

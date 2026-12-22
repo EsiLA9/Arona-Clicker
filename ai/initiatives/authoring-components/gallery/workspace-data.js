@@ -16,7 +16,7 @@ const gallerySpaces={
 };
 
 function galleryResources(){
-  const data=EntryDirectory.fixtures,shared=new Map(),creatable=new Map();
+  const data=structuredClone(EntryDirectory.fixtures),shared=new Map(),creatable=new Map();
   const names={charaProfiles:'桃井 · 演出档案',cultivateCurves:'标准培养',favoriteItems:'随身手柄',uniqueWeapons:'桃井的专武',
     dropTables:'维修材料',gachaPools:'夏日招募',triggerDefs:'到达会场',affectorPacks:'灯光效果',funcletDefs:'剩余席位',
     milestones:'准备就绪',milestoneListeners:'筹备检查',pics:'桃井 · 微笑'};
@@ -54,7 +54,7 @@ function galleryResources(){
     milestoneListeners:{areaId:'areas',milestoneId:'milestones'},achievements:{listenerId:'milestoneListeners'},
     colorEquipments:{colorGroupId:'colorGroups'},
     stories:{initId:'inits','startContext.areaId':'areas','startContext.characterId':'characterVariants','nodes.content.characterId':'characters'},
-    storyDirectories:{initId:'inits'},activeStories:{availableInits:'inits'},passiveStories:{availableInits:'inits'}
+    storyDirectories:{initId:'inits'}
   };
   function attach(db,alternate){
     const world=alternate?'if':'r';
@@ -66,7 +66,14 @@ function galleryResources(){
       if(table==='areaMaps')return data.inits.some(i=>i.id===world&&i.navigationMapId===raw.id);
       return true;
     };
+    // Legacy story links keep their stable sample paths even after a display rename.
+    const placeOf=n=>data.areas.find(a=>a.id===n.raw.areaId).name+' / '+n.raw.name;
     const rows=()=>[...shared.values()].filter(visible);
+    const spots=new Map(rows().filter(n=>n.table==='spots').map(n=>[placeOf(n),n]));
+    function placeLabel(path){
+      const spot=spots.get(path);
+      return spot?shared.get(key('areas',spot.raw.areaId)).name+' / '+spot.name:path;
+    }
     const node=id=>{
       const n=shared.get(id);
       return n?(visible(n)?n:undefined):db.items.get(id);
@@ -77,12 +84,41 @@ function galleryResources(){
       for(const raw of data[table]){
         const n=db.items.get(raw.id);
         if(!n)continue;
+        if(n.form){
+          n.start=raw.storyId;
+          n.form.membership.availableInits=[...raw.availableInits];
+          for(const {initId,directoryId,hierarchyString} of raw.directoryPlacements||[])
+            n.form.membership.placements[initId]=directoryId?{directoryId}:{hierarchyString};
+          const activation=raw.activation;
+          n.form.values.kind=channels[['active','random','affection'].indexOf(activation.kind)];
+          if(activation.kind==='random'){
+            n.form.values.weight=String(activation.weight);
+            n.form.values.repeat=activation.repeatable?'是':'否';
+          }
+        }
         Object.assign(n,{table,raw});
         storyFields.push(n);
       }
     }
+    function available(n){
+      const ids=n.form?.membership.availableInits;
+      return !ids?.length||ids.includes(world);
+    }
     function references(id,allWorlds=false){
       const result=db.references(id);
+      for(const story of db.items.values()){
+        if(story.form&&available(story)){
+          const init=node(key('inits',world));
+          if(story.id===id)result.outgoing.push({item:init,label:'availableInits'});
+          if(init.id===id)result.incoming.push({item:story,label:'availableInits'});
+        }
+        for(const path of story.links){
+          const spot=spots.get(path);
+          if(!spot)continue;
+          if(story.id===id)result.outgoing.push({item:spot,label:'关联地点'});
+          if(spot.id===id)result.incoming.push({item:story,label:'关联地点'});
+        }
+      }
       for(const {table,raw,id:from} of [...(allWorlds?shared.values():rows()),...storyFields]){
         if(!allWorlds&&!node(from))continue;
         for(const [path,target] of Object.entries(routes[table]||{})){
@@ -112,7 +148,7 @@ function galleryResources(){
     }
     const canDelete=n=>!!n&&createTypes.includes(n.type);
     const blocked=id=>shared.has(id)&&references(id,true).incoming.length>0;
-    return {node,rows,types,createTypes,create,search,references,canDelete,blocked,
+    return {node,rows,available,placeOf,placeLabel,spots,places:db.places,types,createTypes,create,search,references,canDelete,blocked,
       update(id,patch){
         if(!shared.has(id))return db.update(id,patch);
         const n=shared.get(id);

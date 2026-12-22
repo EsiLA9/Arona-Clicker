@@ -80,6 +80,7 @@ function details(){
     heading('羁绊邀请')+fields(field('child','子入口',next),field('invite','接受邀请区域',areas),field('returns','回传 Flag','supply_ready'));
   document.querySelectorAll('input[data-key],textarea[data-key]').forEach(el=>el.value=v[el.dataset.key]);
 
+  if(entryContext.pool&&q('[data-key=kind]'))q('[data-key=kind]').options[0].disabled=true;
   refreshConditionButtons();
   overview();
 }

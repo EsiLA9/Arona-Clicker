@@ -27,24 +27,10 @@ function showWorkspaceRecord(n,ui){
   const {body,info,pathBar,inspectorTitle,button,escape,refs}=ui;
   inspectorTitle.textContent='引用与来源';
   pathBar.innerHTML=escape(n.phase)+' › '+escape(n.type)+' › <b>'+escape(n.name)+'</b>';
-  const facts=[];
-  const titles={exp:'经验',roster:'角色名册',chatRead:'聊天已读',maxLevel:'等级上限',expBeyond:'额外经验',
-    'festival/seats':'试玩名额',amount:'数量',min:'最少',max:'最多',weight:'权重',maxStacks:'叠加上限',
-    activeAvatar:'当前头像',kind:'类型',type:'类型',name:'名称',fromNodeId:'起点',toNodeId:'终点'};
-  function collect(value,path=''){
-    if(value&&typeof value==='object'){
-      for(const [k,v] of Object.entries(value))collect(v,path?path+'.'+k:k);
-      return;
-    }
-    const label=titles[path.split('.').at(-1)];
-    if(label)facts.push('<div class="pair" title="'+escape(path)+'"><span>'+label+'</span><b>'+escape(value)+'</b></div>');
-  }
-  for(const [k,v] of Object.entries(n.raw))if(k!=='name')collect(v,k);
   body.innerHTML=`<div class="banner labTitle"><span><strong>${escape(n.name)}</strong><code>${n.table} · ${escape(n.rawId)}</code></span><b>${n.type}</b></div>
     <div class="fields"><label class="wide">展示名<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
     <label class="wide">说明<textarea id="labDetail" rows="2" placeholder="添加样例说明">${escape(n.detail)}</textarea></label></div>
-    ${heading('样例字段')}<div class="pair"><span>数据包</span><code>${n.pack}</code></div>
-    <div class="pair"><span>资源表</span><code>${n.table}</code></div>${facts.join('')}
+    ${workspaceFields(n,ui)}
     <div class="labLine">${button('index','内容索引',n.id)}</div>`;
   const relations={proto:'角色原型',curve:'培养曲线',id:'所属角色',colorGroupId:'配色组',members:'招募成员',featured:'精选变体',
     initId:'所属世界线',areaId:'关联区域',defaultAreas:'初始区域',defaultSpots:'初始地点',adjacentAreaIds:'相邻区域',
@@ -57,5 +43,14 @@ function showWorkspaceRecord(n,ui){
       (item?button('open',item.name,item.id)+'<small>'+item.type+'</small>':'<span>'+escape(missing)+'</span>')+'</div>'
     ).join('')||'<small>暂无'+title+'</small>');
   }
-  info.innerHTML=group('引用',refs.outgoing)+group('被引用',refs.incoming);
+  const groups={initId:'所属世界线',areaId:'所属区域',adjacentAreaIds:'相邻区域','functionalities.shopId':'地点功能',gachaPools:'招募池',
+    defaultAreas:'默认区域',defaultSpots:'默认地点',navigationMapId:'导航图',tags:'标签'};
+  const sections=new Map();
+  for(const edge of refs.outgoing){
+    const title=n.space==='ias'?groups[edge.label]||'引用':'引用';
+    if(!sections.has(title))sections.set(title,[]);
+    sections.get(title).push(edge);
+  }
+  info.innerHTML=[...sections].map(([title,edges])=>group(title,edges)).join('')+group('被引用',refs.incoming);
+  bindWorkspaceFields(n,ui);
 }

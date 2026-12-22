@@ -1,5 +1,5 @@
 // Player-side experiments consume the story session only.
-function catalogPreview({node,all,home,container,prerequisites,pick,list,escape,button,render}){
+function catalogPreview({node,all,home,container,prerequisites,pick,escape,button,render}){
   const history=document.createElement('dialog');
   history.id='catalogHistory';
   document.body.append(history);
@@ -9,7 +9,7 @@ function catalogPreview({node,all,home,container,prerequisites,pick,list,escape,
   function testScene(db){
     const targets=['聊天',...Object.keys(db.places)];
     walk.innerHTML=`<div class="line"><strong>情境试走 · ${q('#catalogInit').value}</strong><button>返回编排</button></div>
-      <div class="labLine">${pick('place',list(targets),db.place)}<button id="drawOne" class="primary">随机经历一项</button></div>
+      <div class="labLine">${pick('place',targets.map(t=>[t,db.resources.placeLabel(t)]),db.place)}<button id="drawOne" class="primary">随机经历一项</button></div>
       <p id="sceneTags"></p><div id="played" role="status"></div><div id="candidates"></div>`;
     walk.querySelector('button').onclick=()=>walk.close();
     function update(){
@@ -18,6 +18,7 @@ function catalogPreview({node,all,home,container,prerequisites,pick,list,escape,
       const reason=n=>n.links.filter(l=>l===place||tags.some(t=>l==='#'+t));
       const routes=new Map();
       function collect(n,path,missing){
+        if(!db.resources.available(n))return;
         const blockers=[...missing,...prerequisites(n)];
         if(n.type==='抽取池'){
           for(const m of n.members)collect(node(m.id),[...path,n.name],blockers);
@@ -26,7 +27,7 @@ function catalogPreview({node,all,home,container,prerequisites,pick,list,escape,
           routes.get(n.id).push({path,blockers});
         }
       }
-      for(const n of all())if(reason(n).length)collect(n,[reason(n).join('、')],[]);
+      for(const n of all())if(reason(n).length)collect(n,[reason(n).map(db.resources.placeLabel).join('、')],[]);
       const eligible=[];
       const cards=[];
       for(const [id,paths] of routes){
@@ -45,12 +46,12 @@ function catalogPreview({node,all,home,container,prerequisites,pick,list,escape,
         if(!eligible.includes(id))return;
         db.done.add(id);
         const n=node(id);
-        const next=all().find(x=>x.after===id&&!db.done.has(x.id)&&!prerequisites(x).length);
+        const next=all().find(x=>x.after===id&&db.resources.available(x)&&!db.done.has(x.id)&&!prerequisites(x).length);
         const destination=next?.links.find(l=>l==='聊天'||db.places[l]);
         q('#played').textContent=n.name+'　'+n.detail;
         if(destination){
           const jump=document.createElement('button');
-          jump.textContent='继续前往 · '+destination;
+          jump.textContent='继续前往 · '+db.resources.placeLabel(destination);
           jump.onclick=()=>{q('#place').value=destination;q('#place').dispatchEvent(new Event('change'))};
           q('#played').append(jump);
         }

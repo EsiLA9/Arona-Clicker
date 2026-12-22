@@ -87,9 +87,9 @@
   // A location can serve multiple pools. Only draw membership propagates to candidates.
   function atPlace(place){
     const ids=new Set();
-    for(const n of all())if(matchesPlace(n,place)){
+    for(const n of all())if(matchesPlace(n,place)&&resources.available(n)){
       ids.add(n.id);
-      if(n.type==='抽取池')for(const id of entries(n.id))ids.add(id);
+      if(n.type==='抽取池')for(const id of entries(n.id))if(resources.available(node(id)))ids.add(id);
     }
     return ids;
   }
@@ -109,7 +109,7 @@
   }
   function allowed(parent,child){
     return parent&&container(parent)&&!parent.members.some(m=>m.id===child.id)
-      &&(parent.type!=='抽取池'||['入口','抽取池'].includes(child.type))
+      &&(parent.type!=='抽取池'||child.type==='抽取池'||channels.indexOf(child.form?.values.kind)>0)
       &&!descendants(child.id).has(parent.id);
   }
   function select(id){
@@ -379,10 +379,10 @@
     }).join('');
     const types=pool?['入口','抽取池']:db.types.filter(t=>t!=='演出');
     const route=n.episode?n.members.filter(m=>m.primary).map(m=>node(m.id)).filter(child=>child.type==='入口'):[];
-    const journey=route.map(child=>child.links.filter(l=>l==='聊天'||db.places[l]).join('、')||child.name);
+    const journey=route.map(child=>child.links.filter(l=>l==='聊天'||db.places[l]).map(resources.placeLabel).join('、')||child.name);
     const candidates=all().filter(child=>allowed(n,child));
     return '<div class="group">'+(pool?'抽取候选':'成员顺序')+'</div>'+
-      `<p>${pool?'池内只接纳入口或其他池。修改候选会同步改变地点和进度预览。':'按阅读顺序混排。移出主归属后，内容回到目录顶层。'}</p>
+      `<p>${pool?'池内只接纳被动入口或其他池。修改候选会同步改变地点和进度预览。':'按阅读顺序混排。移出主归属后，内容回到目录顶层。'}</p>
       ${route.length?'<div class="pair"><span>'+escape(journey.join(' → '))+'</span>'+button('restart','从头试走')+'</div>':''}
       ${rows||'<p>尚无成员</p>'}
       <div class="labLine">${pick('newType',list(types))}<input id="newName" placeholder="新成员名称" maxlength="60">${button('create','新建')}</div>
@@ -422,9 +422,9 @@
       ${extra.length?'<div>额外收录</div>'+extra.map(p=>button('open',p.name,p.id)).join(' '):''}
       <p>关联不会把故事加入主线。${n.type==='分组'?'本组的主要成员继承人物与社团关联。':'以 # 开头的标签匹配所有同类地点。'}</p>
       ${inherited.length?'<p>继承自上层 · '+inherited.join('、')+'</p>':''}
-      <div class="linkChips">${n.links.map(l=>button('unlink',l+' ×',l)).join('')}</div>
-      <div class="labLine">${pick('linkTo',[['','角色、社团、地点或标签…'],...list(links.filter(l=>!n.links.includes(l)))])}${button('link','关联')}</div>
-      ${locations.length?heading('发生地点')+locations.map(p=>'<div class="pair">'+p+'<small>'+db.places[p].map(t=>'#'+t).join(' ')+'</small></div>').join(''):''}
+      <div class="linkChips">${n.links.map(l=>button('unlink',resources.placeLabel(l)+' ×',l)).join('')}</div>
+      <div class="labLine">${pick('linkTo',[['','角色、社团、地点或标签…'],...links.filter(l=>!n.links.includes(l)).map(l=>[l,resources.placeLabel(l)])])}${button('link','关联')}</div>
+      ${locations.length?heading('发生地点')+locations.map(p=>'<div class="pair">'+button('open',resources.placeLabel(p),resources.spots.get(p).id)+'<small>'+db.places[p].map(t=>'#'+t).join(' ')+'</small></div>').join(''):''}
       ${n.type==='分组'?'':'<div class="fields"><label class="wide">先经历入口'+pick('after',[['','无先后限制'],...choices(all().filter(x=>x.type==='入口'&&availableAfter(n,x)&&!descendants(n.id).has(x.id)))],n.after)+'</label></div>'}
       ${container(n)?progress(n):heading('前置条件 · 同时满足')+
         requirements.map(id=>'<div class="labLine">'+button('open',node(id).name,id)+'<small>'+completed(id)+' / '+node(id).required+'</small>'+button('unrequire','×',id)+'</div>').join('')+
@@ -455,12 +455,12 @@
       return;
     }
     if(n.space){
-      showWorkspaceRecord(n,{body,info,pathBar,inspectorTitle,button,escape,refs:resources.references(active)});
+      showWorkspaceRecord(n,{body,info,pathBar,inspectorTitle,button,escape,options,resources,atPlace,refresh:()=>render(),refs:resources.references(active)});
       bindIdentity(n);
       return;
     }
     const path=lineage(n.id).slice(0,-1);
-    const ready=!prerequisites(n).length;
+    const ready=resources.available(n)&&!prerequisites(n).length;
     const seen=db.done.has(active);
     if(!n.form){
       pathBar.innerHTML=escape(q('#catalogInit').value)+path.map(p=>' › '+button('open',p.name,p.id)).join('')+' › <b>'+escape(n.name)+'</b>';
@@ -470,7 +470,7 @@
       <b>${escape(n.phase)}</b></div>
       <div class="fields"><label class="wide">名称<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
       <label class="wide">${container(n)?'编排说明':'回顾文本'}<textarea id="labDetail" rows="2">${escape(n.detail)}</textarea></label></div>
-      ${container(n)?family(n):heading('经历模拟')+`<div class="pair">${seen?'已加入本世界的玩家历史':ready?'前置已满足':'仍有未达成的前置条件'}
+      ${container(n)?family(n):heading('经历模拟')+`<div class="pair">${seen?'已加入本世界的玩家历史':ready?'前置已满足':resources.available(n)?'仍有未达成的前置条件':'不适用于当前世界线'}
       ${button('experience',seen?'撤回经历':'模拟经历',active,!seen&&!ready)}</div>`}
       ${transitions(n)}
       ${n.type==='分组'?'<label class="labEpisode"><input type="checkbox" id="episode" '+(n.episode?'checked':'')+'> 在历史中合为一篇，按编排顺序回顾已经历的片段</label>':''}`;
@@ -524,6 +524,7 @@
     if(['up','down','remove','include','create'].includes(action))mountedTree=null;
     switch(action){
       case 'open':return select(id);
+      case 'tryPlace':db.place=id;return previews.testScene(db);
       case 'close':{
         const index=open.indexOf(id);
         open.splice(index,1);
@@ -556,7 +557,7 @@
         render();
         return previews.testScene(db);
       }
-      case 'experience':if(db.done.has(id))db.done.delete(id);else db.done.add(id);break;
+      case 'experience':if(!resources.available(n)&&!db.done.has(id))return;if(db.done.has(id))db.done.delete(id);else db.done.add(id);break;
       case 'require':if(q('#condition').value)(n.requires??=[]).push(q('#condition').value);break;
       case 'unrequire':n.requires=n.requires.filter(key=>key!==id);break;
     }
@@ -608,7 +609,7 @@
     created(id){mountedTree=null;select(id)}});
   function showIndex(){openIndex(resources,active)}
   q('#contentIndex').onclick=showIndex;
-  const previews=catalogPreview({node,all,home,container,prerequisites,pick,list,escape,button,render});
+  const previews=catalogPreview({node,all,home,container,prerequisites,pick,escape,button,render});
   q('#walkPreview').onclick=()=>previews.testScene(db);
   q('#historyPreview').onclick=()=>previews.preview(db);
   q('#reset').onclick=()=>openWorld(true);
