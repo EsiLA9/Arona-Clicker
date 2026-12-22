@@ -6,6 +6,7 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 .catalogPane{padding:16px 20px;overflow-wrap:anywhere}
 .outline-pane .catalogPane{display:flex;flex-direction:column;padding:0}
 #browseTreeLab{padding:6px 8px}
+#labHint:empty{display:none}
 #labHint{padding:10px 12px;background:#f5f9fc;color:var(--muted);font-size:12px}
 #scope,#kindFilter{flex:1}
 #matchCount:not(:empty),.labCount{background:#ffe18a;color:#574007;border-radius:4px;padding-inline:5px}

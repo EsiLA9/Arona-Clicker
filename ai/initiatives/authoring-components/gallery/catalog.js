@@ -8,14 +8,22 @@
   });
   const strip=q('#entryDocs');
   left.innerHTML=`<div class="browse-controls">
-    <div class="line"><b>故事浏览</b><button id="newRoot" title="新建顶层主题">＋</button><select id="lens" aria-label="分组方式">
+    <div class="line"><b>故事目录</b><button id="newRoot" title="新建顶层主题">＋</button></div>
+    <div hidden><select id="lens" aria-label="分组方式">
       <option>叙事目录</option><option>角色与社团</option><option>区域与地点</option><option>剧情阶段</option><option>抽取池</option>
-    </select></div>
+    </select>
     <input type="search" id="findStory" placeholder="名称、路径、人物或地点">
     <div class="line"><select id="scope" aria-label="工作范围"></select><select id="kindFilter" aria-label="资源类型"></select></div>
-    <div class="browse-legend"><output id="matchCount"></output></div>
+    <div class="browse-legend"><output id="matchCount"></output></div></div>
     </div><div id="browseTreeLab"></div><div id="labHint"></div>`;
   const tree=q('#browseTreeLab'),lens=q('#lens'),scope=q('#scope'),filter=q('#kindFilter'),find=q('#findStory');
+  // A folded pane cannot scroll until it has a layout box again.
+  let pendingReveal=false;
+  new ResizeObserver(()=>{
+    if(!pendingReveal||!tree.clientHeight)return;
+    pendingReveal=false;
+    tree.querySelector('[data-editor-placement-select][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+  }).observe(tree);
   const history=document.createElement('dialog');
   history.id='catalogHistory';
   document.body.append(history);
@@ -36,7 +44,6 @@
     const n=db.create(name,'分组');
     db.scope='';db.view=lens.selectedIndex=0;
     select(n.id);
-    tree.scrollTop=tree.scrollHeight;
   };
   const sessions=[];
   let db,active,open,folds;
@@ -92,14 +99,14 @@
     if(!open.includes(id))open.push(id);
     active=db.active=id;
     body.scrollTop=info.scrollTop=0;
-    render();
+    render(true);
   }
   function openWorld(reset=false){
     const index=q('#catalogInit').selectedIndex;
     if(reset||!sessions[index]){
       const sample=sampleCatalog(index===1);
       const id=index?'future':'chapter';
-      sessions[index]={...sample,active:id,open:index?[id]:[id,'explore','date'],folds:new Map(),view:0};
+      sessions[index]={...sample,active:id,open:index?[id]:[id,'explore','date'],folds:new Map(),paths:new Map(),view:0};
     }
     db=sessions[index];
     ({active,open,folds}=db);
@@ -108,7 +115,7 @@
     filter.innerHTML=options([['','全部类型'],...list(db.types)],db.filter);
     render();
   }
-  function drawTree(){
+  function drawTree(follow=false){
     const mode=lens.selectedIndex;
     const top=db.scroll?.get(JSON.stringify([mode,db.scope||'']))||0;
     const groups=all().filter(container);
@@ -141,16 +148,31 @@
     }
     if(mode===3)roots=grouped(db.phases,(n,label)=>n.phase===label);
     if(mode===4)roots=rows.filter(n=>n.type==='抽取池').map(n=>item(n,[],false,true));
-    const initial=refs.get(db.selectedKey)?.id===active?db.selectedKey:[...refs].find(([,n])=>n.id===active)?.[0];
+    // A folder may have focus without owning the current document.
+    const remembered=db.paths.get(active);
+    if(follow||!refs.has(db.selectedKey)){
+      const primary=active&&JSON.stringify(lineage(active).map(n=>n.id));
+      db.selectedKey=refs.has(remembered)?remembered:primary;
+      follow=true;
+    }
+    const initial=db.selectedKey;
     // Keep the shared tree renderer and its fold controls. Only Gallery rows use these gestures.
-    EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
+    const directory=EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
     const foldKey=key=>JSON.stringify([mode,scope.value,key]);
     for(const toggle of tree.querySelectorAll('[data-editor-expand]')){
       const key=toggle.dataset.editorPlacementKey;
       const closed=folds.get(foldKey(key))??(mode===0&&!scope.value&&['daily','society','event','characters','explore','abydos','scripts'].includes(refs.get(key)?.id));
       if(closed)toggle.click();
-      toggle.addEventListener('click',()=>folds.set(foldKey(key),toggle.ariaExpanded==='true'));
+      // The shared handler toggles aria-expanded during bubbling, after this listener.
+      toggle.addEventListener('click',()=>{
+        const closing=toggle.ariaExpanded==='true';
+        folds.set(foldKey(key),closing);
+        if(closing)return;
+        controls.get(db.selectedKey)?.setAttribute('aria-pressed','false');
+        db.selectedKey=key;
+        controls.get(key).setAttribute('aria-pressed','true');
+      });
     }
     for(const [key,row] of controls){
       const heading=row.parentElement,n=refs.get(key);
@@ -158,7 +180,7 @@
       const name=row.querySelector('.editor-directory-name');
       let pending;
       function openItem(){
-        db.selectedKey=key;
+        db.paths.set(n.id,key);
         select(n.id);
       }
       // Only rows with visible hierarchy controls need separate actions.
@@ -278,9 +300,16 @@
     filter.onchange=()=>{db.filter=filter.value;highlight()};
     highlight();
     tree.scrollTop=top;
+    if(follow&&controls.has(initial)){
+      directory.reveal(initial);
+      pendingReveal=!tree.clientHeight;
+      // reveal expands ancestors directly, without dispatching their click events.
+      for(let li=controls.get(initial).closest('li').parentElement.closest('li');li;li=li.parentElement.closest('li'))
+        folds.set(foldKey(li.dataset.editorPlacementKey),false);
+    }
     const scrollKey=JSON.stringify([mode,scope.value]);
     tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
-    q('#labHint').textContent=mode===2?'地点标签自动带出共享池与候选入口。':mode===1?'含主要归属上继承的人物和社团。':'单击内容打开实例。有箭头的行单击展开，双击名称改名。';
+    q('#labHint').textContent='';
   }
   lens.onchange=()=>{db.view=lens.selectedIndex;tree.scrollTop=0;drawTree()};
   scope.onchange=()=>{db.scope=scope.value;tree.scrollTop=0;drawTree()};
@@ -303,7 +332,7 @@
     const route=n.episode?n.members.filter(m=>m.primary).map(m=>node(m.id)).filter(child=>child.type==='入口'):[];
     const journey=route.map(child=>child.links.filter(l=>l==='聊天'||db.places[l]).join('、')||child.name);
     const candidates=all().filter(child=>allowed(n,child));
-    return '<div class="group">'+(pool?'抽取候选':'成员顺序')+'<small>'+button('focus',db.scope===n.id?'退出聚焦':'聚焦此范围')+'</small></div>'+
+    return '<div class="group">'+(pool?'抽取候选':'成员顺序')+'</div>'+
       `<p>${pool?'池内只接纳入口或其他池。修改候选会同步改变地点和进度预览。':'按阅读顺序混排。移出主归属后，内容回到目录顶层。'}</p>
       ${route.length?'<div class="pair"><span>'+escape(journey.join(' → '))+'</span>'+button('restart','从头试走')+'</div>':''}
       ${rows||'<p>尚无成员</p>'}
@@ -352,7 +381,7 @@
         requirements.map(id=>'<div class="labLine">'+button('open',node(id).name,id)+'<small>'+completed(id)+' / '+node(id).required+'</small>'+button('unrequire','×',id)+'</div>').join('')+
         '<div class="labLine">'+pick('condition',[['','引用分组或池…'],...choices(possible)])+button('require','添加')+'</div>'}`;
   }
-  function render(){
+  function render(follow=false){
     saveEntryPosition();
     const n=node(active);
     document.body.classList.toggle('editingEntry',!!n?.form);
@@ -364,7 +393,7 @@
       tab.title=item.type+' · '+item.name+' · '+item.id;
     }
     strip.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
-    drawTree();
+    drawTree(follow);
     if(!n){
       body.innerHTML='<p>当前世界线暂无内容。</p>'+button('index','新建内容');
       info.replaceChildren();
@@ -420,10 +449,6 @@
     const i=n.members.findIndex(m=>m.id===id);
     switch(action){
       case 'open':return select(id);
-      case 'focus':
-        db.scope=db.scope===active?'':active;
-        db.view=lens.selectedIndex=0;
-        break;
       case 'close':{
         const index=open.indexOf(id);
         open.splice(index,1);
@@ -544,13 +569,15 @@
           return;
         case 'confirm':
           db.remove(id);
+          db.paths.delete(id);
+          const changed=active===id;
           if(db.scope===id)db.scope='';
           if(open.includes(id))open.splice(open.indexOf(id),1);
           if(active===id){
             active=db.active=open.at(-1)??all()[0]?.id;
             if(active&&!open.length)open.push(active);
           }
-          render();
+          render(changed);
           inspect(active);
       }
     };
