@@ -141,6 +141,35 @@ describe('0726 Next change-only rendering plans',()=>{
     expect(host.hasAttribute('data-next-surface')).toBe(false);
     observer.disconnect();host.remove();
   });
+  it('publishes a changed host CSS declaration once and restores only owned properties',()=>{
+    const host=document.createElement('div'),root=theme(),painted=key('card');
+    host.style.cssText='--outside:one;--ac-primary:legacy !important;padding: 2px';
+    const plan=(color:string)=>compilePlan(resolveSurface(painted,undefined,spec('card',[solid('fill',color)],{
+      base:{layers:[solid('fill',color)],roles:{primary:paint(color),panel:paint(color),line:paint(color)}}
+    }),'default',resources,root));
+    const observer=new MutationObserver(()=>{});
+    observer.observe(host,{attributes:true,attributeFilter:['style']});
+    applyPlan(host,plan('#112233'));
+    const first=observer.takeRecords();
+    // Happy DOM and Chromium both emit one style attribute record for cssText publication.
+    expect(first.length).toBe(1);
+    expect(host.style.getPropertyValue('--outside')).toBe('one');
+    expect(host.style.getPropertyPriority('--ac-primary')).toBe('');
+    applyPlan(host,plan('#334455'));
+    expect(observer.takeRecords().length).toBe(1);
+    host.style.setProperty('--outside','two');
+    // A later non-Next write to an owned key is not silently overwritten on cleanup.
+    host.style.setProperty('--theme-node-primary','external');
+    observer.takeRecords();
+    clearPlan(host);
+    expect(observer.takeRecords().length).toBe(1);
+    expect(host.style.getPropertyValue('--ac-primary')).toBe('legacy');
+    expect(host.style.getPropertyPriority('--ac-primary')).toBe('important');
+    expect(host.style.getPropertyValue('--outside')).toBe('two');
+    expect(host.style.getPropertyValue('--theme-node-primary')).toBe('external');
+    expect(host.style.padding).toBe('2px');
+    observer.disconnect();
+  });
   it('puts protection behind the named ink only, never whole surface or business children',()=>{
     const host=document.createElement('div'),ink=document.createElement('span'),business=document.createElement('button');
     ink.dataset.nextInk='body';host.append(ink,business);

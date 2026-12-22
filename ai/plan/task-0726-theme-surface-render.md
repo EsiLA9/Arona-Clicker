@@ -52,3 +52,19 @@ MutationObserver 覆盖整棵宿主树和 body 背景，重复计划零节点及
 2026-12-23 · 云端独立绘制实现已接入候选。src/ui/presentation/next-render-plan.ts 将解析后的同一层序编译为 RenderPlan，纯色与等价多背景走 CSS（CSS 较上层在前）；变换、组透明度、混合或单图透明度用按 layerId/kind 复用的装饰层。原始 inline 值与优先级仅为写入所有权/回滚保存（不参与配色决策），离开时清除自己拥有的键，业务节点与焦点保留。前景保护只施加到明确命名的局部文本元素，不对整个宿主盖白层。
 
 npm test -- tests/ui/theme/next-surface-resolver.test.ts 1 文件 10 项通过（.test-artifacts/theme-surface-r1-summary.json、theme-surface-r1.log）。首次 Chromium 路径包装器失败，改用本环境可用的 Chromium/CDP，在独立真实浏览器测试页中通过：纯色 rgb(255,0,0)，CSS 90° 半透明渐变在黄底之上，装饰组 opacity=0.5 业务按钮 opacity=1，body 子树重复同一计划 MutationObserver=0，改变背景后业务焦点保留。保存 .test-artifacts/theme-surface-fixture-cdp.log、theme-surface-fixture.png、theme-surface-fixture.html、theme-surface-fixture-run.mjs。此证明不替代游戏入口；真实整场景、旧品牌头部回归和 0734 禁用旧服务验证仍由联合验收完成。
+
+### 真实游戏高频写入复核
+
+0732 的首次真实性能报告显示初始化与切换时每宿主逐项 CSS setProperty 会触发数千次可观测 style 属性更新。保留相同的明确变量覆盖及所有权，不因性能根据 DOM 推断应该继承哪个值。改为在临时 CSS 声明中处理普通属性，安全生成的颜色变量在内存聚合，最后每个宿主至多一次声明发布；不变计划直接跳过。退出恢复已持有键的原值和优先级，保留业务的其他属性，也不撤销之后由其他写入器更新的键。新增用例再次经 npm test -- tests/ui/theme/next-surface-resolver.test.ts 验证 11/11；真实 Chromium 独立夹具亦再次通过。
+
+使用同一夏莱主厅（设施页签）、1280×720、实际业务帧 10、50 个 Next 已提交绘制计划，先预热两次，各测十次。首轮完整游戏证据另存 theme-next-performance-before-batch.json；优化后专用真实游戏脚本 .test-artifacts/theme-performance-dedicated.mjs 输出 theme-next-performance-after-batch.json，另外保留中间诊断与写入批处理回执。可比较全树属性数及根 style 写入；当前 CSS 批处理没有改变需要绘制的实际层数。
+
+| 操作 | 全树属性变更中位（之前 → 之后） | 根 style 次数中位 | 提交/布局耗时中位 ms（之前 → 之后） |
+| --- | ---: | ---: | ---: |
+| 初次构建 | 5801 → 249.5 | 109 → 1 | 94.45 → 152.50 |
+| 单项主色变化 | 4762 → 133 | 84 → 1 | 56.40 → 64.15 |
+| 无变化刷新 | 11 → 1 | 0 → 0 | 16.35 → 13.90 |
+| 切回 Legacy | 5948 → 378 | 245 → 137 | 64.50 → 58.45 |
+| 切到 Next | 5801 → 241 | 109 → 1 | 92.40 → 120.75 |
+
+本轮确认写入减少，不宣称所有场景耗时加快。云端不同轮运行的时间波动较大（例如另一轮批处理后切 Next 中位 96.55ms，最慢 110.10ms；最后一轮最慢 333.40ms）；应由负责人在常用设备继续观察实际手感。无变化刷新通常只剩一次确实增加的调试计数 data-ui-refresh-theme；最后一轮最坏样本伴随其他行为刷新出现普通按钮 disabled/title/aria-disabled/data-area-map-open 更新及七个业务节点替换，根 style 仍为 0。这并非全页 Next 装饰反复重建，亦不把普通业务行为刷新记作颜色写入。独立夹具对相同计划严格证明零节点、零属性写入。

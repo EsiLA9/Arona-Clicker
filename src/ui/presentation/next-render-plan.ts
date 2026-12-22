@@ -120,24 +120,79 @@ interface DecorMount {node:HTMLElement;owned:OwnedFields;children:Map<string,Dec
 interface Mount {plan:RenderPlan;owned:OwnedFields;children:Map<string,DecorMount>;plates:Map<HTMLElement,OwnedFields>;}
 const owned=():OwnedFields=>({originalStyles:new Map(),originalAttrs:new Map(),styles:{},attrs:{},writtenStyles:new Map()});
 const mounts=new WeakMap<HTMLElement,Mount>();
-function sync(el:HTMLElement,state:OwnedFields,styles:Fields,attrs:Fields){
-  for(const old of Object.keys(state.styles)){
-    if(old in styles)continue;
-    const baseline=state.originalStyles.get(old)!;
-    const wrote=state.writtenStyles.get(old);
-    if(wrote&&el.style.getPropertyValue(old)===wrote.value&&el.style.getPropertyPriority(old)===wrote.priority){
-      if(baseline.value)el.style.setProperty(old,baseline.value,baseline.priority);
-      else el.style.removeProperty(old);
+// All keys added by the plan still have independent ownership records. A detached
+// declaration is used only as a CSSOM write buffer (never for color decisions).
+// Publishing its normalized declaration once avoids hundreds of observable style
+// attribute mutations while preserving author properties and !important priorities.
+const styleBuffers=new WeakMap<Document,HTMLElement>();
+function syncStyles(el:HTMLElement,state:OwnedFields,styles:Fields) {
+  const remove=Object.keys(state.styles).filter(key=>!(key in styles));
+  const updates=Object.entries(styles).filter(([key,value])=>state.styles[key]!==value);
+  if(!remove.length&&!updates.length)return;
+  const batch=remove.length+updates.length>1;
+  const before=el.style.cssText;
+  const isVar=(k:string)=>k.startsWith('--');
+  // The great majority of theme writes are non-shorthand numeric/color
+  // variables. Aggregate these declarations in JS, while normal CSS values
+  // (URL quoting, shorthands, etc.) always use the browser parser.
+  const bulkVars=batch && [...remove,...updates.map(([k])=>k)].filter(isVar).length>4
+    && updates.every(([k,v])=>!isVar(k)||(/^--[a-zA-Z0-9_-]+$/.test(k)&&/^[a-zA-Z0-9#().,%+_ -]+$/.test(v)));
+  let target=el.style;
+  const needsCssBuffer=batch&&(!bulkVars||remove.some(k=>!isVar(k))||updates.some(([k])=>!isVar(k)));
+  if(needsCssBuffer){
+    let buffer=styleBuffers.get(el.ownerDocument);
+    if(!buffer){
+      buffer=el.ownerDocument.createElement('div');
+      styleBuffers.set(el.ownerDocument,buffer);
     }
-    state.writtenStyles.delete(old);
-    state.originalStyles.delete(old);
+    target=buffer.style;
+    target.cssText=before;
   }
-  for(const [key,value] of Object.entries(styles)){
-    if(state.styles[key]===value)continue;
-    if(!state.originalStyles.has(key))state.originalStyles.set(key,{value:el.style.getPropertyValue(key),priority:el.style.getPropertyPriority(key)});
-    el.style.setProperty(key,value);
+  const variables=new Map<string,SavedStyle|null>();
+  for(const key of remove){
+    const baseline=state.originalStyles.get(key)!;
+    const wrote=state.writtenStyles.get(key);
+    if(wrote&&target.getPropertyValue(key)===wrote.value&&target.getPropertyPriority(key)===wrote.priority){
+      if(bulkVars&&isVar(key)) variables.set(key,baseline.value?baseline:null);
+      else if(baseline.value)target.setProperty(key,baseline.value,baseline.priority);
+      else target.removeProperty(key);
+    }
+    state.writtenStyles.delete(key);
+    state.originalStyles.delete(key);
+  }
+  for(const [key,value] of updates){
+    if(!state.originalStyles.has(key))state.originalStyles.set(key,{value:target.getPropertyValue(key),priority:target.getPropertyPriority(key)});
+    if(bulkVars&&isVar(key))variables.set(key,{value,priority:''});
+    else target.setProperty(key,value);
+  }
+  if(batch){
+    let final=target.cssText;
+    if(bulkVars){
+      // Read the browser's validated declarations, preserving every other key,
+      // order and priority. Only newly generated safe variables bypass per-key
+      // CSS setters; the whole resulting block is parsed once on publication.
+      const pieces:string[]=[];
+      const declaration=(key:string,value:SavedStyle)=>key+':'+value.value+(value.priority?' !important':'')+';';
+      for(let i=0;i<target.length;i++){
+        const key=target.item(i);
+        if(variables.has(key)){
+          const replacement=variables.get(key);variables.delete(key);
+          if(replacement)pieces.push(declaration(key,replacement));
+        }else pieces.push(declaration(key,{value:target.getPropertyValue(key),priority:target.getPropertyPriority(key)}));
+      }
+      for(const [key,value] of variables)if(value)pieces.push(declaration(key,value));
+      final=pieces.join('');
+    }
+    if(final!==before)el.style.cssText=final;
+  }
+  // Normalize from the published declaration rather than assuming the browser
+  // preserved the input spelling (notably rgba, shorthands and priorities).
+  for(const [key] of updates){
     state.writtenStyles.set(key,{value:el.style.getPropertyValue(key),priority:el.style.getPropertyPriority(key)});
   }
+}
+function sync(el:HTMLElement,state:OwnedFields,styles:Fields,attrs:Fields){
+  syncStyles(el,state,styles);
   for(const old of Object.keys(state.attrs)){
     if(old in attrs)continue;
     const baseline=state.originalAttrs.get(old);
@@ -189,9 +244,9 @@ function syncPlates(host:HTMLElement,mount:Mount,plan:RenderPlan){
   for(const [el,s] of mount.plates)if(!keep.has(el)){sync(el,s,{},{});mount.plates.delete(el);}
 }
 function same(a:RenderPlan,b:RenderPlan):boolean{
-  return a.fingerprint===b.fingerprint&&a.revision===b.revision&&surfaceKeyId(a.key)===surfaceKeyId(b.key)
+  return a===b||(a.fingerprint===b.fingerprint&&a.revision===b.revision&&surfaceKeyId(a.key)===surfaceKeyId(b.key)
     &&JSON.stringify(a.vars)===JSON.stringify(b.vars)&&JSON.stringify(a.styles)===JSON.stringify(b.styles)
-    &&JSON.stringify(a.attrs)===JSON.stringify(b.attrs)&&JSON.stringify(a.children)===JSON.stringify(b.children);
+    &&JSON.stringify(a.attrs)===JSON.stringify(b.attrs)&&JSON.stringify(a.children)===JSON.stringify(b.children));
 }
 export function applyPlan(host:HTMLElement,plan:RenderPlan):void{
   let mount=mounts.get(host);
