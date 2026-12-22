@@ -199,12 +199,29 @@ svg{color:#306ca0}
 /* 样册工作台 */
 body:has(#entryChrome){padding:0;gap:0}
 #entryChrome{display:block;margin:0 0 6px;flex:none;background:white;color:#203953;font:12px/1.4 "Microsoft YaHei UI",sans-serif}
-#entryChrome nav{display:flex;align-items:center;gap:12px;overflow-x:auto;width:100%;padding:0 8px;margin:0;height:100px;box-sizing:border-box}
+#entryChrome nav{display:flex;align-items:center;gap:4px;width:100%;padding:0 8px;margin:0;height:100px;box-sizing:border-box}
 #entryChrome button,#entryChrome select,#entryChrome a{font:inherit;border-radius:4px;white-space:nowrap;color:inherit}
 #entryChrome nav :is(button,select,a){height:24px;min-height:24px;box-sizing:border-box;padding:2px 5px}
 #entryChrome select{max-width:175px}
 #entryChrome nav label{display:flex;align-items:center;gap:6px;white-space:nowrap}
-#entryChrome nav strong{margin-right:auto;white-space:nowrap}
+#entryChrome .ribbonScroll{display:flex;align-items:center;flex:1;overflow-x:auto;scrollbar-width:thin}
+#entryChrome nav strong{white-space:nowrap;margin:0 14px 0 6px;color:var(--accent);line-height:1.8}
+.ribbonScroll strong span{display:block;font-weight:400;color:var(--muted);letter-spacing:.2em}
+.ribbonGroup{display:grid;flex:none;grid-template-rows:1fr auto;height:90px;padding:0 12px;position:relative}
+.ribbonGroup:before{content:"";position:absolute;left:0;top:7%;height:86%;width:1px;background:var(--line)}
+.ribbonGroup small{text-align:center;font-size:11px;color:var(--muted)}
+.ribbonBody,.ribbonStack{display:flex;align-items:center;gap:6px}
+.ribbonStack{flex-direction:column;align-items:stretch;justify-content:center;gap:3px}
+#entryChrome nav button{display:inline-flex;align-items:center;gap:5px}
+#entryChrome nav button[aria-pressed=true]{color:var(--accent);background:#e1f3fc}
+#entryChrome nav select{border:1px solid var(--line);background:white}
+#entryChrome nav select:disabled{opacity:.48}
+#entryChrome[data-size=expanded] .ribbonLarge{flex-direction:column;justify-content:center;height:60px;min-width:56px;padding-inline:8px}
+#entryChrome[data-size=expanded] .ribbonLarge svg{width:26px;height:26px;stroke-width:1.5;color:var(--accent)}
+#entryChrome[data-size=compact] :is(.ribbonGroup small,strong span){display:none}
+#entryChrome[data-size=compact] .ribbonGroup{height:26px;padding-inline:6px;display:flex}
+#entryChrome[data-size=compact] .ribbonStack{flex-direction:row}
+#entryChrome #foldRibbon{flex:none}
 #entryChrome nav button{border:0;background:transparent;cursor:pointer}
 #entryChrome nav :is(a,button):hover{background:#edf7fd}
 #entryChrome svg,.demoRail svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
@@ -246,6 +263,3 @@ body:has(#entryChrome){padding:0;gap:0}
 #entryDocs button:last-child{width:24px}
 #entryDocs button:enabled:hover,#views button:hover{background:#dcecf6}
 #entryDocs button:disabled{opacity:.35}
-#views{background:#eaf1f6;padding:3px}
-#entryChrome #views button{padding-inline:10px}
-#entryChrome #views [aria-pressed=true]{background:white;color:var(--accent);box-shadow:0 1px 3px #20395324}

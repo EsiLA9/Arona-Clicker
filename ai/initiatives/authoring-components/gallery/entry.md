@@ -2,6 +2,17 @@
 
 打开 [通用 Demo](index.html) 默认进入故事编排。顶部「入口样例」保留 [StoryEntry 表单](entry.html)，两种实验分别使用独立的内存样本。本页补充 0686 的组合对照。以 authoring-view.ts、linked-story-combobox.ts、relations-view.ts 和 condition-tree-dialog.ts 为参照。页面采用内存样本，尚未提取通用组件。
 
+### 顶部功能区
+
+沿用高级编辑器的展开与紧凑两档。拖动下沿、双击把手或点右侧箭头切换。布局预设会重新展开相应窗格。单独点「目录」「检查器」可自由组合，手动收起后取消预设高亮。「恢复布局」同时恢复三栏、默认宽度和展开的功能区。
+
+在 index.html 的 .ribbonScroll 中复制 .ribbonGroup 即可添加一组，末尾 small 提供组名。组内用 .ribbonBody 横排，可混用以下模块。
+
+- .ribbonLarge 用于试走等主要命令，展开时图上文下。
+- .ribbonStack 叠放短命令，紧凑时横排。独立开关和互斥选择都用 aria-pressed 表示当前状态。
+- label 包裹 select 可切换环境或尺寸。紧凑时标签与选项同行。
+- data-icon 对应 entry-chrome.js 中的 paths。省略属性即可放普通文字命令。
+
 左侧工作区栏常驻，故事编排与入口样例同属「故事」。数据包和 IAS 仅预留入口。故事内部的分组方式由目录上方的下拉框切换。
 
 ## 故事编排试用

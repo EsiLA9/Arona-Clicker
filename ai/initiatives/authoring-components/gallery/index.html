@@ -7,17 +7,52 @@
 <link rel="stylesheet" href="catalog.css">
 <script defer src="catalog-sample.js"></script><script defer src="catalog.js"></script>
 <body>
-<nav><strong>高级编辑器　·　组件样册</strong>
-<div id="workspaceChoice"><button id="catalogMode">故事编排</button><button id="entryMode">入口样例</button></div>
-<label class="catalogOnly">世界线<select id="catalogInit"><option>Kivotos-R</option><option>千禧 IF</option></select></label>
-<button class="catalogOnly" id="walkPreview">情境试走</button>
-<button class="catalogOnly" id="historyPreview">玩家历史</button>
-<div id="views" aria-label="工作区视图">
-<button data-view="both">三栏</button><button data-view="left">双栏查阅</button><button data-view="none">专注正文</button>
-</div>
-<label>场景 <select id="scene"><option>当前编辑</option><option>只读版本</option><option>剧情缺失</option></select></label>
-<label>检查器 <select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option><option value="custom" hidden>自定义</option></select></label>
-<button id="restoreLayout">恢复布局</button><button id="reset">重置样例</button></nav>
+<nav aria-label="样册功能区">
+  <div class="ribbonScroll">
+    <strong>高级编辑器<span>组件样册</span></strong>
+    <div class="ribbonGroup">
+      <div id="workspaceChoice" class="ribbonStack">
+        <button id="catalogMode" data-icon="tree">故事编排</button>
+        <button id="entryMode" data-icon="edit">入口样例</button>
+      </div>
+      <small>样例</small>
+    </div>
+    <div class="ribbonGroup">
+      <div class="ribbonBody">
+        <label class="catalogOnly">世界线<select id="catalogInit"><option>Kivotos-R</option><option>千禧 IF</option></select></label>
+        <label>场景<select id="scene"><option>当前编辑</option><option>只读版本</option><option>剧情缺失</option></select></label>
+        <button class="ribbonLarge" id="reset" data-icon="reset">重置样例</button>
+      </div>
+      <small>样例环境</small>
+    </div>
+    <div class="ribbonGroup catalogOnly">
+      <div class="ribbonBody">
+        <button class="ribbonLarge" id="walkPreview" data-icon="play">情境试走</button>
+        <button class="ribbonLarge" id="historyPreview" data-icon="history">玩家历史</button>
+      </div>
+      <small>玩家预览</small>
+    </div>
+    <div class="ribbonGroup">
+      <div id="views" aria-label="工作区视图">
+        <button class="ribbonLarge" data-icon="both" data-view="both">三栏</button>
+        <button class="ribbonLarge" data-icon="left" data-view="left">双栏查阅</button>
+        <button class="ribbonLarge" data-icon="focus" data-view="none">专注正文</button>
+      </div>
+      <small>布局预设</small>
+    </div>
+    <div class="ribbonGroup">
+      <div class="ribbonBody">
+        <div class="ribbonStack">
+          <button id="toggleDirectory" data-icon="directory">目录</button>
+          <button id="toggleInspector" data-icon="inspector">检查器</button>
+        </div>
+        <label>检查器宽度<select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option><option value="custom" hidden>自定义</option></select></label>
+        <button class="ribbonLarge" id="restoreLayout" data-icon="restore">恢复布局</button>
+      </div>
+      <small>窗格</small>
+    </div>
+  </div>
+</nav>
 <main class="demo">
 <div class="pane outline-pane">
   <div class="browse-controls">

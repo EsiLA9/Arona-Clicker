@@ -3,6 +3,25 @@
   const nav=document.querySelector('body > nav'), main=document.querySelector('main.demo');
   if(!nav || !main || document.querySelector('#entryChrome'))return;
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+  const paths={
+    tree:'M4 3h6v5H4zM7 8v11h6M7 12h6M13 10h7v4h-7zM13 17h7v4h-7z',
+    edit:'M12 4H4v16h16v-8M10 14l1-4 8-8 3 3-8 8z',
+    reset:'M4 11a8 8 0 1 1 2 7M4 5v6h6',
+    play:'M6 4v16l13-8z',
+    history:'M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l4 2',
+    both:'M3 4h18v16H3zM8 4v16m8-16v16',
+    left:'M3 4h18v16H3zM9 4v16',
+    focus:'M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5M8 10h8m-8 4h6',
+    directory:'M3 4h18v16H3zM9 4v16M6 8v8',
+    inspector:'M3 4h18v16H3zM15 4v16M18 8v8',
+    restore:'M20 10a8 8 0 1 0-2 8M20 4v6h-6M8 10v5h6'
+  };
+  for(const button of nav.querySelectorAll('[data-icon]'))
+    button.insertAdjacentHTML('afterbegin',icon(paths[button.dataset.icon]));
+  for(const group of nav.querySelectorAll('.ribbonGroup')){
+    group.setAttribute('role','group');
+    group.setAttribute('aria-label',group.querySelector('small').textContent);
+  }
   const chrome=document.createElement('header');
   chrome.id='entryChrome';
   nav.before(chrome);
@@ -110,6 +129,15 @@
   const left=splitter(panes[0],'目录',1,238),right=splitter(panes[2],'检查器',-1,260);
   panes[1].before(left.el);
   panes[1].after(right.el);
+  left.toggle=q('#toggleDirectory');
+  right.toggle=q('#toggleInspector');
+  for(const side of [left,right])side.toggle.onclick=()=>{
+    // Leave focus mode without reopening the opposite pane.
+    for(const item of [left,right])item.folded=item.pane.hidden;
+    mode='both';
+    side.folded=!side.folded;
+    layout();
+  };
   function layout(){
     left.el.hidden=mode==='none';
     right.el.hidden=mode!=='both';
@@ -117,6 +145,7 @@
     for(const side of [left,right]){
       const {pane,el,folded,handle,label}=side;
       pane.hidden=el.hidden||folded;
+      side.toggle.setAttribute('aria-pressed',String(!pane.hidden));
       el.classList.toggle('folded',folded);
       handle.title=(folded?'展开':'收起')+label;
       handle.setAttribute('aria-label',handle.title);
@@ -130,7 +159,7 @@
     width.disabled=right.pane.hidden;
     if(r&&width.value==='custom')width.selectedOptions[0].textContent=Math.round(r)+' px';
     for(const button of q('#views').children)
-      button.setAttribute('aria-pressed',String(mode===button.dataset.view));
+      button.setAttribute('aria-pressed',String(mode===button.dataset.view&&!left.folded&&!right.folded));
   }
   width.onchange=()=>{right.width=Number(width.value)||undefined;layout()};
   for(const button of q('#views').children)button.onclick=()=>{
