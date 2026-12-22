@@ -1,6 +1,7 @@
 import { UIContext } from '../../runtime/context';
 import { getSpotReveal, describeCondition, getSpotYieldBreakdown } from '../tooltip/tooltip';
 import { cardAccent, accentPalette } from '../../presentation/color-scheme';
+import { nextCardStyle } from '../../presentation/next-surface';
 import { themeTreeFromThemeDef, themeTreeFromGroup, themeTreeToInlineStyle } from '../../presentation/theme-tree';
 import { TagPath } from '../../../engine/core/tag';
 import { renderPresentationHostBackground } from '../../presentation/presentation-service';
@@ -107,7 +108,9 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
       // 设施自有主题：声明 theme 或 colorGroupId 时，构建其 ThemeTree 并作用域化落到卡片
       // （绕过全局参考树，直接 fill styles），使 Spot 卡片自带主题色而不影响整页。
       let spotStyleAttr = accentStyle;
-      if (resolvedPresentation?.theme || spot.theme || spot.colorGroupId) {
+      if (ctx.background?.next) {
+        spotStyleAttr=nextCardStyle(ctx,resolvedPresentation?.theme ?? spot.theme ?? {colorGroupId:spot.colorGroupId});
+      } else if (resolvedPresentation?.theme || spot.theme || spot.colorGroupId) {
         const getGroup = (id: string) => ctx.game.registry.colorGroups.get(id);
         const tree = resolvedPresentation?.theme || spot.theme
           ? themeTreeFromThemeDef(resolvedPresentation?.theme ?? spot.theme!, getGroup)

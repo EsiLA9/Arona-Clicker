@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { EnhancementDef } from '../../data-services/contracts/enhancement';
+import { nextTheme, nextVars, surfaceInk, withGroup } from './next-surface';
 import type { BackgroundLayerDef, ThemeDef, ThemeNodeName } from '../../engine/types/theme';
 import { composeThemeBackground, type ResolvedTheme } from '../../engine/core/theme-runtime';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
@@ -293,6 +294,15 @@ export function projectSelectorTheme(ctx: UIContext, kind: SelectorNodeKind, foc
     ?? themeColorBackgroundIgnored(selected.theme)
     ?? runtime.systemColorLayerIgnored;
 
+  const adapt=(t:ThemeDef)=>withGroup(t,t.colorGroupId?ctx.game.colorSystem.getGroup(t.colorGroupId as import('../../engine/types/character').ColorGroupId):undefined);
+  if(ctx.background.next && selected.theme) {
+    const local=adapt(selected.theme);
+    const resolved=currentArea ? nextTheme(adapt(currentArea),local) : nextTheme(local);
+    Object.assign(tokens,resolved.tokens);
+    palette=[resolved.nodes.primary,resolved.nodes.active];
+    nodeOverrides.clear();
+    for(const [key,value] of Object.entries(resolved.nodes)) nodeOverrides.set(key as ThemeNodeName,value);
+  }
   const primary = tokens.primary ?? focus.primary ?? runtimePrimary;
   const tree = buildThemeTree(tokens, primary, palette, nodeOverrides);
   const focusPresentation = buildPresentationView(selected.theme?.presentation, ctx.game.pics, {
@@ -330,7 +340,11 @@ export function projectSelectorTheme(ctx: UIContext, kind: SelectorNodeKind, foc
     layers: composeThemeBackground(mergeSelectorBackgrounds(baseBackground, focusBackground, areaBackground).layers),
     systemColorLayerIgnored,
   }, tree);
-  const canvasInk = background.ink?.text ?? INK_ON_DARK;
+  if(ctx.background.next) {
+    background.next=true;
+    if(selected.theme) Object.assign(tree,nextVars(Object.fromEntries(nodeOverrides) as Record<ThemeNodeName,string>));
+  }
+  const canvasInk = ctx.background.next ? surfaceInk(background,tree).text : background.ink?.text ?? INK_ON_DARK;
   tree['--ink-on-canvas'] = canvasInk;
   tree['--muted-on-canvas'] = `color-mix(in srgb, ${canvasInk} 58%, transparent)`;
   return {

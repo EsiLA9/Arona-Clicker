@@ -1,3 +1,4 @@
+import { surfaceInk } from '../presentation/next-surface';
 import { characterFacts } from '../presentation/character-facts';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
@@ -12,6 +13,7 @@ import type { AuthoringProjectIndex } from '../../data-services/authoring/author
 
 export interface PresentationHostStateResult {
   background: BackgroundView;
+  protection?: boolean;
   textColorMode: PresentationTextColorMode;
   source: 'state' | 'default' | 'parent' | 'auto';
   /** 宿主自身背景图层的合成代表色；无自有背景层时为 null（此时沿用 auto 语义色）。 */
@@ -61,7 +63,7 @@ export interface UIContext {
   entityPresentation?: GameReadModel['entityPresentation'];
   /** 宿主背景使用自有图层或按 ThemeTree 生成的语义底色；需要页面底图时显式传 inheritGlobal=true。 */
   backgroundForHost(hostId: string, inheritGlobal?: boolean, state?: PresentationHostState): BackgroundView;
-  presentationHostState(hostId: string, state?: PresentationHostState): PresentationHostStateResult;
+  presentationHostState(hostId: string, state?: PresentationHostState, vars?: BackgroundView['themeVars']): PresentationHostStateResult;
   textColorModeForHost(hostId: string, state?: PresentationHostState): PresentationTextColorMode;
   hoverTextColorModeForHost(hostId: string): PresentationTextColorMode;
 }
@@ -133,10 +135,16 @@ export function createUIContext(
       base: themeBaseColorForState(state, background?.themeVars),
     });
   };
-  const resolveTextColorMode = (hostId: string, state: PresentationHostState): Pick<PresentationHostStateResult, 'textColorMode' | 'source'> => {
+  const resolveTextColorMode = (hostId: string, state: PresentationHostState, vars=background?.themeVars): Pick<PresentationHostStateResult, 'textColorMode' | 'source' | 'protection'> => {
     // auto 的语义：宿主自带背景图层时按「多图层合成色」判定深浅，否则维持语义色。
-    const concrete = (mode: PresentationTextColorMode, source: PresentationHostStateResult['source']): Pick<PresentationHostStateResult, 'textColorMode' | 'source'> => {
+    const concrete = (mode: PresentationTextColorMode, source: PresentationHostStateResult['source']): Pick<PresentationHostStateResult, 'textColorMode' | 'source' | 'protection'> => {
       if (mode !== 'auto') return { textColorMode: mode, source };
+      if(background?.next) {
+        const view=context.backgroundForHost(hostId,false,state);
+        if(!presentationView.hasHost(hostId) && state==='default') return {textColorMode:'auto',source};
+        const ink=surfaceInk(view,vars??{},themeBaseColorForState(state,vars)??undefined);
+        return {textColorMode:ink.text==='#ffffff'||ink.protect?'light':'dark',source,protection:ink.protect};
+      }
       const ink = hostInk(hostId, state);
       return ink ? { textColorMode: ink.textColorMode, source } : { textColorMode: 'auto', source };
     };
@@ -200,12 +208,12 @@ export function createUIContext(
         state,
         inheritGlobal,
       });
-      return { layers, ...geometry, decoration };
+      return { layers, ...geometry, decoration, ...(background?.next ? {next:true} : {}) };
     },
-    presentationHostState: (hostId, state: PresentationHostState = 'default') => ({
+    presentationHostState: (hostId, state: PresentationHostState = 'default', vars) => ({
       background: context.backgroundForHost(hostId, false, state),
-      ink: hostInk(hostId, state),
-      ...resolveTextColorMode(hostId, state),
+      ink: background?.next ? null : hostInk(hostId, state),
+      ...resolveTextColorMode(hostId, state, vars),
     }),
     textColorModeForHost: (hostId, state: PresentationHostState = 'default') => resolveTextColorMode(hostId, state).textColorMode,
     hoverTextColorModeForHost: hostId => resolveTextColorMode(hostId, 'active').textColorMode,

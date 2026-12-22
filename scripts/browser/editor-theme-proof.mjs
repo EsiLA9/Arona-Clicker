@@ -27,6 +27,58 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   await wait(() => visible('#world-editor-launch'), 'office not open');
   const player = await gameTheme();
   const playerColor = await css();
+  if (process.argv.includes('--next-theme')) {
+    const {writeFile} = await import('node:fs/promises');
+    await clickVisible('#theme-palette-btn');
+    await clickVisible('[data-theme-lab]');
+    const matrix=await evaluate(`Array.from(document.querySelector('[data-scene]').options).slice(1).map(o=>{
+      const select=o.parentElement;
+      select.value=o.value;
+      select.dispatchEvent(new Event('change'));
+      return [o.textContent,document.querySelector('[data-scene-preview] span').textContent];
+    })`);
+    console.log(matrix);
+    assert.ok(matrix.some(([name,value])=>name==='夏莱资料室' && value.includes('#3b82f6')));
+    assert.ok(matrix.some(([name,value])=>name==='主题实验室' && value.includes('#2563eb')));
+    await evaluate("document.querySelector('[data-scene]').selectedIndex=0;document.querySelector('[data-scene]').dispatchEvent(new Event('change'))");
+    const evidence=[];
+    for(let i=0;i<6;i++){
+      const start=performance.now();
+      await clickVisible('.theme-lab [data-toggle]');
+      const next=i%2===0;
+      await wait(()=>evaluate("document.documentElement.hasAttribute('data-theme-next')==="+next),'pipeline did not switch');
+      assert.equal(await gameTheme(),player);
+      const result=await evaluate(`({source:__ui.themeSource,layers:document.querySelectorAll('.console-background-layer').length,
+        canvas:document.querySelectorAll('body > .console-background').length,
+        panel:getComputedStyle(document.documentElement).getPropertyValue('--theme-node-panel')})`);
+      assert.equal(result.canvas,1);
+      evidence.push({next,ms:performance.now()-start,...result});
+      if(i<2){
+        await evaluate("document.querySelector('.theme-lab').style.visibility='hidden'");
+        await evaluate("document.querySelector('.theme-lab').close()");
+        await evaluate("document.querySelector('[data-theme-float-close]')?.click()");
+        const shot=await send('Page.captureScreenshot',{format:'png'});
+        await writeFile('.test-artifacts/theme-'+(next?'next':'legacy')+'.png',Buffer.from(shot.data,'base64'));
+        await clickVisible('#theme-palette-btn');
+        await clickVisible('[data-theme-lab]');
+      }
+    }
+    assert.equal(await css(),playerColor);
+    console.log(JSON.stringify(evidence));
+    await clickVisible('.theme-lab [data-toggle]');
+    await clickVisible('.theme-lab form button');
+    await evaluate("document.querySelector('[data-theme-float-close]')?.click()");
+    const changes=await evaluate(`(() => {
+      const observer=new MutationObserver(()=>{});
+      observer.observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+      const t=performance.now();
+      for(let i=0;i<5;i++) __ui.refreshTheme();
+      const writes=observer.takeRecords().length;
+      observer.disconnect();
+      return {writes,ms:performance.now()-t};
+    })()`);
+    console.log('Five refreshes',changes);
+  }
   await openEditor();
   const header = '[data-editor-workspace-header]';
   const ribbon = '[data-editor-ribbon-scroll]';

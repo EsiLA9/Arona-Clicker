@@ -140,7 +140,7 @@ export class EditorWorkspaceTheme {
     if (layer.groupId && !this.game.registry.colorGroups.has(layer.groupId)) throw new Error('Missing editor color group');
     const manager = new RuntimeThemeManager(layer => this.game.colorSystem.themeFromThemeDef({ colorGroupId: layer.groupId, tokens: layer.tokens }));
     manager.setPlayer(layer);
-    return this.project(manager.resolve());
+    return this.project({...manager.resolve(),inputLayer:layer});
   }
 
   private fail(): void {

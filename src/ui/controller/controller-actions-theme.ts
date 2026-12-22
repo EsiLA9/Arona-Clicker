@@ -2,11 +2,15 @@
 // ui/controller-actions-theme.ts — UI 控制器：主题选择与实体主题槽事件
 // ============================================================
 
+import { openThemeLab } from './theme-lab';
 import type { UIController } from './controller';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 
 /** 绑定主题交互事件（render 后调用）。 */
 export function bindThemeActions(ctrl: UIController, scope: ParentNode = ctrl.root): void {
+  scope.querySelectorAll<HTMLButtonElement>('[data-theme-lab]').forEach(button => {
+    button.onclick = () => openThemeLab(ctrl);
+  });
   scope.querySelectorAll<HTMLButtonElement>('[data-open-user-theme]').forEach(button => {
     button.addEventListener('click', () => withSurfaceStyles(ctrl, 'theme', button, () => ctrl.openUserThemeEditor()));
   });

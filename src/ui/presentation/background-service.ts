@@ -40,6 +40,7 @@ export interface BackgroundDecorationView {
 }
 
 export interface BackgroundView {
+  next?: boolean;
   layers: readonly BackgroundViewLayer[];
   systemColorLayerIgnored?: boolean;
   shape?: PresentationShape;
@@ -141,8 +142,11 @@ export function buildBackgroundDecorationView(decoration: PresentationDecoration
 export function renderBackground(view: BackgroundView, className = 'console-background', hoverView?: BackgroundView, id?: string): string {
   const idAttribute = id ? ' id="' + escapeHtmlAttribute(id) + '"' : '';
   const shape = view.shape ? ' data-presentation-shape=\"' + escapeHtmlAttribute(view.shape) + '\"' : '';
-  const geometry = view.cornerRadius !== undefined || view.skewXDeg !== undefined
+  const single = view.next && view.layers.length === 1 && !hoverView ? view.layers[0] : undefined;
+  const flat = single?.kind === 'solid' && single.opacity === 1 && single.blendMode === 'normal' && single.enabled !== false && !single.rotation && (single.scale ?? 1) === 1 ? single.value : '';
+  const geometry = flat || view.cornerRadius !== undefined || view.skewXDeg !== undefined
     ? ' data-presentation-geometry=\"custom\" style=\"' + escapeHtmlAttribute([
+      flat ? 'background:' + flat : '',
       view.cornerRadius !== undefined ? `--presentation-corner-radius:${view.cornerRadius}px` : '',
       view.skewXDeg !== undefined ? `--presentation-skew-x:${view.skewXDeg}deg` : '',
     ].filter(Boolean).join(';')) + '\"'
@@ -155,7 +159,7 @@ export function renderBackground(view: BackgroundView, className = 'console-back
     ? `<div class=\"presentation-host-decoration${kind === 'hover' ? ' presentation-host-hover-layer' : ''}\" data-presentation-layer-kind=\"${kind}\" style=\"${escapeHtmlAttribute(`--presentation-decoration-color:${decoration.color ?? 'var(--theme-node-line)'};--presentation-decoration-width:${decoration.width ?? 1}px;--presentation-decoration-inset:${decoration.inset ?? 0}px;--presentation-decoration-opacity:${decoration.opacity ?? 1};--presentation-decoration-style:${decoration.style ?? 'solid'}`)}\"></div>`
     : '';
   return '<div' + idAttribute + ' class=\"' + className + '\"' + shape + geometry + ' aria-hidden=\"true\">'
-    + renderLayers(view.layers, 'base')
+    + (flat ? '' : renderLayers(view.layers, 'base'))
     + renderDecoration(view.decoration, 'base')
     + (hoverView ? renderLayers(hoverView.layers, 'hover', view.layers.length) + renderDecoration(hoverView.decoration, 'hover') : '')
     + '</div>';

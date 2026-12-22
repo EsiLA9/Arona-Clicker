@@ -287,9 +287,12 @@ export class ColorSystem {
     });
   }
 
+  private selectedInput?: ThemeLayer;
+
   private syncSingleRuntimeTheme(): void {
     const storyNodeLayer = this.activeStoryNodeThemeLayer();
     const layer = this.previewThemeLayer ?? storyNodeLayer ?? this.temporaryThemeLayer ?? this.selectedThemeLayer;
+    this.selectedInput = layer ?? undefined;
     this.selectedRuntime.reset();
     this.selectedRuntime.setPlayer(layer ? { ...layer, scope: 'player' } : null);
   }
@@ -427,7 +430,8 @@ export class ColorSystem {
 
   /** 当前界面唯一选中主题的解析结果。 */
   runtimeTheme(): ReturnType<RuntimeThemeManager['resolve']> {
-    return this.selectedRuntime.resolve();
+    const result = this.selectedRuntime.resolve();
+    return result.layers.length ? { ...result, inputLayer: this.selectedInput } : result;
   }
 
   /** 选择页只以玩家选中的全局主题为基底；场景默认、剧情换肤和编辑预览不进入输入快照。 */

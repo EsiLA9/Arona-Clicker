@@ -240,6 +240,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
             </div>
             <div class="theme-float-body">
               <div class="theme-swatches">${palette}</div>
+              <button type="button" class="theme-editor-entry is-available" data-theme-lab>配色实验室 · 切换管线</button>
               ${editor ? `<section class="theme-float-section"><small data-story-editor-theme-label>${ctx.escapeHtml(editor.label)}</small><button type="button" class="theme-editor-entry is-available" data-open-user-theme>编辑自定义主题 <span>↗</span></button></section>` : `${renderUserThemeSection(ctx)}${renderAreaDesignsSection(ctx)}`}
             </div>
           </div>`;

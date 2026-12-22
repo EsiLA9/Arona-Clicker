@@ -1,4 +1,5 @@
 import { UIContext } from '../../runtime/context';
+import { nextCardStyle } from '../../presentation/next-surface';
 import { renderPresentationHostBackground } from '../../presentation/presentation-service';
 import { getEnhancementReveal, describeCondition } from '../tooltip/tooltip';
 import { unlockCondition } from '../../../engine/visibility/reveal';
@@ -84,7 +85,7 @@ export function renderEnhancementCard(ctx: UIContext, enhancementId: string): st
     ? `<p>${ctx.escapeHtml(resolvedPresentation?.description ?? enh.description)}</p>`
     : '';
   return `
-      <article class="mini-card hover-wrap presentation-host-target" data-ui-enhancement-card="${ctx.escapeHtml(enh.id)}" data-theme-host-id="card" data-theme-text-mode="${ctx.textColorModeForHost?.('card') ?? 'auto'}" data-tooltip="enh:${enh.id}">
+      <article class="mini-card hover-wrap presentation-host-target" data-ui-enhancement-card="${ctx.escapeHtml(enh.id)}" ${ctx.background?.next ? nextCardStyle(ctx,resolvedPresentation?.theme??enh.theme) : ''} data-theme-host-id="card" data-theme-text-mode="${ctx.textColorModeForHost?.('card') ?? 'auto'}" data-tooltip="enh:${enh.id}">
         ${renderPresentationHostBackground(ctx, 'card')}
         <div class="mini-card-title-row">
           <h3 class="mini-card-title">${ctx.escapeHtml(title)}</h3>

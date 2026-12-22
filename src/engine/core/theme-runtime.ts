@@ -111,6 +111,8 @@ export interface ThemeRuntimeDiagnostics {
 
 /** 合并后的最终主题结果。 */
 export interface ResolvedTheme {
+  /** Original contribution before group defaults for the parallel renderer. */
+  inputLayer?: ThemeLayer;
   /** 参与合并的最底层 groupId（通常来自 player 或 scene），无则 null。 */
   groupId: ColorGroupId | null;
   /** 合并后的最终 token 表（高层覆盖低层）。 */

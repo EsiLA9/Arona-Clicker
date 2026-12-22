@@ -1,4 +1,39 @@
 /* body 直系最外层背景服务；主题层只渲染到这里，#app 是独立内容层。 */
+html[data-theme-next] :is([data-protect-ink]:not(:hover),[data-protect-ink]:not([data-theme-hover-text-mode]),[data-protect-hover]:hover) > .presentation-host-background::after {
+   content: "";
+   position: absolute;
+   inset: 0;
+   z-index: 100;
+   background: #172033db;
+   pointer-events: none;
+}
+html[data-theme-next] .chat-narration-text {
+   color: var(--ink-on-panel);
+   background: var(--panel);
+   padding: 3px 9px;
+   border-radius: 6px;
+}
+html[data-theme-protect] .brand-lockup {
+   padding: 3px 8px;
+   background: #172033;
+   color: white;
+   border-radius: 8px;
+}
+html[data-theme-next] .presentation-host-target[data-theme-state="disabled"] {
+   background: var(--theme-node-disabled);
+}
+.theme-lab { width: 760px; padding: 24px; background: var(--panel); color: var(--ink-on-panel); border: 1px solid var(--line); border-radius: 12px; }
+.theme-lab [data-scene-preview] { position:relative; padding:24px; border-radius:8px; margin-top:12px; }
+.theme-lab [data-scene-preview] span { position:relative; background:var(--panel); color:var(--ink-on-panel); padding:6px; border-radius:6px; }
+.theme-lab section label { display:grid; grid-template-columns:1fr auto; }
+.theme-lab section input { grid-column:1 / -1; }
+.theme-lab::backdrop { background: #10182866; }
+.theme-lab form { float: right; }
+.theme-lab button, .theme-lab select { padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; cursor:pointer; }
+.theme-lab .lab-body, .theme-lab [data-samples] { display:flex; gap:12px; margin:12px 0; align-items:center; }
+.theme-lab label { display: inline-grid; gap:4px; margin:4px; }
+.theme-lab article, .theme-lab article section, .theme-lab article p { padding:12px; border-radius:8px; margin:8px 0; }
+.theme-lab article { min-width:200px; }
 .console-background {
    position: fixed;
    inset: 0;

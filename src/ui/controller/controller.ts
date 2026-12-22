@@ -706,6 +706,10 @@ export class UIController {
   destroy(): void {
     if (this.destroyed) return;
     this.destroyed = true;
+    if(this.nextTheme) {
+      document.documentElement.removeAttribute('data-theme-next');
+      document.documentElement.removeAttribute('data-theme-protect');
+    }
     this.workbench.invalidateIntent();
     this.updates.dispose();
     this.lifetime.abort();
@@ -4780,5 +4784,7 @@ hasUnsubmittedAuthorInput(): boolean {
   openUserThemeEditor(): void { openUserThemeEditorImpl(this); }
 
   /** 仅重新注入当前运行时主题变量，供编辑器颜色预览使用。 */
+  nextTheme = false;
+  themeSource = '';
   refreshTheme(): void { this.applyTheme(); }
 }

@@ -28,7 +28,7 @@ export function syncOuterBackground(view: BackgroundView, doc: Document = docume
 
   const current = [...body.children].find(element => element.classList.contains('console-background')) as HTMLElement | undefined;
   const html = renderOuterBackground(view);
-  if (current) {
+  if (current && !view.next) {
     current.outerHTML = html;
     return;
   }
@@ -36,5 +36,7 @@ export function syncOuterBackground(view: BackgroundView, doc: Document = docume
   const template = doc.createElement('template');
   template.innerHTML = html.trim();
   const background = template.content.firstElementChild;
-  if (background) body.insertBefore(background, body.firstChild);
+  if (!background) return;
+  if (!current) body.insertBefore(background,body.firstChild);
+  else if (!current.isEqualNode(background)) current.replaceWith(background);
 }

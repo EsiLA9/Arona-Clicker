@@ -5,6 +5,7 @@
 //    CSS 变量注入的运行时逻辑）
 // ============================================================
 
+import { nextTheme, nextVars, surfaceInk, withGroup } from '../presentation/next-surface';
 import { THEME_NODES, buildThemeTree, buildThemeVars, heroGradient, type ThemeTree, type ThemeVarName } from '../presentation/theme-tree';
 import { INK_ON_DARK, rgbTriplet } from '../../engine/core/color';
 import type { UIController } from './controller';
@@ -83,29 +84,33 @@ export function clearInjectedThemeVars(style: CSSStyleDeclaration): void {
  */
 export function applyTheme(ctrl: UIController, syncRuntime = true): void {
   const style = document.documentElement.style;
-  clearInjectedThemeVars(style);
+  const writeRoot = !ctrl.nextTheme || !document.documentElement.hasAttribute('data-theme-next');
+  if (writeRoot) clearInjectedThemeVars(style);
   if (syncRuntime) syncRuntimeTheme(ctrl);
   const { theme: resolved, background, presentation } = themeProjection(ctrl);
   const tokens = resolved.tokens;
+  const pending:Record<string,string>={};
+  const put=(key:string,value:string)=>{pending[key]=value;};
   // 引擎强制设色层：合并后的 token 注入为 --ac-*
   for (const [key, value] of Object.entries(tokens)) {
-    style.setProperty(`--ac-${key}`, value);
+    put(`--ac-${key}`, value);
   }
-  style.setProperty('--ac-primary-rgb', rgbTriplet(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY));
+  put('--ac-primary-rgb', rgbTriplet(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY));
   // 界面语义层：由色彩树展开，引擎 --ac-* 优先、否则自动衍生；
   // 传入真实 tokens 使背景节点上的文字色（--ink-on-*）按背景明暗正确选白/黑
   const vars = buildThemeVars(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY, {}, tokens);
   for (const [key, value] of Object.entries(vars)) {
-    style.setProperty(`--${key}`, value);
+    put(`--${key}`, value);
   }
   const palette = resolved.palette.length > 0 ? resolved.palette : [tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY];
   // 画布文字色按当前主题自身背景图层的合成色判定，而非只看 tokens.bg。
-  const ink = background.ink;
-  style.setProperty('--theme-palette-1', palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
-  style.setProperty('--theme-palette-2', palette[1] ?? palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
+  if(!ctrl.nextTheme) ctrl.themeSource='Legacy';
+  const ink = ctrl.nextTheme ? undefined : background.ink;
+  put('--theme-palette-1', palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
+  put('--theme-palette-2', palette[1] ?? palette[0] ?? tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY);
   const nodeOverrides = new Map(Object.entries(resolved.nodeOverrides) as [import('../presentation/theme-palette').ThemeNodeName, string][]);
   for (const [key, value] of Object.entries(buildThemeNodeVars({ colors: palette }, tokens, nodeOverrides))) {
-    style.setProperty(key, value);
+    put(key, value);
   }
   const semantic = {
     '--ui-button-bg': 'var(--theme-node-panel-light)',
@@ -116,15 +121,26 @@ export function applyTheme(ctrl: UIController, syncRuntime = true): void {
     '--ui-danger': 'var(--theme-node-danger)',
     '--ui-success': 'var(--theme-node-success)',
   };
-  for (const [key, value] of Object.entries(semantic)) style.setProperty(key, value);
+  for (const [key, value] of Object.entries(semantic)) put(key, value);
   const rootNodes = resolveThemeNodes({ colors: palette }, tokens, nodeOverrides);
-  for (const [key, value] of Object.entries(buildScopedThemeCompatibilityVars(rootNodes))) style.setProperty(key, value);
-  const canvasInk = ink?.text ?? INK_ON_DARK;
-  style.setProperty('--ink-on-canvas', canvasInk);
-  style.setProperty('--muted-on-canvas', `color-mix(in srgb, ${canvasInk} 58%, transparent)`);
+  for (const [key, value] of Object.entries(buildScopedThemeCompatibilityVars(rootNodes))) put(key, value);
+  const nextInk = ctrl.nextTheme ? surfaceInk(background,background.themeVars ?? {}) : undefined;
+  if (ctrl.nextTheme) {
+    for (const [key,value] of Object.entries(nextVars(rootNodes))) put(key,value);
+  }
+  document.documentElement.toggleAttribute('data-theme-protect',!!nextInk?.protect);
+  document.documentElement.toggleAttribute('data-theme-next',ctrl.nextTheme);
+  const canvasInk = nextInk?.protect ? '#ffffff' : nextInk?.text ?? ink?.text ?? INK_ON_DARK;
+  put('--ink-on-canvas', canvasInk);
+  put('--muted-on-canvas', `color-mix(in srgb, ${canvasInk} 58%, transparent)`);
+  if (ctrl.nextTheme) put('--muted-on-canvas',canvasInk);
+  for(const [key,value] of Object.entries(pending)) {
+    if(style.getPropertyValue(key)!==value) style.setProperty(key,value);
+  }
   applyThemeScopes(ctrl, tokens, palette, nodeOverrides, resolved.scopeNodeOverrides, resolved.presentation);
   // area-hero 横幅渐变（跟随主题 primary 的光晕）
-  style.setProperty('--hero-gradient', heroGradient(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY, tokens));
+  const hero=heroGradient(tokens['primary'] ?? SYSTEM_DEFAULT_PRIMARY, tokens);
+  if(style.getPropertyValue('--hero-gradient')!==hero) style.setProperty('--hero-gradient',hero);
   // 主题变量重算后同步表现目标状态与文字颜色模式，避免状态属性滞留在默认态。
   const context = createUIContext(ctrl.game, background, presentation);
   refreshPresentationHostElementsIn(ctrl.root, context);
@@ -173,6 +189,12 @@ function applyThemeScopes(ctrl: UIController, tokens: Record<string, string>, pa
       element.style.setProperty('--theme-cluster-opacity', String(Math.max(0, Math.min(1, configured ?? DEFAULT_PANEL_OPACITY))));
       element.style.removeProperty('--theme-cluster-background');
     }
+    if(ctrl.nextTheme) {
+      for (const [key,value] of Object.entries(nextVars(inherited))) {
+        if(element.style.getPropertyValue(key)!==value) element.style.setProperty(key,value);
+      }
+      return;
+    }
     for (const [key, value] of Object.entries(buildScopedThemeNodeVars(inherited))) {
       element.style.setProperty(key, value);
     }
@@ -193,10 +215,27 @@ export function rootThemeVars(resolved: ResolvedTheme): ThemeTree {
 
 function themeProjection(ctrl: UIController) {
   const editor = ctrl.activeEditorTheme();
-  if (editor) return editor.projectViews();
-  const theme = uiTheme(ctrl);
+  if (editor && !ctrl.nextTheme) return editor.projectViews();
+  let theme = uiTheme(ctrl);
+  if (ctrl.nextTheme) {
+    const replay = isReplayPresentationActive(ctrl.panelState) ? ctrl.panelState.storyReplay?.context : undefined;
+    const areaId = replay?.type === 'area' ? replay.areaId : ctrl.game.state.currentAreaId;
+    const initId = !editor && ((areaId && ctrl.game.registry.areas.get(areaId)?.initId) || ctrl.game.state.activeInit);
+    const init = initId ? ctrl.game.world.inits.get(initId)?.theme : undefined;
+    const raw = theme.inputLayer;
+    const group = theme.groupId ? ctrl.game.colorSystem.getGroup(theme.groupId) : undefined;
+    const local = raw ? {tokens:raw.tokens, palette:raw.palette ? [...raw.palette] : undefined, nodes:raw.nodeOverrides}
+      : theme.layers.length || editor || ctrl.serviceThemeOverride ? {tokens:theme.tokens,palette:theme.palette,nodes:theme.nodeOverrides} : {};
+    const initGroup=init?.colorGroupId ? ctrl.game.colorSystem.getGroup(init.colorGroupId) : undefined;
+    const colors = nextTheme(withGroup(local,group),init && withGroup(init,initGroup));
+    ctrl.themeSource = [theme.layers.join(', '),initId,colors.sources.primary,colors.nodes.primary].filter(Boolean).join(' · ');
+    theme = {...theme,tokens:colors.tokens,nodeOverrides:colors.nodes,palette:[colors.nodes.primary,colors.nodes.active]};
+  }
   const background = buildBackgroundView(theme.background, ctrl.game.pics, theme.tokens,
-    theme.systemColorLayerIgnored, theme.palette, rootThemeVars(theme));
+    theme.systemColorLayerIgnored, theme.palette, ctrl.nextTheme
+      ? {...rootThemeVars(theme),...nextVars(theme.nodeOverrides as Record<ThemeNodeName,string>)}
+      : rootThemeVars(theme));
+  if (ctrl.nextTheme) background.next=true;
   const presentation = buildPresentationView(theme.presentation, ctrl.game.pics, {
     evaluateCondition: condition => ctrl.game.conditionSystem.evaluate(condition, ctrl.game.state),
   });
@@ -222,7 +261,7 @@ export function createThemedUIContext(ctrl: UIController, ...options: [
 /** Init / GlobalEnh 选择页共享的全局基底视图，不继承离开前的 Init、Area、Student 或剧情临时层。 */
 export function selectorBaseBackgroundView(ctrl: UIController) {
   const theme = ctrl.game.colorSystem.selectorBaseTheme();
-  return buildBackgroundView(
+  const view = buildBackgroundView(
     theme.background,
     ctrl.game.pics,
     theme.tokens,
@@ -230,6 +269,8 @@ export function selectorBaseBackgroundView(ctrl: UIController) {
     theme.palette,
     rootThemeVars(theme),
   );
+  if(ctrl.nextTheme) view.next=true;
+  return view;
 }
 
 export function selectorBasePresentationView(ctrl: UIController) {
@@ -258,18 +299,47 @@ export function refreshPresentationHostElementsIn(root: ParentNode, context: UIC
         : element.dataset.themeState === 'inactive'
           ? 'inactive'
           : 'default';
-    const resolved = context.presentationHostState(hostId, state);
-    element.dataset.themeTextMode = resolved.textColorMode;
-    if (state === 'inactive') element.dataset.themeHoverTextMode = context.hoverTextColorModeForHost(hostId);
-    else delete element.dataset.themeHoverTextMode;
+    const vars = context.background.next ? localSurfaceVars(element,context.background.themeVars) : undefined;
+    const resolved = context.presentationHostState(hostId, state,vars);
+    element.toggleAttribute('data-protect-ink',!!resolved.protection);
+    if(element.dataset.themeTextMode!==resolved.textColorMode) element.dataset.themeTextMode = resolved.textColorMode;
+    const hover=state==='inactive' ? context.presentationHostState(hostId,'active',vars) : undefined;
+    element.toggleAttribute('data-protect-hover',!!hover?.protection);
+    if (hover) {
+      if(element.dataset.themeHoverTextMode!==hover.textColorMode) element.dataset.themeHoverTextMode=hover.textColorMode;
+    } else delete element.dataset.themeHoverTextMode;
     const next = renderPresentationHostBackground(context, hostId, 'presentation-host-background', state);
     if (next) {
+      if (context.background.next && ctrlSameBackground(current,next)) return;
       if (current) current.outerHTML = next;
       else element.insertAdjacentHTML('afterbegin', next);
     } else {
       current?.remove();
     }
   });
+}
+
+// Match inline variable inheritance without forcing layout via getComputedStyle.
+function localSurfaceVars(element:HTMLElement,base:import('../../engine/core/color').VarLookup={}) {
+  const vars:Record<string,string|undefined>={};
+  for(let el:HTMLElement|null=element;el && el!==document.documentElement;el=el.parentElement) {
+    for(let i=0;i<el.style.length;i++){
+      const key=el.style.item(i);
+      if(key.startsWith('--') && !(key in vars)) vars[key]=el.style.getPropertyValue(key);
+    }
+  }
+  return {...base,...vars};
+}
+
+const renderedBackgrounds = new WeakMap<Element,string>();
+function ctrlSameBackground(current:HTMLElement|null,next:string) {
+  if(!current) return false;
+  if(renderedBackgrounds.get(current)===next) return true;
+  const template=document.createElement('template');
+  template.innerHTML=next;
+  if(!current.isEqualNode(template.content.firstElementChild)) return false;
+  renderedBackgrounds.set(current,next);
+  return true;
 }
 
 /** 仅更新已存在的背景节点，不重建游戏主体 DOM。 */
@@ -285,6 +355,7 @@ export function refreshBackgroundElements(ctrl: UIController, context = createTh
     const background = scope === 'center.conversation'
       ? context.background
       : context.backgroundForHost(hostId);
-    current.outerHTML = renderBackground(background, 'console-panel-background');
+    const html=renderBackground(background, 'console-panel-background');
+    if(!ctrl.nextTheme || !ctrlSameBackground(current,html)) current.outerHTML=html;
   });
 }
