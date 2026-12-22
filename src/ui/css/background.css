@@ -97,8 +97,23 @@ html[data-theme-next] .presentation-host-target[data-theme-state="disabled"] {
 .theme-lab [data-scene-preview] span { display: block; position: relative; background: white; color: #203953; padding: 6px; border-radius: 6px; }
 .theme-lab section label { display: grid; grid-template-columns: 1fr auto; gap: 0; }
 .theme-lab section input { grid-column: 1 / -1; width: 100%; padding: 0; margin: 0; accent-color: #006b91; }
+.theme-lab [data-controls] label { margin: 4px 0; }
+.theme-lab [data-controls] input[type=range] { height: 18px; }
 .theme-lab input[type=color] { width: 40px; padding: 2px; }
-.theme-lab article, .theme-lab article section, .theme-lab article p { padding: 10px; border-radius: 6px; margin: 8px 0; }
+.theme-lab .lab-slot,
+.theme-lab .lab-actions { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
+.theme-lab .lab-slot small { flex: 1; }
+.theme-lab .lab-slot button { width: 30px; padding: 0; }
+.theme-lab .lab-live { justify-content: flex-start; }
+.theme-lab .lab-live input { width: 16px; height: 16px; margin: 0; accent-color: #006b91; }
+.theme-lab [data-preview-status], .theme-lab [data-diagnostics] { color: #536b81; margin: 6px 0; }
+.theme-lab [data-copy-fallback] { width: 100%; resize: vertical; border: 1px solid #b6c9d9; border-radius: 6px; font: 11px/1.4 'DM Mono', monospace; color: inherit; }
+.theme-lab .lab-role-label { font-weight: 600; padding: 8px 0 4px; color: #536b81; }
+.theme-lab .lab-role { display: grid; grid-template-columns: 1fr 84px 84px; gap: 3px; align-items: center; padding: 3px 0; border-top: 1px solid #e8eef3; }
+.theme-lab .lab-role-value { display: flex; align-items: center; min-width: 0; gap: 3px; }
+.theme-lab .lab-role-value i, .theme-lab .lab-diagnostic i { width: 14px; height: 14px; display: inline-block; flex: none; border: 1px solid #20395326; border-radius: 3px; }
+.theme-lab .lab-role-value code { font-size: 10px; white-space: normal; overflow-wrap: anywhere; }
+.theme-lab .lab-diagnostic { display: flex; align-items: flex-start; gap: 6px; padding: 4px 0; border-top: 1px solid #e8eef3; font-size: 12px; }
 .console-background {
    position: fixed;
    inset: 0;

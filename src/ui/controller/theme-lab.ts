@@ -1,9 +1,7 @@
 import { bindOverlayDrag } from '../interaction/overlay-drag';
-import { withGroup, nextVars, surfaceInk } from '../presentation/next-surface';
-import { buildBackgroundView, renderBackground } from '../presentation/background-service';
-import { composeThemeBackground } from '../../engine/core/theme-runtime';
 import type { UIController } from './controller';
-import { defaultRecipe, foreground, read, resolveColors, type Recipe } from '../../engine/core/theme-next';
+import { css, checked, serialize, resolveScheme, roles, recipeParameters, type SchemeInput, type Recipe } from '../../engine/theme-next';
+import { RecipeDraft, type LabSurfaceDiagnostic, type LabPreset } from './theme-lab-draft';
 
 type Mode = 'compact' | 'switch' | 'recipe';
 interface ThemeToolState {
@@ -15,6 +13,20 @@ interface ThemeToolState {
   previewEnabled: boolean;
 }
 
+const parameterLabel: Record<Exclude<keyof Recipe,'version'>,string> = {
+  canvas:'画布明度', panel:'面板明度', chroma:'环境色度', step:'状态明度差',
+  textMin:'正文目标对比度', controlMin:'控件目标对比度', minStateDistance:'最小状态色差',
+};
+const roleLabel: Record<string,string> = {
+  primary:'主色', primaryStrong:'强调主色', bg:'画布', bgAlt:'次画布', panel:'面板', panelLight:'明亮面板',
+  text:'正文', muted:'次要正文', line:'边线', active:'激活', highlight:'高亮', success:'成功', warning:'警示',
+  danger:'危险', accent:'辅色', playerBubble:'玩家气泡', npcBubble:'人物气泡', icon:'图标', edge:'必要边界',
+};
+const paletteLabel = {current:'当前现场',blue:'蓝',yellow:'黄',pink:'粉',gray:'灰',custom:'自定义'};
+function option(text:string, value:string) {
+  const node=document.createElement('option'); node.value=value; node.textContent=text; return node;
+}
+
 export class ThemeTool {
   readonly state: ThemeToolState = {open:false, mode:'switch', selectedSceneId:'', previewEnabled:false};
   panel?: HTMLElement;
@@ -22,62 +34,123 @@ export class ThemeTool {
   private pending = false;
   private previousMode: Mode = 'switch';
   private observer?: ResizeObserver;
+  private controller?: UIController;
+  private rawInput:SchemeInput = {};
+  private surfaceDiagnostics:readonly LabSurfaceDiagnostic[]=[];
+  private draft?:RecipeDraft;
+  private frame?:number;
+  private comparisonFrame?:number;
+  private previewEpoch=0;
+  private previewApplied=false;
+  private syncRecipeUI?:()=>void;
+  private lastRenderKey='';
 
-  publish(next:boolean, source:string, primary:string) {
-    if (this.current.next === next && this.current.source === source && this.current.primary === primary) return;
+  publish(next:boolean, source:string, primary:string, input?:SchemeInput, surfaces?:readonly LabSurfaceDiagnostic[]) {
+    const changed=this.current.next!==next || this.current.source!==source || this.current.primary!==primary;
     this.current = {next, source, primary};
-    if (!this.pending) this.refresh();
+    if (input) this.rawInput=input;
+    if(surfaces) this.surfaceDiagnostics=surfaces;
+    if(changed && !this.pending) this.refresh();
+    if(!next && this.draft?.livePreview) {
+      this.draft.livePreview=false;
+      this.clearPreview(next);
+    }
+    if(changed || input || surfaces) this.syncRecipeUI?.();
+    // The central pipeline carries the ephemeral recipe across context changes; no extra request here.
   }
 
   private refresh() {
-    const panel = this.panel;
-    if (!panel) return;
-    const {next, source, primary} = this.current;
-    for (const button of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
-      button.setAttribute('aria-pressed', String(next === (button.dataset.pipeline === 'next')));
-      button.disabled = this.pending;
+    const panel=this.panel;
+    if(!panel) return;
+    const {next,source,primary}=this.current;
+    for(const button of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
+      button.setAttribute('aria-pressed',String(next===(button.dataset.pipeline==='next')));
+      button.disabled=this.pending;
     }
-    panel.querySelector('[data-source]')!.textContent = source || '当前主题';
-    panel.querySelector('code')!.textContent = primary;
-    panel.querySelector<HTMLElement>('[data-chip]')!.style.backgroundColor = primary;
+    panel.querySelector('[data-source]')!.textContent=source||'当前主题';
+    panel.querySelector('code')!.textContent=primary;
+    panel.querySelector<HTMLElement>('[data-chip]')!.style.backgroundColor=primary;
   }
 
   private position = () => {
-    const panel = this.panel;
-    if (!panel) return;
-    const maxX = Math.max(0, innerWidth - panel.offsetWidth);
-    const maxY = Math.max(0, innerHeight - panel.offsetHeight);
-    const x = Math.round(Math.min(maxX, Math.max(0, this.state.x ?? maxX - 24)));
-    const y = Math.round(Math.min(maxY, Math.max(0, this.state.y ?? 84)));
-    Object.assign(this.state, {x,y});
-    panel.style.left = x + 'px';
-    panel.style.top = y + 'px';
+    const panel=this.panel;
+    if(!panel) return;
+    const maxX=Math.max(0,innerWidth-panel.offsetWidth);
+    const maxY=Math.max(0,innerHeight-panel.offsetHeight);
+    const x=Math.round(Math.min(maxX,Math.max(0,this.state.x??maxX-24)));
+    const y=Math.round(Math.min(maxY,Math.max(0,this.state.y??84)));
+    Object.assign(this.state,{x,y});
+    panel.style.left=x+'px'; panel.style.top=y+'px';
   };
 
+  /** Invalidate queued preview requests and restore the committed recipe. Never publish draft to gameplay. */
+  private clearPreview(restore=true) {
+    ++this.previewEpoch;
+    if(this.frame!==undefined) cancelAnimationFrame(this.frame);
+    this.frame=undefined;
+    if(this.draft) this.draft.livePreview=false;
+    if(!this.previewApplied || !restore || !this.controller) {
+      this.previewApplied=false;
+      return;
+    }
+    this.previewApplied=false;
+    const panel=this.panel;
+    try {
+      void Promise.resolve(this.controller.requestThemeRecipe(undefined)).catch(reason=>{
+        if(panel?.isConnected) panel.querySelector('[data-error]')!.textContent='还原预览失败 · '+String(reason);
+      });
+    } catch(reason) {
+      if(panel?.isConnected) panel.querySelector('[data-error]')!.textContent='还原预览失败 · '+String(reason);
+    }
+  }
+
   close() {
-    window.removeEventListener('resize', this.position);
-    this.observer?.disconnect();
-    this.observer = undefined;
-    this.panel?.remove();
-    this.panel = undefined;
-    Object.assign(this.state, {open:false, mode:'switch', previewEnabled:false, selectedSceneId:''});
+    this.clearPreview();
+    if(this.comparisonFrame!==undefined) cancelAnimationFrame(this.comparisonFrame);
+    this.comparisonFrame=undefined;
+    window.removeEventListener('resize',this.position);
+    this.observer?.disconnect();this.observer=undefined;
+    this.panel?.remove();this.panel=undefined;
+    this.syncRecipeUI=undefined;this.draft=undefined;this.controller=undefined;
+    this.lastRenderKey='';
+    Object.assign(this.state,{open:false,mode:'switch',previewEnabled:false,selectedSceneId:''});
+  }
+
+  private schedulePreview() {
+    if(!this.draft?.livePreview || !this.controller || !this.current.next) return;
+    if(this.frame!==undefined) return;
+    this.frame=requestAnimationFrame(()=>{
+      this.frame=undefined;
+      if(!this.panel || !this.draft?.livePreview || !this.controller || !this.current.next) return;
+      const epoch=++this.previewEpoch, panel=this.panel, draft=this.draft, ctrl=this.controller;
+      this.previewApplied=true;
+      const error=panel.querySelector('[data-error]')!;
+      error.textContent='';
+      const fail=(reason:unknown)=>{
+        if(epoch!==this.previewEpoch || panel!==this.panel) return;
+        this.clearPreview();
+        error.textContent='配方预览失败 · '+String(reason);
+        this.syncRecipeUI?.();
+      };
+      try {
+        void Promise.resolve(ctrl.requestThemeRecipe({...draft.lastValid},draft.palette?.map(s=>({...s,color:{...s.color}})))).catch(fail);
+      } catch(reason) {fail(reason);}
+    });
   }
 
   open(ctrl:UIController) {
-    if (this.panel) { this.panel.focus(); return; }
-    const panel = document.createElement('aside');
-    panel.tabIndex = -1;
-    panel.setAttribute('aria-label','配色实验室');
-    panel.className = 'theme-lab';
-    panel.innerHTML = `
+    if(this.panel){this.panel.focus();return;}
+    this.controller=ctrl;
+    this.draft=new RecipeDraft();
+    this.lastRenderKey='';
+    const panel=document.createElement('aside');
+    panel.tabIndex=-1;panel.setAttribute('aria-label','配色实验室');panel.className='theme-lab';
+    panel.innerHTML=`
       <div class="lab-bar">
         <span data-grip title="拖动窗口"></span>
         <strong>配色实验室</strong>
-        <div role="group" aria-label="渲染管线">
-          <button data-pipeline="legacy">Legacy</button><button data-pipeline="next">Next</button>
-        </div>
-        <button data-fold aria-label="折叠">−</button>
-        <button data-close aria-label="关闭">×</button>
+        <div role="group" aria-label="渲染管线"><button data-pipeline="legacy">Legacy</button><button data-pipeline="next">Next</button></div>
+        <button data-fold aria-label="折叠">−</button><button data-close aria-label="关闭">×</button>
       </div>
       <div class="lab-body">
         <div data-error role="alert"></div>
@@ -89,153 +162,240 @@ export class ThemeTool {
         </div>
         <div data-recipe hidden>
           <button data-back>← 返回现场</button>
-          <label>预览色组<select></select><input type="color" aria-label="第一色"></label>
-          <section></section>
-          <button data-reset>重置参数</button> <button data-copy>复制 TS 配方与结果</button>
-          <output></output><div data-samples></div>
+          <label>比较色板<select data-palette></select></label>
+          <div data-slots></div>
+          <label class="lab-live"><input type="checkbox" data-live-preview> 实时预览真实游戏（Next）</label>
+          <p data-preview-status></p>
+          <section data-controls></section>
+          <div class="lab-actions"><button data-reset>重置</button><button data-copy>复制 TS 配方与输入</button></div>
+          <output role="status"></output><textarea data-copy-fallback hidden readonly rows="4" aria-label="手动复制 TS"></textarea>
+          <div data-samples></div>
+          <label>实际表面<select data-surface></select></label><div data-diagnostics></div>
         </div>
       </div>`;
-    bindPreview(ctrl, panel, this.state);
-    const button = (selector:string) => panel.querySelector<HTMLButtonElement>(selector)!;
-    const fold = button('[data-fold]');
-    const mode = (value:Mode) => {
-      this.state.mode = value;
-      panel.dataset.mode = value;
-      panel.querySelector<HTMLElement>('[data-switch]')!.hidden = value !== 'switch';
-      panel.querySelector<HTMLElement>('[data-recipe]')!.hidden = value !== 'recipe';
-      fold.textContent = value === 'compact' ? '+' : '−';
-      fold.setAttribute('aria-label', value === 'compact' ? '展开' : '折叠');
+    this.panel=panel; this.state.open=true;
+    document.body.append(panel);
+    this.bindRecipe(ctrl,panel,this.draft);
+    const button=(selector:string)=>panel.querySelector<HTMLButtonElement>(selector)!;
+    const fold=button('[data-fold]');
+    const mode=(value:Mode)=>{
+      this.state.mode=value;panel.dataset.mode=value;
+      panel.querySelector<HTMLElement>('[data-switch]')!.hidden=value!=='switch';
+      panel.querySelector<HTMLElement>('[data-recipe]')!.hidden=value!=='recipe';
+      fold.textContent=value==='compact'?'+':'−';
+      fold.setAttribute('aria-label',value==='compact'?'展开':'折叠');
+      if(value==='recipe') this.syncRecipeUI?.();
       this.position();
     };
-    fold.onclick = () => {
-      if (this.state.mode === 'compact') mode(this.previousMode);
-      else { this.previousMode = this.state.mode; mode('compact'); }
+    fold.onclick=()=>{
+      if(this.state.mode==='compact') mode(this.previousMode);
+      else {this.previousMode=this.state.mode;mode('compact');}
     };
-    button('[data-close]').onclick = () => this.close();
-    button('[data-recipe-open]').onclick = () => mode('recipe');
-    button('[data-back]').onclick = () => mode('switch');
-    const error = panel.querySelector('[data-error]')!;
-    for (const segment of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
-      segment.onclick = async () => {
-        if (this.pending || this.panel !== panel) return;
-        const previous = this.current;
-        this.pending = true;
-        error.textContent = '';
-        this.refresh();
-        try { await ctrl.requestThemePipeline(segment.dataset.pipeline === 'next'); }
-        catch (reason) {
-          this.current = previous;
-          if (this.panel === panel && this.state.mode === 'compact') mode('switch');
-          error.textContent = '切换失败 · ' + String(reason);
-        } finally {
-          this.pending = false;
-          this.refresh();
-        }
+    button('[data-close]').onclick=()=>this.close();
+    button('[data-recipe-open]').onclick=()=>mode('recipe');
+    button('[data-back]').onclick=()=>mode('switch');
+    const error=panel.querySelector('[data-error]')!;
+    for(const segment of panel.querySelectorAll<HTMLButtonElement>('[data-pipeline]')) {
+      segment.onclick=async()=>{
+        if(this.pending || this.panel!==panel) return;
+        const next=segment.dataset.pipeline==='next';
+        if(next===this.current.next) return;
+        const previous=this.current;
+        this.pending=true;error.textContent='';this.refresh();
+        if(!next) this.clearPreview();
+        try { await ctrl.requestThemePipeline(next); }
+        catch(reason) {
+          this.current=previous;
+          if(this.panel===panel && this.state.mode==='compact') mode('switch');
+          error.textContent='切换失败 · '+String(reason);
+        } finally {this.pending=false;this.refresh();this.syncRecipeUI?.();}
       };
     }
-    this.panel = panel;
-    this.state.open = true;
-    document.body.append(panel);
-    this.refresh();
-    mode('switch');
-    bindOverlayDrag(panel, panel.querySelector('[data-grip]'), (x,y) => {
-      Object.assign(this.state,{x,y});
-      this.position();
+    this.refresh();mode('switch');
+    bindOverlayDrag(panel,panel.querySelector('[data-grip]'),(x,y)=>{
+      Object.assign(this.state,{x,y});this.position();
     });
-    window.addEventListener('resize', this.position);
-    this.observer = new ResizeObserver(this.position);
-    this.observer.observe(panel);
+    window.addEventListener('resize',this.position);
+    this.observer=new ResizeObserver(this.position);this.observer.observe(panel);
     panel.focus();
   }
+
+  private bindRecipe(ctrl:UIController,panel:HTMLElement,draft:RecipeDraft) {
+    const scene=panel.querySelector<HTMLSelectElement>('[data-scene]')!;
+    const preview=panel.querySelector<HTMLElement>('[data-scene-preview]')!;
+    const world=ctrl.game.world;
+    for(const area of world.areas.values()) scene.add(option(area.name,area.id));
+    scene.add(option('无所属 Init','system'));
+    scene.onchange=()=>{
+      this.state.selectedSceneId=scene.value;
+      this.state.previewEnabled=!!scene.value;
+      preview.hidden=!this.state.previewEnabled;
+      if(preview.hidden)return;
+      const area=world.areas.get(scene.value);
+      const init=area && world.inits.get(area.initId);
+      const raw=ctrl.game.colorSystem.selectThemeInput({mode:'replay',viewId:'lab-scene',initId:area?.initId,
+        areaId:area?.id,contentRevision:'lab-read',sessionRevision:0},{sceneOnly:true});
+      const n=resolveScheme(raw,draft.lastValid);
+      const color=checked(serialize(n.roles.primary.value));
+      preview.style.background=css(n.roles.bg.value);
+      preview.replaceChildren();
+      const info=document.createElement('span');
+      info.textContent=[init?.name??'系统',n.roles.primary.origin.tier,color,'只对比取色，不改变现场'].join(' · ');
+      preview.append(info);
+    };
+
+    const palette=panel.querySelector<HTMLSelectElement>('[data-palette]')!;
+    const slotBox=panel.querySelector<HTMLElement>('[data-slots]')!;
+    const live=panel.querySelector<HTMLInputElement>('[data-live-preview]')!;
+    const result=panel.querySelector<HTMLElement>('[data-samples]')!;
+    const surfaces=panel.querySelector<HTMLSelectElement>('[data-surface]')!;
+    const diagnostics=panel.querySelector<HTMLElement>('[data-diagnostics]')!;
+    const fallback=panel.querySelector<HTMLTextAreaElement>('[data-copy-fallback]')!;
+    const output=panel.querySelector('output')!;
+    for(const [value,label] of Object.entries(paletteLabel)) palette.add(option(label,value));
+    palette.querySelector('option[value=custom]')!.setAttribute('disabled','');
+
+    const queue=()=>{
+      // A fast slider drag updates only the newest draft on the next browser frame.
+      if(this.comparisonFrame===undefined)this.comparisonFrame=requestAnimationFrame(()=>{
+        this.comparisonFrame=undefined;
+        this.syncRecipeUI?.();
+      });
+      this.schedulePreview();
+    };
+    const fillSlots=()=>{
+      slotBox.replaceChildren();
+      if(draft.palette) {
+        draft.palette.forEach((slot,index)=>{
+          const row=document.createElement('div');row.className='lab-slot';
+          const input=document.createElement('input');input.type='color';input.value=slot.color.kind==='literal'?slot.color.hex:'#000000';
+          input.setAttribute('aria-label',index===0?'第一色':'颜色 '+(index+1));
+          input.oninput=()=>{draft.setSlot(index,input.value);palette.value='custom';queue();};
+          const label=document.createElement('small');label.textContent=index===0?'主色':'颜色 '+(index+1);
+          const control=(txt:string,disabled:boolean,fn:()=>void)=>{const b=document.createElement('button');b.textContent=txt;b.disabled=disabled;b.onclick=()=>{fn();fillSlots();palette.value='custom';queue();};return b;};
+          row.append(input,label,control('↑',index===0,()=>draft.moveSlot(index,-1)),
+            control('↓',index===draft.palette!.length-1,()=>draft.moveSlot(index,1)),control('×',draft.palette!.length<2,()=>draft.removeSlot(index)));
+          slotBox.append(row);
+        });
+      }
+      const add=document.createElement('button');add.textContent=draft.palette?'＋ 添加颜色':'从蓝色色板开始自定义';
+      add.onclick=()=>{if(!draft.palette)draft.selectPalette('blue');else draft.addSlot();fillSlots();palette.value=draft.selectedPalette;queue();};slotBox.append(add);
+    };
+    palette.onchange=()=>{draft.selectPalette(palette.value as 'current'|LabPreset);fillSlots();queue();};
+    fillSlots();
+    live.onchange=()=>{
+      draft.livePreview=live.checked && this.current.next;
+      if(!draft.livePreview)this.clearPreview();queue();
+    };
+
+    const controls=panel.querySelector('[data-controls]')!;
+    const sliders=new Map<Exclude<keyof Recipe,'version'>,HTMLInputElement>();
+    for(const [name,spec] of Object.entries(recipeParameters)){
+      const key=name as Exclude<keyof Recipe,'version'>;
+      const label=document.createElement('label');
+      const slider=document.createElement('input');slider.type='range';
+      slider.dataset.recipeParam=key;
+      slider.min=String(spec.min);slider.max=String(spec.max);slider.step=String(Math.min(spec.step,.001));
+      slider.defaultValue=String(draft.baseline[key]);
+      const value=document.createElement('small');value.textContent=slider.value;
+      slider.title=String(spec.purpose);
+      slider.setAttribute('aria-label',parameterLabel[key]);
+      slider.oninput=()=>{
+        const validation=draft.setParameter(key,slider.valueAsNumber);
+        value.textContent=slider.value;
+        if(!validation.ok){
+          output.textContent='参数无效 · '+validation.issue.path+'，保留最后可用配方';
+          this.clearPreview();this.syncRecipeUI?.();return;
+        }
+        output.textContent='';queue();
+      };
+      label.append(parameterLabel[key],value,slider);
+      controls.append(label);sliders.set(key,slider);
+    }
+    panel.querySelector<HTMLButtonElement>('[data-reset]')!.onclick=()=>{
+      this.clearPreview();draft.reset();
+      for(const [key,slider] of sliders){slider.value=String(draft.baseline[key]);slider.previousElementSibling!.textContent=slider.value;}
+      output.textContent='已恢复基准参数';queue();
+    };
+    panel.querySelector<HTMLButtonElement>('[data-copy]')!.onclick=async()=>{
+      const data=draft.export(this.rawInput,this.surfaceDiagnostics);
+      try {await navigator.clipboard.writeText(data);output.textContent='已复制';fallback.hidden=true;}
+      catch {fallback.value=data;fallback.hidden=false;fallback.select();output.textContent='剪贴板不可用，请复制下面的文本';}
+    };
+
+    const renderDiagnostics=()=>{
+      const current=this.surfaceDiagnostics.find(s=>s.id===surfaces.value);
+      diagnostics.replaceChildren();
+      if(!this.current.next || !current){
+        diagnostics.textContent='切换到 Next 后查看真实表面。';return;
+      }
+      for(const [name,ink] of Object.entries(current.ink)){
+        const row=document.createElement('div');row.className='lab-diagnostic';
+        const sample=document.createElement('i');sample.style.background=css(ink.color);
+        const trace=document.createElement('div');
+        const ratio=ink.minimum===null?'未知':ink.minimum.toFixed(2);
+        trace.textContent=name+' · '+ratio+' / '+ink.target.toFixed(2)+' · '+ink.status+' / '+ink.confidence+
+          ' · '+ink.reason+(ink.plate?' · 保护底 '+css(ink.plate):'');row.append(sample,trace);diagnostics.append(row);
+      }
+    };
+    surfaces.onchange=renderDiagnostics;
+    this.syncRecipeUI=()=>{
+      live.disabled=!this.current.next;live.checked=draft.livePreview;
+      panel.querySelector('[data-preview-status]')!.textContent=draft.livePreview?'草案仅作用于当前 Next 现场，关闭还原。':
+        this.current.next?'未开启实时预览；下表仅比较配方。':'Legacy 下只比较，不改变游戏。';
+      // Same raw input and identical slot IDs for baseline and draft.
+      const key=JSON.stringify([draft.recipeRevision,this.rawInput.local?.id,this.rawInput.local?.revision,
+        this.rawInput.init?.id,this.rawInput.init?.revision]);
+      if(key!==this.lastRenderKey){
+        this.lastRenderKey=key;
+        const compared=draft.compare(this.rawInput);
+        const head=document.createElement('div');head.className='lab-role-label';head.textContent='语义色 · 基准 / 草案';
+        const rows=[head];
+        for(const role of roles){
+          const row=document.createElement('div');row.className='lab-role';row.dataset.role=role;
+          const label=document.createElement('span');label.textContent=roleLabel[role]??role;
+          row.append(label);
+          for(const scheme of [compared.baseline,compared.draft]){
+            const value=scheme.roles[role];
+            const cell=document.createElement('div');cell.className='lab-role-value';
+            const swatch=document.createElement('i');swatch.style.background=css(value.value);
+            const text=document.createElement('code');text.textContent=checked(serialize(value.value));
+            text.title=[value.origin.ownerId,value.origin.field,value.origin.tier,value.origin.method].join(' / ');
+            cell.append(swatch,text);row.append(cell);
+          }
+          rows.push(row);
+        }
+        const statesTitle=document.createElement('div');statesTitle.className='lab-role-label';statesTitle.textContent='控件状态 · 背景 / 边界';rows.push(statesTitle);
+        for(const state of ['default','hover','active','disabled'] as const){
+          for(const part of ['fill','border'] as const){
+            const row=document.createElement('div');row.className='lab-role';row.dataset.control=state+'.'+part;
+            const label=document.createElement('span');label.textContent=({default:'默认',hover:'悬停',active:'激活',disabled:'禁用'})[state]+(part==='fill'?'填充':'边界');row.append(label);
+            for(const scheme of [compared.baseline,compared.draft]){
+              const color=css(scheme.controls[state][part].value), cell=document.createElement('div');cell.className='lab-role-value';
+              const swatch=document.createElement('i');swatch.style.background=color;
+              const text=document.createElement('code');text.textContent=checked(serialize(scheme.controls[state][part].value));
+              cell.append(swatch,text);row.append(cell);
+            }
+            rows.push(row);
+          }
+        }
+        const issues=document.createElement('small');
+        issues.textContent=compared.draft.issues.length?'草案提示：'+compared.draft.issues.map(i=>i.code+' / '+i.path).join('；'):'当前配方没有颜色声明问题';
+        const issueRow=document.createElement('div');issueRow.className='lab-diagnostic';issueRow.append(issues);rows.push(issueRow);
+        result.replaceChildren(...rows);
+      }
+      const selected=surfaces.value;
+      const values=Array.from(surfaces.options).map(o=>o.value);
+      const keys=this.surfaceDiagnostics.map(s=>s.id);
+      if(JSON.stringify(values)!==JSON.stringify(keys)){
+        surfaces.replaceChildren(...this.surfaceDiagnostics.map(s=>option(s.label,s.id)));
+        if(keys.includes(selected))surfaces.value=selected;
+      }
+      renderDiagnostics();
+    };
+    this.syncRecipeUI();
+  }
 }
 
-export function openThemeLab(ctrl:UIController) {
-  ctrl.themeTool.open(ctrl);
-}
+export function openThemeLab(ctrl:UIController) { ctrl.themeTool.open(ctrl); }
 
-function bindPreview(ctrl:UIController, panel:HTMLElement, state:ThemeToolState) {
-  function option(text:string, value:string) {
-    const item = document.createElement('option');
-    item.value = value;
-    item.textContent = text;
-    return item;
-  }
-  const select=panel.querySelector<HTMLSelectElement>('select:not([data-scene])')!;
-  const scene=panel.querySelector<HTMLSelectElement>('[data-scene]')!;
-  const preview=panel.querySelector<HTMLElement>('[data-scene-preview]')!;
-  const world=ctrl.game.world;
-  for(const area of world.areas.values()) scene.add(option(area.name,area.id));
-  scene.add(option('无所属 Init','system'));
-  scene.onchange=()=>{
-    state.selectedSceneId = scene.value;
-    state.previewEnabled = !!scene.value;
-    preview.hidden = !state.previewEnabled;
-    if(preview.hidden) return;
-    const area=world.areas.get(scene.value);
-    const theme=area?.theme??{};
-    const init=area && world.inits.get(area.initId);
-    const group=theme.colorGroupId?ctrl.game.colorSystem.getGroup(theme.colorGroupId):undefined;
-    const {nodes,sources}=resolveColors(withGroup(theme,group),init?.theme);
-    const vars=nextVars(nodes);
-    for(const [key,value] of Object.entries(vars)) preview.style.setProperty(key,value);
-    const view=buildBackgroundView(composeThemeBackground(theme.background??[]),ctrl.game.pics,nodes,
-      theme.systemColorLayerIgnored??group?.systemColorLayerIgnored,theme.palette,vars);
-    const ink=surfaceInk(view,vars);
-    preview.innerHTML=renderBackground(view,'console-panel-background');
-    const info=document.createElement('span');
-    info.textContent=[init?.name??'系统',sources.primary,nodes.primary,ink.protect?'需要背板':'已估算前景'].join(' · ');
-    preview.append(info);
-  };
-  const color=panel.querySelector('input')!;
-  const groups=ctrl.game.colorSystem.getAllGroups();
-  for(const group of groups) select.add(option(group.name,group.id));
-  const settings={...defaultRecipe};
-  const output=panel.querySelector('output')!;
-  const labels={canvas:'画布明度',panel:'面板明度',chroma:'环境色度',step:'悬停明度差',contrast:'正文对比度'};
-  const controls=panel.querySelector('section')!;
-  for(const key of Object.keys(settings) as (keyof Recipe)[]) {
-    const label=document.createElement('label');
-    const slider=document.createElement('input');
-    slider.type='range';
-    slider.min=key==='contrast'?'3':key==='chroma'||key==='step'?'0':'0.75';
-    slider.max=key==='contrast'?'7':key==='chroma'||key==='step'?'.25':'1';
-    slider.step='.001';
-    slider.defaultValue=String(settings[key]);
-    const value=document.createElement('small');
-    value.textContent=slider.value;
-    slider.oninput=()=>{settings[key]=slider.valueAsNumber;value.textContent=slider.value;update();};
-    label.append(labels[key],value,slider);
-    controls.append(label);
-  }
-  let report='';
-  function update() {
-    const palette=[color.value,...(groups[select.selectedIndex]?.slots.slice(1).map(s=>s.color)??[])];
-    const results=[defaultRecipe,settings].map((r,i)=>{
-      const {nodes:n}=resolveColors({palette},undefined,r);
-      const ink=foreground([read(n.active)!],n.text,r.contrast);
-      const card=document.createElement('article');
-      card.style.background=n.bg;
-      card.style.color=n.text;
-      card.innerHTML=`<strong>${i?'草案':'基准'}</strong><section style="background:${n.panel}">设施卡片
-        <p style="color:${n.muted}">每秒产出 +12</p>
-        <button style="background:${n.active};color:${ink.text}">购买</button> <button style="background:${n.hover};color:${foreground([read(n.hover)!]).text}">悬停</button>
-        <p style="background:${n.playerBubble};color:${foreground([read(n.playerBubble)!]).text}">聊天气泡</p></section>
-        主题色 ${n.primary}<br>按钮对比度 ${ink.ratio.toFixed(2)} ${ink.protect?'需保护':ink.adjusted?'已调整':''}`;
-      return {card,n,ink};
-    });
-    panel.querySelector('[data-samples]')!.replaceChildren(...results.map(r=>r.card));
-    report='export const themeRecipe = '+JSON.stringify(settings,null,2)+' as const;\n// '+JSON.stringify({palette,nodes:results[1].n,ink:results[1].ink});
-    output.textContent='';
-  }
-  select.onchange=()=>{color.value=groups[select.selectedIndex]?.slots[0]?.color??'#3b9eff';update();};
-  color.oninput=update;
-  panel.querySelector<HTMLButtonElement>('[data-reset]')!.onclick=()=>{
-    for(const input of controls.querySelectorAll('input')) {input.value=input.defaultValue;input.dispatchEvent(new Event('input'));}
-    Object.assign(settings,defaultRecipe);update();
-  };
-  panel.querySelector<HTMLButtonElement>('[data-copy]')!.onclick=async()=>{
-    try {await navigator.clipboard.writeText(report);output.textContent='已复制';}
-    catch {output.textContent='剪贴板不可用';}
-  };
-  select.dispatchEvent(new Event('change'));
-}
