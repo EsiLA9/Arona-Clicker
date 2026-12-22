@@ -97,7 +97,12 @@ describe('UserThemeService：Affector 能力闸门与全局保存', () => {
         nodes: { active: '#fedcba' },
       });
       expect(result.ok).toBe(true);
-      expect(g.state.customThemes?.['user:theme:default']?.palette).toEqual(['#123456', '#abcdef']);
+      const stored=g.state.customThemes?.['user:theme:default']!;
+      expect(stored.palette).toBeUndefined();
+      expect(stored.paletteV2?.entries.map(s=>s.color)).toEqual([{kind:'literal',hex:'#123456'},{kind:'literal',hex:'#abcdef'}]);
+      expect(new Set(stored.paletteV2?.entries.map(s=>s.id)).size).toBe(2);
+      const reopened=g.userThemeService.beginEdit();
+      expect('id' in reopened&&reopened.draft.paletteV2).toEqual(stored.paletteV2);
       expect(g.state.customThemes?.['user:theme:default']?.nodes?.active).toBe('#fedcba');
     }
   });

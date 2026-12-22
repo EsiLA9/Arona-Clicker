@@ -1,9 +1,11 @@
+import { editablePalette, namespaceGroupPalette, paletteDocumentIssues, withoutLegacyPalette } from '../../../engine/theme-next/palette-document';
 import type { Datapack } from '../../../data-services/contracts/datapack';
 import type { ColorGroupDef, ThemeDesignDef } from '../../../data-services/contracts/color';
 import type { EntityPresentationDef } from '../../../data-services/contracts/entity-presentation';
 import { packEditingMode, storedPackContentDigest, type PackManager, type StoredPack } from '../../../data-services/datapack/pack-manager';
 import type { ThemeLayer } from '../../../engine/core/theme-runtime';
 import type { ThemeDef } from '../../../engine/types/theme';
+import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
 import { resolveTheme, themeContributionFromThemeDef, type ColorSystem } from '../progression/color-system';
 
 export type EditableThemeContentKind = 'color-group' | 'theme-design' | 'theme-def';
@@ -170,6 +172,9 @@ export class ThemeContentEditorService {
     const baseDigest = storedPackContentDigest(pack);
     const normalizedTarget = clone(target);
     const draft = clone(content);
+    const paletteOwner=target.kind==='theme-design'?(draft as ThemeDesignDef).theme:draft as ThemeDef|ColorGroupDef;
+    const paletteV2=editablePalette(paletteOwner);
+    if(paletteV2)paletteOwner.paletteV2=paletteV2;
     this.sessions.set(sessionId, { target: normalizedTarget, baseDigest, draft });
     return {
       ok: true,
@@ -186,8 +191,15 @@ export class ThemeContentEditorService {
     const checked = this.currentSession(sessionId, draft);
     if (!checked.ok) return checked;
     const { session, pack, value } = checked.value;
-    const layer = this.previewLayer(session.target, value, pack);
-    this.options.colorSystem.setExclusiveThemePreview(layer);
+    const target=session.target;
+    const theme:ThemeDef=target.kind==='color-group'?{colorGroupId:(value as ColorGroupDef).id}:target.kind==='theme-design'?(value as ThemeDesignDef).theme:value as ThemeDef;
+    const group=target.kind==='color-group'?value as ColorGroupDef:theme.colorGroupId
+      ?pack.datapack.colorGroups?.find(g=>g.id===theme.colorGroupId)??this.options.colorSystem.getGroup(theme.colorGroupId):undefined;
+    const id='theme-content-preview:'+target.kind+':'+target.contentId;
+    this.options.colorSystem.setExclusiveThemePreview({id,sourceId:id,scope:'player',groupId:theme.colorGroupId,palette:theme.palette,
+      tokens:theme.tokens,nodeOverrides:theme.nodes,background:theme.background,presentation:theme.presentation},
+      {theme,group,sourceId:id,sourceKind:'preview',owner:sessionId,revision:session.baseDigest,pack:target.packRecordId,type:target.kind},
+      ()=>this.previewLayer(target,value,pack));
     this.activePreviewSessionId = sessionId;
     return { ok: true, value: undefined };
   }
@@ -196,9 +208,12 @@ export class ThemeContentEditorService {
     const checked = this.currentSession(sessionId, draft);
     if (!checked.ok) return checked;
     const { session, pack, value } = checked.value;
+    const savedValue=session.target.kind==='theme-design'
+      ? {...value,theme:withoutLegacyPalette((value as ThemeDesignDef).theme)} as ThemeDesignDef
+      : withoutLegacyPalette(value as ThemeDef|ColorGroupDef);
     let datapack: Datapack;
     try {
-      datapack = replaceContent(pack.datapack, session.target, value);
+      datapack = replaceContent(pack.datapack, session.target, savedValue);
     } catch (error) {
       return { ok: false, code: 'theme-content-not-found', message: error instanceof Error ? error.message : String(error) };
     }
@@ -214,7 +229,7 @@ export class ThemeContentEditorService {
       this.options.colorSystem.setExclusiveThemePreview(null);
       this.activePreviewSessionId = null;
     }
-    return { ok: true, value: { content: clone(value), version } };
+    return { ok: true, value: { content: clone(savedValue), version } };
   }
 
   cancel(sessionId: string): void {
@@ -248,6 +263,11 @@ export class ThemeContentEditorService {
     if (!value || typeof value !== 'object' || !stableIdMatches || !isMatchingKind) {
       return { ok: false, code: 'invalid-draft', message: '主题草稿必须保留目标内容的稳定 ID。' };
     }
+    const owner=session.target.kind==='theme-design'?(value as ThemeDesignDef).theme:value as ThemeDef|ColorGroupDef;
+    const referenced='colorGroupId' in owner&&owner.colorGroupId
+      ? pack.datapack.colorGroups?.find(g=>g.id===owner.colorGroupId)??this.options.colorSystem.getGroup(owner.colorGroupId):undefined;
+    const issues=paletteDocumentIssues(owner,session.target.contentId,referenced?namespaceGroupPalette(referenced):[]);
+    if(issues.length)return {ok:false,code:'invalid-draft',message:issues.map(i=>i.path+' '+i.code+' '+i.refs.join(' -> ')).join('；')};
     return { ok: true, value: { session, pack, value } };
   }
 
@@ -261,7 +281,7 @@ export class ThemeContentEditorService {
         replacesSourceId: target.replacesSourceId,
         scope: 'ephemeral',
         tokens: resolveTheme(group),
-        palette: group.slots.map(slot => slot.color),
+        palette: legacyGroupSlots(group).map(slot => slot.color),
         systemColorLayerIgnored: group.systemColorLayerIgnored,
       };
     }
@@ -273,8 +293,8 @@ export class ThemeContentEditorService {
       replacesSourceId: target.replacesSourceId,
       scope: 'ephemeral',
       tokens: themeContributionFromThemeDef(theme, getGroup),
-      palette: theme.palette?.length ? theme.palette : group?.slots.map(slot => slot.color),
-      nodeOverrides: theme.nodes,
+      palette: legacyThemePalette(theme)?.length ? legacyThemePalette(theme) : group?legacyGroupSlots(group).map(slot => slot.color):undefined,
+      nodeOverrides: {...theme.nodes,...legacyRoleColors(theme,group)},
       background: theme.background,
       backgroundLayerOrder: theme.presentation?.hosts?.find(host => host.id === 'global')?.layerOrder,
       systemColorLayerIgnored: theme.systemColorLayerIgnored ?? group?.systemColorLayerIgnored,

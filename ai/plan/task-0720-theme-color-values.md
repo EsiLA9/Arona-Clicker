@@ -51,3 +51,7 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 2026-12-22 · 云端接力：独立实现 src/engine/theme-next/types.ts、color.ts、slots.ts。声明只接 HEX6/8；有限数范围校验和字段路径诊断，OKLab/OKLCH 转换保留非预乘 alpha，越界沿固定明度、色相降低色度。合成与对比复用旧 core/color 的纯数学，不读取旧主题求值。重复 ID 整项无效；引用环、悬空、禁用返回完整链。color.test.ts 4 项覆盖透明、数值和色板边界。正式持久 ID、旧声明导入及重开验证由 0729/0731 补齐。
 
 定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
+
+2026-12-23 · 持久化补齐：ThemeDef、ColorGroupDef、UserThemeDraft 采用 paletteV2（具稳定 UUID 的 Slot 和 literal/slot 判别联合）及 roleColors。主题内容编辑会话打开旧定义时仅为草稿分配 ID；移动重排不变、复制新 ID，删除被引用色槽时明确拒绝保存。成功保存只写 V2 输入与引用；原列表删除（ColorGroup 的必填 slots 容器保留空数组），Legacy 对照按需读取字面值投影，不回写求值。玩家主题的旧位置式控件投影只存在于草稿内，正式保存清除旧数组。生成 Schema 来自真实输入类型，未手改。
+
+实际 PackManager 编辑包保存、快照 JSON 重开、临时 ID 与正式 ID 分界、复制/移动、悬空引用拒绝、Next 组命名空间和玩家 Global 存档重开均受测试覆盖。早期测试因导入 checked 的模块错误失败，修正后用户/Schema/色槽三个套件 20 项通过。随后加真实 ZIP 验收时因测试包缺 order.colorGroups 首次失败，补齐清单后 palette-document.test.ts 3/3 通过，缺 slot.id 的 ZIP 精确定位 /colorGroups/0/paletteV2/entries/0/color/id。npm run check:schema 通过（48 根/1219 节点）。完整实际界面与人工对照仍归 0731、0734、0732。

@@ -1,3 +1,4 @@
+import { legacyGroupSlots } from '../../../engine/theme-next/palette-document';
 import type { ColorEquipmentDef, ColorGroupDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId, EquipmentId, VariantId } from '../../types/character';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
@@ -34,7 +35,7 @@ export class ColorEquipmentSystem {
 
   avatarColorsForGroup(groupId: ColorGroupId): string[] {
     const group = this.registry.colorGroups.get(groupId);
-    return group ? group.slots.map(slot => slot.color) : [];
+    return group ? legacyGroupSlots(group,true).map(slot => slot.color) : [];
   }
 
   avatarColors(equipmentId: EquipmentId): string[] {

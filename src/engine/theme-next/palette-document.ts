@@ -75,6 +75,23 @@ export function legacyGroupSlots(group:GroupDocument,includeDisabled=false):{rol
   if(group.paletteV2)return literals(group.paletteV2,includeDisabled).map(({slot,color})=>({role:slot.role??'accent',color}));
   return [...group.slots];
 }
+/** Workbench can inspect unfinished unknown JSON, while the actual group contract stays typed.
+ * Safe preview provides only well-formed authored colors; invalid declarations remain diagnosable. */
+export function groupPaletteForDisplay(value:unknown):{role:PaletteRole;color:string}[]{
+  if(!value||typeof value!=='object')return [];
+  const record=value as Record<string,unknown>;
+  const slots=Array.isArray(record.slots)?record.slots.flatMap((entry:unknown)=>{
+    if(!entry||typeof entry!=='object'||!('role' in entry)||!('color' in entry)||
+      typeof entry.role!=='string'||!allowedRole.has(entry.role)||typeof entry.color!=='string')return [];
+    return [{role:entry.role as PaletteRole,color:entry.color}];
+  }):[];
+  if(record.paletteV2!==undefined){
+    const candidate:GroupDocument={slots,paletteV2:record.paletteV2 as PaletteSpecV2};
+    if(paletteDocumentIssues(candidate,'workbench').length===0)return legacyGroupSlots(candidate,true);
+    return [];
+  }
+  return slots;
+}
 export function namespaceGroupPalette(group:GroupDocument&{id:string}):Slot[]{
   const namespace=(id:string)=>id.startsWith(group.id+'/')?id:group.id+'/'+id;
   return (group.paletteV2?.entries??[]).map(s=>({...s,id:namespace(s.id),color:s.color.kind==='slot'?{kind:'slot',id:namespace(s.color.id)}:s.color}));

@@ -71,7 +71,7 @@ describe('0720 V2 persistent palette identities',()=>{
       {id:'slot-ref',color:{kind:'slot',id:'slot-z'}}
     ]},roleColors:{primary:{kind:'slot',id:'slot-ref'}}};
     const archive=(value:unknown)=>writeZipArchive({entries:[
-      jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['group.json'],modName:'base',name:'Palette',version:'dev'}),
+      jsonArchiveEntry('datapack.json',{formatVersion:2,definitions:['group.json'],modName:'base',name:'Palette',version:'dev',order:{colorGroups:[groupId]}}),
       jsonArchiveEntry('group.json',{colorGroups:[value]})
     ]});
     const result=await parsePackFromZipBuffer(await archive(group));

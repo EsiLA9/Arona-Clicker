@@ -1,3 +1,4 @@
+import { withUserPaletteView, editablePalette, paletteDocumentIssues, withoutLegacyPalette } from '../../../engine/theme-next/palette-document';
 import type { AffectorEngine } from '../../../engine/effect/affector-engine';
 import type { StateMutationService } from '../../state/state-mutation-service';
 import type { PresentationHostDef, ThemeNodeName } from '../../../engine/types/theme';
@@ -78,6 +79,7 @@ function validateDecoration(decoration: unknown, path: string, issues: string[])
 function validateDraft(draft: UserThemeDraft, pics?: PicQueryPort): string[] {
   const issues: string[] = [];
   if (!draft || draft.version !== 1) issue(issues, '仅支持 version 1 的用户主题');
+  if(draft)for(const problem of paletteDocumentIssues(draft,'user-theme'))issue(issues,problem.path+' '+problem.code+' '+problem.refs.join(' -> '));
   if (draft?.palette && draft.palette.length > 6) issue(issues, '主题色最多 6 个');
   if (draft?.paletteUiEnabled && draft.paletteUiEnabled.length > 6) issue(issues, '主题色 UI 开关最多 6 个');
   if (draft?.paletteUiEnabled && draft.palette && draft.paletteUiEnabled.length > draft.palette.length) issue(issues, '主题色 UI 开关不能超过主题色数量');
@@ -232,9 +234,9 @@ export class UserThemeService {
     const capability = this.capability();
     const current = this.get();
     const stored = current.customThemeId ? this.getState().customThemes?.[current.customThemeId] : undefined;
-    const draft: UserThemeDraft = stored
+    const draft: UserThemeDraft = withUserPaletteView(stored
       ? draftOfStoredTheme(stored)
-      : { version: 1, palette: [initialPalette?.[0] ?? SYSTEM_DEFAULT_PRIMARY], paletteUiEnabled: [true] };
+      : { version: 1, palette: [initialPalette?.[0] ?? SYSTEM_DEFAULT_PRIMARY], paletteUiEnabled: [true] });
     normalizePresentationDraft(draft);
     normalizeUserThemeLayerIds(draft);
     const session: UserThemeEditSession = { id: `user-theme-${this.ownerId}-${++this.sequence}`, baseRevision: current.revision, draft, readonly: !capability.active };
@@ -249,9 +251,13 @@ export class UserThemeService {
     if (this.get().revision !== session.baseRevision) return { ok: false, code: 'revision-conflict', message: '主题已被其他编辑会话更新，请重新载入' };
     normalizePresentationDraft(draft);
     normalizeUserThemeLayerIds(draft);
-    const issues = validateDraft(draft, this.pics);
+    const normalized=structuredClone(draft);
+    const palette=editablePalette(normalized);
+    if(palette)normalized.paletteV2=palette;
+    const savedDraft=withoutLegacyPalette(normalized);
+    const issues = validateDraft(savedDraft, this.pics);
     if (issues.length) return { ok: false, code: 'invalid-draft', message: '用户主题校验失败', issues };
-    this.mutations.setUserTheme(draft, this.getState().userTheme ? this.get().enabled : true);
+    this.mutations.setUserTheme(savedDraft, this.getState().userTheme ? this.get().enabled : true);
     this.sessions.delete(sessionId);
     return { ok: true, state: this.get() };
   }

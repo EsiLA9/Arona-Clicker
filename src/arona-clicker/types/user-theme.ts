@@ -1,3 +1,4 @@
+import type { PaletteSpecV2, PaintColor, Role } from '../../engine/theme-next/types';
 import type { BackgroundLayerDef, PresentationDef, ThemeNodeName } from '../../engine/types/theme';
 
 export type UserThemeToken =
@@ -7,6 +8,8 @@ export type UserThemeToken =
 export interface UserThemeDraft {
   version: 1;
   palette?: string[];
+  paletteV2?: PaletteSpecV2;
+  roleColors?: Partial<Record<Role, PaintColor>>;
   /** 与 palette 同索引；false 表示保留给头像/色板，但不参与 UI 自动取色。 */
   paletteUiEnabled?: boolean[];
   /** true 时忽略本用户主题提供的系统颜色层，但保留表现层配置。 */
