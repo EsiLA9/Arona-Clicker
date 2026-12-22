@@ -18,8 +18,8 @@ function workspaceFields(n,ui){
       value=>obj[key]=Number(value));
   }
   function choice(label,obj,key,choices){
-    return control(label,`<select required data-field="${key}" name="f${commits.length}">${options(choices,obj[key])}</select>`,
-      value=>obj[key]=value);
+    return control(label,`<select ${key==='navigationMapId'?'':'required'} data-field="${key}" name="f${commits.length}">${options(choices,obj[key])}</select>`,
+      value=>{if(value)obj[key]=value;else delete obj[key]});
   }
   const material=row=>choice('物品',row,'itemId',table('items').map(x=>[x.rawId,x.name]));
   const kit={...ui,table,get,jump,number,choice,material,commits,control};
@@ -87,14 +87,17 @@ function worldFields(n,kit){
       const children=all(init?'areas':'spots').filter(x=>x.raw[init?'initId':'areaId']===n.rawId);
       const name='f'+commits.length;
       commits.push((_,values)=>raw[key]=values.getAll(name));
-      return heading(init?'默认开放区域':'默认开放地点')+
+      const maps=all('areaMaps').filter(x=>x.raw.initId===n.rawId);
+      const navigation=init?heading('区域导航')+fields(choice('默认导航图',raw,'navigationMapId',
+        [['','未指定'],...maps.map(x=>[x.rawId,x.name])])):'';
+      return navigation+heading(init?'默认开放区域':'默认开放地点')+
         '<small>取消勾选后仍保留原归属。</small>'+children.map(x=>
           `<div class="pair"><label><input type="checkbox" name="${name}" value="${escape(x.rawId)}" ${raw[key].includes(x.rawId)?'checked':''}> ${escape(x.name)}</label>
           <code>${escape(x.rawId)}</code></div>`).join('');
     }
     case 'areaMaps':return heading('导航节点')+raw.nodes.map(node=>
-      '<div class="pair"><code>'+escape(node.id)+'</code>'+jump('areas',node.action.areaId)+'</div>').join('')+
-      heading('连接')+raw.edges.map(edge=>pair(escape(edge.fromNodeId),'→ '+escape(edge.toNodeId))).join('');
+      '<div class="pair"><code>'+escape(node.id)+'</code>'+(node.action.kind==='openMap'?jump('areaMaps',node.action.mapId):jump('areas',node.action.areaId))+'</div>').join('')+
+      heading('连接')+(raw.edges.map(edge=>pair(escape(edge.fromNodeId),'→ '+escape(edge.toNodeId))).join('')||'<small>暂无连接</small>');
     case 'spots':{
       const place=resources.placeOf(n);
       const tags=resources.places[place]||[];

@@ -1,31 +1,3 @@
-// Projection only. Folder rows have no separate resource or document.
-function workspaceRoots(space,rows,refs){
-  const records=rows.filter(n=>n.space===space);
-  function item(n,path=[]){
-    const ids=[...path,n.id],key=JSON.stringify(ids);
-    refs.set(key,n);
-    const children=records.filter(c=>
-      (n.table==='inits'&&c.table==='areas'&&c.raw.initId===n.rawId)||
-      (n.table==='areas'&&c.table==='spots'&&c.raw.areaId===n.rawId)||
-      (n.table==='characters'&&c.table==='characterVariants'&&c.raw.proto===n.rawId)
-    ).map(child=>item(child,ids));
-    return {key,label:n.name,note:n.type,children:children.length?children:undefined};
-  }
-  if(space==='ias')return records.filter(n=>['inits','areaMaps'].includes(n.table)).map(n=>item(n));
-  if(space==='packs')return [...new Set(records.map(n=>n.pack))].map(pack=>{
-    const children=records.filter(n=>n.pack===pack).map(n=>item(n,['@'+pack]));
-    return {key:JSON.stringify(['@'+pack]),label:pack,note:'数据包',children};
-  });
-  return Object.entries(gallerySpaces[space].tables).flatMap(([table,label])=>{
-    if(table==='characterVariants')return [];
-    const group=records.filter(n=>n.table===table);
-    if(table==='characters')return group.map(n=>item(n));
-    if(!group.length)return [];
-    const key='@'+table;
-    return [{key:JSON.stringify([key]),label,note:String(group.length),children:group.map(n=>item(n,[key]))}];
-  });
-}
-
 function showWorkspaceRecord(n,ui){
   const {body,info,pathBar,inspectorTitle,button,escape,refs}=ui;
   inspectorTitle.textContent='引用与来源';
@@ -38,7 +10,7 @@ function showWorkspaceRecord(n,ui){
     <div class="labLine">${button('index','内容索引',n.id)}</div>`;
   const relations={proto:'角色原型',curve:'培养曲线',id:'所属角色',colorGroupId:'配色组',members:'招募成员',featured:'精选变体',
     initId:'所属世界线',areaId:'关联区域',defaultAreas:'初始区域',defaultSpots:'初始地点',adjacentAreaIds:'相邻区域',
-    navigationMapId:'导航图',gachaPools:'招募池',tags:'标签',shopId:'商店',owner:'持有变体',initialTraits:'初始特质',
+    navigationMapId:'默认导航图',mapId:'跳转地图',gachaPools:'招募池',tags:'标签',shopId:'商店',owner:'持有变体',initialTraits:'初始特质',
     uniqueWeapon:'专属武器',favoriteItem:'爱用品',pic:'头像',itemId:'物品',listenerId:'监听',milestoneId:'里程碑',
     characterId:'角色',availableInits:'适用世界'};
   function group(title,edges){
@@ -47,8 +19,8 @@ function showWorkspaceRecord(n,ui){
       (item?button('open',item.name,item.id)+'<small>'+item.type+'</small>':'<span>'+escape(missing)+'</span>')+'</div>'
     ).join('')||'<small>暂无'+title+'</small>');
   }
-  const groups={initId:'所属世界线',areaId:'所属区域',adjacentAreaIds:'相邻区域','functionalities.shopId':'地点功能',gachaPools:'招募池',
-    defaultAreas:'默认区域',defaultSpots:'默认地点',navigationMapId:'导航图',tags:'标签'};
+  const groups={initId:'所属世界线',areaId:'所属区域',adjacentAreaIds:'相邻区域','functionalities.shopId':'地点功能','nodes.action.areaId':'导航目标','nodes.action.mapId':'地图跳转',gachaPools:'招募池',
+    defaultAreas:'默认区域',defaultSpots:'默认地点',navigationMapId:'默认导航图',mapId:'跳转地图',tags:'标签'};
   const sections=new Map();
   for(const edge of refs.outgoing){
     const title=n.space==='ias'?groups[edge.label]||'引用':'引用';

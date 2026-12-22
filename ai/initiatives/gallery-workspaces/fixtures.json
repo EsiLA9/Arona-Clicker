@@ -21,10 +21,17 @@
     {"id":"oldroof","name":"天台","areaId":"old"},
     {"id":"oldhall","name":"旧食堂","areaId":"old"}
   ],
-  "areaMaps":[{"id":"campus","name":"校园导览","nodes":[
+  "areaMaps":[{"id":"campus","initId":"r","name":"校园导览","nodes":[
     {"id":"gate","action":{"kind":"attemptAreaTravel","areaId":"school"}},
     {"id":"stop","action":{"kind":"attemptAreaTravel","areaId":"office"}}
-  ],"edges":[{"fromNodeId":"gate","toNodeId":"stop"}]}],
+  ],"edges":[{"fromNodeId":"gate","toNodeId":"stop"}]},
+    {"id":"officeWalk","initId":"r","name":"夏莱周边导览","nodes":[
+      {"id":"lobby","action":{"kind":"attemptAreaTravel","areaId":"office"}},
+      {"id":"campus","action":{"kind":"openMap","mapId":"campus"}}
+    ],"edges":[{"fromNodeId":"lobby","toNodeId":"campus"}]},
+    {"id":"oldWalk","initId":"if","name":"旧址导览","nodes":[
+      {"id":"oldGate","action":{"kind":"attemptAreaTravel","areaId":"old"}}
+    ],"edges":[]}],
   "storyDirectories":[{"id":"main","initId":"r","title":"主线"},{"id":"chapter","initId":"r","parentId":"main","title":"毕业前的试玩会"}],
   "activeStories":[{"id":"prepare","availableInits":["r"],"storyId":"list","activation":{"kind":"active"},"directoryPlacements":[{"initId":"r","directoryId":"chapter"}]}],
   "passiveStories":[{"id":"borrow","availableInits":["r"],"storyId":"borrow.story","activation":{"kind":"random","weight":3,"repeatable":false}}],

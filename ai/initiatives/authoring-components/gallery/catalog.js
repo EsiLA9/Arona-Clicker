@@ -8,7 +8,7 @@
   });
   const strip=q('#entryDocs'),pathBar=q('.labPath'),inspectorTitle=q('.inspectorTop b');
   left.innerHTML=`<div class="panelTop browse-controls">
-    <div class="line"><b>故事目录</b><button id="newRoot" title="新建顶层主题">＋</button></div>
+    <div class="line"><b>故事目录</b><button id="newFolder" aria-label="新建意群" title="新建意群"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h7l2 3h9v11H3zM9 14h6m-3-3v6"/></svg></button><button id="newRoot" title="新建顶层主题">＋</button></div>
     <div hidden><select id="lens" aria-label="分组方式">
       <option>叙事目录</option><option>角色与社团</option><option>区域与地点</option><option>剧情阶段</option><option>抽取池</option>
     </select>
@@ -50,6 +50,26 @@
   const sessions=[];
   let db,active,open,folds,resources,store=galleryResources();
   const node=id=>resources.node(id);
+  const folders=folderControls({button,escape,options,body,info,pathBar,inspectorTitle,
+    layout:space=>resources.layout(space),
+    changed(id){mountedTree=null;select(id)},
+    close(id,at){
+      for(const session of sessions){
+        if(!session||session.resources.node(id))continue;
+        session.paths.delete(id);
+        const i=session.open.indexOf(id);
+        if(i>=0)session.open.splice(i,1);
+        if(session.active===id)session.active=at||session.open.at(-1)||session.items.keys().next().value||session.resources.rows()[0]?.id;
+        if(session.active&&!session.open.includes(session.active))session.open.push(session.active);
+      }
+      mountedTree=null;
+      select(db.active);
+    }});
+  q('#newFolder').onclick=()=>{
+    const key=db.selection[db.space];
+    const id=key?JSON.parse(key).at(-1):'';
+    folders.create(resources.layout(db.space),id);
+  };
   const railButtons=[...document.querySelectorAll('.demoRail [data-workspace]')];
   function browse(space){
     db.space=space;
@@ -175,9 +195,9 @@
         return [{key,label,note:String(items.length),children:items.map(n=>item(n,[label]))}];
       });
     }
+    const layout=resources.layout(space);
     let roots;
-    if(space!=='stories')roots=workspaceRoots(space,resources.rows(),refs);
-    else if(mode===0)roots=(scope.value?[node(scope.value)]:rows.filter(n=>!home(n.id))).map(n=>item(n,[],false,true));
+    if(mode===0)roots=space==='stories'&&scope.value?[item(node(scope.value),[],false,true)]:layout.roots(refs);
     if(mode===1)roots=grouped(db.people,(n,label)=>lineage(n.id).some(p=>p.links.includes(label)));
     if(mode===2){
       const places=new Map(Object.keys(db.places).map(place=>[place,atPlace(place)]));
@@ -189,10 +209,11 @@
     function instanceKey(){
       const remembered=db.paths.get(active);
       if(refs.has(remembered))return remembered;
-      if(space!=='stories')return [...refs].find(([,n])=>n.id===active)?.[0];
-      return active&&JSON.stringify(lineage(active).map(n=>n.id));
+      if(!active)return;
+      const primary=JSON.stringify(layout.chain(active).map(n=>n.id));
+      return refs.has(primary)?primary:[...refs].find(([,n])=>n.id===active)?.[0];
     }
-    if(follow||(!session.selection[space]&&active&&(node(active)?.space||'stories')===space)){
+    if(follow||(!refs.has(session.selection[space])&&active&&(node(active)?.space||'stories')===space)){
       session.selection[space]=instanceKey();
       follow=true;
     }
@@ -202,6 +223,11 @@
     const directory=EntryDirectory.mountStaticDirectory(treeContent,roots,()=>{},initial);
     if(hadFocus)tree.focus({preventScroll:true});
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
+    if(mode===0&&!scope.value)folders.bindDrag(layout,refs,controls,()=>{
+      mountedTree=null;
+      if(node(active)?.folder)render();
+      else drawTree();
+    });
     const foldKey=key=>JSON.stringify([space,mode,scope.value,key]);
     function focusRow(key){
       controls.get(session.selection[space])?.setAttribute('aria-pressed','false');
@@ -273,6 +299,7 @@
     for(const [key,row] of controls){
       const heading=row.parentElement,n=refs.get(key);
       const toggle=heading.querySelector('[data-editor-expand]');
+      if(n?.folder)row.classList.add('intentFolder');
       if(n)row.setAttribute('aria-keyshortcuts','F2');
       function openItem(){
         db.paths.set(n.id,key);
@@ -454,6 +481,11 @@
       info.replaceChildren();
       return;
     }
+    if(n.folder){
+      folders.show(n);
+      bindIdentity(n);
+      return;
+    }
     if(n.space){
       showWorkspaceRecord(n,{body,info,pathBar,inspectorTitle,button,escape,options,resources,atPlace,refresh:()=>render(),refs:resources.references(active)});
       bindIdentity(n);
@@ -520,6 +552,7 @@
     if(!target)return;
     const {do:action,id}=target.dataset,n=node(active);
     if(action==='index')return showIndex();
+    if(action.startsWith('folder-')&&n?.folder)return folders.act(action,id,n,target);
     const i=n?.members.findIndex(m=>m.id===id);
     if(['up','down','remove','include','create'].includes(action))mountedTree=null;
     switch(action){

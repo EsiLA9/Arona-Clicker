@@ -64,8 +64,17 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 #catalogWalk small{display:block}
 #played:not(:empty){padding:12px;background:#e7f6fd;border-radius:8px;overflow-wrap:anywhere}
 
-#newRoot{padding:0;width:24px;height:24px;color:var(--accent)}
+#newFolder,#newRoot{padding:0;width:24px;height:24px;color:var(--accent)}
 #lens{margin-left:auto}
+#newFolder{margin-left:auto;display:grid;place-items:center}
+#newFolder svg{width:17px;height:17px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.browse-controls .line #newRoot{margin-left:0}
+#createFolder{width:420px;padding:20px}
+#createFolder .labLine small{margin-right:auto}
+.folderMember{grid-template-columns:78px minmax(0,1fr) 26px 26px 44px}
+#browseTreeLab .folderDrop::before{background:#daf3ff;outline:1px solid var(--accent);outline-offset:-1px}
+#browseTreeLab .intentFolder .editor-directory-name{font-weight:600}
+#browseTreeLab .intentFolder .editor-directory-name:before{content:"";display:inline-block;width:15px;height:12px;margin-right:5px;vertical-align:-1px;background:#e5ac4d;clip-path:polygon(0 0,38% 0,53% 22%,100% 22%,100% 100%,0 100%)}
 #newGroup{color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:20px}
 #newGroup::backdrop{background:#20395366}
 #catalogWalk{max-height:78vh;overflow:hidden}

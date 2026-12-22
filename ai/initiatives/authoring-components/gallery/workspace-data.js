@@ -21,6 +21,7 @@ function galleryResources(){
     dropTables:'维修材料',gachaPools:'夏日招募',triggerDefs:'到达会场',affectorPacks:'灯光效果',funcletDefs:'剩余席位',
     milestones:'准备就绪',milestoneListeners:'筹备检查',pics:'桃井 · 微笑'};
   const key=(table,id)=>'demo/'+table+'/'+id;
+  const sharedLayouts=new Map();
   let serial=1;
   function record(space,table,type,raw,localName){
     const rawId=raw.resourceId??raw.id??table;
@@ -44,7 +45,7 @@ function galleryResources(){
     inits:{defaultAreas:'areas',navigationMapId:'areaMaps'},
     areas:{initId:'inits',defaultSpots:'spots',adjacentAreaIds:'areas'},
     spots:{areaId:'areas',gachaPools:'gachaPools','functionalities.shopId':'shops',tags:'tags'},
-    areaMaps:{'nodes.action.areaId':'areas'},
+    areaMaps:{initId:'inits','nodes.action.areaId':'areas','nodes.action.mapId':'areaMaps'},
     characterVariants:{proto:'characters',curve:'cultivateCurves',colorGroupId:'colorGroups',
       'progression.favoriteItem':'favoriteItems','progression.uniqueWeapon':'uniqueWeapons','progression.initialTraits':'traits'},
     charaProfiles:{id:'characters','avatars.pic':'pics'},
@@ -61,9 +62,8 @@ function galleryResources(){
     const visible=n=>{
       const {raw,table}=n;
       if(table==='inits')return raw.id===world;
-      if(table==='areas')return raw.initId===world;
+      if(table==='areas'||table==='areaMaps')return raw.initId===world;
       if(table==='spots')return data.areas.find(a=>a.id===raw.areaId)?.initId===world;
-      if(table==='areaMaps')return data.inits.some(i=>i.id===world&&i.navigationMapId===raw.id);
       return true;
     };
     // Legacy story links keep their stable sample paths even after a display rename.
@@ -74,7 +74,10 @@ function galleryResources(){
       const spot=spots.get(path);
       return spot?shared.get(key('areas',spot.raw.areaId)).name+' / '+spot.name:path;
     }
+    const layouts=new Map();
+    const folder=id=>layouts.get(id?.split('/')[1])?.folders.get(id);
     const node=id=>{
+      if(id?.startsWith('folder/'))return folder(id);
       const n=shared.get(id);
       return n?(visible(n)?n:undefined):db.items.get(id);
     };
@@ -144,7 +147,7 @@ function galleryResources(){
       }
       return result;
     }
-    const types=[...db.types,...new Set(rows().map(n=>n.type))];
+    const types=[...db.types,'意群',...new Set(rows().map(n=>n.type))];
     const createTypes=[...db.types.filter(t=>t!=='演出'),...creatable.keys()];
     function create(name,type){
       if(!name.trim()||!createTypes.includes(type))return;
@@ -156,19 +159,28 @@ function galleryResources(){
     }
     function search(term,type){
       const query=term.trim().toLowerCase();
-      return db.search(term,type).concat(rows().filter(n=>(!type||n.type===type)&&
+      return db.search(term,type).concat([...rows(),...[...layouts.values()].flatMap(l=>[...l.folders.values()])].filter(n=>(!type||n.type===type)&&
         [n.name,n.id,n.type,n.phase,n.detail].some(v=>v.toLowerCase().includes(query))));
     }
     const canDelete=n=>!!n&&createTypes.includes(n.type);
     const blocked=id=>shared.has(id)&&references(id,true).incoming.length>0;
-    return {node,rows,available,placeOf,placeLabel,spots,places:db.places,types,createTypes,create,search,references,canDelete,blocked,
+    function layout(space){
+      const graph=workspaceHierarchy(space,db,{rows});
+      const cache=['ias','stories'].includes(space)?layouts:sharedLayouts;
+      if(!cache.has(space))cache.set(space,folderLayout(space,graph));
+      else cache.get(space).sync(graph);
+      layouts.set(space,cache.get(space));
+      return layouts.get(space);
+    }
+    for(const space of Object.keys(gallerySpaces))layout(space);
+    return {node,rows,layout,available,placeOf,placeLabel,spots,places:db.places,types,createTypes,create,search,references,canDelete,blocked,
       update(id,patch){
-        if(!shared.has(id))return db.update(id,patch);
-        const n=shared.get(id);
+        if(!shared.has(id)&&!folder(id))return db.update(id,patch);
+        const n=node(id);
         if(patch.name?.trim()){
           n.name=patch.name.trim();
           const field=n.table==='resourceDefinitions'?'label':n.table==='achievements'?'title':'name';
-          if(n.space!=='ias'&&field in n.raw)n.raw[field]=n.name;
+          if(n.raw&&n.space!=='ias'&&field in n.raw)n.raw[field]=n.name;
         }
         if(patch.detail!==undefined)n.detail=patch.detail;
       },
