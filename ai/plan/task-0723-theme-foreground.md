@@ -1,6 +1,6 @@
 # Task 0723 · 按合成背景选择前景并报告可读性
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,8 +38,8 @@ src/engine/core/color.ts 的 readableOnColor 在 #bbbbbb 上选白字，约 1.92
 
 ## 7. 工作项
 
-- [ ] 前景评估与补偿
-- [ ] 不确定背景和固定色回归
+- [x] 前景评估与补偿
+- [x] 不确定背景和固定色回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -47,3 +47,7 @@ src/engine/core/color.ts 的 readableOnColor 在 #bbbbbb 上选白字，约 1.92
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · foreground 对样本比较透明合成后的最低对比度。surfaceInk 处理渐变色标及未知层。顶栏和自动宿主可加保护底。固定文字模式仍由原宿主优先处理，尚无逐控件固定色告警面板。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-22 · 云端接力：foreground.ts chooseInk 基于真正合成的背景样本比较半透明前景，保留达到目标的首选和所有固定色；不确定图像及冲突明暗样本使用明确的局部不透明保护底，返回保护前后最小比值和原因。foreground.test.ts 三项覆盖灰、纯蓝、透明文字、图标、固定失败、未知图片、冲突渐变和恢复。实际 CSS computed style、边界、图标及保护节点属于 0725/0726/0730 集成和 0734 验证，尚未视为通过。
+
+定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
