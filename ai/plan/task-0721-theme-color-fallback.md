@@ -1,6 +1,6 @@
 # Task 0721 · 按本主题、所属 Init 和系统逐项补色
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,8 +38,8 @@ resolveScheme(input,recipe) 对每个 Role 返回 Decision。依次检查本地�
 
 ## 7. 工作项
 
-- [ ] 基础派生与逐项来源
-- [ ] 缺色矩阵及异常回归
+- [x] 基础派生与逐项来源
+- [x] 缺色矩阵及异常回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -47,3 +47,7 @@ resolveScheme(input,recipe) 对每个 Role 返回 Decision。依次检查本地�
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · resolveColors 逐语义求值并输出 sources。基础包及浏览器隔离样例覆盖本地、Init 和系统来源。输入适配只取颜色，未复制 Init 背景。缺失锚点回退，未开放任意递归引用。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-22 · 云端接力：scheme.ts 按单个 Role 排五级有效候选，保留来源与每级失败；锚点依指定的局部显式/primary 槽/首槽/组显式/组 primary/组首槽顺序。局部色板和组色板不写回 tokens；图片与关闭底层不参与颜色锚点，父宿主按决定继承，applyRolePatch 仅覆写声明角色。scheme.test.ts 三项纯求值测试；真实游戏、卡片、实验室一致性和三处 Init 场景由 0727/0728/0724/0730 补证。
+
+定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
