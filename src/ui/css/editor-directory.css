@@ -74,14 +74,6 @@
   --editor-directory-icon-surface: color-mix(in srgb, var(--panel-light) 58%, var(--panel));
 }
 .editor-directory-heading:hover::before { background: color-mix(in srgb, var(--panel-light) 58%, transparent); }
-.editor-directory-tree li[data-active-resource] > .editor-directory-heading,
-.editor-directory-heading:has(> .editor-directory-row[aria-pressed="true"]) {
-  --editor-directory-icon-surface: color-mix(in srgb, var(--cyan) 18%, var(--panel-light));
-}
-.editor-directory-tree li[data-active-resource] > .editor-directory-heading::before,
-.editor-directory-heading:has(> .editor-directory-row[aria-pressed="true"])::before {
-  background: var(--editor-directory-icon-surface);
-}
 .editor-directory-heading > .mini-action { flex: 0 0 26px; width: 26px; height: 26px; padding: 3px; border: 0; background: transparent; color: var(--muted-on-panel); opacity: .82; }
 .editor-directory-heading > .mini-action[data-editor-expand] { flex: 0 0 var(--editor-directory-expand-width, 16px); width: var(--editor-directory-expand-width, 16px); margin-inline-end: -3px; padding-inline: 0; }
 .editor-directory-heading > .mini-action:hover { color: var(--ink-on-panel); opacity: 1; }
@@ -210,9 +202,11 @@ label.editor-explorer-source,
   opacity: 1;
 }
 
-/* A search wash does not remove the active/selected marker. */
-.editor-directory-tree li[data-active-resource] > .editor-directory-heading::before,
-.editor-directory-heading:has(> .editor-directory-row[aria-pressed="true"])::before {
-  border-inline-start: 2px solid var(--cyan);
+/* Keep one uninterrupted fill even when the selected row is a search hit. */
+.editor-directory-tree li:is([data-active-resource], :has(> .editor-directory-heading > .editor-directory-row[aria-pressed="true"])) > .editor-directory-heading {
+  --editor-directory-icon-surface: color-mix(in srgb, var(--cyan) 18%, var(--panel-light));
+}
+.editor-directory-tree li:is([data-active-resource], :has(> .editor-directory-heading > .editor-directory-row[aria-pressed="true"])) > .editor-directory-heading::before {
+  background: var(--editor-directory-icon-surface);
 }
 .editor-directory-row:is(:disabled, [aria-disabled='true']) { cursor: not-allowed; }

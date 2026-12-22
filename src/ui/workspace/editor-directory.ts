@@ -15,7 +15,7 @@ function renderEditorDirectoryList(content: string, hidden = false): string {
   return `<ul class="editor-directory-tree"${hidden ? ' hidden' : ''}>${content}</ul>`;
 }
 
-function renderEditorDirectoryRow(ctx: UIContext, spec: {
+function renderEditorDirectoryRow(ctx: Pick<UIContext, 'escapeHtml'>, spec: {
   key: string;
   control: string;
   controlsBefore: string;
@@ -191,7 +191,7 @@ export function projectEditorExplorerTree(positions: readonly EditorExplorerNode
   return { roots, query, matchCount: search ? tally?.count ?? 0 : matchCount, emptyReason };
 }
 
-export function renderEditorExplorerTree(ctx: UIContext, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。',
+export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, projection: EditorExplorerTreeProjection, emptyMessage = '没有匹配项。',
   toggleIcons = editorDirectoryToggleIcons): string {
   const e = ctx.escapeHtml;
   const renderNode = (node: ProjectedEditorExplorerNode, depth: number): string => {

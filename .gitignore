@@ -97,6 +97,7 @@
 !/tests/ui/workspace/author-diagnostic-review.test.ts
 !/tests/ui/workspace/author-save-conflict-choice.test.ts
 !/tests/ui/workspace/editor-explorer-structure.test.ts
+!/tests/ui/workspace/editor-static-directory.test.ts
 !/tests/ui/workspace/story-search-behavior.test.ts
 !/tests/ui/workspace/dev-navigation-routing.test.ts
 !/tests/ui/workspace/surface-styles.test.ts
