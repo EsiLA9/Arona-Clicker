@@ -14,7 +14,7 @@ const changed=new Set(mode==='baseline'?git('diff','--name-only',revision,'--','
 if (mode!=='baseline') writeFileSync('.test-artifacts/theme-static.json',JSON.stringify({revision,paths:traceNext()},null,2));
 
 export default mergeConfig(config,defineConfig({
-  server:{open:false},
+  server:{open:false,hmr:false,watch:null},
   plugins:[{
     name:'theme-proof-only', enforce:'pre',
     load(id) {

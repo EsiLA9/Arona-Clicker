@@ -13,7 +13,8 @@ const trigger = node('data-replay-story', entry);
 const confirm = node('data-story-gate-confirm');
 const gate = node('data-story-gate');
 
-export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, onCharacter, onReplay }) {
+export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, onCharacter, onReplay, crossInit=false }) {
+  const replayArea=crossInit?'base:area:millennium_canteen':area;
   // Development fixture only: create two folders and record the initial read.
   // The player-facing directory, button, modal, fault handling and route are live.
   await evaluate(`(async () => {
@@ -31,7 +32,7 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, o
     game.init([{...base,
       stories: [...(base.stories ?? []), {
         id: ${JSON.stringify(story)}, initId: ${JSON.stringify(init)}, hierarchyString: ${JSON.stringify(path)}, name: 'Replay route proof',
-        startContext: { type:'area', areaId:${JSON.stringify(area)} }, stages: { one:{advance:'input'} },
+        startContext: { type:'area', areaId:${JSON.stringify(replayArea)} }, stages: { one:{advance:'input'} },
         nodes: [{ id:'page', type:'talklet', stageId:'one', content:{kind:'narration', text:'Replay route proof dialogue'} }],
       }],
       activeStories: [...(base.activeStories ?? []), {
@@ -56,7 +57,7 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, o
       replayProof.calls++;
       if (!replayProof.deny) return run(...args);
       game.eventBus.emit({ type:'storyTriggered', storyId:${JSON.stringify(entry)}, owner:null, runId:'before-rejection',
-        replayId:'uncommitted-space', isReplay:true, isolated:true, context:{type:'area', areaId:${JSON.stringify(area)}} });
+        replayId:'uncommitted-space', isReplay:true, isolated:true, context:{type:'area', areaId:${JSON.stringify(replayArea)}} });
       return { success:false, error:'PlaybackFailed', storyId:${JSON.stringify(entry)} };
     };
     addEventListener('pagehide', () => { ctrl.destroy(); game.dispose(); }, { once:true });

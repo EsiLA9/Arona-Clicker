@@ -1,4 +1,4 @@
-import { enterOffice } from './editor-theme-proof.mjs';
+import { enterOffice, verifyRecipePreview } from './editor-theme-proof.mjs';
 import assert from 'node:assert/strict';
 import { writeFile, readFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
@@ -6,7 +6,7 @@ import { runStoryReplayRouteProof } from './story-replay-route-proof.mjs';
 
 function install(cold) {
   let armed=cold, scene='cold', phase='startup', nextId=0;
-  const calls=[], starts=[], transactions=[], instances=new WeakMap();
+  const calls=[], starts=[], transactions=[], instances=new WeakMap(), lastPlan=new WeakMap();
   const guard={
     start(next) { starts.push(next); return next; },
     stage(name,step) { scene=name; phase=step; },
@@ -26,12 +26,14 @@ function install(cold) {
           const candidate=method==='prepare'?result:args[0];
           if (method==='prepare') candidates.set(candidate,++nextId);
           const plans=Array.from(candidate.plans?.values() ?? []);
+          if(method==='commit' && result===true)for(const [host,plan] of candidate.plans)lastPlan.set(host,{transaction:candidates.get(candidate),epoch:candidate.epoch,key:plan.key});
           transactions.push({scene,phase,method,id:candidates.get(candidate),count:plans.length,
             keys:plans.map(plan=>plan.key)});
           return result;
         };
       }
     },
+    receipt(el){for(let node=el;node;node=node.parentElement){if(lastPlan.has(node))return lastPlan.get(node);}return null;},
     snapshot:()=>({armed,starts,calls,transactions}),
   };
   if (!cold) guard.block=value=>{armed=value;};
@@ -79,7 +81,7 @@ export async function run(mode,api) {
   const {evaluate,send,wait,watched}=api;
   const control=mode==='control';
   const revision=execFileSync('git',['rev-parse',mode==='baseline'?'31bdf0fa':'HEAD'],{encoding:'utf8'}).trim();
-  const report={mode,revision,entry:'/game',completed:[],missing:[...scenes],evidence:{},passed:false};
+  const report={mode,revision,entry:'/game',fixtures:{cold:'real installed packs',character:'real runtime with cloned Base plus isolated replay definition',replay:'real replay directory/calendar/route; added one deterministic entry only'},completed:[],missing:[...scenes],evidence:{},passed:false};
   const snapshot=()=>evaluate('__themeGuard.snapshot()');
   try {
     if (mode!=='baseline') report.staticPaths=JSON.parse(await readFile('.test-artifacts/theme-static.json','utf8')).paths;
@@ -104,6 +106,11 @@ export async function run(mode,api) {
     report.passed=true;
   } catch (error) {
     report.error=String(error);
+    report.page=await evaluate('document.body.innerText.slice(0,2200)').catch(()=>null);
+    const hits=await snapshot().catch(()=>({calls:[]}));
+    if(hits.calls.length)console.error(hits.calls[0].stack);
+    report.browserErrors=watched.filter(x=>x.exceptionDetails||x.entry?.level==='error').slice(-10);
+    console.error(report.page?.slice(0,650));
     throw error;
   } finally {
     report.runtime=await snapshot().catch(error=>({error:String(error)}));
@@ -128,7 +135,7 @@ async function exercise(api,report) {
         const style=getComputedStyle(el);
         return {text:(el.innerText||el.textContent||el.getAttribute('aria-label')||'').trim().slice(0,64),
           instance:el.dataset.uiSpotCard||el.dataset.workspaceColumn||el.dataset.themeInstanceId,
-          host:el.dataset.themeHostId,colors:[style.color,style.backgroundColor,style.borderTopColor]};
+          host:el.dataset.themeHostId,receipt:__themeGuard.receipt(el),colors:[style.color,style.backgroundColor,style.borderTopColor]};
       }).slice(0,${count})`);
     report.evidence[name]=rows;
     assert.equal(rows.length,count,name);
@@ -139,12 +146,20 @@ async function exercise(api,report) {
     if (!control) {
       const state=await evaluate('__themeGuard.snapshot()');
       assert.equal(state.calls.length,0);
-      const events=state.transactions.filter(e=>e.scene===name);
-      const keys=events.filter(e=>e.method==='commit' && e.id && e.count>0 &&
-        events.some(p=>p.method==='prepare' && p.id===e.id && p.count===e.count)).flatMap(e=>e.keys);
-      assert.ok(keys.length>=count && keys.every(k=>k?.instanceId && k.viewId && k.hostId),name+' missing committed plans');
-      for (const row of rows) assert.ok(keys.some(k=>(!row.host || row.host===k.hostId) &&
-        (!row.instance || k.instanceId===row.instance)),name+' missing instance');
+      // A paint can be correctly retained across a focus-only event. Tie the visible element
+      // to its actual committed host, not an unrelated transaction in the same time window.
+      for (const row of rows) {
+        const r=row.receipt;
+        assert.ok(r?.key.viewId && r.key.instanceId && r.key.hostId && r.epoch>0,name+' lacks actual surface receipt');
+        assert.ok(state.transactions.some(t=>t.id===r.transaction && t.method==='prepare'),name+' lacks prepared plan');
+        assert.ok(state.transactions.some(t=>t.id===r.transaction && t.method==='commit' && t.keys.some(k=>k.viewId===r.key.viewId && k.hostId===r.key.hostId && k.instanceId===r.key.instanceId)),name+' lacks committed plan');
+        if(row.host)assert.equal(r.key.hostId,row.host,name+' wrong visual owner');
+      }
+      if(count>1)assert.equal(new Set(rows.map(r=>JSON.stringify(r.receipt.key))).size,count,name+' merged live instances');
+    }
+    if(['selector','columns','cards','editor','recipe','character','replay'].includes(name)){
+      const shot=await api.send('Page.captureScreenshot',{format:'png'});
+      await writeFile('.test-artifacts/theme-'+report.mode+'-'+name+'.png',Buffer.from(shot.data,'base64'));
     }
     report.completed.push(name);
     assert.equal(report.missing.shift(),name);
@@ -167,7 +182,7 @@ async function exercise(api,report) {
   await click('[data-column-action="tools:spot"]');
   await check('cards','[data-ui-spot-card]',2);
   await stage('editor');
-  const primary=()=>evaluate("getComputedStyle(document.documentElement).getPropertyValue('--ac-primary')");
+  const primary=()=>evaluate("(()=>{const c=document.createElement('canvas').getContext('2d');c.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--ac-primary').trim();return c.fillStyle;})()");
   const original=await primary();
   await click('#world-editor-launch');
   const back='[data-editor-workspace-action="back"]';
@@ -189,27 +204,39 @@ async function exercise(api,report) {
   if (!await exists('[data-theme-float].open')) await click('#theme-palette-btn');
   await click('[data-theme-lab]');
   await click('.theme-lab [data-recipe-open]');
-  assert.ok(await evaluate(`(()=>{
-    const sample=document.querySelector('[data-samples] article:last-child');
-    const slider=document.querySelector('.theme-lab input[type=range]');
-    slider.value='0.87';
-    slider.dispatchEvent(new Event('input',{bubbles:true}));
-    return sample.style.background!==document.querySelector('[data-samples] article:last-child').style.background;
-  })()`));
-  await check('recipe','[data-samples] article:last-child');
+  const recipe=await verifyRecipePreview(api,!control);
+  await check('recipe','.theme-lab');
+  report.evidence.recipePreview=recipe.report;
   await stage('restore');
-  await click('.theme-lab [data-close]');
+  await recipe.restore();
   assert.equal(await primary(),original);
   await check('restore','[data-ui-spot-card]');
   await stage('character');
-  await runStoryReplayRouteProof({...api,onCharacter:async()=>{
+  await runStoryReplayRouteProof({...api,crossInit:true,onCharacter:async()=>{
     await evaluate("replayProof.game.mutations.acquireCharacter('Hoshino','story');replayProof.ctrl.openCharacterWorkspace('Hoshino');replayProof.ctrl.render()");
     await check('character','.char-panel h3');
     await click('[data-character-workspace-leave]');
     await stage('replay');
-  },onReplay:()=>check('replay','[data-story-replay-id]')});
+  },onReplay:async()=>{
+    await check('replay','[data-story-replay-id]');
+    const state=await evaluate(`(()=>{const {ctrl,game}=replayProof;return {player:game.state.activeInit,playerArea:game.state.currentAreaId,context:ctrl.panelState.storyReplay.context, display:${control?'null':'ctrl.themeSession.readScene().display'}})()`);
+    assert.equal(state.player,'base:init:schale_office');assert.notEqual(state.playerArea,'base:area:millennium_canteen');
+    assert.deepEqual(state.context,{type:'area',areaId:'base:area:millennium_canteen'});
+    if(!control){assert.equal(state.display.initId,'base:init:millennium');assert.equal(state.display.areaId,'base:area:millennium_canteen');}
+    report.evidence.replaySource=state;
+  }});
   await stage('destroy');
-  await evaluate('replayProof.ctrl.destroy(); replayProof.game.dispose()');
+  report.evidence.destroy=await evaluate(`(()=>{
+    const session=replayProof.ctrl.themeSession;
+    const epoch=session.receipt(document.documentElement)?.epoch??null;
+    replayProof.ctrl.destroy();replayProof.game.dispose();
+    let lateRejected=false;try{session.refresh();}catch{lateRejected=true;}
+    return {epoch,remaining:document.querySelectorAll('[data-next-decoration],[data-next-surface]').length,
+      receiptCleared:!session.receipt(document.documentElement),pipelineReleased:!document.documentElement.hasAttribute('data-theme-next'),lateRejected};
+  })()`);
+  assert.ok(control||report.evidence.destroy.epoch>0);
+  assert.equal(report.evidence.destroy.remaining,0);
+  assert.ok(report.evidence.destroy.receiptCleared && report.evidence.destroy.pipelineReleased && report.evidence.destroy.lateRejected);
   assert.equal(await exists('.theme-lab'),false);
   report.completed.push(report.missing.shift());
 }

@@ -67,7 +67,10 @@ export function validateManifest() {
 // Follow actual symbol references across aliases and barrels. A shared module does not grant
 // permission to use every export, nor does a type-only reference execute a visual service.
 export function traceNext() {
-  const roots = ['src/engine/core/theme-next.ts',presentation+'next-surface.ts','src/ui/controller/theme-lab.ts'];
+  const roots = ['src/engine/theme-next/scheme.ts','src/engine/theme-next/foreground.ts',
+    presentation+'next-consumer-bindings.ts',presentation+'next-surfaces.ts',presentation+'next-render-plan.ts',
+    'src/arona-clicker/services/presentation/next-theme-input.ts','src/ui/controller/next-theme-session.ts',
+    'src/ui/controller/next-pipeline.ts','src/ui/controller/theme-lab-draft.ts','src/ui/controller/theme-lab.ts'];
   const program=ts.createProgram(roots,{target:ts.ScriptTarget.ESNext,module:ts.ModuleKind.ESNext,
     moduleResolution:ts.ModuleResolutionKind.Bundler,types:[],skipLibCheck:true});
   const checker=program.getTypeChecker();
@@ -87,11 +90,14 @@ export function traceNext() {
       if (name && blocked[path]?.includes(name)) { paths.push([...chain,path+'#'+name]); return; }
       function scan(child:ts.Node) {
         if (ts.isImportDeclaration(child) || ts.isTypeNode(child) || ts.isInterfaceDeclaration(child)) return;
+        // Class fields such as controller.workbench are live data. Merely reading a constructed
+        // object does not execute the callbacks captured by its initializer. A callable
+        // field/getter, function alias or module value is still followed.
         if (ts.isIdentifier(child)) {
           let symbol=checker.getSymbolAtLocation(child);
           if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol=checker.getAliasedSymbol(symbol);
           for (const decl of symbol?.declarations ?? []) {
-            if (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl) || ts.isVariableDeclaration(decl) || ts.isPropertyDeclaration(decl)) {
+            if (ts.isFunctionDeclaration(decl) || ts.isMethodDeclaration(decl) || ts.isVariableDeclaration(decl) || ts.isGetAccessorDeclaration(decl) || (ts.isPropertyDeclaration(decl) && decl.initializer && (ts.isArrowFunction(decl.initializer) || ts.isFunctionExpression(decl.initializer)))) {
               const at=child.getSourceFile().getLineAndCharacterOfPosition(child.getStart()).line+1;
               follow(decl,[...chain,path+':'+at+' '+child.text]);
             }
