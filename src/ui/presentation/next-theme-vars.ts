@@ -68,4 +68,3 @@ export function nextThemeVars(scheme:Scheme,ink?:SurfaceInk):Readonly<Record<str
   }
   return Object.freeze(out);
 }
-

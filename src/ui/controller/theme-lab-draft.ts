@@ -129,4 +129,3 @@ export class RecipeDraft {
     return 'export const themeRecipe = '+JSON.stringify(this.lastValid,null,2)+' as const;\n\nexport const themeRecipeReplay = '+JSON.stringify(data,null,2)+' as const;\n';
   }
 }
-

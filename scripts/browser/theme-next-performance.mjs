@@ -114,4 +114,3 @@ export async function measureNextThemePerformance({evaluate,output='.test-artifa
     await writeFile(output,JSON.stringify(report,null,2));
   }
 }
-

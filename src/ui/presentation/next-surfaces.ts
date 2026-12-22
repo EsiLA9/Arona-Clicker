@@ -328,4 +328,3 @@ function evaluateTree(requests:readonly SurfaceRequest[],resources:SurfaceResour
   for(const id of byKey.keys())evaluate(id);
   return out;
 }
-

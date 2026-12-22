@@ -279,4 +279,3 @@ export function planDecorationHtml(plan:RenderPlan):string{
   const render=(d:DecorationPlan):string=>'<div aria-hidden="true" data-next-decoration="'+escapeAttribute(nodeKey(d))+'" style="'+escapeAttribute(Object.entries(d.styles).map(([k,v])=>k+':'+v).join(';'))+'">'+d.children.map(render).join('')+'</div>';
   return plan.children.map(render).join('');
 }
-

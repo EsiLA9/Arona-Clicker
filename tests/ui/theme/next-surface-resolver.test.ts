@@ -182,4 +182,3 @@ describe('0726 Next change-only rendering plans',()=>{
     clearPlan(host);expect(ink.style.backgroundColor).toBe('');
   });
 });
-
