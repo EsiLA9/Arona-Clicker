@@ -6,9 +6,12 @@
 <script defer src="entry-directory.generated.js"></script><script defer src="shared.js"></script><script defer src="entry-samples.js"></script><script defer src="entry-layout.js"></script><script defer src="entry-conditions.js"></script><script defer src="entry-navi.js"></script><script defer src="entry-belonging.js"></script><script defer src="entry-tags.js"></script><script defer src="entry-selector.js"></script><script defer src="entry-browser.js"></script><script defer src="entry.js"></script><script defer src="entry-chrome.js"></script>
 <body>
 <nav><a href="index.html">‹ 组件样册</a><strong>02　StoryEntry</strong>
+<div id="views" aria-label="工作区视图">
+<button data-view="both">三栏</button><button data-view="left">双栏查阅</button><button data-view="none">专注正文</button>
+</div>
 <label>场景 <select id="scene"><option>当前编辑</option><option>只读版本</option><option>剧情缺失</option></select></label>
-<label>检查器 <select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option></select></label>
-<button id="reset">重置样例</button></nav>
+<label>检查器 <select id="width"><option>自适应</option><option value="320">320 px</option><option value="260">260 px</option><option value="380">380 px</option><option value="custom" hidden>自定义</option></select></label>
+<button id="restoreLayout">恢复布局</button><button id="reset">重置样例</button></nav>
 <main class="demo">
 <div class="pane outline-pane">
   <div class="browse-controls">

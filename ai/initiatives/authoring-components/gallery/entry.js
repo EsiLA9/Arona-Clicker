@@ -75,6 +75,7 @@ function draw(s) {
   details();
   displayPage();
   inspector.scrollTop=s.right;
+  document.dispatchEvent(new Event('entrydraw'));
 }
 q('#title').oninput=e=>{
   state.title=e.target.value;
@@ -155,8 +156,3 @@ function openConditions(slot,title){
 mountSample(key=>new Map([[entryId,create(key)]]),drafts=>{
   sceneDrafts=drafts;previewKey='base/'+entryId;draw(drafts.get(entryId));
 });
-q('#width').onchange=e=>{
-  const style=document.documentElement.style;
-  if(e.target.selectedIndex) style.setProperty('--inspector',e.target.value+'px');
-  else style.removeProperty('--inspector');
-};

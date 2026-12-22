@@ -2,40 +2,6 @@
 (() => {
   const nav=document.querySelector('body > nav'), main=document.querySelector('main.demo');
   if(!nav || !main || document.querySelector('#entryChrome'))return;
-  const css=document.createElement('style');
-  css.textContent=`
-  body:has(#entryChrome){padding:0;gap:0}
-  #entryChrome{flex:none;background:white;color:#203953;font:12px/1.4 "Microsoft YaHei UI",sans-serif}
-  #entryChrome nav{display:flex;align-items:center;gap:12px;overflow-x:auto;width:100%;padding:0 8px;margin:0;height:100px;box-sizing:border-box}
-  #entryChrome button,#entryChrome select,#entryChrome a{font:inherit;border-radius:4px;white-space:nowrap;color:inherit}
-  #entryChrome nav :is(button,select,a){height:24px;min-height:24px;box-sizing:border-box;padding:2px 5px}
-  #entryChrome select{max-width:175px}
-  #entryChrome nav label{display:flex;align-items:center;gap:6px;white-space:nowrap}
-  #entryChrome nav strong{margin-right:auto;white-space:nowrap}
-  #entryChrome a{display:inline-flex;align-items:center;gap:5px;text-decoration:none}
-  #entryChrome nav button,#entryBench .demoRail button{border:0;background:transparent;cursor:pointer}
-  #entryChrome nav :is(a,button):hover,#entryBench .demoRail button:hover{background:#edf7fd}
-  #entryChrome svg,.demoRail svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-  #entryChrome[data-size=expanded] nav a{height:68px;flex-direction:column;justify-content:center;padding-inline:12px}
-  #entryChrome[data-size=expanded] nav a svg{width:26px;height:26px}
-  #entryChrome[data-size=expanded] nav label{align-items:flex-start;flex-direction:column}
-  #entryChrome[data-size=compact] nav{height:34px}
-  #entryChrome[data-size=compact] #foldRibbon svg{transform:rotate(180deg)}
-  #entryGrip{height:7px;display:grid;place-items:center;cursor:row-resize;touch-action:none;user-select:none}
-  #entryGrip:before{content:'';width:28px;height:2px;border-radius:2px;background:#99afc1}
-  #entryGrip:hover:before{background:#009bc9}
-  #entryDocs{height:36px;box-sizing:border-box;border-top:1px solid var(--line);display:flex;background:#eaf1f6;align-items:stretch;padding:3px 0 0 39px}
-  #entryDocs span{display:flex;align-items:center;gap:8px;background:white;padding:0 16px;box-shadow:inset 0 2px #009bc9;border-radius:4px}
-  #entryBench{display:flex;min-height:0;min-width:0;flex:1}
-  #entryBench main.demo{flex:1 1 0;min-width:0;width:auto;margin:0}
-  #entryBench .demoRail{flex:0 0 39px;box-sizing:border-box;border:1px solid var(--line);background:white;overflow:auto;scrollbar-width:thin}
-  #entryBench .demoRail button{display:grid;place-items:center;height:39px;width:100%;padding:0;border-radius:0;color:#526980}
-  #entryBench .demoRail button[aria-pressed=true]{color:#006b91;box-shadow:inset 2px 0 #00a4cf;background:#e7f6fd}
-  #entryBench .demoRail svg{width:22px;height:22px}
-  #entryBench[data-closed] .outline-pane{display:none}
-  #entryBench[data-closed] main.demo{grid-template-columns:minmax(0,1fr) var(--inspector,340px)}
-  `;
-  document.head.append(css);
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
   const chrome=document.createElement('header');
   chrome.id='entryChrome';
@@ -48,12 +14,8 @@
   nav.append(fold);
   const grip=document.createElement('div'),docs=document.createElement('div');
   grip.id='entryGrip';docs.id='entryDocs';
-  docs.innerHTML='<span>'+icon('M5 3h10l4 4v14H5zM9 11h6M9 15h6')+'<b></b></span>';
+  docs.setAttribute('aria-label','已打开的入口');
   chrome.append(grip,docs);
-  const title=main.querySelector('.identity strong');
-  const sync=()=>docs.querySelector('b').textContent=title?.textContent||'StoryEntry';
-  if(title)new MutationObserver(sync).observe(title,{childList:true,characterData:true,subtree:true});
-  sync();
   function size(expanded){
     chrome.dataset.size=expanded?'expanded':'compact';
     fold.setAttribute('aria-expanded',String(expanded));
@@ -63,14 +25,24 @@
   size(true);
   fold.onclick=()=>size(chrome.dataset.size==='compact');
   grip.title='上下拖动切换功能区高度';
-  let start;
-  grip.onpointerdown=e=>{
-    if(e.button!==0)return;
-    start=e.clientY;grip.setPointerCapture(e.pointerId);
-  };
-  grip.onpointermove=e=>{
-    if(grip.hasPointerCapture(e.pointerId)&&Math.abs(e.clientY-start)>8)size(e.clientY>start);
-  };
+  grip.ondblclick=fold.onclick;
+  function drag(handle,begin){
+    handle.onpointerdown=e=>{
+      if(e.button!==0)return;
+      e.preventDefault();
+      const move=begin(e);
+      handle.setPointerCapture(e.pointerId);
+      handle.classList.add('dragging');
+      handle.onpointermove=move;
+      handle.onlostpointercapture=()=>{
+        handle.onpointermove=null;
+        handle.classList.remove('dragging');
+      };
+    };
+  }
+  drag(grip,e=>event=>{
+    if(Math.abs(event.clientY-e.clientY)>8)size(event.clientY>e.clientY);
+  });
   const bench=document.createElement('div');
   bench.id='entryBench';
   main.before(bench);
@@ -88,9 +60,9 @@
     b.setAttribute('aria-label',label);
     b.innerHTML=icon(path);
     b.onclick=()=>{
-      if(view.value===label)bench.toggleAttribute('data-closed');
+      if(view.value===label)left=!left;
       else{
-        bench.removeAttribute('data-closed');
+        left=true;
         view.value=label;
         view.dispatchEvent(new Event('change'));
       }
@@ -99,8 +71,115 @@
     rail.append(b);
   }
   function update(){
-    for(const b of rail.children)b.setAttribute('aria-pressed',String(!bench.hasAttribute('data-closed')&&view.value===b.getAttribute('aria-label')));
+    layout();
+    for(const b of rail.children)b.setAttribute('aria-pressed',String(left&&view.value===b.getAttribute('aria-label')));
   }
+  let left=true,right=true,leftWidth,rightWidth;
+  const width=q('#width');
+  const panes=[...main.children];
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  function splitter(side){
+    const el=document.createElement('div');
+    el.className='demoSplit';
+    el.title='拖动调整'+side+'栏 · 双击恢复默认宽度';
+    el.setAttribute('role','separator');
+    el.setAttribute('aria-label',side+'栏宽度');
+    el.setAttribute('aria-orientation','vertical');
+    return el;
+  }
+  const a=splitter('左'),b=splitter('右');
+  panes[1].before(a);
+  panes[1].after(b);
+  function layout(){
+    const space=main.clientWidth-420-(left?10:0)-(right?10:0);
+    const l=left?clamp(leftWidth??clamp(innerWidth*.2,238,340),238,space-(right?260:0)):0;
+    const r=right?clamp(rightWidth??clamp(innerWidth*.28,320,500),260,space-l):0;
+    main.style.gridTemplateColumns=l+'px '+(left?10:0)+'px minmax(0,1fr) '+(right?10:0)+'px '+r+'px';
+    panes[0].hidden=a.hidden=!left;
+    panes[2].hidden=b.hidden=!right;
+    width.disabled=!right;
+    if(width.value==='custom')width.selectedOptions[0].textContent=Math.round(r)+' px';
+    const mode=left?(right?'both':'left'):(right?'right':'none');
+    for(const button of q('#views').children)
+      button.setAttribute('aria-pressed',String(mode===button.dataset.view));
+  }
+  drag(a,()=>{
+    const limit=main.clientWidth-430-(right?panes[2].offsetWidth+10:0);
+    return e=>{
+      leftWidth=clamp(e.clientX-main.getBoundingClientRect().left-5,238,limit);
+      layout();
+    };
+  });
+  drag(b,()=>e=>{
+    rightWidth=clamp(main.getBoundingClientRect().right-e.clientX-5,260,
+      main.clientWidth-430-(left?panes[0].offsetWidth+10:0));
+    width.value='custom';
+    layout();
+  });
+  a.ondblclick=()=>{leftWidth=undefined;layout()};
+  b.ondblclick=()=>{width.selectedIndex=0;width.onchange()};
+  width.onchange=()=>{rightWidth=Number(width.value)||undefined;layout()};
+  for(const button of q('#views').children)button.onclick=()=>{
+    left=button.dataset.view!=='none';
+    right=button.dataset.view==='both';
+    update();
+  };
+  q('#restoreLayout').onclick=()=>{
+    left=right=true;
+    leftWidth=rightWidth=undefined;
+    width.selectedIndex=0;
+    size(true);
+    update();
+  };
   view.addEventListener('change',update);
+  new ResizeObserver(layout).observe(main);
   update();
+
+  // Only the strip changes on close. The scene retains its in-memory drafts.
+  const sessions=new WeakMap();
+  function tabs(){
+    const active=state.row?.id??entryId;
+    if(!sessions.has(sceneDrafts))sessions.set(sceneDrafts,[entryId,'plan','prepare']);
+    const ids=sessions.get(sceneDrafts);
+    if(!ids.includes(active))ids.push(active);
+    function activate(id){
+      previewKey=(rehearsalEntries.find(row=>row.id===id)?.pack??'base')+'/'+id;
+      selectEntry(id);
+      refreshBrowser(true);
+    }
+    docs.replaceChildren();
+    for(const id of ids){
+      const row=rehearsalEntries.find(r=>r.id===id);
+      const tab=document.createElement('div');
+      const open=document.createElement('button'),close=document.createElement('button');
+      open.innerHTML=icon('M5 3h10l4 4v14H5zM9 11h6M9 15h6');
+      const name=row?.name??'白子 · 出发前的饮料';
+      open.append(name);
+      open.title=name+' · '+id;
+      open.setAttribute('aria-pressed',String(active===id));
+      open.onclick=()=>activate(id);
+      close.innerHTML=icon('M6 6l12 12M6 18L18 6');
+      close.disabled=ids.length===1;
+      close.title=close.disabled?'保留最后一个实例':'关闭 '+name+'（保留本页草稿）';
+      close.onclick=()=>{
+        const index=ids.indexOf(id);
+        ids.splice(index,1);
+        if(id===active)activate(ids[index]??ids.at(-1));
+        else tabs();
+      };
+      tab.onmousedown=e=>{if(e.button===1)e.preventDefault()};
+      tab.onauxclick=e=>{if(e.button===1)close.click()};
+      tab.append(open,close);
+      docs.append(tab);
+    }
+    docs.querySelector('[aria-pressed=true]').parentElement.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  docs.addEventListener('wheel',e=>{
+    if(e.ctrlKey||e.shiftKey||e.altKey||e.metaKey||e.deltaX)return;
+    const before=docs.scrollLeft;
+    docs.scrollLeft+=e.deltaY;
+    if(docs.scrollLeft!==before)e.preventDefault();
+  },{passive:false});
+  document.addEventListener('entrydraw',tabs);
+  tabs();
 })();
