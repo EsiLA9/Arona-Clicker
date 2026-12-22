@@ -41,6 +41,7 @@
   newGroup.onclose=()=>{
     const name=newGroup.querySelector('input').value.trim();
     if(newGroup.returnValue!=='create'||!name)return;
+    mountedTree=null;
     const n=db.create(name,'分组');
     db.scope='';db.view=lens.selectedIndex=0;
     select(n.id);
@@ -115,7 +116,13 @@
     filter.innerHTML=options([['','全部类型'],...list(db.types)],db.filter);
     render();
   }
+  // Reuse the mounted rows across document switches and non-structural edits.
+  let mountedTree;
   function drawTree(follow=false){
+    if(mountedTree?.world===db&&!lens.selectedIndex&&!scope.value){
+      if(follow)mountedTree.reveal();
+      return;
+    }
     const mode=lens.selectedIndex;
     const top=db.scroll?.get(JSON.stringify([mode,db.scope||'']))||0;
     const groups=all().filter(container);
@@ -149,10 +156,12 @@
     if(mode===3)roots=grouped(db.phases,(n,label)=>n.phase===label);
     if(mode===4)roots=rows.filter(n=>n.type==='抽取池').map(n=>item(n,[],false,true));
     // A folder may have focus without owning the current document.
-    const remembered=db.paths.get(active);
+    function instanceKey(){
+      const remembered=db.paths.get(active);
+      return refs.has(remembered)?remembered:active&&JSON.stringify(lineage(active).map(n=>n.id));
+    }
     if(follow||!refs.has(db.selectedKey)){
-      const primary=active&&JSON.stringify(lineage(active).map(n=>n.id));
-      db.selectedKey=refs.has(remembered)?remembered:primary;
+      db.selectedKey=instanceKey();
       follow=true;
     }
     const initial=db.selectedKey;
@@ -160,6 +169,11 @@
     const directory=EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
     const foldKey=key=>JSON.stringify([mode,scope.value,key]);
+    function focusRow(key){
+      controls.get(db.selectedKey)?.setAttribute('aria-pressed','false');
+      db.selectedKey=key;
+      controls.get(key)?.setAttribute('aria-pressed','true');
+    }
     for(const toggle of tree.querySelectorAll('[data-editor-expand]')){
       const key=toggle.dataset.editorPlacementKey;
       const closed=folds.get(foldKey(key))??(mode===0&&!scope.value&&['daily','society','event','characters','explore','abydos','scripts'].includes(refs.get(key)?.id));
@@ -168,17 +182,14 @@
       toggle.addEventListener('click',()=>{
         const closing=toggle.ariaExpanded==='true';
         folds.set(foldKey(key),closing);
-        if(closing)return;
-        controls.get(db.selectedKey)?.setAttribute('aria-pressed','false');
-        db.selectedKey=key;
-        controls.get(key).setAttribute('aria-pressed','true');
+        if(!closing)focusRow(key);
       });
     }
     for(const [key,row] of controls){
       const heading=row.parentElement,n=refs.get(key);
       const toggle=heading.querySelector('[data-editor-expand]');
       const name=row.querySelector('.editor-directory-name');
-      let pending;
+      let beforeNameClick;
       function openItem(){
         db.paths.set(n.id,key);
         select(n.id);
@@ -192,7 +203,6 @@
         continue;
       }
       function rename(){
-        clearTimeout(pending);
         if(heading.querySelector('input'))return;
         const input=document.createElement('input');
         input.className='treeRename';
@@ -218,6 +228,7 @@
             return;
           }
           if(value===n.name)return;
+          mountedTree=null;
           db.update(n.id,{name:value});
           if(!pressing)return render();
           for(const [placement,item] of refs){
@@ -256,15 +267,20 @@
         e.stopPropagation();
         if(e.target.closest('.treeActions,input')||e.detail>1)return;
         if(!toggle)return;
-        if(n&&e.target===name){
-          // Let a name double-click start editing without shifting the rows under the pointer.
-          pending=setTimeout(()=>{if(row.isConnected)toggle.click()},320);
-        }else toggle.click();
+        beforeNameClick=n&&e.target===name?{focus:db.selectedKey,top:tree.scrollTop}:null;
+        toggle.click();
       };
       heading.ondblclick=e=>{
         if(e.target.closest('button:not(.editor-directory-row),.treeActions,input'))return;
-        clearTimeout(pending);
-        if(n&&e.target===name)return rename();
+        if(n&&e.target===name){
+          // Undo the first click only when it actually becomes a rename gesture.
+          if(beforeNameClick){
+            toggle.click();
+            focusRow(beforeNameClick.focus);
+            tree.scrollTop=beforeNameClick.top;
+          }
+          return rename();
+        }
         if(toggle?.ariaExpanded==='false')toggle.click();
         if(n)openItem();
       };
@@ -300,13 +316,18 @@
     filter.onchange=()=>{db.filter=filter.value;highlight()};
     highlight();
     tree.scrollTop=top;
-    if(follow&&controls.has(initial)){
-      directory.reveal(initial);
+    function reveal(){
+      const key=instanceKey();
+      if(!controls.has(key))return;
+      focusRow(key);
+      directory.reveal(key);
       pendingReveal=!tree.clientHeight;
       // reveal expands ancestors directly, without dispatching their click events.
-      for(let li=controls.get(initial).closest('li').parentElement.closest('li');li;li=li.parentElement.closest('li'))
+      for(let li=controls.get(key).closest('li').parentElement.closest('li');li;li=li.parentElement.closest('li'))
         folds.set(foldKey(li.dataset.editorPlacementKey),false);
     }
+    mountedTree=mode===0&&!scope.value?{world:db,reveal}:null;
+    if(follow)reveal();
     const scrollKey=JSON.stringify([mode,scope.value]);
     tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
     q('#labHint').textContent='';
@@ -417,6 +438,7 @@
       drawEntry(db,n,pool);
     }else renderReferences();
     q('#labName').onchange=e=>{
+      mountedTree=null;
       db.update(active,{name:e.target.value});
       e.target.value=n.name;
       q('.labTitle strong').textContent=n.name;
@@ -432,6 +454,7 @@
       if(next===previous)return;
       const alias=next?.members.find(m=>m.id===active);
       if(next&&!alias&&!allowed(next,n))return;
+      mountedTree=null;
       if(previous)previous.members=previous.members.filter(m=>m.id!==active);
       if(alias)alias.primary=true;
       else next?.members.push({id:active,primary:true});
@@ -447,6 +470,7 @@
     const {do:action,id}=target.dataset,n=node(active);
     if(action==='index')return showIndex();
     const i=n.members.findIndex(m=>m.id===id);
+    if(['up','down','remove','include','create'].includes(action))mountedTree=null;
     switch(action){
       case 'open':return select(id);
       case 'close':{
@@ -558,6 +582,7 @@
           detail.scrollTop=0;
           return q('#indexName').focus();
         case 'create':{
+          mountedTree=null;
           const n=db.create(q('#indexName').value,q('#indexNewType').value);
           if(!n)return q('#indexName').focus();
           indexDialog.close();
@@ -568,6 +593,7 @@
             ${button('confirm','确认删除',id)}${button('inspect','取消',id)}`;
           return;
         case 'confirm':
+          mountedTree=null;
           db.remove(id);
           db.paths.delete(id);
           const changed=active===id;
