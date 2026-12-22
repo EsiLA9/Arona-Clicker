@@ -31,6 +31,17 @@ import {
   type HslAdjust,
 } from '../../../engine/core/color';
 import type { StoredCustomTheme } from '../../types/user-theme';
+import { legacyThemePalette,legacyGroupSlots,legacyRoleColors } from '../../../engine/theme-next/palette-document';
+import { ThemeContentCompileCache } from '../presentation/next-theme-content';
+import { selectThemeInput, type ThemeDisplayContext, type ThemeSelection, type RawThemeSource } from '../presentation/next-theme-input';
+
+function rawThemeLayer(layer:ThemeLayer, sourceKind:string):RawThemeSource {
+  return {sourceId:layer.sourceId??layer.id??sourceKind,sourceKind,owner:layer.owner,scopes:layer.scopeNodeOverrides,
+    backgroundLayerOrder:layer.backgroundLayerOrder,theme:{colorGroupId:layer.groupId,palette:layer.palette?[...layer.palette]:undefined,
+    tokens:layer.tokens,nodes:layer.nodeOverrides,background:layer.background?[...layer.background]:undefined,
+    presentation:layer.presentation,systemColorLayerIgnored:layer.systemColorLayerIgnored}}
+}
+
 
 function normalizePalette(colors: readonly string[] | undefined, uiEnabled?: readonly boolean[]): string[] {
   return [...(colors ?? [])].filter((color, index) => typeof color === 'string' && color.trim().length > 0 && uiEnabled?.[index] !== false).slice(0, 6);
@@ -40,6 +51,8 @@ function storedThemeDef(theme: StoredCustomTheme, base?: ThemeDef): ThemeDef {
   return {
     ...base,
     palette: theme.palette ?? base?.palette,
+    paletteV2:theme.paletteV2??base?.paletteV2,
+    roleColors:{...base?.roleColors,...theme.roleColors},
     tokens: { ...(base?.tokens ?? {}), ...(theme.tokens ?? {}) },
     nodes: { ...(base?.nodes ?? {}), ...(theme.nodes ?? {}) },
     background: theme.background ?? base?.background,
@@ -106,8 +119,9 @@ export function deriveThemeTokens(primary: string): Record<string, string> {
 
 /** 色彩组主色位色值（role==='primary'，无则首个 slot；空组返回 undefined）。 */
 export function primaryColorOf(group: ColorGroupDef): string | undefined {
-  const slot = group.slots.find(s => s.role === 'primary') ?? group.slots[0];
-  return slot?.color;
+  const slots=legacyGroupSlots(group);
+  const slot = slots.find(s => s.role === 'primary') ?? slots[0];
+  return legacyRoleColors(group).primary??slot?.color;
 }
 
 /**
@@ -117,10 +131,11 @@ export function primaryColorOf(group: ColorGroupDef): string | undefined {
  * CT-04 对比度防呆：text/bg 对不足阈值时翻转 text 深浅。
  */
 export function resolveTheme(group: ColorGroupDef): Record<string, string> {
-  const primary = group.theme?.['primary'] ?? primaryColorOf(group) ?? SYSTEM_DEFAULT_PRIMARY;
+  const explicit={...group.theme,...legacyRoleColors(group)};
+  const primary = explicit['primary'] ?? primaryColorOf(group) ?? SYSTEM_DEFAULT_PRIMARY;
   const tokens = { ...deriveThemeTokens(primary) };
-  if (group.theme) {
-    for (const [key, value] of Object.entries(group.theme)) {
+  if (explicit) {
+    for (const [key, value] of Object.entries(explicit)) {
       if (value != null) tokens[key] = value;
     }
   }
@@ -157,6 +172,7 @@ export function themeContributionFromThemeDef(
     if (group) Object.assign(tokens, resolveTheme(group));
   }
   if (theme.tokens) Object.assign(tokens, theme.tokens);
+  Object.assign(tokens,legacyRoleColors(theme,theme.colorGroupId?getGroup(theme.colorGroupId):undefined));
   return tokens;
 }
 
@@ -171,6 +187,18 @@ export class ColorSystem {
   private temporaryThemeLayer: ThemeLayer | null = null;
   private temporaryThemeId: string | null = null;
   private previewThemeLayer: ThemeLayer | null = null;
+  private readonly nextContentCache=new ThemeContentCompileCache();
+  private rawPreview?:RawThemeSource;
+  private legacyPreviewFactory?:()=>ThemeLayer;
+  private rawTemporary?:RawThemeSource;
+  private readonly rawStories=new Map<string,{owner:string|null;source:RawThemeSource;sequence:number}>();
+
+  /** UI read port: source selection never resolves legacy layers. */
+  selectThemeInput(display:ThemeDisplayContext, selection:ThemeSelection={}) {
+    return selectThemeInput(display,selection,this.registry,this.getState(),{
+      preview:this.rawPreview,temporary:this.rawTemporary,story:[...this.rawStories.values()],
+    },this.nextContentCache);
+  }
   /** 新节点链按 run 隔离；只在 UI 激活匹配 owner 时投影到当前主题。 */
   private readonly storyNodeThemeLayers = new Map<string, { owner: string | null; layer: ThemeLayer; sequence: number }>();
   private activeStoryNodeOwner: string | null | undefined;
@@ -227,7 +255,7 @@ export class ColorSystem {
         const applied = storedThemeDef(stored, base);
         const globalHost = applied.presentation?.hosts?.find(host => host.id === 'global');
         selectorSelected = selected = this.themeLayerFromDef(selection.id, applied, {
-          palette: normalizePalette(applied.palette, stored.paletteUiEnabled),
+          palette: normalizePalette(legacyThemePalette(applied), applied.paletteV2?undefined:stored.paletteUiEnabled),
           scopeNodeOverrides: stored.scopes,
           background: globalHost?.layers ?? applied.background,
           backgroundLayerOrder: globalHost?.layerOrder ?? stored.backgroundLayerOrder,
@@ -251,7 +279,7 @@ export class ColorSystem {
         if (studentTheme) {
           const globalHost = studentTheme.presentation?.hosts?.find(host => host.id === 'global');
           selected = this.themeLayerFromDef(`student:${variant.id}`, studentTheme, {
-            palette: stored ? normalizePalette(stored.palette, stored.paletteUiEnabled) : studentTheme.palette,
+            palette: stored ? normalizePalette(legacyThemePalette(stored),stored.paletteV2?undefined:stored.paletteUiEnabled) : legacyThemePalette(studentTheme),
             scopeNodeOverrides: stored?.scopes,
             background: globalHost?.layers ?? studentTheme.background,
             backgroundLayerOrder: globalHost?.layerOrder ?? stored?.backgroundLayerOrder,
@@ -276,9 +304,9 @@ export class ColorSystem {
       sourceId,
       scope: 'player',
       groupId: theme.colorGroupId as ColorGroupId | undefined,
-      palette: options.palette ?? theme.palette,
-      tokens: theme.tokens,
-      nodeOverrides: theme.nodes,
+      palette: options.palette ?? legacyThemePalette(theme),
+      tokens: {...theme.tokens,...legacyRoleColors(theme,group)},
+      nodeOverrides: {...theme.nodes,...legacyRoleColors(theme,group)},
       scopeNodeOverrides: options.scopeNodeOverrides,
       background: options.background ?? theme.background,
       backgroundLayerOrder: options.backgroundLayerOrder,
@@ -321,7 +349,7 @@ export class ColorSystem {
       return this.handleThemeEffect({ op: 'setTheme', target: '', value });
     }
     const id = `story-node:${runId}`;
-    const layer = this.enrichThemeLayer({
+    const declaration:ThemeLayer = {
       id,
       sourceId: id,
       owner: runId,
@@ -331,9 +359,12 @@ export class ColorSystem {
       tokens: value.tokens,
       nodeOverrides: value.nodes,
       background: value.background,
-    });
+    };
+    const layer=this.enrichThemeLayer(declaration);
     this.runtime.pushEphemeral(layer);
-    this.storyNodeThemeLayers.set(runId, { owner, layer, sequence: ++this.storyNodeThemeSequence });
+    const sequence=++this.storyNodeThemeSequence;
+    this.storyNodeThemeLayers.set(runId, { owner, layer, sequence });
+    this.rawStories.set(runId,{owner,source:rawThemeLayer(declaration,'story'),sequence});
     if (this.activeStoryNodeOwner === owner) this.syncSingleRuntimeTheme();
     return true;
   }
@@ -343,6 +374,7 @@ export class ColorSystem {
     const existing = this.storyNodeThemeLayers.get(runId);
     if (!existing) return false;
     this.storyNodeThemeLayers.delete(runId);
+    this.rawStories.delete(runId);
     this.runtime.popEphemeral(existing.layer.id!);
     if (this.activeStoryNodeOwner === existing.owner) this.syncSingleRuntimeTheme();
     return true;
@@ -358,16 +390,20 @@ export class ColorSystem {
   }
 
   /** 编辑器预览作为完整临时主题替换当前选中项，不叠加到场景主题之上。 */
-  setUserThemePreview(draft: { palette?: string[]; paletteUiEnabled?: boolean[]; systemColorLayerIgnored?: boolean; backgroundLayerOrder?: string[]; tokens?: Partial<Record<ThemeToken, string>>; nodes?: import('../../../engine/types/theme').ThemeDef['nodes']; scopes?: import('../../types/user-theme').UserThemeDraft['scopes']; background?: import('../../../engine/types/theme').ThemeDef['background']; presentation?: import('../../../engine/types/theme').PresentationDef } | null): void {
+  setUserThemePreview(draft: { palette?: string[]; paletteV2?:ThemeDef['paletteV2']; roleColors?:ThemeDef['roleColors']; paletteUiEnabled?: boolean[]; systemColorLayerIgnored?: boolean; backgroundLayerOrder?: string[]; tokens?: Partial<Record<ThemeToken, string>>; nodes?: import('../../../engine/types/theme').ThemeDef['nodes']; scopes?: import('../../types/user-theme').UserThemeDraft['scopes']; background?: import('../../../engine/types/theme').ThemeDef['background']; presentation?: import('../../../engine/types/theme').PresentationDef } | null): void {
+    this.legacyPreviewFactory=undefined;
+    this.rawPreview=draft?{sourceId:'user-theme-preview',sourceKind:'preview',theme:{palette:draft.palette,paletteV2:draft.paletteV2,roleColors:draft.roleColors,tokens:draft.tokens,nodes:draft.nodes,
+      background:draft.background,presentation:draft.presentation,systemColorLayerIgnored:draft.systemColorLayerIgnored},
+      paletteUiEnabled:draft.paletteUiEnabled,scopes:draft.scopes,backgroundLayerOrder:draft.backgroundLayerOrder}:undefined;
     if (draft) {
       const globalHost = draft.presentation?.hosts?.find(host => host.id === 'global');
       this.previewThemeLayer = {
         id: 'user-theme-preview',
         sourceId: 'user-theme-preview',
         scope: 'player',
-        palette: normalizePalette(draft.palette, draft.paletteUiEnabled),
-        tokens: draft.tokens,
-        nodeOverrides: draft.nodes,
+        palette: normalizePalette(legacyThemePalette(draft),draft.paletteV2?undefined:draft.paletteUiEnabled),
+        tokens: {...draft.tokens,...legacyRoleColors(draft)},
+        nodeOverrides: {...draft.nodes,...legacyRoleColors(draft)},
         scopeNodeOverrides: draft.scopes,
         background: globalHost?.layers ?? draft.background,
         backgroundLayerOrder: globalHost?.layerOrder ?? draft.backgroundLayerOrder,
@@ -379,7 +415,9 @@ export class ColorSystem {
   }
 
   /** 一般 Datapack 主题编辑器预览：以候选内容整体替换当前主题。 */
-  setExclusiveThemePreview(layer: ThemeLayer | null): void {
+  setExclusiveThemePreview(layer: ThemeLayer | null, raw?:RawThemeSource, legacyFactory?:()=>ThemeLayer): void {
+    this.rawPreview=raw??(layer?rawThemeLayer(layer,'preview'):undefined);
+    this.legacyPreviewFactory=legacyFactory;
     this.previewThemeLayer = layer ? this.enrichThemeLayer({ ...layer, scope: 'player' }) : null;
     this.syncSingleRuntimeTheme();
   }
@@ -398,6 +436,7 @@ export class ColorSystem {
   pushEphemeralTheme(layer: ThemeLayer): string {
     const enriched = this.enrichThemeLayer(layer);
     const id = this.runtime.pushEphemeral(enriched);
+    this.rawTemporary=rawThemeLayer({...layer,id},'temporary');
     this.temporaryThemeId = id;
     this.temporaryThemeLayer = { ...enriched, id, scope: 'player' };
     this.syncSingleRuntimeTheme();
@@ -410,6 +449,7 @@ export class ColorSystem {
     if (this.temporaryThemeId === id) {
       this.temporaryThemeId = null;
       this.temporaryThemeLayer = null;
+      this.rawTemporary=undefined;
       this.syncSingleRuntimeTheme();
     }
   }
@@ -419,17 +459,27 @@ export class ColorSystem {
     this.selectedThemeLayer = null;
     this.selectorThemeLayer = null;
     this.temporaryThemeLayer = null;
+    this.rawTemporary=undefined;
     this.temporaryThemeId = null;
     this.storyNodeThemeLayers.clear();
+    this.rawStories.clear();
+    this.nextContentCache.clear();
     this.activeStoryNodeOwner = undefined;
     this.storyNodeThemeSequence = 0;
     this.previewThemeLayer = null;
+    this.rawPreview=undefined;
+    this.legacyPreviewFactory=undefined;
     this.runtime.reset();
     this.selectedRuntime.reset();
   }
 
   /** 当前界面唯一选中主题的解析结果。 */
   runtimeTheme(): ReturnType<RuntimeThemeManager['resolve']> {
+    if(this.legacyPreviewFactory){
+      this.previewThemeLayer={...this.legacyPreviewFactory(),scope:'player'};
+      this.legacyPreviewFactory=undefined;
+      this.syncSingleRuntimeTheme();
+    }
     const result = this.selectedRuntime.resolve();
     return result.layers.length ? { ...result, inputLayer: this.selectedInput } : result;
   }
@@ -484,6 +534,7 @@ export class ColorSystem {
       return true;
     }
     this.temporaryThemeId = ColorSystem.STORY_EPHEMERAL_ID;
+    this.rawTemporary={sourceId:ColorSystem.STORY_EPHEMERAL_ID,sourceKind:'temporary',theme:{colorGroupId:value?.colorGroupId,palette:value?.palette,tokens:value?.tokens,nodes:value?.nodes,background:value?.background}};
     this.temporaryThemeLayer = this.enrichThemeLayer({
       id: ColorSystem.STORY_EPHEMERAL_ID,
       sourceId: ColorSystem.STORY_EPHEMERAL_ID,
@@ -503,6 +554,7 @@ export class ColorSystem {
     if (this.temporaryThemeId === ColorSystem.STORY_EPHEMERAL_ID) {
       this.temporaryThemeId = null;
       this.temporaryThemeLayer = null;
+      this.rawTemporary=undefined;
       this.syncSingleRuntimeTheme();
     }
   }
@@ -513,7 +565,7 @@ export class ColorSystem {
 
   paletteOfGroup(groupId: ColorGroupId): string[] {
     const group = this.registry.colorGroups.get(groupId);
-    return group ? normalizePalette(group.slots.map(slot => slot.color)) : [];
+    return group ? normalizePalette(legacyGroupSlots(group).map(slot => slot.color)) : [];
   }
 
   private enrichThemeLayer(layer: ThemeLayer): ThemeLayer {
@@ -561,7 +613,7 @@ export class ColorSystem {
       const primary = group?.theme?.['primary'] ?? (group ? primaryColorOf(group) : undefined);
       if (primary) return primary;
     }
-    return theme.tokens?.['primary'];
+    return legacyRoleColors(theme,theme.colorGroupId?this.registry.colorGroups.get(theme.colorGroupId):undefined).primary??theme.tokens?.['primary'];
   }
 
   /**
@@ -786,7 +838,7 @@ export class ColorSystem {
     autoConstructed: boolean;
     tokens: { key: string; value: string; source: 'defined' | 'derived' }[];
   } {
-    const definedKeys = new Set(Object.keys(def.theme ?? {}));
+    const definedKeys = new Set(Object.keys({...def.theme,...def.roleColors}));
     // 主色位色值本身即作者的显式定义（哪怕 theme 缺省）
     if (!definedKeys.has('primary')) definedKeys.add('primary');
     const resolved = resolveTheme(def);

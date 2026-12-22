@@ -192,7 +192,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     rosterSystem: methods(() => source.rosterSystem, 'cultivationOf', 'affectionLevelOf', 'affectionExpOf', 'affectionLevelCapOf',
       'getVariant', 'getAllVariants', 'getOwned', 'isOwned', 'shardsOf', 'contactGroups', 'codex'),
     availabilityService: methods(() => source.availabilityService, 'isPoolClosed', 'worldPool', 'drawableOf', 'availableVariantIds'),
-    colorSystem: methods(() => source.colorSystem, 'runtimeTheme', 'selectorBaseTheme', 'runtimeThemeDiagnostics', 'getGroup', 'getAllGroups',
+    colorSystem: methods(() => source.colorSystem, 'selectThemeInput', 'runtimeTheme', 'selectorBaseTheme', 'runtimeThemeDiagnostics', 'getGroup', 'getAllGroups',
       'isGroupOwned', 'ownedGroups', 'describeGroup', 'themeSwatchColor', 'scopeThemeTokens', 'entityThemeOptions', 'ownedDesigns',
       'isDesignOwned', 'entityThemeOverride', 'themeFromThemeDef'),
     entityPresentation: methods(() => source.entityPresentation, 'resolve', 'options'),

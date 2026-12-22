@@ -1,3 +1,4 @@
+import type { ThemeDisplayContext, ThemeSelection, ThemeInput } from '../../services/presentation/next-theme-input';
 import type { ColorGroupDef, ThemeDesignDef } from '../../../data-services/contracts/color';
 import type { ColorGroupId } from '../../types/character';
 import type { ThemeDef } from '../../../engine/types/theme';
@@ -20,6 +21,7 @@ export interface ColorGroupDescription {
 }
 
 export interface ColorQueryPort {
+  selectThemeInput(display:ThemeDisplayContext, selection?:ThemeSelection):ThemeInput;
   runtimeTheme(): ResolvedTheme;
   /** 选择页的全局基底：排除活动场景与剧情临时层，保留玩家/用户主题。 */
   selectorBaseTheme(): ResolvedTheme;
