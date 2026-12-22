@@ -187,14 +187,14 @@ svg{color:#306ca0}
 .browse-legend,.browse-legend span{display:flex;align-items:center;gap:6px}
 .browse-legend{justify-content:space-between;font-size:12px;color:var(--muted)}
 .browse-legend span:before{content:'';width:12px;height:12px;border-radius:4px;background:#ffe5e6}
-#browseTree [data-demo-instance]>.editor-directory-heading{--editor-directory-icon-surface:#ffe9ea}
-#browseTree [data-demo-instance]>.editor-directory-heading::before{background:#ffe9ea}
-#browseTree [data-demo-instance]>.editor-directory-heading:hover::before{background:#ffdcdf}
-#browseTree .editor-directory-heading:has(>[aria-pressed=true])::before{outline:1px solid var(--cyan);outline-offset:-1px}
-#browseTree [data-editor-search-hit] .editor-directory-name,
-#browseTree .has-hits,#browseHits:not(:empty){background:#ffe18a;color:#574007;border-radius:4px}
-#browseTree [data-editor-search-hit] .editor-directory-name{box-shadow:0 0 0 2px #ffe18a;font-weight:600}
-#browseTree .has-hits,#browseHits:not(:empty){padding-inline:5px}
+:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading{--editor-directory-icon-surface:#ffe9ea}
+:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading::before{background:#ffe9ea}
+:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading:hover::before{background:#ffdcdf}
+:is(#browseTree,#browseTreeLab) .editor-directory-heading:has(>[aria-pressed=true])::before{outline:1px solid var(--cyan);outline-offset:-1px}
+:is(#browseTree,#browseTreeLab) [data-editor-search-hit] .editor-directory-name,
+:is(#browseTree,#browseTreeLab) .has-hits,#browseHits:not(:empty){background:#ffe18a;color:#574007;border-radius:4px}
+:is(#browseTree,#browseTreeLab) [data-editor-search-hit] .editor-directory-name{box-shadow:0 0 0 2px #ffe18a;font-weight:600}
+:is(#browseTree,#browseTreeLab) .has-hits,#browseHits:not(:empty){padding-inline:5px}
 
 /* 样册工作台 */
 body:has(#entryChrome){padding:0;gap:0}
