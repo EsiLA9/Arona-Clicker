@@ -44,7 +44,7 @@ datapack/base@1.0.3/content 下 colorGroups.json 有 26 组，inits.json 有 6 �
 
 ## 8. 施工记录
 
-复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
+以下保留 31bdf0fa 旧原型的施工记录，用于复现返工前的问题。本轮候选的结果与边界见后文。
 
 523de452 · 选择运行时转写，读取当前包原始声明，保留原包和存档格式，未改 Schema。next-surface.test.ts 从磁盘逐项查验 26 色组、6 Init 和 15 Area。浏览器另遍历实际加载的区域预览。未做每个场景的逐像素比对。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
 

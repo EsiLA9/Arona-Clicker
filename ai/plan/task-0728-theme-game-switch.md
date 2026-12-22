@@ -44,7 +44,7 @@ Candidate 包含 sessionEpoch、inputRevision、plans、ownedKeys 和 release。
 
 ## 8. 施工记录
 
-复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
+以下保留 31bdf0fa 旧原型的施工记录，用于复现返工前的问题。本轮候选的结果与边界见后文。
 
 523de452 · 管线开关位于主题浮窗的配色实验室。会话从 Legacy 启动，切换时共用业务模板并重新投影。真实 Chrome 三轮切换均只有一个画布，玩家选择不变。故障回切分支尚未注入异常实测。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
 

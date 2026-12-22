@@ -44,7 +44,7 @@ production.ts、enhancements.ts 局部调用 nextCardStyle，story.ts、header.t
 
 ## 8. 施工记录
 
-复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
+以下保留 31bdf0fa 旧原型的施工记录，用于复现返工前的问题。本轮候选的结果与边界见后文。
 
 523de452 · 接入 Spot、强化卡片、共享宿主和聊天旁白，沿用角色、Story owner 及恢复机制。主厅截图发现的浅底浅字已修正。地图、浮层、部分角色身份样式仍用共享变量及已有 CSS，未逐项验证所有业务操作。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
 

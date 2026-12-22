@@ -44,7 +44,7 @@ src/engine/core/color.ts 的 readableOnColor 在 #bbbbbb 上选白字，约 1.92
 
 ## 8. 施工记录
 
-复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
+以下保留 31bdf0fa 旧原型的施工记录，用于复现返工前的问题。本轮候选的结果与边界见后文。
 
 523de452 · foreground 对样本比较透明合成后的最低对比度。surfaceInk 处理渐变色标及未知层。顶栏和自动宿主可加保护底。固定文字模式仍由原宿主优先处理，尚无逐控件固定色告警面板。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
 

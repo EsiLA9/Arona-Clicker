@@ -44,7 +44,7 @@ src/arona-clicker/services/progression/color-system.ts 的 syncSingleRuntimeThem
 
 ## 8. 施工记录
 
-复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
+以下保留 31bdf0fa 旧原型的施工记录，用于复现返工前的问题。本轮候选的结果与边界见后文。
 
 523de452 · ColorSystem 暴露原始胜出贡献，控制器按实际或重播区域确定所属 Init，选择页保留独立聚焦与恢复策略。没有新增玩家写入。跨 Init 剧情重播仍待专项现场核验。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
 

@@ -40,7 +40,5 @@ scripts/check-browser-adoption.mjs 的 --next-theme 和 scripts/browser/editor-t
 
 ## 8. 施工记录
 
-待施工。
-
 
 本轮验收线索（待人工查看，不代表同意退役 Legacy）：保留起点 31bdf0fa 的真实失败，第一条是选择页调用 ColorSystem.selectorBaseTheme。新冷启动从 UI 建立前武装到销毁；独立 Legacy 对照捕获直接、缓存/转导出、动态导入和真实组件 4 种故意调用。两进程分别走到销毁；跨世界线重播未移动玩家，销毁后图层、提交凭据和管线标志消失，迟到绘制被拒。具体静态路径、栈、逐实例凭据与高清截图随包。
