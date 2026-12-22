@@ -22,7 +22,7 @@ function workspaceFields(n,ui){
       value=>obj[key]=value);
   }
   const material=row=>choice('物品',row,'itemId',table('items').map(x=>[x.rawId,x.name]));
-  const kit={...ui,table,get,jump,number,choice,material,commits};
+  const kit={...ui,table,get,jump,number,choice,material,commits,control};
   const html=n.space==='packs'||n.space==='ias'?worldFields(n,kit):resourceFields(n,kit);
   if(!commits.length)return html;
   return `<form class="sampleEdit" novalidate>${html}
@@ -30,7 +30,7 @@ function workspaceFields(n,ui){
     <button type="reset" disabled>取消</button><button type="submit" class="primary" disabled>应用</button></div></form>`;
 }
 
-function bindWorkspaceFields(n,ui){
+function bindWorkspaceFields(ui){
   const form=ui.body.querySelector('.sampleEdit');
   if(!form)return;
   const status=form.querySelector('[role=status]');
@@ -38,16 +38,32 @@ function bindWorkspaceFields(n,ui){
     status.textContent=on?'修改尚未应用':'尚未修改';
     for(const b of form.querySelectorAll('button[type=reset],button[type=submit]'))b.disabled=!on;
   }
-  form.oninput=()=>dirty(true);
-  form.onreset=()=>dirty(false);
+  form.oninput=e=>{
+    dirty(true);
+    if(e.target.type==='color')e.target.nextElementSibling.textContent=e.target.value;
+  };
+  form.onreset=()=>{
+    dirty(false);
+    for(const input of form.querySelectorAll('input[type=color]'))input.nextElementSibling.textContent=input.defaultValue;
+  };
   form.onsubmit=e=>{
     e.preventDefault();
     const invalid=Array.from(form.elements).find(el=>el.willValidate&&
       (!el.validity.valid||(el.type==='number'&&!Number.isSafeInteger(el.valueAsNumber))));
     if(invalid){
       status.textContent=invalid.type==='number'?'请输入不小于 '+invalid.min+' 的整数':'请选择有效内容';
+      const section=invalid.closest('details');
+      if(section)section.open=true;
       invalid.focus();
       return;
+    }
+    for(const range of form.querySelectorAll('[data-range]')){
+      const min=range.querySelector('[data-field=min]'),max=range.querySelector('[data-field=max]');
+      if(max.valueAsNumber<min.valueAsNumber){
+        status.textContent='最多数量不能低于最少数量';
+        max.focus();
+        return;
+      }
     }
     const values=new FormData(form);
     ui.writes.forEach((write,i)=>write(values.get('f'+i),values));
@@ -93,21 +109,4 @@ function worldFields(n,kit){
         '<p>按标签推导候选，实际经历还需满足前置条件。</p>'+button('tryPlace','在这里试走',place);
     }
   }
-}
-
-function resourceFields(n,{escape}){
-  const facts=[];
-  const titles={exp:'经验',roster:'角色名册',chatRead:'聊天已读',maxLevel:'等级上限',expBeyond:'额外经验',
-    'festival/seats':'试玩名额',amount:'数量',min:'最少',max:'最多',weight:'权重',maxStacks:'叠加上限',
-    activeAvatar:'当前头像',kind:'类型',type:'类型',name:'名称',fromNodeId:'起点',toNodeId:'终点'};
-  function collect(value,path=''){
-    if(value&&typeof value==='object'){
-      for(const [k,v] of Object.entries(value))collect(v,path?path+'.'+k:k);
-      return;
-    }
-    const label=titles[path.split('.').at(-1)];
-    if(label)facts.push('<div class="pair" title="'+escape(path)+'"><span>'+label+'</span><b>'+escape(value)+'</b></div>');
-  }
-  for(const [k,v] of Object.entries(n.raw))if(k!=='name')collect(v,k);
-  return heading('样例字段')+(facts.join('')||'<small>未模拟</small>');
 }

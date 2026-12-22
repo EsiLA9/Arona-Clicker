@@ -12,7 +12,10 @@ function workspaceRoots(space,rows,refs){
     return {key,label:n.name,note:n.type,children:children.length?children:undefined};
   }
   if(space==='ias')return records.filter(n=>['inits','areaMaps'].includes(n.table)).map(n=>item(n));
-  if(space==='packs')return records.map(n=>item(n));
+  if(space==='packs')return [...new Set(records.map(n=>n.pack))].map(pack=>{
+    const children=records.filter(n=>n.pack===pack).map(n=>item(n,['@'+pack]));
+    return {key:JSON.stringify(['@'+pack]),label:pack,note:'数据包',children};
+  });
   return Object.entries(gallerySpaces[space].tables).flatMap(([table,label])=>{
     if(table==='characterVariants')return [];
     const group=records.filter(n=>n.table===table);
@@ -27,8 +30,9 @@ function showWorkspaceRecord(n,ui){
   const {body,info,pathBar,inspectorTitle,button,escape,refs}=ui;
   inspectorTitle.textContent='引用与来源';
   pathBar.innerHTML=escape(n.phase)+' › '+escape(n.type)+' › <b>'+escape(n.name)+'</b>';
+  const label={resourceDefinitions:'资源标签',achievements:'成就标题',tags:'标签名称'}[n.table]||'展示名';
   body.innerHTML=`<div class="banner labTitle"><span><strong>${escape(n.name)}</strong><code>${n.table} · ${escape(n.rawId)}</code></span><b>${n.type}</b></div>
-    <div class="fields"><label class="wide">展示名<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
+    <div class="fields"><label class="wide">${label}<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
     <label class="wide">说明<textarea id="labDetail" rows="2" placeholder="添加样例说明">${escape(n.detail)}</textarea></label></div>
     ${workspaceFields(n,ui)}
     <div class="labLine">${button('index','内容索引',n.id)}</div>`;
@@ -52,5 +56,5 @@ function showWorkspaceRecord(n,ui){
     sections.get(title).push(edge);
   }
   info.innerHTML=[...sections].map(([title,edges])=>group(title,edges)).join('')+group('被引用',refs.incoming);
-  bindWorkspaceFields(n,ui);
+  bindWorkspaceFields(ui);
 }

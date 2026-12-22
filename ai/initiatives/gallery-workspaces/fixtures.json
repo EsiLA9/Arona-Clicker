@@ -49,7 +49,7 @@
   "favoriteItems":[{"id":"pad","owner":"momoi.normal"}],
   "uniqueWeapons":[{"id":"weapon","owner":"momoi.normal"}],
   "traits":[{"id":"focus","name":"专注"}],
-  "items":[{"id":"part","name":"投影仪零件"}],
+  "items":[{"id":"part","name":"投影仪零件"},{"id":"cable","name":"备用接线"}],
   "shops":[{"id":"supply","name":"仓库补给","entries":[{"id":"kit","name":"维修包","offer":{"type":"item","itemId":"part","amount":2}}]}],
   "dropTables":[{"id":"repair","entries":[{"itemId":"part","min":1,"max":3,"weight":1}]}],
   "gachaPools":[{"id":"summer","members":["momoi.normal","momoi.summer"],"featured":["momoi.summer"]}],
@@ -59,11 +59,13 @@
   "funcletDefs":[{"id":"seats","description":"估算空位","params":[{"name":"used","type":"number"}]}],
   "milestones":[{"id":"ready"}],
   "milestoneListeners":[{"id":"check","milestoneId":"ready","areaId":"school"}],
-  "achievements":[{"id":"premiere","listenerId":"check","title":"首映在即"}],
+  "achievements":[{"id":"premiere","listenerId":"check","title":"首映在即","clue":"在千禧完成首映准备。"}],
   "pics":[{"id":"portrait"}],
   "resourceDefinitions":[{"resourceId":"ticket","label":"试玩券"}],
   "tags":[{"id":"设备","name":"设备"}],
-  "colorGroups":[{"id":"sea","name":"海盐蓝"}],
-  "colorEquipments":[{"id":"summerBlue","name":"夏日蓝","colorGroupId":"sea"}],
-  "themeDesigns":[{"id":"sunset","name":"落日放映厅"}]
+  "colorGroups":[{"id":"sea","name":"海盐蓝","compositionType":"duotone","slots":[
+    {"role":"primary","color":"#307fad"},{"role":"secondary","color":"#bce5f5"}
+  ]}],
+  "colorEquipments":[{"id":"summerBlue","name":"夏日蓝","colorGroupId":"sea","category":"common"}],
+  "themeDesigns":[{"id":"sunset","name":"落日放映厅","description":"放映结束后的暖色主题，供故事回顾使用。"}]
 }

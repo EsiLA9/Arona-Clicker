@@ -96,6 +96,18 @@ function galleryResources(){
             n.form.values.repeat=activation.repeatable?'是':'否';
           }
         }
+        if(table==='passivePools'){
+          // Match the fixture order while preserving primary ownership and extra placements.
+          const members=new Map(n.members.map(m=>[m.id,m]));
+          const ordered=[];
+          for(const child of raw.children){
+            const member=members.get(child.id);
+            if(!member)continue;
+            members.delete(child.id);
+            ordered.push({...member,weight:child.weight});
+          }
+          n.members=[...ordered,...members.values()];
+        }
         Object.assign(n,{table,raw});
         storyFields.push(n);
       }
@@ -139,7 +151,8 @@ function galleryResources(){
       if(!creatable.has(type))return db.create(name,type);
       const {space,table}=creatable.get(type);
       const field=table==='resourceDefinitions'?'resourceId':'id';
-      return record(space,table,type,{[field]:'local-'+serial++},name.trim());
+      const title=table==='resourceDefinitions'?'label':'name';
+      return record(space,table,type,{[field]:'local-'+serial++,[title]:name.trim()},name.trim());
     }
     function search(term,type){
       const query=term.trim().toLowerCase();
@@ -152,7 +165,11 @@ function galleryResources(){
       update(id,patch){
         if(!shared.has(id))return db.update(id,patch);
         const n=shared.get(id);
-        if(patch.name?.trim())n.name=patch.name.trim();
+        if(patch.name?.trim()){
+          n.name=patch.name.trim();
+          const field=n.table==='resourceDefinitions'?'label':n.table==='achievements'?'title':'name';
+          if(n.space!=='ias'&&field in n.raw)n.raw[field]=n.name;
+        }
         if(patch.detail!==undefined)n.detail=patch.detail;
       },
       remove(id){

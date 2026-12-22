@@ -29,7 +29,7 @@
     tree.querySelector('[data-editor-placement-select][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }).observe(tree);
   const escape=value=>String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-  const button=(action,text,id='',disabled=false)=>`<button data-do="${action}" data-id="${escape(id)}" ${disabled?'disabled':''}>${escape(text)}</button>`;
+  const button=(action,text,id='',disabled=false)=>`<button type="button" data-do="${action}" data-id="${escape(id)}" ${disabled?'disabled':''}>${escape(text)}</button>`;
   const options=(pairs,value)=>pairs.map(([key,name])=>`<option value="${escape(key)}" ${key===value?'selected':''}>${escape(name)}</option>`).join('');
   const list=values=>values.map(v=>[v,v]);
   const newGroup=document.createElement('dialog');
@@ -367,12 +367,12 @@
   const choices=items=>items.map(n=>[n.id,n.name]);
   function family(n){
     const pool=n.type==='抽取池';
-    const rows=n.members.map(({id,primary},i)=>{
+    const rows=n.members.map(({id,primary,weight},i)=>{
       const child=node(id);
       return `<div class="member">
         <small class="kind${db.types.indexOf(child.type)}">${child.type}</small>
         ${button('open',child.name,id)}
-        <small>${!primary?'收录':container(child)?entries(id).length+' 个入口':db.done.has(id)?'已经历':'主归属'}</small>
+        <small>${pool&&weight?'权重 '+weight+' · ':''}${!primary?'收录':container(child)?entries(id).length+' 个入口':db.done.has(id)?'已经历':'主归属'}</small>
         ${button('up','↑',id,!i)}${button('down','↓',id,i===n.members.length-1)}
         ${button('remove',primary?'移出':'取消',id)}
       </div>`;
