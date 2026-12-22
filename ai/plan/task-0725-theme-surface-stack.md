@@ -1,6 +1,6 @@
 # Task 0725 · 按宿主与状态解析表面和图层
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,8 +38,8 @@ Linear 使用 CSS 角度制，Radial 的中心和色标位置为 0～1，旋转�
 
 ## 7. 工作项
 
-- [ ] 表面与图层解析
-- [ ] 局部合成及安全回归
+- [x] 表面与图层解析
+- [x] 局部合成及安全回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -47,3 +47,8 @@ Linear 使用 CSS 角度制，Radial 的中心和色标位置为 0～1，旋转�
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 复用既有 BackgroundView、资源校验和状态合并，Next 依据同一绘制列表与局部变量做采样。复杂混合、图片和无法解析的图层按未知处理。无独立递归表面树。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+
+2026-12-23 · 云端独立求值实现已接入候选。原始表面声明位于 src/engine/theme-next/surface-contract.ts；Next 表面解析和实例树缓存位于 src/ui/presentation/next-surfaces.ts。表面键区分视图、宿主与实例；每个状态的同 ID 层原位替换，匿名层只在本地赋 ID，重复与非法资源报告问题。群组透明度先组内合成后整体与父样本叠加，不重画父层；图片、变换、渐变样本和混合模式按可信程度报告；只有确定全覆盖的非透明层消除之前的未知。前景按配方 textMin/controlMin 从共享样本求值，不读 CSS、DOM 或旧 BackgroundView。
+
+npm test -- tests/ui/theme/next-surface-resolver.test.ts 1 文件 10 项通过（.test-artifacts/theme-surface-r1-summary.json、theme-surface-r1.log）。覆盖同宿主多实例、缺父、跨视图父级、环、局部继承、状态恢复、重名顺序、透明层、未知图层、缺失/不安全图片和逐表面缓存失效。独立真实 Chromium 夹具亦核对透明群组与父/子内容边界。完整游戏消费者接入及真实入口验证归 0728、0730、0731、0734；负责人尚未验收。
