@@ -12,7 +12,7 @@ import { FLOW_HOST_KEY_ATTRIBUTE, FLOW_STREAM_KEY_ATTRIBUTE } from '../../flow/f
 import { renderSendButton } from '../../columns/chat-content';
 import { renderPanelHeaderRegion } from '../shared/tabs';
 import { renderBackground } from '../../presentation/background-service';
-import { renderPresentationRegion } from '../../presentation/presentation-service';
+import { renderRegionDecoration } from '../../presentation/presentation-service';
 import { renderOpeningBanner, renderStoryGate } from '../story/story-gate';
 import type { CharacterVariantDef } from '../../../arona-clicker/types/character';
 import type { GearSlotView } from '../../../arona-clicker/contracts/progression/gear-query';
@@ -199,9 +199,9 @@ export function renderConversationView(
   const header = renderConversationColumnHeader(ctx, variantId);
 
   return `
-    <section class="ui-cluster ui-cluster--center-conversation panel center-panel conversation-panel" data-theme-scope="center.conversation">
-      ${renderBackground(ctx.background, 'console-panel-background')}
-      ${renderPresentationRegion(ctx.presentation, 'centerPanel')}
+    <section class="ui-cluster ui-cluster--center-conversation panel center-panel conversation-panel" data-theme-scope="center.conversation" data-theme-host-id="centerPanel">
+      ${ctx.next?'':renderBackground(ctx.background, 'console-panel-background')}
+      ${renderRegionDecoration(ctx, 'centerPanel')}
       ${renderPanelHeaderRegion(ctx, 'center', header)}
       <div class="conversation-pane panel-body" data-conversation="${ctx.escapeHtml(variantId)}">
         ${renderConversationFlow(ctx, variantId, entries, chatTexts, sendState, sendGate, storyGate, openingBanner)}

@@ -1,10 +1,9 @@
 import { UIContext } from '../../runtime/context';
 import { getSpotReveal, describeCondition, getSpotYieldBreakdown } from '../tooltip/tooltip';
 import { cardAccent, accentPalette } from '../../presentation/color-scheme';
-import { nextCardStyle } from '../../presentation/next-surface';
 import { themeTreeFromThemeDef, themeTreeFromGroup, themeTreeToInlineStyle } from '../../presentation/theme-tree';
 import { TagPath } from '../../../engine/core/tag';
-import { renderPresentationHostBackground } from '../../presentation/presentation-service';
+import { renderHostDecoration } from '../../presentation/presentation-service';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../../engine/core/theme-defaults';
 import type { RuntimeModDraft } from '../../../arona-clicker/contracts/index';
 import { resolveEntityPresentation, renderEntityPresentationOptions } from '../presentation/entity-presentation';
@@ -73,7 +72,7 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
         ? `<p>${ctx.escapeHtml(resolvedPresentation?.description ?? spot.description)}</p>`
         : '';
       const conditionNote = !owned && !purchaseable && reveal.conditionKnown
-        ? `<small class="mini-note">条件：${ctx.escapeHtml(describeCondition(unlockCondition(spot.revealTriggers) ?? existenceCondition(spot.revealTriggers), ctx.nameOf))}</small>`
+        ? `<small class="mini-note" data-next-ink="muted">条件：${ctx.escapeHtml(describeCondition(unlockCondition(spot.revealTriggers) ?? existenceCondition(spot.revealTriggers), ctx.nameOf))}</small>`
         : '';
       // 外源/内源交互功能：软重启（保留快照）/ 硬重置（删除快照）/ 招募
       const parkInit = reveal.utilityKnown
@@ -109,7 +108,7 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
       // （绕过全局参考树，直接 fill styles），使 Spot 卡片自带主题色而不影响整页。
       let spotStyleAttr = accentStyle;
       if (ctx.background?.next) {
-        spotStyleAttr=nextCardStyle(ctx,resolvedPresentation?.theme ?? spot.theme ?? {colorGroupId:spot.colorGroupId});
+        spotStyleAttr='';
       } else if (resolvedPresentation?.theme || spot.theme || spot.colorGroupId) {
         const getGroup = (id: string) => ctx.game.registry.colorGroups.get(id);
         const tree = resolvedPresentation?.theme || spot.theme
@@ -124,34 +123,34 @@ export function renderProductionNodes(ctx: UIContext, spotId?: string): string {
         }
       }
       return `
-        <article class="mini-card hover-wrap presentation-host-target ${visible ? '' : 'is-muted'}" data-ui-spot-card="${spot.id}" data-theme-host-id="card" data-theme-text-mode="${ctx.textColorModeForHost?.('card') ?? 'auto'}" ${spotStyleAttr} data-tooltip="spot:${spot.id}">
-          ${renderPresentationHostBackground(ctx, 'card')}
+        <article class="mini-card hover-wrap presentation-host-target ${visible ? '' : 'is-muted'}" data-ui-spot-card="${ctx.escapeHtml(spot.id)}" data-next-theme-kind="spot" data-next-theme-id="${ctx.escapeHtml(spot.id)}" data-theme-host-id="card" data-theme-text-mode="${ctx.textColorModeForHost?.('card') ?? 'auto'}" ${spotStyleAttr} data-tooltip="spot:${spot.id}">
+          ${renderHostDecoration(ctx, 'card')}
           <div class="mini-card-title-row">
-            <h3 class="mini-card-title">${ctx.escapeHtml(title)}</h3>
-            <strong class="mini-status">${owned ? `Lv.${level}` : purchaseable ? '可获取' : hasPurchaseRoute ? '未解锁' : '无购买途径'}</strong>
+            <h3 class="mini-card-title" data-next-ink="body">${ctx.escapeHtml(title)}</h3>
+            <strong class="mini-status" data-next-ink="body">${owned ? `Lv.${level}` : purchaseable ? '可获取' : hasPurchaseRoute ? '未解锁' : '无购买途径'}</strong>
           </div>
           ${desc}
           ${reveal.utilityKnown ? renderEntityPresentationOptions(ctx, 'spot', spot.id) : ''}
           <div class="mini-card-foot">
             ${reveal.utilityKnown
-              ? `<span class="mini-yield" data-spot-yield="${spot.id}">${yieldText}</span>`
-              : '<span class="mini-yield">产出 ???</span>'}
+              ? `<span class="mini-yield" data-next-ink="muted" data-spot-yield="${spot.id}">${yieldText}</span>`
+              : '<span class="mini-yield" data-next-ink="muted">产出 ???</span>'}
             <div class="mini-actions">
-              <button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${purchaseable || owned ? 'inactive' : 'disabled'}" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', purchaseable || owned ? 'inactive' : 'disabled') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-upgrade="${spot.id}" ${purchaseable || owned ? '' : 'disabled'}>${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', purchaseable || owned ? 'inactive' : 'disabled')}<span class="presentation-host-content">${action}</span></button>
+              <button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${purchaseable || owned ? 'inactive' : 'disabled'}" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', purchaseable || owned ? 'inactive' : 'disabled') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-upgrade="${spot.id}" ${purchaseable || owned ? '' : 'disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', purchaseable || owned ? 'inactive' : 'disabled')}<span class="presentation-host-content" data-next-ink="body">${action}</span></button>
               ${parkInit
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-park-init="${spot.id}" title="停放本轮并返回世界线选择">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">停放本轮</span></button>`
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-park-init="${spot.id}" title="停放本轮并返回世界线选择">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">停放本轮</span></button>`
                 : ''}
               ${retireInitRun
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-retire-init-run="${spot.id}" title="彻底重置当前世界线（下次进入为崭新）">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">彻底重开本轮</span></button>`
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-retire-init-run="${spot.id}" title="彻底重置当前世界线（下次进入为崭新）">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">彻底重开本轮</span></button>`
                 : ''}
               ${gacha
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-gacha="${spot.id}" title="在该设施招募角色">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">招募</span></button>`
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-gacha="${spot.id}" title="在该设施招募角色">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">招募</span></button>`
                 : ''}
               ${shop
-                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-shop="${spot.id}" title="打开商店">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">商店</span></button>`
+                ? `<button class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-spot-shop="${spot.id}" title="打开商店">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">商店</span></button>`
                 : ''}
-              ${clickYields.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${collectable.has(fn.id) ? 'inactive' : 'disabled'}" data-collect-spot="${ctx.escapeHtml(spot.id)}" data-collect-function="${ctx.escapeHtml(fn.id)}"${collectable.has(fn.id) ? '' : ' disabled'}>${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">采集 ${ctx.escapeHtml(ctx.nameOf('resource', fn.resource!))}</span></button>`).join('')}
-              ${variantTrainingEntries.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-variant-training="${ctx.escapeHtml(spot.id)}" data-variant-training-functionality="${ctx.escapeHtml(fn.id)}" title="进入转译演练">${renderPresentationHostBackground(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content">进入演练场</span></button>`).join('')}
+              ${clickYields.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="${collectable.has(fn.id) ? 'inactive' : 'disabled'}" data-collect-spot="${ctx.escapeHtml(spot.id)}" data-collect-function="${ctx.escapeHtml(fn.id)}"${collectable.has(fn.id) ? '' : ' disabled'}>${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">采集 ${ctx.escapeHtml(ctx.nameOf('resource', fn.resource!))}</span></button>`).join('')}
+              ${variantTrainingEntries.map(fn => `<button type="button" class="mini-action presentation-host-target" data-theme-host-id="card.action" data-theme-state="inactive" data-theme-text-mode="${ctx.textColorModeForHost?.('card.action', 'inactive') ?? 'auto'}" data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost('card.action')}" data-open-variant-training="${ctx.escapeHtml(spot.id)}" data-variant-training-functionality="${ctx.escapeHtml(fn.id)}" title="进入转译演练">${renderHostDecoration(ctx, 'card.action', 'presentation-host-background', 'inactive')}<span class="presentation-host-content" data-next-ink="body">进入演练场</span></button>`).join('')}
               ${isRuntimeSpot
                 ? `<button class="mini-action" data-runtime-spot-edit="${spot.id}">编辑</button><button class="mini-action" data-runtime-spot-delete="${spot.id}">删除</button>`
                 : ''}

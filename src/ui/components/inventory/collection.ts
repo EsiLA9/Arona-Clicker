@@ -1,3 +1,5 @@
+import { legacyGroupSlots } from '../../../engine/theme-next/palette-document';
+import { css } from '../../../engine/theme-next/color';
 // ============================================================
 // ui/components/collection.ts — 被动闲聊收集图鉴（弹窗内容体）
 //
@@ -39,13 +41,20 @@ function palettePreview(desc: { tokens: { key: string; value: string }[] }): str
   return `<div class="codex-palette">${chips}</div>`;
 }
 
+function groupDescription(ctx:UIContext,def:import('../../../data-services/contracts/color').ColorGroupDef){
+  if(!ctx.next)return ctx.game.colorSystem.describeGroup(def);
+  const scheme=ctx.next.entity({colorGroupId:def.id},ctx.next.root,def.id).scheme;
+  const tokens=Object.entries(scheme.roles).map(([key,v])=>({key,value:css(v.value)}));
+  tokens.push({key:'border',value:css(scheme.roles.line.value)});
+  return {tokens,autoConstructed:Object.keys(def.theme??{}).every(key=>key==='primary')};
+}
 function groupCard(ctx: UIContext, def: import('../../../data-services/contracts/color').ColorGroupDef): string {
   const esc = ctx.escapeHtml;
   const owned = ctx.game.colorSystem.isGroupOwned(ctx.game.state, def.id);
   const active = ctx.game.state.activeTheme?.kind === 'color-group' && ctx.game.state.activeTheme.id === def.id;
-  const desc = ctx.game.colorSystem.describeGroup(def);
+  const desc = groupDescription(ctx,def);
   const primary = ctx.game.colorSystem.themeSwatchColor({ colorGroupId: def.id }) ?? '#888';
-  const avatar = renderAvatarSvg(def.compositionType, def.slots.map(s => s.color), 56);
+  const avatar = renderAvatarSvg(def.compositionType, legacyGroupSlots(def).map(s=>s.color), 56);
   const statusBadge = active
     ? '<span class="coll-gate is-open">● 使用中</span>'
     : owned
@@ -72,7 +81,7 @@ function groupCard(ctx: UIContext, def: import('../../../data-services/contracts
 export function renderGroupCodex(ctx: UIContext): string {
   const all = ctx.game.colorSystem.getAllGroups();
   const ownedCount = all.filter(g => ctx.game.colorSystem.isGroupOwned(ctx.game.state, g.id)).length;
-  const definedCount = all.filter(g => !ctx.game.colorSystem.describeGroup(g).autoConstructed).length;
+  const definedCount = all.filter(g => !groupDescription(ctx,g).autoConstructed).length;
   const cards = all.map(g => groupCard(ctx, g)).join('');
   const summary = `
     <div class="coll-summary">

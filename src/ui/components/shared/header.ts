@@ -2,7 +2,7 @@ import { UIContext } from '../../runtime/context';
 import { DEFAULT_LAYER_ORDER, type ThemeOrderScope } from '../../../engine/core/theme-runtime';
 import type { PresentationHostState, ThemeDef } from '../../../engine/types/theme';
 import { entityKeyOf, renderEntityThemeOptions } from '../presentation/entity-theme-options';
-import { renderPresentationHostBackground } from '../../presentation/presentation-service';
+import { renderHostDecoration } from '../../presentation/presentation-service';
 
 const LAYER_LABELS: Record<ThemeOrderScope, string> = {
   player: '玩家层',
@@ -205,7 +205,7 @@ export function renderHeaderButton(ctx: UIContext, options: HeaderButtonRenderOp
     state === 'inactive' ? `data-theme-hover-text-mode="${ctx.hoverTextColorModeForHost(hostId)}"` : '',
     options.ariaExpanded === undefined ? '' : `aria-expanded="${options.ariaExpanded}"`,
   ].filter(Boolean).join(' ');
-  return `<button ${attributes}>${renderPresentationHostBackground(ctx, hostId, 'presentation-host-background', state)}<span class="presentation-host-content">${options.content}</span></button>`;
+  return `<button ${attributes}>${renderHostDecoration(ctx, hostId, 'presentation-host-background', state)}<span class="presentation-host-content" data-next-ink="body">${options.content}</span></button>`;
 }
 
 export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}): string {
@@ -248,7 +248,7 @@ export function renderHeader(ctx: UIContext, options: HeaderRenderOptions = {}):
   const themeStyle = options.themeStyle ? ` style="${ctx.escapeHtml(options.themeStyle)}"` : '';
   const themeKey = options.themeKey ? ` data-selector-header-theme-key="${ctx.escapeHtml(options.themeKey)}"` : '';
   return `
-    <header class="${className}"${themeKey}${themeStyle}>
+    <header class="${className}" data-theme-host-id="header"${themeKey}${themeStyle}>
       <div class="brand-lockup">
         <span class="signal-dot"></span>
         <div><h1>AronaClicker</h1></div>

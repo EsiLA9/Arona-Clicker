@@ -47,3 +47,15 @@ production.ts、enhancements.ts 局部调用 nextCardStyle，story.ts、header.t
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 接入 Spot、强化卡片、共享宿主和聊天旁白，沿用角色、Story owner 及恢复机制。主厅截图发现的浅底浅字已修正。地图、浮层、部分角色身份样式仍用共享变量及已有 CSS，未逐项验证所有业务操作。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-23 · 云端返工：普通消费者经 createNextUIContext 和 renderHostDecoration/renderRegionDecoration 路由，Next 不进入 Legacy 视觉函数。Spot/强化实体 ID、窗格业务键和聊天 flow 实例构成 SurfaceKey；显式局部主题及实体表现读取原声明，工具条、Tab、卡片、动作、气泡和选择器共用宿主计划。作者试播 stage 使用 sandbox 原始主题来源，不读取旧投影。Next 会话保留一份局部缓存，绑定层不读取计算样式；固定色仍限羁绊心形图标等既有图案语义。
+
+| 消费入口 | 主题宿主 / 实例 | 状态 / 更新范围 |
+| --- | --- | --- |
+| shared/header.ts、tabs.ts、workspace-frame.ts | header / header.button / *.tab / 各栏 host；栏目实例与按钮业务键 | disabled、active、hover；统一写入器只更新拥有字段 |
+| shared/production.ts、inventory/enhancements.ts | card / card.action；窗格+设施或强化 ID / 购买命令键 | owned/unlocked/disabled、hover；实体局部色与同屏兄弟独立 |
+| story/story.ts、character/contacts.ts | bubble / card.action；flow entry key / 对话宿主 | 左右语义角色、目标角色、按钮状态；不改演出命令与消息实例 |
+| presentation-service.ts、workspace-renderer.ts | region 与统一装饰标记 | 原始 region 组件位置和条件；背景由同一宿主计划绘制 |
+| story-editor/preview-view.ts | preview / sandbox 视图 | 使用试播自己的原始上下文，退出不写玩家状态 |
+
+首轮冷启动阻断从 ColorSystem.selectorBaseTheme 推进至 renderPresentationHostBackground，再至 renderPresentationRegion；二者需要调用入口分流，不能进入函数后再判断。均已改为统一外层分流。组件单测含双窗格相同业务 ID、按钮身份保留、禁用和监听器，旧管线撤销样式清理。联合浏览器最终结果及剩余边界由 0734 归档，不以本条代替人工验收。

@@ -336,8 +336,23 @@ function renderComponent(component: ComponentView, children: ReadonlyMap<string,
   return `<div class="presentation-component-node" data-presentation-component="${escapeAttribute(component.id)}" style="${escapeAttribute(componentStyle(component))}"><img class="presentation-component" src="${escapeAttribute(component.url)}" alt="${escapeAttribute(component.alt)}" style="${escapeAttribute(imageStyle)}" loading="lazy">${nested}</div>`;
 }
 
-export function renderPresentationRegion(view: PresentationView, region: PresentationRegion): string {
-  const resolved = view.region(region);
+export function renderPresentationRegion(view:PresentationView,region:PresentationRegion):string {
+  return renderRegionMarkup(view.region(region),region);
+}
+export function renderRegionDecoration(ctx:UIContext,region:PresentationRegion):string {
+  if(!ctx.next)return renderPresentationRegion(ctx.presentation,region);
+  const resolved:PresentationRegionView={
+    layers:[],
+    components:(ctx.next.input.components??[]).flatMap(c=>{
+      if(c.visibleWhen&&!ctx.game.conditionSystem.evaluateExpr(c.visibleWhen,ctx.game.state))return [];
+      const asset=c.asset?imageView(c.asset,ctx.game.pics):undefined;
+      if(!asset||!SAFE_ANCHOR.has(c.anchor))return [];
+      return [{...asset,id:c.id,parent:c.parent,anchor:c.anchor,offset:c.offset??{x:0,y:0,unit:'percent' as const},size:c.size,fit:c.fit??asset.fit}];
+    })
+  };
+  return renderRegionMarkup(resolved,region);
+}
+function renderRegionMarkup(resolved:PresentationRegionView,region:PresentationRegion):string {
   const layers = resolved.layers.map((layer, index) => `<div class="presentation-layer" data-presentation-layer="${index}" aria-hidden="true" style="${escapeAttribute(`z-index:${index + 1};background:${layer.value};opacity:${layer.opacity};background-position:${layer.position};background-size:${layer.size};background-repeat:${layer.repeat};background-blend-mode:${layer.blendMode};background-attachment:${layer.attachment};transform:scale(${layer.scale ?? 1}) rotate(${layer.rotation ?? 0}deg)`)}"></div>`).join('');
   const children = new Map<string, ComponentView[]>();
   for (const component of resolved.components) {
@@ -359,6 +374,11 @@ export function renderPresentationHostBackground(ctx: UIContext, hostId: string,
   return renderBackground(background, className, hoverBackground);
 }
 
+// Templates use a single route; the old renderer is not even entered under Next.
+export function renderHostDecoration(ctx:UIContext,hostId:string,className='presentation-host-background',state:PresentationHostState='default',includeThemeBase=false):string {
+  return ctx.next?'':renderPresentationHostBackground(ctx,hostId,className,state,includeThemeBase);
+}
+
 export interface UIHostRenderOptions {
   attributes?: Readonly<Record<string, string>>;
   hostId: string;
@@ -376,7 +396,7 @@ export function renderUIHost(ctx: UIContext, options: UIHostRenderOptions): stri
   const resolved = ctx.presentationHostState(options.hostId, state);
   const textMode = options.textMode ?? resolved.textColorMode;
   const hoverTextMode = state === 'inactive' ? ctx.hoverTextColorModeForHost(options.hostId) : undefined;
-  const background = renderPresentationHostBackground(ctx, options.hostId, 'presentation-host-background', state, true);
+  const background = renderHostDecoration(ctx, options.hostId, 'presentation-host-background', state, true);
   const hostId = escapeAttribute(options.hostId);
   const className = escapeAttribute(options.className ?? 'ui-host');
   const scope = options.themeScope ? ` data-theme-scope="${escapeAttribute(options.themeScope)}"` : '';

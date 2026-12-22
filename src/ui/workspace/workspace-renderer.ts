@@ -11,7 +11,7 @@ import {
   renderGameColumnActions,
 } from '../columns';
 import { renderConversationColumnHeader } from '../components/character/contacts';
-import { renderPresentationRegion } from '../presentation/presentation-service';
+import { renderRegionDecoration } from '../presentation/presentation-service';
 import { renderServiceWorkspace } from '../components/shared/service-workspace';
 import { renderShopWorkspace } from '../components/inventory/shop';
 import { renderCharacterWorkspace } from '../components/character/character-workspace';
@@ -48,7 +48,7 @@ export function createGameWorkspaceFrame(ctx: UIContext, state: PanelState): Wor
     entries: replay ? replay.entries : state.studentChats[variantId] ?? [],
     chatTexts: replay ? replay.chatTexts : state.studentChatTexts[variantId] ?? [],
   } : undefined;
-  const activityHeading = renderPresentationRegion(ctx.presentation, 'centerPanel') + (conversation
+  const activityHeading = renderRegionDecoration(ctx, 'centerPanel') + (conversation
     ? renderConversationColumnHeader(ctx, variantId!)
     : renderGameColumnActions(ctx, 'activity', state.centerTab, [{ id: 'chat', label: '聊天' }, { id: 'log', label: '日志' }]));
   const activity = !conversation && state.centerTab === 'log'

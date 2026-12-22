@@ -1,4 +1,5 @@
-import { surfaceInk } from '../presentation/next-surface';
+import { makeConsumerTheme, type ConsumerTheme, type ThemeConsumerInput, type ConsumerThemeCache } from '../presentation/next-consumer-bindings';
+import type { Recipe } from '../../engine/theme-next/recipe-params';
 import { characterFacts } from '../presentation/character-facts';
 import type { GameView } from '../../arona-clicker/contracts/runtime/view';
 import type { GameReadModel } from '../../arona-clicker/contracts/index';
@@ -39,6 +40,8 @@ export interface MapFlowReader {
 }
 
 export interface UIContext {
+  next?: ConsumerTheme;
+  previewThemeInput?:ThemeConsumerInput;
   /** Optional render collector; owns UI instances, never game state. */
   workspaceColumns?: (spec: import('../components/shared/workspace-frame').WorkspaceFrameSpec) => void;
   game: GameReadModel;
@@ -90,6 +93,29 @@ const emptyPresentation: PresentationView = {
   stateAppearance: () => undefined,
 };
 
+function commonUIContext(game:GameReadModel,background:BackgroundView|undefined,presentation:PresentationView|undefined,
+  selectorThemePolicy?:UIContext['selectorThemePolicy'],mapFlow?:MapFlowReader,viewOverride?:Partial<GameView>):
+  Omit<UIContext,'backgroundForHost'|'presentationHostState'|'textColorModeForHost'|'hoverTextColorModeForHost'> {
+  return {
+    game,
+    authoringProjectIndex: (game as typeof game & { authoringProjectIndex?: AuthoringProjectIndex }).authoringProjectIndex,
+    world: game.world,
+    view: { ...game.getView(), ...viewOverride },
+    saveExists: Boolean((game as { hasSavedCheckpoint?: boolean }).hasSavedCheckpoint),
+    formatNumber,
+    escapeHtml,
+    formatTime,
+    nameOf: (type, id) => type === 'character' || type === 'variant'
+      ? characterFacts(game, { kind: type, id }, 'scene')?.name ?? displayName(game.registry, type, id)
+      : displayName(game.registry, type, id),
+    background: background ?? { layers: [] },
+    presentation: presentation ?? emptyPresentation,
+    selectorThemePolicy,
+    mapFlow,
+    entityPresentation: game.entityPresentation,
+  };
+}
+
 export function createUIContext(
   game: GameReadModel,
   background?: BackgroundView,
@@ -139,12 +165,6 @@ export function createUIContext(
     // auto 的语义：宿主自带背景图层时按「多图层合成色」判定深浅，否则维持语义色。
     const concrete = (mode: PresentationTextColorMode, source: PresentationHostStateResult['source']): Pick<PresentationHostStateResult, 'textColorMode' | 'source' | 'protection'> => {
       if (mode !== 'auto') return { textColorMode: mode, source };
-      if(background?.next) {
-        const view=context.backgroundForHost(hostId,false,state);
-        if(!presentationView.hasHost(hostId) && state==='default') return {textColorMode:'auto',source};
-        const ink=surfaceInk(view,vars??{},themeBaseColorForState(state,vars)??undefined);
-        return {textColorMode:ink.text==='#ffffff'||ink.protect?'light':'dark',source,protection:ink.protect};
-      }
       const ink = hostInk(hostId, state);
       return ink ? { textColorMode: ink.textColorMode, source } : { textColorMode: 'auto', source };
     };
@@ -168,22 +188,7 @@ export function createUIContext(
     return concrete('auto', 'auto');
   };
   const context: UIContext = {
-    game,
-    authoringProjectIndex: (game as typeof game & { authoringProjectIndex?: AuthoringProjectIndex }).authoringProjectIndex,
-    world: game.world,
-    view: { ...game.getView(), ...viewOverride },
-    saveExists: Boolean((game as { hasSavedCheckpoint?: boolean }).hasSavedCheckpoint),
-    formatNumber,
-    escapeHtml,
-    formatTime,
-    nameOf: (type, id) => type === 'character' || type === 'variant'
-      ? characterFacts(game, { kind: type, id }, 'scene')?.name ?? displayName(game.registry, type, id)
-      : displayName(game.registry, type, id),
-    background: background ?? { layers: [] },
-    presentation: presentation ?? emptyPresentation,
-    selectorThemePolicy,
-    mapFlow,
-    entityPresentation: game.entityPresentation,
+    ...commonUIContext(game,background,presentation,selectorThemePolicy,mapFlow,viewOverride),
     backgroundForHost: (hostId, inheritGlobal = false, state: PresentationHostState = 'default') => {
       const globalLayers = (background ?? { layers: [] }).layers;
       const resolvedHostId = resolveHostId(hostId);
@@ -212,11 +217,33 @@ export function createUIContext(
     },
     presentationHostState: (hostId, state: PresentationHostState = 'default', vars) => ({
       background: context.backgroundForHost(hostId, false, state),
-      ink: background?.next ? null : hostInk(hostId, state),
+      ink: hostInk(hostId, state),
       ...resolveTextColorMode(hostId, state, vars),
     }),
     textColorModeForHost: (hostId, state: PresentationHostState = 'default') => resolveTextColorMode(hostId, state).textColorMode,
     hoverTextColorModeForHost: hostId => resolveTextColorMode(hostId, 'active').textColorMode,
   };
   return context;
+}
+
+
+/** Next never consumes a BackgroundView or PresentationView from Legacy. The
+ * empty compatibility values preserve neutral template shape while all paint,
+ * geometry and foreground calls route to the new surface graph. */
+export function createNextUIContext(game:GameReadModel,input:ThemeConsumerInput,
+  selectorThemePolicy?:UIContext['selectorThemePolicy'],mapFlow?:MapFlowReader,
+  viewOverride?:Partial<GameView>,recipe?:Recipe,cache?:ConsumerThemeCache):UIContext {
+  const ctx:UIContext={
+    ...commonUIContext(game,{next:true,layers:[]},undefined,selectorThemePolicy,mapFlow,viewOverride),
+    backgroundForHost:()=>({next:true,layers:[]}),
+    presentationHostState:()=>({background:{next:true,layers:[]},ink:null,textColorMode:'auto',source:'auto'}),
+    textColorModeForHost:()=> 'auto',hoverTextColorModeForHost:()=> 'auto'
+  };
+  ctx.next=makeConsumerTheme(ctx,input,recipe,cache);
+  const geometry=(hostId:string)=>ctx.next!.geometryOf(hostId);
+  ctx.backgroundForHost=hostId=>({next:true,layers:[],...geometry(hostId)});
+  ctx.presentationHostState=(hostId)=>({background:ctx.backgroundForHost(hostId),ink:null,textColorMode:'auto',source:'auto'});
+  ctx.textColorModeForHost=()=> 'auto';
+  ctx.hoverTextColorModeForHost=()=> 'auto';
+  return ctx;
 }

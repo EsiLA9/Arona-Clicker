@@ -3,7 +3,7 @@ import type { StoryView } from '../../../arona-clicker/contracts/runtime/results
 import type { GameReadModel } from '../../../arona-clicker/contracts/runtime/runtime';
 import { UIContext } from '../../runtime/context';
 import { renderAvatarSvg } from '../../presentation/avatar-renderer';
-import { renderPresentationHostBackground } from '../../presentation/presentation-service';
+import { renderHostDecoration } from '../../presentation/presentation-service';
 import type { FlowContent, FlowMarks, FlowRepeatPolicy } from '../../flow/flow-entry';
 import { FLOW_ENTRY_KEY_ATTRIBUTE, FLOW_MARK_NAME, chatEntryToFlowContent, chatInstanceKey } from '../../flow/flow-entry';
 import { isReservedCardMark, mapCardAttachmentAttributes, mapCardHostAttributes } from '../../cards/card-host';
@@ -175,7 +175,7 @@ function entryAttributes(ctx: UIContext, entry: FlowContent, instanceKey: string
 function renderBubbleContent(ctx: UIContext, entry: FlowContent): string {
   const hasLines = (entry.lines?.length ?? 0) > 0;
   if (!entry.heading && !hasLines && !entry.actions?.length) {
-    return `<p class="presentation-host-content">${ctx.escapeHtml(entry.text)}</p>`;
+    return `<p class="presentation-host-content" data-next-ink="body">${ctx.escapeHtml(entry.text)}</p>`;
   }
   const heading = entry.heading
     ? `<h${entry.heading}${markAttributes(ctx, entry.headingMarks)}>${ctx.escapeHtml(entry.text)}</h${entry.heading}>`
@@ -184,7 +184,7 @@ function renderBubbleContent(ctx: UIContext, entry: FlowContent): string {
   const actions = entry.actions?.length
     ? `<div class="flow-actions">${entry.actions.map(action => `<button type="button" class="mini-action flow-action"${markAttributes(ctx, action.marks)}${action.disabled ? ' disabled' : ''}><span>${ctx.escapeHtml(action.label)}</span>${action.detail ? `<small>${ctx.escapeHtml(action.detail)}</small>` : ''}</button>`).join('')}</div>`
     : '';
-  return `<div class="presentation-host-content">${heading}${lines}${actions}</div>`;
+  return `<div class="presentation-host-content" data-next-ink="body">${heading}${lines}${actions}</div>`;
 }
 
 /** 对话气泡：左侧圆形头像（NPC）/ 右侧（玩家），对侧上部名字 + 下部小箭头气泡。
@@ -199,7 +199,7 @@ export function renderTalk(ctx: UIContext, entry: FlowContent, options: RenderCh
   const image = entry.image ? renderChatImage(ctx, entry.image) : '';
   const bubble = `
     <div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble" data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}"${styleAttr}>
-      ${renderPresentationHostBackground(ctx, 'bubble')}
+      ${renderHostDecoration(ctx, 'bubble')}
       ${image}
       ${renderBubbleContent(ctx, entry)}
       ${renderMapLocations(ctx, entry, options)}
@@ -251,8 +251,8 @@ function renderChoiceCard(
       if (completed) indicator = choice.id === selectedOptionId ? '<small class="choice-option-locked">已选择</small>' : '';
       const tag = preview ? 'div' : 'button';
       const button = `
-      <${tag} class="choice-option"${bindings} ${completed ? 'disabled' : ''}>
-        <span class="choice-option-text">${ctx.escapeHtml(choice.text)}</span>
+      <${tag} class="choice-option"${ctx.next?` data-theme-host-id="card.action" data-next-instance="${ctx.escapeHtml(choice.id??String(index))}" data-theme-state="${completed?'disabled':'inactive'}"`:''}${bindings} ${completed ? 'disabled' : ''}>
+        <span class="choice-option-text" data-next-ink="body">${ctx.escapeHtml(choice.text)}</span>
         ${indicator}
       </${tag}>`;
       const addon = preview ? optionAddon?.({ id: choice.id ?? String(index), text: choice.text }, index) : undefined;
@@ -307,7 +307,7 @@ function renderTyping(ctx: UIContext, entry: FlowContent, options: RenderChatEnt
   const identity = resolveStorySpeaker(ctx.game, entry);
   const name = ctx.escapeHtml(identity.name);
   const isRight = (entry.side ?? (entry.isPlayer ? 'right' : 'left')) === 'right';
-  const bubble = `<div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble" data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}">${renderPresentationHostBackground(ctx, 'bubble')}<span class="send-dots presentation-host-content" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
+  const bubble = `<div class="chat-bubble presentation-host-target chat-bubble-${isRight ? 'player' : 'npc'}${hideIdentity ? ' chat-bubble-continued' : ''}" data-theme-host-id="bubble" data-theme-text-mode="${ctx.textColorModeForHost?.('bubble') ?? 'auto'}">${renderHostDecoration(ctx, 'bubble')}<span class="send-dots presentation-host-content" aria-hidden="true"><i></i><i></i><i></i></span></div>`;
   const nameLine = hideIdentity ? '' : `<div class="chat-name">${name}</div>`;
   const main = `<div class="chat-talk-main">${nameLine}${bubble}</div>`;
   const avatar = entry.noAvatar
@@ -638,7 +638,7 @@ function renderKizunaCard(
   const alignCls = kizuna.align === 'right' ? ' align-right' : ' align-left';
   const entryId = ctx.escapeHtml(kizuna.storyId);
   return `
-    <div class="kizuna-card${alignCls}"${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
+    <div class="kizuna-card${alignCls}"${ctx.next?` data-theme-host-id="card" data-next-instance="${entryId}"`:''}${disabled ? ' aria-disabled="true"' : token ? (authoring ? ` data-authoring-action="advance" data-preview-token="${ctx.escapeHtml(token)}"` : ` data-story-card-token="${ctx.escapeHtml(token)}"`) : preview ? ' data-story-editor-click-card' : ` data-kizuna="${entryId}"`}>
       <div class="yuzu-item yuzu-special-item">
         <div class="yuzu-kizuna-item">
           <div class="yuzu-kizuna-header"${entryId ? ' data-story-target-kind="entry"' : ''}>

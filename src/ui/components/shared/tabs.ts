@@ -1,5 +1,5 @@
 import { UIContext } from '../../runtime/context';
-import { renderPresentationHostBackground } from '../../presentation/presentation-service';
+import { renderHostDecoration } from '../../presentation/presentation-service';
 
 export interface TabDef {
   id: string;
@@ -35,7 +35,7 @@ export function renderTabs(
       role="tab"
       aria-selected="${tab.id === active}"
       aria-pressed="${tab.id === active}"
-    >${renderPresentationHostBackground(ctx, `${panel}Panel.tab`, 'presentation-host-background', tab.id === active ? 'active' : 'inactive')}<span class="presentation-host-content">${ctx.escapeHtml(tab.label)}</span></button>`).join('');
+    >${renderHostDecoration(ctx, `${panel}Panel.tab`, 'presentation-host-background', tab.id === active ? 'active' : 'inactive')}<span class="presentation-host-content" data-next-ink="body">${ctx.escapeHtml(tab.label)}</span></button>`).join('');
   return `<div class="ui-cluster ui-cluster--${panel}-tabs switch-tabs"><div class="switch-tabs-content" role="tablist"${ariaLabel ? ` aria-label="${ctx.escapeHtml(ariaLabel)}"` : ''}>${buttons}</div></div>`;
 }
 
@@ -45,7 +45,7 @@ export function renderTabs(
  */
 function renderPanelRegionShell(ctx: UIContext, panel: string, inner: string): string {
   const tabsHost = `${panel}Panel.tabs`;
-  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}" data-theme-state="default" data-theme-text-mode="${ctx.textColorModeForHost?.(tabsHost) ?? 'auto'}">${renderPresentationHostBackground(ctx, tabsHost)}${inner}</div>`;
+  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}" data-theme-state="default" data-theme-text-mode="${ctx.textColorModeForHost?.(tabsHost) ?? 'auto'}">${renderHostDecoration(ctx, tabsHost)}${inner}</div>`;
 }
 
 /** 渲染属于 panel 顶部结构区块的 Tabs 区域。 */
@@ -60,7 +60,7 @@ export function renderPanelTabsRegion(
 
 /** 渲染 panel 顶部结构区块的非 Tabs 内容（如对话空间返回栏），复用统一宿主与渲染色。 */
 export function renderPanelHeaderRegion(ctx: UIContext, panel: string, content: string): string {
-  return renderPanelRegionShell(ctx, panel, `<div class="presentation-host-content">${content}</div>`);
+  return renderPanelRegionShell(ctx, panel, `<div class="presentation-host-content" data-next-ink="body">${content}</div>`);
 }
 
 /** Render tab-styled actions without encoding a physical left/center/right target. */
@@ -75,6 +75,6 @@ export function renderPanelActionsRegion(ctx: UIContext, panel: string, actions:
       ${action.navigation ? `data-workspace-navigation="${ctx.escapeHtml(action.navigation)}"` : `data-column-action="${ctx.escapeHtml(action.id)}"`}
       ${action.disabled ? 'disabled' : ''}
       ${action.active ? 'aria-current="page" aria-pressed="true"' : 'aria-pressed="false"'}
-    >${renderPresentationHostBackground(ctx, `${panel}Panel.tab`, 'presentation-host-background', action.active ? 'active' : 'inactive')}<span class="presentation-host-content">${ctx.escapeHtml(action.label)}</span></button>`).join('');
+    >${renderHostDecoration(ctx, `${panel}Panel.tab`, 'presentation-host-background', action.active ? 'active' : 'inactive')}<span class="presentation-host-content" data-next-ink="body">${ctx.escapeHtml(action.label)}</span></button>`).join('');
   return renderPanelRegionShell(ctx, panel, `<div class="ui-cluster ui-cluster--${panel}-tabs switch-tabs"><div class="switch-tabs-content" role="group">${buttons}</div></div>`);
 }

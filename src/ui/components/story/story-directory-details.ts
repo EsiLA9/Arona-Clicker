@@ -1,3 +1,5 @@
+import { css } from '../../../engine/theme-next/color';
+import { nextThemeVars } from '../../presentation/next-theme-vars';
 import type { UIContext } from '../../runtime/context';
 import type { ThemeDesignDef } from '../../../data-services/contracts/color';
 import { readableOnColor } from '../../../engine/core/color';
@@ -19,8 +21,9 @@ export function renderStoryDirectoryDetails(ctx: UIContext, details: {
   identityKind?: StoryIdentityKind;
 }): string {
   const cover = details.coverPicId ? ctx.game.pics.urlOf(details.coverPicId) : undefined;
-  const tree = details.theme && themeTreeFromThemeDef(details.theme.theme, id => ctx.game.registry.colorGroups.get(id));
-  const style = tree && [
+  const next=details.theme&&ctx.next?.entity(details.theme.theme,ctx.next.root,details.theme.id).scheme;
+  const tree=next?undefined:details.theme&&themeTreeFromThemeDef(details.theme.theme,id=>ctx.game.registry.colorGroups.get(id));
+  const style = next? [ ['--story-directory-bg',css(next.roles.panel.value)],['--story-directory-ink',nextThemeVars(next)['--ink-on-panel']],['--story-directory-accent',css(next.roles.primary.value)] ].map(([key,v])=>key+':'+v).join(';'): tree && [
     ['--story-directory-bg', tree['--theme-node-panel']],
     ['--story-directory-ink', readableOnColor(tree['--theme-node-panel'], tree)],
     ['--story-directory-accent', tree['--ac-primary']],
