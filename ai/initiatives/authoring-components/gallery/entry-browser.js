@@ -96,7 +96,7 @@ function refreshBrowser(force=false){
     const key=JSON.stringify([...path,row.key]);
     records.set(key,row);
     searchIndex.set(key,{parents,text:[row.name,row.id,row.pack,...path].join(' ').toLowerCase()});
-    parent.set(key,{key,label:row.name,kind:row.kind,note:row.id===(state.row?.id??entryId)?'当前':row.path&&row.type==='Entry'?row.category:row.kind?undefined:row.category});
+    parent.set(key,{key,label:row.name,kind:row.kind,note:row.key===previewKey?'当前':row.path&&row.type==='Entry'?row.category:row.kind?undefined:row.category});
   }
   function children(map){
     return Array.from(map.values(),n=>n.sub?{key:n.key,label:n.label,note:String(n.count),children:children(n.sub)}:n);
@@ -112,7 +112,7 @@ function refreshBrowser(force=false){
   function preview(row){
     const host=document.querySelector('#browsePreview');host.replaceChildren();
     if(!row){host.textContent='当前范围没有选中的对象';return}
-    for(const [tag,text] of [['small',row.type+' · '+row.pack+(row.id===(state.row?.id??entryId)?' · 正在编辑':' · 预览')],['div',row.name],['code',row.id],['p',row.detail]]){
+    for(const [tag,text] of [['small',row.type+' · '+row.pack+(row.key===previewKey?' · 当前实例':'')],['div',row.name],['code',row.id],['p',row.detail]]){
       const el=document.createElement(tag);el.textContent=text;host.append(el);
     }
   }
@@ -132,7 +132,8 @@ function refreshBrowser(force=false){
     enterLevel.style.top=Math.max(0,Math.min(event.clientY,innerHeight-enterLevel.offsetHeight))+'px';
   };
   EntryDirectory.mountStaticDirectory(browseHost,children(root),key=>{
-    const row=records.get(key);previewKey=row.key;preview(row);if(row.type==='Entry')selectEntry(row.id);
+    const row=records.get(key);
+    if(row)document.dispatchEvent(new CustomEvent('openinstance',{detail:row}));
   },initial?.[0]);
   const folders=new Map();
   for(const item of browseHost.querySelectorAll('li[data-editor-placement-key]')){
@@ -140,8 +141,6 @@ function refreshBrowser(force=false){
     const row=records.get(key);
     if(row){
       searchIndex.get(key).item=item;
-      // Demo affordance only. Preview-only rows use the ordinary directory style.
-      item.toggleAttribute('data-demo-instance',row.type==='Entry'&&canOpenEntry(row.id));
     }else{
       const note=item.querySelector(':scope > .editor-directory-heading .editor-directory-note');
       folders.set(key,{note,total:note.textContent});

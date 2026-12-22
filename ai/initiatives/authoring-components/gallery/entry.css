@@ -184,12 +184,7 @@ svg{color:#306ca0}
 #browsePreview div{margin-top:4px}
 
 /* Local demo hints never enter the shared directory renderer. */
-.browse-legend,.browse-legend span{display:flex;align-items:center;gap:6px}
-.browse-legend{justify-content:space-between;font-size:12px;color:var(--muted)}
-.browse-legend span:before{content:'';width:12px;height:12px;border-radius:4px;background:#ffe5e6}
-:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading{--editor-directory-icon-surface:#ffe9ea}
-:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading::before{background:#ffe9ea}
-:is(#browseTree,#browseTreeLab) [data-demo-instance]>.editor-directory-heading:hover::before{background:#ffdcdf}
+.browse-legend{display:flex;align-items:center;min-height:20px;justify-content:flex-end;font-size:12px;color:var(--muted)}
 :is(#browseTree,#browseTreeLab) .editor-directory-heading:has(>[aria-pressed=true])::before{outline:1px solid var(--cyan);outline-offset:-1px}
 :is(#browseTree,#browseTreeLab) [data-editor-search-hit] .editor-directory-name,
 :is(#browseTree,#browseTreeLab) .has-hits,#browseHits:not(:empty){background:#ffe18a;color:#574007;border-radius:4px}
@@ -263,3 +258,9 @@ body:has(#entryChrome){padding:0;gap:0}
 #entryDocs button:last-child{width:24px}
 #entryDocs button:enabled:hover,#views button:hover{background:#dcecf6}
 #entryDocs button:disabled{opacity:.35}
+
+.instanceReader{display:none;overflow:auto;overflow-wrap:anywhere;padding:20px}
+body.readingInstance:not(.catalog) .pane:has(>.instanceReader)>:not(.instanceReader){display:none}
+body.readingInstance:not(.catalog) .instanceReader{display:block}
+.instanceReader button{display:block;width:100%;height:auto;padding:7px;text-align:left;margin-top:6px}
+.instanceReader p{white-space:pre-wrap}

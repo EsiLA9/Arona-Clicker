@@ -180,35 +180,74 @@
 
   // Only the strip changes on close. The scene retains its in-memory drafts.
   const sessions=new WeakMap();
-  function tabs(){
-    const active=state.row?.id??entryId;
-    if(!sessions.has(sceneDrafts))sessions.set(sceneDrafts,[entryId,'plan','prepare']);
-    const ids=sessions.get(sceneDrafts);
-    if(!ids.includes(active))ids.push(active);
-    function activate(id){
-      previewKey=(rehearsalEntries.find(row=>row.id===id)?.pack??'base')+'/'+id;
-      selectEntry(id);
-      refreshBrowser(true);
+  const reader=document.createElement('div'),references=document.createElement('div');
+  reader.className=references.className='instanceReader';
+  panes[1].append(reader);
+  panes[2].append(references);
+  function showReader(row,rows){
+    reader.replaceChildren();
+    references.replaceChildren();
+    function text(host,tag,value){
+      const el=document.createElement(tag);
+      el.textContent=value;
+      host.append(el);
     }
+    text(reader,'small',row.type+' · '+row.category+' · 查阅');
+    text(reader,'h2',row.name);
+    text(reader,'code',row.key);
+    text(reader,'p',row.detail);
+    text(references,'strong','归属与关联');
+    text(references,'p','世界线　'+(row.worlds.join('、')||'未指定'));
+    text(references,'p','意群　'+(row.groups.join('、')||'未加入'));
+    for(const other of rows){
+      const label=row.edges?.find(([,id])=>id===other.id)?.[0]||
+        (other.edges?.some(([,id])=>id===row.id)?'被引用':'');
+      if(!label)continue;
+      const jump=document.createElement('button');
+      jump.textContent=label+' · '+other.name;
+      jump.onclick=()=>activate(other);
+      references.append(jump);
+    }
+  }
+  function activate(row){
+    previewKey=row.key;
+    if(row.type==='Entry'&&hasEntryForm(row.id)){
+      document.body.classList.remove('readingInstance');
+      selectEntry(row.id);
+    }else tabs(row);
+    refreshBrowser(true);
+  }
+  document.addEventListener('openinstance',e=>activate(e.detail));
+  function tabs(selected){
+    const rows=browserRows();
+    const current=selected??rows.find(r=>r.id===(state.row?.id??entryId));
+    previewKey=current.key;
+    const reading=!(current.type==='Entry'&&hasEntryForm(current.id));
+    document.body.classList.toggle('readingInstance',reading);
+    if(reading)showReader(current,rows);
+    if(!sessions.has(sceneDrafts))sessions.set(sceneDrafts,new Map(
+      [entryId,'plan','prepare'].map(id=>rows.find(r=>r.id===id)).map(row=>[row.key,row])));
+    const opened=sessions.get(sceneDrafts);
+    opened.set(current.key,current);
     docs.replaceChildren();
-    for(const id of ids){
-      const row=rehearsalEntries.find(r=>r.id===id);
+    for(const [key,row] of opened){
       const tab=document.createElement('div');
       const open=document.createElement('button'),close=document.createElement('button');
       open.innerHTML=icon('M5 3h10l4 4v14H5zM9 11h6M9 15h6');
-      const name=row?.name??'白子 · 出发前的饮料';
+      const name=row.name;
       open.append(name);
-      open.title=name+' · '+id;
-      open.setAttribute('aria-pressed',String(active===id));
-      open.onclick=()=>activate(id);
+      open.title=name+' · '+key;
+      open.setAttribute('aria-pressed',String(current.key===key));
+      open.onclick=()=>activate(row);
       close.innerHTML=icon('M6 6l12 12M6 18L18 6');
-      close.disabled=ids.length===1;
+      close.disabled=opened.size===1;
       close.title=close.disabled?'保留最后一个实例':'关闭 '+name+'（保留本页草稿）';
       close.onclick=()=>{
-        const index=ids.indexOf(id);
-        ids.splice(index,1);
-        if(id===active)activate(ids[index]??ids.at(-1));
-        else tabs();
+        const index=[...opened.keys()].indexOf(key);
+        opened.delete(key);
+        const remaining=[...opened.values()];
+        if(key===current.key)activate(remaining[index]??remaining.at(-1));
+        else tabs(current);
       };
       tab.onmousedown=e=>{if(e.button===1)e.preventDefault()};
       tab.onauxclick=e=>{if(e.button===1)close.click()};
@@ -223,6 +262,6 @@
     docs.scrollLeft+=e.deltaY;
     if(docs.scrollLeft!==before)e.preventDefault();
   },{passive:false});
-  document.addEventListener('entrydraw',tabs);
+  document.addEventListener('entrydraw',()=>tabs());
   tabs();
 })();

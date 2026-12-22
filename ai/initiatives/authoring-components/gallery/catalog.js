@@ -15,7 +15,7 @@
     </select></div>
     <input type="search" id="findStory" placeholder="名称、路径、人物或地点">
     <div class="line"><select id="scope" aria-label="工作范围"></select><select id="kindFilter" aria-label="资源类型"></select></div>
-    <div class="browse-legend"><span>入口实例</span><output id="matchCount"></output></div>
+    <div class="browse-legend"><output id="matchCount"></output></div>
     </div><div id="browseTreeLab"></div><div id="labHint"></div>`;
   const tree=q('#browseTreeLab'),lens=q('#lens'),scope=q('#scope'),filter=q('#kindFilter'),find=q('#findStory');
   const history=document.createElement('dialog');
@@ -161,7 +161,6 @@
     const placements=[];
     for(const [key,n] of refs){
       const li=controls.get(key).closest('li');
-      li.toggleAttribute('data-demo-instance',n.type==='入口');
       const path=JSON.parse(key).slice(0,-1).map(k=>node(k)?.name||k);
       placements.push({li,n,text:[...path,n.id,n.name,...n.links,n.phase].join(' ').toLowerCase()});
     }
