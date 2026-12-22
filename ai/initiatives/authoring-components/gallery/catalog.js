@@ -142,13 +142,8 @@
     if(mode===3)roots=grouped(db.phases,(n,label)=>n.phase===label);
     if(mode===4)roots=rows.filter(n=>n.type==='抽取池').map(n=>item(n,[],false,true));
     const initial=refs.get(db.selectedKey)?.id===active?db.selectedKey:[...refs].find(([,n])=>n.id===active)?.[0];
-    EntryDirectory.mountStaticDirectory(tree,roots,key=>{
-      if(refs.has(key)){
-        db.selectedKey=key;
-        select(refs.get(key).id);
-      }
-      else controls.get(key).parentElement.querySelector('[data-editor-expand]').click();
-    },initial);
+    // Keep the shared tree renderer and its fold controls. Only Gallery rows use these gestures.
+    EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
     const foldKey=key=>JSON.stringify([mode,scope.value,key]);
     for(const toggle of tree.querySelectorAll('[data-editor-expand]')){
@@ -156,6 +151,98 @@
       const closed=folds.get(foldKey(key))??(mode===0&&!scope.value&&['daily','society','event','characters','explore','abydos','scripts'].includes(refs.get(key)?.id));
       if(closed)toggle.click();
       toggle.addEventListener('click',()=>folds.set(foldKey(key),toggle.ariaExpanded==='true'));
+    }
+    for(const [key,row] of controls){
+      const heading=row.parentElement,n=refs.get(key);
+      const toggle=heading.querySelector('[data-editor-expand]');
+      const name=row.querySelector('.editor-directory-name');
+      let pending;
+      function openItem(){
+        db.selectedKey=key;
+        select(n.id);
+      }
+      function rename(){
+        clearTimeout(pending);
+        if(heading.querySelector('input'))return;
+        const input=document.createElement('input');
+        input.className='treeRename';
+        input.setAttribute('aria-label','重命名 '+n.name);
+        input.maxLength=60;
+        input.value=n.name;
+        row.after(input);
+        input.focus({preventScroll:true});
+        input.select();
+        // A pointer blur precedes click. Keep the next control mounted until its click runs.
+        let pressing=false;
+        const pressed=()=>{pressing=true};
+        document.addEventListener('pointerdown',pressed,true);
+        input.onpointerdown=()=>{pressing=false};
+        function finish(save){
+          document.removeEventListener('pointerdown',pressed,true);
+          input.onblur=null;
+          input.remove();
+          if(!save)return;
+          const value=input.value.trim();
+          if(!value){
+            q('#labHint').textContent='名称不能为空，已保留原名。';
+            return;
+          }
+          if(value===n.name)return;
+          db.update(n.id,{name:value});
+          if(!pressing)return render();
+          for(const [placement,item] of refs){
+            if(item===n)controls.get(placement).querySelector('.editor-directory-name').textContent=value;
+          }
+          const refresh=()=>{
+            if(row.isConnected&&!tree.querySelector('.treeRename'))render();
+          };
+          document.addEventListener('pointerup',()=>setTimeout(refresh,0),{once:true});
+        }
+        input.onkeydown=e=>{
+          if(e.isComposing)return;
+          if(e.key==='Enter'||e.key==='Escape'){
+            e.preventDefault();
+            finish(e.key==='Enter');
+          }
+        };
+        input.onblur=()=>finish(true);
+      }
+      if(n){
+        const note=row.querySelector('.editor-directory-note');
+        row.title=n.name+' · '+note.textContent+' · '+n.id;
+        note.remove();
+        const actions=document.createElement('span');
+        actions.className='treeActions';
+        for(const [label,path,run] of [
+          ['打开实例','M3 4h13v12H3zM6 7h7M8 19h11V9',openItem],
+          ['重命名','M4 16l1-4L15 2l4 4L9 16l-5 1zM13 4l4 4M3 20h16',rename]
+        ]){
+          const action=document.createElement('button');
+          action.title=label+' · '+n.name;
+          action.setAttribute('aria-label',action.title);
+          action.innerHTML='<svg viewBox="0 0 22 22" aria-hidden="true"><path d="'+path+'"/></svg>';
+          action.onclick=run;
+          actions.append(action);
+        }
+        heading.append(actions);
+      }
+      heading.onclick=e=>{
+        if(e.target.closest('[data-editor-expand]'))return;
+        e.stopPropagation();
+        if(e.target.closest('.treeActions,input')||e.detail>1)return;
+        if(!toggle)return;
+        if(n&&e.target===name){
+          // Let a name double-click start editing without shifting the rows under the pointer.
+          pending=setTimeout(()=>{if(row.isConnected)toggle.click()},320);
+        }else toggle.click();
+      };
+      heading.ondblclick=e=>{
+        if(e.target.closest('button:not(.editor-directory-row),.treeActions,input'))return;
+        clearTimeout(pending);
+        if(n&&e.target===name)return rename();
+        if(toggle?.ariaExpanded==='false')toggle.click();
+        if(n)openItem();
+      };
     }
     const placements=[];
     for(const [key,n] of refs){
@@ -179,7 +266,8 @@
       for(const [li,total] of totals){
         const badge=document.createElement('small');
         badge.className='labCount';badge.textContent=total;
-        li.firstElementChild.append(badge);
+        const heading=li.firstElementChild;
+        heading.insertBefore(badge,heading.querySelector('.treeActions'));
       }
       q('#matchCount').textContent=searching?count+' 处 · '+unique.size+' 项':'';
     }
@@ -189,7 +277,7 @@
     tree.scrollTop=top;
     const scrollKey=JSON.stringify([mode,scope.value]);
     tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
-    q('#labHint').textContent=mode===2?'地点标签自动带出共享池与候选入口。':mode===1?'含主要归属上继承的人物和社团。':'点名称编辑，点箭头展开。筛选保留完整目录。';
+    q('#labHint').textContent=mode===2?'地点标签自动带出共享池与候选入口。':mode===1?'含主要归属上继承的人物和社团。':'单击折叠或展开，双击行打开实例，双击名称重命名。';
   }
   lens.onchange=()=>{db.view=lens.selectedIndex;tree.scrollTop=0;drawTree()};
   scope.onchange=()=>{db.scope=scope.value;tree.scrollTop=0;drawTree()};

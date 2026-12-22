@@ -78,3 +78,11 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 #contentBrowser .pair small,#contentBrowser .labLine button{flex-shrink:0}
 #contentBrowser [data-do=edit]{color:white;background:var(--accent)}
 #contentBrowser :is([data-do=delete],[data-do=confirm]){color:var(--danger)}
+
+#browseTreeLab .editor-directory-heading{user-select:none;cursor:pointer}
+.treeActions{display:flex;flex:none;gap:1px}
+#browseTreeLab .treeActions button{display:grid;place-items:center;width:18px;height:20px;padding:0;border:0;border-radius:4px;background:transparent;color:var(--muted)}
+#browseTreeLab .treeActions button:hover{background:#daf3ff;color:var(--accent)}
+.treeActions svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;fill:none}
+#browseTreeLab .editor-directory-row:has(+.treeRename){display:none}
+#browseTreeLab .treeRename{min-width:0;flex:1;height:26px;margin-block:1px;padding-inline:4px;user-select:text}
