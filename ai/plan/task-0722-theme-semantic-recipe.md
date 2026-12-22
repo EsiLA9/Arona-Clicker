@@ -1,6 +1,6 @@
 # Task 0722 · 从少量主题色派生表面、交互与状态颜色
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,7 +38,7 @@ src/ui/presentation/theme-palette.ts 的 paletteColor 将越界位置压到末�
 
 ## 7. 工作项
 
-- [ ] 语义色阶与交互态
+- [x] 语义色阶与交互态
 - [ ] 配方参数与样例回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
@@ -47,3 +47,7 @@ src/ui/presentation/theme-palette.ts 的 paletteColor 将越界位置压到末�
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 新增 defaultRecipe、recipe 与语义色阶。相近双色回落到主色，第三色及后续颜色保留为候选。按钮悬停色在实验室演示，部分实际控件继续使用已有 active 表现。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-22 · 云端接力：recipe-params.ts 是受限数值参数与角色色阶表；recipe.ts 对显式角色提示优先，次色/高光/辅助/边界按距离和稳定 ID 排序并保留被淘汰原因。控件四态、固定角色、独立语义状态色及距离不足时边线补偿已接求值。scheme.test.ts 验证多色、灰色、独立警告和危险、固定角色、step 与禁用态隔离。真实控件状态、全部可调参数的可见样例与视觉评审仍由 0724、0726、0730 联合补证。
+
+定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
