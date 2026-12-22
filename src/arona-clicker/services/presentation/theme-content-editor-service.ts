@@ -1,3 +1,6 @@
+import { changeWorkingDefinitions, workingDefinitionFiles, retainedDefinitionFields, type WorkingDefinition } from '../../../data-services/datapack/working-definitions';
+import type { PackWorkingCopies, PackWorkingCopy } from '../../../data-services/datapack/working-copy';
+import type { DatapackListField } from '../../../data-services/datapack/fragment-parser';
 import { editablePalette, namespaceGroupPalette, paletteDocumentIssues, withoutLegacyPalette } from '../../../engine/theme-next/palette-document';
 import type { Datapack } from '../../../data-services/contracts/datapack';
 import type { ColorGroupDef, ThemeDesignDef } from '../../../data-services/contracts/color';
@@ -48,11 +51,14 @@ export type ThemeContentEditorResult<T> =
 export interface ThemeContentEditorServiceOptions {
   packRecords: Pick<PackManager, 'getPack' | 'savePack'>;
   colorSystem: ColorSystem;
+  workingCopies?: PackWorkingCopies;
+  assertOwner?: () => void;
 }
 
 interface InternalSession {
   readonly target: ThemeContentTarget;
-  readonly baseDigest: string;
+  baseDigest: string;
+  work?: PackWorkingCopy;
   readonly draft: EditableThemeContent;
 }
 
@@ -107,6 +113,23 @@ function replaceOwnerEntries(datapack: Datapack, table: ThemeDefOwnerTable, entr
   }
 }
 
+function workingTarget(copy:PackWorkingCopy,target:ThemeContentTarget):{
+  value:EditableThemeContent;record:WorkingDefinition;path:string;pointer:string;table:DatapackListField
+}|undefined{
+  const table=target.kind==='color-group'?'colorGroups':target.kind==='theme-design'?'themeDesigns':target.owner?.table;
+  if(!table)return;
+  const matches=workingDefinitionFiles(copy,[table]).flatMap(file=>file.rows
+    .filter(row=>row.id===target.contentId).map(row=>({...row,path:file.path})));
+  if(matches.length!==1)return;
+  const row=matches[0],record=row.value;
+  const value=target.kind==='theme-def'&&target.owner
+    ? themeAt(record as unknown as ThemeOwnerRecord,target.owner.path)
+    : record as unknown as EditableThemeContent;
+  return value?{value,record,path:row.path,pointer:row.pointer,table}:undefined;
+}
+function workVersion(copy:PackWorkingCopy):string{
+  return copy.recordId+':working:'+copy.revision;
+}
 function updateOwnerTheme(owner: ThemeOwnerRecord, path: ThemeDefOwnerPath, theme: ThemeDef): ThemeOwnerRecord {
   if (path.kind === 'field') return { ...owner, theme: clone(theme) };
   const presentation = owner.presentation;
@@ -150,7 +173,7 @@ function replaceContent(datapack: Datapack, target: ThemeContentTarget, draft: E
 
 /**
  * 面向一般 Datapack 编辑态主题定义的 source-aware 编辑服务。
- * 草稿与预览不写运行状态；保存只回写指定 editing Pack，并由 PackManager snapshot owner 持久化。
+ * 草稿与预览不写运行状态；正式作者包经实际文件队列保存，非文件型测试/包由其快照所有者持久化。
  */
 export class ThemeContentEditorService {
   private readonly sessions = new Map<string, InternalSession>();
@@ -166,16 +189,18 @@ export class ThemeContentEditorService {
     if (!pack) return { ok: false, code: 'source-not-found', message: `编辑目标数据包不存在：${target.packRecordId}` };
     if (packEditingMode(pack) !== 'editing') return { ok: false, code: 'target-must-be-editing', message: '一般主题定义只能从编辑态数据包打开。' };
     if (target.kind === 'theme-def' && !target.owner) return { ok: false, code: 'invalid-draft', message: 'ThemeDef 编辑目标必须提供 owner 表与字段路径。' };
-    const content = findContent(pack, target);
+    const work=pack.authorFiles?this.options.workingCopies?.get(pack.id):undefined;
+    if(pack.authorFiles&&!work)return {ok:false,code:'source-not-found',message:'请先在高级编辑器打开该包的当前工作文件。'};
+    const content = work?workingTarget(work,target)?.value:findContent(pack, target);
     if (!content) return { ok: false, code: 'theme-content-not-found', message: `编辑态数据包中不存在目标主题：${target.contentId}` };
     const sessionId = `theme-content-edit:${this.ownerId}:${++this.sequence}`;
-    const baseDigest = storedPackContentDigest(pack);
+    const baseDigest = work?workVersion(work):storedPackContentDigest(pack);
     const normalizedTarget = clone(target);
     const draft = clone(content);
     const paletteOwner=target.kind==='theme-design'?(draft as ThemeDesignDef).theme:draft as ThemeDef|ColorGroupDef;
     const paletteV2=editablePalette(paletteOwner);
     if(paletteV2)paletteOwner.paletteV2=paletteV2;
-    this.sessions.set(sessionId, { target: normalizedTarget, baseDigest, draft });
+    this.sessions.set(sessionId, { target: normalizedTarget, baseDigest, draft,work });
     return {
       ok: true,
       value: {
@@ -194,36 +219,51 @@ export class ThemeContentEditorService {
     const target=session.target;
     const theme:ThemeDef=target.kind==='color-group'?{colorGroupId:(value as ColorGroupDef).id}:target.kind==='theme-design'?(value as ThemeDesignDef).theme:value as ThemeDef;
     const group=target.kind==='color-group'?value as ColorGroupDef:theme.colorGroupId
-      ?pack.datapack.colorGroups?.find(g=>g.id===theme.colorGroupId)??this.options.colorSystem.getGroup(theme.colorGroupId):undefined;
+      ?(session.work?workingTarget(session.work,{kind:'color-group',packRecordId:pack.id,contentId:theme.colorGroupId})?.value as ColorGroupDef|undefined:undefined)??pack.datapack.colorGroups?.find(g=>g.id===theme.colorGroupId)??this.options.colorSystem.getGroup(theme.colorGroupId):undefined;
     const id='theme-content-preview:'+target.kind+':'+target.contentId;
     this.options.colorSystem.setExclusiveThemePreview({id,sourceId:id,scope:'player',groupId:theme.colorGroupId,palette:theme.palette,
       tokens:theme.tokens,nodeOverrides:theme.nodes,background:theme.background,presentation:theme.presentation},
       {theme,group,sourceId:id,sourceKind:'preview',owner:sessionId,revision:session.baseDigest,pack:target.packRecordId,type:target.kind},
-      ()=>this.previewLayer(target,value,pack));
+      ()=>this.previewLayer(target,value,pack,session.work));
     this.activePreviewSessionId = sessionId;
     return { ok: true, value: undefined };
   }
 
-  save(sessionId: string, draft?: EditableThemeContent): ThemeContentEditorResult<{ readonly content: EditableThemeContent; readonly version: string }> {
+  async save(sessionId: string, draft?: EditableThemeContent): Promise<ThemeContentEditorResult<{ readonly content: EditableThemeContent; readonly version: string }>> {
     const checked = this.currentSession(sessionId, draft);
     if (!checked.ok) return checked;
     const { session, pack, value } = checked.value;
     const savedValue=session.target.kind==='theme-design'
       ? {...value,theme:withoutLegacyPalette((value as ThemeDesignDef).theme)} as ThemeDesignDef
       : withoutLegacyPalette(value as ThemeDef|ColorGroupDef);
-    let datapack: Datapack;
+    let version:string;
     try {
-      datapack = replaceContent(pack.datapack, session.target, savedValue);
-    } catch (error) {
-      return { ok: false, code: 'theme-content-not-found', message: error instanceof Error ? error.message : String(error) };
+      this.options.assertOwner?.();
+      if(session.work){
+        const copies=this.options.workingCopies!;
+        const address=workingTarget(session.work,session.target);
+        if(!address)throw Error('主题所在作者文件无法唯一定位。');
+        if(session.work.fieldInputs?.length)throw Error('请先修正或清理该包已有待处理字段输入。');
+        const replacement=session.target.kind==='theme-def'&&session.target.owner
+          ? updateOwnerTheme(address.record as unknown as ThemeOwnerRecord,session.target.owner.path,savedValue as ThemeDef) as unknown as WorkingDefinition
+          : savedValue as unknown as WorkingDefinition;
+        const edits=retainedDefinitionFields({path:address.path,table:address.table,id:session.target.contentId,pointer:address.pointer},address.record,replacement);
+        const next=edits.length?changeWorkingDefinitions(copies,session.work.recordId,session.work.revision,edits,undefined,session.work):session.work;
+        session.work=next;session.baseDigest=workVersion(next);
+        if(next.fieldInputs?.length)throw Error('作者文件包含未通过校验的输入，未保存。');
+        const outcome=await copies.saveAuthorTarget(next,true);
+        if(outcome.outcome&&outcome.outcome.status!=='saved')throw Error('作者文件保存未确认，请保留当前草稿并重试。');
+        if(!outcome.saved)throw Error('作者文件未返回正式保存版本。');
+        version=String(outcome.saved.head);
+      }else{
+        const datapack=replaceContent(pack.datapack,session.target,savedValue);
+        const saved:StoredPack={...pack,datapack,contentDigest:undefined};
+        this.options.packRecords.savePack(saved);
+        version=storedPackContentDigest(saved);
+      }
+    } catch(error){
+      return {ok:false,code:'save-failed',message:error instanceof Error?error.message:String(error)};
     }
-    const saved: StoredPack = { ...pack, datapack, contentDigest: undefined };
-    try {
-      this.options.packRecords.savePack(saved);
-    } catch (error) {
-      return { ok: false, code: 'save-failed', message: error instanceof Error ? error.message : String(error) };
-    }
-    const version = storedPackContentDigest(saved);
     this.sessions.delete(sessionId);
     if (this.activePreviewSessionId === sessionId) {
       this.options.colorSystem.setExclusiveThemePreview(null);
@@ -246,10 +286,10 @@ export class ThemeContentEditorService {
     const pack = this.options.packRecords.getPack(session.target.packRecordId);
     if (!pack) return { ok: false, code: 'source-not-found', message: `编辑目标数据包不存在：${session.target.packRecordId}` };
     if (packEditingMode(pack) !== 'editing') return { ok: false, code: 'target-must-be-editing', message: '目标数据包已不再是编辑态，拒绝预览或保存。' };
-    if (storedPackContentDigest(pack) !== session.baseDigest) {
+    if (session.work?this.options.workingCopies?.get(pack.id)!==session.work:storedPackContentDigest(pack)!==session.baseDigest) {
       return { ok: false, code: 'content-conflict', message: '编辑态数据包在会话开始后已变化；请重新打开主题以避免覆盖其他内容。' };
     }
-    const current = findContent(pack, session.target);
+    const current = session.work?workingTarget(session.work,session.target)?.value:findContent(pack, session.target);
     if (!current) return { ok: false, code: 'theme-content-not-found', message: `编辑态数据包中不存在目标主题：${session.target.contentId}` };
     const value = clone(draft ?? session.draft);
     const isObject = !!value && typeof value === 'object';
@@ -265,14 +305,15 @@ export class ThemeContentEditorService {
     }
     const owner=session.target.kind==='theme-design'?(value as ThemeDesignDef).theme:value as ThemeDef|ColorGroupDef;
     const referenced='colorGroupId' in owner&&owner.colorGroupId
-      ? pack.datapack.colorGroups?.find(g=>g.id===owner.colorGroupId)??this.options.colorSystem.getGroup(owner.colorGroupId):undefined;
+      ? (session.work?workingTarget(session.work,{kind:'color-group',packRecordId:pack.id,contentId:owner.colorGroupId})?.value as ColorGroupDef|undefined:undefined)
+        ??pack.datapack.colorGroups?.find(g=>g.id===owner.colorGroupId)??this.options.colorSystem.getGroup(owner.colorGroupId):undefined;
     const issues=paletteDocumentIssues(owner,session.target.contentId,referenced?namespaceGroupPalette(referenced):[]);
     if(issues.length)return {ok:false,code:'invalid-draft',message:issues.map(i=>i.path+' '+i.code+' '+i.refs.join(' -> ')).join('；')};
     return { ok: true, value: { session, pack, value } };
   }
 
-  private previewLayer(target: ThemeContentTarget, draft: EditableThemeContent, pack: StoredPack): ThemeLayer {
-    const getGroup = (id: string) => pack.datapack.colorGroups?.find(group => group.id === id) ?? this.options.colorSystem.getGroup(id);
+  private previewLayer(target: ThemeContentTarget, draft: EditableThemeContent, pack: StoredPack,work?:PackWorkingCopy): ThemeLayer {
+    const getGroup = (id: string) => (work?workingTarget(work,{kind:'color-group',packRecordId:pack.id,contentId:id})?.value as ColorGroupDef|undefined:undefined)??pack.datapack.colorGroups?.find(group => group.id === id) ?? this.options.colorSystem.getGroup(id);
     if (target.kind === 'color-group') {
       const group = draft as ColorGroupDef;
       return {

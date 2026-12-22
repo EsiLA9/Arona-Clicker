@@ -20,7 +20,7 @@ function packManager(){
 const target={kind:'color-group',packRecordId:'editor-test',contentId:groupId} as const;
 const editor=(manager:PackManager)=>new ThemeContentEditorService({packRecords:manager,colorSystem:{} as ColorSystem});
 describe('0720 V2 persistent palette identities',()=>{
-  it('creates IDs only in the editing clone; moves/copies refs survive actual PackManager save/reopen',()=>{
+  it('creates IDs only in the editing clone; moves/copies refs survive actual PackManager save/reopen',async()=>{
     const manager=packManager(),service=editor(manager);
     const opened=service.beginEdit(target);
     if(!opened.ok)throw Error(opened.message);
@@ -33,7 +33,7 @@ describe('0720 V2 persistent palette identities',()=>{
     const linked={...createPaletteSlot(),color:{kind:'slot' as const,id:first.id}};
     draft.paletteV2={version:2,entries:[second,linked,first,copied]};
     draft.roleColors={text:{kind:'slot',id:first.id}};
-    const saved=service.save(opened.value.sessionId,draft);
+    const saved=await service.save(opened.value.sessionId,draft);
     if(!saved.ok)throw Error(saved.message);
     const stored=manager.getPack(target.packRecordId)!.datapack.colorGroups![0];
     expect(stored.slots).toEqual([]);
@@ -54,7 +54,7 @@ describe('0720 V2 persistent palette identities',()=>{
     restored.paletteV2={version:2,entries:restored.paletteV2!.entries.filter(s=>s.id!==first.id)};
     const secondEditor=editor(restoredManager),reopenedAgain=secondEditor.beginEdit(target);
     if(!reopenedAgain.ok)throw Error(reopenedAgain.message);
-    expect(secondEditor.save(reopenedAgain.value.sessionId,restored)).toMatchObject({ok:false,code:'invalid-draft'});
+    expect(await secondEditor.save(reopenedAgain.value.sessionId,restored)).toMatchObject({ok:false,code:'invalid-draft'});
     expect(restoredManager.getPack(target.packRecordId)!.datapack.colorGroups![0]).toEqual(stored);
   });
   it('rejects malformed contracts and keeps disabled references and transparent literal declarations distinct',()=>{

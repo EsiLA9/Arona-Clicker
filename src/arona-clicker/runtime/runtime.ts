@@ -838,6 +838,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         savePack: (...args) => { assertOwner(); return this.packageLibrary.savePack(...args); },
       },
       colorSystem: game.colorSystem,
+      workingCopies: this.workingCopies, assertOwner,
     });
     const runtimeContent = new RuntimeContentCoordinator({
       registry: game.registry,

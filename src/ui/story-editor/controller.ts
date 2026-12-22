@@ -3842,7 +3842,7 @@ export class StoryEditorController {
       const issue=this.themeContentNumbersValid(child,[...path,key]);if(issue)return issue;
     }
   }
-  private themeContentClick(target:HTMLElement):void {
+  private async themeContentClick(target:HTMLElement):Promise<void> {
     const editor=this.ctrl.commands.themeContentEditor;
     if(target.dataset.storyThemeContentOpen){
       const kind=target.dataset.storyThemeContentOpen;const packRecordId=target.dataset.storyThemeContentPack??'';const contentId=target.dataset.storyThemeContentId??'';
@@ -3861,9 +3861,10 @@ export class StoryEditorController {
     if(action==='preview'||action==='save'){
       const invalid=this.themeContentNumbersValid(edit.draft);
       if(invalid){edit.error=invalid;return;}
-      const result=action==='preview'?editor?.preview(edit.session.sessionId,edit.draft):editor?.save(edit.session.sessionId,edit.draft);
+      const result=action==='preview'?editor?.preview(edit.session.sessionId,edit.draft):await editor?.save(edit.session.sessionId,edit.draft);
+      if(this.state.themeContentEdit!==edit)return;
       if(!result){edit.error='主题内容编辑服务不可用。';return;}
-      if(!result.ok){edit.error=result.message;return;}
+      if(!result.ok){edit.error=result.message;this.requestRefresh();return;}
       if(action==='preview'){
         edit.previewing=true;edit.error=undefined;
         const group=edit.session.target.kind==='color-group'?edit.draft as import('../../data-services/contracts/color').ColorGroupDef:undefined;
@@ -3873,7 +3874,7 @@ export class StoryEditorController {
         this.ctrl.refreshTheme();return;
       }
       this.ctrl.activeEditorTheme()?.previewContent();
-      this.state.themeContentEdit=undefined;this.state.notice='主题定义已保存到所选编辑态数据包。';this.ctrl.refreshTheme();return;
+      this.state.themeContentEdit=undefined;this.state.notice='主题定义已保存到所选编辑态数据包。';this.ctrl.refreshTheme();this.requestRefresh();return;
     }
     const path=this.parsePropertyPath(target.dataset.themeContentPath);if(!path)return;
     const current=valueAt(edit.draft,path);

@@ -178,7 +178,7 @@ it('keeps old development and nested formal commands tied to their issuing owner
   if (!newThemeEdit.ok) throw new Error(newThemeEdit.message);
   expect(newThemeEdit.value.sessionId).not.toBe(oldThemeEdit.value.sessionId);
   expect(() => oldThemeEditor.save(oldThemeEdit.value.sessionId)).toThrow();
-  expect(newThemeEditor.save(oldThemeEdit.value.sessionId)).toMatchObject({ ok: false });
+  expect(await newThemeEditor.save(oldThemeEdit.value.sessionId)).toMatchObject({ ok: false });
   expect(newThemeEdit.value.source.version).toBe(originalVersion);
   // Changing the returned edit target cannot change the owner's receipt.
   Reflect.set(newThemeEdit.value.target, 'packRecordId', 'no-such-record');
