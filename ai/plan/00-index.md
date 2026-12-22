@@ -6,6 +6,19 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0732-theme-manual-proof]] | 交付双管线对照场景与退役前手动验收 |
+| [[ai/plan/task-0731-theme-editor-continuity]] | 接续玩家主题、作者预览与编辑器独立主题 |
+| [[ai/plan/task-0730-theme-component-port]] | 接入实体控件、聊天与剧情演出 |
+| [[ai/plan/task-0729-theme-pack-port]] | 转写基础包配色、Init 与 Area 表现 |
+| [[ai/plan/task-0728-theme-game-switch]] | 接通主界面并开放新旧管线切换 |
+| [[ai/plan/task-0727-theme-runtime-context]] | 接入游戏主题来源与显示上下文 |
+| [[ai/plan/task-0726-theme-surface-render]] | 共享表面求值结果并按需绘制 DOM |
+| [[ai/plan/task-0725-theme-surface-stack]] | 按宿主与状态解析表面和图层 |
+| [[ai/plan/task-0724-theme-recipe-lab]] | 制作方比较配色与导出 TS 参数 |
+| [[ai/plan/task-0723-theme-foreground]] | 按合成背景选择前景并报告可读性 |
+| [[ai/plan/task-0722-theme-semantic-recipe]] | 从少量主题色派生表面、交互与状态颜色 |
+| [[ai/plan/task-0721-theme-color-fallback]] | 按本主题、所属 Init 和系统逐项补色 |
+| [[ai/plan/task-0720-theme-color-values]] | 建立颜色值、色板与运算契约 |
 | [[ai/plan/task-0719-gallery-story]] | 两级正文模拟 |
 | [[ai/plan/task-0718-gallery-resources]] | 四组资源待体验 |
 | [[ai/plan/task-0717-gallery-world]] | 世界与剧情联查待体验 |
