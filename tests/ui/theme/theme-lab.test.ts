@@ -12,13 +12,13 @@ it('keeps a single session tool and reports a failed switch without changing sel
     expect(document.querySelectorAll('body > aside.theme-lab')).toHaveLength(1);
     const lab = document.querySelector('aside.theme-lab')!;
     const next = lab.querySelector<HTMLButtonElement>('[data-pipeline="next"]')!;
-    const render = vi.spyOn(controller, 'render').mockImplementationOnce(() => {
+    const request = vi.spyOn(controller, 'requestThemePipeline').mockImplementationOnce(() => {
       expect(next.disabled).toBe(true);
       next.click();
       throw Error('fixture failure');
-    }).mockImplementationOnce(() => {});
+    });
     next.click();
-    expect(render).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenCalledTimes(1);
     expect(controller.nextTheme).toBe(false);
     expect(next.getAttribute('aria-pressed')).toBe('false');
     expect(lab.querySelector('[data-error]')?.textContent).toContain('fixture failure');
