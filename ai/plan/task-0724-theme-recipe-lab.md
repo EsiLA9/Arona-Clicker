@@ -1,6 +1,6 @@
 # Task 0724 · 制作方比较配色与导出 TS 参数
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -40,7 +40,7 @@ src/arona-clicker/content/theme-showcase.ts 定义展示样例，datapack/base@1
 
 - [x] 制作方调参与对照
 - [x] 复制配方、重放与隔离验证
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
@@ -52,3 +52,6 @@ src/arona-clicker/content/theme-showcase.ts 定义展示样例，datapack/base@1
 2026-12-23 · 本轮工程改接。配色小窗不再用手写设施卡或旧背景计算入口。当前现场的未经派生声明由控制器发布至窗口；蓝、黄、粉、灰和自定义多槽可替换为同一份会话输入，基准和草案独立求值，删除和重排保留槽身份。参数从正式 TS 配方及参数元数据生成。实时预览默认关闭且仅 Next 可用，滑杆连续变化合并至下一帧，控制器通过 0728 的会话改接提交真实表面；关闭、重置和切回 Legacy 撤销临时参数。无玩家和作者持久化操作。语义色条、控件状态、选中实际表面的前景诊断与来源一并展示。TS 导出含版本、参数、完整所需输入和语义角色可重放摘要；剪贴板拒绝时提供可选中文本。
 
 专项验证：`npm test -- tests/ui/theme/theme-recipe-lab.test.ts tests/ui/theme/theme-lab.test.ts`，2 文件 6 项通过（`.test-artifacts/recipe-lab-window.log`），包括四种色板、槽重排、相同输入的角色重放、基准不变、连续输入合并、关闭恢复、预览失败、重置取消、剪贴板拒绝、浮窗重复打开和切换失败。真实 Next 浏览器展示、各可调参数实际 DOM/诊断、全回归与视口截图仍须 0728/0734 联合验证，不把模拟 controller 的单测当真实浏览器验收。本记录不裁定最终审美。
+
+
+真实 Chromium 复核：`ARONA_TEST_CHROME=/tmp/chromium ARONA_TEST_PORT=34623 node scripts/check-browser-adoption.mjs --next-theme`，第六轮配方段实际通过。第一轮更新中动态模块未就绪，第二轮因 RGBA 与 HEX 的等价色值表示误报，第三轮被 Vite 自动重载打断，第四轮读已退役的私有回执而失败，第五轮灰色色板的色度调节无变化，第六轮先用四种色板，再在有色的粉色色板上调参并断言每项实际效应。蓝、黄、粉、灰主色分别为 #3b82f6、#e2ad3f、#d65b91、#686f7a，实时 Next 已提交计划的根变量与实际 DOM 全部一致。canvas 改变背景语义；panel 改变面板；chroma 改变背景、边线及悬停系列，step 与 minStateDistance 改变悬停色；textMin 与 controlMin 改变实际表面前景诊断目标及结果。复制时浏览器拒绝剪贴板，窗口实际显示手动选择文本。关闭后八个抽检根变量逐项恢复，玩家主题、玩家自定义主题及保存数据的比较不变。证据 `.test-artifacts/theme-recipe-real.json`、`theme-recipe-real-next.png`、`theme-recipe-restored.png`，日志 `theme-next-real-proof-r6.log`。本段通过并不代替 0734 的全部旧服务阻断验证或负责人的视觉裁定。
