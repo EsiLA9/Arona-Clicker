@@ -70,3 +70,14 @@ body:not(.catalog) .catalogOnly,.catalog .pane>:not(.catalogPane),.catalog #entr
 .catalogPane .labLine #newType{width:auto}
 .catalogPane .labLine button{flex-shrink:0}
 .catalogPane .labLine [data-do=open]{flex-shrink:1}
+
+#contentBrowser{width:min(830px,90vw);height:72vh;color:var(--ink)}
+#contentBrowser[open]{display:grid;grid-template-columns:35% minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:12px}
+#contentBrowser>.line,#contentBrowser>.labLine{grid-column:1/-1;margin:0;justify-content:space-between}
+#contentBrowser select{flex:0 0 112px}
+#contentBrowser article{overflow:auto;overflow-wrap:anywhere;padding:8px 14px}
+#contentBrowser article p{white-space:pre-wrap}
+#contentBrowser .pair button{height:auto;min-width:0;text-align:left;padding:5px 9px;overflow-wrap:anywhere}
+#contentBrowser .pair small,#contentBrowser .labLine button{flex-shrink:0}
+#contentBrowser [data-do=edit]{color:white;background:var(--accent)}
+#contentBrowser :is([data-do=delete],[data-do=confirm]){color:var(--danger)}

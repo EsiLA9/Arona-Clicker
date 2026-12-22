@@ -58,5 +58,50 @@ function sampleCatalog(alternate){
     }
     for(const id of ['plan','list','prepare','borrow','invite','roof','reply','用餐02'])done.add(id);
   }
-  return {items,places,people,phases,types,done,add,place:alternate?Object.keys(places)[0]:'千禧 / 学生食堂'};
+  // One live index per Init. Scan current fields so inline edits need no cache invalidation.
+  let serial=items.size;
+  const all=()=>[...items.values()];
+  function create(name,type,parent,phase){
+    if(!name.trim()||!types.includes(type))return;
+    if(parent){
+      const owner=items.get(parent);
+      if(owner?.type!==group&&!(owner?.type===pool&&[entry,pool].includes(type)))return;
+    }
+    return add('local-'+serial++,name.trim(),type,parent,'',[],phase);
+  }
+  function update(id,{name,detail}){
+    const n=items.get(id);
+    if(name?.trim())n.name=name.trim();
+    if(detail!==undefined)n.detail=detail;
+    return n;
+  }
+  function references(id){
+    const outgoing=[],incoming=[];
+    function edge(from,to,label,reverse){
+      if(from===id)outgoing.push({item:items.get(to),label});
+      if(to===id)incoming.push({item:items.get(from),label:reverse});
+    }
+    for(const n of all()){
+      for(const m of n.members)edge(n.id,m.id,m.primary?'直属成员':'额外收录',m.primary?'主要归属':'收录于');
+      if(n.after)edge(n.id,n.after,'先经历','后续内容');
+      for(const key of n.requires||[])edge(n.id,key,'完成条件','用作完成条件');
+    }
+    return {outgoing,incoming};
+  }
+  function remove(id){
+    if(!items.delete(id))return false;
+    done.delete(id);
+    for(const n of all()){
+      n.members=n.members.filter(m=>m.id!==id);
+      if(n.after===id)delete n.after;
+      if(n.requires)n.requires=n.requires.filter(key=>key!==id);
+    }
+    return true;
+  }
+  function search(term='',type=''){
+    const query=term.trim().toLowerCase();
+    return all().filter(n=>(!type||n.type===type)&&
+      [n.id,n.name,n.detail,n.phase,...n.links].some(v=>v.toLowerCase().includes(query)));
+  }
+  return {items,places,people,phases,types,done,create,update,remove,references,search,place:alternate?Object.keys(places)[0]:'千禧 / 学生食堂'};
 }

@@ -35,7 +35,7 @@
   newGroup.onclose=()=>{
     const name=newGroup.querySelector('input').value.trim();
     if(newGroup.returnValue!=='create'||!name)return;
-    const n=db.add('local-'+db.items.size,name,'分组');
+    const n=db.create(name,'分组');
     db.scope='';db.view=lens.selectedIndex=0;
     select(n.id);
     tree.scrollTop=tree.scrollHeight;
@@ -258,8 +258,13 @@
   function render(){
     const n=node(active);
     strip.innerHTML=open.map(id=>`<div class="${id===active?'current':''}">${button('open',node(id).name,id)}${open.length>1?button('close','×',id):''}</div>`).join('');
-    strip.querySelector('.current').scrollIntoView({block:'nearest',inline:'nearest'});
+    strip.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
     drawTree();
+    if(!n){
+      body.innerHTML='<p>当前世界线暂无内容。</p>'+button('index','新建内容');
+      info.replaceChildren();
+      return;
+    }
     const path=lineage(n.id).slice(0,-1);
     const ready=!prerequisites(n).length;
     const seen=db.done.has(active);
@@ -271,15 +276,17 @@
       ${container(n)?family(n):heading('经历模拟')+`<div class="pair">${seen?'已加入本世界的玩家历史':ready?'前置已满足':'仍有未达成的前置条件'}
       ${button('experience',seen?'撤回经历':'模拟经历',active,!seen&&!ready)}</div>`}
       ${n.type==='分组'?'<label class="labEpisode"><input type="checkbox" id="episode" '+(n.episode?'checked':'')+'> 在历史中合为一篇，按编排顺序回顾已经历的片段</label>':''}`;
-    info.innerHTML=inspectorFor(n);
+    const refs=db.references(active);
+    info.innerHTML=inspectorFor(n)+heading('内容索引')+
+      button('index','引用 '+refs.outgoing.length+' · 被引用 '+refs.incoming.length,active);
     q('#labName').onchange=e=>{
-      n.name=e.target.value.trim()||n.name;
+      db.update(active,{name:e.target.value});
       e.target.value=n.name;
       q('.labTitle strong').textContent=n.name;
       strip.querySelector('.current button').textContent=n.name;
       drawTree();
     };
-    q('#labDetail').oninput=e=>n.detail=e.target.value;
+    q('#labDetail').oninput=e=>db.update(active,{detail:e.target.value});
     q('#phase').onchange=e=>{n.phase=e.target.value;render()};
     q('#parent').onchange=e=>{
       const next=node(e.target.value),previous=home(active);
@@ -299,6 +306,7 @@
     const target=event.target.closest('[data-do]');
     if(!target)return;
     const {do:action,id}=target.dataset,n=node(active);
+    if(action==='index')return showIndex();
     const i=n.members.findIndex(m=>m.id===id);
     switch(action){
       case 'open':return select(id);
@@ -317,7 +325,7 @@
       case 'create':{
         const name=q('#newName').value.trim();
         if(!name){q('#newName').focus();return}
-        const child=db.add('local-'+db.items.size,name,q('#newType').value,active,'',[],n.phase);
+        const child=db.create(name,q('#newType').value,active,n.phase);
         return select(child.id);
       }
       case 'include':{
@@ -341,6 +349,83 @@
     render();
   }
   for(const panel of [body,info,strip])panel.onclick=act;
+
+  const indexDialog=document.createElement('dialog');
+  indexDialog.id='contentBrowser';
+  document.body.append(indexDialog);
+  q('#contentIndex').onclick=showIndex;
+  function showIndex(){
+    let current=active;
+    indexDialog.innerHTML=`<div class="line"><strong>内容索引 · ${escape(q('#catalogInit').value)}</strong>
+      ${button('exit','关闭')}</div>
+      <div class="labLine"><input type="search" id="indexFind" autofocus placeholder="名称、ID、正文、阶段或关联">
+      ${pick('indexType',[['','全部类型'],...list(db.types)])}${button('new','＋ 新建')}</div>
+      <div class="historyList"></div><article></article>`;
+    const results=indexDialog.querySelector('.historyList'),detail=indexDialog.querySelector('article');
+    const search=q('#indexFind'),kind=q('#indexType');
+    function refresh(){
+      const matches=db.search(search.value,kind.value);
+      results.innerHTML='<small>'+matches.length+' 项</small>'+matches.map(n=>
+        `<button data-do="inspect" data-id="${escape(n.id)}" aria-pressed="${n.id===current}">
+        <small>${n.type} · ${escape(n.id)}</small>${escape(n.name)}</button>`).join('');
+    }
+    function inspect(id){
+      current=id;
+      refresh();
+      results.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
+      detail.scrollTop=0;
+      const n=node(id);
+      if(!n){detail.textContent='暂无内容，可在上方新建。';return}
+      const {outgoing,incoming}=db.references(id);
+      const section=(label,edges)=>heading(label+' · '+edges.length)+edges.map(({item,label})=>
+        `<div class="pair"><small>${label}</small>${button('inspect',item.name+' · '+item.id,item.id)}</div>`).join('');
+      detail.innerHTML=`<small>${n.type} · ${escape(id)} · ${escape(n.phase)}</small>
+        <h3>${escape(n.name)}</h3><p>${escape(n.detail||'暂无说明')}</p>
+        <div class="linkChips">${n.links.map(l=>button('related',l,l)).join('')}</div>
+        <div class="labLine">${button('edit','打开编辑',id)}${button('delete','删除',id)}</div>
+        ${section('引用',outgoing)}${section('被引用',incoming)}`;
+    }
+    search.oninput=kind.onchange=()=>{refresh();results.scrollTop=0};
+    indexDialog.onclick=e=>{
+      const target=e.target.closest('[data-do]');
+      if(!target)return;
+      const {do:action,id}=target.dataset;
+      switch(action){
+        case 'exit':return indexDialog.close();
+        case 'inspect':return inspect(id);
+        case 'related':search.value=id;kind.value='';return search.oninput();
+        case 'edit':indexDialog.close();return select(id);
+        case 'new':
+          detail.innerHTML=heading('新建顶层内容')+`<div class="labLine">${pick('indexNewType',list(db.types),kind.value)}
+            <input id="indexName" maxlength="60" placeholder="名称"></div>
+            <div class="labLine">${button('create','创建并编辑')}${button('inspect','取消',current)}</div>`;
+          detail.scrollTop=0;
+          return q('#indexName').focus();
+        case 'create':{
+          const n=db.create(q('#indexName').value,q('#indexNewType').value);
+          if(!n)return q('#indexName').focus();
+          indexDialog.close();
+          return select(n.id);
+        }
+        case 'delete':
+          target.parentElement.innerHTML=`<span>保留成员，解除下列全部引用并移除经历记录。确定删除？</span>
+            ${button('confirm','确认删除',id)}${button('inspect','取消',id)}`;
+          return;
+        case 'confirm':
+          db.remove(id);
+          if(db.scope===id)db.scope='';
+          if(open.includes(id))open.splice(open.indexOf(id),1);
+          if(active===id){
+            active=db.active=open.at(-1)??all()[0]?.id;
+            if(active&&!open.length)open.push(active);
+          }
+          render();
+          inspect(active);
+      }
+    };
+    indexDialog.showModal();
+    inspect(current);
+  }
 
   const walk=document.createElement('dialog');
   walk.id='catalogWalk';
