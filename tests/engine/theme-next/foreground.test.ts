@@ -29,3 +29,16 @@ describe('0723 contrast on real backgrounds',()=>{
     expect(chooseInk({colors:[],confidence:'unknown',causes:['image']},literal('#222222'),4.5,true).status).toBe('unknown');
   });
 });
+
+it('accepts different calibrated text and controls thresholds without changing supplied role values',()=>{
+  const background=sample('#ffffff'),preferred=literal('#888888');
+  const less=chooseInk(background,preferred,3,false);
+  const more=chooseInk(background,preferred,4.5,false);
+  expect(inkHex(less.color)).toBe('#888888');
+  expect(inkHex(more.color)).not.toBe('#888888');
+  expect(more.minimum).toBeGreaterThanOrEqual(4.5);
+  expect(inkHex(preferred)).toBe('#888888');
+  const boundary=chooseInk(background,preferred,3,true,'edge');
+  expect(boundary.region).toBe('edge');
+  expect(boundary.status).toBe('pass');
+});

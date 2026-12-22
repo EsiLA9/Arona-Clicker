@@ -18,7 +18,7 @@ function choose(primary:Anchor,candidates:readonly Anchor[],role:PaletteRole,use
 export function selectAnchors(primary:Anchor,candidates:readonly Anchor[],recipe:Recipe):AnchorSelection{
   checked(validateRecipe(recipe));
   const used:Anchor[]=[primary];
-  const select=(r:PaletteRole)=>{const result=choose(primary,candidates,r,used,recipe.minStateDistance);used.push(result.anchor);return result;};
+  const select=(r:PaletteRole)=>{const result=choose(primary,candidates,r,used,.035);used.push(result.anchor);return result;};
   return {primary:{anchor:primary,reason:'declared-precedence',rejected:[]},
     secondary:select('secondary'),highlight:select('highlight'),accent:select('accent'),edge:select('edge'),shadow:select('shadow')};
 }
@@ -50,12 +50,29 @@ export function deriveControls(r:Readonly<Record<Role,Color>>,recipe:Recipe):Sta
   const defaultFill=r.panelLight,active=r.active;
   const a=checked(toLch(active)),l=checked(toLch(defaultFill)).l;
   const hoverL=l>=.5?l-recipe.step:l+recipe.step;
-  const hover=tone(active,hoverL,Math.max(.18,checked(toLch(active)).c)),disabled=tone(r.panel,.88,.012);
-  const state=(fill:Color,against?:Color)=>{
-    const limited=against!==undefined&&checked(distance(fill,against))<recipe.minStateDistance;
+  const hoverCandidate=tone(active,hoverL,Math.max(.18,checked(toLch(active)).c));
+  const disabledCandidate=tone(r.panel,.88,.012);
+  // Preserve manually declared base/active colors. For automatically generated states first
+  // seek the nearest lightness correction; only if impossible use a contrasting edge.
+  const adjustState=(candidate:Color,against:readonly Color[])=>{
+    const passes=(color:Color)=>against.every(other=>checked(distance(color,other))>=recipe.minStateDistance);
+    if(passes(candidate))return candidate;
+    const lc=checked(toLch(candidate));
+    const min=recipe.minStateDistance;
+    for(const delta of [min/2,min,min*2,1]){
+      for(const sign of [-1,1]){
+        const c=tone(candidate,clamp(lc.l+sign*delta),lc.c);
+        if(passes(c))return c;
+      }
+    }
+    return candidate;
+  };
+  const hover=adjustState(hoverCandidate,[defaultFill,active]),disabled=adjustState(disabledCandidate,[defaultFill]);
+  const state=(fill:Color,against:readonly Color[]=[])=>{
+    const limited=against.some(other=>checked(distance(fill,other))<recipe.minStateDistance);
     const border=limited?(checked(toLch(fill)).l>=.5?literal('#000000'):literal('#ffffff')):r.edge;
     return {fill,border,ink:r.text,distanceLimited:limited};
   };
   // When hover and active are visually close, edge difference plus diagnostics is mandatory.
-  return {default:state(defaultFill),hover:state(hover,defaultFill),active:state(active,hover),disabled:state(disabled,defaultFill)};
+  return {default:state(defaultFill),hover:state(hover,[defaultFill,active]),active:state(active,[hover,defaultFill]),disabled:state(disabled,[defaultFill])};
 }

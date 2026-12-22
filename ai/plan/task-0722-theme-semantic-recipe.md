@@ -51,3 +51,5 @@ src/ui/presentation/theme-palette.ts 的 paletteColor 将越界位置压到末�
 2026-12-22 · 云端接力：recipe-params.ts 是受限数值参数与角色色阶表；recipe.ts 对显式角色提示优先，次色/高光/辅助/边界按距离和稳定 ID 排序并保留被淘汰原因。控件四态、固定角色、独立语义状态色及距离不足时边线补偿已接求值。scheme.test.ts 验证多色、灰色、独立警告和危险、固定角色、step 与禁用态隔离。真实控件状态、全部可调参数的可见样例与视觉评审仍由 0724、0726、0730 联合补证。
 
 定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
+
+第二轮固定期望：独立按 OKLab 公开矩阵和独立 48 次色域二分计算得到六项输出（主色、画布、面板、激活、高光、强调），将蓝、黄、粉、灰、相近双槽、六槽及纯蓝纯黄七组期望写成固定字面量；不在测试中调用实现生成期望。对 canvas、panel、chroma、step、minStateDistance 逐一验证变化与不应变化的角色/状态。不可自动覆盖手工 text/active；状态距离先尝试调整自动明度，仍不足才记录告警并以边线补偿。textMin/controlMin 的不同阈值和保持原始候选在 foreground.test.ts 核对，实际消费待宿主与浏览器综合验证。最终独立模块 suites：`npm test -- tests/engine/theme-next --maxWorkers=1 --reporter=verbose`，4 文件、23 项全部通过。
