@@ -14,6 +14,7 @@ Initiative 记录一项持续推进的工作为什么开始、希望谁最终能
 | 高级编辑器统一诊断与问题定位 | [范围与任务](author-diagnostics/README.md) |
 | 编辑器日志与诊断包导出 | [范围与任务](author-support-bundle/README.md) |
 | 编辑器故障注入与恢复回归 | [范围与任务](author-failure-tests/README.md) |
+| Gallery 多工作区与跨资源实例实验 | [八组入口、实例与交付顺序](gallery-workspaces/README.md) |
 | 高级编辑器可复用组件原型与统一视觉语言 | [原型范围与顺序](authoring-components/README.md) · [Astra 单份交接](authoring-components/handoff.md) |
 | 高级编辑器实体正文与检查器统一设计 | [两栏范围、设计任务与人工审阅点](entity-ui-design/README.md) |
 | GALHCG 审阅整改与高级编辑器服务交接 | [审阅裁定与施工顺序](atlas-review/README.md) |
