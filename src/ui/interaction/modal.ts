@@ -195,7 +195,7 @@ export class ModalManager {
   /** Presentation follows the opening host rather than the body placement.
    * Resolve an existing replacement trigger when the original is reconstructed. */
   presentationOpener(target:Node):HTMLElement|undefined {
-    const view=this.current;if(!view||!owns(view,target))return;
+    const view=this.current;if(!view||!(view.root===target||owns(view,target)))return;
     for(const resolve of view.openers){
       const candidate=resolve();
       if(candidate?.isConnected&&!owns(view,candidate))return candidate;
