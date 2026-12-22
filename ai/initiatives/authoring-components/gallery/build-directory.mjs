@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 await build({
   absWorkingDir:fileURLToPath(new URL('.',import.meta.url)),
   stdin:{contents:`
+    export {default as fixtures} from '../../gallery-workspaces/fixtures.json';
     export {mountStaticDirectory} from '../../../../src/ui/workspace/editor-static-directory.ts';
     export {renderOverlayScrollbar,bindOverlayScrollbars} from '../../../../src/ui/interaction/overlay-scrollbar.ts';
   `,resolveDir:fileURLToPath(new URL('.',import.meta.url))},

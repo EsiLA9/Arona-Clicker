@@ -13,7 +13,7 @@
     {"id":"old","initId":"if","name":"千禧旧址","defaultSpots":["oldroof"]}
   ],
   "spots":[
-    {"id":"clubroom","name":"社团教室","areaId":"school","gachaPools":["summer"],"functionalities":[{"id":"prep","kind":"operationEntry","operationEventId":"festival"}]},
+    {"id":"clubroom","name":"社团教室","areaId":"school","gachaPools":["summer"]},
     {"id":"warehouse","name":"第一仓库","areaId":"school","tags":["设备"],"functionalities":[{"id":"supply","kind":"shop","shopId":"supply"}]},
     {"id":"roof","name":"天台","areaId":"school"},
     {"id":"canteen","name":"学生食堂","areaId":"school"},
@@ -60,12 +60,6 @@
   "milestones":[{"id":"ready"}],
   "milestoneListeners":[{"id":"check","milestoneId":"ready","areaId":"school"}],
   "achievements":[{"id":"premiere","listenerId":"check","title":"首映在即"}],
-  "operationEvents":[{"id":"festival","title":"布置试玩会","initId":"r","locationIds":["hall"],"initialLocationId":"hall"}],
-  "operationLocations":[{"id":"hall","enabledActionIds":["test"],"cardPoolIds":["tools"]}],
-  "operationActions":[{"id":"test"}],
-  "studentOperationProfiles":[{"id":"helper","characterId":"momoi","candidateActionIds":["test"],"strategyProfileId":"assist","cardPoolIds":["tools"]}],
-  "operationStrategyProfiles":[{"id":"assist","biases":[]}],
-  "operationCardPools":[{"id":"tools","entries":[{"actionId":"test","weight":2}]}],
   "pics":[{"id":"portrait"}],
   "resourceDefinitions":[{"resourceId":"ticket","label":"试玩券"}],
   "tags":[{"id":"设备","name":"设备"}],

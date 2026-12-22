@@ -25,7 +25,7 @@ catalog-sample.js 的演出和入口分别建实例，entry-samples.js 的 prepa
 
 ## 5. 依赖与施工边界
 
-依赖 0716。与 0717 共用 Entry 引用，与 0718 共用角色。不得替换原 StoryEntry 中右栏，不创建独立的 Talklet 全局表。 保持离线、内存编辑与样册视觉语言。产品源码、实际包、引擎与 MapRun 均不接入。
+依赖 0716。与 0717 共用 Entry 引用，与 0718 共用角色。不得替换原 StoryEntry 中右栏，不创建独立的 Talklet 全局表。 保持离线、内存编辑与样册视觉语言。产品源码、实际包、引擎与 Gameplay B（MapRun、Operation）均不接入。
 
 ## 6. 验收标准
 

@@ -84,7 +84,7 @@ function sampleCatalog(alternate){
   let serial=items.size;
   const all=()=>[...items.values()];
   function create(name,type,parent,phase){
-    if(!name.trim()||!types.includes(type))return;
+    if(!name.trim()||type===story||!types.includes(type))return;
     if(parent){
       const owner=items.get(parent);
       if(owner?.type!==group&&!(owner?.type===pool&&[entry,pool].includes(type)))return;

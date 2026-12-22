@@ -28,9 +28,6 @@
     pendingReveal=false;
     tree.querySelector('[data-editor-placement-select][aria-pressed=true]')?.scrollIntoView({block:'nearest'});
   }).observe(tree);
-  const history=document.createElement('dialog');
-  history.id='catalogHistory';
-  document.body.append(history);
   const escape=value=>String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
   const button=(action,text,id='',disabled=false)=>`<button data-do="${action}" data-id="${escape(id)}" ${disabled?'disabled':''}>${escape(text)}</button>`;
   const options=(pairs,value)=>pairs.map(([key,name])=>`<option value="${escape(key)}" ${key===value?'selected':''}>${escape(name)}</option>`).join('');
@@ -51,8 +48,24 @@
     select(n.id);
   };
   const sessions=[];
-  let db,active,open,folds;
-  const node=id=>db.items.get(id);
+  let db,active,open,folds,resources,store=galleryResources();
+  const node=id=>resources.node(id);
+  const railButtons=[...document.querySelectorAll('.demoRail [data-workspace]')];
+  function browse(space){
+    db.space=space;
+    pendingReveal=false;
+    for(const b of railButtons)b.setAttribute('aria-pressed',String(b.dataset.workspace===space));
+    const title=gallerySpaces[space].label+'目录';
+    left.querySelector('.browse-controls b').textContent=title;
+    tree.setAttribute('aria-label',title);
+    q('#newRoot').hidden=space!=='stories';
+  }
+  for(const b of railButtons)b.onclick=()=>{
+    if(db.space===b.dataset.workspace)return;
+    tree.onscroll?.();
+    browse(b.dataset.workspace);
+    drawTree();
+  };
   const all=()=>[...db.items.values()];
   const container=n=>n.type==='分组'||n.type==='抽取池';
   const parents=id=>all().filter(n=>n.members.some(m=>m.id===id));
@@ -103,18 +116,23 @@
     if(!node(id))return;
     if(!open.includes(id))open.push(id);
     active=db.active=id;
+    const space=node(id).space||'stories';
+    if(space!==db.space){tree.onscroll?.();browse(space)}
     body.scrollTop=info.scrollTop=0;
     render(true);
   }
   function openWorld(reset=false){
+    tree.onscroll?.();
     const index=q('#catalogInit').selectedIndex;
-    if(reset||!sessions[index]){
+    if(reset){sessions.length=0;store=galleryResources()}
+    if(!sessions[index]){
       const sample=sampleCatalog(index===1);
       const id=index?'future':'chapter';
-      sessions[index]={...sample,active:id,open:index?[id]:[id,'explore','date'],folds:new Map(),paths:new Map(),view:0};
+      sessions[index]={...sample,resources:store.attach(sample,index===1),space:'stories',selection:{},active:id,open:index?[id]:[id,'explore','date'],folds:new Map(),paths:new Map(),view:0};
     }
     db=sessions[index];
-    ({active,open,folds}=db);
+    ({active,open,folds,resources}=db);
+    browse(db.space);
     lens.selectedIndex=db.view;
     find.value=db.query||'';
     filter.innerHTML=options([['','全部类型'],...list(db.types)],db.filter);
@@ -129,12 +147,13 @@
     if(mountedTree?.rename())e.preventDefault();
   });
   function drawTree(follow=false){
-    if(mountedTree?.world===db&&!lens.selectedIndex&&!scope.value){
+    const space=db.space,session=db;
+    if(mountedTree?.world===db&&mountedTree.space===space&&!lens.selectedIndex&&!scope.value){
       if(follow)mountedTree.reveal();
       return;
     }
-    const mode=lens.selectedIndex;
-    const top=db.scroll?.get(JSON.stringify([mode,db.scope||'']))||0;
+    const mode=space==='stories'?lens.selectedIndex:0;
+    const top=db.scroll?.get(JSON.stringify([space,mode,db.scope||'']))||0;
     const groups=all().filter(container);
     scope.innerHTML=options([['','全部范围'],...groups.map(n=>[n.id,n.name])],db.scope);
     const range=scope.value?descendants(scope.value):new Set(db.items.keys());
@@ -157,7 +176,8 @@
       });
     }
     let roots;
-    if(mode===0)roots=(scope.value?[node(scope.value)]:rows.filter(n=>!home(n.id))).map(n=>item(n,[],false,true));
+    if(space!=='stories')roots=workspaceRoots(space,resources.rows(),refs);
+    else if(mode===0)roots=(scope.value?[node(scope.value)]:rows.filter(n=>!home(n.id))).map(n=>item(n,[],false,true));
     if(mode===1)roots=grouped(db.people,(n,label)=>lineage(n.id).some(p=>p.links.includes(label)));
     if(mode===2){
       const places=new Map(Object.keys(db.places).map(place=>[place,atPlace(place)]));
@@ -168,22 +188,24 @@
     // A folder may have focus without owning the current document.
     function instanceKey(){
       const remembered=db.paths.get(active);
-      return refs.has(remembered)?remembered:active&&JSON.stringify(lineage(active).map(n=>n.id));
+      if(refs.has(remembered))return remembered;
+      if(space!=='stories')return [...refs].find(([,n])=>n.id===active)?.[0];
+      return active&&JSON.stringify(lineage(active).map(n=>n.id));
     }
-    if(follow||!refs.has(db.selectedKey)){
-      db.selectedKey=instanceKey();
+    if(follow||(!session.selection[space]&&active&&(node(active)?.space||'stories')===space)){
+      session.selection[space]=instanceKey();
       follow=true;
     }
-    const initial=db.selectedKey;
+    const initial=session.selection[space];
     // Keep the shared tree renderer and its fold controls. Only Gallery rows use these gestures.
     const hadFocus=tree.contains(document.activeElement);
     const directory=EntryDirectory.mountStaticDirectory(treeContent,roots,()=>{},initial);
     if(hadFocus)tree.focus({preventScroll:true});
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
-    const foldKey=key=>JSON.stringify([mode,scope.value,key]);
+    const foldKey=key=>JSON.stringify([space,mode,scope.value,key]);
     function focusRow(key){
-      controls.get(db.selectedKey)?.setAttribute('aria-pressed','false');
-      db.selectedKey=key;
+      controls.get(session.selection[space])?.setAttribute('aria-pressed','false');
+      session.selection[space]=key;
       controls.get(key)?.setAttribute('aria-pressed','true');
     }
     for(const toggle of tree.querySelectorAll('[data-editor-expand]')){
@@ -198,7 +220,7 @@
       });
     }
     function rename(){
-      const row=controls.get(db.selectedKey),n=refs.get(db.selectedKey);
+      const row=controls.get(session.selection[space]),n=refs.get(session.selection[space]);
       if(!n||!row?.getClientRects().length||tree.querySelector('input'))return false;
       row.scrollIntoView({block:'nearest'});
       q('#labHint').textContent='';
@@ -227,7 +249,7 @@
         }
         if(value===n.name)return;
         mountedTree=null;
-        db.update(n.id,{name:value});
+        resources.update(n.id,{name:value});
         if(!pressing)return render();
         for(const [placement,item] of refs){
           if(item===n)controls.get(placement).querySelector('.editor-directory-name').textContent=value;
@@ -332,10 +354,10 @@
       for(let li=controls.get(key).closest('li').parentElement.closest('li');li;li=li.parentElement.closest('li'))
         folds.set(foldKey(li.dataset.editorPlacementKey),false);
     }
-    mountedTree=mode===0&&!scope.value?{world:db,reveal,rename}:null;
+    mountedTree=mode===0&&!scope.value?{world:db,space,reveal,rename}:null;
     if(follow)reveal();
-    const scrollKey=JSON.stringify([mode,scope.value]);
-    tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
+    const scrollKey=JSON.stringify([space,mode,scope.value]);
+    tree.onscroll=()=>(session.scroll??=new Map()).set(scrollKey,tree.scrollTop);
     q('#labHint').textContent='';
   }
   lens.onchange=()=>{db.view=lens.selectedIndex;tree.scrollTop=0;drawTree()};
@@ -355,7 +377,7 @@
         ${button('remove',primary?'移出':'取消',id)}
       </div>`;
     }).join('');
-    const types=pool?['入口','抽取池']:db.types;
+    const types=pool?['入口','抽取池']:db.types.filter(t=>t!=='演出');
     const route=n.episode?n.members.filter(m=>m.primary).map(m=>node(m.id)).filter(child=>child.type==='入口'):[];
     const journey=route.map(child=>child.links.filter(l=>l==='聊天'||db.places[l]).join('、')||child.name);
     const candidates=all().filter(child=>allowed(n,child));
@@ -408,24 +430,33 @@
         requirements.map(id=>'<div class="labLine">'+button('open',node(id).name,id)+'<small>'+completed(id)+' / '+node(id).required+'</small>'+button('unrequire','×',id)+'</div>').join('')+
         '<div class="labLine">'+pick('condition',[['','引用分组或池…'],...choices(possible)])+button('require','添加')+'</div>'}`;
   }
+  function syncTabs(n){
+    for(const tab of strip.querySelectorAll('[data-do=open]')){
+      const item=node(tab.dataset.id);
+      tab.textContent=open.some(id=>id!==item.id&&node(id).name===item.name)?item.name+' · '+item.type:item.name;
+      tab.setAttribute('aria-pressed',String(item===n));
+      tab.title=item.type+' · '+item.name+' · '+item.id;
+    }
+    strip.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
   function render(follow=false){
     saveEntryPosition();
     const n=node(active);
     document.body.classList.toggle('editingEntry',!!n?.form);
     document.body.classList.remove('organizing');
     strip.innerHTML=open.map(id=>`<div class="${id===active?'current':''}">${button('open',node(id).name,id)}${open.length>1?button('close','×',id):''}</div>`).join('');
-    for(const tab of strip.querySelectorAll('[data-do=open]')){
-      const item=node(tab.dataset.id);
-      tab.setAttribute('aria-pressed',String(item===n));
-      tab.title=item.type+' · '+item.name+' · '+item.id;
-    }
-    strip.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    syncTabs(n);
     drawTree(follow);
     pathBar.textContent=q('#catalogInit').value;
     inspectorTitle.textContent=n?.form?'基本信息':'归属与关联';
     if(!n){
-      body.innerHTML='<p>当前世界线暂无内容。</p>'+button('index','新建内容');
+      body.innerHTML='<p>尚未打开内容。</p>'+button('index','新建内容');
       info.replaceChildren();
+      return;
+    }
+    if(n.space){
+      showWorkspaceRecord(n,{body,info,pathBar,inspectorTitle,button,escape,refs:resources.references(active)});
+      bindIdentity(n);
       return;
     }
     const path=lineage(n.id).slice(0,-1);
@@ -448,9 +479,13 @@
       const pool=home(active)?.type==='抽取池'?home(active):parents(active).find(p=>p.type==='抽取池');
       drawEntry(db,n,pool);
     }else renderReferences();
+    bindIdentity(n);
+    bindOrganization(n);
+  }
+  function bindIdentity(n){
     q('#labName').onchange=e=>{
       mountedTree=null;
-      db.update(active,{name:e.target.value});
+      resources.update(active,{name:e.target.value});
       e.target.value=n.name;
       q('.labTitle strong').textContent=n.name;
       if(n.form)q('.identity strong').textContent=n.name;
@@ -458,11 +493,12 @@
         pathBar.querySelector('b').textContent=n.name;
         pathBar.scrollLeft=pathBar.scrollWidth;
       }
-      strip.querySelector('.current button').title=n.type+' · '+n.name+' · '+n.id;
-      strip.querySelector('.current button').textContent=n.name;
+      syncTabs(n);
       drawTree();
     };
-    q('#labDetail').oninput=e=>db.update(active,{detail:e.target.value});
+    q('#labDetail').oninput=e=>resources.update(active,{detail:e.target.value});
+  }
+  function bindOrganization(n){
     q('#phase').onchange=e=>{n.phase=e.target.value;render()};
     q('#parent').onchange=e=>{
       const next=node(e.target.value),previous=home(active);
@@ -484,7 +520,7 @@
     if(!target)return;
     const {do:action,id}=target.dataset,n=node(active);
     if(action==='index')return showIndex();
-    const i=n.members.findIndex(m=>m.id===id);
+    const i=n?.members.findIndex(m=>m.id===id);
     if(['up','down','remove','include','create'].includes(action))mountedTree=null;
     switch(action){
       case 'open':return select(id);
@@ -518,7 +554,7 @@
         for(const part of route)db.done.delete(part.id);
         db.place=route[0].links.find(l=>l==='聊天'||db.places[l])||db.place;
         render();
-        return testScene();
+        return previews.testScene(db);
       }
       case 'experience':if(db.done.has(id))db.done.delete(id);else db.done.add(id);break;
       case 'require':if(q('#condition').value)(n.requires??=[]).push(q('#condition').value);break;
@@ -527,8 +563,8 @@
     render();
   }
   function renderReferences(){
-    if(!node(active))return;
-    const {outgoing,incoming}=db.references(active);
+    if(!node(active)||node(active).space||!q('#refCount'))return;
+    const {outgoing,incoming}=resources.references(active);
     const count=button('index','引用 '+outgoing.length+' · 被引用 '+incoming.length,active);
     q('#refCount').innerHTML=count;
     if(!node(active).form)return;
@@ -545,188 +581,39 @@
     if(e.button===1)e.target.closest('#entryDocs>div')?.querySelector('[data-do=close]')?.click();
   };
 
-  const indexDialog=document.createElement('dialog');
-  indexDialog.id='contentBrowser';
-  document.body.append(indexDialog);
+  function removeRecord(id){
+    mountedTree=null;
+    if(!resources.remove(id))return active;
+    for(const other of sessions){
+      if(!other||other===db||!id.startsWith('demo/'))continue;
+      other.open=other.open.filter(key=>key!==id);
+      if(other.active===id){
+        other.active=other.open.at(-1)||other.items.keys().next().value;
+        if(other.active&&!other.open.length)other.open.push(other.active);
+      }
+    }
+    db.paths.delete(id);
+    const changed=active===id;
+    if(db.scope===id)db.scope='';
+    if(open.includes(id))open.splice(open.indexOf(id),1);
+    if(active===id){
+      active=db.active=open.at(-1)??all()[0]?.id;
+      if(active&&!open.length)open.push(active);
+    }
+    if(changed)browse(node(active)?.space||'stories');
+    render(changed);
+    return active;
+  }
+  const openIndex=catalogIndex({escape,button,pick,list,select,remove:removeRecord,
+    created(id){mountedTree=null;select(id)}});
+  function showIndex(){openIndex(resources,active)}
   q('#contentIndex').onclick=showIndex;
-  function showIndex(){
-    let current=active;
-    indexDialog.innerHTML=`<div class="line"><strong>内容索引 · ${escape(q('#catalogInit').value)}</strong>
-      ${button('exit','关闭')}</div>
-      <div class="labLine"><input type="search" id="indexFind" autofocus placeholder="名称、ID、正文、阶段或关联">
-      ${pick('indexType',[['','全部类型'],...list(db.types)])}${button('new','＋ 新建')}</div>
-      <div class="historyList"></div><article></article>`;
-    const results=indexDialog.querySelector('.historyList'),detail=indexDialog.querySelector('article');
-    const search=q('#indexFind'),kind=q('#indexType');
-    function refresh(){
-      const matches=db.search(search.value,kind.value);
-      results.innerHTML='<small>'+matches.length+' 项</small>'+matches.map(n=>
-        `<button data-do="inspect" data-id="${escape(n.id)}" aria-pressed="${n.id===current}">
-        <small>${n.type} · ${escape(n.id)}</small>${escape(n.name)}</button>`).join('');
-    }
-    function inspect(id){
-      current=id;
-      refresh();
-      results.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});
-      detail.scrollTop=0;
-      const n=node(id);
-      if(!n){detail.textContent='暂无内容，可在上方新建。';return}
-      const {outgoing,incoming}=db.references(id);
-      const section=(label,edges)=>heading(label+' · '+edges.length)+edges.map(({item,label})=>
-        `<div class="pair"><small>${label}</small>${button('inspect',item.name+' · '+item.id,item.id)}</div>`).join('');
-      detail.innerHTML=`<small>${n.type} · ${escape(id)} · ${escape(n.phase)}</small>
-        <h3>${escape(n.name)}</h3><p>${escape(n.detail||'暂无说明')}</p>
-        <div class="linkChips">${n.links.map(l=>button('related',l,l)).join('')}</div>
-        <div class="labLine">${button('edit','打开编辑',id)}${button('delete','删除',id)}</div>
-        ${section('引用',outgoing)}${section('被引用',incoming)}`;
-    }
-    search.oninput=kind.onchange=()=>{refresh();results.scrollTop=0};
-    indexDialog.onclick=e=>{
-      const target=e.target.closest('[data-do]');
-      if(!target)return;
-      const {do:action,id}=target.dataset;
-      switch(action){
-        case 'exit':return indexDialog.close();
-        case 'inspect':return inspect(id);
-        case 'related':search.value=id;kind.value='';return search.oninput();
-        case 'edit':indexDialog.close();return select(id);
-        case 'new':
-          detail.innerHTML=heading('新建顶层内容')+`<div class="labLine">${pick('indexNewType',list(db.types),kind.value)}
-            <input id="indexName" maxlength="60" placeholder="名称"></div>
-            <div class="labLine">${button('create','创建并编辑')}${button('inspect','取消',current)}</div>`;
-          detail.scrollTop=0;
-          return q('#indexName').focus();
-        case 'create':{
-          mountedTree=null;
-          const n=db.create(q('#indexName').value,q('#indexNewType').value);
-          if(!n)return q('#indexName').focus();
-          indexDialog.close();
-          return select(n.id);
-        }
-        case 'delete':
-          target.parentElement.innerHTML=`<span>保留成员，解除下列全部引用并移除经历记录。确定删除？</span>
-            ${button('confirm','确认删除',id)}${button('inspect','取消',id)}`;
-          return;
-        case 'confirm':
-          mountedTree=null;
-          db.remove(id);
-          db.paths.delete(id);
-          const changed=active===id;
-          if(db.scope===id)db.scope='';
-          if(open.includes(id))open.splice(open.indexOf(id),1);
-          if(active===id){
-            active=db.active=open.at(-1)??all()[0]?.id;
-            if(active&&!open.length)open.push(active);
-          }
-          render(changed);
-          inspect(active);
-      }
-    };
-    indexDialog.showModal();
-    inspect(current);
-  }
-
-  const walk=document.createElement('dialog');
-  walk.id='catalogWalk';
-  document.body.append(walk);
-  function testScene(){
-    const targets=['聊天',...Object.keys(db.places)];
-    walk.innerHTML=`<div class="line"><strong>情境试走 · ${q('#catalogInit').value}</strong><button>返回编排</button></div>
-      <div class="labLine">${pick('place',list(targets),db.place)}<button id="drawOne" class="primary">随机经历一项</button></div>
-      <p id="sceneTags"></p><div id="played" role="status"></div><div id="candidates"></div>`;
-    walk.querySelector('button').onclick=()=>walk.close();
-    function update(){
-      const place=db.place;
-      const tags=db.places[place]||[];
-      const reason=n=>n.links.filter(l=>l===place||tags.some(t=>l==='#'+t));
-      const routes=new Map();
-      function collect(n,path,missing){
-        const blockers=[...missing,...prerequisites(n)];
-        if(n.type==='抽取池'){
-          for(const m of n.members)collect(node(m.id),[...path,n.name],blockers);
-        }else if(n.type==='入口'){
-          if(!routes.has(n.id))routes.set(n.id,[]);
-          routes.get(n.id).push({path,blockers});
-        }
-      }
-      for(const n of all())if(reason(n).length)collect(n,[reason(n).join('、')],[]);
-      const eligible=[];
-      const cards=[];
-      for(const [id,paths] of routes){
-        const seen=db.done.has(id);
-        const locked=paths.every(p=>p.blockers.length);
-        if(!seen&&!locked)eligible.push(id);
-        const notes=paths.map(p=>escape(p.path.join(' › '))+
-          (p.blockers.length?' · 待完成 '+escape(p.blockers.map(k=>node(k).name).join('、')):''));
-        cards.push(`<div class="pair"><span>${escape(node(id).name)}<small>${notes.join('<br>')}</small></span>
-          ${button('play',seen?'已经历':locked?'未开放':'经历',id,seen||locked)}</div>`);
-      }
-      q('#sceneTags').textContent=[...tags.map(t=>'#'+t),eligible.length+' 项可经历','同一入口只计一次，等概率试抽'].join('　');
-      q('#candidates').innerHTML=cards.join('')||'<p>此处没有关联入口或抽取池。</p>';
-      q('#drawOne').disabled=!eligible.length;
-      function play(id){
-        if(!eligible.includes(id))return;
-        db.done.add(id);
-        const n=node(id);
-        const next=all().find(x=>x.after===id&&!db.done.has(x.id)&&!prerequisites(x).length);
-        const destination=next?.links.find(l=>l==='聊天'||db.places[l]);
-        q('#played').textContent=n.name+'　'+n.detail;
-        if(destination){
-          const jump=document.createElement('button');
-          jump.textContent='继续前往 · '+destination;
-          jump.onclick=()=>{q('#place').value=destination;q('#place').dispatchEvent(new Event('change'))};
-          q('#played').append(jump);
-        }
-        render();
-        update();
-      }
-      q('#drawOne').onclick=()=>play(eligible[Math.floor(Math.random()*eligible.length)]);
-      q('#candidates').onclick=e=>{
-        const b=e.target.closest('button');
-        if(b)play(b.dataset.id);
-      };
-    }
-    q('#place').onchange=e=>{db.place=e.target.value;q('#played').textContent='';update()};
-    update();
-    walk.showModal();
-  }
-  q('#walkPreview').onclick=testScene;
-  function preview(){
-    const chapters=new Map();
-    function visit(n,path,episode){
-      if(n.episode&&!episode)episode=n;
-      if(container(n)){
-        const next=n.type==='分组'&&!episode?[...path,n.name]:path;
-        for(const m of n.members)if(m.primary)visit(node(m.id),next,episode);
-      }else if(db.done.has(n.id)){
-        const key=episode?.id||n.id;
-        if(!chapters.has(key))chapters.set(key,{name:episode?.name||n.name,path:path.join(' › '),parts:[]});
-        chapters.get(key).parts.push(n);
-      }
-    }
-    for(const n of all())if(!home(n.id))visit(n,[]);
-    history.innerHTML=`<div class="line"><strong>故事回顾　·　${q('#catalogInit').value}</strong>
-      <button>返回编排</button></div><div class="historyList"></div><article></article>`;
-    history.querySelector('button').onclick=()=>history.close();
-    const content=history.querySelector('article');
-    for(const chapter of chapters.values()){
-      const b=document.createElement('button');
-      b.innerHTML='<small>'+escape(chapter.path||'其他故事')+'</small>'+escape(chapter.name);
-      b.onclick=()=>{
-        history.querySelectorAll('.historyList button').forEach(el=>el.ariaPressed=String(el===b));
-        content.innerHTML='<h2>'+escape(chapter.name)+'</h2>'+chapter.parts.map(n=>
-          (n.name!==chapter.name?'<h3>'+escape(n.name)+'</h3>':'')+'<p>'+escape(n.detail||'暂无回顾文本')+'</p>').join('');
-        content.scrollTop=0;
-      };
-      history.querySelector('.historyList').append(b);
-    }
-    if(!chapters.size)content.textContent='还没有可回顾的故事。';
-    history.querySelector('.historyList button')?.click();
-    history.showModal();
-  }
+  const previews=catalogPreview({node,all,home,container,prerequisites,pick,list,escape,button,render});
+  q('#walkPreview').onclick=()=>previews.testScene(db);
+  q('#historyPreview').onclick=()=>previews.preview(db);
   q('#reset').onclick=()=>openWorld(true);
   q('#catalogInit').onchange=()=>openWorld();
-  q('#historyPreview').onclick=preview;
+
   openWorld();
   if(location.hash==='#entry')select(entryId);
 })();

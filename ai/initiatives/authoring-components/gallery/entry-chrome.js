@@ -70,18 +70,12 @@
   bench.append(rail,main);
   rail.setAttribute('role','group');
   rail.setAttribute('aria-label','工作区');
-  // Both story demos share the same workspace. Grouping stays in the browser.
-  for(const [key,label,path] of [
-    ['packs','数据包','M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5'],
-    ['stories','故事','M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15'],
-    ['ias','IAS','M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15M15 6v15']
-  ]){
+  for(const [key,{label,path}] of Object.entries(gallerySpaces)){
     const button=document.createElement('button');
     button.dataset.workspace=key;
-    button.disabled=key!=='stories';
-    button.title=button.disabled?label+' · 暂未开放':label+' · 当前工作区';
+    button.title=label;
     button.setAttribute('aria-label',label);
-    button.setAttribute('aria-pressed',String(!button.disabled));
+    button.setAttribute('aria-pressed',String(key==='stories'));
     button.innerHTML=icon(path);
     rail.append(button);
   }

@@ -7,9 +7,9 @@
 | Task | 下一步 |
 | --- | --- |
 | [[ai/plan/task-0719-gallery-story]] | 两级正文模拟 |
-| [[ai/plan/task-0718-gallery-resources]] | 五组资源互查 |
+| [[ai/plan/task-0718-gallery-resources]] | 四组资源互查 |
 | [[ai/plan/task-0717-gallery-world]] | 世界与剧情联查 |
-| [[ai/plan/task-0716-gallery-rail]] | 统一实例与工作区 |
+| [[ai/plan/task-0716-gallery-rail]] | 七组工作区待体验 |
 | [[ai/plan/task-0715-author-failure-tests-journey]] | 浏览器与离线交接 |
 | [[ai/plan/task-0714-author-failure-tests-races]] | 可控时序 |
 | [[ai/plan/task-0713-author-failure-tests-damage]] | 内容矩阵与对照 |

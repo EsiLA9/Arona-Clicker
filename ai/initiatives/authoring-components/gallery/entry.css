@@ -229,9 +229,9 @@ body:has(#entryChrome){padding:0;gap:0}
 #entryBench{display:flex;min-height:0;min-width:0;flex:1}
 #entryBench main.demo{flex:1 1 0;min-width:0;width:auto;margin:0}
 #entryBench .demoRail{flex:0 0 39px;box-sizing:border-box;border:1px solid var(--line);background:white;overflow:auto;scrollbar-width:thin}
-#entryBench .demoRail button{border:0;background:transparent;cursor:default;display:grid;place-items:center;height:39px;width:100%;padding:0;border-radius:0;color:#526980}
+#entryBench .demoRail button{border:0;background:transparent;cursor:pointer;display:grid;place-items:center;height:39px;width:100%;padding:0;border-radius:0;color:#526980}
 #entryBench .demoRail button[aria-pressed=true]{color:#006b91;background:#e7f6fd}
-#entryBench .demoRail button:disabled{color:#899aaa}
+#entryBench .demoRail button:hover{color:var(--accent);background:#eff8fd}
 #entryBench .demoRail svg{width:22px;height:22px}
 #entryBench main.demo{gap:0}
 #entryBench .pane[hidden]{display:none}
