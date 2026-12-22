@@ -184,6 +184,7 @@ export class Registry {
     /** 层级标签 → 拥有该标签（或其前缀匹配）的 Spot。key 为路径串（含所有前缀展开）。 */
     _spotsByTag: new Map<string, Set<string>>(),
     currentPackModName: 'base',
+    _themeDeclarationSources: new Map<string,{modName:string;version:string}>(),
     _spotMutationRevision: 0,
   };
 
@@ -1701,12 +1702,18 @@ export class Registry {
     });
   }
 
+  themeDeclarationSource(type:string,id:string):{modName:string;version:string}|undefined {
+    const source=this.data._themeDeclarationSources.get(type+':'+id);
+    return source?{...source}:undefined;
+  }
+
   get loadedModNames(): ReadonlySet<string> { return this.data._loadedModNames; }
 
   /** 清空所有注册数据（遍历表步骤清单，与 merge 共用同一清单） */
   clear(): void {
     for (const step of this.tableSteps) step.clear();
     this.data._tagOwnerModNames.clear();
+    this.data._themeDeclarationSources.clear();
     this.data._loadedModNames = new Set(['base']);
   }
 
@@ -1714,6 +1721,11 @@ export class Registry {
   /** 合并数据包到注册表（遍历表步骤清单，与 clear 共用同一清单） */
   private merge(dp: Datapack): void {
     for (const step of this.tableSteps) step.merge(dp);
+    const source={modName:dp.modName??'base',version:dp.version};
+    const themeTables=[['init',dp.inits],['area',dp.areas],['variant',dp.characterVariants],['enhancement',dp.enhancements],
+      ['color-group',dp.colorGroups],['theme-design',dp.themeDesigns],['color-equipment',dp.colorEquipments],['spot',dp.spots],['shop',dp.shops]] as const;
+    for(const [kind,items] of themeTables)for(const item of items??[])this.data._themeDeclarationSources.set(kind+':'+item.id,source);
+
     for (const table of [
       dp.inits, dp.areas, dp.spots, dp.enhancements, dp.passiveStories,
       dp.activeStories, dp.characters, dp.characterVariants,

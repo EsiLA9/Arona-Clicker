@@ -38,7 +38,7 @@ datapack/base@1.0.3/content 下 colorGroups.json 有 26 组，inits.json 有 6 �
 
 ## 7. 工作项
 
-- [ ] 包声明与加载接线
+- [x] 包声明与加载接线
 - [ ] 逐 ID 核对及选择页回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
@@ -47,3 +47,9 @@ datapack/base@1.0.3/content 下 colorGroups.json 有 26 组，inits.json 有 6 �
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 选择运行时转写，读取当前包原始声明，保留原包和存档格式，未改 Schema。next-surface.test.ts 从磁盘逐项查验 26 色组、6 Init 和 15 Area。浏览器另遍历实际加载的区域预览。未做每个场景的逐像素比对。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+
+本轮云端施工（0729）：`next-theme-content.ts` 是旧声明进入 Next 的内容边界；颜色槽、角色、节点优先、画布、变体、宿主状态、几何、装饰、组件均进入声明或有路径的诊断。Registry 在采用、合并和清空过程中记录真实 modName/version，非依据 ID 前缀猜测拥有者；转写输出保存 fieldMap、raw 及同名冲突胜方；声明覆盖变化后重新产生 revision。新 V2 槽按稳定 ID 转写，旧色板位置仅作本次修订的临时标识；作者色组草稿与现行组同 ID 时在候选内隔离。当前发行基础包 26 组、6 Init、15 Area、各背景变体验证通过；真实 Registry 加载后遍历每个 Area 核对所属 Init 与 pack 版本、无未解释的非法图层。命令 `npm test -- tests/engine/theme/next-source.test.ts tests/engine/theme/user-theme-service.test.ts`（2 文件 15 项通过）。还需 0728/0730 的实际 UI 消费、扩展包与浏览器逐图层验证。未替负责人完成审美验收。
+
+专项证据：`NEXT_THEME_WRITE_MATRIX=1 npm test -- tests/engine/theme/next-source.test.ts`（1 文件 5 项通过）。初次矩阵测试因未开角色库存时 roster 缺省导致测试夹具抛错；按实际空状态修正，随后全部通过。83 个选源/定义场景，27 色组（包含 proof@2.0.0 扩展组）、26 Init 背景变体、15 区域与 15 条上下文/生命周期决策。机器可读证据存于 ai/initiatives/theme-proof/content-source-matrix.json（fieldIds 按 fields 数组定位原始字段、目标、规则和冲突）；输出可从上述命令重建。该证据不宣称真实浏览器运行。
+进一步用真实发行图片路径的注册夹具（本地文件存在性验证，不声称浏览器读像素）执行矩阵中的 591 项宿主状态解析、681 层结果检查。未产生图层几何、图层顺序或资产缺失异常。图层位置从历史 CSS 百分比统一转换为 0～1；矩阵保存实际 stack 与样本可信度。
