@@ -1,6 +1,6 @@
 # Task 0726 · 共享表面求值结果并按需绘制 DOM
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -38,8 +38,8 @@ MutationObserver 覆盖整棵宿主树和 body 背景，重复计划零节点及
 
 ## 7. 工作项
 
-- [ ] 最小 DOM 输出
-- [ ] 局部差异更新与退出清理
+- [x] 最小 DOM 输出
+- [x] 局部差异更新与退出清理
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -47,3 +47,8 @@ MutationObserver 覆盖整棵宿主树和 body 背景，重复计划零节点及
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 单纯色宿主可省去内部绘制层，其他图层保留现有几何与装饰。相同根样式跳过写入，相同背景保留节点。复杂多背景尚未压成 CSS，局部宿主仍需扫描。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+
+2026-12-23 · 云端独立绘制实现已接入候选。src/ui/presentation/next-render-plan.ts 将解析后的同一层序编译为 RenderPlan，纯色与等价多背景走 CSS（CSS 较上层在前）；变换、组透明度、混合或单图透明度用按 layerId/kind 复用的装饰层。原始 inline 值与优先级仅为写入所有权/回滚保存（不参与配色决策），离开时清除自己拥有的键，业务节点与焦点保留。前景保护只施加到明确命名的局部文本元素，不对整个宿主盖白层。
+
+npm test -- tests/ui/theme/next-surface-resolver.test.ts 1 文件 10 项通过（.test-artifacts/theme-surface-r1-summary.json、theme-surface-r1.log）。首次 Chromium 路径包装器失败，改用本环境可用的 Chromium/CDP，在独立真实浏览器测试页中通过：纯色 rgb(255,0,0)，CSS 90° 半透明渐变在黄底之上，装饰组 opacity=0.5 业务按钮 opacity=1，body 子树重复同一计划 MutationObserver=0，改变背景后业务焦点保留。保存 .test-artifacts/theme-surface-fixture-cdp.log、theme-surface-fixture.png、theme-surface-fixture.html、theme-surface-fixture-run.mjs。此证明不替代游戏入口；真实整场景、旧品牌头部回归和 0734 禁用旧服务验证仍由联合验收完成。
