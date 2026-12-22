@@ -118,6 +118,12 @@
   }
   // Reuse the mounted rows across document switches and non-structural edits.
   let mountedTree;
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='F2'||e.repeat||e.isComposing||e.defaultPrevented||
+      e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    if(e.target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;
+    if(mountedTree?.rename())e.preventDefault();
+  });
   function drawTree(follow=false){
     if(mountedTree?.world===db&&!lens.selectedIndex&&!scope.value){
       if(follow)mountedTree.reveal();
@@ -185,11 +191,60 @@
         if(!closing)focusRow(key);
       });
     }
+    function rename(){
+      const row=controls.get(db.selectedKey),n=refs.get(db.selectedKey);
+      if(!n||!row?.getClientRects().length||tree.querySelector('input'))return false;
+      row.scrollIntoView({block:'nearest'});
+      q('#labHint').textContent='';
+      const input=document.createElement('input');
+      input.className='treeRename';
+      input.setAttribute('aria-label','重命名 '+n.name);
+      input.maxLength=60;
+      input.value=n.name;
+      row.after(input);
+      input.focus({preventScroll:true});
+      input.select();
+      // A pointer blur precedes click. Keep the next control mounted until its click runs.
+      let pressing=false;
+      const pressed=()=>{pressing=true};
+      document.addEventListener('pointerdown',pressed,true);
+      input.onpointerdown=()=>{pressing=false};
+      function finish(save){
+        document.removeEventListener('pointerdown',pressed,true);
+        input.onblur=null;
+        input.remove();
+        if(!save)return;
+        const value=input.value.trim();
+        if(!value){
+          q('#labHint').textContent='名称不能为空，已保留原名。';
+          return;
+        }
+        if(value===n.name)return;
+        mountedTree=null;
+        db.update(n.id,{name:value});
+        if(!pressing)return render();
+        for(const [placement,item] of refs){
+          if(item===n)controls.get(placement).querySelector('.editor-directory-name').textContent=value;
+        }
+        const refresh=()=>{
+          if(row.isConnected&&!tree.querySelector('.treeRename'))render();
+        };
+        document.addEventListener('pointerup',()=>setTimeout(refresh,0),{once:true});
+      }
+      input.onkeydown=e=>{
+        if(e.isComposing)return;
+        if(e.key==='Enter'||e.key==='Escape'){
+          e.preventDefault();
+          finish(e.key==='Enter');
+        }
+      };
+      input.onblur=()=>finish(true);
+      return true;
+    }
     for(const [key,row] of controls){
       const heading=row.parentElement,n=refs.get(key);
       const toggle=heading.querySelector('[data-editor-expand]');
-      const name=row.querySelector('.editor-directory-name');
-      let beforeNameClick;
+      if(n)row.setAttribute('aria-keyshortcuts','F2');
       function openItem(){
         db.paths.set(n.id,key);
         select(n.id);
@@ -198,55 +253,9 @@
       if(n&&!toggle){
         heading.onclick=e=>{
           e.stopPropagation();
-          openItem();
+          if(!e.target.closest('input')&&e.detail<=1)openItem();
         };
         continue;
-      }
-      function rename(){
-        if(heading.querySelector('input'))return;
-        const input=document.createElement('input');
-        input.className='treeRename';
-        input.setAttribute('aria-label','重命名 '+n.name);
-        input.maxLength=60;
-        input.value=n.name;
-        row.after(input);
-        input.focus({preventScroll:true});
-        input.select();
-        // A pointer blur precedes click. Keep the next control mounted until its click runs.
-        let pressing=false;
-        const pressed=()=>{pressing=true};
-        document.addEventListener('pointerdown',pressed,true);
-        input.onpointerdown=()=>{pressing=false};
-        function finish(save){
-          document.removeEventListener('pointerdown',pressed,true);
-          input.onblur=null;
-          input.remove();
-          if(!save)return;
-          const value=input.value.trim();
-          if(!value){
-            q('#labHint').textContent='名称不能为空，已保留原名。';
-            return;
-          }
-          if(value===n.name)return;
-          mountedTree=null;
-          db.update(n.id,{name:value});
-          if(!pressing)return render();
-          for(const [placement,item] of refs){
-            if(item===n)controls.get(placement).querySelector('.editor-directory-name').textContent=value;
-          }
-          const refresh=()=>{
-            if(row.isConnected&&!tree.querySelector('.treeRename'))render();
-          };
-          document.addEventListener('pointerup',()=>setTimeout(refresh,0),{once:true});
-        }
-        input.onkeydown=e=>{
-          if(e.isComposing)return;
-          if(e.key==='Enter'||e.key==='Escape'){
-            e.preventDefault();
-            finish(e.key==='Enter');
-          }
-        };
-        input.onblur=()=>finish(true);
       }
       if(n){
         const note=row.querySelector('.editor-directory-note');
@@ -267,20 +276,10 @@
         e.stopPropagation();
         if(e.target.closest('.treeActions,input')||e.detail>1)return;
         if(!toggle)return;
-        beforeNameClick=n&&e.target===name?{focus:db.selectedKey,top:tree.scrollTop}:null;
         toggle.click();
       };
       heading.ondblclick=e=>{
         if(e.target.closest('button:not(.editor-directory-row),.treeActions,input'))return;
-        if(n&&e.target===name){
-          // Undo the first click only when it actually becomes a rename gesture.
-          if(beforeNameClick){
-            toggle.click();
-            focusRow(beforeNameClick.focus);
-            tree.scrollTop=beforeNameClick.top;
-          }
-          return rename();
-        }
         if(toggle?.ariaExpanded==='false')toggle.click();
         if(n)openItem();
       };
@@ -326,7 +325,7 @@
       for(let li=controls.get(key).closest('li').parentElement.closest('li');li;li=li.parentElement.closest('li'))
         folds.set(foldKey(li.dataset.editorPlacementKey),false);
     }
-    mountedTree=mode===0&&!scope.value?{world:db,reveal}:null;
+    mountedTree=mode===0&&!scope.value?{world:db,reveal,rename}:null;
     if(follow)reveal();
     const scrollKey=JSON.stringify([mode,scope.value]);
     tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
