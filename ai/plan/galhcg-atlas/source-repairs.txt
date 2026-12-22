@@ -1,0 +1,21 @@
+Authoring Checkpoint|src/arona-clicker/runtime/runtime.ts|this.authoringCheckpoint = { revision: this.runningPackRevision, instanceId: owner.id }|这个检查点记住运行修订与实例，不是一份作者文件或玩家进度。
+Runtime Rollback|src/arona-clicker/runtime/runtime-installation.ts|try { game.dispose(); }|安装准备失败后先释放候选再抛出原错误。
+Save Storage|src/data-services/datapack/adoption-store.ts|class AdoptionStore|正式进度槽、采用头及其存储事务取代旧图里的通用 LocalStorage 存档描述。
+Save Storage|src/arona-clicker/runtime/current-save-codec.ts|decodeSaveCheckpoint(|恢复前核对当前检查点结构。
+Operation Outcome Reward|src/arona-clicker/services/operation/operation-runtime-service.ts|prepareOutcomeReward(|区分待领取奖励准备与正式领取回执。
+Map Encounter Settlement|src/arona-clicker/services/map/map-run-service.ts|prepareEncounterRoundCommit(command:|从真实 Run 与操作身份准备回合结算。
+Affector Contributions|src/engine/expression/game-num.ts|syncAffectorProjection|查询投影和源变化如何进入生产计算。
+Schema Generation|scripts/gen-engine-schema.mjs|renderCurrentContentSchema(|当前生成入口已非旧名 parseEngineSchema。
+Production Invalidation|src/engine/expression/game-num.ts|syncAffectorProjection|从当前影响源投影进入缓存失效；不再指向已退役的设施经理。
+Resource Balances|src/arona-clicker/state/resource-balances.ts|resolveResourceAddress(|资源定义选择的是一个钱包，而不是全局与本轮相加。
+SessionService|src/engine/runtime/session-service.ts|invalidateTimerLease(|在线时钟租约失效与离线压缩分开。
+Ordinary Click Text Validation|src/data-services/datapack/content-build.ts|ordinaryClickButtonTextIssues(value)|构建阶段核对普通按钮文案。
+Story Authoring Preview|src/arona-clicker/runtime/runtime.ts|owner.game.previewStoryWithContent(|试播取得当前准备的内容传给游戏预览入口。
+Story Authoring Preview|src/arona-clicker/runtime/runtime-game-instance.ts|previewStoryWithContent(patch:|游戏实例提供预览受理入口。
+Content Assets|src/arona-clicker/runtime/runtime-installation.ts|game.pics.register(mod, entries)|图像绑定到准备中的候选实例，不直接改写外部表面。
+Focus and Scroll Preservation|src/ui/workspace/workspace-columns.ts|captureFocusWithin(current.node)|局部栏位更新先取得当前焦点。
+Datapack Manifest|src/data-services/datapack/pack-parser.ts|const manifestEntry = entries.find(|实际输入从清单条目开始读取。
+Economy Definitions|src/data-services/contracts/common.ts|interface ResourceDefinition|资源定义内含钱包归属。
+GameNumSystem|src/engine/system/tick-system.ts|this.numbers.evaluateResourceGain(|在线 tick 调用有效自动产量计算。
+Authoring Project Index|src/ui/story-editor/author-story-analysis.ts|createAuthoringProjectIndex(|剧情分析是项目索引的直接消费者。
+Runtime Reconstruction|src/arona-clicker/runtime/runtime-author-candidate.ts|compileAuthorCandidate(|当前候选编译过程从作者工作来源取材。
