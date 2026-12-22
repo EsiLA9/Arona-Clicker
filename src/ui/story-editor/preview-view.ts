@@ -118,11 +118,11 @@ export function createStoryPreviewFrame(ctx: UIContext, state: StoryEditorState)
     id, text: value.text, talklet: value.talklet, x: value.x ?? 0, y: value.y ?? 1, align: value.align ?? 'left',
     kind: value.kind, style: value.style, title: value.title, buttonText: value.buttonText, targetStoryId: value.targetStoryId, timestamp: 0,
   } satisfies ChatTextEntry)), { preview: true }) : '';
-  const themeCss = Object.entries(projection?.theme.tokens ?? {})
+  const themeCss = Object.entries(ctx.next?{}:projection?.theme.tokens ?? {})
     .filter(([key, value]) => /^[a-z][a-z0-9-]*$/i.test(key) && !/[;{}]|url\(/i.test(value))
     .map(([key, value]) => `--${key}:${value}`).join(';');
-  const visual = `<div class="story-editor-preview-stage" data-editor-key="preview-stage" style="${e(themeCss)}">
-    ${projection ? renderBackground(buildBackgroundView(projection.theme.background, ctx.game.pics, projection.theme.tokens), 'story-editor-preview-background') : ''}
+  const visual = `<div class="story-editor-preview-stage" data-editor-key="preview-stage" ${ctx.next?` data-theme-host-id="preview" data-next-theme-kind="${projection?.scene.type==='area'?'area':'character'}" data-next-theme-id="${e(projection?.scene.id??'')}"`:''} style="${e(themeCss)}">
+    ${projection && !ctx.next ? renderBackground(buildBackgroundView(projection.theme.background, ctx.game.pics, projection.theme.tokens), 'story-editor-preview-background') : ''}
     <div class="chat-pane story-preview-chat" data-editor-key="preview-chat">
       <div class="chat-stream" data-preview-stream data-editor-key="preview-stream" role="log" aria-label="试播正文">
         ${playback?.entries.filter(entry => entry.performance?.layout?.mode !== 'positioned').map(entry => `<div data-editor-key="preview-output:${e(entry.id)}">${markup(entry)}</div>`).join('') ?? ''}

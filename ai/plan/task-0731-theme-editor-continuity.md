@@ -47,3 +47,7 @@ editor-workspace-appearance.ts 的 resolveLayer 和 project 仍调用旧运行�
 复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 沿用现有玩家与工作包的编辑、校验和保存服务，编辑器保留原始输入供 Next 解析。真实浏览器完成编辑器换色、退出、重进及刷新恢复。编辑中切换未保存草稿与工作包冲突场景尚未逐项在浏览器验证。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
+
+2026-12-23 · 云端返工：EditorWorkspaceTheme 单独保有进入时原声明、已应用声明、预览原声明和 revision；另保留 scopes、图层排序与启用信息，持久化只保存应用选择与自定草稿。Next 只读 rawTheme/rawOptions/rawPreviewGroup，切回 Legacy 时才允许从原声明求值。包内色组/ThemeDef 编辑的预览先由 ThemeContentEditorService 原始来源登记，故事编辑器只借用该会话；试播引擎 getProjection('next') 返回隔离 sandbox 的 ThemeInput 而不调用旧 resolve。玩家主题编辑从原始输入及独立求值结果获取起始色板，不写工作文件；工作包保存和取消仍走既有命令，不改玩家主题。
+
+目标回归 3 套（next-surface、editor-theme-memory、user-theme-service）第一轮运行 15/15 通过；经过守卫入口修复后独立重跑仍 15/15。新增用例阻断 Legacy 初始加载，检查已应用场景、未保存预览、重新打开、切回 Legacy 后再取消的值。持久化 V2 与工作包保存测试由 0720/0729 同步补齐；实际浏览器三类入口最终证据见 0734 与 0732，尚未据本条宣布人工验收。

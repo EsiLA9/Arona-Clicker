@@ -1,3 +1,6 @@
+import { createPaletteSlot, withUserPaletteView, paintFromLabel } from '../../engine/theme-next/palette-document';
+import { serialize } from '../../engine/theme-next/color';
+import { checked } from '../../engine/theme-next/types';
 // ============================================================
 // ui/controller-modals.ts — UI 控制器：弹层弹窗管理
 // 从 controller.ts 拆出：openGachaModal / openSpotGachaModal /
@@ -14,7 +17,7 @@ import { nodeSource, renderPresentationHostTarget, renderPresentationTargetOptio
 import type { UIController } from './controller';
 import type { BackgroundLayerDef, ComponentPlacementDef, PresentationHostState, PresentationHostStateDef, PresentationRegion, PresentationTextColorMode } from '../../engine/types/theme';
 import { getPresentationTargets } from '../presentation/presentation-targets';
-import { refreshPresentationHostElements, uiTheme } from './controller-theme';
+import { refreshPresentationHostElements, createThemedUIContext, uiTheme } from './controller-theme';
 import type { UserThemeDraft } from '../../arona-clicker/types/user-theme';
 import { CORNER_RADIUS_MAX, CORNER_RADIUS_MIN, SKEW_X_DEG_MAX, SKEW_X_DEG_MIN } from '../presentation/presentation-config';
 import {
@@ -60,7 +63,7 @@ import {
 export function openGachaModal(ctrl: UIController): void {
   const modal = ctrl.modal.open({
     title: '招募补给 · Gacha',
-    body: renderGachaBody(createUIContext(ctrl.game)),
+    body: renderGachaBody(modalContext(ctrl)),
     width: 560,
   });
   // 弹窗挂在 body 级 .app-modal，不在 #app 内——bindActions 覆盖不到，
@@ -74,7 +77,7 @@ export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'o
   if (!spot || !ctrl.game.spotFunctionalitySystem.hasFunctionality(spot, ctrl.game.state, 'gacha')) return;
   const modalEl = ctrl.modal.open({
     title: `招募 · ${spot.name}`,
-    body: renderSpotGachaBody(createUIContext(ctrl.game), spotId),
+    body: renderSpotGachaBody(modalContext(ctrl), spotId),
     width: 560,
   });
   // 弹窗位于 body 级 .app-modal，单独绑定 Switch 与抽取按钮
@@ -95,7 +98,7 @@ export function openSpotGachaModal(ctrl: UIController, spotId: string, scope: 'o
 export function bindGachaButtons(ctrl: UIController, buttons: NodeListOf<HTMLButtonElement>, spotId?: string): void {
   if (!buttons.length) return;
   const surface = ctrl.getCurrentSurfaceToken();
-  const ctx = createUIContext(ctrl.game);
+  const ctx = modalContext(ctrl);
   buttons.forEach(button => {
     const host = button.closest('.app-modal');
     const current = () => ctrl.isSurfaceCurrent(surface) && (host ? ctrl.modal.owns(button) : ctrl.root.contains(button));
@@ -160,7 +163,7 @@ export function openEnhancementManager(ctrl: UIController): void {
   const render = () => {
     const modal = ctrl.modal.open({
       title: '当前游戏 · 强化管理',
-      body: renderEnhancementManager(createUIContext(ctrl.game)),
+      body: renderEnhancementManager(modalContext(ctrl)),
       footer: `<button class="primary-button modal-close">关闭</button>`,
       onClose: reason => { if (reason === 'close') ctrl.render(); },
     });
@@ -216,6 +219,10 @@ export function openSpotShopModal(ctrl: UIController, spotId: string): void {
   ctrl.render();
 }
 
+function modalContext(ctrl:UIController) {
+  return ctrl.nextTheme?createThemedUIContext(ctrl):createUIContext(ctrl.game);
+}
+
 const releaseThemeLayers = new WeakMap<Element, () => void>();
 function releaseThemeSession(modal: HTMLElement | undefined, id: string): void {
   if (modal) {
@@ -227,7 +234,7 @@ function releaseThemeSession(modal: HTMLElement | undefined, id: string): void {
 
 function previewUserTheme(ctrl: UIController, modal: Element, sessionId: string, draft: UserThemeDraft | null): void {
   if (!ctrl.modal.owns(modal) || modal.getAttribute('data-user-theme-session') !== sessionId) return;
-  if (modal.hasAttribute('data-editor-workspace-theme')) ctrl.activeEditorTheme()?.preview(draft);
+  if (modal.hasAttribute('data-editor-workspace-theme')) ctrl.activeEditorTheme()?.preview(draft,sessionId);
   else ctrl.commands.setUserThemePreview(draft);
 }
 
@@ -244,12 +251,12 @@ function openEditorWorkspaceTheme(ctrl: UIController): void {
   if (!theme) return;
   const session = theme.beginEdit();
   let modal: HTMLElement | undefined;
-  modal = ctrl.modal.open({ title: '编辑器主题', body: renderUserThemeEditor(createUIContext(ctrl.game), session, true, ['编辑器工作区']),
+  modal = ctrl.modal.open({ title: '编辑器主题', body: renderUserThemeEditor(modalContext(ctrl), session, true, ['编辑器工作区']),
     width: 420, panelClass: 'user-theme-modal', returnFocus: themeReturnFocus(ctrl),
     footer: '<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save>应用到编辑器</button>',
     onClose: reason => {
       releaseThemeSession(modal, session.id);
-      theme.preview(null);
+      theme.discard(session.id);
       if (reason !== 'dispose') ctrl.refreshTheme();
     },
   });
@@ -257,13 +264,13 @@ function openEditorWorkspaceTheme(ctrl: UIController): void {
   const panel = modal;
   panel.setAttribute('data-editor-workspace-theme', '');
   panel.dataset.userThemeSession = session.id;
-  theme.preview(session.draft);
+  theme.preview(session.draft,session.id);
   ctrl.refreshTheme();
   bindUserThemeDrag(panel);
   bindUserThemeEditor(ctrl, panel, session, true);
   panel.querySelector('[data-user-theme-save]')?.addEventListener('click', () => {
     if (!ctrl.modal.owns(panel) || ctrl.activeEditorTheme() !== theme || panel.dataset.userThemeSession !== session.id) return;
-    const issues = theme.apply(session.draft);
+    const issues = theme.apply(session.draft,session.id);
     if (issues.length) { showUserThemeError(panel, issues.join('；')); return; }
     ctrl.modal.close();
   });
@@ -274,10 +281,15 @@ export function openUserThemeEditor(ctrl: UIController): void {
   // 编辑器从主题浮窗打开时，保留浮窗在顶部重绘后的展开状态。
   const themeFloatWasOpen = ctrl.themeFloatOpen || Boolean(ctrl.root.querySelector('[data-theme-float].open'));
   if (themeFloatWasOpen) ctrl.themeFloatOpen = true;
-  const runtimeTheme = uiTheme(ctrl);
-  const initialPalette = runtimeTheme.palette.length > 0
-    ? runtimeTheme.palette
-    : [runtimeTheme.tokens.primary ?? '#6b8cff'];
+  const next=ctrl.nextTheme?createThemedUIContext(ctrl).next:undefined;
+  let initialPalette:string[];
+  if(next) {
+    initialPalette=[...next.root.slots.values.values()].map(c=>checked(serialize(c)));
+    if(!initialPalette.length)initialPalette=[checked(serialize(next.root.roles.primary.value))];
+  } else {
+    const runtimeTheme = uiTheme(ctrl);
+    initialPalette=runtimeTheme.palette.length?runtimeTheme.palette:[runtimeTheme.tokens.primary??'#6b8cff'];
+  }
   const session = ctrl.commands.beginUserThemeEdit(initialPalette);
   if ('ok' in session && !session.ok) {
     ctrl.modal.open({ title: '用户自定主题', body: `<p class="modal-empty">${ctrl.game.userThemeService.capability().active ? '编辑服务暂不可用' : '需要 Active Affector 开放主题编辑能力。'}</p>` });
@@ -287,7 +299,7 @@ export function openUserThemeEditor(ctrl: UIController): void {
   const current = session as import('../../arona-clicker/services/presentation/user-theme-service').UserThemeEditSession;
   let modal: HTMLElement | undefined;
   modal = ctrl.modal.open({
-    title: '用户自定主题', body: renderUserThemeEditor(createUIContext(ctrl.game), current, capability.active, capability.sources),
+    title: '用户自定主题', body: renderUserThemeEditor(modalContext(ctrl), current, capability.active, capability.sources),
     width: 420, panelClass: 'user-theme-modal', returnFocus: themeReturnFocus(ctrl),
     footer: `<button class="modal-close">取消</button><button class="primary-button" data-user-theme-save ${capability.active ? '' : 'disabled'}>保存并应用</button>`,
     onClose: reason => {
@@ -444,33 +456,35 @@ function bindUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: im
     }
     const code = input.parentElement?.querySelector('code'); if (code) code.textContent = input.value;
   }));
-  modal.querySelectorAll<HTMLInputElement>('[data-user-theme-palette]').forEach(input => input.addEventListener('input', () => {
-    if (!active) return;
-    const index = Number(input.dataset.userThemePalette);
-    const palette = [...(draft.palette ?? [])];
-    palette[index] = input.value;
-    draft.palette = palette;
-    previewUserTheme(ctrl, modal, session.id, draft);
-    ctrl.refreshTheme();
-    const code = input.parentElement?.querySelector('code'); if (code) code.textContent = input.value;
+  const syncPaletteWorkingView=()=>{
+    const view=withUserPaletteView(draft);
+    draft.palette=view.palette?[...view.palette]:undefined;draft.paletteUiEnabled=view.paletteUiEnabled?[...view.paletteUiEnabled]:undefined;
+    modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-palette-enable]').forEach(button=>{
+      const index=Number(button.dataset.userThemePaletteEnable),slot=draft.paletteV2?.entries[index],color=draft.palette?.[index];
+      const container=button.parentElement,input=container?.querySelector<HTMLInputElement>('[data-user-theme-palette]');
+      const clear=container?.querySelector<HTMLButtonElement>('[data-user-theme-palette-clear]'),code=container?.querySelector('code');
+      if(input){if(color)input.value=colorInputValue(color,'#6b8cff');input.disabled=!active||!slot;}
+      if(clear)clear.disabled=!active||!slot;
+      if(code)code.textContent=color||'无色';
+      button.disabled=!active||index>(draft.paletteV2?.entries.length??0);
+      button.textContent=slot?(slot.enabled===false?'仅头像':'参与 UI'):'添加颜色';
+    });
+  };
+  const replacePalette=(entries:readonly import('../../engine/theme-next/types').Slot[])=>{
+    draft.paletteV2={version:2,entries};syncPaletteWorkingView();
+    previewUserTheme(ctrl,modal,session.id,draft);ctrl.refreshTheme();
+  };
+  modal.querySelectorAll<HTMLInputElement>('[data-user-theme-palette]').forEach(input=>input.addEventListener('input',()=>{
+    if(!active)return;
+    const entries=[...(draft.paletteV2?.entries??[])],index=Number(input.dataset.userThemePalette);
+    if(!entries[index])return;
+    entries[index]={...entries[index],color:paintFromLabel(input.value)};replacePalette(entries);
   }));
-  modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-palette-clear]').forEach(button => button.addEventListener('click', () => {
-    if (!active) return;
-    const index = Number(button.dataset.userThemePaletteClear);
-    const palette = [...(draft.palette ?? [])];
-    palette.splice(index, 1);
-    while (palette.length > 0 && !palette[palette.length - 1]) palette.pop();
-    const enabled = [...(draft.paletteUiEnabled ?? [])];
-    enabled.splice(index, 1);
-    while (enabled.length > 0 && enabled[enabled.length - 1] === undefined) enabled.pop();
-    draft.palette = palette.length > 0 ? palette : undefined;
-    draft.paletteUiEnabled = palette.length > 0 ? enabled : undefined;
-    previewUserTheme(ctrl, modal, session.id, draft);
-    ctrl.refreshTheme();
-    const input = button.parentElement?.querySelector<HTMLInputElement>('input'); if (input) { input.value = '#6b8cff'; input.disabled = true; }
-    button.disabled = true;
-    const enable = button.parentElement?.querySelector<HTMLButtonElement>('[data-user-theme-palette-enable]'); if (enable) enable.textContent = '添加颜色';
-    const code = button.parentElement?.querySelector('code'); if (code) code.textContent = '未设置';
+  modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-palette-clear]').forEach(button=>button.addEventListener('click',()=>{
+    if(!active)return;
+    const entries=[...(draft.paletteV2?.entries??[])],index=Number(button.dataset.userThemePaletteClear);
+    if(!entries[index])return;
+    entries.splice(index,1);replacePalette(entries);
   }));
   modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-token-clear]').forEach(button => button.addEventListener('click', () => {
     if (!active) return;
@@ -486,27 +500,15 @@ function bindUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: im
     previewUserTheme(ctrl, modal, session.id, draft);
     ctrl.refreshTheme();
   }));
-  modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-palette-enable]').forEach(button => button.addEventListener('click', () => {
-    if (!active) return;
-    const index = Number(button.dataset.userThemePaletteEnable);
-    const palette = [...(draft.palette ?? [])];
-    if (index > palette.length) return;
-    if (index === palette.length) palette.push('#6b8cff');
-    const enabled = [...(draft.paletteUiEnabled ?? [])];
-    enabled[index] = enabled[index] === false;
-    draft.palette = palette;
-    draft.paletteUiEnabled = enabled;
-    const container = button.parentElement;
-    const input = container?.querySelector<HTMLInputElement>('[data-user-theme-palette]');
-    const clear = container?.querySelector<HTMLButtonElement>('[data-user-theme-palette-clear]');
-    const code = container?.querySelector('code');
-    const hasColor = Boolean(palette[index]);
-    if (input) { input.disabled = !hasColor; input.value = palette[index] ?? '#6b8cff'; }
-    if (clear) clear.disabled = !hasColor;
-    if (code) code.textContent = palette[index] ?? '无色';
-    button.textContent = hasColor ? (enabled[index] === false ? '仅头像' : '参与 UI') : '添加颜色';
-    previewUserTheme(ctrl, modal, session.id, draft); ctrl.refreshTheme();
+  modal.querySelectorAll<HTMLButtonElement>('[data-user-theme-palette-enable]').forEach(button=>button.addEventListener('click',()=>{
+    if(!active)return;
+    const entries=[...(draft.paletteV2?.entries??[])],index=Number(button.dataset.userThemePaletteEnable);
+    if(index>entries.length)return;
+    if(index===entries.length)entries.push(createPaletteSlot('#6b8cff'));
+    else entries[index]={...entries[index],enabled:entries[index].enabled===false};
+    replacePalette(entries);
   }));
+  syncPaletteWorkingView();
   modal.querySelectorAll<HTMLInputElement>('[data-user-theme-node]').forEach(input => input.addEventListener('input', () => {
     if (!active) return;
     const node = input.dataset.userThemeNode as import('../../engine/types/theme').ThemeNodeName;
@@ -550,7 +552,7 @@ function bindUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: im
   const targetOptions = modal.querySelector<HTMLElement>('[data-user-theme-target-options]');
   if (targetPicker) bindOverlayDrag(targetPicker, targetPicker.querySelector<HTMLElement>('.user-theme-target-picker-head'));
   const renderTargetOptions = (level: import('../presentation/presentation-targets').PresentationTargetLevel) => {
-    if (targetOptions) targetOptions.innerHTML = renderPresentationTargetOptions(createUIContext(ctrl.game), draft, level);
+    if (targetOptions) targetOptions.innerHTML = renderPresentationTargetOptions(modalContext(ctrl), draft, level);
   };
   targetOptions?.addEventListener('click', event => {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-user-theme-target-option]');
@@ -609,13 +611,15 @@ function bindUserThemeEditor(ctrl: UIController, modal: HTMLElement, session: im
 }
 
 function resolvedLayersForTarget(ctrl: UIController, target: ThemeLayerTargetRef): readonly BackgroundLayerDef[] {
-  const runtime = ctrl.activeEditorTheme()
-    ? ctrl.activeEditorTheme()?.resolve(false) ?? ctrl.game.colorSystem.selectorBaseTheme()
-    : uiTheme(ctrl);
+  const runtime = ctrl.nextTheme
+    ? ctrl.activeEditorTheme()?.rawTheme(false) ?? createThemedUIContext(ctrl).next?.input.definition ?? {}
+    : ctrl.activeEditorTheme()
+      ? ctrl.activeEditorTheme()?.resolve(false) ?? ctrl.game.colorSystem.selectorBaseTheme()
+      : uiTheme(ctrl);
   const hostId = target.kind === 'global' ? 'global' : target.hostId;
   const globalHost = runtime.presentation?.hosts?.find(item => item.id === 'global');
   if (hostId === 'global') {
-    return globalHost?.layers !== undefined ? globalHost.layers : runtime.background;
+    return globalHost?.layers !== undefined ? globalHost.layers : runtime.background??[];
   }
   let effectiveHostId = hostId;
   let host = runtime.presentation?.hosts?.find(item => item.id === effectiveHostId);
@@ -626,9 +630,9 @@ function resolvedLayersForTarget(ctrl: UIController, target: ThemeLayerTargetRef
   }
   if (!host) return [];
   const state = target.state ?? 'default';
-  if (state === 'default') return host.layers?.length ? host.layers : runtime.background;
+  if (state === 'default') return host.layers?.length ? host.layers : runtime.background??[];
   const stateLayers = host.states?.[state]?.layers;
-  if (!stateLayers?.length) return host.layers?.length ? host.layers : runtime.background;
+  if (!stateLayers?.length) return host.layers?.length ? host.layers : runtime.background??[];
   const stateIds = new Set(stateLayers.map(layer => layer.id).filter((id): id is string => Boolean(id)));
   return [...(host.layers ?? []).filter(layer => !layer.id || !stateIds.has(layer.id)), ...stateLayers];
 }
@@ -673,7 +677,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, sessi
   const initialTarget: ThemeLayerTargetRef | null = firstHost
     ? (firstHost.id === 'global' ? { kind: 'global' } : { kind: 'host', hostId: firstHost.id, state: 'default' })
     : null;
-  const overlay = ensureUserThemeLayerOverlay(createUIContext(ctrl.game), session.id, session.draft, active, initialTarget, initialTarget ? resolvedLayersForTarget(ctrl, initialTarget) : []);
+  const overlay = ensureUserThemeLayerOverlay(modalContext(ctrl), session.id, session.draft, active, initialTarget, initialTarget ? resolvedLayersForTarget(ctrl, initialTarget) : []);
   const shell = overlay.querySelector<HTMLElement>('[data-theme-layer-manager-shell]');
   if (!shell) return;
   ctrl.modal.include(modal, overlay);
@@ -722,7 +726,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, sessi
   const refreshList = (): void => {
     if (source && ui.target) source.textContent = layerManagerSourceLabel(session.draft, ui.target);
     if (!list) return;
-    reconcileList(renderLayerManagerList(createUIContext(ctrl.game), session.draft, ui.target, active, ui.target ? baselineFor(ui.target) : []));
+    reconcileList(renderLayerManagerList(modalContext(ctrl), session.draft, ui.target, active, ui.target ? baselineFor(ui.target) : []));
   };
   const openManager = (target: ThemeLayerTargetRef): void => {
     if (ui.dialogDraft && ui.dirty) {
@@ -760,7 +764,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, sessi
     if (!existing) return;
     ui.dialogTarget = target; ui.dialogLayerId = layerId; ui.dialogDraft = structuredClone(existing); ui.dirty = false;
     if (dialog) dialog.hidden = false;
-    if (form) form.innerHTML = renderLayerEditorForm(createUIContext(ctrl.game), ui.dialogDraft, active);
+    if (form) form.innerHTML = renderLayerEditorForm(modalContext(ctrl), ui.dialogDraft, active);
     form?.querySelector<HTMLElement>('[data-theme-layer-dialog-field="id"]')?.focus();
   };
   const preview = (): void => { previewUserTheme(ctrl, modal, session.id, session.draft); ctrl.refreshTheme(); if (ui.target?.kind === 'host' && ui.target.hostId) refreshPresentationHostElements(ctrl, [ui.target.hostId]); else refreshPresentationHostElements(ctrl); };
@@ -830,7 +834,7 @@ function bindUserThemeLayerManager(ctrl: UIController, modal: HTMLElement, sessi
   dialog?.querySelector<HTMLButtonElement>('[data-theme-layer-dialog-close]')?.addEventListener('click', () => closeDialog());
   dialog?.querySelector<HTMLButtonElement>('[data-theme-layer-dialog-cancel]')?.addEventListener('click', () => closeDialog());
   const rerenderForm = (): void => {
-    if (form && ui.dialogDraft) form.innerHTML = renderLayerEditorForm(createUIContext(ctrl.game), ui.dialogDraft, active);
+    if (form && ui.dialogDraft) form.innerHTML = renderLayerEditorForm(modalContext(ctrl), ui.dialogDraft, active);
   };
   const syncValueField = (): void => {
     const input = form?.querySelector<HTMLInputElement>('[data-theme-layer-dialog-field="value"]');
@@ -1004,7 +1008,7 @@ function refreshUserThemeEditor(ctrl: UIController, modal: HTMLElement, session:
   const body = modal.querySelector<HTMLElement>('.modal-body');
   if (!body) return;
   const capability = ctrl.game.userThemeService.capability();
-  body.innerHTML = renderUserThemeEditor(createUIContext(ctrl.game), session, active, ctrl.activeEditorTheme() ? ['编辑器工作区'] : capability.sources);
+  body.innerHTML = renderUserThemeEditor(modalContext(ctrl), session, active, ctrl.activeEditorTheme() ? ['编辑器工作区'] : capability.sources);
   body.querySelector<HTMLElement>('.user-theme-editor')?.setAttribute('data-theme-editor-current-section', section);
   body.querySelector<HTMLElement>('.user-theme-editor')?.setAttribute('data-theme-editor-current-filter', editor?.dataset.themeEditorCurrentFilter ?? 'all');
   body.querySelector<HTMLElement>(`[data-theme-editor-panel="${section}"]`)?.removeAttribute('hidden');
@@ -1023,7 +1027,7 @@ function refreshPresentationHostCard(ctrl: UIController, modal: HTMLElement, ses
   const host = session.draft.presentation?.hosts?.find(item => item.id === hostId);
   if (!card || !host) return;
   const cardOpen = (card as HTMLDetailsElement).open;
-  card.outerHTML = renderPresentationHostTarget(createUIContext(ctrl.game), host, active);
+  card.outerHTML = renderPresentationHostTarget(modalContext(ctrl), host, active);
   const nextCard = [...modal.querySelectorAll<HTMLElement>('[data-user-theme-host-card]')].find(item => item.dataset.userThemeHostCard === hostId) as HTMLDetailsElement | undefined;
   if (!nextCard) return;
   nextCard.open = cardOpen;

@@ -10,7 +10,7 @@ export type { StoryIdentityChange } from '../../../data-services/authoring/story
 export interface StoryAuthoringPreview {
   getView(): StoryPresentationView | null;
   getStory(): StoryView | null;
-  getProjection(): StoryAuthoringPreviewProjection | null;
+  getProjection(visual?:'legacy'|'next'): StoryAuthoringPreviewProjection | null;
   getSendState(): SendState;
   getDecisions(): StoryPreviewDecisions;
   decide(id: string, choices: Readonly<Record<string, StoryPreviewDecision>>): StoryAuthoringResult;
@@ -54,6 +54,7 @@ export interface StoryAuthoringPreviewProjection {
   readonly revision: number;
   readonly scene: { readonly type: 'area'; readonly id: string } | { readonly type: 'chara'; readonly id: string };
   readonly theme: { readonly tokens: Readonly<Record<string, string>>; readonly palette: readonly string[]; readonly background: readonly BackgroundLayerDef[] };
+  readonly themeInput?: import('../../services/presentation/next-theme-input').ThemeInput;
   readonly presentation: StoryPresentationSnapshot;
 }
 export type StoryAuthoringPreviewResult = { ok: true; preview: StoryAuthoringPreview; preparationNotice?: string } | { ok: false; message: string };

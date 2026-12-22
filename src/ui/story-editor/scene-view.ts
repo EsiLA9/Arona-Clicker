@@ -1,5 +1,7 @@
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 import type { StoryDef } from '../../data-services/contracts/story';
+import { css } from '../../engine/theme-next/color';
+import { nextThemeVars } from '../presentation/next-theme-vars';
 import { readableOnColor } from '../../engine/core/color';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
 import { themeTreeFromThemeDef, themeTreeToInlineStyle } from '../presentation/theme-tree';
@@ -39,7 +41,12 @@ export function renderStoryEditorScene(ctx: UIContext, scene: StoryDef['startCon
   const name = target?.label;
   const theme = target?.theme;
   let style = '';
-  if (target && !isChara) {
+  if (target && ctx.next) {
+    const {scheme}=ctx.next.entity(theme??{},ctx.next.root,id);
+    const vars=nextThemeVars(scheme);
+    style=Object.entries(vars).map(([name,value])=>name+':'+value).join(';');
+    if(isChara) style+=';--hero-gradient:'+css(scheme.roles.primary.value)+';--ink-on-panel-light:'+vars['--ink-on-primary'];
+  } else if (target && !isChara) {
     style = themeTreeToInlineStyle(themeTreeFromThemeDef(theme, key => ctx.game.registry.colorGroups.get(key)));
   } else if (target && isChara) {
     const primary = ctx.game.colorSystem.themeFromThemeDef(theme).primary ?? SYSTEM_DEFAULT_PRIMARY;

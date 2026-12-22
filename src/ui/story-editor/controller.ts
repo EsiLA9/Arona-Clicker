@@ -1,3 +1,4 @@
+import { copyPaletteSlot, createPaletteSlot, paintFromLabel } from '../../engine/theme-next/palette-document';
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 import { previewCommand } from './document-actions';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
@@ -72,7 +73,8 @@ import type { StoryAuthoringPatch, StoryAuthoringPreview, StoryAuthoringPreviewR
 import type { UIController } from '../controller/controller';
 import type { PanelState } from '../components/shared/app-shell';
 import type { UIContext } from '../runtime/context';
-import { createUIContext } from '../runtime/context';
+import { createUIContext, createNextUIContext } from '../runtime/context';
+import { createThemedUIContext } from '../controller/controller-theme';
 import { appendNode, bindStoryNodeToChoiceOption, bindStoryNodeToFlagReader, canBindStoryNodeToChoiceOption, canBindStoryNodeToFlagReader, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, editNode, editNodeFlag, isGeneratedStoryNodeId, moveNode, moveNodeToInsertionPoint, newStory, renameStory, renameStoryChoiceOptionId, renameStoryLocalFlag, renameStoryNodeId, selectStory, setInsertionPoint, storyDefinitionFromDraft, suggestStoryNodeId, unbindStoryNodeFromChoiceOption, type StoryDraftDocument, type StoryDraftNode } from './model';
 import { StoryDraftPersistence } from './persistence';
 import { ImageStore } from '../../data-services/assets/image-store';
@@ -280,7 +282,7 @@ export class StoryEditorController {
       }, () => this.requestRefresh());
     this.requiredFlagDropdown = new RequiredFlagDropdown(ctrl.root,
       () => this.isOpen() ? JSON.stringify([this.state.target,this.state.selectedNodeId]) : '',
-      () => requiredFlagOptions(this.state,storyRelationsForView(createUIContext(this.editorGame), this.state)));
+      () => requiredFlagOptions(this.state,storyRelationsForView(this.editorContext(), this.state)));
   }
 
   private get packQuery() { return this.ctrl.host.packs; }
@@ -318,6 +320,12 @@ export class StoryEditorController {
     return Boolean((query.getRunningPackId || query.getRunningStoryPackId) && query.getStoryPackSources);
   }
   private get registry() { return this.state.sourceRegistry ?? this.ctrl.game.registry; }
+  private editorContext(): UIContext {
+    const game=this.editorGame;
+    if (!this.ctrl.nextTheme) return createUIContext(game);
+    const themed=createThemedUIContext(this.ctrl);
+    return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,undefined,themed.next.root.recipe,themed.next.cache) : themed;
+  }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.authoringProjectIndex }); }
   private get advanced() { return editorLayout.state.mode === 'advanced'; }
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
@@ -574,7 +582,7 @@ export class StoryEditorController {
         const owner = action.dataset.directoryCreateOwner;
         this.closeEditorDialog();
         this.editorDialog = openActiveEditingPackPicker(this.ctrl.modal, {
-          catalog: this.packQuery, escapeHtml: createUIContext(this.editorGame).escapeHtml,
+          catalog: this.packQuery, escapeHtml: this.editorContext().escapeHtml,
           trigger: action, accept: pack => !owner || pack.modName === owner,
           onClose: () => { this.editorDialog = undefined; },
           onSelect: packId => {
@@ -697,7 +705,7 @@ export class StoryEditorController {
       button.closest('details.story-editor-sidebar-ops')?.removeAttribute('open');
       const sender = button.dataset.editorSender;
       if (sender) {
-        if (currentDraft(this.state) && storySenders(createUIContext(this.editorGame)).some(item => item.id === sender)) {
+        if (currentDraft(this.state) && storySenders(this.editorContext()).some(item => item.id === sender)) {
           composer(this.state).sender = sender;
         }
       } else this.action(button.dataset.editorAction ?? '', button);
@@ -1019,7 +1027,7 @@ export class StoryEditorController {
     // Use the scene actually displayed, including a historical start or move.
     const { sceneKind, sceneId } = card.dataset;
     if (!sceneId) return;
-    const target = storyEditorSceneTarget({ ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex },
+    const target = storyEditorSceneTarget({ ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex },
       sceneKind === 'area' ? { type: 'area', areaId: sceneId } : { type: 'chara', characterId: sceneId });
     if (!target) return;
     if (event.type === 'auxclick') {
@@ -1271,7 +1279,7 @@ export class StoryEditorController {
     if (type !== 'area' && type !== 'chara' || field === 'story-context-type' && valueAt(previous, ['type']) === type) return true;
     const id = field === 'story-context-type' ? '' : target.value;
     const property = type === 'area' ? referenceFields.startArea : referenceFields.startCharacter;
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.ctrl.authoringProjectIndex() };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.ctrl.authoringProjectIndex() };
     if (!resolveReference(property, id, storyReferenceOptions(ctx, property.kind, this.state)).canChoose) {
       this.ctrl.toast.show('引用不存在或不唯一，请重新选择。', 'error');
       return true;
@@ -1411,7 +1419,7 @@ export class StoryEditorController {
       this.ctrl.toast.show('插入位置已变化，请重新选择。', 'error');
       return;
     }
-    const sender = storySenders(createUIContext(this.editorGame)).find(item => item.id === composer(this.state).sender)
+    const sender = storySenders(this.editorContext()).find(item => item.id === composer(this.state).sender)
       ?? { id: 'narrator', label: '旁白' };
     const suffix = crypto.randomUUID().replace(/-/g, '');
     const id = `${kind}_${suffix}`;
@@ -2461,7 +2469,7 @@ export class StoryEditorController {
     const draft = currentAuthoringDraft(state);
     const suspended = suspendedStoryDraft(state);
     active.state.document = state.target ? {
-      target: { ...state.target }, name: storyEditorDocumentName(createUIContext(this.editorGame), state) ?? state.target.id,
+      target: { ...state.target }, name: storyEditorDocumentName(this.editorContext(), state) ?? state.target.id,
       packId: (suspended ?? draft)?.packSource?.packRecordId, draftId: (suspended ?? draft)?.draftId,
     } : undefined;
     active.state.unavailable = false;
@@ -3171,7 +3179,7 @@ export class StoryEditorController {
       }
       if (sender) {
         const draft = currentDraft(this.state);
-        if (draft && storySenders(createUIContext(this.editorGame)).some(item => item.id === sender)) composer(this.state).sender = sender;
+        if (draft && storySenders(this.editorContext()).some(item => item.id === sender)) composer(this.state).sender = sender;
       } else if (element.hasAttribute('data-story-remove-readonly')) this.removeReadonlyProperty(element);
       else if (element.dataset.storyRowAction || element.dataset.storyConditionAdd || element.dataset.storyInitBranch || element.dataset.storyInitCondition || element.dataset.storyInitObject !== undefined || element.dataset.storyInitValue) this.propertyAction(element);
       else {
@@ -3248,7 +3256,10 @@ export class StoryEditorController {
       if(target.hasAttribute('data-theme-content-path')){
         const edit=this.state.themeContentEdit;const path=this.parsePropertyPath(target.dataset.themeContentPath);if(!edit||!path)return;
         let value:unknown=target.value;
-        if(target.dataset.themeContentKind==='boolean')value=target.value==='true';
+        if(target.dataset.themeContentKind==='paint'){
+          if(!target.value.trim()&&path[0]==='roleColors'){writeThemeContentValue(edit.draft,path,undefined,true);edit.error=undefined;this.requestRefresh();return;}
+          value=paintFromLabel(target.value.trim());
+        }else if(target.dataset.themeContentKind==='boolean')value=target.value==='true';
         else if(target.dataset.themeContentKind==='number'&&target.value.trim()&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(target.value)&&Number.isFinite(Number(target.value)))value=Number(target.value);
         writeThemeContentValue(edit.draft,path,value);edit.error=undefined;this.requestRefresh();return;
       }
@@ -3272,7 +3283,7 @@ export class StoryEditorController {
         if (nodeId && node?.id === nodeId) editStoryNodeBody(draft, nodeId, target.value);
         this.requestRefresh(); return;
       }
-      const senders = storySenders(createUIContext(this.editorGame));
+      const senders = storySenders(this.editorContext());
       if (target.hasAttribute('data-editor-composer-text')) composer(this.state).text = target.value;
       else if (target.dataset.editorField === 'name') renameStory(this.state, target.value);
       else if (draft && target.dataset.editorField === 'story-context-type' && event.type === 'change') {
@@ -3368,7 +3379,7 @@ export class StoryEditorController {
         const draft = currentDraft(this.state), item = this.draggingItem;
         if (!draft || this.state.target?.kind !== 'story' || this.writeBlocked || item?.kind !== 'story-node' || item.draftId !== draft.draftId || !event.dataTransfer?.types.includes(STORY_EDITOR_DRAG_TYPE)) return;
         for (const row of root.querySelectorAll<HTMLElement>('[data-story-drop-target="story-flag-table"]')) if (row !== flagRow) this.clearFlagTableDrop(row);
-        const plan = flagRow.dataset.storyFlagKind === 'local' ? canBindFlagTableNode(draft,currentRelatedFlagCatalog(createUIContext(this.editorGame),this.state),flagRow.dataset.storyFlagName!,flagRow.dataset.storyFlagScope!,item.nodeId) : {ok:false as const};
+        const plan = flagRow.dataset.storyFlagKind === 'local' ? canBindFlagTableNode(draft,currentRelatedFlagCatalog(this.editorContext(),this.state),flagRow.dataset.storyFlagName!,flagRow.dataset.storyFlagScope!,item.nodeId) : {ok:false as const};
         flagRow.classList.toggle('is-drop-target',plan.ok); flagRow.classList.toggle('is-drop-invalid',!plan.ok);
         const status = plan.ok ? plan.changed ? '可绑定' : '已绑定' : '不可绑定';
         flagRow.dataset.storyFlagDropStatus = status;
@@ -3433,7 +3444,7 @@ export class StoryEditorController {
         const draft = currentDraft(this.state), item = readStoryDragItem(event);
         if (!draft || this.state.target?.kind !== 'story' || this.writeBlocked || item?.kind !== 'story-node' || item.draftId !== draft.draftId) return;
         event.preventDefault();
-        const result = flagRow.dataset.storyFlagKind === 'local' ? bindFlagTableNode(draft,currentRelatedFlagCatalog(createUIContext(this.editorGame),this.state),flagRow.dataset.storyFlagName!,flagRow.dataset.storyFlagScope!,item.nodeId) : {ok:false,reason:'全局标记不能作为节点的局部执行条件。'};
+        const result = flagRow.dataset.storyFlagKind === 'local' ? bindFlagTableNode(draft,currentRelatedFlagCatalog(this.editorContext(),this.state),flagRow.dataset.storyFlagName!,flagRow.dataset.storyFlagScope!,item.nodeId) : {ok:false,reason:'全局标记不能作为节点的局部执行条件。'};
         this.state.error = result.ok ? null : result.reason;
         this.state.inspectorView = 'story'; this.state.storyInspectorTab = 'flags';
         this.clearFlagTableDrop(flagRow);
@@ -3685,7 +3696,7 @@ export class StoryEditorController {
   private openNodeIdPrompt(nodeId: string, initialValue: string): void {
     const draftId = currentDraft(this.state)?.draftId;
     if (!draftId) return;
-    const ctx = createUIContext(this.editorGame);
+    const ctx = this.editorContext();
     const panel = this.ctrl.modal.open({ appearance: 'editor', title: '更改节点 ID', width: 440,
       body: `<p>建议使用便于辨认的手写 ID。ID 会定位已保存的播放游标；改名后旧游标将从 StoryEntry 重新开始。发布内容后尽量不要再改。</p><label class="editor-author-property">节点 ID<input data-story-generated-node-id value="${ctx.escapeHtml(initialValue)}" autocomplete="off"></label><p class="editor-author-error" data-story-generated-node-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">保留当前 ID</button><button type="button" class="primary-button" data-modal-action="rename-story-node-id">更改 ID</button>',
@@ -3738,8 +3749,8 @@ export class StoryEditorController {
     if (!owner || !row || this.writeBlocked) return;
     const { storyFlagName: name, storyFlagKind: kind, storyFlagScope: scope } = row.dataset;
     if (!name || !kind || !scope) return;
-    const ctx = createUIContext(this.editorGame);
-    const catalog = () => currentRelatedFlagCatalog(createUIContext(this.editorGame), this.state);
+    const ctx = this.editorContext();
+    const catalog = () => currentRelatedFlagCatalog(this.editorContext(), this.state);
     const { locations, external } = storyFlagRenameUses(catalog(), owner.document.id, kind, name, scope);
     if (!locations.length) return;
     for (const form of this.ctrl.root.querySelectorAll('.story-editor-flag-rename-form')) form.remove();
@@ -3787,7 +3798,7 @@ export class StoryEditorController {
     const optionIndex = Number(button.dataset.storyOptionIndex);
     const oldId = button.dataset.storyOptionId;
     if (!draft || !nodeId || !Number.isInteger(optionIndex) || !oldId) return;
-    const ctx = createUIContext(this.editorGame);
+    const ctx = this.editorContext();
     const panel = this.ctrl.modal.open({ appearance: 'editor', title: '更改选项 ID', width: 440,
       body: `<p>建议使用便于辨认的手写 ID。保存内容后若旧游标无法匹配，会从 StoryEntry 重新开始；发布后尽量不要改。</p><label class="editor-author-property">选项 ID<input data-story-option-id-input value="${ctx.escapeHtml(oldId)}" autocomplete="off"></label><p class="editor-author-error" data-story-option-id-error hidden></p>`,
       footer: '<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="rename-story-option-id">更改 ID</button>',
@@ -3853,7 +3864,14 @@ export class StoryEditorController {
       const result=action==='preview'?editor?.preview(edit.session.sessionId,edit.draft):editor?.save(edit.session.sessionId,edit.draft);
       if(!result){edit.error='主题内容编辑服务不可用。';return;}
       if(!result.ok){edit.error=result.message;return;}
-      if(action==='preview'){edit.previewing=true;edit.error=undefined;this.ctrl.activeEditorTheme()?.previewContent(this.ctrl.game.colorSystem.runtimeTheme());this.ctrl.refreshTheme();return;}
+      if(action==='preview'){
+        edit.previewing=true;edit.error=undefined;
+        const group=edit.session.target.kind==='color-group'?edit.draft as import('../../data-services/contracts/color').ColorGroupDef:undefined;
+        const raw=group?{colorGroupId:group.id}:edit.draft as import('../../engine/types/theme').ThemeDef;
+        this.ctrl.activeEditorTheme()?.previewDefinition(raw,group);
+        if(!this.ctrl.nextTheme)this.ctrl.activeEditorTheme()?.previewContent(this.ctrl.game.colorSystem.runtimeTheme());
+        this.ctrl.refreshTheme();return;
+      }
       this.ctrl.activeEditorTheme()?.previewContent();
       this.state.themeContentEdit=undefined;this.state.notice='主题定义已保存到所选编辑态数据包。';this.ctrl.refreshTheme();return;
     }
@@ -3864,13 +3882,13 @@ export class StoryEditorController {
       if(!name||['__proto__','constructor','prototype'].includes(name)||(current&&typeof current==='object'&&Object.prototype.hasOwnProperty.call(current,name))){edit.error='请输入未重复的合法键名。';return;}
       writeThemeContentValue(edit.draft,[...path,name],'');edit.error=undefined;return;
     }
-    if(action==='add-slot'){
-      if(!Array.isArray(current)||current.length>=6){edit.error='色槽最多六个。';return;}current.push({role:'accent',color:'#ffffff'});edit.error=undefined;return;
-    }
-    if(action==='add-palette'){
-      const theme=edit.draft as {colorGroupId?:string;palette?:string[]};const inherited=theme.colorGroupId?this.registry.colorGroups.get(theme.colorGroupId)?.slots.map(slot=>slot.color).slice(0,6)??[]:[];
-      const palette=Array.isArray(current)?current as string[]:[];if(palette.length>=6){edit.error='色板最多六色。';return;}
-      if(!Array.isArray(current)&&inherited.length)theme.palette=[...inherited];else{theme.palette=palette;theme.palette.push(inherited[palette.length]??inherited.at(-1)??'');}edit.error=undefined;return;
+    if(action==='add-slot'||action==='add-palette'||action==='copy-slot'){
+      const theme=edit.draft as import('../../engine/types/theme').ThemeDef;
+      const currentEntries=theme.paletteV2?.entries??[];
+      if(currentEntries.length>=6){edit.error='色板最多六色。';return;}
+      const index=Number(target.dataset.themeContentIndex);
+      const slot=action==='copy-slot'&&currentEntries[index]?copyPaletteSlot(currentEntries[index]):createPaletteSlot('#ffffff',action==='add-slot'?'accent':undefined);
+      theme.paletteV2={version:2,entries:[...currentEntries,slot]};edit.error=undefined;return;
     }
     if(action==='add-layer'){
       if(!Array.isArray(current))writeThemeContentValue(edit.draft,path,[]);
@@ -4014,7 +4032,7 @@ export class StoryEditorController {
   private updateAuthoringPreview(error = this.state.preview?.error): void {
     if (!this.preview) return;
     if (!this.isOpen()) { this.closeAuthoringPreview(); return; }
-    const playback = this.preview.getView(); const story = this.preview.getStory(); const projection = this.preview.getProjection();
+    const playback = this.preview.getView(); const story = this.preview.getStory(); const projection = this.preview.getProjection(this.ctrl.nextTheme?'next':'legacy');
     const decisions = this.preview.getDecisions();
     const send = this.preview.getSendState();
     const signature = JSON.stringify([playback?.replayId, playback?.revision, playback?.phase, playback?.banner?.title, story, projection, send,
@@ -4084,7 +4102,7 @@ export class StoryEditorController {
     return true;
   }
   private reviewEntryActivation(draft: import('./model').StoryDraft, next: EntryActivation, entry?: StoryEntryDef): void {
-    const e=createUIContext(this.editorGame).escapeHtml;
+    const e=this.editorContext().escapeHtml;
     const previous=entry ? JSON.stringify(entry.activation) : undefined;
     const describe=(value:EntryActivation):string=>value.kind==='active'?`主动接取；${value.fallback?.kind==='fixed-area'?`接取地区 ${value.fallback.areaId}`:value.fallback?'当前地区兜底':'不兜底投放'}`:value.kind==='random'?`随机抽取；基础权重 ${value.weight}；${value.repeatable?'可重复触发':'单次触发'}；冷却 ${value.cooldownFrames ?? 0} 帧`:`角色阶段；${value.when.kind==='level'?`好感等级 ${value.when.level}`:`前置故事 ${value.when.storyId}`}；冷却 ${value.cooldownFrames ?? 0} 帧`;
     this.ctrl.modal.open({appearance:'editor',title:entry?'更改激活配置':'新建好感／角色阶段入口',width:560,
@@ -4401,7 +4419,7 @@ export class StoryEditorController {
       if (target instanceof HTMLSelectElement && target.selectedOptions[0]?.disabled) return true;
       const field = target.dataset.editorField;
       if (field === 'sender' && node.type === 'talklet') {
-        const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+        const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
         return editNode(scopedState, 'sender', target.value, storySenders(ctx));
       }
       if (field && ['requires-flag', 'local-flag-op', 'local-flag-name', 'local-flag-type', 'local-flag-value'].includes(field)) {
@@ -4540,7 +4558,7 @@ export class StoryEditorController {
   }
   private prepareReferenceControls(root: ParentNode): void {
     const readOnly = !this.authorViewWritable;
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     const stories = storyReferenceDocuments(ctx, this.state);
     const entries = storyEntries(this.state, ctx.game.registry.storyEntries);
     const linked = root.querySelector('[data-linked-story-attachment]') ? this.readSelectedStoryReference(this.authoringProjectIndex) : undefined;
@@ -4629,7 +4647,7 @@ export class StoryEditorController {
       this.openWorkingEntryStoryNavi(field, anchor, live, query);
       return;
     }
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     this.selectionNaviOpen = true;
     const fieldChoices = new Set(referenceChoices(field).filter(row => !row.disabled).map(row => row.value));
     const storyRows = kind === 'story' ? conditionReferenceChoices(ctx, this.state, kind, [])
@@ -4750,12 +4768,12 @@ export class StoryEditorController {
       const projected = draft && working ? { ...draft, document: working.row.value as StoryDraft['document'] } : undefined;
       const state = projected ? { ...this.state, drafts: this.state.drafts.map(item => item === draft ? projected : item),
         prototypeDocument: this.state.prototypeDocument === draft ? projected : this.state.prototypeDocument } : this.state;
-      return buildStoryFlagCatalog(state, storyRelationsForView(createUIContext(this.editorGame), state), storyRelationTarget(state, target));
+      return buildStoryFlagCatalog(state, storyRelationsForView(this.editorContext(), state), storyRelationTarget(state, target));
     };
     const live = () => this.isOpen() && input.isConnected && !input.disabled && !input.readOnly && (!this.writeBlocked || fileNode())
       && this.state.target?.kind === target.kind && this.state.target.id === target.id && this.state.selectedNodeId === nodeId;
     this.selectionNaviOpen = true;
-    openLocalFlagNavi(this.ctrl.modal,createUIContext(this.editorGame),catalog(),{
+    openLocalFlagNavi(this.ctrl.modal,this.editorContext(),catalog(),{
       current:input.value,includeInternal,
       close:()=>{ this.selectionNaviOpen=false; if (input.isConnected) input.focus({preventScroll:true}); },
       select:(name,scope)=>{
@@ -4781,12 +4799,12 @@ export class StoryEditorController {
   private confirmFlagImport(key: string): void {
     const owner = currentDraft(this.state);
     if (!owner || this.writeBlocked) return;
-    const relations = storyRelationsForView(createUIContext(this.editorGame), this.state);
+    const relations = storyRelationsForView(this.editorContext(), this.state);
     const boundary = buildStoryFlagCatalog(this.state, relations, storyRelationTarget(this.state, { kind: 'story', id: owner.document.id }),true).boundaries.find(item => item.key === key);
     if (!boundary || boundary.missing) return;
     const entry = relationEntry(relations, boundary.call.to)!;
     const name = entry.openingTitle || entry.id;
-    this.ctrl.modal.open({ appearance: 'editor', title: '获取 Entry 的 flag 信息', body: `<p>是否将“${createUIContext(this.editorGame).escapeHtml(name)}”涉及的 flag 纳入当前故事的清单？内部局部标记仍属于该 Entry，不会自动添加到回传白名单。</p>`,
+    this.ctrl.modal.open({ appearance: 'editor', title: '获取 Entry 的 flag 信息', body: `<p>是否将“${this.editorContext().escapeHtml(name)}”涉及的 flag 纳入当前故事的清单？内部局部标记仍属于该 Entry，不会自动添加到回传白名单。</p>`,
       footer: '<button type="button" class="mini-action" data-modal-action="flag-import-no">不获取</button><button type="button" class="mini-action" data-modal-action="flag-import-yes">获取信息</button>',
       onAction: action => {
         if (!['flag-import-no', 'flag-import-yes'].includes(action) || currentDraft(this.state) !== owner) return;
@@ -4867,7 +4885,7 @@ export class StoryEditorController {
 
   private createStoryInMod(): void {
     if (this.state.storageBlocked) return;
-    const packs=storyEditingMods(this.ctrl.game), e=createUIContext(this.editorGame).escapeHtml;
+    const packs=storyEditingMods(this.ctrl.game), e=this.editorContext().escapeHtml;
     const preferred=currentAuthoringDraft(this.state)?.targetPackId ?? this.state.targetPackId;
     const defaultId = packs.some(pack => (pack.packRecordId ?? pack.id) === preferred) ? preferred! : packs[0]?.packRecordId ?? packs[0]?.id ?? '';
     const storyFiles = (id: string): string => {
@@ -4961,7 +4979,7 @@ export class StoryEditorController {
     const draft = currentAuthoringDraft(this.state);
     if (!draft || this.state.storageBlocked || !this.state.sourceSelection?.startsWith('draft:')) return;
     const packs = storyEditingMods(this.ctrl.game);
-    const e = createUIContext(this.editorGame).escapeHtml;
+    const e = this.editorContext().escapeHtml;
     this.closeEditorDialog();
     this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
       title: '另存正文', panelClass: 'story-editor-identity',
@@ -5015,7 +5033,7 @@ export class StoryEditorController {
     const name = trigger.querySelector('strong')?.textContent ?? id;
     const scope = kind === 'story' ? '$document' : '$authoring';
     this.closeEditorDialog();
-    this.editorDialog = openStoryCardGradientDialog(this.ctrl.modal, createUIContext(this.editorGame), trigger, target, name, original, storyEntryType(entry), gradient => {
+    this.editorDialog = openStoryCardGradientDialog(this.ctrl.modal, this.editorContext(), trigger, target, name, original, storyEntryType(entry), gradient => {
       const style = storyCardStyle(kind, id, gradient);
       for (const card of this.ctrl.root.querySelectorAll<HTMLElement>('[data-story-target-kind][data-story-target-id]')) {
         if (card.dataset.storyTargetKind === kind && card.dataset.storyTargetId === id) card.setAttribute('style', style);
@@ -5157,7 +5175,9 @@ export class StoryEditorController {
     const archiveSource = state.archiveTarget && state.archiveTarget.sourceKey !== resource.sourceKey
       ? parseStoryExplorerSource(state.archiveTarget.sourceKey) : undefined;
     const archiveProjection = archiveSource ? this.syncStoryExplorerSource(archiveSource) : sourceProjection;
-    const ctx = createUIContext(storySourceGame(this.ctrl.game, sourceProjection));
+    const sourceGame=storySourceGame(this.ctrl.game,sourceProjection);
+    const input=this.ctrl.nextTheme?createThemedUIContext(this.ctrl).next?.input:undefined;
+    const ctx=input?createNextUIContext(sourceGame,input):createUIContext(sourceGame);
     const registry = ctx.game.registry;
     const directoryDrafts = [...new Map([...sourceProjection.drafts, ...archiveProjection.drafts].map(draft => [draft.draftId, draft])).values()];
     const archiveRegistry = archiveProjection.sourceRegistry ?? registry;
@@ -5274,7 +5294,7 @@ export class StoryEditorController {
     const editTargets = this.catalogEditTargets(entries);
     const originalCatalogs = new Map([...entries].map(([id, row]) => [id, JSON.stringify(row.catalog)]));
     const draftNames = new Map(this.state.drafts.map(item => [item.document.id, item.document.name]));
-    const ctx = createUIContext(this.editorGame);
+    const ctx = this.editorContext();
     this.closeEditorDialog();
     this.editorDialog = openStoryCatalogDialog(this.ctrl.modal, ctx, trigger, {
       entry,
@@ -5399,7 +5419,7 @@ export class StoryEditorController {
     if (fileNode && !optionId) return;
     const original = fileNode ? valueAt(fileNode, path) : readProperty(draft, node.id, path);
     const signature = JSON.stringify(original);
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     const writeWorkingChoice = (condition: unknown): string | undefined => {
       const now = this.readWorkingTarget();
       if (!this.isOpen() || !trigger.isConnected || !now || !working || now.copy.recordId !== working.copy.recordId
@@ -5557,7 +5577,7 @@ export class StoryEditorController {
   }
 
   private workingEntryReference(ref: Parameters<typeof storyReferenceOptions>[1], value: unknown): boolean {
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     return !storyReferenceOptions(ctx, ref, this.state).some(option => option.value === value && !option.disabled);
   }
 
@@ -5640,7 +5660,7 @@ export class StoryEditorController {
     const to = next.kind === 'active' ? 'activeStories' : 'passiveStories';
     const files = this.workingEntryTables(opened.copy, to, opened.path);
     const preferred = files.find(file => file.path === opened.path)?.path ?? (files.length === 1 ? files[0].path : undefined);
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     const e = ctx.escapeHtml;
     const owners = next.kind === 'affection' ? storyReferenceOptions(ctx, 'variant') : [];
     const names = { active: '主动接取', random: '随机抽取', affection: '好感／角色阶段' };
@@ -5675,7 +5695,7 @@ export class StoryEditorController {
     const rename = trigger.dataset.workingEntryAction === 'rename';
     const identity = parseEntityId(opened.row.id);
     if (!identity) return;
-    const e = createUIContext(this.editorGame).escapeHtml;
+    const e = this.editorContext().escapeHtml;
     this.reviewWorkingEntryChange(trigger, rename ? '更改 Entry ID' : '删除入口',
       rename ? `<label>入口 ID <code>${e(opened.row.id)}</code><input data-working-entry-new-name value="${e(identity.name)}"></label>`
         : `<p>从工作文件删除 ${e(opened.row.id)}？</p>`, opened, async (panel, current, canWrite) => {
@@ -5721,7 +5741,7 @@ export class StoryEditorController {
     const table = kind === 'active' ? 'activeStories' : 'passiveStories';
     const files = this.workingEntryTables(opened.copy, table, opened.path);
     const preferred = files.find(file => file.path === opened.path)?.path ?? (files.length === 1 ? files[0].path : undefined);
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     const e = ctx.escapeHtml;
     this.reviewWorkingEntryChange(trigger, '新增 Entry', `<label>入口名称<input data-working-entry-new-name value="${e(identity.name)}"></label>
       ${opened.copy.entityFileMod ? '' : `<label>目标工作文件<select data-working-entry-file><option value="">请选择</option>${files.map(file =>
@@ -5818,7 +5838,7 @@ export class StoryEditorController {
     const declared = files.filter(file => Array.isArray(file.document.passivePools));
     const targets = declared.length ? declared : files.filter(file => file.path === entry.path);
     const preferred = targets.find(file => file.path === entry.path)?.path ?? (targets.length === 1 ? targets[0].path : undefined);
-    const e = createUIContext(this.editorGame).escapeHtml;
+    const e = this.editorContext().escapeHtml;
     this.reviewWorkingEntryChange(trigger, '新增关联抽取池', `<label>池 ID 名称<input data-working-pool-name value="${e(identity.name)}"></label>
       ${entry.copy.entityFileMod ? '' : `<label>工作文件<select data-working-pool-file><option value="">请选择</option>${targets.map(file =>
         `<option value="${e(file.path)}"${file.path === preferred ? ' selected' : ''}>${e(file.path)}</option>`).join('')}</select></label>`}`,
@@ -5917,7 +5937,7 @@ export class StoryEditorController {
     const field = entryConditionField(path);
     const original = this.workingEntryOutcomeValue(opened, path);
     const fingerprint = JSON.stringify(this.workingEntryOutcomeValue(opened, [path[0]]));
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     const onClose = () => { this.editorDialog = undefined; };
     const commit = (value: unknown, incomplete = false): string | undefined => {
       const current = this.readWorkingTarget();
@@ -5949,7 +5969,7 @@ export class StoryEditorController {
     const opened = this.readWorkingTarget();
     if (opened?.kind !== 'entry' || opened.hasPending('triggerCondition') || this.state.storageBlocked) return;
     const original = opened.row.value.triggerCondition;
-    const ctx = { ...createUIContext(this.editorGame), authoringProjectIndex: this.authoringProjectIndex };
+    const ctx = { ...this.editorContext(), authoringProjectIndex: this.authoringProjectIndex };
     this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
       original, label: '触发条件', plainRoot: true,
       targets: STORY_CONDITION_TARGETS.filter(([target]) => target !== 'visitedStoryInChain'),
@@ -5994,7 +6014,7 @@ export class StoryEditorController {
     const key = structuredKey(draft, scope, path);
     const original = valueAt(entry, relative);
     const originalSignature = JSON.stringify(original);
-    const ctx = createUIContext(this.editorGame);
+    const ctx = this.editorContext();
     this.editorDialog = openConditionTreeDialog(this.ctrl.modal, ctx, trigger, {
       original,
       label: field.label,
@@ -6047,7 +6067,7 @@ export class StoryEditorController {
     const draft=currentDraft(this.state);
     const fileBacked = Boolean(draft?.targetPackId && this.ctrl.workbenchContentRuntime?.workingCopies.owns(draft.targetPackId));
     if (!draft || this.writeBlocked && !fileBacked) return;
-    const fromId=draft.document.id, mod=fromId.split(':')[0], e=createUIContext(this.editorGame).escapeHtml;
+    const fromId=draft.document.id, mod=fromId.split(':')[0], e=this.editorContext().escapeHtml;
     const packs=storyEditingMods(this.ctrl.game).filter(pack=>pack.modName===mod && (!draft.targetPackId || (pack.packRecordId ?? pack.id)===draft.targetPackId));
     const preferred=draft.targetPackId ?? this.state.targetPackId ?? (packs.length===1 ? packs[0].packRecordId ?? packs[0].id : '');
     let selected: ReturnType<typeof storyEditingMod> | undefined;
@@ -6147,7 +6167,7 @@ export class StoryEditorController {
     const identity = parseEntityId(opened.id);
     if (!identity) return false;
     const actor = trigger ?? this.ctrl.root;
-    const e = createUIContext(this.editorGame).escapeHtml;
+    const e = this.editorContext().escapeHtml;
     if (!rename) {
       this.reviewWorkingEntryChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>其他对象的引用会保留，可从引用诊断定位。</p>`,
         opened, async (panel, current, canWrite) => {
@@ -6293,7 +6313,7 @@ export class StoryEditorController {
     else if (action === 'delete-node') deleteNode(this.state);
     else if (action === 'up' || action === 'down') moveNode(this.state, action === 'up' ? -1 : 1);
     else if (action === 'send' || action === 'click' || action === 'operation' || action === 'transfer' || action === 'moveToArea' || action === 'moveToCharaspace') {
-      const added = appendNode(this.state, action === 'send' ? 'text' : action, storySenders(createUIContext(this.editorGame)));
+      const added = appendNode(this.state, action === 'send' ? 'text' : action, storySenders(this.editorContext()));
       if (added) { this.state.inspectorView = 'node'; this.revealNodeId = added.id; }
     } else if (action === 'delete-draft') this.confirmDelete();
   }

@@ -160,6 +160,7 @@ export class ModalManager {
     root.className = 'app-modal is-open';
     root.innerHTML = renderModalShell(opts);
     const panel = root.querySelector<HTMLElement>('.modal-panel')!;
+    panel.dataset.themeHostId='modal';
     const view: Presentation = { root, panel, options: opts,
       openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited, related: new Set() };
 
@@ -191,6 +192,19 @@ export class ModalManager {
     return panel;
   }
 
+  /** Presentation follows the opening host rather than the body placement.
+   * Resolve an existing replacement trigger when the original is reconstructed. */
+  presentationOpener(target:Node):HTMLElement|undefined {
+    const view=this.current;if(!view||!owns(view,target))return;
+    for(const resolve of view.openers){
+      const candidate=resolve();
+      if(candidate?.isConnected&&!owns(view,candidate))return candidate;
+      if(candidate?.id){
+        const replacement=view.root.ownerDocument.getElementById(candidate.id);
+        if(replacement&&!owns(view,replacement))return replacement;
+      }
+    }
+  }
   /** Register a separately positioned, session-bound control surface (e.g. theme layers). */
   include(panel: HTMLElement, surface: HTMLElement): void {
     if (this.current?.panel === panel && surface.ownerDocument === panel.ownerDocument) this.current.related.add(surface);

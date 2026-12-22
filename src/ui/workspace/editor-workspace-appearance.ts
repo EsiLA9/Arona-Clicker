@@ -1,7 +1,11 @@
+import { resolveTheme as resolveLegacyColorGroup } from '../../arona-clicker/services/progression/color-system';
+import { legacyGroupSlots, legacyThemePalette, legacyRoleColors, withUserPaletteView, withoutLegacyPalette } from '../../engine/theme-next/palette-document';
 import type { GameReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { UserThemeDraft } from '../../arona-clicker/types/user-theme';
 import { normalizeUserThemeLayerIds, validateUserThemeDraft, type UserThemeEditSession } from '../../arona-clicker/services/presentation/user-theme-service';
 import { RuntimeThemeManager, type ResolvedTheme, type ThemeLayer } from '../../engine/core/theme-runtime';
+import type { CompileOptions } from '../../arona-clicker/services/presentation/next-theme-content';
+import type { ColorGroupDef } from '../../data-services/contracts/color';
 import type { ThemeDef } from '../../engine/types/theme';
 import { SYSTEM_DEFAULT_PRIMARY } from '../../engine/core/theme-defaults';
 import { buildThemeTree, deriveNode, type ThemeTree } from '../presentation/theme-tree';
@@ -37,6 +41,26 @@ export class EditorWorkspaceTheme {
   label = '打开时主题';
   custom?: UserThemeDraft;
   private previewTheme?: ResolvedTheme;
+  private rawInitial?: ThemeDef;
+  private rawCommitted?: ThemeDef;
+  private rawPreview?: ThemeDef;
+  private committedOptions:CompileOptions={};
+  private initialOptions:CompileOptions={};
+  private previewOptions?:CompileOptions;
+  private previewGroup?: ColorGroupDef;
+  private rawRevision = 0;
+  private appliedRevision = 0;
+  private previewOwner?: string;
+  private readonly editSessions=new Map<string,number>();
+  private readonly ownerId=crypto.randomUUID();
+  private legacyCurrent = true;
+  /** Immutable input snapshot for the independent pipeline. Never a reconstructed solved theme. */
+  rawTheme(includePreview = true): ThemeDef {
+    return structuredClone((includePreview ? this.rawPreview : undefined) ?? this.rawCommitted ?? this.rawInitial ?? {});
+  }
+  rawOptions(includePreview=true):CompileOptions{return structuredClone((includePreview&&this.previewOptions)||this.committedOptions);}
+  rawPreviewGroup(): ColorGroupDef | undefined { return this.previewGroup && structuredClone(this.previewGroup); }
+  get revision(): number { return this.rawRevision; }
   private initial = defaultEditorTheme;
   private initialFailed = false;
   private committed = defaultEditorTheme;
@@ -44,8 +68,13 @@ export class EditorWorkspaceTheme {
   private restoring = true;
 
   constructor(private readonly game: GameReadModel, initial?: ResolvedTheme | (() => ResolvedTheme | undefined),
-    private readonly onFailure: () => void = () => {}) {
-    this.initialFailed = !this.commit(() => {
+    private readonly onFailure: () => void = () => {}, initialRaw?: ThemeDef,
+    private readonly independent: () => boolean = () => false, initialOptions:CompileOptions={}) {
+    this.rawInitial = this.rawCommitted = structuredClone(initialRaw ?? {});
+    this.committedOptions=structuredClone(initialOptions);
+    this.initialOptions=structuredClone(initialOptions);
+    this.legacyCurrent = !this.independent();
+    this.initialFailed = !this.independent() && !this.commit(() => {
       const sampled = typeof initial === 'function' ? initial() : initial;
       this.initial = sampled ? this.project(sampled) : defaultEditorTheme;
       return this.initial;
@@ -83,6 +112,11 @@ export class EditorWorkspaceTheme {
   }
 
   resolve(includePreview = true): ResolvedTheme {
+    // The initial raw source is captured at editor entry. Only the Legacy caller
+    // may now evaluate it; switching routes does not recreate editor session data.
+    if (this.independent()) throw Error('Legacy editor visual resolution requested by Next');
+    const raw = (includePreview ? this.rawPreview : undefined) ?? this.rawCommitted;
+    if (raw && !this.legacyCurrent) return this.resolveDefinition(raw,this.rawOptions(includePreview),includePreview?this.previewGroup:undefined);
     return (includePreview ? this.previewTheme : undefined) ?? this.committed;
   }
 
@@ -143,6 +177,34 @@ export class EditorWorkspaceTheme {
     return this.project({...manager.resolve(),inputLayer:layer});
   }
 
+  private resolveDefinition(theme: ThemeDef, options:CompileOptions, group?:ColorGroupDef): ResolvedTheme {
+    return this.resolveLayer({scope:'player',groupId:group?undefined:theme.colorGroupId,palette:legacyThemePalette(theme)??(group&&legacyGroupSlots(group).map(s=>s.color)),
+      tokens:{...(group?resolveLegacyColorGroup(group):{}),...theme.tokens,...legacyRoleColors(theme)},nodeOverrides:theme.nodes,background:theme.background,
+      scopeNodeOverrides:options.scopes,backgroundLayerOrder:options.backgroundLayerOrder&&[...options.backgroundLayerOrder],
+      systemColorLayerIgnored:theme.systemColorLayerIgnored,presentation:theme.presentation});
+  }
+  private setRawCommit(theme: ThemeDef,options:CompileOptions={}): void {
+    this.rawCommitted = structuredClone(theme);
+    this.committedOptions=structuredClone(options);
+    this.previewOptions=undefined;
+    this.legacyCurrent = !this.independent();
+    this.rawPreview = undefined;
+    this.previewGroup = undefined;
+    this.rawRevision++;
+    this.appliedRevision++;
+    this.previewOwner=undefined;
+  }
+  /** Preview content from a working package without applying that package or contaminating the player's theme. */
+  previewDefinition(theme?: ThemeDef, group?: ColorGroupDef,options:CompileOptions={},owner='author-content'): void {
+    if(!theme&&this.previewOwner!==undefined&&this.previewOwner!==owner)return;
+    this.previewOwner=theme?owner:undefined;
+    this.rawPreview = theme && structuredClone(theme);
+    this.previewOptions=theme&&structuredClone(options);
+    if (this.independent()) this.legacyCurrent = false;
+    this.previewGroup = group && structuredClone(group);
+    this.rawRevision++;
+  }
+
   private fail(): void {
     this.previewTheme = undefined;
     this.committed = defaultEditorTheme;
@@ -184,7 +246,8 @@ export class EditorWorkspaceTheme {
         this.fail();
         return true;
       }
-      this.commit(() => this.initial);
+      if (!this.independent()) this.commit(() => this.initial);
+      this.setRawCommit(this.rawInitial ?? {},this.initialOptions);
       this.selection = 'initial';
       this.groupId = undefined;
       this.label = '打开时主题';
@@ -204,36 +267,73 @@ export class EditorWorkspaceTheme {
   }
   private commitDefinition(theme: ThemeDef, label: string): boolean {
     const group = theme.colorGroupId ? this.game.registry.colorGroups.get(theme.colorGroupId) : undefined;
-    const layer: ThemeLayer = { scope: 'player', groupId: theme.colorGroupId, tokens: theme.tokens,
-      palette: theme.palette ?? group?.slots.map(slot => slot.color), nodeOverrides: theme.nodes,
+    const layer: ThemeLayer = { scope: 'player', groupId: theme.colorGroupId, tokens: {...theme.tokens,...legacyRoleColors(theme)},
+      palette: legacyThemePalette(theme) ?? (group&&legacyGroupSlots(group).map(slot => slot.color)), nodeOverrides: theme.nodes,
       background: theme.background, systemColorLayerIgnored: theme.systemColorLayerIgnored ?? group?.systemColorLayerIgnored, presentation: theme.presentation };
-    if (!this.commit(() => this.resolveLayer(layer))) return false;
+    if (theme.colorGroupId && !group) {
+      if (!this.independent()) this.commit(() => this.resolveLayer(layer));
+      return false;
+    }
+    if (!this.independent() && !this.commit(() => this.resolveLayer(layer))) return false;
+    this.setRawCommit(theme);
     this.selection = 'scene'; this.groupId = undefined; this.label = label;
     return true;
   }
   selectCustom(draft = this.custom): boolean {
     if (!draft) return false;
-    if (!this.commit(() => this.resolveLayer(this.customLayer(draft)))) return true;
-    this.custom = structuredClone(draft);
+    if (validateUserThemeDraft(draft, this.game.pics).length) return false;
+    if (!this.independent() && !this.commit(() => this.resolveLayer(this.customLayer(draft)))) return false;
+    this.setRawCommit(this.rawDraft(draft),this.draftOptions(draft));
+    this.custom = structuredClone(withoutLegacyPalette(draft));
     this.selection = 'custom'; this.groupId = undefined; this.label = '编辑器自定义';
     this.remember({ kind: 'custom' });
     return true;
   }
+  private openingGroupPalette():string[]|undefined {const group=this.game.registry.colorGroups.get(this.rawTheme(false).colorGroupId??'');return group&&legacyGroupSlots(group).map(s=>s.color);}
   beginEdit(): UserThemeEditSession {
-    return { id: `editor-workspace-theme-${crypto.randomUUID()}`, baseRevision: 0, readonly: false,
-      draft: structuredClone(this.custom ?? { version: 1, palette: this.resolve().palette }) };
+    const id=`editor-workspace-theme-${this.ownerId}-${crypto.randomUUID()}`;
+    this.editSessions.set(id,this.appliedRevision);
+    return { id, baseRevision: this.appliedRevision, readonly: false,
+      draft: withUserPaletteView(structuredClone(this.custom ?? { version: 1, palette: this.independent()
+        ? (legacyThemePalette(this.rawTheme(false),true) ?? this.openingGroupPalette() ?? [])
+        : this.resolve().palette })) };
   }
-  preview(draft: UserThemeDraft | null): void { this.setPreview(draft ? () => this.resolveLayer(this.customLayer(draft)) : undefined); }
-  previewContent(theme?: ResolvedTheme): void { this.setPreview(theme ? () => this.project(theme) : undefined); }
-  apply(draft: UserThemeDraft): string[] {
+  preview(draft: UserThemeDraft | null,sessionId?:string): void {
+    if(sessionId&&this.editSessions.get(sessionId)!==this.appliedRevision)return;
+    const owner=sessionId??'editor-custom';
+    if(draft&&validateUserThemeDraft(draft,this.game.pics).length)return;
+    if(!draft&&!sessionId){this.previewOwner=undefined;this.previewDefinition(undefined);this.setPreview();return;}
+    this.previewDefinition(draft?this.rawDraft(draft):undefined,undefined,draft?this.draftOptions(draft):undefined,owner);
+    if(!this.independent()&&(draft||!this.previewOwner))this.setPreview(draft?()=>this.resolveLayer(this.customLayer(draft)):undefined);
+  }
+  discard(sessionId:string):void {
+    if(this.previewOwner===sessionId){
+      this.previewOwner=undefined;this.previewDefinition(undefined);
+      if(!this.independent())this.setPreview();
+    }
+    this.editSessions.delete(sessionId);
+  }
+  previewContent(theme?: ResolvedTheme): void {
+    if (!theme) this.previewDefinition();
+    if (!this.independent() && (!this.previewOwner||this.previewOwner==='author-content')) this.setPreview(theme ? () => this.project(theme) : undefined);
+  }
+  private draftOptions(draft:UserThemeDraft):CompileOptions{return {scopes:draft.scopes,backgroundLayerOrder:draft.backgroundLayerOrder,paletteUiEnabled:draft.paletteUiEnabled}; }
+  private rawDraft(draft: UserThemeDraft): ThemeDef {
+    const layer=this.customLayer(draft);
+    return {paletteV2:draft.paletteV2,roleColors:draft.roleColors,palette:draft.palette && [...draft.palette],tokens:draft.tokens,nodes:draft.nodes,
+      background:layer.background && [...layer.background],presentation:layer.presentation,systemColorLayerIgnored:layer.systemColorLayerIgnored};
+  }
+  apply(draft: UserThemeDraft,sessionId?:string): string[] {
+    if(sessionId&&this.editSessions.get(sessionId)!==this.appliedRevision)return ['编辑器主题已被另一个会话更新；草稿仍保留。'];
     normalizeUserThemeLayerIds(draft);
     const issues = validateUserThemeDraft(draft, this.game.pics);
-    if (!issues.length) { this.applyEditorTheme({ kind: 'custom', draft }); }
+    if (!issues.length && !this.applyEditorTheme({ kind: 'custom', draft })) return ['无法应用该主题；请检查颜色及图层声明。'];
+    if(!issues.length&&sessionId)this.editSessions.delete(sessionId);
     return issues;
   }
   private customLayer(draft: UserThemeDraft): ThemeLayer {
     const global = draft.presentation?.hosts?.find(host => host.id === 'global');
-    return { scope: 'player', palette: draft.palette?.filter((color, index) => color && draft.paletteUiEnabled?.[index] !== false), tokens: draft.tokens,
+    return { scope: 'player', palette: legacyThemePalette(withUserPaletteView(draft)), tokens: {...draft.tokens,...legacyRoleColors(draft)},
       nodeOverrides: draft.nodes, scopeNodeOverrides: draft.scopes, background: global?.layers ?? draft.background,
       backgroundLayerOrder: global?.layerOrder ?? draft.backgroundLayerOrder,
       systemColorLayerIgnored: draft.systemColorLayerIgnored, presentation: draft.presentation };

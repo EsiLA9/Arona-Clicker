@@ -1,3 +1,4 @@
+import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
 import { projectRecord } from '../../data-services/datapack/project-source';
@@ -333,7 +334,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         ? [{table,key:String(row.value[field])}] : []);
       const group = row.table !== 'colorEquipments' ? row.value : readOnly ? undefined
         : entityRows(ctrl,['colorGroups']).find(r => r.record === row.record && r.key === row.value.colorGroupId)?.value;
-      const slots = Array.isArray(group?.slots) ? group.slots.map(item => [item?.role,item?.color]) : [];
+      const slots = groupPaletteForDisplay(group).map(item => [item.role,item.color]);
       const tokens = row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
       const palette = [...slots,...tokens].map(([name,color]) =>
         typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)

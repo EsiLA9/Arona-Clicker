@@ -1040,14 +1040,20 @@ export class GameInstance {
           return view && priorEntries.size ? { ...view, entries: [...priorEntries.values(), ...view.entries.filter(output => !priorEntries.has(output.id))] } : view;
         },
         getStory: () => !closed && channel ? sandbox.storyService.getReplayStoryView(channel) : null,
-        getProjection: () => {
+        getProjection: (visual = 'legacy') => {
           if (closed) return null;
           const view = channel ? sandbox.storyService.getReplayPlaybackView(channel) : null;
-          const theme = sandbox.colorSystem.runtime.resolve();
+          const revision=view?.revision??0;
+          const raw=visual==='next'?sandbox.colorSystem.selectThemeInput({
+            viewId:'author-preview:'+entryId,mode:'replay',initId:sandbox.state.activeInit??undefined,
+            areaId:scene.type==='area'?scene.id:undefined,characterId:scene.type==='chara'?scene.id:undefined,
+            owner:channel??null,contentRevision:entryId,sessionRevision:revision,
+          }):undefined;
+          const theme=visual==='legacy'?sandbox.colorSystem.runtime.resolve():undefined;
           return {
-            revision: view?.revision ?? 0,
-            scene: { ...scene },
-            theme: { tokens: { ...theme.tokens }, palette: [...theme.palette], background: theme.background.map(layer => ({ ...layer })) },
+            revision,scene:{...scene},themeInput:raw,
+            theme:theme?{ tokens:{...theme.tokens},palette:[...theme.palette],background:theme.background.map(layer=>({...layer})) }
+              :{tokens:{},palette:[],background:[]},
             presentation: sandbox.storyPresentation.snapshotForRun(view?.runId),
           };
         },

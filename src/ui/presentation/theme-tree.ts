@@ -1,3 +1,4 @@
+import { legacyGroupSlots, legacyThemePalette, legacyRoleColors } from '../../engine/theme-next/palette-document';
 import {
   resolveTheme,
   themeContributionFromThemeDef,
@@ -184,7 +185,7 @@ export function themeTreeToInlineStyle(tree: ThemeTree): string {
 
 /** ColorGroup 快速映射：直接用 resolveTheme 解析为 ThemeTree。 */
 export function themeTreeFromGroup(group: ColorGroupDef): ThemeTree {
-  return buildThemeTree(resolveTheme(group), undefined, group.slots.map(slot => slot.color));
+  return buildThemeTree(resolveTheme(group), undefined, legacyGroupSlots(group).map(slot => slot.color));
 }
 
 /** ThemeDef（自定义主题）快速映射：引用 ColorGroup 打底 + 局部覆盖。 */
@@ -193,7 +194,8 @@ export function themeTreeFromThemeDef(
   getGroup: (id: ColorGroupId) => ColorGroupDef | undefined,
 ): ThemeTree {
   const group = theme?.colorGroupId ? getGroup(theme.colorGroupId) : undefined;
-  const palette = theme?.palette?.length ? theme.palette : group?.slots.map(slot => slot.color);
-  const nodeOverrides = new Map(Object.entries(theme?.nodes ?? {}) as [ThemeNodeName, string][]);
+  const local=theme?legacyThemePalette(theme):undefined;
+  const palette = local?.length ? local : group?legacyGroupSlots(group).map(slot=>slot.color):undefined;
+  const nodeOverrides = new Map(Object.entries({...theme?.nodes,...(theme?legacyRoleColors(theme,group):{})}) as [ThemeNodeName, string][]);
   return buildThemeTree(themeContributionFromThemeDef(theme, getGroup), undefined, palette, nodeOverrides);
 }
