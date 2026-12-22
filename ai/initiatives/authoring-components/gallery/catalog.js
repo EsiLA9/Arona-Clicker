@@ -221,17 +221,12 @@
         note.remove();
         const actions=document.createElement('span');
         actions.className='treeActions';
-        for(const [label,path,run] of [
-          ['打开实例','M3 4h13v12H3zM6 7h7M8 19h11V9',openItem],
-          ['重命名','M4 16l1-4L15 2l4 4L9 16l-5 1zM13 4l4 4M3 20h16',rename]
-        ]){
-          const action=document.createElement('button');
-          action.title=label+' · '+n.name;
-          action.setAttribute('aria-label',action.title);
-          action.innerHTML='<svg viewBox="0 0 22 22" aria-hidden="true"><path d="'+path+'"/></svg>';
-          action.onclick=run;
-          actions.append(action);
-        }
+        const action=document.createElement('button');
+        action.title='打开实例 · '+n.name;
+        action.setAttribute('aria-label',action.title);
+        action.innerHTML='<svg viewBox="0 0 22 22" aria-hidden="true"><path d="M3 4h13v12H3zM6 7h7M8 19h11V9"/></svg>';
+        action.onclick=openItem;
+        actions.append(action);
         heading.append(actions);
       }
       heading.onclick=e=>{
