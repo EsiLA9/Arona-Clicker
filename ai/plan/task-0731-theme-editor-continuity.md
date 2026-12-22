@@ -38,8 +38,8 @@ editor-workspace-appearance.ts 的 resolveLayer 和 project 仍调用旧运行�
 
 ## 7. 工作项
 
-- [ ] 玩家及作者入口接线
-- [ ] 冲突、安全和恢复回归
+- [x] 玩家及作者入口接线
+- [x] 冲突、安全和恢复回归
 - [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
@@ -51,3 +51,7 @@ editor-workspace-appearance.ts 的 resolveLayer 和 project 仍调用旧运行�
 2026-12-23 · 云端返工：EditorWorkspaceTheme 单独保有进入时原声明、已应用声明、预览原声明和 revision；另保留 scopes、图层排序与启用信息，持久化只保存应用选择与自定草稿。Next 只读 rawTheme/rawOptions/rawPreviewGroup，切回 Legacy 时才允许从原声明求值。包内色组/ThemeDef 编辑的预览先由 ThemeContentEditorService 原始来源登记，故事编辑器只借用该会话；试播引擎 getProjection('next') 返回隔离 sandbox 的 ThemeInput 而不调用旧 resolve。玩家主题编辑从原始输入及独立求值结果获取起始色板，不写工作文件；工作包保存和取消仍走既有命令，不改玩家主题。
 
 目标回归 3 套（next-surface、editor-theme-memory、user-theme-service）第一轮运行 15/15 通过；经过守卫入口修复后独立重跑仍 15/15。新增用例阻断 Legacy 初始加载，检查已应用场景、未保存预览、重新打开、切回 Legacy 后再取消的值。持久化 V2 与工作包保存测试由 0720/0729 同步补齐；实际浏览器三类入口最终证据见 0734 与 0732，尚未据本条宣布人工验收。
+
+最终消费者专项 3 套 16/16：增加旧编辑会话不能覆盖新修订、旧会话撤销不能清除新会话预览的回归，完整输出 theme-consumer-unit.log。真 Chromium 专项第八轮退出 0，真实玩家主题编辑输入 #a64d81 后预览、不提交；取消恢复 #3b9eff；重新输入 #3a8d74 后点击保存，PlayerState 用户主题 revision 1。另实测 sandbox 的 Next 投影旧 token 数为 0、Legacy 13，未改原玩家状态，真实聊天节点切换前后无重播。证据 theme-consumer-proof.json 及 screenshots theme-consumer-{player-preview,player-saved,chat}.png。
+
+编辑器独立主题的真 Chromium `--next-theme` 已验证原黄色 #eab308 → 预览 #a32267（已应用选择不变）→ 取消回黄色 → 保存 #4f8d75 → 再预览 #9456a4 → 取消回 #4f8d75 → 恢复打开时 #3b9eff，保留自定内容，重选黄色退出与重开后组选择保留，玩家主题仍为原值。证据 theme-editor-rollback.json 及 theme-editor-{preview,saved,default}.png。实际工作数据包独立写回仍以专项 theme-author-proof 和 0729 的验证为准，不把此两项浏览器实验错认成工作包保存验证。
