@@ -48,3 +48,21 @@ test('independent author editor never resolves Legacy, preview survives pipeline
     expect(legacy).not.toHaveBeenCalled();
   } finally { controller.destroy();root.remove();game.dispose();localStorage.clear(); }
 });
+
+test('a stale editor session cannot commit and closing it cannot remove a newer preview',()=>{
+  const {game,controller,root}=app();
+  try {
+    const theme=new EditorWorkspaceTheme(controller.game,undefined,()=>{}, {tokens:{primary:'#112233'}},()=>true);
+    const stale=theme.beginEdit(), fresh=theme.beginEdit();
+    fresh.draft.tokens={primary:'#AABBCC'};
+    expect(theme.apply(fresh.draft,fresh.id)).toEqual([]);
+    const current=theme.beginEdit();
+    current.draft.tokens={primary:'#abcdef'};theme.preview(current.draft,current.id);
+    stale.draft.tokens={primary:'#FF0000'};
+    expect(theme.apply(stale.draft,stale.id)).not.toEqual([]);
+    theme.discard(stale.id);
+    expect(theme.rawTheme().tokens?.primary).toBe('#abcdef');
+    theme.discard(current.id);
+    expect(theme.rawTheme().tokens?.primary).toBe('#AABBCC');
+  }finally{controller.destroy();root.remove();game.dispose();localStorage.clear();}
+});
