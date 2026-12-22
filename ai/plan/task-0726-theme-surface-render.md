@@ -1,6 +1,6 @@
 # Task 0726 · 共享表面求值结果并按需绘制 DOM
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/ui/presentation/background-service.ts 的 renderBackground 逐层生成 div�
 
 ## 7. 工作项
 
-- [ ] 最小 DOM 输出
+- [x] 最小 DOM 输出
 - [ ] 局部差异更新与退出清理
 
 ## 8. 施工记录
 
-待施工。
+523de452 · 单纯色宿主可省去内部绘制层，其他图层保留现有几何与装饰。相同根样式跳过写入，相同背景保留节点。复杂多背景尚未压成 CSS，局部宿主仍需扫描。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

@@ -1,6 +1,6 @@
 # Task 0720 · 建立颜色值、色板与运算契约
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 
 ## 7. 工作项
 
-- [ ] 值与引用分离
-- [ ] 转换、合成与误差回归
+- [x] 值与引用分离
+- [x] 转换、合成与误差回归
 
 ## 8. 施工记录
 
-待施工。
+523de452 · 新增 theme-next.ts，复用既有 RGBA 数学，增加 OKLab、色域映射、颜色距离、插值及按 ID 查询。next.test.ts 覆盖往返、透明度、重复 ID 与重排。旧包无独立成员 ID，运行时按槽生成的 ID 仅在当前声明内有效。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

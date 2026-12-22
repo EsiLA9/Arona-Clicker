@@ -1,6 +1,6 @@
 # Task 0727 · 接入游戏主题来源与显示上下文
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/arona-clicker/services/progression/color-system.ts 的 syncSingleRuntimeThem
 
 ## 7. 工作项
 
-- [ ] 显示来源快照
-- [ ] 选择、重播与恢复验证
+- [x] 显示来源快照
+- [x] 选择、重播与恢复验证
 
 ## 8. 施工记录
 
-待施工。
+523de452 · ColorSystem 暴露原始胜出贡献，控制器按实际或重播区域确定所属 Init，选择页保留独立聚焦与恢复策略。没有新增玩家写入。跨 Init 剧情重播仍待专项现场核验。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

@@ -1,6 +1,6 @@
 # Task 0732 · 交付双管线对照场景与退役前手动验收
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,25 @@ src/ui/controller/controller.ts 有整页、局部与浮层刷新。tests/ui/the
 
 ## 7. 工作项
 
-- [ ] 真实浏览器与自动化证据
-- [ ] 负责人可重放的核验步骤和未验项
+- [x] 真实浏览器与自动化证据
+- [x] 负责人可重放的核验步骤和未验项
 
 ## 8. 施工记录
 
-待施工。
+## 手动核验入口
+
+代码版本 523de452。运行 npm run dev，进入 /game，打开夏莱办公室，点击顶部「主题」→「配色实验室 · 切换管线」→「切换至 Next」，关闭实验室即可查看。重复此路径切回 Legacy。浏览器刷新后默认 Legacy，切换不会修改玩家选择。
+
+1. 观察主厅图片、旁白、顶栏、Tab 和购买状态。打开实验室，从「场景取色」选择夏莱天台、夏莱资料室、千禧年自助食堂、主题实验室和无所属 Init，分别预期 #f59e0b、#3b82f6、#4f46e5、#2563eb、#3b9eff。该控件只预览背景与取色，不移动玩家。
+2. 选蓝、黄、粉色，调整明度、色度和对比度，比较基准与草案。重置，复制 TS 配方。实际游戏换色仍通过已有主题色组入口，编辑器选择独立保存。
+3. 在个人测试进度中体验角色对话、剧情结束及重播恢复、购买、浮层与草稿取消。反馈具体管线、场景、控件状态及截图。验收后另行决定退役。
+
+## 施工者证据
+
+npm test 运行 tests/ui/theme、tests/engine/theme、tests/ui/character 与 tests/engine/progression/global-enhancement.test.ts 共 39 项通过。npx tsc --noEmit、npm run check:architecture 通过。未跑全仓测试。
+
+设置 ARONA_TEST_CHROME 为本机 Chrome 路径后执行 node scripts/check-browser-adoption.mjs --next-theme，隔离浏览器 1440×1000。三轮往返每次单画布，Next 背景节点 52～53 个，Legacy 56～57 个。含点击和等待的 Next 切换约 53～73 ms，Legacy 33～53 ms。五次 Next 主动刷新共约 105 ms，根 style 写入 0 次。此为单次观测，不能推断所有页面的性能。实际区域取色见 .test-artifacts/next-browser.log，截图见 .test-artifacts/theme-next.png 和 theme-legacy.png。编辑器换色至黄沙并重进、重载成功。
+
+## 未验项与边界
+
+本版保留数据声明、宿主结构、运行时选源、部分 CSS 与编辑保存服务，加载时转写。复杂混合和未知图片采用保守判定。尚未对跨 Init 重播、所有浮层和草稿切换逐一进行真实浏览器验证。完整迁移与退役不能由本次切换测试推定。负责人尚未验收。

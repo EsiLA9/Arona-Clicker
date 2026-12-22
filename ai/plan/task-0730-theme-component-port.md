@@ -1,6 +1,6 @@
 # Task 0730 · 接入实体控件、聊天与剧情演出
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/ui/components/shared/production.ts 使用 themeTreeFromThemeDef 和 accentPa
 
 ## 7. 工作项
 
-- [ ] 控件与页面迁移
+- [x] 控件与页面迁移
 - [ ] 角色剧情隔离及 CSS 审查
 
 ## 8. 施工记录
 
-待施工。
+523de452 · 接入 Spot、强化卡片、共享宿主和聊天旁白，沿用角色、Story owner 及恢复机制。主厅截图发现的浅底浅字已修正。地图、浮层、部分角色身份样式仍用共享变量及已有 CSS，未逐项验证所有业务操作。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

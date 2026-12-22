@@ -1,6 +1,6 @@
 # Task 0721 · 按本主题、所属 Init 和系统逐项补色
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/arona-clicker/services/progression/color-system.ts 的 syncSelectedThemeFrom
 
 ## 7. 工作项
 
-- [ ] 基础派生与逐项来源
-- [ ] 缺色矩阵及异常回归
+- [x] 基础派生与逐项来源
+- [x] 缺色矩阵及异常回归
 
 ## 8. 施工记录
 
-待施工。
+523de452 · resolveColors 逐语义求值并输出 sources。基础包及浏览器隔离样例覆盖本地、Init 和系统来源。输入适配只取颜色，未复制 Init 背景。缺失锚点回退，未开放任意递归引用。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

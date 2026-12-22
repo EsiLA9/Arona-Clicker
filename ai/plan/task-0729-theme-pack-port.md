@@ -1,6 +1,6 @@
 # Task 0729 · 转写基础包配色、Init 与 Area 表现
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ datapack/base@1.0.3/content 下 colorGroups.json 有 26 组，inits.json 有 6 �
 
 ## 7. 工作项
 
-- [ ] 包声明与加载接线
-- [ ] 逐 ID 核对及选择页回归
+- [x] 包声明与加载接线
+- [x] 逐 ID 核对及选择页回归
 
 ## 8. 施工记录
 
-待施工。
+523de452 · 选择运行时转写，读取当前包原始声明，保留原包和存档格式，未改 Schema。next-surface.test.ts 从磁盘逐项查验 26 色组、6 Init 和 15 Area。浏览器另遍历实际加载的区域预览。未做每个场景的逐像素比对。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。
