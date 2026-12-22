@@ -1761,17 +1761,19 @@ export class UIController {
   }
 
   private publishRefreshStats(): void {
-    this.root.dataset.uiRefreshFull = String(this.refreshStats.fullRenders);
-    this.root.dataset.uiRefreshPanels = String(this.refreshStats.panelRefreshes);
-    this.root.dataset.uiRefreshLight = String(this.refreshStats.lightRefreshes);
-    this.root.dataset.uiRefreshTheme = String(this.refreshStats.themeApplications);
-    this.root.dataset.uiRefreshWorkspace = String(this.refreshStats.workspaceRenders);
-    this.root.dataset.uiRefreshRegion = String(this.refreshStats.regionRefreshes);
-    this.root.dataset.uiRefreshElement = String(this.refreshStats.elementRefreshes);
-    this.root.dataset.uiRefreshElementMiss = String(this.refreshStats.elementMisses);
-    this.root.dataset.uiRefreshBehavior = String(this.refreshStats.behaviorPatches);
-    this.root.dataset.uiRefreshBehaviorMiss = String(this.refreshStats.behaviorMisses);
-    this.root.dataset.uiRefreshDropped = String(this.refreshStats.droppedUpdates);
+    // Counters are observations, not repaint requests. Do not notify DOM observers for an unchanged value.
+    const publish=(key:string,count:number)=>{ const value=String(count); if(this.root.dataset[key]!==value)this.root.dataset[key]=value; };
+    publish('uiRefreshFull',this.refreshStats.fullRenders);
+    publish('uiRefreshPanels',this.refreshStats.panelRefreshes);
+    publish('uiRefreshLight',this.refreshStats.lightRefreshes);
+    publish('uiRefreshTheme',this.refreshStats.themeApplications);
+    publish('uiRefreshWorkspace',this.refreshStats.workspaceRenders);
+    publish('uiRefreshRegion',this.refreshStats.regionRefreshes);
+    publish('uiRefreshElement',this.refreshStats.elementRefreshes);
+    publish('uiRefreshElementMiss',this.refreshStats.elementMisses);
+    publish('uiRefreshBehavior',this.refreshStats.behaviorPatches);
+    publish('uiRefreshBehaviorMiss',this.refreshStats.behaviorMisses);
+    publish('uiRefreshDropped',this.refreshStats.droppedUpdates);
   }
 
   private applyUIUpdate(update: UIUpdate): UIUpdateApplyResult {

@@ -219,7 +219,7 @@ async function exercise(api,report) {
     await stage('replay');
   },onReplay:async()=>{
     await check('replay','[data-story-replay-id]');
-    const state=await evaluate(`(()=>{const {ctrl,game}=replayProof;return {player:game.state.activeInit,playerArea:game.state.currentAreaId,context:ctrl.panelState.storyReplay.context, display:${control?'null':'ctrl.themeSession.readScene().display'}})()`);
+    const state=await evaluate(`(()=>{const {ctrl,game}=replayProof;return {player:game.state.activeInit,playerArea:game.state.currentAreaId,context:ctrl.panelState.storyReplay.context, display:${control?'null':'ctrl.themeSession.readScene().display'}}})()`);
     assert.equal(state.player,'base:init:schale_office');assert.notEqual(state.playerArea,'base:area:millennium_canteen');
     assert.deepEqual(state.context,{type:'area',areaId:'base:area:millennium_canteen'});
     if(!control){assert.equal(state.display.initId,'base:init:millennium');assert.equal(state.display.areaId,'base:area:millennium_canteen');}

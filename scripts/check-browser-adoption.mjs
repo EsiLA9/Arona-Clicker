@@ -42,18 +42,18 @@ const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
 const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
-const themeConsumers = process.argv.includes('--theme-consumers');
+const extraThemeProof = ['consumers','locations','author'].find(name=>process.argv.includes('--theme-'+name));
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = themeProof || themeConsumers || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([themeProof, themeConsumers, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = themeProof || extraThemeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([themeProof, extraThemeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve(tmpdir(),'arona-test-browser-'));
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : (nextTheme||themeConsumers) ? ['--config','scripts/browser/theme-preview.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : (nextTheme||extraThemeProof) ? ['--config','scripts/browser/theme-preview.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
   { stdio: ['ignore','pipe','inherit'], env: { ...process.env, ARONA_THEME_PROOF:themeProof, BROWSER: 'none' } });
 let previewLog = '';
 let launchError;
@@ -197,9 +197,11 @@ try {
   };
   if (proof) {
     await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
-  } else if (themeConsumers) {
-    const {runThemeConsumerProof}=await import('./browser/theme-consumer-proof.mjs');
-    await runThemeConsumerProof({send,evaluate,wait,clickVisible,ready,watched});
+  } else if (extraThemeProof) {
+    const run=extraThemeProof==='consumers'?(await import('./browser/theme-consumer-proof.mjs')).runThemeConsumerProof:
+      extraThemeProof==='locations'?(await import('./browser/theme-location-proof.mjs')).runThemeLocationProof:
+        (await import('./browser/theme-author-proof.mjs')).runThemeAuthorProof;
+    await run({send,evaluate,wait,clickVisible,ready,watched});
   } else if (uiOwnership) {
     const { runUiOwnershipProof } = await import('./browser/ui-ownership-proof.mjs');
     await runUiOwnershipProof({send, evaluate, wait, clickVisible, watched}).catch(async error => {
