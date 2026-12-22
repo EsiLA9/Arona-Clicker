@@ -13,11 +13,18 @@
 
 本组只交付到手动验收。负责人确认前保留 Legacy 和回切能力，未授权退役、批量改写旧存档或扩展自由布局。
 
+## 交付及证据归属
+
+内容转换在包采用、会话草稿变更或定义修订变化时执行。0729 拥有声明转换，0730 拥有组件接线，0731 拥有作者与玩家会话隔离。0734 拥有依赖阻断和反证。0732 汇总同一候选版本的证据，只有负责人能作出视觉裁定。保留 Legacy 默认入口，退役不在施工授权内。
+
+每条证据包含提交、包版本、显示上下文、实体和宿主实例、输入来源、预期、实际、差异、验证方式与复现步骤。自动化、浏览器观察、负责人结论分别登记。运行时适配成功、静态文件有值、复用旧测试通过均不能替代真实消费方验证。失败记录归回责任 Task，不得以“已知限制”关闭规格内的失败。
+
 ## 交付任务
 
 - [[ai/plan/task-0729-theme-pack-port|0729 · 转写基础包配色、Init 与 Area 表现]]
 - [[ai/plan/task-0730-theme-component-port|0730 · 接入实体控件、聊天与剧情演出]]
 - [[ai/plan/task-0731-theme-editor-continuity|0731 · 接续玩家主题、作者预览与编辑器独立主题]]
+- [[ai/plan/task-0734-theme-independence|0734 · 旧服务阻断与独立性验证]]
 - [[ai/plan/task-0732-theme-manual-proof|0732 · 交付双管线对照场景与退役前手动验收]]
 
 [Theme I](../theme-foundation/README.md) → [Theme II](../theme-derivation/README.md) → [Theme III](../theme-surfaces/README.md) → [Theme IV](../theme-switch/README.md) → [Theme V](../theme-proof/README.md)

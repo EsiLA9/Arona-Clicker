@@ -1,36 +1,49 @@
 # Task 0720 · 建立颜色值、色板与运算契约
 
-状态：待验收
+状态：待处理
 
 ## 1. 任务目标与范围
 
 让同一个色值可供配色、图层合成和 DOM 输出复用。作者只需提供颜色字面量。
 
+归属 [[ai/initiatives/theme-foundation/README|Theme I · 颜色本体与缺色回退]]。开工前读该组接口定义和 [[ai/initiatives/theme-switch/README|允许共享及禁止依赖清单]]。
+
 ## 2. 当前实现
 
 src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 compositeLayer。src/ui/presentation/theme-palette.ts 生成的 color-mix() 已超出 parseColor 的能力。src/data-services/contracts/color.ts 的 ColorGroupSlot 保留 role，ColorSystem.paletteOfGroup 则只取颜色数组。
 
+把 theme-next.ts 的 read、fromLab、mix 和 resolvePalette 分成数值运算与声明解析。现有 read 复用 CSS 解析，next-surface.ts 的 withGroup 以数组位置构造 ID。
+
 ## 3. 目标设计
 
-在引擎纯函数模块建立只读 Color，r、g、b 为非线性 sRGB，a 为非预乘透明度，均为 0～1 有限浮点数。持久化用 HEX6/8，编辑中保留精度。解析失败携带原因，透明黑与缺值可区分。色板项含稳定 id、color、可选 role 和 enabled。引用按 ID 寻址，顺序只决定无主色时的首选项。来源和用途放在值外。
+提供 parseLiteral、fromLch、toLch、mixPerceptual、distance、over、serialize 与 resolveSlots。声明入口只收 HEX6/8，旧格式由边界转换。所有数值入口检查有限性与范围，失败返回带字段路径的 Issue。非预乘 sRGB 只在持久化量化，插值明确 alpha 规则。无彩色色相为空，出域固定 L、h 降 C。
+
+存储边界为带版本的 PaletteSpecV2 {version:2, entries:Slot[]}，声明 ID 由作者工具在创建成员时生成，重命名与排序不得改 ID。临时旧槽引用只在本快照有效，保存前分配正式 ID 并重写同批引用。禁止将 #00000000 当作缺值。输入、输出和错误使用判别联合，失败不返回伪造的默认色。
 
 ## 4. 施工方案
 
-先用已知色样建立转换测试，再实现线性 RGB、OKLab、OKLCH 往返、无彩色无色相、固定明度色相降色度入域。分开提供感知插值、距离、相对亮度、对比度和按浏览器普通叠加规则的 source-over。CSS 仅在输出时序列化。
+槽表按声明 ID 建索引，重复 ID 不得任取一个。对悬空、禁用、环路返回完整引用链。旧无 ID 数据首次进入工作副本分配身份，移动不变、复制新建，保存重开不变。未保存旧包的临时标识不得作为跨版本引用。禁止用下标拼接永久 ID。
 
 ## 5. 依赖与施工边界
 
-首项可独立开工。保留旧颜色函数行为，避免修改旧调用方。新增持久化字段时按 schema-sync 生成，纯内部模型无需写存档。
+无前置。0729、0731 接续实际持久化。 保留 Legacy 对照。实现不可用时提供可定位的失败结果，不得调用旧求值作为 Next 的兜底。
 
 ## 6. 验收标准
 
-用黑白、灰、纯蓝、黄、半透明和越界目标色验证。HEX 往返每通道误差至多一个 8 位单位，黑白对比度 21，透明层保持底色。非法文本、NaN、重复成员 ID 均有诊断，移动色板项不破坏引用。 依项目约定通过 `npm test` 运行相关回归，临时证据归入 `.test-artifacts/`。
+给出独立数值向量覆盖 NaN、无穷、透明、纯蓝、越界、混色端点和对称距离。检查半透明红盖蓝的通道与 alpha，连续运算不提前舍入。交换两槽、删除被引项、构造 A→B→A，分别断言值、引用链与旁路有效项。
+
+用黑白、灰、纯蓝、黄、半透明和越界目标色验证。HEX 往返每通道误差至多一个 8 位单位，黑白对比度 21，透明层保持底色。非法文本、NaN、重复成员 ID 均有诊断，移动色板项不破坏引用。
+
+相关回归统一用 `npm test`。记录首个失败用例、修复后结果、真实入口和剩余依赖。临时日志与截图归入 `.test-artifacts/`。涉及界面的项目附真实浏览器证据。
 
 ## 7. 工作项
 
-- [x] 值与引用分离
-- [x] 转换、合成与误差回归
+- [ ] 值与引用分离
+- [ ] 转换、合成与误差回归
+- [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
+
+复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 新增 theme-next.ts，复用既有 RGBA 数学，增加 OKLab、色域映射、颜色距离、插值及按 ID 查询。next.test.ts 覆盖往返、透明度、重复 ID 与重排。旧包无独立成员 ID，运行时按槽生成的 ID 仅在当前声明内有效。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

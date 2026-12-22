@@ -1,36 +1,49 @@
 # Task 0731 · 接续玩家主题、作者预览与编辑器独立主题
 
-状态：待验收
+状态：待处理
 
 ## 1. 任务目标与范围
 
 确保玩家和作者在两条管线下都能完成既有编辑流程，保留独立编辑器外观。
 
+归属 [[ai/initiatives/theme-proof/README|Theme V · 现有主题转写与手动验收]]。开工前读该组接口定义和 [[ai/initiatives/theme-switch/README|允许共享及禁止依赖清单]]。
+
 ## 2. 当前实现
 
 src/arona-clicker/services/presentation/user-theme-service.ts 管理会话与 revision，theme-content-editor-service.ts 管理包内定义。src/ui/workspace/editor-workspace-appearance.ts 独立记忆编辑器主题。tests/engine/theme/user-theme-service.test.ts 与 tests/ui/theme/editor-theme-memory.test.ts 覆盖冲突、安全和预览恢复。
 
+editor-workspace-appearance.ts 的 resolveLayer 和 project 仍调用旧运行时与树。现有 user-theme-service 测试只覆盖部分保存行为。
+
 ## 3. 目标设计
 
-让既有色板、局部覆盖、背景顺序与宿主状态进入 Next 原始输入。玩家保存沿用全局独立记录和挂靠，包编辑只写目标工作包。读取既有值时不自动改写；不能无损表达的值明确提示并保留原记录。切换只重投影草稿，不自动保存。
+玩家、工作包和编辑器外观分别持有 sessionId、owner、baseRevision、原声明、草稿、dirty 与 previewId。预览只发布隔离 ThemeInput，切换只重绘。共享既有授权与写入服务，玩家写 Global，作者写指定工作文件，编辑器记忆只存已应用选择。
+
+三类会话共用只读草稿投影，提交分别归玩家命令、ThemeContentEditorService 和 EditorWorkspaceTheme。记录切换前后的 sessionId、dirty、baseRevision、预览 owner 及草稿内容摘要。用户旧记录保留至显式成功提交，失败不触发包应用或更改 current selection。改字段先读 schema-sync 并生成、核验 Schema，禁止手改生成文件。
 
 ## 4. 施工方案
 
-接通 src/ui/components/settings/user-theme-editor.ts、user-theme-layer-manager.ts 和 controller-actions-theme.ts。依次验证预览、取消、提交、重开与编辑器离开恢复。对需要新字段的部分走 Schema 同步，保留旧版可读数据。
+接通 UserThemeService 和 ThemeContentEditorService 的 beginEdit、preview、保存和 cancel。工作版本冲突保留草稿，不覆盖新内容。关闭或销毁仅清除自身预览。无法无损保存时拒绝写入并指出具体路径。
 
 ## 5. 依赖与施工边界
 
-依赖 0728，包联调使用 0729。仅接续现有功能，暂缓高级创作器和任意历史数据迁移。
+依赖 0728、0729。持久化只存输入、稳定身份与人工覆盖，按需生成 Schema。 保留 Legacy 对照。实现不可用时提供可定位的失败结果，不得调用旧求值作为 Next 的兜底。
 
 ## 6. 验收标准
 
-双会话冲突、危险输入及缺权限不能覆盖已存值。编辑中切换后草稿仍在，取消恢复原主题。玩家保存不写包，工作包保存不改变玩家选择，编辑器重开不记住预览。 依项目约定通过 `npm test` 运行相关回归，临时证据归入 `.test-artifacts/`。
+三个入口分别验证未保存切换、取消、成功保存、重开和失败恢复。双会话冲突、缺权限和非法值均核对目标及非目标数据前后快照。旧解析被阻断时仍能进入编辑器并预览。
+
+双会话冲突、危险输入及缺权限不能覆盖已存值。编辑中切换后草稿仍在，取消恢复原主题。玩家保存不写包，工作包保存不改变玩家选择，编辑器重开不记住预览。
+
+相关回归统一用 `npm test`。记录首个失败用例、修复后结果、真实入口和剩余依赖。临时日志与截图归入 `.test-artifacts/`。涉及界面的项目附真实浏览器证据。
 
 ## 7. 工作项
 
-- [x] 玩家及作者入口接线
+- [ ] 玩家及作者入口接线
 - [ ] 冲突、安全和恢复回归
+- [ ] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
+
+复审返工待施工。下列为 31bdf0fa 时的原型记录，仅作复现依据，不代表本轮验收通过。
 
 523de452 · 沿用现有玩家与工作包的编辑、校验和保存服务，编辑器保留原始输入供 Next 解析。真实浏览器完成编辑器换色、退出、重进及刷新恢复。编辑中切换未保存草稿与工作包冲突场景尚未逐项在浏览器验证。 验证范围及复测入口见 [[ai/plan/task-0732-theme-manual-proof]]。

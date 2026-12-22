@@ -6,6 +6,8 @@
 
 | Task | 下一步 |
 | --- | --- |
+| [[ai/plan/task-0734-theme-independence]] | 验证 Next 在旧视觉服务禁用时独立运行 |
+| [[ai/plan/task-0733-theme-switch-palette]] | Gallery 风格的非模态管线切换小窗与六点拖动把手 |
 | [[ai/plan/task-0732-theme-manual-proof]] | 交付双管线对照场景与退役前手动验收 |
 | [[ai/plan/task-0731-theme-editor-continuity]] | 接续玩家主题、作者预览与编辑器独立主题 |
 | [[ai/plan/task-0730-theme-component-port]] | 接入实体控件、聊天与剧情演出 |
