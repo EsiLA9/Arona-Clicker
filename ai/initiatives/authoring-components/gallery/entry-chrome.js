@@ -49,31 +49,22 @@
   const rail=document.createElement('div');
   rail.className='demoRail';
   bench.append(rail,main);
-  const view=document.querySelector('#browseView');
-  for(const [label,path] of [
-    ['剧情组织','M3 6h7l2 2h9v12H3zM3 10h18'],
-    ['按世界线','M2 12h20M12 2c-6 5-6 15 0 20 6-5 6-15 0-20M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0'],
-    ['按数据包','M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10']
+  rail.setAttribute('role','group');
+  rail.setAttribute('aria-label','工作区');
+  // Both story demos share the same workspace. Grouping stays in the browser.
+  for(const [key,label,path] of [
+    ['packs','数据包','M3 7l9-5 9 5v10l-9 5-9-5zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5'],
+    ['stories','故事','M12 6Q7 3 2 5v15q5-2 10 1 5-3 10-1V5Q17 3 12 6v15'],
+    ['ias','IAS','M2 5l7-2 6 3 7-2v15l-7 2-6-3-7 2zM9 3v15M15 6v15']
   ]){
-    const b=document.createElement('button');
-    b.title=label+' · 再次点击收放左栏';
-    b.setAttribute('aria-label',label);
-    b.innerHTML=icon(path);
-    b.onclick=()=>{
-      if(view.value===label&&mode!=='none')left.folded=!left.folded;
-      else{
-        if(mode==='none')mode='left';
-        left.folded=false;
-        view.value=label;
-        view.dispatchEvent(new Event('change'));
-      }
-      update();
-    };
-    rail.append(b);
-  }
-  function update(){
-    layout();
-    for(const b of rail.children)b.setAttribute('aria-pressed',String(!left.pane.hidden&&view.value===b.getAttribute('aria-label')));
+    const button=document.createElement('button');
+    button.dataset.workspace=key;
+    button.disabled=key!=='stories';
+    button.title=button.disabled?label+' · 暂未开放':label+' · 当前工作区';
+    button.setAttribute('aria-label',label);
+    button.setAttribute('aria-pressed',String(!button.disabled));
+    button.innerHTML=icon(path);
+    rail.append(button);
   }
   let mode='both';
   const width=q('#width');
@@ -89,7 +80,7 @@
     handle.innerHTML=icon('M15 6l-6 6 6 6');
     el.append(handle);
     handle.onclick=()=>{
-      if(!handleDragged){side.folded=!side.folded;update()}
+      if(!handleDragged){side.folded=!side.folded;layout()}
     };
     let handleDragged=false;
     drag(el,start=>{
@@ -105,7 +96,7 @@
           side.width=side.folded?original:clamp(initial+delta,min,side.limit);
           if(side===right)width.value=side.folded?preset:'custom';
         }
-        update();
+        layout();
       };
     });
     el.ondblclick=e=>{
@@ -145,7 +136,7 @@
   for(const button of q('#views').children)button.onclick=()=>{
     mode=button.dataset.view;
     left.folded=right.folded=false;
-    update();
+    layout();
   };
   q('#restoreLayout').onclick=()=>{
     mode='both';
@@ -153,11 +144,10 @@
     left.width=right.width=undefined;
     width.selectedIndex=0;
     size(true);
-    update();
+    layout();
   };
-  view.addEventListener('change',update);
   new ResizeObserver(layout).observe(main);
-  update();
+  layout();
 
   // Only the strip changes on close. The scene retains its in-memory drafts.
   const sessions=new WeakMap();
