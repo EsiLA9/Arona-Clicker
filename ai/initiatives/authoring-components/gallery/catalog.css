@@ -2,10 +2,10 @@ body:not(.editingEntry) .pane>:is(.tabs,.viewport,.rail),
 body.editingEntry:not(.organizing) .pane:not(.outline-pane)>.catalogPane,
 body.organizing .pane>:is(.viewport,.rail){display:none}
 .labLine,.labPath,.labEpisode,.linkChips{display:flex;align-items:center;gap:6px}
-.catalogPane,#browseTreeLab{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#b4c7d8 transparent;flex:1}
+.catalogPane{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:#b4c7d8 transparent;flex:1}
 .catalogPane{padding:16px 20px;overflow-wrap:anywhere}
-.outline-pane .catalogPane{display:flex;flex-direction:column;padding:0}
-#browseTreeLab{padding:6px 8px}
+.outline-pane .catalogPane{display:flex;flex-direction:column;padding:0;overflow:hidden;--ink-on-panel:var(--ink)}
+#browseTreeLab{flex:1;overflow:auto;padding:6px 8px}
 #labHint:empty{display:none}
 #labHint{padding:10px 12px;background:#f5f9fc;color:var(--muted);font-size:12px}
 #scope,#kindFilter{flex:1}

@@ -15,8 +15,12 @@
     <input type="search" id="findStory" placeholder="名称、路径、人物或地点">
     <div class="line"><select id="scope" aria-label="工作范围"></select><select id="kindFilter" aria-label="资源类型"></select></div>
     <div class="browse-legend"><output id="matchCount"></output></div></div>
-    </div><div id="browseTreeLab" tabindex="-1" aria-label="故事目录"></div><div id="labHint"></div>`;
+    </div>${EntryDirectory.renderOverlayScrollbar(
+      '<div id="browseTreeLab" class="overlay-scrollbar__viewport" tabindex="-1" aria-label="故事目录"><div data-overlay-scrollbar-content></div></div>'
+    )}<div id="labHint"></div>`;
   const tree=q('#browseTreeLab'),lens=q('#lens'),scope=q('#scope'),filter=q('#kindFilter'),find=q('#findStory');
+  const treeContent=tree.querySelector('[data-overlay-scrollbar-content]');
+  EntryDirectory.bindOverlayScrollbars(left);
   // A folded pane cannot scroll until it has a layout box again.
   let pendingReveal=false;
   new ResizeObserver(()=>{
@@ -173,7 +177,7 @@
     const initial=db.selectedKey;
     // Keep the shared tree renderer and its fold controls. Only Gallery rows use these gestures.
     const hadFocus=tree.contains(document.activeElement);
-    const directory=EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
+    const directory=EntryDirectory.mountStaticDirectory(treeContent,roots,()=>{},initial);
     if(hadFocus)tree.focus({preventScroll:true});
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
     const foldKey=key=>JSON.stringify([mode,scope.value,key]);
