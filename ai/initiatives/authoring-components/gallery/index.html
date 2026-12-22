@@ -50,7 +50,7 @@
 <main class="demo">
 <div class="pane outline-pane">
 </div>
-<div class="pane"><div class="tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><button data-page="organize">编排与经历</button></div>
+<div class="pane"><div class="panelTop labPath"></div><div class="panelTop tabs"><button data-page="basic">基本信息</button><button data-page="rewards">奖励信息</button><button data-page="gates">详细门控</button><button data-page="organize">编排与经历</button></div>
 <section class="viewport"><div class="inside">
 <div id="basic">
 <div class="banner identity"><span><strong>白子 · 出发前的饮料</strong><code>entry.shiroko.departure</code></span><b id="kind"></b><img alt="" src="../../../../src/ui/components/shared/assets/clapperboard.svg"></div>
@@ -65,7 +65,8 @@
 <div id="display"></div></div>
 <div id="rewards" hidden></div><div id="gates" hidden></div>
 </div></section></div>
-<div class="pane"><aside class="viewport"><div class="inside"><div class="group">基本信息<small id="mode"></small></div>
+<div class="pane"><div class="panelTop inspectorTop"><b>基本信息</b><small id="mode"></small></div>
+<aside class="viewport"><div class="inside">
 <p>入口类型　<b id="channel"></b></p><p>来源　<code id="entrySource"></code></p>
 <div id="overview"></div><div class="group">潜在调用集</div><div id="calls"></div>
 <div class="group">被引用</div><div id="entryIncoming"></div>

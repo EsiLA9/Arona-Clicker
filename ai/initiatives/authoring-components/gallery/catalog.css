@@ -1,4 +1,6 @@
-body:not(.editingEntry) .pane>:is(.tabs,.viewport,.rail),
+body:not(.editingEntry) :is(.inspectorTop small,.pane>.tabs,.pane>.viewport,.pane>.rail),
+body.editingEntry .labPath,
+body.organizing .inspectorTop small,
 body.editingEntry:not(.organizing) .pane:not(.outline-pane)>.catalogPane,
 body.organizing .pane>:is(.viewport,.rail){display:none}
 .labLine,.labPath,.labEpisode,.linkChips{display:flex;align-items:center;gap:6px}
@@ -10,7 +12,8 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 #labHint{padding:10px 12px;background:#f5f9fc;color:var(--muted);font-size:12px}
 #scope,#kindFilter{flex:1}
 #matchCount:not(:empty),.labCount{background:#ffe18a;color:#574007;border-radius:4px;padding-inline:5px}
-.labPath{flex-wrap:wrap;color:var(--muted);font-size:12px;margin-bottom:12px}
+.labPath{color:var(--muted);font-size:12px}
+.labPath b{color:var(--ink)}
 .labPath button{padding:0;border:none;color:var(--accent);height:auto}
 .labTitle{background:linear-gradient(110deg,#dceaff 55%,#a1bce9);justify-content:space-between;margin-bottom:14px}
 .labTitle code{display:block;margin-top:4px}
@@ -56,7 +59,7 @@ body.organizing .pane>:is(.viewport,.rail){display:none}
 #catalogWalk[open]{display:flex;flex-direction:column}
 #candidates{overflow:auto;scrollbar-width:thin;padding-right:8px}
 #played{max-height:20vh;overflow:auto}
-.catalogPane .browse-controls{grid-template-columns:minmax(0,1fr)}
+
 .catalogPane .browse-controls .line{min-width:0}
 .catalogPane .browse-controls select{width:0}
 .catalogPane .browse-controls #lens{width:105px}

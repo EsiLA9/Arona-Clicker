@@ -16,6 +16,7 @@ function openPage(page){
 }
 function displayPage(){
   document.body.classList.toggle('organizing',state.page==='organize');
+  q('.inspectorTop b').textContent=state.page==='organize'?'归属与关联':'基本信息';
   for(const page of pages){
     if(page!=='organize')q('#'+page).hidden=state.page!==page;
     q('[data-page='+page+']').setAttribute('aria-selected',String(state.page===page));

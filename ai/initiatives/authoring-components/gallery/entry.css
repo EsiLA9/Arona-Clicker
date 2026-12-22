@@ -11,7 +11,17 @@ aside .inside{padding:16px 18px 24px}
 .rail{position:absolute;right:2px;width:10px;bottom:0;z-index:5;touch-action:none}
 .thumb{position:absolute;right:1px;width:7.5px;border-radius:20px;background:#20395354;touch-action:none;cursor:grab}
 .thumb:hover,.thumb:active{background:#20395399}
-.tabs{display:flex;align-items:center;flex-wrap:wrap;gap:3px;border-bottom:1px solid var(--line);padding:8px}
+.demo{--panel-tabs-control-height:30px;--tabs-padding-block:10px}
+.panelTop{
+  display:flex;align-items:center;gap:8px;flex:none;min-width:0;
+  height:calc(var(--panel-tabs-control-height) + 2 * var(--tabs-padding-block) + 1px);
+  padding:var(--tabs-padding-block) 14px;border-bottom:1px solid var(--line);
+  background:white;white-space:nowrap;overflow:auto;scrollbar-width:none
+}
+.panelTop button{height:var(--panel-tabs-control-height);flex:none}
+.panelTop b{font-size:14px}
+.inspectorTop small{margin-left:auto}
+.tabs{gap:3px}
 .tabs small{margin-left:auto}
 .tabs button{border-color:transparent;font-weight:bold;padding-inline:7px}
 .tabs [aria-selected=true]{background:#daf3ff;color:#00648a;border-color:#8eccdf}
@@ -64,7 +74,7 @@ aside .inside{padding:16px 18px 24px}
 #basic .fields label,#basic .line label,#rewards .fields label,#gates .fields label{font-size:12px}
 .fields input,.fields select,.fields textarea{font-size:13px}
 #context{max-width:70%;text-align:right}
-aside .inside>.group:first-child{border:0;padding-top:0}
+
 .identity{background:linear-gradient(110deg,#dceaff,#d7e4ff 56%,#b7caff 79%,#5975b4)}
 .identity img{width:34px;height:34px}
 .group button,.line button:last-child{margin-left:auto}
@@ -168,7 +178,7 @@ svg{color:#306ca0}
 .editor-directory-heading .editor-entity-icon{width:18px;height:18px}
 .editor-directory-heading .editor-directory-chevron{width:12px;height:12px}
 
-.browse-controls{padding:12px 10px 6px;display:grid;gap:8px;border-bottom:1px solid var(--line)}
+.browse-controls .line{flex:1;margin:0}
 .browse-controls .line{gap:5px;justify-content:space-between}
 .browse-controls :is(input,select){height:30px;padding:0 6px;min-width:0;font-size:12px}
 .browse-controls input{width:100%}

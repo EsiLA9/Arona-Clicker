@@ -6,8 +6,8 @@
     p.append(div);
     return div;
   });
-  const strip=q('#entryDocs');
-  left.innerHTML=`<div class="browse-controls">
+  const strip=q('#entryDocs'),pathBar=q('.labPath'),inspectorTitle=q('.inspectorTop b');
+  left.innerHTML=`<div class="panelTop browse-controls">
     <div class="line"><b>故事目录</b><button id="newRoot" title="新建顶层主题">＋</button></div>
     <div hidden><select id="lens" aria-label="分组方式">
       <option>叙事目录</option><option>角色与社团</option><option>区域与地点</option><option>剧情阶段</option><option>抽取池</option>
@@ -394,7 +394,7 @@
     const locations=Object.keys(db.places).filter(p=>atPlace(p).has(n.id));
     const requirements=n.requires||[];
     const possible=all().filter(p=>container(p)&&!descendants(p.id).has(n.id)&&!requirements.includes(p.id));
-    return heading('归属与关联')+`<div class="fields">
+    return `<div class="fields">
       <label class="wide">主要归属${pick('parent',[['','目录顶层'],...choices(eligible)],primary?.id||'')}</label>
       <label class="wide">剧情阶段${pick('phase',list(db.phases),n.phase)}</label></div>
       ${extra.length?'<div>额外收录</div>'+extra.map(p=>button('open',p.name,p.id)).join(' '):''}
@@ -421,6 +421,8 @@
     }
     strip.querySelector('.current')?.scrollIntoView({block:'nearest',inline:'nearest'});
     drawTree(follow);
+    pathBar.textContent=q('#catalogInit').value;
+    inspectorTitle.textContent=n?.form?'基本信息':'归属与关联';
     if(!n){
       body.innerHTML='<p>当前世界线暂无内容。</p>'+button('index','新建内容');
       info.replaceChildren();
@@ -429,8 +431,11 @@
     const path=lineage(n.id).slice(0,-1);
     const ready=!prerequisites(n).length;
     const seen=db.done.has(active);
-    body.innerHTML=`<div class="labPath">${q('#catalogInit').value} ${path.map(p=>' › '+button('open',p.name,p.id)).join('')}</div>
-      <div class="banner labTitle"><span><strong>${escape(n.name)}</strong><code>${n.type} · ${escape(n.id)}</code></span>
+    if(!n.form){
+      pathBar.innerHTML=escape(q('#catalogInit').value)+path.map(p=>' › '+button('open',p.name,p.id)).join('')+' › <b>'+escape(n.name)+'</b>';
+      pathBar.scrollLeft=pathBar.scrollWidth;
+    }
+    body.innerHTML=`<div class="banner labTitle"><span><strong>${escape(n.name)}</strong><code>${n.type} · ${escape(n.id)}</code></span>
       <b>${escape(n.phase)}</b></div>
       <div class="fields"><label class="wide">名称<input id="labName" maxlength="60" value="${escape(n.name)}"></label>
       <label class="wide">${container(n)?'编排说明':'回顾文本'}<textarea id="labDetail" rows="2">${escape(n.detail)}</textarea></label></div>
@@ -449,6 +454,10 @@
       e.target.value=n.name;
       q('.labTitle strong').textContent=n.name;
       if(n.form)q('.identity strong').textContent=n.name;
+      else{
+        pathBar.querySelector('b').textContent=n.name;
+        pathBar.scrollLeft=pathBar.scrollWidth;
+      }
       strip.querySelector('.current button').title=n.type+' · '+n.name+' · '+n.id;
       strip.querySelector('.current button').textContent=n.name;
       drawTree();
@@ -530,7 +539,7 @@
   document.addEventListener('entrydraw',renderReferences);
   pageScroll.addEventListener('change',renderReferences);
   editor.addEventListener('close',renderReferences);
-  for(const panel of [body,info,strip,q('#calls'),q('#entryIncoming'),q('#entryLinks')])panel.onclick=act;
+  for(const panel of [body,info,pathBar,strip,q('#calls'),q('#entryIncoming'),q('#entryLinks')])panel.onclick=act;
   strip.onmousedown=e=>{if(e.button===1)e.preventDefault()};
   strip.onauxclick=e=>{
     if(e.button===1)e.target.closest('#entryDocs>div')?.querySelector('[data-do=close]')?.click();
