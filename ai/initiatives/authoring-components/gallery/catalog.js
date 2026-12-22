@@ -15,7 +15,7 @@
     <input type="search" id="findStory" placeholder="名称、路径、人物或地点">
     <div class="line"><select id="scope" aria-label="工作范围"></select><select id="kindFilter" aria-label="资源类型"></select></div>
     <div class="browse-legend"><output id="matchCount"></output></div></div>
-    </div><div id="browseTreeLab"></div><div id="labHint"></div>`;
+    </div><div id="browseTreeLab" tabindex="-1" aria-label="故事目录"></div><div id="labHint"></div>`;
   const tree=q('#browseTreeLab'),lens=q('#lens'),scope=q('#scope'),filter=q('#kindFilter'),find=q('#findStory');
   // A folded pane cannot scroll until it has a layout box again.
   let pendingReveal=false;
@@ -118,10 +118,10 @@
   }
   // Reuse the mounted rows across document switches and non-structural edits.
   let mountedTree;
-  document.addEventListener('keydown',e=>{
+  tree.addEventListener('keydown',e=>{
     if(e.key!=='F2'||e.repeat||e.isComposing||e.defaultPrevented||
       e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
-    if(e.target.closest('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]'))return;
+    if(e.target.closest('input'))return;
     if(mountedTree?.rename())e.preventDefault();
   });
   function drawTree(follow=false){
@@ -172,7 +172,9 @@
     }
     const initial=db.selectedKey;
     // Keep the shared tree renderer and its fold controls. Only Gallery rows use these gestures.
+    const hadFocus=tree.contains(document.activeElement);
     const directory=EntryDirectory.mountStaticDirectory(tree,roots,()=>{},initial);
+    if(hadFocus)tree.focus({preventScroll:true});
     const controls=new Map([...tree.querySelectorAll('[data-editor-placement-select]')].map(el=>[el.dataset.editorPlacementKey,el]));
     const foldKey=key=>JSON.stringify([mode,scope.value,key]);
     function focusRow(key){
@@ -236,6 +238,7 @@
         if(e.key==='Enter'||e.key==='Escape'){
           e.preventDefault();
           finish(e.key==='Enter');
+          tree.focus({preventScroll:true});
         }
       };
       input.onblur=()=>finish(true);
