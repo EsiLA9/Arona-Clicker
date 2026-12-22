@@ -161,6 +161,14 @@
         db.selectedKey=key;
         select(n.id);
       }
+      // Only rows with visible hierarchy controls need separate actions.
+      if(n&&!toggle){
+        heading.onclick=e=>{
+          e.stopPropagation();
+          openItem();
+        };
+        continue;
+      }
       function rename(){
         clearTimeout(pending);
         if(heading.querySelector('input'))return;
@@ -277,7 +285,7 @@
     tree.scrollTop=top;
     const scrollKey=JSON.stringify([mode,scope.value]);
     tree.onscroll=()=>(db.scroll??=new Map()).set(scrollKey,tree.scrollTop);
-    q('#labHint').textContent=mode===2?'地点标签自动带出共享池与候选入口。':mode===1?'含主要归属上继承的人物和社团。':'单击折叠或展开，双击行打开实例，双击名称重命名。';
+    q('#labHint').textContent=mode===2?'地点标签自动带出共享池与候选入口。':mode===1?'含主要归属上继承的人物和社团。':'单击内容打开实例。有箭头的行单击展开，双击名称改名。';
   }
   lens.onchange=()=>{db.view=lens.selectedIndex;tree.scrollTop=0;drawTree()};
   scope.onchange=()=>{db.scope=scope.value;tree.scrollTop=0;drawTree()};
