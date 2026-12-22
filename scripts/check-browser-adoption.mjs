@@ -928,6 +928,7 @@ try {
     console.log(JSON.stringify({entry:url, grants:3, variants:2, trained, switchedTo:'HoshinoSwimsuit',
       switchedLevel:'Lv.1', rememberedAfterBack:true, uncaughtExceptions },null,2));
   } else if (playground) {
+    assert.equal(await evaluate('Boolean(__ui.workbenchContentRuntime)'), false);
     const databaseNames = () => evaluate('(async () => (await indexedDB.databases()).map(row => row.name))()');
     const hasFormalDb = names => names.includes('arona-clicker-engine') || names.includes('arona-clicker');
     const before = await databaseNames();
