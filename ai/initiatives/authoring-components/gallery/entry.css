@@ -225,10 +225,17 @@ body:has(#entryChrome){padding:0;gap:0}
 #entryBench .outline-pane{grid-column:1}
 #entryBench .pane:has(.tabs){grid-column:3}
 #entryBench .pane:last-child{grid-column:5}
-.demoSplit{display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;color:#91aabd}
+.demoSplit{position:relative;display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;color:#91aabd}
 .demoSplit[hidden]{display:none}
 .demoSplit:before{content:'';width:3px;height:3px;background:currentColor;border-radius:50%;box-shadow:0 -6px,0 6px}
 .demoSplit:is(:hover,.dragging){color:var(--accent);background:#d8eaf4}
+.demoSplit button{position:absolute;top:calc(50% - 62px);display:grid;place-items:center;width:16px;height:38px;padding:0;border:1px solid var(--line);border-radius:6px;background:white;color:var(--muted)}
+.demoSplit button:hover{color:var(--accent)}
+.demoSplit svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.demoSplit[data-side=right] svg,.demoSplit.folded[data-side=left] svg{transform:rotate(180deg)}
+.demoSplit.folded[data-side=right] svg{transform:none}
+.demoSplit.folded:before{display:none}
+.demoSplit.folded button{top:calc(50% - 28px);height:56px;color:var(--accent)}
 #entryGrip.dragging:before{background:var(--accent)}
 #entryDocs{display:flex;align-items:center;gap:5px;height:36px;background:#eaf1f6;padding:0 10px 0 39px;overflow-x:auto;scrollbar-width:thin}
 #entryDocs>div,#views{display:flex;align-items:center;border-radius:6px;gap:2px}

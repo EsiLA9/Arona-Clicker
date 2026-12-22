@@ -30,7 +30,8 @@
       if(e.button!==0)return;
       e.preventDefault();
       const move=begin(e);
-      handle.setPointerCapture(e.pointerId);
+      const capture=e.target.closest("button")||handle;
+      capture.setPointerCapture(e.pointerId);
       handle.classList.add('dragging');
       handle.onpointermove=move;
       handle.onlostpointercapture=()=>{
@@ -59,9 +60,10 @@
     b.setAttribute('aria-label',label);
     b.innerHTML=icon(path);
     b.onclick=()=>{
-      if(view.value===label)left=!left;
+      if(view.value===label&&mode!=='none')left.folded=!left.folded;
       else{
-        left=true;
+        if(mode==='none')mode='left';
+        left.folded=false;
         view.value=label;
         view.dispatchEvent(new Event('change'));
       }
@@ -71,61 +73,84 @@
   }
   function update(){
     layout();
-    for(const b of rail.children)b.setAttribute('aria-pressed',String(left&&view.value===b.getAttribute('aria-label')));
+    for(const b of rail.children)b.setAttribute('aria-pressed',String(!left.pane.hidden&&view.value===b.getAttribute('aria-label')));
   }
-  let left=true,right=true,leftWidth,rightWidth;
+  let mode='both';
   const width=q('#width');
   const panes=[...main.children];
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-  function splitter(side){
-    const el=document.createElement('div');
+  const gap=18, minBody=420;
+  function splitter(pane,label,direction,min){
+    const el=document.createElement('div'),handle=document.createElement('button');
+    const side={pane,el,handle,label,folded:false,min};
     el.className='demoSplit';
-    el.title='拖动调整'+side+'栏 · 双击恢复默认宽度';
-    el.setAttribute('role','separator');
-    el.setAttribute('aria-label',side+'栏宽度');
-    el.setAttribute('aria-orientation','vertical');
-    return el;
+    el.dataset.side=direction===1?'left':'right';
+    el.title='拖动调整'+label+'宽度 · 双击恢复默认宽度';
+    handle.innerHTML=icon('M15 6l-6 6 6 6');
+    el.append(handle);
+    handle.onclick=()=>{
+      if(!handleDragged){side.folded=!side.folded;update()}
+    };
+    let handleDragged=false;
+    drag(el,start=>{
+      handleDragged=false;
+      const folded=side.folded,original=side.width,initial=pane.offsetWidth;
+      const preset=width.value;
+      return e=>{
+        const delta=(e.clientX-start.clientX)*direction;
+        if(Math.abs(delta)<4&&!handleDragged)return;
+        handleDragged=true;
+        side.folded=folded?delta<12:initial+delta<min-48;
+        if(!folded){
+          side.width=side.folded?original:clamp(initial+delta,min,side.limit);
+          if(side===right)width.value=side.folded?preset:'custom';
+        }
+        update();
+      };
+    });
+    el.ondblclick=e=>{
+      if(handle.contains(e.target)||side.folded)return;
+      side.width=undefined;
+      if(side===right)width.selectedIndex=0;
+      layout();
+    };
+    return side;
   }
-  const a=splitter('左'),b=splitter('右');
-  panes[1].before(a);
-  panes[1].after(b);
+  const left=splitter(panes[0],'目录',1,238),right=splitter(panes[2],'检查器',-1,260);
+  panes[1].before(left.el);
+  panes[1].after(right.el);
   function layout(){
-    const space=main.clientWidth-420-(left?10:0)-(right?10:0);
-    const l=left?clamp(leftWidth??clamp(innerWidth*.2,238,340),238,space-(right?260:0)):0;
-    const r=right?clamp(rightWidth??clamp(innerWidth*.28,320,500),260,space-l):0;
-    main.style.gridTemplateColumns=l+'px '+(left?10:0)+'px minmax(0,1fr) '+(right?10:0)+'px '+r+'px';
-    panes[0].hidden=a.hidden=!left;
-    panes[2].hidden=b.hidden=!right;
-    width.disabled=!right;
-    if(width.value==='custom')width.selectedOptions[0].textContent=Math.round(r)+' px';
-    const mode=left?(right?'both':'left'):(right?'right':'none');
+    left.el.hidden=mode==='none';
+    right.el.hidden=mode!=='both';
+    const space=main.clientWidth-minBody-(left.el.hidden?0:gap)-(right.el.hidden?0:gap);
+    for(const side of [left,right]){
+      const {pane,el,folded,handle,label}=side;
+      pane.hidden=el.hidden||folded;
+      el.classList.toggle('folded',folded);
+      handle.title=(folded?'展开':'收起')+label;
+      handle.setAttribute('aria-label',handle.title);
+      handle.setAttribute('aria-expanded',String(!folded));
+    }
+    const l=left.pane.hidden?0:clamp(left.width??clamp(innerWidth*.2,238,340),left.min,space-(right.pane.hidden?0:right.min));
+    const r=right.pane.hidden?0:clamp(right.width??clamp(innerWidth*.28,320,500),right.min,space-l);
+    left.limit=space-r;
+    right.limit=space-l;
+    main.style.gridTemplateColumns=l+'px '+(left.el.hidden?0:gap)+'px minmax(0,1fr) '+(right.el.hidden?0:gap)+'px '+r+'px';
+    width.disabled=right.pane.hidden;
+    if(r&&width.value==='custom')width.selectedOptions[0].textContent=Math.round(r)+' px';
     for(const button of q('#views').children)
       button.setAttribute('aria-pressed',String(mode===button.dataset.view));
   }
-  drag(a,()=>{
-    const limit=main.clientWidth-430-(right?panes[2].offsetWidth+10:0);
-    return e=>{
-      leftWidth=clamp(e.clientX-main.getBoundingClientRect().left-5,238,limit);
-      layout();
-    };
-  });
-  drag(b,()=>e=>{
-    rightWidth=clamp(main.getBoundingClientRect().right-e.clientX-5,260,
-      main.clientWidth-430-(left?panes[0].offsetWidth+10:0));
-    width.value='custom';
-    layout();
-  });
-  a.ondblclick=()=>{leftWidth=undefined;layout()};
-  b.ondblclick=()=>{width.selectedIndex=0;width.onchange()};
-  width.onchange=()=>{rightWidth=Number(width.value)||undefined;layout()};
+  width.onchange=()=>{right.width=Number(width.value)||undefined;layout()};
   for(const button of q('#views').children)button.onclick=()=>{
-    left=button.dataset.view!=='none';
-    right=button.dataset.view==='both';
+    mode=button.dataset.view;
+    left.folded=right.folded=false;
     update();
   };
   q('#restoreLayout').onclick=()=>{
-    left=right=true;
-    leftWidth=rightWidth=undefined;
+    mode='both';
+    left.folded=right.folded=false;
+    left.width=right.width=undefined;
     width.selectedIndex=0;
     size(true);
     update();
