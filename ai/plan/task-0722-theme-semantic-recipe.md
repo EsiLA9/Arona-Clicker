@@ -1,6 +1,6 @@
 # Task 0722 · 从少量主题色派生表面、交互与状态颜色
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -39,8 +39,8 @@ src/ui/presentation/theme-palette.ts 的 paletteColor 将越界位置压到末�
 ## 7. 工作项
 
 - [x] 语义色阶与交互态
-- [ ] 配方参数与样例回归
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 配方参数与样例回归
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
@@ -53,3 +53,6 @@ src/ui/presentation/theme-palette.ts 的 paletteColor 将越界位置压到末�
 定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
 
 第二轮固定期望：独立按 OKLab 公开矩阵和独立 48 次色域二分计算得到六项输出（主色、画布、面板、激活、高光、强调），将蓝、黄、粉、灰、相近双槽、六槽及纯蓝纯黄七组期望写成固定字面量；不在测试中调用实现生成期望。对 canvas、panel、chroma、step、minStateDistance 逐一验证变化与不应变化的角色/状态。不可自动覆盖手工 text/active；状态距离先尝试调整自动明度，仍不足才记录告警并以边线补偿。textMin/controlMin 的不同阈值和保持原始候选在 foreground.test.ts 核对，实际消费待宿主与浏览器综合验证。最终独立模块 suites：`npm test -- tests/engine/theme-next --maxWorkers=1 --reporter=verbose`，4 文件、23 项全部通过。
+
+
+本轮验收线索（待人工查看，不代表同意退役 Legacy）：七组参考输入覆盖纯蓝、单色、中性、近色、对立色及多用途色；七个配方参数都做了变化与不应受影响项目的断言。浏览器改变真实配方后，与当前提交计划、实际样式共同核对，而不只观察实验台自报。

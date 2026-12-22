@@ -1,6 +1,6 @@
 # Task 0720 · 建立颜色值、色板与运算契约
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -40,7 +40,7 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 
 - [x] 值与引用分离
 - [x] 转换、合成与误差回归
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
@@ -55,3 +55,6 @@ src/engine/core/color.ts 提供 Rgba、Hsl、parseColor、mixLinear 和 composit
 2026-12-23 · 持久化补齐：ThemeDef、ColorGroupDef、UserThemeDraft 采用 paletteV2（具稳定 UUID 的 Slot 和 literal/slot 判别联合）及 roleColors。主题内容编辑会话打开旧定义时仅为草稿分配 ID；移动重排不变、复制新 ID，删除被引用色槽时明确拒绝保存。成功保存只写 V2 输入与引用；原列表删除（ColorGroup 的必填 slots 容器保留空数组），Legacy 对照按需读取字面值投影，不回写求值。玩家主题的旧位置式控件投影只存在于草稿内，正式保存清除旧数组。生成 Schema 来自真实输入类型，未手改。
 
 实际 PackManager 编辑包保存、快照 JSON 重开、临时 ID 与正式 ID 分界、复制/移动、悬空引用拒绝、Next 组命名空间和玩家 Global 存档重开均受测试覆盖。早期测试因导入 checked 的模块错误失败，修正后用户/Schema/色槽三个套件 20 项通过。随后加真实 ZIP 验收时因测试包缺 order.colorGroups 首次失败，补齐清单后 palette-document.test.ts 3/3 通过，缺 slot.id 的 ZIP 精确定位 /colorGroups/0/paletteV2/entries/0/color/id。npm run check:schema 通过（48 根/1219 节点）。完整实际界面与人工对照仍归 0731、0734、0732。
+
+
+本轮验收线索（待人工查看，不代表同意退役 Legacy）：真实作者/玩家编辑、工作包保存重开、插入/移动/复制后原引用仍定位同一个槽；旧色板读取时未写回原文件。测试含 8 位透明、无效十六进制、丢失/重复/停用引用及真实 ZIP Schema 拒绝。详见 palette-document、color 回归及内容矩阵。

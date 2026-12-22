@@ -1,6 +1,6 @@
 # Task 0727 · 接入游戏主题来源与显示上下文
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -39,8 +39,8 @@ src/arona-clicker/services/progression/color-system.ts 的 syncSingleRuntimeThem
 ## 7. 工作项
 
 - [x] 显示来源快照
-- [ ] 选择、重播与恢复验证
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 选择、重播与恢复验证
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
@@ -53,3 +53,6 @@ src/arona-clicker/services/progression/color-system.ts 的 syncSingleRuntimeThem
 
 专项证据：`NEXT_THEME_WRITE_MATRIX=1 npm test -- tests/engine/theme/next-source.test.ts`（1 文件 5 项通过）。初次矩阵测试因未开角色库存时 roster 缺省导致测试夹具抛错；按实际空状态修正，随后全部通过。83 个选源/定义场景，27 色组（包含 proof@2.0.0 扩展组）、26 Init 背景变体、15 区域与 15 条上下文/生命周期决策。机器可读证据存于 ai/initiatives/theme-proof/content-source-matrix.json（fieldIds 按 fields 数组定位原始字段、目标、规则和冲突）；输出可从上述命令重建。该证据不宣称真实浏览器运行。
 进一步用真实发行图片路径的注册夹具（本地文件存在性验证，不声称浏览器读像素）执行矩阵中的 591 项宿主状态解析、681 层结果检查。未产生图层几何、图层顺序或资产缺失异常。图层位置从历史 CSS 百分比统一转换为 0～1；矩阵保存实际 stack 与样本可信度。
+
+
+本轮验收线索（待人工查看，不代表同意退役 Legacy）：真实进程里从夏莱办公室重读设在千禧年食堂的隔离剧情：显示上下文是千禧年/食堂，真实存档仍是夏莱/主厅。选图、关闭预览、毁掉会话及迟到调用分开核查；没有把测试剧情写进发行包。

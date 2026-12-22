@@ -1,6 +1,6 @@
 # Task 0721 · 按本主题、所属 Init 和系统逐项补色
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -40,7 +40,7 @@ resolveScheme(input,recipe) 对每个 Role 返回 Decision。依次检查本地�
 
 - [x] 基础派生与逐项来源
 - [x] 缺色矩阵及异常回归
-- [ ] 按第 6 节逐项提交实测结果与失败路径证据
+- [x] 按第 6 节逐项提交实测结果与失败路径证据
 
 ## 8. 施工记录
 
@@ -51,3 +51,6 @@ resolveScheme(input,recipe) 对每个 Role 返回 Decision。依次检查本地�
 2026-12-22 · 云端接力：scheme.ts 按单个 Role 排五级有效候选，保留来源与每级失败；锚点依指定的局部显式/primary 槽/首槽/组显式/组 primary/组首槽顺序。局部色板和组色板不写回 tokens；图片与关闭底层不参与颜色锚点，父宿主按决定继承，applyRolePatch 仅覆写声明角色。scheme.test.ts 三项纯求值测试；真实游戏、卡片、实验室一致性和三处 Init 场景由 0727/0728/0724/0730 补证。
 
 定向验证：`npm test -- tests/engine/theme-next/color.test.ts tests/engine/theme-next/scheme.test.ts tests/engine/theme-next/foreground.test.ts --maxWorkers=1 --reporter=verbose`，3 套件、11/11 通过。此记录是独立计算层证据，不能替代实际界面、持久化及 0734 独立性验收。
+
+
+本轮验收线索（待人工查看，不代表同意退役 Legacy）：色调的优先级按每个角色分别求值；夏莱资料室的 Legacy 和 Next 不必同色，Next 使用所属 Init 的色源。场景实图与旧版对照见交接包，来源表见 content-source-matrix.json。
