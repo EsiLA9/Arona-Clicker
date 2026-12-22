@@ -88,6 +88,7 @@
 !/tests/ui/theme/selector-theme.test.ts
 !/tests/ui/theme/editor-theme-memory.test.ts
 !/tests/ui/theme/theme-lab.test.ts
+!/tests/ui/theme/theme-independence.test.ts
 !/tests/ui/workspace/
 /tests/ui/workspace/*
 !/tests/ui/workspace/content-columns.test.ts

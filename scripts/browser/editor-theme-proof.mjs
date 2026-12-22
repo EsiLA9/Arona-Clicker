@@ -1,6 +1,18 @@
 /** Verify what the player actually sees, rather than just the saved JSON. */
 import assert from 'node:assert/strict';
 
+export async function enterOffice({send,evaluate,wait,clickVisible}) {
+  const visible = selector => evaluate("!!document.querySelector("+JSON.stringify(selector)+")");
+  const officeNode = "[data-init-select=\"base:init:schale_office\"]";
+  await wait(() => evaluate('!!document.querySelector(' + JSON.stringify(officeNode) + ')'), 'fixture office not in the graph');
+  await evaluate('document.querySelector(' + JSON.stringify(officeNode) + ').focus()');
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
+  await clickVisible('[data-init-purchase="base:init:schale_office"]');
+  await clickVisible('[data-init="base:init:schale_office"]:not([data-init-confirm])');
+  await clickVisible('[data-init="base:init:schale_office"][data-init-confirm]');
+  await wait(() => visible('#world-editor-launch'), 'office not open');
+}
+
 export async function runEditorThemeProof({send, evaluate, wait, clickVisible, ready, watched}) {
   const visible = selector => evaluate('!!document.querySelector(' + JSON.stringify(selector) + ')');
   const css = () => evaluate("document.documentElement.style.getPropertyValue('--ac-primary')");
@@ -17,14 +29,7 @@ export async function runEditorThemeProof({send, evaluate, wait, clickVisible, r
   };
   const gameTheme = () => evaluate('JSON.stringify(__ui.game.state.activeTheme ?? null)');
   const group = () => evaluate("document.querySelector('.theme-swatch.group.active')?.dataset.activateGroup");
-  const officeNode = "[data-init-select=\"base:init:schale_office\"]";
-  await wait(() => evaluate('!!document.querySelector(' + JSON.stringify(officeNode) + ')'), 'fixture office not in the graph');
-  await evaluate('document.querySelector(' + JSON.stringify(officeNode) + ').focus()');
-  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key:'Enter', code:'Enter', windowsVirtualKeyCode:13 });
-  await clickVisible('[data-init-purchase="base:init:schale_office"]');
-  await clickVisible('[data-init="base:init:schale_office"]:not([data-init-confirm])');
-  await clickVisible('[data-init="base:init:schale_office"][data-init-confirm]');
-  await wait(() => visible('#world-editor-launch'), 'office not open');
+  await enterOffice({send,evaluate,wait,clickVisible});
   const player = await gameTheme();
   const playerColor = await css();
   if (process.argv.includes('--next-theme')) {

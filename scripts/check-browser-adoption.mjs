@@ -39,19 +39,20 @@ const versionProofDev = process.argv.includes('--content-versions-proof-dev');
 const versionProof = versionProofDev || process.argv.includes('--content-versions-proof') || process.argv.includes('--proof-author-analysis');
 const retireProof = process.argv.includes('--retire-intent-proof');
 const packAdoptionUi = process.argv.includes('--pack-adoption-ui');
+const themeProof = ['control','cold','baseline'].find(mode=>process.argv.includes('--theme-'+mode));
 const nextTheme = process.argv.includes('--next-theme');
 const editorTheme = nextTheme || process.argv.includes('--editor-theme');
 const authorDev = process.argv.includes('--author-dev');
 const authorProduction = process.argv.includes('--author-production');
 const author = authorDev || authorProduction;
-const dev = nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
-if ([playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
+const dev = themeProof || nextTheme || playground || areaDemo || characters || uiOwnership || storyReplayRoute || authorMove || officeDev || authorDev || versionProofDev;
+if ([themeProof, playground, areaDemo, characters, uiOwnership, storyReplayRoute, authorMove, officeDev, authorDev, authorProduction, versionProof, retireProof, packAdoptionUi, editorTheme, process.argv.includes('--legacy')].filter(Boolean).length > 1) throw new Error('Choose one browser scenario.');
 if (!dev) await access('web-dist/src/ui/index.html');
 await mkdir('.test-artifacts', { recursive: true });
 const origin = 'http://127.0.0.1:' + port;
 const profile = await mkdtemp(resolve('.test-artifacts/product-v5-browser-'));
-const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
-  { stdio: ['ignore','pipe','inherit'], env: { ...process.env, BROWSER: 'none' } });
+const preview = spawn(process.execPath, ['node_modules/vite/bin/vite.js',...(themeProof ? ['--config','scripts/browser/theme-guard.config.ts'] : []),...(dev ? [] : ['preview']),'--host','127.0.0.1','--port',String(port),'--strictPort'],
+  { stdio: ['ignore','pipe','inherit'], env: { ...process.env, ARONA_THEME_PROOF:themeProof, BROWSER: 'none' } });
 let previewLog = '';
 let launchError;
 preview.stdout.on('data', raw => {
@@ -166,6 +167,8 @@ try {
     })()`);
   }
   const url = '/game' + (playground || characters ? '?devConsole=gameplay-b' : areaDemo ? '?areaMapDemo=1' : '');
+  const proof = themeProof && await import('./browser/theme-independence.mjs');
+  if (proof) await send('Page.addScriptToEvaluateOnNewDocument',{source:proof.bootstrap(themeProof)});
   await send('Page.navigate',{url:origin + url});
   if (legacy) {
     await wait(() => dialogs === 1 && evaluate(`document.querySelector('#startup-shell')?.dataset.state === 'error' && document.body?.textContent.includes('未建立新游戏。旧数据库保留原样。')`), 'declining the clean cutover did not block startup');
@@ -173,7 +176,7 @@ try {
     const previous = await evaluate('performance.timeOrigin');
     await send('Page.reload',{ignoreCache:true});
     await ready(previous);
-  } else await ready();
+  } else if (!themeProof) await ready();
   const clickVisible = async selector => {
       const point = await wait(() => evaluate(`(() => {
         const el = document.querySelector(${JSON.stringify(selector)});
@@ -189,7 +192,9 @@ try {
       await send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
       await send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
   };
-  if (uiOwnership) {
+  if (proof) {
+    await proof.run(themeProof,{send,evaluate,wait,clickVisible,watched});
+  } else if (uiOwnership) {
     const { runUiOwnershipProof } = await import('./browser/ui-ownership-proof.mjs');
     await runUiOwnershipProof({send, evaluate, wait, clickVisible, watched}).catch(async error => {
       console.error('UI OWNERSHIP PAGE:', await evaluate('document.body.innerText.slice(0, 4500)').catch(String));

@@ -13,7 +13,7 @@ const trigger = node('data-replay-story', entry);
 const confirm = node('data-story-gate-confirm');
 const gate = node('data-story-gate');
 
-export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible }) {
+export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible, onCharacter, onReplay }) {
   // Development fixture only: create two folders and record the initial read.
   // The player-facing directory, button, modal, fault handling and route are live.
   await evaluate(`(async () => {
@@ -62,6 +62,7 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible })
     addEventListener('pagehide', () => { ctrl.destroy(); game.dispose(); }, { once:true });
   })()`);
 
+  await onCharacter?.();
   const find = selector => 'document.querySelector(' + JSON.stringify(selector) + ')';
   for (let i = 0; i < ids.length; i++) await clickVisible(node('data-story-nav', ids.slice(0, i + 1).map(encodeURIComponent).join(':')));
   await clickVisible(row);
@@ -90,6 +91,7 @@ export async function runStoryReplayRouteProof({ evaluate, wait, clickVisible })
   const replay = await wait(() => evaluate(`replayProof.ctrl.panelState.storyReplay?.replayId && document.querySelector(
     '[data-story-replay-id="' + replayProof.ctrl.panelState.storyReplay.replayId + '"]') && replayProof.ctrl.panelState.storyReplay.replayId`), 'no accepted replay chat');
   assert.ok(replay);
+  await onReplay?.();
   assert.deepEqual(await evaluate('replayProof.back'), [['game', false]]);
   await evaluate(`(() => {
     const { ctrl, game } = replayProof, channel = ${JSON.stringify(replay)};
