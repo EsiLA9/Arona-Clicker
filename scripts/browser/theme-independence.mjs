@@ -128,15 +128,14 @@ async function exercise(api,report) {
   const stage=name=>{ console.log('scene',name);return evaluate('__themeGuard.stage('+JSON.stringify(name)+',"interaction")'); };
   const exists=selector=>evaluate('!!document.querySelector('+JSON.stringify(selector)+')');
   async function check(name,selector,count=1) {
-    await wait(()=>exists(selector),'missing '+name+' '+selector,5000);
-    const rows=await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
+    const rows=await wait(async()=>{const visible=await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)}))
       .filter(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true}) && el.getBoundingClientRect().width>0)
       .map(el=>{
         const style=getComputedStyle(el);
         return {text:(el.innerText||el.textContent||el.getAttribute('aria-label')||'').trim().slice(0,64),
           instance:el.dataset.uiSpotCard||el.dataset.workspaceColumn||el.dataset.themeInstanceId,
           host:el.dataset.themeHostId,receipt:__themeGuard.receipt(el),colors:[style.color,style.backgroundColor,style.borderTopColor]};
-      }).slice(0,${count})`);
+      }).slice(0,${count})`);return visible.length===count?visible:false;},'missing visible '+name+' '+selector,6500);
     report.evidence[name]=rows;
     assert.equal(rows.length,count,name);
     for (const row of rows) {
