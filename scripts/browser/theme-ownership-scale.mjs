@@ -25,7 +25,7 @@ async function installScale(){
     host.style.cssText='position:fixed;width:500px;height:260px;overflow:auto;left:4px;bottom:0;z-index:9999;background:transparent';
     let markup='';
     for(let i=0;i<100;i++){
-      let item=renderUIHost(ctx,{hostId:'rightPanel.spot',surface:'panel',className:'vii-scale-panel',attributes:{'data-next-instance':'vii-scale-surface:'+i},
+      let item=renderUIHost(ctx,{hostId:'rightPanel.spot',surface:'panel',className:'vii-scale-panel',attributes:{'data-next-instance':'vii-scale-surface:'+i,'data-ui-host-fallback':'rightPanel'},
         content:'<span data-next-ink="body">x</span>'+(i===0?'<input value="unchanged" aria-label="role change audit">':'')});
       for(let j=0;j<wrappers/100;j++)item=renderUIHost(ctx,{hostId:'shell',surface:'none',className:'vii-scale-structure',
         attributes:{'data-next-instance':'vii-scale-shell:'+i+':'+j},content:item});
@@ -120,6 +120,7 @@ export async function runThemeOwnershipScale(api){
         assert.equal(r.before.frame,r.after.frame,'unexpected world progression');
         assert.deepEqual(r.before.viewport,r.after.viewport);
         assert.equal(r.panels.total,100);assert.equal(r.panels.plans,100,'fixed real surface count changed');
+        assert.equal(r.panels.decoration,100,'all real panels must retain their explicit workspace decoration in both revisions');
         assert.equal(r.structure.total,wrappers);
         assert.equal(r.clean.resources.refs,0,'full exit did not return resources');
         if(!baseline){

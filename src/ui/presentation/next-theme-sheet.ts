@@ -44,17 +44,26 @@ function allowedVariable(key:string) {
  * picture and geometry contracts. Reject raw declaration syntax outside quoted
  * resource URLs; a URL containing ; or {} remains valid inside its escaped string. */
 function safeValue(value:string) {
-  let quote='', escaped=false;
-  for(const c of value){
-    if(/[\u0000-\u001f\u007f]/.test(c))return false;
-    if(escaped){escaped=false;continue;}
+  if(!value)return false;
+  // Plain CSS values (colours, geometry, gradients) need only the browser's
+  // native regex scan. The exceptional ASCII characters determine quoting,
+  // escaping and declaration safety; ordinary code points cannot change them.
+  const special=/[\u0000-\u001f\u007f"'\\;{}!]/g;
+  let quote='',escapedAt=-1,match:RegExpExecArray|null;
+  while((match=special.exec(value))!==null){
+    const c=match[0],code=c.charCodeAt(0);
+    // Control characters are invalid even when an immediately preceding slash
+    // appears to escape them. Outside quotes slashes never escape punctuation.
+    if(code<=31||code===127)return false;
+    if(match.index===escapedAt)continue;
     if(quote){
-      if(c==='\\')escaped=true;
+      if(c==='\\')escapedAt=match.index+1;
       else if(c===quote)quote='';
     }else if(c==='"'||c==="'")quote=c;
     else if(c===';'||c==='{'||c==='}'||c==='!')return false;
   }
-  return !quote&&!escaped&&Boolean(value);
+  // A trailing escape can only occur inside a still-open quote.
+  return !quote;
 }
 export function validateCssValue(key:string,value:string){
   if(!safeValue(value))throw Error('Invalid Next theme value: '+key);
