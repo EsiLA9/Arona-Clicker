@@ -21,7 +21,7 @@ function draftOfStoredTheme(theme: import('../../types/user-theme').StoredCustom
   // that exact host. Only repair this known residue when READING stored data;
   // fresh host inputs carrying a region still fail the closed contract.
   for(const host of draft.presentation?.hosts??[]){
-    if(!PRESENTATION_REGIONS.includes(host.id)||!host.layers)continue;
+    if(!PRESENTATION_REGIONS.some(region=>region===host.id)||!host.layers)continue;
     host.layers=host.layers.map(layer=>{
       if(!('region' in layer)||layer.region!==host.id)return layer;
       const {region:_redundant,...canonical}=layer;
